@@ -24,6 +24,7 @@ import {
   agentChunkStream,
   agentInvokeRequestStore,
   buildAgentInvokePayload,
+  FILE_SEARCH_OFFER_BY_KIND,
   parseAgentInvokeParams,
   parseOptionalString,
   parseWorkflowRunParamsOverride,
@@ -127,6 +128,7 @@ export async function dispatchAgentInvoke(
     offerUserMcpTools: USER_MCP_OFFER_BY_KIND[clientKind],
     offerConnectorWriteTools: CONNECTOR_WRITE_OFFER_BY_KIND[clientKind],
     offerComputerUse: COMPUTER_USE_OFFER_BY_KIND[clientKind],
+    offerFileSearch: FILE_SEARCH_OFFER_BY_KIND[clientKind],
   };
   const handler = ctx.getAgentInvokeHandler();
   if (handler === undefined) {
@@ -480,6 +482,7 @@ export function dispatchEngineAskStream(
         sendChunk: innerCtx.sendChunk ?? (() => undefined),
         offerUserMcpTools,
         offerConnectorWriteTools,
+        offerFileSearch: FILE_SEARCH_OFFER_BY_KIND[clientKind],
       };
       if (innerCtx.sessionId !== undefined) payload.sessionId = innerCtx.sessionId;
       if (innerCtx.devil === true) payload.devil = true;

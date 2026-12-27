@@ -1,8 +1,5 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { DBT_SERVICE_ID, type DbtCreds, dbtGet, extractDbtData, loadDbtCreds } from "./dbt-api.ts";
@@ -71,7 +68,7 @@ function jobsPath(accountId: number, offset: number): string {
 
 type AccountsOutcome =
   | { readonly accountIds: number[]; readonly bytes: number }
-  | { readonly error: "http_error" | "parse_error"; readonly bytes: number };
+  | { readonly error: FailedRequest; readonly bytes: number };
 
 async function resolveAccounts(ctx: SyncContext, creds: DbtCreds): Promise<AccountsOutcome> {
   if (creds.accountId !== null) {
@@ -81,7 +78,7 @@ async function resolveAccounts(ctx: SyncContext, creds: DbtCreds): Promise<Accou
   if (outcome.kind === "ok") {
     return { accountIds: extractAccountIds(outcome.parsed), bytes: outcome.bytes };
   }
-  return { error: outcome.kind, bytes: outcome.bytes };
+  return { error: outcome, bytes: outcome.bytes };
 }
 
 async function syncAccountJobs(
@@ -89,6 +86,8 @@ async function syncAccountJobs(
   creds: DbtCreds,
   accountId: number,
   now: number,
+  /** The owner named the account: its first jobs page is then the run's main request. */
+  configured: boolean,
 ): Promise<{ upserted: number; bytes: number }> {
   let upserted = 0;
   let bytes = 0;
@@ -98,6 +97,9 @@ async function syncAccountJobs(
     const outcome = await dbtGet(ctx, creds, jobsPath(accountId, offset));
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
+      if (configured && page === 0) {
+        throw requestFailed("dbt jobs", outcome);
+      }
       ctx.logger.warn(
         { serviceId: SERVICE_ID, accountId },
         "dbt jobs GET failed; skipping account",
@@ -161,15 +163,13 @@ export function createDbtSyncable(options: DbtSyncableOptions): Syncable {
       const resolved = await resolveAccounts(ctx, creds);
       let totalBytes = resolved.bytes;
       if ("error" in resolved) {
-        return resolved.error === "http_error"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("dbt accounts", resolved.error);
       }
 
       const now = Date.now();
       let totalUpserted = 0;
       for (const accountId of resolved.accountIds) {
-        const result = await syncAccountJobs(ctx, creds, accountId, now); // NOSONAR S9382: one account at a time through the shared dbt Cloud rate limiter - each account paginates its own job list (up to MAX_PAGES_PER_ACCOUNT) and the account list is uncapped
+        const result = await syncAccountJobs(ctx, creds, accountId, now, creds.accountId !== null); // NOSONAR S9382: one account at a time through the shared dbt Cloud rate limiter - each account paginates its own job list (up to MAX_PAGES_PER_ACCOUNT) and the account list is uncapped
         totalUpserted += result.upserted;
         totalBytes += result.bytes;
       }

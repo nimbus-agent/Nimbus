@@ -7,6 +7,12 @@ import {
   type DueService,
   dueInstant,
 } from "../../briefing/briefing-due.ts";
+import {
+  type DueKind,
+  effectiveDueKind,
+  SNAPSHOT_SERVICES,
+  trackerFor,
+} from "../../trackers/registry.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import { type Meta, numOf, strOf } from "./briefing-meta.ts";
@@ -112,15 +118,13 @@ export function selectReviews(db: Database): ReviewsResult {
 
 // ---- tickets ------------------------------------------------------------------------------------
 
-const TICKET_SERVICES: readonly DueService[] = ["jira", "linear", "github"];
-
 /**
  * Whether an assigned item is still open. A Jira or Linear item is open unless its category is
  * `done` or `canceled` (a missing or `unknown` category counts as open: fail toward showing); a
  * GitHub issue is open unless it reads `closed`.
  */
 export function isOpenTicket(service: DueService, meta: Meta): boolean {
-  if (service === "github") {
+  if (trackerFor(service)?.open === "state") {
     // lane-census: scope=issue service=github
     return strOf(meta["state"]) !== "closed";
   }
@@ -141,6 +145,8 @@ export type TicketEntry = {
   readonly title: string;
   readonly url: string | null;
   readonly dueInstantMs: number;
+  /** Says whether `dueInstantMs` is a moment to print, or the end of a day. */
+  readonly dueKind: DueKind;
   readonly due: Exclude<DueClass, "later">;
 };
 
@@ -180,16 +186,16 @@ export function selectTickets(
     .query(
       `SELECT i.id, i.service, i.title, i.url, i.metadata, w.captured_at
          FROM work_snapshot w JOIN item i ON i.id = w.item_id
-        WHERE w.relation = 'assigned' AND w.service IN ('jira','linear','github')
+        WHERE w.relation = 'assigned' AND w.service IN (${SNAPSHOT_SERVICES.map(() => "?").join(",")})
           AND i.type = 'issue'`,
     )
-    .all() as TicketRow[];
+    .all(...SNAPSHOT_SERVICES) as TicketRow[];
   const overdue: TicketEntry[] = [];
   const today: TicketEntry[] = [];
   let otherOpen = 0;
   let unreadable = 0;
   const snap = new Map<DueService, { rows: number; capturedAtMs: number | null }>(
-    TICKET_SERVICES.map((s) => [s, { rows: 0, capturedAtMs: null }]),
+    SNAPSHOT_SERVICES.map((s) => [s, { rows: 0, capturedAtMs: null }]),
   );
   for (const r of rows) {
     const service = r.service as DueService;
@@ -205,9 +211,14 @@ export function selectTickets(
     }
     if (!isOpenTicket(service, meta)) continue;
     const dueAt = ticketDueAt(meta);
-    const due =
-      dueAt === null ? "later" : classifyDue(dueInstant(service, dueAt, tz), nowMs, day.endMs);
-    if (dueAt === null || due === "later") {
+    if (dueAt === null) {
+      otherOpen += 1;
+      continue;
+    }
+    const dueKind = effectiveDueKind(service, meta);
+    const dueInstantMs = dueInstant(dueKind, dueAt, tz);
+    const due = classifyDue(dueInstantMs, nowMs, day.endMs);
+    if (due === "later") {
       otherOpen += 1;
       continue;
     }
@@ -216,7 +227,8 @@ export function selectTickets(
       service,
       title: r.title,
       url: r.url,
-      dueInstantMs: dueInstant(service, dueAt, tz),
+      dueInstantMs,
+      dueKind,
       due,
     };
     (due === "overdue" ? overdue : today).push(entry);
@@ -226,7 +238,7 @@ export function selectTickets(
     today: today.toSorted(byDueThenId),
     otherOpen,
     unreadable,
-    snapshots: TICKET_SERVICES.map((service) => ({
+    snapshots: SNAPSHOT_SERVICES.map((service) => ({
       service,
       rows: snap.get(service)?.rows ?? 0,
       capturedAtMs: snap.get(service)?.capturedAtMs ?? null,

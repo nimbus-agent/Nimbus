@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { NimbusOwnershipToml } from "../config/nimbus-toml.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { upsertGraphEntityNamespaced, upsertGraphRelation } from "../graph/relationship-graph.ts";
 import {
   clearRepoServiceEdges,
@@ -211,7 +211,7 @@ export async function runOwnershipPass(
   // worse than before the pass ran. The remote prefetch above is deliberately
   // OUTSIDE this body: a `db.transaction` callback is synchronous and must
   // never `await`, which is the reason all subprocess I/O was hoisted there.
-  const totals = db.transaction((): PassTotals => {
+  const totals = dbTransaction(db, (): PassTotals => {
     // BEFORE the loop, not inside it: the edge is keyed on the remote repo, so a
     // root that re-points cannot name the repo it used to be bound to. Same
     // wholesale-clear-then-re-emit discipline as `clearServiceOwnershipEdges`,
@@ -232,7 +232,7 @@ export async function runOwnershipPass(
     clearServiceOwnershipEdges(db);
     folded.ownersEmitted += emitServiceRollup(db, folded, cfg, opts.nowMs);
     return folded;
-  })();
+  });
 
   const summary: OwnershipPassSummary = {
     rootsTotal: opts.roots.length,

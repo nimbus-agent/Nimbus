@@ -3,7 +3,7 @@ title: Discord
 description: Index Discord channel messages from a bot you control. Opt-in — disabled by default.
 ---
 
-The Discord connector indexes channel messages and threads from servers your bot is a member of into the local SQLite index. Read-only by design. Discord is an **opt-in** connector — the Gateway sync stays a no-op until you explicitly flip the vault switch.
+The Discord connector indexes channel messages from servers your bot is a member of into the local SQLite index. Read-only by design. Discord is an **opt-in** connector — the Gateway sync stays a no-op until you explicitly flip the vault switch.
 
 ---
 
@@ -36,6 +36,27 @@ Stored in the Vault as `discord.bot_token` and `discord.enabled` (must equal `"1
 ## Write tools (HITL-gated)
 
 _No write tools — this connector is read-only._
+
+## What is read, and what is not
+
+- **The first sync reads the newest 50 messages of each channel, then older ones back to 90 days.** You can [change how far back](#how-far-back). From then on every new message is read, however many arrive between two syncs.
+- **Text and announcement channels only.** Threads, forum posts, voice channels and direct messages are not read.
+- **A message is read once.** A later edit or deletion in Discord does not change what Nimbus stored. One exception: a Discord that was connected before `history_days` existed has its stored messages read once more, and an edit made since is then taken over. A message's date is when it was sent, or edited if that was before Nimbus read it.
+- **What the bot may see.** It needs *View Channels* and *Read Message History*, and *Message Content Intent* in Discord's developer portal; without the intent, messages arrive with no text. A channel it may not view is skipped, and the gateway log says how many were.
+
+## How far back
+
+Set the number of days in `nimbus.toml`, then restart the gateway:
+
+```toml
+[connectors.discord]
+history_days = 90        # 1 to 3650, or "all" (with the quotes) for the whole history
+```
+
+- **The default is 90 days**, also for a Discord that was connected before this setting existed. Another value than those above is not used; `nimbus config explain connectors.discord.history_days` says why.
+- **The newest 50 messages of each channel are always read**, also when they are older than that.
+- **Long histories arrive in parts.** A first sync reads the newest messages of every channel before any older ones. After that, each visit to a channel reads its new messages and then up to 100 older ones, so one busy channel does not hold up the others.
+- **Raising it** reads the older messages that were skipped. **Lowering it** stops further reading and deletes nothing. `nimbus connector remove discord` deletes everything Nimbus stored from Discord.
 
 ## Platform notes
 

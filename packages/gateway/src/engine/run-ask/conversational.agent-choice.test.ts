@@ -13,6 +13,7 @@ const noContext = {
   localContext: undefined,
   memoryBlock: undefined,
   countLine: undefined,
+  sourceScopeLine: undefined,
   atMs: undefined,
   searchedFacts: [],
   countDb: undefined,
@@ -33,6 +34,14 @@ describe("conversationalAgentParams carries the chosen agent", () => {
     expect(conversationalAgentParams(params({ agentName: "devops" }), noContext).agentName).toBe(
       "devops",
     );
+  });
+
+  test("nothing found inside the question's limit: the model is told, not left to its own memory", () => {
+    const limited = { ...noContext, sourceScopeLine: "_No GitLab item matched._" };
+    const out = conversationalAgentParams(params({}), limited);
+    expect(out.localContext).toContain("found nothing");
+    expect(out.sourceScopeLine).toBe("_No GitLab item matched._");
+    expect(conversationalAgentParams(params({}), noContext)).not.toHaveProperty("localContext");
   });
 
   test("no agent named, no agentName", () => {

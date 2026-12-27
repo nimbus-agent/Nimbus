@@ -1,6 +1,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
+import { isMethodNotFound } from "../lib/rpc-errors.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 
 // ---- `nimbus audit --door` (agent door AD4) ---------------------------------------------------
@@ -201,10 +202,6 @@ export function formatAuditDoorListing(a: AuditDoorArgs, listing: AuditDoorListi
     lines.push("The scan was cut at its row cap: older rows were not examined.");
   }
   return lines.join("\n");
-}
-
-function isMethodNotFound(e: unknown): boolean {
-  return typeof e === "object" && e !== null && "code" in e && e.code === -32601;
 }
 
 export async function runAuditByDoor(client: IPCClient, a: AuditDoorArgs): Promise<void> {

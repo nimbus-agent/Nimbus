@@ -36,8 +36,13 @@ function persistedSyncStatus(db: Database, row: SchedulerStateRow): SyncStatus {
     nextSyncAt: row.next_sync_at,
     intervalMs: row.interval_ms,
     itemCount: countItemsForService(db, row.service_id),
-    // A pause carries its reason in the health row, and it wins over a stale sync error.
-    lastError: statusLastError(status === "paused", row.error_msg, health.lastError),
+    // A pause and a rate limit carry their reason in the health row; it wins over a stale sync error.
+    lastError: statusLastError(
+      status === "paused",
+      health.state === "rate_limited",
+      row.error_msg,
+      health.lastError,
+    ),
     consecutiveFailures: row.consecutive_failures,
     healthState: health.state,
     healthRetryAfterMs: health.retryAfter === undefined ? null : health.retryAfter.getTime(),
@@ -56,31 +61,6 @@ export function persistedConnectorStatuses(db: Database, serviceIdFilter?: strin
   }
   const rows = listAllSchedulerStates(db);
   return rows.map((r) => persistedSyncStatus(db, r));
-}
-
-/**
- * Clear a connector's `unauthenticated` health after its credential was
- * re-verified against the provider.
- *
- * Exists because `db` is private and `connector.auth`'s handler has no other
- * route to it — the same reason `ensureConnectorSchedulerRegistration` lives
- * here. Call ONLY on a probe that actually returned `valid`: clearing on an
- * unverified store would reinstate the over-claim this change removes.
- *
- * Only fires from `unauthenticated`. `nextState` maps `reauthenticated` to
- * `healthy` unconditionally, which would otherwise force `paused` back to
- * dispatching (dispatch actually stays blocked by `scheduler_state.paused`,
- * so `connector status` would report `healthy` for a connector still not
- * syncing) and `rate_limited` back to `healthy` mid-Retry-After-window
- * (`healthGatePreventsDispatchSnapshot` only reads `retryAfter` when
- * `state === "rate_limited"`, so clearing it resumes dispatch immediately).
- * Neither is what re-verifying a credential should do to those states.
- */
-export function markConnectorReauthenticated(db: Database, serviceId: string): void {
-  if (getConnectorHealth(db, serviceId).state !== "unauthenticated") {
-    return;
-  }
-  transitionHealth(db, serviceId, { type: "reauthenticated" });
 }
 
 export function ensureGithubActionsSchedulerCompanion(

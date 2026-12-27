@@ -35,6 +35,9 @@ ensureFullSqlite();
 
 const stubBase = join(tmpdir(), "nimbus-run-ask-coverage-test");
 const stubPaths: PlatformPaths = {
+  runtimeDir: join(stubBase, "data"),
+  baseConfigDir: join(stubBase, "cfg"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(stubBase, "cfg"),
   dataDir: join(stubBase, "data"),
   logDir: join(stubBase, "logs"),
@@ -112,7 +115,7 @@ describe("runAsk — the item count", () => {
       }),
     );
     expect(out.reply).not.toContain("No data indexed yet");
-    expect(out.reply).toContain("I can search your indexed sandbox");
+    expect(out.reply).toContain("Nimbus can find files by name");
     expect(recorder.last()?.route).toBe("plan_dispatch");
   });
 
@@ -242,35 +245,6 @@ describe("runAsk — the classifier's own refusals", () => {
   });
 });
 
-describe("runAsk — plan dispatch", () => {
-  test("a string tool result is summarised verbatim, not JSON-encoded", async () => {
-    const chunks: string[] = [];
-    const idx = realIndex(1);
-    try {
-      const out = await runAsk(
-        baseParams({
-          localIndex: idx,
-          stream: true,
-          sendChunk: (t) => chunks.push(t),
-          classify: () =>
-            Promise.resolve({
-              intent: "file_search",
-              entities: { pattern: "*.md" },
-              requiresHITL: false,
-              confidence: 0.95,
-            }),
-          dispatcher: { dispatch: () => Promise.resolve("a.md\nb.md") },
-        }),
-      );
-      expect(out.reply).toBe("OK: filesystem_search_files\n\na.md\nb.md");
-      expect(out.reply).not.toContain('"a.md');
-    } finally {
-      idx.close();
-    }
-    expect(chunks).toEqual(["Running: filesystem_search_files…\n", "\na.md\nb.md\n"]);
-  });
-});
-
 describe("runAsk — the local_context explain route", () => {
   test("a fallback term that rescued retrieval is recorded on the route", async () => {
     // "smoke test issue" AND-joins to nothing (no item contains `issue`), so the per-term retry
@@ -299,7 +273,7 @@ function stubIndex(opts: {
   readonly primary?: readonly RankedIndexItem[];
   readonly primaryRejects?: Error;
   readonly onSearchRanked?: (name: string | undefined) => void;
-  readonly onRepoQuery?: (like: unknown) => void;
+  readonly onRepoQuery?: (bound: readonly unknown[]) => void;
 }): { index: LocalIndex; primaryCalls: () => number } {
   let primaryCalls = 0;
   const index = {
@@ -318,8 +292,8 @@ function stubIndex(opts: {
     getBodyPreview: (): string | undefined => undefined,
     getDatabase: () => ({
       query: () => ({
-        all: (like: unknown) => {
-          opts.onRepoQuery?.(like);
+        all: (...bound: unknown[]) => {
+          opts.onRepoQuery?.(bound);
           return [];
         },
       }),
@@ -383,10 +357,11 @@ describe("buildLocalIndexedContext", () => {
   });
 
   test("a repo slug named twice in different case is queried once", async () => {
-    const likes: unknown[] = [];
-    const { index } = stubIndex({ primary: [UNSCORED_HIT], onRepoQuery: (l) => likes.push(l) });
+    const queries: (readonly unknown[])[] = [];
+    const { index } = stubIndex({ primary: [UNSCORED_HIT], onRepoQuery: (b) => queries.push(b) });
     await buildLocalIndexedContextForTest(index, "compare acme/app with ACME/App");
-    expect(likes).toEqual(["acme/app#%"]);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain("acme/app#%");
   });
 
   test("the discarded tail is grouped by service + type and ordered largest group first", async () => {

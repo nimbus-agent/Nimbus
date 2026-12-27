@@ -37,12 +37,12 @@ describe("tryDispatchPhase4Rpc", () => {
     // clientId used here, so a clientId/kind swap at the call site cannot coincidentally pass.
     expect(getClientKindCalls).toEqual(["client-xyz"]);
   });
-  test("buildMediaPassDepsInput forwards vlmBaseUrl/vlmModel/maxFrames/fetchBudgetBytes/preferRenditions/vault by VALUE, not just by shape", () => {
+  test("buildMediaPassDepsInput forwards vlmBaseUrl/vlmModel/maxFrames/fetchBudgetBytes/vault by VALUE, not just by shape", () => {
     // Task 8 fix round 1: `vlmBaseUrl`/`vlmModel`/`maxFrames` are OPTIONAL on
     // `BuildMediaPassDepsInput` and default internally inside `buildMediaPassDeps`, so deleting the
     // three forwarding lines here fails no type check and no `media.understand` result — the exact
     // "parses, validates, silently ignored" shape the org-policy fix itself closed. `fetchBudgetBytes`
-    // and `preferRenditions` were the review's Important 3 finding: PR 3 added the config keys but
+    // and the since-removed `preferRenditions` were the review's Important 3 finding: PR 3 added the config keys but
     // this mapping stopped at three fields, so the running byte budget — this PR's headline
     // feature — was un-configurable in production. This asserts on the returned VALUES, and uses
     // distinct non-default values so a field SWAP (e.g. forwarding `vlmModel`'s value into the
@@ -55,7 +55,6 @@ describe("tryDispatchPhase4Rpc", () => {
       vlmModel: "distinctly-non-default-vlm-model",
       maxFrames: 37,
       fetchBudgetBytes: 1024 * 1024 * 1024,
-      preferRenditions: true,
       remoteVlm: null,
     };
     const out = buildMediaPassDepsInput({
@@ -72,7 +71,6 @@ describe("tryDispatchPhase4Rpc", () => {
     expect(out.capabilityDisabled).toBe(true);
     expect(out.enabled).toBe(true);
     expect(out.fetchBudgetBytes).toBe(1024 * 1024 * 1024);
-    expect(out.preferRenditions).toBe(true);
     // Reference equality, not merely "some vault" — proof the SAME instance `ctx.options.vault`
     // carries through, not a freshly constructed one that would authenticate as nobody.
     expect(out.vault).toBe(vault);
@@ -97,7 +95,6 @@ describe("tryDispatchPhase4Rpc", () => {
       vlmModel: "qwen2.5vl:7b",
       maxFrames: 8,
       fetchBudgetBytes: 2 * 1024 * 1024 * 1024,
-      preferRenditions: false,
       remoteVlm: "openai",
     };
     const out = buildMediaPassDepsInput({
@@ -120,7 +117,6 @@ describe("tryDispatchPhase4Rpc", () => {
       vlmModel: "qwen2.5vl:7b",
       maxFrames: 8,
       fetchBudgetBytes: 2 * 1024 * 1024 * 1024,
-      preferRenditions: false,
       remoteVlm: null,
     };
     const withLabel = buildMediaPassDepsInput({
@@ -165,7 +161,6 @@ describe("tryDispatchPhase4Rpc", () => {
       vlmModel: "qwen2.5vl:7b",
       maxFrames: 8,
       fetchBudgetBytes: 2 * 1024 * 1024 * 1024,
-      preferRenditions: false,
       remoteVlm: null,
     };
     const deps = buildMediaPassDeps(

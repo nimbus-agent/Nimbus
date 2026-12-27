@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { dbTransaction } from "../db/write.ts";
 import { deleteItemByPrimaryKey } from "./item-store.ts";
 
 /**
@@ -30,6 +31,8 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   // Phase 12 slice 6: code imports, replaced per root (`imp:<rootKey>:` prefix) only after a complete walk.
   // Code symbols: a read file's own rows, and per root (`sym:<rootKey>:`) only after a complete walk.
   filesystem: ["code_import", "code_symbol"],
+  // B86: open issues and hotspots, removed per project only after a complete read of what is open.
+  sonarqube: ["code_issue", "security_hotspot"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */
@@ -49,13 +52,17 @@ export type ReplaceItemSetOptions = {
   readonly endBeforeMs?: number;
   /** A row is a candidate only when its `external_id` starts with this (a JS `startsWith`, never `LIKE`). */
   readonly externalIdPrefix?: string;
-  /** A row is a candidate only when its metadata `key` is a string that `values` lists. */
-  readonly metadataIn?: ReplaceItemSetMetadataMatch;
+  /**
+   * A row is a candidate only when its metadata `key` is a string that `values` lists. Of a list of
+   * matches every one must hold; an empty list is refused.
+   */
+  readonly metadataIn?: ReplaceItemSetMetadataMatch | readonly ReplaceItemSetMetadataMatch[];
   /**
    * A row is a candidate only when its metadata `key` is not a string that `values` lists (an absent
    * or non-string value counts as unlisted). A row whose metadata does not parse is never a candidate.
+   * With `presentOnly`, a row whose value is absent, not a string or empty is not a candidate either.
    */
-  readonly metadataNotIn?: ReplaceItemSetMetadataMatch;
+  readonly metadataNotIn?: ReplaceItemSetMetadataMatch & { readonly presentOnly?: boolean };
 };
 
 type CandidateRow = { id: string; external_id: string; metadata: string | null };
@@ -81,18 +88,31 @@ function endMsOf(meta: Record<string, unknown> | undefined): number | undefined 
 type MetadataSet = { readonly key: string; readonly values: ReadonlySet<string> };
 
 type Narrowing = Pick<ReplaceItemSetOptions, "endBeforeMs" | "externalIdPrefix"> & {
-  readonly metadataIn: MetadataSet | undefined;
-  readonly metadataNotIn: MetadataSet | undefined;
+  readonly metadataIn: readonly MetadataSet[];
+  readonly metadataNotIn: (MetadataSet & { readonly presentOnly: boolean }) | undefined;
 };
 
-function metadataSet(match: ReplaceItemSetMetadataMatch | undefined): MetadataSet | undefined {
-  return match === undefined ? undefined : { key: match.key, values: new Set(match.values) };
+function matchList(
+  match: ReplaceItemSetOptions["metadataIn"],
+): readonly ReplaceItemSetMetadataMatch[] {
+  if (match === undefined) return [];
+  return "key" in match ? [match] : match;
+}
+
+function metadataSet(match: ReplaceItemSetMetadataMatch): MetadataSet {
+  return { key: match.key, values: new Set(match.values) };
+}
+
+/** `meta[key]` when it is a string. */
+function stringAt(meta: Record<string, unknown>, key: string): string | undefined {
+  const value = Object.hasOwn(meta, key) ? meta[key] : undefined;
+  return typeof value === "string" ? value : undefined;
 }
 
 /** Whether `meta[key]` is a string that `values` lists. */
 function listedIn(meta: Record<string, unknown>, match: MetadataSet): boolean {
-  const value = Object.hasOwn(meta, match.key) ? meta[match.key] : undefined;
-  return typeof value === "string" && match.values.has(value);
+  const value = stringAt(meta, match.key);
+  return value !== undefined && match.values.has(value);
 }
 
 function validateMetadataMatch(match: ReplaceItemSetMetadataMatch | undefined): void {
@@ -129,7 +149,10 @@ function validate(
   if (opts.externalIdPrefix !== undefined && opts.externalIdPrefix === "") {
     throw new Error("replaceItemSet externalIdPrefix must not be empty.");
   }
-  validateMetadataMatch(opts.metadataIn);
+  if (Array.isArray(opts.metadataIn) && opts.metadataIn.length === 0) {
+    throw new Error("replaceItemSet metadataIn must not be an empty list.");
+  }
+  for (const match of matchList(opts.metadataIn)) validateMetadataMatch(match);
   validateMetadataMatch(opts.metadataNotIn);
 }
 
@@ -140,13 +163,11 @@ function metadataNarrowingKeeps(row: CandidateRow, opts: Narrowing): boolean {
     const end = endMsOf(meta);
     if (end === undefined || end >= opts.endBeforeMs) return false;
   }
-  if (opts.metadataIn !== undefined && (meta === undefined || !listedIn(meta, opts.metadataIn))) {
-    return false;
-  }
-  if (opts.metadataNotIn !== undefined) {
-    return meta !== undefined && !listedIn(meta, opts.metadataNotIn);
-  }
-  return true;
+  if (!opts.metadataIn.every((match) => meta !== undefined && listedIn(meta, match))) return false;
+  const notIn = opts.metadataNotIn;
+  if (notIn === undefined) return true;
+  if (meta === undefined || listedIn(meta, notIn)) return false;
+  return !notIn.presentOnly || (stringAt(meta, notIn.key) ?? "") !== "";
 }
 
 function isCandidate(row: CandidateRow, keepSet: ReadonlySet<string>, opts: Narrowing): boolean {
@@ -202,13 +223,19 @@ export function replaceItemSetRows(
   ) as CandidateRow[];
   const narrowing: Narrowing = {
     ...opts,
-    metadataIn: metadataSet(opts.metadataIn),
-    metadataNotIn: metadataSet(opts.metadataNotIn),
+    metadataIn: matchList(opts.metadataIn).map(metadataSet),
+    metadataNotIn:
+      opts.metadataNotIn === undefined
+        ? undefined
+        : {
+            ...metadataSet(opts.metadataNotIn),
+            presentOnly: opts.metadataNotIn.presentOnly === true,
+          },
   };
   const doomed = rows.filter((row) => isCandidate(row, keepSet, narrowing));
   if (doomed.length === 0) return 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const row of doomed) deleteItemByPrimaryKey(db, row.id);
-  })();
+  });
   return doomed.length;
 }

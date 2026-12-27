@@ -1,7 +1,7 @@
 /** The Create Watcher form's fields. */
 
 import { FormDialog } from "../chrome/FormDialog";
-import { ACTION_TYPES, CONDITION_TYPES, type ConditionType } from "./condition-types";
+import { CONDITION_TYPES, type ConditionType } from "./condition-types";
 import { GraphConditionBuilder } from "./GraphConditionBuilder";
 import { useCreateWatcherForm } from "./useCreateWatcherForm";
 
@@ -80,32 +80,7 @@ export function CreateWatcherDialog({ onClose, onCreated }: Readonly<CreateDialo
         />
       )}
 
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Action type</span>
-        <select
-          aria-label="Action type"
-          className="border rounded px-2 py-1"
-          value={form.actionType}
-          onChange={(e) => form.setActionType(e.target.value)}
-        >
-          {ACTION_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Action JSON</span>
-        <textarea
-          aria-label="Action JSON"
-          className="border rounded px-2 py-1 font-mono text-xs"
-          rows={3}
-          value={form.actionJson}
-          onChange={(e) => form.setActionJson(e.target.value)}
-        />
-      </label>
+      <p className="text-sm text-neutral-500">When it fires, Nimbus shows a notification.</p>
     </FormDialog>
   );
 }

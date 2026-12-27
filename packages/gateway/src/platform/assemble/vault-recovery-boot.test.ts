@@ -421,6 +421,16 @@ describe("the boot OAuth migration runs before the sweep (assemble.ts order)", (
     expect(getConnectorHealth(b.db, "gmail").state).toBe("unauthenticated");
   });
 
+  test("a lone unreadable google_photos key asks for nothing: no warning, not ledgered", async () => {
+    const fake = new ScriptedVault();
+    fake.script.set("google_photos.oauth", "unreadable");
+    const b = boot(fake);
+    await b.run();
+    expect(b.warn).toEqual([]);
+    expect(b.ledger.keys()).toEqual([]);
+    expect(fake.deleted).toEqual([]);
+  });
+
   test("a locked keychain still fails the migration fast and changes nothing", async () => {
     const fake = new ScriptedVault();
     fake.script.set("microsoft.oauth", "locked");

@@ -243,23 +243,21 @@ describe("greenhouse-sync against Bun.serve fake API", () => {
     expect(result.cursor?.startsWith("nimbus-greenhouse1:")).toBe(true);
   });
 
-  test("first-page 5xx degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("first-page 5xx fails the run", async () => {
     h = startHarness({ status: 503 });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("greenhouse.api_key", "k");
     const syncable = createGreenhouseSyncable({ ensureGreenhouseMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-greenhouse1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("greenhouse jobs: HTTP 503");
   });
 
-  test("first-page parse error degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("first-page parse error fails the run", async () => {
     h = startHarness({ badJson: true });
     restoreFetch = withRewrittenFetch(h.fake.baseUrl);
     await h.vault.set("greenhouse.api_key", "k");
     const syncable = createGreenhouseSyncable({ ensureGreenhouseMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-greenhouse1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "greenhouse jobs: the answer was not JSON",
+    );
   });
 });

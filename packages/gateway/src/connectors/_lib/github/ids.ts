@@ -3,6 +3,21 @@ import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
 /** The GitHub connector's sync-cursor prefix; the cursor's `login` is the authenticated user. */
 export const GITHUB_CURSOR_PREFIX = "nimbus-ghub1:";
 
+const GITHUB_NAME_RE = /^[\w.-]{1,100}$/;
+/** A name that is entirely dots (`.`, `..`, `...`) is a path-traversal segment, not a name. */
+const ALL_DOTS_RE = /^\.+$/;
+
+/** One path segment of a repository's name, safe to place in an API path as it is. */
+export function isGithubName(name: string): boolean {
+  return GITHUB_NAME_RE.test(name) && !ALL_DOTS_RE.test(name);
+}
+
+/** `<owner>/<repo>`, both safe to place in an API path as they are. */
+export function isGithubRepoFull(repoFull: string): boolean {
+  const parts = repoFull.split("/");
+  return parts.length === 2 && parts.every(isGithubName);
+}
+
 /**
  * GitHub item external ids shared by `github-sync.ts`, the events feed's review writer and the review pass.
  * A child id is its pull request's id plus a suffix, so a review fetched by both writers is one row.

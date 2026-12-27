@@ -4,6 +4,8 @@ import { basename, join } from "node:path";
 export type DiscoveryOptions = {
   maxWalkDepth: number;
   ignoreGlobs: readonly string[];
+  /** Called for each folder or spec file that could not be read, so the list may lack specs. */
+  onUnreadable?: () => void;
 };
 
 const DEFAULT_IGNORE_DIRS = new Set([
@@ -67,10 +69,11 @@ type DirEntry = {
   isSymbolicLink: () => boolean;
 };
 
-function readDirEntries(dir: string): readonly DirEntry[] {
+function readDirEntries(dir: string, opts: DiscoveryOptions): readonly DirEntry[] {
   try {
     return readdirSync(dir, { withFileTypes: true });
   } catch {
+    opts.onUnreadable?.();
     return [];
   }
 }
@@ -87,7 +90,7 @@ function maybePushSpecFile(abs: string, rel: string, opts: DiscoveryOptions, out
       out.push(abs);
     }
   } catch {
-    // ignore — file disappeared between readdir and stat
+    opts.onUnreadable?.(); // or it disappeared between readdir and stat: the next pass tells
   }
 }
 
@@ -101,7 +104,7 @@ function walk(
   if (depth > opts.maxWalkDepth) {
     return;
   }
-  for (const e of readDirEntries(dir)) {
+  for (const e of readDirEntries(dir, opts)) {
     if (e.isSymbolicLink()) {
       continue;
     }

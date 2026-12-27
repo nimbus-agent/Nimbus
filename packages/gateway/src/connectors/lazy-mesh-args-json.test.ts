@@ -12,6 +12,9 @@ import { LazyConnectorMesh, type MeshLogger } from "./lazy-mesh/index.ts";
 function makePaths(): PlatformPaths {
   const root = mkdtempSync(join(tmpdir(), "nimbus-lazy-mesh-test-"));
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: root,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: root,
     dataDir: join(root, "data"),
     logDir: join(root, "logs"),

@@ -6,9 +6,12 @@
  * uncovered branch.  No mock.module usage; all seams are real implementations.
  */
 import { describe, expect, test } from "bun:test";
+import { writeRemoveIntent } from "../../connectors/remove-intent.ts";
+import { upsertIndexedItem } from "../../index/item-store.ts";
+import { createGrant } from "../../multimodal/media-grant-store.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
-import { handleConnectorRemove } from "./removal.ts";
+import { handleConnectorRemove, resumePendingRemovals } from "./removal.ts";
 import { makeSchedulerStub, setupRemovalTests } from "./testing/removal.test-helpers.ts";
 
 const scene = setupRemovalTests();
@@ -342,5 +345,114 @@ describe("handleConnectorRemove — error paths", () => {
     await expect(handleConnectorRemove(buildCtx({ serviceId: "slack" }))).rejects.toMatchObject({
       rpcCode: -32602,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The retired google_photos connector
+// ---------------------------------------------------------------------------
+
+function addPhotoWithDerivedRows(): void {
+  const db = scene.fixture.localIndex.getDatabase();
+  upsertIndexedItem(db, {
+    service: "google_photos",
+    type: "photo",
+    externalId: "p1",
+    title: "beach.jpg",
+    modifiedAt: 1_000,
+    syncedAt: 1_000,
+  });
+  upsertIndexedItem(db, {
+    service: "nimbus",
+    type: "image_understanding",
+    externalId: "google_photos:p1:understanding",
+    title: "Caption",
+    modifiedAt: 1_000,
+    syncedAt: 1_000,
+    metadata: { derivedFrom: "google_photos:p1" },
+  });
+  createGrant(db, {
+    itemId: "google_photos:p1",
+    modality: "image",
+    modelVendor: "openai",
+    nowMs: 1_000,
+  });
+}
+
+function count(sql: string): number {
+  return (
+    scene.fixture.localIndex.getDatabase().query<{ n: number }, []>(sql).get()?.n ?? Number.NaN
+  );
+}
+
+const CAPTIONS = "SELECT COUNT(*) AS n FROM item WHERE type = 'image_understanding'";
+const ACTIVE_GRANTS = "SELECT COUNT(*) AS n FROM media_grant WHERE revoked_at IS NULL";
+
+describe("handleConnectorRemove — retired google_photos", () => {
+  test("sweeps the captions and grants of the removed photos", async () => {
+    registerConnector("google_photos");
+    addPhotoWithDerivedRows();
+
+    const r = await handleConnectorRemove(buildCtx({ serviceId: "google_photos" }));
+
+    expect((r.value as { itemsDeleted: number }).itemsDeleted).toBe(1);
+    expect(count(CAPTIONS)).toBe(0);
+    expect(count(ACTIVE_GRANTS)).toBe(0);
+  });
+
+  test("a removal finished at the next start sweeps them too", async () => {
+    addPhotoWithDerivedRows();
+    writeRemoveIntent(scene.fixture.localIndex.getDatabase(), "google_photos");
+
+    await resumePendingRemovals(scene.fixture.vault, scene.fixture.localIndex);
+
+    expect(count(CAPTIONS)).toBe(0);
+    expect(count(ACTIVE_GRANTS)).toBe(0);
+  });
+
+  test("a failed Vault delete restores the keys", async () => {
+    registerConnector("google_photos");
+    const inner = scene.fixture.vault;
+    await inner.set("google.oauth", "shared");
+    await inner.set("google_photos.oauth", "photos");
+    const vault: NimbusVault = {
+      ...inner,
+      get: (k) => inner.get(k),
+      set: (k, v) => inner.set(k, v),
+      listKeys: (p) => inner.listKeys(p),
+      delete: (k) =>
+        k === "google.oauth" ? Promise.reject(new Error("vault locked")) : inner.delete(k),
+    };
+
+    await expect(
+      handleConnectorRemove(buildCtx({ serviceId: "google_photos" }, undefined, vault)),
+    ).rejects.toThrow("vault locked");
+
+    expect(await inner.get("google_photos.oauth")).toBe("photos");
+    expect(await inner.get("google.oauth")).toBe("shared");
+  });
+
+  test("a failed removal does not undo a sign-in made meanwhile", async () => {
+    registerConnector("google_photos");
+    const inner = scene.fixture.vault;
+    await inner.set("google_gmail.oauth", "old gmail");
+    await inner.set("google_photos.oauth", "photos");
+    const vault: NimbusVault = {
+      ...inner,
+      get: (k) => inner.get(k),
+      set: (k, v) => inner.set(k, v),
+      listKeys: (p) => inner.listKeys(p),
+      delete: async () => {
+        await inner.set("google_gmail.oauth", "new gmail");
+        throw new Error("vault locked");
+      },
+    };
+
+    await expect(
+      handleConnectorRemove(buildCtx({ serviceId: "google_photos" }, undefined, vault)),
+    ).rejects.toThrow("vault locked");
+
+    expect(await inner.get("google_gmail.oauth")).toBe("new gmail");
+    expect(await inner.get("google_photos.oauth")).toBe("photos");
   });
 });

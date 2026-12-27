@@ -12,7 +12,7 @@
  * and the run refuses up front (spec § 16.9) once the cost would exceed `--budget`, so the
  * confirmation `--yes` exists to provide (bound the blast radius before it happens) is already
  * structural here. Understanding itself still runs entirely through local models; only the
- * *fetch* of a cloud-backed artifact's bytes (Drive/Photos/OneDrive, PR 3) leaves the machine, and
+ * *fetch* of a cloud-backed artifact's bytes (Drive/OneDrive, PR 3) leaves the machine, and
  * that leg is budgeted, capped, and I29-ledgered rather than unbounded — so a `--yes` gate here
  * would be ceremony that trains users to type it without reading it, not a real guardrail.
  */
@@ -46,8 +46,8 @@ export type MediaStopReason = "completed" | "budget_exhausted" | "rate_limited";
 /**
  * Mirrors the gateway's `MediaPassSummary`. `stopReason` and `cloudBytesFetched` are REQUIRED,
  * not optional-with-a-default: the gateway refuses a run whose priced cost exceeds the byte
- * budget and leaves the resume cursor untouched, expecting the operator to raise `--budget` or
- * pass `--renditions`. A `stopReason` that silently defaulted to "completed" would make that
+ * budget and leaves the resume cursor untouched, expecting the operator to raise `--budget`.
+ * A `stopReason` that silently defaulted to "completed" would make that
  * refusal indistinguishable on screen from a run that legitimately found nothing to do — the pass
  * would appear to succeed while doing nothing, every run, forever.
  */
@@ -62,7 +62,7 @@ export interface CliSummary {
    * Mirrors the gateway's `PreflightRefusal` (`multimodal/media-pass.ts`). Non-null ONLY for a
    * pre-flight refusal — the case where the gateway priced the page, refused it before fetching a
    * byte, and left the cursor untouched, so the identical refusal repeats every run until a human
-   * raises the budget or asks for renditions. These are the numbers that say which knob to move,
+   * raises the budget. These are the numbers that say which knob to move,
    * and `renderSummary` MUST print them: generic guidance over an all-zero summary was what the
    * user saw before, on the one screen where the evidence matters most.
    */
@@ -276,7 +276,7 @@ function stopReasonGuidance(
     case "budget_exhausted":
       return [
         "Run stopped: byte budget reached before every candidate could be priced or fetched.",
-        'Resumable — raise --budget, or fetch smaller downsized copies with --renditions, then re-run "nimbus media understand".',
+        'Resumable — raise --budget, then re-run "nimbus media understand".',
       ];
     case "rate_limited":
       return [
@@ -294,8 +294,7 @@ function stopReasonGuidance(
  * and refused, and `stopReasonGuidance`'s "byte budget reached before every candidate could be
  * priced or fetched" describes a MID-RUN stop — a run that fetched, advanced its cursor and
  * resumes on its own. This outcome fetched nothing, attempted nothing and moved no cursor, so the
- * identical refusal repeats on every subsequent run until a human raises the budget or asks for
- * renditions. That makes this the one screen where the priced numbers must appear: they are the
+ * identical refusal repeats on every subsequent run until a human raises the budget. That makes this the one screen where the priced numbers must appear: they are the
  * evidence for the decision the refusal is demanding, and they were computed and discarded until
  * `preflightRefusal` carried them out (spec § 16.9).
  */
@@ -303,8 +302,8 @@ function renderPreflightRefusal(refusal: CliPreflightRefusal): string {
   const localCount = refusal.candidateCount - refusal.cloudCount;
   return [
     `Refused before fetching anything: ${refusal.candidateCount} candidate${refusal.candidateCount === 1 ? "" : "s"} found, none attempted.`,
-    `${refusal.candidateCount} artifacts · ${refusal.knownCount} with known size ~ ${formatBytes(refusal.knownBytes)} · ${refusal.unknownCount} unknown (google_photos indexes no byte size)`,
-    `Refusing: known bytes exceed the fetch budget (${formatBytes(refusal.budgetBytes)}). Nothing was fetched and the resume cursor is untouched, so every re-run is refused identically until you raise the budget or choose renditions.`,
+    `${refusal.candidateCount} artifacts · ${refusal.knownCount} with known size ~ ${formatBytes(refusal.knownBytes)} · ${refusal.unknownCount} unknown size`,
+    `Refusing: known bytes exceed the fetch budget (${formatBytes(refusal.budgetBytes)}). Nothing was fetched and the resume cursor is untouched, so every re-run is refused identically until you raise the budget.`,
     // Named only when there ARE local candidates, so the sentence never reads as a contradiction on
     // an all-cloud page. Stated because the old wording omitted it and the omission misleads: the
     // refusal returns before the candidate loop starts, so a local file needing no network at all
@@ -316,8 +315,6 @@ function renderPreflightRefusal(refusal: CliPreflightRefusal): string {
       : []),
     "",
     "  --budget <size>   raise the ceiling for one run (e.g. --budget 4GB)",
-    "  --renditions      fetch downscaled/audio-only copies where available",
-    "  --originals       fetch as-is, this run only",
   ].join("\n");
 }
 
@@ -333,7 +330,7 @@ function renderPreflightRefusal(refusal: CliPreflightRefusal): string {
  *
  * A PRE-FLIGHT refusal (`preflightRefusal !== null`) takes that block over entirely and prints the
  * numbers the gateway actually computed: artifacts found, how many were priceable and to what
- * total, how many were not, and the budget the total exceeded, plus the flags that change the
+ * total, how many were not, and the budget the total exceeded, plus the flag that changes the
  * outcome. It is the one outcome that repeats forever until a human acts (nothing fetched, cursor
  * untouched), so printing generic guidance over an all-zero summary there withheld exactly the
  * evidence the decision needs (spec § 16.9).
@@ -373,8 +370,6 @@ Usage:
                            [--since <days>]
                            [--limit N]           (default 50)
                            [--budget <bytes>]     (e.g. 500MB, 4GiB — cloud fetches only)
-                           [--renditions]         (prefer smaller downsized copies over originals)
-                           [--originals]          (always fetch the original, never a rendition)
                            [--json]
 
   nimbus media allow-remote <itemId>... --vendor <name>
@@ -391,7 +386,7 @@ MUST also pass --limit — there is no default, since an unbounded grant must ne
 id (never "revoke everything").
 
 Runs the budgeted, resumable understanding pass over indexed local AND cloud-backed (Google Drive,
-Google Photos, OneDrive) audio, video and still images: transcribes recordings and captions images
+OneDrive) audio, video and still images: transcribes recordings and captions images
 (plus a small number of sampled video frames) that have not been understood yet, and writes the
 result back into the index so it becomes searchable and available to agents. Omit --modality to
 discover both image and audio/video candidates in one pass.
@@ -402,7 +397,7 @@ just without frame captions.
 
 A cloud-backed candidate's bytes are priced before any fetch happens; if fetching everything found
 this run would exceed --budget, the run refuses up front rather than fetching part of it and
-stopping mid-way. --renditions and --originals are mutually exclusive.
+stopping mid-way.
 
   * Local models, budgeted cloud fetch: understanding itself is always local (spec § 3.4); only a
     cloud-backed candidate's bytes leave the machine, capped by --budget and I29-ledgered — which
@@ -434,6 +429,12 @@ export async function runMediaCmd(args: string[]): Promise<void> {
   const isJson = args.includes("--json");
   const parsed = parseMediaArgs(args.filter((a) => a !== "--json"));
 
+  // Still accepted, so an existing script keeps working. stderr: stdout stays clean for --json.
+  if (parsed.params.renditions === true) {
+    process.stderr.write(
+      "--renditions does nothing now: only the removed Google Photos connector offered smaller copies.\n",
+    );
+  }
   const summary = await withGatewayIpc((c) =>
     c.call<CliSummary>("media.understand", parsed.params),
   );

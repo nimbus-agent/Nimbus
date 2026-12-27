@@ -199,6 +199,9 @@ describe("chatops e2e (real gateway subprocess + mock connector sink)", () => {
 
   beforeAll(async () => {
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(tmp, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmp, "config"),
       dataDir,
       logDir: join(tmp, "logs"),

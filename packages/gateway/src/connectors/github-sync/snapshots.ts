@@ -14,6 +14,7 @@ import {
   buildGithubEventHeaders,
   throwGithubRateLimitErrorIfApplicable,
 } from "../github-rest-support.ts";
+import { isOlderThanStored } from "../github-stored-age.ts";
 import type { GithubSyncCursorV1 } from "../github-sync-cursor.ts";
 import { fetchSameOriginOnly } from "../same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
@@ -94,7 +95,10 @@ async function githubSnapshotSearch(
   };
 }
 
-/** Upserts one search hit as an issue or a PR; returns its external id, or `undefined` to skip it. */
+/**
+ * Upserts one search hit as an issue or a PR, unless the stored row is newer (the search index lags); returns
+ * its external id, or `undefined` to skip it.
+ */
 function githubSnapshotUpsertHit(
   ctx: SyncContext,
   hit: Record<string, unknown> | undefined,
@@ -106,11 +110,13 @@ function githubSnapshotUpsertHit(
   const num = numberField(hit, "number");
   if (repoFull === undefined || num === undefined) return undefined;
   if (hit["pull_request"] !== undefined) {
-    upsertPr(ctx, repoFull, hit, now);
-    return githubPrExternalId(repoFull, num);
+    const prId = githubPrExternalId(repoFull, num);
+    if (!isOlderThanStored(ctx, prId, hit)) upsertPr(ctx, repoFull, hit, now);
+    return prId;
   }
-  upsertFromIssue(ctx, repoFull, hit, now);
-  return githubIssueExternalId(repoFull, num);
+  const issueId = githubIssueExternalId(repoFull, num);
+  if (!isOlderThanStored(ctx, issueId, hit)) upsertFromIssue(ctx, repoFull, hit, now);
+  return issueId;
 }
 
 /**

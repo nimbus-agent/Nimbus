@@ -40,6 +40,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { extensionStageRootFor, sandboxCwdFor } from "../../src/platform/sandbox/sandbox-cwd.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 
 // --- TestIpcClient + until copied verbatim from user-mcp.e2e.test.ts ---
 
@@ -358,8 +359,7 @@ describe.skipIf(!sandboxAvailable)("an approved extension over a real gateway", 
   const grantedDir = join(tmp, "granted");
   const allowed = join(grantedDir, "allowed.txt");
   const paths = {
-    configDir: join(tmp, "config"),
-    dataDir: join(tmp, "data"),
+    ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
     logDir: join(tmp, "logs"),
     socketPath:
       process.platform === "win32"

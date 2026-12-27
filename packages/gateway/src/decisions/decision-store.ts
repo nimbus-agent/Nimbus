@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { replaceEvidence } from "./decision-store/pass-writes.ts";
 import type { DecisionEvidence } from "./decision-types.ts";
 
@@ -51,7 +51,7 @@ export interface AgentDecisionInsert {
  * collision would be a bug and must throw (rolling the accept back), not overwrite.
  */
 export function insertAgentDecision(db: Database, d: AgentDecisionInsert): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(
       db,
       `INSERT INTO decision_record
@@ -72,7 +72,7 @@ export function insertAgentDecision(db: Database, d: AgentDecisionInsert): void 
       ],
     );
     replaceEvidence(db, d.id, d.evidence);
-  })();
+  });
 }
 
 export function agentDecisionOwned(db: Database, id: string, captureId: string): boolean {
@@ -88,14 +88,14 @@ export function agentDecisionOwned(db: Database, id: string, captureId: string):
 /** Revoke's inverse: deletes the row ONLY while this capture still owns it (spec § 5.3). */
 export function deleteAgentDecision(db: Database, id: string, captureId: string): boolean {
   let deleted = false;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (!agentDecisionOwned(db, id, captureId)) return;
     // Explicit, not left to the cascade: the cascade needs `foreign_keys = ON` on THIS connection.
     dbRun(db, "DELETE FROM decision_evidence WHERE decision_id = ?", [id]);
     deleted =
       dbRun(db, "DELETE FROM decision_record WHERE id = ? AND capture_id = ?", [id, captureId])
         .changes === 1;
-  })();
+  });
   return deleted;
 }
 

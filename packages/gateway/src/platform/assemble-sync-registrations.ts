@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import type { NimbusMondayToml } from "../config/monday-toml.ts";
+import type { DiscordHistoryDays } from "../config/nimbus-toml-discord.ts";
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
 import { createAirflowSyncable } from "../connectors/airflow-sync.ts";
 import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
@@ -33,7 +35,6 @@ import { createGmailSyncable } from "../connectors/gmail-sync.ts";
 import { createGoogleCalendarSyncable } from "../connectors/google-calendar-sync.ts";
 import { createGoogleDriveSyncable } from "../connectors/google-drive-sync.ts";
 import { createGoogleMeetSyncable } from "../connectors/google-meet-sync.ts";
-import { createGooglePhotosSyncable } from "../connectors/google-photos-sync.ts";
 import { createGrafanaSyncable } from "../connectors/grafana-sync.ts";
 import { createGreenhouseSyncable } from "../connectors/greenhouse-sync.ts";
 import { createHubspotSyncable } from "../connectors/hubspot-sync.ts";
@@ -48,6 +49,7 @@ import { createLinearSyncable } from "../connectors/linear-sync.ts";
 import { createMendeleySyncable } from "../connectors/mendeley-sync.ts";
 import { createMercurySyncable } from "../connectors/mercury-sync.ts";
 import { createMiroSyncable } from "../connectors/miro-sync.ts";
+import { createMondaySyncable } from "../connectors/monday-sync.ts";
 import { createNetlifySyncable } from "../connectors/netlify-sync.ts";
 import { createNewrelicSyncable } from "../connectors/newrelic-sync.ts";
 import { createNotionSyncable } from "../connectors/notion-sync.ts";
@@ -85,6 +87,10 @@ export type ConnectorMeshSyncableOptions = {
   db: Database;
   pagerdutyMaxPagesPerSync: number;
   workdayConfig: NimbusWorkdayToml;
+  /** `[connectors.discord] history_days`. */
+  discordHistoryDays: DiscordHistoryDays;
+  /** `[monday]`, read per sync; absent means the defaults. */
+  mondayConfig?: () => NimbusMondayToml;
   /** `[briefing] snapshot_interval_minutes`, read per sync (Phase 10 MB1); absent means 15. */
   briefingSnapshotIntervalMinutes?: () => number;
   /** `[finops] max_series`, read per sync (Phase 10 FO2); absent means 500. */
@@ -110,11 +116,6 @@ export function registerConnectorMeshSyncables(
   );
   syncScheduler.register(
     createGmailSyncable({
-      ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createGooglePhotosSyncable({
       ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
     }),
   );
@@ -176,6 +177,12 @@ export function registerConnectorMeshSyncables(
     }),
   );
   syncScheduler.register(
+    createMondaySyncable({
+      ensureMondayMcpRunning: () => connectorMesh.ensureMondayRunning(),
+      ...(options.mondayConfig === undefined ? {} : { config: options.mondayConfig }),
+    }),
+  );
+  syncScheduler.register(
     createJiraSyncable({
       ensureJiraMcpRunning: () => connectorMesh.ensureJiraRunning(),
       ...snapshotInterval,
@@ -205,6 +212,7 @@ export function registerConnectorMeshSyncables(
   syncScheduler.register(
     createDiscordSyncable({
       ensureDiscordMcpRunning: () => connectorMesh.ensureDiscordRunning(),
+      historyDays: options.discordHistoryDays,
     }),
   );
   syncScheduler.register(

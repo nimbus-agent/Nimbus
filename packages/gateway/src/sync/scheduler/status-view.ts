@@ -2,7 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { getConnectorHealth } from "../../connectors/health.ts";
-import type { SchedulerStateRow } from "../scheduler-state-repository.ts";
+import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
 import { statusLastError } from "../status-last-error.ts";
 import type { SyncStatus } from "../types.ts";
 
@@ -20,7 +20,7 @@ export function connectorDepth(
   return (row.depth ?? "full") as "metadata_only" | "summary" | "full";
 }
 
-export function syncStatusOf(
+function syncStatusOf(
   db: Database,
   serviceId: string,
   row: SchedulerStateRow,
@@ -45,12 +45,34 @@ export function syncStatusOf(
     nextSyncAt: row.next_sync_at,
     intervalMs: row.interval_ms,
     itemCount: run.itemCount,
-    // A pause carries its reason in the health row, and it wins over a stale sync error.
-    lastError: statusLastError(status === "paused", row.error_msg, health.lastError),
+    // A pause and a rate limit carry their reason in the health row; it wins over a stale sync error.
+    lastError: statusLastError(
+      status === "paused",
+      health.state === "rate_limited",
+      row.error_msg,
+      health.lastError,
+    ),
     consecutiveFailures: row.consecutive_failures,
     healthState: health.state,
     healthRetryAfterMs: health.retryAfter === undefined ? null : health.retryAfter.getTime(),
     depth,
     enabled: status !== "paused",
   };
+}
+
+/** The status of each of `serviceIds` that has a scheduler row. */
+export function syncStatuses(
+  db: Database,
+  sched: SchedulerStateRepository,
+  serviceIds: readonly string[],
+  inFlight: ReadonlySet<string>,
+): SyncStatus[] {
+  const out: SyncStatus[] = [];
+  for (const id of serviceIds) {
+    const row = sched.loadState(id);
+    if (row === null) continue;
+    const itemCount = sched.countItemsForService(id);
+    out.push(syncStatusOf(db, id, row, { itemCount, syncing: inFlight.has(id) }));
+  }
+  return out;
 }

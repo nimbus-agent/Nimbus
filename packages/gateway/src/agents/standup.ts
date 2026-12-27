@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { GapNote } from "@nimbus-dev/sdk";
+import { joinWords, STATUS_CATEGORY_TRACKERS } from "../trackers/registry.ts";
 
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import { type GitRunner, resolveSelfPerson } from "./_lib/self-person.ts";
@@ -167,7 +168,10 @@ function substrateGaps(): GapNote[] {
       category: "missing_entity_type",
       detail:
         "Tickets you moved or commented on are absent and cannot be listed: ticket comments are " +
-        "not indexed as items, and Jira and Linear are indexed with only a ticket's current " +
+        `not indexed as items, and ${joinWords(
+          STATUS_CATEGORY_TRACKERS.map((t) => t.label),
+          "and",
+        )} are indexed with only a ticket's current ` +
         "status rather than its transitions, so there is no record of a status change. Only " +
         "tickets you OPENED in the window appear below.",
       remediation:

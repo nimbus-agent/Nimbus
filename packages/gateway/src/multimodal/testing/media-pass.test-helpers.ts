@@ -69,15 +69,18 @@ export function setupMediaPassTests() {
     });
   }
 
-  /** google_photos never indexes a byte size at all — there is no `sizeBytes` option here. */
-  function addPhotosItem(
+  /**
+   * A OneDrive item: the cloud arm that must RESOLVE its byte URL before fetching it. `size` is left
+   * out unless given, so the artifact's size reads as unknown.
+   */
+  function addOneDriveItem(
     externalId: string,
     opts: { readonly modality?: "image" | "av" } = {},
   ): void {
     const modality = opts.modality ?? "image";
     upsertIndexedItem(db, {
-      service: "google_photos",
-      type: "photo",
+      service: "onedrive",
+      type: "file",
       externalId,
       title: `${externalId}`,
       bodyPreview: "",
@@ -109,7 +112,6 @@ export function setupMediaPassTests() {
       // A local-only pass never reaches the cloud arm, so this budget is deliberately generous
       // (never the trigger) unless a test overrides it — the cloud tests below always do.
       fetchBudgetBytes: Number.MAX_SAFE_INTEGER,
-      preferRenditions: false,
       cloudBytes: cloudDeps(),
       ...over,
     };
@@ -130,7 +132,7 @@ export function setupMediaPassTests() {
     },
     addMediaFile,
     addDriveItem,
-    addPhotosItem,
+    addOneDriveItem,
     deps,
   };
 }

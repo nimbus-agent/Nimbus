@@ -115,14 +115,14 @@ describeWithFetchRestore("semgrep sync: twins under one syntactic id keep the mo
 });
 
 describeWithFetchRestore("semgrep sync: an HTTP error on the first findings page", () => {
-  test("reports the failure: the incoming cursor is kept, nothing upserted", async () => {
+  test("reports the failure: the run fails with a fixed message", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (async (): Promise<Response> =>
       new Response("unauthorized", { status: 401 })) as unknown as typeof fetch;
     const incoming = "nimbus-semgrep1:earlier";
-    const r = await syncable().sync(ctxFor(db), incoming);
-    expect(r.cursor).toBe(incoming);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(syncable().sync(ctxFor(db), incoming)).rejects.toThrow(
+      "semgrep findings: HTTP 401, sign in again",
+    );
   });
 
   test("an error after page 0 keeps the pages read and reports success", async () => {

@@ -16,6 +16,15 @@ import { BOT_PR_LANE_EXEMPTIONS } from "./exemptions-bot-pr.ts";
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
 export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
+  // ── trackers/registry.ts (the shared tracker list) ──────────────────────────────────────
+  {
+    file: "packages/gateway/src/trackers/registry.ts",
+    key: "due_kind",
+    category: "by-design",
+    reads: 1,
+    reason:
+      "effectiveDueKind reads a row's own due_kind, for a tracker with both dated and timed due values (monday.com, not built yet). No writer sets it today, and a row without it takes its tracker's rule, which is what every Jira, Linear and GitHub row does. workItemMetadata (trackers/work-item.ts) is what will write it.",
+  },
   // ── flags/stale-flags.ts (Phase 8 S2b, Statsig) ──────────────────────────────────────────
   {
     file: "packages/gateway/src/flags/stale-flags.ts",
@@ -189,7 +198,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     category: "by-design",
     reads: 1,
     reason:
-      "findCandidates reads path into MediaCandidate.sourcePath; only filesystem media rows carry a local path, and a null sourcePath on a Google Photos/Drive/OneDrive candidate is what routes it to the cloud byte-fetch (multimodal/cloud-bytes.ts).",
+      "findCandidates reads path into MediaCandidate.sourcePath; only filesystem media rows carry a local path, and a null sourcePath on a Google Drive/OneDrive candidate is what routes it to the cloud byte-fetch (multimodal/cloud-bytes.ts).",
   },
   // ── metrics/ ─────────────────────────────────────────────────────────────────────────────
   {
@@ -201,7 +210,7 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "repoLikeMatchesUrn's GitLab arm reads project OR repo; project only matters for GitLab ci_run rows written before A1. Since A1, connectors/_lib/gitlab/pipelines.ts also writes repo with the same projectPath, so the repo operand already matches every current GitLab ci_run and pr row.",
   },
   {
-    file: "packages/gateway/src/metrics/dora/lead-time.ts",
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
     key: "head_sha",
     category: "disclosed",
     reads: 1,
@@ -209,11 +218,19 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "Jenkins writes no head_sha, so ciRunHeadSha returns null and no PR merge commit can match that deploy; prLeadTime then marks the PR approximate and leadTimeGap reports approximate_lead_time.",
   },
   {
-    file: "packages/gateway/src/metrics/dora/lead-time.ts",
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
     key: "headSha",
     category: "legacy",
     reads: 1,
     reason: "raw pre-A1 key, read only when `meta_v` is absent (`ciRunHeadSha`)",
+  },
+  {
+    file: "packages/gateway/src/metrics/dora/deploys.ts",
+    key: "run_id",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "selectAnnotations reads run_id, which annotateDeployment in deployment/annotate.ts writes through a JSON.stringify of a metadata literal followed by a raw SQL INSERT inside a db.transaction, a shape the writer scan does not follow.",
   },
   {
     file: "packages/gateway/src/metrics/dora/lead-time.ts",
@@ -235,9 +252,9 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     file: "packages/gateway/src/metrics/dora/lead-time.ts",
     key: "merge_commit_sha",
     category: "disclosed",
-    reads: 1,
+    reads: 2,
     reason:
-      "Only GitHub writes merge_commit_sha; prLeadTime marks a merged PR without one approximate and leadTimeGap reports approximate_lead_time.",
+      "Only GitHub writes merge_commit_sha; prLeadTime marks a merged PR without one approximate and leadTimeGap reports approximate_lead_time. allMergeShas only looks for a second merge that fits a short sha, and a PR without one never matches a deploy.",
   },
   {
     file: "packages/gateway/src/metrics/service-identity.ts",

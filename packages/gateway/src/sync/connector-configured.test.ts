@@ -57,8 +57,12 @@ describe("isConnectorConfigured", () => {
 
   // --- Fix 1: the 13 empty-manifest syncables now have a REAL configured-check ---------------
 
-  describe("google_drive/gmail/google_photos/google_meet — resolveGoogleOAuthVaultKey", () => {
-    for (const serviceId of ["google_drive", "gmail", "google_photos", "google_meet"] as const) {
+  describe("google_drive/gmail/google_meet — resolveGoogleOAuthVaultKey", () => {
+    test("the removed google_photos connector is never configured, whatever the Vault holds", async () => {
+      const vault = fakeVault({ "google_photos.oauth": "t", "google.oauth": "t" });
+      expect(await isConnectorConfigured(vault, "google_photos")).toBe(false);
+    });
+    for (const serviceId of ["google_drive", "gmail", "google_meet"] as const) {
       test(`${serviceId} is NOT configured against an empty vault`, async () => {
         expect(await isConnectorConfigured(fakeVault({}), serviceId)).toBe(false);
       });

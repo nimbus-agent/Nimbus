@@ -2,6 +2,7 @@ import type { AskStreamRun } from "../engine/agent-request-context.ts";
 import { MaskedChunkStream } from "../guard/masked-chunks.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import type { AgentInvokeResult } from "./agent-invoke.ts";
+import { isWorkflowRegistryKey } from "./workflow-cancel.ts";
 
 export type StreamNotification = {
   jsonrpc: "2.0";
@@ -37,6 +38,8 @@ export type StreamRegistry = {
   unregisterIf(streamId: string, ac: AbortController): void;
   has(streamId: string): boolean;
   size(): number;
+  /** The answers being streamed; a workflow run in here is a request of its own. */
+  askCount(): number;
 };
 
 export type AskStreamHandlerDeps = {
@@ -98,6 +101,7 @@ function startAskStream(
   void (async (): Promise<void> => {
     try {
       let modelMeta: LlmGenerateResult | undefined;
+      let turnSaved: true | undefined;
       const ctx: RequestContextLike = { askStream: { streamId, clientId } };
       if (params.sessionId !== undefined) ctx.sessionId = params.sessionId;
       await deps.runWithRequestContext(ctx, async () => {
@@ -112,6 +116,7 @@ function startAskStream(
         if (params.devil === true) payload.devil = true;
         const invokeResult = await deps.agentInvokeHandler(payload);
         modelMeta = invokeResult.modelMeta;
+        turnSaved = invokeResult.turnSaved;
       });
       chunks.end();
       if (ac.signal.aborted) {
@@ -126,6 +131,8 @@ function startAskStream(
           method: "engine.streamDone",
           params: {
             streamId,
+            // The client must not append this turn to the session (see `AgentInvokeResult`).
+            ...(turnSaved === undefined ? {} : { turnSaved }),
             meta:
               modelMeta === undefined
                 ? { modelUsed: "default", isLocal: false, provider: "remote" }
@@ -184,6 +191,9 @@ export function createStreamRegistry(): StreamRegistry {
     },
     size(): number {
       return map.size;
+    },
+    askCount(): number {
+      return [...map.keys()].filter((id) => !isWorkflowRegistryKey(id)).length;
     },
   };
 }

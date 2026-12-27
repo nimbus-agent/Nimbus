@@ -1,7 +1,7 @@
 /** What `nimbus init` prints for each outcome, and the next steps it suggests. */
 
 import { gatewayLogLines } from "./gateway-log.ts";
-import type { DemoSymbolLike, InitDeps, InitOutcome } from "./types.ts";
+import type { DemoSymbolLike, InitDeps, InitOutcome, RestartBlock } from "./types.ts";
 
 /**
  * The closing suggestion.
@@ -74,7 +74,48 @@ function reportIndexFailed(deps: InitDeps, message: string): void {
   deps.error("  nimbus doctor");
 }
 
-function reportRestartRequired(deps: InitDeps): void {
+function reportRestartBlocked(deps: InitDeps, because: RestartBlock): void {
+  deps.log("");
+  switch (because.kind) {
+    case "desktop-app":
+      deps.log("The Nimbus desktop app runs this gateway, which loads folders when it starts.");
+      deps.log("Choose Quit Nimbus in the app's tray menu, then open the app again.");
+      deps.log(
+        "If this message comes back, quit the app and run `nimbus stop` before nimbus init.",
+      );
+      break;
+    case "cannot-start":
+      deps.log("The running gateway loads folders when it starts, and init cannot restart it:");
+      deps.log(`  ${because.reason}`);
+      break;
+    case "stop-failed":
+      deps.log("The running gateway did not stop, so no new one was started.");
+      break;
+    case "still-not-loaded":
+      deps.log("The gateway started but did not load this folder. The active profile probably has");
+      deps.log(
+        "its own [[filesystem.roots]], which replace the ones in nimbus.toml: add it there.",
+      );
+      break;
+    case "not-answering":
+      deps.log("The gateway is running but does not answer, so init left it as it is.");
+      deps.log("Try nimbus init again in a moment. If this message comes back:");
+      deps.log("  nimbus stop");
+      deps.log("  nimbus start");
+      break;
+  }
+  deps.error(
+    because.kind === "still-not-loaded"
+      ? "nimbus init: this repository was not indexed."
+      : "nimbus init: this repository was not indexed. Once the Gateway has restarted, re-run nimbus init.",
+  );
+}
+
+function reportRestartRequired(deps: InitDeps, because: RestartBlock | undefined): void {
+  if (because !== undefined) {
+    reportRestartBlocked(deps, because);
+    return;
+  }
   deps.log("");
   deps.log("A gateway is already running and loads filesystem roots at startup.");
   deps.log("Restart it to pick up the new root:");
@@ -122,7 +163,7 @@ export function reportOutcome(outcome: InitOutcome, deps: InitDeps): void {
       reportGatewayUnavailable(deps, outcome.outsideRepo === true);
       return;
     case "restart-required":
-      reportRestartRequired(deps);
+      reportRestartRequired(deps, outcome.because);
       return;
     case "index-failed":
       reportIndexFailed(deps, outcome.message);

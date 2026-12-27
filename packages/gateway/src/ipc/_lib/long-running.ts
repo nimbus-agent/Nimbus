@@ -45,6 +45,13 @@ function donePayloadOf(
   return base;
 }
 
+let runningJobs = 0;
+
+/** Jobs in progress across every registry of this process. */
+export function runningJobCount(): number {
+  return runningJobs;
+}
+
 export class LongRunningJobRegistry {
   private readonly jobs = new Map<string, { controller: AbortController; done: Promise<void> }>();
 
@@ -52,6 +59,7 @@ export class LongRunningJobRegistry {
     const jobId = buildJobId(spec.jobIdPrefix);
     const controller = new AbortController();
     const startedAt = Date.now();
+    runningJobs += 1;
     const done = (async () => {
       try {
         const result = await spec.run(
@@ -66,6 +74,7 @@ export class LongRunningJobRegistry {
           message: messageOf(err),
         });
       } finally {
+        runningJobs -= 1;
         this.jobs.delete(jobId);
       }
     })();

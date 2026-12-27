@@ -190,24 +190,20 @@ describe("figma-sync against a fake api.figma.com", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 429 (rate-limited) on the projects call degrades gracefully — no throw, zero upserts, pass-1 cursor", async () => {
+  test("a 429 (rate-limited) on the projects call fails the run — no throw, zero upserts, pass-1 cursor", async () => {
     h = startHarness({ globalStatus: 429 });
     await setCreds(h);
     const syncable = createFigmaSyncable({ ensureFigmaMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
-    expect(result.cursor?.startsWith("nimbus-figma1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("figma projects: HTTP 429");
   });
 
-  test("a 401 (auth failure) on the projects call degrades gracefully — cursor preserved", async () => {
+  test("a 401 (auth failure) on the projects call fails the run — cursor preserved", async () => {
     h = startHarness({ globalStatus: 401 });
     await setCreds(h);
     const syncable = createFigmaSyncable({ ensureFigmaMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, "nimbus-figma1:prev");
-    expect(result.itemsUpserted).toBe(0);
-    // First-page (projects) http error preserves the incoming cursor.
-    expect(result.cursor).toBe("nimbus-figma1:prev");
+    await expect(syncable.sync(h.ctx, "nimbus-figma1:prev")).rejects.toThrow(
+      "figma projects: HTTP 401, sign in again",
+    );
   });
 
   test("a failing files call for one project is skipped; other projects still upsert", async () => {

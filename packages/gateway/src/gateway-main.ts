@@ -12,7 +12,7 @@ import {
   type McpToolListingClient,
   meshDispatcherClient,
 } from "./connectors/index.ts";
-import { listPolicyGatedModelAccessibleOwnerCodeServerIds } from "./connectors/user-mcp-model-capability.ts";
+import { createOwnerCodeToolSource } from "./connectors/user-mcp-model-source.ts";
 import { userMcpWriteGrantsReader } from "./connectors/user-mcp-write-reader.ts";
 import { makeEgressSink } from "./egress/egress-ledger.ts";
 import { accessReadOptions, buildAccessDraftHandle } from "./engine/access-draft-executor.ts";
@@ -41,7 +41,7 @@ import { ownershipRoots } from "./ownership/ownership-target.ts";
 import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
 import { scrubbedPino } from "./platform/gateway-log-file.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
-import { createPlatformServices } from "./platform/index.ts";
+import { createPlatformServices, type PlatformPaths } from "./platform/index.ts";
 import { showIgnoringFailure } from "./platform/notifications/notifications-runtime.ts";
 import { buildLearningConfig } from "./standing/learning-config.ts";
 import { sweepToolgenCredentials } from "./toolgen/toolgen-credential-sweep.ts";
@@ -51,7 +51,7 @@ import { GATEWAY_VERSION } from "./version.ts";
 
 export { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
 
-export async function main(): Promise<void> {
+export async function main(paths: PlatformPaths): Promise<void> {
   // FIRST statement in main(), before any assembly work: from here on, every in-process exit —
   // drain, process.exit(), uncaught error — leaves a record in the daily log. A death that leaves
   // NO record was terminated from outside, which is itself the diagnosis. The scheduler does not
@@ -59,13 +59,14 @@ export async function main(): Promise<void> {
   let syncActivity: (() => readonly string[]) | undefined;
   let heartbeatExtras: (() => Readonly<Record<string, unknown>>) | undefined;
   const lifecycle = armGatewayLifecycleDiagnostics(
+    paths.logDir,
     GATEWAY_VERSION,
     () => syncActivity?.() ?? [],
     () => heartbeatExtras?.() ?? {},
   );
 
   process.stdout.write("[gateway] initializing platform services\n");
-  const platform = await createPlatformServices();
+  const platform = await createPlatformServices(paths);
   syncActivity = (): readonly string[] =>
     platform.syncScheduler
       .getStatus()
@@ -124,16 +125,14 @@ export async function main(): Promise<void> {
           // local owner's non-demo `cli`/`ui` turn); every call asks a person over its input first.
           // Never on a demo-rooted gateway (I41), whatever the request context holds.
           ...(platform.paths.demo === true ? {} : { toolgen: platform.toolgenModelDoor }),
-          userMcp: {
-            listModelAccessibleIds: () =>
-              listPolicyGatedModelAccessibleOwnerCodeServerIds(
-                platform.localIndex.getDatabase(),
-                platform.enforcedPolicy?.(),
-              ),
-            // `ext_*` lists via the extension slot (spawn re-verifies), else as a user MCP server.
-            listTools: (serviceId) => platform.connectorMesh.listOwnerCodeServerTools(serviceId),
+          // A user MCP tool is offered only while its definition is the pinned one (I42).
+          userMcp: createOwnerCodeToolSource({
+            db: platform.localIndex.getDatabase(),
+            enforcedPolicy: () => platform.enforcedPolicy?.(),
+            listOwnerCodeServerTools: (id) => platform.connectorMesh.listOwnerCodeServerTools(id),
+            listUserMcpServer: (id) => platform.connectorMesh.listUserMcpServer(id),
             warn: (bindings, msg) => userMcpLogger.warn(bindings, msg),
-          },
+          }),
           // The model's connector-write door (Phase 9.7, D1): offered only on a turn whose request
           // context carries the delegation-free connector-write executor (the local owner's
           // non-demo `cli`/`ui` turn). Enablement, policy (fail-closed) and offerability are read
@@ -186,8 +185,7 @@ export async function main(): Promise<void> {
         platform.connectorMesh,
       ),
       userMcpWriteGrants: userMcpWriteGrantsReader(() => platform.localIndex.getDatabase()),
-      // I42 (user-MCP model access): decided at the IPC entry from the live session's kind
-      // (`USER_MCP_OFFER_BY_KIND`); only a literal `true` offers.
+      // I42: decided at the IPC entry from the session's kind (`USER_MCP_OFFER_BY_KIND`); only `true` offers.
       offerUserMcpTools: ctx.offerUserMcpTools === true,
       // The connector-write door: decided at the IPC entry (`CONNECTOR_WRITE_OFFER_BY_KIND`,
       // `cli`/`ui` only); `runAsk` also refuses it on a demo-rooted gateway.
@@ -195,6 +193,7 @@ export async function main(): Promise<void> {
       // I35 (OR-MCU-1): a `cli` turn that named an open session may drive it; resolved by the
       // platform so the binding's approvals go to this connection alone (OR-MCU-2).
       offerComputerUse: ctx.offerComputerUse === true,
+      offerFileSearch: ctx.offerFileSearch === true,
       ...(ctx.computerSessionId === undefined ? {} : { computerSessionId: ctx.computerSessionId }),
       computerUseFor: platform.computerUseFor,
       // B3 (R11): the door's KB-child guards read the same live accessor as the model-write source.
@@ -240,10 +239,10 @@ export async function main(): Promise<void> {
       // not a registered ClientKind and would read as `unknown` (the plain CLI, an OWNER kind)
       // — which is why the decision is never a kind lookup inside runAsk.
       offerUserMcpTools: false,
-      // Never on a ChatOps turn: a shared room is not the local owner.
+      // Never on a ChatOps turn: a shared room is not the local owner (writes, computer use, files).
       offerConnectorWriteTools: false,
-      // Never on a ChatOps turn: a shared room is not the local owner.
       offerComputerUse: false,
+      offerFileSearch: false,
       // Inert here (no model writes on ChatOps), but required so no construction site forgets it.
       getTribalKbConfig: () => platform.tribalKbConfig(),
     })),

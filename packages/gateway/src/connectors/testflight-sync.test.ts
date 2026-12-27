@@ -96,7 +96,7 @@ describeWithFetchRestore("testflight-sync", () => {
   );
 
   // ─── HTTP error on /v1/apps ────────────────────────────────────────────────
-  test("returns empty result and advances cursor on /v1/apps HTTP error", async () => {
+  test("fails the run on a /v1/apps HTTP error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -106,17 +106,15 @@ describeWithFetchRestore("testflight-sync", () => {
     }) as unknown as typeof fetch;
 
     const sync = createTestflightSyncable({ ensureTestflightMcpRunning: async () => {} });
-    const r = await sync.sync(syncTestContext(db, credentialedVault(), "testflight"), null);
+    await expect(
+      sync.sync(syncTestContext(db, credentialedVault(), "testflight"), null),
+    ).rejects.toThrow("testflight apps: HTTP 401, sign in again");
 
-    // On http_error the incoming cursor (null) is kept or defaulted to pass1
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).not.toBeNull();
-    expect(r.cursor).toContain("nimbus-testflight1:");
     expectServiceItemCount(db, "testflight", 0);
   });
 
   // ─── parse error on /v1/apps ───────────────────────────────────────────────
-  test("returns empty result and advances cursor on /v1/apps parse error", async () => {
+  test("fails the run on a /v1/apps parse error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -126,10 +124,10 @@ describeWithFetchRestore("testflight-sync", () => {
     }) as unknown as typeof fetch;
 
     const sync = createTestflightSyncable({ ensureTestflightMcpRunning: async () => {} });
-    const r = await sync.sync(syncTestContext(db, credentialedVault(), "testflight"), null);
+    await expect(
+      sync.sync(syncTestContext(db, credentialedVault(), "testflight"), null),
+    ).rejects.toThrow("testflight apps: the answer was not JSON");
 
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-testflight1:");
     expectServiceItemCount(db, "testflight", 0);
   });
 
@@ -410,7 +408,7 @@ describeWithFetchRestore("testflight-sync", () => {
   });
 
   // ─── http_error with existing cursor preserves incoming cursor ─────────────
-  test("preserves non-null incoming cursor on HTTP error", async () => {
+  test("fails the run on an HTTP error with a prior cursor", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (): Promise<Response> => {
@@ -419,13 +417,8 @@ describeWithFetchRestore("testflight-sync", () => {
 
     const sync = createTestflightSyncable({ ensureTestflightMcpRunning: async () => {} });
     const existingCursor = "nimbus-testflight1:some-prior-cursor";
-    const r = await sync.sync(
-      syncTestContext(db, credentialedVault(), "testflight"),
-      existingCursor,
-    );
-
-    // syncPassCursorHttpEmpty returns incomingCursor ?? defaultCursor
-    expect(r.cursor).toBe(existingCursor);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(
+      sync.sync(syncTestContext(db, credentialedVault(), "testflight"), existingCursor),
+    ).rejects.toThrow("testflight apps: HTTP 502");
   });
 });

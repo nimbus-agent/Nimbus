@@ -168,7 +168,10 @@ export function annotateDeployment(
   const externalId = computeDeploymentExternalId(input);
   const itemId = `deployment:${externalId}`;
   const deployEnvs = opts.deployEnvironments ?? DEFAULT_DEPLOY_ENVIRONMENTS;
-  const doraEligible = input.status === "success" && deployEnvs.includes(input.environment);
+  // A failed deploy counts too: toward the change failure rate.
+  const doraEligible =
+    (input.status === "success" || input.status === "failure") &&
+    deployEnvs.includes(input.environment);
 
   const isNew = db.transaction(() => {
     const existing = db

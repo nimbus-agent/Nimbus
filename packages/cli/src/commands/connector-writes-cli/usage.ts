@@ -5,7 +5,7 @@ import type { ConnectorWritesDeps } from "./deps.ts";
 export const ENABLE_USAGE =
   "Usage: nimbus connector writes enable <service> [--wave 2|3|4]\n" +
   "       nimbus connector writes enable <service> --door agent [--wave 2|3|4] [--approve <tool-id|prefix*> ...]\n" +
-  "       nimbus connector writes enable mcp_<id> --door agent [--approve <tool> ...]\n" +
+  "       nimbus connector writes enable mcp_<id> --door agent|model [--approve <tool> ...]\n" +
   "       nimbus connector writes enable iac --wave 4 [--workdir <dir> ...] [--cloud aws,azure,gcp] [--region <r> ...] [--net <host> ...]\n" +
   "       nimbus connector writes enable kubernetes --wave 4 --grant <namespace>@<context> [--grant ...]";
 export const DISABLE_USAGE = "Usage: nimbus connector writes disable <service> [--door agent]";

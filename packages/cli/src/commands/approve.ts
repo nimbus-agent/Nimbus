@@ -6,8 +6,10 @@
 // ask. After you approve the same workflow write by hand several runs in a row, Nimbus suggests a
 // rule (Phase 10 SA5): `list` shows the suggestions, `add --from-suggestion` turns one into a rule
 // through the SAME approval prompt as any rule, and `dismiss` drops one. Nothing is automatic.
+
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
+import { isMethodNotFound } from "../lib/rpc-errors.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -265,11 +267,6 @@ function ruleOf(raw: unknown): RuleView {
 }
 
 type Client = Pick<IPCClient, "call">;
-
-/** JSON-RPC -32601: the gateway does not serve the method (an older binary). */
-function isMethodNotFound(e: unknown): boolean {
-  return typeof e === "object" && e !== null && "code" in e && e.code === -32601;
-}
 
 /** The open suggestions; none from a gateway older than SA5. Any other failure is thrown. */
 async function suggestionsOf(c: Client): Promise<unknown[]> {

@@ -13,7 +13,7 @@ export function freshCtx() {
   const ctx = {
     db,
     vault: new MockVault(),
-    paths: { dataDir: "/tmp/nimbus-test" },
+    paths: { dataDir: "/tmp/nimbus-test", runtimeDir: "/tmp/nimbus-test" },
     logger: pino({ level: "silent" }),
     notify: (method: string, params: unknown) => {
       events.push({ method, params });

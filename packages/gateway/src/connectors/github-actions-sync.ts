@@ -1,5 +1,12 @@
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { failWhenEveryPartFailed, httpFailed, unreadableAnswer } from "../sync/request-failed.ts";
+import {
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
 import { buildCiRunMetadata, normalizeGithubActionsConclusion } from "./ci-run-meta.ts";
 import { storedRunIsUnfinished } from "./ci-run-refresh.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
@@ -189,9 +196,15 @@ type GithubActionsRepoSyncArgs = {
   now: number;
 };
 
-async function syncGithubActionsForRepo(
-  args: GithubActionsRepoSyncArgs,
-): Promise<{ upserted: number; bytes: number; maxId: number }> {
+/** One repository's runs; `failure` is why none were read. */
+interface RepoRuns {
+  readonly upserted: number;
+  readonly bytes: number;
+  readonly maxId: number;
+  readonly failure: SyncRequestFailedError | null;
+}
+
+async function syncGithubActionsForRepo(args: GithubActionsRepoSyncArgs): Promise<RepoRuns> {
   const { ctx, full, owner, repo, headers, restRoot, lastSeen, floorMs, now } = args;
   await ctx.rateLimiter.acquire("github");
   const u = new URL(
@@ -207,11 +220,13 @@ async function syncGithubActionsForRepo(
       { serviceId: SERVICE_ID, repo: full, status: res.status },
       "github_actions sync: failed to list runs",
     );
-    return { upserted: 0, bytes, maxId: lastSeen };
+    const failure = httpFailed("github_actions runs", res.status);
+    return { upserted: 0, bytes, maxId: lastSeen, failure };
   }
   const wr = parseGithubWorkflowRunsArray(text);
   if (wr === null) {
-    return { upserted: 0, bytes, maxId: lastSeen };
+    const failure = unreadableAnswer("github_actions runs", text);
+    return { upserted: 0, bytes, maxId: lastSeen, failure };
   }
   let maxId = lastSeen;
   let upserted = 0;
@@ -222,7 +237,7 @@ async function syncGithubActionsForRepo(
       maxId = r.runId;
     }
   }
-  return { upserted, bytes, maxId };
+  return { upserted, bytes, maxId, failure: null };
 }
 
 export type GithubActionsSyncableOptions = {
@@ -275,6 +290,9 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         Authorization: `Bearer ${pat.trim()}`,
       };
 
+      let attempted = 0;
+      const failures: SyncRequestFailedError[] = [];
+
       for (const full of repos) {
         const parts = splitOwnerRepo(full);
         if (parts === null) {
@@ -296,7 +314,11 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         bytes += r.bytes;
         upserted += r.upserted;
         nextRepos[full] = r.maxId;
+        attempted += 1;
+        if (r.failure !== null) failures.push(r.failure);
       }
+
+      failWhenEveryPartFailed(attempted, failures);
 
       return syncPassCursorSuccess(t0, bytes, encodeCursor({ repos: nextRepos }), upserted);
     },

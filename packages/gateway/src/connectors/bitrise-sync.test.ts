@@ -26,36 +26,36 @@ describeWithFetchRestore("bitrise-sync", () => {
   );
 
   // --- apps endpoint http_error (lines 79-80) ---
-  test("returns pass cursor on apps HTTP error response", async () => {
+  test("fails the run on an apps HTTP error response", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (async (): Promise<Response> => {
       return new Response("Service Unavailable", { status: 503 });
     }) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault({ "bitrise.token": "test-token" }), "bitrise"),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-bitrise1:");
+    await expect(
+      sync.sync(
+        syncTestContext(db, createStubVault({ "bitrise.token": "test-token" }), "bitrise"),
+        null,
+      ),
+    ).rejects.toThrow("bitrise apps: HTTP 503");
     expectServiceItemCount(db, "bitrise", 0);
   });
 
   // --- apps endpoint parse_error (lines 82-83) ---
-  test("returns pass cursor on apps non-JSON response", async () => {
+  test("fails the run on an apps non-JSON response", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = (async (): Promise<Response> => {
       return new Response("not-json{{{{", { status: 200 });
     }) as unknown as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault({ "bitrise.token": "test-token" }), "bitrise"),
-      null,
-    );
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-bitrise1:");
+    await expect(
+      sync.sync(
+        syncTestContext(db, createStubVault({ "bitrise.token": "test-token" }), "bitrise"),
+        null,
+      ),
+    ).rejects.toThrow("bitrise apps: the answer was not JSON");
     expectServiceItemCount(db, "bitrise", 0);
   });
 

@@ -59,6 +59,13 @@ export class ClientKindStore {
     return this.kinds.get(clientId) ?? "unknown";
   }
 
+  /** How many open connections declared `kind`. */
+  count(kind: ClientKind): number {
+    let n = 0;
+    for (const k of this.kinds.values()) if (k === kind) n += 1;
+    return n;
+  }
+
   forget(clientId: string): void {
     this.kinds.delete(clientId);
   }
