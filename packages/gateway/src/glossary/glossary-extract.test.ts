@@ -114,10 +114,10 @@ test("the scan skips a non-allowlisted service even when its bare type is allowl
   expect(getTerm(scene.db, "cdr")).toBeNull();
 });
 
-test("the watermark advances past the scanned items", async () => {
+test("the place advances past the scanned items", async () => {
   seedTermItems(3, "the CDR pipeline runs nightly");
   await runGlossaryPass(scene.db, { ...OPTS, llm: definingLlm() });
-  expect(readPassState(scene.db).watermarkMs).toBeGreaterThan(0);
+  expect(readPassState(scene.db).arrivalSeq).toBeGreaterThan(0);
 });
 
 test("a second pass scans only new items", async () => {
@@ -133,14 +133,14 @@ test("an empty index yields an empty summary", async () => {
   expect(out.consolidated).toBe(0);
 });
 
-test("rebuildGlossary clears rows, projections and the watermark", async () => {
+test("rebuildGlossary clears rows, projections and the place", async () => {
   seedTermItems(3, "the CDR pipeline runs nightly");
   await runGlossaryPass(scene.db, { ...OPTS, llm: definingLlm() });
   expect(listAllKeys(scene.db).length).toBeGreaterThan(0);
 
   await rebuildGlossary(scene.db, { ...OPTS, llm: definingLlm(), nowMs: 7000 });
   expect(getTerm(scene.db, "cdr")?.status).toBe("consolidated");
-  expect(readPassState(scene.db).watermarkMs).toBeGreaterThan(0);
+  expect(readPassState(scene.db).arrivalSeq).toBeGreaterThan(0);
 });
 
 test("a null body falls back to empty text rather than the literal 'null'", async () => {
@@ -161,7 +161,7 @@ test("a null body falls back to empty text rather than the literal 'null'", asyn
   expect(definition.toLowerCase()).toContain("cdr");
 });
 
-test("items sharing one modified_at value do not each re-trigger the watermark advance", async () => {
+test("items sharing one modified_at value are all scanned, once", async () => {
   const text = "the CDR pipeline runs nightly";
   for (let i = 0; i < 3; i++) {
     upsertIndexedItem(scene.db, {
@@ -176,19 +176,14 @@ test("items sharing one modified_at value do not each re-trigger the watermark a
   }
   const out = await runGlossaryPass(scene.db, { ...OPTS, llm: definingLlm() });
   expect(out.scanned).toBe(3);
-  // The cursor lands on the LAST row of the batch, so the timestamp half is
-  // that shared value and the id half identifies which tied row it stopped on.
-  const state = readPassState(scene.db);
-  expect(state.watermarkMs).toBe(2000);
-  expect(state.watermarkId).toBe("slack:tie2");
+  expect(readPassState(scene.db).arrivalSeq).toBe(3);
 });
 
 test("a tie group truncated by SCAN_BATCH_LIMIT resumes instead of being skipped", async () => {
   // The batch limit is 5000. Seeding 5001 items that share ONE modified_at —
   // ordinary whenever a connector bulk-imports with a job-level timestamp —
-  // truncates the batch strictly inside the tie group. A timestamp-only
-  // watermark would advance to that value and the 5001st row, no longer
-  // `> watermark`, would never be scanned again.
+  // truncates the batch strictly inside the tie group. A place kept by time
+  // would advance to that value, and the 5001st row would never be scanned.
   const text = "the CDR pipeline runs nightly";
   scene.db.transaction(() => {
     for (let i = 0; i < 5001; i++) {
@@ -206,7 +201,7 @@ test("a tie group truncated by SCAN_BATCH_LIMIT resumes instead of being skipped
 
   const first = await runGlossaryPass(scene.db, { ...OPTS, llm: definingLlm() });
   expect(first.scanned).toBe(5000);
-  expect(readPassState(scene.db).watermarkMs).toBe(2000);
+  expect(readPassState(scene.db).arrivalSeq).toBe(5000);
 
   const second = await runGlossaryPass(scene.db, { ...OPTS, llm: definingLlm(), nowMs: 6000 });
   expect(second.scanned).toBe(1);

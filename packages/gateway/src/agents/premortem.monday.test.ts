@@ -94,7 +94,11 @@ describe("pre-mortem on a monday.com item with subitems", () => {
 
   test("the theme pass reads closed parents only", () => {
     const { db } = seeded();
-    const found = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+    const found = discoverClosedEpics(db, {
+      after: 0,
+      upTo: Number.MAX_SAFE_INTEGER,
+      batchSize: 50,
+    });
     expect(found.map((e) => e.epicKey)).toEqual(["1", "2"]);
   });
 
@@ -102,10 +106,10 @@ describe("pre-mortem on a monday.com item with subitems", () => {
     const { db, ctx } = seeded();
     dbRun(
       db,
-      `INSERT INTO premortem_pass_state (id, watermark_ms, watermark_id, last_pass_at)
-       VALUES (1, ?, 'zzz', ?)
-       ON CONFLICT (id) DO UPDATE SET watermark_ms = excluded.watermark_ms,
-         watermark_id = excluded.watermark_id, last_pass_at = excluded.last_pass_at`,
+      `INSERT INTO premortem_pass_state (id, arrival_seq, last_pass_at)
+       VALUES (1, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET arrival_seq = excluded.arrival_seq,
+         last_pass_at = excluded.last_pass_at`,
       [NOW, NOW],
     );
     const brief = await runPremortem({ epicRef: "monday:1" }, ctx);

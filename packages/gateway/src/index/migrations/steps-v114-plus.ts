@@ -23,6 +23,7 @@ import {
 } from "../security-finding-v116-sql.ts";
 import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session-meta-v115-sql.ts";
 import { SUPPLY_CHAIN_V122_DESCRIPTION, SUPPLY_CHAIN_V122_SQL } from "../supply-chain-v122-sql.ts";
+import { migrateIndexedV125ToV126 } from "./arrival-step.ts";
 import { migrateIndexedV117ToV118, migrateIndexedV124ToV125 } from "./column-steps.ts";
 import { type IndexedSchemaStep, simpleStep } from "./step-helpers.ts";
 
@@ -42,4 +43,6 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   simpleStep(123, 124, IDENTITY_EVENT_V124_DESCRIPTION, IDENTITY_EVENT_V124_SQL),
   // An added column too, so probed like V118.
   { fromVersion: 124, toVersion: 125, apply: migrateIndexedV124ToV125 },
+  // Reads and rewrites data: the cursors of four readers become places in the new order.
+  { fromVersion: 125, toVersion: 126, apply: migrateIndexedV125ToV126 },
 ];

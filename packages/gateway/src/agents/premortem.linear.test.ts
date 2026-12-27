@@ -252,11 +252,11 @@ describe("runPremortem for a Linear project", () => {
   test("the unmined-themes gap is an upper bound and appears only when N is positive", async () => {
     const db = makeDb();
     await seedWorkspace(db);
-    // The pass has run, with a watermark past every project, and left no evidence.
-    db.run(
-      "UPDATE premortem_pass_state SET watermark_ms = ?, watermark_id = 'zzz', last_pass_at = ? WHERE id = 1",
-      [NOW, NOW],
-    );
+    // The pass has run, with a place past every project, and left no evidence.
+    db.run("UPDATE premortem_pass_state SET arrival_seq = ?, last_pass_at = ? WHERE id = 1", [
+      NOW,
+      NOW,
+    ]);
     const brief = await runPremortem({ epicRef: "linear:tgt000000001" }, ctx(db));
     const gap = brief.gaps.find((g) =>
       g.detail.startsWith("Up to 2 closed Linear project(s) may not have been mined"),
@@ -265,7 +265,7 @@ describe("runPremortem for a Linear project", () => {
     expect(gap?.detail).not.toContain("were skipped");
     const themeGap = brief.gaps.find((g) => g.detail.includes("No pre-mortem themes"));
     expect(themeGap?.remediation).toContain("--refresh");
-    expect(themeGap?.detail).toContain("`--refresh` mines only projects updated after");
+    expect(themeGap?.detail).toContain("`--refresh` mines only projects indexed after");
 
     db.run("UPDATE premortem_pass_state SET last_pass_at = NULL WHERE id = 1");
     const quiet = await runPremortem({ epicRef: "linear:tgt000000001" }, ctx(db));

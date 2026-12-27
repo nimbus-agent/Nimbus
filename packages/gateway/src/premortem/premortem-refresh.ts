@@ -32,7 +32,7 @@ export type PremortemRefresher = {
    * Runs a pass immediately, bypassing the debounce. Shares the single-flight
    * guard with the scheduled path: a scheduled pass and an on-demand pass
    * must never run concurrently, since both write `theme` rows and the pass
-   * watermark. This is the path the `premortem.refresh` IPC calls.
+   * state. This is the path the `premortem.refresh` IPC calls.
    */
   runNow: () => Promise<PremortemPassResult>;
   stop: () => void;

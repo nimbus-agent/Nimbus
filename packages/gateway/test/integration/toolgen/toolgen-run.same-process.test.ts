@@ -78,7 +78,8 @@ describe("create, save and invoke inside ONE gateway process", () => {
         { toolId, input: {}, sessionId: CLI_TOOLGEN_SESSION_ID },
         buildInvokeDeps(gw, configDir),
       );
-      expect(outcome.status).toBe("executed");
+      // The message carries why: a failed outcome has `error`, a refused one `code` and `reason`.
+      expect(outcome.status, JSON.stringify(outcome)).toBe("executed");
       // The RESULT, not merely the status: the stub payload can only come back if the brokered
       // fetch was allowed, which is the half a DB-only fallback would have broken silently.
       if (outcome.status === "executed") {

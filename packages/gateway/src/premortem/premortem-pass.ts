@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { highestArrival } from "../index/item-arrival.ts";
 import { affectedServicesForEpics } from "./epic-services.ts";
 import { type DiscoveredEpic, discoverClosedEpics } from "./theme-discover.ts";
 import { type ExtractedTheme, extractThemes, type ThemeLlm } from "./theme-llm-adapter.ts";
@@ -104,7 +105,7 @@ function writeThemeRows(
 
 /**
  * Extract and persist one batch's themes. `null` means the model never examined
- * the batch, so the caller must NOT advance the watermark.
+ * the batch, so the caller must NOT advance the place.
  *
  * Split out of `runPremortemPass` for cognitive complexity (Sonar S3776). The
  * first pass on this function took it 45 -> 18 by lifting `writeThemeRows`;
@@ -148,9 +149,9 @@ async function processBatch(
 }
 
 /**
- * discover -> extract -> reconcile, checkpointing the watermark PER BATCH.
+ * discover -> extract -> reconcile, checkpointing its place PER BATCH.
  *
- * The watermark advances only when a batch was actually examined by a model.
+ * The place advances only when a batch was actually examined by a model.
  * Two cases stop the loop WITHOUT advancing or checkpointing, both surfaced
  * as `noModel: true`:
  *
@@ -179,7 +180,9 @@ export async function runPremortemPass(
   opts: PremortemPassOptions,
 ): Promise<PremortemPassResult> {
   const batchSize = opts.batchSize ?? DEFAULT_BATCH_SIZE;
-  let { watermarkMs, watermarkId } = readPassState(db);
+  let { arrivalSeq } = readPassState(db);
+  // What arrives while the pass runs is the next pass's.
+  const upTo = Math.max(arrivalSeq, highestArrival(db));
   let scanned = 0;
   let themesWritten = 0;
   let llmCalls = 0;
@@ -201,16 +204,25 @@ export async function runPremortemPass(
     if (llmCalls >= opts.maxLlmCalls) break;
 
     const batch: DiscoveredEpic[] = discoverClosedEpics(db, {
-      watermarkMs,
-      watermarkId,
+      after: arrivalSeq,
+      upTo,
       batchSize,
     });
-    if (batch.length === 0) break;
+    if (batch.length === 0) {
+      // No closed epic is left, so everything up to here is done with, and is not walked again.
+      writePassState(db, {
+        arrivalSeq: upTo,
+        nowMs: opts.nowMs,
+        newThemes: themesWritten,
+        scanned,
+      });
+      break;
+    }
 
     const step = await processBatch(db, batch, opts.llm, opts.nowMs);
     if (step === null) {
       // The corpus was NOT examined this batch — stop without advancing or
-      // checkpointing the watermark, and without charging a call that did not
+      // checkpointing the place, and without charging a call that did not
       // produce a usable result. A later pass (this gateway restarted against a
       // working Ollama, or the same one once it recovers) resumes here and
       // re-tries these exact epics.
@@ -220,22 +232,19 @@ export async function runPremortemPass(
     llmCalls += 1;
     themesWritten += step;
 
-    const last = batch.at(-1);
-    if (last === undefined) break;
-    watermarkMs = last.modifiedAt;
-    watermarkId = last.itemId;
+    const complete = batch.length < batchSize;
+    arrivalSeq = complete ? upTo : (batch.at(-1)?.arrivalSeq ?? upTo);
     scanned += batch.length;
 
     // Checkpoint per batch, so an abort or crash resumes here rather than at 0.
     writePassState(db, {
-      watermarkMs,
-      watermarkId,
+      arrivalSeq,
       nowMs: opts.nowMs,
       newThemes: themesWritten,
       scanned,
     });
 
-    if (batch.length < batchSize) break;
+    if (complete) break;
   }
 
   // Reconcile: prune first, then demote. Pruning removes evidence whose source

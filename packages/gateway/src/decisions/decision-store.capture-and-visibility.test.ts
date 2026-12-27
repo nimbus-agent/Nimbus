@@ -125,8 +125,7 @@ describe("agent decisions (capture sink)", () => {
     insertAgentDecision(fixture.db, base);
     candidate("m1", 1);
     writePassState(fixture.db, {
-      watermarkMs: 9,
-      watermarkId: "x",
+      arrivalSeq: 9,
       lastPassAt: 9,
       lastPassNew: 1,
       scannedItems: 1,

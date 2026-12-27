@@ -220,15 +220,13 @@ test("listDecisions never returns pending or vetoed rows", () => {
 
 test("pass state round-trips", () => {
   writePassState(fixture.db, {
-    watermarkMs: 42,
-    watermarkId: "item-9",
+    arrivalSeq: 42,
     lastPassAt: 100,
     lastPassNew: 3,
     scannedItems: 7,
   });
   expect(readPassState(fixture.db)).toEqual({
-    watermarkMs: 42,
-    watermarkId: "item-9",
+    arrivalSeq: 42,
     lastPassAt: 100,
     lastPassNew: 3,
     scannedItems: 7,
@@ -236,6 +234,6 @@ test("pass state round-trips", () => {
 });
 
 test("pass state defaults to a zero cursor before any pass", () => {
-  expect(readPassState(fixture.db).watermarkMs).toBe(0);
+  expect(readPassState(fixture.db).arrivalSeq).toBe(0);
   expect(readPassState(fixture.db).lastPassAt).toBeNull();
 });

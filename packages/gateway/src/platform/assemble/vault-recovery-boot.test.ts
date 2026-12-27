@@ -413,6 +413,14 @@ describe("the boot Microsoft key repair runs before the sweep (assemble.ts order
     expect(transitionsOf(b.db, "outlook")).toBe(0);
   });
 
+  test("an unreadable own token with no shared token parks its connector, not its siblings", async () => {
+    const fake = new ScriptedVault();
+    fake.script.set("outlook.oauth", "unreadable");
+    const b = await migrateThenSweep(fake);
+    expect(getConnectorHealth(b.db, "outlook").state).toBe("unauthenticated");
+    expect(transitionsOf(b.db, "onedrive")).toBe(0);
+  });
+
   test("an unreadable shared token: no throw, nothing copied, the key ledgered", async () => {
     const fake = new ScriptedVault();
     fake.script.set("microsoft.oauth", "unreadable");

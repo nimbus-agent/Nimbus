@@ -118,17 +118,17 @@ Two standing decisions, both deliberate:
 | Table | Migration | Role |
 |---|---|---|
 | `glossary_term` | V45, rebuilt by **V46** | The SSoT. `status IN ('pending','consolidated','vetoed')`, `definition_source IN ('llm','snippet','manual')` |
-| `glossary_pass_state` | V45 | Single-row (`CHECK(id = 1)`) watermark: `(watermark_ms, watermark_id)` |
+| `glossary_pass_state` | V45 | Single-row (`CHECK(id = 1)`) state; its place is `arrival_seq` (V126), and `watermark_ms`/`watermark_id` are not read |
 | `decision_record` | V47 | `status IN ('pending','extracted','vetoed')`; `id` is **content-derived** — `hash(source_item_id, normalized cue sentence)` |
 | `decision_evidence` | V47 | `kind IN ('source','pr','commit','migration','iac','adr')`, cascades from `decision_record` |
-| `decision_pass_state` | V47 | Single-row watermark, same shape as glossary's |
+| `decision_pass_state` | V47 | Single-row state, same shape as glossary's |
 
 Later migrations touch these tables; read the current DDL in `docs/schema-reference.md` before assuming the V45-V47 shape: V68 rebuilt both `decision_record` and `glossary_term` to admit `'agent'` provenance and a nullable `capture_id` (the MCP capture sink, I28, owns a row until revoked), V74 added `decision_record.scored_kind` and the `source_catchup_state` cursors, and V75 added `glossary_term.definition_local` (a term mined from a non-remote-eligible source is projected as `nimbus:glossary_term_local`, `glossary/glossary-visibility.ts`, so it never reaches a remote embedder).
 
 Four schema decisions you must not undo:
 
-1. **The watermark cursor is `(modified_at, id)`, not `modified_at` alone.** A batch truncated
-   inside a group of rows sharing one `modified_at` must resume, not skip the rest.
+1. **The cursor is an `item_arrival.seq` (V126), never an item's own time.** A connector signed in to
+   later brings items older than everything already read; a cursor by `modified_at` never reached them.
 2. **`decision_record.id` is content-derived, deliberately not positional.** Keying on a cue's
    character offset would mean a typo fix earlier in a document re-hashes every later cue —
    re-queueing extracted rows *and resurrecting `vetoed` ones under new ids*.
@@ -183,7 +183,7 @@ meanwhile. Defaults: glossary `debounce_ms = 60000`, decisions `debounce_ms = 30
 
 The on-demand path (`glossary.refresh` / `decisions.refresh` and their `rebuild` twins) shares
 the *same* single-flight guard as the scheduled path — a scheduled pass and an on-demand pass
-must never run concurrently, since both write the watermark and both spend local-model time.
+must never run concurrently, since both write the pass state and both spend local-model time.
 `runNow` refuses in a fixed order — `disabled`, then `stopped`, then `running` — because a
 disabled pass is a config problem the user can fix and a stopped one is not, and both are more
 useful answers than "already running".
