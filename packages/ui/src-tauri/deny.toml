@@ -68,7 +68,8 @@ ignore = [
   #     uses the SESSION bus: only a program already running in the owner's own
   #     session can send it, and it can then no longer hand a second start to
   #     the running app. Delete this row, and the `--ignore` in security.yml,
-  #     when the plugin takes zbus 6 (tauri-apps/plugins-workspace#3759).
+  #     when Cargo.lock holds no zbus below 6.9.0. The plugin must take zbus 6
+  #     first (tauri-apps/plugins-workspace#3759).
   "RUSTSEC-2026-0724",
 ]
 
