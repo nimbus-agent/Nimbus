@@ -8,7 +8,7 @@ import type { NimbusVault } from "../vault/nimbus-vault.ts";
  * adding a service here without landing its `fetchOne` implementation at the dispatch table is a
  * compile error, not a silent runtime gap.
  */
-export type FetchableService = "github" | "gitlab" | "bitbucket" | "jenkins" | "jira";
+export type FetchableService = "github" | "gitlab" | "bitbucket" | "jenkins" | "jira" | "monday";
 
 /**
  * Static SaaS hosts. EXACT hosts only — there is no wildcard, no suffix match and no
@@ -48,6 +48,7 @@ const FETCHABLE_SERVICES = Object.keys({
   bitbucket: 0,
   jenkins: 0,
   jira: 0,
+  monday: 0,
 } satisfies Record<FetchableService, number>) as readonly FetchableService[];
 
 /**
@@ -77,6 +78,8 @@ async function credentialSecret(
       return readConnectorSecret(vault, "jenkins", "api_token");
     case "jira":
       return readConnectorSecret(vault, "jira", "api_token");
+    case "monday":
+      return readConnectorSecret(vault, "monday", "api_token");
   }
 }
 
@@ -101,6 +104,10 @@ async function extraRequiredSecretsPresent(
     case "jira": {
       const email = await readConnectorSecret(vault, "jira", "email");
       return email !== null && email.trim() !== "";
+    }
+    case "monday": {
+      const userId = await readConnectorSecret(vault, "monday", "user_id");
+      return userId !== null && userId.trim() !== "";
     }
     case "github":
     case "gitlab":
@@ -130,6 +137,9 @@ async function selfHostedOriginSecret(
       return readConnectorSecret(vault, "jenkins", "base_url");
     case "jira":
       return readConnectorSecret(vault, "jira", "base_url");
+    // The account's own address: monday.com has no host shared by every account.
+    case "monday":
+      return readConnectorSecret(vault, "monday", "base_url");
     case "github":
     case "bitbucket":
       return null;

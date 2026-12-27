@@ -90,7 +90,7 @@ export async function jiraSnapshotIfDue(
 ): Promise<number | undefined> {
   const now = Date.now();
   const interval = snapshotIntervalMs(options.snapshotIntervalMinutes?.());
-  if (!snapshotDue(prevSnapAt ?? null, now, interval)) return prevSnapAt;
+  if (!snapshotDue(prevSnapAt ?? null, now, interval, ctx.forced)) return prevSnapAt;
   await applySnapshot(
     ctx,
     SERVICE_ID,
@@ -102,8 +102,8 @@ export async function jiraSnapshotIfDue(
 }
 
 /**
- * Runs the JSM Operations on-call refresh when due and returns the cursor's on-call fields. Due = never
- * attempted (or the clock moved back) or 15 minutes since the last ATTEMPT, and not inside an `ocUntil`
+ * Runs the JSM Operations on-call refresh when due and returns the cursor's on-call fields. Due = forced
+ * by the owner, never attempted (or the clock moved back) or 15 minutes since the last ATTEMPT, and not inside an `ocUntil`
  * backoff. Never throws: the issue sync that already ran must not fail because this step did.
  */
 export async function jiraOncallIfDue(
@@ -116,7 +116,7 @@ export async function jiraOncallIfDue(
   if (prev.ocUntil !== undefined && prev.ocUntil > now && prev.ocUntil - now <= 6 * 3_600_000) {
     return pickOncallFields(prev);
   }
-  if (!snapshotDue(prev.ocAt ?? null, now, ONCALL_REFRESH_INTERVAL_MS)) {
+  if (!snapshotDue(prev.ocAt ?? null, now, ONCALL_REFRESH_INTERVAL_MS, ctx.forced)) {
     return pickOncallFields(prev);
   }
   try {
@@ -143,7 +143,7 @@ export async function jiraAlertsIfDue(
   if (prev.alUntil !== undefined && prev.alUntil > now && prev.alUntil - now <= 6 * 3_600_000) {
     return own;
   }
-  if (!snapshotDue(prev.alAt ?? null, now, JSM_ALERT_REFRESH_INTERVAL_MS)) return own;
+  if (!snapshotDue(prev.alAt ?? null, now, JSM_ALERT_REFRESH_INTERVAL_MS, ctx.forced)) return own;
   try {
     return (await runJsmAlerts(ctx, creds, prev, now)).fields;
   } catch (err) {

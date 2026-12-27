@@ -7,7 +7,7 @@ import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import { obsidianDailyNoteGrant } from "../obsidian-daily-note-grant.ts";
 import type { MeshSpawnContext } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
-import { occupySlot } from "./slot-occupy.ts";
+import { claimOf, occupySlot } from "./slot-occupy.ts";
 
 /**
  * The Obsidian spawn's manifest: the static base (`write: []`) plus the configured roots as READ
@@ -105,7 +105,7 @@ async function startObsidianMcp(ctx: MeshSpawnContext): Promise<void> {
     }
   }
   const obsidianManifest = obsidianSpawnManifest(vaultPaths, writePaths);
-  occupySlot(ctx, slotKey, "obsidian", {
+  occupySlot(ctx, claimOf(ctx, slotKey), "obsidian", {
     obsidian: wrapServerSpec(
       {
         ...connectorSpawn("obsidian"),

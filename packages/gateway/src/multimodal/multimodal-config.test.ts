@@ -111,28 +111,25 @@ describe("loadMultimodalConfig", () => {
     expect(cfg.enabled).toBe(true);
   });
 
-  test("parses fetch_budget_bytes and prefer_renditions", () => {
+  test("parses fetch_budget_bytes, and still loads with the removed prefer_renditions", () => {
     const dir = withToml(
       "[multimodal]\nenabled = true\nfetch_budget_bytes = 4294967296\nprefer_renditions = true\n",
     );
     const cfg = loadMultimodalConfig(dir);
+    expect(cfg.enabled).toBe(true);
     expect(cfg.fetchBudgetBytes).toBe(4294967296);
-    expect(cfg.preferRenditions).toBe(true);
   });
 
-  test("defaults are 2 GiB and originals", () => {
+  test("the default budget is 2 GiB", () => {
     const cfg = loadMultimodalConfig(withToml("[multimodal]\nenabled = true\n"));
     expect(cfg.fetchBudgetBytes).toBe(2 * 1024 * 1024 * 1024);
-    expect(cfg.preferRenditions).toBe(false);
   });
 
-  // Type-malformed (a non-numeric budget), semantically-malformed (a negative budget), and a
-  // malformed sibling key (prefer_renditions) all fail the WHOLE load off, matching how
+  // Type-malformed (a non-numeric budget) and semantically-malformed (a negative budget) both fail the WHOLE load off, matching how
   // enabled/max_frames already behave on a malformed value — one section is atomic.
   test.each([
     ["a non-numeric fetch_budget_bytes", "fetch_budget_bytes = lots"],
     ["a negative fetch_budget_bytes", "fetch_budget_bytes = -1024"],
-    ["a malformed prefer_renditions", "prefer_renditions = maybe"],
   ] as const)("%s fails the load off", (_label, line) => {
     const cfg = loadMultimodalConfig(withToml(`[multimodal]\nenabled = true\n${line}\n`));
     expect(cfg.enabled).toBe(false);

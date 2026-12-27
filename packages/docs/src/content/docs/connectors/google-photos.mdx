@@ -1,40 +1,39 @@
 ---
-title: Google Photos
-description: Index Google Photos albums and media item metadata. Read-only.
+title: Google Photos (removed)
+description: The Google Photos connector was removed. What happened, what stays, and how to delete it.
 ---
 
-The Google Photos connector indexes album and media-item metadata into the local SQLite index and exposes read tools for listing and searching photos. Read-only — there are no write tools.
+Nimbus no longer has a Google Photos connector.
 
----
+## Why
 
-## What's indexed
+Google no longer lets an app read your photo library. The permission the connector asked for
+(`photoslibrary.readonly`) was withdrawn, so it could not sync. `nimbus connector auth`, `sync` and
+`resume` answer with that reason now.
 
-- **Service id:** `google_photos`
-- **Item types:** `photo`
+## What stays
 
-## Authenticate
+- Everything already indexed stays and is still searchable, including captions made by
+  `nimbus media understand`.
+- If you had connected it, `nimbus connector list` shows it as paused, with the reason.
+- The saved sign-in stays until you remove the connector, or remove your last other Google connector.
+
+Links to the photos themselves were temporary ones from Google, so an indexed item may no longer
+open the picture.
+
+## Delete it
 
 ```bash
-nimbus connector auth google-photos
+nimbus connector remove google_photos
 ```
 
-OAuth (Google). The Gateway resolves a short-lived access token per service via the per-service Google OAuth flow and injects it into the connector spawn as `GOOGLE_OAUTH_ACCESS_TOKEN`.
+This deletes the indexed items, their captions and remote-vision grants, and the connector's own saved
+sign-in. It does not touch anything in Google Photos.
 
-## Read tools (no HITL)
+## Later
 
-| Tool | Purpose |
-|---|---|
-| `gphotos_album_get` | Get a single album by id (title, mediaItemsCount, coverPhotoBaseUrl). |
-| `gphotos_album_list` | List Google Photos albums (metadata). Supports pagination. |
-| `gphotos_media_get` | Get a single media item by id. |
-| `gphotos_media_list` | List media items (metadata + `baseUrl` / `productUrl` only). Optional `albumId` scopes to one album. |
-| `gphotos_media_search` | Search media items. Optional album filter; supports pagination. |
-
-## Write tools (HITL-gated)
-
-_No write tools — this connector is read-only._
+An import of photos you pick yourself, through Google's Picker, is on the roadmap. It is not built.
 
 ## See also
 
 - [Connectors overview](/connectors/overview/)
-- [HITL and safety](/user-guide/hitl-and-safety/)

@@ -23,6 +23,8 @@ export interface SonarMappingContext {
   readonly syncedAt: number;
   /** The `scm` project link per project key (`api/project_links/search`); a batch spans many projects. */
   readonly scmUrlByProjectKey?: ReadonlyMap<string, string>;
+  /** The projects the request named: an issue without a `project` is one of theirs, or unresolved. */
+  readonly requestedProjectKeys?: readonly string[];
 }
 
 export type SonarMappedRow = MappedRow<"sonarqube", "code_issue", string>;
@@ -50,12 +52,32 @@ export function parseIsoMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-export function extractFilePath(component: string): string | null {
-  const idx = component.indexOf(":");
-  if (idx < 0 || idx === component.length - 1) {
-    return null;
+/**
+ * The path in a component (`<project>:<path>`). A project key may hold colons itself
+ * (`com.acme:service`), so the known key is cut off; a component under another key (a module of an
+ * old server) gives what follows its last colon, and without a known project there is no path.
+ */
+export function extractFilePath(component: string, projectKey: string): string | null {
+  if (projectKey === "" || component === projectKey) return null;
+  const start = component.startsWith(`${projectKey}:`)
+    ? projectKey.length + 1
+    : component.lastIndexOf(":") + 1;
+  return start === 0 || start === component.length ? null : component.slice(start);
+}
+
+/** The issue's project, else the requested one its component is in, else "": never a guess. */
+function projectKeyOf(
+  project: string | undefined,
+  component: string,
+  requested: readonly string[],
+): string {
+  if (project !== undefined && project !== "") return project;
+  let found = "";
+  for (const key of requested) {
+    const holds = component === key || component.startsWith(`${key}:`);
+    if (holds && key.length > found.length) found = key;
   }
-  return component.slice(idx + 1);
+  return found;
 }
 
 export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): SonarMappedRow | null {
@@ -71,7 +93,11 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
   const message = stringField(row, "message") ?? key;
   const rule = stringField(row, "rule") ?? null;
   const component = stringField(row, "component") ?? "";
-  const projectKey = stringField(row, "project") ?? "";
+  const projectKey = projectKeyOf(
+    stringField(row, "project"),
+    component,
+    ctx.requestedProjectKeys ?? [],
+  );
   const severity = pickEnum<Severity>(row["severity"], SEVERITIES);
   const issueType = pickEnum<IssueType>(row["type"], ISSUE_TYPES);
   const status = pickEnum<IssueStatus>(row["status"], ISSUE_STATUSES);
@@ -80,7 +106,7 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
   const debt = stringField(row, "debt") ?? null;
   const author = stringField(row, "author") ?? null;
   const line = pickIntField(row, "line");
-  const filePath = extractFilePath(component);
+  const filePath = extractFilePath(component, projectKey);
 
   const creationDate = stringField(row, "creationDate") ?? null;
   const updateDate = stringField(row, "updateDate") ?? null;

@@ -156,7 +156,7 @@ describe("index.queryItems", () => {
         expect(byKey.get("fs-1")?.["sizeBytes"]).toBe(1234);
         expect(byKey.get("gd-1")?.["sizeBytes"]).toBe(390_842);
         expect(byKey.get("od-1")?.["sizeBytes"]).toBe(5678);
-        // Google Photos records no byte count: unknown stays unknown, never estimated.
+        // A service with no recorded byte count stays unknown, never estimated.
         expect(byKey.get("gp-1")?.["sizeBytes"]).toBeUndefined();
       } finally {
         db.close();

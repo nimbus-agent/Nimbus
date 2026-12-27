@@ -10,7 +10,7 @@ import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
 import { manifestWithConfiguredHost } from "./configured-host-manifest.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): ServerSpec {
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), ctx.sandboxCwd);
@@ -21,8 +21,8 @@ function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): Serve
  * Starts GitHub MCP when `github.pat` is present in the Vault.
  */
 export async function ensureGithubMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.github;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.github);
+  if (claim === undefined) return;
   const pair = await readGithubCredentialPair((k) => readConnectorSecret(ctx.vault, "github", k));
   const pat = pair.kind === "ok" ? pair.pat : null;
   if (pair.kind === "ok" && (pat === null || pat === "")) {
@@ -45,11 +45,10 @@ export async function ensureGithubMcp(ctx: MeshSpawnContext): Promise<void> {
   // GITHUB_API_BASE_URL is set ONLY for a GHES base (the connector's own default is github.com), and
   // the GHES host joins both children's sandbox network additively (the same merge GitLab uses).
   const ghesRoot = resolved.host === null ? null : resolved.restRoot;
-  ctx.recordGithubInstance?.(resolved.host);
   const githubEnv = extensionProcessEnv(
     ghesRoot === null ? { GITHUB_PAT: pat } : { GITHUB_PAT: pat, GITHUB_API_BASE_URL: ghesRoot },
   );
-  occupySlot(ctx, slotKey, "github", {
+  const started = occupySlot(ctx, claim, "github", {
     github: wrapServerSpec(
       {
         ...connectorSpawn("github"),
@@ -67,6 +66,8 @@ export async function ensureGithubMcp(ctx: MeshSpawnContext): Promise<void> {
       ctx.sandboxCwd,
     ),
   });
+  // A start that lost to a sign-in must not name the instance of the old credential.
+  if (started) ctx.recordGithubInstance?.(resolved.host);
 }
 
 /**
@@ -74,8 +75,8 @@ export async function ensureGithubMcp(ctx: MeshSpawnContext): Promise<void> {
  * Starts GitLab MCP when `gitlab.pat` is present in the Vault.
  */
 export async function ensureGitlabMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.gitlab;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.gitlab);
+  if (claim === undefined) return;
   const pat = await readConnectorSecret(ctx.vault, "gitlab", "pat");
   if (pat === null || pat === "") {
     return;
@@ -97,7 +98,7 @@ export async function ensureGitlabMcp(ctx: MeshSpawnContext): Promise<void> {
       ? { GITLAB_PAT: pat }
       : { GITLAB_PAT: pat, GITLAB_API_BASE_URL: trimmedBase },
   );
-  occupySlot(ctx, slotKey, "gitlab", {
+  occupySlot(ctx, claim, "gitlab", {
     gitlab: wrapServerSpec(
       {
         ...connectorSpawn("gitlab"),
@@ -110,13 +111,13 @@ export async function ensureGitlabMcp(ctx: MeshSpawnContext): Promise<void> {
 }
 
 export async function ensureBitbucketMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.bitbucket;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.bitbucket);
+  if (claim === undefined) return;
   const cred = await readBitbucketVaultCredential(ctx.vault);
   if (cred.kind === "none") {
     return;
   }
-  occupySlot(ctx, slotKey, "bitbucket", {
+  occupySlot(ctx, claim, "bitbucket", {
     bitbucket: wrap(
       {
         ...connectorSpawn("bitbucket"),

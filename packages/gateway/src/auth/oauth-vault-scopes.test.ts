@@ -131,7 +131,7 @@ describe("readGoogleOAuthScopesForSpawnEnv", () => {
     await vault.set(calendarKey, stored(["cal"]));
     expect(await readGoogleOAuthScopesForSpawnEnv(vault, "gmail")).toBe("shared");
     expect(await readGoogleOAuthScopesForSpawnEnv(vault, "google_calendar")).toBe("cal");
-    for (const id of ["google_drive", "google_photos", "google_meet"]) {
+    for (const id of ["google_drive", "google_meet"]) {
       expect(await readGoogleOAuthScopesForSpawnEnv(vault, id), id).toBeUndefined();
     }
   });
