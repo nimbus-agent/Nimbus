@@ -71,6 +71,7 @@ describe("the one-time removal of other people's runs", () => {
 
   test("a repository no longer among the GitHub items is cleaned as well", async () => {
     b.github.permissions["gone/away"] = { push: false };
+    b.github.pulls["gone/away"] = [{ branch: "mine" }];
     b.store({ id: 1, full: "gone/away" });
     await b.sync();
     expect(b.stored("gone/away")).toEqual([]);
@@ -110,17 +111,6 @@ describe("the one-time removal of other people's runs", () => {
     expect(b.stored()).toEqual([2, 3]);
   });
 
-  test.each(["repo", "read:org,public_repo"])(
-    "a classic token that may write (%s) needs no pull request as a second sign",
-    async (scopes) => {
-      b.store({ id: 1 });
-      b.github.scopes = scopes;
-      b.github.pulls = {};
-      await b.sync();
-      expect(b.stored()).toEqual([]);
-    },
-  );
-
   test("a repository without stored runs has nothing to remove, now or later", async () => {
     await b.sync();
     b.store({ id: 1 });
@@ -150,21 +140,11 @@ describe("nothing is removed", () => {
       },
     ],
     [
-      "the token is limited and there is no second sign",
+      "there is no pull request as a second sign",
       () => {
-        b.github.scopes = null;
         b.github.pulls = {};
       },
     ],
-    ...["", "read:org, read:user", "repo:status, public_repo_x"].map(
-      (scopes): [string, () => void] => [
-        `a classic token may write nowhere (scopes "${scopes}") and there is no second sign`,
-        () => {
-          b.github.scopes = scopes;
-          b.github.pulls = {};
-        },
-      ],
-    ),
     [
       "GitHub calls the owner a member on one of their pull requests",
       () => {

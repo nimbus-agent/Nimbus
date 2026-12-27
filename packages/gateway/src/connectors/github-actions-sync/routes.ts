@@ -57,15 +57,6 @@ function mayWrite(answer: GithubAnswer, full: string): boolean | undefined {
   return p["push"] === false ? false : undefined;
 }
 
-/**
- * A classic token lists its scopes, and one of these may write wherever its owner may, so its "may not
- * push" is about the person. Without them, or without a list, it can be the token's own limit.
- */
-function tokenMayWrite(answer: GithubAnswer): boolean {
-  const scopes = (answer.headers.get("x-oauth-scopes") ?? "").split(",").map((s) => s.trim());
-  return scopes.includes("repo") || scopes.includes("public_repo");
-}
-
 /** GitHub's own word on whose repository this is; `null` when it is not enough to act on. */
 async function askRoute(run: GhaRun, full: string, login: string): Promise<Route | null> {
   if (full.split("/")[0]?.toLowerCase() === login) return "all";
@@ -75,10 +66,10 @@ async function askRoute(run: GhaRun, full: string, login: string): Promise<Route
   if (write === undefined) return null;
   if (write) return "all";
   // "May not push" can be the token's limit and not the person's, so GitHub must not contradict it on the
-  // owner's own pull requests. Having none there is no contradiction only for a token that may write.
+  // owner's own pull requests. Having none there proves nothing.
   const page = await newestOwnPulls(run, full, login);
   if (page === null || !page.pulls.every((p) => OUTSIDER.has(p.association))) return null;
-  return page.pulls.length > 0 || tokenMayWrite(answer) ? "own" : null;
+  return page.pulls.length > 0 ? "own" : null;
 }
 
 /** Brings the routes of `repos` up to date. Without an answer the last one stays, else all is read. */

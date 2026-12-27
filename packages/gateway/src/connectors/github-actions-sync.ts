@@ -180,7 +180,8 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         if (read.visited !== undefined) visited.push(read.visited);
       }
       // Before the two passes below, so that a run that ends here loses nothing they did.
-      failWhenEveryPartFailed(attempted, failures);
+      // With another account nothing failed, and the cursor that starts over must be kept.
+      if (!run.otherAccount) failWhenEveryPartFailed(attempted, failures);
       // Also for one that failed beside others that did not: it must not be asked for every minute.
       if (!run.limited) {
         for (const key of visited) memory.ownReadAt.set(key, run.now + OWN_READ_EVERY_MS);

@@ -180,35 +180,20 @@ describe("every run is read as before", () => {
   });
 });
 
-describe("a token that is limited to some repositories", () => {
-  beforeEach(() => {
-    b.github.scopes = null;
-  });
-
-  test("may-not-push is believed when the owner is an outsider on every own pull request", async () => {
+describe("GitHub says the owner may not push", () => {
+  test("that is believed when the owner is an outsider on every own pull request", async () => {
     await b.sync();
     expect(b.stored()).toEqual([1]);
   });
 
   test.each([
     ["a member", [{ branch: "mine" }, { branch: "b", association: "MEMBER" }]],
+    ["a collaborator", [{ branch: "mine" }, { branch: "b", association: "COLLABORATOR" }]],
+    // The token can be what is limited: by its scopes, or by an organization with single sign-on.
     ["without pull requests", []],
   ])("not when the owner is %s", async (_what, pulls) => {
     b.github.pulls[FOREIGN] = pulls;
     await b.sync();
-    expect(b.stored()).toEqual(READ_ALL);
-  });
-});
-
-describe("a classic token", () => {
-  test("is believed without pull requests there, but not against GitHub's word on one of them", async () => {
-    b.github.pulls[FOREIGN] = [];
-    await b.sync();
-    expect(b.stored()).toEqual([]);
-    b.restart();
-    b.cursor = null;
-    b.github.pulls[FOREIGN] = [{ branch: "mine" }, { branch: "b", association: "COLLABORATOR" }];
-    await b.sync(T0 + MINUTE);
     expect(b.stored()).toEqual(READ_ALL);
   });
 });
@@ -240,9 +225,9 @@ describe("the answer over time", () => {
   test("another account's token starts over", async () => {
     await b.sync();
     b.github.login = "other";
-    await expect(b.sync(T0 + 11 * MINUTE)).rejects.toThrow();
+    // Nothing could be read, but that is no failure: the run's answer is to start over.
+    await b.sync(T0 + 11 * MINUTE);
     b.github.permissions[FOREIGN] = { push: true };
-    b.restart();
     await b.sync(T0 + 12 * MINUTE);
     expect(b.stored()).toEqual(READ_ALL);
   });

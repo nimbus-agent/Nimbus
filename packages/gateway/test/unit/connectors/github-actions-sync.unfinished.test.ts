@@ -101,7 +101,7 @@ describe("stored runs that had not ended", () => {
     b.github.runs = Array.from({ length: 24 }, (_, i) => ({ id: i + 1, full: OWN }));
     b.github.overrides = [{ match: "/actions/runs?", status: 200, body: { workflow_runs: [] } }];
     await b.sync();
-    expect(b.github.count(`/repos/${OWN}`) - b.github.count("/actions/runs?")).toBe(25);
+    expect(b.github.count(`/repos/${OWN}`) - b.github.count(`${OWN}/actions/runs?`)).toBe(25);
     expect(b.stored(OWN)).toHaveLength(25);
     await b.sync(T0 + 5 * MINUTE);
     expect(b.stored(OWN)).toHaveLength(24);
@@ -162,7 +162,7 @@ describe("stored runs that had not ended", () => {
   });
 
   test("nothing is asked about a repository whose removal is not over", async () => {
-    b.github.pulls[FOREIGN] = [];
+    b.github.pulls[FOREIGN] = [{ branch: "mine" }];
     for (let i = 1; i <= 3; i++) b.store({ id: i, conclusion: "running" });
     await b.sync();
     expect(b.stored()).toEqual([]);
