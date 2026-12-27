@@ -7,8 +7,8 @@ import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 A **watcher** is a saved condition that Nimbus re-evaluates every time a
 connector sync completes. When the condition is satisfied, the fire is recorded
-in the local index and you get a notification on your computer. That is all a
-watcher does: it does not run a workflow.
+in the local index and you get a notification on your computer. A watcher only
+tells you: it does not run a workflow.
 
 Because watchers evaluate against the **local SQLite index** — not by polling
 a cloud API — each check typically completes in under 10 ms. The evaluation
@@ -64,7 +64,7 @@ implemented — use the IPC method directly; the desktop app's Watchers panel of
 }
 ```
 
-The reply is the new watcher's `id`. A condition that could never fire (not JSON, or without a
+The reply is `{ "id": "…" }`, the new watcher's id. A condition that could never fire (not JSON, or without a
 `filter` object) is refused with the reason; `{ "filter": {} }` means every service.
 
 The resulting watcher record stored in the index looks like this:
