@@ -1,3 +1,5 @@
+/** How the MCP server reaches the gateway: the one connection, its loss, and what an agent is told. */
+
 import { describe, expect, it, test } from "bun:test";
 import {
   AGENT_TOOLS_UNSUPPORTED_MESSAGE,

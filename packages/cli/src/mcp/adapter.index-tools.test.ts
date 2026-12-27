@@ -1,3 +1,5 @@
+/** The read-only index tools: which there are, and what each one sends to the gateway. */
+
 import { describe, expect, it, test } from "bun:test";
 import { type AdapterDeps, TOOL_SPECS } from "./adapter.ts";
 import { fakeClient, recordingDeps, spec } from "./testing/adapter.test-helpers.ts";

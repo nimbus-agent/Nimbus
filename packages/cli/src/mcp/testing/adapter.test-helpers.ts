@@ -53,7 +53,7 @@ export async function captureStdio<T>(fn: () => Promise<T>): Promise<{
   }
 }
 
-export type RecordedCall = { method: string; params?: unknown };
+type RecordedCall = { method: string; params?: unknown };
 
 export function recordingDeps(opts: { result?: unknown; fail?: "down" | "drop" }): {
   deps: AdapterDeps;

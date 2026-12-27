@@ -1,3 +1,5 @@
+/** What an agent sees of a ranked item, and the limit on how many. */
+
 import { describe, expect, it } from "bun:test";
 import { clampLimit, projectRankedItem, projectRankedItems } from "./adapter.ts";
 

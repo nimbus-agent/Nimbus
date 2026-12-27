@@ -35,7 +35,7 @@ export type { ClosableClient, IpcCallable, NotifyingClient } from "./client-surf
 // `export … from`, not import-then-export, for every pure pass-through (Sonar S7763). The
 // declarations live in `errors.ts` / `connection.ts` / `tool-runtime.ts` to keep `agent-tools.ts`
 // free of a runtime import back into this module; importers (and tests) keep reaching them through
-// `adapter.ts`. `createDeps` stays import-bound because this module calls it.
+// `adapter.ts`. `createDeps` and `INDEX_TOOL_SPECS` stay import-bound because this module uses both.
 export type { ConnectionEnv } from "./connection.ts";
 export { GATEWAY_DOWN_MESSAGE, GatewayUnavailableError, isDisconnectError } from "./errors.ts";
 export type { AdapterDeps, ToolResult, ToolSpec } from "./tool-runtime.ts";
