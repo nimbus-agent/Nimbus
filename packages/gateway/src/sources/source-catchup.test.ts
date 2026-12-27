@@ -57,11 +57,11 @@ function pass(mapping: SourceMapping, nowMs: number, extra: Record<string, unkno
   });
 }
 
-type Row = { service_type: string; watermark_ms: number; watermark_id: string; done: number };
+type Row = { service_type: string; arrival_seq: number; done: number };
 function catchupRow(serviceType: string): Row | null {
   return db
     .query(
-      "SELECT service_type, watermark_ms, watermark_id, done FROM source_catchup_state WHERE pass = 'decisions' AND service_type = ?",
+      "SELECT service_type, arrival_seq, done FROM source_catchup_state WHERE pass = 'decisions' AND service_type = ?",
     )
     .get(serviceType) as Row | null;
 }
@@ -73,20 +73,18 @@ function recordsFor(itemId: string): { id: string; updated_at: number }[] {
 }
 
 describe("reconcileCatchupRows", () => {
-  const MAIN = { watermarkMs: 500, watermarkId: "m" };
+  const MAIN = 500;
 
   test("a new effective type starts at zero, a built-in starts done at the main cursor", () => {
     reconcileCatchupRows(db, "decisions", ["slack:message", "readwise:highlight"], BUILTIN, MAIN);
     expect(catchupRow("slack:message")).toEqual({
       service_type: "slack:message",
-      watermark_ms: 500,
-      watermark_id: "m",
+      arrival_seq: 500,
       done: 1,
     });
     expect(catchupRow("readwise:highlight")).toEqual({
       service_type: "readwise:highlight",
-      watermark_ms: 0,
-      watermark_id: "",
+      arrival_seq: 0,
       done: 0,
     });
   });
@@ -95,8 +93,7 @@ describe("reconcileCatchupRows", () => {
     reconcileCatchupRows(db, "decisions", [], BUILTIN, MAIN);
     expect(catchupRow("slack:message")).toEqual({
       service_type: "slack:message",
-      watermark_ms: 500,
-      watermark_id: "m",
+      arrival_seq: 500,
       done: 0,
     });
   });
@@ -104,11 +101,10 @@ describe("reconcileCatchupRows", () => {
   test("a done type that left the set is re-opened at the main cursor of that moment", () => {
     reconcileCatchupRows(db, "decisions", ["readwise:highlight"], BUILTIN, MAIN);
     db.run("UPDATE source_catchup_state SET done = 1 WHERE service_type = 'readwise:highlight'");
-    reconcileCatchupRows(db, "decisions", [], BUILTIN, { watermarkMs: 900, watermarkId: "z" });
+    reconcileCatchupRows(db, "decisions", [], BUILTIN, 900);
     expect(catchupRow("readwise:highlight")).toEqual({
       service_type: "readwise:highlight",
-      watermark_ms: 900,
-      watermark_id: "z",
+      arrival_seq: 900,
       done: 0,
     });
   });
@@ -116,10 +112,10 @@ describe("reconcileCatchupRows", () => {
   test("a not-done type that left the set keeps its cursor", () => {
     reconcileCatchupRows(db, "decisions", ["readwise:highlight"], BUILTIN, MAIN);
     db.run(
-      "UPDATE source_catchup_state SET watermark_ms = 42, watermark_id = 'k' WHERE service_type = 'readwise:highlight'",
+      "UPDATE source_catchup_state SET arrival_seq = 42 WHERE service_type = 'readwise:highlight'",
     );
-    reconcileCatchupRows(db, "decisions", [], BUILTIN, { watermarkMs: 900, watermarkId: "z" });
-    expect(catchupRow("readwise:highlight")?.watermark_ms).toBe(42);
+    reconcileCatchupRows(db, "decisions", [], BUILTIN, 900);
+    expect(catchupRow("readwise:highlight")?.arrival_seq).toBe(42);
     expect(catchupRow("readwise:highlight")?.done).toBe(0);
   });
 
@@ -128,7 +124,7 @@ describe("reconcileCatchupRows", () => {
     reconcileCatchupRows(db, "decisions", ["slack:message"], BUILTIN, MAIN);
     expect(catchupTypes(db, "decisions", ["slack:message"])).toEqual([]);
     expect(catchupTypes(db, "decisions", ["slack:message", "readwise:highlight"])).toEqual([
-      { serviceType: "readwise:highlight", watermarkMs: 0, watermarkId: "" },
+      { serviceType: "readwise:highlight", arrivalSeq: 0 },
     ]);
   });
 });
@@ -161,8 +157,7 @@ describe("catch-up in the decisions pass", () => {
     expect(recordsFor("s1")).toEqual(before);
     expect(catchupRow("slack:message")).toEqual({
       service_type: "slack:message",
-      watermark_ms: 2_000,
-      watermark_id: "s1",
+      arrival_seq: 1,
       done: 1,
     });
   });
@@ -178,16 +173,15 @@ describe("catch-up in the decisions pass", () => {
     await pass(BUILTIN_SOURCE_MAPPING, 20_000);
     expect(catchupRow("readwise:highlight")).toMatchObject({
       done: 0,
-      watermark_ms: 1_000,
-      watermark_id: "h1",
+      arrival_seq: 1,
     });
 
-    // Modified while unmapped: the delta scan moves past it without seeing it.
+    // Arrived while unmapped: the delta scan moves past it without seeing it.
     seed("h2", "readwise", "highlight", "Decision: drop the legacy queue.", 4_000);
     seed("s2", "slack", "message", "We decided to retire it.", 5_000);
     await pass(BUILTIN_SOURCE_MAPPING, 30_000);
     expect(recordsFor("h2")).toHaveLength(0);
-    expect(readPassState(db).watermarkMs).toBe(5_000);
+    expect(readPassState(db).arrivalSeq).toBe(4);
 
     await pass(WITH_READWISE, 40_000);
     expect(recordsFor("h2")).toHaveLength(1);
@@ -195,42 +189,41 @@ describe("catch-up in the decisions pass", () => {
     expect(catchupRow("readwise:highlight")?.done).toBe(1);
   });
 
-  test("catch-up never moves the main watermark", async () => {
-    seed("s1", "slack", "message", "We decided to ship it.", 9_000);
-    await pass(BUILTIN_SOURCE_MAPPING, 10_000);
-    expect(readPassState(db).watermarkMs).toBe(9_000);
+  test("catch-up never moves the main cursor", async () => {
     seed("h1", "readwise", "highlight", "Decision: adopt Postgres.", 1_000);
     seed("h2", "readwise", "highlight", "Decision: drop the queue.", 2_000);
+    seed("s1", "slack", "message", "We decided to ship it.", 9_000);
+    await pass(BUILTIN_SOURCE_MAPPING, 10_000);
+    expect(readPassState(db).arrivalSeq).toBe(3);
 
     // Observed between catch-up batches too: a rewind there is what a crash would leave behind,
     // even though the end-of-run pass-state write would cover it up.
     const seen: number[] = [];
     const mappingAt = () => {
-      seen.push(readPassState(db).watermarkMs);
+      seen.push(readPassState(db).arrivalSeq);
       return WITH_READWISE;
     };
     await pass(WITH_READWISE, 20_000, { scanBatchLimit: 1, mappingAt });
     expect(recordsFor("h1")).toHaveLength(1);
     expect(recordsFor("h2")).toHaveLength(1);
     expect(seen.length).toBeGreaterThan(1);
-    expect(new Set(seen)).toEqual(new Set([9_000]));
-    expect(readPassState(db).watermarkMs).toBe(9_000);
-    expect(readPassState(db).watermarkId).toBe("s1");
+    expect(new Set(seen)).toEqual(new Set([3]));
+    expect(readPassState(db).arrivalSeq).toBe(3);
   });
 
   test("catch-up shares the run's batch budget and resumes next run", async () => {
-    seed("s1", "slack", "message", "We decided to ship it.", 9_000);
-    await pass(BUILTIN_SOURCE_MAPPING, 10_000);
     for (let i = 0; i < 5; i++) {
       seed(`h${i}`, "readwise", "highlight", `Decision: adopt thing ${i}.`, 1_000 + i);
     }
+    seed("s1", "slack", "message", "We decided to ship it.", 9_000);
+    await pass(BUILTIN_SOURCE_MAPPING, 10_000);
     seed("s2", "slack", "message", "We decided to retire it.", 9_500);
 
     const capped = await pass(WITH_READWISE, 20_000, { scanBatchLimit: 2, maxDiscoveryBatches: 2 });
     expect(capped.discoveryComplete).toBe(false);
     expect(capped.scanned).toBe(4);
     expect(recordsFor("s2")).toHaveLength(0); // the delta had no batch left
-    expect(readPassState(db).watermarkMs).toBe(9_000);
+    expect(readPassState(db).arrivalSeq).toBe(6);
 
     const rest = await pass(WITH_READWISE, 30_000, { scanBatchLimit: 2 });
     expect(rest.discoveryComplete).toBe(true);
@@ -240,11 +233,11 @@ describe("catch-up in the decisions pass", () => {
   });
 
   test("catch-up stops a type that left the set mid-run", async () => {
-    seed("s1", "slack", "message", "We decided to ship it.", 9_000);
-    await pass(BUILTIN_SOURCE_MAPPING, 10_000);
     for (let i = 0; i < 5; i++) {
       seed(`h${i}`, "readwise", "highlight", `Decision: adopt thing ${i}.`, 1_000 + i);
     }
+    seed("s1", "slack", "message", "We decided to ship it.", 9_000);
+    await pass(BUILTIN_SOURCE_MAPPING, 10_000);
     let calls = 0;
     // The first check (before batch 1) sees the pack; every later check sees it removed.
     const mappingAt = () => (calls++ === 0 ? WITH_READWISE : BUILTIN_SOURCE_MAPPING);
@@ -252,7 +245,7 @@ describe("catch-up in the decisions pass", () => {
     expect(summary.scanned).toBe(2);
     expect(recordsFor("h0")).toHaveLength(1);
     expect(recordsFor("h2")).toHaveLength(0);
-    expect(catchupRow("readwise:highlight")).toMatchObject({ done: 0, watermark_id: "h1" });
+    expect(catchupRow("readwise:highlight")).toMatchObject({ done: 0, arrival_seq: 2 });
   });
 });
 
@@ -260,20 +253,18 @@ describe("catch-up query plan", () => {
   test("one type's window is a seek on the composite index, with no sort", () => {
     const plan = db
       .query(`EXPLAIN QUERY PLAN ${CATCHUP_SCAN_SQL}`)
-      .all("slack", "message", 0, "", 9, "z", 5000) as { detail: string }[];
+      .all("slack", "message", 0, 9, 5000) as { detail: string }[];
     const details = plan.map((p) => p.detail);
     // The cursor range must be part of the index seek, not a filter over the whole type.
     expect(
-      details.some(
-        (d) => d.includes("idx_item_service_type_modified") && d.includes("(modified_at,id)>"),
-      ),
+      details.some((d) => d.includes("idx_item_arrival_service_type") && d.includes("seq>")),
     ).toBe(true);
     expect(details.filter((d) => d.includes("TEMP B-TREE"))).toEqual([]);
   });
 });
 
 describe("passes do not interact", () => {
-  const cursor = { watermarkMs: 5, watermarkId: "x" };
+  const cursor = 5;
   test("glossary and decisions rows are keyed by pass", () => {
     reconcileCatchupRows(db, "glossary", ["ext_notes:highlight"], new Set(), cursor);
     expect(catchupTypes(db, "glossary", ["ext_notes:highlight"])).toHaveLength(1);
@@ -282,7 +273,7 @@ describe("passes do not interact", () => {
 });
 
 describe("knownSourceTypes", () => {
-  const cursor = { watermarkMs: 5, watermarkId: "x" };
+  const cursor = 5;
   test("with no rows it is the built-in glossary set", () => {
     expect(knownSourceTypes(db, "glossary")).toEqual(sourceTypesFor("glossary"));
   });
