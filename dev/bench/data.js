@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798343661603,
+  "lastUpdate": 1798347371158,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "431fb1339e8865a135c0904b1915c57fba0465d7",
-          "message": "chore: release main (#2047)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.1.1</summary>\n\n##\n[11.1.1](https://github.com/nimbus-agent/Nimbus/compare/v11.1.0...v11.1.1)\n(2026-11-17)\n\n\n### Bug Fixes\n\n* **deps:** accept picomatch GHSA-fc5q-39xc-vjpf until a fix ships (no\npatched release; unreachable in what ships)\n([#2044](https://github.com/nimbus-agent/Nimbus/issues/2044))\n([fd40ac1](https://github.com/nimbus-agent/Nimbus/commit/fd40ac1929a0ec80ee430e35b55710b256d967ce))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-17T20:35:11+02:00",
-          "tree_id": "7f31f1860e5e3bb57f7856d070208d4fa3a8f237",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/431fb1339e8865a135c0904b1915c57fba0465d7"
-        },
-        "date": 1794940973729,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 172.36885585,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.21079959999915,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 291.910393950007,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1c300bf105521ec86eb665e928cbb6e7407db06",
+          "message": "feat(connectors): Discord reads 90 days of messages, and history_days changes how many (#2668)\n\nOn top of #2666 (Discord message dates); merge that one first.\n\n## Problem\n\nThe first Discord sync read the newest 50 messages of each channel and\nnothing older, with no way to change it.\n\n## Change\n\n```toml\n[connectors.discord]\nhistory_days = 90      # 1 to 3650, or \"all\"\n```\n\n- Discord now reads back to 90 days by default, also for a connector\nthat is already connected. The newest 50 messages of each channel are\nread whatever their age.\n- Every channel gets its newest messages first, then at most 100 older\nones a round, so one busy channel does not hold up the others. A run\nstill makes at most 8 requests.\n- Each channel keeps an exact lower bound in the cursor. Raising the\nsetting later reads what was skipped, once; lowering it stops further\nreading and deletes nothing.\n- A refused value (0, 90.5, another word) means 90, and `nimbus config\nexplain connectors.discord.history_days` says why.\n- A channel that refuses or fails its older messages does not keep the\nconnector busy.\n\nCursors from before this change stay valid. No schema, invariant or IPC\nchange.\n\n## Bounds\n\nThe setting is read when the gateway starts. Threads, later edits and\ndeletions are still not read. Not tried against a real Discord yet; the\ntests use a fake one.\n\n## Who must act\n\nNobody. To keep reading few older messages, set `history_days = 1`\nbefore upgrading.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Discord history sync now reads beyond the newest 50 messages per\nchannel, up to a configurable history limit.\n* Set `[connectors.discord] history_days` to a value from 1 to 3650, or\n`\"all\"`. The default is 90 days.\n* History settings take effect when the Gateway starts. Lowering the\nlimit does not delete previously indexed messages.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T04:47:56Z",
+          "tree_id": "ff681ab5cd542c910e26d798d54a60334058a4ec",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c1c300bf105521ec86eb665e928cbb6e7407db06"
+        },
+        "date": 1798347364189,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 237.02402769999608,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 235.08438640000531,
             "unit": "ms"
           }
         ]
