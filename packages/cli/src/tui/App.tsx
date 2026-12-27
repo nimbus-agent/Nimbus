@@ -33,7 +33,10 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const unconfirmedRef = React.useRef(new Set<Promise<void>>());
   const exitingRef = React.useRef(false);
   const exitTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hintTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const unmountedRef = React.useRef(false);
+  /** Two keys in one stdin chunk reach the same render's handler: a stream is stopped once. */
+  const stoppedRef = React.useRef(new Set<string>());
   /** Goes up at each stop, so a question whose answer had not started by then is stopped as well. */
   const stopsRef = React.useRef(0);
   const leaveRef = React.useRef<() => void>(onExit);
@@ -83,6 +86,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     () => () => {
       unmountedRef.current = true;
       clearTimeout(exitTimerRef.current);
+      clearTimeout(hintTimerRef.current);
     },
     [],
   );
@@ -94,6 +98,8 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const handleSubmit = async (query: string): Promise<void> => {
     // A press before this question does not make the next one, which stops it, an exit.
     lastCtrlCRef.current = 0;
+    clearTimeout(hintTimerRef.current);
+    setShowCancelHint(false);
     const stops = stopsRef.current;
     setEntries((e) => [...e, { kind: "query", text: query }]);
     setClearKey((k) => k + 1);
@@ -162,6 +168,10 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
 
   /** No further text is shown; the gateway stops the model that writes it. */
   const stopModel = async (streamId: string): Promise<void> => {
+    if (stoppedRef.current.has(streamId)) {
+      return;
+    }
+    stoppedRef.current.add(streamId);
     try {
       await client.call("engine.cancelStream", { streamId });
     } catch (e) {
@@ -212,7 +222,8 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
       addEntry({ kind: "error", text: "(canceled by user)" });
     }
     setShowCancelHint(true);
-    setTimeout(() => {
+    clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => {
       setShowCancelHint(false);
     }, CANCEL_HINT_DURATION_MS);
   };
@@ -244,7 +255,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
         hitlBanner={hitlBanner}
         clearKey={clearKey}
       />
-      <Text dimColor>Ctrl+C twice to exit</Text>
+      <Text dimColor>{disconnected ? "Ctrl+C to exit" : "Ctrl+C twice to exit"}</Text>
     </Box>
   );
 }

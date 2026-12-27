@@ -204,8 +204,11 @@ describe("Ctrl+C", () => {
     const app = renderApp(stub);
     await flush();
     app.type("\x03");
+    await flush();
+    expect(app.frame()).toContain("Press again");
     app.type("long question\r");
     await flush();
+    expect(app.frame()).not.toContain("Press again");
     app.type("\x03");
     await flush();
     expect(app.exits()).toBe(0);
@@ -284,6 +287,18 @@ describe("Ctrl+C", () => {
     const told = stub.calls.map((c) => c.method);
     expect(told.indexOf("engine.cancelStream")).toBeGreaterThan(-1);
     expect(told.indexOf("engine.cancelStream")).toBeLessThan(told.indexOf("consent.respond"));
+    expect(app.exits()).toBe(1);
+  });
+
+  test("two presses in one go tell the gateway to stop once", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "engine.cancelStream": {} } });
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03\x03");
+    await flush();
+    expect(stub.calls.filter((c) => c.method === "engine.cancelStream")).toHaveLength(1);
     expect(app.exits()).toBe(1);
   });
 
