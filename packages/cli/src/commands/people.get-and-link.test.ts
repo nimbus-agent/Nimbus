@@ -148,6 +148,23 @@ describe("runPeople — printPerson: all handle fields + itemCount", () => {
     expect(out.stdout).toContain("notion=notion-id");
   });
 
+  it("prints the monday handle last, and nothing for an empty or absent one", async () => {
+    const mock = createMockIpcClient([
+      [
+        fakePerson({ id: "a", githubLogin: "gh", mondayUserId: "42" }),
+        fakePerson({ id: "b", githubLogin: null, mondayUserId: "" }),
+        fakePerson({ id: "c", githubLogin: null, mondayUserId: null }),
+      ],
+    ]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: mock.client,
+    });
+    await runPeople(["list"]);
+    expect(out.stdout).toContain("   github=gh  monday=42");
+    expect(out.stdout.match(/monday=/g)).toHaveLength(1);
+  });
+
   it("prints itemCount when present", async () => {
     const mock = createMockIpcClient([[fakePerson({ itemCount: 42 })]]);
     setFixture({

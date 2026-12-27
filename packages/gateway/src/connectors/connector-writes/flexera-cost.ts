@@ -150,6 +150,12 @@ function dayOf(date: string): string | undefined {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(day) ? day : undefined;
 }
 
+/** The snooze day to set back: `null` for none, `undefined` for a date that names no day. */
+function snoozedDay(status: string | undefined, date: unknown): string | null | undefined {
+  if (status !== SNOOZED || date === null) return null;
+  return dayOf(typeof date === "string" ? date : "");
+}
+
 /**
  * The status and snooze date to set back. A date counts only while snoozed (Flexera's tool refuses
  * one with any other status), `null` is snoozed with no date, and one that is there and names no day
@@ -162,8 +168,7 @@ const STATUS_UNDO: CostReversibilityEntry = {
       const j = replyOf(reply, picked["recommendationId"], "recommendation");
       const status = stringAt(j, ["status"]);
       const date = ownValue(j, "snoozedUntil") ?? null;
-      const until =
-        status !== SNOOZED || date === null ? null : dayOf(typeof date === "string" ? date : "");
+      const until = snoozedDay(status, date);
       return {
         status: status !== undefined && SETTABLE.has(status) ? keep(status) : NONE,
         snoozedUntil: keep(until),

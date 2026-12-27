@@ -172,7 +172,11 @@ describe("relayChildOutput", () => {
     });
     const relayed = relayChildOutput({ stderr }, { stdout: sink, stderr: sink });
     stderr.write("x");
-    await relayed;
+    // The stream is never ended here, so only the sink's failure can end the copy.
+    expect(await relayed).toBeUndefined();
+    expect(sink.errored?.message).toBe("console gone");
+    // What the child writes next is still read, and dropped.
+    expect(stderr.readableFlowing).toBe(true);
   });
 });
 

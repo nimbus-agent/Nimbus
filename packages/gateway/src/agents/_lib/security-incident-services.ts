@@ -261,7 +261,6 @@ export function riskyDeploys(
       });
     }
   }
-  return out
-    .sort((a, b) => b.startedAt - a.startedAt || compareCodeUnits(a.key, b.key))
-    .map(({ key: _, ...row }) => row);
+  out.sort((a, b) => b.startedAt - a.startedAt || compareCodeUnits(a.key, b.key));
+  return out.map(({ key: _, ...row }) => row);
 }

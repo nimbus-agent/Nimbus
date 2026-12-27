@@ -237,10 +237,10 @@ const HELP_ALIASES = new Set(["help", "--help", "-h"]);
 const VERSION_ALIASES = new Set(["--version", "-v", "version"]);
 
 /** Commands dispatched by name below, outside COMMAND_HANDLERS (each returns its own exit code). */
-const UNLISTED = ["bench", "fleet", "eval"];
+const UNLISTED: ReadonlySet<string> = new Set(["bench", "fleet", "eval"]);
 
 function isKnownCommand(command: string): boolean {
-  return Object.hasOwn(COMMAND_HANDLERS, command) || UNLISTED.includes(command);
+  return Object.hasOwn(COMMAND_HANDLERS, command) || UNLISTED.has(command);
 }
 
 async function dispatchCommand(command: string, args: string[]): Promise<void> {

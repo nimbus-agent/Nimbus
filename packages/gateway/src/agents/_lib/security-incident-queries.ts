@@ -165,32 +165,32 @@ const isPlainWord = (s: string): boolean => /^[A-Za-z0-9][\w.@+-]{0,255}$/.test(
 /** The rule `nimbus incident runbook --runbook` has for a name. */
 const RUNBOOK_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-function commandsOf(
-  subject: IncidentSubject,
+/** The record's own command, then one for each runbook whose name the command takes. */
+function recordCommands(record: RecordRow | null, runbooks: readonly string[]): string[] {
+  if (record === null) return [];
+  return [
+    `nimbus incident show ${record.id}`,
+    ...runbooks
+      .filter((name) => RUNBOOK_NAME.test(name))
+      .map((name) => `nimbus incident runbook ${record.id} --runbook ${name}`),
+  ];
+}
+
+/** A FireHydrant incident is resolved, then closed; a closed one has no next step. */
+function firehydrantCommands(subject: IncidentSubject): string[] {
+  if (subject.source !== "firehydrant" || !isPlainWord(subject.providerId)) return [];
+  const { metadata } = subject;
+  // lane-census: scope=response_incident service=firehydrant
+  const isClosed = typeof metadata["closed_at"] === "number";
+  // lane-census: scope=response_incident service=firehydrant
+  const next = typeof metadata["resolved_at"] === "number" ? "close" : "resolve";
+  return isClosed ? [] : [`nimbus security respond ${next} ${subject.providerId}`];
+}
+
+function suspendCommands(
   own: IdentityEvent | null,
   events: readonly IdentityEvent[],
-  record: RecordRow | null,
-  runbooks: readonly string[],
 ): { commands: string[]; accountsNotNamed: number } {
-  const out: string[] = [];
-  if (record !== null) {
-    out.push(`nimbus incident show ${record.id}`);
-    out.push(
-      ...runbooks
-        .filter((name) => RUNBOOK_NAME.test(name))
-        .map((name) => `nimbus incident runbook ${record.id} --runbook ${name}`),
-    );
-  }
-  if (subject.source === "firehydrant" && isPlainWord(subject.providerId)) {
-    const { metadata } = subject;
-    // lane-census: scope=response_incident service=firehydrant
-    const isClosed = typeof metadata["closed_at"] === "number";
-    // lane-census: scope=response_incident service=firehydrant
-    const next = typeof metadata["resolved_at"] === "number" ? "close" : "resolve";
-    if (!isClosed) {
-      out.push(`nimbus security respond ${next} ${subject.providerId}`);
-    }
-  }
   const accounts = new Map<string, string>();
   // The incident's own account first, so that it is never among those left out.
   for (const { actorType, actorId, actorLogin } of own === null ? events : [own, ...events]) {
@@ -198,10 +198,30 @@ function commandsOf(
     if (actorId === NO_ACCOUNT) continue;
     if (isPlainWord(actorId) && isPlainWord(actorLogin)) accounts.set(actorId, actorLogin);
   }
-  for (const [id, login] of [...accounts].slice(0, ACCOUNTS_IN_COMMANDS)) {
-    out.push(`nimbus security respond suspend ${id} --login ${login}`);
-  }
-  return { commands: out, accountsNotNamed: Math.max(0, accounts.size - ACCOUNTS_IN_COMMANDS) };
+  return {
+    commands: [...accounts]
+      .slice(0, ACCOUNTS_IN_COMMANDS)
+      .map(([id, login]) => `nimbus security respond suspend ${id} --login ${login}`),
+    accountsNotNamed: Math.max(0, accounts.size - ACCOUNTS_IN_COMMANDS),
+  };
+}
+
+function commandsOf(
+  subject: IncidentSubject,
+  own: IdentityEvent | null,
+  events: readonly IdentityEvent[],
+  record: RecordRow | null,
+  runbooks: readonly string[],
+): { commands: string[]; accountsNotNamed: number } {
+  const suspensions = suspendCommands(own, events);
+  return {
+    commands: [
+      ...recordCommands(record, runbooks),
+      ...firehydrantCommands(subject),
+      ...suspensions.commands,
+    ],
+    accountsNotNamed: suspensions.accountsNotNamed,
+  };
 }
 
 const CUT: Readonly<

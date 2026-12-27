@@ -121,6 +121,42 @@ async function laterPasses(
   return { upserted: late.upserted, deleted: cleaned.removed + late.deleted };
 }
 
+/** What the reading of the indexed repositories came to. */
+interface Reading {
+  upserted: number;
+  attempted: number;
+  readonly failures: SyncRequestFailedError[];
+  /** The repositories of other people that had their turn, by lower-case name. */
+  readonly visited: string[];
+}
+
+/** One repository at a time: a rate-limit answer must slow the next request down. */
+async function readRepos(
+  run: GhaRun,
+  cursor: GhaCursor,
+  memory: Memory,
+  repos: readonly string[],
+  named: Named,
+): Promise<Reading> {
+  const reading: Reading = { upserted: 0, attempted: 0, failures: [], visited: [] };
+  for (const full of repos) {
+    if (run.otherAccount) break;
+    const read = await readRepo(run, cursor, memory, full, named);
+    if (read === null) continue;
+    reading.upserted += read.upserted;
+    reading.attempted += 1;
+    if (read.failure !== null) reading.failures.push(read.failure);
+    if (read.visited !== undefined) reading.visited.push(read.visited);
+  }
+  return reading;
+}
+
+/** Also for one that failed beside others that did not: it must not be asked for every minute. */
+function holdOwnReads(run: GhaRun, memory: Memory, visited: readonly string[]): void {
+  if (run.limited) return;
+  for (const key of visited) memory.ownReadAt.set(key, run.now + OWN_READ_EVERY_MS);
+}
+
 function isRepoName(full: string): boolean {
   const slash = full.indexOf("/");
   return slash > 0 && slash < full.length - 1;
@@ -174,27 +210,17 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
         memory = newMemory(account);
       }
 
-      let upserted = 0;
-      let attempted = 0;
-      const failures: SyncRequestFailedError[] = [];
-      const visited: string[] = [];
-      for (const full of indexed) {
-        if (run.otherAccount) break;
-        // One repository at a time: a rate-limit answer must slow the next request down.
-        const read = await readRepo(run, cursor, memory, full, named);
-        if (read === null) continue;
-        upserted += read.upserted;
-        attempted += 1;
-        if (read.failure !== null) failures.push(read.failure);
-        if (read.visited !== undefined) visited.push(read.visited);
-      }
+      const { upserted, attempted, failures, visited } = await readRepos(
+        run,
+        cursor,
+        memory,
+        indexed,
+        named,
+      );
       // Before the two passes below, so that a run that ends here loses nothing they did.
       // With another account nothing failed, and the cursor that starts over must be kept.
       if (!run.otherAccount) failWhenEveryPartFailed(attempted, failures);
-      // Also for one that failed beside others that did not: it must not be asked for every minute.
-      if (!run.limited) {
-        for (const key of visited) memory.ownReadAt.set(key, run.now + OWN_READ_EVERY_MS);
-      }
+      holdOwnReads(run, memory, visited);
 
       const later = run.otherAccount
         ? NOTHING_LATER

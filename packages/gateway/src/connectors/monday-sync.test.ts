@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_MONDAY_CONFIG } from "../config/monday-toml.ts";
-import { mondayStatusDetail } from "./monday-sync.ts";
+import { lookUpMondayAccount, mondayStatusDetail } from "./monday-sync.ts";
 import {
   board,
   DAY_START,
@@ -271,7 +271,7 @@ describe("monday sync: first sync, marks and pages", () => {
     const h = mondayHarness(fake);
     await h.run(null);
     expect(h.ids()).toHaveLength(130);
-    expect(fake.calls.filter((c) => c.query.includes("next_items_page")).length).toBe(2);
+    expect(fake.calls.filter((c) => c.query.includes("next_items_page"))).toHaveLength(2);
   });
 
   test("a half-finished first sync waits for its next turn and then goes on", async () => {
@@ -327,5 +327,20 @@ describe("monday sync: first sync, marks and pages", () => {
     await h.run(null);
     expect(expired).toBe(true);
     expect(h.ids()).toHaveLength(30);
+  });
+});
+
+describe("monday sync: whose token it is", () => {
+  const who = (id: unknown) =>
+    lookUpMondayAccount("token", async () =>
+      Response.json({ data: { me: { id, account: { slug: "acme" } } } }),
+    );
+
+  test.each([42, "42"])("a numeric user id is taken as text or number (%p)", async (id) => {
+    expect(await who(id)).toEqual({ userId: "42", baseUrl: "https://acme.monday.com" });
+  });
+
+  test.each([undefined, null, true, "x", {}])("anything else names nobody (%p)", async (id) => {
+    expect(await who(id)).toBeNull();
   });
 });

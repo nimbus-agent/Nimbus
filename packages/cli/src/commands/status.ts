@@ -36,6 +36,14 @@ function printEmbeddingBackfill(emb: { done: number; total: number } | null | un
   }
 }
 
+function printAgentLimits(limits: GatewayPing["agentLimits"] | null): void {
+  if (limits !== undefined && typeof limits === "object" && limits !== null) {
+    console.log(
+      `Agent limits: depth=${String(limits.maxAgentDepth)}  tool-calls/session=${String(limits.maxToolCallsPerSession)}`,
+    );
+  }
+}
+
 /**
  * A count is only printable if it is a finite, non-negative integer. `typeof x === "number"` alone
  * is not that test: it admits `NaN`, `Infinity`, `-1` and `2.5`, which reach the user as
@@ -315,15 +323,7 @@ export async function runStatusImpl(
     console.log(`Gateway: running (pid ${String(state.pid)})`);
     console.log(`Version: ${ping.version}`);
     console.log(`Uptime:  ${String(Math.round(ping.uptime / 1000))}s`);
-    if (
-      ping.agentLimits !== undefined &&
-      typeof ping.agentLimits === "object" &&
-      ping.agentLimits !== null
-    ) {
-      console.log(
-        `Agent limits: depth=${String(ping.agentLimits.maxAgentDepth)}  tool-calls/session=${String(ping.agentLimits.maxToolCallsPerSession)}`,
-      );
-    }
+    printAgentLimits(ping.agentLimits);
     printEmbeddingBackfill(ping.embeddingBackfill);
     const snap = await fetchDiagSnapshot(client, verbose);
     if (snap !== null) {

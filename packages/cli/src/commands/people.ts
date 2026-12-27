@@ -25,15 +25,21 @@ type PersonJson = {
   itemCount?: number;
 };
 
+/** `service=value` for a handle the person has, else the empty string. */
+function handleText(service: string, value: string | null): string {
+  return value !== null && value !== "" ? `${service}=${value}` : "";
+}
+
 function printPerson(p: PersonJson): void {
   const handles = [
-    p.githubLogin !== null && p.githubLogin !== "" ? `github=${p.githubLogin}` : "",
-    p.gitlabLogin !== null && p.gitlabLogin !== "" ? `gitlab=${p.gitlabLogin}` : "",
-    p.slackHandle !== null && p.slackHandle !== "" ? `slack=${p.slackHandle}` : "",
-    p.linearMemberId !== null && p.linearMemberId !== "" ? `linear=${p.linearMemberId}` : "",
-    p.jiraAccountId !== null && p.jiraAccountId !== "" ? `jira=${p.jiraAccountId}` : "",
-    p.notionUserId !== null && p.notionUserId !== "" ? `notion=${p.notionUserId}` : "",
-    (p.mondayUserId ?? "") !== "" ? `monday=${String(p.mondayUserId)}` : "",
+    handleText("github", p.githubLogin),
+    handleText("gitlab", p.gitlabLogin),
+    handleText("slack", p.slackHandle),
+    handleText("linear", p.linearMemberId),
+    handleText("jira", p.jiraAccountId),
+    handleText("notion", p.notionUserId),
+    // An older gateway sends no monday field at all.
+    handleText("monday", p.mondayUserId ?? null),
   ].filter((s) => s !== "");
   const link = p.linked ? "linked" : "unlinked";
   const email = p.canonicalEmail ?? "—";

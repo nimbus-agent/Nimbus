@@ -130,7 +130,8 @@ async function pullsKnownNow(
   visits: OwnVisits,
 ): Promise<readonly OwnPull[] | null> {
   const newest = await newestOwnPulls(run, full, login);
-  if (newest === null || newest.next === null) return newest?.pulls ?? null;
+  if (newest === null) return null;
+  if (newest.next === null) return newest.pulls;
   const open = await openOwnPulls(run, full, login, visits.openAfter);
   if (run.otherAccount) return null;
   visits.openAfter = open?.next ?? null;

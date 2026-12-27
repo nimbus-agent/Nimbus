@@ -38,6 +38,22 @@ export const initialTuiState: TuiState = {
   lastError: null,
 };
 
+/** Drops an answered request; the last one hands the keys back to the stream, if one still runs. */
+function answerRequest(state: TuiState, requestId: string): TuiState {
+  const hitlQueue = state.hitlQueue.filter((r) => r.requestId !== requestId);
+  if (hitlQueue.length === state.hitlQueue.length) {
+    return state;
+  }
+  if (hitlQueue.length > 0) {
+    return { ...state, hitlQueue };
+  }
+  return {
+    ...state,
+    mode: state.activeStreamId === null ? "idle" : "streaming",
+    hitlQueue,
+  };
+}
+
 export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
   switch (action.type) {
     case "submit":
@@ -82,20 +98,8 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
         hitlQueue: [...state.hitlQueue, action.request],
       };
 
-    case "hitl-answered": {
-      const hitlQueue = state.hitlQueue.filter((r) => r.requestId !== action.requestId);
-      if (hitlQueue.length === state.hitlQueue.length) {
-        return state;
-      }
-      if (hitlQueue.length > 0) {
-        return { ...state, hitlQueue };
-      }
-      return {
-        ...state,
-        mode: state.activeStreamId === null ? "idle" : "streaming",
-        hitlQueue,
-      };
-    }
+    case "hitl-answered":
+      return answerRequest(state, action.requestId);
 
     case "cancel":
       return {

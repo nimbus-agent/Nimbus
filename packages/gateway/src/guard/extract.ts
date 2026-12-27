@@ -18,12 +18,21 @@ const ASCII_LETTER_RE = /[A-Za-z]/;
 // A run of digits and separators with an optional leading `+`, `(` or `(+` (so "(+1)415-555-0100" is sliced
 // from its opening parenthesis, not from inside it).
 // Digit groups joined by AT MOST ONE separator (a space, `.`, `-`, or a parenthesis with an optional neighbour).
-const PHONE_RUN_RE = /(?:\(?\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/g;
+const PHONE_OPENING = /(?:\(?\+|\()?/;
+const PHONE_SEPARATOR = /(?:[ .-]?\(|\)[ .-]?|[ .-])/;
+export const PHONE_RUN_RE = new RegExp(
+  String.raw`${PHONE_OPENING.source}\d+(?:${PHONE_SEPARATOR.source}\d+)*`,
+  "g",
+);
 // Name word: combining marks allowed (NFD input); `-`, U+2011, U+2013 and `'`/U+2019 join word parts, but a
 // trailing possessive `'s` does not: after the `s` must come a letter, or a joiner that is itself followed by
 // a letter ("Smith's-Jones" joins, "Doe's-" and "Doe's" do not).
-const NAME_WORD_RE =
-  /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}]|['\u2019\u2011\u2013-][\p{L}\p{M}]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/gu;
+const APOSTROPHE_JOINER = /['\u2019](?![sS](?![\p{L}\p{M}]|['\u2019\u2011\u2013-][\p{L}\p{M}]))/u;
+const DASH_JOINER = /[-\u2011\u2013]/u;
+export const NAME_WORD_RE = new RegExp(
+  String.raw`\p{Lu}[\p{L}\p{M}]*(?:(?:${APOSTROPHE_JOINER.source}|${DASH_JOINER.source})[\p{L}\p{M}]+)*`,
+  "gu",
+);
 const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
 const WORD_CHAR_RE = /[\p{L}\p{N}\p{M}]/u;
 const nfcLower = (s: string): string => s.toLowerCase().normalize("NFC");

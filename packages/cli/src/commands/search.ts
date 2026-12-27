@@ -125,7 +125,8 @@ function printSearchCards(items: readonly unknown[]): void {
     if (typeof item === "object" && item !== null && !Array.isArray(item)) {
       printItemCard(item as Record<string, unknown>, i);
     } else {
-      console.log(`${`${String(i + 1)}.`.padEnd(4)} ${JSON.stringify(item)}\n`);
+      const number = `${String(i + 1)}.`.padEnd(4);
+      console.log(`${number} ${JSON.stringify(item)}\n`);
     }
   });
   const noun = items.length === 1 ? "result" : "results";
