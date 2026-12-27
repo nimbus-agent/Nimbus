@@ -8,7 +8,6 @@
 // can carry `calendar` (event writes), and the shared key is what Drive, Meet and Gmail
 // fall back to, so a calendar consent there would hand them a calendar-write token, and Gmail's
 // scope read would report calendar scopes as Gmail's.
-import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "../../auth/google-access-token.ts";
 import type { OAuthProvider } from "../../auth/pkce.ts";
 import type { ConnectorServiceId } from "../../connectors/connector-catalog.ts";
 import {
@@ -16,6 +15,7 @@ import {
   sharedOAuthKey,
   writePerServiceOAuthKey,
 } from "../../connectors/connector-vault.ts";
+import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "../../connectors/google-oauth-scopes.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 
 const OWN_KEY_ONLY: ReadonlySet<string> = GOOGLE_OWN_KEY_ONLY_SERVICES;

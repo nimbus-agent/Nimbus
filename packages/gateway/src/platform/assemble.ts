@@ -70,13 +70,13 @@ import { resolvePersona } from "../config/persona.ts";
 import { ProfileManager } from "../config/profiles.ts";
 import { loadDependsOnMap, loadServiceBindings } from "../config/service-configs.ts";
 import { loadNimbusSessionFromConfigDir } from "../config/session-toml.ts";
-import { migrateToPerServiceOAuthKeys } from "../connectors/connector-vault.ts";
 import { createConnectorWriteDispatcher } from "../connectors/connector-write-dispatch.ts";
 import { createAgentDoor } from "../connectors/connector-writes/agent-door-runtime.ts";
 import { previewCredentialResolver } from "../connectors/connector-writes/preview-credential.ts";
 import { createExtensionCredentialsResolver } from "../connectors/extension-sync/extension-identity.ts";
 import { createConnectorDispatcher, meshDispatcherClient } from "../connectors/index.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
+import { restoreUnreadableMicrosoftKeys } from "../connectors/oauth-service-sign-in.ts";
 import { createProposableServiceConfigured } from "../connectors/proposable-service-configured.ts";
 import { resumeRemovalsAndRetire } from "../connectors/retire-connectors.ts";
 import { isUserMcpModelAccessEnabled } from "../connectors/user-mcp-model-capability.ts";
@@ -307,14 +307,11 @@ export async function assemblePlatformServices(
   const trustComposition = resolveTrustComposition(composition);
   const sidecarStops: Array<() => void> = [];
   await ensurePlatformDirectories(paths);
-  // Pin the profile BEFORE the first config read: every `…FromConfigDir` loader below goes
-  // through this reader, so the profile cannot change under a running gateway. An invalid
-  // profile name (env or marker) throws `InvalidProfileNameError` and stops boot.
-  // ONE store: the layered reader reads and `pack.*` writes through it (a pack write bumps the reader).
+  // The first config read, on the profile the booted paths name: every `…FromConfigDir` loader
+  // goes through this reader, so the profile cannot change under a running gateway.
+  // ONE store: what `pack.*` writes through is what the layered reader reads.
   const packLayerStore = createPackLayerStore({ configDir: paths.configDir });
-  const layeredConfig = initLayeredConfig(paths.configDir, {
-    packs: packLayerStore,
-  });
+  const layeredConfig = initLayeredConfig(paths.configDir, { boot: paths, packs: packLayerStore });
   const bootPolicy = bootPolicyFor(paths);
   // Built before `db` so a boot-marker append failure has somewhere to log.
   const syncLogger: Logger = createGatewayPinoLogger(paths.logDir);
@@ -327,13 +324,13 @@ export async function assemblePlatformServices(
   // Before `reapAppContainersAtBoot`: on Windows this makes a throwaway AppContainer profile that the reaper may have to clean.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
-  const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
+  const { db, dbPath } = openGatewaySqlite(paths, sidecarStops, syncLogger);
   // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
   const outboundChecks = await bootOutboundChecks(db, vault, paths, sidecarStops, syncLogger);
   // I29: record what THIS binary observes before any egress. Non-fatal: a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
-  // OAuth migration first (a restored token is never parked), then macOS Vault recovery, before LLM registry/policy reads.
-  await migrateToPerServiceOAuthKeys(vault);
+  // Microsoft keys first (a restored one is never parked), then macOS Vault recovery, before LLM registry/policy reads.
+  await restoreUnreadableMicrosoftKeys(vault);
   await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
   // ones whose extension is gone, or they accumulate across every install/uninstall cycle. Deleting
@@ -845,6 +842,7 @@ export async function assemblePlatformServices(
     localIndex,
     dbPath,
     dataDir: paths.dataDir,
+    runtimeDir: paths.runtimeDir,
     configDir: paths.configDir,
     demo: paths.demo === true,
     extensionsDir: paths.extensionsDir,
@@ -900,7 +898,7 @@ export async function assemblePlatformServices(
   //
   // Switching a profile still requires a gateway restart: NIMBUS_PROFILE is read at spawn
   // (cli/src/lib/spawn-gateway.ts); the CLI already prints that, and ProfilesPanel must too.
-  ipcOpts.profileManager = new ProfileManager(paths.configDir);
+  ipcOpts.profileManager = new ProfileManager(paths.baseConfigDir);
 
   const federationCfg = loadNimbusFederationFromConfigDir(paths.configDir);
   const federationBooted = await bootFederationIntoIpcOpts({

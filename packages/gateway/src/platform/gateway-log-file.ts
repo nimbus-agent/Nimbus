@@ -1,5 +1,4 @@
 import { appendFileSync, mkdirSync } from "node:fs";
-import { platform } from "node:os";
 import { dirname, join } from "node:path";
 import type { DestinationStream, Logger } from "pino";
 import pino from "pino";
@@ -11,7 +10,6 @@ import {
   OWNER_ONLY_FILE_MODE,
   tightenToOwnerOnly,
 } from "./owner-only-mode.ts";
-import { createDarwinPaths, createLinuxPaths, createWindowsPaths } from "./paths.ts";
 
 export function gatewayLogBasename(): string {
   const d = new Date();
@@ -26,25 +24,11 @@ export function gatewayDailyLogPath(logDir: string): string {
 }
 
 /**
- * Today's daily-log path for the host OS, or `null` on an unsupported platform. The single
- * per-OS resolution used by both the emergency logger and the lifecycle diagnostics — the
- * platform branching lives here, in the one file already sanctioned for it.
- *
- * `os` defaults to the host and every production caller omits it. It is a parameter only so each
- * arm is assertable from any runner, not only from the one OS it names — the authoritative coverage
- * run is Linux-only — the same reason `sqlite-runtime.ts`'s `bundledSqlitePath` takes one.
+ * Today's daily log in `logDir`, the folder the caller's resolved paths name. Never throws: the
+ * emergency logger and the lifecycle diagnostics must not resolve paths themselves.
  */
-export function platformDailyLogPath(os: NodeJS.Platform = platform()): string | null {
-  switch (os) {
-    case "win32":
-      return gatewayDailyLogPath(createWindowsPaths().logDir);
-    case "darwin":
-      return gatewayDailyLogPath(createDarwinPaths().logDir);
-    case "linux":
-      return gatewayDailyLogPath(createLinuxPaths().logDir);
-    default:
-      return null;
-  }
+export function platformDailyLogPath(logDir: string): string {
+  return gatewayDailyLogPath(logDir);
 }
 
 const PINO_REDACT_PATHS: readonly string[] = [
@@ -307,24 +291,13 @@ export function createGatewayPinoLoggerForStream(
   return pino({ level, ...SCRUBBING }, stream);
 }
 
-/** Append a fatal line to the HOST's daily log. Best-effort: never throws. */
-export function emergencyGatewayLog(err: unknown): void {
-  emergencyGatewayLogForPlatform(err, platform());
-}
-
 /**
- * {@link emergencyGatewayLog} for an explicit platform, so each arm is assertable from any runner
- * (see {@link platformDailyLogPath}). A separate export rather than a defaulted second parameter on
- * purpose: an error logger is exactly what gets handed to `process.on("uncaughtException", …)`,
- * whose listener receives `(err, origin)` — a defaulted `os` would silently take the origin string
- * as the platform, resolve no log path, and record nothing.
+ * Append a fatal line to today's log in `logDir`. Best-effort: never throws. `logDir` is required so
+ * that this cannot be handed to `process.on("uncaughtException", …)`, whose second argument is a string.
  */
-export function emergencyGatewayLogForPlatform(err: unknown, os: NodeJS.Platform): void {
+export function emergencyGatewayLog(err: unknown, logDir: string): void {
   try {
-    const path = platformDailyLogPath(os);
-    if (path === null) {
-      return;
-    }
+    const path = platformDailyLogPath(logDir);
     mkdirSync(dirname(path), { recursive: true, mode: OWNER_ONLY_DIR_MODE });
     // This can run before boot's directory pass (a failure inside platform setup), so an older
     // install's 0755/0644 must be tightened here too, not only on creation.

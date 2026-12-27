@@ -1,12 +1,14 @@
 import { Config } from "../config.ts";
 import { perServiceOAuthVaultKey } from "../connectors/connector-vault.ts";
+import { payloadCovers } from "../connectors/oauth-service-sign-in.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { MICROSOFT_OAUTH_CLIENT_ID_HELP } from "./oauth-env-help-messages.ts";
 import { getValidVaultAccessToken } from "./oauth-registry.ts";
-import type { ParseStoredOAuthErrors } from "./oauth-vault-payload.ts";
+import { oauthScopesFromVaultPayload, type ParseStoredOAuthErrors } from "./oauth-vault-payload.ts";
 import { resolveOAuthDescriptor } from "./workday-oauth-descriptor.ts";
 
 export {
+  oauthScopesFromVaultPayload,
   type ParseStoredOAuthErrors,
   parseStoredOAuthTokens,
   type StoredOAuthTokens,
@@ -89,9 +91,10 @@ export async function readGoogleOAuthScopesForGmailEnv(
   const own = perServiceOAuthVaultKey("gmail");
   for (const key of own === undefined ? ["google.oauth"] : [own, "google.oauth"]) {
     const raw = await vault.get(key);
-    if (raw !== null && raw !== "") {
-      return oauthScopesFromVaultPayload(raw);
-    }
+    if (raw === null || raw === "") continue;
+    // The shared key can hold another connector's consent.
+    if (key !== own && payloadCovers("gmail", raw) === false) return undefined;
+    return oauthScopesFromVaultPayload(raw);
   }
   return undefined;
 }
@@ -124,33 +127,4 @@ export async function readGoogleOAuthScopesForSpawnEnv(
   if (serviceId === "gmail") return readGoogleOAuthScopesForGmailEnv(vault);
   if (serviceId === "google_calendar") return readGoogleOAuthScopesForCalendarEnv(vault);
   return undefined;
-}
-
-/**
- * The space-separated `scopes` of a stored OAuth vault payload, or `undefined` when the payload is
- * absent, not a JSON object, or has no non-empty `scopes` array. Shared by the Outlook, Gmail and
- * Google Calendar scope reads so they cannot parse a payload differently.
- */
-export function oauthScopesFromVaultPayload(raw: string | null): string | undefined {
-  if (raw === null || raw === "") {
-    return undefined;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return undefined;
-  }
-  const scopes = (parsed as Record<string, unknown>)["scopes"];
-  if (!Array.isArray(scopes) || scopes.length === 0) {
-    return undefined;
-  }
-  const strings = scopes.filter((s): s is string => typeof s === "string" && s.trim() !== "");
-  if (strings.length === 0) {
-    return undefined;
-  }
-  return strings.join(" ");
 }

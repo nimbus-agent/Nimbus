@@ -200,6 +200,26 @@ describe("exchangeAuthorizationCode", () => {
 });
 
 describe("refreshViaRegistry", () => {
+  test("a refresh whose answer names no scopes keeps the recorded ones", async () => {
+    const vault = createMemoryVault();
+    const stored = JSON.stringify({ accessToken: "a", scopes: ["Mail.Read", "Mail.Send"] });
+    await vault.set("microsoft.oauth", stored);
+    const answer = { access_token: "a2", refresh_token: "r2", expires_in: 3600 };
+    await refreshViaRegistry({
+      descriptor: OAUTH_PROVIDERS.microsoft,
+      refreshToken: "r",
+      clientId: "cid",
+      vault,
+      replaces: stored,
+      fetchFn: async () => Response.json(answer),
+    });
+    const kept = JSON.parse((await vault.get("microsoft.oauth")) ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(kept).toMatchObject({ accessToken: "a2", scopes: ["Mail.Read", "Mail.Send"] });
+  });
+
   test("a Microsoft refresh sends no scope field, so a connection keeps the scopes it was granted", async () => {
     // The safety of widening the Outlook default scopes (Mail.ReadWrite, connectors 0.4.0) rests on
     // this: a refresh asks for no scope, so Microsoft re-issues the scopes already consented and an
@@ -303,6 +323,31 @@ describe("getValidVaultAccessToken single-flight", () => {
     expect(a).toBe("fresh");
     expect(b).toBe("fresh");
     expect(refreshCalls).toBe(1);
+  });
+
+  test("a refresh does not undo a sign-out or a new sign-in made during its request", async () => {
+    for (const after of [null, JSON.stringify({ accessToken: "new", refreshToken: "n" })]) {
+      const vault = createMemoryVault();
+      await vault.set(
+        "microsoft.oauth",
+        JSON.stringify({ accessToken: "old", refreshToken: "r", expiresAt: 0 }),
+      );
+      const token = await getValidVaultAccessToken({
+        descriptor: OAUTH_PROVIDERS.microsoft,
+        vault,
+        clientId: "cid",
+        fetchFn: async () => {
+          if (after === null) await vault.delete("microsoft.oauth");
+          else await vault.set("microsoft.oauth", after);
+          return new Response(JSON.stringify({ access_token: "fresh", expires_in: 3600 }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        },
+      });
+      expect(token).toBe("fresh");
+      expect(await vault.get("microsoft.oauth")).toBe(after);
+    }
   });
 
   test("returns cached token without refresh when not near expiry", async () => {

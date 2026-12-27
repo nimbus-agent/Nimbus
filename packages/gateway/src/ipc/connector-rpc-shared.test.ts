@@ -13,7 +13,6 @@ import {
   requireRegisteredSchedulerServiceId,
   requireServiceId,
   resolveConnectorListFilterServiceId,
-  sumItemsSiblingServices,
 } from "./connector-rpc-shared.ts";
 
 let db: Database;
@@ -37,14 +36,6 @@ function recordingVault(): { vault: NimbusVault; writes: Array<[string, string]>
     listKeys: async () => [],
   };
   return { vault, writes };
-}
-
-function seedItem(service: string, id: string): void {
-  db.run(
-    `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
-     VALUES (?, ?, 'doc', ?, 't', 1, 1, 0)`,
-    [id, service, id],
-  );
 }
 
 describe("requireServiceId", () => {
@@ -161,23 +152,6 @@ describe("resolveConnectorListFilterServiceId", () => {
   // outside this resolver's vocabulary, unlike `requireRegisteredSchedulerServiceId`.
   test("does not resolve a gateway syncable id", () => {
     expect(resolveConnectorListFilterServiceId("filesystem")).toBeNull();
-  });
-});
-
-describe("sumItemsSiblingServices", () => {
-  test("sums the family's items excluding the named service", () => {
-    seedItem("google_drive", "gd1");
-    seedItem("google_drive", "gd2");
-    seedItem("gmail", "gm1");
-    seedItem("github", "gh1");
-    const family = new Set(["google_drive", "gmail"]);
-    expect(sumItemsSiblingServices(db, "google_drive", family)).toBe(1);
-    expect(sumItemsSiblingServices(db, "gmail", family)).toBe(2);
-  });
-
-  test("is zero when the family holds only the named service", () => {
-    seedItem("gmail", "gm1");
-    expect(sumItemsSiblingServices(db, "gmail", new Set(["gmail"]))).toBe(0);
   });
 });
 

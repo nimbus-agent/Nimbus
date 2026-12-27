@@ -35,8 +35,9 @@ export const DEPS_INCIDENTS_PER_SERVICE = 500;
  * matched: its `matchTitle` is null and its reverts are "not known", never "none".
  */
 export const DEPS_MATCH_TITLE_MAX = 1000;
-/** filesystem v2 indexes at most this many code files per root (`connectors/filesystem-v2-imports.ts`). */
-export const DEPS_IMPORT_FILES_PER_ROOT_INDEXED = 200;
+/** Why "no file imports it" is never proven: filesystem v2 stops at a root's `code_max_files`. */
+export const DEPS_IMPORT_FILES_BOUND =
+  "only the first files of a folder are read, up to code_max_files";
 
 /** One dependency bump as slice 6 parsed it, re-read and length-capped. */
 export interface DepsBump {

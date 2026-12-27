@@ -105,6 +105,8 @@ export type CreateIpcServerOptions = {
   workflowRun?: WorkflowRunHandler;
   sessionMemoryStore?: SessionMemoryStore;
   dataDir?: string;
+  /** Where the proof key file goes, for clients to find; `dataDir` when absent (tests). */
+  runtimeDir?: string;
   configDir?: string;
   // `locality.report`'s on-disk size claim (B7, "nimbus wow"). The SAME path
   // `openGatewaySqlite` opened `db` from — never recomputed from `dataDir`, so this can never

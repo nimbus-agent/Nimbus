@@ -1195,7 +1195,7 @@ nimbus standup --json
 
 - **Deployments you triggered.** No connector records who started one — a CI run is indexed without the person who started it (the `ci_run` items carry no author), a deployment a CI job reports with `POST /v1/deployments` names nobody either, and nothing in the index links a person to a deployment. `nimbus changelog` lists deployments without attributing them.
 - **Tickets you moved or commented on.** Ticket comments are not indexed as items, and Jira/Linear are indexed with only a ticket's current status rather than its transitions. Only tickets you **opened** appear.
-- **Work recorded under a different account.** Attribution runs through one resolved person id, so where one human appears in the index as two people (a work email on commits, a different address on tickets) this brief covers whichever half was resolved.
+- **Work recorded under a further account.** Attribution runs through the person Nimbus resolved, plus the account GitHub is connected with when the index holds that one as another person (your tickets under your email address, your pull requests under your GitHub name). The brief then names both, and `nimbus people link <a> <b>` makes them one person for every command. With `[user] me_person_id` set, that person is used alone and the GitHub account is only named. Any other account of yours is absent.
 
 **Where each lane's timestamp comes from** — the brief discloses this in its preamble, and the distinction is sharper here than on `nimbus changelog` because the default window is a single day:
 
@@ -3457,15 +3457,36 @@ are not detail-fetched. A PR that lists more than 100 bumps keeps the first 100;
 when the bot does not name one that Nimbus maps. A Renovate table cell with an unescaped `|` breaks
 that row. Nothing reads these keys yet.
 
-### Code imports (`code_index`)
+### Code symbols and imports (`code_index`)
+
+A `[[filesystem.roots]]` block with `code_index = true` indexes one `filesystem` / `code_symbol` item per
+public declaration, with its file, line and a short excerpt; `nimbus why`, `nimbus impact`, search and the
+secret scan read them. JavaScript and TypeScript: exported functions, classes, constants and types. Python
+(`.py`): functions, classes and `UPPER_CASE` constants at the start of a line whose name has no leading
+underscore. Go (`.go`): exported functions, types, constants and variables, and methods, stored as
+`Type.Method` (`nimbus why Method` finds one too).
+
+`code_max_files` sets how many code files of the root are indexed, for symbols and for imports: 1 to 5000,
+2000 when absent (a larger number is lowered to 5000; anything else is ignored). The sync logs a warning
+when a root has more.
+
+**Stated bounds.** In a git repository at most 300 changed files that declare something are indexed per sync, over all
+roots, because each costs one `git blame`; the rest follow at the next sync, so a first index of 2,000 files takes about an
+hour. Python test files (`test_*.py`, `*_test.py`, `conftest.py`), Go test files and Go files marked
+`// Code generated … DO NOT EDIT.` have no symbols. Python names inside an `if`, `try`, class or function are
+not read, nor is `__all__`; Go must be formatted with gofmt, and build tags are not read. At most 200 names
+per Python or Go file. `__pycache__`, `site-packages`, a folder holding `pyvenv.cfg` and a `vendor` folder
+holding `modules.txt` are always skipped, whatever `exclude` says.
+
+#### Imports
 
 A `[[filesystem.roots]]` block with `code_index = true` (the default `nimbus init` writes) also indexes,
 beside the exported symbols, the modules each JS/TS and Python file imports: one `filesystem` /
-`code_import` item per file, with the package names it imports. **Stated bounds.** At most 200 files per
-root (in walk order; a file past the 200th is not indexed and leaves the index at the next complete prune), directories 10 levels deep, the first 256,000 characters of a file, and 200 modules per file. Relative imports, Node core modules, and schemed specifiers (`node:`,
+`code_import` item per file, with the package names it imports. **Stated bounds.** At most `code_max_files` files per
+root (in walk order; a file past that is not indexed and leaves the index at the next complete prune), directories 10 levels deep, the first 256,000 characters of a file, and 200 modules per file. Relative imports, Node core modules, and schemed specifiers (`node:`,
 `bun:`, `npm:`, `jsr:`, `https:`) are dropped, as is any name that is not npm package syntax. Python
 import names are not distribution names (`import yaml` is stored as `yaml`, not `PyYAML`). Comments and
-strings are not parsed, so an import inside a comment can be counted. Only a root read completely in
+strings are not parsed, so an import inside a comment can be counted. Go files are not read for imports. Only a root read completely in
 one sync tick is pruned: a root that is missing, unreadable, removed from config or switched to
 `code_index = false` keeps its `code_import` items until it is read again, and removing every root
 prunes nothing. The exported-symbol (`code_symbol`) items are pruned the same way, per root: a file
@@ -5277,6 +5298,8 @@ The CLI asks for confirmation before it sends `connector.remove`. Declining the 
 `connector.remove` is also a HITL action on the Gateway side, but you are only asked once: the CLI confirmation *is* the consent decision, and the CLI answers the Gateway's consent request with it. A declined prompt never reaches the Gateway at all, and `--yes` covers both — the auto-approval is still noted on stderr (`[--yes] auto-approving HITL request: …`) so it shows up in a script's log.
 
 **A Wave 4 (infra or production) connector write is the exception to every non-interactive answer.** Its consent request carries a confirm text (`<service>/<verb> <target>`, for example `github/merge acme/api#42`); the CLI prints the prompt, then asks `Type exactly <text> to approve`, and approves only on that text typed exactly (compared exactly as typed: no trimming, case matters; an empty answer or Ctrl-C declines). `--yes` and `--script-consent-source` (and `NIMBUS_SCRIPT_CONSENT_SOURCE`) cannot type it: both DENY the request and print `[consent] this action needs a typed confirmation, which --yes and scripted consent cannot give; denied. Run it interactively.` on stderr; a scripted decision line is not consumed by it and the script file takes no `typed` field.If the Gateway rejects the removal anyway (for example an org policy that forbids it), the command exits non-zero with the rejection reason and removes nothing.
+
+**Google and Microsoft connectors can share a sign-in.** Removing one signs out only that connector, and it stays signed out after a Gateway restart; `nimbus connector auth <name>` brings it back. The provider's other connectors stay signed in. A Google connector that used the shared key (`google.oauth`) gets its own copy, and the shared key is deleted. Microsoft's shared key (`microsoft.oauth`) stays while another Microsoft connector is signed in, because they all use it; each one's own key says whether it is connected. Removing the last one deletes every key of that provider.
 
 **An extension-backed id is refused.** When the id is one an approved extension syncs under — its `ext_` id, or the legacy connector id it is bound to (for example `readwise` once a Readwise extension is bound to it) — the Gateway refuses with `ERR_CONNECTOR_IS_EXTENSION` (JSON-RPC `-32602`), naming `nimbus extension remove <extension-id>`, and removes nothing. That command is the one removal path for such a connector: it also stops the extension and withdraws its approval, which `connector remove` would leave running. `nimbus connector pause`, `resume` and `sync` still work for the id.
 

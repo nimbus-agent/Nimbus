@@ -9,7 +9,7 @@ import {
   detectMissingEntityType,
 } from "./_lib/gap-notes.ts";
 import { reverseDependsOn } from "./_lib/graph-traversals.ts";
-import { escapeLikeWildcards } from "./_lib/match-token.ts";
+import { escapeLikeWildcards, SYMBOL_NAME_RANK_SQL } from "./_lib/match-token.ts";
 import { resolvePrSubject } from "./_lib/pr-subject.ts";
 import { subAgent } from "./_lib/sub-agent.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
@@ -148,10 +148,11 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
     exactSym?.id === undefined
       ? (db
           .query(
-            String.raw`SELECT id FROM graph_entity WHERE type = 'symbol' AND label LIKE '%' || ? || '%' ESCAPE '\' ` +
-              "ORDER BY length(label) ASC, id ASC LIMIT 1",
+            String.raw`SELECT e.id AS id FROM graph_entity e
+                        WHERE e.type = 'symbol' AND e.label LIKE '%' || ?2 || '%' ESCAPE '\'
+                        ORDER BY ${SYMBOL_NAME_RANK_SQL}, length(e.label) ASC, e.id ASC LIMIT 1`,
           )
-          .get(escaped) as { id?: string } | null)
+          .get(fileOrPrUrl, escaped) as { id?: string } | null)
       : exactSym;
   if (sym?.id !== undefined) {
     return { entityId: sym.id, entityType: "symbol", repoIds: [] };

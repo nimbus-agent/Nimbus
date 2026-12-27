@@ -41,7 +41,7 @@ import { ownershipRoots } from "./ownership/ownership-target.ts";
 import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
 import { scrubbedPino } from "./platform/gateway-log-file.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
-import { createPlatformServices } from "./platform/index.ts";
+import { createPlatformServices, type PlatformPaths } from "./platform/index.ts";
 import { showIgnoringFailure } from "./platform/notifications/notifications-runtime.ts";
 import { buildLearningConfig } from "./standing/learning-config.ts";
 import { sweepToolgenCredentials } from "./toolgen/toolgen-credential-sweep.ts";
@@ -51,7 +51,7 @@ import { GATEWAY_VERSION } from "./version.ts";
 
 export { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
 
-export async function main(): Promise<void> {
+export async function main(paths: PlatformPaths): Promise<void> {
   // FIRST statement in main(), before any assembly work: from here on, every in-process exit —
   // drain, process.exit(), uncaught error — leaves a record in the daily log. A death that leaves
   // NO record was terminated from outside, which is itself the diagnosis. The scheduler does not
@@ -59,13 +59,14 @@ export async function main(): Promise<void> {
   let syncActivity: (() => readonly string[]) | undefined;
   let heartbeatExtras: (() => Readonly<Record<string, unknown>>) | undefined;
   const lifecycle = armGatewayLifecycleDiagnostics(
+    paths.logDir,
     GATEWAY_VERSION,
     () => syncActivity?.() ?? [],
     () => heartbeatExtras?.() ?? {},
   );
 
   process.stdout.write("[gateway] initializing platform services\n");
-  const platform = await createPlatformServices();
+  const platform = await createPlatformServices(paths);
   syncActivity = (): readonly string[] =>
     platform.syncScheduler
       .getStatus()

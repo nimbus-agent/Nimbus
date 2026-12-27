@@ -80,8 +80,8 @@ export function changelogDisclosures(b: {
  * section below it and no section scope could reach them all.
  *
  * **Only three, and that is a design decision rather than an omission.** Two further standing
- * disclosures this brief owes its reader — that attribution runs through ONE resolved identity, so
- * work recorded under another account is invisible; and that the review/message lanes read a
+ * disclosures this brief owes its reader — that attribution covers the resolved person and the
+ * signed-in GitHub account only, so work recorded under a further account is invisible; and that the review/message lanes read a
  * column whose narrow fallback is the sync clock — are emitted as `## Gaps` notes by `standup.ts`
  * instead. That is STRONGER protection, not weaker: a reserved section is withheld from the model
  * and re-attached verbatim, so a rewrite cannot drop it BY CONSTRUCTION, where an anchor check

@@ -110,6 +110,11 @@ export type ResolvedGithubBase =
 /** The usable arm of {@link ResolvedGithubBase}. */
 export type ValidGithubBase = Extract<ResolvedGithubBase, { ok: true }>;
 
+/** The GraphQL address of an instance: beside the REST root on github.com, `/api/graphql` on an Enterprise Server. */
+export function githubGraphqlUrl(base: ValidGithubBase): string {
+  return base.host === null ? `${base.restRoot}/graphql` : `${base.webOrigin}/api/graphql`;
+}
+
 /** github.com, for callers (and tests) that need the default as a value. */
 export const GITHUB_DOTCOM_BASE: ValidGithubBase = {
   ok: true,

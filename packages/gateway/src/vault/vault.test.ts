@@ -10,6 +10,9 @@ import { MockVault } from "./mock.ts";
 
 function dpapiVaultTestPaths(root: string, socketPath: string): PlatformPaths {
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: root,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: root,
     dataDir: join(root, "data"),
     logDir: join(root, "logs"),
@@ -149,6 +152,9 @@ describe("DarwinKeychainVault (macOS)", () => {
     async () => {
       const root = await mkdtemp(join(tmpdir(), "nimbus-vault-keychain-"));
       const paths: PlatformPaths = {
+        runtimeDir: join(root, "data"),
+        baseConfigDir: root,
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: root,
         dataDir: join(root, "data"),
         logDir: join(root, "logs"),

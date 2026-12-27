@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
-import { migrateToPerServiceOAuthKeys } from "../../connectors/connector-vault.ts";
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
+import { restoreUnreadableMicrosoftKeys } from "../../connectors/oauth-service-sign-in.ts";
 import { RECOVERY_SEED_VAULT_KEY } from "../../db/recovery-seed.ts";
 import { PUBLISHER_KEY_VAULT_PREFIX } from "../../extensions/publisher-keys.ts";
 import { POLICY_SIGNING_PRIVKEY } from "../../policy/anchor-keypair.ts";
@@ -375,10 +375,10 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
   });
 });
 
-describe("the boot OAuth migration runs before the sweep (assemble.ts order)", () => {
+describe("the boot Microsoft key repair runs before the sweep (assemble.ts order)", () => {
   async function migrateThenSweep(fake: ScriptedVault): Promise<Boot> {
     const b = boot(fake);
-    await migrateToPerServiceOAuthKeys(b.vault);
+    await restoreUnreadableMicrosoftKeys(b.vault);
     await b.run();
     return b;
   }
@@ -396,11 +396,28 @@ describe("the boot OAuth migration runs before the sweep (assemble.ts order)", (
     expect(b.warn).toEqual([]);
   });
 
+  test("a shared token of another connector does not replace an unreadable own key", async () => {
+    const fake = new ScriptedVault();
+    fake.store.set("microsoft.oauth", JSON.stringify({ scopes: ["Files.Read.All"] }));
+    fake.script.set("outlook.oauth", "unreadable");
+    await migrateThenSweep(fake);
+    expect(fake.sets).toEqual([]);
+  });
+
+  test("an unreadable Microsoft sign-in parks the connected one, not a removed one", async () => {
+    const fake = new ScriptedVault();
+    fake.script.set("microsoft.oauth", "unreadable");
+    fake.script.set("onedrive.oauth", "unreadable");
+    const b = await migrateThenSweep(fake);
+    expect(getConnectorHealth(b.db, "onedrive").state).toBe("unauthenticated");
+    expect(transitionsOf(b.db, "outlook")).toBe(0);
+  });
+
   test("an unreadable shared token: no throw, nothing copied, the key ledgered", async () => {
     const fake = new ScriptedVault();
     fake.script.set("microsoft.oauth", "unreadable");
     const b = boot(fake);
-    await migrateToPerServiceOAuthKeys(b.vault);
+    await restoreUnreadableMicrosoftKeys(b.vault);
     expect(fake.sets).toEqual([]);
     expect(b.ledger.keys()).toEqual(["microsoft.oauth"]);
     await b.run();
@@ -435,7 +452,7 @@ describe("the boot OAuth migration runs before the sweep (assemble.ts order)", (
     const fake = new ScriptedVault();
     fake.script.set("microsoft.oauth", "locked");
     const b = boot(fake);
-    await expect(migrateToPerServiceOAuthKeys(b.vault)).rejects.toThrow("OSStatus -25308");
+    await expect(restoreUnreadableMicrosoftKeys(b.vault)).rejects.toThrow("OSStatus -25308");
     expect(fake.sets).toEqual([]);
     expect(b.ledger.keys()).toEqual([]);
   });
