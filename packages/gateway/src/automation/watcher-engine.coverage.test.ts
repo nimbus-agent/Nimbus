@@ -58,11 +58,11 @@ describe("watcher-engine — a condition that is JSON but not an object", () => 
   ] as const) {
     test(`${label} never fires, is still stamped checked, and does not stop its siblings`, () => {
       const db = makeDb();
-      seedAlert(db);
       // Named to sort FIRST — the loop walks watchers `ORDER BY name` — so a throw on it would
       // also stop the sibling below from ever being evaluated.
       const bad = alertWatcher(db, `bad-${label}`, conditionJson);
       const good = alertWatcher(db, "good", JSON.stringify({ filter: { service: "pagerduty" } }));
+      seedAlert(db);
       const bodies: string[] = [];
       const fired: WatcherFiredPayload[] = [];
       const evalAt = T0 + 9_000;

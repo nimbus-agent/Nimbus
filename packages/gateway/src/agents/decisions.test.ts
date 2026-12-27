@@ -50,8 +50,7 @@ test("returns extracted decisions newest first", async () => {
   extracted("a", 1_000, 0.9);
   extracted("b", 9_000, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: 9_000,
-    watermarkId: "z",
+    arrivalSeq: 9_000,
     lastPassAt: 1_000,
     lastPassNew: 2,
     scannedItems: 2,
@@ -64,8 +63,7 @@ test("filters by minConfidence", async () => {
   extracted("low", 1_000, 0.1);
   extracted("high", 2_000, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: 2_000,
-    watermarkId: "z",
+    arrivalSeq: 2_000,
     lastPassAt: 1_000,
     lastPassNew: 2,
     scannedItems: 2,
@@ -77,8 +75,7 @@ test("filters by minConfidence", async () => {
 test("includes the confidence breakdown only when explain is requested", async () => {
   extracted("a", 1_000, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: 1_000,
-    watermarkId: "z",
+    arrivalSeq: 1_000,
     lastPassAt: 1_000,
     lastPassNew: 1,
     scannedItems: 1,
@@ -99,8 +96,7 @@ test("--since is a duration: a 30d window excludes a 60-day-old decision and kee
   extracted("old", now - 60 * DAY_MS, 0.9);
   extracted("recent", now - 10 * DAY_MS, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: now,
-    watermarkId: "z",
+    arrivalSeq: now,
     lastPassAt: now,
     lastPassNew: 2,
     scannedItems: 2,
@@ -238,8 +234,7 @@ test("no longer reports a confidence ceiling, because there is not one (F25)", a
   // Removing them makes the ceiling 1.0, so the disclosure has nothing left to disclose.
   extracted("a", 1_000, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: 1_000,
-    watermarkId: "z",
+    arrivalSeq: 1_000,
     lastPassAt: 1_000,
     lastPassNew: 1,
     scannedItems: 1,

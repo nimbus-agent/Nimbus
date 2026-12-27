@@ -10,8 +10,7 @@ export function runMigrations(db: Database): void {
 }
 
 export const PASS_STATE = {
-  watermarkMs: 2_000,
-  watermarkId: "z",
+  arrivalSeq: 2_000,
   lastPassAt: 1_000,
   lastPassNew: 1,
   scannedItems: 1,

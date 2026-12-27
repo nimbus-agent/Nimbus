@@ -68,7 +68,7 @@ function isUnchanged(
  * mined evidence re-enters the consolidation queue and comes back with a mined
  * definition, while a pure invention sits below the floor, never selected and
  * never projected. Hard deletion would lose the first case entirely, because
- * `discoverPhase` only scans past the watermark and would never re-discover it.
+ * `discoverPhase` only scans past its place and would never re-discover it.
  */
 export function applyManualTerms(
   db: Database,

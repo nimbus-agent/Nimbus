@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import { type LayerKind, mergeLayerDocs, parseLayerDoc } from "../config/layered-merge.ts";
 import { dbRun } from "../db/write.ts";
-import { itemPrimaryKey } from "../index/item-key.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
-import { JOINED_LATER_TYPES, sourceTypesFor } from "../sources/source-kinds.ts";
+import { sourceTypesFor } from "../sources/source-kinds.ts";
 import {
   BUILTIN_SOURCE_MAPPING,
   resolveSourceMapping,
@@ -163,21 +162,18 @@ function seedAs(service: string, type: string, id: string, text: string, at: num
   });
 }
 
-const itemIdOf = (externalId: string): string => itemPrimaryKey("slack", externalId);
-
 /** No consolidation, so a discovered candidate stays observable as `pending`. */
 const DISCOVER_ONLY = { ...PASS_OPTS, maxNewTermsPerPass: 0 };
 
 type CatchupRow = {
   service_type: string;
-  watermark_ms: number;
-  watermark_id: string;
+  arrival_seq: number;
   done: number;
 };
 function glossaryCatchupRows(): CatchupRow[] {
   return scene.db
     .query(
-      "SELECT service_type, watermark_ms, watermark_id, done FROM source_catchup_state WHERE pass = 'glossary' ORDER BY service_type",
+      "SELECT service_type, arrival_seq, done FROM source_catchup_state WHERE pass = 'glossary' ORDER BY service_type",
     )
     .all() as CatchupRow[];
 }
@@ -190,7 +186,7 @@ test("a newly mapped type's existing items become glossary candidates", async ()
 
   await runGlossaryPass(scene.db, { ...DISCOVER_ONLY, mapping: BUILTIN_SOURCE_MAPPING });
   expect(getTerm(scene.db, "cdr")).toBeNull();
-  expect(readPassState(scene.db).watermarkMs).toBe(9000);
+  expect(readPassState(scene.db).arrivalSeq).toBe(4);
 
   // The highlights sit BEHIND the main cursor, so only catch-up can reach them.
   const out = await runGlossaryPass(scene.db, {
@@ -213,7 +209,7 @@ test("built-in types are not re-scanned on upgrade", async () => {
   seedAs("slack", "message", "s3", "third message", 3000);
   // What a pre-mapping gateway left behind: the main cursor at s2, no catch-up rows.
   const upgradeCursor = readPassState(scene.db);
-  writePassState(scene.db, { ...upgradeCursor, watermarkMs: 2000, watermarkId: itemIdOf("s2") });
+  writePassState(scene.db, { ...upgradeCursor, arrivalSeq: 2 });
 
   const out = await runGlossaryPass(scene.db, {
     ...DISCOVER_ONLY,
@@ -221,35 +217,29 @@ test("built-in types are not re-scanned on upgrade", async () => {
   });
 
   const rows = glossaryCatchupRows();
-  expect(rows.map((r) => r.service_type)).toEqual(
-    // A type that joined later gets its row once items of it are there.
-    sourceTypesFor("glossary")
-      .filter((t) => !JOINED_LATER_TYPES.has(t))
-      .sort(),
-  );
+  expect(rows.map((r) => r.service_type)).toEqual(sourceTypesFor("glossary").slice().sort());
   for (const r of rows) {
-    expect(r).toMatchObject({ watermark_ms: 2000, watermark_id: itemIdOf("s2"), done: 1 });
+    expect(r).toMatchObject({ arrival_seq: 2, done: 1 });
   }
   // Exactly what a run on `main` would do: scan only s3, leave the cursor on it.
   expect(out.scanned).toBe(1);
-  expect(readPassState(scene.db).watermarkMs).toBe(3000);
-  expect(readPassState(scene.db).watermarkId).toBe(itemIdOf("s3"));
+  expect(readPassState(scene.db).arrivalSeq).toBe(3);
 });
 
-test("catch-up never moves the glossary main watermark", async () => {
-  seedAs("slack", "message", "s1", "an unrelated chat message", 9000);
-  await runGlossaryPass(scene.db, { ...DISCOVER_ONLY, mapping: BUILTIN_SOURCE_MAPPING });
-  expect(readPassState(scene.db).watermarkMs).toBe(9000);
+test("catch-up never moves the glossary main cursor", async () => {
   for (let i = 0; i < 3; i++) {
     seedAs("ext_notes", "highlight", `h${String(i)}`, "the CDR pipeline runs nightly", 1000 + i);
     seedAs("ext_clips", "clip", `c${String(i)}`, "the WAL replays on boot", 2000 + i);
   }
+  seedAs("slack", "message", "s1", "an unrelated chat message", 9000);
+  await runGlossaryPass(scene.db, { ...DISCOVER_ONLY, mapping: BUILTIN_SOURCE_MAPPING });
+  expect(readPassState(scene.db).arrivalSeq).toBe(7);
 
   // Observed between catch-up batches too: a rewind there is what a crash would leave behind,
   // even though the end-of-run pass-state write would cover it up.
   const seen: number[] = [];
   const mappingAt = () => {
-    seen.push(readPassState(scene.db).watermarkMs);
+    seen.push(readPassState(scene.db).arrivalSeq);
     return WITH_NOTES_AND_CLIPS;
   };
   await runGlossaryPass(scene.db, {
@@ -261,20 +251,19 @@ test("catch-up never moves the glossary main watermark", async () => {
   expect(getTerm(scene.db, "cdr")?.status).toBe("pending");
   expect(getTerm(scene.db, "wal")?.status).toBe("pending");
   expect(seen.length).toBeGreaterThan(1);
-  expect(new Set(seen)).toEqual(new Set([9000]));
-  expect(readPassState(scene.db).watermarkMs).toBe(9000);
-  expect(readPassState(scene.db).watermarkId).toBe(itemIdOf("s1"));
+  expect(new Set(seen)).toEqual(new Set([7]));
+  expect(readPassState(scene.db).arrivalSeq).toBe(7);
 });
 
 test("rebuild clears glossary catch-up cursors", async () => {
   dbRun(
     scene.db,
-    "INSERT INTO source_catchup_state (pass, service_type, watermark_ms, watermark_id, done) VALUES ('glossary', 'ext_notes:highlight', 4242, 'mid', 0)",
+    "INSERT INTO source_catchup_state (pass, service_type, arrival_seq, done) VALUES ('glossary', 'ext_notes:highlight', 4242, 0)",
     [],
   );
   dbRun(
     scene.db,
-    "INSERT INTO source_catchup_state (pass, service_type, watermark_ms, watermark_id, done) VALUES ('decisions', 'ext_notes:highlight', 4242, 'mid', 0)",
+    "INSERT INTO source_catchup_state (pass, service_type, arrival_seq, done) VALUES ('decisions', 'ext_notes:highlight', 4242, 0)",
     [],
   );
   await rebuildGlossary(scene.db, { ...DISCOVER_ONLY, mapping: BUILTIN_SOURCE_MAPPING });
@@ -289,10 +278,10 @@ test("rebuild clears glossary catch-up cursors", async () => {
   expect(
     scene.db
       .query(
-        "SELECT watermark_ms FROM source_catchup_state WHERE pass = 'decisions' AND service_type = 'ext_notes:highlight'",
+        "SELECT arrival_seq FROM source_catchup_state WHERE pass = 'decisions' AND service_type = 'ext_notes:highlight'",
       )
       .get(),
-  ).toEqual({ watermark_ms: 4242 });
+  ).toEqual({ arrival_seq: 4242 });
 });
 
 test("an excluded source type never supplies the snippet a definition is written from", async () => {

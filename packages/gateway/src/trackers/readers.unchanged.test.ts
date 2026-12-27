@@ -249,10 +249,10 @@ async function capturePremortem(): Promise<Record<string, unknown>> {
     // The theme pass has run past every row, so closed projects may not have been mined.
     dbRun(
       db,
-      `INSERT INTO premortem_pass_state (id, watermark_ms, watermark_id, last_pass_at)
-       VALUES (1, ?, 'zzz', ?)
-       ON CONFLICT (id) DO UPDATE SET watermark_ms = excluded.watermark_ms,
-         watermark_id = excluded.watermark_id, last_pass_at = excluded.last_pass_at`,
+      `INSERT INTO premortem_pass_state (id, arrival_seq, last_pass_at)
+       VALUES (1, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET arrival_seq = excluded.arrival_seq,
+         last_pass_at = excluded.last_pass_at`,
       [NOW, NOW],
     );
     const ctx: PremortemContext = { db, notify: () => {}, sessionId: "s1" };
@@ -264,7 +264,11 @@ async function capturePremortem(): Promise<Record<string, unknown>> {
       linearNoPrs: await premortemOf(ctx, "linear:bbb222"),
       linearNoCohort: await premortemOf(ctx, "linear:bbb222", ["acme/nothing"]),
       linearCohort: await premortemOf(ctx, "linear:aaa111", ["acme/search-api"]),
-      closedEpics: discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 }),
+      closedEpics: discoverClosedEpics(db, {
+        after: 0,
+        upTo: Number.MAX_SAFE_INTEGER,
+        batchSize: 50,
+      }),
       foreign: await premortemOf(ctx, "asana:123"),
       missingJira: await errorOf(() => runPremortem({ epicRef: "NOPE-1" }, ctx)),
       notAnEpic: await errorOf(() => runPremortem({ epicRef: "PROJ-10" }, ctx)),
