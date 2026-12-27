@@ -290,7 +290,7 @@ async function pagerdutyOncallIfDue(
   prevOcAt: number | undefined,
 ): Promise<number | undefined> {
   const now = Date.now();
-  if (!snapshotDue(prevOcAt ?? null, now, ONCALL_REFRESH_INTERVAL_MS)) return prevOcAt;
+  if (!snapshotDue(prevOcAt ?? null, now, ONCALL_REFRESH_INTERVAL_MS, ctx.forced)) return prevOcAt;
   try {
     await runPagerdutyOncall(ctx, token, now);
   } catch (err) {
