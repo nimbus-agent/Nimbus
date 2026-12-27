@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798347371158,
+  "lastUpdate": 1798354045844,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "362a147f02b95f1d4f40cb52e243ff0b61ef5e49",
-          "message": "feat(ui): a read-only Incidents page lists incident records, shows a record with its cascade and its timeline (IC10a) (#2042)\n\nAdds the desktop Incidents page (`/incidents`): the incident list (open\nby default, polled every 60 s, with cascade-group counts) and a record\nview with its brief, cascade block, versions and timeline. Phase 10\nincident engine, slice IC10a.\n\n- **Allowlist 132 → 135, by name:** exactly `incident.get`,\n`incident.list`, `incident.timeline` join `ALLOWED_METHODS`.\n`incident.assemble`, `audit.replay` and every later write-class incident\nmethod (`remediate`, `undo`, `advisory`, `proposals`, `findings`,\n`export`, `replay`) stay off the renderer, pinned by the new Rust test\n`allowlist_incident_reads_only` and an enumeration test in\n`security-invariants.test.ts`; none of the three is a no-timeout method.\n- Each handler already serves only a connection that declared `cli` or\n`ui` (`requireOwnerKind`), the Tauri bridge declares `ui`, and the\n`incident` namespace stays off the LAN.\n- Provider text is rendered through `safeText` (`showInvisible`: bidi,\ncontrol and zero-width characters shown as `\\u{XXXX}`) or the existing\nlexer-only Markdown component; a source pin forbids\n`dangerouslySetInnerHTML`/`innerHTML` and `incident.assemble` in the\npage. No anchors or images.\n- `ipc/allowlist-resolves.test.ts` stubs `incidentRpcCtx`, since every\nallowlisted method must resolve on a real router.\n- No schema, invariant, HITL type or egress class. IC10b (the proposals\nand findings views) stays open.\n\n**Verification.** Red-proofs: removing `incident.timeline` from the\nlist, adding `incident.assemble`, dropping `requireOwnerKind`, and\nbypassing `safeText` each fail a test. `preflight:fast` passes; UI\nvitest 1,400 tests; `security-invariants.test.ts` 623; `src/ipc` green.\n**`cargo test` was not run locally** (the build machine's paging file is\ntoo small to compile the Tauri crate), so CI's Rust leg is the first\nexecution of the Rust pins; the list was checked sorted, unique and 135\nlong by script, and the TS pins parse the same Rust source. Antigravity:\ncode review APPROVE (round 2).\n\n**Stated bounds.** Read-only; the declared client kind is\nclient-reported on the local socket; reply shapes are the gateway's own;\nthe list shows the first 50 records with no paging.\n\n**Docs.** `docs/architecture.md`, `docs/SECURITY-INVARIANTS.md` (I7, 132\n→ 135 by name), the roadmap (an IC10a sub-bullet; the IC10 row stays\nopen for IC10b), and the IPC and Tauri-allowlist skills. The status\nparagraph, the top of `docs/CHANGELOG.md` and `docs/README.md` are\nbatched into the batch docs PR (owner-approved exception).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T18:55:26Z",
-          "tree_id": "fb36ee09a6927af957845158295a8997adf89f72",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/362a147f02b95f1d4f40cb52e243ff0b61ef5e49"
-        },
-        "date": 1794942268393,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 208.6432618999941,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 207.3120697999995,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 235.08438640000531,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0794413b7d57d1d3d64b52c4e1cd9c7a76a3714c",
+          "message": "feat: nimbus ask finds files by name in your own folders (#2642)\n\n`nimbus ask \"find files named report\"` asked an outside program\n(`@modelcontextprotocol/server-filesystem`) about Nimbus's own data\nfolder, not about the owner's files, and it stopped before that when no\nconnector was set up (B2 of the 2026-12-23 manual test). This is step 1\nof the owner's ruling: a name search of our own. Reading the text of\n`.md` and `.txt` files, by opt-in, is step 2 and not here.\n\n**Draft: built on #2640 and #2603, whose changes are in the diff until\nthey merge.**\n\n## What changes\n\n- **The search** (`packages/gateway/src/files/`) runs inside the gateway\nover the owner's folders: `[[filesystem.roots]]` and `nimbus index add`.\nIt reads folder listings, never a file's contents. `*` and `?`; without\neither, \"contains\". A pattern with a `/` is matched against the path\nbelow the folder.\n- **Works on an empty index**, with no connector and no account.\n- **The list is written by code.** No found name goes to a model. A turn\nthat lists files is not saved in the session or in memory, and the reply\nsays so (`turnSaved`), so no client saves it either. When nothing is\nfound, the normal answer from the index follows, and that turn is saved\nlike any other. The question itself goes to the intent classifier, as\nbefore.\n- **Removed:** the outside program, its write grant on Nimbus's data\nfolder, and the offer to move or rename files. `file.move` stays in the\napproval set (I2).\n- **Folders that add nothing.** `nimbus status` and `nimbus doctor` name\na folder that gave the index nothing, with the setting that would help,\nor one that is missing. `doctor` exits 1 only for a missing one.\n- **A parser fix.** A table written after a `[[filesystem.roots]]` block\nno longer changes that folder's settings.\n\n## Who is offered it\n\n`FILE_SEARCH_OFFER_BY_KIND`: the command line only. The desktop app and\neditors must honour `turnSaved` first; ChatOps, MCP and HTTP callers\nnever get it, since file names are private. `filesystem.rootsStatus` is\nserved to the local owner and refused to outside callers; the namespace\nis refused over LAN and is not open to the desktop's page.\n\n## Bounds\n\n- 100 files, 200,000 entries, 5 seconds, 40 levels; reaching one is said\nin the answer. At the 100 limit, the files nearest the top of the folder\nare kept, and those are listed newest first: they are not the 100 newest\nof all.\n- A folder named in the question must be inside a configured one,\nchecked by name and then by real path. Links below a folder are not\nfollowed.\n- Not a connector call: it does not pass the executor and writes no\negress row, because nothing leaves the machine.\n- A folder scanned before the upgrade shows its numbers after its next\npass.\n\n## Tests\n\nLimits, cancel, links leading out, overlapping and missing folders, who\nis offered it, `turnSaved` on both entries, an empty index with and\nwithout a model, folder counts over two passes with nothing changed.\n\n**Review.** The design was approved by Antigravity.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus ask` can search configured folders by file name, with guidance\nwhen folders are missing or searches reach their limits.\n* `nimbus status` and `nimbus doctor` report missing folders and folders\nwith no indexed content.\n* **Changes**\n  * `nimbus ask` proceeds without a connector pre-check.\n  * File-moving and renaming actions are no longer offered.\n* The dedicated filesystem connector and its `dataDir` access grant have\nbeen removed.\n* **Documentation**\n* Updated CLI, architecture, security, and sandbox guidance for folder\nstatus and file-name search.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T06:36:29Z",
+          "tree_id": "cbc87a3798560f0626197640ce88c18b9c30dc67",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0794413b7d57d1d3d64b52c4e1cd9c7a76a3714c"
+        },
+        "date": 1798354039012,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 287.219958249999,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.34414190000354,
             "unit": "ms"
           }
         ]
