@@ -4,6 +4,7 @@ import type { LocalIndex } from "../../index/local-index.ts";
 import { validateVaultKeyOrThrow } from "../../vault/key-format.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "../../vault/unreadable-ledger.ts";
+import { connectorsForVaultKeys } from "../../vault/vault-key-classes.ts";
 import { unreadableItemMessage } from "../../vault/vault-recovery-messages.ts";
 import {
   restartSyncs,
@@ -34,7 +35,7 @@ export async function dispatchVaultGated(
   params: unknown,
   ledger?: UnreadableVaultLedger,
   onSet?: (key: string, value: string) => Promise<void>,
-  onDelete?: (key: string) => Promise<void>,
+  beforeDelete?: (key: string) => Promise<() => void>,
 ): Promise<VaultDispatchOutcome> {
   if ((method === "vault.set" || method === "vault.delete") && toolExecutor !== undefined) {
     const rec = asRecord(params);
@@ -45,7 +46,7 @@ export async function dispatchVaultGated(
       throw new RpcMethodError(-32000, reason);
     }
   }
-  return dispatchVaultIfPresent(vault, method, params, ledger, onSet, onDelete);
+  return dispatchVaultIfPresent(vault, method, params, ledger, onSet, beforeDelete);
 }
 
 /**
@@ -71,7 +72,7 @@ async function dispatchVaultIfPresent(
   params: unknown,
   ledger: UnreadableVaultLedger | undefined,
   onSet: ((key: string, value: string) => Promise<void>) | undefined,
-  onDelete: ((key: string) => Promise<void>) | undefined,
+  beforeDelete: ((key: string) => Promise<() => void>) | undefined,
 ): Promise<VaultDispatchOutcome> {
   switch (method) {
     case "vault.set": {
@@ -98,8 +99,9 @@ async function dispatchVaultIfPresent(
         throw new RpcMethodError(-32602, "Invalid params");
       }
       assertWellFormedVaultKey(rec["key"]);
+      const afterDelete = await beforeDelete?.(rec["key"]);
       await vault.delete(rec["key"]);
-      await onDelete?.(rec["key"]);
+      afterDelete?.();
       return { kind: "hit", value: { ok: true } };
     }
     case "vault.listKeys": {
@@ -127,9 +129,16 @@ async function restartForVaultKey(
   restartSyncs(index, ctx.options.syncScheduler, services);
 }
 
-/** After a `vault.delete`: no child goes on with the value it read before. */
-async function retireForVaultKey(ctx: ServerCtx, key: string): Promise<void> {
-  retireChildrenFor(ctx.options.connectorMesh, await vaultKeyServices(ctx.options.vault, key));
+/**
+ * For a `vault.delete`: no child goes on with the value it read before. Who reads a shared Google or
+ * Microsoft key can only be told while it is there, so the lookup comes first and the returned step
+ * runs once the key is gone. A failed lookup stops every connector the key could serve.
+ */
+async function retireForVaultKey(ctx: ServerCtx, key: string): Promise<() => void> {
+  const services = await vaultKeyServices(ctx.options.vault, key).catch(() =>
+    connectorsForVaultKeys([key]),
+  );
+  return () => retireChildrenFor(ctx.options.connectorMesh, services);
 }
 
 export async function rpcVaultOrMethodNotFound(

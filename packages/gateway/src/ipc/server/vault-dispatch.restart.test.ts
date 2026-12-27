@@ -128,6 +128,16 @@ describe("vault.set restarts the connector of the key", () => {
     },
   );
 
+  test.each([
+    ["google.oauth", "gmail"],
+    ["microsoft.oauth", "onedrive"],
+  ])("vault.delete of the shared %s stops the connectors that read it", async (key, service) => {
+    await vault.set(key, "{}");
+    await call("vault.delete", { key });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.slice("stop:".length).split(",")).toContain(service);
+  });
+
   test("a refused vault.delete stops nothing", async () => {
     await vault.set("monday.api_token", "old");
     await expect(call("vault.delete", { key: "monday.api_token" }, false)).rejects.toThrow();
