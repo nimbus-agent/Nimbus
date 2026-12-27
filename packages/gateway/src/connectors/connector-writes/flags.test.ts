@@ -310,3 +310,21 @@ describe("Flagsmith feature state before-state", () => {
     expect(() => selectFlagsmithState({ environment_default: 3 }, {})).toThrow();
   });
 });
+
+describe("odd LaunchDarkly variations are still named", () => {
+  const off = (variation: Record<string, unknown>): string =>
+    value(
+      selectLaunchdarklyToggle(
+        { on: true, offVariationId: "v", variations: [{ id: "v", ...variation }] },
+        {},
+      ),
+      "Off variation",
+    );
+
+  test("a value that is a number, a list or nothing still gives a label", () => {
+    expect(off({ value: 0 })).toBe("0 (v)");
+    expect(off({ value: ["a"] })).toBe('["a"] (v)');
+    expect(off({ value: null })).toBe("v (v)");
+    expect(off({ name: "", value: "" })).toBe("v (v)");
+  });
+});

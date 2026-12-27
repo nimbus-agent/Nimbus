@@ -454,4 +454,11 @@ describe("the ledger file", () => {
       expect(ledgerServiceIds(ledger)).toBeUndefined();
     }
   });
+
+  test("a ledger that is there and cannot be read THROWS, it is not an empty one", () => {
+    // A folder where the file should be: reading it fails with something other than "missing".
+    const ledger = fileUserMcpGrantLedger(configDir());
+    expect(() => ledger.load()).toThrow();
+    expect(ledgerServiceIds(ledger)).toBeUndefined();
+  });
 });

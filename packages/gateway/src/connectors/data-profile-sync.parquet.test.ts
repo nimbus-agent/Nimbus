@@ -239,3 +239,32 @@ describe("data-profile-sync — default parquet reader path", () => {
     expect(r.cursor).toContain("nimbus-dataprofile1:");
   });
 });
+
+describe("data-profile-sync — a file that vanishes mid-read", () => {
+  test("is left out, and the other files are still indexed", async () => {
+    const { dir, cleanup } = await makeTempDir();
+    try {
+      await writeFile(join(dir, "gone.parquet"), "placeholder");
+      await writeFile(join(dir, "kept.csv"), "id,name\n1,a\n");
+      const db = createMemoryIndexDb();
+      const sync = createDataProfileSyncable(
+        makeOptions({
+          readParquetMetadata: async (path) => {
+            await rm(path);
+            return { schema: [{ name: "id", type: "INT64" }], num_rows: 1 };
+          },
+        }),
+      );
+      const r = await sync.sync(
+        syncTestContext(db, createStubVault({ "dataprofile.dir": dir }), "dataprofile"),
+        null,
+      );
+      expect(r.itemsUpserted).toBe(1);
+      expect(db.query("SELECT title FROM item").all()).toEqual([
+        { title: expect.stringContaining("kept.csv") },
+      ]);
+    } finally {
+      await cleanup();
+    }
+  });
+});

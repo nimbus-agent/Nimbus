@@ -168,3 +168,61 @@ describe("gap wording", () => {
     expect(f.windows).toEqual([]);
   });
 });
+
+describe("a failure before or after the cost rows", () => {
+  const good: Record<string, () => Response> = {
+    "/oidc/token": () => json({ access_token: "at" }),
+    "/settings/currency_code": () => json({ value: "USD" }),
+    "/billing_centers": () => json([{ id: "bc" }]),
+    "/costs/aggregated": () => json({ rows: [row("2026-11-01")] }),
+  };
+  const failing = (path: string, reply: () => Response) => {
+    const paths: string[] = [];
+    const fetch = async (url: string): Promise<Response> => {
+      const key = Object.keys(good).find((k) => url.includes(k)) as string;
+      paths.push(key);
+      return (key === path ? reply : (good[key] as () => Response))();
+    };
+    return { fetch, windows: [] as Array<[string, string]>, paths };
+  };
+  const status = (s: number) => () => new Response("", { status: s });
+
+  test("a 429 or 5xx at any step records no gap and writes nothing", async () => {
+    for (const path of Object.keys(good)) {
+      for (const s of [429, 503]) {
+        const { decoded } = await run(failing(path, status(s)));
+        expect(decoded.gaps, `${path} ${String(s)}`).toEqual({});
+        expect(decoded.pending[ORG], `${path} ${String(s)}`).toContain("2026-11");
+        expect(providers()).toEqual([]);
+      }
+    }
+  });
+
+  test("a refused currency or billing centre read is the access gap, and no cost is asked for", async () => {
+    for (const path of ["/settings/currency_code", "/billing_centers"]) {
+      for (const s of [401, 403]) {
+        const f = failing(path, status(s));
+        const { decoded } = await run(f);
+        expect(decoded.gaps, `${path} ${String(s)}`).toEqual({ [ORG]: FLEXERA_GAPS.access });
+        expect(f.paths).not.toContain("/costs/aggregated");
+      }
+    }
+  });
+
+  test("a billing centre reply that is not a list is the no-centre gap", async () => {
+    const { decoded } = await run(failing("/billing_centers", () => json({ items: [] })));
+    expect(decoded.gaps).toEqual({ [ORG]: FLEXERA_GAPS.centers });
+  });
+
+  test("a weekly window that fails leaves the whole month unwritten", async () => {
+    const full = Array.from({ length: FLEXERA_ROW_LIMIT }, () => row("2026-10-01"));
+    await run(
+      flexera((s, e) => {
+        if (!s.startsWith("2026-10")) return json({ rows: [] });
+        if (s === "2026-10-01" && e === "2026-11-01") return json({ rows: full });
+        return s === "2026-10-01" ? json({ rows: [row(s)] }) : new Response("", { status: 500 });
+      }),
+    );
+    expect(providers()).toEqual([]);
+  });
+});

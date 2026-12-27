@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -59,6 +59,24 @@ describe("extractPackage entry rules", () => {
     const dest = join(work, "dest");
     mkdirSync(dest);
     await expect(extractPackage(file, dest)).rejects.toThrow(/package_entry_refused/);
+  });
+});
+
+describe("extractPackage special files", () => {
+  it.each([
+    ["FIFO", "fifo"],
+    ["CharacterDevice", "character device"],
+    ["BlockDevice", "block device"],
+  ] as const)("refuses a %s entry, names it and writes nothing", async (type, name) => {
+    const buf = Buffer.alloc(512);
+    new tar.Header({ path: "pkg/odd", type, size: 0 }).encode(buf, 0);
+    const file = join(work, "odd.tgz");
+    writeFileSync(file, gzipSync(Buffer.concat([buf, Buffer.alloc(1024)])));
+    const dest = join(work, "dest");
+    await expect(extractPackage(file, dest)).rejects.toThrow(
+      `package_entry_refused: pkg/odd (${name})`,
+    );
+    expect(existsSync(dest)).toBe(false);
   });
 });
 

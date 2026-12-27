@@ -56,6 +56,12 @@ describe("ProvingIpcClient declares its kind on connect", () => {
     expect(fake.methods()).toEqual(["session.declareKind"]);
   });
 
+  test("a declaration of another kind goes to the gateway, not answered from the cli one", async () => {
+    const { fake, client } = await connected();
+    await client.call("session.declareKind", { kind: "editor" });
+    expect(declarations(fake)).toEqual([{ kind: "cli" }, { kind: "editor" }]);
+  });
+
   test("a gateway without session.declareKind (Method not found) still connects; a repeat sees the same error", async () => {
     const { fake, client } = await connected({ unknownMethods: ["session.declareKind"] });
     await client.call("gateway.ping", {});
