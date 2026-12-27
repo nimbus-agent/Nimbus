@@ -9,7 +9,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { doctorPrintProfile } from "../../../../cli/src/commands/doctor-core.ts";
-import { readCliProfile } from "../../../../cli/src/lib/active-profile.ts";
 import { spawnGateway } from "../../../../cli/src/lib/spawn-gateway.ts";
 import type { CliPlatformPaths } from "../../../../cli/src/paths.ts";
 import { resolveActiveProfile } from "../../../src/config/active-profile.ts";
@@ -38,11 +37,6 @@ function paths(): CliPlatformPaths {
   mkdirSync(logDir, { recursive: true });
   const other = join(root, "unused");
   return {
-    runtimeDir: other,
-    baseConfigDir: configDir,
-    get profile() {
-      return readCliProfile(configDir);
-    },
     configDir,
     logDir,
     dataDir: other,
