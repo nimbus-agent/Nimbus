@@ -56,7 +56,7 @@ export class IacLeaseRecord {
   /** Best effort: a lease left behind is revoked again, which does nothing. */
   remove(leaseIds: ReadonlySet<string>): void {
     const cur = this.read();
-    if (cur === undefined || !cur.some((l) => leaseIds.has(l.leaseId))) return;
+    if (!cur?.some((l) => leaseIds.has(l.leaseId))) return;
     try {
       this.write(cur.filter((l) => !leaseIds.has(l.leaseId)));
     } catch {
