@@ -24,6 +24,9 @@ let dir: string;
 /** Paths pinned inside the test's own temp dir, so nothing here can reach the real install. */
 function fakePaths(): CliPlatformPaths {
   return {
+    runtimeDir: join(dir, "data"),
+    baseConfigDir: join(dir, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(dir, "config"),
     dataDir: join(dir, "data"),
     logDir: join(dir, "data", "logs"),

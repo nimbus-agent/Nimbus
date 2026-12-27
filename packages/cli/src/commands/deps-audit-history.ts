@@ -7,7 +7,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export const DEPS_AUDIT_HISTORY_USAGE = [
   "Usage: nimbus deps audit-history <pkg> [--service <id>] [--json]",
@@ -106,7 +106,7 @@ export interface DepsAuditHistoryIo {
 }
 
 const DEFAULT_IO: DepsAuditHistoryIo = {
-  withIpc: (fn) => withGatewayIpc(fn, getCliPlatformPaths()),
+  withIpc: (fn) => withGatewayIpc(fn, getCliBasePaths()),
   sink: { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
 };
 

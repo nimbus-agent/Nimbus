@@ -8,7 +8,7 @@ import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handlers.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { type ExpertBrief, isExpertBrief } from "../types/agents.ts";
 
 export type ExpertCliArgs = {
@@ -50,7 +50,7 @@ export function parseExpertArgs(args: string[]): ExpertCliArgs {
 export async function runExpertCli(args: string[]): Promise<void> {
   const parsed = parseExpertArgs(args);
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);

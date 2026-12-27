@@ -5,7 +5,7 @@ import { readGatewayState } from "../../lib/gateway-process.ts";
 import { openHttpsUrl } from "../../lib/open-url.ts";
 import { readLine } from "../../lib/read-line.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
-import { getCliPlatformPaths } from "../../paths.ts";
+import { getCliBasePaths } from "../../paths.ts";
 import { NIMBUS_VERSION } from "../../version.ts";
 import { runExtensionAudit } from "../extension-audit.ts";
 import { runExtensionClone } from "../extension-clone.ts";
@@ -220,7 +220,7 @@ export async function runExtension(args: string[]): Promise<void> {
   }
   const rest = stripFlags(args.slice(1));
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));

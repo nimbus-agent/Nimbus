@@ -95,9 +95,7 @@ function verdict(
 describe("demo-root parity: CLI mirror ≡ gateway", () => {
   for (const { name, real } of REALS) {
     test(`deriveDemoPaths agrees for ${name}`, () => {
-      // The CLI does not know the gateway's two profile folders yet; every folder it knows is equal.
-      const { runtimeDir: _runtime, baseConfigDir: _config, ...known } = real;
-      expect(gw.deriveDemoPaths({ ...real })).toMatchObject(cli.deriveDemoPaths(known));
+      expect(cli.deriveDemoPaths({ ...real })).toEqual(gw.deriveDemoPaths({ ...real }));
     });
   }
 

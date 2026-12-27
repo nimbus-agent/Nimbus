@@ -2,7 +2,7 @@
   "$comment": "Files at or over 500 lines when the file-size gate landed. Counts only go down: run `bun run audit:file-size --update` after a split. See scripts/structure-audit/check-file-size.ts.",
   "limit": 500,
   "files": {
-    "packages/cli/src/mcp/adapter.coverage.test.ts": 1145,
+    "packages/cli/src/mcp/adapter.coverage.test.ts": 1144,
     "packages/cli/src/mcp/adapter.test.ts": 1294,
     "packages/cli/src/mcp/adapter.ts": 571,
     "packages/cli/src/mcp/capture-tools.test.ts": 572,

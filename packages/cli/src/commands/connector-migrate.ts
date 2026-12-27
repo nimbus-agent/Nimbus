@@ -20,7 +20,7 @@ import {
   createIpcClient,
   INTERACTIVE_RPC_TIMEOUT_MS,
 } from "../lib/rpc-timeouts.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
 import { namesApproveStep } from "./extension-doctor-format.ts";
 
@@ -56,7 +56,7 @@ export function defaultMigrateIo(): MigrateIo {
     stdinIsTty: process.stdin.isTTY === true,
     stdoutIsTty: process.stdout.isTTY === true,
     open: async (requestTimeoutMs) => {
-      const paths = getCliPlatformPaths();
+      const paths = getCliBasePaths();
       const state = await readGatewayState(paths);
       if (state === undefined) throw new Error(gatewayNotRunningMessage(paths.demo === true));
       const client = createIpcClient(state.socketPath, requestTimeoutMs);

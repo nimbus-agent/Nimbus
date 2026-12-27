@@ -181,7 +181,7 @@ describe("runTelemetry disable — dispatch writes the opt-out marker", () => {
     await runTelemetry(["disable"]);
     const after = Date.now();
 
-    // The marker landed under getCliPlatformPaths().dataDir — proving the arm
+    // The marker landed under requireProfilePaths().dataDir — proving the arm
     // resolved the real paths and delegated to runTelemetryDisable(dataDir).
     const onDisk = readFileSync(join(dataDir, MARKER), "utf8");
     expect(onDisk).toMatch(/^\d+\n$/);

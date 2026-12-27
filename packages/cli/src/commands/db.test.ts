@@ -274,6 +274,9 @@ describe("runDb restore --yes (injected paths, temp root)", () => {
   function pathsUnder(dir: string): CliPlatformPaths {
     const dataDir = join(dir, "data");
     return {
+      runtimeDir: dataDir,
+      baseConfigDir: join(dir, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(dir, "config"),
       dataDir,
       logDir: join(dataDir, "logs"),

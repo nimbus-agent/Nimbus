@@ -21,6 +21,9 @@ class ExitCalled extends Error {
 
 const ROOT = join(tmpdir(), "nimbus-admin-cov-never-created");
 const PATHS: CliPlatformPaths = {
+  runtimeDir: join(ROOT, "data"),
+  baseConfigDir: join(ROOT, "config"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(ROOT, "config"),
   dataDir: join(ROOT, "data"),
   logDir: join(ROOT, "data", "logs"),

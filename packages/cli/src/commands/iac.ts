@@ -15,7 +15,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
 
 export const IAC_USAGE = [
@@ -197,7 +197,7 @@ export type IacIpc = (
 
 /** `human`: the run blocks on the executor's prompt, so consent ignores NIMBUS_SCRIPT_CONSENT_SOURCE (a person only). */
 const GATEWAY_IPC: IacIpc = (fn, long, human) =>
-  withGatewayIpc(fn, getCliPlatformPaths(), {
+  withGatewayIpc(fn, getCliBasePaths(), {
     ...(long ? { requestTimeoutMs: BATCH_RPC_TIMEOUT_MS } : {}),
     ...(human === true ? { consent: { kind: "human" as const } } : {}),
   });

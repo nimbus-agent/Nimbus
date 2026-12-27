@@ -5,7 +5,7 @@ import { captureOutput } from "../../test/helpers/cli-output.ts";
 
 // Imported AFTER cli-mocks: gateway state and the IPC client are the in-process fakes.
 const { readGatewayState } = await import("../lib/gateway-process.ts");
-const { getCliPlatformPaths } = await import("../paths.ts");
+const { getCliBasePaths } = await import("../paths.ts");
 const { runShare, runVerifyShare } = await import("./share.ts");
 
 /**
@@ -39,7 +39,7 @@ describe("runShare / runVerifyShare -- a parsed command goes out over the gatewa
     // Prove the connection these tests open is the fake: the real state read would see the
     // developer's own gateway and fail this equality instead of sending it a share command.
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    const seen: unknown = await readGatewayState(getCliPlatformPaths());
+    const seen: unknown = await readGatewayState(getCliBasePaths());
     expect(seen).toEqual({ socketPath: FAKE_SOCKET_PATH });
     clearFixture();
     calls.length = 0;

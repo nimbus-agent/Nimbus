@@ -1,5 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import {
   isNamespaceNotFound,
   notConfiguredMessage,
@@ -33,7 +33,7 @@ export interface GatewayCliIo<C extends GatewayCliClient> {
 export const GATEWAY_NOT_RUNNING_MESSAGE = gatewayNotRunningMessage(false);
 
 export const REAL_GATEWAY_CLI_IO: GatewayCliIo<IPCClient> = {
-  readState: async () => readGatewayState(getCliPlatformPaths()),
+  readState: async () => readGatewayState(getCliBasePaths()),
   makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   fail: (message) => {
     process.stderr.write(`${message}\n`);
@@ -75,7 +75,7 @@ export async function runGatewayCliCommand<Cmd, C extends GatewayCliClient>(
   }
   const state = await spec.io.readState();
   if (state === undefined) {
-    return spec.io.fail(gatewayNotRunningMessage(getCliPlatformPaths().demo === true));
+    return spec.io.fail(gatewayNotRunningMessage(getCliBasePaths().demo === true));
   }
   const client = spec.io.makeClient(state.socketPath);
   await client.connect();

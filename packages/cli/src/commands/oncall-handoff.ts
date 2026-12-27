@@ -2,7 +2,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export interface OncallHandoffArgs {
   readonly since?: string;
@@ -468,7 +468,7 @@ export async function runOncallHandoff(argv: string[]): Promise<void> {
         out: (s) => process.stdout.write(s),
         err: (s) => process.stderr.write(s),
       }),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
   );
   if (code !== 0) throw new CliExit(code);
 }

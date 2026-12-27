@@ -5,7 +5,7 @@ import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { restoreDbFromSnapshot } from "../lib/restore-db-from-snapshot.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import { type CliPlatformPaths, requireProfilePaths } from "../paths.ts";
 
 /**
  * The outside world `runDb` reaches that a test must be able to redirect. Only `restore` reads it:
@@ -17,7 +17,7 @@ export interface RunDbDeps {
   readonly getPaths: () => CliPlatformPaths;
 }
 
-const defaultRunDbDeps: RunDbDeps = { getPaths: getCliPlatformPaths };
+const defaultRunDbDeps: RunDbDeps = { getPaths: requireProfilePaths };
 
 /** Mirrors the gateway's `VerifyFinding` (packages/gateway/src/db/verify.ts). */
 type VerifyFinding = { label: string; status: "ok" | "fail"; detail?: string };

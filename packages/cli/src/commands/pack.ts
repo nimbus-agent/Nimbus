@@ -6,7 +6,7 @@ import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerConsentPromptHandler } from "../lib/interactive-ipc-handlers.ts";
 import { BATCH_RPC_TIMEOUT_MS, createIpcClient } from "../lib/rpc-timeouts.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
 
 /** The gateway's own cap on a local pack file; checked here too so a huge file is never read. */
 const MAX_PACK_FILE_BYTES = 131_072;
@@ -303,7 +303,7 @@ const REAL_IO: PackIo = {
 export async function withTerminalConsentClient<T>(
   fn: (call: PackCall) => Promise<T>,
   requestTimeoutMs: number,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
 ): Promise<T> {
   const state = await readGatewayState(paths);
   if (state === undefined) {
@@ -323,13 +323,13 @@ export async function withTerminalConsentClient<T>(
 /** The pack commands' client: the terminal-only consent client with the batch timeout. */
 export function withPackClient<T>(
   fn: (call: PackCall) => Promise<T>,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
 ): Promise<T> {
   return withTerminalConsentClient(fn, BATCH_RPC_TIMEOUT_MS, paths);
 }
 
 /** `nimbus pack install <id>` in-process (used by `nimbus init`); returns its exit code. */
-export function installPackInteractive(id: string, paths?: CliPlatformPaths): Promise<number> {
+export function installPackInteractive(id: string, paths?: CliBasePaths): Promise<number> {
   return withPackClient((call) => runPackWith(["install", id], REAL_IO, call), paths);
 }
 

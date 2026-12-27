@@ -3,7 +3,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { isConsentShortcut } from "./security-triage.ts";
 
 /**
@@ -122,7 +122,7 @@ function liveDeps(): RespondDeps {
     tty: { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true },
     // The long budget waits on the owner; `human` ignores NIMBUS_SCRIPT_CONSENT_SOURCE.
     connect: (run) =>
-      withGatewayIpc(run, getCliPlatformPaths(), {
+      withGatewayIpc(run, getCliBasePaths(), {
         consent: { kind: "human" },
         requestTimeoutMs: BATCH_RPC_TIMEOUT_MS,
       }),

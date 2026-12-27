@@ -84,14 +84,14 @@ async function runChild(
   }
 }
 
-/** The child's own `getCliPlatformPaths().dataDir`, refused unless it is inside `home`. */
+/** The child's own `requireProfilePaths().dataDir`, refused unless it is inside `home`. */
 async function childDataDir(
   home: string,
   env: Record<string, string | undefined>,
 ): Promise<string> {
   const script =
-    `import { getCliPlatformPaths } from ${JSON.stringify(pathToFileURL(PATHS_MODULE).href)};\n` +
-    "process.stdout.write(getCliPlatformPaths().dataDir);\n";
+    `import { requireProfilePaths } from ${JSON.stringify(pathToFileURL(PATHS_MODULE).href)};\n` +
+    "process.stdout.write(requireProfilePaths().dataDir);\n";
   const r = await runChild(["-e", script], env);
   if (r.code !== 0) throw new Error(`resolving the child's dataDir failed: ${r.stderr}`);
   const dataDir = r.stdout.trim();

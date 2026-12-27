@@ -23,7 +23,7 @@ import {
 import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
 import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { type CliPlatformPaths, requireProfilePaths } from "../paths.ts";
 
 const ONBOARDING_MARKER = ".nimbus-post-start-onboarding";
 const DEFAULT_READY_WAIT_TIMEOUT_MS = 60_000;
@@ -185,9 +185,7 @@ export function printDemoSeedHintIfUnseeded(dataDir: string): void {
   console.log("Seed the synthetic org with: nimbus demo");
 }
 
-async function maybePrintFirstRunHints(
-  paths: ReturnType<typeof getCliPlatformPaths>,
-): Promise<void> {
+async function maybePrintFirstRunHints(paths: CliPlatformPaths): Promise<void> {
   if (!process.stdout.isTTY || process.env["CI"] === "true") {
     return;
   }
@@ -222,7 +220,7 @@ async function maybePrintFirstRunHints(
 }
 
 async function handleExistingGatewayState(
-  paths: ReturnType<typeof getCliPlatformPaths>,
+  paths: CliPlatformPaths,
   existing: { pid: number; socketPath: string },
 ): Promise<"reuse" | "start-fresh"> {
   const pidAlive = isProcessAlive(existing.pid);
@@ -249,7 +247,7 @@ async function handleExistingGatewayState(
 }
 
 export async function reportGatewayNotReady(
-  paths: ReturnType<typeof getCliPlatformPaths>,
+  paths: CliPlatformPaths,
   pid: number,
   logPath: string | undefined,
   logStartOffset: number,
@@ -304,7 +302,7 @@ function reportAnotherGateway(ownPid: number, otherPid: number): void {
  * that, so nothing may call it started sooner. Reports why, and sets the exit code, when it failed.
  */
 export async function awaitSpawnedGateway(
-  paths: ReturnType<typeof getCliPlatformPaths>,
+  paths: CliPlatformPaths,
   spawned: Awaited<ReturnType<typeof spawnGateway>>,
   s: ReturnType<typeof statusSpinner>,
   printFatal = true,
@@ -363,7 +361,7 @@ export type RunStartOptions = {
 };
 
 export async function runStart(args: string[], opts: RunStartOptions = {}): Promise<void> {
-  const paths = getCliPlatformPaths();
+  const paths = requireProfilePaths();
   await ensureGatewayDirs(paths);
 
   const existing = await readGatewayState(paths);

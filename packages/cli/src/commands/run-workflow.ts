@@ -6,7 +6,7 @@ import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handlers.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { parseWorkflowFileContent, readWorkflowFile } from "../lib/workflow-parse.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
 export type RunWorkflowOptions = {
@@ -70,7 +70,7 @@ export async function runWorkflowFromFile(args: string[]): Promise<void> {
   }
   const opts = parseRunFlags(args.slice(1));
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));

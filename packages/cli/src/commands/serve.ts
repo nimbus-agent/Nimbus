@@ -2,7 +2,7 @@ import { ensureGatewayDirs, isProcessAlive, readGatewayState } from "../lib/gate
 import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
 import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 import { awaitSpawnedGateway } from "./start.ts";
 
 export function takeFlag(args: string[], flag: string): string | undefined {
@@ -44,7 +44,7 @@ The HTTP server binds 127.0.0.1 only. Set a different port with --port or NIMBUS
   }
   const port = parsed.port;
 
-  const paths = getCliPlatformPaths();
+  const paths = requireProfilePaths();
   if (paths.demo === true) {
     throw new Error(
       "The demo root has no HTTP API — `nimbus --demo serve` would start a demo gateway that " +

@@ -3,7 +3,7 @@ import { createCliFileLogger } from "../lib/cli-logger.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 import { App } from "../tui/App.tsx";
 import { currentFallbackEnv, detectFallbackReason } from "../tui/detect-fallback.ts";
 import { IpcContext } from "../tui/ipc-context.ts";
@@ -23,7 +23,7 @@ export async function runTui(args: string[]): Promise<void> {
     return;
   }
 
-  const paths = getCliPlatformPaths();
+  const paths = requireProfilePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);

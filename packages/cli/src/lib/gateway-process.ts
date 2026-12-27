@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { CliPlatformPaths } from "../paths.ts";
+import type { CliBasePaths, CliPlatformPaths } from "../paths.ts";
 
 function isGatewayStateRaw(
   raw: unknown,
@@ -35,13 +35,11 @@ export function isProcessAlive(pid: number): boolean {
   }
 }
 
-export function gatewayStatePath(paths: CliPlatformPaths): string {
-  return join(paths.dataDir, "gateway.json");
+export function gatewayStatePath(paths: CliBasePaths): string {
+  return join(paths.runtimeDir, "gateway.json");
 }
 
-export async function readGatewayState(
-  paths: CliPlatformPaths,
-): Promise<GatewayStateFile | undefined> {
+export async function readGatewayState(paths: CliBasePaths): Promise<GatewayStateFile | undefined> {
   const p = gatewayStatePath(paths);
   if (!existsSync(p)) {
     return undefined;
@@ -62,6 +60,7 @@ export async function readGatewayState(
 }
 
 export async function ensureGatewayDirs(paths: CliPlatformPaths): Promise<void> {
+  await mkdir(paths.runtimeDir, { recursive: true });
   await mkdir(paths.dataDir, { recursive: true });
   await mkdir(paths.logDir, { recursive: true });
 }

@@ -22,7 +22,7 @@ import { ReadBuffer, serializeMessage } from "@modelcontextprotocol/sdk/shared/s
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@nimbus-dev/sdk/mcp-server";
-
+import { testProfileFolders } from "../../test/helpers/platform-folders.ts";
 import type { CliPlatformPaths } from "../paths.ts";
 import {
   type AdapterDeps,
@@ -801,7 +801,7 @@ const PRODUCTION_DEPS_PROBE = join(
 const PROBE_DEADLINE_MS = 30_000;
 
 /**
- * The child's env: every variable `getCliPlatformPaths()` derives a data directory from points
+ * The child's env: every variable `requireProfilePaths()` derives a data directory from points
  * into `root` (set at spawn, so darwin's `homedir()` sees it), and every root selector is unset —
  * `NIMBUS_DEMO=1` combined with a relocated socket or config dir is refused outright.
  *
@@ -930,8 +930,7 @@ describe("createProductionDeps", () => {
 /** A complete paths record whose fields are labels, never touched on disk. */
 function scriptedPaths(label: string, demo: boolean): CliPlatformPaths {
   const paths: CliPlatformPaths = {
-    configDir: `config-${label}`,
-    dataDir: `data-${label}`,
+    ...testProfileFolders(`config-${label}`, `data-${label}`),
     logDir: `log-${label}`,
     socketPath: `paths-socket-${label}`,
     extensionsDir: `extensions-${label}`,
@@ -999,7 +998,7 @@ function scriptedIo(script: IoScript): { io: ProductionIo; events: string[] } {
   const io: ProductionIo = {
     paths: () => script.paths,
     readGatewayState: (paths) => {
-      events.push(`readState(${paths.dataDir})`);
+      events.push(`readState(${paths.runtimeDir})`);
       const state = script.states[Math.min(stateReads, script.states.length - 1)];
       stateReads += 1;
       return Promise.resolve(state);

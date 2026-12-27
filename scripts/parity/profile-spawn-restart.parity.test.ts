@@ -8,12 +8,16 @@ import type { SpawnOptions } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { doctorPrintProfile } from "../../../../cli/src/commands/doctor-core.ts";
-import { spawnGateway } from "../../../../cli/src/lib/spawn-gateway.ts";
-import type { CliPlatformPaths } from "../../../../cli/src/paths.ts";
-import { resolveActiveProfile } from "../../../src/config/active-profile.ts";
-import { explainConfig, restartWouldSwitch } from "../../../src/config/config-explain.ts";
-import { LayeredConfig } from "../../../src/config/layered-config.ts";
+import { doctorPrintProfile } from "../../packages/cli/src/commands/doctor-core.ts";
+import { readCliProfile } from "../../packages/cli/src/lib/active-profile.ts";
+import { spawnGateway } from "../../packages/cli/src/lib/spawn-gateway.ts";
+import type { CliPlatformPaths } from "../../packages/cli/src/paths.ts";
+import { resolveActiveProfile } from "../../packages/gateway/src/config/active-profile.ts";
+import {
+  explainConfig,
+  restartWouldSwitch,
+} from "../../packages/gateway/src/config/config-explain.ts";
+import { LayeredConfig } from "../../packages/gateway/src/config/layered-config.ts";
 
 let root: string;
 let savedProfile: string | undefined;
@@ -37,6 +41,11 @@ function paths(): CliPlatformPaths {
   mkdirSync(logDir, { recursive: true });
   const other = join(root, "unused");
   return {
+    runtimeDir: other,
+    baseConfigDir: configDir,
+    get profile() {
+      return readCliProfile(configDir);
+    },
     configDir,
     logDir,
     dataDir: other,

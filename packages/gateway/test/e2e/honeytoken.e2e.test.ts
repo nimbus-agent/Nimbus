@@ -83,8 +83,8 @@ async function runChild(args: string[]): Promise<{ code: number; stdout: string;
 /** The CLI child's own data directory, refused unless it is inside the temp root. */
 async function childDataDir(): Promise<string> {
   const script =
-    `import { getCliPlatformPaths } from ${JSON.stringify(pathToFileURL(CLI_PATHS_MODULE).href)};\n` +
-    "process.stdout.write(getCliPlatformPaths().dataDir);\n";
+    `import { requireProfilePaths } from ${JSON.stringify(pathToFileURL(CLI_PATHS_MODULE).href)};\n` +
+    "process.stdout.write(requireProfilePaths().dataDir);\n";
   const r = await runChild(["-e", script]);
   const dataDir = r.stdout.trim();
   if (r.code !== 0 || !dataDir.startsWith(ROOT + sep)) {

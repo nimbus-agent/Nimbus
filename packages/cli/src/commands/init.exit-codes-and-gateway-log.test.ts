@@ -25,6 +25,9 @@ const fixture = setupInitTests();
  */
 function fakePaths(): CliPlatformPaths {
   return {
+    runtimeDir: join(fixture.dir, "data"),
+    baseConfigDir: fixture.configDir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: fixture.configDir,
     dataDir: join(fixture.dir, "data"),
     logDir: join(fixture.dir, "data", "logs"),
