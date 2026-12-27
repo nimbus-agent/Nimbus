@@ -10,12 +10,17 @@ import {
 import { GOOGLE_OAUTH_PARSE_ERRORS } from "../../../auth/google-oauth-parse-errors.ts";
 import { getValidMicrosoftAccessToken } from "../../../auth/microsoft-access-token.ts";
 import {
+  microsoftOAuthAccessFromConfig,
   readGoogleOAuthScopesForSpawnEnv,
   readMicrosoftOAuthScopesForOutlookEnv,
 } from "../../../auth/oauth-vault-tokens.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
+import { inOrder } from "../../../util/in-order.ts";
 import { transitionHealth } from "../../health.ts";
-import { isMicrosoftSignedIn } from "../../oauth-service-sign-in.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  resolveMicrosoftKey,
+} from "../../oauth-service-sign-in.ts";
 import { manifestForFirstParty } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
@@ -174,9 +179,32 @@ export async function ensureGoogleDriveMcp(
 }
 
 /**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts the MCP subprocesses of the connected ones of OneDrive, Outlook and Teams when
- * `microsoft.oauth` is present (shared token).
+ * As `recordGoogleCredentialFailure`: the reason is a fixed text, never the error's own, which can
+ * carry what the provider answered.
+ */
+function recordMicrosoftCredentialFailure(
+  ctx: MeshSpawnContext,
+  id: MicrosoftConnectorServiceId,
+  key: string,
+  err: unknown,
+): void {
+  const message = err instanceof Error ? err.message : "";
+  const parseErrors = Object.values(microsoftOAuthAccessFromConfig(id, key).parseErrors);
+  const reason = parseErrors.includes(message)
+    ? "the stored credential could not be read (re-run: nimbus connector auth)"
+    : "the provider would not exchange the stored refresh token (re-run: nimbus connector auth)";
+  ctx.logger?.warn(
+    { serviceId: id, reason },
+    "microsoft credential unusable — skipping this connector, others in the bundle still start",
+  );
+  if (ctx.healthDb !== undefined) {
+    transitionHealth(ctx.healthDb, id, { type: "persistent_error", error: reason });
+  }
+}
+
+/**
+ * Starts the MCP subprocesses of the signed-in ones of OneDrive, Outlook and Teams, each with the
+ * token of its own sign-in (`resolveMicrosoftKey`).
  * `getMicrosoftToken` is injectable so a test supplies a fake without `mock.module` (which leaks
  * across files under `--no-isolate`); production uses the real resolver.
  */
@@ -186,21 +214,26 @@ export async function ensureMicrosoftBundleMcp(
 ): Promise<void> {
   const claim = claimSlot(ctx, LAZY_MESH.microsoftBundle);
   if (claim === undefined) return;
-  const ids = ["onedrive", "outlook", "teams"] as const;
-  // They share one token, so a removed connector is left out by its missing own key.
-  const signedIn = await Promise.all(ids.map((id) => isMicrosoftSignedIn(ctx.vault, id)));
-  if (!signedIn.includes(true)) return;
-  const token = await getMicrosoftToken(ctx.vault);
-  const outlookScopes = await readMicrosoftOAuthScopesForOutlookEnv(ctx.vault);
-  const outlookEnv = extensionProcessEnv({
-    MICROSOFT_OAUTH_ACCESS_TOKEN: token,
-    ...(outlookScopes === undefined ? {} : { MICROSOFT_OAUTH_SCOPES: outlookScopes }),
-  });
   const servers: Record<string, ServerSpec> = {};
-  for (const id of ids.filter((_, i) => signedIn[i])) {
-    const env =
-      id === "outlook" ? outlookEnv : extensionProcessEnv({ MICROSOFT_OAUTH_ACCESS_TOKEN: token });
+  // In order: two refreshes may not write the Vault at once (macOS rewrites one key index).
+  await inOrder(["onedrive", "outlook", "teams"] as const, async (id) => {
+    const key = await resolveMicrosoftKey(ctx.vault, id);
+    if (key === null) return;
+    let token: string;
+    try {
+      token = await getMicrosoftToken(ctx.vault, id);
+    } catch (err) {
+      recordMicrosoftCredentialFailure(ctx, id, key, err);
+      return;
+    }
+    const scopes =
+      id === "outlook" ? await readMicrosoftOAuthScopesForOutlookEnv(ctx.vault) : undefined;
+    const env = extensionProcessEnv({
+      MICROSOFT_OAUTH_ACCESS_TOKEN: token,
+      ...(scopes === undefined ? {} : { MICROSOFT_OAUTH_SCOPES: scopes }),
+    });
     servers[id] = wrap({ ...connectorSpawn(id), env }, id, ctx);
-  }
+  });
+  if (Object.keys(servers).length === 0) return;
   occupySlot(ctx, claim, "ms", servers);
 }

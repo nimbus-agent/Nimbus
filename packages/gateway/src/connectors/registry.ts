@@ -56,7 +56,7 @@ export { extractToolInput };
 /**
  * Filesystem MCP (always) + lazy Google bundle (Drive, Gmail, Meet, Calendar) when any Google OAuth vault key exists +
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * lazy Microsoft bundle (OneDrive, Outlook, Teams) when `microsoft.oauth` exists.
+ * lazy Microsoft bundle (OneDrive, Outlook, Teams) when one of them is signed in.
  */
 export async function buildConnectorMesh(
   paths: PlatformPaths,

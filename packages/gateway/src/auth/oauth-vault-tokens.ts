@@ -1,6 +1,10 @@
 import { Config } from "../config.ts";
 import { perServiceOAuthVaultKey } from "../connectors/connector-vault.ts";
-import { payloadCovers } from "../connectors/oauth-service-sign-in.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  payloadCovers,
+  resolveMicrosoftKey,
+} from "../connectors/oauth-service-sign-in.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { MICROSOFT_OAUTH_CLIENT_ID_HELP } from "./oauth-env-help-messages.ts";
 import { getValidVaultAccessToken } from "./oauth-registry.ts";
@@ -40,7 +44,15 @@ export async function getValidVaultOAuthAccessToken(args: {
   });
 }
 
-export function microsoftOAuthAccessFromConfig(): {
+export function microsoftNotConfiguredError(service: MicrosoftConnectorServiceId): string {
+  return `Microsoft OAuth not configured; run: nimbus connector auth ${service}`;
+}
+
+/** `vaultKey`: the key `resolveMicrosoftKey` gave for `service`. A refresh writes back to it. */
+export function microsoftOAuthAccessFromConfig(
+  service: MicrosoftConnectorServiceId,
+  vaultKey: string,
+): {
   vaultKey: string;
   notConfiguredError: string;
   parseErrors: ParseStoredOAuthErrors;
@@ -49,12 +61,11 @@ export function microsoftOAuthAccessFromConfig(): {
   provider: "microsoft";
 } {
   return {
-    vaultKey: "microsoft.oauth",
-    notConfiguredError:
-      "Microsoft OAuth not configured; run: nimbus connector auth onedrive (or outlook / teams)",
+    vaultKey,
+    notConfiguredError: microsoftNotConfiguredError(service),
     parseErrors: {
-      invalidJson: "Invalid microsoft.oauth vault payload",
-      invalidPayload: "Invalid microsoft.oauth vault payload",
+      invalidJson: `Invalid ${vaultKey} vault payload`,
+      invalidPayload: `Invalid ${vaultKey} vault payload`,
       missingAccess: "Missing Microsoft access token",
       missingRefresh: "Missing Microsoft refresh token",
       missingExpiry: "Missing token expiry",
@@ -66,15 +77,15 @@ export function microsoftOAuthAccessFromConfig(): {
 }
 
 /**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Space-separated Graph delegated scopes from `microsoft.oauth` for `MICROSOFT_OAUTH_SCOPES`
+ * Space-separated Graph delegated scopes of the token Outlook uses, for `MICROSOFT_OAUTH_SCOPES`
  * (Outlook MCP registers only tools satisfied by these scopes). Returns `undefined` when
  * the vault payload has no non-empty `scopes` array — Outlook keeps full tool surface.
  */
 export async function readMicrosoftOAuthScopesForOutlookEnv(
   vault: NimbusVault,
 ): Promise<string | undefined> {
-  return oauthScopesFromVaultPayload(await vault.get("microsoft.oauth"));
+  const key = await resolveMicrosoftKey(vault, "outlook");
+  return key === null ? undefined : oauthScopesFromVaultPayload(await vault.get(key));
 }
 
 /**

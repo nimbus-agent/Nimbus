@@ -764,7 +764,7 @@ The gateway pins `@nimbus-dev/connectors` 0.6.0 (`audit:connector-version-skew` 
 
 **PagerDuty needs a `From` address.** The connector's incident writes are `PUT /incidents/{id}` with a required `From` header: the e-mail of a valid PagerDuty user. `nimbus connector auth pagerduty --token <token> --username <email>` stores it as the Vault key `pagerduty.from_email`; the spawner hands it to the connector as `PAGERDUTY_FROM_EMAIL` (inside `extensionProcessEnv`, I1); reads need only the token. The model-door credential predicate requires both, so a token alone lists no PagerDuty write. The address check is one linear pass, not a regular expression (`connectors/pagerduty-from-email.ts`).
 
-**The listing map gains `onedrive` and `pagerduty`.** Without a listing entry and a credential predicate `toolsGenerationFor` answers -1 and a template is inert, a silent failure that tests on rows alone do not see; `mesh-first-party-listing.test.ts` pins both (onedrive through the Microsoft bundle slot and the shared Microsoft key, pagerduty on its own slot).
+**The listing map gains `onedrive` and `pagerduty`.** Without a listing entry and a credential predicate `toolsGenerationFor` answers -1 and a template is inert, a silent failure that tests on rows alone do not see; `mesh-first-party-listing.test.ts` pins both (onedrive through the Microsoft bundle slot, pagerduty on its own slot).
 
 **GitLab, from the connector release.** 0.6.0's GitLab and PagerDuty writes go through `guardedFetch`: a write answered with a redirect is refused instead of followed. The connector host records for `gitlab` gain two `not called` entries (`api.github.com`, `docs.gitlab.com`) in `scripts/structure-audit/connector-host-gaps.json`.
 
