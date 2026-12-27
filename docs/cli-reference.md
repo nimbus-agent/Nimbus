@@ -2678,7 +2678,7 @@ nimbus agent status [--json]
 ```
 
 **Steering is guidance in the agent's own harness. It is not a security boundary.** An agent with a shell can run
-`nimbus approvals <id>` itself and, until desktop approval ships, can still approve its own proposals; it can also
+`nimbus approvals <id>` itself and approve its own proposals there; it can also
 run any command its harness allows with the credentials already on the machine. The kits reduce accidents.
 
 `install` prints every file it would create or change with a diff, and any command you must run yourself, then asks
@@ -2755,7 +2755,7 @@ nimbus approvals --decline-all-from <label> [--json]
 
 Only a person can approve. `<id>` requires an interactive terminal on both stdin and stdout and checks it before it sends anything (without one it prints `nimbus approvals approve needs an interactive terminal for owner approval` and exits 2 with no request made). `--yes`, `-y` and `--script-consent-source` are usage errors (exit 2) and `NIMBUS_SCRIPT_CONSENT_SOURCE` is ignored here; the gateway also turns any answer that did not come from a person (`--yes`, a script, an old client that reports no source) into a decline. The TTY check is the CLI's own guard, not the gateway's; the gateway cannot see a terminal. `approve` has no `--json` form because the prompt owns stdout. `--decline` rejects one proposal and `--decline-all-from <label>` rejects every waiting proposal whose declared label equals `<label>` (a CLI loop over list and decline; a proposal that arrives mid-run is not declined; none matching exits 0 and says so; any failed decline exits 1). A decline needs no terminal.
 
-A proposal an agent queued before Phase 28 AD3b for a type you never approved for agents by name stays in the queue until its time runs out, but approving it is refused (`ERR_CAPTURE_ACTION_NOT_PROPOSABLE`, it stays waiting); decline it with `--decline`, or approve the type first with `nimbus connector writes enable <service> --door agent`. A write you approved for agents by name can be approved only through `nimbus approvals <id>`; its prompt is the model door's own (typed preview, current state, diff or plan, and the text you must type for a Wave 4 write), and if its definition changed while the prompt was open your answer is overruled and nothing is sent. A proposal's agent can poll only its own captures (`capture_status`), at most 3 proposed actions wait per agent connection, and a queued proposal raises a count-only toast ("N agent proposals waiting"). `nimbus captures accept <id>` on an action is an alias of `nimbus approvals <id>`. Exit codes: `0` done, `1` refused, declined or failed, `2` usage.
+A proposal an agent queued before Phase 28 AD3b for a type you never approved for agents by name stays in the queue until its time runs out, but approving it is refused (`ERR_CAPTURE_ACTION_NOT_PROPOSABLE`, it stays waiting); decline it with `--decline`, or approve the type first with `nimbus connector writes enable <service> --door agent`. A write you approved for agents by name can be approved only through `nimbus approvals <id>` or on the desktop app's Approvals page (only there with `[mcp_sink] approve_in = "desktop"`, which refuses the command); its prompt is the model door's own (typed preview, current state, diff or plan, and the text you must type for a Wave 4 write), and if its definition changed while the prompt was open your answer is overruled and nothing is sent. A proposal's agent can poll only its own captures (`capture_status`), at most 3 proposed actions wait per agent connection, and a queued proposal raises a count-only toast ("N agent proposals waiting"). `nimbus captures accept <id>` on an action is an alias of `nimbus approvals <id>`. Exit codes: `0` done, `1` refused, declined or failed, `2` usage.
 
 ---
 
@@ -2832,6 +2832,12 @@ Config, all under `[mcp_sink]` in `nimbus.toml`, read at Gateway start:
 | `max_pending` | `100` | Pending-proposal queue bound (1..10000). |
 | `action_ttl_hours` | `24` | How long a proposed action waits before it expires (1..168). |
 | `action_max_pending` | `10` | Bound on actions awaiting review (1..100), counted separately from `max_pending` so neither starves the other. |
+| `approve_in` | `"anywhere"` | `"desktop"`: an agent's proposed action is approved only in the desktop app. `nimbus approvals <id>` and `nimbus captures accept <id>` are then refused for actions; reading and declining still work. An action too long for the app's ten dialog pages can then only be declined. |
+
+`approve_in` only tightens: `"desktop"` in the base file or in the active profile holds whatever the other says (even where
+`nimbus config explain` names the profile's value as the winner), and a config file that cannot be read counts as `"desktop"`.
+It is read when the gateway starts, and `nimbus doctor` shows it. It stops an agent from approving its own proposal in a terminal. It
+does not stop a program that edits `nimbus.toml` or imitates the app under your account.
 
 Out-of-range values and unknown kinds refuse at config load, naming the key and the value; they are
 never clamped. An org policy can switch the capability off with

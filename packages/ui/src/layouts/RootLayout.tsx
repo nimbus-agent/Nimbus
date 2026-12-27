@@ -9,6 +9,7 @@ import { useActiveProfileSync } from "../hooks/useActiveProfileSync";
 import { useHitlFeed } from "../hooks/useHitlFeed";
 import { useIpcSubscription } from "../hooks/useIpcSubscription";
 import { switchNoticeFrom } from "../lib/profile-switch";
+import { ApprovalsProvider } from "../providers/ApprovalsProvider";
 import { BriefRunsProvider } from "../providers/BriefRunsProvider";
 import { OncallBriefsProvider } from "../providers/OncallBriefsProvider";
 import { RolePacksProvider } from "../providers/RolePacksProvider";
@@ -114,10 +115,12 @@ export function RootLayout() {
         <OncallBriefsProvider>
           <BriefRunsProvider>
             <RolePacksProvider>
-              <Sidebar />
-              <main className="flex-1 overflow-auto">
-                <Outlet />
-              </main>
+              <ApprovalsProvider>
+                <Sidebar />
+                <main className="flex-1 overflow-auto">
+                  <Outlet />
+                </main>
+              </ApprovalsProvider>
             </RolePacksProvider>
           </BriefRunsProvider>
         </OncallBriefsProvider>

@@ -42,6 +42,20 @@ describe("doctor", () => {
     expect(r.lines.join("\n")).toContain("capture queue full (100/100)");
   });
 
+  test("approve_in = desktop → an info line, and the waiting count points at the app", () => {
+    const status = { ...BASE, actionEnabled: true, actionMaxPending: 10, actionPending: 2 };
+    const text = (approveIn?: string): string =>
+      doctorCapturesLines(
+        parseStatus({ ...status, ...(approveIn === undefined ? {} : { approveIn }) }),
+      ).lines.join("\n");
+    expect(text("desktop")).toContain("approved only in the desktop app");
+    expect(text("desktop")).toContain("— Approvals page, Nimbus app");
+    for (const other of [undefined, "anywhere"]) {
+      expect(text(other)).not.toContain("desktop app");
+      expect(text(other)).toContain("— nimbus approvals");
+    }
+  });
+
   test("refusals since start → info line naming codes and counts, but exit 0 (history, not a fault)", () => {
     const r = doctorCapturesLines({ ...BASE, refusedSinceStart: { ERR_CAPTURE_RATE_LIMITED: 4 } });
     expect(r.exit).toBe(0);

@@ -19,7 +19,7 @@ nimbus agent status                         # are the entries still as Nimbus wr
 <Aside type="caution">
 **Steering is guidance in the agent's own harness. It is not a security boundary.**
 
-The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. Until desktop approval ships, an agent that can run commands in your terminal can still approve its own proposals.
+The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. An agent that can run commands in your terminal can still approve its own proposals.
 </Aside>
 
 ## What install does
@@ -90,7 +90,7 @@ the command and its proposal is refused, so decide which writes you want agents 
 
 ## Outside the door
 
-An agent with a shell can run `nimbus approvals <id>` itself and, until desktop approval ships, can still approve its own proposals. It can also run any command its harness allows with the credentials already on this machine (gh, aws, kubectl, cloud logins, SSH keys, tokens in the environment), write files and reach the network. A rule that matches a command's first words does not see the same command inside a script, under another spelling, behind an alias or as an HTTP call from a language runtime.
+An agent with a shell can run `nimbus approvals <id>` itself and approve its own proposals there. It can also run any command its harness allows with the credentials already on this machine (gh, aws, kubectl, cloud logins, SSH keys, tokens in the environment), write files and reach the network. A rule that matches a command's first words does not see the same command inside a script, under another spelling, behind an alias or as an HTTP call from a language runtime.
 
 That holds for every kit below. The kits reduce accidents; they do not stop an agent that sets out to go around them.
 

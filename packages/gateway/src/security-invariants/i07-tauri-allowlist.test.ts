@@ -46,7 +46,7 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     const body = rust.slice(start + head.length, rust.indexOf("];", start));
     const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-    expect(entries).toHaveLength(136);
+    expect(entries).toHaveLength(139);
     for (const m of ["items.resolve", "items.fetch", "items.reviews"]) {
       expect(entries).not.toContain(m);
     }
@@ -62,7 +62,7 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     const body = rust.slice(start + head.length, rust.indexOf("];", start));
     const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-    expect(entries).toHaveLength(136);
+    expect(entries).toHaveLength(139);
     expect(entries).not.toContain("audit.consentHistory");
     // Session titles and pins (Phase 8.5) are editor and CLI labels; the desktop reaches no session.* method.
     expect(entries).not.toContain("session.setTitle");
@@ -99,9 +99,10 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     }
   });
 
-  test("allowlist_exact_size assertion is 136", async () => {
+  // Approvals page (2026-12-23): 136 + 3 = 139 (`approvals.list`, `get`, `decline`; never `approve`).
+  test("allowlist_exact_size assertion is 139", async () => {
     const rust = await readTauriBridge();
-    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*136\s*\)/);
+    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*139\s*\)/);
   });
 
   // Role packs Project 4: 111 + 7 - 2 = 116; Project 5 (onboarding): + pack.install, decisions.status

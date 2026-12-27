@@ -23,7 +23,7 @@ describe("the agent door's bounds copy", () => {
     expect(sentences[0]).toBe("The agent door guards writes that pass through Nimbus.");
     expect(sentences[3]).toBe("The proposer's name is not verified.");
     expect(sentences[4]).toBe(
-      "Until desktop approval ships, an agent that can run commands in your terminal can still approve its own proposals.",
+      "An agent that can run commands in your terminal can still approve its own proposals.",
     );
   });
 

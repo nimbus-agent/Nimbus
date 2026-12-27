@@ -268,6 +268,7 @@ fn resolve(app: &AppHandle, log_file: Option<PathBuf>) -> Result<Setup, String> 
 
 /// Shows `prompt` as a native warning dialog; true when its Ok button was clicked.
 async fn ask_native(app: &AppHandle, sys: &RealSystem, prompt: Prompt) -> bool {
+    use crate::dialog_text::literal;
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let buttons = match prompt.buttons {
         Buttons::QuitOrKeepRunning => {
@@ -277,7 +278,7 @@ async fn ask_native(app: &AppHandle, sys: &RealSystem, prompt: Prompt) -> bool {
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
-        .message(prompt.body)
+        .message(literal(&prompt.body))
         .title(prompt.title.clone())
         .kind(MessageDialogKind::Warning)
         .buttons(buttons)

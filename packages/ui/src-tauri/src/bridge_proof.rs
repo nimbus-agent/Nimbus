@@ -93,7 +93,7 @@ impl BridgeState {
         *self.announced.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    async fn current_generation(&self) -> Option<u64> {
+    pub(crate) async fn current_generation(&self) -> Option<u64> {
         self.conn.lock().await.as_ref().map(|c| c.generation)
     }
 }
