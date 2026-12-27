@@ -7,6 +7,7 @@ import { getCliPlatformPaths } from "../paths.ts";
 import { App } from "../tui/App.tsx";
 import { currentFallbackEnv, detectFallbackReason } from "../tui/detect-fallback.ts";
 import { IpcContext } from "../tui/ipc-context.ts";
+import { TUI_RENDER_OPTIONS } from "../tui/render-options.ts";
 import { runRepl } from "./repl.ts";
 
 function printFallback(reason: string): void {
@@ -81,6 +82,7 @@ export async function runTui(args: string[]): Promise<void> {
         }}
       />
     </IpcContext.Provider>,
+    TUI_RENDER_OPTIONS,
   );
   await ink.waitUntilExit();
   await cleanup();

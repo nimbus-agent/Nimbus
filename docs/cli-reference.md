@@ -4678,7 +4678,7 @@ Fallback path prints exactly one reason (first match wins) to stderr before hand
 - Input dimmed and disabled; `Ctrl+C` still exits.
 - Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats). Input re-enables on reconnect; `✓ Reconnected` fade confirms recovery.
 
-**Cancel note:** `Ctrl+C` hides the answer at once and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
+**Cancel note:** `Ctrl+C` ends the answer where it is (the text already shown stays) and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An approval that is open for that answer is declined. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
 
 ---
 

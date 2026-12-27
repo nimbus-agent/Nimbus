@@ -106,7 +106,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     // 'd' is a no-op: the banner already shows the whole prompt.
   };
 
-  /** The answer is hidden at once; the gateway then stops the model that writes it. */
+  /** No further text is shown; the gateway stops the model that writes it. */
   const stopModel = async (streamId: string): Promise<void> => {
     try {
       await client.call("engine.cancelStream", { streamId });
@@ -122,14 +122,19 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
 
   const handleCancelKey = (): void => {
     const now = Date.now();
-    if (now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
-      logger.debug({ event: "tui.cancel.exit" }, "double Ctrl+C — exiting");
+    // With the gateway gone there is nothing to stop, and the banner says that Ctrl+C exits.
+    if (state.mode === "disconnected" || now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
+      logger.debug({ event: "tui.cancel.exit" }, "Ctrl+C — exiting");
       onExit();
       return;
     }
     lastCtrlCRef.current = now;
-    if (state.mode === "streaming" && state.activeStreamId !== null) {
+    if (state.activeStreamId !== null) {
       void stopModel(state.activeStreamId);
+      // The stopped turn's open approvals are declined, not left to be approved afterwards.
+      for (const request of state.hitlQueue) {
+        answerConsent(request, false);
+      }
       dispatch({ type: "cancel" });
       addEntry({ kind: "error", text: "(canceled by user)" });
     }

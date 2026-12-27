@@ -156,6 +156,32 @@ describe("Ctrl+C", () => {
     expect(stub.calls.map((c) => c.method)).not.toContain("engine.cancelStream");
   });
 
+  test("Ctrl+C while an approval is open declines it and stops the model", async () => {
+    const stub = new StubIpcClient({
+      results: { ...BASE_RESULTS, "engine.cancelStream": { ok: true }, "consent.respond": {} },
+    });
+    const app = renderApp(stub);
+    await flush();
+    app.type("do it\r");
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    expect(app.frame()).toContain("Send it?");
+    app.type("\x03");
+    await flush();
+    const sent = stub.calls.filter((c) => /cancelStream|consent\.respond/.test(c.method));
+    expect(sent).toEqual([
+      { method: "engine.cancelStream", params: { streamId: "s-test" } },
+      {
+        method: "consent.respond",
+        params: { requestId: "r1", approved: false, answerSource: "human" },
+      },
+    ]);
+    expect(app.frame()).not.toContain("Send it?");
+    expect(app.frame()).toContain("nimbus>");
+    expect(app.exits()).toBe(0);
+  });
+
   test("only a second press inside DOUBLE_CTRL_C_WINDOW_MS exits", async () => {
     const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }));
     await flush();
@@ -199,6 +225,13 @@ describe("reconnect loop", () => {
     expect(stub.connectCalls).toBe(1);
     expect(app.frame()).not.toContain(DISCONNECTED_BANNER);
     expect(app.frame()).toContain("nimbus>");
+  });
+
+  test("one Ctrl+C exits while disconnected, as the banner says", async () => {
+    const app = await disconnectedApp(droppingStub());
+    app.type("\x03");
+    await flush();
+    expect(app.exits()).toBe(1);
   });
 
   test("a failed attempt retries on the next, longer step; a later drop starts from the first step again", async () => {
