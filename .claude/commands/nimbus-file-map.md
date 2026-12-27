@@ -329,6 +329,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/cli/src/tui/App.tsx` + `Conversation.tsx`, `use-gateway-events.ts`, `use-reconnect.ts` | TUI root — the one-column layout, the gateway subscriptions and the reconnect |
 | `packages/cli/src/tui/state.ts` + `tui-store.ts` | Reducer and store: `idle` / `submitting` / `streaming` / `awaiting-hitl` / `disconnected`, and the printed entries |
 | `packages/cli/src/tui/keyboard.ts` + `use-keyboard.ts`, `use-run-control.ts` | TUI keys (input box, approval box), stop and exit |
+| `packages/cli/src/tui/commands-menu.ts` + `use-standup.ts` | TUI `/` commands: which line is one, the menu, the lists; `/standup` over IPC |
 
 ## SDK / Client / Standalone client repos
 

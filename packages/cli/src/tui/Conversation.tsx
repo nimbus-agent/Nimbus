@@ -68,6 +68,19 @@ function promptView(entry: Extract<TuiEntry, { kind: "prompt" }>): React.JSX.Ele
   );
 }
 
+/** One row for each line: a long name is cut, not wrapped. */
+function listingView(lines: readonly string[]): React.JSX.Element {
+  return (
+    <Box flexDirection="column" marginTop={1} paddingLeft={2}>
+      {keyed(lines).map(({ key, value }) => (
+        <Text key={key} wrap="truncate">
+          {value}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
 function entryView(entry: TuiEntry): React.JSX.Element {
   switch (entry.kind) {
     case "header":
@@ -85,6 +98,8 @@ function entryView(entry: TuiEntry): React.JSX.Element {
       return <Text dimColor> {stripTerminalText(entry.text)}</Text>;
     case "error":
       return <Text color="red">❌ {displayText(entry.text)}</Text>;
+    case "listing":
+      return listingView(entry.lines);
     case "prompt":
       return promptView(entry);
     case "outcome":
@@ -95,9 +110,11 @@ function entryView(entry: TuiEntry): React.JSX.Element {
 export function Conversation(props: {
   readonly entries: readonly TuiEntry[];
   readonly cols: number;
+  /** A new number starts `<Static>` again, for the entries after `/clear`. */
+  readonly generation: number;
 }): React.JSX.Element {
   return (
-    <Static items={props.entries as TuiEntry[]}>
+    <Static key={props.generation} items={props.entries as TuiEntry[]}>
       {(entry, index) => (
         <Box key={index} flexDirection="column" width={props.cols}>
           {entryView(entry)}

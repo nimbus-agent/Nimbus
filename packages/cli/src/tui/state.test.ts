@@ -36,6 +36,8 @@ function printed(state: TuiState): string[] {
         return "header";
       case "prompt":
         return `prompt:${e.label}`;
+      case "listing":
+        return `listing:${e.lines.join("|")}`;
       default:
         return `${e.kind}:${e.text}`;
     }

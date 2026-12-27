@@ -53,6 +53,7 @@ export function useConsent(deps: ConsentDeps): AnswerConsent {
 
   const send = React.useCallback(
     (request: HitlRequest, approved: boolean, answerSource: "human" | "auto"): Promise<void> => {
+      const { clears } = store.getState();
       return client
         .call("consent.respond", { requestId: request.requestId, approved, answerSource })
         .then(
@@ -60,6 +61,10 @@ export function useConsent(deps: ConsentDeps): AnswerConsent {
           (err: unknown) => {
             const msg = err instanceof Error ? err.message : String(err);
             logger.debug({ event: "tui.consent.error", err: msg }, "consent failed");
+            // The conversation it belongs to was cleared away.
+            if (store.getState().clears !== clears) {
+              return;
+            }
             store.dispatch({
               type: "note",
               text: `The gateway did not confirm your answer for ${request.label}: ${stripTerminalText(msg)}`,

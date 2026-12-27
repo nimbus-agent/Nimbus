@@ -40,6 +40,9 @@ export const WORKING_TICK_MS = 200;
 /** The longest input box, in rows; a short terminal shows fewer. */
 export const INPUT_MAX_ROWS = 6;
 
+/** The longest command menu, in rows. */
+export const MENU_MAX_ROWS = 8;
+
 /**
  * How recently a watcher must have fired to count as "fired" in the status line.
  *

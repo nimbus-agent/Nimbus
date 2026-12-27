@@ -30,7 +30,7 @@ describe("feed", () => {
       "ctrl-w",
       "backspace",
       "backspace",
-      "other",
+      "tab",
     ]);
   });
 

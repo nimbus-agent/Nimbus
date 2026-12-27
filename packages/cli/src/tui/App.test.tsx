@@ -130,7 +130,7 @@ describe("App state machine", () => {
     const stub = setupStub();
     const { lastFrame, teardown } = renderApp(stub);
     await settle();
-    expect(lastFrame() ?? "").toContain("Ctrl+C twice to exit");
+    expect(lastFrame() ?? "").toContain("/ for commands");
     teardown();
   });
 
