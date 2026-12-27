@@ -12,6 +12,8 @@ const REALS = [
   {
     name: "windows-shaped",
     real: {
+      runtimeDir: join("C:", "Users", "u", "AppData", "Local", "Nimbus", "data"),
+      baseConfigDir: join("C:", "Users", "u", "AppData", "Roaming", "Nimbus"),
       configDir: join("C:", "Users", "u", "AppData", "Roaming", "Nimbus"),
       dataDir: join("C:", "Users", "u", "AppData", "Local", "Nimbus", "data"),
       logDir: join("C:", "Users", "u", "AppData", "Local", "Nimbus", "data", "logs"),
@@ -26,6 +28,8 @@ const REALS = [
     // isWindowsNamedPipe, the CLI inline — this row is what keeps those two equal.
     name: "windows-shaped, upper-case PIPE prefix",
     real: {
+      runtimeDir: join("C:", "Users", "u", "AppData", "Local", "Nimbus", "data"),
+      baseConfigDir: join("C:", "Users", "u", "AppData", "Roaming", "Nimbus"),
       configDir: join("C:", "Users", "u", "AppData", "Roaming", "Nimbus"),
       dataDir: join("C:", "Users", "u", "AppData", "Local", "Nimbus", "data"),
       logDir: join("C:", "Users", "u", "AppData", "Local", "Nimbus", "data", "logs"),
@@ -38,6 +42,8 @@ const REALS = [
   {
     name: "darwin-shaped (configDir === dataDir)",
     real: {
+      runtimeDir: join("Users", "u", "Library", "Application Support", "Nimbus"),
+      baseConfigDir: join("Users", "u", "Library", "Application Support", "Nimbus"),
       configDir: join("Users", "u", "Library", "Application Support", "Nimbus"),
       dataDir: join("Users", "u", "Library", "Application Support", "Nimbus"),
       logDir: join("Users", "u", "Library", "Application Support", "Nimbus", "logs"),
@@ -50,6 +56,8 @@ const REALS = [
   {
     name: "linux-shaped",
     real: {
+      runtimeDir: join("home", "u", ".local", "share", "nimbus"),
+      baseConfigDir: join("home", "u", ".config", "nimbus"),
       configDir: join("home", "u", ".config", "nimbus"),
       dataDir: join("home", "u", ".local", "share", "nimbus"),
       logDir: join("home", "u", ".local", "share", "nimbus", "logs"),
@@ -87,7 +95,9 @@ function verdict(
 describe("demo-root parity: CLI mirror ≡ gateway", () => {
   for (const { name, real } of REALS) {
     test(`deriveDemoPaths agrees for ${name}`, () => {
-      expect(cli.deriveDemoPaths({ ...real })).toEqual(gw.deriveDemoPaths({ ...real }));
+      // The CLI does not know the gateway's two profile folders yet; every folder it knows is equal.
+      const { runtimeDir: _runtime, baseConfigDir: _config, ...known } = real;
+      expect(gw.deriveDemoPaths({ ...real })).toMatchObject(cli.deriveDemoPaths(known));
     });
   }
 

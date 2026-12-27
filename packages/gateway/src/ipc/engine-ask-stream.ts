@@ -101,6 +101,7 @@ function startAskStream(
   void (async (): Promise<void> => {
     try {
       let modelMeta: LlmGenerateResult | undefined;
+      let turnSaved: true | undefined;
       const ctx: RequestContextLike = { askStream: { streamId, clientId } };
       if (params.sessionId !== undefined) ctx.sessionId = params.sessionId;
       await deps.runWithRequestContext(ctx, async () => {
@@ -115,6 +116,7 @@ function startAskStream(
         if (params.devil === true) payload.devil = true;
         const invokeResult = await deps.agentInvokeHandler(payload);
         modelMeta = invokeResult.modelMeta;
+        turnSaved = invokeResult.turnSaved;
       });
       chunks.end();
       if (ac.signal.aborted) {
@@ -129,6 +131,8 @@ function startAskStream(
           method: "engine.streamDone",
           params: {
             streamId,
+            // The client must not append this turn to the session (see `AgentInvokeResult`).
+            ...(turnSaved === undefined ? {} : { turnSaved }),
             meta:
               modelMeta === undefined
                 ? { modelUsed: "default", isLocal: false, provider: "remote" }

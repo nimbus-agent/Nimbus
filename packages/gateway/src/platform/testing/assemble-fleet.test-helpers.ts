@@ -69,6 +69,9 @@ export function setupAssembleFleetRuntime() {
     return {
       db,
       paths: {
+        runtimeDir: dir,
+        baseConfigDir: dir,
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: dir,
         dataDir: dir,
         logDir: join(dir, "logs"),

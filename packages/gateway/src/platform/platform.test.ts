@@ -67,7 +67,10 @@ describe("Platform Abstraction Layer", () => {
   // many steps; a regression in it belongs to a dedicated benchmark, not to this timeout.
   it("returns a full PlatformServices shape for the current OS", async (): Promise<void> => {
     const { createPlatformServices } = await import("./index.ts");
-    const services = await createPlatformServices();
+    const { createPlatformFoldersForCurrentOs, openPlatformProfile } = await import("./paths.ts");
+    const services = await createPlatformServices(
+      openPlatformProfile(createPlatformFoldersForCurrentOs()),
+    );
 
     try {
       expect(services.vault).toBeDefined();

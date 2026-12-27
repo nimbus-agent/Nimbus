@@ -66,6 +66,9 @@ function confiningSandboxRunner(): SandboxRunner {
 export async function buildSchedulerHarness(o: HarnessOptions = {}): Promise<SchedulerHarness> {
   const root = mkdtempSync(join(tmpdir(), "nimbus-sched-mesh-"));
   const paths: PlatformPaths = {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "logs"),
@@ -119,7 +122,7 @@ export async function buildSchedulerHarness(o: HarnessOptions = {}): Promise<Sch
     notifications,
     syncLogger: logger,
     isConnectorAllowed: o.isConnectorAllowed ?? (() => true),
-    ...(o.withSpawnGate === true ? { filesystemSpawnGate: Promise.resolve() } : {}),
+    ...(o.withSpawnGate === true ? { dataDirRevokeGate: Promise.resolve() } : {}),
     ...(o.withUserMcpCanConfine === true ? { sandboxRunner: confiningSandboxRunner() } : {}),
     extensionRuntimeEnabled: o.extensionRuntimeEnabled ?? false,
     extensionSpawnGate: Promise.resolve(),

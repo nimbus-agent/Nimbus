@@ -35,9 +35,9 @@ import {
 } from "./executor.ts";
 import { GatewayAgentUnavailableError } from "./gateway-agent-error.ts";
 import { createOwnerOnlyAsk } from "./owner-only-approval.ts";
-import { type PlanResult, planFromIntent } from "./planner.ts";
+import { planFromIntent } from "./planner.ts";
 import type { ClassifiedIntent } from "./router.ts";
-import { classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
+import { classifierExplain, classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
 import {
   conversationalAgentParams,
   noteConversationalOutcome,
@@ -48,7 +48,7 @@ import { countIndexedItems, emptyIndexGuidanceIfNeeded } from "./run-ask/empty-i
 import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
-import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
+import { answerFileSearch, fileSearchOnEmptyIndex, isFileSearch } from "./run-ask/file-search.ts";
 import {
   canUseConversation,
   demoAwareAskError,
@@ -56,14 +56,10 @@ import {
   isDemo,
   recordLatencySafely,
 } from "./run-ask/turn-guards.ts";
-import {
-  formatResultSummary,
-  loadRecentConversationHistory,
-  persistConversationTurn,
-} from "./run-ask/turn-helpers.ts";
+import { loadRecentConversationHistory, persistConversationTurn } from "./run-ask/turn-helpers.ts";
 import { runConversationalAgent } from "./run-conversational-agent.ts";
 import type { NotifyGasLimit } from "./step-budget.ts";
-import type { AuditSink, ConnectorDispatcher, ConsentChannel, PlannedAction } from "./types.ts";
+import type { AuditSink, ConnectorDispatcher, ConsentChannel } from "./types.ts";
 
 export type { RunAskResult } from "./run-ask/empty-index.ts";
 // The split's facade: every name `run-ask.ts` exported before the split is still exported from here.
@@ -186,6 +182,12 @@ export type RunAskParams = {
    * offers, never on a demo-rooted gateway and never on a point-in-time turn.
    */
   offerComputerUse?: boolean;
+  /**
+   * Whether this turn may search the owner's folders by file name. File names are private, so only
+   * `=== true` offers: decided by the CALLER from the live session's `ClientKind`
+   * (`FILE_SEARCH_OFFER_BY_KIND`); ChatOps passes a literal `false`.
+   */
+  offerFileSearch?: boolean;
   /** The session the owner named with `nimbus ask --computer <id>`. */
   computerSessionId?: string;
   /**
@@ -351,11 +353,9 @@ function shouldAnswerFromLocalIndexedContext(p: RunAskParams): boolean {
   );
 }
 /**
- * The ONE place an ask turn builds its dispatching `ToolExecutor` — used by the plan path and, on
- * an owner turn, by the user-MCP agent tools — so the two cannot drift apart on consent, egress,
- * delegation or policy. Consent is bound to THIS turn's client, so an I42 prompt reaches the
- * session that asked. Delegation (I20) is passed for the plan path; the executor itself never
- * consults it for a user-MCP type (I42).
+ * The ONE place an ask turn builds its dispatching `ToolExecutor`, which the user-MCP agent tools
+ * use on an owner turn. Consent is bound to THIS turn's client, so an I42 prompt reaches the session
+ * that asked. Delegation (I20) is passed; the executor never consults it for a user-MCP type (I42).
  */
 function buildAskExecutor(p: RunAskParams): ToolExecutor {
   return newTurnExecutor(p, p.delegation);
@@ -685,37 +685,6 @@ function newRemediationExecutor(
   );
 }
 
-async function runActionsPlan(
-  p: RunAskParams,
-  actions: PlannedAction[],
-): Promise<{ reply: string }> {
-  const executor = buildAskExecutor(p);
-  const summaries: string[] = [];
-  const structured: unknown[] = [];
-
-  for (const action of actions) {
-    throwIfAskStopped(p.signal); // a stopped turn starts no further action
-    if (p.stream) {
-      p.sendChunk(`Running: ${action.type}…\n`);
-    }
-    const out = await executor.execute(action);
-    if (out.status === "rejected") {
-      summaries.push(`Rejected: ${out.reason}`);
-      structured.push(out);
-      break;
-    }
-    structured.push(out.result);
-    summaries.push(`OK: ${action.type}`);
-  }
-
-  const summaryText = formatResultSummary(structured);
-  const reply = `${summaries.join("\n")}\n\n${summaryText}`;
-  if (p.stream) {
-    p.sendChunk(`\n${summaryText}\n`);
-  }
-  return { reply };
-}
-
 function handleReplyPlan(p: RunAskParams, text: string): { reply: string } {
   if (p.stream) {
     p.sendChunk(text);
@@ -723,18 +692,17 @@ function handleReplyPlan(p: RunAskParams, text: string): { reply: string } {
   return { reply: text };
 }
 
-async function dispatchPlan(p: RunAskParams, plan: PlanResult): Promise<{ reply: string }> {
-  if (plan.kind === "reply") {
-    return handleReplyPlan(p, plan.text);
-  }
-  return await runActionsPlan(p, plan.actions);
-}
-
 async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<RunAskResult> {
+  const forcedReason = forcedConversationalReason(p);
   const indexed = countIndexedItems(p.localIndex);
+  if (indexed === 0) {
+    const eligible = !isDemo(p) && forcedReason === undefined;
+    const searched = await fileSearchOnEmptyIndex(p, partial, eligible);
+    if (searched !== undefined) return searched;
+  }
   const empty = emptyIndexGuidanceIfNeeded(p, isDemo(p), indexed);
   if (empty !== undefined) {
-    partial.classifier = { called: false, reason: "index is empty" };
+    partial.classifier ??= { called: false, reason: "index is empty" };
     partial.route = { kind: "empty_index" };
     return empty;
   }
@@ -743,7 +711,6 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   // read) force the conversational route REGARDLESS of intent, through ONE helper so they cannot
   // drift. The classifier is skipped rather than called and ignored: its verdict cannot change the
   // route and it costs an LLM round-trip.
-  const forcedReason = forcedConversationalReason(p);
   if (forcedReason !== undefined) {
     partial.classifier = { called: false, reason: forcedReason };
     if (!canUseConversation(p)) {
@@ -754,19 +721,15 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
     return await answerConversationally(p, partial);
   }
 
-  const { classified, classifierDestination, classifierSkipReason, classifierRoute } =
-    await classifyIntentForAskWithLocalFallback(p);
+  const classification = await classifyIntentForAskWithLocalFallback(p);
+  const { classifierRoute } = classification;
   throwIfAskStopped(p.signal);
-  partial.classifier =
-    classifierDestination === undefined
-      ? { called: false, reason: classifierSkipReason ?? "classifier produced no destination" }
-      : {
-          called: true,
-          intent: classified.intent,
-          confidence: classified.confidence,
-          entities: classified.entities,
-          destination: classifierDestination,
-        };
+  partial.classifier = classifierExplain(classification);
+  // File names are private: a turn not offered the search takes a file question the unknown way.
+  const classified: ClassifiedIntent =
+    classification.classified.intent === "file_search" && p.offerFileSearch !== true
+      ? { ...classification.classified, intent: "unknown" }
+      : classification.classified;
 
   const shouldUseConversational =
     shouldAnswerFromLocalIndexedContext(p) ||
@@ -778,17 +741,15 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   }
 
   if (classifierRoute !== undefined) partial.modelRoute = classifierRoute;
+  if (!shouldUseConversational && isFileSearch(classified)) {
+    const fallback = canUseConversation(p) ? () => answerConversationally(p, partial) : undefined;
+    const found = await answerFileSearch(p, partial, classified.entities, fallback);
+    return withClassifierFailoverNote(p, classifierRoute, found);
+  }
   partial.stage = "model";
-  const plan = planFromIntent(classified, p.paths);
+  const plan = planFromIntent(classified);
   partial.route = { kind: "plan_dispatch", plan: describePlan(plan) };
-  // Distinct from "model": above this line is classification + plan construction. A throw from
-  // `dispatchPlan` onward is a connector/executor failure, not a model failure (fix wave "IMPORTANT 3").
-  partial.stage = "dispatch";
-  const out = await dispatchWithToolFallback(plan, partial, p, () => dispatchPlan(p, plan), {
-    canConverse: canUseConversation(p),
-    answer: () => answerConversationally(p, partial),
-  });
-  return withClassifierFailoverNote(p, classifierRoute, out);
+  return withClassifierFailoverNote(p, classifierRoute, handleReplyPlan(p, plan.text));
 }
 
 export async function runAsk(p: RunAskParams): Promise<RunAskResult> {

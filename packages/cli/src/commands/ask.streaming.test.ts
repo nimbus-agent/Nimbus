@@ -22,7 +22,6 @@ function streamingFixture(chunks: string[]): void {
     gatewayState: { socketPath: FAKE_SOCKET_PATH },
     ipcClient: {
       call: async (method: string) => {
-        if (method === "connector.listStatus") return [{ serviceId: "github" }];
         if (method === "agent.invoke") {
           for (const text of chunks) handler?.({ text });
           return { reply: chunks.join("") };

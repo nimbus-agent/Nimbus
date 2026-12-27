@@ -29,8 +29,6 @@ const DEFAULT_DENY: ExtensionManifest["permissions"] = {
 };
 
 export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
-  filesystem: baseManifest("com.nimbus.filesystem", DEFAULT_DENY),
-
   github: baseManifest("com.nimbus.github", {
     network: ["api.github.com", "uploads.github.com", "raw.githubusercontent.com"],
     filesystem: { read: [], write: [] },
