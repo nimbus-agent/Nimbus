@@ -18,16 +18,14 @@ describe("connectorAnswer", () => {
   });
 
   test("an answer that reports an error is never a done write", () => {
-    expect(() => connectorAnswer(answer("no permission", { isError: true }))).toThrow(
-      "no permission",
-    );
     for (const bare of [
+      answer("Tool not found", { isError: true }),
       { isError: true },
       { isError: true, url: "https://docs.example/err" },
       answer("", { isError: true }),
       answer('{"id":"1"}', { isError: true }),
     ]) {
-      expect(() => connectorAnswer(bare)).toThrow();
+      expect(() => connectorAnswer(bare)).toThrow(/^the connector reported an error$/);
     }
   });
 });

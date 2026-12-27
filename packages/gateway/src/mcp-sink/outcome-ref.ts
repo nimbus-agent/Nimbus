@@ -29,6 +29,7 @@ const ATLASSIAN_API_HOST = "api.atlassian.com";
 
 /** Objects that are not what was made: a link in one of them is a person's or a help page's. */
 const NOT_THE_RESULT: ReadonlySet<string> = new Set([
+  "_links",
   "actor",
   "assignee",
   "author",
@@ -38,6 +39,7 @@ const NOT_THE_RESULT: ReadonlySet<string> = new Set([
   "meta",
   "metadata",
   "owner",
+  "parent",
   "reporter",
   "sender",
   "user",
@@ -50,13 +52,14 @@ function isRecord(v: unknown): v is Rec {
 /** `https://` and a host, with no spaces, control characters or invisible format characters. */
 const CLEAN_LINK = /^https:\/\/[^/\\\s\p{Cc}\p{Cf}][^\s\p{Cc}\p{Cf}]*$/u;
 
-/** A link as it stands: a clean one, with no sign-in inside the address. */
+/** A clean link with no sign-in in it, written the standard way: what is not plain ASCII is encoded. */
 function asLink(v: unknown): string | undefined {
   if (typeof v !== "string" || v.length > OUTCOME_MAX || !CLEAN_LINK.test(v)) {
     return undefined;
   }
   const at = URL.parse(v);
-  return at === null || at.username !== "" || at.password !== "" ? undefined : v;
+  if (at === null || at.username !== "" || at.password !== "") return undefined;
+  return at.href.length > OUTCOME_MAX ? undefined : at.href;
 }
 
 /** Jira answers a create with the issue's key and its API address: the page is `<site>/browse/<key>`. */

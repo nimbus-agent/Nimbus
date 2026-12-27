@@ -308,6 +308,15 @@ describe("pure helpers", () => {
       "ERR_ACTION_TOOL_NOT_FOUND",
     );
     expect(classifyActionError("weird")).toBe("ERR_ACTION_DISPATCH");
+    // A connector's own words never say that nothing was sent.
+    class ClientError extends Error {}
+    for (const text of [
+      "Tool not found",
+      "x has no execute implementation",
+      "x exceeded 5ms timeout",
+    ]) {
+      expect(classifyActionError(new ClientError(text)), text).toBe("ERR_ACTION_DISPATCH");
+    }
   });
 });
 

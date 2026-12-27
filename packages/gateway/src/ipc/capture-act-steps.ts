@@ -20,16 +20,13 @@ const CREDENTIAL_UNVERIFIED_REASON = "the credential the write would use could n
  * client does that by default, and a client that returned it must not make a failed write look done.
  */
 export function connectorAnswer(result: unknown): unknown {
-  const failed = Object(result).isError === true;
-  let answer = result;
+  // A fixed text: the connector's own could read like one of the gateway's errors.
+  if (Object(result).isError === true) throw new Error("the connector reported an error");
   try {
-    answer = beforeReplyJson(result);
-  } catch (err) {
-    if (failed) throw err;
+    return beforeReplyJson(result);
+  } catch {
+    return result;
   }
-  // An error with no text in it is an error all the same.
-  if (failed) throw new Error("the connector reported an error");
-  return answer;
 }
 
 export interface ActRoute {

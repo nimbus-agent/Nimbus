@@ -67,6 +67,12 @@ describe("outcomeRefOf: what the connectors answer", () => {
       { id: "d", webViewLink: "https://drive.example/file/d/d/view" },
       "https://drive.example/file/d/d/view",
     ],
+    ["an empty sign-in is left out", { url: "https://@a.example/x" }, "https://a.example/x"],
+    [
+      "a character that cannot be seen is encoded",
+      { url: "https://a.example/x\u3164" },
+      "https://a.example/x%E3%85%A4",
+    ],
   ])("%s", (_name, answer, link) => {
     expect(outcomeRefOf(answer)).toBe(link);
   });
@@ -100,6 +106,12 @@ describe("outcomeRefOf: no guess", () => {
       "two objects, either of which could be meant",
       { content: { html_url: "https://a.example/1" }, commit: { html_url: "https://a.example/2" } },
     ],
+    [
+      "the page it was put under, in an answer without an id",
+      { ok: true, parent: { url: "https://notion.example/parent" } },
+    ],
+    ["a help page among the links", { ok: true, _links: { url: "https://docs.example/help" } }],
+    ["too long once it is encoded", { url: `https://a.example/${"\u3164".repeat(200)}` }],
     ["a wrapper too deep", { a: { b: { c: { url: "https://a.example" } } } }],
     [
       "Jira through Atlassian's API host",
@@ -136,7 +148,7 @@ describe("outcomeRefOf: no guess", () => {
 
   test("a field that is no https link is passed over for the next one", () => {
     expect(outcomeRefOf({ html_url: "http://a.example", url: "https://b.example" })).toBe(
-      "https://b.example",
+      "https://b.example/",
     );
   });
 });
