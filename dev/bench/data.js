@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798341302421,
+  "lastUpdate": 1798343661603,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fd40ac1929a0ec80ee430e35b55710b256d967ce",
-          "message": "fix(deps): accept picomatch GHSA-fc5q-39xc-vjpf until a fix ships (no patched release; unreachable in what ships) (#2044)\n\nA HIGH advisory published 2026-11-17 against `picomatch` <=4.0.7 (ReDoS\nthrough single-branch repeated extglobs) turned the required `Dependency\naudit` check red on every open PR. 4.0.7 is the latest published\nversion, so no override resolves it. The owner approved accepting it\n(2026-11-17).\n\n**Reachability.** The flaw needs an attacker-chosen glob pattern. `bun\npm why picomatch`: dependency-cruiser, knip and the docs site's\nastro/starlight chain are dev or docs tooling that never ships, run on\nthis repository's own patterns. The one shipped chain is\n`@nimbus/gateway > @mastra/core`: in @mastra/core 1.74.0 picomatch is\nimported only by its Workspace/Skills glob matcher\n(`createGlobMatcher`). The gateway imports only `@mastra/core`,\n`/agent`, `/llm`, `/schema` and `/tools` and configures no `workspace`\nor `skills` on any Agent, so that matcher is never built.\n\n**Change.** One row in `scripts/structure-audit/accepted-advisories.ts`\nwith the no-fix reason, the reachability proof, the unblocking\ncondition, and a 30-day recheck (2026-12-17). `audit:advisories` OK (5\nlive, 5 accepted); `bun audit --audit-level high` with the registry's\nignores exits 0.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated internal security advisory records. No end-user behavior\nchanges are included.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T18:11:27Z",
-          "tree_id": "5f8755c6194e5e0a6cc3f7755da0deb6f7aa6b3e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fd40ac1929a0ec80ee430e35b55710b256d967ce"
-        },
-        "date": 1794939564453,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.5860408499988,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.13830904999958,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 226.72870239999793,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "67d46cad7e98d101ec42f22f2690387d7b6089fe",
+          "message": "fix(connectors): a new sign-in reaches a connector process that is already running (#2669)\n\n## Problem\n\nA connector process reads its token when it starts. After a new sign-in,\nor an approved `vault set`, only GitHub, Jira, PagerDuty and the shared\nbundle were restarted. GitLab, Slack, Linear, Notion, Discord, Google,\nMicrosoft and the others could go on with the old token for as long as\nthey were in use.\n\n## Change\n\n- Every sign-in now stops the process of each service it covers. Calls\nin progress finish first (at most 10 minutes); the next use starts a new\nprocess from the Vault.\n- `meshSlotOf` is the one place that says which process a service runs\nin. It also corrects Google Meet, and companions such as\n`jenkins_billing`, for which the wrong process was stopped.\n- A spawner claims its slot before it reads the Vault. When a sign-in\nretires the slot meanwhile, the process with the old token is never\nstarted. Forgetting the claim is a compile error.\n\n28 of the 33 new tests failed before the change.\n\n## Bounds\n\nA tool call prepared before the sign-in may have to be asked again, as\nwith GitHub and Jira today. A refresh of an access token is not a\nsign-in and stops nothing. `connector remove` and `vault delete` still\ndo not stop a running process; that is a separate fix.\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connector processes that may have read outdated credentials are now\nstopped after successful sign-in, approved credential changes, or\nconnector removal. In-progress calls finish on the old process first;\nprepared calls may need to be retried.\n* Connector starts are guarded against credential changes happening\nmid-start, helping prevent processes from using stale credentials.\n* Refused sign-in requests and token refreshes do not trigger process\nrestarts. No user action is required.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T03:43:34Z",
+          "tree_id": "8d224b47d458f2087303bb263e43bbf8df24b294",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/67d46cad7e98d101ec42f22f2690387d7b6089fe"
+        },
+        "date": 1798343655134,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 291.36352074999485,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.910393950007,
             "unit": "ms"
           }
         ]
