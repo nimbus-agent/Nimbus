@@ -8,7 +8,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
-import { isSameOrInside } from "../util/path-overlap.ts";
+import { isSameOrInside, pathKey } from "../util/path-overlap.ts";
 import { compileNamePattern } from "./name-pattern.ts";
 import { createSearchStop, type SearchStop, STOPPED } from "./search-stop.ts";
 
@@ -51,6 +51,15 @@ export type NameSearchRequest = {
   readonly signal?: AbortSignal | undefined;
   readonly limits?: NameSearchLimits | undefined;
   readonly now?: (() => number) | undefined;
+  /** Whose path rules apply. Default: this machine's. */
+  readonly platform?: NodeJS.Platform | undefined;
+  readonly realPath?: ((path: string) => Promise<string>) | undefined;
+};
+
+/** The machine a search runs on: its path rules, and how a real path is read. */
+type Host = {
+  readonly platform: NodeJS.Platform;
+  readonly realPath: (path: string) => Promise<string>;
 };
 
 type PresentRoot = SearchRoot & { readonly real: string };
@@ -64,6 +73,7 @@ type Walk = {
   readonly matches: (relPath: string, name: string) => boolean;
   readonly limits: NameSearchLimits;
   readonly stop: SearchStop;
+  readonly host: Host;
   readonly files: FoundFile[];
   readonly reached: Set<NameSearchLimit>;
   /** Real paths already listed: two roots may overlap. */
@@ -72,18 +82,18 @@ type Walk = {
   done: boolean;
 };
 
-async function realPathOf(path: string): Promise<string | undefined> {
+async function realPathOf(host: Host, path: string): Promise<string | undefined> {
   try {
-    const real = await realpath(path);
+    const real = await host.realPath(path);
     return real.startsWith("\\\\?\\") ? real.slice(4) : real;
   } catch {
     return undefined;
   }
 }
 
-async function presentRoots(roots: readonly SearchRoot[]): Promise<PresentRoot[]> {
+async function presentRoots(host: Host, roots: readonly SearchRoot[]): Promise<PresentRoot[]> {
   const found = await Promise.all(
-    roots.map(async (r) => ({ ...r, real: await realPathOf(r.path) })),
+    roots.map(async (r) => ({ ...r, real: await realPathOf(host, r.path) })),
   );
   return found.filter((r): r is PresentRoot => r.real !== undefined);
 }
@@ -97,15 +107,20 @@ function expandHome(path: string): string {
  * The real folder `candidate` names inside `root`, or `undefined`. Checked by name first, so a path
  * outside every folder is never touched, then by real path, so a link cannot lead out.
  */
-async function startInside(candidate: string, root: PresentRoot): Promise<Start | undefined> {
-  const inside = (p: string, outer: string): boolean => isSameOrInside(process.platform, p, outer);
+async function startInside(
+  host: Host,
+  candidate: string,
+  root: PresentRoot,
+): Promise<Start | undefined> {
+  const inside = (p: string, outer: string): boolean => isSameOrInside(host.platform, p, outer);
   if (!inside(candidate, root.path) && !inside(candidate, root.real)) return undefined;
-  const dir = await realPathOf(candidate);
+  const dir = await realPathOf(host, candidate);
   if (dir === undefined || !inside(dir, root.real)) return undefined;
   return { root, dir, rel: relative(root.real, dir).replaceAll("\\", "/") };
 }
 
 async function startsFor(
+  host: Host,
   roots: readonly PresentRoot[],
   under: string | undefined,
 ): Promise<Start[]> {
@@ -114,7 +129,7 @@ async function startsFor(
   const starts: Start[] = [];
   for (const root of roots) {
     const candidate = isAbsolute(named) ? resolve(named) : resolve(root.path, named);
-    const start = await startInside(candidate, root);
+    const start = await startInside(host, candidate, root);
     if (start !== undefined) starts.push(start);
   }
   return starts;
@@ -143,7 +158,7 @@ async function listFolder(walk: Walk, dir: string): Promise<readonly Dirent[]> {
 }
 
 async function takeFile(walk: Walk, full: string, shown: string): Promise<void> {
-  const key = process.platform === "win32" ? full.toLowerCase() : full;
+  const key = pathKey(walk.host.platform, full);
   if (walk.seen.has(key)) return;
   walk.seen.add(key);
   if (walk.files.length >= walk.limits.results) {
@@ -200,10 +215,18 @@ async function walkFrom(walk: Walk, start: Start): Promise<void> {
 export async function searchFileNames(req: NameSearchRequest): Promise<NameSearchOutcome> {
   if (req.roots.length === 0) return { kind: "no_roots" };
   const limits = req.limits ?? NAME_SEARCH_LIMITS;
+  const host = { platform: req.platform ?? process.platform, realPath: req.realPath ?? realpath };
   const stop = createSearchStop(limits.millis, req.signal, req.now);
+  // A folder on a drive that does not answer stalls here, before the walk: not "outside", but cut short.
+  const cutShort = (): NameSearchOutcome => {
+    return { kind: "searched", files: [], limits: stop.aborted() ? [] : ["time"] };
+  };
   try {
-    const roots = await presentRoots(req.roots);
-    const starts = await startsFor(roots, req.under);
+    if (stop.aborted()) return cutShort();
+    const starts = await stop.race(
+      presentRoots(host, req.roots).then((roots) => startsFor(host, roots, req.under)),
+    );
+    if (starts === STOPPED) return cutShort();
     if (req.under !== undefined && starts.length === 0) {
       return { kind: "outside", folders: req.roots.map((r) => r.path) };
     }
@@ -211,6 +234,7 @@ export async function searchFileNames(req: NameSearchRequest): Promise<NameSearc
       matches: compileNamePattern(req.pattern),
       limits,
       stop,
+      host,
       files: [],
       reached: new Set(),
       seen: new Set(),

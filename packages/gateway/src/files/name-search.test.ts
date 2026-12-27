@@ -168,6 +168,36 @@ describe("searchFileNames", () => {
     expect(limitsOf(out)).toEqual(["time"]);
   });
 
+  test("a folder that does not answer ends at the time limit, never as outside", async () => {
+    const realPath = (): Promise<string> => new Promise(() => {});
+    const limits = { ...NAME_SEARCH_LIMITS, millis: 20 };
+    for (const over of [{}, { under: "a" }]) {
+      const out = await search("report", { limits, realPath, ...over });
+      expect(names(out)).toEqual([]);
+      expect(limitsOf(out)).toEqual(["time"]);
+    }
+  });
+
+  test("a cancel ends the wait for a folder that does not answer", async () => {
+    const controller = new AbortController();
+    const realPath = (): Promise<string> => {
+      controller.abort();
+      return new Promise(() => {});
+    };
+    const out = await search("report", { signal: controller.signal, realPath });
+    expect(out).toEqual({ kind: "searched", files: [], limits: [] });
+  });
+
+  test("a search cancelled before it starts touches no folder", async () => {
+    const touched: string[] = [];
+    const realPath = async (p: string): Promise<string> => {
+      touched.push(p);
+      return p;
+    };
+    await search("report", { signal: AbortSignal.abort(), realPath });
+    expect(touched).toEqual([]);
+  });
+
   test("a cancelled search stops and reports no limit", async () => {
     put(root, "report.md");
     const controller = new AbortController();

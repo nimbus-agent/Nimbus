@@ -286,10 +286,12 @@ export function syncFilesystemImportsForRoot(
     counts[relNorm] = prevCounts[relNorm] ?? 0; // kept when the file cannot be read
     const mtime = attempt(state, () => run.readers.mtimeMs(fp));
     if (mtime === undefined) continue;
-    if (prev[relNorm] === mtime) {
+    const known = prevCounts[relNorm];
+    // An older cursor recorded no count, so its files are read once more to have one.
+    if (prev[relNorm] === mtime && known !== undefined) {
       mtimes[relNorm] = mtime;
       state.keep.push(extId);
-      counts[relNorm] = prevCounts[relNorm] ?? 1; // an older cursor recorded no count
+      counts[relNorm] = known;
       continue;
     }
     const src = attempt(state, () => run.readers.readText(fp));
@@ -309,7 +311,8 @@ export function syncFilesystemImportsForRoot(
     upserted += 1;
   }
   run.next[root.rk] = mtimes;
-  run.counts[root.rk] = counts;
+  // An incomplete walk prunes nothing, so what it did not reach still has its items.
+  run.counts[root.rk] = state.failed ? { ...prevCounts, ...counts } : counts;
   return { upserted, bytes };
 }
 

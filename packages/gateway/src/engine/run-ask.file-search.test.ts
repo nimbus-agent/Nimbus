@@ -160,6 +160,20 @@ describe("runAsk — find files by name", () => {
     );
   });
 
+  test("nothing found: the normal answer is kept like any other, without the line about files", async () => {
+    const saved: string[] = [];
+    const store = {
+      appendAll: async (turns: readonly { text: string }[]) => {
+        saved.push(...turns.map((t) => t.text));
+      },
+      getRecentTurns: async () => [],
+    } as unknown as SessionMemoryStore;
+    const verdict = { entities: { pattern: "nothing-like-this" } };
+    const out = await run(turn({ sessionMemoryStore: store, verdict }));
+    expect(saved).toEqual(["find files named report", "agent reply"]);
+    expect(out.turnSaved).toBe(true);
+  });
+
   test("nothing found and no model: the one line is the whole answer", async () => {
     const t = turn({ noModel: true, verdict: { entities: { pattern: "nothing-like-this" } } });
     const out = await run(t);

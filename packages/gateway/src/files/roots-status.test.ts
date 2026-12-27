@@ -16,6 +16,10 @@ import {
   syncTestContext,
 } from "../connectors/connector-sync-test-helpers.ts";
 import { createFilesystemV2Syncable } from "../connectors/filesystem-v2-sync.ts";
+import {
+  decodeNimbusJsonCursorObject,
+  encodeNimbusJsonCursor,
+} from "../connectors/nimbus-json-cursor.ts";
 import { createObsidianSyncable } from "../connectors/obsidian-sync.ts";
 import { DEFAULT_OPENAPI_CONFIG } from "../connectors/openapi-indexer-config.ts";
 import { createOpenapiIndexerSyncable } from "../connectors/openapi-indexer-sync.ts";
@@ -28,6 +32,7 @@ import {
 import type { Syncable } from "../sync/types.ts";
 import { filesystemRootsStatus } from "./roots-status.ts";
 
+const FS_CURSOR = "nimbus-fsv2:";
 const SPEC = join(import.meta.dir, "..", "..", "test", "fixtures", "openapi", "petstore-3.0.yaml");
 
 let base: string;
@@ -154,6 +159,72 @@ describe("filesystemRootsStatus", () => {
     const before = filesystemRootsStatus(db, configDir);
     expect(filesystemRootsStatus(db, configDir)).toEqual(before);
     for (const id of ["filesystem", "obsidian", "openapi"]) clearSchedulerCursor(db, id);
+    expect(status()).toMatchObject({ state: "not_scanned", found: {} });
+  });
+
+  /** The stored cursors as an earlier version wrote them: what was read, without any count. */
+  function forgetCounts(): void {
+    const read = (id: string): string | null => loadSchedulerState(db, id)?.cursor ?? null;
+    const fs = { ...decodeNimbusJsonCursorObject(read("filesystem"), FS_CURSOR) };
+    for (const key of ["found", "codeCounts", "importCounts"]) delete fs[key];
+    setSchedulerCursor(db, "filesystem", encodeNimbusJsonCursor(FS_CURSOR, fs));
+    const { tip } = JSON.parse(read("openapi") ?? "{}") as { tip: number };
+    setSchedulerCursor(db, "openapi", JSON.stringify({ tip }));
+  }
+
+  test("counts an earlier version did not keep are counted, not guessed", async () => {
+    const cfg = configure(root, "code_index = true\n");
+    writeFileSync(join(root, "plain.ts"), "const x = 1;\n");
+    const empty = JSON.stringify({
+      openapi: "3.0.0",
+      info: { title: "t", version: "1" },
+      paths: {},
+    });
+    writeFileSync(join(root, "openapi.json"), empty);
+    await allPasses(cfg);
+    forgetCounts();
+    await allPasses(cfg);
+    expect(status()?.state).toBe("nothing");
+
+    writeFileSync(join(root, "a.ts"), 'import x from "y";\nexport function one() {}\n');
+    mkdirSync(join(root, "api"));
+    copyFileSync(SPEC, join(root, "api", "openapi.yaml"));
+    await allPasses(cfg);
+    const found = status()?.found;
+    expect(found).toMatchObject({ symbols: 1, imports: 1, endpoints: 2 });
+    forgetCounts();
+    await allPasses(cfg);
+    expect(status()?.found).toEqual(found ?? {});
+  });
+
+  test("a folder that cannot be read keeps its API count, and is counted again once it can", async () => {
+    const cfg = configure(root);
+    const openapi = (): Promise<void> =>
+      pass(createOpenapiIndexerSyncable({ roots: [cfg], config: DEFAULT_OPENAPI_CONFIG }));
+    copyFileSync(SPEC, join(root, "openapi.yaml"));
+    await openapi();
+    expect(status()?.found).toEqual({ endpoints: 2 });
+
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    writeFileSync(root, ""); // it exists, and listing it fails on every system
+    await openapi();
+    await openapi();
+    expect(status()).toMatchObject({ state: "found", found: { endpoints: 2 } });
+
+    rmSync(root);
+    mkdirSync(root); // readable and empty: now nothing is there
+    await openapi();
+    expect(status()?.found).toEqual({ endpoints: 0 });
+    copyFileSync(SPEC, join(root, "openapi.yaml"));
+    await openapi();
+    expect(status()?.found).toEqual({ endpoints: 2 });
+  });
+
+  test("a folder never read is not said to add nothing", async () => {
+    const cfg = configure(root);
+    rmSync(root, { recursive: true });
+    writeFileSync(root, "");
+    await pass(createOpenapiIndexerSyncable({ roots: [cfg], config: DEFAULT_OPENAPI_CONFIG }));
     expect(status()).toMatchObject({ state: "not_scanned", found: {} });
   });
 

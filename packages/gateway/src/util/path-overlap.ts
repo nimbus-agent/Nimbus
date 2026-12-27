@@ -18,6 +18,11 @@ export function isSameOrInside(platform: NodeJS.Platform, inner: string, outer: 
   return rel !== ".." && !rel.startsWith(`..${api.sep}`);
 }
 
+/** One key for every spelling of a path: win32 ignores case. */
+export function pathKey(platform: NodeJS.Platform, p: string): string {
+  return platform === "win32" ? p.toLowerCase() : p;
+}
+
 /** A Windows UNC, device or stream path (`\\server\share`, `\\?\`, `\\.\`, `C:\a:stream`). */
 export function isDeviceOrUnc(p: string, platform: NodeJS.Platform): boolean {
   if (platform !== "win32") return false;

@@ -1,7 +1,8 @@
 /**
  * The `ask` turn that finds files by name (B2 step 1). The answer is written here, by code: no found
- * name goes to a model, now or later, so the turn is never saved in the session or in memory and the
- * reply says so (`turnSaved`) for the client not to save it either.
+ * name goes to a model, now or later, so a turn answered here is never saved in the session or in memory
+ * and the reply says so (`turnSaved`) for the client not to save it either. A search that finds nothing
+ * has no such name: the index's normal answer follows, and that turn is kept like any other.
  */
 import { existsSync } from "node:fs";
 import {

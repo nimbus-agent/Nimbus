@@ -193,41 +193,34 @@ type SpecRun = {
   readonly files: CountMaps;
 };
 
-/** One root's specs. A root that cannot be walked keeps what was found there before. */
+/** One root's specs. Where a folder cannot be read, what was found there before is kept. */
 function ingestRoot(ctx: SyncContext, root: string, run: SpecRun): void {
   const rk = rootKey(root);
   const before = run.state.files[rk] ?? {};
-  let entries: readonly string[];
-  try {
-    entries = discoverSpecFiles(root, {
-      maxWalkDepth: run.config.maxWalkDepth,
-      ignoreGlobs: run.config.ignoreGlobs,
-    });
-  } catch {
-    const kept = run.state.found[rk];
-    if (kept !== undefined) run.found[rk] = kept;
-    run.files[rk] = before;
-    return;
-  }
+  let complete = true;
+  const entries = discoverSpecFiles(root, {
+    maxWalkDepth: run.config.maxWalkDepth,
+    ignoreGlobs: run.config.ignoreGlobs,
+    onUnreadable: () => {
+      complete = false;
+    },
+  });
   const counts: NumberMap = {};
-  // Only an older cursor, which recorded no counts, leaves a spec already read without one.
-  const uncounted = run.state.tip > 0 && run.state.files[rk] === undefined ? 1 : 0;
   for (const specPath of entries) {
     const key = specKey(specPath);
-    const { config, now, stats, totals } = run;
-    const endpoints = ingestSpecPath(ctx, {
-      specPath,
-      root,
-      config,
-      tip: run.state.tip,
-      now,
-      stats,
-      totals,
-    });
-    counts[key] = endpoints ?? before[key] ?? uncounted;
+    const { config, state, now, stats, totals } = run;
+    const known = before[key];
+    // A spec without a count (new here, or from an older cursor) is read whatever its date.
+    const tip = known === undefined ? 0 : state.tip;
+    const endpoints = ingestSpecPath(ctx, { specPath, root, config, tip, now, stats, totals });
+    const count = endpoints ?? known;
+    if (count !== undefined) counts[key] = count;
   }
-  run.files[rk] = counts;
-  run.found[rk] = { endpoints: sumCounts(counts) };
+  const held = complete ? counts : { ...before, ...counts };
+  run.files[rk] = held;
+  const total = sumCounts(held);
+  // Nothing found and not all read: "nothing" is not known.
+  if (complete || total > 0) run.found[rk] = { endpoints: total };
 }
 
 export function createOpenapiIndexerSyncable(
