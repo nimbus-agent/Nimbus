@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798375220956,
+  "lastUpdate": 1798378492354,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c609165b956ffcf0b9753ca9417cc341c774cf53",
-          "message": "feat(gateway): add nimbus incident update, drafted status updates sent to Slack or Teams with your approval, and an optional scribe (incident engine IC9b) (#2052)\n\nIncident engine slice IC9b (spec § 5.9, reduced scope): stakeholder\nupdates drafted from an incident record, the owner's send of an update\nto one Slack or Teams channel, and the scribe that queues a draft for\nevery new record version.\n\n## What it adds\n\n- **`nimbus incident update <id> [--audience stakeholders|engineers]\n[--version <n>] [--out <file>] [--force] [--json]`**: a deterministic\ndraft from the stored record version and its timeline\n(`agents/_lib/incident-update-render.ts`, pure, no model, UTC,\nbyte-identical across machines). Every provider string is single-lined,\nstripped of chat formatting marks, and has `<`/`>` replaced by `‹`/`›`,\nso a title cannot open a Slack control sequence (`<!here>`, `<@U1>`,\n`<url|text>`) or forge a line. `engineers` adds the trigger id, an\n`https:` link only, the change lane and the latest 10 events.\n- **`--send slack:<channel-id>|teams:<team-id>/<19:...channel-id>\n[--from <file>]`**: posts the draft (or an edited file, at most 12,000\ncharacters) as ONE channel message through the EXISTING\n`slack_message_post` / `teams_message_post` row\n(`incident-update/update-send.ts`). Before any prompt it runs the shared\n`messagingDestinationRefusal` (a ChatOps channel, a broadcast mention,\nremote content), and ChatOps bindings that cannot be read are refused\n(fail closed, the B1 rule). It then makes ONE incident-linked\n`execute()` on `buildOwnerPushExecutor`, on the asking connection: no\ndelegation, no before-state runner, no standing rule, and a human answer\nonly on the CLI. The typed preview, the audit row and the egress row\n(I29) carry the link.\n- **The scribe** (`incident-update/scribe.ts`, `[incident.scribe]\nenabled`, default **off**, never built on a demo gateway): told about\neach new record version after the `incident.assembled` event. It writes\none **metadata-only** file per version under\n`<dataDir>/incident-drafts/`: `{ recordId, version, queuedAtMs }`, with\nno title and no text. The draft is rendered from the stored version when\nread, so an owner erasure also removes the draft, and a listing deletes\nstale entries. It emits `incident.updateDrafted` (ids and a count) and\nshows a counts-only toast at most once per 10 minutes. It never posts.\n`nimbus incident update --queued` lists the newest 200.\n- IPC `incident.update`, `incident.updateSend`, `incident.updateQueue`\n(`ipc/incident-update-rpc.ts`): owner kinds only (`requireOwnerKind`\nbefore any query), LAN-forbidden by the `incident` namespace, not\nrenderer-callable (the Rust allowlist test names all three). `nimbus\ntail --filter incident` renders `incident.updateDrafted`.\n\n## Invariants and static rules\n\nNo migration, no allowlist change, no new invariant or static-rule\nnumber.\n- I57 (a) text is extended: the draft and scribe are inert and outside\nthe engine, and the send is a linked owner action.\n- D46(e)'s minter list gains `incident-update/update-send.ts`, which is\nalso a rule anchor.\n- D39's builder list gains `buildOwnerPushExecutor` for\n`ipc/incident-update-rpc.ts`.\n- The incident-link census adds the send module.\n- Pins: `incident-update-confinement.test.ts`, plus\n`security-invariants.test.ts` \"I57 (a) IC9b\". The latter covers D46(e)\nover the real tree, the scribe built only off a demo gateway and told\nafter the event, a queue file holding no text, a fail-closed ChatOps\nread, and the owner-kind check.\n\n## Overlap with #2048 (IC7a)\n\nThis branch carries a copy of IC7a's `buildOwnerPushExecutor`, with\nidentical text in the same place in `engine/run-ask.ts`. Whichever PR\nmerges second takes the union: the D39 list needs both RPC modules,\nD46(e) needs all minters, and the census test needs all files.\n\n## Stated bounds\n\n- No model-written draft: `--synthesize` is not built.\n- A queued version is re-rendered when read, so actions linked to it\nlater appear in it.\n- Channel messages only: no DM, chat or thread.\n- The scribe drafts the stakeholder audience only.\n- Status pages stay `nimbus statuspage draft`.\n\n## Docs\n\nUpdated: `docs/SECURITY-INVARIANTS.md` (I57), `docs/architecture.md`\n(new section), `docs/cli-reference.md`, `docs/roadmap.md` (Phase 17\nscribe row progress), and the `nimbus-ipc` and `nimbus-file-map` skills.\n\nThe hot shared docs are batched into the last PR of this parallel batch,\nper the owner's standing preference: the CLAUDE.md/GEMINI.md status\nparagraph, the top of CHANGELOG, and docs/README.md. Their text is\nprepared.\n\n## Verification\n\n`bun run preflight:fast` green. Touched suites: 2,229 + 804 + 740 tests\npass, covering incident-update, the RPC, render, config, the census,\ngateway events, incident rpc, LAN rpc, the CLI incident and tail\ncommands, the structure audit, security-invariants, assemble, run-ask\nand ipc/server.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus incident update` to draft stakeholder or engineer\nupdates from incident records, export drafts, and list queued drafts.\n* Updates can be sent to Slack or Teams after confirmation, subject to\ndestination and message restrictions.\n* An optional, disabled-by-default incident scribe queues draft metadata\nand displays counts-only notifications; it does not post updates.\n* **Documentation**\n* Added CLI options, configuration details, and guidance for incident\nupdate drafting, sending, and queueing.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T06:23:51Z",
-          "tree_id": "bb51f830b4cf20625d42a315073f9bae5cd35485",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c609165b956ffcf0b9753ca9417cc341c774cf53"
-        },
-        "date": 1794983727359,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 177.85491254999778,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.06112344999855,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.10890155000197,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "830e997f59a67e57e032ab798ba4850e5a244d95",
+          "message": "docs: bring the core documents up to date with the code (#2672)\n\nThe core documents had fallen behind the code. Each change was checked\nagainst the source.\n\n- **Watchers page**: it described workflow actions, an audit entry and\nan IPC method that do not exist, and its example was refused by the\ngateway. It now matches the engine.\n- **Architecture and CLI reference**: how Stop ends the model call, what\n`watcher.create` refuses, when an overdue sync runs, how a Google quota\nis waited for, and which transactions wait for the write lock. The TUI's\nCtrl+C is described in #2681.\n- **Status**: what Phase 12 has shipped, the released desktop app, four\nrole packs, the agent door.\n- **Ceilings and counts**: invariants I1–I73 and schema V125 in the\narchitecture document, seven connector health states, and write-table\ncounts that had stopped being true.\n\nChecked: `preflight:fast`, `audit:doc-refs`, `audit:status-drift`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated connector guidance to include `not_configured` and\n`rate_limited` statuses, explain rate-limit waiting, and clarify when\noverdue syncs resume.\n* Clarified that watchers send notifications rather than run workflows,\ndocumented available conditions and notification options, and updated\nguidance on graph filtering and watcher management.\n* Refreshed roadmap and release information, including the experimental\ndesktop app and shipped monday.com capabilities.\n* Expanded security, architecture, CLI, and schema references with\ncurrent status and behavior details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T13:24:10Z",
+          "tree_id": "2d1840a045b4ed85f2bf05b62ad340e05316fe5e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/830e997f59a67e57e032ab798ba4850e5a244d95"
+        },
+        "date": 1798378485054,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 288.86006144999885,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 289.3572180999996,
             "unit": "ms"
           }
         ]
