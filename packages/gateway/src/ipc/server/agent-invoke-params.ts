@@ -26,7 +26,25 @@ export interface AgentInvokeOffers {
   readonly offerUserMcpTools: boolean;
   readonly offerConnectorWriteTools: boolean;
   readonly offerComputerUse: boolean;
+  readonly offerFileSearch: boolean;
 }
+
+/**
+ * Which callers may search the owner's folders by file name (B2 step 1): `cli` only. File names are
+ * private, and the found list must not be stored: `ui` and `editor` are false until each honours
+ * `turnSaved`. TOTAL over `ClientKind`, so a new kind is a compile error here until decided.
+ */
+export const FILE_SEARCH_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  cli: true,
+  ui: false,
+  editor: false,
+  unknown: false,
+  mcp: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
 
 export function parseOptionalString(
   rec: Record<string, unknown> | undefined,

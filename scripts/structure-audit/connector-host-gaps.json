@@ -1,7 +1,5 @@
 {
-  "manifestsWithoutConnector": {
-    "filesystem": "Not a @nimbus-dev/connectors connector. mesh.ts spawns @modelcontextprotocol/server-filesystem through bunx with no network entry."
-  },
+  "manifestsWithoutConnector": {},
   "connectorsWithoutManifest": {
     "google-photos": {
       "reason": "Retired (retired-connectors.ts): Google withdrew the Library API read scope. The pinned package still ships the directory; nothing bundles or spawns it. Delete this record with the pin bump that drops it.",

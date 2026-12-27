@@ -1,7 +1,7 @@
 import { prepareVaultKeyFileChange, readVaultBackend } from "../../config/vault-backend.ts";
 import { PlatformInitError } from "../../platform/errors.ts";
 import { syncFolder } from "../../platform/open-file.ts";
-import type { PlatformPaths } from "../../platform/paths.ts";
+import type { PlatformFolders } from "../../platform/paths.ts";
 import { bytesEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import { type MachineKey, readMachineKey } from "./machine-key.ts";
 import { assertNewPassphrase, MAX_PASSPHRASE_BYTES, splitOldAndNew } from "./passphrase-source.ts";
@@ -39,14 +39,14 @@ function lockStore(vaultDir: string): StoreLock {
   return acquireStoreLock(vaultDir);
 }
 
-function machineKey(path: string, paths: PlatformPaths): MachineKey["key"] {
+function machineKey(path: string, paths: PlatformFolders): MachineKey["key"] {
   return readMachineKey({ kind: "key-file", path }, paths).key;
 }
 
 /** The old key, or null when it cannot be read: after an interrupted run its file may be gone. */
 function oldMachineKey(
   path: string,
-  paths: PlatformPaths,
+  paths: PlatformFolders,
 ): { key: MachineKey["key"] | null; why: string } {
   try {
     return { key: machineKey(path, paths), why: WRONG_OLD };
@@ -65,7 +65,7 @@ function changeConfiguredKeyFile(
   vaultDir: string,
   oldPath: string,
   newPath: string,
-  paths: PlatformPaths,
+  paths: PlatformFolders,
 ): void {
   const next = machineKey(newPath, paths);
   const { key: old, why } = oldMachineKey(oldPath, paths);
@@ -111,7 +111,7 @@ function changeSystemdKey(
   vaultDir: string,
   oldPath: string,
   newPath: string,
-  paths: PlatformPaths,
+  paths: PlatformFolders,
 ): boolean {
   const next = machineKey(newPath, paths);
   const old = machineKey(oldPath, paths);

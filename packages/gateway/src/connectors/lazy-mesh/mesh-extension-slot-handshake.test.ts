@@ -183,6 +183,9 @@ describe("Review Focus 5 (unit half): stopExtensionClient consumes the reader", 
     const root = mkdtempSync(join(tmpdir(), "nimbus-mesh-ext-hs-"));
     cleanups.push(() => rmSync(root, { recursive: true, force: true }));
     return {
+      runtimeDir: join(root, "data"),
+      baseConfigDir: join(root, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(root, "config"),
       dataDir: join(root, "data"),
       logDir: join(root, "log"),

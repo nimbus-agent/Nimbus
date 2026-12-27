@@ -137,6 +137,9 @@ describe("nimbus honeytoken e2e (real gateway subprocess + real CLI)", () => {
         ? `\\\\.\\pipe\\nimbus-honeytoken-e2e-${randomUUID().slice(0, 8)}`
         : join(ROOT, "gw.sock");
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(ROOT, "gw-config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(ROOT, "gw-config"),
       dataDir,
       logDir: join(ROOT, "gw-logs"),

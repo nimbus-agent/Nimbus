@@ -33,6 +33,9 @@ function row(over: Partial<UserMcpConnectorRow> = {}): UserMcpConnectorRow {
 }
 
 const PATHS: PlatformPaths = {
+  runtimeDir: "/n/data",
+  baseConfigDir: "/n/config",
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: "/n/config",
   dataDir: "/n/data",
   logDir: "/elsewhere/logs",

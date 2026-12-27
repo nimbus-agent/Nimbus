@@ -47,6 +47,9 @@ function pathsFor(demo: boolean): PlatformPaths {
   const configDir = join(root, "config");
   mkdirSync(configDir, { recursive: true });
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: configDir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir,
     dataDir: join(root, "data"),
     logDir: join(root, "logs"),

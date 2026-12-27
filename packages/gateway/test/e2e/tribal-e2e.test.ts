@@ -102,6 +102,9 @@ describe("tribal e2e (real gateway subprocess, IPC surface + I25 fail-closed)", 
 
   beforeAll(async () => {
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(tmp, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmp, "config"),
       dataDir,
       logDir: join(tmp, "logs"),
@@ -219,6 +222,9 @@ describe("tribal e2e — privacy fail-closed (enabled with empty watch_channels)
 
   test("the gateway boot aborts (never becomes ready) with a watch_channels error", async () => {
     const paths = {
+      runtimeDir: join(tmp, "data"),
+      baseConfigDir: join(tmp, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmp, "config"),
       dataDir: join(tmp, "data"),
       logDir: join(tmp, "logs"),
