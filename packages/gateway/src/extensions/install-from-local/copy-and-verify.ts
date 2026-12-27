@@ -16,6 +16,7 @@ import {
   setExtensionPublisherKeyFingerprint,
 } from "../../automation/extension-store.ts";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import {
@@ -151,7 +152,7 @@ async function completeExtensionInstallAfterCopy(options: {
 
   const now = Date.now();
   // One transaction: a signed row never exists without the key that verified it.
-  options.db.transaction(() => {
+  dbTransaction(options.db, () => {
     insertExtensionRow(options.db, {
       id: options.manifest.id,
       version: options.manifest.version,
@@ -168,7 +169,7 @@ async function completeExtensionInstallAfterCopy(options: {
     if (verifiedKeyFingerprint !== null && readIndexedUserVersion(options.db) >= 76) {
       setExtensionPublisherKeyFingerprint(options.db, options.manifest.id, verifiedKeyFingerprint);
     }
-  })();
+  });
   options.onRowCommitted?.();
 
   return {

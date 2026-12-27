@@ -74,7 +74,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       "deps.store.countCreatedSince(",
       "deps.store.countPendingActions(",
       "deps.store.countPendingNative(",
-      "deps.db.transaction(",
+      "dbTransaction(deps.db",
     ];
     const idx = order.map((s) => body.indexOf(s));
     expect(idx.every((i) => i >= 0)).toBe(true);
@@ -165,7 +165,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       'row.state !== "proposed"',
       "missingItem(",
       "assertAcceptable(",
-      "deps.db.transaction(",
+      "dbTransaction(deps.db",
     ];
     const idx = order.map((s) => body.indexOf(s));
     expect(idx.every((i) => i >= 0)).toBe(true);

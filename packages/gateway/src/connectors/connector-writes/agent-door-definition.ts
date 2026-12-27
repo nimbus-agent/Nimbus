@@ -18,8 +18,10 @@
 //                  names (needs the row): refused, NOT marked, as the model door withholds it.
 //
 // This module never names the approval table (static D49(b)): it goes through the store.
+
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
 import { definitionSha256 } from "./definition-hash.ts";
@@ -85,7 +87,7 @@ export function recordDoorSuspension(
     nowSha12: seen.sha === null ? null : sha12(seen.sha),
     ...(seen.reason === undefined ? {} : { reason: seen.reason }),
   };
-  const marked = deps.db.transaction(() => {
+  const marked = dbTransaction(deps.db, () => {
     if (
       !markDoorToolSuspended(
         deps.db,
@@ -111,7 +113,7 @@ export function recordDoorSuspension(
       timestamp: now,
     });
     return true;
-  })();
+  });
   if (marked) return entry;
   // Not marked by this call: another observer suspended the same approval (report it from the stored
   // columns), or the owner re-approved or removed it since the snapshot (nothing to report).

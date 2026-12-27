@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbExec, dbRun } from "../../db/write.ts";
+import { dbExec, dbRun, dbTransaction } from "../../db/write.ts";
 
 export function recordMigration(
   db: Database,
@@ -37,7 +37,7 @@ function applySchemaStep(
   sql: string | readonly string[],
   now: number,
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (typeof sql === "string") {
       dbExec(db, sql);
     } else {
@@ -47,7 +47,7 @@ function applySchemaStep(
     }
     dbExec(db, `PRAGMA user_version = ${String(version)}`);
     recordMigration(db, version, description, now);
-  })();
+  });
 }
 
 /**

@@ -290,7 +290,7 @@ describe("I63 — editor reads the approvals queue but approves nothing, on appr
       return src.slice(start, src.indexOf("\n}\n", start));
     };
     const pins: [string, string, string[]][] = [
-      ["capture-gate.ts", "acceptCapture", ["acceptAction(", "deps.db.transaction("]],
+      ["capture-gate.ts", "acceptCapture", ["acceptAction(", "dbTransaction(deps.db"]],
       [
         "capture-gate.ts",
         "rejectCapture",

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 export interface TeamVaultEntry {
   readonly entry: string;
@@ -105,18 +105,18 @@ export class TeamVaultStore {
 
   /** Revokes every unrevoked team-vault grant (panic); returns how many. Rows are kept. */
   revokeAll(nowMs = Date.now()): number {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const { count } = this.activeGrantSummary();
       dbRun(this.db, `UPDATE team_vault_grants SET revoked_at = ? WHERE revoked_at IS NULL`, [
         nowMs,
       ]);
       return count;
-    })();
+    });
   }
 
   /** Revokes every unrevoked team-vault grant `peerId` holds (`nimbus team revoke-peer`). */
   revokeAllForPeer(peerId: string, nowMs = Date.now()): number {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const n =
         this.db
           .query<{ n: number }, [string]>(
@@ -129,6 +129,6 @@ export class TeamVaultStore {
         [nowMs, peerId],
       );
       return n;
-    })();
+    });
   }
 }

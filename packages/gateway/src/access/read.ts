@@ -1,5 +1,7 @@
 /** Reads the V123 tables. The brief and the watch use this alone: no AWS, no network. */
+
 import type { Database } from "bun:sqlite";
+import { dbDeferredTransaction } from "../db/write.ts";
 import type {
   AccessRun,
   AccessState,
@@ -158,7 +160,8 @@ export function readPolicies(db: Database, account: string): StoredPolicy[] {
 
 /** One moment of the current account, or undefined before the first run. */
 export function readAccessState(db: Database): AccessState | undefined {
-  return db.transaction((): AccessState | undefined => {
+  // Deferred: it only reads.
+  return dbDeferredTransaction(db, (): AccessState | undefined => {
     const run = readCurrentRun(db);
     if (run === undefined) return undefined;
     const subjects = db
@@ -185,5 +188,5 @@ export function readAccessState(db: Database): AccessState | undefined {
         (u): UseRow => ({ service: u.service, action: u.action, lastUsedAt: u.last_used_at }),
       ),
     };
-  })();
+  });
 }

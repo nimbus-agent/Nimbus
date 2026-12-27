@@ -15,6 +15,7 @@ import {
   parseUserMcpCommandLine,
 } from "../../connectors/user-mcp-store.ts";
 import { createUserMcpSyncable } from "../../connectors/user-mcp-sync.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { APPROVER_BY_KIND } from "../../mcp-sink/capture-client-policy.ts";
 import { MIN_SYNC_INTERVAL_MS } from "../../sync/constants.ts";
 import {
@@ -253,7 +254,7 @@ export function handleConnectorAddMcp(
     // One transaction: leftover agent approvals of an earlier registration of this id are deleted
     // with the insert (AD5a, D-5), so a re-registered id starts with nothing approved for agents. A
     // duplicate add fails the insert and rolls the delete back: the live registration keeps its own.
-    db.transaction(() => {
+    dbTransaction(db, () => {
       removeDoorApprovals(db, serviceId);
       insertUserMcpConnector(db, {
         service_id: serviceId,
@@ -264,7 +265,7 @@ export function handleConnectorAddMcp(
         model_access: resolved.modelAccess ? 1 : 0,
         write_paths_json: JSON.stringify(resolved.writePaths),
       });
-    })();
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("UNIQUE") || msg.includes("unique")) {

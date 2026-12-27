@@ -12,8 +12,10 @@
 //   - a tool that is no longer listed: nothing happens; it is offered again if it returns unchanged.
 //
 // `nimbus connector writes enable mcp_<id> --door model --approve <tool>` pins a tool again.
+
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
+import { dbTransaction } from "../../db/write.ts";
 
 import { readListedJsonSchema, userMcpModelToolName } from "../../engine/user-mcp-agent-tools.ts";
 import { canonicalJson } from "../../util/canonical-json.ts";
@@ -118,7 +120,7 @@ export function offerPinnedTools(
   registeredAt: number,
   listing: LazyMeshToolMap,
 ): LazyMeshToolMap | undefined {
-  const views = deps.db.transaction((): ModelToolView[] | undefined => {
+  const views = dbTransaction(deps.db, (): ModelToolView[] | undefined => {
     const server = getUserMcpConnector(deps.db, serviceId);
     if (server?.created_at !== registeredAt || server.model_access !== 1) return undefined;
     const pins = readModelPins(deps.db, serviceId);
@@ -135,7 +137,7 @@ export function offerPinnedTools(
       }
     }
     return seen;
-  })();
+  });
   if (views === undefined) return undefined;
   const withheld = views.filter((v) => v.state === "new" || v.state === "changed");
   deps.onWithheld(serviceId, withheld);

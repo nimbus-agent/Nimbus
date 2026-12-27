@@ -1,4 +1,5 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { deleteEvidenceCitingItem } from "../../decisions/decision-store.ts";
 import { deleteItemByPrimaryKey } from "../../index/item-store.ts";
 import { requireCaptureDecider } from "../capture-client-policy.ts";
@@ -36,7 +37,7 @@ export function revokeCapture(
   const from = row.state;
   const now = deps.now();
   let won = false;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     won = deps.store.markRevoked(id, from, now);
     if (!won) return; // lost a race to another revoke: nothing to write
     if (from === "accepted" && row.nativeRef !== null) {
@@ -63,7 +64,7 @@ export function revokeCapture(
       timestamp: now,
       sessionId: caller.clientId,
     });
-  })();
+  });
   if (!won && deps.store.get(id)?.state !== "revoked") {
     throw new CaptureError("ERR_CAPTURE_STATE", `capture ${id} changed state concurrently`);
   }
@@ -113,7 +114,7 @@ export function purgeCapture(
   }
   const now = deps.now();
   let won = false;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     won = deps.store.deleteFinishedAction(id, row.state);
     if (!won) return;
     appendAuditEntry(deps.db, {
@@ -130,7 +131,7 @@ export function purgeCapture(
       timestamp: now,
       sessionId: caller.clientId,
     });
-  })();
+  });
   if (!won) throw new CaptureError("ERR_CAPTURE_STATE", `capture ${id} changed state concurrently`);
   return { id, state: "purged" };
 }

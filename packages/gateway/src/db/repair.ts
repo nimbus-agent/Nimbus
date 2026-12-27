@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { verifyIndex } from "./verify.ts";
-import { dbRun, escapeIdentifier } from "./write.ts";
+import { dbRun, dbTransaction, escapeIdentifier } from "./write.ts";
 
 export type RepairAction =
   | "vec_orphan_delete"
@@ -45,7 +45,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
         .all(dims) as Array<{ rowid: number }>;
       const ids = orphans.map((r) => r.rowid);
       total += ids.length;
-      db.transaction(() => {
+      dbTransaction(db, () => {
         const BATCH = 999;
         for (let i = 0; i < ids.length; i += BATCH) {
           const slice = ids.slice(i, i + BATCH);
@@ -56,7 +56,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
             slice as Parameters<Database["run"]>[1],
           );
         }
-      })();
+      });
     }
 
     if (total === 0) {
@@ -147,7 +147,7 @@ function repairForeignKeys(db: Database): RepairOutcome {
     }
 
     let totalDeleted = 0;
-    db.transaction(() => {
+    dbTransaction(db, () => {
       for (const [table, rowids] of byTable) {
         if (isUnsafeSqlIdentifier(table)) {
           continue;
@@ -164,7 +164,7 @@ function repairForeignKeys(db: Database): RepairOutcome {
           totalDeleted += (res as unknown as { changes: number }).changes ?? 0;
         }
       }
-    })();
+    });
 
     return {
       action,

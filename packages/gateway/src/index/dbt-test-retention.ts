@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { dbTransaction } from "../db/write.ts";
 
 import { deleteItemByPrimaryKey } from "./item-store.ts";
 
@@ -39,9 +40,9 @@ export async function pruneDbtTests(
   for (let batch = 0; batch < maxBatches; batch += 1) {
     const rows = select.all(cutoff, batchSize) as { id: string }[];
     if (rows.length === 0) return { deleted, more: false };
-    db.transaction(() => {
+    dbTransaction(db, () => {
       for (const row of rows) deleteItemByPrimaryKey(db, row.id);
-    })();
+    });
     deleted += rows.length;
     if (rows.length < batchSize) return { deleted, more: false };
     await opts.yieldToEventLoop();

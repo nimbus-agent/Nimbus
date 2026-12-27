@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 
 /**
@@ -81,7 +81,7 @@ export function setSessionTitle(
   nowMs: number,
 ): { found: boolean } {
   if (!sessionExists(db, sessionId)) return { found: false };
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(
       db,
       `INSERT INTO session_meta (session_id, title, pinned_at, updated_at) VALUES (?, ?, NULL, ?)
@@ -89,7 +89,7 @@ export function setSessionTitle(
       [sessionId, title, nowMs],
     );
     dropEmptyMeta(db, sessionId);
-  })();
+  });
   return { found: true };
 }
 
@@ -100,7 +100,7 @@ export function setSessionPinned(
   nowMs: number,
 ): { found: boolean; pinnedAt: number | null } {
   if (!sessionExists(db, sessionId)) return { found: false, pinnedAt: null };
-  db.transaction(() => {
+  dbTransaction(db, () => {
     // Re-pinning keeps the original pinnedAt, so a pinned session keeps its place in the list.
     dbRun(
       db,
@@ -112,7 +112,7 @@ export function setSessionPinned(
       [sessionId, pinned ? nowMs : null, nowMs],
     );
     dropEmptyMeta(db, sessionId);
-  })();
+  });
   const row = db
     .query("SELECT pinned_at AS pinnedAt FROM session_meta WHERE session_id = ?")
     .get(sessionId) as { pinnedAt: number | null } | null;

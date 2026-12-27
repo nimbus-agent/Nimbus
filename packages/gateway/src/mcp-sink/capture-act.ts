@@ -1,5 +1,6 @@
 import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import { CAPTURE_ROLE_BY_KIND, requireCaptureDecider } from "./capture-client-policy.ts";
 import type { CaptureCaller, CaptureGateDeps } from "./capture-gate.ts";
@@ -94,7 +95,7 @@ export function expireDueActionsAudited(
   sessionId: string,
 ): string[] {
   let ids: string[] = [];
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     ids = deps.store.expireDueActions(nowMs);
     for (const id of ids) {
       audit(
@@ -105,7 +106,7 @@ export function expireDueActionsAudited(
         sessionId,
       );
     }
-  })();
+  });
   return ids;
 }
 
@@ -115,7 +116,7 @@ export function reconcileActionsAtBoot(
 ): { expired: number; interrupted: number } {
   const expired = expireDueActionsAudited(deps, nowMs, "gateway-boot");
   let interrupted: string[] = [];
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     interrupted = deps.store.failInterruptedActions(nowMs);
     for (const id of interrupted) {
       audit(
@@ -126,7 +127,7 @@ export function reconcileActionsAtBoot(
         "gateway-boot",
       );
     }
-  })();
+  });
   return { expired: expired.length, interrupted: interrupted.length };
 }
 
@@ -302,7 +303,7 @@ export async function acceptAction(
   // 5. Claim: ONE transaction, CAS incl. the expiry predicate (closes the window across step 4's await).
   const claimAt = deps.now();
   let won = false;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     won = deps.store.claimAction(row.id, claimAt);
     if (won)
       audit(
@@ -322,7 +323,7 @@ export async function acceptAction(
         claimAt,
         caller.clientId,
       );
-  })();
+  });
   if (!won)
     throw new CaptureError(
       "ERR_CAPTURE_STATE",
@@ -364,7 +365,7 @@ export async function acceptAction(
   // 8. Finalize: ONE transaction. A failure here leaves `executing` for the boot reconcile.
   const doneAt = deps.now();
   try {
-    deps.db.transaction(() => {
+    dbTransaction(deps.db, () => {
       const ok = deps.store.finalizeAction(
         row.id,
         result.state,
@@ -388,7 +389,7 @@ export async function acceptAction(
         doneAt,
         caller.clientId,
       );
-    })();
+    });
   } catch (e) {
     process.stderr.write(
       `[capture-act] finalize failed for ${row.id} after dispatch (state stays executing; boot marks it failed): ${e instanceof Error ? e.message : String(e)}\n`,

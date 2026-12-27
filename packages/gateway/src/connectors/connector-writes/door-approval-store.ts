@@ -10,7 +10,7 @@
 // not un-suspend itself.
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 
 /**
  * The doors an approval list can belong to. The column has no value CHECK; the type is the guard.
@@ -130,7 +130,7 @@ export function replaceDoorApprovals(
   entries: readonly DoorApprovalEntry[],
   now: number,
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM connector_write_door_approval WHERE door = ? AND service = ?", [
       door,
       service,
@@ -143,7 +143,7 @@ export function replaceDoorApprovals(
         [service, door, e.toolId, now, e.definitionSha256],
       );
     }
-  })();
+  });
 }
 
 /**
@@ -157,7 +157,7 @@ export function upsertDoorApprovals(
   entries: readonly DoorApprovalEntry[],
   now: number,
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const e of entries) {
       dbRun(
         db,
@@ -168,7 +168,7 @@ export function upsertDoorApprovals(
         [service, door, e.toolId, now, e.definitionSha256],
       );
     }
-  })();
+  });
 }
 
 /** Drop a service's approvals (of one door, or of every door). The count removed. */

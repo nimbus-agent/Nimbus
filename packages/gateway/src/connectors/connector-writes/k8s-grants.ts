@@ -6,7 +6,7 @@
 // set, never merges); read fresh by the runner for every child it starts.
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 import { KUBE_CREDENTIAL_FORMS, type KubeCredentialForm } from "./kubeconfig-facts.ts";
 
 export interface K8sGrant {
@@ -52,7 +52,7 @@ export function getK8sGrants(db: Database): K8sGrant[] {
 export function setK8sGrants(db: Database, grants: readonly K8sGrant[], now: number): void {
   const byPair = new Map<string, K8sGrant>();
   for (const g of grants) byPair.set(JSON.stringify([g.context, g.namespace]), g);
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM connector_write_k8s_grant");
     for (const g of [...byPair.values()].sort(order)) {
       dbRun(
@@ -61,7 +61,7 @@ export function setK8sGrants(db: Database, grants: readonly K8sGrant[], now: num
         [g.context, g.namespace, g.server, g.credentialForm, now],
       );
     }
-  })();
+  });
 }
 
 /** Drops every grant (narrowing needs no approval). True when something was stored. */

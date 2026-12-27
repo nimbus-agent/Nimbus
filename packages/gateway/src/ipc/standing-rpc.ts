@@ -18,10 +18,12 @@
 //
 // The rule's scope is DERIVED here from the stored workflow (`standing-rule-derive.ts`); the caller
 // names only `{ workflow, step, days?, max?, window? }`. A bad request never reaches the prompt.
+
 import type { Database } from "bun:sqlite";
 import { guardRequiresPresence, guardRuleLines } from "../automation/workflow-guard.ts";
 import { readImportSource } from "../automation/workflow-import-store.ts";
 import { parseWorkflowSteps, workflowStepsSha256 } from "../automation/workflow-steps.ts";
+import { dbTransaction } from "../db/write.ts";
 import type { OwnerApproval } from "../engine/owner-only-approval.ts";
 import { STANDING_APPROVALS_DISABLED_MESSAGE } from "../standing/standing-rule-capability.ts";
 import { deriveRule, GUARD_ABSENCE_REASON } from "../standing/standing-rule-derive.ts";
@@ -195,7 +197,7 @@ function commitFromSuggestion(
   from: FromSuggestion,
   now: number,
 ): ReturnType<typeof insertRule> {
-  const commit = ctx.db.transaction((): ReturnType<typeof insertRule> | "stale" => {
+  const out = dbTransaction(ctx.db, (): ReturnType<typeof insertRule> | "stale" => {
     // The workflow may have been edited while the owner was asked: a rule for the old hash would
     // never fire, so the suggestion goes stale instead and no rule is made.
     const live = currentWorkflowOf(ctx.db, newRule.workflowId);
@@ -212,7 +214,6 @@ function commitFromSuggestion(
     }
     return rule;
   });
-  const out = commit();
   if (out === "stale") {
     throw ERR(
       "ERR_SUGGESTION_STALE",

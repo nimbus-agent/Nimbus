@@ -1,4 +1,3 @@
-// packages/gateway/src/automation/workflow-import.ts
 // `importWorkflowBundle()`: the ONLY way a workflow definition from outside this install enters the
 // saved-workflow store (I59, static D50(b)). In order, and every step before the write:
 //
@@ -19,6 +18,7 @@
 
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
+import { dbTransaction } from "../db/write.ts";
 import type { OwnerApproval } from "../engine/owner-only-approval.ts";
 import type { PlannedAction } from "../engine/types.ts";
 import { isOwnerWriteKind } from "../ipc/_lib/owner-kinds.ts";
@@ -242,7 +242,7 @@ function commit(
   },
 ): string {
   const { db } = deps;
-  return db.transaction(() => {
+  return dbTransaction(db, () => {
     // The owner approved a state that must still hold: the target, its schedule and the floor.
     if (!sameShowed(p.showed, showedOf(getWorkflowByName(db, p.name)))) {
       throw new ImportError(
@@ -278,7 +278,7 @@ function commit(
       );
     }
     return id;
-  })();
+  });
 }
 
 /** Who imported the workflow being replaced (none for a new one), and whether the signer changes. */
