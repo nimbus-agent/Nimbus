@@ -200,13 +200,12 @@ function psStatement(op: Op): string {
     case "append":
       return `[IO.File]::AppendAllText(${psq(op[1])}, '${MARK}')`;
     case "mkdir":
-      // Three ways, because the first two are PowerShell and .NET conveniences that also look at
-      // ancestor folders (measured: `New-Item` failed on the windows-2025 runner where a plain file
-      // create succeeded). The claim is about the directory, so the result is whether it EXISTS.
+      // Two ways, because .NET also looks at ancestor folders and `cmd` does not. No `New-Item`: the
+      // runner's sandbox has none, and looking for it takes tens of seconds. The claim is about the
+      // directory, so the result is whether it EXISTS.
       return [
-        `try { New-Item -ItemType Directory -Path ${psq(op[1])} -ErrorAction Stop | Out-Null } catch { [Console]::Error.WriteLine('mkdir New-Item: ' + $_.Exception.Message) }`,
-        `if (-not [IO.Directory]::Exists(${psq(op[1])})) { try { [IO.Directory]::CreateDirectory(${psq(op[1])}) | Out-Null } catch { [Console]::Error.WriteLine('mkdir CreateDirectory: ' + $_.Exception.Message) } }`,
-        `if (-not [IO.Directory]::Exists(${psq(op[1])})) { & cmd.exe /c mkdir ${psq(op[1])} 2>&1 | ForEach-Object { [Console]::Error.WriteLine('mkdir cmd: ' + $_) } }`,
+        `try { [IO.Directory]::CreateDirectory(${psq(op[1])}) | Out-Null } catch { [Console]::Error.WriteLine('mkdir CreateDirectory: ' + $_.Exception.Message) }`,
+        `if (-not [IO.Directory]::Exists(${psq(op[1])})) { ${psCmd(`mkdir "${op[1]}"`)} }`,
         `if (-not [IO.Directory]::Exists(${psq(op[1])})) { throw 'the directory was not created' }`,
       ].join("; ");
     // The rest use .NET and `cmd` directly, never a cmdlet: on the windows-2025 runner the

@@ -184,7 +184,8 @@ describe("runTeamSchedule", () => {
       await fn();
       return process.exitCode;
     } finally {
-      process.exitCode = before;
+      // Bun ignores `process.exitCode = undefined`, so an unset code is restored as 0.
+      process.exitCode = before ?? 0;
     }
   };
 

@@ -61,7 +61,8 @@ describe("runTui — gateway missing", () => {
   afterEach(() => {
     clearFixture();
     restoreStreams();
-    process.exitCode = originalExitCode;
+    // Bun ignores `process.exitCode = undefined`, so an unset code is restored as 0.
+    process.exitCode = originalExitCode ?? 0;
   });
 
   it("writes onboarding hint to stderr and sets exitCode=1 when gateway is not running", async () => {
