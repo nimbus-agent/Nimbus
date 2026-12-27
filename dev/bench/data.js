@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798330476318,
+  "lastUpdate": 1798335183110,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "734cbf9f61ffa1d073aa41ede2a630b8189af87c",
-          "message": "feat(gateway): post a notice to your ChatOps namespace when a watcher fires, off by default (#2031)\n\nPosts one fixed-template notice to your ChatOps when a watcher you opted\nin by id fires. Off by default.\n\n- **Destination** is exactly one of: (a) the Slack `notify` channels\nyour signed org policy lists for `[watcher.chatops] namespace`, or (b)\nwith no org policy, ONE Slack channel id you pin in `[watcher.chatops]\nchannel` (`C...` or `G...`). Setting both, or an invalid pin, posts\nnothing and logs one boot warning; an invalid pin never falls back to\nthe namespace.\n- **I23 amendment (owner ruling 2026-11-16):** a new `watcherPinned`\nreply target carries no channel. The id is a construction-time value of\nthe ChatOps boot, and only the watcher-notice dispatcher is built with\nthe resolver that yields it; the other dispatchers throw on it. Static\nD17(d) confines the identifiers to four files (`chatops/types.ts`,\n`chatops/reply-dispatcher.ts`, `chatops/chatops-boot.ts`,\n`platform/assemble.ts`) and matches every quote spelling, backticks\nincluded.\n- **I22 precedence, resolved at post time:** the pin posts on its own\nonly while the install has no org policy and was never meant to\n(`PolicyGate.governanceIntended()`: a verified policy, or a persisted\npolicy or pinned org anchor that failed verification, all count as\ngoverned, so a tampered policy file never relaxes it) and no channel\nbinding exists. Under a policy, even one with no ChatOps channels, it\nposts only if the policy lists it as `notify`. Unknown counts as\ngoverned. Slack disabled means the pin is absent and no ledger row is\nwritten.\n- **I29:** the same `chatops.watcherNotice` kind, one row appended\nbefore the post; a failed append sends nothing. A demo gateway posts\nnothing (I41).\n- Removes the test-only `initialFailureTimes` seam; the breaker tests\ndrive real failures.\n- No migration, no new invariant number, no IPC method, no Tauri\nallowlist change.\n\n**Reviews.** Antigravity: plan round 1 REVISE (4 findings, all\naddressed); code round 1 (pre-pin) APPROVE; code round 2 REQUEST CHANGES\n(the D17(d) backtick spelling), fixed in this PR along with the\ngovernance-intent tightening; round 3 on the fix.\n\n**Red-proofs** (each defence reverted, a named test fails, restored):\norg policy governs and tightens (3 tests), the listing check (3), one\npost kind only (static I23 (h)), caller-supplied destination (dispatcher\nthrows; D17(d) audit exits 1), ledger before post, Slack disabled,\ngovernance intent on a tampered policy (2 tests), D17(d) backtick\nspelling.\n\n**Stated bounds:** the pin is one Slack channel (no DM, no Teams); a\npolicy binding that lists the pin suffices whatever its namespace (the\nnotice is counts-only text about the owner's own watchers); there is no\nChatOps lockoff capability, so \"a policy governs\" is how a lockoff\napplies; config is read at gateway start; rate, dedupe and breaker state\nare in memory; no live Slack post was made.\n\n**Docs:** this PR updates its own roadmap row,\n`docs/SECURITY-INVARIANTS.md` (I23, D17(d)), `docs/architecture.md` and\n`docs/cli-reference.md`. The status paragraph in CLAUDE.md/GEMINI.md,\nthe top of `docs/CHANGELOG.md` and `docs/README.md` are batched into the\nfinal docs PR of this batch (owner-approved exception).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Opted-in watchers can now send Slack notifications when they fire, to\na configured policy destination or an authorized pinned channel.\n* Notifications use fixed, sanitized content and are rate-limited;\nindexed item content is not included.\n* **Documentation**\n* Added configuration guidance and details about notification\ndestinations, delivery limits, and policy requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T20:50:08Z",
-          "tree_id": "e971f5197c03c1b88382d5e084a86d4ac0a29d18",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/734cbf9f61ffa1d073aa41ede2a630b8189af87c"
-        },
-        "date": 1794862707684,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 198.51476469999943,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 200.5794388500013,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 192.92474344999974,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "27a9f0083a724f0724d80755de5f765f4ee2d58e",
+          "message": "fix(github): pull requests keep their title, link and state, and closed work leaves the open list (#2670)\n\n## What was wrong\n\nGitHub's events feed now carries a pull request as `base, head, id,\nnumber, url`: no title, state, link, author or dates. The GitHub sync\nwrote that over the stored row. The pull request became `PR #<n>`\nwithout a link or state, dated at the sync, and because the repair pass\nonly takes rows with a link, it was never repaired.\n\nSeparately, the feed holds only the user's own activity. A pull request\nor issue that somebody else merged or closed stayed `open`.\n\nIn one real index: 334 of 783 pull requests were damaged, 91 more were\nstored open though merged or closed, and 10 of 16 open issues were\nclosed on GitHub.\n\n## What changes\n\n- **A trimmed event never writes a record.** It keeps every stored fact,\nadds only what its action says for certain (merged, closed, reopened,\ndraft), and asks once for the pull request's own record.\n- **The newest fact wins.** The feed is applied oldest first, and an\nolder record from the feed or a search does not replace a newer one.\n- **Damaged rows repair themselves**, up to ten a minute. A row without\na link names no host, so it is repaired only when the index's other\nGitHub rows show that its repository is on the configured instance. The\ntoken still only goes to that instance.\n- **Open pull requests and issues are checked again**: every hour when\nchanged in the last week, otherwise every day, at most five a sync and\nonly when the rate limiter has room.\n- **A failed request changes nothing** and that row waits an hour. A 401\nstill fails the sync.\n\nNo schema, invariant or IPC change. The single-record read (deadline,\n401, 403, rate limit) moved out of the bot pull request pass into\n`github-record-read.ts`, and all three passes share it.\n\n## Stated bounds\n\n- A record GitHub does not show to the token twice, at least a day\napart, gets the state `unknown`. It leaves the lists of open work and is\ncounted neither as merged nor as closed. The row is kept.\n- In an index that has held two GitHub instances, a damaged row can stay\nas it is.\n\n## Tests\n\nThe new tests run the real sync against a small in-memory GitHub: the\ntrimmed feed, event order, a lagging search, repair and each arm of the\ninstance rule, 404/410/403/5xx/429/401 answers, a record under another\nnumber, the recheck's order, budget and intervals, and stored bodies at\nevery index depth. Most of them fail on the old code.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrG2hqbpLYSWZtH7CcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* GitHub sync now preserves stored pull-request details when feed events\ncontain only partial information.\n* Open pull requests and issues can be rechecked, and damaged or\nunavailable records are handled with retry delays.\n* **Bug Fixes**\n* Older feed events and search results no longer overwrite newer stored\nrecords.\n* Invalid or hidden GitHub records are handled more consistently during\nsynchronization.\n* **Documentation**\n* Updated guidance describes GitHub sync behavior, recheck limits, and\nrecord handling.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T01:26:03Z",
+          "tree_id": "d8b5270fe313a0e5d8b47ae13ab5756b6ffdaedf",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/27a9f0083a724f0724d80755de5f765f4ee2d58e"
+        },
+        "date": 1798335178836,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 198.0323973500008,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 198.94426089999905,
             "unit": "ms"
           }
         ]
