@@ -28,20 +28,26 @@ function byCodeUnit(a: string, b: string): number {
   return a > b ? 1 : 0;
 }
 
-export async function listProjects(
+interface ListWalk extends ProjectList {
+  readonly total: number;
+  readonly pages: number;
+}
+
+async function walkProjects(
   get: (path: string) => Promise<FetchOutcome>,
   organization: string,
-  truncation: Truncation,
-): Promise<ProjectList> {
+): Promise<ListWalk> {
   const tally = new WalkTally("components");
   const keys = new Set<string>();
   let bytes = 0;
   let total = 0;
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
+  let pages = 0;
+  while (pages < MAX_PAGES) {
+    pages += 1;
     const params = new URLSearchParams({
       qualifiers: "TRK",
       ps: String(PAGE_SIZE),
-      p: String(page),
+      p: String(pages),
     });
     if (organization !== "") params.set("organization", organization);
     const outcome = await get(`/api/components/search?${params.toString()}`);
@@ -57,10 +63,36 @@ export async function listProjects(
       if (key !== undefined && key !== "") keys.add(key);
     }
     total = pagingTotal(asRecord(outcome.parsed)?.["paging"]);
-    if (components.length < PAGE_SIZE || page * PAGE_SIZE >= total) break;
+    if (components.length < PAGE_SIZE || pages * PAGE_SIZE >= total) break;
   }
-  truncation.check("project_list_limit", total);
-  return { keys: [...keys].sort(byCodeUnit), listed: tally.completeKeys(), bytes };
+  return { keys: [...keys].sort(byCodeUnit), listed: tally.completeKeys(), bytes, total, pages };
+}
+
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((key, i) => key === b[i]);
+}
+
+/**
+ * Reads the project list. One of several pages is read twice, and counts as complete only when both
+ * reads agree: a project removed between two pages moves the later ones up, so a live project can be
+ * missed, and one added meanwhile keeps the total. The removed project is then in the first read
+ * only.
+ */
+export async function listProjects(
+  get: (path: string) => Promise<FetchOutcome>,
+  organization: string,
+  truncation: Truncation,
+): Promise<ProjectList> {
+  const first = await walkProjects(get, organization);
+  truncation.check("project_list_limit", first.total);
+  if (first.pages === 1 || first.listed === null) return first;
+  const second = await walkProjects(get, organization);
+  const agree = second.listed !== null && sameKeys(first.keys, second.keys);
+  return {
+    keys: first.keys,
+    listed: agree ? first.listed : null,
+    bytes: first.bytes + second.bytes,
+  };
 }
 
 export interface RunProjects {

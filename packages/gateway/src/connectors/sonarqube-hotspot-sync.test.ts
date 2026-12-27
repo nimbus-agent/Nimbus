@@ -126,7 +126,7 @@ describe("sonarqube hotspot pass", () => {
     expect(h.truncation.reason).toBe("project_hotspot_limit");
     const warned = h.logLines.find((l) => l.includes("project_hotspot_limit"));
     expect(JSON.parse(warned ?? "{}")).toMatchObject({
-      projectKey: "a",
+      projectKeys: ["a"],
       total: 12_000,
       readLimit: 10_000,
     });

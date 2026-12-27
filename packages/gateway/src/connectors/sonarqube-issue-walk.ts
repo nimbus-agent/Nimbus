@@ -74,7 +74,6 @@ async function walkIssueQuery(
   scmUrls: ReadonlyMap<string, string>,
 ): Promise<IssueWalk | TooLarge> {
   const tally = new WalkTally("issues");
-  const onlyProject = projectKeys.length === 1 ? projectKeys[0] : undefined;
   let upserted = 0;
   let bytes = 0;
   let total = 0;
@@ -92,7 +91,7 @@ async function walkIssueQuery(
       throw requestFailed("sonarqube issues", outcome);
     }
     total = pagingTotal(asRecord(outcome.parsed)?.["paging"]);
-    if (page === 1 && onlyProject === undefined && total > RESULT_CAP) {
+    if (page === 1 && projectKeys.length > 1 && total > RESULT_CAP) {
       return { tooLarge: true, bytes };
     }
     tally.page(outcome.parsed);
@@ -102,10 +101,9 @@ async function walkIssueQuery(
       break;
     }
   }
-  // The last page's total: one project can grow past the cap while it is read.
-  if (onlyProject !== undefined) {
-    run.truncation.check("project_issue_limit", total, onlyProject);
-  }
+  // The last page's total: a project, or a batch that fitted at its first page, can grow past the
+  // cap while it is read. A batch is then split in its next round.
+  run.truncation.check("project_issue_limit", total, projectKeys);
   return { upserted, bytes, seen: tally.completeKeys() };
 }
 

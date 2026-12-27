@@ -18,13 +18,15 @@ export class Truncation {
 
   constructor(private readonly logger: SyncContext["logger"]) {}
 
-  /** Notes a listing whose `total` is past what was read. */
-  check(reason: TruncationReason, total: number, projectKey?: string): void {
+  /** Notes a listing whose `total` is past what was read. No projects: the project list itself. */
+  check(reason: TruncationReason, total: number, projectKeys: readonly string[] = []): void {
     if (total <= RESULT_CAP) return;
     this.reason ??= reason;
-    const of = projectKey === undefined ? "the project list" : `project ${projectKey}`;
+    let of = "the project list";
+    if (projectKeys.length === 1) of = `project ${projectKeys[0]}`;
+    if (projectKeys.length > 1) of = `${String(projectKeys.length)} projects read together`;
     this.logger.warn(
-      { serviceId: "sonarqube", reason, projectKey, total, readLimit: RESULT_CAP },
+      { serviceId: "sonarqube", reason, projectKeys, total, readLimit: RESULT_CAP },
       `sonarqube read ${String(RESULT_CAP)} of ${String(total)} entries of ${of}; nothing is removed for the part that was cut off`,
     );
   }

@@ -129,7 +129,7 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
         break;
       }
     }
-    options.truncation.check("project_hotspot_limit", total, projectKey);
+    options.truncation.check("project_hotspot_limit", total, [projectKey]);
     const seen = tally.completeKeys();
     const deleted = seen === null ? 0 : sweepHotspots(options.ctx, projectKey, seen);
     return { upserted, deleted, bytes, ended: null };

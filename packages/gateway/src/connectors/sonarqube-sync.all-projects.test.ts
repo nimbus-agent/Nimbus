@@ -26,7 +26,8 @@ type Listing = { readonly rows: unknown[]; readonly total: number } | Response;
 interface Answers {
   /** The whole project list; it is served in the pages asked for. */
   readonly projects: readonly string[];
-  readonly listTotal?: number;
+  /** The list from the second list request on, when it changes during the walk. */
+  readonly projectsLater?: readonly string[];
   readonly issues?: (keys: string, open: boolean, page: number) => Listing;
 }
 
@@ -57,8 +58,10 @@ function serve(a: Answers): URL[] {
     switch (u.pathname) {
       case "/api/components/search": {
         const size = Number(q.get("ps"));
-        const rows = a.projects.slice((page - 1) * size, page * size).map((key) => ({ key }));
-        return reply("components", { rows, total: a.listTotal ?? a.projects.length });
+        const first = asked(urls, u.pathname, "p").length === 1;
+        const listed = first ? a.projects : (a.projectsLater ?? a.projects);
+        const rows = listed.slice((page - 1) * size, page * size).map((key) => ({ key }));
+        return reply("components", { rows, total: listed.length });
       }
       case "/api/issues/search": {
         const open = q.get("statuses")?.startsWith("OPEN") === true;
@@ -178,6 +181,23 @@ describeWithFetchRestore("sonarqube: all projects and issues", () => {
     expect(linked(urls)).toEqual(names(0, 100));
   });
 
+  test("a list of two pages is read twice, and then a project that is gone is removed", async () => {
+    const db = createMemoryIndexDb();
+    seed(db, "gone", "G1");
+    seed(db, "p00550", "LIVE");
+    const { urls } = await run(db, { projects: names(0, 600) });
+    expect(asked(urls, "/api/components/search", "p")).toEqual(["1", "2", "1", "2"]);
+    expect(ids(db)).toEqual(["LIVE"]);
+  });
+
+  test("a project skipped because the list moved between two pages keeps its issues", async () => {
+    const db = createMemoryIndexDb();
+    seed(db, "p00500", "LIVE");
+    // p00000 goes and p00600 comes after page 1: page 2 then starts at p00501, with the same total.
+    await run(db, { projects: names(0, 600), projectsLater: names(1, 601) });
+    expect(ids(db)).toEqual(["LIVE"]);
+  });
+
   test("a project list cut at its cap says so and removes no project", async () => {
     const db = createMemoryIndexDb();
     seed(db, "gone", "G1");
@@ -239,11 +259,29 @@ describeWithFetchRestore("sonarqube: all projects and issues", () => {
     const warned = logLines.find((l) => l.includes("project_issue_limit"));
     expect(JSON.parse(warned ?? "{}")).toMatchObject({
       level: 40,
-      projectKey: "a",
+      projectKeys: ["a"],
       total: 10_001,
       readLimit: 10_000,
     });
   });
+
+  test.each(["open", "resolved"])(
+    "a batch whose %s issues grow past 10,000 while they are read is said to be cut",
+    async (grows) => {
+      const db = createMemoryIndexDb();
+      seed(db, "a", "A-old");
+      const { result, urls, logLines } = await run(db, {
+        projects: ["a", "b"],
+        issues: (_keys, open, page) =>
+          open === (grows === "open") ? hollow(page < 20 ? 10_000 : 10_001) : all([]),
+      });
+      expect(issueCalls(urls).filter((c) => c === `${grows} a,b`)).toHaveLength(20);
+      expect(result.truncated).toBe("project_issue_limit");
+      expect(ids(db)).toEqual(["A-old"]);
+      const warned = logLines.find((l) => l.includes("project_issue_limit"));
+      expect(JSON.parse(warned ?? "{}")).toMatchObject({ projectKeys: ["a", "b"], total: 10_001 });
+    },
+  );
 
   test("a failed half fails the run, so the cursor stays where it was", async () => {
     const db = createMemoryIndexDb();
