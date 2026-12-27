@@ -9,6 +9,7 @@
 //! Bound (owner-accepted): a program running as the owner's OS user can imitate or drive the app.
 
 use crate::bridge_proof::{send_on, BridgeState, SendFailure, OFFLINE};
+use crate::dialog_text::literal;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Mutex;
@@ -208,7 +209,7 @@ async fn ask_native(window: &tauri::WebviewWindow, page: Page) -> bool {
     let go_on = page.go_on;
     window
         .dialog()
-        .message(page.body)
+        .message(literal(&page.body))
         .title(page.title)
         .kind(MessageDialogKind::Warning)
         .parent(window)

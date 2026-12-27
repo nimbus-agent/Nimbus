@@ -123,7 +123,7 @@ Every roadmap decision is evaluated against the project's non-negotiables:
 - **The phase number is the build order.** There are no spine slots from now on, and no new slot is opened. Done phases keep their numbers (1, 2, 3, 3.5, 4, 5, 6, 9.5, 9.7, 10, 17, 28); open phases are numbered from 7 in the order they are built. The mapping from the earlier numbers is in [Build order](#build-order), and each renumbered heading carries a *formerly* note.
 - **The business is support and hosting, and everything stays open.** OR-ECO-7 stands: no feature tiers.
 - **Desktop Distribution (then Phase 18) is the last step before the team band.** *Superseded 2026-11-30: it moved up to Phase 9.*
-- **The editor approves nothing for now.** The editor extension shows agent proposals read-only; approval stays at the terminal. The owner may reconsider this with collaboration features ([Client surfaces](#client-surfaces)).
+- **The editor approves nothing for now.** The editor extension shows agent proposals read-only; approval happens in the terminal or the desktop app. The owner may reconsider this with collaboration features ([Client surfaces](#client-surfaces)).
 - **The browser extension grows in two steps.** It adds the deploy-risk advisor and the on-call brief now, and PR pre-review and incident records now that Phase 8's two HTTP routes have shipped ([Client surfaces](#client-surfaces)).
 
 **The owner's rulings of 2026-11-30.** The same goal, more users one engineer at a time, applied to the order and the content of the planned phases. The numbers were renumbered so that the phase number stays the build order; every moved heading keeps its earlier anchors and says what it was.

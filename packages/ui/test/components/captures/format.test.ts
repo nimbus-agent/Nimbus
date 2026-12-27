@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatTimeLeft, terminalCommands } from "../../../src/components/captures/format";
+import {
+  formatTimeLeft,
+  terminalCommands,
+  whereToAct,
+} from "../../../src/components/captures/format";
 
 describe("formatTimeLeft", () => {
   it.each([
@@ -29,5 +33,31 @@ describe("terminalCommands", () => {
     expect(of("note", "accepted")).toEqual(["nimbus captures revoke c1"]);
     expect(of("action", "failed")).toEqual(["nimbus captures purge c1"]);
     expect(of("note", "rejected")).toEqual([]);
+  });
+});
+
+describe("whereToAct", () => {
+  const at = (kind: string, state: string) =>
+    whereToAct({ id: "c1", kind, state } as Parameters<typeof whereToAct>[0]);
+
+  it("names the Approvals page only for an action that still waits", () => {
+    expect(at("action", "proposed")).toContain("Approvals page");
+    for (const state of ["executing", "executed", "failed", "rejected", "expired"]) {
+      expect(at("action", state) ?? "").not.toContain("Approvals page");
+    }
+  });
+
+  it("says something exactly where there is a command to type", () => {
+    for (const kind of ["action", "note", "decision"]) {
+      for (const state of ["proposed", "live", "accepted", "executing", "executed", "revoked"]) {
+        const capture = { id: "c1", kind, state } as Parameters<typeof whereToAct>[0];
+        expect(whereToAct(capture) !== null).toBe(terminalCommands(capture).length > 0);
+      }
+    }
+  });
+
+  it("a finished action can only be purged, a live capture only revoked", () => {
+    expect(at("action", "executed")).toBe("Purging happens in a terminal.");
+    expect(at("note", "live")).toBe("Revoking happens in a terminal.");
   });
 });

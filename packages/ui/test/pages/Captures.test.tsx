@@ -182,15 +182,14 @@ describe("Captures page", () => {
     expect(screen.getByText("payload cleared")).toBeInTheDocument();
     expect(screen.queryByTestId("capture-payload")).toBeNull();
     expect(commands()).toBeNull();
-    expect(
-      screen.getByText("Accepting, rejecting, revoking and purging happen in a terminal."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/in a terminal|Approvals page/)).toBeNull();
   });
 
   it("a proposed capture prints accept and reject", () => {
     only(detail({ id: "cap_p", state: "proposed", decidedAt: null }));
     ui("/captures?id=cap_p");
     expect(commands()).toBe("nimbus captures accept cap_p\nnimbus captures reject cap_p");
+    expect(screen.getByText("Accepting and rejecting happen in a terminal.")).toBeInTheDocument();
   });
 
   it("a proposed ACTION prints nimbus approvals <id> and its decline form (agent door AD2)", () => {

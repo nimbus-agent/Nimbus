@@ -16,6 +16,7 @@ mod desktop_rollback_run;
 mod desktop_rollback_suggest;
 mod desktop_update;
 mod desktop_update_run;
+mod dialog_text;
 mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
