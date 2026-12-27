@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798404305406,
+  "lastUpdate": 1798406661059,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a6f3a5e2d038be9b9ca9b29f815f8f8a47b840af",
-          "message": "feat(gateway): the model can call a saved generated tool the owner lists, each call approved over its input (I60, D51) (#2067)\n\nThe first half of the S4 carried-in row *Model access to generated tools\nand to computer-use*: the conversational model can call a **saved**\ngenerated tool the owner lists, and every call asks a person first.\n\n## What changes\n\n- `[tool_generation] model_tools = [\"<tool-id>\", ...]` (default empty):\nexact saved tool ids offered to the model.\n- Offered only on the local owner's non-demo `cli`/`ui` turn (the same\nowner-turn decision as the connector-write door), never on ChatOps,\nHTTP, MCP-agent, fleet, demo or `--at` turns; `gateway-main.ts` omits\nthe door on a demo root.\n- Every call is a `tool.model.invoke` action (the 187th HITL type,\nowner-only) gated through `createOwnerOnlyAsk`: a `human` answer only,\nno delegate, audited approved or rejected. The prompt shows the tool,\nthe saved artifact's digest, the owner's description, the hosts it may\nsend to and the hosts that receive a credential, and the input rendered\nby the workflow-import renderer (bidi, control and zero-width characters\nescaped; nothing redacted; refused past 8,000 characters).\n- After the answer the offer, switches and digest are re-derived; the\nspawn is pinned (`pinReadVerified`) to the approved digest; the call\nsends the plain copy the owner read; the `tool.invoke` row carries\n`approvedBy`.\n- New org-policy lock-off `[policy.capabilities.ai_v2]\ntoolgen_model_access` (fail-closed when the policy cannot be read).\n- New invariant **I60** and static rule **D51** (identifier confinement\nfor the door, the builder, `invokeSavedTool`, the pin, the request slot\nand the action-type literal).\n- No migration, no IPC method, no Tauri allowlist change.\n\n## Stated bounds\n\nThe approval covers the input, not the tool's behaviour; a result\nreaches the model (and its remote vendor) enveloped but unshown; input\nchecks before the spawn are presence-only; one prompt per call.\n\n## Not in this PR\n\nThe computer-use half is designed (spec reviewed by Antigravity) but not\nbuilt: it waits on two owner decisions, recorded in the roadmap row: a\nCLI-only first version (`nimbus ask --computer <session>`) in place of\nthe desktop consent UX, since I7 keeps `computer.approvalRespond` off\nthe renderer allowlist; and human-only, unicast I35 prompts.\n\n## Review\n\nSpec reviewed by Antigravity in two rounds: round 1 requested changes\n(the digest pin, input escaping and no redaction, description and\nparameter escaping, the policy capability, D51 reframed as confinement,\ndemo omission; two findings refuted against the code), round 2 approved;\nits P2/P3 items are applied (the plain-copy input, the warning once per\nlisting, `approvedBy` and pin pass-through tests). Red-proved: removing\nthe type from the HITL set fails 13 tests; removing the slot clear fails\nthe slot tests.\n\n## Docs\n\nUpdated here: SECURITY-INVARIANTS (I60, ceilings), architecture, roadmap\n(progress note; row stays open), cli-reference, the I60 bullet and the\nI1–I60 / D10–D51 ceilings that `audit:status-drift` requires. The status\nparagraph, the top of the CHANGELOG and docs/README prose are batched\ninto the last PR of this parallel batch (owner rule).\n\n## Verification\n\n`bun run preflight:fast` passed after merging main; 2,214 tests in the\ntouched suites pass. One pre-existing combined-run failure\n(`toolgen-boot-reconcile.test.ts` \"spawns nothing\", a global `Bun.spawn`\nspy) reproduces identically on `origin/main` and passes in isolation.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- On eligible local CLI and desktop turns, the model can use saved\ngenerated tools explicitly enabled in settings. Each call requires human\napproval, and access is rechecked before the tool runs.\n- Added a policy control to disable model access to saved generated\ntools.\n- **Documentation**\n- Updated security and configuration guidance to describe the new access\ncontrols and approval requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T14:23:04Z",
-          "tree_id": "60144a2adfbb8354dab26a9bc521378e8833bef1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a6f3a5e2d038be9b9ca9b29f815f8f8a47b840af"
-        },
-        "date": 1795012544318,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 179.08086394999881,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.2430392499984,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.1537645000004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5e0c3582caf646b567379720e261d970f81ad327",
+          "message": "build(deps): move field-offset off its withdrawn versions (Tauri lockfile) (#2724)\n\nThe required check `Cargo deny` fails on `main`, on the release pull request and on every pull request that touches the desktop shell: the author of the Rust package `field-offset` withdrew versions 0.3.2 to 0.3.7 today and published 0.3.8.\n\nThis moves the one entry in `packages/ui/src-tauri/Cargo.lock` from 0.3.6 to 0.3.8. Nothing else changes.\n\n### Is the new version safe to take?\n\nIt is less than an hour old, so it was read first:\n\n- The same maintainer published it, and its source and manifest are byte for byte what [the package's repository](https://github.com/Diggsey/rust-field-offset/pull/32) holds at the merged commit.\n- It fixes a use-after-free that safe code could cause ([issue 31](https://github.com/Diggsey/rust-field-offset/issues/31)). The versions with that bug are the withdrawn ones.\n- It no longer has a build script, and it reads no file, network or environment.\n\nThe package is only in the Linux build, through `gtk` 0.18.2 under the tray icon.\n\n### Checks\n\n- `cargo deny --all-features check all`: `advisories ok, bans ok, licenses ok, sources ok`.\n- `cargo metadata --locked` takes the lockfile as it is.\n- That `gtk` still compiles with it is for the Linux Rust job of this pull request to show.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-27T21:13:46Z",
+          "tree_id": "624ffe24c45b5a042a9ca182788393d33804c62f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5e0c3582caf646b567379720e261d970f81ad327"
+        },
+        "date": 1798406653996,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 293.6196124499973,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 281.6666231999974,
             "unit": "ms"
           }
         ]
