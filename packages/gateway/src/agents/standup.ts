@@ -245,7 +245,7 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
     out.push({
       category: "missing_user_identity",
       detail:
-        `No indexed person record carries the id \`${identity.personId}\`, so every section ` +
+        `No indexed person record carries the id \`${idText(identity.personId)}\`, so every section ` +
         "below is empty because nothing can match it, not because nothing happened.",
       remediation:
         identity.source === "override"

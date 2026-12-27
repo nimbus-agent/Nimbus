@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { GITHUB_CURSOR_PREFIX } from "../connectors/_lib/github/ids.ts";
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
@@ -34,9 +34,15 @@ function item(db: Database, id: string, type: string, author: string, meta: unkn
   );
 }
 
+const open: Database[] = [];
+afterEach(() => {
+  for (const db of open.splice(0)) db.close();
+});
+
 /** The owner as two indexed people: the ticket tracker's, with the git e-mail, and the GitHub account. */
 function splitOwner(): Database {
   const db = createMemoryIndexDb();
+  open.push(db);
   const at = Date.now() - 3_600_000;
   person(db, TRACKER, "Ada Lovelace", "ada@example.com", null);
   person(db, GITHUB, "ada-codes", null, "ada-codes");
@@ -70,11 +76,10 @@ async function standup(
   // The brief is built without being awaited by the caller, so it lands on a later tick.
   for (let i = 0; i < 50 && seen.length === 0; i++) await Promise.resolve();
   await new Promise((r) => setTimeout(r, 0));
-  const ready = seen.find((s) => s.method === "standup.briefReady")?.params as {
-    brief: string;
-    findings: StandupBrief;
-  };
-  return { text: ready.brief, brief: ready.findings };
+  const ready = seen.find((s) => s.method === "standup.briefReady");
+  if (ready === undefined) throw new Error(`no standup.briefReady among ${JSON.stringify(seen)}`);
+  const { brief, findings } = ready.params as { brief: string; findings: StandupBrief };
+  return { text: brief, brief: findings };
 }
 
 const ids = (rows: ReadonlyArray<{ id: string }>): string[] => rows.map((r) => r.id);
@@ -117,6 +122,12 @@ describe("standup: the owner is one person in the tracker and another on GitHub"
     const { text } = await standup(db, { override: id });
     expect(text).not.toContain("\n## Forged");
     expect(text).toContain(`\`nimbus people link a## Forged ${GITHUB}\``);
+  });
+
+  test("nor can a pinned id that is not in the index", async () => {
+    const { text } = await standup(splitOwner(), { override: "a`\n## Forged" });
+    expect(text).not.toContain("\n## Forged");
+    expect(text).toContain("carries the id `a## Forged`");
   });
 
   test("one person for both: nothing is counted twice and no second account is named", async () => {
