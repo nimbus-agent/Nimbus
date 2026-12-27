@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798329540830,
+  "lastUpdate": 1798330052549,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "147f3629663795d803c90be10d3c2c132b566630",
-          "message": "feat(gateway): bundle a Developer role pack, installed with nimbus pack install developer (#2033)\n\n## What\n\nAdds a third bundled role pack, `developer` 1.0.0, installed with\n`nimbus pack install developer` under the usual `pack.install` owner\napproval over its exact defaults text.\n\nIts only setting is `[agents] visible`: `why`, `impact`, `ownership`,\n`expert`, `catchup`, `conflicts`, `decisions` and `glossary`. These are\nthe briefs a coding agent can call through the MCP read tools. `ghost`\nand `huddle` are left out because they reach paired peers over the\nnetwork, and `janitor` because it is not a developer question. The pack\ngrants no write, no connector-write enablement, no credential and no\napproval, so I47 is unchanged.\n\nNo migration, no Tauri allowlist change, no new invariant, IPC method or\nHITL type.\n\n## Deviation from the agent-door spec\n\nThe spec placed this pack in the official registry. That form is not\nbuilt: the gateway installs a role pack only from the bundled set or\nfrom `--file`, which production builds refuse; nothing reads the signed\nindex's `packs` map; `nimbus registry maintain` can carry a pack entry\nbut not add one; and a pack entry has no publisher or trust rule. The\nroadmap row records this, plus two spec corrections: `nimbus eval`\nscoring does not apply to a role pack, and the format has no slot for an\n`AGENTS.md` fragment.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- `bun test packages/gateway/src/packs packages/cli/src\npackages/gateway/src/ipc/pack-rpc.test.ts scripts/structure-audit`: 8155\npass, 0 fail. `pack.e2e.test.ts`: 1 pass.\n- New tests pin the exact agent set, that every name is in the agent\ncatalog, and that every name maps to an MCP read tool. Red-proved by\nadding a bogus agent name: three tests failed; reverted.\n- Not exercised: the Developer card in `nimbus init` and desktop\nonboarding interactively; the docs-site build.\n\n## Docs\n\n`docs/roadmap.md` row, `docs/cli-reference.md` and the docs-site\nfirst-run page are updated here. CLAUDE.md, GEMINI.md and\n`docs/CHANGELOG.md` follow in the batch docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCzb214jGqUcCTWNJQ\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a bundled Developer role pack, available to install with Nimbus.\nIt makes eight agent briefs visible and suggests connectors for GitHub,\nGitLab, Jira, and Linear.\n* **Documentation**\n* Updated CLI and setup guides to include the Developer pack and explain\nits visibility settings and presentation-only behavior.\n  * Updated the role-pack examples to show Developer instead of DevOps.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Fable 5.2 <noreply@anthropic.com>",
-          "timestamp": "2026-11-16T19:09:31Z",
-          "tree_id": "cf2758a9c747f6dc93a1c69e692bc047e5eab231",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/147f3629663795d803c90be10d3c2c132b566630"
-        },
-        "date": 1794856630771,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 179.9463928999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.90199955000026,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 295.4622545500064,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "eef69004dc0823f0ee9e8271633623c18910bec7",
+          "message": "docs(changelog): collect entries (#2674)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-26T23:59:26Z",
+          "tree_id": "1112777d06ef6ce8b1e444d7be60bf2756379d2e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/eef69004dc0823f0ee9e8271633623c18910bec7"
+        },
+        "date": 1798330046108,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 224.19660980000043,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 221.27445625000365,
             "unit": "ms"
           }
         ]
