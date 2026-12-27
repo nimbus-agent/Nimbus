@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798336155079,
+  "lastUpdate": 1798337738255,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "86d356303bc2761db03505ae2ce5bc24b0ddcfd7",
-          "message": "feat(gateway)!: the agent door enforces; an outside agent proposes only what the owner approved by name (Phase 28 AD3b) (#2035)\n\nAD3a first shipped in **v10.59.0**. AD3a-2a made the owner's per-door\nlist decide what an outside MCP agent may propose, but kept a\none-release window in which the 47 types the earlier act door accepted\nstill worked with no approval, flagged `legacy`. This PR ends that\nwindow.\n\n## What changes\n- An agent can propose a first-party write only when the owner enabled\nits service to the row's wave AND approved the tool for agents by name,\nand its listed definition still hashes to the approved value (I58).\n- The 47 earlier types are refused like any unapproved type\n(`ERR_CAPTURE_ACTION_NOT_PROPOSABLE`, class `agent_not_approved`). The\nseven mail sends can never be approved (`agent_never_offered`); an agent\nproposes a draft instead.\n- An unapproved tool of a `--model` user MCP server is refused\n(`legacy_user_mcp` is gone, OR-AD-26).\n- A proposal queued before the upgrade for an unapproved type is refused\nat `approvals.approve` and left to expire or be declined.\n- An agent proposal now gets the model door's refusal\n(`modelWriteRefusal`). The act door's own `actDoorRefusal` is deleted;\nthe executor's before-state guards decide a Linear `assigneeId` and a\npage update under the KB, as on the model door. An agent proposal also\nnow meets the model-door-only rules (commit CI/credential paths,\nCloudFormation IAM capabilities, privileged/RBAC Kubernetes manifests,\nNetlify branch-xor-production, Firebase tester emails).\n- Deleted: `connectors/proposable-actions.ts`, `agent-door-legacy.ts`,\nthe `legacy_*` bases and every deprecation line on the CLI, the MCP\nadapter, `approvals.*`, `capture.*` and `connector.writesStatus`.\n- Reach: 125 write rows; 108 reachable by an agent once approved by name\n(the Slack DM row never is).\n- No migration (the V97 `capture.legacy` column stays, unused), no Tauri\nallowlist change, no new invariant. I28 and I58 text amended; static\nD49(a) now bans the window's names from all production source; D49(f)\nretired.\n\n## What a user must do\n**Before upgrading**, approve each type your agents use:\n\n```\nnimbus connector writes enable <service> --door agent --approve <tool-id>\n```\n\nOtherwise their proposals of those types are refused after the upgrade.\nTo see which types they used, run `nimbus connector writes status` on\nv10.59.0 or later: its `legacy:` line counts the last 30 days of\nproposals per type (the line is gone after this release). Mail sends\ncannot be approved; propose a draft instead.\n\n## Not built (stated)\nThe spec's one-time `status` notice needs stored state (a migration or a\nconfig write); `status` instead says that outside agents can propose\nnothing while nothing is approved.\n\n## Verification\nRed-proofs (each defence reverted, tests red, restored byte-for-byte):\nlegacy type refused at submit; refused again at approval for a\npre-upgrade row; an approved type with a matching hash still accepted; a\nchanged definition suspended; never-offered rows and the Slack DM row\nunreachable. `preflight:fast`, `typecheck`, `typecheck:tests` (0 new),\nbiome and the static invariants pass; the gateway/CLI/scripts suites\npass (two load-timeout flakes that pass alone). Antigravity reviewed the\nplan (2 rounds); code review in progress before merge.\n\n## Docs\nThis PR updates its own roadmap row, `docs/SECURITY-INVARIANTS.md`,\n`docs/architecture.md`, `docs/cli-reference.md`,\n`docs/schema-reference.md`, the I28/I58 bullets in CLAUDE.md and\nGEMINI.md, and four skills. The status paragraph, the top of\n`docs/CHANGELOG.md` and `docs/README.md` are batched into this batch's\nfinal docs PR (owner-approved exception).\n\nBREAKING CHANGE: an outside MCP agent's proposal of a connector write\nthe owner has not approved for agents by name (including the 47 types\nthe earlier door accepted, the seven mail sends and an unapproved tool\nof a `--model` user MCP server) is now refused. Approve each with\n`nimbus connector writes enable <service> --door agent --approve\n<tool-id>`; mail sends cannot be approved, propose a draft instead.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security & Permissions**\n* Outside agents can propose connector actions only when each tool is\napproved by name and permitted by policy. Unapproved actions—including\npreviously queued proposals—are refused at approval.\n* Unapproved tools on user-registered MCP servers are not eligible for\nagent proposals, even on model-enabled servers.\n* Mail-send actions cannot be approved. Writes to knowledge-base-capable\ndestinations are refused when the relevant configuration cannot be read.\n* **Interface Updates**\n* Legacy and deprecation notices, flags, and counts no longer appear in\nproposal listings, details, status, or capture responses.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T03:44:43Z",
-          "tree_id": "50ace6e76348978faaec743b9cd8072cdd400dec",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/86d356303bc2761db03505ae2ce5bc24b0ddcfd7"
-        },
-        "date": 1794887717682,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.46253990000167,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.76523109999943,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 282.6837324500026,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ac64a7b2ec52ca49222b7a208d282c5514e932e",
+          "message": "chore: release main (#2673)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.23.1</summary>\n\n##\n[12.23.1](https://github.com/nimbus-agent/Nimbus/compare/v12.23.0...v12.23.1)\n(2026-12-27)\n\n\n### Bug Fixes\n\n* **connectors:** a fixed SonarQube issue no longer stays open\n([#2664](https://github.com/nimbus-agent/Nimbus/issues/2664))\n([2eddbaa](https://github.com/nimbus-agent/Nimbus/commit/2eddbaa8ea797b9c1ca8e7a3542cc364e107e002))\n* **connectors:** date Discord messages by when they were sent, and read\nthem once ([#2666](https://github.com/nimbus-agent/Nimbus/issues/2666))\n([93823ee](https://github.com/nimbus-agent/Nimbus/commit/93823ee4fbda68291c19bea74649beaca77614aa))\n* **github:** pull requests keep their title, link and state, and closed\nwork leaves the open list\n([#2670](https://github.com/nimbus-agent/Nimbus/issues/2670))\n([27a9f00](https://github.com/nimbus-agent/Nimbus/commit/27a9f0083a724f0724d80755de5f765f4ee2d58e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-27T04:08:37+02:00",
+          "tree_id": "76c7944b6ae05297ad29780b56eac9cb59029c46",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2ac64a7b2ec52ca49222b7a208d282c5514e932e"
+        },
+        "date": 1798337732053,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 229.9426935500036,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 246.5175690500011,
             "unit": "ms"
           }
         ]
