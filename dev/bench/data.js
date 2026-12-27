@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798360621445,
+  "lastUpdate": 1798361278621,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "63e97271a51686d80438c8aca87b361f47adf6e9",
-          "message": "chore: release main (#2049)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.2.0</summary>\n\n##\n[11.2.0](https://github.com/nimbus-agent/Nimbus/compare/v11.1.1...v11.2.0)\n(2026-11-17)\n\n\n### Features\n\n* **gateway:** add nimbus incident debt, symbols that incidents keep\npointing at and nobody has touched (incident engine IC7b)\n([#2045](https://github.com/nimbus-agent/Nimbus/issues/2045))\n([0269ea1](https://github.com/nimbus-agent/Nimbus/commit/0269ea1aebfeda198d806b9fd9616e7a30464b04))\n* **gateway:** signed workflow import and export, the owner approves the\nexact steps (I59, D50, V101)\n([#2040](https://github.com/nimbus-agent/Nimbus/issues/2040))\n([02eb872](https://github.com/nimbus-agent/Nimbus/commit/02eb87255ce4ecd83eaa1da44719753e41e3abea))\n* **ui:** a read-only Incidents page lists incident records, shows a\nrecord with its cascade and its timeline (IC10a)\n([#2042](https://github.com/nimbus-agent/Nimbus/issues/2042))\n([362a147](https://github.com/nimbus-agent/Nimbus/commit/362a147f02b95f1d4f40cb52e243ff0b61ef5e49))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-17T22:32:56+02:00",
-          "tree_id": "699cc98fae253b61570afe4bcc3fcad1a2d7ca60",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/63e97271a51686d80438c8aca87b361f47adf6e9"
-        },
-        "date": 1794948084413,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 191.09272374999782,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 191.79186669999945,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 292.12096529999474,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e35fe6fabb2b122c0ad3f0f8cfbdc63f2d4cfc96",
+          "message": "feat(index): index Python and Go code, and up to 2,000 files per folder (#2566)\n\nA folder with `code_index = true` indexed only JavaScript and TypeScript, and only its first 120 files. It now also indexes Python and Go, and up to 2,000 files.\n\nBuilds on #2560.\n\n- **A line scanner, not a parser.** An item stores a name, a kind, a line and a short excerpt. The scanner blanks strings and comments, then matches declarations at the start of a line. No dependency is added.\n- **Python:** public functions, classes and `UPPER_CASE` constants. **Go:** exported functions, types, constants, variables, and methods as `Type.Method`. `nimbus why Get` finds `Client.Get` before a longer name that only contains `Get`.\n- **`code_max_files`** (1 to 5000, default 2000) sets the limit for symbols and imports. The sync warns when a folder has more.\n- **At most 300 files per sync reach `git blame`**, over all folders. A file past that keeps its old rows and is read at the next sync, so a first index of 2,000 files in a git repository takes about an hour.\n- `__pycache__`, `site-packages`, virtual environments and Go `vendor` folders are always skipped, for imports too.\n\nMeasured on one Windows machine:\n\n| Check | Result |\n| --- | --- |\n| Against Python's own parser, 594 standard library files | 5,122 names, none missed, none extra |\n| Against Go's own parser, 3,482 files of its source tree | 21,038 names, none missed, none extra |\n| First index of 2,000 Go files, no git | 3.4 s, longest pause 0.18 s |\n| A sync with nothing changed, same folder | 0.28 s |\n| Embedding that folder's 15,547 symbols, estimated from a sample | 1.5 minutes, once, in the worker, on many cores |\n\nStated bounds: names inside an `if`, `try`, class or function, `__all__` and Go build tags are not read; Go must be gofmt-formatted; no call graph. No schema change; nothing for a user to do.\n\nTests: `preflight:fast` passes. The gateway suites this touches ran with 22,859 passes and 9 failures. Six were repository scans over the 5-second limit under load and pass alone. Three in `user-mcp.e2e.test.ts` also fail on this machine in a branch without this change, and pass on CI's Windows machines.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay",
+          "timestamp": "2026-12-27T10:26:16+02:00",
+          "tree_id": "014878a37f9f96c0e0534ae6ba6b1c248e729905",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e35fe6fabb2b122c0ad3f0f8cfbdc63f2d4cfc96"
+        },
+        "date": 1798361271787,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 293.6398577999967,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 287.95080974999655,
             "unit": "ms"
           }
         ]
