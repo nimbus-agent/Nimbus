@@ -14,10 +14,10 @@
 // test does. No network: the user MCP is registered with no `netHosts`.
 //
 // Embeddings are skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1); nothing here needs the index.
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -28,186 +28,28 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import net from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-
-import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { join } from "node:path";
 import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
+import {
+  CLI_ENTRY,
+  canConfineNoNetwork,
+  IS_CI,
+  installDefaultHelper,
+  installedPackageDir,
+  REPO,
+  RUNNER,
+  run,
+} from "./_fixtures/confined-spawn.test-helpers.ts";
+import { TestIpcClient, until } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
+import {
+  type CallOutcome,
+  PROBE_TS,
+  resultText,
+} from "./_fixtures/user-mcp-probe-fixture.test-helpers.ts";
 
-// --- TestIpcClient + until copied verbatim from local-auth.e2e.test.ts ---
-
-type NotificationHandler = (params: Record<string, unknown>) => void;
-
-class TestIpcClient {
-  private sock: net.Socket | undefined;
-  private buffer = "";
-  private nextId = 1;
-  private readonly pending = new Map<number, (v: { result?: unknown; error?: unknown }) => void>();
-  private readonly notifyHandlers = new Map<string, NotificationHandler>();
-
-  private failAllPending(reason: string): void {
-    for (const [, cb] of this.pending) cb({ error: { message: reason } });
-    this.pending.clear();
-  }
-
-  async connect(socketPath: string): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      const sock = net.createConnection(socketPath);
-      sock.on("connect", () => resolve());
-      sock.on("error", (e) => {
-        reject(e);
-        this.failAllPending(`socket error: ${e.message}`);
-      });
-      sock.on("close", () => this.failAllPending("socket closed"));
-      sock.on("data", (chunk) => {
-        this.buffer += chunk.toString("utf8");
-        let idx = this.buffer.indexOf("\n");
-        while (idx !== -1) {
-          const line = this.buffer.slice(0, idx).trim();
-          this.buffer = this.buffer.slice(idx + 1);
-          if (line !== "") this.onLine(line);
-          idx = this.buffer.indexOf("\n");
-        }
-      });
-      this.sock = sock;
-    });
-  }
-
-  onNotification(method: string, handler: NotificationHandler): void {
-    this.notifyHandlers.set(method, handler);
-  }
-
-  private onLine(line: string): void {
-    let msg: Record<string, unknown>;
-    try {
-      msg = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    const id = msg["id"];
-    if (typeof id !== "number") {
-      const method = msg["method"];
-      if (typeof method === "string") {
-        const handler = this.notifyHandlers.get(method);
-        if (handler !== undefined) {
-          handler((msg["params"] as Record<string, unknown> | undefined) ?? {});
-        }
-      }
-      return;
-    }
-    const cb = this.pending.get(id);
-    if (cb === undefined) return;
-    this.pending.delete(id);
-    cb(msg as { result?: unknown; error?: unknown });
-  }
-
-  call<T>(method: string, params: unknown): Promise<T> {
-    const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, (msg) => {
-        if (msg.error !== undefined) {
-          reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-          return;
-        }
-        resolve(msg.result as T);
-      });
-      this.sock?.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    });
-  }
-
-  clearNotificationHandlers(): void {
-    this.notifyHandlers.clear();
-  }
-
-  close(): void {
-    this.sock?.destroy();
-  }
-}
-
-async function until<T>(probe: () => T | undefined, what: string, ms = 30_000): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const v = probe();
-    if (v !== undefined) return v;
-    if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
-// --- end copied section ---
-
-const RUNNER = join(import.meta.dir, "_fixtures", "gateway-runner.ts");
-const REPO = resolve(import.meta.dir, "..", "..", "..", "..");
-const CLI_ENTRY = join(REPO, "packages", "cli", "src", "index.ts");
-
-/**
- * The nearest `node_modules/<pkg>` at or above `from`, the way Node resolution walks up. Not a
- * fixed directory: the isolated layout puts the CLI's dependencies under `packages/cli/node_modules`,
- * the hoisted one (the Windows PR leg, so `node_modules` can be cached) puts them at the repo root.
- */
-function installedPackageDir(pkg: string, from: string): string {
-  for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", ...pkg.split("/"));
-    if (existsSync(candidate)) return candidate;
-    if (dirname(dir) === dir) throw new Error(`${pkg} is not installed at or above ${from}`);
-  }
-}
-const IS_CI = process.env["CI"] === "true";
-
-/** The helper CI (and `bun run build:sandbox-helper:win32`) builds in this checkout. */
-const WIN_BUILT_HELPER = join(
-  import.meta.dir,
-  "../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe",
-);
-
-/**
- * Whether this platform's sandbox can confine a no-network policy here. On Windows the probe is
- * pointed at the checkout's own helper for its construction only, then the env is put back: the
- * variable is process-global and `platform/sandbox/win32.test.ts` asserts on its default.
- */
-const sandboxAvailable = await (async () => {
-  const prior = process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  if (process.platform === "win32" && prior === undefined) {
-    process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_BUILT_HELPER;
-  }
-  try {
-    const runner = await createSandboxRunner();
-    return (
-      runner.canConfine({
-        id: "user-mcp-e2e-probe",
-        permissions: { network: [], filesystem: { read: [], write: [] } },
-      }) === null
-    );
-  } catch {
-    return false;
-  } finally {
-    if (prior === undefined) delete process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  }
-})();
-
-/**
- * The user MCP is spawned through `wrapServerSpec`'s `__nimbus-sandbox` re-exec, whose env is built
- * by `extensionProcessEnv` (I1) and so never carries `NIMBUS_SANDBOX_HELPER_PATH`: the re-exec'd
- * wrapper resolves the helper next to `process.execPath` — the same `bun.exe` the test, the gateway
- * and the wrapper all run under. Exactly as `tool-run.e2e.test.ts` does, the checkout's helper is
- * copied there for this file's lifetime only (that directory is shared, real state) and removed
- * afterwards — and only if this file put it there.
- */
-function installDefaultHelper(): () => void {
-  if (process.platform !== "win32") return () => {};
-  const defaultHelper = join(dirname(process.execPath), "nimbus-sandbox-helper.exe");
-  if (existsSync(defaultHelper) || !existsSync(WIN_BUILT_HELPER)) return () => {};
-  copyFileSync(WIN_BUILT_HELPER, defaultHelper);
-  return () => {
-    try {
-      rmSync(defaultHelper, { force: true });
-    } catch {
-      /* best-effort -- a locked file here must not mask the test's real outcome */
-    }
-  };
-}
+const sandboxAvailable = await canConfineNoNetwork("user-mcp-e2e-probe");
 
 /** A skip and a pass read the same in a CI summary; on CI an unconfinable sandbox fails by name. */
 describe.skipIf(sandboxAvailable || !IS_CI)("user MCP e2e — CI sandbox precondition", () => {
@@ -219,100 +61,6 @@ describe.skipIf(sandboxAvailable || !IS_CI)("user MCP e2e — CI sandbox precond
     ).toBeNull();
   });
 });
-
-/**
- * Wraps the scaffold's own `createServer()` with one more tool and connects it over stdio. The
- * probe reports the outcome rather than throwing, so the gateway relays a DENIED as a normal tool
- * result and the assertion can tell "the sandbox refused the read" apart from "the call failed".
- */
-const PROBE_TS = `import { readFileSync, writeFileSync } from "node:fs";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
-import { createServer } from "./server.ts";
-
-const server = createServer();
-server.registerTool(
-  "probe",
-  { description: "Try to read a file", inputSchema: { path: z.string() } },
-  async ({ path }) => {
-    try {
-      return { content: [{ type: "text", text: \`READ \${readFileSync(path, "utf8")}\` }] };
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      return { content: [{ type: "text", text: \`DENIED \${why}\` }] };
-    }
-  },
-);
-// Agent door AD5b: try to create a file. Like the read probe, it reports the outcome instead of
-// throwing, so a sandbox refusal is a normal tool result.
-server.registerTool(
-  "write",
-  { description: "Try to write a file", inputSchema: { path: z.string(), text: z.string() } },
-  async ({ path, text }) => {
-    try {
-      writeFileSync(path, text, "utf8");
-      return { content: [{ type: "text", text: "WROTE" }] };
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      return { content: [{ type: "text", text: \`DENIED \${why}\` }] };
-    }
-  },
-);
-server.registerTool(
-  "fail",
-  { description: "Report an in-band tool error", inputSchema: {} },
-  async () => ({ isError: true, content: [{ type: "text", text: "FAIL-MARKER no such thing" }] }),
-);
-// Agent door AD5a: a tool whose LISTED description the owner can change on the live server, so the
-// definition hash can be seen to change without rebuilding the binary. \`retitle\` updates the
-// registered tool in place, as a server that edits its own listing would.
-const mutable = server.registerTool(
-  "mutable",
-  { description: "mutable v1", inputSchema: { text: z.string() } },
-  async ({ text }) => ({ content: [{ type: "text", text: \`MUTABLE \${text}\` }] }),
-);
-server.registerTool(
-  "retitle",
-  { description: "Change the listed description of the mutable tool", inputSchema: { description: z.string() } },
-  async ({ description }) => {
-    mutable.update({ description });
-    return { content: [{ type: "text", text: "RETITLED" }] };
-  },
-);
-await server.connect(new StdioServerTransport());
-`;
-
-type CallOutcome = { status: "ok"; result: unknown } | { status: "rejected"; reason: string };
-
-/** The text parts of an MCP `CallToolResult`, joined — the same rendering `nimbus connector call` uses. */
-function resultText(outcome: CallOutcome): string {
-  if (outcome.status !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
-  const r = outcome.result;
-  if (typeof r === "object" && r !== null && "content" in r && Array.isArray(r.content)) {
-    const parts: unknown[] = r.content;
-    return parts
-      .flatMap((p) =>
-        typeof p === "object" && p !== null && "text" in p && typeof p.text === "string"
-          ? [p.text]
-          : [],
-      )
-      .join("\n");
-  }
-  return JSON.stringify(r);
-}
-
-async function run(
-  argv: string[],
-  cwd: string,
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  const proc = Bun.spawn(argv, { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
-}
 
 describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", () => {
   const tmp = mkdtempSync(join(tmpdir(), "nimbus-usermcp-e2e-"));
