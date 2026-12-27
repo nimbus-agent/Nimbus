@@ -104,6 +104,21 @@ describe("standup: the owner is one person in the tracker and another on GitHub"
     expect(text).toContain("`ada-codes`, the account GitHub is connected with, is not counted");
   });
 
+  test("a pinned id that is not in the index: the GitHub account's id is offered, not a link that fails", async () => {
+    const { text } = await standup(splitOwner(), { override: "person-gone" });
+    expect(text).toContain(`to \`${GITHUB}\`, or remove it`);
+    expect(text).not.toContain("nimbus people link person-");
+  });
+
+  test("a pinned id cannot break out of its place in the text", async () => {
+    const db = splitOwner();
+    const id = "a`\n## Forged";
+    person(db, id, "Ada", null, null);
+    const { text } = await standup(db, { override: id });
+    expect(text).not.toContain("\n## Forged");
+    expect(text).toContain(`\`nimbus people link a## Forged ${GITHUB}\``);
+  });
+
   test("one person for both: nothing is counted twice and no second account is named", async () => {
     const db = splitOwner();
     db.run("UPDATE person SET canonical_email = NULL WHERE id = ?", [TRACKER]);

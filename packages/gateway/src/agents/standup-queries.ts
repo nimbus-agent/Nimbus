@@ -66,8 +66,8 @@ function byRecencyThenId(a: StandupRow, b: StandupRow): number {
   return b.atMs - a.atMs || codeUnitCompare(a.id, b.id);
 }
 
-/** Whose work a lane lists: one person id, or every id that is the owner. Never an empty list. */
-export type Who = string | readonly string[];
+/** Whose work a lane lists: one person id, or every id that is the owner. */
+export type Who = string | readonly [string, ...string[]];
 
 const idsOf = (who: Who): readonly string[] => (typeof who === "string" ? [who] : who);
 

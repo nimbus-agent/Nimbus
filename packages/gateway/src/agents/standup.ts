@@ -21,6 +21,7 @@ import {
   selectPersonExists,
   selectReviews,
   selectTicketsOpened,
+  type Who,
   type Window,
 } from "./standup-queries.ts";
 
@@ -107,6 +108,9 @@ function cap(rows: readonly StandupRow[]): {
       };
 }
 
+/** A person id inside a code span: `[user] me_person_id` reaches here as the owner wrote it. */
+const idText = (personId: string): string => standupWhoLabel({ displayName: null, personId });
+
 /** Which accounts the sections cover, and what a further one would mean. Always one note. */
 function accountGap(identity: StandupIdentity): GapNote {
   const category = "missing_user_identity";
@@ -126,7 +130,18 @@ function accountGap(identity: StandupIdentity): GapNote {
     };
   }
   const name = `\`${standupWhoLabel(other)}\``;
-  const link = `\`nimbus people link ${identity.personId} ${other.personId}\``;
+  const link = `\`nimbus people link ${idText(identity.personId)} ${idText(other.personId)}\``;
+  const refused =
+    "It refuses two people with different email addresses; then pin the one you want with `[user] me_person_id`.";
+  if (!other.counted && !identity.personRowExists) {
+    return {
+      category,
+      detail:
+        `${name}, the account GitHub is connected with, is not counted: \`[user] me_person_id\` is set, ` +
+        "and the person it names is not in the index.",
+      remediation: `If ${name} is you, set \`me_person_id\` in nimbus.toml to \`${idText(other.personId)}\`, or remove it.`,
+    };
+  }
   if (!other.counted) {
     return {
       category,
@@ -134,7 +149,7 @@ function accountGap(identity: StandupIdentity): GapNote {
         `${name}, the account GitHub is connected with, is not counted: the index holds it as ` +
         "another person than the one pinned by `[user] me_person_id`, so its pull requests and " +
         "reviews are absent.",
-      remediation: `If both are you, ${link} makes them one person.`,
+      remediation: `If both are you, ${link} makes them one person. ${refused}`,
     };
   }
   return {
@@ -143,7 +158,7 @@ function accountGap(identity: StandupIdentity): GapNote {
       `The index holds you as two people, and both are counted: \`${standupWhoLabel(identity)}\` and ` +
       `${name}, the account GitHub is connected with. Anything recorded under a further account or ` +
       "email address of yours is absent.",
-    remediation: `${link} makes them one person, for every other command too.`,
+    remediation: `${link} makes them one person, for every other command too. ${refused}`,
   };
 }
 
@@ -271,7 +286,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
   // the defect `BuildStandupArgs.lookbackMs`'s naming exists to prevent.
   const w: Window = { fromMs: args.nowMs - args.lookbackMs, toMs: args.nowMs };
   const { personId, githubAccount } = args.identity;
-  const me = githubAccount?.counted === true ? [personId, githubAccount.personId] : [personId];
+  const me: Who = githubAccount?.counted === true ? [personId, githubAccount.personId] : [personId];
 
   const activeRows = selectActivePrs(args.db, w, me);
   const mergedRows = selectMergedPrs(args.db, w, me);
