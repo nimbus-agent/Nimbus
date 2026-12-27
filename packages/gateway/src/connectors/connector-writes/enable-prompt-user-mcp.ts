@@ -70,13 +70,13 @@ function userMcpToolLine(w: unknown, door: "agent" | "model"): string[] | undefi
 /** A well-formed enable payload; the tool entries are still to be read. */
 interface EnablePayload {
   readonly door: "agent" | "model";
-  readonly alsoPins: unknown;
+  readonly alsoPins: number | undefined;
   readonly service: string;
   readonly registeredAt: number;
   readonly readPaths: readonly string[];
   readonly netHosts: readonly string[];
   readonly writePaths: readonly string[];
-  readonly writePlatform: unknown;
+  readonly writePlatform: string | undefined;
   readonly modelAccess: boolean;
   readonly tools: readonly unknown[];
   readonly note: string | undefined;
@@ -122,7 +122,7 @@ function readEnablePayload(payload: Record<string, unknown>): EnablePayload | un
     readPaths,
     netHosts,
     writePaths,
-    writePlatform,
+    writePlatform: typeof writePlatform === "string" ? writePlatform : undefined,
     modelAccess: payload["modelAccess"],
     tools,
     note,
