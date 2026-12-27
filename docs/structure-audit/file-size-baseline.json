@@ -19,7 +19,6 @@
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/engine/executor.ts": 1868,
     "packages/gateway/src/engine/run-ask.ts": 772,
-    "packages/gateway/src/extensions/verify-extensions.test.ts": 1828,
     "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
     "packages/gateway/src/ipc/automation-rpc.test.ts": 2074,
     "packages/gateway/src/ipc/connector-rpc-handlers/auth.test.ts": 1153,
