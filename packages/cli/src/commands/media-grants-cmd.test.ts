@@ -25,17 +25,17 @@ describe("parseAllowRemoteArgs", () => {
    * a refusal, not a default -- a default would be a number the user never chose.
    */
   test("REFUSES a selector form with no --limit", () => {
-    expect(() => parseAllowRemoteArgs(["--service", "google_photos"])).toThrow(/--limit/);
+    expect(() => parseAllowRemoteArgs(["--service", "onedrive"])).toThrow(/--limit/);
   });
 
   test("REFUSES a --limit above the cap", () => {
-    expect(() => parseAllowRemoteArgs(["--service", "google_photos", "--limit", "5000"])).toThrow(
+    expect(() => parseAllowRemoteArgs(["--service", "onedrive", "--limit", "5000"])).toThrow(
       /limit/,
     );
   });
 
   test("REFUSES mixing explicit ids with a selector", () => {
-    expect(() => parseAllowRemoteArgs(["item_1", "--service", "google_photos"])).toThrow();
+    expect(() => parseAllowRemoteArgs(["item_1", "--service", "onedrive"])).toThrow();
   });
 
   test("REFUSES --service with no value", () => {
@@ -49,7 +49,7 @@ describe("parseAllowRemoteArgs", () => {
    */
   test("REFUSES an unknown --service rather than previewing it as a local source", () => {
     expect(() => parseAllowRemoteArgs(["--service", "slack", "--limit", "5"])).toThrow(
-      'nimbus media allow-remote: unknown --service "slack" (expected one of: filesystem, google_photos, google_drive, onedrive)',
+      'nimbus media allow-remote: unknown --service "slack" (expected one of: filesystem, google_drive, onedrive)',
     );
     // A recognised service with the same limit is accepted, so the refusal is about the name.
     expect(parseAllowRemoteArgs(["--service", "onedrive", "--limit", "5"]).service).toBe(
@@ -74,19 +74,19 @@ describe("parseAllowRemoteArgs", () => {
   });
 
   test("REFUSES --limit with no value", () => {
-    expect(() => parseAllowRemoteArgs(["--service", "google_photos", "--limit"])).toThrow(
+    expect(() => parseAllowRemoteArgs(["--service", "onedrive", "--limit"])).toThrow(
       /--limit requires a value/,
     );
   });
 
   test("REFUSES a non-integer --limit", () => {
-    expect(() => parseAllowRemoteArgs(["--service", "google_photos", "--limit", "3.5"])).toThrow(
+    expect(() => parseAllowRemoteArgs(["--service", "onedrive", "--limit", "3.5"])).toThrow(
       /--limit must be a positive integer/,
     );
   });
 
   test("REFUSES a zero --limit", () => {
-    expect(() => parseAllowRemoteArgs(["--service", "google_photos", "--limit", "0"])).toThrow(
+    expect(() => parseAllowRemoteArgs(["--service", "onedrive", "--limit", "0"])).toThrow(
       /--limit must be a positive integer/,
     );
   });
@@ -98,23 +98,16 @@ describe("parseAllowRemoteArgs", () => {
   test("skips a blank positional argument rather than treating it as an item id", () => {
     // The blank string must not become an itemId (which would put the parser into the explicit
     // form and make --service/--limit below an illegal mix).
-    expect(parseAllowRemoteArgs(["", "--service", "google_photos", "--limit", "5"])).toEqual({
+    expect(parseAllowRemoteArgs(["", "--service", "onedrive", "--limit", "5"])).toEqual({
       itemIds: [],
-      service: "google_photos",
+      service: "onedrive",
       limit: 5,
     });
   });
 
   test("selector form carries --service, --since AND --limit together", () => {
-    const parsed = parseAllowRemoteArgs([
-      "--service",
-      "google_photos",
-      "--since",
-      "7",
-      "--limit",
-      "10",
-    ]);
-    expect(parsed).toEqual({ itemIds: [], service: "google_photos", sinceDays: 7, limit: 10 });
+    const parsed = parseAllowRemoteArgs(["--service", "onedrive", "--since", "7", "--limit", "10"]);
+    expect(parsed).toEqual({ itemIds: [], service: "onedrive", sinceDays: 7, limit: 10 });
   });
 
   test("selector form with only --limit omits service and sinceDays entirely", () => {
@@ -132,7 +125,7 @@ describe("renderGrantPreview", () => {
       title: "chart.png",
       sizeBytes: 390_842,
       modifiedAt: 1_700_000_000_000,
-      service: "google_photos",
+      service: "onedrive",
       alreadyGranted: false,
     },
     {
@@ -140,7 +133,7 @@ describe("renderGrantPreview", () => {
       title: "diagram.png",
       sizeBytes: null,
       modifiedAt: 1_700_000_000_000,
-      service: "google_photos",
+      service: "onedrive",
       alreadyGranted: true,
     },
   ];
@@ -158,7 +151,7 @@ describe("renderGrantPreview", () => {
    */
   test("names BOTH ends of the transfer", () => {
     const out = renderGrantPreview({ items, vendor: "openai" });
-    expect(out).toContain("source google_photos");
+    expect(out).toContain("source onedrive");
     expect(out).toContain("destination openai");
   });
 
@@ -242,7 +235,7 @@ describe("parseGrantsRevokeArgs", () => {
 /**
  * The Critical from review: an explicit item id outside the scan window used to be silently
  * defaulted to `service: "unknown"`, which `renderGrantPreview`'s `sourceLabel` then rendered as
- * "source local" for a photo that might actually live in Google Photos. A consent preview must
+ * "source local" for a photo that might actually live in OneDrive. A consent preview must
  * never assert a source it cannot substantiate, so an unresolved id is now reported separately
  * rather than turned into a fabricated row at all.
  */
@@ -263,7 +256,7 @@ describe("resolveGrantCandidates", () => {
           {
             indexPrimaryKey: "i1",
             name: "chart.png",
-            service: "google_photos",
+            service: "onedrive",
             sizeBytes: 100,
             modifiedAt: 42,
           },
@@ -279,7 +272,7 @@ describe("resolveGrantCandidates", () => {
         title: "chart.png",
         sizeBytes: 100,
         modifiedAt: 42,
-        service: "google_photos",
+        service: "onedrive",
       },
     ]);
     const call = ipc.calls[0];
@@ -287,7 +280,7 @@ describe("resolveGrantCandidates", () => {
     const params = call?.params as { services?: string[]; types?: string[] };
     // Scoped to media-bearing services/types, never the whole index — this is what keeps
     // ordinary unrelated activity from evicting the target out of the scan window.
-    expect(params.services).toContain("google_photos");
+    expect(params.services).toContain("onedrive");
     expect(params.services).not.toBeUndefined();
     expect(params.types).not.toBeUndefined();
   });
@@ -310,10 +303,10 @@ describe("resolveGrantCandidates", () => {
       {
         // No indexPrimaryKey/id, and a raw non-object entry too — both must be dropped, not thrown.
         items: [
-          { name: "no-id.png", service: "google_photos" },
+          { name: "no-id.png", service: "onedrive" },
           "not-an-object",
           { indexPrimaryKey: "i2", name: "no-service.png" }, // missing `service`
-          { indexPrimaryKey: "i1", title: "chart.png", service: "google_photos" }, // title fallback
+          { indexPrimaryKey: "i1", title: "chart.png", service: "onedrive" }, // title fallback
         ],
         meta: { limit: 1000, total: 4 },
       },
@@ -325,7 +318,7 @@ describe("resolveGrantCandidates", () => {
         title: "chart.png",
         sizeBytes: null,
         modifiedAt: 0,
-        service: "google_photos",
+        service: "onedrive",
       },
     ]);
   });
@@ -355,13 +348,21 @@ describe("resolveGrantCandidates", () => {
     expect(params.limit).toBe(5);
   });
 
-  test("selector form with NEITHER --service nor --since omits both params", async () => {
+  test("selector form with NEITHER --service nor --since is still scoped to media items", async () => {
     const ipc = createMockIpcClient([{ items: [], meta: { limit: 5, total: 0 } }]);
     await resolveGrantCandidates(ipc.client, { itemIds: [], limit: 5 });
     const params = ipc.calls[0]?.params as Record<string, unknown>;
-    expect("services" in params).toBe(false);
+    // A leftover Google Photos item must not be offered, let alone previewed as "source local".
+    expect(params["services"]).toEqual(["filesystem", "google_drive", "onedrive"]);
+    expect(params["types"]).toEqual(["media_av", "media_image", "file"]);
     expect("sinceMs" in params).toBe(false);
     expect(params["limit"]).toBe(5);
+  });
+
+  test("--service google_photos, a removed connector, is an unknown service", () => {
+    expect(() => parseAllowRemoteArgs(["--service", "google_photos", "--limit", "5"])).toThrow(
+      /unknown --service "google_photos"/,
+    );
   });
 
   test("selector form with no --limit at all defaults the IPC request to MAX_GRANT_LIMIT", async () => {

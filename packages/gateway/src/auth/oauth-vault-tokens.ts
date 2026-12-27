@@ -81,7 +81,7 @@ export async function readMicrosoftOAuthScopesForOutlookEnv(
  * `GOOGLE_OAUTH_SCOPES`: the connector lists a scope-gated tool (`gmail_thread_archive`, which
  * needs `gmail.modify`) only when its token holds the scope. `undefined` when there is no
  * credential or it records no scopes, and the connector then hides every scope-gated tool. Passed
- * to the Gmail child only, never Drive, Photos or Meet.
+ * to the Gmail child only, never Drive or Meet.
  */
 export async function readGoogleOAuthScopesForGmailEnv(
   vault: NimbusVault,

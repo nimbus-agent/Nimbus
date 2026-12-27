@@ -23,6 +23,12 @@ export type DiscordSyncCursorV1 = {
   olderStored?: true;
   /** This round left a channel with an older page to read. */
   olderDue?: true;
+  /**
+   * What this round, which can take several runs, has met so far: whether a channel was read, and
+   * the first failure. A round that read nothing and met a failure has failed.
+   */
+  roundRead: boolean;
+  roundFailure: string | null;
 };
 
 /** Discord's ids are whole numbers, and are only compared as such. */
@@ -42,6 +48,8 @@ export function roundOver(
     channelIndex: 0,
     lastMsgByChannel: from?.lastMsgByChannel ?? {},
     olderByChannel: from?.olderByChannel ?? {},
+    roundRead: false,
+    roundFailure: null,
   };
 }
 
@@ -76,6 +84,7 @@ export function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
   const { guildIds, guildIndex, channelIds, channelIndex } = rec;
   if (!isStrings(guildIds) || !isIndex(guildIndex)) return null;
   if (!isStrings(channelIds) || !isIndex(channelIndex)) return null;
+  const roundFailure = rec["roundFailure"];
   return {
     guildIds,
     guildIndex,
@@ -83,6 +92,9 @@ export function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
     channelIndex,
     lastMsgByChannel: byChannel(rec["lastMsgByChannel"], (v) => (isDiscordId(v) ? v : undefined)),
     olderByChannel: byChannel(rec["olderByChannel"], olderPosition),
+    // An older version's cursor does not say, so its round is not judged.
+    roundRead: rec["roundRead"] !== false,
+    roundFailure: typeof roundFailure === "string" ? roundFailure : null,
     ...(rec["phase"] === "older" ? { phase: "older" as const } : {}),
     ...(rec["olderStored"] === true ? { olderStored: true as const } : {}),
     ...(rec["olderDue"] === true ? { olderDue: true as const } : {}),

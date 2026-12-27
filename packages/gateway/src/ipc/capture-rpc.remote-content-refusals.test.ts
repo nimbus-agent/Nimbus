@@ -146,6 +146,7 @@ describe("B3r act door: remote content is refused at submit and at accept", () =
       "linear.comment.create",
       "linear.issue.create",
       "linear.issue.update",
+      "monday.comment.add",
       "notion.block.append",
       "notion.page.update",
       "obsidian.note.append",
@@ -260,6 +261,7 @@ describe("B3r act door: remote content is refused at submit and at accept", () =
       "linear.comment.create",
       "linear.issue.create",
       "linear.issue.update",
+      "monday.comment.add",
       "teams.message.post",
       "teams.message.postChat",
     ];

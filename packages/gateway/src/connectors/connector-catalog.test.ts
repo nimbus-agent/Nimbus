@@ -92,10 +92,8 @@ describe("oauthProfileForService — supported providers", () => {
     expect(profile.defaultScopes).toContain("https://www.googleapis.com/auth/gmail.compose");
   });
 
-  test("returns Google provider profile for Photos", () => {
-    const profile = oauthProfileForService("google_photos");
-    expect(profile.provider).toBe("google");
-    expect(profile.defaultScopes.length).toBeGreaterThan(0);
+  test("the removed Google Photos connector has no OAuth profile", () => {
+    expect(() => oauthProfileForService("google_photos")).toThrow(/does not use OAuth/);
   });
 
   test("returns Microsoft provider profile for OneDrive", () => {

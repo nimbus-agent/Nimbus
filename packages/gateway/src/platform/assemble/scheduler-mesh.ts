@@ -12,6 +12,7 @@ import { loadNimbusCostFromConfigDir } from "../../config/cost-toml.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../../config/filesystem-toml.ts";
 import { loadNimbusIncidentScribeFromConfigDir } from "../../config/incident-scribe-toml.ts";
 import { loadNimbusIncidentFromConfigDir } from "../../config/incident-toml.ts";
+import { loadNimbusMondayFromConfigDir } from "../../config/monday-toml.ts";
 import {
   loadNimbusAutomationFromConfigDir,
   loadNimbusDecisionsFromConfigDir,
@@ -445,6 +446,7 @@ export async function createSchedulerWithMesh(
   const briefingSnapshotIntervalMinutes = (): number =>
     loadNimbusBriefingFromConfigDir(paths.configDir).snapshotIntervalMinutes;
   const finops = finopsSyncOptions(paths.configDir);
+  const mondayConfig = () => loadNimbusMondayFromConfigDir(paths.configDir);
   const flagBindings = () =>
     loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
       (c) => c.featureFlags,
@@ -456,6 +458,7 @@ export async function createSchedulerWithMesh(
       workdayConfig: workdayCfg,
       discordHistoryDays,
       briefingSnapshotIntervalMinutes,
+      mondayConfig,
       finops,
       flagBindings,
     });

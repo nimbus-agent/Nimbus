@@ -3,7 +3,7 @@
 
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 export type RepoFileStatus = "found" | "missing" | "over_cap" | "error";
 
@@ -38,7 +38,7 @@ export function recordRepoFiles(
       throw new Error(`repo_file ${repoUrn} ${r.path}: content is stored only for a found file`);
     }
   }
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM repo_file WHERE repo_urn = ?", [repoUrn]);
     for (const r of rows) {
       dbRun(
@@ -47,7 +47,7 @@ export function recordRepoFiles(
         [repoUrn, r.path, r.status, r.content, r.sizeBytes, r.detail, r.fetchedAt],
       );
     }
-  })();
+  });
 }
 
 export function readRepoFiles(db: Database, repoUrn: string): RepoFileRow[] {

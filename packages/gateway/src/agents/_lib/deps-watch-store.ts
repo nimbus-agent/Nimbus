@@ -9,7 +9,7 @@
  */
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type { DepsRiskFactorId } from "./deps-types.ts";
 
@@ -188,9 +188,9 @@ export function upsertDepsWatchMarkers(
   markers: readonly DepsWatchMarkerWrite[],
 ): void {
   if (markers.length === 0) return;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const m of markers) upsertDepsWatchMarker(db, m);
-  })();
+  });
 }
 
 /** `score IS NOT NULL` is in the query. */

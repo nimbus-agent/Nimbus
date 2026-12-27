@@ -92,7 +92,7 @@ describe("renderSummary", () => {
     expect(out).not.toContain("Resumable");
   });
 
-  test("a budget-stopped summary prints resume guidance and both flags", () => {
+  test("a budget-stopped summary prints resume guidance", () => {
     const out = renderSummary({
       understood: 12,
       skipped: 3,
@@ -103,11 +103,12 @@ describe("renderSummary", () => {
       preflightRefusal: null,
     });
     expect(out).toContain("stopped: byte budget reached");
-    expect(out).toContain("--renditions");
+    expect(out).toContain("--budget");
+    expect(out).not.toContain("--renditions");
     expect(out).toContain("nimbus media understand");
   });
 
-  test("a PRE-FLIGHT refusal prints the priced numbers, the budget, and both flags", () => {
+  test("a PRE-FLIGHT refusal prints the priced numbers, the budget, and the flag", () => {
     const out = renderSummary({
       understood: 0,
       skipped: 0,
@@ -131,10 +132,10 @@ describe("renderSummary", () => {
     expect(out).toContain("3.9 GB");
     expect(out).toContain("57 unknown");
     expect(out).toContain("2.0 GB");
-    // The flags that change the outcome, all three.
+    // The one flag that changes the outcome.
     expect(out).toContain("--budget");
-    expect(out).toContain("--renditions");
-    expect(out).toContain("--originals");
+    expect(out).not.toContain("--renditions");
+    expect(out).not.toContain("google_photos");
     // The mid-run stop block must NOT also appear: nothing was fetched or attempted here.
     expect(out).not.toContain("byte budget reached before every candidate");
     // "Understood 0 of 0" would say there was nothing to do, when a whole page was found and

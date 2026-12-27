@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 
 import { BUNDLED_CONNECTORS } from "./bundled-connector-registry.ts";
 import { UNBUNDLED_CONNECTOR_IDS } from "./connector-catalog.ts";
+import { isRetiredConnector } from "./retired-connectors.ts";
 
 const CONNECTOR_PACKAGE = "@nimbus-dev/connectors";
 
@@ -32,6 +33,8 @@ function exportedIds(): string[] {
       .filter((id) => /^[a-z0-9-]+$/.test(id))
       // Ids that ship as signed extensions are exported by the package but not bundled.
       .filter((id) => !(UNBUNDLED_CONNECTOR_IDS as readonly string[]).includes(id))
+      // A retired connector is not bundled even while the pinned package still exports it.
+      .filter((id) => !isRetiredConnector(id.replaceAll("-", "_")))
       .sort((a, b) => a.localeCompare(b))
   );
 }
@@ -56,6 +59,10 @@ describe("BUNDLED_CONNECTORS", () => {
 
   test("readwise is not bundled: it ships as a signed extension", () => {
     expect(Object.keys(BUNDLED_CONNECTORS)).not.toContain("readwise");
+  });
+
+  test("google-photos is not bundled: the connector was retired", () => {
+    expect(Object.keys(BUNDLED_CONNECTORS)).not.toContain("google-photos");
   });
 
   test("every entry is a lazy loader, not an eagerly evaluated module", () => {

@@ -75,23 +75,23 @@ describe("findCandidates — mime-keyed cloud services (PR 3)", () => {
   test("--modality image excludes a video sharing the same item type", () => {
     const cloud = freshIndexDb();
     insertItem(cloud, {
-      id: "google_photos:p1",
-      service: "google_photos",
-      type: "photo",
+      id: "onedrive:p1",
+      service: "onedrive",
+      type: "file",
       metadata: { mimeType: "image/jpeg" },
     });
     insertItem(cloud, {
-      id: "google_photos:p2",
-      service: "google_photos",
-      type: "photo",
+      id: "onedrive:p2",
+      service: "onedrive",
+      type: "file",
       metadata: { mimeType: "video/mp4" },
     });
 
     expect(findCandidates(cloud, { limit: 10, modality: "image" }).map((c) => c.itemId)).toEqual([
-      "google_photos:p1",
+      "onedrive:p1",
     ]);
     expect(findCandidates(cloud, { limit: 10, modality: "av" }).map((c) => c.itemId)).toEqual([
-      "google_photos:p2",
+      "onedrive:p2",
     ]);
   });
 
@@ -265,11 +265,7 @@ describe("buildModalityPredicate — Important 1: the empty-arm guard", () => {
       metadata: { mimeType: "application/pdf" },
     });
 
-    const predicate = buildModalityPredicate(
-      [],
-      ["google_drive", "google_photos", "onedrive"],
-      ["image/%"],
-    );
+    const predicate = buildModalityPredicate([], ["google_drive", "onedrive"], ["image/%"]);
     if (predicate === null) throw new Error("expected a predicate");
 
     const rows = cloud

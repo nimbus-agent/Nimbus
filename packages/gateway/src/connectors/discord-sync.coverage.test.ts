@@ -36,6 +36,8 @@ describe("a call budget that runs out on the listing that finishes the last guil
     channelIndex: number;
     lastMsgByChannel: Record<string, string>;
     olderByChannel: Record<string, unknown>;
+    roundRead?: boolean;
+    roundFailure?: string | null;
   };
 
   function cursorState(cursor: string | null): CursorState {
@@ -72,6 +74,8 @@ describe("a call budget that runs out on the listing that finishes the last guil
       channelIndex: 0,
       lastMsgByChannel: {},
       olderByChannel: {},
+      roundRead: false,
+      roundFailure: null,
     });
     db.close();
   });

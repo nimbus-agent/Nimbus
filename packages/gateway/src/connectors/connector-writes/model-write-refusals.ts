@@ -586,7 +586,7 @@ export { nullOptionalFieldRefusal, nullRefusedOptionalKeys } from "./null-option
 //    `body`, `gitlab_issue_create` `description` (optional), (C2) `github_pr_create`/`_update` `body`
 //    and `gitlab_mr_create`/`_update` `description` (optional), Linear's `linear_comment_create` `body`
 //    and `linear_issue_create`/`_update` `description` (optional); (0.19.0) the issue edits' body or
-//    description, the review `body` and each `comments[].body`; (0.25.0) the triage `note`/`comment`.
+//    description, the review `body` and each `comments[].body`; (0.25.0) the triage `note`/`comment`; monday `body` as its HTML.
 // Not scanned (re-checked against 0.5.0): the Gmail, Fastmail, IMAP, ProtonMail and iCloud sends
 // (text/plain), `gmail_draft_send` (a draft id only), Slack (the connector sends `text` only, no
 // blocks; mrkdwn has no inline image), Discord (`content` only, no embeds), Jira (one plain ADF
@@ -657,7 +657,7 @@ const REMOTE_CONTENT_SCANNED: Readonly<Record<string, RemoteContentScan>> = {
   gitlab_mr_note_create: { key: REQUIRED("body"), formats: always("forge-markdown") },
   bitbucket_pr_comment_create: { key: REQUIRED("body"), formats: always("forge-markdown") },
   gitlab_issue_create: { key: OPTIONAL("description"), formats: always("forge-markdown") },
-  // C2: pull request body and merge request description (titles are plain text, not scanned).
+  monday_comment_add: { key: REQUIRED("body"), formats: always("monday-html") },
   github_pr_create: { key: OPTIONAL("body"), formats: always("forge-markdown") },
   github_pr_update: { key: OPTIONAL("body"), formats: always("forge-markdown") },
   gitlab_mr_create: { key: OPTIONAL("description"), formats: always("forge-markdown") },

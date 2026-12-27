@@ -3,12 +3,11 @@ import {
   type DiscordHistoryDays,
   discordHistoryDepthDays,
 } from "../config/nimbus-toml-discord.ts";
-import { failWhenEveryPartFailed, httpFailed, unexpectedAnswer } from "../sync/request-failed.ts";
+import { httpFailed, roundFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import {
   RateLimitError,
   type Syncable,
   type SyncContext,
-  type SyncRequestFailedError,
   type SyncResult,
   syncNoopResult,
 } from "../sync/types.ts";
@@ -40,13 +39,8 @@ const TEXT_CHANNEL_TYPES = new Set([0, 5]);
 
 type DiscordAcc = DiscordUsage & {
   upserted: number;
-  /** Channels read plus everything that failed, and the failures. A read channel list stores nothing, so it is not counted. */
-  attempted: number;
-  readonly failures: SyncRequestFailedError[];
   /** Servers and channels the bot may not read. */
   refused: number;
-  /** This run read the server list, so it saw its round from the start. */
-  startedRound: boolean;
 };
 
 type StateRef = {
@@ -172,7 +166,6 @@ async function discordFetchGuildList(
   acc: DiscordAcc,
   finish: (n: DiscordSyncCursorV1, h: boolean) => SyncResult,
 ): Promise<SyncResult | undefined> {
-  acc.startedRound = true;
   const read = await discordList(ctx, token, "/users/@me/guilds", "discord servers", acc);
   if (read.kind === "failed") throw read.error;
   if (read.kind === "refused") throw httpFailed("discord servers", read.status);
@@ -181,9 +174,13 @@ async function discordFetchGuildList(
   return ids.length === 0 ? finish(ref.s, false) : undefined;
 }
 
-/** A server or channel that gave no list: counted for the run's warning, or logged as failed. */
+/**
+ * A server or channel that gave no list: counted for the run's warning, or logged as failed and
+ * remembered for the round.
+ */
 function notePartNotRead(
   ctx: SyncContext,
+  ref: StateRef,
   acc: DiscordAcc,
   read: Exclude<DiscordList, { kind: "list" }>,
 ): void {
@@ -191,8 +188,7 @@ function notePartNotRead(
     acc.refused += 1;
     return;
   }
-  acc.attempted += 1;
-  acc.failures.push(read.error);
+  ref.s = { ...ref.s, roundFailure: ref.s.roundFailure ?? read.error.message };
   ctx.logger.warn(
     { serviceId: SERVICE_ID, reason: read.error.message },
     "discord sync: a server or channel could not be read; it is tried again next round",
@@ -206,9 +202,15 @@ function discordFinishIfGuildsExhausted(
   if (ref.s.guildIndex < ref.s.guildIds.length) {
     return undefined;
   }
+  const nextRound = roundOver([], ref.s);
+  // The failed run stores the next round's start: kept where it was, it would ask only the same
+  // last channels again.
+  if (ref.s.roundFailure !== null && !ref.s.roundRead) {
+    throw roundFailed(ref.s.roundFailure, encodeCursor(nextRound));
+  }
   // An older page is due and this round got nearer to it: the next round comes soon.
   const hasMore = ref.s.olderStored === true && ref.s.olderDue === true;
-  return finish(roundOver([], ref.s), hasMore);
+  return finish(nextRound, hasMore);
 }
 
 async function discordFetchChannelList(
@@ -224,7 +226,7 @@ async function discordFetchChannelList(
   if (read.kind === "list") {
     channelIds = discordTextChannelIdsFromJson(read.list);
   } else {
-    notePartNotRead(ctx, acc, read);
+    notePartNotRead(ctx, ref, acc, read);
   }
   ref.s = {
     ...ref.s,
@@ -261,11 +263,11 @@ async function discordReadNewMessages(
   const path = `/channels/${encodeURIComponent(channelId)}/messages?limit=${String(PAGE_SIZE)}${from}`;
   const read = await discordList(ctx, token, path, "discord messages", acc);
   if (read.kind !== "list") {
-    notePartNotRead(ctx, acc, read);
+    notePartNotRead(ctx, ref, acc, read);
     ref.s = leaveChannel(ref.s, false);
     return;
   }
-  acc.attempted += 1;
+  ref.s = { ...ref.s, roundRead: true };
   discordUpsertMessagesFromPage(ctx, guildId, channelId, read.list, now, acc);
   const known = after === undefined ? undefined : ref.s.olderByChannel[channelId];
   const older = known ?? olderStart(after, read.list, PAGE_SIZE);
@@ -311,11 +313,11 @@ async function discordReadOlderMessages(
   const page = read.kind === "list" ? readOlderPage(read.list, ref.edge) : undefined;
   if (page === undefined) {
     const error = unexpectedAnswer("discord older messages");
-    notePartNotRead(ctx, acc, read.kind === "list" ? { kind: "failed", error } : read);
+    notePartNotRead(ctx, ref, acc, read.kind === "list" ? { kind: "failed", error } : read);
     ref.s = leaveChannel(ref.s, false);
     return;
   }
-  acc.attempted += 1;
+  ref.s = { ...ref.s, roundRead: true };
   discordUpsertMessagesFromPage(ctx, guildId, channelId, page.keep, now, acc);
   if ("before" in page.next && BigInt(page.next.before) >= BigInt(before)) {
     // The answer went no further back, so asking again soon would not either.
@@ -420,10 +422,7 @@ export function createDiscordSyncable(options: DiscordSyncableOptions): Syncable
         upserted: 0,
         bytesTransferred: 0,
         apiCalls: 0,
-        attempted: 0,
-        failures: [],
         refused: 0,
-        startedRound: false,
       };
 
       const finish = (next: DiscordSyncCursorV1, hasMore: boolean): SyncResult => {
@@ -433,9 +432,6 @@ export function createDiscordSyncable(options: DiscordSyncableOptions): Syncable
             "discord sync: the bot may not read some servers or channels; they were skipped",
           );
         }
-        // A failed run keeps its cursor. One that resumed a round would meet the same failing part
-        // first for ever, so it only logs.
-        if (acc.startedRound) failWhenEveryPartFailed(acc.attempted, acc.failures);
         return {
           cursor: encodeCursor(next),
           itemsUpserted: acc.upserted,

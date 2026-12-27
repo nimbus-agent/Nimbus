@@ -2,7 +2,7 @@
 
 Companion to [`manual-smoke-headless.md`](./manual-smoke-headless.md). The checklist is platform-agnostic; this file is the concrete command sequence for executing it on **Windows 11 with PowerShell 7**. Reusable across headless point releases (`v0.1.x`, `v0.2.0`, …) — substitute the version under test wherever `v0.1.0` is referenced below.
 
-Assumes the four connectors `google_drive`, `google_gmail`, `google_photos`, and `github` are authenticated. HITL triggers in §1.3 and §2.8 use Gmail and GitHub. On a different connector mix, swap to whatever HITL-gated write tool you have available — the gating behavior is connector-agnostic.
+Assumes the four connectors `google_drive`, `gmail`, `google_calendar`, and `github` are authenticated. HITL triggers in §1.3 and §2.8 use Gmail and GitHub. On a different connector mix, swap to whatever HITL-gated write tool you have available — the gating behavior is connector-agnostic.
 
 The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and gate the desktop app's publish for a release, not its headless binaries.
 
@@ -18,9 +18,9 @@ nimbus connector list
 # verify: 4 connectors, all 'healthy'
 
 # 0.2 Pause one connector to exercise the degraded Connector Health pane
-nimbus connector pause google_photos
+nimbus connector pause google_drive
 nimbus connector list
-# verify: google_photos shows non-healthy
+# verify: google_drive shows non-healthy
 
 # 0.3 Note the canonical Windows log dir (hardcoded in paths.ts:33-37)
 $logDir = Join-Path $env:LOCALAPPDATA 'Nimbus\data\logs'
@@ -52,7 +52,7 @@ Get-ChildItem $logDir
 ```powershell
 nimbus tui
 # verify: 5-pane layout (Query / ResultStream / ConnectorHealth / Watchers / SubTask)
-# verify: google_photos shows degraded in ConnectorHealth pane
+# verify: google_drive shows degraded in ConnectorHealth pane
 # verify: no stack traces
 
 # In a second PowerShell window:
@@ -257,7 +257,7 @@ VS Code Settings:
 
 ```powershell
 # Restore paused connector
-nimbus connector unpause google_photos
+nimbus connector unpause google_drive
 
 # Reset any settings toggled in VS Code (autoStartGateway, statusBarPollMs, askAgent, logLevel)
 ```
