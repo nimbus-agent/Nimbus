@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798384172311,
+  "lastUpdate": 1798387060884,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "decee1250ab1f87e845561d536f97ce11f5ca856",
-          "message": "feat(ui): the Incidents page shows a record's remediation proposals and the open findings, read-only (IC10b) (#2059)\n\nThe desktop Incidents page gains a record's remediation **proposals**\nand the open **findings**. Phase 10 incident engine, slice IC10b, which\ncompletes IC10 (spec § 5.10).\n\n- **Allowlist 135 → 137, by name:** exactly `incident.findings` and\n`incident.proposals` join `ALLOWED_METHODS`, so the renderer reaches\nfive incident reads (`findings`, `get`, `list`, `proposals`,\n`timeline`). `incident.remediate`, `incident.undo`, `incident.advisory`\nand `incident.advisorySet` stay off: the renderer can already answer a\nconsent prompt, so it must never also start an engine action or flip\nadvisory mode (§ 6, I57 (b)). Pinned by the Rust\n`allowlist_incident_reads_only` (exact `incident.` set) and\n`allowlist_exact_size`, and by the by-name, kind-gate and page-source\ntests in `security-invariants.test.ts`. Neither method is a no-timeout\nmethod.\n- **A desktop read revives nothing.** `incident.proposals` derives and\nstores on every call. From a `ui` connection it now passes `revive:\nfalse` (the same as the push), so only the owner's terminal listing\n(`cli`) returns a denied, expired, superseded or failed proposal to\n`proposed` with a fresh TTL. A renderer read cannot reopen a proposal\nthe owner refused. Tested at the service and at the RPC.\n- **The page runs nothing.** Each proposal shows its kind, tool, status,\nreversibility (the irreversible reason first), confidence and its terms,\nevidence items, blast radius, dry run, input and expiry, plus the\nreasons a rollback or flag revert was not proposed. For an open proposal\noutside advisory mode it shows the exact `nimbus incident remediate\n<record> --pick <proposal>` command with a copy button, built only when\nboth ids match the gateway's own `inc_`/`prp_` shapes, so a pasted\ncommand never carries text the gateway did not mint. A closed proposal\nsays to list again from a terminal. Findings show kind, service, key,\ntimes and the detail as escaped `key: value` text.\n- All gateway text goes through `safeText` (`showInvisible`). The page\nhas no `dangerouslySetInnerHTML`, `innerHTML`, anchor or image.\n`CopyMarkdownButton` gained an optional `label`; `stamp` moved into\n`incidents/safe.ts` so the timeline and the new views share it.\n\nNo migration, invariant, HITL type, egress class or static rule.\n\n**Verification.** `preflight:fast` passes. UI vitest: 121 files, 1,407\ntests. Gateway: `security-invariants.test.ts` 646, `incident-rpc` and\n`remediation` 63, `allowlist-resolves` green. **`cargo test` was not run\nlocally** (as for IC10a, this machine cannot compile the Tauri crate),\nso CI's Rust leg is the first run of the Rust pins; the list was checked\nsorted, unique and 137 long by script, and the TS pins parse the same\nRust source.\n\n**Stated bounds.** Read-only; copying the command is the page's only\naction. The findings list shows the first 50 open findings. `cli`/`ui`\nis client-declared on the local socket. Reply shapes are the gateway's\nown.\n\n**Docs.** `docs/SECURITY-INVARIANTS.md` (I7, 135 → 137 by name),\n`docs/architecture.md`, the roadmap (an IC10b sub-bullet that completes\nIC10), and the IPC and Tauri-allowlist skills. The status paragraph, the\ntop of `docs/CHANGELOG.md` and `docs/README.md` are batched into the\nnext batch docs PR (owner-approved exception); the proposed text is kept\nlocally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva",
-          "timestamp": "2026-11-18T07:41:24Z",
-          "tree_id": "17d72187330bd866c32b933ddd10541020593f5d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/decee1250ab1f87e845561d536f97ce11f5ca856"
-        },
-        "date": 1794988219297,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.75544494999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 176.4912009499989,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 241.71422914999783,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "33fd58e92327dadb6a4a0e0ffbf14352d308f5e8",
+          "message": "chore(nix): nimbus 12.24.0 (#2691)\n\nThe Nix flake now fetches v12.24.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-27T15:49:01Z",
+          "tree_id": "5df13e0ec2969827285a7b4f3ba23778b7a8dca6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/33fd58e92327dadb6a4a0e0ffbf14352d308f5e8"
+        },
+        "date": 1798387053748,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 254.2996802000045,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 253.50068369999934,
             "unit": "ms"
           }
         ]
