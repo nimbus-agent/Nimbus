@@ -191,7 +191,7 @@ The Engine calls connectors through the MCP tool interface only. No connector im
 | Integration | `bun test` | `packages/*/test/integration/**/*.test.ts` |
 | E2E CLI | `bun test` + Gateway subprocess | `packages/*/test/e2e/**/*.e2e.test.ts` |
 | UI components | Vitest + Testing Library | `packages/ui/test/**/*.test.tsx` |
-| E2E Desktop | Playwright + Tauri WebDriver | runs on push to `main` only (not on release tags); on a PR only with the `ci:e2e-desktop` label and a `packages/ui/` change |
+| E2E Desktop | `bun test` on a built app: sidecars present, packaged CLI and gateway run; on a push to `main` that changed `packages/ui/` and nightly (not on release tags); on a PR only with the `ci:e2e-desktop` label and a `packages/ui/` change |
 
 Coverage gates: Engine ≥ 85%, Vault ≥ 90%. New subsystems should target ≥ 85%.
 

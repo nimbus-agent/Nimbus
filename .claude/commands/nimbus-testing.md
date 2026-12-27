@@ -18,7 +18,7 @@ description: >
 | **2. Integration** | `bun test` + real SQLite | Multi-module, real DB | Seconds | Index queries, sync cycles, extension loading, Vault contracts |
 | **3. E2E CLI** | `bun test` + Gateway subprocess | Full CLI → Gateway → mock MCP | Seconds–minutes | Command flows, connector auth, HITL round-trips |
 | **4. UI Components** | Vitest + Testing Library | React components (jsdom) | Seconds | Tauri pages/components; use when `bun test` can't (no jsdom) |
-| **5. E2E Desktop** | Playwright + Tauri WebDriver | Full desktop app | Minutes | Full Tauri flows; runs on push to `main` only (a release tag does not run it), and on a PR only with the `ci:e2e-desktop` label |
+| **5. E2E Desktop** | `bun test` on a built app | The bundle: sidecars, packaged CLI and gateway | Minutes (after a build) | What `tauri build` produced, no window driven; runs on a push to `main` that changed `packages/ui/` and nightly (a release tag does not run it), and on a PR only with the `ci:e2e-desktop` label |
 
 **Pick the lowest layer that can meaningfully test the behaviour.** Unit first, integration only when DB state matters, E2E CLI only when the full Gateway process is required.
 
@@ -376,7 +376,8 @@ cd packages/ui && bunx vitest run --coverage
 # Specific test file
 bun test packages/gateway/src/engine/executor.test.ts
 
-# E2E desktop (CI only — requires a built Tauri app + WebDriver).
+# E2E desktop (needs a built app: `bun run desktop:stage -- --dev`, then `bunx tauri build` in
+# packages/ui; skipped without one, except when CI=true, where it fails).
 # There is NO test:e2e:desktop script; CI runs the directory directly.
 bun test packages/ui/test/e2e/
 
@@ -393,7 +394,7 @@ NIMBUS_RUN_QUERY_BENCH=1 bun test
 |---|---|
 | PR opened/updated | `pr-quality` on Ubuntu: lint (Biome), typecheck, unit + integration tests, `bun audit` — **plus** `pr-quality-cross-platform`: one `macos-15` leg and one `windows-2025` leg, each running the same whole-repo `bun test packages/gateway packages/cli scripts` as the push matrix, in one process |
 | Push to `main` / `develop` | Full 3-platform matrix: `windows-2025`, `macos-15`, `ubuntu-24.04` |
-| Push to `main` | E2E Desktop (Playwright + Tauri WebDriver) on all three platforms — not on release tags; on a PR only with the `ci:e2e-desktop` label and changes under `packages/ui/` |
+| Push to `main` changing `packages/ui/`, and nightly | E2E Desktop (build the app, check the bundle) on all three platforms — not on release tags; on a PR only with the `ci:e2e-desktop` label and changes under `packages/ui/` |
 
 The PR cross-platform legs carry **no coverage and no packaging** — both are Ubuntu-only by design
 (the coverage floor is CI-Linux-authoritative; packaging is a separate job). They **do** carry

@@ -859,7 +859,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 | **Client Library** | `@nimbus-dev/client` (MIT-licensed npm package) — typed IPC wrapper; `MockClient` for scripts and extensions |
 | **Testing — Gateway/CLI** | `bun test` |
 | **Testing — UI** | Vitest + `@testing-library/react` |
-| **Testing — E2E Desktop** | Playwright + Tauri WebDriver |
+| **Testing — E2E Desktop** | `bun test` on a built app: sidecars present, packaged CLI and gateway run |
 | **CI** | GitHub Actions — PR: Ubuntu `pr-quality`; Push: full 3-platform matrix |
 | **Release** | `bun build --compile` — single signed binary per platform |
 
@@ -940,7 +940,7 @@ Five-layer pyramid:
 2. **Integration (`bun test` + real SQLite)** — connector sync, index queries, extension loading and isolation. Each test gets a fresh temp dir + fresh DB.
 3. **E2E CLI (`bun test` + Gateway subprocess)** — full CLI command flows against a real Gateway backed by mock MCP servers.
 4. **UI Components (Vitest + Testing Library)** — React components in the Tauri WebView. Vitest is used here because `bun test` does not support jsdom.
-5. **E2E Desktop (Playwright + Tauri WebDriver)** — full desktop flows on all three platforms. Runs on push to `main` only (a release tag does not run it), and on a PR only when it carries the `ci:e2e-desktop` label and touches `packages/ui/`.
+5. **E2E Desktop (build check)** — builds the desktop app on all three platforms, then checks the build: every sidecar is in it, the channel marker is right, and the packaged CLI and gateway run (`scripts/desktop/check-desktop-bundle.ts`, called by `packages/ui/test/e2e/`). No window is opened or driven. Runs on a push to `main` that changed `packages/ui/` and nightly (a release tag does not run it), and on a PR only when it carries the `ci:e2e-desktop` label and touches `packages/ui/`. Without a build the test is skipped on a developer's machine and fails when `CI` is `true`.
 
 Run `bun run preflight` for full CI parity before opening a PR (`bun run preflight:fast` for the cheap static gates). Security scans: `bun audit`, `trivy`, and CodeQL on every PR; Dependabot alerts for vulnerable dependencies, with updates made in periodic manual passes ([`CONTRIBUTING.md` § Updating Dependencies](./CONTRIBUTING.md#updating-dependencies)); SonarCloud as a blocking quality gate. HIGH/CRITICAL findings block merges, except an npm advisory with no fix that holds an open, dated acceptance (see [`security-hardening.md`](./security-hardening.md#accepting-an-advisory-that-has-no-fix)). See [`testing.md`](./testing.md).
 

@@ -166,6 +166,56 @@ describe("matchesBumpPr", () => {
       ),
     ).toBe(true);
   });
+  const pr = (title: string, headRefName = "x") => [{ title, headRefName }];
+  test("a short name in a title that bumps nothing does not count", () => {
+    expect(
+      matchesBumpPr(
+        pr("fix(gateway): an editor client is refused owner writes"),
+        "@nimbus-dev/client",
+      ),
+    ).toBe(false);
+    expect(matchesBumpPr(pr("docs: sdkman note"), pkg)).toBe(false);
+    expect(matchesBumpPr(pr("chore(deps): document the sdkman install"), pkg)).toBe(false);
+  });
+
+  test("another npm scope's package of the same short name does not count", () => {
+    for (const [title, branch] of [
+      [
+        "chore(deps): bump @modelcontextprotocol/sdk from 1.29.0 to 1.32.2",
+        "dependabot/bun/modelcontextprotocol/sdk-1.32.2",
+      ],
+      ["chore: deps", "dependabot/npm_and_yarn/modelcontextprotocol/sdk-1.32.2"],
+      [
+        "chore(deps): update dependency @modelcontextprotocol/sdk",
+        "renovate/modelcontextprotocol-sdk-1.x",
+      ],
+      [
+        "build(deps): bump @aws-sdk/client-s3 from 3.1.0 to 3.2.0",
+        "dependabot/bun/aws-sdk/client-s3-3.2.0",
+      ],
+    ] as const) {
+      expect({ title, sdk: matchesBumpPr(pr(title, branch), pkg) }).toEqual({ title, sdk: false });
+      expect({ title, client: matchesBumpPr(pr(title, branch), "@nimbus-dev/client") }).toEqual({
+        title,
+        client: false,
+      });
+    }
+  });
+
+  test("a short name counts in a dependency bump's title or branch", () => {
+    expect(matchesBumpPr(pr("build(deps): bump nimbus-sdk to 4.1.0"), pkg)).toBe(true);
+    expect(matchesBumpPr(pr("chore(deps-dev): bump client, then tidy"), "@nimbus-dev/client")).toBe(
+      true,
+    );
+    expect(matchesBumpPr(pr("chore: newer libraries", "dev/x/bump-sdk-4.1"), pkg)).toBe(false);
+    expect(matchesBumpPr(pr("chore: newer libraries", "dev/x/deps-sdk-4.1"), pkg)).toBe(true);
+    expect(matchesBumpPr(pr("chore: newer libraries", "deps/sdk-4.1"), pkg)).toBe(true);
+  });
+
+  test("the full name counts in any title", () => {
+    expect(matchesBumpPr(pr("feat: take @nimbus-dev/sdk 4.1"), pkg)).toBe(true);
+  });
+
   test("an unrelated open PR does not count as an in-flight bump", () => {
     expect(matchesBumpPr([{ title: "fix: typo in README", headRefName: "fix/readme" }], pkg)).toBe(
       false,

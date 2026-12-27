@@ -249,20 +249,50 @@ export interface PrRef {
   headRefName: string;
 }
 
+const DEPS_BUMP_TITLE = /^(?:chore|build)\(deps[^)]*\)/;
+
+/**
+ * `short` as a word of its own. `aws-sdk`, `client-s3`, `sdkman` and `some-scope/sdk` are other
+ * names; the prefixes listed are the ones a bump of ours is written with.
+ */
+function shortNamePattern(short: string): RegExp {
+  const name = short.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const before = [
+    "^",
+    "[^a-z0-9/_.-]",
+    "(?:nimbus|deps|bump)-",
+    "(?:nimbus-dev|deps|chore|build)/",
+  ].join("|");
+  return new RegExp(`(?:${before})${name}(?![a-z0-9]|-[a-z])`);
+}
+
+/** Does this PR name `short` (not the full name) as the dependency it bumps? */
+function namesShortName(pr: PrRef, short: string): boolean {
+  const title = pr.title.toLowerCase();
+  const branch = pr.headRefName.toLowerCase();
+  const depsBranch = branch.includes("deps") || branch.includes("nimbus-dev");
+  if (!DEPS_BUMP_TITLE.test(title) && !depsBranch) return false;
+  // A PR that names another npm scope's package of this short name is about that one.
+  const otherScope = [...`${title} ${branch}`.matchAll(/@([a-z0-9._-]+)\/([a-z0-9._-]+)/g)];
+  if (otherScope.some((m) => m[1] !== "nimbus-dev" && m[2] === short)) return false;
+  const word = shortNamePattern(short);
+  return word.test(title) || word.test(branch);
+}
+
 /**
  * Is one of these open PRs an in-flight bump of `pkg`? Matched in memory over
  * title + branch rather than through `gh --search`, so the gate does not depend
  * on an opaque relevance ranker and every naming variant is testable offline.
- * Both the full name (`@nimbus-dev/sdk`) and the short name (`sdk`) count —
- * Dependabot, Renovate and humans all title these differently.
+ * The full name (`@nimbus-dev/sdk`) counts anywhere. The short name (`sdk`)
+ * counts only in a dependency bump, because it is an ordinary word.
  */
 export function matchesBumpPr(prs: readonly PrRef[], pkg: string): boolean {
   const full = pkg.toLowerCase();
   const short = (pkg.split("/").pop() ?? pkg).toLowerCase();
-  return prs.some((pr) => {
-    const hay = `${pr.title} ${pr.headRefName}`.toLowerCase();
-    return hay.includes(full) || hay.includes(short);
-  });
+  return prs.some(
+    (pr) =>
+      `${pr.title} ${pr.headRefName}`.toLowerCase().includes(full) || namesShortName(pr, short),
+  );
 }
 
 export interface ConsumerReading {
