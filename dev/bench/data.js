@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798409160833,
+  "lastUpdate": 1798410069617,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7901023f8f98210df404ab33773304e73783e2fb",
-          "message": "fix(deps): delete the stale picomatch GHSA-fc5q-39xc-vjpf accepted-advisory row (bun audit no longer reports it) (#2071)\n\n`Dependency audit` is red on every open PR (first seen on #2069):\n\n```\naudit:advisories stale picomatch@GHSA-fc5q-39xc-vjpf: no longer reported by bun audit — delete the row rather than leave drift\n```\n\nThe row was added by #2044 on 2026-11-17 when the advisory had no\npatched release. `bun audit` no longer reports it: the lockfile still\nresolves picomatch 4.0.7, so the advisory itself was withdrawn or\nre-scoped. As the row's own `unblockedBy` says, the gate now fails on\nthe stale row until it is deleted. This PR deletes it.\n\nVerified locally: `bun run audit:advisories` → `OK (4 live advisories,\nall accounted for by 4 accepted row(s))`; `bun run preflight:fast`\npassed.\n\nNo code, config or lockfile change. Core docs unchanged: nothing in\nCLAUDE.md, the roadmap, architecture, docs/README or cli-reference names\nthis advisory.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T17:51:41Z",
-          "tree_id": "ff3713437571648a276633fe889af07fba4e8640",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7901023f8f98210df404ab33773304e73783e2fb"
-        },
-        "date": 1795025373295,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 168.22716784999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 168.81352099999967,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.14118305000156,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3dfaa1c280dbacbe23f22938e5020f0cb91403ed",
+          "message": "test: remove the causes of flaky and machine-dependent tests (#2703)\n\nTests only (and one lowered line in the file-size baseline). Nothing changes for a user.\n\n**Flaky tests, from the tracker #2551.** The cause is removed for these:\n\n- E2E gateway fixture: its folder is removed with `rmDirWithRetry`, so a handle Windows still holds no longer fails `afterAll` with EBUSY.\n- Lock fixture: the worker closes its database and answers before it is stopped, instead of a 20 ms sleep. The worker still holds the lock from another thread.\n- Trivy `killAll` queue: waits for the fake child to be live, not for 10 ms.\n- `parseLinkHeader` linearity: four sizes with `expectLinearGrowth`, and repeats per shape that put the smallest size well above the clock's floor.\n- Remote-content linearity: garbage is collected before each timed run. The bounds are unchanged.\n- Audit shipper: the three cases that slept use the fake clock, and their counts are now exact.\n- Spawn-bench stderr tail: 25 lines arrive in two chunks, not with 25 timers.\n- Real-Chromium tests: a `beforeAll` takes the cold start.\n- `user-mcp-write-grant`: the `mkdir` step no longer tries `New-Item`. The CI sandbox does not have it, and the cases with this step take 16 to 50 s there, probably because of that lookup. The `cmd mkdir` fallback starts `cmd` through `Process`; `& cmd.exe` fails inside the AppContainer before it starts anything.\n- `assemble.test.ts`: the assembly is tried again with fresh ports on `EADDRINUSE`, at most three times.\n- `wrapper-observation-os`: the declared host is `one.one.one.one`, whose addresses do not rotate.\n- `demo-tour.e2e`: on Windows it no longer asks whether an old process number is alive, because Windows gives numbers out again. It reads the CLI's answer and the removed state file instead.\n\nTwo are not fixed yet, but a failed assertion now names its cause: `running-upgrade.test.ts` and `toolgen-run.same-process.test.ts`.\n\n**Exit codes.** Bun ignores `process.exitCode = undefined`, so eight CLI test files that restored an unset code ended with 1 or 2 although every test passed. They now restore 0. A run of one file shows it; CI's `--parallel` runs do not.\n\n**Installer tests.** The tests that run `install.ps1` used the real registry of the computer:\n\n- The installer refuses to run beside the desktop app. On a computer where the app is installed, all nine of them failed.\n- The installer adds its folder to the user's `PATH`. Each test added an entry to the real `PATH` and took it out again afterwards.\n\nThey now run the script with PowerShell's `HKCU:` drive pointing at a new, empty key, which is removed at the end. `install.ps1` is unchanged. This also makes two things testable that were only checked by reading the script's text: the entry it writes to `PATH`, and the refusal beside the desktop app.\n\n**How it was checked** (Windows 11, Bun 1.4.5; macOS and Linux are left to CI)\n\n- For the timing tests, a slowdown or a wrong rule put into the code on purpose turns them red. With 20 ms of work added before the spawn, the old `killAll` test times out and the new one passes. With a port held on purpose, the assembly succeeds on the second attempt.\n- Ten runs of each file of the first group, four at a time: 89 of 90 passed. The one failure was in the middle of `extension-handshake.e2e.test.ts` (`hr=0x8000ffff` from the sandbox helper's profile step); ten runs of that file one after another passed.\n- Each of the eight CLI files alone: exit 1 or 2 before, 0 after.\n- The installer tests passed three times in a row with the desktop app installed, and left no test key and no `PATH` entry behind.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T00:15:00+02:00",
+          "tree_id": "a217822540051cfdbfdf8457e0cfcecc452e5d65",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3dfaa1c280dbacbe23f22938e5020f0cb91403ed"
+        },
+        "date": 1798410063211,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.80834910000158,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.49997884999647,
             "unit": "ms"
           }
         ]
