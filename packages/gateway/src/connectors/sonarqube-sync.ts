@@ -242,7 +242,7 @@ async function walkIssueQuery(
     }
     tally.page(outcome.parsed);
     const issues = extractIssues(outcome.parsed);
-    upserted += upsertSonarIssues(run, issues, scmUrls);
+    upserted += upsertSonarIssues(run, issues, projectKeys, scmUrls);
     const total = extractTotal(outcome.parsed);
     if (issues.length < PAGE_SIZE || page * PAGE_SIZE >= total) {
       break;
@@ -254,6 +254,7 @@ async function walkIssueQuery(
 function upsertSonarIssues(
   run: SonarRun,
   issues: readonly unknown[],
+  requestedProjectKeys: readonly string[],
   scmUrlByProjectKey: ReadonlyMap<string, string>,
 ): number {
   return upsertMapped(run.ctx, issues, (issue) => {
@@ -261,6 +262,7 @@ function upsertSonarIssues(
       baseUrl: run.creds.base,
       organization: run.creds.organization,
       syncedAt: run.now,
+      requestedProjectKeys,
       scmUrlByProjectKey,
     });
     run.strays.note(run.strays.issues, row);

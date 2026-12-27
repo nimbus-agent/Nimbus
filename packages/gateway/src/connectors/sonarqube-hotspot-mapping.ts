@@ -71,7 +71,7 @@ export function mapSonarHotspotToItem(
     key,
     project_key: projectKey,
     component,
-    file_path: extractFilePath(component),
+    file_path: extractFilePath(component, projectKey ?? ""),
     line: pickIntField(row, "line"),
     rule: stringField(row, "ruleKey") ?? null,
     security_category: stringField(row, "securityCategory") ?? null,
