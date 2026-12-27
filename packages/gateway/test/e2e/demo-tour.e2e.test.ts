@@ -359,7 +359,10 @@ describe("nimbus demo: the whole flow, end to end, on temp roots", () => {
       const pidAfter = readGatewayPid(demoDataDir);
       expect(pidAfter).toBeDefined();
       expect(pidAfter).not.toBe(pidBefore);
-      // The old number is not probed: Windows gives process numbers out again.
+      // Not asked on Windows, which soon gives a process number out again.
+      if (process.platform !== "win32" && pidBefore !== undefined) {
+        expect(isAlive(pidBefore)).toBe(false);
+      }
       if (pidAfter !== undefined) expect(isAlive(pidAfter)).toBe(true);
       expectNoOutboundRequests();
     },
@@ -467,10 +470,11 @@ describe("nimbus demo: the whole flow, end to end, on temp roots", () => {
 
     const r = await cli(["demo", "stop"], CLI_TIMEOUT_MS);
     expect(r.code).toBe(0);
-    // The CLI prints this only after `stopAndWaitForExit` saw the process end. The old number is
-    // not probed: Windows gives process numbers out again.
+    // The CLI prints this only after `stopAndWaitForExit` saw the process end.
     expect(r.stdout).toContain("Demo gateway stopped.");
     expect(readGatewayPid(demoDataDir)).toBeUndefined();
+    // Not asked on Windows, which soon gives a process number out again.
+    if (process.platform !== "win32") expect(isAlive(pidBefore)).toBe(false);
   });
 
   test("7. every file under the would-be REAL Nimbus directories is inside the demo root", () => {

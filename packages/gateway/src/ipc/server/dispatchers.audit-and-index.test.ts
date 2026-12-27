@@ -130,6 +130,31 @@ describe("tryDispatchDeploymentRpc", () => {
     const { ctx } = makeCtx({ localIndex });
     await expect(tryDispatchDeploymentRpc(ctx, "deployment.annotate", {})).rejects.toBeDefined();
   });
+  test.each([
+    ["prod", "billing"],
+    ["preview", null],
+  ])("a deployment to %s is linked to the service %p at once", async (environment, service) => {
+    const db = trackedDb();
+    const configDir = mkdtempSync(join(tmpdir(), "nimbus-annotate-"));
+    writeFileSync(
+      join(configDir, "nimbus.toml"),
+      '[ci.service.billing]\nrepos = ["github:acme/billing"]\n',
+    );
+    const { ctx } = makeCtx({ localIndex: new LocalIndex(db), configDir });
+    await tryDispatchDeploymentRpc(ctx, "deployment.annotate", {
+      service: "billing",
+      provider: "github-actions",
+      environment,
+      sha: "abcdef1",
+      ref: "main",
+      status: "failure",
+      started_at_ms: Date.now() - 1000,
+    });
+    const row = db.query("SELECT metadata FROM graph_entity WHERE type = 'deployment'").get() as {
+      metadata: string;
+    };
+    expect(JSON.parse(row.metadata).affectedService).toBe(service);
+  });
 });
 
 describe("tryDispatchReindexRpc", () => {

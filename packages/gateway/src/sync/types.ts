@@ -225,7 +225,10 @@ export interface SyncResult {
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
   dropped?: { undeclaredType: number; malformed: number; oversized: number };
-  /** Set when the run stopped before the end of the source (a fixed reason); nothing was pruned. */
+  /**
+   * Set when the run stopped before the end of the source (a fixed reason); nothing was pruned for
+   * the part that was cut off.
+   */
   truncated?: string;
 }
 

@@ -71,8 +71,7 @@ test("reports zero truncated sources and no truncation gap when the window is al
   });
   extracted("a", 1_000, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: 1_000,
-    watermarkId: "z",
+    arrivalSeq: 1_000,
     lastPassAt: 1_000,
     lastPassNew: 1,
     scannedItems: 1,
@@ -106,8 +105,7 @@ test("reports a precise truncated-source count instead of a blanket cap disclaim
   });
   extracted("a", 1_000, 0.9);
   writePassState(fixture.db, {
-    watermarkMs: 2_000,
-    watermarkId: "z",
+    arrivalSeq: 2_000,
     lastPassAt: 1_000,
     lastPassNew: 1,
     scannedItems: 2,

@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { discoverClosedEpics } from "./theme-discover.ts";
 
@@ -38,7 +39,7 @@ function seedEpic(
 
 function freshDb(): Database {
   const db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, 53);
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   return db;
 }
 
@@ -49,7 +50,7 @@ test("discovers only CLOSED epics", () => {
   seedEpic(db, { id: "jira:C", modifiedAt: 12, statusCategory: "in_progress" });
   seedEpic(db, { id: "jira:D", modifiedAt: 13, statusCategory: "unknown" });
 
-  const found = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+  const found = discoverClosedEpics(db, { after: 0, upTo: Number.MAX_SAFE_INTEGER, batchSize: 50 });
   expect(found.map((e) => e.itemId).sort()).toEqual(["jira:A", "jira:B"]);
   db.close();
 });
@@ -57,42 +58,47 @@ test("discovers only CLOSED epics", () => {
 test("skips non-epic issues", () => {
   const db = freshDb();
   seedEpic(db, { id: "jira:A", modifiedAt: 10, statusCategory: "done", issueType: "Bug" });
-  expect(discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 })).toEqual([]);
+  expect(
+    discoverClosedEpics(db, { after: 0, upTo: Number.MAX_SAFE_INTEGER, batchSize: 50 }),
+  ).toEqual([]);
   db.close();
 });
 
-test("resumes strictly after the composite watermark", () => {
-  // Three rows share modified_at = 10. Resuming on watermark_ms alone would
-  // either re-scan all three or skip the two after the tie.
+test("resumes strictly after the arrival number, and reads no further than the upper one", () => {
+  // The three share modified_at = 10: only the arrival number tells them apart.
   const db = freshDb();
   seedEpic(db, { id: "jira:A", modifiedAt: 10, statusCategory: "done" });
   seedEpic(db, { id: "jira:B", modifiedAt: 10, statusCategory: "done" });
   seedEpic(db, { id: "jira:C", modifiedAt: 10, statusCategory: "done" });
 
   const found = discoverClosedEpics(db, {
-    watermarkMs: 10,
-    watermarkId: "jira:A",
+    after: 1,
+    upTo: 2,
     batchSize: 50,
   });
-  expect(found.map((e) => e.itemId)).toEqual(["jira:B", "jira:C"]);
+  expect(found.map((e) => e.itemId)).toEqual(["jira:B"]);
   db.close();
 });
 
-test("respects batchSize and returns rows in watermark order", () => {
+test("respects batchSize and returns rows in the order they arrived", () => {
   const db = freshDb();
   seedEpic(db, { id: "jira:C", modifiedAt: 30, statusCategory: "done" });
   seedEpic(db, { id: "jira:A", modifiedAt: 10, statusCategory: "done" });
   seedEpic(db, { id: "jira:B", modifiedAt: 20, statusCategory: "done" });
 
-  const found = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 2 });
-  expect(found.map((e) => e.itemId)).toEqual(["jira:A", "jira:B"]);
+  const found = discoverClosedEpics(db, { after: 0, upTo: Number.MAX_SAFE_INTEGER, batchSize: 2 });
+  expect(found.map((e) => e.itemId)).toEqual(["jira:C", "jira:A"]);
   db.close();
 });
 
 test("reports body truncation so the brief can count it", () => {
   const db = freshDb();
   seedEpic(db, { id: "jira:A", modifiedAt: 10, statusCategory: "done", bodyComplete: 0 });
-  const [found] = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+  const [found] = discoverClosedEpics(db, {
+    after: 0,
+    upTo: Number.MAX_SAFE_INTEGER,
+    batchSize: 50,
+  });
   expect(found?.bodyComplete).toBe(false);
   db.close();
 });
@@ -103,7 +109,11 @@ test("exposes the epic key children point at, and no connector service field", (
   // connector one here is how that distinction gets lost.
   const db = freshDb();
   seedEpic(db, { id: "jira:A", modifiedAt: 10, statusCategory: "done" });
-  const [found] = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+  const [found] = discoverClosedEpics(db, {
+    after: 0,
+    upTo: Number.MAX_SAFE_INTEGER,
+    batchSize: 50,
+  });
   expect(found?.epicKey).toBe("A");
   expect(found).not.toHaveProperty("service");
   db.close();
@@ -123,7 +133,9 @@ test("a non-jira row is never discovered, even with jira-shaped metadata", () =>
      VALUES ('linear:L1', 'linear', 'issue', 'L1', 'T', 'b', 1, ?, 10, 1, 0)`,
     [JSON.stringify({ meta_v: 1, status_category: "done", issue_type: "Epic" })],
   );
-  expect(discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 })).toEqual([]);
+  expect(
+    discoverClosedEpics(db, { after: 0, upTo: Number.MAX_SAFE_INTEGER, batchSize: 50 }),
+  ).toEqual([]);
   db.close();
 });
 
@@ -138,7 +150,11 @@ test("a NULL body comes back as an empty string, never null", () => {
      VALUES ('jira:NB', 'jira', 'issue', 'NB', 'T', NULL, 1, ?, 10, 1, 0)`,
     [JSON.stringify({ meta_v: 1, status_category: "done", issue_type: "Epic" })],
   );
-  const [found] = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+  const [found] = discoverClosedEpics(db, {
+    after: 0,
+    upTo: Number.MAX_SAFE_INTEGER,
+    batchSize: 50,
+  });
   expect(found?.body).toBe("");
   db.close();
 });
@@ -157,7 +173,7 @@ test("a non-JSON metadata row elsewhere in item does not break discoverClosedEpi
                        metadata, modified_at, synced_at, pinned)
      VALUES ('jira:BAD', 'jira', 'issue', 'BAD', 'T', 'b', 1, 'not json', 11, 1, 0)`,
   );
-  const found = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+  const found = discoverClosedEpics(db, { after: 0, upTo: Number.MAX_SAFE_INTEGER, batchSize: 50 });
   expect(found.map((e) => e.itemId)).toEqual(["jira:GOOD"]);
   db.close();
 });
@@ -172,7 +188,11 @@ test("a missing resolved_at_ms is absent, never 0", () => {
      VALUES ('jira:N', 'jira', 'issue', 'N', 'T', 'b', 1, ?, 10, 1, 0)`,
     [JSON.stringify({ meta_v: 1, status_category: "done", issue_type: "Epic" })],
   );
-  const [found] = discoverClosedEpics(db, { watermarkMs: 0, watermarkId: "", batchSize: 50 });
+  const [found] = discoverClosedEpics(db, {
+    after: 0,
+    upTo: Number.MAX_SAFE_INTEGER,
+    batchSize: 50,
+  });
   expect(found?.resolvedAtMs).toBeUndefined();
   db.close();
 });
