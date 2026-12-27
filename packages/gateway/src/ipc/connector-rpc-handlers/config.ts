@@ -17,7 +17,11 @@ import {
 import { createUserMcpSyncable } from "../../connectors/user-mcp-sync.ts";
 import { APPROVER_BY_KIND } from "../../mcp-sink/capture-client-policy.ts";
 import { MIN_SYNC_INTERVAL_MS } from "../../sync/constants.ts";
-import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
+import {
+  ConnectorRpcError,
+  refuseRetiredConnector,
+  requireRegisteredSchedulerServiceId,
+} from "../connector-rpc-shared.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 import { emitConfigChanged, pauseConnector, resumeConnector } from "./lifecycle.ts";
 
@@ -306,6 +310,8 @@ const VALID_DEPTHS = ["metadata_only", "summary", "full"] as const;
 
 export function handleConnectorSetConfig(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex, syncScheduler, notify } = ctx;
+  // Before the registration check and before depth or interval are written.
+  if (rec?.["enabled"] === true) refuseRetiredConnector(rec);
   const id = requireRegisteredSchedulerServiceId(rec, localIndex);
   const intervalMs = rec?.["intervalMs"];
   const depth = rec?.["depth"];

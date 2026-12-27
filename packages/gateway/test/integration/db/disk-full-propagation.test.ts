@@ -196,7 +196,8 @@ describe("disk-full propagation through migrated stores", () => {
       expect(() =>
         insertPerson(db, {
           id: "p:test",
-          displayName: "test",
+          // Longer than a page, so it cannot fit in space left over on one.
+          displayName: "test".repeat(2000),
           canonicalEmail: null,
           githubLogin: null,
           gitlabLogin: null,

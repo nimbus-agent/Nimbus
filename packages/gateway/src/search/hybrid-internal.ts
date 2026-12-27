@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { type ServiceFilter, serviceCondition } from "../index/service-filter.ts";
 
 import { type DualSearchOptions, vectorSearchChunksDual } from "./dual-search.ts";
 import type { HybridIndexedItem, HybridSearchOptions, HybridSearchResult } from "./hybrid-types.ts";
@@ -77,14 +78,15 @@ export function loadBm25Hits(
   db: Database,
   fts: string,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
   opts: HybridSearchOptions,
 ): Bm25Hit[] {
   const params: Array<string | number> = [];
   let whereExtra = "";
-  if (serviceFilter !== undefined) {
-    whereExtra += " AND i.service = ?";
-    params.push(serviceFilter);
+  const inServices = serviceCondition(serviceFilter);
+  if (inServices !== undefined) {
+    whereExtra += ` AND ${inServices.sql}`;
+    params.push(...inServices.params);
   }
   if (opts.itemType !== undefined && opts.itemType !== "") {
     whereExtra += " AND i.type = ?";
@@ -135,7 +137,7 @@ export function keywordHits(
   db: Database,
   nameQ: string,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
   opts: HybridSearchOptions,
 ): Bm25Hit[] {
   const terms = ftsTerms(nameQ);
@@ -177,7 +179,7 @@ function hasWindow(opts: HybridSearchOptions): boolean {
 function applyVectorFilters(
   dualOpts: DualSearchOptions,
   opts: HybridSearchOptions,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
 ): void {
   if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
   if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
@@ -189,7 +191,7 @@ function applyVectorFilters(
 function dualVectorOptions(
   opts: HybridSearchOptions,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
 ): DualSearchOptions {
   const dualOpts: DualSearchOptions = {
     limit: vectorCandidateLimit(limit, {
@@ -213,7 +215,7 @@ export function runVectorSearch(
   db: Database,
   opts: HybridSearchOptions,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
   nameQ: string,
 ): VectorChunkHit[] {
   const semantic = opts.semantic ?? true;

@@ -26,6 +26,12 @@ export interface ContextTruncation {
   readonly total: number;
   /** `total` is a floor, not an exact count: the probe itself hit its ceiling. */
   readonly atLeast: boolean;
+  /**
+   * "4 of the 25 indexed commits": set when items of a kind the question named are all that was left
+   * out, and then said instead of the totals. Also set when `total` is not above `shown`: under vector
+   * ranking the other items given need not be matches, and the totals would hide what was left out.
+   */
+  readonly kindShare?: string;
 }
 
 /**
@@ -35,10 +41,11 @@ export interface ContextTruncation {
  * noise is what gets skimmed past on the one answer where it mattered.
  */
 export function contextTruncationLine(t: ContextTruncation): string | undefined {
-  if (t.total <= t.shown) return undefined;
+  if (t.total <= t.shown && t.kindShare === undefined) return undefined;
   const total = t.atLeast ? `at least ${String(t.total)}` : String(t.total);
+  const given = t.kindShare ?? `${String(t.shown)} indexed items, but ${total} match`;
   return (
-    `_Note: this answer was given ${String(t.shown)} indexed items, but ${total} match. ` +
+    `_Note: this answer was given ${given}. ` +
     "Any list above is a sample, not the complete set — run `nimbus query` or `nimbus search` " +
     "for the full result._"
   );

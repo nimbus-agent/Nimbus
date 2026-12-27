@@ -1,3 +1,4 @@
+import { throwIfAskStopped } from "./ask-stopped.ts";
 import type { LlmProviderError } from "./provider-error.ts";
 import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availability.ts";
 import {
@@ -292,6 +293,7 @@ export class LlmRouter {
       const target = adjusted.kind === "route" ? adjusted.route : route;
       if (adjusted.kind === "route") addSkipped(skipped, ...searched); // behind `route` otherwise
       if (attempted.has(target.routeId)) continue;
+      throwIfAskStopped(opts.signal); // stopped while the routes were probed: nothing is sent
       attempted.add(target.routeId);
       // A route that already streamed is not failed over: the next answer would follow a partial one.
       const call = watchStreaming(adjusted.opts);
@@ -299,6 +301,7 @@ export class LlmRouter {
         const out = await target.provider.generate(call.opts);
         return skipped.length === 0 ? out : { ...out, failover: { skipped } };
       } catch (err) {
+        throwIfAskStopped(opts.signal); // a stopped call is not a failed one: no other route is tried
         lastError = err;
         if (!isTransportFailure(err) || call.streamed()) {
           throw err; // Auth, request, or unclassified: the next vendor cannot do better.

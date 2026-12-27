@@ -97,7 +97,12 @@ export async function linearSnapshotIfDue(
 ): Promise<number | undefined> {
   const now = Date.now();
   if (
-    !snapshotDue(prevSnapAt ?? null, now, snapshotIntervalMs(options.snapshotIntervalMinutes?.()))
+    !snapshotDue(
+      prevSnapAt ?? null,
+      now,
+      snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
+      ctx.forced,
+    )
   ) {
     return prevSnapAt;
   }

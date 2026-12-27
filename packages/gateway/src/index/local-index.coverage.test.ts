@@ -7,7 +7,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import { getConnectorHealth, transitionHealth } from "../connectors/health.ts";
+import { transitionHealth } from "../connectors/health.ts";
 import type { DualVectorsOutcome } from "../embedding/embedding-readiness.ts";
 import { upsertIndexedItem } from "./item-store.ts";
 import { LocalIndex, type SemanticSearchDeps } from "./local-index.ts";
@@ -187,21 +187,6 @@ describe("connector health on the persisted status", () => {
     expect(github?.healthRetryAfterMs).toBe(1_900_000_000_000);
     const [slack] = idx.persistedConnectorStatuses("slack");
     expect(slack?.healthRetryAfterMs).toBeNull();
-    db.close();
-  });
-
-  test("markConnectorReauthenticated clears unauthenticated, and only unauthenticated", () => {
-    const { idx, db } = openIndex();
-    transitionHealth(db, "github", { type: "unauthenticated" });
-    idx.markConnectorReauthenticated("github");
-    expect(getConnectorHealth(db, "github").state).toBe("healthy");
-
-    const retryAt = new Date(1_900_000_000_000);
-    transitionHealth(db, "jira", { type: "rate_limited", retryAfter: retryAt });
-    idx.markConnectorReauthenticated("jira");
-    const jira = getConnectorHealth(db, "jira");
-    expect(jira.state).toBe("rate_limited");
-    expect(jira.retryAfter?.getTime()).toBe(1_900_000_000_000);
     db.close();
   });
 });

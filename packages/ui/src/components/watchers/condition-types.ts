@@ -22,4 +22,5 @@ export const DEFAULT_CONDITION_TYPE: ConditionType = "incident_opened";
  */
 export const DEFAULT_CONDITION_JSON = '{ "filter": {} }';
 
-export const ACTION_TYPES = ["notify", "webhook", "workflow"] as const;
+/** The one action the engine performs: a notification. `watcher.create` refuses any other. */
+export const WATCHER_ACTION_TYPE = "notify";

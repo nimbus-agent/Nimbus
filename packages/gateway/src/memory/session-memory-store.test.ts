@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../index/local-index.ts";
 import { isVecLoaded, tryLoadSqliteVec } from "../index/sqlite-vec-load.ts";
+import { AskStoppedError } from "../llm/ask-stopped.ts";
 import { SessionMemoryStore } from "./session-memory-store.ts";
 
 function vecAvailable(): boolean {
@@ -15,6 +16,35 @@ function vecAvailable(): boolean {
 const VEC_AVAILABLE = vecAvailable();
 
 describe.skipIf(!VEC_AVAILABLE)("SessionMemoryStore", () => {
+  test("a stop while either half is embedded saves neither; without one both are saved", async () => {
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    let stopAt = "reply";
+    let ac = new AbortController();
+    const store = new SessionMemoryStore({
+      db,
+      dims: 384,
+      embedText: async (text) => {
+        if (text === stopAt) ac.abort();
+        return new Float32Array(384).fill(0.1);
+      },
+    });
+    const turn = [
+      { sessionId: "s", role: "user", text: "question", createdAt: 1 },
+      { sessionId: "s", role: "assistant", text: "reply", createdAt: 2 },
+    ] as const;
+    for (stopAt of ["question", "reply"]) {
+      ac = new AbortController();
+      await expect(store.appendAll(turn, ac.signal)).rejects.toBeInstanceOf(AskStoppedError);
+      expect(await store.getRecentTurns("s", 10)).toEqual([]);
+    }
+    stopAt = "nothing";
+    await store.appendAll(turn, new AbortController().signal);
+    expect((await store.getRecentTurns("s", 10)).map((t) => t.text)).toEqual(["question", "reply"]);
+    expect(await store.recall("s", "question")).toHaveLength(2);
+    db.close();
+  });
+
   test("append and recall scoped to session_id", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);

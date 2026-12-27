@@ -72,6 +72,7 @@ export type ExplainPartial = {
   stage: "classification" | "retrieval" | "model" | "dispatch";
   classifier?: BaseExplainRecord["classifier"];
   modelRoute?: BaseExplainRecord["modelRoute"];
+  sources?: BaseExplainRecord["sources"];
   fallbackFromLocalRouter?: { readonly error: string };
   stepBudgetExhausted?: StepBudgetExhausted;
   route?: ExplainRoute;
@@ -126,9 +127,7 @@ function localContextExplainFields(localContext: LocalIndexedContext): LocalCont
 
 /** A one-line, human-readable summary of a resolved plan for the explain record (spec §4.2). */
 export function describePlan(plan: PlanResult): string {
-  return plan.kind === "reply"
-    ? `reply: ${plan.text}`
-    : `actions: ${plan.actions.map((a) => a.type).join(", ")}`;
+  return `reply: ${plan.text}`;
 }
 
 const CLASSIFIER_NOT_CALLED_DEFAULT: BaseExplainRecord["classifier"] = {
@@ -138,6 +137,23 @@ const CLASSIFIER_NOT_CALLED_DEFAULT: BaseExplainRecord["classifier"] = {
 
 function describeExplainError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** What a turn may have recorded, each field only when it did. */
+function recordedFields(
+  p: ExplainPartial,
+): Pick<
+  AskExplainRecord,
+  "modelRoute" | "sources" | "fallbackFromLocalRouter" | "stepBudgetExhausted"
+> {
+  return {
+    ...(p.modelRoute === undefined ? {} : { modelRoute: p.modelRoute }),
+    ...(p.sources === undefined ? {} : { sources: p.sources }),
+    ...(p.fallbackFromLocalRouter === undefined
+      ? {}
+      : { fallbackFromLocalRouter: p.fallbackFromLocalRouter }),
+    ...(p.stepBudgetExhausted === undefined ? {} : { stepBudgetExhausted: p.stepBudgetExhausted }),
+  };
 }
 
 /**
@@ -164,13 +180,7 @@ function buildExplainRecord(
       return `${persona.tone}/${persona.voice}`;
     })(),
     classifier: partial.classifier ?? CLASSIFIER_NOT_CALLED_DEFAULT,
-    ...(partial.modelRoute === undefined ? {} : { modelRoute: partial.modelRoute }),
-    ...(partial.fallbackFromLocalRouter === undefined
-      ? {}
-      : { fallbackFromLocalRouter: partial.fallbackFromLocalRouter }),
-    ...(partial.stepBudgetExhausted === undefined
-      ? {}
-      : { stepBudgetExhausted: partial.stepBudgetExhausted }),
+    ...recordedFields(partial),
   };
 
   if (error !== undefined) {

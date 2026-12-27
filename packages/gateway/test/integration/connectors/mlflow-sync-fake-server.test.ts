@@ -230,7 +230,7 @@ describe("mlflow-sync against Bun.serve fake API", () => {
     expect(result.itemsUpserted).toBe(20);
   });
 
-  test("a 5xx on the first search page degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 5xx on the first search page fails the run", async () => {
     h = startHarness({
       searchPages: { "": { registered_models: [model("m1")] } },
       searchStatus: 503,
@@ -238,19 +238,17 @@ describe("mlflow-sync against Bun.serve fake API", () => {
     await h.vault.set("mlflow.host", h.fake.baseUrl);
     await h.vault.set("mlflow.token", "t");
     const syncable = createMlflowSyncable({ ensureMlflowMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-mlflow1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("mlflow registered models: HTTP 503");
   });
 
-  test("a parse error on the first search page degrades gracefully (zero upserts, pass-1 cursor)", async () => {
+  test("a parse error on the first search page fails the run", async () => {
     h = startHarness({ searchInvalidJson: true });
     await h.vault.set("mlflow.host", h.fake.baseUrl);
     await h.vault.set("mlflow.token", "t");
     const syncable = createMlflowSyncable({ ensureMlflowMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-mlflow1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "mlflow registered models: the answer was not JSON",
+    );
   });
 
   test("an empty registry yields zero upserts and a pass-1 cursor", async () => {

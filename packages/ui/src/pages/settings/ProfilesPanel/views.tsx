@@ -1,5 +1,6 @@
 /** The profile list and the dialog that creates a profile. */
 
+import { useModal } from "../../../hooks/useModal";
 import type { ProfileSummary } from "../../../ipc/types";
 import { DEFAULT_PROFILE, type useProfiles } from "./useProfiles";
 
@@ -95,9 +96,12 @@ export function CreateProfileDialog({
   readonly onCancel: () => void;
   readonly onCreate: () => void;
 }) {
+  const dialogRef = useModal(onCancel);
   return (
     <dialog
+      ref={dialogRef}
       open
+      aria-modal="true"
       aria-label="Create profile"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 border-0 max-w-none max-h-none w-full h-full m-0"
     >

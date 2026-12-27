@@ -147,6 +147,15 @@ describeWithFetchRestore("linear my-open-work snapshot", () => {
     expect(reqs.filter(isSnapshot)).toHaveLength(1);
   });
 
+  test("a sync the owner forced refreshes the snapshot inside its interval", async () => {
+    const { db, ctx } = setup();
+    globalThis.fetch = fakeFetch({ reqs: [], snap: () => snapPage([node("ENG-1")]) });
+    const since = "2026-04-01T00:00:00.000Z";
+    const cursor = encodeNimbusJsonCursor(PREFIX, { since, snapAt: Date.now() });
+    await syncable().sync({ ...ctx, forced: true }, cursor);
+    expect(snapRows(db)).toEqual(["ENG-1"]);
+  });
+
   test.each([
     ["HTTP 500", () => new Response("boom", { status: 500 })],
     [

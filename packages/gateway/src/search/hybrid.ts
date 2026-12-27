@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { ServiceFilter } from "../index/service-filter.ts";
 import {
   dedupeHybridByCanonicalUrl,
   keywordHits,
@@ -45,7 +46,7 @@ export function hybridSearchWithFacts(
   const limit = Math.min(500, Math.max(1, Math.floor(opts.limit)));
   const contextN = Math.min(8, Math.max(0, Math.floor(opts.contextChunks ?? 2)));
 
-  let serviceFilter: string | undefined;
+  let serviceFilter: ServiceFilter | undefined;
   if (opts.service !== undefined && opts.service !== "") {
     serviceFilter = opts.service;
   }

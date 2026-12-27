@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { getConnectorHealth, transitionHealth } from "../../src/connectors/health.ts";
 import { LocalIndex } from "../../src/index/local-index.ts";
-import { handleConnectorAuth } from "../../src/ipc/connector-rpc-handlers/auth.ts";
+import { authenticateConnector } from "../../src/ipc/connector-rpc-handlers/auth-bundle-restart.ts";
 import type { ConnectorRpcHandlerContext } from "../../src/ipc/connector-rpc-handlers/context.ts";
 import { SyncScheduler } from "../../src/sync/scheduler.ts";
 import type { Syncable, SyncResult, SyncRuntimeContext } from "../../src/sync/types.ts";
@@ -93,8 +93,7 @@ describe("connector re-auth unsticks a scheduler stuck on unauthenticated health
       expect(getConnectorHealth(db, "github").state).toBe("unauthenticated");
 
       // 2. The user runs `nimbus connector auth github` with a good token. This
-      // goes through the SAME `verifyBeforeStore` → `markConnectorReauthenticated`
-      // path Task 3 wired, with the real credential-probe network call replaced by
+      // goes through the real handler, which restarts what waited for the credential, with the real credential-probe network call replaced by
       // the injected test seam so nothing leaves the machine.
       const authCtx: ConnectorRpcHandlerContext = {
         rec: { service: "github", token: "fresh-pat" },
@@ -105,12 +104,12 @@ describe("connector re-auth unsticks a scheduler stuck on unauthenticated health
         connectorMesh: undefined,
         runCredentialProbe: async () => ({ kind: "valid" }),
       };
-      await handleConnectorAuth(authCtx);
+      await authenticateConnector(authCtx);
 
-      // 3. The health event fired synchronously inside handleConnectorAuth.
+      // 3. The park was lifted inside the call.
       expect(getConnectorHealth(db, "github").state).toBe("healthy");
 
-      // 4. Without Task 1's `reauthenticated` event (and Task 3's call to it) this
+      // 4. Without the `reauthenticated` event after the sign-in this
       // stays stuck forever: SKIP_HEALTH_STATES contains "unauthenticated" and the
       // gate returns an unconditional true for it — only a FORCED sync bypasses
       // that gate, and the scheduled (tick-driven) path never does. The scheduler

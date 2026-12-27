@@ -40,16 +40,26 @@ function names(db: Db): string[] {
 const five = (body: (i: number) => string): Record<string, string> =>
   Object.fromEntries([0, 1, 2, 3, 4].map((i) => [`f${String(i)}.py`, body(i)]));
 
+/** What the cursor carries from one run to the next. */
+type Previous = { mtimes: CodeMtimeMap; counts: Record<string, number> };
+const NOTHING: Previous = { mtimes: {}, counts: {} };
+
 describe("the per-run blame limit", () => {
   function runner(db: Db, dir: string, rk: string) {
     const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem");
-    return async (prev: CodeMtimeMap, blameBudget: { left: number }) => {
+    return async (prev: Previous, blameBudget: { left: number }) => {
       const blamed: string[] = [];
       const blame = async (rel: string): Promise<void> => {
         blamed.push(rel);
       };
       const target = { path: dir, exclude: [], rk, gitAware: true, blame, blameBudget };
-      const r = await syncFilesystemCodeSymbolsForRoot(ctx, target, Date.now(), prev);
+      const r = await syncFilesystemCodeSymbolsForRoot(
+        ctx,
+        target,
+        Date.now(),
+        prev.mtimes,
+        prev.counts,
+      );
       return { ...r, blamed };
     };
   }
@@ -58,10 +68,10 @@ describe("the per-run blame limit", () => {
     const dir = tempRoot(five((i) => `def old${String(i)}(): ...\n`));
     const db = createMemoryIndexDb();
     const run = runner(db, dir, "rk");
-    const first = await run({}, { left: 2 });
+    const first = await run(NOTHING, { left: 2 });
     expect(first.blamed).toEqual(["f0.py", "f1.py"]);
-    const second = await run(first.mtimes, { left: 2 });
-    const third = await run(second.mtimes, { left: 2 });
+    const second = await run(first, { left: 2 });
+    const third = await run(second, { left: 2 });
     expect(names(db)).toEqual(["old0", "old1", "old2", "old3", "old4"]);
     expect(third.blamed).toEqual(["f4.py"]);
 
@@ -72,8 +82,10 @@ describe("the per-run blame limit", () => {
       writeFileSync(path, `def new${String(i)}(): ...\n`);
       utimesSync(path, later, later);
     }
-    const edited = await run(third.mtimes, { left: 2 });
+    const edited = await run(third, { left: 2 });
     expect(edited.deleted).toBe(2);
+    // `status` reads the counts: a file left for later still has its rows, so it still counts.
+    expect(edited.counts).toEqual({ "f0.py": 1, "f1.py": 1, "f2.py": 1, "f3.py": 1, "f4.py": 1 });
     expect(names(db)).toEqual(["new0", "new1", "old2", "old3", "old4"]);
     db.close();
   });
@@ -81,7 +93,7 @@ describe("the per-run blame limit", () => {
   test("a file that declares nothing does not count", async () => {
     const dir = tempRoot({ ...five(() => "x = 1\n"), "z.py": "def reached(): ...\n" });
     const db = createMemoryIndexDb();
-    await runner(db, dir, "rk")({}, { left: 1 });
+    await runner(db, dir, "rk")(NOTHING, { left: 1 });
     expect(names(db)).toEqual(["reached"]);
     db.close();
   });
@@ -138,8 +150,8 @@ describe("the per-run blame limit", () => {
     const budget = { left: 7 };
     const a = tempRoot(five((i) => `def a${String(i)}(): ...\n`));
     const b = tempRoot(five((i) => `def b${String(i)}(): ...\n`));
-    await runner(db, a, "ra")({}, budget);
-    const second = await runner(db, b, "rb")({}, budget);
+    await runner(db, a, "ra")(NOTHING, budget);
+    const second = await runner(db, b, "rb")(NOTHING, budget);
     expect(second.blamed).toEqual(["f0.py", "f1.py"]);
     expect(budget.left).toBe(0);
     db.close();

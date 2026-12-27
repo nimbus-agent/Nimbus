@@ -1,5 +1,5 @@
 import { isLoopbackBaseUrl } from "./base-url-locality.ts";
-import { asTransport, httpFailure } from "./provider-error.ts";
+import { asTransport, callSignal, httpFailure } from "./provider-error.ts";
 import type { LlmGenerateOptions, LlmGenerateResult, LlmModelInfo, LlmProvider } from "./types.ts";
 
 type LlamaCppCompletionResponse = {
@@ -61,7 +61,7 @@ export class LlamaCppProvider implements LlmProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
+      signal: callSignal(120_000, opts.signal),
     });
     if (!resp.ok) throw httpFailure(`llama.cpp generate HTTP ${resp.status}`, resp.status);
     const data = (await resp.json()) as LlamaCppCompletionResponse;

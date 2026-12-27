@@ -253,7 +253,7 @@ function reviewsSection(ctx: Ctx): SectionOut {
       rows,
       notes,
       emptyText: none
-        ? "No open review requests or authored pull requests are indexed (the snapshot is empty or has not run yet)."
+        ? "No open review requests or authored pull requests are indexed (none were found, the list has not been read yet, or its last refresh failed)."
         : null,
     },
     counts: { reviews: r.requested.length },
@@ -263,7 +263,7 @@ function reviewsSection(ctx: Ctx): SectionOut {
 // ---- tickets -----------------------------------------------------------------------------------
 
 function dueLabel(t: TicketEntry, tz: string): string {
-  if (t.service === "github") {
+  if (t.dueKind === "instant") {
     return `${dateKeyInZone(t.dueInstantMs, tz) ?? ""} ${timeLabel(t.dueInstantMs, tz)}`.trim();
   }
   return dateKeyInZone(t.dueInstantMs - 1, tz) ?? "";
@@ -287,7 +287,7 @@ function ticketsSection(ctx: Ctx): SectionOut {
     addGap(
       ctx,
       "missing_connector",
-      "No ticket source is connected (jira, linear, github).",
+      `No ticket source is connected (${SECTION_SERVICES.tickets.join(", ")}).`,
       "Run `nimbus connector auth jira`.",
     );
     return notConnected("tickets", "Tickets");
@@ -313,7 +313,7 @@ function ticketsSection(ctx: Ctx): SectionOut {
   if (due.length === 0) {
     emptyText = anyRows
       ? "Nothing assigned to you is due today or overdue."
-      : "No open assigned items are indexed (the snapshot is empty or has not run yet).";
+      : "No open assigned items are indexed (none were found, the list has not been read yet, or its last refresh failed).";
   }
   return {
     block: {

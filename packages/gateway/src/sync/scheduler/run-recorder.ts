@@ -2,14 +2,22 @@
 
 import type { Database } from "bun:sqlite";
 import { transitionHealth } from "../../connectors/health.ts";
+import { isDatabaseLocked } from "../../db/write.ts";
 import { unauthenticatedHealthEvent } from "../configured-probe.ts";
 import { recordSuccessfulRun } from "../connector-sync-state.ts";
 import type { SchedulerStateRepository, SchedulerStateRow } from "../scheduler-state-repository.ts";
-import { RateLimitError, type SyncResult, UnauthenticatedError } from "../types.ts";
+import {
+  RateLimitError,
+  SyncRequestFailedError,
+  type SyncResult,
+  UnauthenticatedError,
+} from "../types.ts";
 import { lostAuthNotification } from "../unreadable-park.ts";
 import { syncFailureUserMessage } from "./failure-text.ts";
 
 const MAX_BACKOFF_MS = 30 * 60 * 1000;
+/** The failed runs in a row after which the owner is told, once. */
+const NOTIFY_AFTER_FAILURES = 5;
 
 function clampBackoffBaseMs(failures: number): number {
   const base = 5000 * 2 ** Math.max(0, failures - 1);
@@ -60,7 +68,7 @@ export class RunRecorder {
 
     const now = Date.now();
     const nextInterval = now + row.interval_ms;
-    const nextSyncAt: number | null = result.hasMore ? now : nextInterval;
+    const nextSyncAt = result.nextSyncAt ?? (result.hasMore ? now : nextInterval);
 
     this.deps.sched.updateState({
       serviceId,
@@ -107,13 +115,24 @@ export class RunRecorder {
   /**
    * Records a run that threw (the sync, or the pre-sync configured probe or egress append), and
    * returns what its force waiters are rejected with. Rate-limited and unauthenticated runs are
-   * recorded as such; anything else as a sync failure.
+   * recorded as such, a request the service refused as {@link requestFailed}; anything else as a
+   * sync failure.
+   *
+   * A run that is `superseded` used a credential a sign-in has since replaced: only its telemetry is
+   * written, so that the row, the health and the owner's notices stay as the sign-in left them.
    */
-  thrown(serviceId: string, row: SchedulerStateRow, startedAt: number, err: unknown): unknown {
+  thrown(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    err: unknown,
+    superseded: boolean,
+  ): unknown {
+    if (superseded) return this.telemetryOnly(serviceId, startedAt, err);
     // A run that committed pages before the stop names the last committed page's cursor, so the
     // next run resumes there. Only the cursor moves: the arms below are unchanged, so the run is
-    // still recorded as rate-limited / unauthenticated, never as a success. No bundled connector
-    // sets the field, and without it nothing is written here.
+    // still recorded as rate-limited / unauthenticated, never as a success. Without the
+    // field (the Discord sync and extensions set it) nothing is written here.
     if (
       (err instanceof RateLimitError || err instanceof UnauthenticatedError) &&
       err.resumeCursor !== undefined
@@ -124,7 +143,12 @@ export class RunRecorder {
       transitionHealth(this.deps.db, serviceId, {
         type: "rate_limited",
         retryAfter: err.retryAfter,
+        ...(err.reason === undefined ? {} : { reason: err.reason }),
       });
+      // The status then names the time it goes on. A stopped service has no next sync to name.
+      if (row.status !== "error") {
+        this.deps.sched.writeNextSyncAt(serviceId, err.retryAfter.getTime());
+      }
       this.aborted(serviceId, startedAt, err.message);
       return err;
     }
@@ -134,15 +158,79 @@ export class RunRecorder {
       this.aborted(serviceId, startedAt, err.message);
       return err;
     }
+    if (err instanceof SyncRequestFailedError) {
+      this.requestFailed(serviceId, row, startedAt, err);
+      return err;
+    }
     const msg = syncFailureUserMessage(err);
-    this.failure(serviceId, row, startedAt, msg);
+    this.failure(serviceId, row, startedAt, msg, isDatabaseLocked(err));
     return new Error(msg);
   }
 
-  private failure(serviceId: string, row: SchedulerStateRow, startedAt: number, msg: string): void {
+  private telemetryOnly(serviceId: string, startedAt: number, err: unknown): unknown {
+    const named =
+      err instanceof RateLimitError ||
+      err instanceof UnauthenticatedError ||
+      err instanceof SyncRequestFailedError;
+    const msg = named ? err.message : syncFailureUserMessage(err);
+    this.aborted(serviceId, startedAt, msg);
+    return named ? err : new Error(msg);
+  }
+
+  /**
+   * A run whose main request failed. The connector keeps its own interval and is never stopped:
+   * a service that is down for a while must not switch it off. So the status is `backoff` however
+   * many runs fail (`error` is never dispatched), and the next good run heals it.
+   */
+  private requestFailed(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    err: SyncRequestFailedError,
+  ): void {
+    const msg = err.message;
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
-    if (failures >= 5) {
+    const nextSyncAt = Date.now() + row.interval_ms;
+    this.deps.sched.updateState({
+      serviceId,
+      cursor: err.resumeCursor ?? row.cursor,
+      intervalMs: row.interval_ms,
+      lastSyncAt: row.last_sync_at,
+      nextSyncAt,
+      status: "backoff",
+      errorMsg: msg,
+      consecutiveFailures: failures,
+      paused: row.paused === 1,
+    });
+    transitionHealth(this.deps.db, serviceId, {
+      type: "transient_error",
+      error: msg,
+      attempt: failures,
+      retryAt: new Date(nextSyncAt),
+    });
+    if (failures === NOTIFY_AFTER_FAILURES) {
+      void this.deps.notify?.(
+        "Nimbus sync is failing",
+        `Service "${serviceId}" keeps failing. Nimbus keeps trying.`,
+      );
+    }
+  }
+
+  /**
+   * After five failures in a row the service is stopped, unless the index was only locked by another
+   * writer: that says nothing about the service, so it keeps a next sync, further apart each time.
+   */
+  private failure(
+    serviceId: string,
+    row: SchedulerStateRow,
+    startedAt: number,
+    msg: string,
+    locked: boolean,
+  ): void {
+    const failures = row.consecutive_failures + 1;
+    this.aborted(serviceId, startedAt, msg);
+    if (failures >= 5 && !locked) {
       this.deps.sched.updateState({
         serviceId,
         cursor: row.cursor,

@@ -19,6 +19,9 @@ function meshIn(): LazyConnectorMesh {
   const root = mkdtempSync(join(tmpdir(), "nimbus-mesh-iac-stop-"));
   roots.push(root);
   const paths: PlatformPaths = {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "log"),

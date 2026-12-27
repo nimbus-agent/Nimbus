@@ -57,33 +57,60 @@ describe("removing a connector that has companion syncables", () => {
   });
 });
 
+test("removing monday.com stops its child once the token is gone", async () => {
+  fixture.localIndex.ensureConnectorSchedulerRegistration("monday", 60_000, 1_700_000_000_000);
+  await fixture.vault.set("monday.api_token", "invented");
+  let tokenAtStop: Promise<string | null> | undefined;
+  await handleConnectorRemove({
+    rec: { serviceId: "monday" },
+    vault: fixture.vault,
+    localIndex: fixture.localIndex,
+    openUrl: async () => {},
+    syncScheduler: undefined,
+    connectorMesh: {
+      restartServices: (ids: readonly string[]) => {
+        expect(ids).toEqual(["monday"]);
+        tokenAtStop = fixture.vault.get("monday.api_token");
+      },
+    } as unknown as ConnectorRpcHandlerContext["connectorMesh"],
+    notify: fixture.notify,
+  });
+  expect(tokenAtStop).toBeDefined();
+  expect(await tokenAtStop).toBeNull();
+});
+
 test("removing GitHub stops a supply-chain run first, then erases what it stored", async () => {
   const db = fixture.localIndex.getDatabase();
   fixture.localIndex.ensureConnectorSchedulerRegistration("github", 60_000, 1_700_000_000_000);
   const stopping = new AbortController();
   const store = supplyChainStore(db, stopping.signal);
   store.attempt("acme/web", 1);
-  let stopped = false;
+  const steps: string[] = [];
   const syncable = {
     abortForRemoval: async () => {
       stopping.abort();
-      stopped = true;
+      steps.push("stopped");
     },
   };
+  // As the scheduler does: a service that was taken out has no syncable any more.
+  const registered = new Map([["supply_chain", syncable]]);
   const out = await handleConnectorRemove({
     rec: { serviceId: "github" },
     vault: fixture.vault,
     localIndex: fixture.localIndex,
     openUrl: async () => {},
     syncScheduler: {
-      unregister: () => {},
-      syncableFor: (id: string) => (id === "supply_chain" ? syncable : undefined),
+      unregister: (id: string) => {
+        if (registered.delete(id)) steps.push("unregistered");
+      },
+      syncableFor: (id: string) => registered.get(id),
     } as unknown as ConnectorRpcHandlerContext["syncScheduler"],
     connectorMesh: undefined,
     notify: fixture.notify,
   });
   expect(out.value).toMatchObject({ ok: true });
-  expect(stopped).toBe(true);
+  // In this order the scheduler discards the stopped run instead of recording it as a success.
+  expect(steps).toEqual(["unregistered", "stopped"]);
   expect(readRepoStates(db)).toEqual([]);
   // The run that was on its way can write nothing more.
   expect(() => store.attempt("acme/web", 2)).toThrow();

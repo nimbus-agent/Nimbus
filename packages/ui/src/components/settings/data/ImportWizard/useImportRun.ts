@@ -18,8 +18,6 @@ export type ImportStep =
   | "error-retryable"
   | "error-terminal";
 
-const RELOAD_DELAY_MS = 3000;
-
 /** What `data export` prints: a 256-bit BIP39 seed (`packages/gateway/src/db/recovery-seed.ts`). */
 export const SEED_WORD_COUNT = 24;
 
@@ -99,9 +97,6 @@ export function useImportRun() {
       setOauthEntriesFlagged(res.oauthEntriesFlagged);
       setImportFlow({ status: "idle" });
       setStep("done");
-      setTimeout(() => {
-        globalThis.location.reload();
-      }, RELOAD_DELAY_MS);
     } catch (err) {
       const classified = classifyImportError(err, authMethod);
       setErrorCopy(classified.copy);

@@ -101,6 +101,9 @@ describeWithFetchRestore("jira on-call refresh pacing (MB3)", () => {
       const r = await syncable().sync(ctxFor(db), cur);
       expect(ops(urls)).toHaveLength(0);
       expect(rec(r.cursor)).toMatchObject({ ocAt: now - 5 * MIN, cid: CID, cidSite: SITE });
+      await syncable().sync({ ...ctxFor(db), forced: true }, cur);
+      expect(ops(urls).length).toBeGreaterThan(0);
+      urls.length = 0;
       const old = encodeNimbusJsonCursor(PREFIX, {
         v: 1,
         floorJql: null,

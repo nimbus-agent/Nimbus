@@ -3,27 +3,51 @@
 import { hasFlag } from "../../lib/flag-parsing.ts";
 import { errorMessage } from "./error-message.ts";
 import { applyInitPlan, initPlan } from "./plan.ts";
+import { offerRestart } from "./restart-step.ts";
 import type { DemoSymbolLike, InitDeps, InitOptions, InitOutcome } from "./types.ts";
 
+const NOT_ANSWERING: InitOutcome = {
+  kind: "restart-required",
+  because: { kind: "not-answering" },
+};
+
 /**
- * Bring a gateway up if needed, or report why we will not.
+ * Bring up a gateway that has this folder loaded, or return why there is none.
  *
- * A gateway that was ALREADY running cannot see a root we just appended:
- * `platform/assemble.ts` reads `[[filesystem.roots]]` once at startup. Syncing
- * anyway would index nothing and the closing suggestion would be a fiction.
- * Restarting someone's running daemon is also not `init`'s call, so this
- * reports and declines instead.
+ * A gateway that was ALREADY running cannot see a root we just appended: it reads
+ * `[[filesystem.roots]]` once, at startup. Syncing anyway would index nothing and the closing
+ * suggestion would be a fiction, so the user is asked for a restart first (`offerRestart`).
  */
 async function ensureSyncableGateway(
   deps: InitDeps,
+  repoRoot: string,
   addedRoot: boolean,
-): Promise<"ready" | "restart-required" | "unavailable"> {
-  if (await deps.gatewayRunning()) {
-    return addedRoot ? "restart-required" : "ready";
+): Promise<InitOutcome | "ready"> {
+  const check = (await deps.gatewayRunning()) ? await deps.restartCheck(repoRoot) : "unreachable";
+  // Starting now would drop the state file of a live gateway and run a second one beside it.
+  if (check === "silent") return NOT_ANSWERING;
+  if (check !== "unreachable") {
+    // A gateway that cannot say is trusted with a folder that was configured before this run.
+    if (check === null ? !addedRoot : check.rootLoaded) return "ready";
+    const answer = await offerRestart(deps, check);
+    if (answer !== "restarting") return answer;
   }
   deps.log("");
   deps.log("Starting the gateway...");
-  return (await deps.startGateway()) ? "ready" : "unavailable";
+  if (!(await deps.startGateway())) return { kind: "gateway-unavailable" };
+  return await loadedAfterStart(deps, repoRoot);
+}
+
+/** One lost answer is asked for again; without an answer the folder is not called loaded. */
+async function loadedAfterStart(deps: InitDeps, repoRoot: string): Promise<InitOutcome | "ready"> {
+  let check = await deps.restartCheck(repoRoot);
+  if (check === "silent" || check === "unreachable") check = await deps.restartCheck(repoRoot);
+  if (check === "silent" || check === "unreachable") return NOT_ANSWERING;
+  // An older gateway cannot say, but it has just read the file. A profile with folders of its own
+  // replaces the ones in nimbus.toml, where init writes.
+  return check === null || check.rootLoaded
+    ? "ready"
+    : { kind: "restart-required", because: { kind: "still-not-loaded" } };
 }
 
 /**
@@ -88,12 +112,7 @@ export async function initOutcome(args: string[], deps: InitDeps): Promise<InitO
     return { kind: "config-only" };
   }
 
-  const gateway = await ensureSyncableGateway(deps, plan.kind === "add-root");
-  if (gateway === "restart-required") {
-    return { kind: "restart-required" };
-  }
-  if (gateway === "unavailable") {
-    return { kind: "gateway-unavailable" };
-  }
+  const gateway = await ensureSyncableGateway(deps, plan.repoRoot, plan.kind === "add-root");
+  if (gateway !== "ready") return gateway;
   return await indexRepository(deps, plan.repoRoot);
 }

@@ -470,7 +470,7 @@ describe("buildMorningBriefing", () => {
   test("reviews: authored PRs show CI, an empty snapshot is not 'nothing assigned'", () => {
     connectAll();
     const empty = buildMorningBriefing(input({ sections: ["reviews"] }));
-    expect(empty.sections[0]?.emptyText).toContain("the snapshot is empty or has not run yet");
+    expect(empty.sections[0]?.emptyText).toContain("or its last refresh failed");
     expect(empty.sections[0]?.notes).toContain(
       "GitHub only: GitLab and Bitbucket reviews are not tracked.",
     );
@@ -552,7 +552,7 @@ describe("buildMorningBriefing", () => {
     expect(r2.sections[0]?.emptyText).toBe("Nothing assigned to you is due today or overdue.");
     db.run("DELETE FROM work_snapshot");
     const r3 = buildMorningBriefing(input({ sections: ["tickets"] }));
-    expect(r3.sections[0]?.emptyText).toContain("the snapshot is empty or has not run yet");
+    expect(r3.sections[0]?.emptyText).toContain("or its last refresh failed");
   });
 
   test("mail: Outlook notes, predate tracking, unreadable rows, the cap and thread message counts", () => {

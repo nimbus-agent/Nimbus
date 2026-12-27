@@ -43,13 +43,20 @@ if (sentinel === ROLE_SENTINELS.sandbox) {
   const { runVaultSetupRole } = await import("./platform/vault-setup-role.ts");
   await runVaultSetupRole(roleArgs);
 } else {
+  const { emergencyGatewayLog } = await import("./platform/gateway-log-file.ts");
+  const fatal = (err: unknown, logDir: string | undefined): never => {
+    if (logDir !== undefined) emergencyGatewayLog(err, logDir);
+    console.error("[gateway] fatal:", err);
+    return process.exit(1);
+  };
+  // The paths, and with them the profile, are resolved once and first: a later failure is then
+  // logged to the profile's own log folder.
+  const { resolveBootPaths } = await import("./platform/boot-paths.ts");
+  const paths = resolveBootPaths(fatal);
   const { main } = await import("./gateway-main.ts");
   try {
-    await main();
+    await main(paths);
   } catch (err: unknown) {
-    const { emergencyGatewayLog } = await import("./platform/gateway-log-file.ts");
-    emergencyGatewayLog(err);
-    console.error("[gateway] fatal:", err);
-    process.exit(1);
+    fatal(err, paths.logDir);
   }
 }

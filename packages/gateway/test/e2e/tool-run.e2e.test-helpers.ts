@@ -125,6 +125,9 @@ export async function startTestGateway(
 ): Promise<{ socketPath: string; log: () => string; stop: () => Promise<void> }> {
   const tmp = mkdtempSync(join(tmpdir(), `nimbus-toolrun-e2e-${tag}-`));
   const paths = {
+    runtimeDir: dataDir,
+    baseConfigDir: configDir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir,
     dataDir,
     logDir: join(tmp, "logs"),

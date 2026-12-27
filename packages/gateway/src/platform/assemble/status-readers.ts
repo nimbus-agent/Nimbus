@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
 import { getAllConnectorHealth } from "../../connectors/health.ts";
+import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { isOperatorValid } from "../../identity/verifier.ts";
@@ -38,7 +39,7 @@ export function buildStatusReaders(deps: {
       })),
     connectors: () => {
       const health = new Map(getAllConnectorHealth(db).map((h) => [h.connectorId, h]));
-      return [...CONNECTOR_SERVICE_IDS].map((id) => {
+      return CONNECTOR_SERVICE_IDS.filter((id) => !isRetiredConnector(id)).map((id) => {
         const allowed = isConnectorAllowed(id);
         return {
           id,

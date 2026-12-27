@@ -77,14 +77,14 @@ export function createLifecycleWriter(logPath: string): LifecycleWriter {
 /**
  * The daily log the CLI is already appending its spawn banner to. `NIMBUS_GATEWAY_LOG_PATH` is set
  * by `spawnGateway()` and is authoritative when present, so the lifecycle records land in the exact
- * file the banner did; otherwise fall back to the platform's own daily-log path.
+ * file the banner did; otherwise fall back to the daily log in `logDir`.
  */
-export function resolveLifecycleLogPath(): string | null {
+export function resolveLifecycleLogPath(logDir: string): string {
   const fromEnv = processEnvGet("NIMBUS_GATEWAY_LOG_PATH");
   if (fromEnv !== undefined && fromEnv !== "") {
     return fromEnv;
   }
-  return platformDailyLogPath();
+  return platformDailyLogPath(logDir);
 }
 
 export type ProcessLifecycleHost = {
@@ -254,17 +254,14 @@ export function resolveHeartbeatMs(): number {
 
 /**
  * Production wiring: resolve the daily log, then arm the diagnostics against the real `process`.
- * Returns a no-op stopper when no log path can be resolved.
  */
 export function armGatewayLifecycleDiagnostics(
+  logDir: string,
   version: string,
   activity: () => readonly string[],
   extras: () => Readonly<Record<string, unknown>>,
 ): { stop: () => void } {
-  const logPath = resolveLifecycleLogPath();
-  if (logPath === null) {
-    return { stop: (): void => {} };
-  }
+  const logPath = resolveLifecycleLogPath(logDir);
   return installGatewayLifecycleDiagnostics({
     host: process as unknown as ProcessLifecycleHost,
     write: createLifecycleWriter(logPath),

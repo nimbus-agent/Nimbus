@@ -54,6 +54,9 @@ describe("ensurePlatformDirectories — non-pipe socketPath", () => {
     const socketPath = join(base, "run", "nimbus-gateway.sock");
 
     const paths: PlatformPaths = {
+      runtimeDir: dataDir,
+      baseConfigDir: configDir,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir,
       dataDir,
       logDir,
@@ -84,6 +87,9 @@ describe("ensurePlatformDirectories — non-pipe socketPath", () => {
       mkdirSync(dataDir);
       chmodSync(dataDir, 0o755);
       const paths: PlatformPaths = {
+        runtimeDir: dataDir,
+        baseConfigDir: join(base, "config"),
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: join(base, "config"),
         dataDir,
         logDir: join(base, "data", "logs"),
@@ -102,6 +108,9 @@ describe("ensurePlatformDirectories — non-pipe socketPath", () => {
   it("is idempotent — calling twice does not throw", async () => {
     const base = mkdtempSync(join(TEST_TMPDIR, "dirs-idempotent-"));
     const paths: PlatformPaths = {
+      runtimeDir: join(base, "data"),
+      baseConfigDir: join(base, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(base, "config"),
       dataDir: join(base, "data"),
       logDir: join(base, "data", "logs"),
@@ -120,6 +129,9 @@ describe("ensurePlatformDirectories — Windows named-pipe socketPath", () => {
   it("does NOT attempt to create a parent dir for a Windows named-pipe socket", async () => {
     const base = mkdtempSync(join(TEST_TMPDIR, "dirs-pipe-"));
     const paths: PlatformPaths = {
+      runtimeDir: join(base, "data"),
+      baseConfigDir: join(base, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(base, "config"),
       dataDir: join(base, "data"),
       logDir: join(base, "data", "logs"),
@@ -149,4 +161,24 @@ import { afterAll } from "bun:test";
 
 afterAll(() => {
   rmSync(TEST_TMPDIR, { recursive: true, force: true });
+});
+
+describe("ensurePlatformDirectories — runtimeDir", () => {
+  it("creates a runtimeDir of its own, owner-only", async () => {
+    const base = mkdtempSync(join(TEST_TMPDIR, "dirs-runtime-"));
+    const runtimeDir = join(base, "runtime");
+    await ensurePlatformDirectories({
+      runtimeDir,
+      baseConfigDir: join(base, "config"),
+      configDir: join(base, "config"),
+      dataDir: join(base, "data"),
+      logDir: join(base, "data", "logs"),
+      socketPath: join(base, "run", "gw.sock"),
+      extensionsDir: join(base, "ext"),
+      tempDir: join(base, "temp"),
+      sandboxDir: join(base, "sandbox"),
+    });
+    expect(existsSync(runtimeDir)).toBe(true);
+    if (process.platform !== "win32") expect(statSync(runtimeDir).mode & 0o077).toBe(0);
+  });
 });

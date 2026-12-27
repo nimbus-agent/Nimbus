@@ -85,7 +85,7 @@ export function upsertReview(
 /**
  * One `PullRequestReviewEvent` payload of the events feed. The feed is the authenticated user's own
  * activity, so `author_id` here is always the local user — "PRs I reviewed". `upsertPr` is passed in
- * (from `github-sync/pr-row.ts`).
+ * (`writeFeedPr` of `github-sync/events.ts`: the payload's pull request may be a number and links only).
  */
 export function processPullRequestReviewPayload(
   ctx: SyncContext,

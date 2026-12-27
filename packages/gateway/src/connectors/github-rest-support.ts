@@ -9,6 +9,10 @@ export function pullDetailUrl(restRoot: string, repoFull: string, num: number): 
   return `${restRoot}/repos/${repoFull}/pulls/${String(num)}`;
 }
 
+export function issueDetailUrl(restRoot: string, repoFull: string, num: number): string {
+  return `${restRoot}/repos/${repoFull}/issues/${String(num)}`;
+}
+
 export function pullFilesUrl(
   restRoot: string,
   repoFull: string,
@@ -33,7 +37,7 @@ export function buildGithubEventHeaders(pat: string, etag: string | null): Recor
 }
 
 /**
- * For a caller that treats a plain 403 as its own failure (the bot-PR pass): a 403 is a rate limit when
+ * For a caller that treats a plain 403 as its own failure (`github-record-read.ts`): a 403 is a rate limit when
  * it has `x-ratelimit-remaining: 0` or `retry-after`, or its body (the first 4 KiB) says "rate limit"
  * in any case ("secondary rate limit", "API rate limit exceeded"; GitHub's secondary limit can carry
  * neither header). Then the limiter is penalised and `RateLimitError` thrown, as below; else it returns.

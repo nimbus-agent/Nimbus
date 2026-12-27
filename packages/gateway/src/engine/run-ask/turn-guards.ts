@@ -43,3 +43,19 @@ export function recordLatencySafely(p: RunAskParams, startedAt: number): void {
     );
   }
 }
+
+/** Why this turn skips the classifier and answers conversationally, or `undefined` when it does not. */
+export function forcedConversationalReason(
+  p: Pick<RunAskParams, "devil" | "pointInTimeMs" | "computerSessionId">,
+): string | undefined {
+  if (p.devil === true) return "devil mode bypasses the classifier";
+  if (p.pointInTimeMs !== undefined) return "point-in-time mode bypasses the classifier";
+  // A turn that named a computer-use session must reach the agent that drives it, never a plan.
+  if (p.computerSessionId !== undefined) return "a computer-use turn bypasses the classifier";
+  return undefined;
+}
+
+/** Whether anything here can hold a conversation: an agent, or a preferred local model. */
+export function canUseConversation(p: RunAskParams): boolean {
+  return p.conversationalAgent !== undefined || p.llmRouter?.prefersLocal() === true;
+}

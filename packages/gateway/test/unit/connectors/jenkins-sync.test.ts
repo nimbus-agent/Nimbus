@@ -231,27 +231,21 @@ describe("jenkins-sync — with shared fixture", () => {
       expect(url).not.toContain("//api/json");
     });
 
-    test("jobs-list 5xx → cursor preserves previous {jobs} state and returns 0 upserts hasMore=false", async () => {
+    test("a jobs-list 5xx fails the run", async () => {
       fixture.fetchMock.respond("GET", JOBS_LIST_RE, { error: "boom" }, { status: 500 });
-      const res = await createJenkinsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("jenkins"),
-        encodeCursor({ jobs: { "team/prior": 7 } }),
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.hasMore).toBe(false);
-      expect(res.cursor).not.toBeNull();
-      const decoded = decodeCursorJson(res.cursor!) as { jobs: Record<string, number> };
-      expect(decoded.jobs).toEqual({ "team/prior": 7 });
+      await expect(
+        createJenkinsSyncable(ENSURE_MCP).sync(
+          fixture.createSyncContext("jenkins"),
+          encodeCursor({ jobs: { "team/prior": 7 } }),
+        ),
+      ).rejects.toThrow("jenkins jobs: HTTP 500");
     });
 
-    test("jobs-list invalid JSON → bails (0 upserts)", async () => {
+    test("a jobs list that is not JSON fails the run", async () => {
       fixture.fetchMock.respondWithText("GET", JOBS_LIST_RE, "<html>not json</html>");
-      const res = await createJenkinsSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("jenkins"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
+      await expect(
+        createJenkinsSyncable(ENSURE_MCP).sync(fixture.createSyncContext("jenkins"), null),
+      ).rejects.toThrow("jenkins jobs: the answer was not JSON");
     });
 
     test("jobs-list non-object root (array) → bails", async () => {

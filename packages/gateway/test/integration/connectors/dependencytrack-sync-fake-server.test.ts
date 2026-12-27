@@ -184,41 +184,36 @@ describe("dependencytrack-sync against Bun.serve fake API", () => {
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 429 on page 1 degrades gracefully (no throw, zero upserts, pass-1 cursor)", async () => {
+  test("a 429 on page 1 fails the run", async () => {
     h = startHarness({ pages: { "1": [project("u-1")] }, status: 429 });
     await h.vault.set("dependencytrack.base_url", h.fake.baseUrl);
     await h.vault.set("dependencytrack.api_key", "k");
     const syncable = createDependencytrackSyncable({
       ensureDependencytrackMcpRunning: async () => {},
     });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.hasMore).toBe(false);
-    expect(result.cursor?.startsWith("nimbus-dependencytrack1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("dependency-track projects: HTTP 429");
   });
 
-  test("a 401 (auth failure) on page 1 degrades gracefully (no throw, zero upserts)", async () => {
+  test("a 401 (auth failure) on page 1 fails the run", async () => {
     h = startHarness({ pages: { "1": [project("u-1")] }, status: 401 });
     await h.vault.set("dependencytrack.base_url", h.fake.baseUrl);
     await h.vault.set("dependencytrack.api_key", "bad-key");
     const syncable = createDependencytrackSyncable({
       ensureDependencytrackMcpRunning: async () => {},
     });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-dependencytrack1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "dependency-track projects: HTTP 401, sign in again",
+    );
   });
 
-  test("a 403 (forbidden) on page 1 degrades gracefully (no throw, zero upserts)", async () => {
+  test("a 403 (forbidden) on page 1 fails the run", async () => {
     h = startHarness({ pages: { "1": [project("u-1")] }, status: 403 });
     await h.vault.set("dependencytrack.base_url", h.fake.baseUrl);
     await h.vault.set("dependencytrack.api_key", "k");
     const syncable = createDependencytrackSyncable({
       ensureDependencytrackMcpRunning: async () => {},
     });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-dependencytrack1:")).toBe(true);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow("dependency-track projects: HTTP 403");
   });
 
   test("empty first page yields zero upserts and pass-1 cursor", async () => {

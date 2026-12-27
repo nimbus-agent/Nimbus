@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 
 import { UNBUNDLED_CONNECTOR_IDS } from "../packages/gateway/src/connectors/connector-catalog.ts";
+import { isRetiredConnector } from "../packages/gateway/src/connectors/retired-connectors.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 export const CONNECTOR_PACKAGE = "@nimbus-dev/connectors";
@@ -95,10 +96,13 @@ export function exportedConnectorIds(packageName: string = CONNECTOR_PACKAGE): s
     .sort((a, b) => a.localeCompare(b));
 }
 
-/** The connectors the gateway bundles: everything the package exports, less the unbundled ones. */
+/** The connectors the gateway bundles: what the package exports, less the unbundled and retired. */
 export function bundledConnectorIds(packageName: string = CONNECTOR_PACKAGE): string[] {
   const unbundled: readonly string[] = UNBUNDLED_CONNECTOR_IDS;
-  return exportedConnectorIds(packageName).filter((id) => !unbundled.includes(id));
+  // Package ids use hyphens (`google-photos`), catalog ids underscores.
+  return exportedConnectorIds(packageName).filter(
+    (id) => !unbundled.includes(id) && !isRetiredConnector(id.replaceAll("-", "_")),
+  );
 }
 
 /**

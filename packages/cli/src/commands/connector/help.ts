@@ -27,14 +27,16 @@ Usage:
   nimbus connector writes enable mcp_<id> --door agent [--approve <tool> ...]
                                                 Approve a user MCP server's tools for outside agents, by exact name
                                                 (with no --approve: list the tools and their hashes, ask nothing)
+  nimbus connector writes enable mcp_<id> --door model [--approve <tool> ...]
+                                                Approve a user MCP server's new or changed tools for your own model
   nimbus connector writes disable <service> [--door agent]
   nimbus connector writes status [--json]
   nimbus connector remove <service> [--yes]         Irreversible; prompts unless --yes
 
-Services (examples): google_drive, gmail, google_photos, onedrive, outlook, teams, github, gitlab, linear, jira, notion, confluence, jenkins, circleci, pagerduty, kubernetes
+Services (examples): google_drive, gmail, onedrive, outlook, teams, github, gitlab, linear, monday, jira, notion, confluence, jenkins, circleci, pagerduty, kubernetes
 
 OAuth PKCE — set env vars before nimbus start, or run for setup steps:
-  nimbus connector auth google_drive --help    (gmail, google_photos, google_calendar)
+  nimbus connector auth google_drive --help    (gmail, google_calendar)
   nimbus connector auth onedrive --help        (outlook, teams)
   nimbus connector auth slack --help
   nimbus connector auth notion --help
@@ -46,6 +48,7 @@ Env vars: NIMBUS_OAUTH_GOOGLE_CLIENT_ID, NIMBUS_OAUTH_GOOGLE_CLIENT_SECRET (Web 
 GitHub Enterprise Server: add --api-base https://ghe.example.com (stored as github.api_base; https only, one instance at a time, GHE.com is not supported). Re-running without --api-base returns to github.com.
 GitLab: use --token or env NIMBUS_GITLAB_PAT (gitlab.pat). Self-hosted: --api-base https://git.example.com/api/v4 (gitlab.api_base).
 Linear: use --token or env NIMBUS_LINEAR_API_KEY (linear.api_key).
+monday.com: use --token or env NIMBUS_MONDAY_API_TOKEN (a personal API token; it can do everything its user can).
 `);
   console.log(`Jira: use --username (Atlassian email), --token (API token), --api-base https://your-domain.atlassian.net
   or env NIMBUS_JIRA_EMAIL, NIMBUS_JIRA_API_TOKEN, NIMBUS_JIRA_BASE_URL (jira.email, jira.api_token, jira.base_url).

@@ -1,4 +1,5 @@
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { httpFailed, unreadableAnswer } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { snapshotDue } from "./_lib/work-snapshot-run.ts";
 import { usableActorEmail } from "./actor-email.ts";
@@ -289,7 +290,7 @@ async function pagerdutyOncallIfDue(
   prevOcAt: number | undefined,
 ): Promise<number | undefined> {
   const now = Date.now();
-  if (!snapshotDue(prevOcAt ?? null, now, ONCALL_REFRESH_INTERVAL_MS)) return prevOcAt;
+  if (!snapshotDue(prevOcAt ?? null, now, ONCALL_REFRESH_INTERVAL_MS, ctx.forced)) return prevOcAt;
   try {
     await runPagerdutyOncall(ctx, token, now);
   } catch (err) {
@@ -303,6 +304,26 @@ function withOncallAt(result: SyncResult, ocAt: number | undefined): SyncResult 
   const c = decodeCursor(result.cursor);
   if (c === null || ocAt === undefined) return result;
   return { ...result, cursor: encodeCursor({ ...c, ocAt }) };
+}
+
+/** One page of incidents, or null when a later page could not be read; the first page fails the run. */
+function readIncidentsPage(
+  ctx: SyncContext,
+  res: Response,
+  text: string,
+  page: number,
+): ReturnType<typeof parsePagerdutyListResponse> {
+  if (!res.ok) {
+    ctx.logger.warn(
+      { serviceId: SERVICE_ID, status: res.status, page },
+      "pagerduty sync: list failed",
+    );
+    if (page === 0) throw httpFailed("pagerduty incidents", res.status);
+    return null;
+  }
+  const parsed = parsePagerdutyListResponse(text);
+  if (parsed === null && page === 0) throw unreadableAnswer("pagerduty incidents", text);
+  return parsed;
 }
 
 export function createPagerdutySyncable(options: PagerdutySyncableOptions): Syncable {
@@ -361,14 +382,7 @@ export function createPagerdutySyncable(options: PagerdutySyncableOptions): Sync
       });
       const text = await res.text();
       totalBytesTransferred += text.length;
-      if (!res.ok) {
-        ctx.logger.warn(
-          { serviceId: SERVICE_ID, status: res.status, page: pagesFetched },
-          "pagerduty sync: list failed",
-        );
-        return partialSyncResult(maxUpdated, totalUpserted, totalBytesTransferred, t0, prev?.ocAt);
-      }
-      const parsed = parsePagerdutyListResponse(text);
+      const parsed = readIncidentsPage(ctx, res, text, pagesFetched);
       if (parsed === null) {
         return partialSyncResult(maxUpdated, totalUpserted, totalBytesTransferred, t0, prev?.ocAt);
       }

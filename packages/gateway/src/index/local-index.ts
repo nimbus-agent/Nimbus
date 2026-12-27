@@ -9,15 +9,17 @@ import {
   recordSlowQuery,
 } from "../db/latency-ring-buffer.ts";
 import { optimizeQueryPlanner } from "../db/writable-pragmas.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import {
   type TraverseGraphOptions,
   type TraverseGraphResult,
   traverseGraph as traverseGraphSubgraph,
 } from "../graph/relationship-graph.ts";
+import { deleteGraphOrphansOfService } from "../graph/service-orphans.ts";
 import { eraseIncidentDataForService } from "../incident/incident-erasure.ts";
 import { prunePeopleAfterServiceRemoval } from "../people/prune.ts";
 import type { HybridIndexedItem as ItemRow } from "../search/hybrid-types.ts";
+import { restartAfterSignIn } from "../sync/restart-after-sign-in.ts";
 import {
   countItemsForService,
   deleteSchedulerStateRow,
@@ -25,6 +27,7 @@ import {
 } from "../sync/scheduler-store.ts";
 import type { SyncStatus } from "../sync/types.ts";
 import { deleteChatReadMarkersForService } from "./chat-read-marker-store.ts";
+import { deleteCallBudget } from "./connector-call-budget-store.ts";
 import type { PointInTimeFacts } from "./item-history-at.ts";
 import { buildItemListSql, type ItemListQueryParams } from "./item-list-query.ts";
 import {
@@ -72,7 +75,7 @@ export type {
 export type { RankedIndexItem } from "./ranked-item.ts";
 export type { IndexSearchQuery } from "./search-filters.ts";
 
-export const CURRENT_SCHEMA_VERSION = 124;
+export const CURRENT_SCHEMA_VERSION = 125;
 
 export { isAllowedMetaKey } from "./local-index/audit-and-meta.ts";
 
@@ -123,9 +126,9 @@ export class LocalIndex {
     upsertSchedulerRegistration(this.db, serviceId, intervalMs, now, false);
   }
 
-  /** Clears `unauthenticated` health only. Call it only after a probe returned `valid`. */
-  markConnectorReauthenticated(serviceId: string): void {
-    connectorState.markConnectorReauthenticated(this.db, serviceId);
+  /** Call only after the new credential is stored. */
+  restartAfterSignIn(serviceIds: readonly string[], now: number): string[] {
+    return restartAfterSignIn(this.db, serviceIds, now);
   }
 
   ensureGithubActionsSchedulerCompanionIfNeeded(params: {
@@ -169,17 +172,19 @@ export class LocalIndex {
   }
 
   removeConnectorIndexData(serviceId: string): number {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const n = countItemsForService(this.db, serviceId);
       deleteAllItemsForService(this.db, serviceId);
       deleteChatReadMarkersForService(this.db, serviceId);
       // Records and pushed briefs that cite the service go in the same transaction (Phase 10 IC3, I57 (a)).
       eraseIncidentDataForService(this.db, serviceId);
       deleteSchedulerStateRow(this.db, serviceId);
+      deleteCallBudget(this.db, serviceId);
       dbRun(this.db, "DELETE FROM sync_state WHERE connector_id = ?", [serviceId]);
       prunePeopleAfterServiceRemoval(this.db, serviceId);
+      deleteGraphOrphansOfService(this.db, serviceId);
       return n;
-    })();
+    });
   }
 
   listItemsForAuthor(personId: string, limit: number): NimbusItem[] {
@@ -192,6 +197,17 @@ export class LocalIndex {
       )
       .all(personId, lim) as ItemRow[];
     return rows.map(rowToItem);
+  }
+
+  /** The display name of the person the item's `author_id` names. Never an email. */
+  itemAuthorName(indexPrimaryKey: string): string | undefined {
+    const row = this.db
+      .query(
+        "SELECT p.display_name AS name FROM item i JOIN person p ON p.id = i.author_id WHERE i.id = ?",
+      )
+      .get(indexPrimaryKey) as { name: string | null } | null;
+    const name = row?.name;
+    return typeof name === "string" && name.trim() !== "" ? name : undefined;
   }
 
   getBodyPreview(indexPrimaryKey: string): string | undefined {

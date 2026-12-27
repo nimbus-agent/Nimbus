@@ -391,6 +391,7 @@ describe("the snapshot interval", () => {
       db: new Database(":memory:"),
       pagerdutyMaxPagesPerSync: 1,
       workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
+      discordHistoryDays: 90,
       briefingSnapshotIntervalMinutes: () => {
         asked += 1;
         return 240;

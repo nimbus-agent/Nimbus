@@ -2,8 +2,8 @@
 
 import type { Database } from "bun:sqlite";
 import type { CohortResult } from "../../premortem/cohort.ts";
-import type { EpicTracker } from "../../premortem/epic-tracker.ts";
 import { median } from "../../premortem/median.ts";
+import type { EpicTracker } from "../../trackers/epics.ts";
 
 type PrDurationRow = { opened_at_ms: number; merged_at: number };
 

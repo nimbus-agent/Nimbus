@@ -65,7 +65,9 @@ const RESOLVER_ALLOWED = new Set([
 // a display field. `ipc/pack-rpc.ts` imports only the built-in agent names and connector ids that
 // validation compares against, never visibility. `ipc/tour-rpc.ts` reads `visibleAgentNames` to
 // leave hidden agents out of the `nimbus wow` tour, a presentation surface: it gates nothing.
+// `engine/question-sources.ts` imports only the connectors' display names, to read "only GitLab" in a question.
 const CATALOG_IMPORTERS_ALLOWED = new Set([
+  "engine/question-sources.ts",
   "ipc/catalog-rpc.ts",
   "ipc/diagnostics-rpc/config.ts",
   "ipc/pack-rpc.ts",

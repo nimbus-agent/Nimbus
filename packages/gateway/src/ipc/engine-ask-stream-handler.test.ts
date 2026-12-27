@@ -29,6 +29,7 @@ function makeRegistry(): StreamRegistry {
     },
     has: (id) => map.has(id),
     size: () => map.size,
+    askCount: () => map.size,
   };
 }
 
@@ -60,6 +61,28 @@ describe("createAskStreamHandler", () => {
     expect(tokens[0]?.params).toMatchObject({ streamId: "stream-test-1", text: "hello" });
     const done = notifications.find((n) => n.method === "engine.streamDone");
     expect(done).toBeDefined();
+  });
+
+  test("streamDone carries turnSaved only when the gateway set it", async () => {
+    for (const turnSaved of [true, undefined] as const) {
+      const notifications: { method: string; params: Record<string, unknown> }[] = [];
+      const handler = createAskStreamHandler({
+        registry: makeRegistry(),
+        randomId: () => "stream-saved-1",
+        sessionWriteNotification: (n) => notifications.push(n),
+        runWithRequestContext: async (_ctx, fn) => fn(),
+        isOwnerConnection: () => true,
+        agentInvokeHandler: async () => ({
+          reply: "ok",
+          ...(turnSaved === undefined ? {} : { turnSaved }),
+        }),
+      });
+      await handler("client-1", { input: "find files named x" });
+      await new Promise((r) => setTimeout(r, 10));
+      const done = notifications.find((n) => n.method === "engine.streamDone");
+      expect(done?.params["turnSaved"]).toBe(turnSaved);
+      expect(done !== undefined && "turnSaved" in done.params).toBe(turnSaved === true);
+    }
   });
 
   test("emits typed model metadata when handler returns it", async () => {

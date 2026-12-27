@@ -11,11 +11,18 @@ import {
   resolveRunJobContext,
 } from "./scheduler/dispatch-rules.ts";
 import { HistoryFloors } from "./scheduler/history-floors.ts";
-import { type Job, JobQueue, promiseWaiter, settleJob } from "./scheduler/job-queue.ts";
+import {
+  type Job,
+  JobQueue,
+  markCredentialReplaced,
+  promiseWaiter,
+  settleJob,
+} from "./scheduler/job-queue.ts";
 import type { SyncSchedulerOptions } from "./scheduler/options-types.ts";
 import { preflightRefusal } from "./scheduler/preflight.ts";
 import { RunRecorder } from "./scheduler/run-recorder.ts";
-import { connectorDepth, syncStatusOf } from "./scheduler/status-view.ts";
+import { spreadOverdueSyncs } from "./scheduler/startup-due.ts";
+import { connectorDepth, syncStatuses } from "./scheduler/status-view.ts";
 import { buildServiceContext, type RunExtras } from "./scheduler-run-context.ts";
 import {
   type SchedulerStateRepository,
@@ -42,8 +49,6 @@ const DEFAULT_CONFIG: SyncSchedulerConfig = {
   catchUpOnRestart: false,
   retentionDays: 90,
 };
-
-const STARTUP_NEXT_SYNC_SLACK_MS = 250;
 
 export class SyncDisabledError extends Error {
   constructor(serviceId: string) {
@@ -79,6 +84,8 @@ export class SyncScheduler {
     | ((row: { destination: string; sourceType: "sync"; method: string }) => void)
     | undefined;
   private readonly syncDisabled: boolean;
+  /** Connectors `unregister` took out, for `reinstate`. */
+  private readonly withdrawn = new Map<string, Syncable>();
 
   constructor(
     syncContext: SyncRuntimeContext,
@@ -152,12 +159,15 @@ export class SyncScheduler {
     const updateInterval = intervalOverrideMs !== undefined;
     this.sched.upsertRegistration(connector.serviceId, interval, now, updateInterval);
     this.connectors.set(connector.serviceId, connector);
+    this.withdrawn.delete(connector.serviceId);
     if (this.started) {
       this.tick();
     }
   }
 
   unregister(serviceId: string): void {
+    const connector = this.connectors.get(serviceId);
+    if (connector !== undefined) this.withdrawn.set(serviceId, connector);
     this.connectors.delete(serviceId);
     const removed = this.queue.removeService(serviceId);
     // Reject at once rather than when the in-flight run returns: the queued jobs will never run,
@@ -168,8 +178,20 @@ export class SyncScheduler {
     }
     const runningJob = this.running.get(serviceId);
     if (runningJob !== undefined) {
+      runningJob.withdrawn = true;
       settleJob(runningJob, removedErr);
     }
+  }
+
+  /** Puts a connector `unregister` took out back on the schedule; nothing when it was not taken out. */
+  reinstate(serviceId: string): void {
+    const connector = this.withdrawn.get(serviceId);
+    if (connector !== undefined) this.register(connector);
+  }
+
+  /** The credential of these services changed: what their running jobs fail with no longer counts. */
+  credentialReplaced(serviceIds: readonly string[]): void {
+    markCredentialReplaced(this.running, serviceIds);
   }
 
   setInterval(serviceId: string, intervalMs: number): void {
@@ -189,14 +211,7 @@ export class SyncScheduler {
     this.started = true;
     const now = Date.now();
     if (!this.config.catchUpOnRestart) {
-      for (const id of this.connectors.keys()) {
-        const row = this.sched.loadState(id);
-        if (row?.next_sync_at != null && row.next_sync_at < now) {
-          const overdueMs = now - row.next_sync_at;
-          const nextAt = overdueMs <= STARTUP_NEXT_SYNC_SLACK_MS ? now : now + row.interval_ms;
-          this.sched.writeNextSyncAt(id, nextAt);
-        }
-      }
+      spreadOverdueSyncs(this.sched, this.connectors.keys(), now);
     }
     void reconcileConnectorSyncState(this.db, this.connectors.keys(), this.ctx);
     void this.connectivity.probe();
@@ -284,16 +299,7 @@ export class SyncScheduler {
       serviceId !== undefined && serviceId !== ""
         ? [serviceId]
         : [...this.connectors.keys()].sort((a, b) => a.localeCompare(b));
-    const out: SyncStatus[] = [];
-    for (const id of ids) {
-      const row = this.sched.loadState(id);
-      if (row === null) {
-        continue;
-      }
-      const itemCount = this.sched.countItemsForService(id);
-      out.push(syncStatusOf(this.db, id, row, { itemCount, syncing: this.inFlight.has(id) }));
-    }
-    return out;
+    return syncStatuses(this.db, this.sched, ids, this.inFlight);
   }
 
   private tick(): void {
@@ -396,6 +402,11 @@ export class SyncScheduler {
       // The await can yield while the service is unregistered (`extension remove`): stop before
       // the egress row, the health transition (re-creates a purged row) and `sync()`.
       if (this.wasWithdrawnMidRun(job, connector)) return;
+      // A sign-in may delete the old key before it writes the new one: nothing to record.
+      if (!configured && job.credentialReplaced === true) {
+        settleJob(job);
+        return;
+      }
       if (configured) {
         this.appendSyncEgress?.({
           destination: job.serviceId,
@@ -417,7 +428,8 @@ export class SyncScheduler {
       result = configured ? await connector.sync(runCtx, row.cursor) : null;
     } catch (err) {
       if (this.wasWithdrawnMidRun(job, connector)) return;
-      settleJob(job, this.records.thrown(job.serviceId, row, startedAt, err));
+      const old = job.credentialReplaced === true;
+      settleJob(job, this.records.thrown(job.serviceId, row, startedAt, err, old));
       return;
     }
 
@@ -459,7 +471,9 @@ export class SyncScheduler {
     // (pump takes the queue front-first and continuations are unshifted), so queueing one would
     // make the force request wait out the whole page chain. The force job resumes from the cursor
     // just persisted (or clears it on purpose for `full`), and its own run queues continuations.
-    if (result.hasMore && !this.queue.hasForce(job.serviceId)) {
+    // Nor when the connector named its own next time.
+    const goesOnNow = result.hasMore && result.nextSyncAt === undefined;
+    if (goesOnNow && !this.queue.hasForce(job.serviceId)) {
       this.queue.unshiftContinuation(job.serviceId);
     }
 
@@ -474,7 +488,7 @@ export class SyncScheduler {
    * told a connector they just removed "lost authentication". Any force waiter is settled.
    */
   private wasWithdrawnMidRun(job: Job, connector: Syncable): boolean {
-    if (this.connectors.get(job.serviceId) === connector) return false;
+    if (job.withdrawn !== true && this.connectors.get(job.serviceId) === connector) return false;
     settleJob(job, new Error("Connector removed"));
     return true;
   }

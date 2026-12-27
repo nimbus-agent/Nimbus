@@ -31,6 +31,7 @@ import {
   unrankedRetrieval,
   withKeywordFacts,
 } from "../search-retrieval.ts";
+import { serviceCondition } from "../service-filter.ts";
 import { ensureSqliteVecForConnection } from "../sqlite-vec-load.ts";
 import {
   dedupeRankedByCanonicalUrl,
@@ -183,8 +184,7 @@ export function searchPointInTimeFacts(
 ): PointInTimeFacts | undefined {
   const atMs = query.atMs;
   if (atMs === undefined) return undefined;
-  const services =
-    query.service === undefined || query.service === "" ? undefined : [query.service];
+  const services = serviceCondition(query.service)?.params;
   const historyStartMs = earliestHistoryMs(db, services);
   const gap = buildAtGapClause(db, atMs, "i");
   const { whereExtra, params } = searchFiltersAndParams(query, gap);

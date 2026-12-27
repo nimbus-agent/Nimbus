@@ -157,3 +157,9 @@ export async function asTransport<T>(providerId: string, run: () => Promise<T>):
 export function httpFailure(message: string, status: number): LlmProviderError {
   return new LlmProviderError(message, classifyHttpStatus(status), status);
 }
+
+/** A local call's own time limit, joined with the caller's stop signal when it gave one. */
+export function callSignal(timeoutMs: number, stop: AbortSignal | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return stop === undefined ? timeout : AbortSignal.any([timeout, stop]);
+}

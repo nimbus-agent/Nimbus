@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createRpcFixture, type RpcFixture } from "../../../test/helpers/rpc-harness.ts";
+import { transitionHealth } from "../../connectors/health.ts";
+import { RETIRED_CONNECTOR_REASON } from "../../connectors/retired-connectors.ts";
 import type { ConnectorRpcError } from "../connector-rpc-shared.ts";
+import { handleConnectorSetConfig } from "./config.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
 import {
   emitConfigChanged,
@@ -108,6 +111,21 @@ describe("handleConnectorSync", () => {
     expect(cleared).toBe(false);
     expect(calls.full).toEqual([false, false]);
   });
+
+  test("during a rate limit it says for how long instead of waiting; after it, it runs", async () => {
+    const { stub: scheduler, calls } = makeStubScheduler();
+    const db = fixture.localIndex.getDatabase();
+    const sync = () => handleConnectorSync(buildCtx({ serviceId: "github" }, scheduler));
+    transitionHealth(db, "github", {
+      type: "rate_limited",
+      retryAfter: new Date(Date.now() + 119_000),
+    });
+    await expect(sync()).rejects.toThrow("github is rate limited for about 2 more minutes.");
+    expect(calls.forced).toEqual([]);
+    transitionHealth(db, "github", { type: "rate_limited", retryAfter: new Date(Date.now() - 1) });
+    await sync();
+    expect(calls.forced).toEqual(["github"]);
+  });
 });
 
 describe("handleConnectorSync — gateway-side syncables", () => {
@@ -193,5 +211,44 @@ describe("pause / resume route to the scheduler when there is one", () => {
   test("emitConfigChanged sends nothing for a service with no status row", () => {
     emitConfigChanged(fixture.notify, fixture.localIndex, "never-registered");
     expect(fixture.notifications.payloadsFor("connector.configChanged")).toEqual([]);
+  });
+});
+
+describe("the retired google_photos connector", () => {
+  const REASON = RETIRED_CONNECTOR_REASON.google_photos;
+
+  // With no scheduler row: the reason, not "Unknown connector".
+  test("sync, resume and enable answer with why it was retired", async () => {
+    const { stub, calls } = makeStubScheduler();
+    const ctx = buildCtx({ serviceId: "google_photos", enabled: true }, stub);
+    await expect(handleConnectorSync(ctx)).rejects.toThrow(REASON);
+    expect(() => handleConnectorResume(ctx)).toThrow(REASON);
+    expect(() => handleConnectorSetConfig(ctx)).toThrow(REASON);
+    expect(calls.forced).toEqual([]);
+  });
+
+  test("a refused enable writes neither depth nor interval", () => {
+    fixture.localIndex.ensureConnectorSchedulerRegistration("google_photos", 60_000, 1_000);
+    const before = fixture.localIndex.persistedConnectorStatuses("google_photos")[0];
+    expect(() =>
+      handleConnectorSetConfig(
+        buildCtx({
+          serviceId: "google_photos",
+          enabled: true,
+          intervalMs: 120_000,
+          depth: "summary",
+        }),
+      ),
+    ).toThrow(REASON);
+    expect(fixture.localIndex.persistedConnectorStatuses("google_photos")[0]).toEqual(before);
+  });
+
+  test("pause, and a setConfig that does not enable, still work", () => {
+    fixture.localIndex.ensureConnectorSchedulerRegistration("google_photos", 60_000, 1_000);
+    expect(handleConnectorPause(buildCtx({ serviceId: "google_photos" })).kind).toBe("hit");
+    const r = handleConnectorSetConfig(
+      buildCtx({ serviceId: "google_photos", enabled: false, intervalMs: 120_000 }),
+    );
+    expect(r.kind).toBe("hit");
   });
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { resolve } from "node:path";
 
 import { parseNimbusTomlFilesystemRoots } from "./filesystem-toml.ts";
 
@@ -77,4 +78,24 @@ test("code_max_files: a whole number from 1, lowered to 5,000; anything else kee
   expect(read("3000")).toBe(3000);
   expect(read("99999")).toBe(5000);
   for (const bad of ["0", "-5", "many", "1.5"]) expect(read(bad)).toBeUndefined();
+});
+
+test("another table ends the folder's block: its keys are not the folder's", () => {
+  const roots = parseNimbusTomlFilesystemRoots(
+    [
+      "[[filesystem.roots]]",
+      'path = "/a"',
+      "[openapi]",
+      'path = "/not-a-root"',
+      "code_index = true",
+      'exclude = "x"',
+      "[[filesystem.roots]]",
+      'path = "/b"',
+      "[[chatops.channels]]",
+      'path = "/c"',
+    ].join("\n"),
+  );
+  expect(roots.map((r) => r.path)).toEqual([resolve("/a"), resolve("/b")]);
+  expect(roots[0]?.codeIndex).toBe(false);
+  expect(roots[0]?.exclude).toContain("node_modules");
 });

@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { LocalIndex } from "../index/local-index.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { NO_INCIDENT_BINDINGS } from "../metrics/dora-config.ts";
 import { dispatchMetricsRpc, type MetricsRpcContext } from "./metrics-rpc.ts";
@@ -10,16 +11,7 @@ const NOW = 1_700_000_000_000;
 // `pr-merges`/`incidents-opened` evaluators read from.
 function makeDb(): Database {
   const db = new Database(":memory:");
-  db.run(`CREATE TABLE item (
-    id TEXT PRIMARY KEY, service TEXT NOT NULL, type TEXT NOT NULL,
-    external_id TEXT NOT NULL, title TEXT, body_preview TEXT, url TEXT,
-    canonical_url TEXT, modified_at INTEGER NOT NULL, author_id TEXT,
-    metadata TEXT, synced_at INTEGER NOT NULL, pinned INTEGER DEFAULT 0)`);
-  db.run(`CREATE TABLE deployment_items (
-    id TEXT PRIMARY KEY, provider TEXT NOT NULL, nimbus_service_id TEXT NOT NULL,
-    environment TEXT NOT NULL, sha TEXT NOT NULL, ref TEXT NOT NULL,
-    started_at_ms INTEGER NOT NULL, finished_at_ms INTEGER, conclusion TEXT NOT NULL,
-    workflow_url TEXT, ci_run_external_id TEXT, created_at INTEGER NOT NULL)`);
+  LocalIndex.ensureSchema(db);
   return db;
 }
 

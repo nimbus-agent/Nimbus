@@ -1,15 +1,11 @@
 /** Which indexed services hold media, and which of them hold the bytes in a third party's cloud. */
 
 /**
- * Only Google Photos, Google Drive and OneDrive fetch cloud bytes (S2 multimodal PR 3,
+ * Only Google Drive and OneDrive fetch cloud bytes (S2 multimodal PR 3,
  * `multimodal/cloud-bytes.ts`) — every other indexed service's media is local. This is the same
  * distinction `renderGrantPreview`'s "source local" vs "source <service>" line reports.
  */
-export const CLOUD_MEDIA_SERVICES: ReadonlySet<string> = new Set([
-  "google_photos",
-  "google_drive",
-  "onedrive",
-]);
+export const CLOUD_MEDIA_SERVICES: ReadonlySet<string> = new Set(["google_drive", "onedrive"]);
 
 /**
  * Services/types the explicit-item-id lookup scans, mirroring the gateway's own media-discovery
@@ -29,4 +25,4 @@ export const CLOUD_MEDIA_SERVICES: ReadonlySet<string> = new Set([
  * alone.
  */
 export const MEDIA_LOOKUP_SERVICES: readonly string[] = ["filesystem", ...CLOUD_MEDIA_SERVICES];
-export const MEDIA_LOOKUP_TYPES: readonly string[] = ["media_av", "media_image", "photo", "file"];
+export const MEDIA_LOOKUP_TYPES: readonly string[] = ["media_av", "media_image", "file"];

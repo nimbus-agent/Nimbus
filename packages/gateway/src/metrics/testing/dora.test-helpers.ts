@@ -1,47 +1,13 @@
 import { Database } from "bun:sqlite";
 import { githubActionsRunMetadata } from "../../connectors/github-actions-sync.ts";
 import { extractPrMetadataForIndex } from "../../connectors/github-sync.ts";
+import { LocalIndex } from "../../index/local-index.ts";
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../dora-config.ts";
 
-// ---------------------------------------------------------------------------
-// Minimal schema — only the tables referenced by dora.ts
-// ---------------------------------------------------------------------------
-const MINIMAL_SCHEMA = `
-CREATE TABLE IF NOT EXISTS item (
-  id           TEXT PRIMARY KEY,
-  service      TEXT NOT NULL,
-  type         TEXT NOT NULL,
-  external_id  TEXT NOT NULL,
-  title        TEXT NOT NULL,
-  body_preview TEXT,
-  modified_at  INTEGER NOT NULL,
-  author_id    TEXT,
-  metadata     TEXT,
-  synced_at    INTEGER NOT NULL,
-  pinned       INTEGER NOT NULL DEFAULT 0,
-  UNIQUE(service, external_id)
-);
-
-CREATE TABLE IF NOT EXISTS deployment_items (
-  id                 TEXT PRIMARY KEY,
-  provider           TEXT NOT NULL,
-  nimbus_service_id  TEXT NOT NULL,
-  environment        TEXT NOT NULL,
-  sha                TEXT NOT NULL,
-  ref                TEXT NOT NULL,
-  started_at_ms      INTEGER NOT NULL,
-  finished_at_ms     INTEGER,
-  conclusion         TEXT NOT NULL,
-  workflow_url       TEXT,
-  ci_run_external_id TEXT,
-  created_at         INTEGER NOT NULL,
-  FOREIGN KEY (id) REFERENCES item(id) ON DELETE CASCADE
-);
-`;
-
+/** The real schema: a hand-written copy drifts from the columns the calculators read. */
 export function freshDb(): Database {
   const db = new Database(":memory:");
-  db.exec(MINIMAL_SCHEMA);
+  LocalIndex.ensureSchema(db);
   return db;
 }
 

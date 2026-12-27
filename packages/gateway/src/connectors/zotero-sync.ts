@@ -72,6 +72,7 @@ export function createZoteroSyncable(options: ZoteroSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "zotero items",
         ensureRunning: options.ensureZoteroMcpRunning,
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,

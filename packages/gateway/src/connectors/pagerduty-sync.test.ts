@@ -145,6 +145,10 @@ describeWithFetchRestore("pagerduty on-call refresh pacing (MB3)", () => {
       const r = await syncable.sync(pacingCtx(db), cur);
       expect(paths).toEqual(["/incidents"]);
       expect(ocAtOf(r.cursor)).toBe(fresh);
+      // A sync the owner forced does not wait the interval out.
+      await syncable.sync({ ...pacingCtx(db), forced: true }, cur);
+      expect(paths).toContain("/oncalls");
+      paths.length = 0;
       paths.length = 0;
       const old = encodeNimbusJsonCursor("nimbus-pd2:", {
         lastUpdated: isoHoursAgo(1),
@@ -164,26 +168,20 @@ describeWithFetchRestore("pagerduty on-call refresh pacing (MB3)", () => {
     }
   });
 
-  test("a failing incident list keeps the old ocAt and still advances an old one", async () => {
+  test("a failing incident list fails the run and skips the on-call read, even when due", async () => {
     const db = createMemoryIndexDb();
     try {
+      const paths: string[] = [];
       globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
-        const u = new URL(urlFromFetchInput(input));
-        if (u.pathname === "/incidents") return new Response("{}", { status: 500 });
-        return new Response("{}", { status: 400 });
+        paths.push(new URL(urlFromFetchInput(input)).pathname);
+        return new Response("{}", { status: 500 });
       }) as typeof fetch;
       const syncable = createPagerdutySyncable({ ensurePagerdutyMcpRunning: async () => {} });
-      const fresh = Date.now() - 1000;
-      const r = await syncable.sync(
-        pacingCtx(db),
-        encodeNimbusJsonCursor("nimbus-pd2:", { lastUpdated: isoHoursAgo(1), ocAt: fresh }),
+      const due = encodeNimbusJsonCursor("nimbus-pd2:", { lastUpdated: isoHoursAgo(1), ocAt: 5 });
+      await expect(syncable.sync(pacingCtx(db), due)).rejects.toThrow(
+        "pagerduty incidents: HTTP 500",
       );
-      expect(ocAtOf(r.cursor)).toBe(fresh);
-      const r2 = await syncable.sync(
-        pacingCtx(db),
-        encodeNimbusJsonCursor("nimbus-pd2:", { lastUpdated: isoHoursAgo(1), ocAt: 5 }),
-      );
-      expect(ocAtOf(r2.cursor) as number).toBeGreaterThan(5);
+      expect(paths).toEqual(["/incidents"]);
     } finally {
       db.close();
     }

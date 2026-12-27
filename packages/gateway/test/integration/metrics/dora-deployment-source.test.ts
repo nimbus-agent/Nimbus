@@ -48,14 +48,14 @@ describe("dora.deploymentFrequency — source preference", () => {
     }
   });
 
-  test("annotated deploys win; regex ci_run rows are ignored even when present (mixed_source gap)", () => {
+  test("annotated deploys and CI runs nobody annotated both count (mixed_source gap)", () => {
     const { nowMs } = seedPaymentServiceFixture(db);
     const window = 30 * 86_400_000;
     const df = deploymentFrequency(db, cfg(), nowMs, window);
-    expect(df.sample).toBe(3);
+    expect(df.sample).toBe(5);
     expect(df.gap).toBe("mixed_source");
     expect(df.value).not.toBeNull();
-    expect(df.value).toBeCloseTo(3 / 30, 5);
+    expect(df.value).toBeCloseTo(5 / 30, 5);
   });
 
   test("regex-only window: gap is null (legacy path)", () => {

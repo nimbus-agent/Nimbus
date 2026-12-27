@@ -29,6 +29,11 @@ export type LlmRpcContext = {
 
 const activePulls = new Map<string, AbortController>();
 
+/** Model downloads in progress. */
+export function activePullCount(): number {
+  return activePulls.size;
+}
+
 const VALID_LLM_TASKS = new Set(["classification", "reasoning", "summarisation", "agent_step"]);
 
 /**

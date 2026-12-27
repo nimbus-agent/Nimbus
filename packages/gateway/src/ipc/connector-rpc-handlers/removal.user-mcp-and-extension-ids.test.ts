@@ -35,6 +35,7 @@ describe("handleConnectorRemove — user MCP sandbox cleanup", () => {
         calls.push(id);
         await impl(id);
       },
+      restartServices: () => {},
     } as unknown as ConnectorRpcHandlerContext["connectorMesh"];
     return { mesh, calls };
   }
@@ -61,6 +62,9 @@ describe("handleConnectorRemove — user MCP sandbox cleanup", () => {
     const root = scene.fixture.dataDir;
     const mesh = new LazyConnectorMesh(
       {
+        runtimeDir: join(root, "data"),
+        baseConfigDir: join(root, "config"),
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: join(root, "config"),
         dataDir: join(root, "data"),
         logDir: join(root, "log"),

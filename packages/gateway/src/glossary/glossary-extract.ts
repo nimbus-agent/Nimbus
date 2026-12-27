@@ -4,6 +4,7 @@ import {
   type GlossaryManualConfig,
   loadGlossaryManualFromConfigDir,
 } from "../config/nimbus-toml-glossary-terms.ts";
+import { dbTransaction } from "../db/write.ts";
 import { consolidatePhase } from "./glossary-extract/consolidation-phase.ts";
 import { discoverPhase, prepareSets } from "./glossary-extract/discovery.ts";
 import type { GlossaryPassOptions, GlossaryPassSummary } from "./glossary-extract/pass-types.ts";
@@ -80,13 +81,13 @@ export async function rebuildGlossary(
     throw new Error("cannot rebuild: nimbus.toml is unreadable and authored terms would be lost");
   }
   let restored: ReturnType<typeof applyManualTerms> = { added: 0, removed: 0, skipped: [] };
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const key of listAllKeys(db)) unprojectTerm(db, key);
     clearGlossary(db);
     // Re-derived after the clear, which drops the catch-up rows: the authored terms are projected
     // against the same known set the pass below will use, never a pre-rebuild one.
     restored = applyManualTerms(db, cfg, { nowMs: opts.nowMs, sets: prepareSets(db, opts) });
-  })();
+  });
 
   // The pass below re-runs the pre-pass, which is idempotent: every authored
   // key is already present, so it upserts the same values and removes nothing.

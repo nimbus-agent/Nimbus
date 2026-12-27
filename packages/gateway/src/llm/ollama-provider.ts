@@ -1,5 +1,5 @@
 import { isLoopbackBaseUrl } from "./base-url-locality.ts";
-import { asTransport, httpFailure } from "./provider-error.ts";
+import { asTransport, callSignal, httpFailure } from "./provider-error.ts";
 import type {
   LlmGenerateOptions,
   LlmGenerateResult,
@@ -192,7 +192,7 @@ export class OllamaProvider implements LlmProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
+      signal: callSignal(120_000, opts.signal),
     });
     const label = stream ? "stream" : "generate";
     if (!resp.ok) throw httpFailure(`Ollama ${label} HTTP ${resp.status}`, resp.status);

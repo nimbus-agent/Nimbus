@@ -19,6 +19,7 @@ import { loadNimbusIncidentFromConfigDir } from "./incident-toml.ts";
 import { loadNimbusIndexFromConfigDir } from "./index-toml.ts";
 import { loadNimbusMcpSinkFromConfigDir } from "./mcp-sink-toml.ts";
 import { loadNimbusMemoryFromConfigDir } from "./memory-toml.ts";
+import { loadNimbusMondayFromConfigDir } from "./monday-toml.ts";
 import {
   loadNimbusAgentsFromConfigDir,
   loadNimbusAuditFromConfigDir,
@@ -56,6 +57,7 @@ import {
   loadNimbusUserFromConfigDir,
   loadNimbusVoiceFromConfigDir,
 } from "./nimbus-toml.ts";
+import { loadNimbusDiscordFromConfigDir } from "./nimbus-toml-discord.ts";
 import { loadGlossaryManualFromConfigDir } from "./nimbus-toml-glossary-terms.ts";
 import { loadNimbusWorkdayFromConfigDir } from "./nimbus-toml-workday.ts";
 import { loadNimbusNotificationsFromConfigDir } from "./notifications-toml.ts";
@@ -85,6 +87,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   computer_use: loadNimbusComputerUseFromConfigDir,
   connectors: loadNimbusConnectorsFromConfigDir,
   cost: loadNimbusCostFromConfigDir,
+  "connectors.discord": loadNimbusDiscordFromConfigDir,
   "connectors.workday": loadNimbusWorkdayFromConfigDir,
   decisions: loadNimbusDecisionsFromConfigDir,
   deps: loadNimbusDepsFromConfigDir,
@@ -110,6 +113,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   llm: loadNimbusLlmFromConfigDir,
   mcp_sink: loadNimbusMcpSinkFromConfigDir,
   memory: loadNimbusMemoryFromConfigDir,
+  monday: loadNimbusMondayFromConfigDir,
   "metrics.dora": loadNimbusDoraFromConfigDir,
   multimodal: loadMultimodalConfig,
   negotiate: loadNimbusNegotiateFromConfigDir,

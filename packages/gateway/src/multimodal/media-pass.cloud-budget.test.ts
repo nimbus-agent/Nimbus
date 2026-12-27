@@ -7,7 +7,7 @@ import { writeCursor } from "./media-pass-state.ts";
 import { cloudDeps, setupMediaPassTests } from "./testing/media-pass.test-helpers.ts";
 
 const fixture = setupMediaPassTests();
-const { addMediaFile, addDriveItem, addPhotosItem, deps } = fixture;
+const { addMediaFile, addDriveItem, deps } = fixture;
 
 describe("runMediaPass — cloud budget, stop reasons and rendition (PR 3)", () => {
   function cloudScratchDir(): string {
@@ -44,7 +44,8 @@ describe("runMediaPass — cloud budget, stop reasons and rendition (PR 3)", () 
     // all-zero summary on the one screen a wedged pass ever shows.
     addDriveItem("cnum-a", { sizeBytes: 5_000_000 });
     addDriveItem("cnum-b", { sizeBytes: 3_000_000 });
-    addPhotosItem("cnum-c");
+    // A Drive item with no `size`: its bytes cannot be priced.
+    addDriveItem("cnum-c");
     addMediaFile("cnum-local.mp4");
     const summary = await runMediaPass(
       deps({ scratchDir: cloudScratchDir(), fetchBudgetBytes: 1_000 }),

@@ -130,34 +130,33 @@ describe("runPerAppPollSync", () => {
   });
 
   // --- http_error on apps fetch: returns pass cursor, preserves incoming cursor ---
-  test("returns pass cursor (incoming) on apps HTTP error", async () => {
+  test("fails the run on an apps HTTP error", async () => {
     const h = makeCtx();
     cleanup = h.cleanup;
     fetchRestore = stubFetch(async () => new Response("bad", { status: 503 }));
     const incomingCursor = "nimbus-test1:old";
-    const r = await runPerAppPollSync(h.ctx, incomingCursor, makeSpec());
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toBe(incomingCursor);
+    await expect(runPerAppPollSync(h.ctx, incomingCursor, makeSpec())).rejects.toThrow(
+      " apps: HTTP 503",
+    );
     expect(countItems(h.db)).toBe(0);
   });
 
   // --- http_error on apps fetch with null cursor: returns pass1Cursor ---
-  test("returns pass1Cursor when apps HTTP error and cursor is null", async () => {
+  test("fails the run on an apps HTTP error with a null cursor", async () => {
     const h = makeCtx();
     cleanup = h.cleanup;
     fetchRestore = stubFetch(async () => new Response("bad", { status: 500 }));
-    const r = await runPerAppPollSync(h.ctx, null, makeSpec());
-    expect(r.cursor).toBe("nimbus-test1:pass1");
+    await expect(runPerAppPollSync(h.ctx, null, makeSpec())).rejects.toThrow(" apps: HTTP 500");
   });
 
   // --- parse_error on apps fetch ---
-  test("returns parse-empty pass cursor on apps parse error", async () => {
+  test("fails the run on an apps parse error", async () => {
     const h = makeCtx();
     cleanup = h.cleanup;
     fetchRestore = stubFetch(async () => new Response("not-json{{", { status: 200 }));
-    const r = await runPerAppPollSync(h.ctx, null, makeSpec());
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toBe("nimbus-test1:pass1");
+    await expect(runPerAppPollSync(h.ctx, null, makeSpec())).rejects.toThrow(
+      " apps: the answer was not JSON",
+    );
     expect(countItems(h.db)).toBe(0);
   });
 
