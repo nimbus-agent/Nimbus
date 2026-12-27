@@ -1,9 +1,8 @@
 /** `nimbus tui`'s app in a real terminal, over a client that only writes down what it is asked. */
 import { appendFileSync } from "node:fs";
-import { render } from "ink";
 import { App } from "../../../src/tui/App.tsx";
 import { IpcContext, type IpcContextValue } from "../../../src/tui/ipc-context.ts";
-import { TUI_RENDER_OPTIONS } from "../../../src/tui/render-options.ts";
+import { renderTui } from "../../../src/tui/render-tui.ts";
 
 const log = process.argv[2] ?? "";
 const note = (line: string): void => appendFileSync(log, `${line}\n`);
@@ -25,7 +24,7 @@ process.on("SIGINT", () => {
   note("SIGINT");
   process.exit(130);
 });
-const ink = render(
+const ink = renderTui(
   <IpcContext.Provider value={{ client, logger } as unknown as IpcContextValue}>
     <App
       historyPath={`${log}.history.json`}
@@ -36,5 +35,4 @@ const ink = render(
       }}
     />
   </IpcContext.Provider>,
-  TUI_RENDER_OPTIONS,
 );

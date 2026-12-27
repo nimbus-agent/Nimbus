@@ -4654,7 +4654,7 @@ nimbus tui
   - `a` — approve current action
   - `r` — reject current action
   - `d` — show details (no-op; the whole prompt is already shown)
-  - `q` — reject all remaining actions and exit
+  - `q` — stop the model, reject all remaining actions and exit
 
 **Automatic fallback** (invokes `nimbus repl` instead, no Ink render) when any of these hold:
 

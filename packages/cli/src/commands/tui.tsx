@@ -1,4 +1,4 @@
-import { render as inkRender } from "ink";
+import type { Instance } from "ink";
 import { createCliFileLogger } from "../lib/cli-logger.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
@@ -7,7 +7,7 @@ import { getCliPlatformPaths } from "../paths.ts";
 import { App } from "../tui/App.tsx";
 import { currentFallbackEnv, detectFallbackReason } from "../tui/detect-fallback.ts";
 import { IpcContext } from "../tui/ipc-context.ts";
-import { TUI_RENDER_OPTIONS } from "../tui/render-options.ts";
+import { renderTui } from "../tui/render-tui.ts";
 import { runRepl } from "./repl.ts";
 
 function printFallback(reason: string): void {
@@ -45,7 +45,7 @@ export async function runTui(args: string[]): Promise<void> {
 
   const historyPath = `${paths.dataDir}/tui-query-history.json`;
 
-  let ink: ReturnType<typeof inkRender> | undefined;
+  let ink: Instance | undefined;
   let closing: Promise<void> | undefined;
   const close = async (): Promise<void> => {
     // Gives the terminal back out of raw mode, also when a signal ends the app.
@@ -82,7 +82,7 @@ export async function runTui(args: string[]): Promise<void> {
     void cleanup();
   });
 
-  ink = inkRender(
+  ink = renderTui(
     <IpcContext.Provider value={{ client, logger }}>
       <App
         historyPath={historyPath}
@@ -91,7 +91,6 @@ export async function runTui(args: string[]): Promise<void> {
         }}
       />
     </IpcContext.Provider>,
-    TUI_RENDER_OPTIONS,
   );
   await ink.waitUntilExit();
   await cleanup();
