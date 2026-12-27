@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import type {
   FederationRole,
   NamespaceDefinition,
@@ -40,7 +40,7 @@ export class NamespaceStore {
     nowMs = Date.now(),
   ): NamespaceDefinition {
     const id = namespaceIdFor(name);
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       // UPSERT: re-publishing the same name must NOT abort on the unique constraint — it should
       // refresh the filter set below. `namespace_id` is derived from `name`, so the conflicting
       // row's name already equals excluded.name; the SET is an intentional no-op that merely
@@ -61,7 +61,7 @@ export class NamespaceStore {
           [id, f.kind, f.value],
         );
       }
-    })();
+    });
     const def = this.getByName(name);
     if (def === undefined) throw new Error("federation: namespace publish failed");
     return def;
@@ -160,13 +160,13 @@ export class NamespaceStore {
    * LAN pairing list, so a grant whose peer was already unpaired is revoked too.
    */
   revokeAll(nowMs = Date.now()): { peers: string[]; count: number } {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const { peers, count } = this.activeGrantSummary();
       dbRun(this.db, `UPDATE federation_grants SET revoked_at = ? WHERE revoked_at IS NULL`, [
         nowMs,
       ]);
       return { peers, count };
-    })();
+    });
   }
 
   /**

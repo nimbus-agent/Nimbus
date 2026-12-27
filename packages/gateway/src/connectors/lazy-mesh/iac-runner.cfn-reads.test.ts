@@ -11,7 +11,7 @@ import { writeConnectorSecret } from "../connector-vault.ts";
 import { iacCfnHosts } from "../connector-writes/iac-clouds.ts";
 import type { IacGrants, IacPathDeps } from "../connector-writes/iac-grants.ts";
 import { IAC_PREFLIGHT_REFUSALS, IAC_TOOL_TIMEOUTS_MS } from "../connector-writes/iac-limits.ts";
-import { iacToolTimeoutMs } from "../registry.ts";
+import { iacToolTimeoutMs } from "../iac-dispatch-timeout.ts";
 import {
   CFN_READ_REFUSALS,
   CFN_READ_TOOLS,

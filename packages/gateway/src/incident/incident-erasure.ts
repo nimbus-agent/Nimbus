@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { dbTransaction } from "../db/write.ts";
 import {
   countPushedBriefsForErasure,
   deletePushedBriefsForErasure,
@@ -36,7 +37,7 @@ export type IncidentErasure = {
  * Opens only a nested savepoint; the caller's transaction owns the commit.
  */
 export function eraseIncidentDataForService(db: Database, service: string): IncidentErasure {
-  const tx = db.transaction((): IncidentErasure => {
+  return dbTransaction(db, (): IncidentErasure => {
     noteErasure(); // an assembly that gathered evidence before this must not write it after
     const erased = eraseIncidentRecordsForService(db, service);
     const pushedBriefsDeleted = deletePushedBriefsForErasure(db, {
@@ -52,7 +53,6 @@ export function eraseIncidentDataForService(db: Database, service: string): Inci
       runbookStepsDeleted,
     };
   });
-  return tx();
 }
 
 /** Read-only preview of `eraseIncidentDataForService` by the same predicates (the dry run). */
@@ -82,12 +82,11 @@ export function pruneIncidentRecordsWithBriefs(
   let recordsDeleted = 0;
   let batches = 0;
   while (batches < maxBatches) {
-    const tx = db.transaction((): number => {
+    const n = dbTransaction(db, (): number => {
       const ids = pruneIncidentRecords(db, cutoffMs, batch);
       if (ids.length > 0) deletePushedBriefsForErasure(db, { triggerItemIds: ids });
       return ids.length;
     });
-    const n = tx();
     batches += 1;
     recordsDeleted += n;
     if (n < batch) break;

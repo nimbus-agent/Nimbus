@@ -25,6 +25,7 @@ import {
   buildSlotForToolMap,
   collectUserMcpToolMap,
   dropDisallowedConnectorTools,
+  listOwnServerTools,
   wrapMergedToolsWithRefcount,
 } from "./mesh/tool-merge.ts";
 import type { MeshLogger, MeshSpawnContext } from "./slot.ts";
@@ -33,10 +34,14 @@ import {
   listLazyMeshClientTools,
   mergeToolMapsOrThrow,
   meshServerForToolKey,
+  serviceIdForToolKey,
 } from "./tool-map.ts";
 
 export { userMcpProtectedRootsFor } from "./mesh/roots.ts";
 export { USER_MCP_LISTING_DEADLINE_MS } from "./mesh/user-mcp-layer.ts";
+
+/** Their tools run in the runner's own children (D2, D3a), which only the whole listing wires up. */
+const RUNNER_SERVICES: ReadonlySet<string> = new Set(["iac", "kubernetes"]);
 
 /**
  * The lazy connector mesh. The class is built in layers (a chain of abstract classes under
@@ -205,6 +210,33 @@ export class LazyConnectorMesh extends MeshExtensions {
       out[key] = { description: rec["description"], inputSchema: rec["inputSchema"] };
     }
     return Object.keys(out).length === 0 ? undefined : out;
+  }
+
+  /**
+   * ONE first-party server's tools for the connector dispatcher, wrapped in its slot's drain count:
+   * the checks of {@link listToolsForDispatcher} for one service, so an approval starts only its own
+   * connector. `{}` when org policy (I22) blocks the service or nothing runs for it; `undefined` for
+   * a service that needs the whole listing (iac and kubernetes, whose tools the runner executes, and
+   * one outside the listing map). Each starter reads its own credential and starts nothing without it.
+   */
+  async listFirstPartyToolsForDispatcher(service: string): Promise<LazyMeshToolMap | undefined> {
+    if (serviceIdForToolKey(service) === service && !this.isConnectorAllowed(service)) return {};
+    const entry = this.firstPartyListingEntry(service);
+    if (entry === undefined || RUNNER_SERVICES.has(service)) return undefined;
+    await this.dataDirRevokeGate;
+    // A sign-in replaces the slot at once: its new client is then listed instead, one time.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await entry.ensure();
+      const slot = this.lazySlots.get(entry.slot);
+      const client = slot?.client;
+      if (slot === undefined || client === undefined) return {};
+      const listed = await listOwnServerTools(client, slot.drain, service);
+      if (this.lazySlots.get(entry.slot) !== slot || slot.client !== client) continue;
+      if ("failed" in listed) throw listed.failed;
+      dropDisallowedConnectorTools(listed.tools, this.isConnectorAllowed);
+      return listed.tools;
+    }
+    throw new Error(`the ${service} connector was restarted while it was starting`);
   }
 
   private firstPartyListingEntry(service: string): FirstPartyListingEntry | undefined {

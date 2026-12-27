@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun, dbStmtRun } from "../../db/write.ts";
+import { dbRun, dbStmtRun, dbTransaction } from "../../db/write.ts";
 import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 
 /**
@@ -146,43 +146,41 @@ export function applyObservationWindow(
   const evictedFor = (e: ObservationEntry): boolean =>
     e.outcome === "used" && dbStmtRun(evictStmt, w.extensionId, w.version).changes > 0;
   try {
-    return db
-      .transaction((): boolean => {
-        if (dbStmtRun(markStmt, w.runKey, w.seq, w.extensionId, appliedAtMs).changes === 0) {
-          return false;
+    return dbTransaction(db, (): boolean => {
+      if (dbStmtRun(markStmt, w.runKey, w.seq, w.extensionId, appliedAtMs).changes === 0) {
+        return false;
+      }
+      let rows = (countStmt.get(w.extensionId, w.version) as { n: number }).n;
+      let overflow = 0;
+      for (const e of w.entries) {
+        const known =
+          existsStmt.get(w.extensionId, w.version, e.destination, e.port, e.outcome) !== null;
+        if (!known && rows >= MAX_OBSERVATION_ROWS) {
+          // At the bound: a new `used` row takes the place of the oldest `unmatched` (else
+          // `refused`) row, so addresses that matched nothing cannot crowd out a declared host
+          // and make the report call it "not seen". The evicted row is what is dropped.
+          overflow += 1;
+          if (!evictedFor(e)) continue;
+          rows -= 1;
         }
-        let rows = (countStmt.get(w.extensionId, w.version) as { n: number }).n;
-        let overflow = 0;
-        for (const e of w.entries) {
-          const known =
-            existsStmt.get(w.extensionId, w.version, e.destination, e.port, e.outcome) !== null;
-          if (!known && rows >= MAX_OBSERVATION_ROWS) {
-            // At the bound: a new `used` row takes the place of the oldest `unmatched` (else
-            // `refused`) row, so addresses that matched nothing cannot crowd out a declared host
-            // and make the report call it "not seen". The evicted row is what is dropped.
-            overflow += 1;
-            if (!evictedFor(e)) continue;
-            rows -= 1;
-          }
-          dbStmtRun(
-            upsert,
-            w.extensionId,
-            w.version,
-            e.destination,
-            e.port,
-            e.outcome,
-            w.fromMs,
-            w.toMs,
-            e.count,
-          );
-          if (!known) rows += 1;
-        }
-        upsertCoverage(db, w, overflow);
-        return true;
-        // IMMEDIATE: the write lock is taken before the row count is read, so the 512 bound and the
-        // writes it decides cannot be interleaved with another writer.
-      })
-      .immediate();
+        dbStmtRun(
+          upsert,
+          w.extensionId,
+          w.version,
+          e.destination,
+          e.port,
+          e.outcome,
+          w.fromMs,
+          w.toMs,
+          e.count,
+        );
+        if (!known) rows += 1;
+      }
+      upsertCoverage(db, w, overflow);
+      return true;
+      // IMMEDIATE: the write lock is taken before the row count is read, so the 512 bound and the
+      // writes it decides cannot be interleaved with another writer.
+    });
   } finally {
     markStmt.finalize();
     countStmt.finalize();
@@ -200,7 +198,7 @@ export function ageOutObservations(db: Database, nowMs: number): number {
   const cutoff = nowMs - OBSERVATION_RETENTION_MS;
   const notices = readIndexedUserVersion(db) >= OBSERVATION_NOTICE_SCHEMA_VERSION;
   let deleted = 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     deleted = dbRun(db, "DELETE FROM extension_network_observation WHERE last_seen < ?", [
       cutoff,
     ]).changes;
@@ -209,7 +207,7 @@ export function ageOutObservations(db: Database, nowMs: number): number {
     if (notices) {
       dbRun(db, "DELETE FROM extension_observation_notice WHERE last_notified_at < ?", [cutoff]);
     }
-  })();
+  });
   return deleted;
 }
 

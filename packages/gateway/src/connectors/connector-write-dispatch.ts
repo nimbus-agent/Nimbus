@@ -47,8 +47,8 @@ export function createConnectorWriteDispatcher(
   // write is refused `capabilityMissing` on the three doors that build this chain. The registry
   // alone names them (static D42(h)), so it does the forwarding.
   return forwardBoundWriteCapabilities(inner, {
-    async ready(): Promise<void> {
-      await inner.ready?.();
+    async ready(action?: PlannedAction): Promise<void> {
+      await inner.ready?.(action);
     },
     dispatch(action: PlannedAction): Promise<unknown> {
       if (isMondayAction(action.type)) {

@@ -8,6 +8,7 @@ import {
   setExtensionPublisherKeyFingerprint,
   updateExtensionRowVersion,
 } from "../automation/extension-store.ts";
+import { dbTransaction } from "../db/write.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import type { PerformUpgradeDeps } from "./auto-update-orchestrate.ts";
 import type { AutoUpdateInitOpts } from "./auto-update-runtime-types.ts";
@@ -64,10 +65,10 @@ export function extensionRowVersionWriter(
       const installPath = selectExtensionInstallPath(db, id);
       const kind = installPath === null ? null : installedManifestKind(installPath);
       const now = Date.now();
-      db.transaction(() => {
+      dbTransaction(db, () => {
         updateExtensionRowVersion(db, id, version, manifestHash, entryHash, now, treeDigest);
         if (kind !== null) setExtensionKind(db, id, kind);
         for (const edge of edges ?? []) recordInstall(db, edge.id, edge.version, edge.deps, now);
-      })();
+      });
     });
 }

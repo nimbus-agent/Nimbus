@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { readJournalMode } from "../../db/writable-pragmas.ts";
-import { dbExec, dbRun } from "../../db/write.ts";
+import { dbExec, dbRun, dbTransaction } from "../../db/write.ts";
 import {
   type MigrationBackupOptions,
   oneBackupPerRun,
@@ -99,7 +99,7 @@ function backfillMigrationsLedger(db: Database): void {
     return;
   }
   const now = Date.now();
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (let v = 1; v <= uv; v++) {
       const label = BACKFILL_LABELS[v - 1];
       if (label === undefined) {
@@ -109,7 +109,7 @@ function backfillMigrationsLedger(db: Database): void {
       }
       recordMigration(db, v, label, now);
     }
-  })();
+  });
 }
 
 /**

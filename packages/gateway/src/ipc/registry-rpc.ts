@@ -3,6 +3,7 @@ import {
   RegistryError,
   registryIndexDigest,
 } from "@nimbus-dev/registry-format";
+import { dbTransaction } from "../db/write.ts";
 import { fetchUnpinnedIndex, fetchVerifiedIndex } from "../extensions/registry/registry-fetch.ts";
 import {
   assertRegistryNameNotReserved,
@@ -106,7 +107,7 @@ async function handleAdd(
   }
   // One transaction: an approved add never leaves a row without its recorded first fetch.
   const indexSha256 = registryIndexDigest(index);
-  o.db.transaction(() => {
+  dbTransaction(o.db, () => {
     insertRegistry(o.db, {
       name,
       url,
@@ -126,7 +127,7 @@ async function handleAdd(
       fetch.now(),
       indexSha256,
     );
-  })();
+  });
   return { kind: "hit", value: summary };
 }
 

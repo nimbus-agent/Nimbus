@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { computeAuditRowHash } from "../../db/audit-chain.ts";
-import { dbExec, dbStmtRun } from "../../db/write.ts";
+import { dbExec, dbStmtRun, dbTransaction } from "../../db/write.ts";
 import { AUDIT_CHAIN_V18_SCHEMA_SQL } from "../audit-chain-v18-sql.ts";
 import { recordMigration } from "./column-steps.ts";
 
@@ -45,10 +45,10 @@ function backfillAuditChain(db: Database): void {
 }
 
 export function migrateIndexedV17ToV18(db: Database, now: number): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbExec(db, AUDIT_CHAIN_V18_SCHEMA_SQL);
     backfillAuditChain(db);
     dbExec(db, "PRAGMA user_version = 18");
     recordMigration(db, 18, "audit_log BLAKE3 chain (row_hash + prev_hash) + _meta", now);
-  })();
+  });
 }

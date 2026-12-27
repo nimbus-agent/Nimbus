@@ -1,4 +1,5 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
 import type { CaptureCapability } from "../capture-capability.ts";
 import { reportActionQueueChanged } from "../capture-queue-changed.ts";
@@ -155,7 +156,7 @@ export function writeSubmittedCapture(
   const payloadBytes = Buffer.byteLength(payloadJson, "utf8");
   const state: CaptureState = proposal ? "proposed" : "live";
   const expiresAt = v.kind === "action" ? now + cap.config.actionTtlHours * HOUR_MS : null;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     deps.store.insert({
       id,
       kind,
@@ -206,7 +207,7 @@ export function writeSubmittedCapture(
       timestamp: now,
       sessionId: caller.clientId,
     });
-  })();
+  });
   if (itemId !== null) deps.scheduleEmbedding?.(itemId);
   if (expiresAt === null) return { id, state };
   return { id, state, expiresAt };

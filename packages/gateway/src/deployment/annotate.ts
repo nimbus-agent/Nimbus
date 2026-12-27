@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { computeDeploymentExternalId } from "./external-id.ts";
 import type {
@@ -173,7 +173,7 @@ export function annotateDeployment(
     (input.status === "success" || input.status === "failure") &&
     deployEnvs.includes(input.environment);
 
-  const isNew = db.transaction(() => {
+  const isNew = dbTransaction(db, () => {
     const existing = db
       .query("SELECT 1 AS one FROM item WHERE service = ? AND external_id = ? LIMIT 1")
       .get(input.provider, externalId) as { one: number } | null;
@@ -270,7 +270,7 @@ export function annotateDeployment(
       timestamp: nowMs,
     });
     return isNewInner;
-  })();
+  });
 
   return {
     external_id: externalId,

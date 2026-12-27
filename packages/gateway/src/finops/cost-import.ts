@@ -13,10 +13,12 @@
 // ANY file is not yet accepted re-applies EVERY file oldest first (accepted ones included), so the newest
 // export still wins an overlap. A `--dry-run` runs every file inside one transaction that is rolled back, each
 // file in its own savepoint, so a later file sees the earlier files' simulated changes.
+
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
+import { dbDeferredTransaction, dbTransaction } from "../db/write.ts";
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { CostLine } from "./cost-line.ts";
@@ -320,10 +322,10 @@ function importOneFile(
   const acc: Counts = { inserted: 0, replaced: 0, unchanged: 0, removed: 0 };
   try {
     // Inside a dry run's outer transaction this is a savepoint: a failure undoes this file only.
-    db.transaction(() => {
+    dbTransaction(db, () => {
       applyParsed(db, parsed, totals, acc);
       recordCostImport(db, ledgerRow(parsed, importId, sha256, at));
-    })();
+    });
   } catch (e) {
     return storageRefusal(path, e, sha256);
   }
@@ -363,10 +365,11 @@ function hasNewFile(db: Database, files: readonly string[], maxBytes: number): b
 function replayAllOrNothing(db: Database, run: () => ImportFileReport[]): ImportFileReport[] {
   let reports: ImportFileReport[] = [];
   try {
-    db.transaction(() => {
+    // Deferred: `run` reads and parses whole files before its first write, and must not hold the lock then.
+    dbDeferredTransaction(db, () => {
       reports = run();
       if (reports.some((r) => r.status === "refused")) throw ROLLBACK;
-    })();
+    });
   } catch (e) {
     if (e !== ROLLBACK) throw e;
   }
@@ -407,10 +410,11 @@ function importFiles(
   if (!opts.dryRun) return run();
   let reports: ImportFileReport[] = [];
   try {
-    db.transaction(() => {
+    // Deferred: `run` reads and parses whole files before its first write, and must not hold the lock then.
+    dbDeferredTransaction(db, () => {
       reports = run();
       throw ROLLBACK;
-    })();
+    });
   } catch (e) {
     if (e !== ROLLBACK) throw e;
   }

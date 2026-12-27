@@ -6,11 +6,11 @@ import {
   IAC_TOOL_TIMEOUTS_MS,
   iacEscalationGraceMs,
 } from "./connector-writes/iac-limits.ts";
+import { iacToolTimeoutMs } from "./iac-dispatch-timeout.ts";
 import type { IacHost } from "./lazy-mesh/iac-runner.ts";
 import {
   createConnectorDispatcher,
   DEFAULT_TOOL_TIMEOUT_MS,
-  iacToolTimeoutMs,
   type McpToolListingClient,
 } from "./registry.ts";
 

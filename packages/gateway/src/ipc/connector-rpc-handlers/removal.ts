@@ -24,6 +24,7 @@ import {
   deleteUserMcpConnector,
   USER_MCP_SERVICE_ID_PATTERN,
 } from "../../connectors/user-mcp-store.ts";
+import { dbTransaction } from "../../db/write.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import { pruneOrphanedMedia } from "../../multimodal/orphan-prune.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -162,10 +163,10 @@ export async function handleConnectorRemove(
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
   // connector's approvals are the owner's, not the registration's, and stay.
-  db.transaction(() => {
+  dbTransaction(db, () => {
     deleteUserMcpConnector(db, id);
     if (USER_MCP_SERVICE_ID_PATTERN.test(id)) removeDoorApprovals(db, id);
-  })();
+  });
   if (ctx.connectorMesh !== undefined && USER_MCP_SERVICE_ID_PATTERN.test(id)) {
     // Stops the child and deletes its sandbox leaf; never throws (a locked leaf is logged).
     await ctx.connectorMesh.removeUserMcpSandbox(id);

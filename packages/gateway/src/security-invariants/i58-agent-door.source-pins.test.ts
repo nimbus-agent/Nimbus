@@ -40,7 +40,7 @@ describe("Phase 28 AD3a-1 - the agent door's approval list (the owner's enable, 
       "deps.listServerTools",
       "agentApprovableRows(",
       "requireOwnerApproval(",
-      "deps.db.transaction(",
+      "dbTransaction(deps.db",
       "raiseWriteEnablementWave(",
       "replaceDoorApprovals(",
     ].map((m) => body.indexOf(m));
