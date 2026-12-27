@@ -2,6 +2,28 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.24.0](https://github.com/nimbus-agent/Nimbus/compare/v12.23.1...v12.24.0) (2026-12-27)
+
+
+### Features
+
+* **connectors:** Discord reads 90 days of messages, and history_days changes how many ([#2668](https://github.com/nimbus-agent/Nimbus/issues/2668)) ([c1c300b](https://github.com/nimbus-agent/Nimbus/commit/c1c300bf105521ec86eb665e928cbb6e7407db06))
+* **index:** index Python and Go code, and up to 2,000 files per folder ([#2566](https://github.com/nimbus-agent/Nimbus/issues/2566)) ([e35fe6f](https://github.com/nimbus-agent/Nimbus/commit/e35fe6fabb2b122c0ad3f0f8cfbdc63f2d4cfc96))
+* nimbus ask finds files by name in your own folders ([#2642](https://github.com/nimbus-agent/Nimbus/issues/2642)) ([0794413](https://github.com/nimbus-agent/Nimbus/commit/0794413b7d57d1d3d64b52c4e1cd9c7a76a3714c))
+* **ui:** approve an outside agent's proposal in the desktop app ([#2558](https://github.com/nimbus-agent/Nimbus/issues/2558)) ([692900c](https://github.com/nimbus-agent/Nimbus/commit/692900c367305d0527d1aae9318ff971b3bb7bd5))
+
+
+### Bug Fixes
+
+* **cli:** Ctrl+C in the terminal app stops the model ([#2681](https://github.com/nimbus-agent/Nimbus/issues/2681)) ([d55e577](https://github.com/nimbus-agent/Nimbus/commit/d55e57799f36959e3030fa573af5803cf647d539))
+* **connectors:** a manual sync refreshes the tickets assigned to you ([#2671](https://github.com/nimbus-agent/Nimbus/issues/2671)) ([cfedf92](https://github.com/nimbus-agent/Nimbus/commit/cfedf928df88ba2861cdf4a88e6a2cdfbd62723a))
+* **connectors:** a new sign-in reaches a connector process that is already running ([#2669](https://github.com/nimbus-agent/Nimbus/issues/2669)) ([67d46ca](https://github.com/nimbus-agent/Nimbus/commit/67d46cad7e98d101ec42f22f2690387d7b6089fe))
+* **connectors:** GitHub Actions keeps your runs, and unfinished ones get their end ([#2679](https://github.com/nimbus-agent/Nimbus/issues/2679)) ([f3fe00a](https://github.com/nimbus-agent/Nimbus/commit/f3fe00ac08c22a585a9275605f3b3277fe846fce))
+* **connectors:** removing one Google or Microsoft connector signs out that one only ([#2680](https://github.com/nimbus-agent/Nimbus/issues/2680)) ([b9f1878](https://github.com/nimbus-agent/Nimbus/commit/b9f18785a73c702632d379a285a861f2286db117))
+* **gateway:** no terminal window when the background gateway starts on Windows, and no shared console for a sandboxed child ([#2590](https://github.com/nimbus-agent/Nimbus/issues/2590)) ([c9cfbfc](https://github.com/nimbus-agent/Nimbus/commit/c9cfbfc8e59bd2ace8c4e5c029306ee93efa5aa2))
+* **mcp:** an approved action says what it made, with its link ([#2682](https://github.com/nimbus-agent/Nimbus/issues/2682)) ([c5d7c40](https://github.com/nimbus-agent/Nimbus/commit/c5d7c406fc18b8e4db4e0575d79b555a3e1a2686))
+* **standup:** count the signed-in GitHub account when the index holds it as another person ([#2683](https://github.com/nimbus-agent/Nimbus/issues/2683)) ([b4a1f5a](https://github.com/nimbus-agent/Nimbus/commit/b4a1f5a6ae4695c75e23d018152f2e533621f5f2))
+
 ## [12.23.1](https://github.com/nimbus-agent/Nimbus/compare/v12.23.0...v12.23.1) (2026-12-27)
 
 
