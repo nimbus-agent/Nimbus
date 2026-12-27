@@ -170,6 +170,33 @@ describe("/standup", () => {
     expect(refused.app.frame()).not.toContain("Gateway disconnected");
   });
 
+  test.each([null, {}, { sessionId: 7 }])(
+    "a reply without a session id (%p) ends the standup with an error",
+    async (reply) => {
+      const results = { ...RESULTS, "agents.standup": reply };
+      const { app, send } = await start(plain, { results });
+      await send("/standup");
+      expect(app.frame()).toContain("❌ Malformed agents.standup reply");
+      expect(app.frame()).not.toContain("Gateway disconnected");
+    },
+  );
+
+  test("a brief or an error of the wrong shape ends it too; one that nobody waits for is ignored", async () => {
+    const { stub, app, send } = await start(plain);
+    stub.emit("standup.briefReady", BRIEF);
+    await flush();
+    expect(app.frame()).not.toContain("#2685");
+    await send("/standup");
+    stub.emit("standup.briefReady", { sessionId: "standup-1", brief: 7 });
+    await flush();
+    expect(app.frame()).toContain("❌ Malformed standup.briefReady payload");
+    await send("/standup");
+    stub.emit("standup.briefError", null);
+    stub.emit("standup.briefError", { sessionId: "standup-1" });
+    await flush();
+    expect(app.frame()).toContain("❌ The standup failed");
+  });
+
   test("Ctrl+C stops waiting; the brief that comes later is dropped", async () => {
     const { stub, app, send } = await start((o) => new HeldStandupStub(o));
     await send("/standup");
