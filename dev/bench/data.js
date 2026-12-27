@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798371446920,
+  "lastUpdate": 1798371936887,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "38bd33c47d0b67f1ba117cfc77c497aa69db6960",
-          "message": "chore: release main (#2054)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.4.0</summary>\n\n##\n[11.4.0](https://github.com/nimbus-agent/Nimbus/compare/v11.3.0...v11.4.0)\n(2026-11-17)\n\n\n### Features\n\n* **gateway:** add nimbus incident postmortem, a post-mortem draft from\nthe incident record with an owner-approved push to Confluence or Notion\n(incident engine IC7a)\n([#2048](https://github.com/nimbus-agent/Nimbus/issues/2048))\n([9df8e50](https://github.com/nimbus-agent/Nimbus/commit/9df8e507f3ed50b8434521c347aedb25135e60d6))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-18T00:19:45+02:00",
-          "tree_id": "b24ad363530d99aa304791b356d07dbc2d4e6363",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/38bd33c47d0b67f1ba117cfc77c497aa69db6960"
-        },
-        "date": 1794954634082,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 271.1569252499985,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 270.30639004999466,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 225.37486125000615,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5d7c406fc18b8e4db4e0575d79b555a3e1a2686",
+          "message": "fix(mcp): an approved action says what it made, with its link (#2682)\n\n## What was wrong\n\nAfter the owner approved an action that an outside agent proposed, Nimbus always answered `[ok] executed … (no outcome reference)`. Neither the owner nor the agent was told which Jira ticket or monday.com item had been made.\n\nThe link was looked for on the outside of the connector's answer, but every connector's answer arrives in an MCP envelope (`{ content: [{ text }] }`). So no link was ever found, for any connector. The tests passed because they used answers without the envelope.\n\n## What changes\n\n- The answer is taken out of its envelope before the link is read. If it cannot be read, the action still counts as done, only without a link. A failed write was never shown as done: the MCP client throws on `isError`. An answer that carries it anyway is now refused here too.\n- The link is found in the shapes the connectors return: top-level fields (GitHub's page before its API address), monday.com's and Linear's wrapped item, Jira's key and site (`<site>/browse/<key>`), and Confluence's two-part link.\n- No guessing: only an `https:` link of at most 512 characters, without a sign-in or control characters in it, never one of a person, of an error or of one of two possible objects.\n- When there is no link (Slack), the line reads \"the service gave no link\".\n\nThe agent that proposed the action sees the same link in `capture_status`, as was already intended. `nimbus negotiate` can now recognise tickets and pages an agent created and leave them out, which it does by this link. Actions approved earlier keep no link.\n\n## Tests\n\nOne test per answer shape, one for each case where no link may be given, one for an answer that reports an error, and one through the approval step with the envelope; that last one fails on the old code.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-27T13:33:18+02:00",
+          "tree_id": "aee8ded1edf69b22ba92cb169eac97a97ab11d9a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c5d7c406fc18b8e4db4e0575d79b555a3e1a2686"
+        },
+        "date": 1798371929722,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 217.71278735000269,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 218.00168045000063,
             "unit": "ms"
           }
         ]
