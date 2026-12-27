@@ -9,7 +9,7 @@ import { z } from "zod";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
-import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
+import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 import { NIMBUS_VERSION } from "../version.ts";
 import { AGENT_TOOL_SPECS } from "./agent-tools.ts";
 import {
@@ -166,9 +166,9 @@ export function projectRankedItems(rows: unknown): Array<Record<string, unknown>
  * end in a fresh process instead.
  */
 export interface ProductionIo {
-  readonly paths: () => CliBasePaths;
+  readonly paths: () => CliPlatformPaths;
   readonly readGatewayState: (
-    paths: CliBasePaths,
+    paths: CliPlatformPaths,
   ) => Promise<{ readonly socketPath: string } | undefined>;
   readonly IpcClient: McpIpcClientCtor;
 }
@@ -178,7 +178,7 @@ export interface ProductionIo {
  * the imported bindings at that moment — exactly as the closures did before `io` existed.
  */
 function productionIo(): ProductionIo {
-  return { paths: getCliBasePaths, readGatewayState, IpcClient: ProvingIpcClient };
+  return { paths: getCliPlatformPaths, readGatewayState, IpcClient: ProvingIpcClient };
 }
 
 /**

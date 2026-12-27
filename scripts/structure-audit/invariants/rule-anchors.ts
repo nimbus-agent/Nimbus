@@ -225,9 +225,8 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/ipc/connector-rpc-handlers/model-writes.ts",
   "packages/gateway/src/ipc/connector-rpc-handlers/removal.ts",
   "packages/gateway/src/ipc/connector-rpc-handlers/config.ts",
-  // profile-folder-readers / profile-resolved-once: the two path resolvers.
+  // profile-folder-readers / profile-resolved-once: the the path resolver.
   "packages/gateway/src/platform/paths.ts",
-  "packages/cli/src/paths.ts",
 ];
 
 /** Fail loudly when the scanned set cannot support the rules about to run. */

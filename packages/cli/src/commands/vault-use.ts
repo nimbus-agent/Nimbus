@@ -8,7 +8,7 @@ import {
   readNewPassphrase,
   type UnlockIo,
 } from "../lib/vault-unlock.ts";
-import { getCliBasePaths, requireProfilePaths } from "../paths.ts";
+import { getCliPlatformPaths } from "../paths.ts";
 
 const USE_USAGE = `Usage: nimbus vault use sealed-file (--key-file <path> [--systemd-credential] | --passphrase) [--start-empty]
 
@@ -39,10 +39,10 @@ function defaultDeps(): VaultUseDeps {
   return {
     run: runVaultSetup,
     io: processUnlockIo(),
-    demo: getCliBasePaths().demo === true,
+    demo: getCliPlatformPaths().demo === true,
     platform: process.platform,
     opensWithPassphrase: () =>
-      readSealedVaultConfig(requireProfilePaths().configDir)?.kind === "passphrase",
+      readSealedVaultConfig(getCliPlatformPaths().configDir)?.kind === "passphrase",
   };
 }
 

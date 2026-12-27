@@ -1,7 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliBasePaths } from "../paths.ts";
+import { getCliPlatformPaths } from "../paths.ts";
 import { flagValue } from "./_agent-brief-cli.ts";
 
 export type TailCategory =
@@ -312,7 +312,7 @@ const defaultTailDeps: TailCommandDeps = {
     await client.connect();
     return client;
   },
-  readState: async () => await readGatewayState(getCliBasePaths()),
+  readState: async () => await readGatewayState(getCliPlatformPaths()),
   writeOut: (line) => {
     process.stdout.write(line);
   },
@@ -329,7 +329,7 @@ export async function runTailCommand(
   deps: TailCommandDeps = defaultTailDeps,
 ): Promise<void> {
   const parsed = parseTailArgs(args);
-  const demo = getCliBasePaths().demo === true;
+  const demo = getCliPlatformPaths().demo === true;
 
   const state = await deps.readState();
 

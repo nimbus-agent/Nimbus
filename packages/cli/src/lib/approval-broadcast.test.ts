@@ -89,9 +89,6 @@ describe("isExplicitApproval", () => {
 /** Paths under cli-mocks' unwritten fake root: a REAL state reader would find no gateway here. */
 function fakeCliPaths(): CliPlatformPaths {
   return {
-    runtimeDir: fakePath("data"),
-    baseConfigDir: fakePath("config"),
-    profile: { name: "default", separate: false, source: "default" as const },
     configDir: fakePath("config"),
     dataDir: fakePath("data"),
     logDir: fakePath("logs"),

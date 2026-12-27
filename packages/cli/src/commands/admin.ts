@@ -2,7 +2,7 @@ import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { takeJsonFlag } from "../lib/json-flag.ts";
-import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
+import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 
 export type AdminCommand = { kind: "status" } | { kind: "console" } | { kind: "token" };
 
@@ -109,9 +109,9 @@ export interface AdminConnection extends AdminIpc {
  * `process.exit`. The defaults are the real thing; production callers pass nothing.
  */
 export interface RunAdminDeps {
-  readonly getPaths: () => CliBasePaths;
+  readonly getPaths: () => CliPlatformPaths;
   readonly readGatewayState: (
-    paths: CliBasePaths,
+    paths: CliPlatformPaths,
   ) => Promise<{ readonly socketPath: string } | undefined>;
   readonly makeClient: (socketPath: string) => AdminConnection;
   readonly writeErr: (s: string) => void;
@@ -119,7 +119,7 @@ export interface RunAdminDeps {
 }
 
 const defaultRunAdminDeps: RunAdminDeps = {
-  getPaths: getCliBasePaths,
+  getPaths: getCliPlatformPaths,
   readGatewayState,
   makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   writeErr: (s) => process.stderr.write(s),

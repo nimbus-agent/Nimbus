@@ -26,7 +26,7 @@ const FAKE_PATHS = {} as unknown as CliPlatformPaths;
 function makeDeps(overrides: Partial<ReplCoreDeps> = {}): ReplCoreDeps {
   return {
     readGatewayState: async (): Promise<ReplGatewayState | undefined> => undefined,
-    getCliBasePaths: (): CliPlatformPaths => FAKE_PATHS,
+    getCliPlatformPaths: (): CliPlatformPaths => FAKE_PATHS,
     makeClient: (): IPCClient => createMockIpcClient([]).client,
     registerHandlers: (): void => {},
     declareKind: async (): Promise<void> => {},

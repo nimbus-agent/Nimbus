@@ -3,7 +3,7 @@ import { closeSync, fstatSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
 import type { CliPlatformPaths } from "../paths.ts";
-import { type CliProfile, usableCliProfile } from "./active-profile.ts";
+import { resolveCliActiveProfileWithSource } from "./active-profile.ts";
 import { type GatewayLaunchPlan, resolveGatewayLaunch } from "./resolve-gateway-launch.ts";
 import { systemdStartRefusal } from "./sealed-vault.ts";
 import {
@@ -83,7 +83,7 @@ export function spawnGateway(
 }
 
 function gatewayChildEnv(
-  profile: CliProfile,
+  profile: ReturnType<typeof resolveCliActiveProfileWithSource>,
   logPath: string,
   extraEnv: SpawnGatewayOptions["extraEnv"],
   sendsPassphrase: boolean,
@@ -127,7 +127,7 @@ async function launchGateway(
 
   // The gateway's own order (NIMBUS_PROFILE, then the marker), validated here so a bad name is
   // refused with its source before anything is spawned.
-  const profile = usableCliProfile(paths.profile);
+  const profile = resolveCliActiveProfileWithSource(paths.configDir);
 
   const logPath = join(paths.logDir, gatewayLogBasename());
   const executable = launch.cmd[0];

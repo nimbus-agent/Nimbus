@@ -19,9 +19,6 @@ import type { CliPlatformPaths } from "../paths.ts";
 const { defaultDemoDeps } = await import("./demo.ts");
 
 const DEMO_PATHS: CliPlatformPaths = {
-  runtimeDir: join("demo-root", "data"),
-  baseConfigDir: join("demo-root", "config"),
-  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join("demo-root", "config"),
   dataDir: join("demo-root", "data"),
   logDir: join("demo-root", "data", "logs"),

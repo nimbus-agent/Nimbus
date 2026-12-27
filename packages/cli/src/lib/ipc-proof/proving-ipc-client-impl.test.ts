@@ -337,9 +337,6 @@ describe("ProvingIpcClient", () => {
   test("demo paths resolve the demo gateway's key", () => {
     const sock = join("x", "s.sock");
     const real = {
-      runtimeDir: join("r", "d"),
-      baseConfigDir: join("r", "c"),
-      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join("r", "c"),
       dataDir: join("r", "d"),
       logDir: join("r", "l"),

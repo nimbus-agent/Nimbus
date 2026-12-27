@@ -2,37 +2,19 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { envGet } from "./env.ts";
-import { type CliProfile, readCliProfile } from "./lib/active-profile.ts";
 import { demoModeRequested, deriveDemoPaths } from "./lib/demo-root.ts";
 import { defaultPosixSocketDir, effectiveUid, envNonEmpty } from "./lib/socket-dir.ts";
 
-/**
- * What is known whatever the chosen profile is: enough for every command that only talks to the
- * running gateway. It names no profile folder, so a command that needs one does not compile until it
- * asks {@link requireProfilePaths}.
- */
-export type CliBasePaths = {
-  /** Always the normal data folder: `gateway.json`, the proof key file. */
-  runtimeDir: string;
-  /** Always the normal config folder: the profile marker and the settings-only profile files. */
-  baseConfigDir: string;
-  socketPath: string;
-  /** Set by `deriveDemoPaths` when the demo root is active (invariant I41). See `lib/demo-root.ts`. */
-  demo?: true;
-};
-
-/** Where things are, before the profile is opened. */
-export type CliPlatformFolders = CliBasePaths & {
+export type CliPlatformPaths = {
   configDir: string;
   dataDir: string;
   logDir: string;
+  socketPath: string;
   extensionsDir: string;
   tempDir: string;
   sandboxDir: string;
-};
-
-export type CliPlatformPaths = CliPlatformFolders & {
-  profile: CliProfile;
+  /** Set by `deriveDemoPaths` when the demo root is active (invariant I41). See `lib/demo-root.ts`. */
+  demo?: true;
 };
 
 export function resolveSocketPath(): string {
@@ -75,7 +57,7 @@ function configDirOverride(): string | undefined {
   return v !== undefined && v.length > 0 ? v : undefined;
 }
 
-function realCliPlatformFolders(): CliPlatformFolders {
+function realCliPlatformPaths(): CliPlatformPaths {
   switch (process.platform) {
     case "win32": {
       const appData = envGet("APPDATA");
@@ -91,8 +73,6 @@ function realCliPlatformFolders(): CliPlatformFolders {
       const configDir = configDirOverride() ?? join(appData, "Nimbus");
       const dataDir = join(localAppData, "Nimbus", "data");
       return {
-        runtimeDir: dataDir,
-        baseConfigDir: configDir,
         configDir,
         dataDir,
         logDir: join(dataDir, "logs"),
@@ -104,11 +84,11 @@ function realCliPlatformFolders(): CliPlatformFolders {
     }
     case "darwin": {
       const root = join(homedir(), "Library", "Application Support", "Nimbus");
-      const configDir = configDirOverride() ?? root;
       return {
-        runtimeDir: root,
-        baseConfigDir: configDir,
-        configDir,
+        // NOT shorthand: darwin returns `root` for BOTH configDir and dataDir,
+        // so the override must be applied to this property explicitly —
+        // computing it and leaving `configDir: root` would be inert.
+        configDir: configDirOverride() ?? root,
         dataDir: root,
         logDir: join(root, "logs"),
         socketPath: resolveSocketPath(),
@@ -126,8 +106,6 @@ function realCliPlatformFolders(): CliPlatformFolders {
       const configDir = configDirOverride() ?? join(configRoot, "nimbus");
       const dataDir = join(dataRoot, "nimbus");
       return {
-        runtimeDir: dataDir,
-        baseConfigDir: configDir,
         configDir,
         dataDir,
         logDir: join(dataDir, "logs"),
@@ -140,41 +118,10 @@ function realCliPlatformFolders(): CliPlatformFolders {
   }
 }
 
-function cliFolders(): CliPlatformFolders {
+export function getCliPlatformPaths(): CliPlatformPaths {
   // Checked FIRST: a refusal (bad NIMBUS_DEMO value, or demo + a real-root override) must win
   // over everything, including a missing APPDATA.
   const demo = demoModeRequested(envGet);
-  const real = realCliPlatformFolders();
+  const real = realCliPlatformPaths();
   return demo ? deriveDemoPaths(real) : real;
-}
-
-/** Never fails because of the chosen profile. */
-export function getCliBasePaths(): CliBasePaths {
-  const { runtimeDir, baseConfigDir, socketPath, demo } = cliFolders();
-  return { runtimeDir, baseConfigDir, socketPath, ...(demo === true ? { demo } : {}) };
-}
-
-/**
- * For a command that opens the profile's own files. The one place that decides which profile the CLI
- * means; `env` is where `NIMBUS_PROFILE` is read from (default: this process's).
- */
-export function requireProfilePaths(env?: (k: string) => string | undefined): CliPlatformPaths {
-  const folders = cliFolders();
-  return { ...folders, profile: readCliProfile(folders.baseConfigDir, env) };
-}
-
-/**
- * Where the CLI's own log and first-line banner read from: the profile's folders, or the normal ones
- * when the profile cannot be opened.
- */
-export function cliOwnPaths(
-  base: CliBasePaths,
-  open: () => Pick<CliPlatformPaths, "dataDir" | "logDir"> = requireProfilePaths,
-): Pick<CliPlatformPaths, "dataDir" | "logDir"> {
-  try {
-    const { dataDir, logDir } = open();
-    return { dataDir, logDir };
-  } catch {
-    return { dataDir: base.runtimeDir, logDir: join(base.runtimeDir, "logs") };
-  }
 }

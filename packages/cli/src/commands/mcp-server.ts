@@ -6,7 +6,7 @@ import {
   runMcpServerStdio,
   TOOL_SPECS,
 } from "../mcp/adapter.ts";
-import { getCliBasePaths } from "../paths.ts";
+import { getCliPlatformPaths } from "../paths.ts";
 
 export const MCP_SERVER_CONFIG = {
   mcpServers: {
@@ -145,7 +145,7 @@ export async function runMcpServer(
 ): Promise<void> {
   const parsed = parseMcpServerArgs(args);
   if (parsed.kind === "help") {
-    console.log(formatHelp(getCliBasePaths().demo === true));
+    console.log(formatHelp(getCliPlatformPaths().demo === true));
     return;
   }
   if (parsed.kind === "config") {

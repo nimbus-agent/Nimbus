@@ -3,7 +3,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { type GatewayStateFile, readGatewayState } from "../lib/gateway-process.ts";
 import { createIpcClient } from "../lib/rpc-timeouts.ts";
-import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
+import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 import {
   REGISTRY_CLIENT_USAGE,
   type RegistryClientSub,
@@ -32,15 +32,15 @@ export interface RegistryGatewayDeps {
 
 /** Where the gateway recorded its socket under `paths`, read through `readState`. */
 export async function locateGateway(
-  paths: CliBasePaths,
-  readState: (paths: CliBasePaths) => Promise<GatewayStateFile | undefined>,
+  paths: CliPlatformPaths,
+  readState: (paths: CliPlatformPaths) => Promise<GatewayStateFile | undefined>,
 ): Promise<{ socketPath: string | undefined; demo: boolean }> {
   const state = await readState(paths);
   return { socketPath: state?.socketPath, demo: paths.demo === true };
 }
 
 const DEFAULT_GATEWAY_DEPS: RegistryGatewayDeps = {
-  locate: () => locateGateway(getCliBasePaths(), readGatewayState),
+  locate: () => locateGateway(getCliPlatformPaths(), readGatewayState),
   createClient: createIpcClient,
   stdout: (s) => process.stdout.write(s),
   stderr: (s) => process.stderr.write(s),

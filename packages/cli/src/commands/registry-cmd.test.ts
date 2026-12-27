@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
-import type { CliBasePaths, CliPlatformPaths } from "../paths.ts";
+import type { CliPlatformPaths } from "../paths.ts";
 import {
   locateGateway,
   REGISTRY_USAGE,
@@ -232,9 +232,6 @@ describe("runRegistry with its production defaults", () => {
 
 describe("locateGateway", () => {
   const BASE: CliPlatformPaths = {
-    runtimeDir: "/data",
-    baseConfigDir: "/cfg",
-    profile: { name: "default", separate: false, source: "default" as const },
     configDir: "/cfg",
     dataDir: "/data",
     logDir: "/log",
@@ -245,8 +242,8 @@ describe("locateGateway", () => {
   };
 
   test("no recorded gateway means no socket, and the demo flag comes from the paths", async () => {
-    const seen: CliBasePaths[] = [];
-    const none = async (p: CliBasePaths) => {
+    const seen: CliPlatformPaths[] = [];
+    const none = async (p: CliPlatformPaths) => {
       seen.push(p);
       return undefined;
     };

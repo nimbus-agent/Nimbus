@@ -1,6 +1,6 @@
 // Static rule for truly separate profiles, step 1: who may name the two folders that do not move
 // with a profile (`runtimeDir`, `baseConfigDir`), and who may work out the active profile. It has
-// no invariant number yet.
+// no invariant number yet, and covers the gateway only until the CLI has the same two folders.
 
 import { stripComments } from "../lib.ts";
 import type { FileEntry, Violation } from "./_shared.ts";
@@ -11,7 +11,6 @@ import type { FileEntry, Violation } from "./_shared.ts";
 // everything else is handed it. Stated bound: a text scan of the names, so a value passed on under
 // another name is not followed.
 const GATEWAY = "packages/gateway/src/";
-const CLI = "packages/cli/src/";
 
 const under = (root: string, ...files: string[]): string[] => files.map((f) => `${root}${f}`);
 
@@ -42,15 +41,6 @@ export const PROFILE_FOLDER_READERS: readonly string[] = [
     "connectors/lazy-mesh/iac-runner/iac-roots.ts",
     "platform/notifications/linux.ts",
   ),
-  ...under(
-    CLI,
-    "paths.ts",
-    "lib/demo-root.ts",
-    "lib/gateway-process.ts",
-    "lib/gw-state-helpers.ts",
-    "lib/ipc-proof/proving-ipc-client-impl.ts",
-    "commands/profile.ts",
-  ),
 ];
 
 const RESOLVERS: ReadonlyArray<{ re: RegExp; allowed: readonly string[] }> = [
@@ -64,16 +54,12 @@ const RESOLVERS: ReadonlyArray<{ re: RegExp; allowed: readonly string[] }> = [
       "config/layered-config.ts",
     ),
   },
-  {
-    re: /\b(?:resolveCliActiveProfile(?:WithSource)?|readCliProfile)\b/g,
-    allowed: under(CLI, "lib/active-profile.ts", "paths.ts"),
-  },
 ];
 
 const FOLDER_RE = /\b(?:runtimeDir|baseConfigDir)\b/g;
 
 const inScope = (f: FileEntry): boolean =>
-  (f.relPath.startsWith(GATEWAY) || f.relPath.startsWith(CLI)) &&
+  f.relPath.startsWith(GATEWAY) &&
   !f.relPath.endsWith(".test.ts") &&
   !f.relPath.endsWith(".test-helpers.ts") &&
   !f.relPath.includes("/testing/");

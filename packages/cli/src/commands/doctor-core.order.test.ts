@@ -11,9 +11,6 @@ import { runDoctor } from "./doctor-core.ts";
 
 const ROOT = join("nimbus-doctor-order");
 const PATHS: CliPlatformPaths = {
-  runtimeDir: join(ROOT, "data"),
-  baseConfigDir: join(ROOT, "config"),
-  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(ROOT, "config"),
   dataDir: join(ROOT, "data"),
   logDir: join(ROOT, "data", "logs"),
@@ -93,7 +90,7 @@ describe("runDoctor — the order of the checks", () => {
     });
 
     await runDoctor([], {
-      requireProfilePaths: () => PATHS,
+      getCliPlatformPaths: () => PATHS,
       readGatewayState: async () => ({ socketPath: join(ROOT, "fake.sock"), pid: 1 }),
       isProcessAlive: () => true,
       gatewayStatePath: () => join(ROOT, "gateway.json"),

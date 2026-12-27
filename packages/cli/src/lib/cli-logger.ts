@@ -21,9 +21,7 @@ function cliLogLevel(): string {
   return raw;
 }
 
-export async function createCliFileLogger(
-  paths: Pick<CliPlatformPaths, "dataDir" | "logDir">,
-): Promise<{
+export async function createCliFileLogger(paths: CliPlatformPaths): Promise<{
   logger: pino.Logger;
   logPath: string;
 }> {

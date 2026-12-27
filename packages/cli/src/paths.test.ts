@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { cliOwnPaths, getCliBasePaths, requireProfilePaths, resolveSocketPath } from "./paths.ts";
+import { getCliPlatformPaths, resolveSocketPath } from "./paths.ts";
 
 // Real temp root for fake socket-path / TMPDIR override strings (never written to disk).
 let tmpRoot: string;
@@ -117,7 +117,7 @@ describe("resolveSocketPath", () => {
   });
 });
 
-describe("requireProfilePaths — win32 branch", () => {
+describe("getCliPlatformPaths — win32 branch", () => {
   beforeEach(() => {
     clearControlledEnv();
     setPlatform("win32");
@@ -130,7 +130,7 @@ describe("requireProfilePaths — win32 branch", () => {
   it("derives configDir from APPDATA + dataDir from LOCALAPPDATA", () => {
     process.env["APPDATA"] = String.raw`C:\Users\Test\AppData\Roaming`;
     process.env["LOCALAPPDATA"] = String.raw`C:\Users\Test\AppData\Local`;
-    const paths = requireProfilePaths();
+    const paths = getCliPlatformPaths();
     expect(paths.configDir).toBe(join(String.raw`C:\Users\Test\AppData\Roaming`, "Nimbus"));
     expect(paths.dataDir).toBe(join(String.raw`C:\Users\Test\AppData\Local`, "Nimbus", "data"));
     expect(paths.logDir).toBe(join(paths.dataDir, "logs"));
@@ -143,28 +143,28 @@ describe("requireProfilePaths — win32 branch", () => {
 
   it("throws when APPDATA is missing", () => {
     process.env["LOCALAPPDATA"] = String.raw`C:\x`;
-    expect(() => requireProfilePaths()).toThrow(/APPDATA/);
+    expect(() => getCliPlatformPaths()).toThrow(/APPDATA/);
   });
 
   it("throws when APPDATA is empty", () => {
     process.env["APPDATA"] = "";
     process.env["LOCALAPPDATA"] = String.raw`C:\x`;
-    expect(() => requireProfilePaths()).toThrow(/APPDATA/);
+    expect(() => getCliPlatformPaths()).toThrow(/APPDATA/);
   });
 
   it("throws when LOCALAPPDATA is missing", () => {
     process.env["APPDATA"] = String.raw`C:\x`;
-    expect(() => requireProfilePaths()).toThrow(/LOCALAPPDATA/);
+    expect(() => getCliPlatformPaths()).toThrow(/LOCALAPPDATA/);
   });
 
   it("throws when LOCALAPPDATA is empty", () => {
     process.env["APPDATA"] = String.raw`C:\x`;
     process.env["LOCALAPPDATA"] = "";
-    expect(() => requireProfilePaths()).toThrow(/LOCALAPPDATA/);
+    expect(() => getCliPlatformPaths()).toThrow(/LOCALAPPDATA/);
   });
 });
 
-describe("requireProfilePaths — darwin branch", () => {
+describe("getCliPlatformPaths — darwin branch", () => {
   beforeEach(() => {
     clearControlledEnv();
     setPlatform("darwin");
@@ -175,7 +175,7 @@ describe("requireProfilePaths — darwin branch", () => {
   });
 
   it("places configDir, dataDir, and logDir under Library/Application Support/Nimbus", () => {
-    const paths = requireProfilePaths();
+    const paths = getCliPlatformPaths();
     const root = join(homedir(), "Library", "Application Support", "Nimbus");
     expect(paths.configDir).toBe(root);
     expect(paths.dataDir).toBe(root);
@@ -185,7 +185,7 @@ describe("requireProfilePaths — darwin branch", () => {
   });
 });
 
-describe("requireProfilePaths — linux branch", () => {
+describe("getCliPlatformPaths — linux branch", () => {
   beforeEach(() => {
     clearControlledEnv();
     setPlatform("linux");
@@ -198,7 +198,7 @@ describe("requireProfilePaths — linux branch", () => {
   it("uses XDG_CONFIG_HOME + XDG_DATA_HOME when set", () => {
     process.env["XDG_CONFIG_HOME"] = "/var/test/config";
     process.env["XDG_DATA_HOME"] = "/var/test/data";
-    const paths = requireProfilePaths();
+    const paths = getCliPlatformPaths();
     expect(paths.configDir).toBe(join("/var/test/config", "nimbus"));
     expect(paths.dataDir).toBe(join("/var/test/data", "nimbus"));
     expect(paths.logDir).toBe(join("/var/test/data", "nimbus", "logs"));
@@ -207,7 +207,7 @@ describe("requireProfilePaths — linux branch", () => {
   });
 
   it("falls back to ~/.config and ~/.local/share when XDG vars are unset", () => {
-    const paths = requireProfilePaths();
+    const paths = getCliPlatformPaths();
     expect(paths.configDir).toBe(join(homedir(), ".config", "nimbus"));
     expect(paths.dataDir).toBe(join(homedir(), ".local", "share", "nimbus"));
   });
@@ -216,7 +216,7 @@ describe("requireProfilePaths — linux branch", () => {
     process.env["XDG_CONFIG_HOME"] = "";
     process.env["XDG_DATA_HOME"] = "";
     process.env["XDG_CACHE_HOME"] = "";
-    const paths = requireProfilePaths();
+    const paths = getCliPlatformPaths();
     expect(paths.configDir).toBe(join(homedir(), ".config", "nimbus"));
     expect(paths.dataDir).toBe(join(homedir(), ".local", "share", "nimbus"));
     expect(paths.sandboxDir).toBe(join(homedir(), ".cache", "nimbus", "sandbox"));
@@ -238,16 +238,16 @@ describe("NIMBUS_CONFIG_DIR override", () => {
     // `nimbus init` writes nimbus.toml somewhere the gateway never reads.
     const target = join(tmpdir(), "nimbus-cli-config-override");
     process.env["NIMBUS_CONFIG_DIR"] = target;
-    expect(requireProfilePaths().configDir).toBe(target);
+    expect(getCliPlatformPaths().configDir).toBe(target);
   });
 
   test("leaves dataDir alone — only configDir moves", () => {
     // Deliberate: this must never be able to silently repoint a live gateway's
     // database or socket.
     delete process.env["NIMBUS_CONFIG_DIR"];
-    const before = requireProfilePaths();
+    const before = getCliPlatformPaths();
     process.env["NIMBUS_CONFIG_DIR"] = join(tmpdir(), "nimbus-cli-config-override");
-    const after = requireProfilePaths();
+    const after = getCliPlatformPaths();
     expect(after.dataDir).toBe(before.dataDir);
     expect(after.socketPath).toBe(before.socketPath);
     expect(after.extensionsDir).toBe(before.extensionsDir);
@@ -255,33 +255,8 @@ describe("NIMBUS_CONFIG_DIR override", () => {
 
   test("an empty value is ignored, not treated as a relocation", () => {
     delete process.env["NIMBUS_CONFIG_DIR"];
-    const before = requireProfilePaths().configDir;
+    const before = getCliPlatformPaths().configDir;
     process.env["NIMBUS_CONFIG_DIR"] = "";
-    expect(requireProfilePaths().configDir).toBe(before);
-  });
-});
-
-describe("the base paths and the CLI's own files", () => {
-  const unused = join(tmpdir(), "nimbus-cli-own-paths");
-  const base = { runtimeDir: unused, baseConfigDir: unused, socketPath: "s" };
-
-  it("getCliBasePaths names no profile folder", () => {
-    expect(Object.keys(getCliBasePaths()).sort()).toEqual([
-      "baseConfigDir",
-      "runtimeDir",
-      "socketPath",
-    ]);
-  });
-
-  it("uses the folders of the profile when they open", () => {
-    const open = () => ({ dataDir: "d", logDir: "l" });
-    expect(cliOwnPaths(base, open)).toEqual({ dataDir: "d", logDir: "l" });
-  });
-
-  it("falls back to runtimeDir when the profile cannot be opened", () => {
-    const open = (): never => {
-      throw new Error("no profile");
-    };
-    expect(cliOwnPaths(base, open)).toEqual({ dataDir: unused, logDir: join(unused, "logs") });
+    expect(getCliPlatformPaths().configDir).toBe(before);
   });
 });

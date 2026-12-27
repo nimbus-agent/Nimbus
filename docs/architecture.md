@@ -154,10 +154,8 @@ export interface PlatformPaths {
 profile; today they equal `dataDir` and `configDir`. The gateway resolves the paths and the profile
 once, before anything else (`platform/boot-paths.ts`), and `gateway.json` records `profile` and
 `dataDir` beside the pid and socket. A profile that cannot be opened stops the boot, logged under
-`<runtimeDir>/logs`. The CLI mirrors this in `cli/src/paths.ts`: `getCliBasePaths()` never fails on
-the profile and has no `configDir` or `dataDir`; `requireProfilePaths()` is for a command that opens
-the profile's files. `scripts/parity/platform-paths.parity.test.ts` holds the two equal, and
-`scripts/structure-audit/invariants/profile-paths.ts` lists who may name the two folders.
+`<runtimeDir>/logs`. `scripts/structure-audit/invariants/profile-paths.ts` lists who may name the two
+folders.
 
 **The demo root (`NIMBUS_DEMO=1`, the CLI's global `--demo`).** A second, throwaway Nimbus inside
 `<dataDir>/demo`, resolved by `platform/demo-root.ts` (mirrored in `cli/src/lib/demo-root.ts`, held
