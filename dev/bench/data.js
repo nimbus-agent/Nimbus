@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798366627989,
+  "lastUpdate": 1798370075192,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e731c425964523193d30130c9c369f4fb9c06257",
-          "message": "chore: release main (#2050)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.3.0</summary>\n\n##\n[11.3.0](https://github.com/nimbus-agent/Nimbus/compare/v11.2.0...v11.3.0)\n(2026-11-17)\n\n\n### Features\n\n* **gateway:** add incident-record sections to nimbus oncall handoff and\nnimbus incident investigate (incident engine IC9a)\n([#2043](https://github.com/nimbus-agent/Nimbus/issues/2043))\n([fba462b](https://github.com/nimbus-agent/Nimbus/commit/fba462bbca841853a29f1df47a467ffc13a2e18f))\n* **gateway:** incident engine IC5a, remediation proposals with a\ndeclared reversibility, remediate, undo and advisory mode (I57 (b),\nD46(c), V102)\n([#2046](https://github.com/nimbus-agent/Nimbus/issues/2046))\n([a1f504d](https://github.com/nimbus-agent/Nimbus/commit/a1f504dc6fd217e691b7fab4d3554eba5158ca14))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-17T23:25:53+02:00",
-          "tree_id": "b8e6279b930b4d7d5180d3f1f873ea99cacd7faa",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e731c425964523193d30130c9c369f4fb9c06257"
-        },
-        "date": 1794951207033,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.5217901999995,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.86839254999867,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 300.7007573999919,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b4a1f5a6ae4695c75e23d018152f2e533621f5f2",
+          "message": "fix(standup): count the signed-in GitHub account when the index holds it as another person (#2683)\n\n## What was wrong\n\n`nimbus standup` said \"None\" for pull requests on a day with many. The index held the owner as two people: one with the git e-mail (their Jira tickets) and one for their GitHub account (every pull request). The standup used the first only, and its text said so only in general terms.\n\n## What changes\n\n- The account the GitHub connector is signed in with is the owner's too, so its work counts as well, as the review brief already does.\n- The brief names both (under \"for\" and \"and\"). Its gaps name the exact `nimbus people link` command that makes them one person for every other command, and say that it refuses two different email addresses.\n- With `[user] me_person_id` set, only that person is counted, because the owner chose it. The gaps then name the GitHub account that is left out, or, when the pinned id is not in the index, the id to use instead.\n- When both are one person already, nothing changes.\n\nNot changed: `catchup`, `negotiate` and `oncall` still use one person. No schema change.\n\n## Tests\n\nSeven tests through the real identity lookup: both counted, a pinned person alone, a pinned id that is not in the index, one person not counted twice, and a GitHub name and a pinned id that try to break out of their line.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-27T13:06:57+02:00",
+          "tree_id": "3db5662ac3422d140eec0f9c8b3c824840417c3b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b4a1f5a6ae4695c75e23d018152f2e533621f5f2"
+        },
+        "date": 1798370069934,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 200.72920140000534,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 200.8665739499971,
             "unit": "ms"
           }
         ]
