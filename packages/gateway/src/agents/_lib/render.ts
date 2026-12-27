@@ -66,7 +66,7 @@ export {
   SECURITY_INCIDENT_HEADINGS,
   securityIncidentReservedBlocks,
 } from "./render/security-incident.ts";
-export { renderStandup } from "./render/standup.ts";
+export { renderStandup, standupWhoLabel } from "./render/standup.ts";
 export {
   renderSupplyChain,
   SUPPLY_CHANGES_HEADING,

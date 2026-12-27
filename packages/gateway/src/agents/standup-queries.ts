@@ -66,6 +66,17 @@ function byRecencyThenId(a: StandupRow, b: StandupRow): number {
   return b.atMs - a.atMs || codeUnitCompare(a.id, b.id);
 }
 
+/** Whose work a lane lists: one person id, or every id that is the owner. Never an empty list. */
+export type Who = string | readonly string[];
+
+const idsOf = (who: Who): readonly string[] => (typeof who === "string" ? [who] : who);
+
+/** One bound `?` for each id. */
+const marks = (who: Who): string =>
+  idsOf(who)
+    .map(() => "?")
+    .join(", ");
+
 /**
  * Rows placed by a dedicated EVENT FIELD in connector metadata, windowed on that field directly
  * with no `modified_at` pre-filter.
@@ -84,7 +95,7 @@ function byRecencyThenId(a: StandupRow, b: StandupRow): number {
 function selectByEventField(
   db: Database,
   w: Window,
-  personId: string,
+  who: Who,
   opts: { type: string; jsonPath: string; extraSql?: string },
 ): StandupRow[] {
   const raw = db
@@ -92,13 +103,13 @@ function selectByEventField(
       `SELECT i.id, i.service, i.title, i.url, i.modified_at, i.metadata
          FROM item i
         WHERE i.type = ?
-          AND i.author_id = ?
+          AND i.author_id IN (${marks(who)})
           AND json_valid(i.metadata)
           AND json_extract(i.metadata, '${opts.jsonPath}') >= ?
           AND json_extract(i.metadata, '${opts.jsonPath}') < ?
           ${opts.extraSql ?? ""}`,
     )
-    .all(opts.type, personId, w.fromMs, w.toMs) as RawRow[];
+    .all(opts.type, ...idsOf(who), w.fromMs, w.toMs) as RawRow[];
 
   const field = opts.jsonPath.replace(/^\$\./, "");
   const out: StandupRow[] = [];
@@ -125,7 +136,7 @@ function selectByEventField(
 function selectByModifiedAt(
   db: Database,
   w: Window,
-  personId: string,
+  who: Who,
   opts: { type: string; basis: StandupTimeBasis; extraSql?: string },
 ): StandupRow[] {
   const raw = db
@@ -133,12 +144,12 @@ function selectByModifiedAt(
       `SELECT i.id, i.service, i.title, i.url, i.modified_at, i.metadata
          FROM item i
         WHERE i.type = ?
-          AND i.author_id = ?
+          AND i.author_id IN (${marks(who)})
           AND i.modified_at >= ?
           AND i.modified_at < ?
           ${opts.extraSql ?? ""}`,
     )
-    .all(opts.type, personId, w.fromMs, w.toMs) as RawRow[];
+    .all(opts.type, ...idsOf(who), w.fromMs, w.toMs) as RawRow[];
 
   return raw
     .map((r) => ({
@@ -174,8 +185,8 @@ function selectByModifiedAt(
  * GitLab MR merged before the synced event window, so on those rows the only evidence of a merge
  * is `metadata.state`. Testing just one would leave such merged PRs in the "active" list.
  */
-export function selectActivePrs(db: Database, w: Window, personId: string): StandupRow[] {
-  return selectByModifiedAt(db, w, personId, {
+export function selectActivePrs(db: Database, w: Window, who: Who): StandupRow[] {
+  return selectByModifiedAt(db, w, who, {
     type: "pr",
     basis: "last_touch",
     extraSql:
@@ -195,8 +206,8 @@ export function selectActivePrs(db: Database, w: Window, personId: string): Stan
  * counts the merged rows this therefore cannot see, so the brief can disclose them instead of
  * reporting a quiet day.
  */
-export function selectMergedPrs(db: Database, w: Window, personId: string): StandupRow[] {
-  return selectByEventField(db, w, personId, { type: "pr", jsonPath: "$.merged_at" });
+export function selectMergedPrs(db: Database, w: Window, who: Who): StandupRow[] {
+  return selectByEventField(db, w, who, { type: "pr", jsonPath: "$.merged_at" });
 }
 
 /**
@@ -213,8 +224,8 @@ export function selectMergedPrs(db: Database, w: Window, personId: string): Stan
  * the moment anyone comments on that PR. The item carries the review's own timestamp, its own
  * title and its own permalink.
  */
-export function selectReviews(db: Database, w: Window, personId: string): StandupRow[] {
-  return selectByModifiedAt(db, w, personId, { type: "review", basis: "event_column" });
+export function selectReviews(db: Database, w: Window, who: Who): StandupRow[] {
+  return selectByModifiedAt(db, w, who, { type: "review", basis: "event_column" });
 }
 
 /**
@@ -228,8 +239,8 @@ export function selectReviews(db: Database, w: Window, personId: string): Standu
  * current `metadata.status`). `standup.ts` discloses that unconditionally rather than letting
  * this heading imply it covers ticket activity in general.
  */
-export function selectTicketsOpened(db: Database, w: Window, personId: string): StandupRow[] {
-  return selectByEventField(db, w, personId, { type: "issue", jsonPath: "$.created_at_ms" });
+export function selectTicketsOpened(db: Database, w: Window, who: Who): StandupRow[] {
+  return selectByEventField(db, w, who, { type: "issue", jsonPath: "$.created_at_ms" });
 }
 
 /**
@@ -242,8 +253,8 @@ export function selectTicketsOpened(db: Database, w: Window, personId: string): 
  * The lane is Slack's: its heading, thread key and `ts`-based time basis are all Slack-shaped;
  * Discord messages are not counted.
  */
-export function selectMessages(db: Database, w: Window, personId: string): StandupRow[] {
-  return selectByModifiedAt(db, w, personId, {
+export function selectMessages(db: Database, w: Window, who: Who): StandupRow[] {
+  return selectByModifiedAt(db, w, who, {
     type: "message",
     basis: "event_column",
     extraSql: "AND i.service = 'slack'",
@@ -275,7 +286,7 @@ export function selectMessages(db: Database, w: Window, personId: string): Stand
  * Discord messages are not counted (`AND i.service = 'slack'`).
  */
 // lane-census: scope=message service=slack
-export function countMessageThreads(db: Database, w: Window, personId: string): number {
+export function countMessageThreads(db: Database, w: Window, who: Who): number {
   const row = db
     .query(
       `SELECT COUNT(DISTINCT COALESCE(
@@ -288,11 +299,11 @@ export function countMessageThreads(db: Database, w: Window, personId: string): 
          FROM item i
         WHERE i.type = 'message'
           AND i.service = 'slack'
-          AND i.author_id = ?
+          AND i.author_id IN (${marks(who)})
           AND i.modified_at >= ?
           AND i.modified_at < ?`,
     )
-    .get(personId, w.fromMs, w.toMs) as { n: number } | null;
+    .get(...idsOf(who), w.fromMs, w.toMs) as { n: number } | null;
   return row?.n ?? 0;
 }
 
@@ -314,7 +325,7 @@ export function countMessageThreads(db: Database, w: Window, personId: string): 
  * `DISTINCT` on the item, not on the edge: both edge types can exist for one incident (I was
  * assigned it and I resolved it), and without this that incident is listed twice.
  */
-export function selectIncidentsResponded(db: Database, w: Window, personId: string): StandupRow[] {
+export function selectIncidentsResponded(db: Database, w: Window, who: Who): StandupRow[] {
   const raw = db
     .query(
       `SELECT DISTINCT i.id, i.service, i.title, i.url, i.modified_at, i.metadata
@@ -323,11 +334,11 @@ export function selectIncidentsResponded(db: Database, w: Window, personId: stri
          JOIN graph_entity ie ON ie.id = r.to_id   AND ie.type = 'incident'
          JOIN item i          ON i.id = ie.external_id
         WHERE r.type IN ('assigned', 'resolves')
-          AND pe.external_id = ?
+          AND pe.external_id IN (${marks(who)})
           AND i.modified_at >= ?
           AND i.modified_at < ?`,
     )
-    .all(personId, w.fromMs, w.toMs) as RawRow[];
+    .all(...idsOf(who), w.fromMs, w.toMs) as RawRow[];
 
   return raw
     .map((r) => ({
@@ -362,13 +373,13 @@ export function selectIncidentsResponded(db: Database, w: Window, personId: stri
  * came from, including one added later.
  */
 // lane-census: scope=pr service=gitlab,bitbucket
-export function nonGithubMergedPrCount(db: Database, w: Window, personId: string): number {
+export function nonGithubMergedPrCount(db: Database, w: Window, who: Who): number {
   const row = db
     .query(
       `SELECT COUNT(*) AS n
          FROM item i
         WHERE i.type = 'pr'
-          AND i.author_id = ?
+          AND i.author_id IN (${marks(who)})
           AND i.service <> 'github'
           AND i.modified_at >= ?
           AND i.modified_at < ?
@@ -377,7 +388,7 @@ export function nonGithubMergedPrCount(db: Database, w: Window, personId: string
                OR json_extract(i.metadata, '$.merged') = 1)
           AND json_extract(i.metadata, '$.merged_at') IS NULL`,
     )
-    .get(personId, w.fromMs, w.toMs) as { n: number } | null;
+    .get(...idsOf(who), w.fromMs, w.toMs) as { n: number } | null;
   return row?.n ?? 0;
 }
 

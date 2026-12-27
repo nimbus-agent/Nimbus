@@ -16,7 +16,10 @@ import { stripLineStructureChars } from "./text.ts";
  * `[user] me_person_id` reaches here verbatim (`self-person.ts` short-circuits on it without
  * validation) and the RPC validator caps its length but rejects no control character.
  */
-function standupWhoLabel(identity: StandupBrief["identity"]): string {
+export function standupWhoLabel(identity: {
+  readonly displayName: string | null;
+  readonly personId: string;
+}): string {
   const raw = identity.displayName ?? identity.personId;
   return stripLineStructureChars(raw).replaceAll("`", "");
 }
@@ -56,6 +59,11 @@ export function renderStandup(brief: StandupBrief, opts?: RenderOpts): string {
     // exactly that defect; on this brief it would be the common case rather than the edge one.
     `_window: last ${windowLabel(brief.query.nowMs - brief.query.sinceMs)} (${isoMinuteUtc(brief.query.sinceMs)} → ${isoMinuteUtc(brief.query.nowMs)})_`,
     `_for: \`${standupWhoLabel(brief.identity)}\` (${STANDUP_SOURCE_LABEL[brief.identity.source]})_`,
+    ...(brief.identity.githubAccount?.counted === true
+      ? [
+          `_and: \`${standupWhoLabel(brief.identity.githubAccount)}\` (${STANDUP_SOURCE_LABEL.github})_`,
+        ]
+      : []),
     ...standupDisclosures(brief).map((d) => d.line),
   ].join("\n");
   const sections = [

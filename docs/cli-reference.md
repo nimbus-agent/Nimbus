@@ -1195,7 +1195,7 @@ nimbus standup --json
 
 - **Deployments you triggered.** No connector records who started one — a CI run is indexed without the person who started it (the `ci_run` items carry no author), a deployment a CI job reports with `POST /v1/deployments` names nobody either, and nothing in the index links a person to a deployment. `nimbus changelog` lists deployments without attributing them.
 - **Tickets you moved or commented on.** Ticket comments are not indexed as items, and Jira/Linear are indexed with only a ticket's current status rather than its transitions. Only tickets you **opened** appear.
-- **Work recorded under a different account.** Attribution runs through one resolved person id, so where one human appears in the index as two people (a work email on commits, a different address on tickets) this brief covers whichever half was resolved.
+- **Work recorded under a further account.** Attribution runs through the person Nimbus resolved, plus the account GitHub is connected with when the index holds that one as another person (your tickets under your email address, your pull requests under your GitHub name). The brief then names both, and `nimbus people link <a> <b>` makes them one person for every command. With `[user] me_person_id` set, that person is used alone and the GitHub account is only named. Any other account of yours is absent.
 
 **Where each lane's timestamp comes from** — the brief discloses this in its preamble, and the distinction is sharper here than on `nimbus changelog` because the default window is a single day:
 
