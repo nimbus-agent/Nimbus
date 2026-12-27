@@ -82,6 +82,13 @@ describe("outcomeRefOf: no guess", () => {
     ["no host", { url: "https://" }],
     ["a line break", { url: "https://a.example/x\n## y" }],
     ["a terminal control character", { url: "https://a.example/\u001b[2J" }],
+    ["an invisible character that turns text around", { url: "https://a.example/\u202Egnp" }],
+    ["a third slash before the host", { url: "https:///a.example/x" }],
+    ["a Jira address with no site in it", { key: "ENG-1", self: "https:///rest/api/3/issue/1" }],
+    [
+      "another thing's page beside the id of what was made",
+      { id: "c1", parent: { url: "https://notion.example/parent" } },
+    ],
     ["a sign-in inside the address", { url: "https://me:secret@a.example/x" }],
     [
       "a person's page as the only object",

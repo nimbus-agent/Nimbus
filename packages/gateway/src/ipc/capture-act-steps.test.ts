@@ -21,5 +21,13 @@ describe("connectorAnswer", () => {
     expect(() => connectorAnswer(answer("no permission", { isError: true }))).toThrow(
       "no permission",
     );
+    for (const bare of [
+      { isError: true },
+      { isError: true, url: "https://docs.example/err" },
+      answer("", { isError: true }),
+      answer('{"id":"1"}', { isError: true }),
+    ]) {
+      expect(() => connectorAnswer(bare)).toThrow();
+    }
   });
 });

@@ -47,9 +47,12 @@ function isRecord(v: unknown): v is Rec {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** A link as it stands: no spaces or control characters, and no sign-in inside the address. */
+/** `https://` and a host, with no spaces, control characters or invisible format characters. */
+const CLEAN_LINK = /^https:\/\/[^/\\\s\p{Cc}\p{Cf}][^\s\p{Cc}\p{Cf}]*$/u;
+
+/** A link as it stands: a clean one, with no sign-in inside the address. */
 function asLink(v: unknown): string | undefined {
-  if (typeof v !== "string" || v.length > OUTCOME_MAX || !/^https:\/\/[^\s\p{Cc}]+$/u.test(v)) {
+  if (typeof v !== "string" || v.length > OUTCOME_MAX || !CLEAN_LINK.test(v)) {
     return undefined;
   }
   const at = URL.parse(v);
