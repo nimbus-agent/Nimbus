@@ -17,6 +17,9 @@ function baseParams(
     stream: false,
     clientId: "c1",
     paths: {
+      runtimeDir: "/d",
+      baseConfigDir: "/c",
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: "/c",
       dataDir: "/d",
       logDir: "/l",

@@ -134,15 +134,14 @@ export async function tryDispatchIndexReembedRpc(
   if (ctx.options.dataDir === undefined) {
     throw new RpcMethodError(-32603, "index.reembed requires dataDir");
   }
+  const { dataDir, runtimeDir = dataDir } = ctx.options;
   try {
     const out = await dispatchIndexReembedRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
       vault: ctx.options.vault,
       // `demo` is only ever assigned `true`, never `undefined` — `exactOptionalPropertyTypes`-safe.
       paths:
-        ctx.options.demo === true
-          ? { dataDir: ctx.options.dataDir, demo: true }
-          : { dataDir: ctx.options.dataDir },
+        ctx.options.demo === true ? { dataDir, runtimeDir, demo: true } : { dataDir, runtimeDir },
       logger: scrubbedPino({ level: "info" }),
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
     });

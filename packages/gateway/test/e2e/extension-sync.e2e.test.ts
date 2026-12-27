@@ -45,6 +45,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { proveClient } from "../../src/ipc/testing/prove-connection.test-helpers.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { rmDirWithRetry } from "../helpers/rm-dir-with-retry.ts";
 
 // --- TestIpcClient + until: the same shape as extension-runtime.e2e.test.ts ---
@@ -293,8 +294,7 @@ describe.skipIf(!sandboxAvailable)("an approved extension syncs into the index",
   const project = join(scaffoldRoot, "sync_ext");
   const pkg = join(tmp, "pkg");
   const paths = {
-    configDir: join(tmp, "config"),
-    dataDir: join(tmp, "data"),
+    ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
     logDir: join(tmp, "logs"),
     socketPath:
       process.platform === "win32"

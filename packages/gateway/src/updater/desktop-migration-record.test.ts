@@ -33,6 +33,7 @@ describe("recordDesktopMigration (Phase 9 slice 4c-2)", () => {
     JSON.parse(readFileSync(statePath, "utf8")) as Record<string, unknown>;
   const record = (overrides: Partial<Parameters<typeof recordDesktopMigration>[0]> = {}) =>
     recordDesktopMigration({
+      runtimeDir: dataDir,
       dataDir,
       gatewayVersion: "12.5.0",
       fromVersion: 114,

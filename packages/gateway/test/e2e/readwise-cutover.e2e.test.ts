@@ -72,6 +72,7 @@ import { buildTestRegistry } from "../../src/extensions/registry/__fixtures__/bu
 import { proveClient } from "../../src/ipc/testing/prove-connection.test-helpers.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
 import type { NimbusVault } from "../../src/vault/nimbus-vault.ts";
 
@@ -122,8 +123,7 @@ const realVaultHeld = await (async () => {
   const probeDir = mkdtempSync(join(tmpdir(), "nimbus-rwcut-probe-"));
   try {
     const vault = await createNimbusVault({
-      configDir: join(probeDir, "config"),
-      dataDir: join(probeDir, "data"),
+      ...testProfileFolders(join(probeDir, "config"), join(probeDir, "data")),
       logDir: join(probeDir, "logs"),
       socketPath: join(probeDir, "gw.sock"),
       extensionsDir: join(probeDir, "extensions"),
@@ -573,8 +573,7 @@ class Gateway {
   constructor(tag: string) {
     this.tmp = mkdtempSync(join(tmpdir(), `nimbus-rwcut-${tag}-`));
     this.paths = {
-      configDir: join(this.tmp, "config"),
-      dataDir: join(this.tmp, "data"),
+      ...testProfileFolders(join(this.tmp, "config"), join(this.tmp, "data")),
       logDir: join(this.tmp, "logs"),
       socketPath:
         process.platform === "win32"

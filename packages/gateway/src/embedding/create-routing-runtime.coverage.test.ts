@@ -27,6 +27,9 @@ import type { Embedder } from "./types.ts";
 const QUERY_KEY = "NIMBUS_EMBEDDING_QUERY_TIMEOUT_MS";
 const DIR = mkdtempSync(join(tmpdir(), "nimbus-routing-runtime-cov-"));
 const PATHS: PlatformPaths = {
+  runtimeDir: DIR,
+  baseConfigDir: DIR,
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: DIR,
   dataDir: DIR,
   logDir: DIR,

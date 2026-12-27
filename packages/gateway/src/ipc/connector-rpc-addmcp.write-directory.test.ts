@@ -35,6 +35,9 @@ describe("connector.addMcp — a sandbox leaf left by an earlier registration", 
     realRoots.push(root);
     const mesh = new LazyConnectorMesh(
       {
+        runtimeDir: join(root, "data"),
+        baseConfigDir: join(root, "config"),
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: join(root, "config"),
         dataDir: join(root, "data"),
         logDir: join(root, "log"),
