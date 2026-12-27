@@ -68,7 +68,7 @@ describe("glossarySets", () => {
     expect(sets.fast).toBe(true);
   });
   test("a tracked type that left the mapping turns the fast path off", () => {
-    const cursor = { watermarkMs: 5, watermarkId: "x" };
+    const cursor = 5;
     reconcileCatchupRows(db, "glossary", ["ext_notes:highlight"], new Set(), cursor);
     const sets = glossarySets(db, BUILTIN_SOURCE_MAPPING);
     expect(sets.known).toContain("ext_notes:highlight");
@@ -144,10 +144,7 @@ function seedManual(key: string, display: string): void {
 
 /** Makes `ext_notes:highlight` a known glossary type, as a pass with `WITH_NOTES` would. */
 function trackNotes(): void {
-  reconcileCatchupRows(db, "glossary", WITH_NOTES.typesFor("glossary"), new Set(), {
-    watermarkMs: 0,
-    watermarkId: "",
-  });
+  reconcileCatchupRows(db, "glossary", WITH_NOTES.typesFor("glossary"), new Set(), 0);
 }
 
 type ItemRow = { id: string; type: string; synced_at: number };

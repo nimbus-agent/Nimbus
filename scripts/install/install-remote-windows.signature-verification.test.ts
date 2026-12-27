@@ -5,9 +5,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
   ASSET_NAME,
-  cleanupUserPathContaining,
   createZip,
-  INSTALL_PS1,
   makePayload,
   PWSH_TEST_TIMEOUT_MS,
   runInstallPs1,
@@ -153,7 +151,6 @@ test.skipIf(skipSigCheck)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },
@@ -202,7 +199,6 @@ test.skipIf(skipUntrustedKeyTest)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },
@@ -300,25 +296,11 @@ test.skipIf(!windowsPowerShell)(
       }
       env["PSModulePath"] = join(systemRoot, "system32", "WindowsPowerShell", "v1.0", "Modules");
 
-      const proc = Bun.spawn(
-        [
-          windowsPowerShell ?? "powershell",
-          "-NoProfile",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          INSTALL_PS1,
-          "-FromRelease",
-          "2.2.0",
-          "-Yes",
-        ],
-        { env, stdout: "pipe", stderr: "pipe" },
+      const { stdout, stderr, exitCode } = await runInstallPs1(
+        ["-FromRelease", "2.2.0", "-Yes"],
+        env,
+        { shell: windowsPowerShell ?? "powershell" },
       );
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(proc.stdout).text(),
-        new Response(proc.stderr).text(),
-        proc.exited,
-      ]);
       const combined = stdout + stderr;
 
       // The load-bearing assertion: a warning on stderr must NOT be read as
@@ -332,7 +314,6 @@ test.skipIf(!windowsPowerShell)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },

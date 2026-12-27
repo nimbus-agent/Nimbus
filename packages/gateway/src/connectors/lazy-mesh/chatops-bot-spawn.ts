@@ -100,7 +100,7 @@ function teamsBotHostsFor(serviceUrl: string | undefined): string[] {
 
 /** Teams bot spec: requires `teams.bot_app_id` + `teams.bot_app_password`. `MICROSOFT_OAUTH_ACCESS_TOKEN`
  *  (for `teams_user_info` Graph lookups) is added only when the bot vault entry also carries a
- *  `microsoft.oauth` credential; otherwise the lookup tool fails closed in the connector. */
+ *  Microsoft sign-in that serves Teams; otherwise the lookup tool fails closed in the connector. */
 export async function chatopsTeamsBotServers(
   vault: NimbusVault,
   sandboxCwd: string,
@@ -113,7 +113,8 @@ export async function chatopsTeamsBotServers(
   }
   let graphToken: string | undefined;
   try {
-    const resolveGraphToken = opts?.graphTokenResolver ?? getValidMicrosoftAccessToken;
+    const resolveGraphToken =
+      opts?.graphTokenResolver ?? ((v: NimbusVault) => getValidMicrosoftAccessToken(v, "teams"));
     const t = await resolveGraphToken(vault);
     if (t !== "") graphToken = t;
   } catch {

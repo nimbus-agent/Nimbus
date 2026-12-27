@@ -10,6 +10,7 @@ export function syncPassCursorSuccess(
   defaultCursor: string,
   itemsUpserted: number,
   itemsDeleted = 0,
+  truncated?: string,
 ): SyncResult {
   return {
     cursor: defaultCursor,
@@ -18,6 +19,7 @@ export function syncPassCursorSuccess(
     hasMore: false,
     durationMs: elapsedMs(t0),
     bytesTransferred,
+    ...(truncated === undefined ? {} : { truncated }),
   };
 }
 

@@ -192,6 +192,16 @@ describe("handleConnectorHealthHistory", () => {
     expect(typeof list[0]?.occurredAtMs).toBe("number");
   });
 
+  test("answers for every source `connector list` shows, and for no other name", () => {
+    for (const service of ["filesystem", "obsidian", "openapi", "blame", "mcp_mine"]) {
+      const r = handleConnectorHealthHistory(buildCtx({ service }));
+      expect(r.kind === "hit" && r.value).toEqual([]);
+    }
+    expect(() => handleConnectorHealthHistory(buildCtx({ service: "nosuch" }))).toThrow(
+      "Invalid or unknown service",
+    );
+  });
+
   // `seeded` is how many history rows exist; `returned` is how many the clamped limit yields —
   // so the 99_999 row proves the 500 ceiling by returning everything seeded, not the raw limit.
   test.each([
@@ -205,18 +215,6 @@ describe("handleConnectorHealthHistory", () => {
     const r = handleConnectorHealthHistory(buildCtx({ service: "github", limit }));
     expect(r.kind).toBe("hit");
     expect(r.value as unknown[]).toHaveLength(returned);
-  });
-
-  test.each(["filesystem", "mcp_notes", "ext_com_example_sync"])("%s has a history too", (id) => {
-    seedHistory(id, 2);
-    const r = handleConnectorHealthHistory(buildCtx({ service: id }));
-    expect(r.value as unknown[]).toHaveLength(2);
-  });
-
-  test("a name nothing can have is refused", () => {
-    expect(() => handleConnectorHealthHistory(buildCtx({ service: "nosuch" }))).toThrow(
-      "Invalid or unknown service",
-    );
   });
 
   test("non-finite limit is ignored (default 100)", () => {

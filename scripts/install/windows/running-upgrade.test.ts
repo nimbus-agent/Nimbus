@@ -23,7 +23,7 @@ function extractFunction(name: string): string {
   throw new Error(`${name}: unbalanced braces`);
 }
 
-async function runPs(script: string): Promise<{ out: string; code: number }> {
+async function runPs(script: string): Promise<{ out: string; err: string; code: number }> {
   const proc = Bun.spawn([pwsh ?? "pwsh", "-NoProfile", "-Command", script], {
     stdout: "pipe",
     stderr: "pipe",
@@ -39,6 +39,7 @@ async function runPs(script: string): Promise<{ out: string; code: number }> {
         ? out.trim()
         : `${out}
 ${err}`.trim(),
+    err,
     code,
   };
 }
@@ -168,7 +169,8 @@ test.skipIf(skip || !isWin)(
     try {
       const fake = join(install, "nimbus-gateway.exe");
       copyFileSync(join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "cmd.exe"), fake);
-      const { out, code } = await runPs(`${stopFns()}
+      const { out, err, code } = await runPs(`$ErrorActionPreference = "Stop"
+${stopFns()}
 $p = Start-Process -FilePath ${psq(fake)} -ArgumentList '/c','ping -n 120 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
 try {
   Start-Sleep -Milliseconds 800
@@ -178,8 +180,8 @@ try {
   "$before $after $($r.GatewayWasRunning) $($r.Stopped)"
 } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 exit 0`);
-      expect(code).toBe(0);
-      expect(out.split("\n").pop()?.trim()).toBe("1 0 True 1");
+      expect(code, out).toBe(0);
+      expect(out.split("\n").pop()?.trim(), `${out}\n${err}`).toBe("1 0 True 1");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

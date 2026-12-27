@@ -12,7 +12,10 @@ import {
 } from "../connectors/connector-secrets-manifest.ts";
 import { readConnectorSecret } from "../connectors/connector-vault.ts";
 import { githubHostFromVault } from "../connectors/github-host.ts";
-import { isMicrosoftSignedIn } from "../connectors/oauth-service-sign-in.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  resolveMicrosoftKey,
+} from "../connectors/oauth-service-sign-in.ts";
 import {
   credentialsConfigured,
   type ResolvedRunCredentials,
@@ -116,13 +119,28 @@ async function hasAnyNonBlankKey(vault: NimbusVault, keys: readonly string[]): P
 }
 
 /**
- * `teams` syncs with `ctx.accessToken()` -> `getValidMicrosoftAccessToken` -> the shared
- * `microsoft.oauth` key, which its manifest entry does not list (it names only the bot keys). So it
- * is configured by that key, OR by any of its own manifest keys as before.
+ * Whether there is a Microsoft sign-in `service` can use. A key another build stored is read
+ * through the vault, so that `probeConnectorConfigured` sees the failed read and reports a sign-in
+ * it cannot read, not a connector that was never configured.
+ */
+async function isMicrosoftConfigured(
+  vault: NimbusVault,
+  service: MicrosoftConnectorServiceId,
+): Promise<boolean> {
+  const key = await resolveMicrosoftKey(vault, service);
+  if (key === null) return false;
+  if ((await vault.probeReadable?.(key)) !== "unreadable") return true;
+  return (await vault.get(key)) !== null;
+}
+
+/**
+ * `teams` syncs with `ctx.accessToken()` -> `getValidMicrosoftAccessToken`, whose OAuth keys its
+ * manifest entry does not list (it names only the bot keys). So it is configured by that sign-in,
+ * OR by any of its own manifest keys as before.
  */
 async function isTeamsConfigured(vault: NimbusVault): Promise<boolean> {
   return (
-    (await isMicrosoftSignedIn(vault, "teams")) ||
+    (await isMicrosoftConfigured(vault, "teams")) ||
     hasAnyNonBlankKey(vault, CONNECTOR_VAULT_SECRET_KEYS.teams)
   );
 }
@@ -172,9 +190,8 @@ function googleOAuthConfigured(
  *  - `google_drive`/`gmail`/`google_meet`/`google_calendar`:
  *    `resolveGoogleOAuthVaultKey` — the same per-service-then-shared `google.oauth` lookup
  *    `getValidGoogleAccessToken` uses (Calendar's is per-service ONLY, `GOOGLE_OWN_KEY_ONLY_SERVICES`).
- *  - `onedrive`/`outlook`: both read the single fixed `microsoft.oauth` vault key
- *    (`getValidMicrosoftAccessToken` → `microsoftOAuthAccessFromConfig()`); which of the Microsoft
- *    connectors the owner connected is in their own keys (`isMicrosoftSignedIn`).
+ *  - `onedrive`/`outlook`: `resolveMicrosoftKey`, the same lookup `getValidMicrosoftAccessToken`
+ *    uses (the connector's own key, else the shared one from before own keys).
  *  - `github_actions`: `github.pat` — the same key `readConnectorSecret(vault, "github", "pat")`
  *    reads before any GitHub API call.
  *  - `bigquery`/`cloud_logging`/`vertex_ai`: `hasUsableGcpCredentials`, the same
@@ -185,8 +202,8 @@ function googleOAuthConfigured(
  *
  * Plus ONE service whose manifest list is NOT empty but names the wrong credential for its sync:
  *
- *  - `teams`: `isTeamsConfigured` — `microsoft.oauth` (what `teams-sync.ts` actually reads, through
- *    `ctx.accessToken()` → `getValidMicrosoftAccessToken`) OR any of its manifest bot keys
+ *  - `teams`: `isTeamsConfigured` — the Microsoft sign-in (what `teams-sync.ts` actually reads,
+ *    through `ctx.accessToken()` → `getValidMicrosoftAccessToken`) OR any of its manifest bot keys
  *    (`teams.bot_app_id` / `teams.bot_app_password`, which its sync never reads). Without the OAuth
  *    half, a Teams owner signed in through Microsoft read as unconfigured.
  *
@@ -207,8 +224,8 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   google_photos: () => Promise.resolve(false),
   google_meet: googleOAuthConfigured("google_meet"),
   google_calendar: googleOAuthConfigured("google_calendar"),
-  onedrive: (vault) => isMicrosoftSignedIn(vault, "onedrive"),
-  outlook: (vault) => isMicrosoftSignedIn(vault, "outlook"),
+  onedrive: (vault) => isMicrosoftConfigured(vault, "onedrive"),
+  outlook: (vault) => isMicrosoftConfigured(vault, "outlook"),
   teams: isTeamsConfigured,
   github_actions: isGithubPatConfigured,
   github_billing: isGithubPatConfigured,

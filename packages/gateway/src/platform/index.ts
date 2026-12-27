@@ -1,5 +1,6 @@
 import { platform } from "node:os";
 
+import { InvalidProfileNameError } from "../config/active-profile.ts";
 import { PlatformInitError } from "./errors.ts";
 
 export { PlatformInitError } from "./errors.ts";
@@ -16,9 +17,9 @@ export async function linuxKeyringState(): Promise<import("./linux.ts").LinuxVau
   return (await import("./linux.ts")).probeLinuxVault().state;
 }
 
-/** What a boot failure is reported as; a `PlatformInitError` already says it. */
+/** What a boot failure is reported as; these two already say it, and no OS dependency is missing. */
 export function asPlatformInitError(err: unknown, p: NodeJS.Platform = platform()): Error {
-  if (err instanceof PlatformInitError) {
+  if (err instanceof PlatformInitError || err instanceof InvalidProfileNameError) {
     return err;
   }
   return new PlatformInitError(

@@ -9,6 +9,7 @@ import {
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
 import { createHotspotPass, hotspotProjectParam } from "./sonarqube-hotspot-sync.ts";
+import { Truncation } from "./sonarqube-limits.ts";
 import { StrayIds } from "./sonarqube-sweep.ts";
 
 const VAULT = createStubVault({ "sonarqube.token": "t" });
@@ -30,7 +31,7 @@ function okPage(project: string, start: number, count: number, total: number): F
   return {
     kind: "ok",
     bytes: 10,
-    parsed: { paging: { pageIndex: 1, pageSize: 100, total }, hotspots, components: [] },
+    parsed: { paging: { pageIndex: 1, pageSize: 500, total }, hotspots, components: [] },
   };
 }
 
@@ -39,6 +40,7 @@ interface Harness {
   readonly logLines: string[];
   readonly db: ReturnType<typeof createMemoryIndexDb>;
   readonly pass: ReturnType<typeof createHotspotPass>;
+  readonly truncation: Truncation;
 }
 
 /** A pass whose GETs are answered by `answer(project, page)`; records every URL and log line. */
@@ -53,12 +55,14 @@ function harness(
     ...syncTestContext(db, VAULT, "sonarqube"),
     logger: pino({ level: "info" }, { write: (s: string) => logLines.push(s) }),
   };
+  const truncation = new Truncation(ctx.logger);
   const pass = createHotspotPass({
     ctx,
     base,
     organization: "acme",
     now: 1_000,
     strays: new StrayIds([]),
+    truncation,
     get: async (path) => {
       const u = new URL(`${base}${path}`);
       requested.push(u);
@@ -66,13 +70,13 @@ function harness(
       return answer(project, Number(u.searchParams.get("p")));
     },
   });
-  return { requested, logLines, db, pass };
+  return { requested, logLines, db, pass, truncation };
 }
 
 const NO_SCM: ReadonlyMap<string, string> = new Map();
 
 describe("sonarqube hotspot pass", () => {
-  test("walks every project with projectKey, ps=100 and p, and no status filter", async () => {
+  test("walks every project with projectKey, ps=500 and p, and no status filter", async () => {
     const h = harness((project) => okPage(project, 0, 2, 2));
     const r = await h.pass.run(["a", "b"], NO_SCM);
     expect(h.requested.map((u) => u.pathname)).toEqual([
@@ -81,7 +85,7 @@ describe("sonarqube hotspot pass", () => {
     ]);
     expect(h.requested.map((u) => u.searchParams.get("projectKey"))).toEqual(["a", "b"]);
     for (const u of h.requested) {
-      expect(u.searchParams.get("ps")).toBe("100");
+      expect(u.searchParams.get("ps")).toBe("500");
       expect(u.searchParams.get("p")).toBe("1");
       expect(u.searchParams.has("status")).toBe(false);
       expect(u.searchParams.has("resolution")).toBe(false);
@@ -93,7 +97,9 @@ describe("sonarqube hotspot pass", () => {
 
   test("pages until a short page, and stops when the total is reached", async () => {
     const h = harness((project, p) =>
-      project === "a" ? okPage("a", (p - 1) * 100, p < 3 ? 100 : 7, 207) : okPage("b", 0, 100, 100),
+      project === "a"
+        ? okPage("a", (p - 1) * 500, p < 3 ? 500 : 7, 1_007)
+        : okPage("b", 0, 500, 500),
     );
     const r = await h.pass.run(["a", "b"], NO_SCM);
     const pagesOf = (project: string) =>
@@ -103,15 +109,27 @@ describe("sonarqube hotspot pass", () => {
     expect(pagesOf("a")).toEqual(["1", "2", "3"]);
     // A full page whose total is reached ends the walk without asking for an empty page.
     expect(pagesOf("b")).toEqual(["1"]);
-    expect(r.upserted).toBe(307);
+    expect(r.upserted).toBe(1_507);
+    expect(h.truncation.reason).toBeUndefined();
   });
 
-  test("stops at 10 pages per project", async () => {
-    const h = harness((project, p) => okPage(project, (p - 1) * 100, 100, 5_000));
-    const r = await h.pass.run(["a"], NO_SCM);
-    expect(h.requested).toHaveLength(10);
-    expect(h.requested.at(-1)?.searchParams.get("p")).toBe("10");
-    expect(r.upserted).toBe(1_000);
+  test("stops at 20 pages per project and says what it left out", async () => {
+    // Entries without a key are counted by the paging but not stored, which keeps this quick.
+    const h = harness(() => ({
+      kind: "ok",
+      bytes: 1,
+      parsed: { paging: { total: 12_000 }, hotspots: new Array(500).fill({}) },
+    }));
+    await h.pass.run(["a"], NO_SCM);
+    expect(h.requested).toHaveLength(20);
+    expect(h.requested.at(-1)?.searchParams.get("p")).toBe("20");
+    expect(h.truncation.reason).toBe("project_hotspot_limit");
+    const warned = h.logLines.find((l) => l.includes("project_hotspot_limit"));
+    expect(JSON.parse(warned ?? "{}")).toMatchObject({
+      projectKeys: ["a"],
+      total: 12_000,
+      readLimit: 10_000,
+    });
   });
 
   for (const status of [403, 400]) {

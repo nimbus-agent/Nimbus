@@ -68,6 +68,18 @@ describe("approvals list", () => {
     expect(text).toContain("nimbus approvals <id>");
   });
 
+  test("with approvals in the desktop app only, the list names the app and not the refused command", async () => {
+    const f = fake((m) =>
+      m === "approvals.list" ? { approveIn: "desktop", proposals: [ROW] } : {},
+    );
+    const o = sink();
+    await runApprovalsWith(f.client, { verb: "list", json: false }, o.s, TTY, 2_000);
+    const text = o.out.join("");
+    expect(text).toContain("Approve one in the Nimbus app, on its Approvals page");
+    expect(text).not.toContain("nimbus approvals <id>");
+    expect(text).toContain("nimbus approvals show <id>");
+  });
+
   test("each label says where it came from, the list and the detail alike; an older gateway's row reads as declared", async () => {
     const rows = [
       { ...ROW, id: "cap_kit", labelSource: "kit" },

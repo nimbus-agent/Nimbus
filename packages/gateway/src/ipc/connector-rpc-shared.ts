@@ -95,31 +95,29 @@ export function resolveConnectorListFilterServiceId(raw: string): string | null 
 }
 
 function rawServiceArg(rec: Record<string, unknown> | undefined): string {
-  const raw = typeof rec?.["service"] === "string" ? rec["service"] : rec?.["serviceId"];
-  return typeof raw === "string" ? raw : "";
+  if (typeof rec?.["service"] === "string") return rec["service"];
+  return typeof rec?.["serviceId"] === "string" ? rec["serviceId"] : "";
 }
 
-/**
- * The service whose history is read: any service that syncs, so also `filesystem`,
- * a user MCP server and an extension. Not required to be registered: a removed service keeps its
- * history.
- */
-export function parseHistoryServiceArg(rec: Record<string, unknown> | undefined): string {
+function requireService<T extends string>(id: T | null): T {
+  if (id === null) {
+    throw new ConnectorRpcError(-32602, "Invalid or unknown service");
+  }
+  return id;
+}
+
+/** A connector that can be signed in to. */
+export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
+  return requireService(normalizeConnectorServiceId(rawServiceArg(rec)));
+}
+
+/** Anything `connector list` shows, the gateway's own sources too: for a read, not for a sign-in. */
+export function parseListedServiceArg(rec: Record<string, unknown> | undefined): string {
   const raw = rawServiceArg(rec);
   const own = raw.trim().toLowerCase();
-  const id = isGatewaySyncableServiceId(own) ? own : resolveConnectorListFilterServiceId(raw);
-  if (id === null) {
-    throw new ConnectorRpcError(-32602, "Invalid or unknown service");
-  }
-  return id;
-}
-
-export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
-  const id = normalizeConnectorServiceId(rawServiceArg(rec));
-  if (id === null) {
-    throw new ConnectorRpcError(-32602, "Invalid or unknown service");
-  }
-  return id;
+  return requireService(
+    isGatewaySyncableServiceId(own) ? own : resolveConnectorListFilterServiceId(raw),
+  );
 }
 
 type AtlassianConnectorAuthMessages = {

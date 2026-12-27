@@ -24,6 +24,8 @@ function bestMs(run: () => void): number {
 }
 
 function timeMs(run: () => void): number {
+  // Collected here, so that a collection of earlier garbage is not charged to this run.
+  Bun.gc(true);
   const t0 = performance.now();
   run();
   return performance.now() - t0;

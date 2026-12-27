@@ -8,11 +8,14 @@ import {
 } from "./connector-catalog.ts";
 import { perServiceOAuthVaultKey, sharedOAuthKey } from "./connector-vault.ts";
 
-const MICROSOFT_SERVICES = [...MICROSOFT_CONNECTOR_SERVICES] as ConnectorServiceId[];
+export type MicrosoftConnectorServiceId = "onedrive" | "outlook" | "teams";
+
+const MICROSOFT_SERVICES = [...MICROSOFT_CONNECTOR_SERVICES] as MicrosoftConnectorServiceId[];
 
 /**
- * Held under a removed connector's own key while the others that used a shared Microsoft key from
- * before own keys get theirs: a removal that was interrupted there must still copy to the rest.
+ * Held under the own key of a connector that is being removed or signed in to, while the others that
+ * used a shared Microsoft key from before own keys get theirs: when that is interrupted, the next
+ * try must still copy to the rest.
  */
 export const COPYING = JSON.stringify({ scopes: [] });
 
@@ -67,31 +70,56 @@ export async function readOwnOAuthKey(
 }
 
 /**
- * Every Microsoft connector uses the token under the shared key, so the token cannot say which of
- * them the owner connected: each one's own key does. `connector auth` writes it and
- * `connector remove` deletes it, so a removed one stays removed while another keeps the token. A
- * shared key with no own key at all comes from before own keys, and serves all of them; so it does,
- * but for the removed one, while a removal is copying it.
+ * The shared Microsoft key when it holds a token that `covers` accepts, else null. Sign-ins from
+ * before each connector had its own token are under it.
  */
+async function sharedMicrosoftKey(
+  vault: NimbusVault,
+  covers: (payload: string) => boolean,
+): Promise<string | null> {
+  const key = sharedOAuthKey("microsoft");
+  const payload = await vault.get(key);
+  return payload !== null && payload.trim() !== "" && covers(payload) ? key : null;
+}
+
+/**
+ * The Vault key whose token `service` uses, or null when it is not signed in. Its own key, unless
+ * that holds a copy of another connector's sign-in (earlier versions made those) or cannot be read
+ * now; then the shared key, if its token serves `service`. With no own key, the shared key serves
+ * only an install with no own key at all (or one that is still copying it): otherwise a
+ * missing own key means the connector was removed or never connected.
+ */
+export async function resolveMicrosoftKey(
+  vault: NimbusVault,
+  service: MicrosoftConnectorServiceId,
+): Promise<string | null> {
+  const mine = await readOwnOAuthKey(vault, service);
+  if (mine.payload === COPYING) return null;
+  const mayCover = (payload: string): boolean => payloadCovers(service, payload) !== false;
+  if (mine.held) {
+    const own = perServiceOAuthVaultKey(service) ?? null;
+    if (mine.payload === "") return (await sharedMicrosoftKey(vault, mayCover)) ?? own;
+    if (mayCover(mine.payload)) return own;
+    // Only a token KNOWN to serve it: an unknown one is no better than the copy.
+    return sharedMicrosoftKey(vault, (payload) => payloadCovers(service, payload) === true);
+  }
+  const others = MICROSOFT_SERVICES.filter((s) => s !== service);
+  const own = await Promise.all(others.map((s) => readOwnOAuthKey(vault, s)));
+  // Before the shared key is read, so an unreadable one is not reported for a removed connector.
+  if (own.some((o) => o.held) && !own.some((o) => o.payload === COPYING)) return null;
+  return sharedMicrosoftKey(vault, mayCover);
+}
+
 export async function isMicrosoftSignedIn(
   vault: NimbusVault,
-  service: ConnectorServiceId,
+  service: MicrosoftConnectorServiceId,
 ): Promise<boolean> {
-  const mine = await readOwnOAuthKey(vault, service);
-  if (mine.payload === COPYING) return false;
-  if (!mine.held) {
-    const others = MICROSOFT_SERVICES.filter((s) => s !== service);
-    const own = await Promise.all(others.map((s) => readOwnOAuthKey(vault, s)));
-    // Before the shared key is read, so an unreadable one is not reported for a removed connector.
-    if (own.some((o) => o.held) && !own.some((o) => o.payload === COPYING)) return false;
-  }
-  const shared = await vault.get(sharedOAuthKey("microsoft"));
-  return shared !== null && shared.trim() !== "";
+  return (await resolveMicrosoftKey(vault, service)) !== null;
 }
 
 /**
  * Boot, macOS after a build change: an own Microsoft key that this build cannot read is replaced by
- * the readable shared token, the one its connector uses, so the owner is not asked to sign in again
+ * the readable shared token, which its connector then uses, so the owner is not asked to sign in again
  * for a connector that works. Not by a token that does not cover the connector, and a key that is
  * ABSENT stays absent: that connector was removed or never connected. A locked keychain throws.
  */
