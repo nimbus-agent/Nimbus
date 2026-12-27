@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798408626219,
+  "lastUpdate": 1798409160833,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e3ac7a87d70a08ee97a4a80f14ec6c68b85eb37d",
-          "message": "feat(gateway): the model drives a computer-use session the owner opened; computer-use prompts go only to that connection and count only a human answer (I35, D26(d)) (#2069)\n\nThe second half of the S4 carried-in row *Model access to generated\ntools and to computer-use* (the first half is #2067), built to the\nowner's rulings of 2026-11-18:\n\n- **OR-MCU-1:** a CLI-only first version. The model drives only a\nsession the owner opened; the desktop consent UX is a stated limit, and\n`computer.approvalRespond` stays off the Tauri allowlist (I7 unchanged).\n- **OR-MCU-2:** computer-use approvals go only to the requesting\nconnection and count only `answerSource: \"human\"`. I35's text and its\nenforcement test change in this commit.\n\n## What changes\n\n**Every computer-use prompt is unicast, human-only, on every path.**\n- The two brokers now extend `CuUnicastConsentBroker`\n(`computer-use/cu-unicast-broker.ts`), which has no broadcast arm and no\n`respond`.\n- `requestFor(clientId, ...)` writes to one connection\n(`IPCServer.notify`). A connection that is gone is a denial at once.\n- `respondFrom` matches only that connection and approves only for\n`approved === true && answerSource === \"human\"`.\n- A connection that goes away settles its open prompts as denials\n(`onClientDisconnected`).\n\n**The requesting connection is the one that OPENED the session.**\n- The envelope prompt goes to the opener, and every action prompt goes\nthrough the session's open-time channel (`approveThisAction` reads\n`openDeps.requestApproval`).\n- So whoever calls `computer.act`, or a model turn bound to the session,\ncan neither receive nor answer its own prompt. This came out of the\nAntigravity review (a P0): unicasting to the actor would let any local\nconnection approve its own action.\n- `nimbus computer` was already built as the passive listener that\nanswers those prompts. It now sends `answerSource: \"human\"`.\n\n**The model door: `nimbus ask --computer <session-id> \"<task>\"`.**\n- The IPC entry honours `computerSession` only for a `cli` connection\n(`COMPUTER_USE_OFFER_BY_KIND`) and refuses it with `at`.\n- `runAsk` binds the session only on a non-demo, non-point-in-time turn,\nand only to a session this process holds open (`liveSessionLane`, with\n`[computer_use] enabled`).\n- `engine/agent.ts` offers that lane's tools per request, over run deps\nonly (no lane spawner).\n- Every action still goes through `runAction` unchanged.\n- The ask terminal prints where to approve.\n\n**Rules and limits:** static **D26(d)** confines the binding. There is\nno migration, no IPC method, no allowlist change, no new HITL type and\nno new invariant number.\n\n## Stated limits\n\n- **Desktop:** the desktop cannot drive or approve computer-use.\n- **Concurrent turns:** two ask turns bound to one session interleave\ntheir actions; each action is still approved by the owner at the\nopener's terminal.\n- **Audit:** a computer-use audit row does not record the answer source.\nEvery approval is human by construction.\n- **Client claims:** the answer source and the client kind are the\nclient's own claims on the local socket.\n- **Older CLIs:** an older CLI that sends no answer source cannot\napprove.\n\n## Review\n\nAntigravity reviewed the design (changes requested: 2 P0, the\nopener-routing change above, and 5 P1) and then the code (approved); its\ntest gaps are added. Red-proved: reading the caller's channel instead of\nthe opener's fails the gate test and the I35 wiring test.\n\n## Docs\n\nUpdated in this PR:\n- SECURITY-INVARIANTS: I35 text.\n- architecture: § Computer use.\n- cli-reference: `nimbus ask --computer`, `nimbus computer`.\n- roadmap: progress note on the row.\n\nThe status paragraph, the CHANGELOG and docs/README prose are batched\ninto the last PR of this parallel batch (owner rule).\n\n## Verification\n\n`bun run preflight:fast` passes, and 16,234 tests in the touched suites\npass, plus the new RPC isolation tests.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus ask --computer <session-id>` lets eligible CLI turns use a\nlive computer-use session held by the same process. Approve actions in\nthe terminal running `nimbus computer`.\n* **Security**\n* Approval prompts go only to the connection that opened the session.\nOnly that connection’s human approval can approve; pending prompts are\ndenied if it disconnects.\n* Desktop access cannot drive or approve computer-use sessions. The\noption is unavailable with `--at` and local-model turns, and in demo\ngateways.\n* **Documentation**\n* Updated CLI and architecture documentation to describe computer-use\naccess and its limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T17:50:25Z",
-          "tree_id": "ff3713437571648a276633fe889af07fba4e8640",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e3ac7a87d70a08ee97a4a80f14ec6c68b85eb37d"
-        },
-        "date": 1795024763928,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.5140729499999,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 176.1122562500008,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.54899420000365,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5fb38b933ad5f4362cdecb0b8e9c2e6954b687de",
+          "message": "test(macos): report a child's end only after spawn has returned (#2701)\n\n## What changes and why\n\nOn macOS, `bun test` can report a quick child's exit while `Bun.spawn` is still running (oven-sh/bun#45483, open, still in 1.4.5). `node:child_process` then emits `exit` and `close` before anyone listens, and the test hangs for 60 s. This is behind four rows of the flaky-test tracker (#2551).\n\nA new test preload, `scripts/test-preload/macos-spawn-exit.ts`, wraps `Bun.spawn` on macOS only, in both call forms. An `onExit` that arrives during the call is delivered with `setImmediate`. Every other call passes straight through.\n\n`setImmediate` rather than a microtask keeps the order a normal exit has in Bun 1.4.5: `proc.exited` resolves first, `onExit` runs after it.\n\nIt can go when the Bun version in use has the fix.\n\n## What a user notices\n\nNothing. No product code changes.\n\n## How it was checked\n\n- The unit test drives the wrapper with a fake spawn on every OS. With a wrapper that does nothing, both early-exit cases fail.\n- Two more tests hold the preload in `bunfig.toml` and say that `Bun.spawn` is wrapped on macOS and nowhere else.\n- It also runs `node:child_process` `spawn` and `execFile` through the wrapper.\n- With the wrapper forced on for one local run on Windows, the gateway's platform tests (2007 pass, 344 skipped) and connector tests (15281 pass, 7 skipped) had no failures.\n- The preload reaches each file under `--isolate` and `--parallel`, and does not stack under `--no-isolate`.\n- `bun run preflight:fast` passes.\n\nNot checked on a Mac: the hang itself was not reproduced, so the effect shows in the macOS CI legs and in the tracker over the following days.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-27T23:56:57+02:00",
+          "tree_id": "ebdbde35470a9c22ab72148321f0aef528aba396",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5fb38b933ad5f4362cdecb0b8e9c2e6954b687de"
+        },
+        "date": 1798409155462,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.46146764999813,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.14118305000156,
             "unit": "ms"
           }
         ]
