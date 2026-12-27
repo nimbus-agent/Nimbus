@@ -115,6 +115,19 @@ describe("acme corpus hygiene", () => {
     expect((deploy?.offsetMs ?? 0) < page.offsetMs).toBe(true);
   });
 
+  test("every pull request and review carries its own number", () => {
+    const at = (o: number): number => 1_000 + o;
+    const numberIn = (externalId: string): number => Number(/#(\d+)/.exec(externalId)?.[1]);
+    expect(corpus.pullRequests.length).toBeGreaterThan(1);
+    for (const pr of corpus.pullRequests) {
+      expect(pr.metadata?.(at)["number"]).toBe(numberIn(pr.externalId));
+    }
+    expect(corpus.reviews.length).toBeGreaterThan(1);
+    for (const r of corpus.reviews) {
+      expect(r.metadata?.(at)["pr_number"]).toBe(numberIn(r.externalId));
+    }
+  });
+
   test("external ids are unique per service/type", () => {
     const ids = allItems.map((i) => `${i.service}:${i.type}:${i.externalId}`);
     expect(new Set(ids).size).toBe(ids.length);

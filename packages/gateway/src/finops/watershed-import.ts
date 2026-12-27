@@ -137,12 +137,9 @@ function findFiles(dir: string, maxBytes: number): { footprint: Found; cloud: Fo
     // Classified by a bounded read of its first line, so an unrelated large or non-UTF-8 CSV beside the export
     // never blocks it; only the two matched files are read in full (cap and strict UTF-8 below).
     const header = headerOf(firstLineOf(path));
-    const fp = isFootprintHeader(header);
-    const cl = isCloudHeader(header);
-    if (fp && cl)
-      throw new WatershedImportError(`${n} looks like both a footprint and a cloud activity file`);
-    if (fp) footprints.push(n);
-    if (cl) clouds.push(n);
+    // Never both: each header check refuses the other file's join key.
+    if (isFootprintHeader(header)) footprints.push(n);
+    else if (isCloudHeader(header)) clouds.push(n);
   }
   const one = (list: string[], what: string): Found => {
     const n = list[0];
