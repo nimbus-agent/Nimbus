@@ -74,8 +74,8 @@ nimbus ask "Summarise my open Linear issues as a bullet list" | pbcopy
 
 **Cancel mid-stream:**
 
-Press `Ctrl+C`. The CLI exits and the Gateway keeps running. An approval
-prompt that was still waiting is refused.
+Press `Ctrl+C` while the answer is streaming: the CLI exits and the Gateway
+keeps running. At an approval prompt, `Ctrl+C` refuses the action.
 
 ---
 
@@ -87,8 +87,8 @@ When you send a question, the Gateway runs the following pipeline:
    answer it.
 2. **Search.** The Gateway queries the local SQLite index (text and
    embeddings) to find items that match the question.
-3. **Tool calls.** The assistant reads the index through its own read-only
-   tools. A write it proposes, and any call to a tool of your own MCP server
+3. **Tool calls.** With a remote model, the assistant reads the index through
+   its own read-only tools. A write it proposes, and any call to a tool of your own MCP server
    or of an extension, asks for your approval first.
 4. **LLM synthesis.** The ranked context and tool results are passed to the LLM
    (local via Ollama / llama.cpp, or remote if configured). The LLM generates

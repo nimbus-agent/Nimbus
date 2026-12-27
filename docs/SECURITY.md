@@ -200,11 +200,11 @@ When an extension's hash check fails (`verifyExtensionsBestEffort` at startup) o
 
 ### IPC Surface
 
-Clients reach the Gateway over a local domain socket (Unix) or named pipe (Windows). On Unix the socket is set to `chmod 0600`. On Windows the Gateway sets no access rule of its own on the pipe, so the pipe has the Windows default. By default no TCP port is open; the LAN server and the HTTP API below are opt-in.
+Clients reach the Gateway over a local domain socket (Unix) or named pipe (Windows), created with owner-only permissions (`chmod 0600` on Unix; DACL owner-only on Windows). By default no TCP port is open; the LAN server and the HTTP API below are opt-in.
 
 The optional LAN server (off unless `[federation] enabled = true`) and the auto-updater (`nimbus update`) are guarded by the structural defenses listed in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md): the LAN method allowlist (`I5`), the loopback bind default (`I6`), and updater signature and version checks.
 
-The opt-in HTTP API (`nimbus serve`) reads through a read-only database handle. It also has a write surface: every write route is on a compile-time allowlist (`WRITE_ROUTE_ALLOWLIST`, invariant `I13`, which lists them), and each route checks its own credential (a bearer token, or a Teams JWT) and is rate limited. Writes go through a second, dedicated handle. All SQLite writes in the gateway also pass through the `dbRun` / `dbExec` / `dbStmtRun` wrappers (invariant `I14`), which turn `SQLITE_FULL` into a typed `DiskFullError`.
+The opt-in HTTP API (`nimbus serve`) reads through a read-only database handle. It also has a write surface: every write route is on a compile-time allowlist (`WRITE_ROUTE_ALLOWLIST`, invariant `I13`, which lists them), and each route checks its own credential (a bearer token, a Teams JWT, or, for clipper pairing, the one-time pairing code) and is rate limited. Writes go through a second, dedicated handle. All SQLite writes in the gateway also pass through the `dbRun` / `dbExec` / `dbStmtRun` wrappers (invariant `I14`), which turn `SQLITE_FULL` into a typed `DiskFullError`.
 
 #### LAN remote access — trust model
 

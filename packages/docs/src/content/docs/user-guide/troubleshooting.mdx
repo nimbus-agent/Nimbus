@@ -130,7 +130,7 @@ The Gateway takes an automatic pre-migration backup before it upgrades the schem
 nimbus db snapshot                  # take a manual snapshot now
 nimbus db snapshots list            # list manual snapshots
 nimbus db backups list              # list automatic pre-migration backups
-nimbus db restore <snapshot-path> --yes    # restore from a snapshot file
+nimbus db restore <snapshot-path> --yes    # restore from a snapshot file (run `nimbus stop` first)
 nimbus db snapshots prune --yes            # remove old snapshots (--keep-last N)
 ```
 

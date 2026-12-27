@@ -5,7 +5,7 @@ description: Cloud services Nimbus indexes — and how to connect them.
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fetch data from a third-party service. Each connector handles its own authentication (OAuth PKCE or a stored API key / PAT), exposes the standard `list` / `get` / `search` tool surface (write tools such as `create`, `update`, `move`, and `delete` are available on some connectors but are always gated by HITL consent), and writes its results into your local SQLite index. **The Gateway never calls cloud APIs directly** — every cloud touchpoint goes through a connector process.
+A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fetch data from a third-party service. Each connector handles its own authentication (OAuth PKCE or a stored API key / PAT), exposes its own read tools (write tools such as `create`, `update`, `move`, and `delete` are available on some connectors but are always gated by HITL consent), and writes its results into your local SQLite index. **The Gateway never calls cloud APIs directly** — every cloud touchpoint goes through a connector process.
 
 ---
 
