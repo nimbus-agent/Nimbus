@@ -67,6 +67,9 @@ describe("darwin vault refuses the keychain UI (issue #932)", () => {
       const { DarwinKeychainVault } = await import("./darwin.ts");
       const root = join(import.meta.dir, "__nonexistent_probe_dir__");
       const vault = new DarwinKeychainVault({
+        runtimeDir: root,
+        baseConfigDir: root,
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: root,
         dataDir: root,
         logDir: root,

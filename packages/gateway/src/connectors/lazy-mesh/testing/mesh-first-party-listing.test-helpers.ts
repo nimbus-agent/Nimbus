@@ -74,6 +74,9 @@ export function setupMeshFirstPartyListingTests() {
     const root = mkdtempSync(join(tmpdir(), "nimbus-mesh-fp-"));
     roots.push(root);
     return {
+      runtimeDir: join(root, "data"),
+      baseConfigDir: join(root, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(root, "config"),
       dataDir: join(root, "data"),
       logDir: join(root, "log"),

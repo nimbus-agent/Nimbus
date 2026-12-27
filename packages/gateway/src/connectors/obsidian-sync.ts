@@ -12,7 +12,12 @@ import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { ObsidianNoteWrite } from "../index/obsidian-notes-store.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { isSameOrInside } from "../util/path-overlap.ts";
-import { decodeTipCursor, encodeTipCursor } from "./modified-tip-cursor.ts";
+import {
+  type CountMaps,
+  decodeFolderPassCursor,
+  encodeFolderPassCursor,
+  rootKey,
+} from "./folder-counts.ts";
 import { discoverNotesInVault, discoverVaults } from "./obsidian-discovery.ts";
 import { parseNote, resolveWikilinks } from "./obsidian-parsing.ts";
 import { formatVaultName, vaultIdFromAbsolutePath } from "./obsidian-vault-id.ts";
@@ -188,7 +193,7 @@ function buildWikilinkIndexes(parsedNotes: readonly IndexedNote[]): {
   return { byFilenameLower, byTitleLower };
 }
 
-type VaultIngestResult = { upserted: number; deleted: number; nextTip: number };
+type VaultIngestResult = { upserted: number; deleted: number; nextTip: number; found: number };
 
 function ingestVault(
   ctx: SyncContext,
@@ -227,7 +232,7 @@ function ingestVault(
     keepIds,
     syncedAt: now,
   });
-  return { upserted, deleted, nextTip };
+  return { upserted, deleted, nextTip, found: parsedNotes.length };
 }
 
 export function createObsidianSyncable(options: ObsidianSyncableOptions): Syncable {
@@ -241,24 +246,28 @@ export function createObsidianSyncable(options: ObsidianSyncableOptions): Syncab
         return syncNoopResult(cursor, t0);
       }
       await ctx.rateLimiter.acquire("filesystem");
-      const state = decodeTipCursor(cursor);
+      const state = decodeFolderPassCursor(cursor);
       const now = Date.now();
       let upserted = 0;
       let deleted = 0;
       let nextTip = state.tip;
 
-      const rootPaths = options.roots.map((r) => r.path);
-      const vaults = discoverVaults(rootPaths);
+      const found: CountMaps = {};
 
-      for (const vaultRoot of vaults) {
-        const result = ingestVault(ctx, vaultRoot, nextTip, state.tip, now);
-        upserted += result.upserted;
-        deleted += result.deleted;
-        nextTip = result.nextTip;
+      for (const { path } of options.roots) {
+        let notes = 0;
+        for (const vaultRoot of discoverVaults([path])) {
+          const result = ingestVault(ctx, vaultRoot, nextTip, state.tip, now);
+          upserted += result.upserted;
+          deleted += result.deleted;
+          nextTip = result.nextTip;
+          notes += result.found;
+        }
+        found[rootKey(path)] = { notes };
       }
 
       return {
-        cursor: encodeTipCursor({ tip: nextTip }),
+        cursor: encodeFolderPassCursor({ tip: nextTip, found, files: {} }),
         itemsUpserted: upserted,
         itemsDeleted: deleted,
         hasMore: false,

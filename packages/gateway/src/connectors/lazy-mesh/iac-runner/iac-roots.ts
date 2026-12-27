@@ -37,7 +37,7 @@ export function iacProtectedRootsFor(
   ];
 }
 
-/** `<cache>/iac-runs`, a sibling of the sandbox root: never `dataDir` (the filesystem MCP writes there). */
+/** `<cache>/iac-runs`, a sibling of the sandbox root: never `dataDir`, which holds the gateway's own state. */
 export function iacRootFor(paths: Pick<PlatformPaths, "sandboxDir">): string {
   return join(dirname(paths.sandboxDir), "iac-runs");
 }

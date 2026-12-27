@@ -1,10 +1,10 @@
-//! Where the gateway is: its socket path, its data directory, and from those the proof key file
+//! Where the gateway is: its socket path, its runtime directory, and from those the proof key file
 //! (IPC secrets S2, design `2026-12-02-ipc-secret-channel-design.md` §5.2).
 //!
 //! Every function here is pure over an injected environment, so each OS's derivation is tested on
 //! every OS. The socket path must be the exact string the gateway hashed into the key-file name
 //! (`packages/gateway/src/ipc/proof/ipc-proof-crypto.ts` `proofKeyFileName`), so the bridge reads
-//! the path the gateway recorded in `<dataDir>/gateway.json` before it falls back to deriving it
+//! the path the gateway recorded in `<runtimeDir>/gateway.json` before it falls back to deriving it
 //! the way `packages/gateway/src/platform/paths.ts` does.
 //!
 //! An exported-but-empty variable counts as unset throughout (§5.5). Demo mode (`NIMBUS_DEMO`,
@@ -43,8 +43,12 @@ pub fn current_os() -> Os {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
     pub socket_path: String,
-    /// `None` when no data directory can be derived: the proof then fails as "key missing".
+    /// `None` when no runtime directory can be derived: the proof then fails as "key missing".
     pub key_path: Option<PathBuf>,
+    /// The profile and data folder the running gateway recorded. `None` from a gateway that
+    /// records neither, and when no state file is readable.
+    pub profile: Option<String>,
+    pub data_dir: Option<PathBuf>,
 }
 
 /// A variable's value, with an empty value treated as unset.
@@ -99,8 +103,9 @@ fn posix_join(dir: &str, name: &str) -> String {
     posix_normalize(&format!("{dir}/{name}"))
 }
 
-/// The gateway's data directory (`platform/paths.ts`).
-pub fn data_dir(
+/// The gateway's runtime directory (`platform/paths.ts` `runtimeDir`): the folder every client
+/// finds the gateway in, whatever profile it runs.
+pub fn runtime_dir(
     os: Os,
     env: &dyn Fn(&str) -> Option<String>,
     home: Option<&str>,
@@ -320,15 +325,34 @@ fn folder_refusal(socket_path: &str, os: Os, euid: u32, after_dial: bool) -> Opt
     }
 }
 
-/// The socket path a running gateway recorded in `<dataDir>/gateway.json`, if it is readable and
-/// holds a non-empty `socketPath` string.
-pub fn state_file_socket(data_dir: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(data_dir.join("gateway.json")).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
-    v.get("socketPath")
-        .and_then(|s| s.as_str())
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+/// What a running gateway recorded in `<runtimeDir>/gateway.json`. Each value is `None` unless it
+/// is a non-empty string; other keys are ignored.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StateFile {
+    pub socket_path: Option<String>,
+    pub profile: Option<String>,
+    pub data_dir: Option<PathBuf>,
+}
+
+/// The state file in `runtime_dir`; empty when it is missing or is not JSON.
+pub fn state_file(runtime_dir: &Path) -> StateFile {
+    let Some(v) = std::fs::read_to_string(runtime_dir.join("gateway.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    else {
+        return StateFile::default();
+    };
+    let text = |key: &str| {
+        v.get(key)
+            .and_then(|s| s.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    StateFile {
+        socket_path: text("socketPath"),
+        profile: text("profile"),
+        data_dir: text("dataDir").map(PathBuf::from),
+    }
 }
 
 /// `ipc-proof-<first 16 hex of SHA-256(socket path)>.key`, the path lower-cased on Windows —
@@ -345,21 +369,24 @@ pub fn proof_key_file_name(socket_path: &str, os: Os) -> String {
 }
 
 /// Where the gateway is for this connection attempt: an override, else what the gateway recorded,
-/// else the default derivation; and the proof key file beside its data.
+/// else the default derivation; and the proof key file in the runtime directory.
 pub fn resolve_endpoint(
     os: Os,
     env: &dyn Fn(&str) -> Option<String>,
     home: Option<&str>,
     euid: u32,
 ) -> Endpoint {
-    let dir = data_dir(os, env, home);
+    let dir = runtime_dir(os, env, home);
+    let state = dir.as_deref().map(state_file).unwrap_or_default();
     let socket_path = socket_override_for(os, env)
-        .or_else(|| dir.as_deref().and_then(state_file_socket))
+        .or(state.socket_path)
         .unwrap_or_else(|| default_socket_path(os, env, euid));
     let key_path = dir.map(|d| d.join(proof_key_file_name(&socket_path, os)));
     Endpoint {
         socket_path,
         key_path,
+        profile: state.profile,
+        data_dir: state.data_dir,
     }
 }
 

@@ -3,6 +3,7 @@ import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import type { LlmRouter } from "../../llm/router.ts";
 import { GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
 import { type ClassifiedIntent, type ClassifierEgressPolicy, classifyIntent } from "../router.ts";
+import type { ExplainPartial } from "./explain.ts";
 import { runAskLog } from "./log.ts";
 
 /** The `RunAskParams` fields the classification step reads (structural: `RunAskParams` is assignable). */
@@ -47,6 +48,23 @@ export type ClassifyForAskResult = {
   };
   readonly classifierSkipReason?: string;
 };
+
+/** What `nimbus explain last` records about one classification. */
+export function classifierExplain(
+  result: ClassifyForAskResult,
+): NonNullable<ExplainPartial["classifier"]> {
+  const { classified, classifierDestination: destination, classifierSkipReason } = result;
+  if (destination === undefined) {
+    return { called: false, reason: classifierSkipReason ?? "classifier produced no destination" };
+  }
+  return {
+    called: true,
+    intent: classified.intent,
+    confidence: classified.confidence,
+    entities: classified.entities,
+    destination,
+  };
+}
 
 export async function classifyIntentForAskWithLocalFallback(
   p: ClassifyParams,

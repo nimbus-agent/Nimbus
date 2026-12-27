@@ -118,13 +118,21 @@ function samePackRead(a: PackLayersRead, b: PackLayersRead): boolean {
 export class LayeredConfig {
   readonly configDir: string;
   readonly profile: ResolvedProfile;
+  /** The folder the profile marker is in. */
+  private readonly markerDir: string;
   private readonly packs: PackLayerSource;
   private cached: Cached | null = null;
   private version = 0;
   private fallbacks = new Map<string, string>();
 
-  constructor(opts: { configDir: string; profile: ResolvedProfile; packs?: PackLayerSource }) {
+  constructor(opts: {
+    configDir: string;
+    profile: ResolvedProfile;
+    packs?: PackLayerSource;
+    markerDir?: string;
+  }) {
     this.configDir = opts.configDir;
+    this.markerDir = opts.markerDir ?? opts.configDir;
     this.profile = opts.profile;
     this.packs = opts.packs ?? EMPTY_PACK_LAYERS;
   }
@@ -228,7 +236,7 @@ export class LayeredConfig {
 
   /** The live marker, which may differ from the pinned profile; an unreadable one reads as absent. */
   markerProfile(): string {
-    return tryReadProfileMarker(this.configDir) ?? "default";
+    return tryReadProfileMarker(this.markerDir) ?? "default";
   }
 
   recordSectionFallback(header: string, message: string): void {
@@ -244,15 +252,25 @@ export class LayeredConfig {
 
 const registry = new Map<string, LayeredConfig>();
 
+/**
+ * `boot` is what the gateway's path resolver found, and the gateway always passes it: the profile is
+ * not decided twice. Without it (a reader for a folder with no booted paths) it is resolved here.
+ */
 export function initLayeredConfig(
   configDir: string,
-  opts: { explicitProfile?: string; packs?: PackLayerSource } = {},
+  opts: {
+    explicitProfile?: string;
+    packs?: PackLayerSource;
+    boot?: { readonly profile: ResolvedProfile; readonly baseConfigDir: string };
+  } = {},
 ): LayeredConfig {
   const key = resolve(configDir);
-  const profile = resolveActiveProfile({
-    configDir,
-    ...(opts.explicitProfile !== undefined ? { explicit: opts.explicitProfile } : {}),
-  });
+  const profile =
+    opts.boot?.profile ??
+    resolveActiveProfile({
+      configDir,
+      ...(opts.explicitProfile !== undefined ? { explicit: opts.explicitProfile } : {}),
+    });
   const existing = registry.get(key);
   if (existing !== undefined) {
     if (existing.profile.name !== profile.name) {
@@ -273,6 +291,7 @@ export function initLayeredConfig(
     configDir,
     profile,
     ...(opts.packs !== undefined ? { packs: opts.packs } : {}),
+    ...(opts.boot !== undefined ? { markerDir: opts.boot.baseConfigDir } : {}),
   });
   registry.set(key, created);
   return created;

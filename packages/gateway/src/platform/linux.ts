@@ -2,7 +2,7 @@ import { readVaultBackend } from "../config/vault-backend.ts";
 import { resolveSecretToolExecutable } from "../vault/linux.ts";
 import { assemblePlatformServices } from "./assemble.ts";
 import { PlatformInitError } from "./errors.ts";
-import { createLinuxPaths } from "./paths.ts";
+import type { PlatformPaths } from "./paths.ts";
 import type { PlatformServices } from "./types.ts";
 
 const SECRET_TOOL_INSTALL_HINT =
@@ -374,10 +374,9 @@ export function assertLinuxSecretToolAvailable(
   }
 }
 
-export async function create(): Promise<PlatformServices> {
+export async function create(paths: PlatformPaths): Promise<PlatformServices> {
   // The demo is decided first (I41). A sealed vault needs no keyring, and a `[vault]` table that
   // cannot be read stops the start here (I71).
-  const paths = createLinuxPaths();
   if (paths.demo !== true && readVaultBackend(paths.configDir).kind === "system") {
     assertLinuxSecretToolAvailable();
   }

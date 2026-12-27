@@ -307,14 +307,11 @@ export async function assemblePlatformServices(
   const trustComposition = resolveTrustComposition(composition);
   const sidecarStops: Array<() => void> = [];
   await ensurePlatformDirectories(paths);
-  // Pin the profile BEFORE the first config read: every `…FromConfigDir` loader below goes
-  // through this reader, so the profile cannot change under a running gateway. An invalid
-  // profile name (env or marker) throws `InvalidProfileNameError` and stops boot.
-  // ONE store: the layered reader reads and `pack.*` writes through it (a pack write bumps the reader).
+  // The first config read, on the profile the booted paths name: every `…FromConfigDir` loader
+  // goes through this reader, so the profile cannot change under a running gateway.
+  // ONE store: what `pack.*` writes through is what the layered reader reads.
   const packLayerStore = createPackLayerStore({ configDir: paths.configDir });
-  const layeredConfig = initLayeredConfig(paths.configDir, {
-    packs: packLayerStore,
-  });
+  const layeredConfig = initLayeredConfig(paths.configDir, { boot: paths, packs: packLayerStore });
   const bootPolicy = bootPolicyFor(paths);
   // Built before `db` so a boot-marker append failure has somewhere to log.
   const syncLogger: Logger = createGatewayPinoLogger(paths.logDir);
@@ -327,7 +324,7 @@ export async function assemblePlatformServices(
   // Before `reapAppContainersAtBoot`: on Windows this makes a throwaway AppContainer profile that the reaper may have to clean.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
-  const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
+  const { db, dbPath } = openGatewaySqlite(paths, sidecarStops, syncLogger);
   // After the newer-index refusal, before any item write; a failed salt write stops boot (fail-closed).
   const outboundChecks = await bootOutboundChecks(db, vault, paths, sidecarStops, syncLogger);
   // I29: record what THIS binary observes before any egress. Non-fatal: a broken ledger degrades proofs, not boot.
@@ -350,14 +347,11 @@ export async function assemblePlatformServices(
       sweepPaths: resolveRuntimeById("bun").requiredReadPaths(),
     });
     // Spec § A: before per-policy working directories, every connector ran with `dataDir` as its
-    // cwd and the helper left an inheritable ACE there per SID. Nothing re-grants it now (except
-    // the filesystem MCP, deliberately), so revoke once and record a marker. The revoke rewrites the
-    // dataDir DACL, and so does the filesystem MCP’s spawn-time grant (an unlocked read-modify-
-    // write), and that MCP spawns lazily on its first listing — which a request arriving in the
-    // seconds the revoke takes CAN trigger. So the mesh awaits this promise (never rejects) at the
-    // top of `collectBuiltInToolMaps`, which holds EVERY dispatcher tool listing (all connector
-    // dispatches, user-MCP list/call, share replay, tribal capture, ChatOps writes), not only the
-    // filesystem MCP (`listUserMcpTools` awaits it too, for the per-server user-MCP dispatch path).
+    // cwd and the helper left an inheritable ACE there per SID. Nothing re-grants it now, so revoke
+    // once and record a marker. The revoke rewrites the dataDir DACL, so the mesh awaits this
+    // promise (never rejects) at the top of `collectBuiltInToolMaps`, which holds EVERY dispatcher
+    // tool listing (all connector dispatches, user-MCP list/call, share replay, tribal capture,
+    // ChatOps writes); `listUserMcpTools` awaits it too, for the per-server user-MCP dispatch path.
     // Each helper call has its own 15 s deadline (`BOOT_REVOKE_CALL_TIMEOUT_MS`): a hung helper is
     // killed, the pass stops, no marker is written and the next boot retries. The calls are
     // sequential, so the hold is the time the earlier calls took plus ONE deadline, rather than
@@ -697,7 +691,7 @@ export async function assemblePlatformServices(
     isConnectorAllowed,
     glossaryLlm: createGlossaryLlm(llmRegistry.llmRouter),
     decisionLlm: createDecisionLlm(llmRegistry.llmRouter),
-    ...(dataDirRevoke === undefined ? {} : { filesystemSpawnGate: dataDirRevoke }),
+    ...(dataDirRevoke === undefined ? {} : { dataDirRevokeGate: dataDirRevoke }),
     // I15: confines a user MCP write directory (AD5b) and the Infracost child (Phase 8 S5c).
     sandboxRunner,
     extensionRuntimeEnabled,
@@ -848,6 +842,7 @@ export async function assemblePlatformServices(
     localIndex,
     dbPath,
     dataDir: paths.dataDir,
+    runtimeDir: paths.runtimeDir,
     configDir: paths.configDir,
     demo: paths.demo === true,
     extensionsDir: paths.extensionsDir,
@@ -903,7 +898,7 @@ export async function assemblePlatformServices(
   //
   // Switching a profile still requires a gateway restart: NIMBUS_PROFILE is read at spawn
   // (cli/src/lib/spawn-gateway.ts); the CLI already prints that, and ProfilesPanel must too.
-  ipcOpts.profileManager = new ProfileManager(paths.configDir);
+  ipcOpts.profileManager = new ProfileManager(paths.baseConfigDir);
 
   const federationCfg = loadNimbusFederationFromConfigDir(paths.configDir);
   const federationBooted = await bootFederationIntoIpcOpts({

@@ -70,7 +70,10 @@ function makeCtx(lines: string[] = []): {
   const ctx: IndexReembedRpcContext = {
     db,
     vault,
-    paths: { dataDir: join(tmpdir(), "nimbus-reembed-cov") },
+    paths: {
+      dataDir: join(tmpdir(), "nimbus-reembed-cov"),
+      runtimeDir: join(tmpdir(), "nimbus-reembed-cov"),
+    },
     logger: pino(
       { level: "info" },
       {

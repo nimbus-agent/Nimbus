@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
 
 // --- TestIpcClient + until copied verbatim from local-auth.e2e.test.ts ---
@@ -322,8 +323,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
   const grantedDir = join(tmp, "granted");
   const allowed = join(grantedDir, "allowed.txt");
   const paths = {
-    configDir: join(tmp, "config"),
-    dataDir: join(tmp, "data"),
+    ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
     logDir: join(tmp, "logs"),
     socketPath:
       process.platform === "win32"

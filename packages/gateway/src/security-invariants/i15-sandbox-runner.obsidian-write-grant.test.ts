@@ -114,7 +114,6 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
       expect(literals).toBeGreaterThanOrEqual(50);
       expect(additions.sort()).toEqual([
         "connector-spawns/obsidian.ts: ...writePaths",
-        "mesh.ts: paths.dataDir",
         // AD5b: the ONE builder of a user MCP write grant. `grant.dirs` exists only on a
         // `PreparedUserMcpWriteGrant`, which only `prepareUserMcpWriteGrant` constructs.
         "user-mcp-write-grant.ts: ...grant.dirs",
@@ -270,6 +269,9 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
         const n = (p: string) => join(base, "nimbus", p);
         const m = new LazyConnectorMesh(
           {
+            runtimeDir: n("data"),
+            baseConfigDir: n("config"),
+            profile: { name: "default", separate: false, source: "default" as const },
             configDir: n("config"),
             dataDir: n("data"),
             logDir: n("log"),

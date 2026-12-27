@@ -169,6 +169,9 @@ describe("share e2e (real gateway subprocess — I27 create → owner approve �
 
   beforeAll(async () => {
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(tmp, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmp, "config"),
       dataDir,
       logDir: join(tmp, "logs"),
