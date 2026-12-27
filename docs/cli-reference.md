@@ -4980,7 +4980,7 @@ Output is always JSON; `--stats` is the only flag read. For `github` and `github
 
 ### `nimbus connector sync <name>`
 
-Trigger an immediate sync for a connector. It also refreshes what the connector otherwise reads on a slower interval of its own: your open work, reviews, on-call shifts and alerts.
+Trigger an immediate sync for a connector. It also refreshes what the connector otherwise reads on a slower interval of its own: your open work, reviews, on-call shifts and alerts. After a service refused one of those reads, for example Jira for on-call shifts or alerts, that one waits until its retry time, also in a manual sync.
 
 ```bash
 nimbus connector sync github
