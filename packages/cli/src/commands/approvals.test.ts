@@ -293,7 +293,7 @@ describe("approvals approve", () => {
     const f = fake(() => ({ id: "cap_x", state: "executed" }));
     const o = sink();
     await runApprovalsWith(f.client, { verb: "approve", id: "cap_x" }, o.s, TTY, 1);
-    expect(o.out.join("")).toContain("no outcome reference");
+    expect(o.out.join("")).toContain("the service gave no link");
   });
 
   test("rejected with a reason prints it stripped; without one prints the declined line", async () => {

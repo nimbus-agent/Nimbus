@@ -55,7 +55,12 @@ import {
   CaptureError,
 } from "../mcp-sink/capture-types.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
-import { type ActRoute, actRoute, refreshCredentialOrReject } from "./capture-act-steps.ts";
+import {
+  type ActRoute,
+  actRoute,
+  connectorAnswer,
+  refreshCredentialOrReject,
+} from "./capture-act-steps.ts";
 import { type ConsentCoordinator, humanOnlyConsent, vetoingConsent } from "./consent.ts";
 import { RpcMethodError } from "./server/rpc-error.ts";
 
@@ -394,7 +399,7 @@ function doorOutcomeOf(
   veto: DoorVeto,
   row: ConnectorWriteRow | undefined,
 ): ActExecuteOutcome {
-  if (out.status === "ok") return { status: "ok", result: out.result };
+  if (out.status === "ok") return { status: "ok", result: connectorAnswer(out.result) };
   if (veto.reason !== undefined) {
     return {
       status: "rejected",
