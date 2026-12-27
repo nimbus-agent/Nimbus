@@ -326,7 +326,9 @@ async function captureReaders(): Promise<unknown> {
 
 /**
  * `readers-before.json` was written by the readers when each still named the trackers itself;
- * monday.com's entries (rebody, embedding, item history, the standup sentence) came with its tracker.
+ * monday.com's entries came with its tracker, and it is the only thing they add. The one change to
+ * another tracker's output is the pre-mortem note on closed epics not mined for themes, now said
+ * for Jira too (`jiraCohort`).
  */
 describe("every reader's output is unchanged by the shared tracker list", () => {
   test("over a seeded index", async () => {

@@ -5,7 +5,6 @@ import { TRIBAL_KB_WRITE_TOOL_IDS } from "../tribal/tribal-write-gate.ts";
 import { CONNECTOR_WRITE_ROWS } from "./connector-writes/index.ts";
 import { isPrepareToolId } from "./connector-writes/prepare-tools.ts";
 import type { ConnectorWrite, ConnectorWriteRow } from "./connector-writes/types.ts";
-import { UNROWED_WRITE_TOOL_IDS } from "./connector-writes/unrowed.ts";
 import { matchesBareOrNamespacedToolId } from "./namespaced-tool-id.ts";
 
 /** The rows with a dispatch path (`transport === "write"`). Drives the credential-aware dispatch
@@ -32,8 +31,6 @@ const WRITE_BY_ACTION_TYPE: ReadonlyMap<string, ConnectorWrite> = new Map(
 const GATE_CONFINED_WRITE_TOOL_IDS: readonly ReadonlySet<string>[] = [
   TRIBAL_KB_WRITE_TOOL_IDS,
   CHATOPS_POST_TOOL_IDS,
-  // Writes with no row yet: no gate could ever approve them, so a peer must not name one either.
-  UNROWED_WRITE_TOOL_IDS,
 ];
 
 function isWriteToolIdExactly(toolId: string): boolean {

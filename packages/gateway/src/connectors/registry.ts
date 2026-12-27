@@ -33,7 +33,6 @@ import {
 } from "./connector-writes/iac-limits.ts";
 import { CONNECTOR_WRITE_ROWS } from "./connector-writes/index.ts";
 import { isPrepareToolId, PREPARE_TOOL_IDS } from "./connector-writes/prepare-tools.ts";
-import { assertNotUnrowedWrite } from "./connector-writes/unrowed.ts";
 import { withAwsCredentialField, withCostField } from "./iac-cost-field.ts";
 import { capturePlanJson, infracostWanted, withInfracostField } from "./iac-infracost-field.ts";
 import type { IacHost } from "./lazy-mesh/iac-runner.ts";
@@ -315,7 +314,6 @@ export function createConnectorDispatcher(
       assertDepsReadIsIssueSearch(action.type, resolvedKey);
       assertPrepareIsOwnPrepare(action.type, resolvedKey, prepareToolIds);
       assertWriteKeyMatchesActionType(action.type, resolvedKey);
-      assertNotUnrowedWrite(resolvedKey);
       assertDiscardIsOwnDiscard(action.type, resolvedKey);
       const execute = tool.execute;
       if (execute === undefined) {

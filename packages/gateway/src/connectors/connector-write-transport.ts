@@ -13,6 +13,8 @@ export interface ConnectorWriteContext {
    * to a connector the policy blocks is refused here, before any credential is selected or read.
    */
   readonly isConnectorAllowed: (service: string) => boolean;
+  /** Adds to a connector's count of the day's API calls (monday.com's limit is per account). */
+  readonly countApiCall?: (service: string) => void;
   /** Per-connector credential selection from [connectors.<name>]; defaults to personal. */
   readonly credentialFor: (service: string) => {
     credential: "personal" | "team";

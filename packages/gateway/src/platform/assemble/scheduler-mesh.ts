@@ -20,6 +20,7 @@ import {
   loadNimbusPagerdutyFromConfigDir,
   loadNimbusPremortemFromConfigDir,
 } from "../../config/nimbus-toml.ts";
+import { loadNimbusDiscordFromConfigDir } from "../../config/nimbus-toml-discord.ts";
 import { loadNimbusWorkdayFromConfigDir } from "../../config/nimbus-toml-workday.ts";
 import { loadServiceConfigsOrEmpty } from "../../config/service-configs.ts";
 import {
@@ -410,6 +411,7 @@ export async function createSchedulerWithMesh(
   void connectorMesh.primeGithubInstance();
   const pagerdutyCfg = loadNimbusPagerdutyFromConfigDir(paths.configDir);
   const workdayCfg = loadNimbusWorkdayFromConfigDir(paths.configDir);
+  const discordHistoryDays = loadNimbusDiscordFromConfigDir(paths.configDir).historyDays;
   // Policy connector-allowlist (I22): a blocked connector must never SYNC, not just be hidden from
   // tool exposure. Filter at the single mesh/user-MCP registration seam so blocked syncables are
   // never registered with the scheduler. fs/openapi/obsidian syncables are not policy connectors and
@@ -454,6 +456,7 @@ export async function createSchedulerWithMesh(
       db,
       pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
       workdayConfig: workdayCfg,
+      discordHistoryDays,
       briefingSnapshotIntervalMinutes,
       mondayConfig,
       finops,

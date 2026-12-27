@@ -253,7 +253,7 @@ function reviewsSection(ctx: Ctx): SectionOut {
       rows,
       notes,
       emptyText: none
-        ? "No open review requests or authored pull requests are indexed (the snapshot is empty or has not run yet)."
+        ? "No open review requests or authored pull requests are indexed (none were found, the list has not been read yet, or its last refresh failed)."
         : null,
     },
     counts: { reviews: r.requested.length },
@@ -313,7 +313,7 @@ function ticketsSection(ctx: Ctx): SectionOut {
   if (due.length === 0) {
     emptyText = anyRows
       ? "Nothing assigned to you is due today or overdue."
-      : "No open assigned items are indexed (the snapshot is empty or has not run yet).";
+      : "No open assigned items are indexed (none were found, the list has not been read yet, or its last refresh failed).";
   }
   return {
     block: {

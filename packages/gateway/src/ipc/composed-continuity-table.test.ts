@@ -153,7 +153,7 @@ async function gateway(continuityTable: readonly ContinuityEntry[] | undefined):
     stopExtensionClient: async () => {},
     isExtensionRunning: () => false,
     removeExtensionSandbox: async () => {},
-    restartPhase3Bundle: () => {},
+    restartServices: () => {},
   } as unknown as NonNullable<CreateIpcServerOptions["connectorMesh"]>;
   const server = createIpcServer({
     listenPath,

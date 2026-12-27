@@ -67,7 +67,7 @@ export function TokenForm({
         />
       </label>
       <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-fg-muted)" }}>
-        A personal token can do everything its user can. Nimbus only reads with it.
+        A personal token can do everything its user can. Nimbus writes only what you approve.
       </div>
       {error !== null && (
         <div role="alert" style={{ color: "var(--color-error)", marginTop: 6 }}>

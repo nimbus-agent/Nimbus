@@ -1,4 +1,3 @@
-import { namesUnrowedWrite } from "../../connector-writes/unrowed.ts";
 import type { LazyDrainTracker } from "../drain.ts";
 import { EXT_MESH_PREFIX, USER_MESH_PREFIX } from "../keys.ts";
 import type { LazyMcpSlot } from "../slot.ts";
@@ -105,12 +104,5 @@ export function dropDisallowedConnectorTools(
     if (serviceId !== undefined && !isConnectorAllowed(serviceId)) {
       delete merged[key];
     }
-  }
-}
-
-/** Drops the first-party write tools that have no row yet: nothing may offer or dispatch them. */
-export function dropUnrowedWriteTools(merged: LazyMeshToolMap): void {
-  for (const key of Object.keys(merged)) {
-    if (namesUnrowedWrite(key)) delete merged[key];
   }
 }

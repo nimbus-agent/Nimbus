@@ -97,7 +97,7 @@ function analyseCohort(
   // An UPPER BOUND, never a claim: the theme pass has one global watermark, so a closed epic last
   // updated before it is not reached by `--refresh`, and the pass leaves no trace of an epic it
   // examined that yielded no theme.
-  const unmined = args.tracker.reportUnmined ? mayBeUnminedEpics(db, args.tracker) : 0;
+  const unmined = mayBeUnminedEpics(db, args.tracker);
   if (unmined > 0) {
     gaps.push(unminedEpicsGap(args.tracker, unmined));
   }

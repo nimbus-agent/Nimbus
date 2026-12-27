@@ -67,6 +67,11 @@ export function replaceWorkSnapshotRows(
   }
 }
 
+/** Every relation of one service: what a sign-in as someone else must not leave behind. */
+export function clearWorkSnapshot(db: Database, service: WorkSnapshotService): void {
+  dbRun(db, "DELETE FROM work_snapshot WHERE service = ?", [service]);
+}
+
 export interface WorkSnapshotMember {
   readonly itemId: string;
   readonly capturedAt: number;

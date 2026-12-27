@@ -12,15 +12,15 @@ import {
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
 import { wrapServerSpec } from "../wrap-server-spec.ts";
-import { occupySlot, reuseLiveClient } from "./slot-occupy.ts";
+import { claimSlot, occupySlot } from "./slot-occupy.ts";
 
 function wrap(spec: ServerSpec, serviceId: string, ctx: MeshSpawnContext): ServerSpec {
   return wrapServerSpec(spec, manifestForFirstParty(serviceId), ctx.sandboxCwd);
 }
 
 export async function ensureJenkinsMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.jenkins;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.jenkins);
+  if (claim === undefined) return;
   const baseRaw = await readConnectorSecret(ctx.vault, "jenkins", "base_url");
   const user = await readConnectorSecret(ctx.vault, "jenkins", "username");
   const token = await readConnectorSecret(ctx.vault, "jenkins", "api_token");
@@ -39,7 +39,7 @@ export async function ensureJenkinsMcp(ctx: MeshSpawnContext): Promise<void> {
   const jenkinsManifest = manifestWithExtraNetworkHosts("jenkins", jenkinsHosts, {
     ownerConfigured: jenkinsHosts,
   });
-  occupySlot(ctx, slotKey, "jenkins", {
+  occupySlot(ctx, claim, "jenkins", {
     jenkins: wrapServerSpec(
       {
         ...connectorSpawn("jenkins"),
@@ -56,13 +56,13 @@ export async function ensureJenkinsMcp(ctx: MeshSpawnContext): Promise<void> {
 }
 
 export async function ensureCircleciMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.circleci;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.circleci);
+  if (claim === undefined) return;
   const tok = await readConnectorSecret(ctx.vault, "circleci", "api_token");
   if (tok === null || tok.trim() === "") {
     return;
   }
-  occupySlot(ctx, slotKey, "circleci", {
+  occupySlot(ctx, claim, "circleci", {
     circleci: wrap(
       {
         ...connectorSpawn("circleci"),
@@ -92,14 +92,14 @@ export function pagerdutyEnvExtras(
 }
 
 export async function ensurePagerdutyMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.pagerduty;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.pagerduty);
+  if (claim === undefined) return;
   const tok = await readConnectorSecret(ctx.vault, "pagerduty", "api_token");
   if (tok === null || tok.trim() === "") {
     return;
   }
   const fromEmail = await readConnectorSecret(ctx.vault, "pagerduty", "from_email");
-  occupySlot(ctx, slotKey, "pagerduty", {
+  occupySlot(ctx, claim, "pagerduty", {
     pagerduty: wrap(
       {
         ...connectorSpawn("pagerduty"),
@@ -112,8 +112,8 @@ export async function ensurePagerdutyMcp(ctx: MeshSpawnContext): Promise<void> {
 }
 
 export async function ensureKubernetesMcp(ctx: MeshSpawnContext): Promise<void> {
-  const slotKey = LAZY_MESH.kubernetes;
-  if (reuseLiveClient(ctx, slotKey)) return;
+  const claim = claimSlot(ctx, LAZY_MESH.kubernetes);
+  if (claim === undefined) return;
   const kc = await readConnectorSecret(ctx.vault, "kubernetes", "kubeconfig");
   if (kc === null || kc.trim() === "") {
     return;
@@ -123,7 +123,7 @@ export async function ensureKubernetesMcp(ctx: MeshSpawnContext): Promise<void> 
   if (ctxRaw !== null && ctxRaw.trim() !== "") {
     kubeExtra["KUBE_CONTEXT"] = ctxRaw.trim();
   }
-  occupySlot(ctx, slotKey, "kubernetes", {
+  occupySlot(ctx, claim, "kubernetes", {
     kubernetes: wrap(
       {
         ...connectorSpawn("kubernetes"),
