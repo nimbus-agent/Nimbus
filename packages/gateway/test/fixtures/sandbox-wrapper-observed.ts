@@ -65,7 +65,7 @@ const declaresHost = (policy?.permissions.network.length ?? 0) > 0;
 /** Stays until the resolver has been asked (or 20 s have passed), then exits. */
 const exitOnceResolved = [
   "const deadline = Date.now() + 20_000;",
-  `setInterval(() => { if (fs.existsSync(${JSON.stringify(`${ready}.resolved`)}) || Date.now() > deadline) process.exit(0); }, 20);`,
+  'setInterval(() => { if (fs.existsSync(ready + ".resolved") || Date.now() > deadline) process.exit(0); }, 20);',
 ].join("\n");
 
 function childEnd(): string {
@@ -73,10 +73,12 @@ function childEnd(): string {
   return mode === "poll" && declaresHost ? exitOnceResolved : "process.exit(0);";
 }
 
+/** The child's code. Its one argument is the ready file. */
 const childScript = [
   'const fs = require("fs");',
+  "const ready = process.argv[1];",
   `const seen = [${JSON.stringify(SANDBOX_OBSERVATION_FILE_ENV)}, ${JSON.stringify(SANDBOX_OBSERVATION_LABEL_ENV)}].some((k) => k in process.env);`,
-  `fs.writeFileSync(${JSON.stringify(ready)}, seen ? "present" : "absent");`,
+  'fs.writeFileSync(ready, seen ? "present" : "absent");',
   childEnd(),
 ].join("\n");
 
@@ -163,7 +165,7 @@ const loadFailDeps: SandboxWrapperDeps = {
   loadConnectionSourceOpener: () => Promise.reject(new Error("the source module did not load")),
 };
 
-await runSandboxWrapper([process.execPath, "-e", childScript], {
+await runSandboxWrapper([process.execPath, "-e", childScript, ready], {
   createRunner: () => Promise.resolve(standIn),
   ...(mode === "poll-load-fail" ? loadFailDeps : polled ? pollDeps : {}),
 });
