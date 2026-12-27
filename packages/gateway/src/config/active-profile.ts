@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import { processEnvGet } from "../platform/env-access.ts";
 
 export const PROFILE_NAME_RE = /^[a-z0-9_-]{1,32}$/i;
@@ -30,6 +31,11 @@ export class InvalidProfileNameError extends Error {
     this.name = "InvalidProfileNameError";
     this.value = value;
     this.source = source;
+  }
+
+  /** How `console.error` shows it: the message alone, not the code it was thrown in. */
+  [inspect.custom](): string {
+    return this.message;
   }
 }
 

@@ -76,6 +76,8 @@ describe("resolveBootPaths", () => {
       expect((err as Error).message).toBe(
         'Invalid profile name "bad name" from .nimbus-profile. Run: nimbus profile switch default',
       );
+      // What the gateway prints when it stops: one line, no code.
+      expect(Bun.inspect(err)).toBe((err as Error).message);
       expect(logDir).toBe(join(tmp, "data", "logs"));
     } finally {
       if (saved !== undefined) process.env["NIMBUS_PROFILE"] = saved;
