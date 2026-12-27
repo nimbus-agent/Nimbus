@@ -11,7 +11,7 @@ import {
   SERVICE_ID,
   tryGithubGet,
 } from "./api.ts";
-import { newestOwnPulls, type OwnPull } from "./own-pulls.ts";
+import { newestOwnPulls, type OwnPull, openOwnPulls } from "./own-pulls.ts";
 import { runCreatedMs, runExternalId, writeRun } from "./run-row.ts";
 
 export const INITIAL_DEPTH_DAYS = 14;
@@ -19,6 +19,16 @@ const DAY_MS = 86_400_000;
 const WHAT = "github_actions runs";
 /** Pull requests looked at in one visit to someone else's repository. */
 const OWN_PULLS_PER_VISIT = 5;
+/** Of those, the most recently updated ones; the other places go round among the rest. */
+const NEWEST_PER_VISIT = 2;
+
+/** How far the reading of one such repository has come; a lost one starts over. */
+export interface OwnVisits {
+  /** When a branch was last read. */
+  readonly readAt: Map<string, number>;
+  /** Where the next page of open pull requests starts, when there are more than one page. */
+  openAfter: string | null;
+}
 
 /** One repository's runs; `failure` is why none, or not all, were read. */
 export interface RepoRuns {
@@ -95,34 +105,71 @@ export function isRunOf(pull: OwnPull, r: Record<string, unknown>): boolean {
   return owner === pull.headOwner;
 }
 
-function pullsToVisit(run: GhaRun, pulls: readonly OwnPull[]): OwnPull[] {
+const branchKey = (p: OwnPull): string => `${p.headOwner ?? p.headSha}:${p.branch}`;
+
+/** The newest, then those not read for the longest time, so that every one gets its turn. */
+function pullsToVisit(run: GhaRun, pulls: readonly OwnPull[], visits: OwnVisits): OwnPull[] {
   const recent = pulls.filter((p) => p.open || run.now - p.updatedMs < DAY_MS);
   // Two pull requests can come from one branch; it is asked for once.
   const byBranch = new Map<string, OwnPull>();
   for (const p of recent) {
-    const key = `${p.headOwner ?? p.headSha}:${p.branch}`;
+    const key = branchKey(p);
     if (!byBranch.has(key)) byBranch.set(key, p);
   }
-  return [...byBranch.values()].slice(0, OWN_PULLS_PER_VISIT);
+  const all = [...byBranch.values()];
+  const readAt = (p: OwnPull): number => visits.readAt.get(branchKey(p)) ?? 0;
+  const rest = all.slice(NEWEST_PER_VISIT).sort((a, b) => readAt(a) - readAt(b));
+  return [...all.slice(0, NEWEST_PER_VISIT), ...rest].slice(0, OWN_PULLS_PER_VISIT);
+}
+
+/** The newest pull requests, and with more than those also a page of the open ones. */
+async function pullsKnownNow(
+  run: GhaRun,
+  full: string,
+  login: string,
+  visits: OwnVisits,
+): Promise<readonly OwnPull[] | null> {
+  const newest = await newestOwnPulls(run, full, login);
+  if (newest === null || newest.next === null) return newest?.pulls ?? null;
+  const open = await openOwnPulls(run, full, login, visits.openAfter);
+  if (run.otherAccount) return null;
+  visits.openAfter = open?.next ?? null;
+  return [...newest.pulls, ...(open?.pulls ?? [])];
 }
 
 /** The runs of the owner's recent pull requests in a repository that is not theirs. */
-export async function readOwnRuns(run: GhaRun, full: string, login: string): Promise<RepoRuns> {
-  const page = await newestOwnPulls(run, full, login);
-  if (page === null) return { upserted: 0, failure: unreachable(WHAT) };
+export async function readOwnRuns(
+  run: GhaRun,
+  full: string,
+  login: string,
+  visits: OwnVisits,
+): Promise<RepoRuns> {
+  const pulls = await pullsKnownNow(run, full, login, visits);
+  if (pulls === null) return { upserted: 0, failure: unreachable(WHAT) };
   let upserted = 0;
-  for (const pull of pullsToVisit(run, page.pulls)) {
+  let answered = 0;
+  let firstFailure: SyncRequestFailedError | null = null;
+  for (const pull of pullsToVisit(run, pulls, visits)) {
     const query = `/actions/runs?branch=${encodeURIComponent(pull.branch)}&per_page=30`;
     const answer = await tryGithubGet(run, repoUrl(run, full, query));
+    // Also when it failed, so that one bad branch does not keep the others from their turn.
+    if (!run.limited) visits.readAt.set(branchKey(pull), run.now);
     const failure = listFailure(run, full, answer);
-    if (failure !== null) return { upserted, failure };
+    if (failure !== null) {
+      firstFailure ??= failure;
+      // No connection, or told to slow down: the next branch would fare no better.
+      if (run.limited || answer.status === null) break;
+      continue;
+    }
+    answered += 1;
     for (const { run: r, id } of listedRuns(answer) ?? []) {
       if (!isRunOf(pull, r) || tooOld(run, r) || isSettled(run, full, id)) continue;
       writeRun(run.ctx, full, r, id, run.now);
       upserted += 1;
     }
   }
-  return { upserted, failure: null };
+  // One unreadable branch was logged; the visit failed only when none could be read.
+  return { upserted, failure: answered > 0 ? null : firstFailure };
 }
 
 /** Stored, and with an end: nothing about it changes any more. */

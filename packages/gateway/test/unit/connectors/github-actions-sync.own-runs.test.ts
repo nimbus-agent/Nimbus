@@ -47,6 +47,24 @@ describe("a repository the owner cannot write to", () => {
     expect(b.github.count("branch=")).toBe(30);
   });
 
+  test("every open pull request gets its turn, also one that is never among the newest", async () => {
+    const branches = Array.from({ length: 25 }, (_, i) => `mine-${String(i)}`);
+    b.github.pulls[FOREIGN] = branches.map((branch) => ({ branch }));
+    b.github.runs = branches.map((branch, i) => ({ id: i + 1, branch }));
+    // Two of the five in a visit are the newest, so the other 23 need eight visits.
+    for (let visit = 0; visit < 8; visit++) await b.sync(T0 + visit * 10 * MINUTE);
+    expect(b.stored()).toHaveLength(25);
+  });
+
+  test("a branch that cannot be read does not keep the others from their turn", async () => {
+    const branches = Array.from({ length: 7 }, (_, i) => `mine-${String(i)}`);
+    b.github.pulls[FOREIGN] = branches.map((branch) => ({ branch }));
+    b.github.runs = branches.map((branch, i) => ({ id: i + 1, branch }));
+    b.github.overrides = [{ match: "branch=mine-2&", status: 500 }];
+    for (let visit = 0; visit < 4; visit++) await b.sync(T0 + visit * 10 * MINUTE);
+    expect(b.stored()).toEqual([1, 2, 4, 5, 6, 7]);
+  });
+
   test("a run older than the watermark of the whole-list reading is still found", async () => {
     b.github.permissions[FOREIGN] = null;
     b.github.runs = [{ id: 900, branch: "theirs", headOwner: "stranger" }];

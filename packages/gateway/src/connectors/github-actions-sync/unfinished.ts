@@ -15,13 +15,18 @@ const PASS_EVERY_MS = 5 * MINUTE_MS;
 const REQUESTS_PER_PASS = 25;
 const FAILURES_PER_REPO = 5;
 const SLICE = 1_000;
-const MAX_WAITING = 200;
+
+interface Waiting {
+  readonly askedAt: number;
+  readonly until: number;
+  readonly failures: number;
+}
 
 /** What this process remembers between passes; a restart only asks a few runs once more. */
 export interface UnfinishedMemory {
   nextPassAt: number;
-  /** Runs whose question was not answered, by external id. */
-  readonly waiting: Map<string, { readonly until: number; readonly failures: number }>;
+  /** Runs whose question was not answered, by external id; never more than there are unfinished ones. */
+  readonly waiting: Map<string, Waiting>;
   /** Repositories with too many of them, by lower-case name. */
   readonly paused: Map<string, number>;
 }
@@ -62,10 +67,17 @@ function asDue(run: GhaRun, memory: UnfinishedMemory, row: StoredCiRun): DueRun 
 /** Every due run, longest not asked for first. Read in slices, with a pause between them. */
 async function dueRuns(run: GhaRun, memory: UnfinishedMemory): Promise<DueRun[]> {
   const due: DueRun[] = [];
+  const gone = new Set(memory.waiting.keys());
   let after = "";
   for (;;) {
     const rows = run.ctx.ciRunsAfter({ after, limit: SLICE });
     for (const row of rows) {
+      if (
+        gone.has(row.externalId) &&
+        storedRunIsUnfinished(() => row.metadata, SERVICE_ID, row.externalId)
+      ) {
+        gone.delete(row.externalId);
+      }
       const d = asDue(run, memory, row);
       if (d !== null) due.push(d);
     }
@@ -74,7 +86,11 @@ async function dueRuns(run: GhaRun, memory: UnfinishedMemory): Promise<DueRun[]>
     after = last.externalId;
     await delay(1);
   }
-  return due.sort((a, b) => a.row.syncedAt - b.row.syncedAt);
+  for (const externalId of gone) memory.waiting.delete(externalId);
+  // One that was asked for without an answer counts as asked, so it does not come before the others.
+  const asked = ({ row }: DueRun): number =>
+    Math.max(row.syncedAt, memory.waiting.get(row.externalId)?.askedAt ?? 0);
+  return due.sort((a, b) => asked(a) - asked(b));
 }
 
 /** What one pass has sent, and which repositories it found readable. */
@@ -118,10 +134,7 @@ async function askFor(run: GhaRun, pass: Pass, due: DueRun): Promise<Outcome> {
 function putOff(run: GhaRun, memory: UnfinishedMemory, externalId: string): void {
   const failures = (memory.waiting.get(externalId)?.failures ?? 0) + 1;
   const until = run.now + Math.min(WEEK_MS, HOUR_MS * 2 ** (failures - 1));
-  memory.waiting.set(externalId, { until, failures });
-  if (memory.waiting.size <= MAX_WAITING) return;
-  const [soonest] = [...memory.waiting].sort(([, a], [, b]) => a.until - b.until);
-  if (soonest !== undefined) memory.waiting.delete(soonest[0]);
+  memory.waiting.set(externalId, { askedAt: run.now, until, failures });
 }
 
 /**

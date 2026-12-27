@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "nimbus-ci-caps-"));
 });
 afterEach(() => {
+  setSystemTime();
   db.close();
   resetLayeredConfigsForTests();
   rmSync(dir, { recursive: true, force: true });
@@ -50,6 +51,23 @@ describe("stored CI runs", () => {
     store("in/house#run-1", GHE);
     expect(caps().ciRunRepos(HUB).toSorted()).toEqual(["A/b", "a/b", "a/b-c"]);
     expect(caps().ciRunRepos(GHE)).toEqual(["in/house"]);
+  });
+
+  test("a repository counts for an instance with one run there between those of another", () => {
+    store("a/b#run-1", GHE);
+    store("a/b#run-2");
+    store("a/b#run-3", GHE);
+    expect(caps().ciRunRepos(HUB)).toEqual(["a/b"]);
+  });
+
+  test("a repository with none on the instance is not read through again within the hour", () => {
+    store("a/b#run-1", GHE);
+    store("a/b#run-3", GHE);
+    expect(caps().ciRunRepos(HUB)).toEqual([]);
+    store("a/b#run-2");
+    expect(caps().ciRunRepos(HUB)).toEqual([]);
+    setSystemTime(new Date(Date.now() + 3_600_001));
+    expect(caps().ciRunRepos(HUB)).toEqual(["a/b"]);
   });
 
   test("reads one repository's runs, or all, a slice at a time", () => {

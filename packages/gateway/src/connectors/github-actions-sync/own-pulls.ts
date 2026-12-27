@@ -79,12 +79,17 @@ async function ownPullPage(
   run: GhaRun,
   full: string,
   login: string,
-  opts: { readonly sort: string; readonly first: number; readonly after?: string },
+  opts: {
+    readonly sort: string;
+    readonly first: number;
+    readonly after?: string;
+    readonly open?: boolean;
+  },
 ): Promise<OwnPullPage | null> {
   // Both go into the text of a search, so neither may carry more than a name.
   if (!isValidRepoId("github", full) || !LOGIN.test(login)) return null;
   const answer = await tryGithubQuery(run, QUERY, {
-    q: `repo:${full} is:pr author:${login} sort:${opts.sort}`,
+    q: `repo:${full} is:pr${opts.open === true ? " is:open" : ""} author:${login} sort:${opts.sort}`,
     first: opts.first,
     after: opts.after ?? null,
   });
@@ -103,6 +108,21 @@ export function newestOwnPulls(
   login: string,
 ): Promise<OwnPullPage | null> {
   return ownPullPage(run, full, login, { sort: "updated-desc", first: 20 });
+}
+
+/** The open ones, a page at a time from `after` on: for those that are not among the newest. */
+export function openOwnPulls(
+  run: GhaRun,
+  full: string,
+  login: string,
+  after: string | null,
+): Promise<OwnPullPage | null> {
+  return ownPullPage(run, full, login, {
+    sort: "created-asc",
+    first: PAGE,
+    open: true,
+    ...(after === null ? {} : { after }),
+  });
 }
 
 /**

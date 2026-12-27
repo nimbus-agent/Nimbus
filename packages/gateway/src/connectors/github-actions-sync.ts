@@ -9,11 +9,13 @@ import {
   type SyncResult,
   syncNoopResult,
 } from "../sync/types.ts";
+import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { type GhaRun, SERVICE_ID } from "./github-actions-sync/api.ts";
 import { decideCleaning, type KeepLists, removeOthersRuns } from "./github-actions-sync/clean.ts";
 import { decodeCursor, encodeCursor, type GhaCursor } from "./github-actions-sync/cursor.ts";
 import {
   INITIAL_DEPTH_DAYS,
+  type OwnVisits,
   type RepoRuns,
   readAllRuns,
   readOwnRuns,
@@ -46,6 +48,8 @@ interface Memory {
   account: string;
   /** When someone else's repository is next looked at, by lower-case name. */
   ownReadAt: Map<string, number>;
+  /** Where the reading of its pull requests has come to, by the same name. */
+  ownVisits: Map<string, OwnVisits>;
   keepLists: KeepLists;
   unfinished: UnfinishedMemory;
 }
@@ -56,6 +60,7 @@ function newMemory(account: string): Memory {
     confirmedToken: "",
     account,
     ownReadAt: new Map(),
+    ownVisits: new Map(),
     keepLists: new Map(),
     unfinished: newUnfinishedMemory(),
   };
@@ -95,7 +100,9 @@ async function readRepo(
   const key = full.toLowerCase();
   const due = run.ctx.forced === true || run.now >= (memory.ownReadAt.get(key) ?? 0);
   if (run.limited || !due) return null;
-  return { ...(await readOwnRuns(run, full, login)), visited: key };
+  const visits = memory.ownVisits.get(key) ?? { readAt: new Map(), openAfter: null };
+  memory.ownVisits.set(key, visits);
+  return { ...(await readOwnRuns(run, full, login, visits)), visited: key };
 }
 
 const NOTHING_LATER = { upserted: 0, deleted: 0 };
@@ -142,7 +149,7 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       const cursor = decodeCursor(rawCursor);
       // A token this process has no name for can be another person's: ask before anything rests on it.
       const token = bytesToHex(blake3(new TextEncoder().encode(pat)));
-      if (memory.confirmedToken !== token && cursor.account !== undefined) {
+      if (!constantTimeStringEqual(memory.confirmedToken, token) && cursor.account !== undefined) {
         cursor.account = { ...cursor.account, nextAt: 0 };
       }
       const named = ctx.githubNamedRepos();
@@ -163,7 +170,9 @@ export function createGithubActionsSyncable(options: GithubActionsSyncableOption
       const repos = [...new Set([...indexed, ...undecided])];
       await refreshRoutes(run, cursor, repos, named);
       const account = `${base.webOrigin} ${cursor.account?.login ?? ""}`;
-      if (memory.token !== token || memory.account !== account) memory = newMemory(account);
+      if (!constantTimeStringEqual(memory.token, token) || memory.account !== account) {
+        memory = newMemory(account);
+      }
 
       let upserted = 0;
       let attempted = 0;

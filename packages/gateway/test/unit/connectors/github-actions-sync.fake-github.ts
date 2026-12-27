@@ -116,7 +116,8 @@ export class FakeGithub {
       variables: { q: string; first: number; after: string | null };
     };
     const full = /repo:(\S+)/.exec(variables.q)?.[1] ?? "";
-    const all = this.pulls[full] ?? [];
+    const open = variables.q.includes(" is:open ");
+    const all = (this.pulls[full] ?? []).filter((p) => !open || (p.state ?? "OPEN") === "OPEN");
     const from = Number(variables.after ?? 0);
     const page = all.slice(from, from + variables.first);
     const end = from + page.length;

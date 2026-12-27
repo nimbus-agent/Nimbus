@@ -64,7 +64,8 @@ export function isRemovable(
   if (!event.startsWith("pull_request")) return true;
   const branch = stringField(meta, "headBranch");
   if (branch === undefined || branch === "" || keep.branches.has(branch)) return false;
-  return !keep.shas.has(stringField(meta, "headSha") ?? "");
+  const sha = stringField(meta, "headSha");
+  return sha !== undefined && sha !== "" && !keep.shas.has(sha);
 }
 
 /**

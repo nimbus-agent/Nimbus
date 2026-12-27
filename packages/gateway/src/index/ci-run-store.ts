@@ -41,24 +41,54 @@ export function selectCiRunsAfter(
     .all(service, from, `${prefix}${LAST}`, opts.limit);
 }
 
-/**
- * Every repository spelling that has stored runs, found by jumping from one to the next. A repository
- * whose first and last run are both on another instance is left out: its name must never reach this one.
- */
-export function selectCiRunRepos(db: Database, service: string, webOrigin: string): string[] {
-  const next = db.query<{ e: string }, [string, string]>(
-    "SELECT external_id AS e FROM item WHERE service = ? AND external_id > ? ORDER BY external_id LIMIT 1",
-  );
-  const onOrigin = db.query<{ n: number }, [string, string, string, string]>(
-    String.raw`SELECT COUNT(*) AS n FROM (
+/** How long "no run on this instance" is believed; finding out reads every run of the repository. */
+const NOT_HERE_MS = 3_600_000;
+const notHere = new WeakMap<Database, Map<string, number>>();
+
+/** Whether any run between `from` and `to` is on the instance; the first and last run are looked at before all. */
+function anyRunHere(
+  db: Database,
+  range: { readonly service: string; readonly from: string; readonly to: string },
+  webOrigin: string,
+): boolean {
+  const { service, from, to } = range;
+  const like = webOriginUrlLikePattern(webOrigin);
+  const ends = db
+    .query<{ n: number }, [string, string, string, string]>(
+      String.raw`SELECT COUNT(*) AS n FROM (
          SELECT * FROM (SELECT url FROM item WHERE service = ?1 AND external_id > ?2 AND external_id < ?3
                          ORDER BY external_id LIMIT 1)
          UNION ALL
          SELECT * FROM (SELECT url FROM item WHERE service = ?1 AND external_id > ?2 AND external_id < ?3
                          ORDER BY external_id DESC LIMIT 1))
         WHERE url LIKE ?4 ESCAPE '\'`,
+    )
+    .get(service, from, to, like);
+  if ((ends?.n ?? 0) > 0) return true;
+  const known = notHere.get(db) ?? new Map<string, number>();
+  notHere.set(db, known);
+  const key = JSON.stringify([service, webOrigin, from]);
+  if (Date.now() - (known.get(key) ?? 0) < NOT_HERE_MS) return false;
+  const found = db
+    .query<{ one: number }, [string, string, string, string]>(
+      String.raw`SELECT 1 AS one FROM item WHERE service = ?1 AND external_id > ?2 AND external_id < ?3
+        AND url LIKE ?4 ESCAPE '\' LIMIT 1`,
+    )
+    .get(service, from, to, like);
+  if (found !== null) return true;
+  known.set(key, Date.now());
+  return false;
+}
+
+/**
+ * Every repository spelling that has stored runs, found by jumping from one to the next. A repository
+ * with runs on another instance only is left out: its name must never reach this one. That it has none
+ * here is believed for an hour.
+ */
+export function selectCiRunRepos(db: Database, service: string, webOrigin: string): string[] {
+  const next = db.query<{ e: string }, [string, string]>(
+    "SELECT external_id AS e FROM item WHERE service = ? AND external_id > ? ORDER BY external_id LIMIT 1",
   );
-  const like = webOriginUrlLikePattern(webOrigin);
   const out: string[] = [];
   let after = "";
   for (let row = next.get(service, after); row !== null; row = next.get(service, after)) {
@@ -70,7 +100,7 @@ export function selectCiRunRepos(db: Database, service: string, webOrigin: strin
     const repo = row.e.slice(0, cut);
     const prefix = `${repo}${RUN_MARK}`;
     after = `${prefix}${LAST}`;
-    if ((onOrigin.get(service, prefix, after, like)?.n ?? 0) > 0) out.push(repo);
+    if (anyRunHere(db, { service, from: prefix, to: after }, webOrigin)) out.push(repo);
   }
   return out;
 }

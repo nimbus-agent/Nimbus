@@ -119,6 +119,35 @@ describe("stored runs that had not ended", () => {
     expect(b.conclusionOf(100, OWN)).toBe("success");
   });
 
+  test("runs that keep failing are asked for again only when their wait is over, however many", async () => {
+    for (let i = 0; i < 300; i++) {
+      const full = `bad/repo-${String(Math.floor(i / 4))}`;
+      b.store({ id: i + 1, full, conclusion: "running", syncedMs: T0 - 9 * DAY });
+    }
+    b.github.overrides = [{ match: "/repos/bad/", status: 500 }];
+    for (let pass = 0; pass < 12; pass++) await b.sync(T0 + pass * 5 * MINUTE);
+    const urls = b.github.calls.map((c) => c.url).filter((u) => u.includes("/actions/runs/"));
+    expect(urls).toHaveLength(300);
+    expect(new Set(urls).size).toBe(300);
+  });
+
+  test("a run that failed before does not come ahead of one not asked for since", async () => {
+    for (let i = 0; i < 25; i++) {
+      const full = `bad/repo-${String(Math.floor(i / 5))}`;
+      b.store({ id: i + 1, full, conclusion: "running", syncedMs: T0 - 9 * DAY });
+    }
+    running(100, { createdMs: T0 - 3 * DAY, syncedMs: T0 - 10 * MINUTE });
+    b.github.runs = [{ id: 100, full: OWN }];
+    b.github.overrides = [
+      { match: "/repos/bad/", status: 500 },
+      { match: "/actions/runs?", status: 200, body: { workflow_runs: [] } },
+    ];
+    await b.sync();
+    expect(asked(100)).toBe(0);
+    await b.sync(T0 + 6 * 60 * MINUTE);
+    expect(b.conclusionOf(100, OWN)).toBe("success");
+  });
+
   test("a rate limit ends the pass and is not held against the run", async () => {
     running(1);
     running(2);
