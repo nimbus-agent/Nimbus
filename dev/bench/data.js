@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798340814411,
+  "lastUpdate": 1798341302421,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9075545bfb1774293ee4810496e7fd6f9b2f123a",
-          "message": "chore: release main (#2041)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.1.0</summary>\n\n##\n[11.1.0](https://github.com/nimbus-agent/Nimbus/compare/v11.0.0...v11.1.0)\n(2026-11-17)\n\n\n### Features\n\n* **gateway:** add nimbus incident timeline, cascade ranking in the\npushed brief, and nimbus audit replay (incident engine IC4)\n([#2038](https://github.com/nimbus-agent/Nimbus/issues/2038))\n([9a6ad22](https://github.com/nimbus-agent/Nimbus/commit/9a6ad2239b74acdabf7b91a18278b45ec7d57260))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-17T18:41:46+02:00",
-          "tree_id": "018680ca51e30fefd0e457069f0974d975561a4c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9075545bfb1774293ee4810496e7fd6f9b2f123a"
-        },
-        "date": 1794934092454,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 173.69133000000403,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.27778534999888,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 305.70029070000055,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b5c26d979dc75ade00015bacd8038127e41547e5",
+          "message": "chore(nix): nimbus 12.23.1 (#2678)\n\nThe Nix flake now fetches v12.23.1: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-27T02:59:29Z",
+          "tree_id": "7cf6c2c4d4d5b7995e5809e5adf4d5e88180a4d8",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b5c26d979dc75ade00015bacd8038127e41547e5"
+        },
+        "date": 1798341295442,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 223.77963390000076,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 226.72870239999793,
             "unit": "ms"
           }
         ]
