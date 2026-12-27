@@ -179,12 +179,12 @@ describe("runTeamSchedule", () => {
   const argv = ["peer:aa", "--from", "+1h", "--to", "+5h", "--duration", "30"];
   const withExitCode = async (fn: () => Promise<void>): Promise<number | string | undefined> => {
     const before = process.exitCode;
-    process.exitCode = undefined;
+    // Bun ignores `process.exitCode = undefined`, so an unset code is written as 0.
+    process.exitCode = 0;
     try {
       await fn();
       return process.exitCode;
     } finally {
-      // Bun ignores `process.exitCode = undefined`, so an unset code is restored as 0.
       process.exitCode = before ?? 0;
     }
   };
