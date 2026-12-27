@@ -131,8 +131,8 @@ export class RunRecorder {
     if (superseded) return this.telemetryOnly(serviceId, startedAt, err);
     // A run that committed pages before the stop names the last committed page's cursor, so the
     // next run resumes there. Only the cursor moves: the arms below are unchanged, so the run is
-    // still recorded as rate-limited / unauthenticated, never as a success. No bundled connector
-    // sets the field, and without it nothing is written here.
+    // still recorded as rate-limited / unauthenticated, never as a success. Without the
+    // field (the Discord sync and extensions set it) nothing is written here.
     if (
       (err instanceof RateLimitError || err instanceof UnauthenticatedError) &&
       err.resumeCursor !== undefined
@@ -159,7 +159,7 @@ export class RunRecorder {
       return err;
     }
     if (err instanceof SyncRequestFailedError) {
-      this.requestFailed(serviceId, row, startedAt, err.message);
+      this.requestFailed(serviceId, row, startedAt, err);
       return err;
     }
     const msg = syncFailureUserMessage(err);
@@ -186,14 +186,15 @@ export class RunRecorder {
     serviceId: string,
     row: SchedulerStateRow,
     startedAt: number,
-    msg: string,
+    err: SyncRequestFailedError,
   ): void {
+    const msg = err.message;
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
     const nextSyncAt = Date.now() + row.interval_ms;
     this.deps.sched.updateState({
       serviceId,
-      cursor: row.cursor,
+      cursor: err.resumeCursor ?? row.cursor,
       intervalMs: row.interval_ms,
       lastSyncAt: row.last_sync_at,
       nextSyncAt,
