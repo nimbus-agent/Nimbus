@@ -67,19 +67,17 @@ export class RunRecorder {
     });
 
     const now = Date.now();
-    const nextInterval = now + row.interval_ms;
+    const nextInterval = now + this.intervalMs(serviceId, row);
     const nextSyncAt = result.nextSyncAt ?? (result.hasMore ? now : nextInterval);
 
-    this.deps.sched.updateState({
+    this.deps.sched.recordRun({
       serviceId,
       cursor: result.cursor,
-      intervalMs: row.interval_ms,
       lastSyncAt: now,
       nextSyncAt,
       status: "ok",
       errorMsg: null,
       consecutiveFailures: 0,
-      paused: row.paused === 1,
     });
 
     transitionHealth(this.deps.db, serviceId, { type: "sync_success" });
@@ -98,16 +96,14 @@ export class RunRecorder {
    */
   skippedUnconfigured(serviceId: string, row: SchedulerStateRow): void {
     const now = Date.now();
-    this.deps.sched.updateState({
+    this.deps.sched.recordRun({
       serviceId,
       cursor: row.cursor,
-      intervalMs: row.interval_ms,
       lastSyncAt: null,
-      nextSyncAt: now + row.interval_ms,
+      nextSyncAt: now + this.intervalMs(serviceId, row),
       status: "ok",
       errorMsg: null,
       consecutiveFailures: 0,
-      paused: row.paused === 1,
     });
     recordSuccessfulRun(this.deps.db, serviceId, now);
   }
@@ -191,17 +187,15 @@ export class RunRecorder {
     const msg = err.message;
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
-    const nextSyncAt = Date.now() + row.interval_ms;
-    this.deps.sched.updateState({
+    const nextSyncAt = Date.now() + this.intervalMs(serviceId, row);
+    this.deps.sched.recordRun({
       serviceId,
       cursor: err.resumeCursor ?? row.cursor,
-      intervalMs: row.interval_ms,
       lastSyncAt: row.last_sync_at,
       nextSyncAt,
       status: "backoff",
       errorMsg: msg,
       consecutiveFailures: failures,
-      paused: row.paused === 1,
     });
     transitionHealth(this.deps.db, serviceId, {
       type: "transient_error",
@@ -231,16 +225,14 @@ export class RunRecorder {
     const failures = row.consecutive_failures + 1;
     this.aborted(serviceId, startedAt, msg);
     if (failures >= 5 && !locked) {
-      this.deps.sched.updateState({
+      this.deps.sched.recordRun({
         serviceId,
         cursor: row.cursor,
-        intervalMs: row.interval_ms,
         lastSyncAt: row.last_sync_at,
         nextSyncAt: null,
         status: "error",
         errorMsg: msg,
         consecutiveFailures: failures,
-        paused: row.paused === 1,
       });
       void this.deps.notify?.(
         "Nimbus sync failed",
@@ -249,16 +241,14 @@ export class RunRecorder {
       transitionHealth(this.deps.db, serviceId, { type: "persistent_error", error: msg });
     } else {
       const delay = this.backoffDelayMs(failures);
-      this.deps.sched.updateState({
+      this.deps.sched.recordRun({
         serviceId,
         cursor: row.cursor,
-        intervalMs: row.interval_ms,
         lastSyncAt: row.last_sync_at,
         nextSyncAt: Date.now() + delay,
         status: "backoff",
         errorMsg: msg,
         consecutiveFailures: failures,
-        paused: row.paused === 1,
       });
       transitionHealth(this.deps.db, serviceId, {
         type: "transient_error",
@@ -266,6 +256,11 @@ export class RunRecorder {
         attempt: failures,
       });
     }
+  }
+
+  /** The interval of now, not of the run's start: the owner may have changed it during the run. */
+  private intervalMs(serviceId: string, row: SchedulerStateRow): number {
+    return this.deps.sched.loadState(serviceId)?.interval_ms ?? row.interval_ms;
   }
 
   /** The telemetry of a run that wrote nothing into the index. */

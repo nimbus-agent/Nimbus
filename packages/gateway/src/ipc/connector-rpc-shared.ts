@@ -94,16 +94,28 @@ export function resolveConnectorListFilterServiceId(raw: string): string | null 
   return null;
 }
 
-export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
-  let raw = "";
-  if (rec !== undefined) {
-    if (typeof rec["service"] === "string") {
-      raw = rec["service"];
-    } else if (typeof rec["serviceId"] === "string") {
-      raw = rec["serviceId"];
-    }
+function rawServiceArg(rec: Record<string, unknown> | undefined): string {
+  const raw = typeof rec?.["service"] === "string" ? rec["service"] : rec?.["serviceId"];
+  return typeof raw === "string" ? raw : "";
+}
+
+/**
+ * The service whose history is read: any service that syncs, so also `filesystem`,
+ * a user MCP server and an extension. Not required to be registered: a removed service keeps its
+ * history.
+ */
+export function parseHistoryServiceArg(rec: Record<string, unknown> | undefined): string {
+  const raw = rawServiceArg(rec);
+  const own = raw.trim().toLowerCase();
+  const id = isGatewaySyncableServiceId(own) ? own : resolveConnectorListFilterServiceId(raw);
+  if (id === null) {
+    throw new ConnectorRpcError(-32602, "Invalid or unknown service");
   }
-  const id = normalizeConnectorServiceId(raw);
+  return id;
+}
+
+export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
+  const id = normalizeConnectorServiceId(rawServiceArg(rec));
   if (id === null) {
     throw new ConnectorRpcError(-32602, "Invalid or unknown service");
   }

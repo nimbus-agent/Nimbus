@@ -207,6 +207,18 @@ describe("handleConnectorHealthHistory", () => {
     expect(r.value as unknown[]).toHaveLength(returned);
   });
 
+  test.each(["filesystem", "mcp_notes", "ext_com_example_sync"])("%s has a history too", (id) => {
+    seedHistory(id, 2);
+    const r = handleConnectorHealthHistory(buildCtx({ service: id }));
+    expect(r.value as unknown[]).toHaveLength(2);
+  });
+
+  test("a name nothing can have is refused", () => {
+    expect(() => handleConnectorHealthHistory(buildCtx({ service: "nosuch" }))).toThrow(
+      "Invalid or unknown service",
+    );
+  });
+
   test("non-finite limit is ignored (default 100)", () => {
     registerConnector("github");
     seedHistory("github", 3);

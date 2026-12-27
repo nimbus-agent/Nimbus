@@ -5055,7 +5055,7 @@ nimbus connector resume github
 
 ### `nimbus connector set-interval <name> <duration>`
 
-Override the sync interval for a connector. A sync that is overdue when the gateway starts runs after its interval or five minutes, whichever is shorter. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
+Override the sync interval for a connector. A sync that is overdue when the gateway starts runs after its interval or five minutes, whichever is shorter. The shortest interval is one minute; a shorter one is refused. A change made during a sync, like a pause or a resume, stays when the sync ends. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
 
 ```bash
 nimbus connector set-interval github 5m
@@ -7878,6 +7878,8 @@ nimbus watch list                # All watchers + enabled state + last-fired tim
 nimbus watch pause <watcher-id>  # Stop firing without deleting
 nimbus watch resume <watcher-id> # Re-enable a paused watcher
 ```
+
+An id that no watcher has is an error (exit `1`).
 
 Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
 

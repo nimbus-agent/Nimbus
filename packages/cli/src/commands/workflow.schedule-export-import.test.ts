@@ -205,6 +205,14 @@ describe("runWorkflowExport and runWorkflowImport (I59)", () => {
     expect(out.stdout).toContain("nothing was written");
   });
 
+  it("import says so when there is no such file, and sends nothing", async () => {
+    const ipc = createMockIpcClient([]);
+    await expect(runWorkflowImport(ipc.client, ["no-such-bundle.json"])).rejects.toThrow(
+      "There is no workflow file at no-such-bundle.json.",
+    );
+    expect(ipc.calls).toEqual([]);
+  });
+
   it("import refuses --yes and -y before any call, and --tz without --schedule", async () => {
     const file = join(tmp(), "b.json");
     writeFileSync(file, "B");

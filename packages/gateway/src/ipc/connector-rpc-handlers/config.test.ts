@@ -319,6 +319,16 @@ describe("handleConnectorSetInterval", () => {
     }
   });
 
+  test("less than one minute is refused and nothing is changed", () => {
+    const { stub: scheduler, calls } = makeStubScheduler();
+    expect(() =>
+      handleConnectorSetInterval(
+        buildCtx({ rec: { serviceId: "github", intervalMs: 1_000 }, scheduler }),
+      ),
+    ).toThrow("60 seconds");
+    expect(calls.setIntervalCalls).toEqual([]);
+  });
+
   test("intervalMs < 1 -> -32602", () => {
     try {
       handleConnectorSetInterval(buildCtx({ rec: { serviceId: "github", intervalMs: 0 } }));

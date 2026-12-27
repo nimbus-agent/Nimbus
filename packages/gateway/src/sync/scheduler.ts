@@ -441,7 +441,7 @@ export class SyncScheduler {
     // harmless, since an established cursor always wins over the floor.)
     //
     // Deleting on a `hasMore: true` success is correct: `finishSuccessfulRun`
-    // has `result.cursor` written via `updateState` and re-queues a "continuation"
+    // has `result.cursor` written via `recordRun` and re-queues a "continuation"
     // job, and that job resumes from the persisted cursor — which bypasses the
     // cold-start override entirely. The floor has done its job by then.
     //
