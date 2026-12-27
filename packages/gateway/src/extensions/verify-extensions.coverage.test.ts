@@ -1,6 +1,7 @@
 /**
  * Paths of the startup verification pass (`verify-extensions.ts`, I16's second site) that
- * `verify-extensions.test.ts` does not reach: crash recovery whose audit append or promote rename
+ * the other `verify-extensions.*.test.ts` files do not reach: crash recovery whose audit append or
+ * promote rename
  * fails, a manifest naming its own entry file, a backfilled dependency that is not installed, and
  * a dependency on a pre-T2 (legacy-permissions) extension.
  */
