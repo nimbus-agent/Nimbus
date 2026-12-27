@@ -66,8 +66,8 @@ function asLink(v: unknown): string | undefined {
 function jiraLink(r: Rec): string | undefined {
   const { key, self } = r;
   if (typeof key !== "string" || typeof self !== "string" || !JIRA_KEY.test(key)) return undefined;
-  if (asLink(self) === undefined || URL.parse(self)?.hostname === ATLASSIAN_API_HOST)
-    return undefined;
+  const host = URL.parse(asLink(self) ?? "")?.hostname.replace(/\.$/, "");
+  if (host === undefined || host === ATLASSIAN_API_HOST) return undefined;
   const site = JIRA_SELF.exec(self)?.[1];
   return site === undefined ? undefined : asLink(`${site}/browse/${key}`);
 }

@@ -118,6 +118,10 @@ describe("outcomeRefOf: no guess", () => {
       { key: "ENG-1", self: "https://api.atlassian.com/ex/jira/c/rest/api/3/issue/1" },
     ],
     [
+      "Atlassian's API host with a dot at its end",
+      { key: "ENG-1", self: "https://api.atlassian.com./ex/jira/c/rest/api/3/issue/1" },
+    ],
+    [
       "Atlassian's API host, written another way",
       { key: "ENG-1", self: "https://API.atlassian.com:443/ex/jira/c/rest/api/3/issue/1" },
     ],
