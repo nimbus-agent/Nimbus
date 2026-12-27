@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { type ProposalDetail as Detail, useProposal } from "../../hooks/useApprovals";
-import { outcomeText } from "../../ipc/approve-proposal";
+import { type ProposalDetail as Detail, useApprovals, useProposal } from "../../hooks/useApprovals";
 import { createIpcClient } from "../../ipc/client";
 import { showInvisible } from "../../lib/escape-invisible";
 
@@ -68,28 +67,32 @@ function Fields({ p }: { readonly p: Detail }): ReactNode {
 
 function Actions(props: { readonly p: Detail; readonly onSettled: () => void }): ReactNode {
   const { p, onSettled } = props;
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const { last, approve } = useApprovals();
+  const [declining, setDeclining] = useState(false);
+  const [declined, setDeclined] = useState<string | null>(null);
   const waiting = p.state === "proposed";
+  const underWay = last !== null && last.ended === null;
+  const mine = last?.id === p.id;
+  const message = declined ?? (mine ? last.ended : null);
 
-  async function run(act: () => Promise<string>): Promise<void> {
-    setBusy(true);
-    setMessage(null);
+  async function onApprove(): Promise<void> {
+    setDeclined(null);
+    await approve(p);
+    onSettled();
+  }
+  async function onDecline(): Promise<void> {
+    setDeclining(true);
+    setDeclined(null);
     try {
-      setMessage(await act());
+      await createIpcClient().call("approvals.decline", { id: p.id });
+      setDeclined("Declined. Nothing was run.");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : String(e));
+      setDeclined(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      setDeclining(false);
       onSettled();
     }
   }
-  const approve = async (): Promise<string> =>
-    outcomeText(await createIpcClient().approveProposal(p.id));
-  const decline = async (): Promise<string> => {
-    await createIpcClient().call("approvals.decline", { id: p.id });
-    return "Declined. Nothing was run.";
-  };
 
   return (
     <section className="space-y-2">
@@ -97,16 +100,16 @@ function Actions(props: { readonly p: Detail; readonly onSettled: () => void }):
         <div className="flex gap-2 text-xs">
           <button
             type="button"
-            disabled={busy}
-            onClick={() => run(decline)}
+            disabled={declining || (mine && underWay)}
+            onClick={onDecline}
             className="px-3 py-1 border border-[var(--color-border)] rounded"
           >
             Decline
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => run(approve)}
+            disabled={declining || underWay}
+            onClick={onApprove}
             className="px-3 py-1 bg-[var(--color-accent)] text-[var(--color-accent-fg)] rounded"
           >
             Approve…
