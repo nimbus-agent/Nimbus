@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798388246980,
+  "lastUpdate": 1798390801929,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "10551de3b5ce16083be702f91bf86a924aa7a3e5",
-          "message": "docs: record IC10b and IC6, which complete the incident engine (#2062)\n\nRecords the two slices that merged after #2057, under the batch rule\n(the shared status docs land in the batch's last PR):\n\n- **#2059, IC10b:** the desktop Incidents page shows a record's\nremediation proposals and the open findings. The allowlist goes from 135\nto 137 (`incident.proposals`, `incident.findings`). The desktop never\nruns, undoes or switches advisory mode, and a desktop listing revives no\nproposal.\n- **#2060, IC6:** owner-authored runbooks, run one approved step at a\ntime. Parameters come from typed record fields only. Adds schema V104,\nI57 (c) and D46(g).\n\nWith IC6, the incident engine (IC1 to IC10) is complete.\n\nFiles changed:\n- **CLAUDE.md and GEMINI.md:** a status-paragraph sentence for each\nslice, plus a line saying the incident engine is complete. IC6's\nsentence states the title match as a plain substring, which is what the\nmerged loader does, not the regex in the original handoff text.\n- **docs/CHANGELOG.md:** two entries at the top.\n- **docs/README.md:** one sentence added to the incident paragraph.\n- **docs/roadmap.md:** *Automatic incident assembly* gets a progress\nnote on what IC3 to IC10 deliver. It stays open: DAG-run logs, dbt test\nresults and warehouse schema deltas are not indexed, a PagerDuty event\ntagged `data` is not a data trigger, and there is no separate Data\nIncident Brief. No other incident row changed state.\n\nCounts checked against code:\n- `CURRENT_SCHEMA_VERSION` 104\n- `ALLOWED_METHODS.len()` 137\n- `HITL_REQUIRED.size` 186, unchanged\n- static rules D10 to D50\n- invariants I1 to I59\n\n`audit:doc-refs`, `audit:status-drift`, `lint:markdown` and\n`preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated project status and roadmap notes to reflect recent milestones,\ncompleted work, and remaining items.\n* Added changelog and README entries describing incident runbooks and\ndesktop incident proposals and findings, including available actions and\nlimitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T09:52:24Z",
-          "tree_id": "e8f11cc2283eb7bed29814ec8d81acbcd7a263a2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/10551de3b5ce16083be702f91bf86a924aa7a3e5"
-        },
-        "date": 1794996341510,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.16495624999862,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.69172169999948,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 219.04713635000334,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dacf74a0a0a033f9521e715e6c89b5ff86bf83fc",
+          "message": "fix(gateway): every writing transaction takes the lock first (#2692)\n\nThe second half of #2667. A transaction that began deferred, read first\nand then wrote could be refused at once with \"database is locked\",\nbecause the busy timeout does not apply there.\n\n- Every `db.transaction(fn)()` in `packages/gateway/src` outside\n`db/write.ts` is now `dbTransaction(db, fn)`: 98 direct sites\n(migrations included) and 8 prepared ones (`standing/`,\n`incident-erasure.ts`, `standing-rpc.ts`).\n- Three stay deferred on purpose, each with its reason: `access/read.ts`\nonly reads; the replay and the dry run in `finops/cost-import.ts` read\nand parse whole files before their first write.\n- New static rule `write-transactions` refuses `.transaction(` in the\ngateway outside `db/write.ts`.\n- The tests that pin the order of steps by reading the source look for\nthe new form; one fake database gained `immediate()`.\n\nNo schema, IPC or invariant change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Reliability**\n* Database writes now wait for the database lock before proceeding,\nhelping prevent conflicts and keep updates consistent.\n* Existing write operations retain their behavior while using a more\nconsistent transaction approach.\n* **Documentation**\n* Updated release information explains the transaction behavior. No\naction is required.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T18:50:16+02:00",
+          "tree_id": "348503a239ba8a4d96b15a822ec4bc9d1549065e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dacf74a0a0a033f9521e715e6c89b5ff86bf83fc"
+        },
+        "date": 1798390793970,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 278.7955227500021,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 277.2017148499952,
             "unit": "ms"
           }
         ]
