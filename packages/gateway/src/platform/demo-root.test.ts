@@ -11,7 +11,7 @@ import {
   deriveDemoPaths,
 } from "./demo-root.ts";
 import { PlatformInitError } from "./errors.ts";
-import type { PlatformPaths } from "./paths.ts";
+import type { PlatformFolders } from "./paths.ts";
 
 function env(map: Record<string, string>): (name: string) => string | undefined {
   return (name) => map[name];
@@ -95,7 +95,9 @@ describe("demoSocketPathFor", () => {
 });
 
 describe("deriveDemoPaths", () => {
-  const real: PlatformPaths = {
+  const real: PlatformFolders = {
+    runtimeDir: join("R", "data"),
+    baseConfigDir: join("R", "config"),
     configDir: join("R", "config"),
     dataDir: join("R", "data"),
     logDir: join("R", "data", "logs"),
@@ -110,6 +112,8 @@ describe("deriveDemoPaths", () => {
     expect(root).toBe(join("R", "data", "demo"));
     const hash = createHash("sha256").update(root, "utf8").digest("hex").slice(0, 12);
     expect(deriveDemoPaths(real)).toEqual({
+      runtimeDir: join(root, "data"),
+      baseConfigDir: join(root, "config"),
       configDir: join(root, "config"),
       dataDir: join(root, "data"),
       logDir: join(root, "data", "logs"),

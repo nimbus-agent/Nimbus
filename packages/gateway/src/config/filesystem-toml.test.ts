@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { resolve } from "node:path";
 
 import { parseNimbusTomlFilesystemRoots } from "./filesystem-toml.ts";
 
@@ -66,4 +67,24 @@ test("media_index = true is parsed", () => {
   const roots = parseNimbusTomlFilesystemRoots(raw);
   expect(roots).toHaveLength(1);
   expect(roots[0]?.mediaIndex).toBe(true);
+});
+
+test("another table ends the folder's block: its keys are not the folder's", () => {
+  const roots = parseNimbusTomlFilesystemRoots(
+    [
+      "[[filesystem.roots]]",
+      'path = "/a"',
+      "[openapi]",
+      'path = "/not-a-root"',
+      "code_index = true",
+      'exclude = "x"',
+      "[[filesystem.roots]]",
+      'path = "/b"',
+      "[[chatops.channels]]",
+      'path = "/c"',
+    ].join("\n"),
+  );
+  expect(roots.map((r) => r.path)).toEqual([resolve("/a"), resolve("/b")]);
+  expect(roots[0]?.codeIndex).toBe(false);
+  expect(roots[0]?.exclude).toContain("node_modules");
 });

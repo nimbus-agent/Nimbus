@@ -15,7 +15,7 @@ import {
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
 import { type ImportFsReaders, NODE_IMPORT_FS_READERS } from "./filesystem-v2-imports.ts";
-import { createFilesystemV2Syncable } from "./filesystem-v2-sync.ts";
+import { createFilesystemV2Syncable, filesystemFoundCounts } from "./filesystem-v2-sync.ts";
 import { decodeNimbusJsonCursorPayload, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
 function root(dir: string, codeIndex = true) {
@@ -94,6 +94,22 @@ function failingReaders(which: keyof ImportFsReaders, failing: string): ImportFs
     },
   };
 }
+
+describe("the import count", () => {
+  test("stays while a folder cannot be listed, and follows the next complete walk", async () => {
+    const dir = tempRoot();
+    const db = createMemoryIndexDb();
+    const counted = (r: Run): number[] =>
+      Object.values(filesystemFoundCounts(r.cursor)).map((found) => found["imports"] ?? -1);
+    const first = await runSync(db, [root(dir)], null);
+    expect(counted(first)).toEqual([3]);
+    const failed = await runSync(db, [root(dir)], first.cursor, failingReaders("readdir", "sub"));
+    expect(counted(failed)).toEqual([3]);
+    unlinkSync(join(dir, "gone.ts"));
+    expect(counted(await runSync(db, [root(dir)], failed.cursor))).toEqual([2]);
+    db.close();
+  });
+});
 
 describe("stale code_import items are removed", () => {
   test("a file edited to drop every import loses its item", async () => {

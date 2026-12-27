@@ -78,7 +78,7 @@ describe("dispatchIndexReembedRpc — demo gateway refuses to re-embed (no outbo
     let sinkFactoryCalls = 0;
     const demoCtx: IndexReembedRpcContext = {
       ...base,
-      paths: { dataDir: base.paths.dataDir, demo: true },
+      paths: { dataDir: base.paths.dataDir, runtimeDir: base.paths.dataDir, demo: true },
       // The DI seam `runReembed` uses to build the pipeline once an embedder has been resolved.
       // If the demo gate fires before `resolveEmbedder`/`runReembed` run at all, this is never
       // called — the same "loader seam never invoked" proof the boot-path gate uses.
@@ -105,7 +105,7 @@ describe("dispatchIndexReembedRpc — demo gateway refuses to re-embed (no outbo
     const { ctx: base } = freshCtx();
     const demoCtx: IndexReembedRpcContext = {
       ...base,
-      paths: { dataDir: base.paths.dataDir, demo: true },
+      paths: { dataDir: base.paths.dataDir, runtimeDir: base.paths.dataDir, demo: true },
     };
     await expect(
       dispatchIndexReembedRpc("index.reembedCancel", { jobId: "reembed_x" }, demoCtx),
@@ -302,7 +302,7 @@ describe("dispatchIndexReembedRpc — non-dryRun via _sinkFactory seam", () => {
     const ctx: IndexReembedRpcContext = {
       db,
       vault: new MockVault(),
-      paths: { dataDir: "/tmp/nimbus-test" },
+      paths: { dataDir: "/tmp/nimbus-test", runtimeDir: "/tmp/nimbus-test" },
       logger: pino({ level: "silent" }),
       notify: (method: string, params: unknown) => {
         events.push({ method, params });

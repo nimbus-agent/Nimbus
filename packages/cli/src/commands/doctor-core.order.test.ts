@@ -75,6 +75,9 @@ describe("runDoctor — the order of the checks", () => {
       "config.validate": { ok: true, errors: [], warnings: ["odd key"] },
       "diag.snapshot": SNAPSHOT,
       "index.health": { confidence: 90 },
+      "filesystem.rootsStatus": {
+        roots: [{ path: "/gone", state: "missing", codeIndex: false, fromConfig: true }],
+      },
       "oncall.pushedList": { enabled: true, identity: "unresolved" },
       "oncall.pushedGet": {
         brief: {
@@ -106,6 +109,7 @@ describe("runDoctor — the order of the checks", () => {
       "honeytoken.status",
       "diag.snapshot",
       "index.health",
+      "filesystem.rootsStatus",
       "oncall.pushedList",
       "oncall.pushedGet",
       "notifications.status",
@@ -129,6 +133,7 @@ describe("runDoctor — the order of the checks", () => {
       '[warn] profile: marker says "home" but the gateway runs "work" — restart to apply',
       "[ok] Index: 7 items.",
       "[ok] Index confidence: 90/100.",
+      "[warn] Folder missing: /gone",
       "[warn] On-call push is enabled but your identity is unresolved, so no incident can be selected. Set [user] me_person_id in nimbus.toml or `git config user.email`.",
       '[warn] The newest pushed brief was not posted to ChatOps: ns has no notify channels. Add notify channels for that namespace in the org policy ([policy.chatops.channel."<id>"] notify).',
       "[warn] Notifications: status check failed (down).",

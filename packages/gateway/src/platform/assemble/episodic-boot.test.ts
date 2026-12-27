@@ -41,6 +41,9 @@ describe("attachEpisodicMemory", () => {
 
   const pathsOf = (demo?: boolean): PlatformPaths =>
     ({
+      runtimeDir: configDir,
+      baseConfigDir: configDir,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir,
       dataDir: configDir,
       logDir: configDir,

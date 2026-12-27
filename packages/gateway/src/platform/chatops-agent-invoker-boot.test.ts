@@ -95,6 +95,9 @@ describe("FIX 1 (boot-level): the ChatOps agent invoker carries the real federat
 
       const socketBaseName = `nimbus-chatops-selfid-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const paths: PlatformPaths = {
+        runtimeDir: join(tmpDir, "data"),
+        baseConfigDir: join(tmpDir, "config"),
+        profile: { name: "default", separate: false, source: "default" as const },
         configDir: join(tmpDir, "config"),
         dataDir: join(tmpDir, "data"),
         logDir: join(tmpDir, "logs"),

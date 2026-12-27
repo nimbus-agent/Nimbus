@@ -50,6 +50,7 @@ import { pathToFileURL } from "node:url";
 import { evictPublisherKey } from "../../src/extensions/publisher-keys.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
 import { rmDirWithRetry } from "../helpers/rm-dir-with-retry.ts";
 
@@ -707,8 +708,7 @@ describe("publish to run: scaffold → sign → publish → check → merge → 
 
   describe("step 7: a real gateway adds the gh-pages tree, installs and runs the extension", () => {
     const paths: PlatformPaths = {
-      configDir: join(tmp, "gw", "config"),
-      dataDir: join(tmp, "gw", "data"),
+      ...testProfileFolders(join(tmp, "gw", "config"), join(tmp, "gw", "data")),
       logDir: join(tmp, "gw", "logs"),
       socketPath:
         process.platform === "win32"
