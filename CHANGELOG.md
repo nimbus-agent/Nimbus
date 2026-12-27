@@ -2,6 +2,15 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.23.1](https://github.com/nimbus-agent/Nimbus/compare/v12.23.0...v12.23.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **connectors:** a fixed SonarQube issue no longer stays open ([#2664](https://github.com/nimbus-agent/Nimbus/issues/2664)) ([2eddbaa](https://github.com/nimbus-agent/Nimbus/commit/2eddbaa8ea797b9c1ca8e7a3542cc364e107e002))
+* **connectors:** date Discord messages by when they were sent, and read them once ([#2666](https://github.com/nimbus-agent/Nimbus/issues/2666)) ([93823ee](https://github.com/nimbus-agent/Nimbus/commit/93823ee4fbda68291c19bea74649beaca77614aa))
+* **github:** pull requests keep their title, link and state, and closed work leaves the open list ([#2670](https://github.com/nimbus-agent/Nimbus/issues/2670)) ([27a9f00](https://github.com/nimbus-agent/Nimbus/commit/27a9f0083a724f0724d80755de5f765f4ee2d58e))
+
 ## [12.23.0](https://github.com/nimbus-agent/Nimbus/compare/v12.22.0...v12.23.0) (2026-12-26)
 
 
