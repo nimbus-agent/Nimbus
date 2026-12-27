@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 
 export type WatcherRow = {
@@ -16,7 +16,18 @@ export type WatcherRow = {
   last_checked_at: number | null;
   last_fired_at: number | null;
   graph_predicate_json: string | null;
+  /** `item_arrival.seq` up to which this watcher has looked. */
+  arrival_seq: number;
 };
+
+/** What a caller gives for a new watcher; the rest is the store's. */
+type NewWatcher = Omit<
+  WatcherRow,
+  "id" | "last_checked_at" | "last_fired_at" | "graph_predicate_json" | "arrival_seq"
+> & { graph_predicate_json?: string | null };
+
+/** A new or resumed watcher looks at what arrives from now on. */
+const NEWEST_ARRIVAL_SQL = "COALESCE((SELECT MAX(seq) FROM item_arrival), 0)";
 
 export function listWatchers(db: Database): WatcherRow[] {
   if (readIndexedUserVersion(db) < 8) {
@@ -25,7 +36,7 @@ export function listWatchers(db: Database): WatcherRow[] {
   return db
     .query(
       `SELECT id, name, enabled, condition_type, condition_json, action_type, action_json,
-              created_at, last_checked_at, last_fired_at, graph_predicate_json
+              created_at, last_checked_at, last_fired_at, graph_predicate_json, arrival_seq
        FROM watcher ORDER BY name`,
     )
     .all() as WatcherRow[];
@@ -35,13 +46,7 @@ export function listEnabledWatchers(db: Database): WatcherRow[] {
   return listWatchers(db).filter((w) => w.enabled === 1);
 }
 
-export function insertWatcher(
-  db: Database,
-  row: Omit<WatcherRow, "id" | "last_checked_at" | "last_fired_at" | "graph_predicate_json"> & {
-    id?: string;
-    graph_predicate_json?: string | null;
-  },
-): string {
+export function insertWatcher(db: Database, row: NewWatcher & { id?: string }): string {
   if (readIndexedUserVersion(db) < 8) {
     throw new Error("Watcher schema requires v8+");
   }
@@ -51,8 +56,8 @@ export function insertWatcher(
   dbRun(
     db,
     `INSERT INTO watcher (id, name, enabled, condition_type, condition_json,
-                          action_type, action_json, created_at, graph_predicate_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          action_type, action_json, created_at, graph_predicate_json, arrival_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEWEST_ARRIVAL_SQL})`,
     [
       id,
       row.name,
@@ -77,12 +82,7 @@ export function insertWatcher(
  * would silently re-pause a watcher the user had deliberately armed, which is
  * the one behavior this table must never produce.
  */
-export function insertWatcherIfAbsent(
-  db: Database,
-  row: Omit<WatcherRow, "last_checked_at" | "last_fired_at" | "graph_predicate_json"> & {
-    graph_predicate_json?: string | null;
-  },
-): boolean {
+export function insertWatcherIfAbsent(db: Database, row: NewWatcher & { id: string }): boolean {
   if (readIndexedUserVersion(db) < 8) {
     throw new Error("Watcher schema requires v8+");
   }
@@ -94,8 +94,8 @@ export function insertWatcherIfAbsent(
   dbRun(
     db,
     `INSERT INTO watcher (id, name, enabled, condition_type, condition_json,
-                          action_type, action_json, created_at, graph_predicate_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          action_type, action_json, created_at, graph_predicate_json, arrival_seq)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEWEST_ARRIVAL_SQL})`,
     [
       row.id,
       row.name,
@@ -115,19 +115,50 @@ export function deleteWatcher(db: Database, id: string): void {
   if (readIndexedUserVersion(db) < 8) {
     return;
   }
-  dbRun(db, `DELETE FROM watcher WHERE id = ?`, [id]);
+  dbTransaction(db, () => {
+    dbRun(db, `DELETE FROM watcher_fired_item WHERE watcher_id = ?`, [id]);
+    dbRun(db, `DELETE FROM watcher WHERE id = ?`, [id]);
+  });
 }
 
 export function setWatcherEnabled(db: Database, id: string, enabled: boolean): boolean {
   if (readIndexedUserVersion(db) < 8) {
     return false;
   }
-  const r = dbRun(db, `UPDATE watcher SET enabled = ? WHERE id = ?`, [enabled ? 1 : 0, id]);
+  // Only a watcher that was off jumps to the newest item: enabling one that is on must skip nothing.
+  const r = dbRun(
+    db,
+    `UPDATE watcher
+        SET enabled = ?1,
+            arrival_seq = CASE WHEN ?1 = 1 AND enabled = 0 THEN ${NEWEST_ARRIVAL_SQL} ELSE arrival_seq END
+      WHERE id = ?2`,
+    [enabled ? 1 : 0, id],
+  );
   return r.changes > 0;
 }
 
 export function updateWatcherLastChecked(db: Database, id: string, ts: number): void {
   dbRun(db, `UPDATE watcher SET last_checked_at = ? WHERE id = ?`, [ts, id]);
+}
+
+export function updateWatcherPlace(db: Database, id: string, arrivalSeq: number): void {
+  dbRun(db, `UPDATE watcher SET arrival_seq = ? WHERE id = ?`, [arrivalSeq, id]);
+}
+
+/** Remembers what the watcher fired for, at the time the item then had. */
+export function recordWatcherFiredItems(
+  db: Database,
+  watcherId: string,
+  items: readonly { readonly id: string; readonly modified_at: number }[],
+): void {
+  for (const item of items) {
+    dbRun(
+      db,
+      `INSERT INTO watcher_fired_item (watcher_id, item_id, modified_at) VALUES (?, ?, ?)
+       ON CONFLICT(watcher_id, item_id) DO UPDATE SET modified_at = excluded.modified_at`,
+      [watcherId, item.id, item.modified_at],
+    );
+  }
 }
 
 export function updateWatcherLastFired(db: Database, id: string, ts: number): void {

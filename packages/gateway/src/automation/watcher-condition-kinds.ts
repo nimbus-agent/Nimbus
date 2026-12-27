@@ -117,7 +117,7 @@ export const WATCHER_CONDITION_KINDS = [
     affectedServiceEntityType: "deployment",
   },
   // `as const` keeps each `extraSql` a literal type rather than widening it to `string`. That
-  // matters because the engine binds exactly four positional parameters around this fragment: an
+  // matters because the engine binds positional parameters around this fragment: an
   // `extraSql` containing a `?` would silently shift every one of them. The table test pins the
   // absence of `?`; `satisfies` keeps the shape checked without widening.
 ] as const satisfies readonly WatcherConditionKind[];

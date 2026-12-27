@@ -37,7 +37,7 @@ export type GlossaryRefresher = {
    * Runs a pass immediately, bypassing the debounce, for `nimbus glossary
    * --refresh`/`--rebuild`. Shares the single-flight guard with the scheduled
    * path: a scheduled pass and an on-demand pass must never run concurrently,
-   * since both would write the watermark and `glossary_term`, and both spend
+   * since both would write the pass state and `glossary_term`, and both spend
    * local-LLM time.
    */
   runNow: (opts: GlossaryRunOptions) => Promise<GlossaryPassSummary>;
