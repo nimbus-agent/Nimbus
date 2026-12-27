@@ -71,7 +71,7 @@ async fn run(
 
 #[tokio::test]
 async fn every_page_must_be_accepted_before_the_approval_is_sent() {
-    let lines: Vec<String> = (0..40).map(|n| format!("line {n}")).collect();
+    let lines: Vec<String> = (0..60).map(|n| format!("line {n}")).collect();
     let result = json!({ "id": ID, "state": "executed" });
     let (state, seen) = gateway(view(lines), Some(result.clone())).await;
     let turn = ApproveTurn::default();
@@ -98,7 +98,7 @@ async fn cancel_never_sends_the_approval_and_starts_a_pause_for_every_id() {
 
 #[tokio::test]
 async fn cancel_on_a_later_page_does_not_send_the_approval() {
-    let lines: Vec<String> = (0..40).map(|n| format!("line {n}")).collect();
+    let lines: Vec<String> = (0..60).map(|n| format!("line {n}")).collect();
     let (state, seen) = gateway(view(lines), Some(json!({}))).await;
     let turn = ApproveTurn::default();
     let out = approve(&state, &turn, ID, NOW, Duration::ZERO, |page| async move {
@@ -249,7 +249,7 @@ fn the_dialog_names_the_action_the_unverified_label_and_the_risk() {
     let mut v = view(vec!["{}".into()]);
     let text = body(&v);
     assert!(text.contains("Action: github.pr.merge (connector write, wave 2)"));
-    assert!(text.contains("Proposed by: claude-code (NOT verified, the name it gave)"));
+    assert!(text.contains("Proposed by: claude-code\nNOT verified: the name it gave."));
     assert!(text.contains("Expires: in 2 h"));
     assert!(!text.contains("HIGH RISK"));
     v["typedConfirm"] = json!(true);
@@ -259,7 +259,7 @@ fn the_dialog_names_the_action_the_unverified_label_and_the_risk() {
     let text = body(&v);
     assert!(text.contains("HIGH RISK"));
     assert!(text.contains("your own MCP server's tool"));
-    assert!(text.contains("no name given (NOT verified, from its setup file)"));
+    assert!(text.contains("no name given\nNOT verified: from its setup file."));
 }
 
 #[test]
@@ -288,8 +288,38 @@ fn an_action_that_fills_the_last_page_is_shown_and_one_character_more_is_not() {
         let v = view(vec!["x".repeat(chars)]);
         pages(&read_proposal(&v, ID, NOW).expect("readable"), NOW).map(|p| p.len())
     };
-    // Ten pages of 18 lines, less the five of the heading, at 80 characters a line.
-    let most = (10 * 18 - 5) * 80;
+    // Ten pages of 28 lines, less the six of the heading, at 66 narrow characters a line.
+    let most = (10 * 28 - 6) * 66;
     assert_eq!(of(most), Some(10));
     assert_eq!(of(most + 1), None);
+}
+
+/// Windows ends a row that is too wide and has no space to break at with an ellipsis, so its end
+/// would be hidden (seen in the real dialog, 2026-12-27). About 490 pixels fit.
+#[test]
+fn a_row_without_spaces_is_never_wider_than_the_windows_dialog() {
+    let longest = |c: char| {
+        body(&view(vec![c.to_string().repeat(300)]))
+            .lines()
+            .filter(|r| r.starts_with("| ") || r.starts_with("+ "))
+            .map(|r| r.chars().count() - 2)
+            .max()
+    };
+    for (c, most) in [
+        ('x', 66),
+        ('W', 33),
+        ('@', 33),
+        ('\u{5d0}', 33),   // Hebrew
+        ('\u{6f22}', 22),  // Chinese
+        ('\u{1f600}', 22), // emoji
+        ('\u{bf5}', 8),    // a wide Tamil sign
+    ] {
+        assert_eq!(longest(c), Some(most), "{c}");
+    }
+}
+
+#[test]
+fn a_sign_as_wide_as_a_word_is_written_as_its_code() {
+    let text = body(&view(vec!["a\u{fdfd}b\u{12219}".into()]));
+    assert!(text.ends_with("| a{U+FDFD}b{U+12219}"));
 }
