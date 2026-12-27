@@ -250,6 +250,43 @@ describe("Ctrl+C", () => {
     expect(app.exits()).toBe(1);
   });
 
+  test("a question stopped before its answer began is stopped when it begins, also on the way out", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const call = stub.call.bind(stub);
+    const asked = Promise.withResolvers<unknown>();
+    stub.call = ((method: string, params?: unknown) =>
+      method === "engine.askStream" ? asked.promise : call(method, params)) as typeof stub.call;
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    asked.resolve({ streamId: "late" });
+    await flush();
+    expect(stub.calls.find((c) => c.method === "engine.cancelStream")?.params).toEqual({
+      streamId: "late",
+    });
+    expect(app.exits()).toBe(1);
+  });
+
+  test("q on an approval stops the model as well, then exits", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    app.type("q");
+    await flush();
+    const told = stub.calls.map((c) => c.method);
+    expect(told.indexOf("engine.cancelStream")).toBeGreaterThan(-1);
+    expect(told.indexOf("engine.cancelStream")).toBeLessThan(told.indexOf("consent.respond"));
+    expect(app.exits()).toBe(1);
+  });
+
   test("a quick second press exits after a short wait when the gateway does not answer", async () => {
     const stub = new StubIpcClient({ results: BASE_RESULTS });
     const call = stub.call.bind(stub);
