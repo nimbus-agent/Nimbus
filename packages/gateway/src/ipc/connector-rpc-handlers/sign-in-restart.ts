@@ -14,7 +14,6 @@ import {
 } from "../../connectors/connector-catalog.ts";
 import { sharedOAuthKey } from "../../connectors/connector-vault.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
-import { isPhase3BundleService } from "../../connectors/lazy-mesh/mesh.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -66,19 +65,14 @@ export async function signInServices(
 }
 
 /**
- * Retires the children that read one of these services' credentials when they were spawned. Only
- * the slots named here: any other child keeps its credential until it has been idle.
+ * Retires the children that read one of these services' credentials when they were spawned: after a
+ * new credential, and after a removed one.
  */
 export function retireChildrenFor(
   mesh: LazyConnectorMesh | undefined,
   serviceIds: readonly string[],
 ): void {
-  if (mesh === undefined) return;
-  if (serviceIds.some(isPhase3BundleService)) mesh.restartPhase3Bundle();
-  if (serviceIds.includes("github")) mesh.restartGithub();
-  if (serviceIds.includes("jira")) mesh.restartJira();
-  if (serviceIds.includes("monday")) mesh.restartMonday();
-  if (serviceIds.includes("pagerduty")) mesh.restartPagerduty();
+  mesh?.restartServices(serviceIds);
 }
 
 /** Marks the runs still using the old credential, then restarts what waited for the new one. */

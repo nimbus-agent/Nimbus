@@ -51,11 +51,7 @@ async function call(
       vault,
       ...(withIndex ? { localIndex: new LocalIndex(db) } : {}),
       connectorMesh: {
-        restartPhase3Bundle: note("bundle"),
-        restartGithub: note("github"),
-        restartJira: note("jira"),
-        restartMonday: note("monday"),
-        restartPagerduty: note("pagerduty"),
+        restartServices: (ids: readonly string[]) => note(`stop:${ids.join(",")}`)(),
       } as unknown as LazyConnectorMesh,
       syncScheduler: {
         credentialReplaced: (ids: readonly string[]) => {
@@ -69,16 +65,16 @@ async function call(
 
 describe("vault.set restarts the connector of the key", () => {
   test.each([
-    ["github.pat", "github", "github"],
-    ["jira.api_token", "jira", "jira"],
-    ["monday.api_token", "monday", "monday"],
-    ["pagerduty.api_token", "pagerduty", "pagerduty"],
-    ["grafana.api_token", "grafana", "bundle"],
-  ])("%s retires the child and then restarts", async (key, service, child) => {
+    ["github.pat", "github"],
+    ["jira.api_token", "jira"],
+    ["monday.api_token", "monday"],
+    ["gitlab.pat", "gitlab"],
+    ["grafana.api_token", "grafana"],
+  ])("%s retires the child and then restarts", async (key, service) => {
     stopped(db, service);
     expect(await call("vault.set", { key, value: "new" })).toEqual({ ok: true });
     expect(statusOf(db, service)).toBe("ok");
-    expect(events).toContain(child);
+    expect(events[0]).toStartWith(`stop:${service}`);
     expect(events.at(-1)).toEndWith(":error");
   });
 
@@ -117,28 +113,24 @@ describe("vault.set restarts the connector of the key", () => {
   test.each([
     ["monday.api_token", "monday"],
     ["github.pat", "github"],
-    ["grafana.api_token", "bundle"],
+    ["circleci.api_token", "circleci"],
+    ["grafana.api_token", "grafana"],
   ])(
     "vault.delete of %s stops the child that read it, and restarts no sync",
-    async (key, child) => {
+    async (key, service) => {
+      stopped(db, service);
       await vault.set(key, "old");
       await call("vault.delete", { key });
       expect(await vault.get(key)).toBeNull();
-      expect(events).toContain(child);
-      expect(events.some((e) => e.startsWith("replaced:"))).toBe(false);
+      expect(events).toHaveLength(1);
+      expect(events[0]?.slice("stop:".length).split(",")).toContain(service);
+      expect(statusOf(db, service)).toBe("error");
     },
   );
 
   test("a refused vault.delete stops nothing", async () => {
     await vault.set("monday.api_token", "old");
     await expect(call("vault.delete", { key: "monday.api_token" }, false)).rejects.toThrow();
-    expect(events).toEqual([]);
-  });
-
-  test("vault.delete restarts nothing", async () => {
-    stopped(db, "circleci");
-    await call("vault.delete", { key: "circleci.api_token" });
-    expect(statusOf(db, "circleci")).toBe("error");
     expect(events).toEqual([]);
   });
 

@@ -1,4 +1,5 @@
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
+import { type ConnectorServiceId, credentialsReusedFrom } from "../../connector-catalog.ts";
 import { LAZY_MESH } from "../keys.ts";
 import {
   phase3AddArgocdMcp,
@@ -143,26 +144,35 @@ export interface FirstPartyListingEntry {
   ensure(): Promise<void>;
 }
 
-/** The services whose server runs on a mesh slot of its own, outside the per-service table above. */
-const OWN_SLOT_SERVICES: ReadonlySet<string> = new Set([
-  "mendeley",
-  "workday",
-  "zoom",
-  "hubspot",
-  "miro",
-  "canva",
-  "figma",
-  "salesforce",
-]);
+/** The services outside the per-service table above whose server runs in a slot of its own or a suite's. */
+const UNLISTED_SLOTS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    google_meet: LAZY_MESH.googleBundle,
+    google_photos: LAZY_MESH.googleBundle,
+    mendeley: LAZY_MESH.mendeley,
+    workday: LAZY_MESH.workday,
+    zoom: LAZY_MESH.zoom,
+    hubspot: LAZY_MESH.hubspot,
+    miro: LAZY_MESH.miro,
+    canva: LAZY_MESH.canva,
+    figma: LAZY_MESH.figma,
+    salesforce: LAZY_MESH.salesforce,
+  }),
+);
 
 /**
- * Whether `service` may run inside the phase 3 bundle: every service that has no slot of its own.
- * The bundle (`buildPhase3Servers`) holds more services than {@link PHASE3_LISTING_ADDERS} lists, so
- * the listing table cannot answer this; a service outside the bundle that is matched here only costs
- * a needless respawn.
+ * The slot whose process reads `service`'s credential. A service that syncs with another one's
+ * credential answers with that one's slot. Every service without a slot of its own runs in the
+ * phase 3 bundle, which holds more services than {@link PHASE3_LISTING_ADDERS} lists; a service that
+ * runs nowhere is matched to the bundle too, which only costs a needless respawn.
  */
-export function isPhase3BundleService(service: string): boolean {
-  return !Object.hasOwn(WAVE2_LISTING, service) && !OWN_SLOT_SERVICES.has(service);
+export function meshSlotOf(service: string): string {
+  const own = Object.hasOwn(WAVE2_LISTING, service)
+    ? WAVE2_LISTING[service]?.slot
+    : UNLISTED_SLOTS.get(service);
+  if (own !== undefined) return own;
+  const owner = credentialsReusedFrom(service as ConnectorServiceId);
+  return owner === undefined ? LAZY_MESH.phase3Bundle : meshSlotOf(owner);
 }
 
 /**

@@ -68,7 +68,8 @@ test("removing monday.com stops its child once the token is gone", async () => {
     openUrl: async () => {},
     syncScheduler: undefined,
     connectorMesh: {
-      restartMonday: () => {
+      restartServices: (ids: readonly string[]) => {
+        expect(ids).toEqual(["monday"]);
         tokenAtStop = fixture.vault.get("monday.api_token");
       },
     } as unknown as ConnectorRpcHandlerContext["connectorMesh"],
