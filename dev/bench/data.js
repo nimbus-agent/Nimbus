@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798354045844,
+  "lastUpdate": 1798357103562,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "02eb87255ce4ecd83eaa1da44719753e41e3abea",
-          "message": "feat(gateway): signed workflow import and export, the owner approves the exact steps (I59, D50, V101) (#2040)\n\nTeam-owned workflow pipelines, Reading A (owner decision 2026-11-16;\nrulings OR-WFI-1 to OR-WFI-3). A teammate signs a saved workflow with\nthe share key; each member imports it, reads the exact steps at the\nprompt, and runs it locally with their own credentials and their own\nprompts. Remote execution and any federation path stay Phase 29 (Reading\nB).\n\n## What is new\n- `automation/workflow-bundle.ts` (pure): a signed bundle `{body, sig}`\nover `\"nimbus-workflow-bundle/v1\\n\" + canonicalJson(body)`; a strict\nenvelope (a `schedule`, `standingRule`, trigger, credential, policy or\nconnector key is refused by name); only deterministic `query` and\n`write` steps, already canonical (a `run` step is refused, OR-WFI-3);\ncaps (256 KiB file, 50 steps, 128 KiB of steps, 64 KiB of prompt);\nvalidated name, description, author and `issuedAt` (at most now + 24 h).\nExport refuses a credential-looking step, naming it.\n- `automation/workflow-import-prompt.ts`: the approval text is rendered\nfrom the stored structure, every bundle string (object keys included)\nthrough one injective escaper (source pin and a hostile-corpus test).\n- Migration **V101** `workflow_import` (`workflow-import-store.ts`): the\nper-(signer, name) replay floor and provenance; every read and write is\nversion-gated.\n- `importWorkflowBundle()`: owner kind, signature, an optional\n`--signer` pin, the replay floor (re-importing the exact recorded bundle\nis a restore; older, or equal time with different bytes, is stale), the\ncollision rule (`--replace`), the signer-change rule (`--replace` +\n`--accept-signer-change`), the owner's own `--schedule`, the prompt,\n`--dry-run`, the human-only approval, then ONE transaction that\nre-checks the target, its schedule and the floor and writes the workflow\nand its provenance together.\n- `workflow.export` / `workflow.import` (`ipc/workflow-import-rpc.ts`):\n`cli` and `ui` connections only (a `clientKind` or unknown param is\n-32602), in `FORBIDDEN_OVER_LAN` and the demo gate, not on the renderer\nallowlist. HITL type `workflow.import`: in the frozen set, owner-only\n(never a delegate), never proposable on the MCP act door (no write row\nnames it), and not stored as long prompt text in the audit row.\n`workflow list` shows `source` to `cli`/`ui` only; the standing-rule\ncreate prompt gains an `imported from` line.\n- CLI: `nimbus workflow export <name> --out <file> [--author] [--force]`\nand `nimbus workflow import <file> [--replace] [--accept-signer-change]\n[--signer] [--schedule --tz] [--dry-run]`; `--yes`/`-y` are refused\nbefore any call.\n- Signer trust is per import, by fingerprint (OR-WFI-1): no persistent\ntrusted-signer list. Imported workflows count toward approval learning,\nwhich only suggests (OR-WFI-2). An import creates no standing rule and\ninherits none, and a replace changes the content hash, so an existing\nrule stops firing.\n- Invariant **I59** and static rule **D50**. Shared pieces:\n`security/credential-text.ts`, `engine/owner-only-approval.ts`\n(`createOwnerOnlyAsk`; `createStandingOwnerAsk` is now its alias),\n`signBytesWithShareKey`. Builds on #2036 (the audit append returns its\nrow id).\n\n## Counts\nSchema V101; 186 HITL types; `ALLOWED_METHODS` unchanged (132). Since\nAD3b (#2035) the MCP act door proposes only write rows the owner\napproved for agents by name; no row names `workflow.import`, so it is\nnever proposable (pinned in the I59 tests). This PR also moves the three\nstatus surfaces `audit:status-drift` checks (CLAUDE.md and GEMINI.md\n\"schema V101\", docs/README.md \"I1–I59\"); the rest of the status text is\nbatched into this batch's final docs PR (owner-approved exception).\n\n## Deviations from the plan\n1. `when` guards are normalised by the parser, so the canonical fixpoint\nis checked in the parser's INPUT form; stored text equals signed text,\nand the printed hash is always `workflowStepsSha256(parse(stored))`.\n2. `getWorkflowByName` also selects `schedule` and `schedule_tz` at\nV89+.\n3. New `automation/workflow-write-info.ts` (wave and action type by tool\nid), so the D50(e) modules import nothing from `connectors/`.\n4. A test helper lives under `connectors/connector-writes/` because D20\nconfines tool ids there.\n5. The dispatcher calls `isWorkflowImportMethod`, so D50(b)'s literal\nallow-list stays exact.\n\n## Verification\n26 red-proofs (signature, domain tag, canonical form, `run` step, body\n`schedule` key, human-only answer, frozen HITL set, delegate,\n`--replace`, signer change, `--signer` pin, replay floor, equal-time\nbytes, post-approval target and floor re-checks, replace drops the old\nhash, RPC and core kind checks, LAN, demo gate, act door, escaper, LF\nwrapper, object keys, `workflow list` source, the store version gate;\nD50 clauses each have a synthetic violation). `preflight:fast` passes;\nthe automation, ipc, standing, share, security, index, engine and\nconnectors suites, `security-invariants.test.ts`, the CLI and\nstructure-audit: 26,438 pass, 0 fail.\n\n## Stated bounds\nThe signature proves a key, not a person; there is no trusted-signer\nlist and no revocation. The replay floor is local and `issuedAt` is the\nexporter's clock. The share key signs both shares and bundles\n(domain-separated). Credential detection on export is a heuristic. D50\nis a text scan; the I59 tests are authoritative.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added workflow export and import for signed bundles containing\nsupported query and write steps.\n* Imports show the exact steps and any requested schedule for local\nhuman approval. Signer checks and replay protection help prevent\nunauthorized or outdated imports.\n* Added dry-run previews and workflow-list details showing import source\nand whether imported steps have changed.\n* **Documentation**\n* Updated command help, CLI reference, architecture, and security\ndocumentation for workflow sharing and its safeguards.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T19:23:51Z",
-          "tree_id": "0ff44ad6651451a6dc71941abab3c8ca564e1f05",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/02eb87255ce4ecd83eaa1da44719753e41e3abea"
-        },
-        "date": 1794944105493,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 252.81110615000324,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 256.7570461000003,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 291.34414190000354,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "edac89bbd64ccea820b8279821e472995b0622b3",
+          "message": "refactor(gateway): the paths and the profile are resolved once at boot (#2656)\n\n## What changes\n\nThe gateway works out its folders and the chosen profile **once**, in\none place, and the desktop shell reads them from `gateway.json`. The\ncommand line does the same in a pull request of its own that follows\nthis one: together they were 284 files, more than one review can take.\nThis is step 1 of truly separate profiles. No file moves, and profiles\nbehave as they do today.\n\n- **Paths:** `PlatformPaths` gains `runtimeDir` (where every client\nfinds the gateway: `gateway.json`, the IPC proof key, the desktop update\nrecord, the downloaded models), `baseConfigDir` (the profile marker and\nthe profile settings files) and `profile`. Today the two folders equal\n`dataDir` and `configDir`.\n- **Boot:** `platform/boot-paths.ts` resolves them before anything else\nand hands the result down. A profile that cannot be opened still stops\nthe gateway with the same message and exit code, but earlier: before\nfolders are created and, on Linux, before the keyring check. It never\nfalls back to the default profile.\n- **`gateway.json`** also records `profile` and `dataDir`. Readers that\ndo not know the keys ignore them. The desktop shell reads them and only\nlogs them for now.\n\n## Guards\n\n- A static rule lists which gateway files may name the two folders and\nwho may resolve a profile; the CLI joins it in the next pull request. It\nis a text scan, so a value passed on under another name is not followed.\n- The parity test for the demo folders still holds every folder the CLI\nknows equal to the gateway's.\n- The demo root moves the two new folders too (I41).\n\nNobody has to do anything.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Gateway startup now resolves profile and platform folders once,\nkeeping profile configuration, runtime state, and user data in their\nappropriate locations.\n* Gateway state records the active profile and data folder, and the\ndesktop app uses this information when connecting.\n* Logs, update state, and embedding model caches use the runtime folder.\nExisting data and configuration file locations are unchanged.\n* **Documentation**\n* Updated architecture and security guidance to reflect profile-aware\nstartup and folder handling.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T09:27:43+02:00",
+          "tree_id": "9ceebfacce8e04fdda076e1a8f71ce590c55758d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/edac89bbd64ccea820b8279821e472995b0622b3"
+        },
+        "date": 1798357096448,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.690148900004,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 280.04353329999685,
             "unit": "ms"
           }
         ]
