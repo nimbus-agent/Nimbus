@@ -201,6 +201,29 @@ $r = Stop-NimbusForInstall -InstallDir ${psq(install)}
   },
 );
 
+// A program that ends between two reads of its path has none at the second read.
+test.skipIf(skip)("a program that ends during the scan does not break it", async () => {
+  const { root, install } = stageDirs();
+  try {
+    const { out, code } = await runPs(`$ErrorActionPreference = 'Stop'
+${stopFns()}
+$script:reads = 0
+function Get-Process {
+  [CmdletBinding()] param()
+  $ending = [pscustomobject]@{ Id = 1 }
+  $ending | Add-Member -MemberType ScriptProperty -Name Path -Value {
+    $script:reads++
+    if ($script:reads -eq 1) { 'ending.exe' }
+  }
+  $ending
+}
+@(Get-NimbusInstallProcesses -InstallDir ${psq(install)}).Count`);
+    expect({ out, code }).toEqual({ out: "0", code: 0 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // CodeRabbit on #2225: two installers for one directory share the .new/.old paths, so the
 // install section is serialised by an exclusive lock taken BEFORE the stop step.
 test("the install-dir lock is taken before the stop step and released in the finally", () => {
