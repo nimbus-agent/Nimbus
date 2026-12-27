@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798362983592,
+  "lastUpdate": 1798366627989,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fba462bbca841853a29f1df47a467ffc13a2e18f",
-          "message": "feat(gateway): add incident-record sections to nimbus oncall handoff and nimbus incident investigate (incident engine IC9a) (#2043)\n\nIncident engine slice IC9a, on top of IC3 and IC4. No migration, no\nallowlist change (132), no new invariant, static rule, HITL type or\negress class.\n\n- **Handoff.** `oncall.handoff` returns an optional `records` key\n(`incident/handoff-records.ts`, pure) with the incident records opened,\nresolved, still open and smouldering (open over 4 h at the window end,\nor re-triggered from `resolved`/`closed` in the window) across all five\nincident sources, 50 per list with true totals. It is served only to a\nconnection that declared `cli` or `ui` (for other kinds the key is\nabsent). The shift window, lanes and flags are unchanged. The CLI now\ndeclares its kind before the call and renders `## Incident records`, its\ngaps and freshness lines. A malformed closed-time value is guarded by\n`json_valid` and cannot fail the brief.\n- **Investigate.** `incident.investigate` / `nimbus incident investigate\n<id> [--json]` (owner kinds only, off the LAN and the Tauri allowlist)\nreads the local index only: the Sentry issues of the service's\n`sentry_projects` from 6 h before the alert (each flagged when first\nseen at or after the deployment, timing only), the other open records of\nthe service, the data lane, the Nimbus actions IC4 linked to the record,\nand at most 10 candidate leads. Every backend whose state is not indexed\n(Datadog, Grafana, New Relic, CloudWatch) is a Gap line. No model and no\nlive call; output ends with `## Gaps` and `## Data freshness`.\n- **Deliberately not built:** the spec's live fan-out through the\nexecutor (backend reply shapes unverified; no latency bound inside an\nRPC handler), `--synthesize`, and any AgentCoordinator use. The \"Deep\nautomated investigation\" roadmap row stays open with the cuts recorded.\n- **Terminal safety:** a new `cli/src/lib/strip-terminal-text.ts` strips\nbidirectional controls as well as C0/C1 controls for the handoff and\nincident commands.\n\n**Verification.** Red-proofs for the `json_valid` guard, the 4-hour\nboundary, the service and Sentry-project filters, self-exclusions, the\ndeployment boundary, the owner-kind gate (dispatcher and order), the CLI\nkind declaration, terminal stripping, and the hardened title rendering.\n`preflight:fast` passes; incident 269, agents/_lib 739, ipc/server 726,\n`security-invariants.test.ts` 621, CLI commands 5,116 and lib 614 tests\npass. Antigravity: plan APPROVE (round 2), code APPROVE (round 1; its\none low finding, related-record totals beyond 101, is fixed with a\ntest).\n\n**Stated bounds.** Sentry data is as fresh as the last sync (shown);\nrecord lists cover only assembled records; open/resolved are as of each\nrecord's last refresh; re-trigger detection uses only the words\n`resolved` and `closed`; proposals, runbook steps and findings are not\nread (a fixed Gap); the Sentry scan is capped at the 5,000 newest rows\nin the window (shown); live reply shapes are unverified.\n\n**Docs.** `docs/architecture.md`, `docs/cli-reference.md`, roadmap\nnotes. The status paragraph, CHANGELOG top and README are batched into\nthe batch docs PR (owner-approved exception).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus incident investigate <id> [--json]` to show an\ninvestigation brief with indexed Sentry issues, related incidents,\nlinked actions, candidate leads, data freshness, and known gaps. The\ninvestigation uses indexed data and does not include live backend\nsearches.\n* On-call handoffs for CLI and desktop clients can include incident\nrecords opened, resolved, still open, or smouldering during the selected\ntime window. Record sections include freshness and known gaps, and can\nbe filtered by service.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T21:17:59Z",
-          "tree_id": "252876bbdb5ab57745c7918230dd6bdf084f38cb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fba462bbca841853a29f1df47a467ffc13a2e18f"
-        },
-        "date": 1794950776002,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 196.23482094999818,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 196.12631409999813,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 296.4179558500051,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b9f18785a73c702632d379a285a861f2286db117",
+          "message": "fix(connectors): removing one Google or Microsoft connector signs out that one only (#2680)\n\n## What was wrong\n\n- `nimbus connector remove` deleted every Google (or Microsoft) sign-in\nwhen none of that provider's connectors had indexed anything yet:\nremoving Google Calendar signed Gmail out.\n- Otherwise it left the sign-in saved, so a removed connector could sync\nagain after a restart.\n\n## What changes\n\nRemoving one connector signs out that one only, and it stays signed out\nuntil a new `nimbus connector auth`. The provider's other connectors\nstay signed in. The last removal leaves no key of the provider.\n\n- **Google:** a kept connector that used the shared `google.oauth` gets\nits own copy, then the shared key goes.\n- **Microsoft:** all connectors read `microsoft.oauth`, so each one's\nown key now says whether it is connected. The gateway no longer copies\nthe shared key to missing own keys at each start.\n- **A removal that is interrupted** never leaves a kept connector\nwithout its sign-in: every copy is written before the first delete, a\nfailure puts the keys back, and the next start finishes what was left. A\ntest stops it at every single Vault write, and at every step of putting\nthe keys back.\n- **A sign-in that cannot be read for the moment** (Linux keyring,\nlocked macOS Keychain) stops the removal instead of counting as \"not\nsigned in\".\n- **A token refresh** no longer writes a deleted key again, and keeps\nthe recorded scopes when the provider's answer names none.\n- **Gmail** no longer reads another connector's scopes from the shared\nGoogle key.\n\n## Stated bounds\n\n- A Google sign-in with custom `--scopes` for several connectors still\nserves them all through the shared key, a removed one included.\n- An installation with only `microsoft.oauth` and no own keys treats all\nthree Microsoft connectors as connected until the first sign-in or\nremoval. After a sign-in to one, the others need their own.\n\n## Who must act\n\nOnly the owner of such a Microsoft installation, or someone whose\nconnector was signed out by the old removal: one `nimbus connector auth`\nfor each connector that is not connected.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Removing a Google or Microsoft connector now signs out only that\nconnector while preserving other connected services where possible.\n* Microsoft services are recognized as connected based on their own\nsign-in status, and only connected services are started.\n* Google shared credentials are used only when they include the scopes\nrequired by the requested service.\n* **Bug Fixes**\n* Preserved existing OAuth scopes when a token refresh response omits\nthem.\n* Prevented a late token refresh from overwriting newer sign-in or\nsign-out changes.\n  * Added recovery for unreadable Microsoft credentials during startup.\n* **Documentation**\n* Updated connector removal, sign-in behavior, and credential recovery\nguidance.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T10:05:53Z",
+          "tree_id": "c411dc5738b95a375cd69cfc4eaf7524943fdcb2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b9f18785a73c702632d379a285a861f2286db117"
+        },
+        "date": 1798366621314,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 304.6097270500046,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 300.7007573999919,
             "unit": "ms"
           }
         ]
