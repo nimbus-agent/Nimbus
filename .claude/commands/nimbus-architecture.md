@@ -70,7 +70,7 @@ nimbus/
 ### `packages/cli/src/`
 
 - `commands/` — one file per CLI subcommand (74 top-level commands registered in `COMMAND_HANDLERS`, `packages/cli/src/index.ts`, when last counted on 2026-10-03 — verify the live map rather than this count): `start`, `stop`, `status`, `db`, `diag`, `tail`, `query`, `telemetry`, `tui`, `update`, `doctor`, `config`, `profile`, `serve`, `test`, `ask`, `explain`, `catchup`, `changelog`, `conflicts`, `decisions`, `demo`, `expert`, `ghost`, `glossary`, `huddle`, `impact`, `janitor`, `index`, `init`, `vault`, `audit`, `connector`, `data`, `deploy`, `extension`, `people`, `preflight`, `search`, `security`, `session`, `workflow`, `watch`, `why`, `repl`, `run`, `scaffold`, `lan`, `llm`, `media`, `metrics`, `standup`, `oncall`, `stats`, `negotiate`, `owners`, `pre-mortem`, `team`, `identity`, `scim`, `policy`, `chatops`, `tribal`, `admin`, `share`, `verify-share`, `mcp-server`, `prove`, `egress`, `exec`, `clip`, `computer`, `tool`, `wow`. (`bench` and `fleet` are dispatched in separate branches, because both return an exit code the generic handler path would discard; there is no `docs` command.)
-- `tui/` — Ink-based TUI components (Phase 4): `App.tsx`, `QueryInput.tsx`, `ConnectorHealth.tsx`, `WatcherPane.tsx`, `SubTaskPane.tsx`
+- `tui/` — Ink-based TUI (Phase 4), one column: `App.tsx`, `Conversation.tsx`, `QueryInput.tsx`, `ApprovalBox.tsx`, `StatusLine.tsx`; state in `state.ts` + `tui-store.ts`, keys in `keyboard.ts`
 
 ### `packages/ui/src/` (Tauri desktop — Phase 4)
 

@@ -1,60 +1,54 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useIpc } from "./ipc-context.ts";
-import type { TuiMode } from "./state.ts";
 
 export interface IpcPollState<T> {
-  data: T | null;
+  /** `undefined` until a first answer: an answer of `null` is an answer. */
+  data: T | undefined;
   error: Error | null;
+  /** There is data, and the gateway is gone or the last call failed. */
   stale: boolean;
 }
 
-export function useIpcPoll<T>(method: string, intervalMs: number, mode: TuiMode): IpcPollState<T> {
+export function useIpcPoll<T>(
+  method: string,
+  intervalMs: number,
+  disconnected: boolean,
+): IpcPollState<T> {
   const { client, logger } = useIpc();
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<Error | null>(null);
-  const stale = mode === "disconnected";
-  const mountedRef = useRef(true);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (mode === "disconnected") {
+    if (disconnected) {
       return undefined;
     }
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let dropped = false;
     const run = async (): Promise<void> => {
       try {
         const next = await client.call<T>(method);
-        if (!mountedRef.current) {
-          return;
+        if (!dropped) {
+          setData(() => next);
+          setError(null);
         }
-        setData(next);
-        setError(null);
       } catch (e) {
-        if (!mountedRef.current) {
-          return;
+        if (!dropped) {
+          const wrapped = e instanceof Error ? e : new Error(String(e));
+          setError(wrapped);
+          logger.debug({ event: "tui.poll.error", method, err: wrapped.message }, "poll failed");
         }
-        const wrapped = e instanceof Error ? e : new Error(String(e));
-        setError(wrapped);
-        logger.debug({ event: "tui.poll.error", method, err: wrapped.message }, "poll failed");
       }
     };
     void run();
-    timer = setInterval(() => {
+    const timer = setInterval(() => {
       void run();
     }, intervalMs);
     return () => {
-      if (timer !== null) {
-        clearInterval(timer);
-      }
+      dropped = true;
+      clearInterval(timer);
     };
-  }, [client, logger, method, intervalMs, mode]);
+  }, [client, logger, method, intervalMs, disconnected]);
 
+  const stale = data !== undefined && (disconnected || error !== null);
   return { data, error, stale };
 }

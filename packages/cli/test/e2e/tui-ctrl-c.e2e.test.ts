@@ -1,5 +1,5 @@
 /**
- * Ctrl+C in `nimbus tui`, in a real terminal. The component tests hand the key to the app; whether a
+ * Ctrl+C, a paste and Esc in `nimbus tui`, in a real terminal. The component tests hand the key to the app; whether a
  * terminal does so depends on raw mode and on Ink's own Ctrl+C, which only a terminal shows.
  */
 import { afterAll, expect, test } from "bun:test";
@@ -12,7 +12,7 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 });
 
-test("the first Ctrl+C stops the model and keeps the app open, the second exits", async () => {
+test("Ctrl+C stops the model, a held one keeps the app open, two when idle exit", async () => {
   const log = join(dir, "calls.log");
   let screen = "";
   const decoder = new TextDecoder();
@@ -38,20 +38,46 @@ test("the first Ctrl+C stops the model and keeps the app open, the second exits"
     }
     if (!met()) throw new Error(`${what} (exit ${String(child.exitCode)}): ${calls()}\n${screen}`);
   };
+  const stopped = (id: string): Promise<void> =>
+    until(`${id} was not stopped`, () =>
+      calls().includes(`engine.cancelStream {"streamId":"${id}"}`),
+    );
+  const asked = (input: string): Promise<void> =>
+    until(`${input} was not sent`, () => calls().includes(`engine.askStream {"input":"${input}"`));
   try {
-    await until("no input line", () => screen.includes("nimbus>"));
+    await until("no input line", () => screen.includes("Ctrl+C twice to exit"));
     child.terminal?.write("hi");
     child.terminal?.write("\r");
-    await until("the question was not sent", () =>
-      calls().includes('engine.askStream {"input":"hi"'),
-    );
+    await asked("hi");
     child.terminal?.write("\x03");
-    await until("the model was not stopped", () =>
-      calls().includes('engine.cancelStream {"streamId":"s1"}'),
-    );
+    await stopped("s1");
     await until("nothing on the screen", () => screen.includes("(canceled by user)"));
     expect(child.exitCode).toBeNull();
-    // Two at once: on a slow machine the first press above may be more than two seconds ago.
+
+    // A held key: the first stops the answer, the repeats after it must not exit.
+    child.terminal?.write("more\r");
+    await asked("more");
+    child.terminal?.write("\x03");
+    await Bun.sleep(300);
+    for (let i = 0; i < 60; i++) {
+      child.terminal?.write("\x03");
+      await Bun.sleep(30);
+    }
+    await stopped("s2");
+    expect(child.exitCode).toBeNull();
+
+    // A pasted line break stays in the box; only the Enter after it sends.
+    child.terminal?.write("\x1b[200~one\rtwo\x1b[201~");
+    child.terminal?.write("\r");
+    await asked("one\\ntwo");
+    expect(calls()).not.toContain('"input":"one"');
+
+    child.terminal?.write("\x1b");
+    await stopped("s3");
+
+    // Longer than the time in which a Ctrl+C after a stop is ignored. Two at once: on a slow
+    // machine a first press alone may be more than two seconds before the second.
+    await Bun.sleep(1_500);
     child.terminal?.write("\x03\x03");
     expect(await child.exited).toBe(0);
     expect(calls()).toContain("exit");

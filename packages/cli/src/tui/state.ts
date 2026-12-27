@@ -1,4 +1,7 @@
-/** One `consent.request` the owner has not answered yet, reduced to what the banner shows. */
+import { fenceAfter, takeCompleteBlocks } from "./blocks.ts";
+import { type ModelName, placeOf, type TuiEntry } from "./entries.ts";
+
+/** One `consent.request` the owner has not answered yet, reduced to what is shown. */
 export interface HitlRequest {
   readonly requestId: string;
   /** The gateway-built prompt, already stripped of terminal control text. */
@@ -7,120 +10,301 @@ export interface HitlRequest {
   readonly label: string;
 }
 
-export type TuiMode = "idle" | "streaming" | "awaiting-hitl" | "disconnected";
+export type TuiMode = "idle" | "submitting" | "streaming" | "awaiting-hitl" | "disconnected";
+
+export type HitlChoice = "approve" | "reject";
 
 export interface TuiState {
-  mode: TuiMode;
-  activeStreamId: string | null;
-  liveBuffer: string;
+  readonly mode: TuiMode;
+  /** Goes up at a start, a stop and a disconnect: what settles for an older number is stale. */
+  readonly runId: number;
+  /** A question was sent and its stream id is not here yet. */
+  readonly submitting: boolean;
+  readonly activeStreamId: string | null;
+  /** Stream actions that came while the id was not here yet: both can be in one read. */
+  readonly early: readonly StreamAction[];
+  readonly runStartedAt: number;
+  /** The part of the answer whose block is not complete. */
+  readonly liveBuffer: string;
+  /** The code fence open at the start of `liveBuffer`. */
+  readonly openFence: string | null;
+  /** A block of this answer is printed already. */
+  readonly answerStarted: boolean;
   /** Unanswered requests in arrival order; the first is the one on screen. */
-  hitlQueue: readonly HitlRequest[];
-  lastError: string | null;
+  readonly hitlQueue: readonly HitlRequest[];
+  /** The choice and the arrival time belong to the first request only. */
+  readonly hitlSelected: HitlChoice;
+  readonly hitlShownAt: number;
+  readonly entries: readonly TuiEntry[];
+  readonly header: {
+    readonly version: string | undefined;
+    readonly model: ModelName | undefined;
+    /** Calls that have not settled. */
+    readonly waiting: number;
+    readonly added: boolean;
+  };
 }
 
 export type TuiAction =
-  | { type: "submit"; streamId: string; query: string }
+  | { type: "submit"; query: string; at: number }
+  | { type: "stream-started"; runId: number; streamId: string }
   | { type: "stream-token"; streamId: string; text: string }
-  | { type: "stream-done"; streamId: string }
+  | { type: "stream-done"; streamId: string; at: number; model?: ModelName | undefined }
   | { type: "stream-error"; streamId: string; error: string }
-  | { type: "hitl-requested"; request: HitlRequest }
-  | { type: "hitl-answered"; requestId: string }
+  | { type: "hitl-requested"; request: HitlRequest; at: number }
+  | { type: "hitl-select"; choice: HitlChoice }
+  | { type: "hitl-answered"; requestId: string; approved: boolean; at: number }
+  | { type: "note"; text: string }
   | { type: "cancel" }
   | { type: "disconnect" }
   | { type: "reconnect" }
-  | { type: "flush-live" };
+  | { type: "header-info"; version?: string | undefined; model?: ModelName | undefined }
+  | { type: "header-due" };
+
+type StreamAction = Extract<TuiAction, { type: "stream-token" | "stream-done" | "stream-error" }>;
 
 export const initialTuiState: TuiState = {
   mode: "idle",
+  runId: 0,
+  submitting: false,
   activeStreamId: null,
+  early: [],
+  runStartedAt: 0,
   liveBuffer: "",
+  openFence: null,
+  answerStarted: false,
   hitlQueue: [],
-  lastError: null,
+  hitlSelected: "reject",
+  hitlShownAt: 0,
+  entries: [],
+  header: { version: undefined, model: undefined, waiting: 2, added: false },
+};
+
+export function runUnderWay(state: TuiState): boolean {
+  return state.submitting || state.activeStreamId !== null;
+}
+
+/** The mode of a connected app. */
+function connectedMode(state: TuiState): TuiMode {
+  if (state.hitlQueue.length > 0) {
+    return "awaiting-hitl";
+  }
+  if (state.submitting) {
+    return "submitting";
+  }
+  return state.activeStreamId === null ? "idle" : "streaming";
+}
+
+function settled(state: TuiState): TuiState {
+  return state.mode === "disconnected" ? state : { ...state, mode: connectedMode(state) };
+}
+
+/** The header is always the first entry, with what is known when the first one is added. */
+function withHeader(state: TuiState): TuiState {
+  if (state.header.added) {
+    return state;
+  }
+  const { version, model } = state.header;
+  return {
+    ...state,
+    entries: [{ kind: "header", version, model }, ...state.entries],
+    header: { ...state.header, added: true },
+  };
+}
+
+function append(state: TuiState, ...added: TuiEntry[]): TuiState {
+  if (added.length === 0) {
+    return state;
+  }
+  const next = withHeader(state);
+  return { ...next, entries: [...next.entries, ...added] };
+}
+
+function appendAnswer(state: TuiState, text: string, openFence: string | null): TuiState {
+  // Blank lines before the first word are not the start of the answer.
+  if (!state.answerStarted && text.trim() === "") {
+    return state;
+  }
+  const entry: TuiEntry = { kind: "answer", text, openFence, first: !state.answerStarted };
+  return { ...append(state, entry), answerStarted: true };
+}
+
+/** Moves the text so far into the entries, and keeps a fence it left open. */
+function flushLive(state: TuiState): TuiState {
+  if (state.liveBuffer === "") {
+    return state;
+  }
+  const printed = appendAnswer(state, state.liveBuffer.replace(/\n+$/u, ""), state.openFence);
+  return { ...printed, liveBuffer: "", openFence: fenceAfter(state.liveBuffer, state.openFence) };
+}
+
+/** A run that is over takes its open requests with it: the gateway has settled them. */
+function endRun(state: TuiState): TuiState {
+  return settled({
+    ...state,
+    submitting: false,
+    activeStreamId: null,
+    early: [],
+    openFence: null,
+    hitlQueue: [],
+  });
+}
+
+function submit(state: TuiState, query: string, at: number): TuiState {
+  const asked = append(state, { kind: "query", text: query });
+  return settled({
+    ...asked,
+    runId: state.runId + 1,
+    submitting: true,
+    activeStreamId: null,
+    early: [],
+    runStartedAt: at,
+    liveBuffer: "",
+    openFence: null,
+    answerStarted: false,
+  });
+}
+
+function streamToken(state: TuiState, text: string): TuiState {
+  const taken = takeCompleteBlocks(state.liveBuffer + text, state.openFence);
+  const printed = taken.blocks.reduce((s, b) => appendAnswer(s, b.text, b.openFence), state);
+  return { ...printed, liveBuffer: taken.rest, openFence: taken.openFence };
+}
+
+function metaLine(state: TuiState, at: number, model: ModelName | undefined): string {
+  const seconds = `${String(Math.max(0, Math.round((at - state.runStartedAt) / 1000)))}s`;
+  const named = model === undefined ? [] : [model.name, placeOf(model)];
+  return [...named, seconds].filter((part) => part !== undefined).join(" · ");
+}
+
+function streamDone(state: TuiState, at: number, model: ModelName | undefined): TuiState {
+  const printed = append(flushLive(state), { kind: "meta", text: metaLine(state, at, model) });
+  return endRun(printed);
+}
+
+/** Puts the first request's prompt under the text so far, with Reject selected. */
+function present(state: TuiState, at: number): TuiState {
+  const front = state.hitlQueue[0];
+  if (front === undefined) {
+    return state;
+  }
+  const printed = append(flushLive(state), {
+    kind: "prompt",
+    label: front.label,
+    text: front.prompt,
+  });
+  return { ...printed, hitlSelected: "reject", hitlShownAt: at };
+}
+
+function hitlRequested(state: TuiState, request: HitlRequest, at: number): TuiState {
+  const queued = { ...state, hitlQueue: [...state.hitlQueue, request] };
+  const next = state.hitlQueue.length === 0 ? present(queued, at) : queued;
+  // A request can be shown to a gateway that was thought gone: it takes the keys.
+  return { ...next, mode: "awaiting-hitl" };
+}
+
+function outcomeLine(request: HitlRequest, approved: boolean): TuiEntry {
+  const text = approved ? `✓ approved ${request.label}` : `✗ rejected ${request.label}`;
+  return { kind: "outcome", text };
+}
+
+/** The outcome is printed before the next request's prompt. */
+function hitlAnswered(state: TuiState, requestId: string, approved: boolean, at: number): TuiState {
+  const answered = state.hitlQueue.find((r) => r.requestId === requestId);
+  if (answered === undefined) {
+    return state;
+  }
+  const wasFront = state.hitlQueue[0] === answered;
+  const rest = state.hitlQueue.filter((r) => r !== answered);
+  const printed = append({ ...state, hitlQueue: rest }, outcomeLine(answered, approved));
+  return settled(wasFront ? present(printed, at) : printed);
+}
+
+/** A stop: the text so far, the line that says so, and one refusal for each open request. */
+function cancel(state: TuiState): TuiState {
+  const stopped: TuiEntry[] = runUnderWay(state)
+    ? [{ kind: "error", text: "(canceled by user)" }]
+    : [];
+  const refused = state.hitlQueue.map((r) => outcomeLine(r, false));
+  const printed = append(flushLive(state), ...stopped, ...refused);
+  return endRun({ ...printed, runId: state.runId + 1 });
+}
+
+function disconnect(state: TuiState): TuiState {
+  const ended = endRun({ ...flushLive(state), runId: state.runId + 1 });
+  return { ...ended, mode: "disconnected" };
+}
+
+function headerInfo(
+  state: TuiState,
+  action: Extract<TuiAction, { type: "header-info" }>,
+): TuiState {
+  if (state.header.added) {
+    return state;
+  }
+  const next: TuiState = {
+    ...state,
+    header: {
+      ...state.header,
+      version: action.version ?? state.header.version,
+      model: action.model ?? state.header.model,
+      waiting: state.header.waiting - 1,
+    },
+  };
+  return next.header.waiting > 0 ? next : withHeader(next);
+}
+
+/** Stream actions of a run that is no longer the current one change nothing. */
+function stream(state: TuiState, action: StreamAction): TuiState {
+  if (state.submitting) {
+    return { ...state, early: [...state.early, action] };
+  }
+  if (state.activeStreamId !== action.streamId) {
+    return state;
+  }
+  switch (action.type) {
+    case "stream-token":
+      return streamToken(state, action.text);
+    case "stream-done":
+      return streamDone(state, action.at, action.model);
+    case "stream-error":
+      return endRun(append(flushLive(state), { kind: "error", text: action.error }));
+  }
+}
+
+function streamStarted(state: TuiState, runId: number, streamId: string): TuiState {
+  if (runId !== state.runId || !state.submitting) {
+    return state;
+  }
+  const started = settled({ ...state, submitting: false, activeStreamId: streamId, early: [] });
+  return state.early.reduce(stream, started);
+}
+
+type Reducers = {
+  readonly [T in TuiAction["type"]]: (
+    state: TuiState,
+    action: Extract<TuiAction, { type: T }>,
+  ) => TuiState;
+};
+
+const REDUCERS: Reducers = {
+  submit: (s, a) => submit(s, a.query, a.at),
+  "stream-started": (s, a) => streamStarted(s, a.runId, a.streamId),
+  "stream-token": stream,
+  "stream-done": stream,
+  "stream-error": stream,
+  "hitl-requested": (s, a) => hitlRequested(s, a.request, a.at),
+  "hitl-select": (s, a) => ({ ...s, hitlSelected: a.choice }),
+  "hitl-answered": (s, a) => hitlAnswered(s, a.requestId, a.approved, a.at),
+  note: (s, a) => append(s, { kind: "error", text: a.text }),
+  cancel: (s) => cancel(s),
+  disconnect: (s) => disconnect(s),
+  reconnect: (s) => (s.mode === "disconnected" ? { ...s, mode: connectedMode(s) } : s),
+  "header-info": (s, a) => headerInfo(s, a),
+  "header-due": (s) => withHeader(s),
 };
 
 export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
-  switch (action.type) {
-    case "submit":
-      return {
-        ...state,
-        // A request can arrive before the reply that carries the stream id; its banner keeps the keys.
-        mode: state.hitlQueue.length > 0 ? "awaiting-hitl" : "streaming",
-        activeStreamId: action.streamId,
-        liveBuffer: "",
-        lastError: null,
-      };
-
-    case "stream-token":
-      if (state.activeStreamId !== action.streamId) {
-        return state;
-      }
-      return { ...state, liveBuffer: state.liveBuffer + action.text };
-
-    case "stream-done":
-      if (state.activeStreamId !== action.streamId) {
-        return state;
-      }
-      // The gateway has settled every request of a finished run (answered, or timed out as refused).
-      return { ...state, mode: "idle", activeStreamId: null, hitlQueue: [] };
-
-    case "stream-error":
-      if (state.activeStreamId !== action.streamId) {
-        return state;
-      }
-      return {
-        ...state,
-        mode: "idle",
-        activeStreamId: null,
-        hitlQueue: [],
-        lastError: action.error,
-      };
-
-    case "hitl-requested":
-      return {
-        ...state,
-        mode: "awaiting-hitl",
-        hitlQueue: [...state.hitlQueue, action.request],
-      };
-
-    case "hitl-answered": {
-      const hitlQueue = state.hitlQueue.filter((r) => r.requestId !== action.requestId);
-      if (hitlQueue.length === state.hitlQueue.length) {
-        return state;
-      }
-      if (hitlQueue.length > 0) {
-        return { ...state, hitlQueue };
-      }
-      return {
-        ...state,
-        mode: state.activeStreamId === null ? "idle" : "streaming",
-        hitlQueue,
-      };
-    }
-
-    case "cancel":
-      return {
-        ...state,
-        mode: state.hitlQueue.length > 0 ? "awaiting-hitl" : "idle",
-        activeStreamId: null,
-      };
-
-    case "disconnect":
-      return {
-        ...state,
-        mode: "disconnected",
-        activeStreamId: null,
-        hitlQueue: [],
-      };
-
-    case "reconnect":
-      return { ...state, mode: "idle" };
-
-    case "flush-live":
-      return { ...state, liveBuffer: "", lastError: null };
-
-    default: {
-      action satisfies never;
-      return state;
-    }
-  }
+  const reduce = REDUCERS[action.type] as (s: TuiState, a: TuiAction) => TuiState;
+  return reduce(state, action);
 }

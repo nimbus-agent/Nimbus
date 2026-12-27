@@ -1,203 +1,251 @@
 import { describe, expect, test } from "bun:test";
 
+import type { TuiEntry } from "./entries.ts";
 import { initialTuiState, type TuiAction, type TuiState, tuiReducer } from "./state.ts";
+import { createTuiStore } from "./tui-store.ts";
 
-function reduce(actions: TuiAction[], from: TuiState = initialTuiState): TuiState {
+function reduce(actions: readonly TuiAction[], from: TuiState = initialTuiState): TuiState {
   return actions.reduce((s, a) => tuiReducer(s, a), from);
 }
 
 const R1 = { requestId: "r1", prompt: "Merge PR 7?", label: "github.pr.merge" };
 const R2 = { requestId: "r2", prompt: "Post to #x?", label: "slack.message.post" };
 
-describe("tuiReducer", () => {
-  test("initial state is idle", () => {
-    expect(initialTuiState.mode).toBe("idle");
-    expect(initialTuiState.activeStreamId).toBeNull();
-    expect(initialTuiState.liveBuffer).toBe("");
-    expect(initialTuiState.hitlQueue).toEqual([]);
+const ASK: TuiAction = { type: "submit", query: "q", at: 1_000 };
+const STARTED: TuiAction = { type: "stream-started", runId: 1, streamId: "s1" };
+const RUNNING: readonly TuiAction[] = [ASK, STARTED];
+const token = (text: string): TuiAction => ({ type: "stream-token", streamId: "s1", text });
+const request = (r: typeof R1, at = 2_000): TuiAction => ({
+  type: "hitl-requested",
+  request: r,
+  at,
+});
+const answered = (requestId: string, approved: boolean): TuiAction => ({
+  type: "hitl-answered",
+  requestId,
+  approved,
+  at: 3_000,
+});
+const DONE: TuiAction = { type: "stream-done", streamId: "s1", at: 15_000 };
+
+/** The entries as one word each, so that an order reads at a glance. */
+function printed(state: TuiState): string[] {
+  return state.entries.map((e: TuiEntry) => {
+    switch (e.kind) {
+      case "header":
+        return "header";
+      case "prompt":
+        return `prompt:${e.label}`;
+      default:
+        return `${e.kind}:${e.text}`;
+    }
+  });
+}
+
+describe("asking", () => {
+  test("Enter starts a run at once, under the header; the id makes it streaming", () => {
+    const asked = reduce([ASK]);
+    expect(asked.mode).toBe("submitting");
+    expect(asked.runId).toBe(1);
+    expect(printed(asked)).toEqual(["header", "query:q"]);
+    const started = tuiReducer(asked, STARTED);
+    expect(started.mode).toBe("streaming");
+    expect(started.activeStreamId).toBe("s1");
   });
 
-  test("submit transitions idle -> streaming", () => {
-    const s = reduce([{ type: "submit", streamId: "s1", query: "hello" }]);
-    expect(s.mode).toBe("streaming");
-    expect(s.activeStreamId).toBe("s1");
-    expect(s.liveBuffer).toBe("");
+  test("the id of a run that was stopped changes nothing", () => {
+    const stopped = reduce([ASK, { type: "cancel" }]);
+    expect(tuiReducer(stopped, STARTED)).toBe(stopped);
+    expect(stopped.runId).toBe(2);
   });
 
-  test("streamToken appends to live buffer while streaming", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-token", streamId: "s1", text: "foo " },
-      { type: "stream-token", streamId: "s1", text: "bar" },
+  test("what comes before the id is kept until it is here, and only for that id", () => {
+    const other: TuiAction = { type: "stream-token", streamId: "s0", text: "old" };
+    const early = reduce([ASK, other, token("one"), DONE]);
+    expect(early.mode).toBe("submitting");
+    expect(printed(early)).toEqual(["header", "query:q"]);
+    const done = tuiReducer(early, STARTED);
+    expect(printed(done).slice(2)).toEqual(["answer:one", "meta:14s"]);
+    expect(done.mode).toBe("idle");
+    expect(done.early).toEqual([]);
+  });
+
+  test("an error that comes before the id ends the run", () => {
+    const failed = reduce([
+      ASK,
+      { type: "stream-error", streamId: "s1", error: "no model" },
+      STARTED,
     ]);
-    expect(s.liveBuffer).toBe("foo bar");
+    expect(printed(failed).at(-1)).toBe("error:no model");
+    expect(failed.mode).toBe("idle");
   });
 
-  test("streamToken for non-active streamId is ignored", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-token", streamId: "stale", text: "ignored" },
-    ]);
-    expect(s.liveBuffer).toBe("");
+  test("a stop forgets what came early", () => {
+    expect(reduce([ASK, token("one"), { type: "cancel" }]).early).toEqual([]);
   });
 
-  test("streamDone returns to idle and clears active streamId", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-token", streamId: "s1", text: "hi" },
-      { type: "stream-done", streamId: "s1" },
-    ]);
-    expect(s.mode).toBe("idle");
-    expect(s.activeStreamId).toBeNull();
+  test("complete blocks are printed, the rest stays live, and the end adds the time", () => {
+    const live = reduce([...RUNNING, token("one\n\ntw"), token("o")]);
+    expect(printed(live)).toEqual(["header", "query:q", "answer:one\n"]);
+    expect(live.liveBuffer).toBe("two");
+    const done = tuiReducer(live, DONE);
+    expect(printed(done).slice(3)).toEqual(["answer:two", "meta:14s"]);
+    expect(done.mode).toBe("idle");
+    expect(done.liveBuffer).toBe("");
+    expect(done.entries.filter((e) => e.kind === "answer" && e.first)).toHaveLength(1);
   });
 
-  test("streamError returns to idle and records the error text", () => {
+  test("the model, its place and the seconds after an answer", () => {
+    const done = reduce([
+      ...RUNNING,
+      { ...DONE, type: "stream-done", model: { name: "qwen3:14b", isLocal: true } },
+    ] as TuiAction[]);
+    expect(printed(done).at(-1)).toBe("meta:qwen3:14b · on this computer · 14s");
+  });
+
+  test("an error comes after the text, not instead of it", () => {
     const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
+      ...RUNNING,
+      token("partial"),
       { type: "stream-error", streamId: "s1", error: "boom" },
     ]);
-    expect(s.mode).toBe("idle");
-    expect(s.lastError).toBe("boom");
+    expect(printed(s).slice(2)).toEqual(["answer:partial", "error:boom"]);
   });
 
-  test("disconnect from any state transitions to disconnected", () => {
-    const fromStreaming = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "disconnect" },
-    ]);
-    expect(fromStreaming.mode).toBe("disconnected");
-    expect(fromStreaming.activeStreamId).toBeNull();
+  test("late events of another stream return the same state", () => {
+    const s = reduce([...RUNNING, token("hello")]);
+    for (const late of [
+      { type: "stream-token", streamId: "old", text: "x" },
+      { type: "stream-done", streamId: "old", at: 1 },
+      { type: "stream-error", streamId: "old", error: "x" },
+    ] as const) {
+      expect(tuiReducer(s, late)).toBe(s);
+    }
   });
+});
 
-  test("reconnect from disconnected returns to idle", () => {
-    const s = reduce([{ type: "disconnect" }, { type: "reconnect" }]);
-    expect(s.mode).toBe("idle");
-  });
-
-  test("cancel during streaming flips to idle without erasing live buffer", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-token", streamId: "s1", text: "partial " },
-      { type: "cancel" },
-    ]);
+describe("stopping", () => {
+  test("a block, the tail and the line that says so are added in one step", () => {
+    const s = reduce([...RUNNING, token("a\n\nb"), { type: "cancel" }]);
+    expect(printed(s).slice(2)).toEqual(["answer:a\n", "answer:b", "error:(canceled by user)"]);
     expect(s.mode).toBe("idle");
     expect(s.activeStreamId).toBeNull();
-    expect(s.liveBuffer).toContain("partial");
   });
 
-  test("cancel keeps an open approval on screen until it is answered", () => {
-    const request = { requestId: "r1", prompt: "Send it?", label: "x.send" };
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "hitl-requested", request },
-      { type: "cancel" },
-    ]);
-    expect(s.mode).toBe("awaiting-hitl");
-    expect(s.hitlQueue).toEqual([request]);
-    expect(s.activeStreamId).toBeNull();
-  });
-
-  test("flush-live clears the live buffer (used after ResultStream moves to <Static>)", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-token", streamId: "s1", text: "hi" },
-      { type: "stream-done", streamId: "s1" },
-      { type: "flush-live" },
-    ]);
-    expect(s.liveBuffer).toBe("");
-  });
-
-  test("stream-done for non-active streamId is ignored (returns same state reference)", () => {
-    const before = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-token", streamId: "s1", text: "hello" },
-    ]);
-    const after = tuiReducer(before, { type: "stream-done", streamId: "stale" });
-    // same reference = no state change
-    expect(after).toBe(before);
-    expect(after.mode).toBe("streaming");
-    expect(after.activeStreamId).toBe("s1");
-    expect(after.liveBuffer).toBe("hello");
-  });
-
-  test("stream-error for non-active streamId is ignored (returns same state reference)", () => {
-    const before = reduce([{ type: "submit", streamId: "s1", query: "q" }]);
-    const after = tuiReducer(before, { type: "stream-error", streamId: "stale", error: "oops" });
-    expect(after).toBe(before);
-    expect(after.mode).toBe("streaming");
-    expect(after.lastError).toBeNull();
-  });
-
-  test("submit clears a previous lastError", () => {
-    const withError = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "stream-error", streamId: "s1", error: "previous error" },
-    ]);
-    expect(withError.lastError).toBe("previous error");
-
-    const s = tuiReducer(withError, { type: "submit", streamId: "s2", query: "retry" });
-    expect(s.mode).toBe("streaming");
-    expect(s.activeStreamId).toBe("s2");
-    expect(s.lastError).toBeNull();
-  });
-
-  test("hitl-requested while streaming shows the request and keeps the stream", () => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "hitl-requested", request: R1 },
-    ]);
-    expect(s.mode).toBe("awaiting-hitl");
-    expect(s.activeStreamId).toBe("s1");
-    expect(s.hitlQueue).toEqual([R1]);
-  });
-
-  test("answering one of two requests leaves the other waiting; answering both resumes the stream", () => {
-    const one = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "hitl-requested", request: R1 },
-      { type: "hitl-requested", request: R2 },
-      { type: "hitl-answered", requestId: "r1" },
-    ]);
-    expect(one.mode).toBe("awaiting-hitl");
-    expect(one.hitlQueue).toEqual([R2]);
-    const none = tuiReducer(one, { type: "hitl-answered", requestId: "r2" });
-    expect(none.mode).toBe("streaming");
-    expect(none.hitlQueue).toEqual([]);
-  });
-
-  test("hitl-answered for an unknown request returns the same state reference", () => {
-    const before = reduce([{ type: "hitl-requested", request: R1 }]);
-    expect(tuiReducer(before, { type: "hitl-answered", requestId: "other" })).toBe(before);
-  });
-
-  test("hitl-answered with no active stream returns to idle", () => {
-    const s = reduce([
-      { type: "hitl-requested", request: R1 },
-      { type: "hitl-answered", requestId: "r1" },
-    ]);
-    expect(s.mode).toBe("idle");
-  });
-
-  test("a request that arrives before submit keeps the keys on the banner", () => {
-    const s = reduce([
-      { type: "hitl-requested", request: R1 },
-      { type: "submit", streamId: "s1", query: "q" },
-    ]);
-    expect(s.mode).toBe("awaiting-hitl");
-    expect(s.activeStreamId).toBe("s1");
-  });
-
-  test.each([
-    { type: "stream-done", streamId: "s1" },
-    { type: "stream-error", streamId: "s1", error: "boom" },
-    { type: "disconnect" },
-  ] as const)("$type clears an unanswered request", (end) => {
-    const s = reduce([
-      { type: "submit", streamId: "s1", query: "q" },
-      { type: "hitl-requested", request: R1 },
-      end,
+  test("open requests are refused in the same step, and only the first printed its prompt", () => {
+    const s = reduce([...RUNNING, request(R1), request(R2), { type: "cancel" }]);
+    expect(printed(s).slice(2)).toEqual([
+      "prompt:github.pr.merge",
+      "error:(canceled by user)",
+      "outcome:✗ rejected github.pr.merge",
+      "outcome:✗ rejected slack.message.post",
     ]);
     expect(s.hitlQueue).toEqual([]);
-    expect(s.mode).toBe(end.type === "disconnect" ? "disconnected" : "idle");
+    expect(s.mode).toBe("idle");
+  });
+
+  test("with nothing running it prints nothing", () => {
+    expect(printed(reduce([{ type: "cancel" }]))).toEqual([]);
+  });
+
+  test("a disconnect adds the text so far and ends the run; a stop then keeps the banner", () => {
+    const gone = reduce([...RUNNING, token("half"), request(R1), { type: "disconnect" }]);
+    expect(gone.mode).toBe("disconnected");
+    expect(gone.hitlQueue).toEqual([]);
+    expect(gone.runId).toBe(2);
+    expect(printed(gone)).toContain("answer:half");
+    expect(tuiReducer(gone, { type: "cancel" }).mode).toBe("disconnected");
+    expect(tuiReducer(gone, { type: "reconnect" }).mode).toBe("idle");
+  });
+});
+
+describe("requests", () => {
+  test("the text so far and the prompt are printed, Reject selected", () => {
+    const s = reduce([...RUNNING, token("so far"), request(R1, 5_000)]);
+    expect(printed(s).slice(2)).toEqual(["answer:so far", "prompt:github.pr.merge"]);
+    expect(s.mode).toBe("awaiting-hitl");
+    expect(s.hitlSelected).toBe("reject");
+    expect(s.hitlShownAt).toBe(5_000);
+  });
+
+  test("the outcome stands above the next prompt, which gets its own choice and time", () => {
+    const s = reduce([
+      ...RUNNING,
+      request(R1),
+      request(R2),
+      { type: "hitl-select", choice: "approve" },
+      answered("r1", true),
+    ]);
+    expect(printed(s).slice(2)).toEqual([
+      "prompt:github.pr.merge",
+      "outcome:✓ approved github.pr.merge",
+      "prompt:slack.message.post",
+    ]);
+    expect(s.hitlSelected).toBe("reject");
+    expect(s.hitlShownAt).toBe(3_000);
+    expect(tuiReducer(s, answered("r2", false)).mode).toBe("streaming");
+  });
+
+  test("an unknown request returns the same state", () => {
+    const s = reduce([request(R1)]);
+    expect(tuiReducer(s, answered("other", true))).toBe(s);
+  });
+
+  test("one that comes before the stream id keeps the keys, and the run stays under way", () => {
+    const early = reduce([ASK, request(R1)]);
+    expect(early.mode).toBe("awaiting-hitl");
+    expect(tuiReducer(early, STARTED).mode).toBe("awaiting-hitl");
+    expect(tuiReducer(early, answered("r1", false)).mode).toBe("submitting");
+  });
+
+  test("inside an open code fence, both parts are code", () => {
+    const s = reduce([...RUNNING, token("```py\na = 1\n"), request(R1), token("b\n```\n")]);
+    const answers = s.entries.filter((e) => e.kind === "answer");
+    expect(answers.map((e) => e.openFence)).toEqual([null, "```"]);
+    expect(s.openFence).toBeNull();
+  });
+
+  test.each([DONE, { type: "stream-error", streamId: "s1", error: "boom" }] as const)(
+    "$type takes an unanswered request with the run",
+    (end) => {
+      const s = reduce([...RUNNING, request(R1), end]);
+      expect(s.hitlQueue).toEqual([]);
+      expect(s.mode).toBe("idle");
+    },
+  );
+});
+
+describe("the header", () => {
+  const info: TuiAction = { type: "header-info", version: "1.2.3" };
+  const model: TuiAction = { type: "header-info", model: { name: "m", isLocal: true } };
+
+  test("is added when both calls have settled", () => {
+    expect(printed(reduce([info]))).toEqual([]);
+    expect(reduce([info, model]).entries).toEqual([
+      { kind: "header", version: "1.2.3", model: { name: "m", isLocal: true } },
+    ]);
+  });
+
+  test("is added with what is known before the first entry, and never twice", () => {
+    const s = reduce([info, { type: "note", text: "n" }, model, { type: "header-due" }]);
+    expect(printed(s)).toEqual(["header", "error:n"]);
+    expect(s.entries[0]).toEqual({ kind: "header", version: "1.2.3", model: undefined });
+  });
+});
+
+describe("createTuiStore", () => {
+  test("getState is current right after dispatch, and only a change is announced", () => {
+    const store = createTuiStore();
+    let told = 0;
+    const off = store.subscribe(() => {
+      told += 1;
+    });
+    store.dispatch(ASK);
+    expect(store.getState().mode).toBe("submitting");
+    store.dispatch({ type: "hitl-answered", requestId: "nobody", approved: true, at: 2_000 });
+    expect(told).toBe(1);
+    off();
+    store.dispatch({ type: "cancel" });
+    expect(told).toBe(1);
   });
 });

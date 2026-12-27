@@ -25,7 +25,7 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - A clean OS user account (no prior `nimbus.toml`, no prior data dir) — at least one platform should run the **fresh install** path.
 - Nimbus Gateway built and installed (`bun run build:release` or platform installer).
 - VS Code 1.90+ available on at least one platform; Cursor available on one platform for Open VSX coverage.
-- At least two connectors authenticated (e.g. filesystem + GitHub). One should be in a deliberately broken state to exercise the TUI Connector Health pane and the VS Code status bar.
+- At least two connectors authenticated (e.g. filesystem + GitHub). One should be in a deliberately broken state to exercise the TUI status line and the VS Code status bar.
 
 > The Data panel import/export tests moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md), so the previous "valid Nimbus backup `.tar.gz`" precondition is no longer needed for the `v0.1.0` smoke.
 
@@ -43,7 +43,7 @@ Each subsection below runs once on Windows + once on each macOS arch + once on e
 
 `nimbus start` then `nimbus tui`.
 
-- [x] Ink renders the 5-pane layout at default terminal size.
+- [ ] One column: the header, the input box and a status line that counts connectors.
 - [x] No stack traces on stdout/stderr.
 - [x] `paths.logDir/cli-<date>.log` records `cli.invoke` with `argv=["nimbus","tui"]`. The log file contains **no raw ANSI escape sequences** (those go to the terminal only).
 
@@ -51,19 +51,18 @@ Each subsection below runs once on Windows + once on each macOS arch + once on e
 
 Submit `summarize my week from the last 100 commits` (or any prompt that triggers ≥ 20 s generation).
 
-- [x] Tokens render continuously in `ResultStream` without flicker.
-- [x] Prior lines (e.g. the `nimbus> …` entry for this query) **do not re-render** mid-stream — cursor position of prior text stays stable.
-- [x] `engine.streamDone` flushes the live buffer into the static block; the next `nimbus>` prompt is immediately usable.
+- [ ] The working line counts seconds, the answer appears formatted above the input box, and the screen does not flicker.
+- [ ] Printed text **does not re-render** mid-stream.
+- [ ] After the answer a dim line names the model, where it ran and the seconds.
 
-### 1.3 Inline HITL
+### 1.3 Approvals
 
 Submit a query that triggers consent — e.g. `send a summary of my week to slack #general`.
 
-- [x] `──[ consent required ]──` banner appears mid-stream.
-- [x] Prompt changes to `nimbus[hitl]>` with the `[a]pprove [r]eject [d]etails [q]uit` hint.
-- [x] Pressing `a` advances; for a multi-action batch, `(2 of N)` counter updates.
-- [x] Outcome line (`✓ approved all` / `✗ rejected all` / `✓ approved N, ✗ rejected M`) prints and flushes into `<Static>`.
-- [x] `consent.respond` is called **once** per batch with the full decisions array.
+- [ ] The whole prompt is printed, with a box under it: `Approve (a)`, `Reject (r)` selected.
+- [ ] `a` pressed at once does not approve (`Read the action first`); after a second it does.
+- [ ] `Esc` rejects this one request and the run goes on.
+- [ ] An outcome line (`✓ approved …` / `✗ rejected …`) is printed for each request.
 
 ### 1.4 Unsuitable-terminal fallback
 
@@ -79,23 +78,24 @@ Each variant prints the fallback notice and enters the REPL; terminal is left sa
 
 Launch `nimbus tui` in one terminal; `nimbus stop` in another.
 
-- [x] Disconnect banner appears within ≤ 30 s (sub-second during active stream).
-- [x] Input dimmed + disabled; Ctrl+C still exits.
-- [x] `(stale)` marker on poll-data panes.
-- [x] After `nimbus start`: `✓ Reconnected` fade; input re-enables.
+- [ ] Disconnect line appears on the next question.
+- [ ] Typing works, `Enter` keeps the text, one Ctrl+C exits.
+- [ ] The status line shows `(stale)`.
+- [ ] After `nimbus start`: the line goes away and a question can be sent.
 
-### 1.6 Layout adaptation
+### 1.6 Terminal size
 
-- [x] Resize below 100 columns → layout collapses to single-column with status bar at the bottom; resize back → 5-pane split restored.
-- [x] Resize below 20 rows → one-line notice; Ink unmounts; exit code 0; terminal cursor + colors restored.
+- [ ] Resize narrower and wider → the boxes follow; the status line drops its right part when it does not fit.
+- [ ] Resize below 20 rows → Ink unmounts; exit code 0; terminal cursor + colors restored.
 
 ### 1.7 Cancel semantics
 
 Submit a long query; when tokens start arriving:
 
-- [x] Single Ctrl+C → state flips to idle; `(canceled by user — LLM may continue in the background)` appended; `^C Press again within 2s to exit` hint visible ~ 1.5 s.
-- [x] Second Ctrl+C within 2 s → exits cleanly.
-- [x] Relaunch; idle Ctrl+C → hint visible; second Ctrl+C → exit.
+- [ ] Single Ctrl+C → `(canceled by user)`; `Stopped. Press Ctrl+C twice to exit` in the status line.
+- [ ] A held Ctrl+C during an answer does not close the app.
+- [ ] `Esc` stops an answer too.
+- [ ] Idle Ctrl+C twice → exits cleanly.
 
 ### 1.8 Signal handling (Linux + macOS only)
 
@@ -109,20 +109,19 @@ Look up the PID, then in another terminal:
 
 ### 1.9 Paste safety
 
-Paste a 5-paragraph prompt (~2 KB with newlines) into `QueryInput`.
+Paste a 5-paragraph prompt (~2 KB with newlines) into the input box.
 
-- [x] Input does not expand vertically; single-line with horizontal scroll remains visible.
-- [x] Right-column panes do not shift or misalign.
-- [x] Pressing Enter submits the full content; the `ResultStream` query-echo line shows the full text.
+- [ ] The paste is not sent; the box shows at most six lines around the cursor.
+- [ ] Pressing Enter sends the full text, and the conversation shows all of it.
 
 ### 1.10 Low-color-terminal readability
 
 `TERM=xterm nimbus tui` (forces 16-color).
 
-- [x] ●/◐/○ glyphs remain visible and distinguishable.
-- [x] Yellow banners (disconnect, HITL, cancel hint) render readably.
-- [x] `dimColor` text is still distinguishable from normal text.
-- [x] If readability is degraded, file a follow-up — do **not** block release.
+- [ ] The `✻ ● ❯` glyphs and the box borders are visible.
+- [ ] Yellow lines (disconnect, approvals, stop hint) render readably.
+- [ ] `dimColor` text is still distinguishable from normal text.
+- [ ] If readability is degraded, file a follow-up — do **not** block release.
 
 ---
 
