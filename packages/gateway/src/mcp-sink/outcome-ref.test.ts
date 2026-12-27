@@ -53,6 +53,11 @@ describe("outcomeRefOf: what the connectors answer", () => {
       "https://acme.example/wiki/spaces/ENG/pages/5/A",
     ],
     [
+      "Confluence, a site with a slash at its end",
+      { id: "5", _links: { base: "https://acme.example/wiki/", webui: "/spaces/ENG/pages/5" } },
+      "https://acme.example/wiki/spaces/ENG/pages/5",
+    ],
+    [
       "Notion, a created page",
       { id: "n", url: "https://notion.example/A-1", parent: { type: "page_id" } },
       "https://notion.example/A-1",
@@ -74,6 +79,15 @@ describe("outcomeRefOf: no guess", () => {
     ["another scheme", { url: "javascript:alert(1)" }],
     ["no TLS", { url: "http://a.example" }],
     ["too long", { url: `https://${"a".repeat(600)}` }],
+    ["no host", { url: "https://" }],
+    ["a line break", { url: "https://a.example/x\n## y" }],
+    ["a terminal control character", { url: "https://a.example/\u001b[2J" }],
+    ["a sign-in inside the address", { url: "https://me:secret@a.example/x" }],
+    [
+      "a person's page as the only object",
+      { ok: true, user: { html_url: "https://a.example/me" } },
+    ],
+    ["an error's help page", { ok: true, error: { url: "https://docs.example/err" } }],
     ["a person's page inside the answer", { id: 1, user: { html_url: "https://a.example/me" } }],
     [
       "two objects, either of which could be meant",
@@ -83,6 +97,10 @@ describe("outcomeRefOf: no guess", () => {
     [
       "Jira through Atlassian's API host",
       { key: "ENG-1", self: "https://api.atlassian.com/ex/jira/c/rest/api/3/issue/1" },
+    ],
+    [
+      "Atlassian's API host, written another way",
+      { key: "ENG-1", self: "https://API.atlassian.com:443/ex/jira/c/rest/api/3/issue/1" },
     ],
     [
       "a Jira key that is not one",
@@ -96,6 +114,14 @@ describe("outcomeRefOf: no guess", () => {
     [
       "a Confluence path that could change the site",
       { id: "5", _links: { base: "https://acme.example", webui: ".evil.example/x" } },
+    ],
+    [
+      "a Confluence path that names a site",
+      { id: "5", _links: { base: "https:", webui: "//evil.example/x" } },
+    ],
+    [
+      "a Confluence site with a query",
+      { id: "5", _links: { base: "https://acme.example/?a=", webui: "/x" } },
     ],
   ])("%s", (_name, answer) => {
     expect(outcomeRefOf(answer)).toBeUndefined();

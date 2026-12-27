@@ -25,23 +25,43 @@ const LINK_FIELDS = [
 const JIRA_SELF = /^(https:\/\/[^?#]+?)\/rest\/api\/[^/]+\/issue\/[^/]+$/;
 const JIRA_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
 /** Atlassian's API host has no pages for people, so no link can be built from an address there. */
-const ATLASSIAN_API = "https://api.atlassian.com/";
+const ATLASSIAN_API_HOST = "api.atlassian.com";
+
+/** Objects that are not what was made: a link in one of them is a person's or a help page's. */
+const NOT_THE_RESULT: ReadonlySet<string> = new Set([
+  "actor",
+  "assignee",
+  "author",
+  "creator",
+  "error",
+  "errors",
+  "meta",
+  "metadata",
+  "owner",
+  "reporter",
+  "sender",
+  "user",
+]);
 
 function isRecord(v: unknown): v is Rec {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** A link as it stands: no spaces or control characters, and no sign-in inside the address. */
 function asLink(v: unknown): string | undefined {
-  return typeof v === "string" && v.length <= OUTCOME_MAX && v.startsWith("https://")
-    ? v
-    : undefined;
+  if (typeof v !== "string" || v.length > OUTCOME_MAX || !/^https:\/\/[^\s\p{Cc}]+$/u.test(v)) {
+    return undefined;
+  }
+  const at = URL.parse(v);
+  return at === null || at.username !== "" || at.password !== "" ? undefined : v;
 }
 
 /** Jira answers a create with the issue's key and its API address: the page is `<site>/browse/<key>`. */
 function jiraLink(r: Rec): string | undefined {
   const { key, self } = r;
   if (typeof key !== "string" || typeof self !== "string" || !JIRA_KEY.test(key)) return undefined;
-  if (self.length > OUTCOME_MAX || self.startsWith(ATLASSIAN_API)) return undefined;
+  if (asLink(self) === undefined || URL.parse(self)?.hostname === ATLASSIAN_API_HOST)
+    return undefined;
   const site = JIRA_SELF.exec(self)?.[1];
   return site === undefined ? undefined : asLink(`${site}/browse/${key}`);
 }
@@ -51,10 +71,10 @@ function confluenceLink(r: Rec): string | undefined {
   const links = r["_links"];
   if (!isRecord(links)) return undefined;
   const { base, webui } = links;
-  if (typeof base !== "string" || typeof webui !== "string" || !webui.startsWith("/")) {
-    return undefined;
-  }
-  return asLink(`${base}${webui}`);
+  const site = asLink(base);
+  if (site === undefined || /[?#]/.test(site)) return undefined;
+  if (typeof webui !== "string" || !/^\/(?!\/)/.test(webui)) return undefined;
+  return asLink(`${site.replace(/\/$/, "")}${webui}`);
 }
 
 function ownLink(r: Rec): string | undefined {
@@ -68,8 +88,9 @@ function ownLink(r: Rec): string | undefined {
 /** The one object an answer without an id of its own wraps; two of them would be a guess. */
 function wrapped(r: Rec): Rec | undefined {
   if (r["id"] !== undefined) return undefined;
-  const objects = Object.values(r).filter(isRecord);
-  return objects.length === 1 ? objects[0] : undefined;
+  const objects = Object.entries(r).filter(([, v]) => isRecord(v));
+  const [key, value] = objects.length === 1 ? (objects[0] ?? []) : [];
+  return key !== undefined && !NOT_THE_RESULT.has(key) && isRecord(value) ? value : undefined;
 }
 
 export function outcomeRefOf(answer: unknown): string | undefined {

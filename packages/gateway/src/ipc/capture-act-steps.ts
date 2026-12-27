@@ -16,12 +16,14 @@ const CREDENTIAL_UNVERIFIED_REASON = "the credential the write would use could n
 /**
  * What the connector answered, out of its MCP envelope (`{ content: [{ text }] }`), so the gate can
  * read the link to what was made. The write is done by now: an answer that cannot be read is handed on
- * as it came, never thrown. (An answer marked `isError` never gets here: the client throws on it.)
+ * as it came, never thrown. One marked `isError` says that nothing was done, so it is thrown: the MCP
+ * client does that by default, and a client that returned it must not make a failed write look done.
  */
 export function connectorAnswer(result: unknown): unknown {
   try {
     return beforeReplyJson(result);
-  } catch {
+  } catch (err) {
+    if (Object(result).isError === true) throw err;
     return result;
   }
 }
