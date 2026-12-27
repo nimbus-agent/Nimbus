@@ -73,7 +73,9 @@ describe("resolveBootPaths", () => {
     delete process.env["NIMBUS_PROFILE"];
     try {
       const { err, logDir } = failureOf(broken);
-      expect(err).toBeInstanceOf(PlatformInitError);
+      expect((err as Error).message).toBe(
+        'Invalid profile name "bad name" from .nimbus-profile. Run: nimbus profile switch default',
+      );
       expect(logDir).toBe(join(tmp, "data", "logs"));
     } finally {
       if (saved !== undefined) process.env["NIMBUS_PROFILE"] = saved;
