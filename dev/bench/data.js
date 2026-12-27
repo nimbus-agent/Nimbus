@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798390801929,
+  "lastUpdate": 1798394532788,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a9a491da1d5058336688d0fcf938b8e7c5b4d7b9",
-          "message": "feat(ui): the desktop Marketplace page searches registries and shows an extension's signed evidence (S4 marketplace tile B1) (#2064)\n\nS4 carried-in row **Marketplace page and desktop tile**, slice B1: the\ndesktop tile.\n\n## What changes\n- **Desktop Marketplace page** gains *Browse registries*. A search box\ncalls `registry.search` with `includeBuiltin: true` on submit, and a\nresult opens a tile from `registry.info`. The tile shows:\n- the score, and the `Baseline`, `Tested`, `History` and `Checked` lines\nverbatim;\n  - the declared permissions and what the sandbox here will allow;\n- provenance, license, the verified publisher, blocked versions and\nfunding links;\n- `nimbus extension install <id> --registry <name>` and `nimbus\nextension sponsor …` to **copy**, built only from an id and a registry\nname the CLI accepts.\n- **The desktop installs nothing, adds no registry and opens no link**\n(B1 chain C1: a compromised renderer also draws the consent popup). The\nold \"Install from directory\" button, which the bridge always refused\n(`extension.install` is not allowlisted), is now a line of text.\n- **I7: the allowlist goes from 137 to 140.** `registry.list`,\n`registry.search` and `registry.info` are added by name.\n`registry.add|remove|refresh|install|cloneSource` are pinned absent:\nRust `allowlist_registry_reads_only` plus a by-name pin in\n`security-invariants.test.ts`.\n- **Gateway:**\n- `registry.search { includeBuiltin?: boolean }` searches what a bare\ninstall resolves: the owner's registries plus the built-in one, unless\nair gap skips it, with `builtinSkippedForAirGap` in the reply. Without\nthe flag, the CLI's `nimbus extension search` behaves exactly as before.\n- `registry.info` marks each version `blocked`, using the same I48\n`blocksFor` check that search runs.\n- **Egress:** none new. Search and info reach only the owner's\nregistries and the baked official one, through the existing I44 chain\nand the I29 ledger, as `extension.checkForUpdates` already does from the\nrenderer. The page calls them on submit and select only, never on a\ntimer.\n\n## Not built\n- **Install, add a registry, open a funding link in the browser:** these\nstay terminal or copy-only until the owner decides (questions in the\nsession report).\n- **B3,** the static `nimbus-agent.dev/extensions` catalog, ships in a\nlater PR.\n\n## No migration, invariant, static rule, HITL type or egress class\n\n## Review\n- **Spec reviewed by Antigravity:** round 1 asked for changes (the\nbuilt-in registry wasn't searched, info carried no block state, B3\nscope); round 2 approved.\n- **Batched docs:** the shared status docs (CLAUDE.md/GEMINI.md status\nparagraph, top of CHANGELOG, docs/README.md) are batched into the last\nPR of this batch. Proposed text:\n`handoff-1118/hotdocs-marketplace-b1.md`.\n\n## Verification\n- **preflight:fast:** passed.\n- **Gateway:** registry suites, 414 tests passing;\n`security-invariants.test.ts`, 653 passing.\n- **UI:** vitest, 1,411 tests passing.\n- **Rust:** `cargo test --lib allowlist`, 44 passing.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T12:31:38Z",
-          "tree_id": "5fda5df258136d256b1ab6f929dd9e06e1be1e00",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a9a491da1d5058336688d0fcf938b8e7c5b4d7b9"
-        },
-        "date": 1795005767744,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.13735355000009,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.67796435000182,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 277.2017148499952,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "57598721113f9b511fdb778636665c75b0d02644",
+          "message": "fix(gateway): a locally reported deployment belongs to its service, and a deleted shared key stops its connectors (#2689)\n\nTwo gaps found while closing B95 and B103.\n\n- **`deployment.annotate` over IPC** (`nimbus deploy annotate`) graphed\nthe deployment without the service lookup the HTTP route uses, so its\nentity had no `affectedService`, and service-scoped watchers and\nincident correlation skipped it until `nimbus index regraph`. Both doors\nnow share `graphDeploymentSeam`.\n- **`vault.delete` of `google.oauth` or `microsoft.oauth`** asked which\nconnectors read the key after it was gone, and got none, so their\nprocesses kept the old token. The lookup now runs before the delete, the\nstop after it.\n- The watchers page and a code comment said an annotated deployment is\nnot linked to its service until a regraph. That was true before IC2;\ncorrected.\n\nTests: the real dispatcher with a `nimbus.toml` (prod is linked, preview\nis not), and `vault.delete` of both shared keys.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Deployment annotations now identify the configured service when the\ndeployment environment matches that service’s settings.\n* Deleting Google or Microsoft OAuth credentials now correctly stops the\nassociated connector after the deletion succeeds.\n* **Documentation**\n* Updated guidance on how failed deployments are matched to configured\nservices.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T19:53:08+02:00",
+          "tree_id": "25d349b7e30db05f2865d64e3c6f5a06671ec7b2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/57598721113f9b511fdb778636665c75b0d02644"
+        },
+        "date": 1798394525211,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 242.1278881499955,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.83836984999616,
             "unit": "ms"
           }
         ]
