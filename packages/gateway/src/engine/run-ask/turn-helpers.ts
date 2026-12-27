@@ -1,21 +1,6 @@
 import { throwIfAskStopped } from "../../llm/ask-stopped.ts";
 import type { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 
-export function formatResultSummary(results: unknown[]): string {
-  if (results.length === 0) {
-    return "Done.";
-  }
-  const parts: string[] = [];
-  for (const r of results) {
-    try {
-      parts.push(typeof r === "string" ? r : JSON.stringify(r, undefined, 2));
-    } catch {
-      parts.push(String(r));
-    }
-  }
-  return parts.join("\n---\n");
-}
-
 export async function loadRecentConversationHistory(
   store: SessionMemoryStore | undefined,
   sessionId: string | undefined,

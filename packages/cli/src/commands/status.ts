@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { readFolderNotices } from "../lib/folder-notice.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import {
@@ -332,6 +333,7 @@ export async function runStatusImpl(
         printVerboseConnectorHealth(snap);
       }
     }
+    for (const notice of await readFolderNotices(client)) console.log(notice.line);
     if (wantDrift && ping.drift !== undefined && Array.isArray(ping.drift.lines)) {
       printDriftHints(ping.drift.lines);
     }

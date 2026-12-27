@@ -8,6 +8,7 @@ import {
   extractExportedSymbols,
   listCodeFiles,
 } from "./filesystem-v2-code-files.ts";
+import type { NumberMap } from "./folder-counts.ts";
 
 /**
  * The `code_symbol` pass of filesystem v2: each root's exported symbols, skipping a file whose
@@ -163,7 +164,14 @@ export async function syncFilesystemCodeSymbolsForRoot(
   target: SymbolRoot,
   now: number,
   prevMtimes: CodeMtimeMap,
-): Promise<{ upserted: number; bytes: number; deleted: number; mtimes: CodeMtimeMap }> {
+  prevCounts: NumberMap = {},
+): Promise<{
+  upserted: number;
+  bytes: number;
+  deleted: number;
+  mtimes: CodeMtimeMap;
+  counts: NumberMap;
+}> {
   const { path: root, rk } = target;
   let upserted = 0;
   let bytes = 0;
@@ -172,14 +180,18 @@ export async function syncFilesystemCodeSymbolsForRoot(
   const files = listCodeFiles(root, target.exclude, SYMBOL_MAX_FILES_PER_ROOT, walk);
   const walked: string[] = [];
   const mtimes: CodeMtimeMap = {};
+  const counts: NumberMap = {};
   for (const fp of files) {
     const relNorm = relative(root, fp).replaceAll("\\", "/");
     walked.push(relNorm);
     const mtime = fileMtimeOrFallback(fp, now);
-    if (prevMtimes[relNorm] === mtime) {
+    const known = prevCounts[relNorm];
+    // An older cursor recorded no count, so its files are indexed once more to have one.
+    if (prevMtimes[relNorm] === mtime && known !== undefined) {
       // Already indexed at this mtime. Carry the entry forward — dropping it would re-index the
       // file next run and defeat the gate.
       mtimes[relNorm] = mtime;
+      counts[relNorm] = known;
       continue;
     }
     const src = readFileTextOrUndefined(fp);
@@ -188,6 +200,7 @@ export async function syncFilesystemCodeSymbolsForRoot(
       // IO error — must not mark the file as done: an entry here would make the next run see an
       // unchanged mtime, skip the file, and leave its symbols out of the index until someone
       // edits it. Silent, and indistinguishable from a file with no exported symbols.
+      counts[relNorm] = known ?? 0; // its old rows stay
       continue;
     }
     bytes += src.length;
@@ -201,6 +214,7 @@ export async function syncFilesystemCodeSymbolsForRoot(
       now,
     });
     upserted += fileResult.ids.length;
+    counts[relNorm] = fileResult.ids.length;
     deleted += replaceFileSymbols(ctx, rk, relNorm, fileResult.ids);
     if (target.gitAware && fileResult.blameRanges.length > 0) {
       await target.blame(relNorm, fileResult.blameRanges); // NOSONAR S9382: one `git blame` subprocess at a time (one per indexed file of the root), and this file's mtime is recorded below only once its blame has landed
@@ -214,5 +228,7 @@ export async function syncFilesystemCodeSymbolsForRoot(
   } else {
     ctx.logger.warn("filesystem: a code walk was incomplete; its stale code_symbol items kept");
   }
-  return { upserted, bytes, deleted, mtimes };
+  // An incomplete walk prunes nothing, so what it did not reach still has its rows.
+  const held = walk.complete ? counts : { ...prevCounts, ...counts };
+  return { upserted, bytes, deleted, mtimes, counts: held };
 }
