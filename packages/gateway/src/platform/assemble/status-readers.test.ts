@@ -92,7 +92,9 @@ describe("buildStatusReaders", () => {
     const degraded = CONNECTOR_SERVICE_IDS[1] as string;
     transitionHealth(index.getDatabase(), degraded, { type: "persistent_error", error: "boom" });
     const rows = readersFor(index, (id) => id !== blocked).connectors();
-    expect(rows).toHaveLength(CONNECTOR_SERVICE_IDS.length);
+    // The retired google_photos is the one catalogue id not listed.
+    expect(rows).toHaveLength(CONNECTOR_SERVICE_IDS.length - 1);
+    expect(rows.map((r) => r.id)).not.toContain("google_photos");
     expect(rows.find((r) => r.id === blocked)).toMatchObject({
       enabled: false,
       blockedByPolicy: true,

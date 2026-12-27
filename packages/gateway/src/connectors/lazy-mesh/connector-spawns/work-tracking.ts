@@ -1,8 +1,9 @@
-// Spawners for the issue trackers and the wiki: Linear, Jira and Confluence.
+// Spawners for the issue trackers and the wiki: Linear, Jira, monday.com and Confluence.
 
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { isAtlassianCloudId } from "../../atlassian-cloud-id.ts";
 import { readConnectorSecret } from "../../connector-vault.ts";
+import { readMondayToken } from "../../monday-credential.ts";
 import { manifestForFirstParty, siteUrlWithScheme } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
@@ -32,6 +33,20 @@ export async function ensureLinearMcp(ctx: MeshSpawnContext): Promise<void> {
         env: extensionProcessEnv({ LINEAR_API_KEY: apiKey }),
       },
       "linear",
+      ctx,
+    ),
+  });
+}
+
+export async function ensureMondayMcp(ctx: MeshSpawnContext): Promise<void> {
+  const claim = claimSlot(ctx, LAZY_MESH.monday);
+  if (claim === undefined) return;
+  const token = await readMondayToken(ctx.vault);
+  if (token === null) return;
+  occupySlot(ctx, claim, "monday", {
+    monday: wrap(
+      { ...connectorSpawn("monday"), env: extensionProcessEnv({ MONDAY_API_TOKEN: token }) },
+      "monday",
       ctx,
     ),
   });

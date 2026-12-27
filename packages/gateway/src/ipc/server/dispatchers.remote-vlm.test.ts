@@ -70,7 +70,6 @@ describe("tryDispatchPhase4Rpc", () => {
       vlmModel: "qwen2.5vl:7b",
       maxFrames: 8,
       fetchBudgetBytes: 2 * 1024 * 1024 * 1024,
-      preferRenditions: false,
       remoteVlm: "openai",
     };
     const input = buildMediaPassDepsInput({

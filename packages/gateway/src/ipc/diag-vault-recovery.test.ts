@@ -50,6 +50,12 @@ describe("buildVaultRecoveryDiag", () => {
     expect(buildVaultRecoveryDiag(createUnreadableLedger())).toEqual(EMPTY);
   });
 
+  test("a retired connector's key, ledgered on a first read, gets no doctor line", () => {
+    const ledger = createUnreadableLedger();
+    ledger.record("google_photos.oauth");
+    expect(buildVaultRecoveryDiag(ledger)).toEqual(EMPTY);
+  });
+
   test("owner, reinstall and pending regenerate keys are sorted into their lists", () => {
     const ledger = createUnreadableLedger();
     ledger.record("openai.api_key");

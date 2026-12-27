@@ -35,6 +35,7 @@ describe("handleConnectorRemove — user MCP sandbox cleanup", () => {
         calls.push(id);
         await impl(id);
       },
+      restartServices: () => {},
     } as unknown as ConnectorRpcHandlerContext["connectorMesh"];
     return { mesh, calls };
   }

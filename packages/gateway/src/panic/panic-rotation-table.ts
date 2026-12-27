@@ -31,6 +31,7 @@ const AZURE_SECRETS =
   "https://learn.microsoft.com/en-us/entra/identity-platform/howto-create-service-principal-portal";
 const ATLASSIAN = "https://id.atlassian.com/manage-profile/security/api-tokens";
 const LINEAR = "https://linear.app/settings/account/security";
+const MONDAY = "https://developer.monday.com/api-reference/docs/authentication";
 const OPENAI_ADMIN = "https://platform.openai.com/settings/organization/admin-keys";
 const ANTHROPIC_ADMIN = "https://platform.claude.com/docs/en/manage-claude/admin-api-keys";
 const G = GENERIC_ROTATE_AT;
@@ -87,6 +88,7 @@ const TABLE = {
   jenkins_billing: generic("shared Jenkins API token"),
   linear: row(API_KEY, LINEAR),
   jira: row("Atlassian API token", ATLASSIAN),
+  monday: row("monday.com personal API token", MONDAY),
   notion: generic(OAUTH),
   confluence: row("Atlassian API token", ATLASSIAN),
   discord: row("bot token", "https://discord.com/developers/applications"),

@@ -54,9 +54,6 @@ export const DEFAULT_MAX_FRAMES = 8;
 /** Spec § 16.9: a generous but finite ceiling on cloud bytes fetched in one run — 2 GiB. */
 export const DEFAULT_FETCH_BUDGET_BYTES = 2 * 1024 * 1024 * 1024;
 
-/** Spec § 16.8: fetch the original artifact unless the operator opts into downsized renditions. */
-export const DEFAULT_PREFER_RENDITIONS = false;
-
 const MIN_FRAMES = 1;
 const MAX_FRAMES_CEILING = 64;
 
@@ -66,7 +63,6 @@ export interface MultimodalConfig {
   readonly vlmModel: string;
   readonly maxFrames: number;
   readonly fetchBudgetBytes: number;
-  readonly preferRenditions: boolean;
   /**
    * The frontier vision vendor, or null. Its API key is the EXISTING `[llm.remote.<vendor>]` Vault
    * entry — reusing that credential is deliberate (§ 18.2), because minting a second secret
@@ -109,7 +105,6 @@ function defaults(): MultimodalConfig {
     vlmModel: DEFAULT_VLM_MODEL,
     maxFrames: DEFAULT_MAX_FRAMES,
     fetchBudgetBytes: DEFAULT_FETCH_BUDGET_BYTES,
-    preferRenditions: DEFAULT_PREFER_RENDITIONS,
     remoteVlm: null,
   };
 }
@@ -146,7 +141,6 @@ export function loadMultimodalConfig(configDir: string | undefined): MultimodalC
     vlmModel: validated.vlmModel,
     maxFrames: validated.maxFrames,
     fetchBudgetBytes: validated.fetchBudgetBytes,
-    preferRenditions: validated.preferRenditions,
     remoteVlm: assertRemoteVlmSupported(validated),
   };
 }
@@ -287,10 +281,6 @@ const KEY_PARSERS: Record<
   fetch_budget_bytes: (value, out) => {
     const n = parseStrictInt(value);
     return n === undefined || n < 0 ? undefined : { ...out, fetchBudgetBytes: n };
-  },
-  prefer_renditions: (value, out) => {
-    const b = parseBool(value);
-    return b === undefined ? undefined : { ...out, preferRenditions: b };
   },
 };
 

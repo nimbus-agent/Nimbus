@@ -112,7 +112,7 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * a paginated run that can make many upstream calls per row, which is a WEAKER claim than `per-call`
  * would assert; `sync/targeted-fetch.ts`'s `appendEgress` appends one row per its one call, which
  * alone would be `per-call`; `multimodal/cloud-url-resolver.ts`'s `appendEgress` appends one row
- * before the credentialed round-trip that asks Photos/OneDrive where an artifact's bytes live
+ * before the credentialed round-trip that asks OneDrive where an artifact's bytes live
  * (`method='media.resolveByteUrl'`; the Drive arm needs no round-trip and appends nothing);
  * `multimodal/cloud-bytes.ts`'s `appendEgress` appends one row per cloud media byte-fetch ATTEMPT
  * (`method='media.fetchBytes'`; a retry appends again), each of which alone would also be
@@ -120,7 +120,7 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * row (`method='connector.credentialProbe'`, destination = the service id) before the pre-store
  * credential probe `nimbus connector auth` sends to github/gitlab/bitbucket/jira/jenkins, also
  * `per-call` alone; and the supply-chain sync appends one row per package registry per run
- * (`method='supply_chain.evidence'`), before the first package name goes there. So ONE Photos/OneDrive candidate contributes TWO rows, because it makes two real
+ * (`method='supply_chain.evidence'`), before the first package name goes there. So ONE OneDrive candidate contributes TWO rows, because it makes two real
  * outbound requests — that is not double-counting, and collapsing them would have meant a candidate
  * failing at resolve left NO row for a request that had already gone out. The
  * first two closures are injected by `platform/assemble.ts` (through its `platform/assemble/`

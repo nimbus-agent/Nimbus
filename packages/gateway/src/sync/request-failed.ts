@@ -61,6 +61,14 @@ export function failWhenEveryPartFailed(
   if (first !== undefined && failures.length === attempted) throw first;
 }
 
+/**
+ * For a round of parts that takes several runs and in which no part could be read: `message` is the
+ * first failure's own, and the next run goes on from `resumeCursor`.
+ */
+export function roundFailed(message: string, resumeCursor: string): SyncRequestFailedError {
+  return new SyncRequestFailedError(message, { resumeCursor });
+}
+
 /** Only the AWS error code is read from stderr; the rest can name accounts, ARNs and endpoints. */
 export function awsCliFailed(what: string, stderr: string | undefined): SyncRequestFailedError {
   const code = /An error occurred \((\w{1,64})\)/.exec(stderr ?? "")?.[1];

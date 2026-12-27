@@ -5,7 +5,7 @@
 // `microsoft.oauth`) by the flow and then mirrored to the service's own key. An own-key-only
 // service (`GOOGLE_OWN_KEY_ONLY_SERVICES`: Google Calendar) is the exception: its token is saved
 // straight to its own key and the shared key is never written. Since connectors 0.20.0 that token
-// can carry `calendar` (event writes), and the shared key is what Drive, Photos, Meet and Gmail
+// can carry `calendar` (event writes), and the shared key is what Drive, Meet and Gmail
 // fall back to, so a calendar consent there would hand them a calendar-write token, and Gmail's
 // scope read would report calendar scopes as Gmail's.
 import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "../../auth/google-access-token.ts";

@@ -18,6 +18,164 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-26: the Azure sync runs as the app you saved, not as whoever ran `az login` (gateway; no schema, invariant or IPC change).**
+  What changed: the sync ran `az account show` with the saved app's values in the environment, which
+  `az` does not read. So it failed, or acted with the rights of the person signed in to `az`. It now
+  signs in over HTTPS as the saved app and lists its subscriptions from `management.azure.com`; the
+  sync needs no `az` CLI. All subscriptions the app can read are indexed, at most ten pages. Before,
+  only the default one of `az` was.
+  Who must act: only someone whose saved app has no role: give it the Reader role on the
+  subscriptions to index. A refused app is now shown as a failed sync.
+- **2026-12-26: Discord messages carry the date they were sent, and are read once (gateway; no schema, invariant or IPC change).**
+  What changed: every message was stored with the time of its sync as its date, and a channel with
+  nothing new had its newest 50 messages read and dated again on every round. A message now has its
+  sent or edited time, and each channel's position is kept. Messages already stored are corrected
+  once, when the gateway starts, from the time in their Discord id. More than 50 messages between two
+  syncs are all read. A short rate limit is waited for; a longer one is shown as a rate limit, not as
+  Discord's raw answer. A server or channel the bot may not read is counted in the log, and other
+  failures say so.
+  Stated bounds: the first sync still reads only the newest 50 messages of each channel; threads are
+  not read (the documentation said they were); an edit made after a message was read is not followed.
+  Who must act: nobody.
+- **2026-12-26: a sync whose main request failed is shown as failed, never as a successful sync (gateway; no schema, invariant or IPC change).**
+  What changed: a refused request or an unreadable answer used to end as an empty successful run, so
+  the connector stayed `healthy`, its error was cleared and its last sync time moved on. Such a run
+  now fails with a short reason (`HTTP 503`, `AWS error AccessDeniedException`, `could not sign in`).
+  It keeps its cursor and last sync time and is tried again at its usual interval for as long as it
+  takes. `nimbus connector sync <id>` fails with the same reason. One notification is shown after
+  five failures in a row.
+  Stated bounds: a failure on a later page, or in a second pass after the main one, still ends as a
+  success with what was read. A sync made only of parts fails when every part failed. A request that
+  gets no answer at all is retried as before.
+  Who must act: nobody. A connector that was failing quietly now shows `degraded` or `error`.
+- **2026-12-26: a Google "too fast" answer makes the connector wait instead of failing (gateway; no schema, invariant or IPC change).**
+  What changed: Google answers a per-minute quota with 429 or with 403. Gmail, Drive, Meet and
+  Calendar counted both as failures and tried again within seconds, so a large mailbox could stop
+  the connector after five in a row. The connector is now shown as `rate_limited`, waits for the
+  time Google names (one minute without one, an hour for a daily quota) and counts no failure.
+  A 403 for a missing permission is a failure as before. The error text no longer carries Google's
+  message, which names the owner's project number.
+  Who must act: nobody.
+- **2026-12-26: monday.com in the briefs: "my work", opening an item by address, pull request links, pre-mortem, decisions and glossary (no schema change, no new IPC method).**
+  What changed: after each monday.com sync the gateway lists your open items (at most 1,000, soonest
+  due first), so the morning briefing, deadline notices and the on-call handoff read them.
+  Once a UTC day it also asks monday.com which items are assigned to you, paid from the call budget,
+  so an old open item is listed and an archived one leaves. `POST /v1/items/fetch` opens an item from
+  its `https://<account>.monday.com/boards/<id>/pulses/<id>` address in one counted call, and answers
+  `rate_limited` without asking once the day's budget is used. A pull request that names that address
+  links to the item. `nimbus pre-mortem monday:<item id>` compares parent items through their
+  subitems. The decisions and glossary passes read monday.com items, from the beginning once
+  the first ones are there. As with every source, an item indexed after that with a change time older
+  than what the pass has already read is missed until a rebuild. `nimbus index rebody` now counts monday.com among the services it can
+  complete.
+  Jira changes too: a Jira pre-mortem brief now says how many closed epics may not have been mined for
+  themes, as a Linear brief already did.
+  Jira and Linear briefs now say that their own ticket comments are not indexed, since monday.com's are. Briefs that list the trackers Nimbus reads now name monday.com.
+  Stated bounds: against a real account, only the daily "assigned to you" question was checked. An
+  item assigned to your team and not to you is not in your work. The daily question is skipped when it
+  does not fit what a run may spend, so a very large account never gets it and its list comes from the
+  index alone; until the next answer, and after `sync --full`, an archived item can show. An item's
+  address is read from a pull request's title and first 512 characters, never from a bare number, and
+  the link is made when the pull request is stored (`nimbus index regraph` links earlier ones).
+  Pre-mortem reads only the latest five comments of a monday.com item. `nimbus decisions --service`
+  does not find monday.com items.
+  Who must act: nobody.
+- **2026-12-26: monday.com: sign-in and sync (schema V125; `@nimbus-dev/connectors` 0.39.0).**
+  What changed: `nimbus connector auth monday --token <token>` (or a token field in the desktop's
+  onboarding) signs in, and the gateway indexes boards, items, subitems and multi-level boards as
+  `issue` items with the shared status, due date and parent keys, long text columns, the latest five
+  comments and the people in the owner column. It spends at most a fifth of the account's daily API
+  calls (`[monday] daily_calls` changes that), kept in the new `connector_call_budget` table, and
+  `nimbus connector status monday` shows the calls used today and the boards where no status, owner or
+  due column was found (`[monday.boards."<id>"]` names one). `person` gains `monday_user_id`.
+  Stated bounds: monday.com is new; reading was checked against one small real account (one board, three items). Writing is its
+  own entry, monday.com writes. "My work", opening an item by its address, and the decisions and glossary passes are the next entry,
+  monday.com in the briefs. Archived and deleted items stay in the index.
+  A run makes at most 40 calls; a longer board list or board goes on in the next run.
+  `connector remove` and `vault delete` now stop the running process of monday.com, Jira, GitHub,
+  PagerDuty and the bundled connectors, which kept the removed credential until it had been idle;
+  connectors with a process of their own (Linear, Slack, Notion and others) still do.
+  Who must act: nobody.
+- **2026-12-26: monday.com writes: create, comment, edit, set status, assign (`I2` +5 types; no schema change, no new IPC method).**
+  What changed: the connector's five write tools have approval-gated write rows, Wave 2 as Jira's and
+  Linear's: your workflows can use them, and the model or an outside agent only once you enabled
+  the wave for it and approved the tool by name. The prompt shows the item as it is now, with the board and column
+  by name (a create shows the board and group). Before a column is replaced, the status set or people
+  assigned, Nimbus reads the column again after your answer and sends nothing if it is not what the
+  prompt showed. A create or a comment is never resent after a lost reply. A column write monday.com
+  does not confirm (a cell rolled up from subitems) is reported as failed. A comment written by the
+  model or an agent may not load anything from outside. A write's calls count against the day's call
+  total, and an approved write is never refused for it. The sign-in text now says Nimbus writes only
+  what you approve.
+  Stated bounds: not checked against a real account yet. A change made between the second read and
+  the write is not seen. A retry inside the connector, and monday.com tools the model or
+  `nimbus connector call` run outside these writes, are not counted. A column write is refused when
+  the item cannot be read, including an item too large to read whole. No inverse is recorded for undo.
+  Who must act: nobody.
+- **2026-12-26: a sync that is overdue when the gateway starts runs within five minutes (no schema, invariant or IPC change).**
+  What changed: `SyncScheduler.start()` moved every overdue sync a full interval ahead, so a daily
+  sync (every cost source) never ran on a computer that is restarted every day, and nothing said so.
+  It now waits its interval or five minutes, whichever is shorter. At most three syncs run at once, as
+  before, and a sync that is not due keeps its time.
+  Who must act: nobody. Cost data that stopped updating catches up after the next start.
+- **2026-12-26: the documentation and the apps say what a profile really separates (no schema, invariant or IPC change).**
+  What changed: the website, the CLI reference and the desktop app said that each profile has its own
+  credentials, and the website also its own index, watchers and audit log. None of that was ever built:
+  a profile changes settings and role packs only. The texts now say so, `nimbus profile create` and
+  `nimbus profile help` say it too, and the unused `ProfileManager.vaultKeyPrefix()` is gone. The
+  advice to run `nimbus connector remove` before deleting a profile is removed, since it would remove
+  the service for every profile. Truly separate profiles are to be designed.
+  Who must act: anyone who relied on a profile to keep accounts or data apart. Use a separate user
+  account on the computer for each until then.
+- **2026-12-26: a rate-limited connector says why it waits and when it goes on (gateway, CLI, desktop; no schema, invariant or IPC change).**
+  What changed: `nimbus connector list` and `connector status` show the retry time as the next sync, where the old time stayed, and the connector's own reason as the error.
+  An older, unrelated error is no longer shown beside a rate limit, and the desktop tile shows the reason too.
+  Asking for a sync during the wait names the reason in its refusal.
+  A connector can now name the time of its next run (`SyncResult.nextSyncAt`), which wins over its interval and over an unfinished pass; no connector does yet.
+  Stated bounds: a connector that gives no reason of its own shows only the state and the time.
+  Who must act: nobody.
+- **2026-12-26: the Google Photos connector is removed (no schema change, no invariant change; `auth`, `sync`, `resume` and enabling answer with the reason).**
+  What changed: Google withdrew the permission to read a photo library, so the connector could not
+  sync. It is no longer synced, spawned, bundled or listed. Items already indexed stay and are still
+  searchable. A connector you had connected shows as paused with the reason;
+  `nimbus connector remove google_photos` deletes its items, captions, grants and saved sign-in.
+  `nimbus media understand` covers local files, Google Drive and OneDrive; `--renditions`,
+  `--originals` and `prefer_renditions` are accepted and do nothing.
+  Stated bounds: an import of photos you pick yourself (Google's Picker) is on the roadmap only.
+  Removing your last other Google connector now clears the Google keys even while old photo items
+  remain.
+  Who must act: nobody.
+- **2026-12-26: one list of ticket trackers and one writer of their shared metadata (no schema, invariant or IPC change).**
+  What changed: Jira, Linear and GitHub are listed once, in `packages/gateway/src/trackers/`, and the
+  briefing, deadline notices, on-call handoff, "my work", pre-mortem, decisions and glossary sources,
+  embedding routing, item history and `index rebody` read that list. The Jira and Linear sync write the
+  shared ticket keys through one function. A test fails when another gateway file lists trackers of its
+  own. This prepares for another tracker; rows, briefs and messages are the same as before.
+  Who must act: nobody.
+- **2026-12-26: signing in again restarts a stopped connector (gateway and CLI; no schema, invariant or new IPC method).**
+  What changed: a connector stops after five failed runs in a row, and a new sign-in stored the
+  credential but left it stopped. `connector.auth`, `connector.adoptLocalAuth` and an approved
+  `vault.set` of a connector's key now start again what was stopped, backing off, parked as
+  unauthenticated or skipped as not configured. A run still going with the old credential cannot
+  undo this. The reply of `connector.auth` names the services, and the CLI prints `Syncing again:`.
+  `vault.set` also retires the connector processes that read the old value.
+  Who must act: nobody. A connector that is stopped now starts again at your next sign-in.
+- **2026-12-26: a SonarQube issue's link opens the issue (gateway; no schema, invariant or IPC change).**
+  What changed: the link named the organization where SonarCloud wants the project, so it opened no
+  issue; on a self-hosted server it named nothing. It now names the project. Open issues get the
+  right link at the next sync.
+  Who must act: nobody.
+- **2026-12-26: a sync no longer fails with "database is locked" while Nimbus indexes text (gateway; no schema, invariant or IPC change).**
+  What changed: a transaction that read before its first write was refused at once, without the
+  8-second wait, when the embedding worker saved something in between. A OneDrive page with many
+  deleted files failed this way almost every time, and after five failures the connector stopped.
+  The transactions of a sync, the review passes after it and the work snapshots now take the write
+  lock first and wait for it (`dbTransaction` in `db/write.ts`). A lock error that still happens
+  no longer stops a connector: it keeps a next sync, further apart each time.
+  Stated bounds: the other transactions (approvals, captures, memory, extensions, removal) still
+  use the old form and move in a later change.
+  Who must act: nobody. A connector that already stopped starts again when a manual
+  `nimbus connector sync` succeeds, or at your next sign-in.
 - **2026-12-24: `nimbus ask` can say when the last commits were made and what a repository depends on (gateway context building and the CLI's explain reader; no schema, invariant or IPC method change; one new value in the `ask.explainLast` record).**
   What changed: found in the manual test of v12.18.0, where a local model answered "who wrote the code and when was the last commit?" and "which npm packages does this repository depend on?" with "the provided context does not include" that, with 25 commits and three dependencies in the index. Two causes. The indexed context is found by the question's words, and a commit (its subject line) or a dependency (`name@version`) holds none of them; and a context item carried no time and no author. Now a question that names commits (`commit`, `commits`, `committed`) or dependencies (`dependency`, `dependencies`, or `depend`/`depends` beside `package`, `packages`, `npm`, `library`, `libraries`) gets items of that kind (the newest commits) at the top of the context (`packages/gateway/src/engine/run-ask/item-kinds.ts`): at most half the context, shared between the kinds named, kept apart from the per-service sharing of the keyword results, with the header and the note under the answer saying so when the index holds more than are shown ("this answer was given 4 of the 25 indexed commits"), and only from the sources the question is limited to. A commit in the context carries `date`, its committer time. An item carries `author`, the display name of its author, only on the owner's own terminal or desktop turn, and only when the answer cannot leave the machine: every model route for the turn is local and no remote agent can take over (the check episodic recall uses, `answeringLocally`). `nimbus explain last` shows these items as their own group, "git_commit items (the question named them)" (pass kind `item-kind`). An air-gapped gateway with `prefer_local = false` now gets the indexed context too: the local model answered there with nothing from the index.
   Not changed: the keyword, quoted-phrase, repository and fallback searches, the context limit (`NIMBUS_ASK_CONTEXT_ITEMS`), and a question that names neither kind.

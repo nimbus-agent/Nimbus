@@ -21,6 +21,7 @@ import { CONNECTOR_WRITE_MANIFEST } from "./manifest.generated.ts";
 const MANIFEST_PATH = join(import.meta.dir, "manifest.generated.ts");
 const sources = readConnectorPackageSources(installedConnectorsPackageRoot());
 const scan = scanWriteToolRegistrations(sources);
+/** The ids that have no row on purpose: gate-confined. */
 const gateConfined = (id: string): boolean =>
   CHATOPS_POST_TOOL_IDS.has(id) || TRIBAL_KB_WRITE_TOOL_IDS.has(id);
 const manifestIds = new Set(CONNECTOR_WRITE_MANIFEST.map((e) => e.toolId));

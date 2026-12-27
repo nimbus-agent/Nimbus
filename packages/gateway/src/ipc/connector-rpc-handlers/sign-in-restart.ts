@@ -64,7 +64,10 @@ export async function signInServices(
   return withCompanions([...new Set([id, ...siblings])]);
 }
 
-/** Retires every child that read one of these services' credentials when it was spawned. */
+/**
+ * Retires the children that read one of these services' credentials when they were spawned: after a
+ * new credential, and after a removed one.
+ */
 export function retireChildrenFor(
   mesh: LazyConnectorMesh | undefined,
   serviceIds: readonly string[],

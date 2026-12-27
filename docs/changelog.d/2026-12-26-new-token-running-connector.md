@@ -6,6 +6,6 @@
   with the old token until idle long enough. Every sign-in now stops the process that read the
   old credential, and a process being started at that moment is not started with it.
   Stated bounds: a call in progress ends on the old process first (at most 10 minutes). A tool
-  call prepared before the sign-in may have to be asked again. `connector remove` and `vault delete`
-  do not stop a running process.
+  call prepared before the sign-in may have to be asked again. `connector remove` and an approved
+  `vault delete` stop the process in the same way.
   Who must act: nobody.

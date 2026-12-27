@@ -122,6 +122,7 @@ describe("a new credential stops the process that read the old one", () => {
     ["github", LAZY_MESH.github],
     ["supply_chain", LAZY_MESH.github],
     ["jira", LAZY_MESH.jira],
+    ["monday", LAZY_MESH.monday],
     ["pagerduty", LAZY_MESH.pagerduty],
     ["grafana", LAZY_MESH.phase3Bundle],
     ["athena", LAZY_MESH.phase3Bundle],

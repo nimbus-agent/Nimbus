@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { dueInstant } from "../../briefing/briefing-due.ts";
+import { effectiveDueKind, SNAPSHOT_SERVICES } from "../../trackers/registry.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { listWorkSnapshot } from "../work-snapshot-store.ts";
 import { HANDOFF_DUE_HORIZON_MS } from "./limits.ts";
@@ -101,7 +102,7 @@ export function readDue(
 ): { due: HandoffDueItem[]; snapshotRows: number } {
   const out: HandoffDueItem[] = [];
   let snapshotRows = 0;
-  for (const service of ["jira", "linear", "github"] as const) {
+  for (const service of SNAPSHOT_SERVICES) {
     const members = listWorkSnapshot(db, service, "assigned");
     snapshotRows += members.length;
     for (const m of members) {
@@ -113,8 +114,8 @@ export function readDue(
       if (row === null) continue;
       const meta = record(row.metadata);
       const dueAt = meta === null ? null : num(meta, "due_at_ms");
-      if (dueAt === null) continue;
-      const dueMs = dueInstant(service, dueAt, zone);
+      if (meta === null || dueAt === null) continue;
+      const dueMs = dueInstant(effectiveDueKind(service, meta), dueAt, zone);
       if (dueMs > win.toMs + HANDOFF_DUE_HORIZON_MS) continue;
       out.push({
         service,
