@@ -78,8 +78,7 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     expect(r.cursor).toContain("nimbus-sonarqube1:");
   });
 
-  // ─── issues endpoint http_error (line 122: outcome.kind !== "ok" → break) ─
-  test("breaks out of page loop when issues endpoint returns http_error", async () => {
+  test("fails the run when the issues endpoint answers with an HTTP error", async () => {
     const db = createMemoryIndexDb();
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
@@ -92,10 +91,9 @@ describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
     }) as typeof fetch;
 
     const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
-
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-sonarqube1:");
+    await expect(
+      sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null),
+    ).rejects.toThrow("sonarqube issues: HTTP 500");
     expectServiceItemCount(db, "sonarqube", 0);
   });
 

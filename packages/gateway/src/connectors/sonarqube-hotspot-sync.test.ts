@@ -9,6 +9,7 @@ import {
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
 import { createHotspotPass, hotspotProjectParam } from "./sonarqube-hotspot-sync.ts";
+import { StrayIds } from "./sonarqube-sweep.ts";
 
 const VAULT = createStubVault({ "sonarqube.token": "t" });
 
@@ -57,6 +58,7 @@ function harness(
     base,
     organization: "acme",
     now: 1_000,
+    strays: new StrayIds([]),
     get: async (path) => {
       const u = new URL(`${base}${path}`);
       requested.push(u);
@@ -123,7 +125,7 @@ describe("sonarqube hotspot pass", () => {
       expect(first.bytes).toBe(13);
       // A later batch in the same cycle asks nothing.
       const second = await h.pass.run(["d"], NO_SCM);
-      expect(second).toEqual({ upserted: 0, bytes: 0 });
+      expect(second).toEqual({ upserted: 0, deleted: 0, bytes: 0 });
       expect(h.requested).toHaveLength(2);
       const ended = h.logLines.filter((l) => l.includes("hotspot pass ended"));
       expect(ended).toHaveLength(1);
@@ -139,7 +141,7 @@ describe("sonarqube hotspot pass", () => {
     const first = await h.pass.run(["a", "b", "c"], NO_SCM);
     expect(h.requested.map((u) => u.searchParams.get("projectKey"))).toEqual(["a", "b"]);
     expect(first.upserted).toBe(1);
-    expect(await h.pass.run(["d"], NO_SCM)).toEqual({ upserted: 0, bytes: 0 });
+    expect(await h.pass.run(["d"], NO_SCM)).toEqual({ upserted: 0, deleted: 0, bytes: 0 });
     expect(h.requested).toHaveLength(2);
     const ended = h.logLines.filter((l) => l.includes("hotspot pass ended"));
     expect(ended).toHaveLength(1);

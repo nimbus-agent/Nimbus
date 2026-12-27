@@ -16,7 +16,9 @@ import {
   parseGithubEventsPayload,
   processEvent,
 } from "./events.ts";
+import { runOpenRecheckPass } from "./open-recheck.ts";
 import { runPrDetailEnrichmentBestEffort } from "./pr-enrich.ts";
+import { RecordRetryLater } from "./record-retry.ts";
 import { type GithubBase, SERVICE_ID } from "./row-basics.ts";
 import { runSnapshotsAndReviews } from "./snapshots.ts";
 
@@ -55,15 +57,22 @@ async function fetchAuthenticatedLogin(
   return login;
 }
 
+export type GithubTickOptions = {
+  readonly snapIntervalMs: number;
+  readonly snapTimeoutMs?: number | undefined;
+  /** Rows whose record could not be read lately; the syncable keeps one across its ticks. */
+  readonly retry?: RecordRetryLater;
+};
+
 export async function syncGithubUserEvents(
   ctx: SyncContext,
   cursor: string | null,
   pat: string,
   t0: number,
   base: GithubBase,
-  snapIntervalMs: number,
-  snapTimeoutMs?: number,
+  options: GithubTickOptions,
 ): Promise<SyncResult> {
+  const { snapIntervalMs, snapTimeoutMs, retry = new RecordRetryLater() } = options;
   const prev = decodeCursor(cursor);
   let login = prev?.login ?? null;
   let etag = login === null ? null : (prev?.etag ?? null);
@@ -85,7 +94,7 @@ export async function syncGithubUserEvents(
     // I-3: the events feed did not change, but the enrichment backlog is independent of it —
     // run it here too so a quiet account still drains. The cursor/return shape below is
     // otherwise byte-identical to before this fix.
-    await runPrDetailEnrichmentBestEffort(ctx, pat, Date.now(), base);
+    await runPrDetailEnrichmentBestEffort(ctx, pat, Date.now(), base, retry);
     await runGithubSidePasses(ctx, pat, Date.now(), base);
     const tail304 = await runSnapshotsAndReviews(
       ctx,
@@ -95,6 +104,7 @@ export async function syncGithubUserEvents(
       snapIntervalMs,
       snapTimeoutMs,
     );
+    await runOpenRecheckPass(ctx, pat, base, retry);
     return syncPassCursorSuccess(
       t0,
       bytesTransferred,
@@ -116,12 +126,13 @@ export async function syncGithubUserEvents(
   const parsed = parseGithubEventsPayload(text);
   const now = Date.now();
   let upserted = 0;
-  for (const item of parsed) {
+  // The feed is newest first and is served whole: oldest first here, so the newest fact is the last written.
+  for (const item of parsed.toReversed()) {
     const ev = asRecord(item);
     if (ev === undefined) {
       continue;
     }
-    if (processEvent(ctx, ev, now)) {
+    if (processEvent(ctx, ev, now, base.webOrigin)) {
       upserted += 1;
     }
   }
@@ -137,10 +148,11 @@ export async function syncGithubUserEvents(
   }
 
   // Best-effort detail enrichment for fallback-titled or stats-missing PRs (existing rows + this tick's events).
-  await runPrDetailEnrichmentBestEffort(ctx, pat, now, base);
+  await runPrDetailEnrichmentBestEffort(ctx, pat, now, base, retry);
   await runGithubSidePasses(ctx, pat, now, base);
 
   const tail = await runSnapshotsAndReviews(ctx, pat, base, prev, snapIntervalMs, snapTimeoutMs);
+  await runOpenRecheckPass(ctx, pat, base, retry);
   const newEtag = res.headers.get("etag");
   const nextCursor = encodeCursor({ etag: newEtag, login, ...tail });
 

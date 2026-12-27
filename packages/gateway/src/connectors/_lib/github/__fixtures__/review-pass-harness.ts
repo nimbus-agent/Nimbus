@@ -103,12 +103,13 @@ export function perPassLimiter(): ProviderRateLimiter & { grant(n: number): void
 }
 
 /**
- * `setup` with the GitHub side passes (PR detail enrichment, PR changed files) given no candidates: they run
+ * `setup` with the GitHub side passes (PR detail enrichment, open-item recheck, PR changed files) given no candidates: they run
  * before the review pass on every tick and would spend the per-pass tokens these tests count.
  */
 export function setupPassOnly(limiter: ProviderRateLimiter) {
   const s = setup(limiter);
   s.ctx.prEnrichCandidates = () => [];
+  s.ctx.githubOpenRecheckCandidates = () => [];
   s.ctx.prFileCandidates = () => [];
   return s;
 }
