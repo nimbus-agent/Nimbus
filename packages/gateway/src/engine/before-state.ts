@@ -109,7 +109,7 @@ export interface BeforeReadOps {
   gate(action: PlannedAction): Promise<ActionResult | "proceed">;
   dispatch(action: PlannedAction): Promise<unknown>;
   /** Waited for (bounded) before the reads' own time starts: see `before-state/connector-ready.ts`. */
-  ready?(): Promise<void> | undefined;
+  ready?(action: PlannedAction): Promise<void> | undefined;
 }
 
 export interface BeforeReadOptions {
@@ -469,8 +469,9 @@ export function createBeforeStateRunner(options: BeforeStateRunnerOptions = {}):
       // 3. The reads to run; none can be built when the reader tool is unlisted or an `args` fails.
       const plan = planReads(row, reader, input, stance.picked, opts.readerUnlisted === true);
       if (plan === undefined) return stance.fail("failed");
-      // 4. The reads, in order, against ONE cap that starts once the connectors are running.
-      await waitForConnectors(ops.ready, timers);
+      // 4. The reads, in order, against ONE cap that starts once their connector is running.
+      const start = ops.ready && (() => ops.ready?.(plan.first));
+      await waitForConnectors(start, timers);
       const outcome = await race((spent) => readInOrder(plan.first, plan.second, ops, spent));
       if (outcome.kind === "unavailable") return stance.fail(outcome.reason);
       // 5. The guard's verdict over the replies, then the fields shown (and any capture).

@@ -1,7 +1,12 @@
 import type { LazyDrainTracker } from "../drain.ts";
 import { EXT_MESH_PREFIX, USER_MESH_PREFIX } from "../keys.ts";
 import type { LazyMcpSlot } from "../slot.ts";
-import { type LazyMeshToolMap, listLazyMeshClientTools, serviceIdForToolKey } from "../tool-map.ts";
+import {
+  type LazyMeshToolMap,
+  listLazyMeshClientTools,
+  meshServerForToolKey,
+  serviceIdForToolKey,
+} from "../tool-map.ts";
 
 // The merged dispatcher listing's building blocks, moved verbatim out of `LazyConnectorMesh`: each
 // takes what it reads (the slot map, the allowlist) instead of `this`.
@@ -86,6 +91,31 @@ export function wrapMergedToolsWithRefcount(
         }
       },
     };
+  }
+}
+
+/**
+ * One slot's tools that `service`'s own server lists, each wrapped in the slot's drain count, which
+ * is also held while they are listed. A failure is returned, so that the caller can first see whether
+ * the slot was replaced meanwhile.
+ */
+export async function listOwnServerTools(
+  client: NonNullable<LazyMcpSlot["client"]>,
+  drain: LazyDrainTracker,
+  service: string,
+): Promise<{ readonly tools: LazyMeshToolMap } | { readonly failed: unknown }> {
+  drain.bump();
+  try {
+    const all = await listLazyMeshClientTools(client);
+    const tools = Object.fromEntries(
+      Object.entries(all).filter(([key]) => meshServerForToolKey(key) === service),
+    );
+    wrapMergedToolsWithRefcount(tools, new Map(Object.keys(tools).map((key) => [key, drain])));
+    return { tools };
+  } catch (failed) {
+    return { failed };
+  } finally {
+    drain.drop();
   }
 }
 

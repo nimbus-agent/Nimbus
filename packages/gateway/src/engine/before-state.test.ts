@@ -248,13 +248,15 @@ describe("before-state runner", () => {
     const runner = createBeforeStateRunner({ rows: [rowWith(READER)], timeoutMs: 30 });
     let started = false;
     let startedAtDispatch = false;
+    const waitedFor: PlannedAction[] = [];
     const out = await runner.read(WRITE, {
       gate: async () => "proceed",
-      dispatch: async () => {
-        startedAtDispatch = started;
+      dispatch: async (read) => {
+        startedAtDispatch = started && read === waitedFor[0];
         return { summary: "old" };
       },
-      ready: async () => {
+      ready: async (read) => {
+        waitedFor.push(read);
         await Bun.sleep(80);
         started = true;
       },
