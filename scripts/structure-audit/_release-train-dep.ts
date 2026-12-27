@@ -266,17 +266,20 @@ function shortNamePattern(short: string): RegExp {
   return new RegExp(`(?:${before})${name}(?![a-z0-9]|-[a-z])`);
 }
 
-/** Does this PR name `short` (not the full name) as the dependency it bumps? */
+/**
+ * Does this PR name `short` (not the full name) as the dependency it bumps? A title that is not a
+ * bump's is not read: a feature branch may hold the word "deps" too.
+ */
 function namesShortName(pr: PrRef, short: string): boolean {
   const title = pr.title.toLowerCase();
   const branch = pr.headRefName.toLowerCase();
-  const depsBranch = branch.includes("deps") || branch.includes("nimbus-dev");
-  if (!DEPS_BUMP_TITLE.test(title) && !depsBranch) return false;
+  const bumpTitle = DEPS_BUMP_TITLE.test(title);
+  const bumpBranch = bumpTitle || branch.includes("deps") || branch.includes("nimbus-dev");
   // A PR that names another npm scope's package of this short name is about that one.
   const otherScope = [...`${title} ${branch}`.matchAll(/@([a-z0-9._-]+)\/([a-z0-9._-]+)/g)];
   if (otherScope.some((m) => m[1] !== "nimbus-dev" && m[2] === short)) return false;
   const word = shortNamePattern(short);
-  return word.test(title) || word.test(branch);
+  return (bumpTitle && word.test(title)) || (bumpBranch && word.test(branch));
 }
 
 /**

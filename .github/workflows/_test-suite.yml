@@ -72,6 +72,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # See `unit-coverage`: the UI tests below run on Windows here.
+      - name: Windows — TEMP on the local disk + Defender exclusions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/setup-windows-temp.ps1
+
       - name: Setup Bun and install dependencies
         uses: ./.github/actions/setup-nimbus-ci
 
@@ -184,6 +190,9 @@ jobs:
       - name: regen-slo drift check
         run: bun run regen-slo:check
 
+      - name: Build all packages
+        run: bun run build
+
       # macOS/Windows only, and here because `unit-coverage` is the longest job there. On Linux the
       # `rest` part of `unit-shards` runs it, and its coverage goes to Sonar and Codecov.
       - name: UI unit coverage (WS5 Sub-project A)
@@ -192,9 +201,6 @@ jobs:
         run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
         env:
           CI: "true"
-
-      - name: Build all packages
-        run: bun run build
 
   # ── Unit tests + UI + coverage + Sonar ─────────────────────────────────────
   # The longest single job. Produces the merged coverage/lcov.info that the

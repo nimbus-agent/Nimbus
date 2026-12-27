@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { load as loadYaml } from "js-yaml";
 
+import { sidecarNames } from "../desktop/check-desktop-bundle.ts";
 import { REPO_ROOT } from "../structure-audit/lib.ts";
 
 /**
@@ -65,6 +66,15 @@ describe("the desktop jobs", () => {
       expect(build).toBeGreaterThan(clear);
       expect(check).toBeGreaterThan(build);
     });
+
+    test(`${id} drops every restored sidecar the Windows check reads beside the app`, () => {
+      // The build never deletes a copy it no longer makes, so a dropped sidecar would still pass.
+      const step = (job("ci.yml", id).steps ?? []).find((s) => s.name === "Clear stale bundles");
+      const listed = /rm -f packages\/ui\/src-tauri\/target\/release\/\{(.*)\}/.exec(
+        step?.run ?? "",
+      );
+      expect(listed?.[1]?.split(",").sort()).toEqual(sidecarNames("win32").sort());
+    });
   }
 
   test("the labelled PR job runs when the Rust job was skipped", () => {
@@ -86,6 +96,19 @@ describe("the UI's vitest run on macOS and Windows", () => {
     expect(vitest(job("_test-suite.yml", "unit-coverage"))).toEqual([]);
     const steps = vitest(job("_test-suite.yml", "static"));
     expect(steps.map((s) => s.if)).toEqual(["runner.os != 'Linux'"]);
+  });
+
+  test("comes last, so that a failing UI test hides no other result of that job", () => {
+    const steps = job("_test-suite.yml", "static").steps ?? [];
+    expect(steps.at(-1)?.run).toContain("bunx vitest run");
+  });
+
+  test("has the fast temporary folder on Windows, set before the first step that uses it", () => {
+    const steps = job("_test-suite.yml", "static").steps ?? [];
+    const temp = steps.findIndex((s) => s.run === "./scripts/ci/setup-windows-temp.ps1");
+    const install = steps.findIndex((s) => s.uses === "./.github/actions/setup-nimbus-ci");
+    expect(steps[temp]?.if).toBe("runner.os == 'Windows'");
+    expect(temp).toBeLessThan(install);
   });
 
   test("Codecov is given the UI's file only where the unit job has it", () => {

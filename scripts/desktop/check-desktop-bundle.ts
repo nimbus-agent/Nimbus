@@ -104,7 +104,8 @@ interface Layout {
   problems: string[];
 }
 
-function sidecarNames(platform: NodeJS.Platform): string[] {
+/** The names the sidecars have in a built app: what the stager writes, without the target triple. */
+export function sidecarNames(platform: NodeJS.Platform): string[] {
   const triple = "TRIPLE";
   return expectedSidecarPaths(platform, triple, ".").map((p) =>
     basename(p).replace(`-${triple}`, ""),

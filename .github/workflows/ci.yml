@@ -1045,10 +1045,13 @@ jobs:
       - name: Stage the desktop sidecars (host build)
         run: bun run desktop:stage -- --dev
 
-      # The Cargo cache restores `target/`, and with it an earlier run's bundles.
+      # The Cargo cache restores `target/`, and with it an earlier run's bundles and, on Windows, the
+      # sidecar copies beside the app that the check reads. The build copies them again.
       - name: Clear stale bundles
         shell: bash
-        run: rm -rf packages/ui/src-tauri/target/release/bundle
+        run: |
+          rm -rf packages/ui/src-tauri/target/release/bundle
+          rm -f packages/ui/src-tauri/target/release/{nimbus-gateway.exe,nimbus.exe,nimbus-sandbox-helper.exe,vec0.dll,nimbus-channel}
 
       - name: Build Tauri app
         run: cd packages/ui && bunx tauri build
@@ -1136,10 +1139,13 @@ jobs:
       - name: Stage the desktop sidecars (host build)
         run: bun run desktop:stage -- --dev
 
-      # The Cargo cache restores `target/`, and with it an earlier run's bundles.
+      # The Cargo cache restores `target/`, and with it an earlier run's bundles and, on Windows, the
+      # sidecar copies beside the app that the check reads. The build copies them again.
       - name: Clear stale bundles
         shell: bash
-        run: rm -rf packages/ui/src-tauri/target/release/bundle
+        run: |
+          rm -rf packages/ui/src-tauri/target/release/bundle
+          rm -f packages/ui/src-tauri/target/release/{nimbus-gateway.exe,nimbus.exe,nimbus-sandbox-helper.exe,vec0.dll,nimbus-channel}
 
       - name: Build Tauri app
         run: cd packages/ui && bunx tauri build

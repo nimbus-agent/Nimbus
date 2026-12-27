@@ -178,6 +178,13 @@ describe("matchesBumpPr", () => {
     expect(matchesBumpPr(pr("chore(deps): document the sdkman install"), pkg)).toBe(false);
   });
 
+  test("a title that bumps nothing does not count on a branch about dependencies either", () => {
+    const brief = pr("fix: the brief is served to the cli client only", "dev/x/deps-brief");
+    expect(matchesBumpPr(brief, "@nimbus-dev/client")).toBe(false);
+    const bump = pr("chore(deps): newer libraries", "chore/client-0.34");
+    expect(matchesBumpPr(bump, "@nimbus-dev/client")).toBe(true);
+  });
+
   test("another npm scope's package of the same short name does not count", () => {
     for (const [title, branch] of [
       [
