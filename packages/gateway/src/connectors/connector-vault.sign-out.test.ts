@@ -104,7 +104,10 @@ describe("removing one Google connector", () => {
   test("a shared key this build cannot read goes with the removed one", async () => {
     const keys = { "google.oauth": "x", "google_drive.oauth": DRIVE, "google_gmail.oauth": GMAIL };
     const over: Partial<NimbusVault> = {
-      probeReadable: async (k) => (k === "google.oauth" ? "unreadable" : "readable"),
+      probeReadable: async (k) => {
+        if (k === "google.oauth") return "unreadable";
+        return k in keys ? "readable" : "absent";
+      },
       get: async (k) => ({ "google_drive.oauth": DRIVE, "google_gmail.oauth": GMAIL })[k] ?? null,
     };
     const { left } = await remove("google_drive", keys, [], over);
@@ -261,6 +264,21 @@ describe("removing one Microsoft connector", () => {
       "microsoft.oauth": both,
       "onedrive.oauth": both,
     });
+    await expect(remove("outlook", {}, [], over)).rejects.toThrow("could not be read");
+  });
+
+  test("one without an own key is signed out, and leftover items do not sign it in", async () => {
+    const both = payload("Mail.Read", "Files.Read.All");
+    const keys = { "microsoft.oauth": both, "onedrive.oauth": both };
+    const { left } = await remove("onedrive", keys, ["outlook"]);
+    expect(left).toEqual({});
+  });
+
+  test("a readable key that then gives nothing stops the removal", async () => {
+    const keys = { "microsoft.oauth": MAIL, "outlook.oauth": MAIL, "onedrive.oauth": FILES };
+    const { holdsNothing: _linux, ...mac } = failingLookup("onedrive.oauth", keys);
+    const probeReadable = async (k: string) => (k in keys ? "readable" : "absent");
+    const over = { ...mac, probeReadable };
     await expect(remove("outlook", {}, [], over)).rejects.toThrow("could not be read");
   });
 

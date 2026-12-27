@@ -13,7 +13,7 @@ import {
   sharedOAuthKey,
 } from "./connector-vault.ts";
 import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "./google-oauth-scopes.ts";
-import { COPYING, payloadCovers, readOwnOAuthKey } from "./oauth-service-sign-in.ts";
+import { COPYING, payloadCovers } from "./oauth-service-sign-in.ts";
 import { isRetiredConnector } from "./retired-connectors.ts";
 
 const OWN_KEY_ONLY: ReadonlySet<string> = GOOGLE_OWN_KEY_ONLY_SERVICES;
@@ -98,12 +98,9 @@ async function readOwnKey(
   vault: NimbusVault,
   service: ConnectorServiceId,
 ): Promise<{ readonly payload: string; readonly held: boolean }> {
-  const own = await readOwnOAuthKey(vault, service);
-  if (own.held && own.payload === "") {
-    const probe = await vault.probeReadable?.(perServiceOAuthVaultKey(service) ?? "");
-    if (probe !== "unreadable") throw lookupFailed();
-  }
-  return own;
+  const value = await lookUpKey(vault, perServiceOAuthVaultKey(service) ?? "");
+  if (value === undefined) return { payload: "", held: true };
+  return { payload: value ?? "", held: value !== null && value.trim() !== "" };
 }
 
 async function readSibling(
@@ -140,7 +137,7 @@ function usesShared(
   if (s.payload === COPYING) return false; // its own removal is not finished
   if (shared === "" || OWN_KEY_ONLY.has(s.service) || hasOwnSignIn(provider, s)) return false;
   if ((payloadCovers(s.service, shared) ?? s.hasItems) === false) return false;
-  return provider === "google" || beforeOwnKeys || s.held || s.hasItems;
+  return provider === "google" || beforeOwnKeys || s.held;
 }
 
 /**
