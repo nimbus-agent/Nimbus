@@ -309,21 +309,6 @@ export function handleConnectorSetInterval(ctx: ConnectorRpcHandlerContext): Con
 
 const VALID_DEPTHS = ["metadata_only", "summary", "full"] as const;
 
-/** `intervalMs` as whole milliseconds, refused when it is shorter than the shortest sync interval. */
-function checkedSyncInterval(intervalMs: number): number {
-  if (!Number.isFinite(intervalMs)) {
-    throw new ConnectorRpcError(-32602, "Invalid intervalMs");
-  }
-  const ms = Math.floor(intervalMs);
-  if (ms < MIN_SYNC_INTERVAL_MS) {
-    throw new ConnectorRpcError(
-      -32602,
-      `intervalMs must be >= ${MIN_SYNC_INTERVAL_MS} (60 seconds)`,
-    );
-  }
-  return ms;
-}
-
 export function handleConnectorSetConfig(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex, syncScheduler, notify } = ctx;
   // Before the registration check and before depth or interval are written.
@@ -333,7 +318,16 @@ export function handleConnectorSetConfig(ctx: ConnectorRpcHandlerContext): Conne
   const depth = rec?.["depth"];
   const enabled = rec?.["enabled"];
   if (typeof intervalMs === "number") {
-    const ms = checkedSyncInterval(intervalMs);
+    if (!Number.isFinite(intervalMs)) {
+      throw new ConnectorRpcError(-32602, "Invalid intervalMs");
+    }
+    const ms = Math.floor(intervalMs);
+    if (ms < MIN_SYNC_INTERVAL_MS) {
+      throw new ConnectorRpcError(
+        -32602,
+        `intervalMs must be >= ${MIN_SYNC_INTERVAL_MS} (60 seconds)`,
+      );
+    }
     localIndex.setConnectorSyncIntervalMs(id, ms, Date.now());
     if (syncScheduler !== undefined) {
       syncScheduler.setInterval(id, ms);
