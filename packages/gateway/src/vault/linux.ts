@@ -88,6 +88,24 @@ export function writeToStdin(
   return { done, failed: () => failed };
 }
 
+/**
+ * Resolves once a child's stdin has closed and `written` has settled, or `boundMs` after the child itself has closed,
+ * whichever is first. A child's own `close` does not wait for its stdin, so without this the outcome of a failed write
+ * could arrive too late to be seen.
+ */
+export function stdinSettled(
+  child: EventEmitter,
+  stream: Writable,
+  written: Promise<void> | undefined,
+  boundMs = 1000,
+): Promise<void> {
+  const closed = new Promise<void>((done) => stream.once("close", () => done()));
+  const bound = new Promise<void>((done) => {
+    child.once("close", () => setTimeout(done, boundMs).unref());
+  });
+  return Promise.race([Promise.all([closed, written]).then(() => {}), bound]);
+}
+
 function spawnSecretTool(
   command: SecretToolCommand,
   args: string[],
@@ -128,16 +146,9 @@ function spawnSecretTool(
     let write: ReturnType<typeof writeToStdin> | undefined;
     if (options.stdin === undefined) inStream.on("error", () => {});
     else write = writeToStdin(inStream, options.stdin);
-    // `close` on the child does not wait for its stdin, so the write's outcome is awaited too (bounded, never a hang).
-    const stdinSettled = new Promise<void>((done) => {
-      const closed = new Promise<void>((streamClosed) =>
-        inStream.once("close", () => streamClosed()),
-      );
-      void Promise.all([closed, write?.done]).then(() => done());
-      (child as unknown as EventEmitter).once("close", () => setTimeout(done, 1000).unref());
-    });
+    const settled = stdinSettled(child as unknown as EventEmitter, inStream, write?.done);
     (child as unknown as EventEmitter).on("close", (code: number | null) => {
-      void stdinSettled.then(() => {
+      void settled.then(() => {
         if (write?.failed()) reject(new Error("Vault operation failed"));
         else resolve({ code, stdout, stderr });
       });

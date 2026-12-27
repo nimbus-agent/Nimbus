@@ -6,6 +6,7 @@
  * inside a per-test `mkdtemp` directory.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ import {
   resolveSecretToolExecutable,
   SECRET_TOOL_FALLBACK_PATH,
   type SecretToolCommand,
+  stdinSettled,
   writeToStdin,
 } from "./linux.ts";
 
@@ -28,7 +30,6 @@ import {
 const FAKE_SECRET_TOOL = `
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Writable } from "node:stream";
 const [stateDir, mode, cmd, ...args] = process.argv.slice(2);
 appendFileSync(join(stateDir, "argv.log"), JSON.stringify([cmd, ...args]) + "\\n");
 const storePath = join(stateDir, "store.json");
@@ -308,6 +309,60 @@ describe("extractNimbusVaultKeysFromSecretToolSearchOutput (blank keys)", () => 
       "other.key",
       "real.key",
     ]);
+  });
+});
+
+describe("stdinSettled", () => {
+  /** Whether `promise` has resolved, asked after every callback that is already due has run. */
+  async function hasResolved(promise: Promise<void>): Promise<boolean> {
+    let resolved = false;
+    void promise.then(() => {
+      resolved = true;
+    });
+    await new Promise((done) => setImmediate(done));
+    return resolved;
+  }
+
+  const NEVER = 2 ** 30;
+
+  test("the stream's close alone is not enough: the write's own callback is awaited too", async () => {
+    const child = new EventEmitter();
+    const stream = new Writable();
+    const written = Promise.withResolvers<void>();
+    const settled = stdinSettled(child, stream, written.promise, NEVER);
+
+    child.emit("close");
+    stream.emit("close");
+    expect(await hasResolved(settled)).toBe(false);
+    written.resolve();
+    expect(await hasResolved(settled)).toBe(true);
+  });
+
+  test("the write's callback alone is not enough: the stream's close is awaited too", async () => {
+    const stream = new Writable();
+    const settled = stdinSettled(new EventEmitter(), stream, Promise.resolve(), NEVER);
+
+    expect(await hasResolved(settled)).toBe(false);
+    stream.emit("close");
+    expect(await hasResolved(settled)).toBe(true);
+  });
+
+  test("a read, which writes nothing, waits for the stream's close only", async () => {
+    const stream = new Writable();
+    const settled = stdinSettled(new EventEmitter(), stream, undefined, NEVER);
+
+    stream.emit("close");
+    expect(await hasResolved(settled)).toBe(true);
+  });
+
+  test("a stream that never closes holds the call for the bound after the child's close, no longer", async () => {
+    const child = new EventEmitter();
+    const settled = stdinSettled(child, new Writable(), new Promise(() => {}), 1);
+
+    await Bun.sleep(20);
+    expect(await hasResolved(settled)).toBe(false); // the bound starts with the child's close
+    child.emit("close");
+    await settled;
   });
 });
 
