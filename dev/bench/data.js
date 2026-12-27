@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798372424582,
+  "lastUpdate": 1798375220956,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "891c1da7137bda8089e7aa6632e879ede366660a",
-          "message": "chore: release main (#2055)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.5.0</summary>\n\n##\n[11.5.0](https://github.com/nimbus-agent/Nimbus/compare/v11.4.0...v11.5.0)\n(2026-11-17)\n\n\n### Features\n\n* **gateway:** incident engine IC8, an expectation radar and an anomaly\nbaseline that record findings and never act (V103, D46(f))\n([#2053](https://github.com/nimbus-agent/Nimbus/issues/2053))\n([585a283](https://github.com/nimbus-agent/Nimbus/commit/585a2832b7c562a2d205047e3b0332265445f8d8))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-18T07:10:21+02:00",
-          "tree_id": "8dcdfe258ad721676c40c923ecb2d9c5ebc8c06e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/891c1da7137bda8089e7aa6632e879ede366660a"
-        },
-        "date": 1794979116463,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 190.3023072999982,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 189.8580560000024,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 172.25138780000162,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "692900c367305d0527d1aae9318ff971b3bb7bd5",
+          "message": "feat(ui): approve an outside agent's proposal in the desktop app (#2558)\n\nAn outside agent's proposal could be approved only with `nimbus\napprovals <id>`, so an agent with a shell could approve its own. The\nowner can now approve in the desktop app, and can close the terminal\nway.\n\n**Approvals page.** Lists the waiting proposals, shows the whole input,\ndeclines. The renderer allowlist gains `approvals.list`, `approvals.get`\nand `approvals.decline` (I7: 136 → 139).\n\n**Approve.** A compromised renderer can already answer any executor\nprompt, so it must not be able to start an approval. `approvals.approve`\nstays off the allowlist. The shell's new `approve_proposal` command is\nits only sender in the app: it reads the proposal itself, shows all of\nit in dialogs the operating system draws, and only then sends the\napproval, on the connection it read from. The usual prompt follows.\n\n- Cancel is the default button. Closing a dialog, or a dialog that\ncannot open, is not an approval, and a page answered within a second is\nshown again.\n- A dialog turned down starts a pause that grows to five minutes,\nwhatever proposal is next.\n- An action over ten pages is refused, with the terminal named.\n- A connection lost after sending is reported as \"may have run\".\n\n**`[mcp_sink] approve_in = \"desktop\"`** (default `\"anywhere\"`). The\ngateway refuses to approve an action for any connection that did not\ndeclare `ui`, before anything can start a connector. `\"desktop\"` in the\nbase file or the active profile wins, and an unreadable config file\ncounts as `\"desktop\"`.\n\n**Bounds, stated in the docs.** A program running under the owner's\naccount can imitate the app, declare `ui`, or edit `nimbus.toml`. The\npopup after the dialogs is drawn by the renderer and is no protection\nfrom it.\n\nNo schema change, no new invariant (I7 and I28 amended), no user action\nneeded.\n\n**Tests.** The command's logic (pages, cancel, double-click, pause,\nchanged or lost connection, bad replies), the page, the setting across\nlayers and connection kinds, and invariant tests that the renderer never\ngets `approvals.approve` and that one file sends it.\n\n**Checked with the real dialogs on Windows 11 (2026-12-27),** by a\nseparate test program built from this file, with no gateway: Enter,\nSpace, Esc, Cancel, Close, closing the window and a double-click send\nnothing; reading every page and pressing Review and approve sends one\napproval. The check found that Windows cuts a long row without spaces\nand ends it with an ellipsis, which hid text. Rows are now measured by\nwidth, and a sign as wide as a word is written as its code.\n\n**Not done:** the dialogs have not been opened on macOS or Linux. The\nway from the page's button to the dialog has not been driven in the\nwhole app.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrDHaDLpho9gRnUwjay\n\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an Approvals page to review, inspect, approve, or decline agent\nproposals in the desktop app.\n* Added an optional setting to restrict proposal approval to the desktop\napp; reading and declining proposals remain available elsewhere.\n* Added waiting-proposal counts to navigation and guidance directing\nusers to the desktop app or terminal for review.\n* **Documentation**\n* Updated setup, safety, and command-line guidance to explain desktop\napprovals and their limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T12:33:09Z",
+          "tree_id": "f1232440359d00bac52937e988817d9e1a40148c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/692900c367305d0527d1aae9318ff971b3bb7bd5"
+        },
+        "date": 1798375215693,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.86778034999625,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.10890155000197,
             "unit": "ms"
           }
         ]
