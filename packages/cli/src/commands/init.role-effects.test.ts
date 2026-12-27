@@ -31,6 +31,9 @@ afterEach(() => {
 
 function paths(): CliPlatformPaths {
   return {
+    runtimeDir: join(dir, "data"),
+    baseConfigDir: join(dir, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(dir, "config"),
     dataDir: join(dir, "data"),
     logDir: join(dir, "logs"),

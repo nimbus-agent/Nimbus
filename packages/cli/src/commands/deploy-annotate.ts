@@ -1,7 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export type DeployAnnotateStatus = "success" | "failure" | "cancelled" | "in_progress";
 
@@ -242,7 +242,7 @@ export async function runDeployAnnotate(argv: readonly string[]): Promise<number
     return 2;
   }
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);

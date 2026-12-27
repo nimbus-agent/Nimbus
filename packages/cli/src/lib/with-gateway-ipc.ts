@@ -1,6 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import type { CliPlatformPaths } from "../paths.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import type { CliBasePaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
 import { type ConsentChoice, registerConsentFor } from "./interactive-ipc-handlers.ts";
@@ -78,7 +78,7 @@ export interface WithGatewayIpcOptions {
  */
 export async function withGatewayIpc<T>(
   fn: (c: IPCClient) => Promise<T>,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
   opts: WithGatewayIpcOptions = {},
 ): Promise<T> {
   const state = await readGatewayState(paths);

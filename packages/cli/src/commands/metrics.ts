@@ -1,7 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export type MetricsDoraArgs = {
   service: string;
@@ -176,7 +176,7 @@ export async function runMetricsCli(args: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);

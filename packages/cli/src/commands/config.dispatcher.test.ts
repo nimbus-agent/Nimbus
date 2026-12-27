@@ -82,7 +82,7 @@ describe("runConfig (dispatcher)", () => {
   });
 
   it("routes 'list' to runConfigList", async () => {
-    // runConfig builds tomlPath from getCliPlatformPaths() — here the relocated config dir, which
+    // runConfig builds tomlPath from requireProfilePaths() — here the relocated config dir, which
     // holds no nimbus.toml yet.
     await runConfig(["list"]);
     expect(out.stdout.split("\n")[0]).toBe(join(env.configDir, "nimbus.toml"));

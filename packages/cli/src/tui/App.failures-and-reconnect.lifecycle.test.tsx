@@ -3,6 +3,7 @@ import {
   CANCEL_HINT_DURATION_MS,
   DOUBLE_CTRL_C_WINDOW_MS,
   RECONNECT_BACKOFF_MS,
+  STOP_CONFIRM_WAIT_MS,
 } from "./constants.ts";
 import { type StubClientOptions, StubIpcClient } from "./test-helpers/stub-client.ts";
 import {
@@ -103,8 +104,10 @@ describe("Ctrl+C", () => {
     expect(app.exits()).toBe(0);
   });
 
-  test("Ctrl+C mid-stream abandons that stream: its late tokens and its end are ignored", async () => {
-    const stub = new StubIpcClient({ results: BASE_RESULTS });
+  test("Ctrl+C mid-stream stops the model, and that stream's late tokens and its end are ignored", async () => {
+    const stub = new StubIpcClient({
+      results: { ...BASE_RESULTS, "engine.cancelStream": { ok: true } },
+    });
     const app = renderApp(stub);
     await flush();
     jest.useFakeTimers();
@@ -114,9 +117,12 @@ describe("Ctrl+C", () => {
     await flush();
     app.type("\x03");
     await flush();
-    expect(app.frame()).toContain("canceled by user");
+    expect(app.frame()).toContain("(canceled by user)");
+    expect(stub.calls.filter((c) => c.method === "engine.cancelStream")).toEqual([
+      { method: "engine.cancelStream", params: { streamId: "s-test" } },
+    ]);
 
-    // The gateway is not told (no engine.cancelStream), so it keeps sending — and is not listened to.
+    // What was already on its way when the gateway was told is not listened to.
     stub.emit("engine.streamToken", { streamId: "s-test", text: " LATE-TOKEN" });
     stub.emit("engine.streamDone", { streamId: "s-test" });
     await flush();
@@ -124,7 +130,196 @@ describe("Ctrl+C", () => {
     expect(frame).not.toContain("LATE-TOKEN");
     // What arrived before the cancel is kept, once.
     expect(frame.split("\n").filter((l) => l.includes("partial"))).toHaveLength(1);
+    expect(frame.indexOf("partial")).toBeLessThan(frame.indexOf("(canceled by user)"));
     expect(app.exits()).toBe(0);
+  });
+
+  test("Ctrl+C says so when the gateway could not be told to stop", async () => {
+    const stub = new StubIpcClient({
+      results: BASE_RESULTS,
+      errors: { "engine.cancelStream": new Error("socket closed") },
+    });
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(app.frame()).toContain("(canceled by user)");
+    expect(app.frame()).toContain("The model could not be stopped");
+  });
+
+  test("Ctrl+C with no answer under way tells the gateway nothing", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const app = renderApp(stub);
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(stub.calls.map((c) => c.method)).not.toContain("engine.cancelStream");
+  });
+
+  test("Ctrl+C while an approval is open declines it and stops the model", async () => {
+    const stub = new StubIpcClient({
+      results: { ...BASE_RESULTS, "engine.cancelStream": { ok: true }, "consent.respond": {} },
+    });
+    const app = renderApp(stub);
+    await flush();
+    app.type("do it\r");
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    expect(app.frame()).toContain("Send it?");
+    app.type("\x03");
+    await flush();
+    const sent = stub.calls.filter((c) => /cancelStream|consent\.respond/.test(c.method));
+    expect(sent).toEqual([
+      { method: "engine.cancelStream", params: { streamId: "s-test" } },
+      {
+        method: "consent.respond",
+        params: { requestId: "r1", approved: false, answerSource: "human" },
+      },
+    ]);
+    expect(app.frame()).not.toContain("Send it?");
+    expect(app.frame()).toContain("nimbus>");
+    expect(app.exits()).toBe(0);
+  });
+
+  test("an approval that is open with no answer under way is declined too", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
+    const app = renderApp(stub);
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(stub.calls.find((c) => c.method === "consent.respond")?.params).toMatchObject({
+      requestId: "r1",
+      approved: false,
+    });
+    expect(app.frame()).not.toContain("Send it?");
+  });
+
+  test("a press before a question does not make the one that stops it an exit", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const app = renderApp(stub);
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(app.frame()).toContain("Press again");
+    app.type("long question\r");
+    await flush();
+    expect(app.frame()).not.toContain("Press again");
+    app.type("\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    expect(stub.calls.some((c) => c.method === "engine.cancelStream")).toBe(true);
+  });
+
+  test("an exit waits for the gateway to take the answer to an open approval, and happens once", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const call = stub.call.bind(stub);
+    const taken = Promise.withResolvers<unknown>();
+    stub.call = ((method: string, params?: unknown) =>
+      method === "consent.respond" ? taken.promise : call(method, params)) as typeof stub.call;
+    const app = renderApp(stub);
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    jest.useFakeTimers();
+    app.type("\x03\x03\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    taken.resolve({});
+    await flush();
+    expect(app.exits()).toBe(1);
+    jest.advanceTimersByTime(STOP_CONFIRM_WAIT_MS);
+    await flush();
+    expect(app.exits()).toBe(1);
+  });
+
+  test("an approval that comes between the two presses is declined before the exit", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
+    const app = renderApp(stub);
+    await flush();
+    app.type("\x03");
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(stub.calls.find((c) => c.method === "consent.respond")?.params).toMatchObject({
+      requestId: "r1",
+      approved: false,
+    });
+    expect(app.exits()).toBe(1);
+  });
+
+  test("a question stopped before its answer began is stopped when it begins, also on the way out", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const call = stub.call.bind(stub);
+    const asked = Promise.withResolvers<unknown>();
+    stub.call = ((method: string, params?: unknown) =>
+      method === "engine.askStream" ? asked.promise : call(method, params)) as typeof stub.call;
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    asked.resolve({ streamId: "late" });
+    await flush();
+    expect(stub.calls.find((c) => c.method === "engine.cancelStream")?.params).toEqual({
+      streamId: "late",
+    });
+    expect(app.exits()).toBe(1);
+  });
+
+  test("q on an approval stops the model as well, then exits", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    app.type("q");
+    await flush();
+    const told = stub.calls.map((c) => c.method);
+    expect(told.indexOf("engine.cancelStream")).toBeGreaterThan(-1);
+    expect(told.indexOf("engine.cancelStream")).toBeLessThan(told.indexOf("consent.respond"));
+    expect(app.exits()).toBe(1);
+  });
+
+  test("two presses in one go tell the gateway to stop once", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "engine.cancelStream": {} } });
+    const app = renderApp(stub);
+    await flush();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03\x03");
+    await flush();
+    expect(stub.calls.filter((c) => c.method === "engine.cancelStream")).toHaveLength(1);
+    expect(app.exits()).toBe(1);
+  });
+
+  test("a quick second press exits after a short wait when the gateway does not answer", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const call = stub.call.bind(stub);
+    stub.call = ((method: string, params?: unknown) =>
+      method === "engine.cancelStream"
+        ? new Promise(() => undefined)
+        : call(method, params)) as typeof stub.call;
+    const app = renderApp(stub);
+    await flush();
+    jest.useFakeTimers();
+    app.type("long question\r");
+    await flush();
+    app.type("\x03\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    jest.advanceTimersByTime(STOP_CONFIRM_WAIT_MS);
+    await flush();
+    expect(app.exits()).toBe(1);
   });
 
   test("only a second press inside DOUBLE_CTRL_C_WINDOW_MS exits", async () => {
@@ -170,6 +365,13 @@ describe("reconnect loop", () => {
     expect(stub.connectCalls).toBe(1);
     expect(app.frame()).not.toContain(DISCONNECTED_BANNER);
     expect(app.frame()).toContain("nimbus>");
+  });
+
+  test("one Ctrl+C exits while disconnected, as the banner says", async () => {
+    const app = await disconnectedApp(droppingStub());
+    app.type("\x03");
+    await flush();
+    expect(app.exits()).toBe(1);
   });
 
   test("a failed attempt retries on the next, longer step; a later drop starts from the first step again", async () => {

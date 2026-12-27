@@ -13,7 +13,7 @@ import { isMethodNotFound } from "../lib/rpc-errors.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
 
 export const APPROVE_USAGE =
@@ -372,7 +372,7 @@ export async function runApproveCmd(argv: string[]): Promise<void> {
         json,
       );
     },
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     widening ? { requestTimeoutMs: BATCH_RPC_TIMEOUT_MS } : {},
   );
   if (code !== 0) throw new CliExit(code);

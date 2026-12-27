@@ -1,7 +1,7 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { isPreflightBrief, type PreflightBrief } from "../types/agents.ts";
 import { flagValue, runAgentBriefCli } from "./_agent-brief-cli.ts";
 
@@ -42,7 +42,7 @@ export function parsePreflightArgs(args: string[]): PreflightCliArgs {
 }
 
 async function approve(requestId: string): Promise<void> {
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);

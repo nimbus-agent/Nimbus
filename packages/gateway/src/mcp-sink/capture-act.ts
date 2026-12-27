@@ -15,6 +15,7 @@ import {
   type CaptureRow,
   NO_BASIS_CLASS,
 } from "./capture-types.ts";
+import { outcomeRefOf } from "./outcome-ref.ts";
 
 /**
  * Invariant I28's act door (spec 2026-10-15 § 8). The ONE place a proposed connector action leaves
@@ -68,9 +69,6 @@ export type ActionAcceptResult = {
    */
   readonly reason?: string;
 };
-
-const OUTCOME_FIELDS = ["url", "html_url", "webUrl", "permalink"] as const;
-const OUTCOME_MAX = 512;
 
 function audit(
   deps: Pick<ActGateDeps, "db">,
@@ -132,22 +130,18 @@ export function reconcileActionsAtBoot(
   return { expired: expired.length, interrupted: interrupted.length };
 }
 
+/**
+ * "Never sent" and "timed out" are read only from the gateway's own errors, which are plain `Error`s.
+ * The MCP client throws a connector's error as a class of its own, with text the connector wrote: that
+ * one is a failed call, whatever it says.
+ */
 export function classifyActionError(e: unknown): ActionErrorCode {
-  const msg = e instanceof Error ? e.message : "";
+  const own = e instanceof Error && Object.getPrototypeOf(e) === Error.prototype;
+  const msg = own ? e.message : "";
   if (/ exceeded \d+ms timeout$/.test(msg)) return "ERR_ACTION_TIMEOUT";
   if (msg === "Tool not found" || msg.endsWith(" has no execute implementation"))
     return "ERR_ACTION_TOOL_NOT_FOUND";
   return "ERR_ACTION_DISPATCH";
-}
-
-export function outcomeRefOf(result: unknown): string | undefined {
-  if (typeof result !== "object" || result === null || Array.isArray(result)) return undefined;
-  const r = result as Record<string, unknown>;
-  for (const k of OUTCOME_FIELDS) {
-    const v = r[k];
-    if (typeof v === "string" && v.length <= OUTCOME_MAX && v.startsWith("https:")) return v;
-  }
-  return undefined;
 }
 
 function parseStored(row: CaptureRow): ActionPayload {

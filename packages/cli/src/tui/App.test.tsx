@@ -12,6 +12,7 @@ function setupStub(): StubIpcClient {
       "connector.listStatus": [],
       "watcher.list": [],
       "engine.askStream": { streamId: "s-test" },
+      "engine.cancelStream": { ok: true },
       "consent.respond": { ok: true },
     },
   });
@@ -191,7 +192,7 @@ describe("App state machine", () => {
     teardown();
   });
 
-  test("Ctrl+C during streaming triggers local cancel + 'canceled by user' line", async () => {
+  test("Ctrl+C during streaming stops the model and says 'canceled by user'", async () => {
     const stub = setupStub();
     const { stdin, lastFrame, teardown } = renderApp(stub);
     await settle();
@@ -202,6 +203,8 @@ describe("App state machine", () => {
     await settle();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("canceled by user");
+    expect(frame).not.toContain("The model could not be stopped");
+    expect(stub.calls.map((c) => c.method)).toContain("engine.cancelStream");
     expect(frame).toContain("nimbus>");
     teardown();
   });

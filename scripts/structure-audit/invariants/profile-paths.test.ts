@@ -13,12 +13,15 @@ describe("profile-folder-readers", () => {
     for (const name of ["runtimeDir", "baseConfigDir"]) {
       const file = "packages/gateway/src/engine/new-reader.ts";
       expect(rules(file, `const d = paths.${name};`)).toEqual(["profile-folder-readers"]);
+      expect(rules("packages/cli/src/commands/new.ts", `const { ${name} } = paths;`)).toEqual([
+        "profile-folder-readers",
+      ]);
     }
   });
 
   test("passes a listed reader, a comment, a test file and another package", () => {
     const read = "const d = paths.runtimeDir;";
-    expect(rules("packages/gateway/src/platform/dirs.ts", read)).toEqual([]);
+    expect(rules("packages/cli/src/paths.ts", read)).toEqual([]);
     expect(rules("packages/gateway/src/engine/x.ts", "// paths.runtimeDir\n")).toEqual([]);
     expect(rules("packages/gateway/src/engine/x.test.ts", read)).toEqual([]);
     expect(rules("packages/gateway/src/testing/x.ts", read)).toEqual([]);
@@ -37,15 +40,19 @@ describe("profile-folder-readers", () => {
 });
 
 describe("profile-resolved-once", () => {
-  test("refuses a resolver outside the path resolver", () => {
+  test("refuses a resolver outside the path resolvers", () => {
     const gateway = "packages/gateway/src/platform/assemble.ts";
     expect(rules(gateway, "resolveActiveProfile({ configDir });")).toEqual([
       "profile-resolved-once",
     ]);
+    for (const call of ["resolveCliActiveProfile(d)", "readCliProfile(d, env)"]) {
+      expect(rules("packages/cli/src/commands/start.ts", call)).toEqual(["profile-resolved-once"]);
+    }
   });
 
-  test("passes the path resolver", () => {
+  test("passes the path resolvers", () => {
     const call = "resolveActiveProfile({ configDir });";
     expect(rules("packages/gateway/src/platform/paths.ts", call)).toEqual([]);
+    expect(rules("packages/cli/src/paths.ts", "readCliProfile(d, env);")).toEqual([]);
   });
 });

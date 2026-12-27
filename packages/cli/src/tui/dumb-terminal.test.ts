@@ -11,7 +11,7 @@ const PATHS_MODULE = join(REPO_ROOT, "packages", "cli", "src", "paths.ts");
 const BUN_EXECUTABLE = process.execPath;
 
 // `nimbus tui` (`commands/tui.tsx` `runTui`) reads the gateway state file
-// (`<dataDir>/gateway.json`, via `getCliPlatformPaths()` + `readGatewayState()`)
+// (`<dataDir>/gateway.json`, via `requireProfilePaths()` + `readGatewayState()`)
 // BEFORE it ever inspects the terminal: no state file means "Gateway is not
 // running", exit 1, and `detectFallbackReason` is never called. `dataDir` has no
 // env-var override — unlike `configDir`/`socketPath`, it is deliberately fixed in
@@ -19,7 +19,7 @@ const BUN_EXECUTABLE = process.execPath;
 // — so a spawned CLI left pointed at the developer's real profile finds whatever
 // real gateway they happen to have running and hangs against it (issue #1389).
 //
-// Two things follow, and this file does both. Every env var `getCliPlatformPaths()`
+// Two things follow, and this file does both. Every env var `requireProfilePaths()`
 // derives a profile root from is isolated, so the real profile is structurally
 // unreachable. And the ISOLATED profile is given a `gateway.json` of its own,
 // pointing at a socket nothing listens on: that is what lets `runTui` get PAST the
@@ -35,10 +35,10 @@ afterAll(() => {
 
 function isolationEnv(): Record<string, string> {
   return {
-    // win32: getCliPlatformPaths() reads these two directly (and throws if unset).
+    // win32: requireProfilePaths() reads these two directly (and throws if unset).
     APPDATA: join(ISOLATED_HOME, "AppData", "Roaming"),
     LOCALAPPDATA: join(ISOLATED_HOME, "AppData", "Local"),
-    // darwin/linux: getCliPlatformPaths() derives dataDir from homedir()/XDG_*.
+    // darwin/linux: requireProfilePaths() derives dataDir from homedir()/XDG_*.
     HOME: ISOLATED_HOME,
     XDG_CONFIG_HOME: join(ISOLATED_HOME, "config"),
     XDG_DATA_HOME: join(ISOLATED_HOME, "data"),
@@ -69,10 +69,10 @@ function childEnv(overrides: Record<string, string> = {}): Record<string, string
 
 /**
  * Resolve the isolated profile's `dataDir` THE WAY THE CHILD WILL: in a fresh
- * process under `childEnv()`, through the same `getCliPlatformPaths()`.
+ * process under `childEnv()`, through the same `requireProfilePaths()`.
  *
  * Not in this process. On darwin `dataDir` hangs off `homedir()`, and a first
- * attempt that set `HOME` here and called `getCliPlatformPaths()` in-process
+ * attempt that set `HOME` here and called `requireProfilePaths()` in-process
  * resolved a DIFFERENT directory from the child (macOS leg of #1572): the child
  * then found no state file and every test failed on "Gateway is not running" —
  * and worse, the parent had written its `gateway.json` into the runner's REAL
@@ -83,8 +83,8 @@ function childEnv(overrides: Record<string, string> = {}): Record<string, string
  */
 async function resolveIsolatedDataDir(): Promise<string> {
   const script =
-    `import { getCliPlatformPaths } from ${JSON.stringify(pathToFileURL(PATHS_MODULE).href)};\n` +
-    "process.stdout.write(getCliPlatformPaths().dataDir);\n";
+    `import { requireProfilePaths } from ${JSON.stringify(pathToFileURL(PATHS_MODULE).href)};\n` +
+    "process.stdout.write(requireProfilePaths().dataDir);\n";
   const proc = Bun.spawn([BUN_EXECUTABLE, "-e", script], {
     env: childEnv(),
     stdin: "ignore",

@@ -12,7 +12,7 @@ import type { TeamRpcClient } from "./team.ts";
 
 // Imported AFTER cli-mocks: the prompt, the gateway state and the IPC client are the in-process fakes.
 const { readGatewayState } = await import("../lib/gateway-process.ts");
-const { getCliPlatformPaths } = await import("../paths.ts");
+const { getCliBasePaths } = await import("../paths.ts");
 const { runTeam, runTeamCommand } = await import("./team.ts");
 
 type Call = { method: string; params: unknown };
@@ -24,7 +24,7 @@ beforeEach(async () => {
   // reach them: the real `readGatewayState` would read the developer's own state file here and
   // fail this equality, rather than letting a test dial a live gateway.
   setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-  const seen: unknown = await readGatewayState(getCliPlatformPaths());
+  const seen: unknown = await readGatewayState(getCliBasePaths());
   expect(seen).toEqual({ socketPath: FAKE_SOCKET_PATH });
   clearFixture();
   streams.stdoutChunks.length = 0;

@@ -19,6 +19,9 @@ import {
 // these only need to be unique, non-publicly-writable strings (S5443).
 const FAKE_ROOT = mkdtempSync(join(tmpdir(), "nimbus-doctor-test-"));
 const FAKE_PATHS = {
+  runtimeDir: join(FAKE_ROOT, "data"),
+  baseConfigDir: join(FAKE_ROOT, "config"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(FAKE_ROOT, "config"),
   dataDir: join(FAKE_ROOT, "data"),
   logDir: join(FAKE_ROOT, "data", "logs"),
@@ -30,7 +33,7 @@ const FAKE_PATHS = {
 
 function makeDeps(overrides: Partial<DoctorCoreDeps> = {}): DoctorCoreDeps {
   return {
-    getCliPlatformPaths: (): CliPlatformPaths => FAKE_PATHS,
+    requireProfilePaths: (): CliPlatformPaths => FAKE_PATHS,
     readGatewayState: async (): Promise<DoctorGatewayState | undefined> => undefined,
     isProcessAlive: (): boolean => true,
     gatewayStatePath: (): string => join(FAKE_ROOT, "gateway.json"),
@@ -83,7 +86,7 @@ describe("runDoctor dispatcher (4 fixture permutations)", () => {
     await runDoctor(
       [],
       makeDeps({
-        getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, demo: true }),
+        requireProfilePaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, demo: true }),
         readGatewayState: async () => ({ socketPath: join(FAKE_ROOT, "fake.sock"), pid: 999999 }),
         isProcessAlive: () => false,
       }),
@@ -96,7 +99,7 @@ describe("runDoctor dispatcher (4 fixture permutations)", () => {
     await runDoctor(
       [],
       makeDeps({
-        getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, demo: true }),
+        requireProfilePaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, demo: true }),
         readGatewayState: async () => undefined,
       }),
     );
@@ -307,7 +310,7 @@ describe("runDoctor --fix-keyring wiring", () => {
       await runDoctor(
         flags,
         makeDeps({
-          getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, demo: true }),
+          requireProfilePaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, demo: true }),
           fixKeyringDeps: makeFixKeyringDeps({
             statMode: count,
             homeDir: () => {
@@ -360,7 +363,7 @@ describe("runDoctor --fix-keyring wiring", () => {
       await runDoctor(
         ["--fix-keyring"],
         makeDeps({
-          getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, configDir }),
+          requireProfilePaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, configDir }),
           fixKeyringDeps: makeFixKeyringDeps({ statMode: count }),
         }),
       );
@@ -378,7 +381,7 @@ describe("runDoctor --fix-keyring wiring", () => {
     try {
       await runDoctor(
         ["--fix-keyring"],
-        makeDeps({ getCliPlatformPaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, configDir }) }),
+        makeDeps({ requireProfilePaths: (): CliPlatformPaths => ({ ...FAKE_PATHS, configDir }) }),
       );
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -434,6 +437,9 @@ describe("runDoctor — no voice section", () => {
       "utf8",
     );
     const voicePaths: CliPlatformPaths = {
+      runtimeDir: join(voiceRoot, "data"),
+      baseConfigDir: configDir,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir,
       dataDir: join(voiceRoot, "data"),
       logDir: join(voiceRoot, "data", "logs"),
@@ -446,7 +452,7 @@ describe("runDoctor — no voice section", () => {
     await runDoctor(
       [],
       makeDeps({
-        getCliPlatformPaths: () => voicePaths,
+        requireProfilePaths: () => voicePaths,
         gatewayStatePath: () => join(voiceRoot, "gateway.json"),
         readGatewayState: async () => undefined,
       }),

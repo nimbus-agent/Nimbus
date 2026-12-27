@@ -9,6 +9,9 @@ const DEMO_DATA_DIR = join("demo-root", "data");
 
 export function demoPaths(): CliPlatformPaths {
   return {
+    runtimeDir: DEMO_DATA_DIR,
+    baseConfigDir: join("demo-root", "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join("demo-root", "config"),
     dataDir: DEMO_DATA_DIR,
     logDir: join(DEMO_DATA_DIR, "logs"),

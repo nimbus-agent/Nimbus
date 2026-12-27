@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node
 import { homedir } from "node:os";
 import { gatewayStatePath, isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 
 import {
   runDoctor as coreRunDoctor,
@@ -52,7 +52,7 @@ const fixKeyringDeps: FixKeyringDeps = {
 };
 
 const productionDeps: DoctorCoreDeps = {
-  getCliPlatformPaths,
+  requireProfilePaths,
   readGatewayState,
   isProcessAlive,
   gatewayStatePath,

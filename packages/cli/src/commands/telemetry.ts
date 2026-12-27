@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 
 function printTelemetryHelp(): void {
   console.log(`nimbus telemetry — opt-in aggregate telemetry
@@ -43,7 +43,7 @@ export async function runTelemetry(args: string[]): Promise<void> {
   }
 
   if (sub === "disable") {
-    const paths = getCliPlatformPaths();
+    const paths = requireProfilePaths();
     await runTelemetryDisable(paths.dataDir);
     return;
   }

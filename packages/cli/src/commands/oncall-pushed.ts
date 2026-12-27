@@ -12,7 +12,7 @@ function terminalSafe(s: string): string {
 
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { type RemediateReply, reportRemediateOutcome, TTY_REFUSAL } from "./incident-remediate.ts";
 
 export type OncallPushedArgs =
@@ -309,7 +309,7 @@ export async function runOncallPushed(argv: string[]): Promise<void> {
     process.stderr.write(`${ONCALL_PUSHED_USAGE}\n`);
     throw new CliExit(1);
   }
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   // A run blocks on the executor's prompt, which only a person answers: the long budget and a consent choice
   // that ignores NIMBUS_SCRIPT_CONSENT_SOURCE (as `nimbus incident remediate --pick`).
   const asksOwner = a.mode === "one" && a.remediate === true;

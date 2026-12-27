@@ -32,7 +32,7 @@ function gatewayAnswering(responses: readonly unknown[]): MockIpcClient {
   return ipc;
 }
 
-/** The env `getCliPlatformPaths()` reads to decide the demo root; saved and restored per test. */
+/** The env `requireProfilePaths()` reads to decide the demo root; saved and restored per test. */
 const DEMO_KEYS = ["NIMBUS_DEMO", "NIMBUS_CONFIG_DIR", "NIMBUS_GATEWAY_SOCKET"] as const;
 let savedEnv: Map<string, string | undefined>;
 

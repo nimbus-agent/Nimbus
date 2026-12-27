@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { readGatewayState } from "../lib/gateway-process.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { identifyRecordedGateway, runStop } from "./stop.ts";
 
 function hasFlag(args: string[], flag: string): boolean {
@@ -59,7 +59,7 @@ export function benchLaunchesDesktopApp(args: ReadonlyArray<string>): boolean {
 }
 
 async function recordedGatewayIsRunning(): Promise<boolean> {
-  const state = await readGatewayState(getCliPlatformPaths());
+  const state = await readGatewayState(getCliBasePaths());
   if (state === undefined) return false;
   return (await identifyRecordedGateway(state.pid)).kind === "gateway";
 }

@@ -3,7 +3,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 /**
  * `nimbus access draft <policy>`: a pull request that takes unused AWS permissions out of one policy. The
@@ -133,7 +133,7 @@ export async function runAccessDraftCommand(
     return 2;
   }
   // The call waits on the owner's prompts, and only a person answers them.
-  return withGatewayIpc((c) => runAccessDraftWith(c, parsed, io.sink), getCliPlatformPaths(), {
+  return withGatewayIpc((c) => runAccessDraftWith(c, parsed, io.sink), getCliBasePaths(), {
     consent: { kind: "human" },
     requestTimeoutMs: BATCH_RPC_TIMEOUT_MS,
   });

@@ -22,7 +22,7 @@ export function makeTmp(): string {
 /**
  * For the cases that let the `runConfig` DISPATCHER resolve its own paths: `NIMBUS_CONFIG_DIR` puts
  * the config dir in a fresh temp root on every OS, and APPDATA / LOCALAPPDATA / HOME / USERPROFILE /
- * XDG_* point every OTHER directory `getCliPlatformPaths()` can resolve under that root too. So a
+ * XDG_* point every OTHER directory `requireProfilePaths()` can resolve under that root too. So a
  * regression that wrote anywhere but the config dir — `set` landing in the data dir, say — lands in
  * the temp root, where the test sees it, instead of in the developer's real profile. The env the
  * dispatcher reads or launches from (EDITOR, the telemetry overrides, the demo switches) is cleared.

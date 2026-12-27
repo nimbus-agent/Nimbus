@@ -1,4 +1,5 @@
 import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
+import { beforeReplyJson } from "../connectors/connector-writes/before-select.ts";
 import type {
   ConnectorWriteRow,
   PreviewCredentialResolver,
@@ -11,6 +12,22 @@ import type { ActExecuteOutcome } from "../mcp-sink/capture-types.ts";
 
 /** The fixed text when the write's credential instance cannot be established (echoes no stored value). */
 const CREDENTIAL_UNVERIFIED_REASON = "the credential the write would use could not be verified";
+
+/**
+ * What the connector answered, out of its MCP envelope (`{ content: [{ text }] }`), so the gate can
+ * read the link to what was made. The write is done by now: an answer that cannot be read is handed on
+ * as it came, never thrown. One marked `isError` says that nothing was done, so it is thrown: the MCP
+ * client does that by default, and a client that returned it must not make a failed write look done.
+ */
+export function connectorAnswer(result: unknown): unknown {
+  // A fixed text: the connector's own could read like one of the gateway's errors.
+  if (Object(result).isError === true) throw new Error("the connector reported an error");
+  try {
+    return beforeReplyJson(result);
+  } catch {
+    return result;
+  }
+}
 
 export interface ActRoute {
   readonly row: ConnectorWriteRow | undefined;

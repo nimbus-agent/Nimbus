@@ -4,7 +4,7 @@ import { createInterface } from "node:readline/promises";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { appendSessionTurn } from "../lib/append-session-turn.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
-import type { CliPlatformPaths } from "../paths.ts";
+import type { CliBasePaths } from "../paths.ts";
 
 export interface ReplGatewayState {
   readonly socketPath: string;
@@ -12,8 +12,8 @@ export interface ReplGatewayState {
 }
 
 export interface ReplCoreDeps {
-  readonly readGatewayState: (paths: CliPlatformPaths) => Promise<ReplGatewayState | undefined>;
-  readonly getCliPlatformPaths: () => CliPlatformPaths;
+  readonly readGatewayState: (paths: CliBasePaths) => Promise<ReplGatewayState | undefined>;
+  readonly getCliBasePaths: () => CliBasePaths;
   readonly makeClient: (socketPath: string) => IPCClient;
   readonly registerHandlers: (client: IPCClient) => void;
   /** Sent as the connection's first frame (`declareCliClientKind` in production; best-effort). */
@@ -63,7 +63,7 @@ export async function loadReplPreconditions(
   deps: ReplCoreDeps,
 ): Promise<{ socketPath: string; sessionId: string | undefined }> {
   const { sessionId } = parseReplArgs(args);
-  const paths = deps.getCliPlatformPaths();
+  const paths = deps.getCliBasePaths();
   const state = await deps.readGatewayState(paths);
   if (state === undefined) {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));

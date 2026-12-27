@@ -3,7 +3,7 @@ import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { printItemCard } from "./query.ts";
 
 type SearchFlags = {
@@ -139,7 +139,7 @@ export async function runSearch(args: string[]): Promise<void> {
       "Usage: nimbus search <query> [--limit N] [--semantic|--no-semantic] [--service S] [--type T] [--at <time>] [--pretty]",
     );
   }
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     throw new Error(

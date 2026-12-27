@@ -12,7 +12,7 @@ import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 // Imported AFTER cli-mocks, so the gateway these tests could reach is the in-process fake.
 const { readGatewayState } = await import("../lib/gateway-process.ts");
 const { INTERACTIVE_RPC_TIMEOUT_MS } = await import("../lib/rpc-timeouts.ts");
-const { getCliPlatformPaths } = await import("../paths.ts");
+const { getCliBasePaths } = await import("../paths.ts");
 const { runTool, TOOL_EXIT_CODES } = await import("./tool.ts");
 
 /**
@@ -42,7 +42,7 @@ describe("runTool with its PRODUCTION deps -- the TTY guard reads the real stdin
     // fake: were the real `readGatewayState` in play this would read the developer's own state file
     // and fail the equality -- before any test got as far as dialing that gateway.
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    const seen: unknown = await readGatewayState(getCliPlatformPaths());
+    const seen: unknown = await readGatewayState(getCliBasePaths());
     expect(seen).toEqual({ socketPath: FAKE_SOCKET_PATH });
 
     calls.length = 0;

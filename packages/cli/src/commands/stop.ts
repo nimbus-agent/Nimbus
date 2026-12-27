@@ -9,7 +9,7 @@ import {
   type ProcessImageLookup,
 } from "../lib/process-identity.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 export type StopDecision =
   | { action: "no-state"; reason: "no gateway state recorded" }
@@ -89,7 +89,7 @@ export async function identifyRecordedGateway(pid: number): Promise<StopTarget> 
 }
 
 export async function runStop(_args: string[], partialDeps?: Partial<StopDeps>): Promise<void> {
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const deps: StopDeps = {
     lookupProcessImage,
     kill: (pid, signal) => {

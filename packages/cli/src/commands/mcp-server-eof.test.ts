@@ -46,7 +46,7 @@ function childDataDir(env: Record<string, string>): string {
     [
       "bun",
       "-e",
-      `const { getCliPlatformPaths } = await import(${JSON.stringify(PATHS_MODULE)}); console.log(getCliPlatformPaths().dataDir);`,
+      `const { requireProfilePaths } = await import(${JSON.stringify(PATHS_MODULE)}); console.log(requireProfilePaths().dataDir);`,
     ],
     { env, stdout: "pipe", stderr: "pipe" },
   );

@@ -7,7 +7,6 @@ import {
   type ActGateDeps,
   acceptAction,
   classifyActionError,
-  outcomeRefOf,
   reconcileActionsAtBoot,
 } from "./capture-act.ts";
 import { type CaptureCapability, resolveCaptureCapability } from "./capture-capability.ts";
@@ -309,14 +308,15 @@ describe("pure helpers", () => {
       "ERR_ACTION_TOOL_NOT_FOUND",
     );
     expect(classifyActionError("weird")).toBe("ERR_ACTION_DISPATCH");
-  });
-  test("outcomeRefOf: https only, ≤ 512, field order url > html_url > webUrl > permalink", () => {
-    expect(outcomeRefOf({ permalink: "https://b", url: "https://a" })).toBe("https://a");
-    expect(outcomeRefOf({ url: "http://a", html_url: "https://h" })).toBe("https://h");
-    expect(outcomeRefOf({ url: `https://${"a".repeat(600)}` })).toBeUndefined();
-    expect(outcomeRefOf({ url: "javascript:alert(1)" })).toBeUndefined();
-    expect(outcomeRefOf([{ url: "https://a" }])).toBeUndefined();
-    expect(outcomeRefOf(null)).toBeUndefined();
+    // A connector's own words never say that nothing was sent.
+    class ClientError extends Error {}
+    for (const text of [
+      "Tool not found",
+      "x has no execute implementation",
+      "x exceeded 5ms timeout",
+    ]) {
+      expect(classifyActionError(new ClientError(text)), text).toBe("ERR_ACTION_DISPATCH");
+    }
   });
 });
 

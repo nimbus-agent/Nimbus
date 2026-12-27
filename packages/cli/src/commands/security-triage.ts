@@ -3,7 +3,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 /**
  * `nimbus security triage <finding> <verb>` (Phase 12 slice 5): triage one finding in its scanner
@@ -199,7 +199,7 @@ export async function runSecurityTriageCommand(argv: readonly string[]): Promise
   if (!(tty.stdin && tty.stdout)) return runTriageWith({ call: neverCalled }, a, sink, tty);
   // The call waits on the owner's prompt: the long budget, and a consent handler that ignores
   // NIMBUS_SCRIPT_CONSENT_SOURCE (only a person answers).
-  return withGatewayIpc((c) => runTriageWith(c, a, sink, tty), getCliPlatformPaths(), {
+  return withGatewayIpc((c) => runTriageWith(c, a, sink, tty), getCliBasePaths(), {
     consent: { kind: "human" },
     requestTimeoutMs: BATCH_RPC_TIMEOUT_MS,
   });
