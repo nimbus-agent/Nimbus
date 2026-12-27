@@ -12,7 +12,7 @@ export type ExtractedTheme = { label: string; sourceItemIds: string[] };
  * distinct situations used to all read as "zero themes": no model configured,
  * a transient provider error, and a model that genuinely ran and produced
  * nothing usable. Collapsing them meant a single closed-epic corpus was
- * permanently consumed (watermark advanced) the FIRST time the gateway ran
+ * permanently consumed (the place advanced) the FIRST time the gateway ran
  * with no local model wired — see `premortem-pass.ts`, which now branches on
  * this discriminant instead of an empty array.
  */
@@ -143,7 +143,7 @@ export async function extractThemes(
     parsed = JSON.parse(raw);
   } catch {
     // The model DID respond; its output just was not usable. This burns the
-    // batch (the caller advances the watermark) rather than retrying forever
+    // batch (the caller advances its place) rather than retrying forever
     // against a persistently misbehaving model.
     return { kind: "ok", themes: [] };
   }

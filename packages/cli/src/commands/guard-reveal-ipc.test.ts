@@ -48,7 +48,8 @@ describe("guard reveal's connection", () => {
     setTty(savedTty.stdin, savedTty.stdout);
     if (savedScript === undefined) delete process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
     else process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = savedScript;
-    process.exitCode = savedExit;
+    // Bun ignores `process.exitCode = undefined`, so an unset code is restored as 0.
+    process.exitCode = savedExit ?? 0;
     clearFixture();
   });
 

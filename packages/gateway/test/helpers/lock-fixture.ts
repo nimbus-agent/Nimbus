@@ -1,10 +1,14 @@
 /** Drives `lock-worker.ts`: a file database in a fresh folder and the second connection to it. */
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyWritablePragmas } from "../../src/db/writable-pragmas.ts";
 import type { LockWorkerReply, LockWorkerRequest } from "./lock-worker.ts";
+import { rmDirWithRetry } from "./rm-dir-with-retry.ts";
+
+/** How long `close` waits for a worker that no longer answers. */
+const CLOSE_ANSWER_MS = 5_000;
 
 type Done = Extract<LockWorkerReply, { event: "done" }>;
 
@@ -57,10 +61,18 @@ export async function openLockFixture(prepare?: (db: Database) => void): Promise
       };
     },
     async close() {
-      worker.terminate();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      db.close();
-      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const gaveUp = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, CLOSE_ANSWER_MS);
+      });
+      try {
+        await Promise.race([start({ op: "close" }), gaveUp]);
+      } finally {
+        clearTimeout(timer);
+        worker.terminate();
+        db.close();
+        rmDirWithRetry(dir);
+      }
     },
   };
 }

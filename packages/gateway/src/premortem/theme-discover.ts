@@ -22,10 +22,19 @@ export type DiscoveredEpic = {
   /** Absent when the source never supplied one — never 0, which would read as 1970. */
   resolvedAtMs?: number;
   modifiedAt: number;
+  /** Its `item_arrival.seq`, the place the pass goes on from. */
+  arrivalSeq: number;
 };
 
 /** The trackers the pass mines: every one with a descriptor. */
 const DISCOVER_TRACKERS: readonly EpicTracker[] = EPIC_TRACKERS;
+
+/** Arrival numbers: after `after`, up to and including `upTo`. */
+type DiscoverWindow = {
+  readonly after: number;
+  readonly upTo: number;
+  readonly batchSize: number;
+};
 
 type DiscoverRow = {
   id: string;
@@ -35,56 +44,37 @@ type DiscoverRow = {
   body_complete: number;
   metadata: string;
   modified_at: number;
+  seq: number;
 };
 
-/** `(modified_at, id)` ascending, with `id` compared bytewise like SQLite's default collation. */
-function byModifiedThenId(a: DiscoverRow, b: DiscoverRow): number {
-  if (a.modified_at !== b.modified_at) {
-    return a.modified_at - b.modified_at;
-  }
-  if (a.id === b.id) {
-    return 0;
-  }
-  return a.id < b.id ? -1 : 1;
-}
-
 // lane-census: scope=issue,project service=jira,linear,monday
-function queryClosedEpics(
-  db: Database,
-  tracker: EpicTracker,
-  opts: { watermarkMs: number; watermarkId: string; batchSize: number },
-): DiscoverRow[] {
+function queryClosedEpics(db: Database, tracker: EpicTracker, opts: DiscoverWindow): DiscoverRow[] {
   return db
     .query(
-      `SELECT id, external_id, title, body, body_complete, metadata, modified_at
-         FROM item
-        WHERE ${tracker.isEpicSql("item")}
+      `SELECT item.id, external_id, title, body, body_complete, metadata, modified_at, arrived.seq
+         FROM item_arrival arrived CROSS JOIN item ON item.id = arrived.item_id
+        WHERE arrived.service = ? AND arrived.seq > ? AND arrived.seq <= ?
+          AND ${tracker.isEpicSql("item")}
           AND json_valid(metadata)
           AND json_extract(metadata, '$.status_category') IN ('done','canceled')
-          AND (modified_at > ? OR (modified_at = ? AND id > ?))
-        ORDER BY modified_at ASC, id ASC
+        ORDER BY arrived.seq ASC
         LIMIT ?`,
     )
-    .all(opts.watermarkMs, opts.watermarkMs, opts.watermarkId, opts.batchSize) as DiscoverRow[];
+    .all(tracker.service, opts.after, opts.upTo, opts.batchSize) as DiscoverRow[];
 }
 
 /**
- * Resumes STRICTLY after `(watermarkMs, watermarkId)`. The composite tie-break
- * matters: a bulk import stamps thousands of rows with one `modified_at`, and
- * `modified_at > ?` alone would skip every row after the first in that group
- * while `>=` would re-scan them forever.
+ * Resumes strictly after the item that arrived as number `after`, so an epic that a new connector
+ * brings is mined whatever its own time.
  *
  * One statement per tracker (each with its own `LIMIT batchSize` and the same resume predicate),
- * merged by `(modified_at, id)` and cut to `batchSize`: each arm's first `batchSize` rows after the
- * watermark contain the global first `batchSize`, so the merge is obviously correct.
+ * merged by arrival and cut to `batchSize`: each arm's first `batchSize` rows after
+ * `after` contain the global first `batchSize`, so the merge is obviously correct.
  */
 // lane-census: scope=issue,project service=jira,linear,monday
-export function discoverClosedEpics(
-  db: Database,
-  opts: { watermarkMs: number; watermarkId: string; batchSize: number },
-): DiscoveredEpic[] {
+export function discoverClosedEpics(db: Database, opts: DiscoverWindow): DiscoveredEpic[] {
   const rows = DISCOVER_TRACKERS.flatMap((tracker) => queryClosedEpics(db, tracker, opts))
-    .sort(byModifiedThenId)
+    .sort((a, b) => a.seq - b.seq)
     .slice(0, opts.batchSize);
 
   return rows.map((r) => {
@@ -99,36 +89,37 @@ export function discoverClosedEpics(
       // Omit the key entirely when absent — never 0.
       ...(typeof resolved === "number" ? { resolvedAtMs: resolved } : {}),
       modifiedAt: r.modified_at,
+      arrivalSeq: r.seq,
     };
   });
 }
 
 /**
- * An UPPER BOUND on the closed epics of one tracker the theme pass may not have mined: each was last
- * updated at or before the pass's single global watermark (so `--refresh`, which resumes from it,
+ * An UPPER BOUND on the closed epics of one tracker the theme pass may not have mined: each
+ * arrived at or before the pass's single place (so `--refresh`, which resumes from it,
  * never reaches it) and has no `premortem_theme_evidence` row. An epic that WAS mined and yielded no
  * theme looks identical (the pass writes evidence only for an item an extracted theme cites, and the
- * watermark advances past every examined batch), so this is never a claim that an epic was
+ * place advances past every examined batch), so this is never a claim that an epic was
  * skipped. Returns 0 when the pass has never run: nothing was skipped then.
  */
 // lane-census: scope=issue,project service=jira,linear,monday
 export function mayBeUnminedEpics(db: Database, tracker: EpicTracker): number {
   const state = db
-    .query(`SELECT watermark_ms, watermark_id, last_pass_at FROM premortem_pass_state WHERE id = 1`)
-    .get() as { watermark_ms: number; watermark_id: string; last_pass_at: number | null } | null;
+    .query(`SELECT arrival_seq, last_pass_at FROM premortem_pass_state WHERE id = 1`)
+    .get() as { arrival_seq: number; last_pass_at: number | null } | null;
   if (state?.last_pass_at == null) {
     return 0;
   }
   const row = db
     .query(
       `SELECT COUNT(*) AS n
-         FROM item
+         FROM item JOIN item_arrival arrived ON arrived.item_id = item.id
         WHERE ${tracker.isEpicSql("item")}
           AND json_valid(metadata)
           AND json_extract(metadata, '$.status_category') IN ('done','canceled')
-          AND (modified_at < ? OR (modified_at = ? AND id <= ?))
+          AND arrived.seq <= ?
           AND NOT EXISTS (SELECT 1 FROM premortem_theme_evidence e WHERE e.item_id = item.id)`,
     )
-    .get(state.watermark_ms, state.watermark_ms, state.watermark_id) as { n: number };
+    .get(state.arrival_seq) as { n: number };
   return row.n;
 }

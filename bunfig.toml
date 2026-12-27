@@ -20,7 +20,12 @@ coverage = false
 # a test suite made a real OAuth round-trip to Google with the developer's own client secret.
 # The second keeps a test gateway from reaping AppContainer profiles it does not own (Windows) —
 # other tests' in a parallel run, and the developer's real gateway's. See its header.
-preload = ["./scripts/test-preload/hermetic-credentials.ts", "./scripts/test-preload/no-host-reap.ts"]
+# The third works around a Bun bug that makes a test on macOS miss a quick child's exit.
+preload = [
+  "./scripts/test-preload/hermetic-credentials.ts",
+  "./scripts/test-preload/no-host-reap.ts",
+  "./scripts/test-preload/macos-spawn-exit.ts",
+]
 
 [test.coverageThreshold]
 lines = 80
