@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbExec, dbTransaction } from "../../db/write.ts";
+import { dbExec, dbTransaction, escapeIdentifier } from "../../db/write.ts";
 import {
   ARRIVAL_SEQ_TABLES,
   ARRIVAL_SEQ_V126_CONVERT_SQL,
@@ -27,7 +27,10 @@ export function migrateIndexedV125ToV126(db: Database, now: number): void {
     for (const sql of ITEM_ARRIVAL_V126_AFTER_SQL) dbExec(db, sql);
     for (const table of ARRIVAL_SEQ_TABLES) {
       if (hasColumn(db, table, "arrival_seq")) continue;
-      dbExec(db, `ALTER TABLE ${table} ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0`);
+      dbExec(
+        db,
+        `ALTER TABLE ${escapeIdentifier(table)} ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0`,
+      );
     }
     for (const sql of ARRIVAL_SEQ_V126_CONVERT_SQL) dbExec(db, sql);
     dbExec(db, "PRAGMA user_version = 126");

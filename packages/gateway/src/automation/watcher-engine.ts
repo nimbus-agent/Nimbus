@@ -195,7 +195,7 @@ function checkOneWatcher(
     updateWatcherPlace(db, w.id, newest);
     if (outcome === "no_match") return null;
     insertWatcherEvent(db, w.id, nowMs, outcome.snapshot, JSON.stringify({ ok: true }));
-    recordWatcherFiredItems(db, w.id, outcome.items);
+    recordWatcherFiredItems(db, w.id, outcome.items, nowMs - WATCHER_MAX_EVENT_AGE_MS);
     updateWatcherLastFired(db, w.id, nowMs);
     return outcome;
   });

@@ -145,17 +145,25 @@ export function updateWatcherPlace(db: Database, id: string, arrivalSeq: number)
   dbRun(db, `UPDATE watcher SET arrival_seq = ? WHERE id = ?`, [arrivalSeq, id]);
 }
 
-/** Remembers what the watcher fired for, at the time the item then had. */
+/**
+ * Remembers what the watcher fired for, at the time the item then had. Forgets what is older than
+ * `oldestMs`, the age limit of an event: an item with such a time cannot fire again.
+ */
 export function recordWatcherFiredItems(
   db: Database,
   watcherId: string,
   items: readonly { readonly id: string; readonly modified_at: number }[],
+  oldestMs: number,
 ): void {
+  dbRun(db, `DELETE FROM watcher_fired_item WHERE watcher_id = ? AND modified_at < ?`, [
+    watcherId,
+    oldestMs,
+  ]);
   for (const item of items) {
     dbRun(
       db,
       `INSERT INTO watcher_fired_item (watcher_id, item_id, modified_at) VALUES (?, ?, ?)
-       ON CONFLICT(watcher_id, item_id) DO UPDATE SET modified_at = excluded.modified_at`,
+       ON CONFLICT DO NOTHING`,
       [watcherId, item.id, item.modified_at],
     );
   }

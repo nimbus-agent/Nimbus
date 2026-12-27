@@ -66,6 +66,29 @@ describe("what a watcher looks at", () => {
     expect(fired).toHaveLength(2);
   });
 
+  test("an item that goes back to a time it fired for does not fire again", () => {
+    watch();
+    for (const [i, at] of [T0 + MIN, T0 + 2 * MIN, T0 + MIN].entries()) {
+      incident("P1", at);
+      synced("pagerduty", T0 + (3 + i) * MIN);
+    }
+    expect(fired).toHaveLength(2);
+  });
+
+  test("a fire forgets the times that are too old to fire again, and no newer one", () => {
+    watch();
+    const times = () =>
+      db.query("SELECT modified_at AS t FROM watcher_fired_item ORDER BY t").all();
+    const second = T0 + 5 * MIN;
+    const third = T0 + 2 * MIN + WATCHER_MAX_EVENT_AGE_MS;
+    for (const at of [T0 + MIN, second, third]) {
+      incident("P1", at);
+      synced("pagerduty", at);
+    }
+    expect(fired).toHaveLength(3);
+    expect(times()).toEqual([{ t: second }, { t: third }]);
+  });
+
   test("an item that matches only later, at an unchanged time, fires once", () => {
     watch();
     incident("P1", T0 + MIN, { status: "resolved" });

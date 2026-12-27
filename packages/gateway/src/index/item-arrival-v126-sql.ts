@@ -1,3 +1,5 @@
+import { escapeIdentifier } from "../db/write.ts";
+
 /**
  * V126 - the order in which items arrived.
  *
@@ -23,12 +25,12 @@ export const ITEM_ARRIVAL_V126_TABLE_SQL = `CREATE TABLE IF NOT EXISTS item_arri
 export const ITEM_ARRIVAL_V126_BACKFILL_SQL = `INSERT OR IGNORE INTO item_arrival (item_id, service, type)
   SELECT id, service, type FROM item ORDER BY modified_at, id`;
 
-/** What a watcher fired for, so that one event seen twice fires once. */
+/** What a watcher fired for, each time of an item by itself: a late write can bring an older one back. */
 const WATCHER_FIRED_ITEM_V126_SQL = `CREATE TABLE IF NOT EXISTS watcher_fired_item (
   watcher_id  TEXT NOT NULL REFERENCES watcher(id) ON DELETE CASCADE,
   item_id     TEXT NOT NULL,
   modified_at INTEGER NOT NULL,
-  PRIMARY KEY (watcher_id, item_id)
+  PRIMARY KEY (watcher_id, item_id, modified_at)
 )`;
 
 const RENUMBER = `DELETE FROM item_arrival WHERE item_id = NEW.id;
@@ -66,11 +68,14 @@ export const ARRIVAL_SEQ_TABLES = [
   "watcher",
 ] as const;
 
-const convert = (table: string): string => `UPDATE ${table} SET arrival_seq = COALESCE((
+function convert(table: (typeof ARRIVAL_SEQ_TABLES)[number]): string {
+  const t = escapeIdentifier(table);
+  return `UPDATE ${t} SET arrival_seq = COALESCE((
     SELECT a.seq FROM item i JOIN item_arrival a ON a.item_id = i.id
-     WHERE (i.modified_at, i.id) <= (${table}.watermark_ms, ${table}.watermark_id)
+     WHERE (i.modified_at, i.id) <= (${t}.watermark_ms, ${t}.watermark_id)
      ORDER BY i.modified_at DESC, i.id DESC LIMIT 1), 0)
   WHERE watermark_ms <> 0 OR watermark_id <> ''`;
+}
 
 /** Each pass goes on where it was; a watcher starts at the newest item, so it announces nothing old. */
 export const ARRIVAL_SEQ_V126_CONVERT_SQL: readonly string[] = [

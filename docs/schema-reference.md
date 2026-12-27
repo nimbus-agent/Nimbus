@@ -2067,7 +2067,7 @@ Authoritative source: `packages/gateway/src/index/item-arrival-v126-sql.ts` (`mi
 
 - Three triggers on `item` keep it, so no writer can forget to. An update gives a new number only when the title, body, time, metadata, type or service really changed.
 - `arrival_seq` is the place of each reader. The step numbers the items in the order the old cursors walked, and turns each cursor into the number of the item it stood on. A watcher starts at the newest item, so an upgrade announces nothing. `watermark_ms` and `watermark_id` stay in their tables and are no longer read.
-- `watcher_fired_item` holds what a watcher fired for, with the item's own time then.
+- `watcher_fired_item` holds what a watcher fired for, a row for each of an item's own times. A fire deletes the watcher's rows that are older than the 7 days an event may be old.
 
 ```sql
 CREATE TABLE IF NOT EXISTS item_arrival (
@@ -2082,7 +2082,7 @@ CREATE TABLE IF NOT EXISTS watcher_fired_item (
   watcher_id  TEXT NOT NULL REFERENCES watcher(id) ON DELETE CASCADE,
   item_id     TEXT NOT NULL,
   modified_at INTEGER NOT NULL,
-  PRIMARY KEY (watcher_id, item_id)
+  PRIMARY KEY (watcher_id, item_id, modified_at)
 );
 CREATE INDEX IF NOT EXISTS idx_watcher_fired_item_item ON watcher_fired_item(item_id);
 -- on decision_pass_state, glossary_pass_state, premortem_pass_state, source_catchup_state and watcher:
