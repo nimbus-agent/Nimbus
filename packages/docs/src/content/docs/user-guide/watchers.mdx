@@ -144,9 +144,9 @@ index columns. Supported filter keys:
 | `service` | The `service` column on `item` (e.g. `"pagerduty"`, `"jira"`) |
 | `affectedService` | The id of your configured service the event is about; for `incident_opened` and `deploy_failed` only |
 
-For `deploy_failed`, leave `affectedService` out for now: a newly reported
-deployment is not linked to its service until `nimbus index regraph` runs, so a
-watcher with this key does not notice it.
+For `deploy_failed`, a deployment belongs to a service only when `nimbus.toml`
+has a `[ci.service.<id>]` for it and the deployment's environment is one of that
+service's `deploy_environments`.
 
 The engine queries for `item` rows of the condition's type where `modified_at`
 is newer than the last check timestamp, optionally filtered by `service`. Up
