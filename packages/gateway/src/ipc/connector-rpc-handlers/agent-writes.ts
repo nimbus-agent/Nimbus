@@ -6,8 +6,8 @@
 //
 // This module never names the approval table (static D49(b)): every read and write goes through
 // `connectors/connector-writes/door-approval-store.ts`.
-import type { Database } from "bun:sqlite";
 
+import type { Database } from "bun:sqlite";
 import {
   type AgentApprovableRow,
   agentApprovableRows,
@@ -40,6 +40,7 @@ import type {
 } from "../../connectors/connector-writes/types.ts";
 import { USER_MCP_MODEL_ACCESS_CAPABILITY } from "../../connectors/user-mcp-model-capability.ts";
 import { USER_MCP_SERVICE_ID_PATTERN } from "../../connectors/user-mcp-store.ts";
+import { dbTransaction } from "../../db/write.ts";
 import type { ToolExecutor } from "../../engine/executor.ts";
 import { MCP_ACTION_CAPABILITY } from "../../mcp-sink/capture-capability.ts";
 import { APPROVER_BY_KIND } from "../../mcp-sink/capture-client-policy.ts";
@@ -283,11 +284,11 @@ export async function handleAgentWritesEnable(
       : [],
   );
   const now = deps.now();
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     raiseWriteEnablementWave(deps.db, service, maxWave, now);
     if (patterns === undefined) replaceDoorApprovals(deps.db, "agent", service, entries, now);
     else upsertDoorApprovals(deps.db, "agent", service, entries, now);
-  })();
+  });
   return {
     service,
     door: "agent",

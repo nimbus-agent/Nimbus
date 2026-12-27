@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import type { DelegationStore } from "../engine/delegation-store.ts";
 import type { NamespaceStore } from "../federation/namespace-store.ts";
 import type { LocalIndex } from "../index/local-index.ts";
@@ -133,15 +134,18 @@ export function revokePeer(deps: RevokePeerDeps, query: string): RevokePeerResul
   const nowMs = deps.now();
   // All four stores live in the one index database (`deps.db`): one transaction, so a failing write
   // leaves the peer exactly as trusted as before (the stores' own transactions nest as savepoints).
-  const { grantsRevoked, teamVaultGrantsRevoked, delegationsRevoked } = deps.db.transaction(() => {
-    const counts = {
-      grantsRevoked: deps.grants.revokeAllForPeer(peer.peerId, nowMs),
-      teamVaultGrantsRevoked: deps.teamVaultGrants.revokeAllForPeer(peer.peerId, nowMs),
-      delegationsRevoked: deps.delegations.revokeAllForPeer(peer.peerId, nowMs),
-    };
-    if (peer.paired) deps.lanPeers.removeLanPeer(peer.peerId);
-    return counts;
-  })();
+  const { grantsRevoked, teamVaultGrantsRevoked, delegationsRevoked } = dbTransaction(
+    deps.db,
+    () => {
+      const counts = {
+        grantsRevoked: deps.grants.revokeAllForPeer(peer.peerId, nowMs),
+        teamVaultGrantsRevoked: deps.teamVaultGrants.revokeAllForPeer(peer.peerId, nowMs),
+        delegationsRevoked: deps.delegations.revokeAllForPeer(peer.peerId, nowMs),
+      };
+      if (peer.paired) deps.lanPeers.removeLanPeer(peer.peerId);
+      return counts;
+    },
+  );
   const result: RevokePeerResult = {
     peerId: peer.peerId,
     name: peer.name,

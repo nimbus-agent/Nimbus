@@ -25,7 +25,7 @@
  * never deleted on a guess — rather than blowing up the sweep for every artifact.
  */
 import type { Database } from "bun:sqlite";
-import { dbStmtRun } from "../db/write.ts";
+import { dbStmtRun, dbTransaction } from "../db/write.ts";
 import { revokeOrphanedGrants } from "./media-grant-store.ts";
 
 const UNDERSTANDING_TYPES = ["image_understanding", "video_understanding"] as const;
@@ -56,7 +56,7 @@ export function pruneOrphanedUnderstandings(db: Database): number {
   // Do NOT return result.changes: bun:sqlite's .changes includes trigger-cascaded rows, and item
   // carries FTS5 triggers that delete shadow-table rows on item deletion. Returning .changes would
   // count FTS bookkeeping as pruned understandings, not the actual orphans.
-  return db.transaction(() => {
+  return dbTransaction(db, () => {
     const countStmt = db.query<{ n: number }, [string, string]>(
       `SELECT COUNT(*) as n FROM item ${ORPHANED_UNDERSTANDING_WHERE}`,
     );
@@ -71,7 +71,7 @@ export function pruneOrphanedUnderstandings(db: Database): number {
     const deleteStmt = db.query(`DELETE FROM item ${ORPHANED_UNDERSTANDING_WHERE}`);
     dbStmtRun(deleteStmt, ...UNDERSTANDING_TYPES);
     return orphanCount;
-  })();
+  });
 }
 
 /**

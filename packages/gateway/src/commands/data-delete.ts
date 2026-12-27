@@ -1,5 +1,5 @@
 import { eraseAccessReviewForService } from "../access/store.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { deleteGuardRowsForItems } from "../guard/fingerprints.ts";
 import { eraseIdentityEventsForService } from "../identity-events/store.ts";
@@ -117,7 +117,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
   const preflight = await buildPreflight(input);
   if (input.dryRun) return { preflight, deleted: false };
 
-  input.index.rawDb.transaction(() => {
+  dbTransaction(input.index.rawDb, () => {
     // Before the item delete: the findings are found through the service's item rows.
     deleteSecurityFindingsForService(input.index.rawDb, input.service);
     deleteDepsWatchMarkersForService(input.index.rawDb, input.service);
@@ -144,7 +144,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
       `DELETE FROM sync_state WHERE ${SYNC_STATE_FOR_SERVICE}`,
       syncStateParams(input.service),
     );
-  })();
+  });
 
   for (const key of preflight.vaultKeys) {
     await input.vault.delete(key); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates

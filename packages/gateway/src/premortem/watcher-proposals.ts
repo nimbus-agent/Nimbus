@@ -3,7 +3,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { insertWatcherIfAbsent } from "../automation/watcher-store.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 /**
  * The two kinds of paused watcher pre-mortem proposes per affected service. The kind is part of the
@@ -110,7 +110,7 @@ function proposeOne(
   // overwrite `enabled` on conflict would otherwise only be reachable on the
   // very first proposal, when there is nothing yet to overwrite.
   let inserted = false;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     inserted = insertWatcherIfAbsent(db, {
       id: watcherId,
       name: kind.name(service),
@@ -128,7 +128,7 @@ function proposeOne(
        VALUES (?, ?, ?, ?, ?)`,
       [watcherId, input.epicItemId, riskKind, service, input.nowMs],
     );
-  })();
+  });
 
   return { watcherId, service, riskKind, state: inserted ? "created" : "already_present" };
 }

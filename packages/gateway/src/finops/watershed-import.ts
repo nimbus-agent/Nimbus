@@ -12,10 +12,12 @@
 // are written only through the store's `replaceCostLines` and the ledger through `recordCostImport`, in ONE
 // transaction (D24, `cost-line-confined` allowlist): per month the files hold, every provider present is replaced, and
 // a provider the store holds for that month but the files do not is cleared. A refused file pair writes nothing.
+
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { extname, join } from "node:path";
+import { dbTransaction } from "../db/write.ts";
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { COST_IMPORT_MAX_BYTES, CostImportError, readCapped } from "./cost-import.ts";
@@ -255,7 +257,7 @@ export function importWatershedExport(
   }
   let lines = 0;
   try {
-    db.transaction(() => {
+    dbTransaction(db, () => {
       lines = writeMonths(db, parsed);
       recordCostImport(db, {
         importId,
@@ -270,7 +272,7 @@ export function importWatershedExport(
         importedAtMs: opts.now ?? Date.now(),
       });
       if (opts.dryRun === true) throw ROLLBACK;
-    })();
+    });
   } catch (e) {
     if (e !== ROLLBACK) throw e;
     return report("dry_run", lines);

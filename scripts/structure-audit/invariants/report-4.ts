@@ -31,6 +31,7 @@ import {
 } from "./sqlite-listeners-egress-graph.ts";
 import { checkSupplyChain } from "./supply-chain.ts";
 import { checkTrivyAppenderConfinement } from "./trivy-egress.ts";
+import { checkWriteTransactions } from "./write-transactions.ts";
 
 export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): number {
   let exit = 0;
@@ -248,6 +249,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::a file outside the list names runtimeDir or baseConfigDir, or works out the active profile outside the path resolver (rule ${e.rule}, scripts/structure-audit/invariants/profile-paths.ts): ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkWriteTransactions(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::a transaction opened on the handle can fail at once with "database is locked"; use dbTransaction, or dbDeferredTransaction when it only reads (rule ${e.rule}, scripts/structure-audit/invariants/write-transactions.ts): ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

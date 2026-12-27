@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
 import { throwIfAskStopped } from "../llm/ask-stopped.ts";
@@ -120,9 +120,9 @@ export class SessionMemoryStore {
       embedded.push({ chunk, vec: await this.embedText(chunk.text) });
     }
     throwIfAskStopped(signal);
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       for (const { chunk, vec } of embedded) this.insertChunk(chunk, vec);
-    })();
+    });
   }
 
   private insertChunk(chunk: SessionChunk, vec: Float32Array | null): void {
@@ -235,12 +235,12 @@ export class SessionMemoryStore {
       )
       .all(cutoff) as { id: number }[];
     // One transaction: a delete that throws part way must not leave a label behind with its chunks gone.
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       for (const r of rows) {
         dbRun(this.db, `DELETE FROM session_memory WHERE id = ?`, [r.id]);
       }
       if (meta) deleteOrphanedSessionMeta(this.db);
-    })();
+    });
     return rows.length;
   }
 
@@ -248,10 +248,10 @@ export class SessionMemoryStore {
     if (readIndexedUserVersion(this.db) < 10) {
       return;
     }
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       dbRun(this.db, `DELETE FROM session_memory WHERE session_id = ?`, [sessionId]);
       if (hasSessionMeta(this.db)) deleteSessionMeta(this.db, sessionId);
-    })();
+    });
   }
 
   /** `session.clear` with no id: deletes every session except the pinned ones, and returns how many were kept. */
@@ -263,13 +263,13 @@ export class SessionMemoryStore {
       dbRun(this.db, `DELETE FROM session_memory`);
       return { kept: 0 };
     }
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       dbRun(
         this.db,
         `DELETE FROM session_memory WHERE session_id NOT IN (${PINNED_SESSION_IDS_SQL})`,
       );
       deleteOrphanedSessionMeta(this.db);
-    })();
+    });
     const kept = this.db
       .query(
         `SELECT COUNT(DISTINCT session_id) AS n FROM session_memory WHERE session_id IN (${PINNED_SESSION_IDS_SQL})`,

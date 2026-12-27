@@ -96,10 +96,7 @@ describe("pruneOrphanedUnderstandings — defensive COUNT(*) guard", () => {
    */
   test("throws rather than silently treating a missing COUNT row as zero orphans", () => {
     const fakeDb = {
-      transaction:
-        <T>(fn: () => T) =>
-        () =>
-          fn(),
+      transaction: <T>(fn: () => T) => ({ immediate: () => fn() }),
       query: () => ({ get: () => null }),
     } as unknown as Database;
 

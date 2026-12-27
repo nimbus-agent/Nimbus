@@ -13,7 +13,7 @@
 //    prompt show exactly what the connector receives) and equal to, or inside, a stored grant.
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../../db/write.ts";
+import { dbRun, dbTransaction } from "../../db/write.ts";
 import {
   findProtectedOverlap,
   isDeviceOrUnc,
@@ -87,13 +87,13 @@ export function setIacGrants(db: Database, grants: IacGrants, now: number): void
       );
     }
   };
-  db.transaction(() => {
+  dbTransaction(db, () => {
     dbRun(db, "DELETE FROM connector_write_iac_grant");
     insert("workdir", grants.workdirs);
     insert("cloud", grants.clouds);
     insert("region", grants.regions);
     insert("net", grants.net);
-  })();
+  });
 }
 
 /** Drops every grant (narrowing needs no approval). True when something was stored. */

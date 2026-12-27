@@ -17,6 +17,7 @@ import {
   updateExtensionRowVersion,
 } from "../automation/extension-store.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import { recordInstall } from "./dependency-store.ts";
 import type { ResolvedDep } from "./dependency-types.ts";
 import { recoveredPendingRehashRegistry } from "./hard-disable.ts";
@@ -69,12 +70,12 @@ function tryPromotePrevVersion(
     // no longer depended on by this row.
     const edges = promotedDependencyEdges(db, row.id, installedManifestDependsOn(activePath));
     // One transaction: an interruption must not leave a recovered row enabled with a NULL digest.
-    db.transaction(() => {
+    dbTransaction(db, () => {
       updateExtensionRowVersion(db, row.id, target, measured.manifestHash, measured.entryHash, now);
       setExtensionKind(db, row.id, kind);
       setExtensionEnabled(db, row.id, false);
       recordInstall(db, row.id, target, edges, now);
-    })();
+    });
     recoveredPendingRehashRegistry.mark(row.id);
     try {
       appendAuditEntry(db, {
