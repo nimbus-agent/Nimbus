@@ -18,7 +18,7 @@ import type {
   DepsRiskFactor,
   DepsRiskFactorId,
 } from "./deps-types.ts";
-import { DEPS_IMPORT_FILES_PER_ROOT_INDEXED } from "./deps-types.ts";
+import { DEPS_IMPORT_FILES_BOUND } from "./deps-types.ts";
 import type { DepsUpstreamOutcome } from "./deps-upstream.ts";
 import type { BumpJump } from "./deps-version.ts";
 
@@ -98,10 +98,10 @@ export function importsValue(files: number): number {
 
 /**
  * Why a zero is never scored (controller ruling I4): filesystem v2 indexes at most
- * {@link DEPS_IMPORT_FILES_PER_ROOT_INDEXED} code files per root and records no signal that a root hit it, so "no
+ * `code_max_files` code files per root and records no signal that a root hit it, so "no
  * file imports it" cannot be proven.
  */
-export const DEPS_IMPORTS_ZERO_EVIDENCE = `no indexed file imports it; at most ${DEPS_IMPORT_FILES_PER_ROOT_INDEXED} files per folder are read`;
+export const DEPS_IMPORTS_ZERO_EVIDENCE = `no indexed file imports it; ${DEPS_IMPORT_FILES_BOUND}`;
 
 function importsFactor(s: DepsImportsSection): DepsRiskFactor {
   if (s.status === "no_import_data") {

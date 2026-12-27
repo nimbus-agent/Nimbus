@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { win32 as win32Path } from "node:path";
 import { sidecarSearchDirs } from "../sidecar-dirs.ts";
 import { canonicalPath, canonicalPolicyPaths } from "./canonical-path.ts";
+import { consoleStreamsHandedDown, type IsConsole } from "./console-streams.ts";
 import type { SandboxPolicy } from "./sandbox-policy.ts";
 import type { SandboxRunner, SandboxSpawnOptions } from "./sandbox-runner.ts";
 import { buildHelperArgv } from "./win32-argv.ts";
@@ -77,7 +78,9 @@ export function helperRunner(path: string, execFileImpl: ExecFileLike = execFile
     });
 }
 
-export function createWin32SandboxRunner(): SandboxRunner {
+export function createWin32SandboxRunner(
+  deps: { /** Tests only. Production asks the OS. */ isConsole?: IsConsole } = {},
+): SandboxRunner {
   const path = helperPath();
   const helper = probeHelper(path);
 
@@ -95,6 +98,15 @@ export function createWin32SandboxRunner(): SandboxRunner {
       // Canonicalise before BOTH the grant and the spawn, and to the SAME value — an ACL applied
       // to one spelling of a directory while the child runs in another is the failure this
       // prevents. See canonical-path.ts for the 8.3 short-name case that made it real.
+      // A console handed to the helper keeps the child on it, where it can stop every process on
+      // that console and read and write it (see console-streams.ts). Refused here, the one place
+      // every launch of a sandboxed child passes, and before any grant is made.
+      const consoles = consoleStreamsHandedDown(opts.stdio, deps.isConsole);
+      if (consoles.length > 0) {
+        throw new Error(
+          `refusing to hand this process's console to a sandboxed child (${consoles.join(", ")}): pass a pipe and copy it`,
+        );
+      }
       const cwd = canonicalPath(opts.cwd);
       const policy = canonicalPolicyPaths(opts.policy);
       const argv = [...buildHelperArgv(policy, { cwd }), cmd, ...args];

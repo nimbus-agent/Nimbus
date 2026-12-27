@@ -10,7 +10,12 @@ import {
   type ImportRun,
   syncFilesystemImportsForRoot,
 } from "./filesystem-v2-imports.ts";
-import { type CodeMtimeMap, syncFilesystemCodeSymbolsForRoot } from "./filesystem-v2-symbols.ts";
+import {
+  BLAME_FILES_PER_RUN,
+  type BlameBudget,
+  type CodeMtimeMap,
+  syncFilesystemCodeSymbolsForRoot,
+} from "./filesystem-v2-symbols.ts";
 import { decodeCursor, encodeCursor, type FsCursorV1 } from "./filesystem-v2-sync/cursor.ts";
 import { type BlameRange, blameIndexedExcerptRanges } from "./filesystem-v2-sync/git.ts";
 import { syncFilesystemGitCommits } from "./filesystem-v2-sync/history.ts";
@@ -43,6 +48,7 @@ interface FilesystemRunState {
   readonly nextCodeCounts: CountMaps;
   readonly nextFound: CountMaps;
   readonly imports: ImportRun;
+  readonly blameBudget: BlameBudget;
   readonly now: number;
 }
 
@@ -92,12 +98,15 @@ async function syncFilesystemRoot(
   if (rootCfg.codeIndex) {
     const blame = (relNorm: string, ranges: readonly BlameRange[]) =>
       blameIndexedExcerptRanges(ctx, root, relNorm, ranges);
+    const maxFiles = rootCfg.codeMaxFiles === undefined ? {} : { maxFiles: rootCfg.codeMaxFiles };
     const symbolRoot = {
       path: root,
       exclude: rootCfg.exclude,
       rk,
       gitAware: isGitRepo(root),
       blame,
+      blameBudget: run.blameBudget,
+      ...maxFiles,
     };
     const c = await syncFilesystemCodeSymbolsForRoot(
       ctx,
@@ -112,10 +121,10 @@ async function syncFilesystemRoot(
     run.nextCodeMtimes[rk] = c.mtimes;
     run.nextCodeCounts[rk] = c.counts;
     found["symbols"] = sumCounts(c.counts);
-    const i = syncFilesystemImportsForRoot(
+    const i = await syncFilesystemImportsForRoot(
       ctx,
       run.imports,
-      { path: root, exclude: rootCfg.exclude, rk },
+      { path: root, exclude: rootCfg.exclude, rk, ...maxFiles },
       now,
     );
     upserted += i.upserted;
@@ -141,6 +150,8 @@ export type FilesystemV2SyncableOptions = {
   roots: readonly NimbusFilesystemRootToml[];
   /** The import pass's filesystem readers; tests inject failing ones. */
   importReaders?: ImportFsReaders;
+  /** Files per run that may reach `git blame`, over all roots; tests lower it. */
+  blameFilesPerRun?: number;
 };
 
 export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions): Syncable {
@@ -167,6 +178,7 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       const imports = createImportRun(prev.importMtimes, options.importReaders, prev.importCounts);
       const nextCodeCounts: CountMaps = {};
       const nextFound: CountMaps = {};
+      const blameBudget = { left: options.blameFilesPerRun ?? BLAME_FILES_PER_RUN };
       const run: FilesystemRunState = {
         prev,
         nextTips,
@@ -174,6 +186,7 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
         nextCodeCounts,
         nextFound,
         imports,
+        blameBudget,
         now,
       };
 

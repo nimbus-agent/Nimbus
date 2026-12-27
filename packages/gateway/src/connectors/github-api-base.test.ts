@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import {
   GITHUB_DEFAULT_REST_ROOT,
   GITHUB_DEFAULT_WEB_ORIGIN,
+  GITHUB_DOTCOM_BASE,
+  githubGraphqlUrl,
   normaliseGithubApiBase,
   readGithubCredentialPair,
   resolveGithubBase,
@@ -165,6 +167,12 @@ describe("resolveGithubBase", () => {
       expect(resolveGithubBase(bad)).toEqual({ ok: false });
     }
   });
+});
+
+test("the GraphQL address is beside the REST root, and under /api on an Enterprise Server", () => {
+  expect(githubGraphqlUrl(GITHUB_DOTCOM_BASE)).toBe("https://api.github.com/graphql");
+  const ghe = resolveGithubBase("https://ghe.example.com:8443");
+  expect(ghe.ok && githubGraphqlUrl(ghe)).toBe("https://ghe.example.com:8443/api/graphql");
 });
 
 describe("readGithubCredentialPair", () => {

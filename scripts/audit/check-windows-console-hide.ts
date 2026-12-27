@@ -25,6 +25,22 @@
  * invisible — so both modes produce identical conhost counts. Only visible-window enumeration
  * separates them.
  *
+ * ## What `windowsHide` does not cover (measured 2026-12-24, Bun 1.4.5)
+ *
+ * The table above was measured with no inherited stream and counted `ConsoleWindowClass` windows.
+ * Two things it could not see:
+ *
+ * - libuv turns `windowsHide` into `CREATE_NO_WINDOW` only when the launch inherits NO stream. With
+ *   one inherited stream (`stdio: "inherit"`, or `["pipe", "pipe", "inherit"]`, which is what the
+ *   MCP library uses for every connector) the child of a console-less parent gets a real console
+ *   that is only asked to hide (`SW_HIDE`).
+ * - With Windows Terminal as the default terminal that console is a terminal window of class
+ *   `CASCADIA_HOSTING_WINDOW_CLASS`, which a count of `ConsoleWindowClass` misses.
+ *
+ * So this gate is necessary and not sufficient, and it cannot read `node_modules`. What closes the
+ * gap is `platform/win32-console.ts`: the background gateway takes one console with no window at
+ * start, and a child of a process that has a console shares it whatever its launch says.
+ *
  * ## Why a static gate rather than a helper
  *
  * `platform/spawn-capture.ts` already exists for exactly this, and it fixed the vendor CLIs
