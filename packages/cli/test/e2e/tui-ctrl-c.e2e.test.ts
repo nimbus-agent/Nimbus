@@ -58,6 +58,7 @@ test("the first Ctrl+C stops the model and keeps the app open, the second exits"
     expect(calls()).not.toContain("SIGINT");
   } finally {
     child.kill();
+    await child.exited;
     child.terminal?.close();
   }
 }, 90_000);

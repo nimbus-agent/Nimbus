@@ -45,13 +45,9 @@ export async function runTui(args: string[]): Promise<void> {
 
   const historyPath = `${paths.dataDir}/tui-query-history.json`;
 
-  let exited = false;
   let ink: ReturnType<typeof inkRender> | undefined;
-  const cleanup = async (): Promise<void> => {
-    if (exited) {
-      return;
-    }
-    exited = true;
+  let closing: Promise<void> | undefined;
+  const close = async (): Promise<void> => {
     // Gives the terminal back out of raw mode, also when a signal ends the app.
     ink?.unmount();
     try {
@@ -60,14 +56,25 @@ export async function runTui(args: string[]): Promise<void> {
       // best-effort
     }
   };
+  /** Closes once; every caller waits for that one close. */
+  const cleanup = (): Promise<void> => {
+    closing ??= close();
+    return closing;
+  };
+
+  let exitCode: number | undefined;
+  /** The first reason to exit decides the code; a later one only waits for the same close. */
+  const exitWith = (code: number): void => {
+    exitCode ??= code;
+    // Unmounting lets `runTui` return, which must not end the process with another code first.
+    process.exitCode = exitCode;
+    void cleanup().then(() => {
+      process.exit(exitCode);
+    });
+  };
 
   const handleSignal = (signal: NodeJS.Signals): void => {
-    const code = signal === "SIGTERM" ? 143 : 130;
-    // Unmounting lets `runTui` return, which must not end the process with 0 first.
-    process.exitCode = code;
-    void cleanup().then(() => {
-      process.exit(code);
-    });
+    exitWith(signal === "SIGTERM" ? 143 : 130);
   };
   process.on("SIGINT", handleSignal);
   process.on("SIGTERM", handleSignal);
@@ -80,9 +87,7 @@ export async function runTui(args: string[]): Promise<void> {
       <App
         historyPath={historyPath}
         onExit={() => {
-          void cleanup().then(() => {
-            process.exit(0);
-          });
+          exitWith(0);
         }}
       />
     </IpcContext.Provider>,

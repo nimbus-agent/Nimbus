@@ -158,6 +158,8 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     // With the gateway gone there is nothing to stop, and the banner says that Ctrl+C exits.
     if (state.mode === "disconnected" || now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
       logger.debug({ event: "tui.cancel.exit" }, "Ctrl+C — exiting");
+      // One may have come after the first press. Disconnected, the queue is empty.
+      declineOpen();
       exitOnceConfirmed();
       return;
     }

@@ -234,6 +234,22 @@ describe("Ctrl+C", () => {
     expect(app.exits()).toBe(1);
   });
 
+  test("an approval that comes between the two presses is declined before the exit", async () => {
+    const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
+    const app = renderApp(stub);
+    await flush();
+    app.type("\x03");
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(stub.calls.find((c) => c.method === "consent.respond")?.params).toMatchObject({
+      requestId: "r1",
+      approved: false,
+    });
+    expect(app.exits()).toBe(1);
+  });
+
   test("a quick second press exits after a short wait when the gateway does not answer", async () => {
     const stub = new StubIpcClient({ results: BASE_RESULTS });
     const call = stub.call.bind(stub);
