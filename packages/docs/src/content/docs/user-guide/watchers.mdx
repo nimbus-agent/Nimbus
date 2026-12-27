@@ -37,8 +37,8 @@ action result — is written to the `watcher_event` table in the local index.
 
 ## Worked example — incident notification
 
-There are three condition types. Each looks at items whose `modified_at` is newer
-than the watcher's last check:
+There are three condition types. Each looks at the items that arrived in the index,
+or changed, since the watcher last looked, whatever their own time:
 
 | Condition type | Fires on |
 |---|---|
@@ -81,14 +81,19 @@ The resulting watcher record stored in the index looks like this:
   "created_at": 1746400000000,
   "last_checked_at": null,
   "last_fired_at": null,
-  "graph_predicate_json": null
+  "graph_predicate_json": null,
+  "arrival_seq": 41250
 }
 ```
 
+`arrival_seq` is the last arrival the watcher has looked at. A new watcher, and one you resume, starts at
+the newest item. It never fires for an item older than itself, or for one whose own time is more than
+7 days ago when it arrives, so a connector you add does not announce its history.
+
 **What happens when it fires:**
 
-1. The watcher engine detects a new `incident` item from PagerDuty whose
-   `modified_at` is newer than `last_checked_at`.
+1. The watcher engine detects a new `incident` item from PagerDuty that
+   arrived since it last looked.
 2. A row is inserted into `watcher_event` containing the condition snapshot
    (the matching items + the raw condition JSON) and the action result.
 3. `last_fired_at` is updated on the watcher row.
@@ -148,8 +153,12 @@ For `deploy_failed`, a deployment belongs to a service only when `nimbus.toml`
 has a `[ci.service.<id>]` for it and the deployment's environment is one of that
 service's `deploy_environments`.
 
-The engine queries for `item` rows of the condition's type where `modified_at`
-is newer than the last check timestamp, optionally filtered by `service`. Up
+The engine looks at the `item` rows of the condition's type that arrived or
+changed in your index since the watcher's last check, optionally filtered by
+`service`. What counts is when an item reached the index, not the item's own
+time, so an incident that is indexed late still fires. Two limits apply to the
+item's own time: it must be later than the creation of the watcher, and at most
+seven days old. A watcher fires once for each time an item has. Up
 to five matching items are returned; the first becomes the fire's summary line,
 stored on the `watcher_event` row.
 

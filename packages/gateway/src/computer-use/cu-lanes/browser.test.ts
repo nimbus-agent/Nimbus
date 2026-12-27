@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -277,6 +277,9 @@ describe("openBrowserLane — isAlive drives terminated_target_lost", () => {
  */
 const REAL_LAUNCH_TIMEOUT_MS = 60_000;
 const REAL_TEST_TIMEOUT_MS = 90_000;
+/** The first launch of the file is the cold one, so a hook pays for it with more room. */
+const COLD_LAUNCH_TIMEOUT_MS = 150_000;
+const COLD_HOOK_TIMEOUT_MS = 180_000;
 
 const chromium = resolveChromiumPath();
 const withChrome = chromium === null ? describe.skip : describe;
@@ -297,8 +300,8 @@ withChrome("openBrowserLane — against a REAL Chromium (I35 re-verify item 1)",
    * coupling rather than relying on shutdown timing, and a lock left behind by a killed browser
    * cannot leak into the next test.
    */
-  async function realLane(): Promise<BrowserLane> {
-    const lane = await openBrowserLane(
+  function launchReal(launchTimeoutMs: number): Promise<BrowserLane> {
+    return openBrowserLane(
       {
         launch: buildChromiumLaunchPolicy({
           profileDir: mkdtempSync(join(tmpdir(), "nimbus-cu-e2e-")),
@@ -308,11 +311,20 @@ withChrome("openBrowserLane — against a REAL Chromium (I35 re-verify item 1)",
         sessionId: "real-1",
         target: { navigateOrigins: [], scriptOrigins: [] },
       },
-      { ...defaultBrowserLaneRuntime, launchTimeoutMs: REAL_LAUNCH_TIMEOUT_MS },
+      { ...defaultBrowserLaneRuntime, launchTimeoutMs },
     );
+  }
+
+  async function realLane(): Promise<BrowserLane> {
+    const lane = await launchReal(REAL_LAUNCH_TIMEOUT_MS);
     openLanes.push(lane);
     return lane;
   }
+
+  beforeAll(async () => {
+    const lane = await launchReal(COLD_LAUNCH_TIMEOUT_MS);
+    await lane.close();
+  }, COLD_HOOK_TIMEOUT_MS);
 
   async function load(lane: BrowserLane, html: string): Promise<void> {
     await lane.navigate(`data:text/html,${encodeURIComponent(html)}`);

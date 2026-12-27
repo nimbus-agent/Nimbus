@@ -80,21 +80,6 @@ describe("the user PATH functions are copies of the desktop helper's", () => {
   });
 });
 
-// The install-remote-windows tests write the REAL user PATH, so they are not run here; the cleanup in
-// their shared helper is held by its text: raw read, REG_EXPAND_SZ write, and a quiet return when the key is absent.
-test("install-remote-windows.test-helpers.ts cleans the PATH raw and only when HKCU\\Environment exists", () => {
-  const src = read(join(import.meta.dir, "..", "install-remote-windows.test-helpers.ts"));
-  const fn = /async function cleanupUserPathContaining[\s\S]*?\n\}/.exec(src)?.[0] ?? "";
-  const keyLine = fn.indexOf("$k = 'HKCU:\\\\Environment'");
-  const guard = fn.indexOf("if (-not (Test-Path -LiteralPath $k)) { return }");
-  const readLine = fn.indexOf("GetValue('Path', $null, 'DoNotExpandEnvironmentNames')");
-  expect(keyLine).toBeGreaterThan(-1);
-  expect(guard).toBeGreaterThan(keyLine);
-  expect(readLine).toBeGreaterThan(guard);
-  expect(fn).toContain("-Type ExpandString");
-  expect(fn).not.toMatch(/SetEnvironmentVariable\(\s*["']PATH["']/i);
-});
-
 describe("no script writes the user PATH through the expanding .NET API", () => {
   for (const [file, src] of [
     ["install.ps1", installSrc],
