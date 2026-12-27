@@ -35,6 +35,24 @@ export function jsonRpcNdjsonLine(method: string, id: number, params?: unknown):
   return `${JSON.stringify(body)}\n`;
 }
 
+/**
+ * Speaks first, as every client does, and waits for the answer: the named pipe gives a connection
+ * that says nothing no session.
+ */
+export async function pingFirst(sock: net.Socket): Promise<void> {
+  await new Promise<void>((resolve) => {
+    let buf = "";
+    const onData = (chunk: Buffer): void => {
+      buf += chunk.toString("utf8");
+      if (!buf.includes("\n")) return;
+      sock.off("data", onData);
+      resolve();
+    };
+    sock.on("data", onData);
+    sock.write(jsonRpcNdjsonLine("gateway.ping", 1));
+  });
+}
+
 export async function exchangeFirstNdjsonLine(
   listenPath: string,
   lineToWrite: string,

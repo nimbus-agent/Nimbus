@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { isOwnerOnlySddl, ownerOnlySddl } from "./owner-only-sddl.ts";
+import { isOwnerOnlySddl, ownerInSddl, ownerOnlySddl } from "./owner-only-sddl.ts";
 
 const SID = "S-1-5-21-1111111111-2222222222-3333333333-1001";
 
@@ -46,5 +46,21 @@ describe("isOwnerOnlySddl — well-known accounts print as SDDL aliases", () => 
     expect(isOwnerOnlySddl("O:SYD:P(A;;FA;;;SY)", SID)).toBe(false);
     expect(isOwnerOnlySddl("O:LAD:P(A;;FA;;;LA)", SID)).toBe(false);
     expect(isOwnerOnlySddl(`O:SYD:P(A;;FA;;;${SID})`, SID)).toBe(false);
+  });
+});
+
+describe("ownerInSddl (every platform)", () => {
+  test("takes the owner as Windows prints it", () => {
+    expect(ownerInSddl(`O:${SID}D:(A;;FA;;;SY)`)).toBe(SID);
+    expect(ownerInSddl(`O:${SID}G:${SID}D:(A;;FA;;;SY)`)).toBe(SID);
+    expect(ownerInSddl("O:BAD:(A;;FA;;;BA)(A;;FR;;;WD)")).toBe("BA");
+    expect(ownerInSddl("O:SYG:SYD:P(A;;FA;;;SY)")).toBe("SY");
+    expect(ownerInSddl("O:LAS:(ML;;NW;;;LW)")).toBe("LA");
+  });
+
+  test("finds none where the text has no owner", () => {
+    for (const bad of ["", "D:P(A;;FA;;;SY)", "O:D:(A;;FA;;;SY)", "O:nobodyD:", `O:${SID}`]) {
+      expect(ownerInSddl(bad)).toBeUndefined();
+    }
   });
 });
