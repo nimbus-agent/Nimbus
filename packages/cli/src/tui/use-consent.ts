@@ -53,12 +53,15 @@ export function formatHitlBanner(queue: readonly HitlRequest[]): string | null {
   return `──[ consent required ]──\n${current.prompt}\n(1 of ${String(queue.length)} pending)`;
 }
 
+/** Answers one request; settles once the gateway has the answer, or has failed to take it. */
+type AnswerConsent = (request: HitlRequest, approved: boolean) => Promise<void>;
+
 /**
  * Queues the gateway's `consent.request`s for the banner and returns the function that answers one
  * with the owner's key press. A request that needs a typed phrase is declined at once, as the CLI's
  * own `auto` answer: approving it is not possible here, and leaving it would only time out.
  */
-export function useConsent(deps: ConsentDeps): (request: HitlRequest, approved: boolean) => void {
+export function useConsent(deps: ConsentDeps): AnswerConsent {
   const { client, logger, dispatch, addEntry } = deps;
   // Two keys in one stdin chunk reach the same render's handler: the second must not answer again.
   const answeredRef = React.useRef(new Set<string>());
@@ -68,13 +71,13 @@ export function useConsent(deps: ConsentDeps): (request: HitlRequest, approved: 
       request: HitlRequest,
       answer: { approved: boolean; answerSource: "human" | "auto" },
       outcome: ResultStreamEntry,
-    ): void => {
+    ): Promise<void> => {
       if (answeredRef.current.has(request.requestId)) {
-        return;
+        return Promise.resolve();
       }
       answeredRef.current.add(request.requestId);
       dispatch({ type: "hitl-answered", requestId: request.requestId });
-      client.call("consent.respond", { requestId: request.requestId, ...answer }).then(
+      return client.call("consent.respond", { requestId: request.requestId, ...answer }).then(
         () => {
           addEntry(outcome);
         },
@@ -99,7 +102,7 @@ export function useConsent(deps: ConsentDeps): (request: HitlRequest, approved: 
       }
       const { needsTypedText, ...request } = incoming;
       if (needsTypedText) {
-        respond(
+        void respond(
           request,
           { approved: false, answerSource: "auto" },
           {
@@ -114,7 +117,7 @@ export function useConsent(deps: ConsentDeps): (request: HitlRequest, approved: 
   }, [client, dispatch, respond]);
 
   return React.useCallback(
-    (request, approved) => {
+    (request, approved) =>
       respond(
         request,
         { approved, answerSource: "human" },
@@ -122,8 +125,7 @@ export function useConsent(deps: ConsentDeps): (request: HitlRequest, approved: 
           kind: "hitl-outcome",
           text: approved ? `✓ approved ${request.label}` : `✗ rejected ${request.label}`,
         },
-      );
-    },
+      ),
     [respond],
   );
 }

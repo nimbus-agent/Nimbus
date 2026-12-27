@@ -8,7 +8,7 @@ export const QUERY_HISTORY_CAP = 100;
 
 export const DOUBLE_CTRL_C_WINDOW_MS = 2_000;
 
-/** How long an exit waits for the gateway to confirm that the model was told to stop. */
+/** How long an exit waits for the gateway to confirm a stop or an answer it was just sent. */
 export const STOP_CONFIRM_WAIT_MS = 500;
 
 export const CANCEL_HINT_DURATION_MS = 1_500;

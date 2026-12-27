@@ -29,7 +29,9 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const [clearKey, setClearKey] = React.useState(0);
   const [showCancelHint, setShowCancelHint] = React.useState(false);
   const lastCtrlCRef = React.useRef<number>(0);
-  const stoppingRef = React.useRef<Promise<void> | null>(null);
+  /** Stops and answers the gateway has not confirmed yet; an exit waits a moment for them. */
+  const unconfirmedRef = React.useRef(new Set<Promise<void>>());
+  const exitingRef = React.useRef(false);
 
   useGatewayEvents(client, dispatch);
   const addEntry = React.useCallback((entry: ResultStreamEntry): void => {
@@ -77,6 +79,8 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const sessionIdRef = React.useRef<string>(crypto.randomUUID());
 
   const handleSubmit = async (query: string): Promise<void> => {
+    // A press before this question does not make the next one, which stops it, an exit.
+    lastCtrlCRef.current = 0;
     setEntries((e) => [...e, { kind: "query", text: query }]);
     setClearKey((k) => k + 1);
     try {
@@ -92,18 +96,45 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
   };
 
+  const track = (told: Promise<void>): void => {
+    unconfirmedRef.current.add(told);
+    void told.finally(() => unconfirmedRef.current.delete(told));
+  };
+
+  const declineOpen = (): void => {
+    for (const request of state.hitlQueue) {
+      track(answerConsent(request, false));
+    }
+  };
+
+  /** Exits once the gateway has what it was just told, or after a short wait; later calls do nothing. */
+  const exitOnceConfirmed = (): void => {
+    if (exitingRef.current) {
+      return;
+    }
+    exitingRef.current = true;
+    if (unconfirmedRef.current.size === 0) {
+      onExit();
+      return;
+    }
+    const giveUp = Promise.withResolvers<void>();
+    const timer = setTimeout(giveUp.resolve, STOP_CONFIRM_WAIT_MS);
+    void Promise.race([Promise.allSettled(unconfirmedRef.current), giveUp.promise]).then(() => {
+      clearTimeout(timer);
+      onExit();
+    });
+  };
+
   const handleHitlKey = (key: string): void => {
     const current = state.hitlQueue[0];
     if (current === undefined) {
       return;
     }
     if (key === "a" || key === "r") {
-      answerConsent(current, key === "a");
+      track(answerConsent(current, key === "a"));
     } else if (key === "q") {
-      for (const request of state.hitlQueue) {
-        answerConsent(request, false);
-      }
-      onExit();
+      declineOpen();
+      exitOnceConfirmed();
     }
     // 'd' is a no-op: the banner already shows the whole prompt.
   };
@@ -122,31 +153,17 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
   };
 
-  /** Exits, after the gateway has been told to stop when that is still under way. */
-  const exitOnceStopped = (): void => {
-    if (stoppingRef.current === null) {
-      onExit();
-      return;
-    }
-    const waited = new Promise<void>((resolve) => {
-      setTimeout(resolve, STOP_CONFIRM_WAIT_MS);
-    });
-    void Promise.race([stoppingRef.current, waited]).then(onExit);
-  };
-
   const handleCancelKey = (): void => {
     const now = Date.now();
     // With the gateway gone there is nothing to stop, and the banner says that Ctrl+C exits.
     if (state.mode === "disconnected" || now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
       logger.debug({ event: "tui.cancel.exit" }, "Ctrl+C — exiting");
-      exitOnceStopped();
+      exitOnceConfirmed();
       return;
     }
     lastCtrlCRef.current = now;
     if (state.activeStreamId !== null) {
-      stoppingRef.current = stopModel(state.activeStreamId).finally(() => {
-        stoppingRef.current = null;
-      });
+      track(stopModel(state.activeStreamId));
       // The text so far goes above the line that says it was stopped.
       if (state.liveBuffer !== "") {
         addEntry({ kind: "reply", text: state.liveBuffer });
@@ -157,9 +174,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
     // Open approvals are declined, not left to be approved afterwards. One can be on screen with no
     // answer under way: it came before the answer's id, or just after the stop.
-    for (const request of state.hitlQueue) {
-      answerConsent(request, false);
-    }
+    declineOpen();
     setShowCancelHint(true);
     setTimeout(() => {
       setShowCancelHint(false);

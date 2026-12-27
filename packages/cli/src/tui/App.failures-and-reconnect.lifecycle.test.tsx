@@ -199,7 +199,42 @@ describe("Ctrl+C", () => {
     expect(app.frame()).not.toContain("Send it?");
   });
 
-  test("a quick second press exits once the gateway was told, or after a short wait", async () => {
+  test("a press before a question does not make the one that stops it an exit", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const app = renderApp(stub);
+    await flush();
+    app.type("\x03");
+    app.type("long question\r");
+    await flush();
+    app.type("\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    expect(stub.calls.some((c) => c.method === "engine.cancelStream")).toBe(true);
+  });
+
+  test("an exit waits for the gateway to take the answer to an open approval, and happens once", async () => {
+    const stub = new StubIpcClient({ results: BASE_RESULTS });
+    const call = stub.call.bind(stub);
+    const taken = Promise.withResolvers<unknown>();
+    stub.call = ((method: string, params?: unknown) =>
+      method === "consent.respond" ? taken.promise : call(method, params)) as typeof stub.call;
+    const app = renderApp(stub);
+    await flush();
+    stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
+    await flush();
+    jest.useFakeTimers();
+    app.type("\x03\x03\x03");
+    await flush();
+    expect(app.exits()).toBe(0);
+    taken.resolve({});
+    await flush();
+    expect(app.exits()).toBe(1);
+    jest.advanceTimersByTime(STOP_CONFIRM_WAIT_MS);
+    await flush();
+    expect(app.exits()).toBe(1);
+  });
+
+  test("a quick second press exits after a short wait when the gateway does not answer", async () => {
     const stub = new StubIpcClient({ results: BASE_RESULTS });
     const call = stub.call.bind(stub);
     stub.call = ((method: string, params?: unknown) =>
