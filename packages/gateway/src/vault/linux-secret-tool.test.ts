@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 
 import {
   extractNimbusVaultKeysFromSecretToolSearchOutput,
@@ -16,6 +17,7 @@ import {
   resolveSecretToolExecutable,
   SECRET_TOOL_FALLBACK_PATH,
   type SecretToolCommand,
+  writeToStdin,
 } from "./linux.ts";
 
 /**
@@ -26,6 +28,7 @@ import {
 const FAKE_SECRET_TOOL = `
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 const [stateDir, mode, cmd, ...args] = process.argv.slice(2);
 appendFileSync(join(stateDir, "argv.log"), JSON.stringify([cmd, ...args]) + "\\n");
 const storePath = join(stateDir, "store.json");
@@ -305,5 +308,70 @@ describe("extractNimbusVaultKeysFromSecretToolSearchOutput (blank keys)", () => 
       "other.key",
       "real.key",
     ]);
+  });
+});
+
+describe("writeToStdin", () => {
+  type Written = (error?: Error | null) => void;
+
+  /** Writes to a stream that handles its one chunk as `take` says, and waits for it to close. */
+  async function outcome(take: (stream: Writable, written: Written) => void) {
+    const stream = new Writable({
+      write(_chunk, _encoding, written) {
+        take(this, written);
+      },
+    });
+    let events = 0;
+    stream.on("error", () => {
+      events += 1;
+    });
+    const closed = new Promise<void>((done) => stream.once("close", () => done()));
+    const write = writeToStdin(stream, "v");
+    stream.end();
+    await Promise.all([write.done, closed]);
+    return { failed: write.failed(), events };
+  }
+
+  const broken = (): Error => Object.assign(new Error("broken pipe"), { code: "EPIPE" });
+
+  // What Bun does when the child has gone and the stream was destroyed before the write ended.
+  test("a failure only the write's callback gets counts", async () => {
+    const got = await outcome((stream, written) => {
+      stream.destroy();
+      setImmediate(() => written(broken()));
+    });
+    expect(got).toEqual({ failed: true, events: 0 });
+  });
+
+  test("a failure only the error event gets counts", async () => {
+    const got = await outcome((stream, written) => {
+      written();
+      stream.destroy(broken());
+    });
+    expect(got).toEqual({ failed: true, events: 1 });
+  });
+
+  test("a value the stream took whole did not fail", async () => {
+    const got = await outcome((_stream, written) => written());
+    expect(got).toEqual({ failed: false, events: 0 });
+  });
+
+  test("done waits for the write's callback", async () => {
+    let written: Written | undefined;
+    const stream = new Writable({
+      write(_chunk, _encoding, callback) {
+        written = callback;
+      },
+    });
+    let done = false;
+    const write = writeToStdin(stream, "v");
+    void write.done.then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(done).toBe(false);
+    written?.();
+    await write.done;
+    expect(done).toBe(true);
   });
 });
