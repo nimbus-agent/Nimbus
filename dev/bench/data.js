@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798337738255,
+  "lastUpdate": 1798340068612,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "61b9a842cd82a391c93891cd7c4891c7bf30a2e5",
-          "message": "chore: release main (#2039)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.0.0</summary>\n\n##\n[11.0.0](https://github.com/nimbus-agent/Nimbus/compare/v10.69.0...v11.0.0)\n(2026-11-17)\n\n\n### ⚠ BREAKING CHANGES\n\n* **gateway:** an outside MCP agent's proposal of a connector write the\nowner has not approved for agents by name (including the 47 types the\nearlier door accepted, the seven mail sends and an unapproved tool of a\n`--model` user MCP server) is now refused. Approve each with `nimbus\nconnector writes enable <service> --door agent --approve <tool-id>`;\nmail sends cannot be approved, propose a draft instead.\n\n### Features\n\n* **gateway:** index Zotero notes as zotero:note\n([#952](https://github.com/nimbus-agent/Nimbus/issues/952))\n([#1965](https://github.com/nimbus-agent/Nimbus/issues/1965))\n([5fcba87](https://github.com/nimbus-agent/Nimbus/commit/5fcba87e0179ce4a29ffa6ae3b305529860ffc0d))\n* **gateway:** post a notice to your ChatOps namespace when a watcher\nfires, off by default\n([#2031](https://github.com/nimbus-agent/Nimbus/issues/2031))\n([734cbf9](https://github.com/nimbus-agent/Nimbus/commit/734cbf9f61ffa1d073aa41ede2a630b8189af87c))\n* **gateway:** the agent door enforces; an outside agent proposes only\nwhat the owner approved by name (Phase 28 AD3b)\n([#2035](https://github.com/nimbus-agent/Nimbus/issues/2035))\n([86d3563](https://github.com/nimbus-agent/Nimbus/commit/86d356303bc2761db03505ae2ce5bc24b0ddcfd7))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-17T04:04:05Z",
-          "tree_id": "3872817ff8811c20eab5ea7eb27f4cda67302771",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/61b9a842cd82a391c93891cd7c4891c7bf30a2e5"
-        },
-        "date": 1794888686171,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 172.9947903999996,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 170.26170679999615,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 246.5175690500011,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cfedf928df88ba2861cdf4a88e6a2cdfbd62723a",
+          "message": "fix(connectors): a manual sync refreshes the tickets assigned to you (#2671)\n\nA ticket assigned a minute ago was missing from the briefing even after\n`nimbus connector sync jira`. The list of open work is read at most\nevery 15 minutes, and Jira and Linear did not pass on that the owner\nasked for this sync, as GitHub already does.\n\n- A manual sync now refreshes the Jira and Linear \"assigned to me\" list,\nJira's and PagerDuty's on-call shifts and Jira's alerts. A provider's\nbackoff after a refusal still holds.\n- When the briefing has no assigned tickets or reviews to show, it now\nalso names a failed refresh as a possible reason.\n\nStated bounds: a refresh that fails waits for the next interval or the\nnext manual sync. The Data freshness line still gives the time of the\nsync, not of the list.\n\nFound on a real account with 12.20.1. Each new test failed before the\nchange.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Manual connector syncs now refresh assigned work, reviews, on-call\nshifts, and alerts immediately, even when their usual refresh interval\nhasn’t elapsed.\n* **Bug Fixes**\n* Briefings now clarify when a work or review list is empty versus when\nits latest refresh failed.\n* **Documentation**\n* Updated the CLI reference and changelog with manual-sync behavior,\nfreshness details, and refresh limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T04:47:10+02:00",
+          "tree_id": "b89a147c0bb5731b0626880629b81f938fa7162a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cfedf928df88ba2861cdf4a88e6a2cdfbd62723a"
+        },
+        "date": 1798340063847,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 201.05538719999822,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 202.15378015000024,
             "unit": "ms"
           }
         ]
