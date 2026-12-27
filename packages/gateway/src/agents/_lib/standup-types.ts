@@ -60,6 +60,16 @@ export type StandupIdentity = {
    * legitimately populated.
    */
   readonly personRowExists: boolean;
+  /**
+   * The person the GitHub connector is signed in as, only when the index holds it as ANOTHER record than
+   * `personId`. Its work is the owner's too, so it is counted, unless the owner pinned a person by hand:
+   * then that person is used alone and this one is only named in the gaps.
+   */
+  readonly githubAccount?: {
+    readonly personId: string;
+    readonly displayName: string | null;
+    readonly counted: boolean;
+  };
 };
 
 export type StandupBrief = {

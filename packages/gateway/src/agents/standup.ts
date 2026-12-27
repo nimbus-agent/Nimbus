@@ -3,6 +3,8 @@ import type { GapNote } from "@nimbus-dev/sdk";
 import { joinWords, STATUS_CATEGORY_TRACKERS } from "../trackers/registry.ts";
 
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
+import { githubLoginPersonId } from "./_lib/github-login-person.ts";
+import { standupWhoLabel } from "./_lib/render.ts";
 import { type GitRunner, resolveSelfPerson } from "./_lib/self-person.ts";
 import { basisCanBeMisplaced } from "./_lib/standup-time-basis.ts";
 import type { StandupBrief, StandupIdentity } from "./_lib/standup-types.ts";
@@ -19,6 +21,7 @@ import {
   selectPersonExists,
   selectReviews,
   selectTicketsOpened,
+  type Who,
   type Window,
 } from "./standup-queries.ts";
 
@@ -105,6 +108,60 @@ function cap(rows: readonly StandupRow[]): {
       };
 }
 
+/** A person id inside a code span: `[user] me_person_id` reaches here as the owner wrote it. */
+const idText = (personId: string): string => standupWhoLabel({ displayName: null, personId });
+
+/** Which accounts the sections cover, and what a further one would mean. Always one note. */
+function accountGap(identity: StandupIdentity): GapNote {
+  const category = "missing_user_identity";
+  const other = identity.githubAccount;
+  if (other === undefined) {
+    return {
+      category,
+      detail:
+        "Every section is attributed through the single indexed person this standup resolved " +
+        "to, so anything your connectors recorded under a different account or email address " +
+        "is absent. Where one human appears in the index as two people — a work email on " +
+        "commits and a different address on tickets, say — this brief covers whichever half " +
+        "was resolved and says nothing about the other.",
+      remediation:
+        "Check `nimbus people list` for a second record that is also you, and pin the one you " +
+        "want with `[user] me_person_id` in nimbus.toml.",
+    };
+  }
+  const name = `\`${standupWhoLabel(other)}\``;
+  const link = `\`nimbus people link ${idText(identity.personId)} ${idText(other.personId)}\``;
+  const refused =
+    "It refuses two people with different email addresses; then pin the one you want with `[user] me_person_id`.";
+  if (!other.counted && !identity.personRowExists) {
+    return {
+      category,
+      detail:
+        `${name}, the account GitHub is connected with, is not counted: \`[user] me_person_id\` is set, ` +
+        "and the person it names is not in the index.",
+      remediation: `If ${name} is you, set \`me_person_id\` in nimbus.toml to \`${idText(other.personId)}\`, or remove it.`,
+    };
+  }
+  if (!other.counted) {
+    return {
+      category,
+      detail:
+        `${name}, the account GitHub is connected with, is not counted: the index holds it as ` +
+        "another person than the one pinned by `[user] me_person_id`, so its pull requests and " +
+        "reviews are absent.",
+      remediation: `If both are you, ${link} makes them one person. ${refused}`,
+    };
+  }
+  return {
+    category,
+    detail:
+      `The index holds you as two people, and both are counted: \`${standupWhoLabel(identity)}\` and ` +
+      `${name}, the account GitHub is connected with. Anything recorded under a further account or ` +
+      "email address of yours is absent.",
+    remediation: `${link} makes them one person, for every other command too. ${refused}`,
+  };
+}
+
 /**
  * The two categories this command's roadmap row promised that the index cannot supply, disclosed
  * UNCONDITIONALLY.
@@ -128,30 +185,19 @@ function cap(rows: readonly StandupRow[]): {
  *   issues only, never Jira or Linear tickets, so assignment is not a fallback either.
  *
  * The third is not a substrate hole but a standing property of the attribution itself, and it
- * lives here for the same reason: every section is scoped to ONE person id, so a split identity
- * silently halves the brief. `resolveSelfPerson` picks whichever half its git-email lookup lands
- * on (`catchup.test.ts` records this as F26), and the other half's PRs, reviews and messages are
- * simply absent with nothing on the page suggesting a second account exists.
+ * lives here for the same reason (`accountGap`): every section is scoped to the owner's person id, and
+ * a split identity silently halves the brief. The one other record known to be the owner is the
+ * GitHub account Nimbus is signed in with, so that one is counted too (B97: a standup with every ticket
+ * and no pull request). Any further account is still absent.
  *
  * All three sit in `## Gaps` rather than the preamble deliberately. A reserved section is
  * withheld from the model and re-attached verbatim, so a rewrite cannot drop it BY CONSTRUCTION
  * (I31) — strictly stronger than the anchor-phrase check an interleaved sentence gets. See
  * `standupDisclosures` for what stays in the preamble and why.
  */
-function substrateGaps(): GapNote[] {
+function substrateGaps(identity: StandupIdentity): GapNote[] {
   return [
-    {
-      category: "missing_user_identity",
-      detail:
-        "Every section is attributed through the single indexed person this standup resolved " +
-        "to, so anything your connectors recorded under a different account or email address " +
-        "is absent. Where one human appears in the index as two people — a work email on " +
-        "commits and a different address on tickets, say — this brief covers whichever half " +
-        "was resolved and says nothing about the other.",
-      remediation:
-        "Check `nimbus people list` for a second record that is also you, and pin the one you " +
-        "want with `[user] me_person_id` in nimbus.toml.",
-    },
+    accountGap(identity),
     {
       category: "missing_relation_emit",
       detail:
@@ -199,7 +245,7 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
     out.push({
       category: "missing_user_identity",
       detail:
-        `No indexed person record carries the id \`${identity.personId}\`, so every section ` +
+        `No indexed person record carries the id \`${idText(identity.personId)}\`, so every section ` +
         "below is empty because nothing can match it, not because nothing happened.",
       remediation:
         identity.source === "override"
@@ -239,7 +285,8 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
   // THE one conversion from duration to absolute bounds. Doing it anywhere else — or twice — is
   // the defect `BuildStandupArgs.lookbackMs`'s naming exists to prevent.
   const w: Window = { fromMs: args.nowMs - args.lookbackMs, toMs: args.nowMs };
-  const me = args.identity.personId;
+  const { personId, githubAccount } = args.identity;
+  const me: Who = githubAccount?.counted === true ? [personId, githubAccount.personId] : [personId];
 
   const activeRows = selectActivePrs(args.db, w, me);
   const mergedRows = selectMergedPrs(args.db, w, me);
@@ -270,7 +317,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     ...messageRows,
   ];
 
-  const gaps: GapNote[] = [...substrateGaps(), ...identityGaps(args.identity)];
+  const gaps: GapNote[] = [...substrateGaps(args.identity), ...identityGaps(args.identity)];
 
   // Conditional on the two lanes it describes actually having entries — unlike the standing
   // notes above, this one has nothing to qualify on a brief with no reviews and no messages, and
@@ -386,11 +433,22 @@ export async function emitStandupBrief(opts: EmitStandupOpts): Promise<{ session
   });
   if (resolution.personId === null) throw new StandupIdentityUnresolvedError();
 
+  const githubPersonId = githubLoginPersonId(opts.db);
   const identity: StandupIdentity = {
     personId: resolution.personId,
     source: resolution.source,
     displayName: selectPersonDisplayName(opts.db, resolution.personId),
     personRowExists: selectPersonExists(opts.db, resolution.personId),
+    ...(githubPersonId === null || githubPersonId === resolution.personId
+      ? {}
+      : {
+          githubAccount: {
+            personId: githubPersonId,
+            displayName: selectPersonDisplayName(opts.db, githubPersonId),
+            // A pinned person is the owner's own choice, so it is used alone.
+            counted: resolution.source !== "override",
+          },
+        }),
   };
 
   return await emitBriefWithSynthesis<StandupBrief>({
