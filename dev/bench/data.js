@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798370075192,
+  "lastUpdate": 1798371446920,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9df8e507f3ed50b8434521c347aedb25135e60d6",
-          "message": "feat(gateway): add nimbus incident postmortem, a post-mortem draft from the incident record with an owner-approved push to Confluence or Notion (incident engine IC7a) (#2048)\n\nIncident engine slice IC7a (Phase 10 \"Post-mortem generation\", Phase 17\n\"Auto post-mortem\").\n\n## What\n- `nimbus incident postmortem <id> [--out <file>] [--force] [--template\n<file>] [--synthesize] [--json]` (`incident.postmortem`): a Markdown\npost-mortem for a record whose trigger is closed, built from the stored\nrecord, its timeline and its linked audit rows. New brief kind\n`incident_postmortem` (the 20th) with four reserved sections (Timeline,\nDecision log, Gaps, Data freshness; I31). The change lane is \"Candidate\ncauses\", never a stated cause. Deterministic, byte-identical per record\nversion; the file is written `0600` with `wx` and not overwritten\nwithout `--force`.\n- No model unless `--synthesize` (attended, owner kinds, existing\nledgered synthesis runner, only from `postmortem/postmortem-draft.ts`;\nOR-10-8).\n- `--push confluence|notion` (`incident.postmortemPush`) runs the\nEXISTING `confluence_page_create`, or `notion_page_create` then\n`notion_block_append`, as the local owner's own action carrying the\nincident link, through the new `buildOwnerPushExecutor` (no delegation,\nempty extras). The typed preview, the KB refusal and the remote-content\nrefusal run first. Notion's partial outcome is reported.\n\n## Invariants and static rules\nNo migration (schema stays V100), no `ALLOWED_METHODS` change (132), no\nnew invariant, no new write row. D39(e) lists the new builder (caller:\n`ipc/postmortem-rpc.ts` only). D46(e) clause (1) lists\n`postmortem/postmortem-push.ts` as a link minter. I57 (a) text notes it.\nBoth methods are off the LAN (pinned in `lan-rpc.test.ts`).\n\n## Stated bounds\n- A Notion push takes two approvals and can leave a page without its\nbody.\n- A Notion push over 100 blocks is refused.\n- Only a subset of Markdown is converted.\n- Action items are placeholders until IC5 and IC6 exist.\n- A Bigeye record gets no post-mortem (Bigeye has no closed state).\n- The push preview does not show the parent page's current state.\n\n## Docs\nRoadmap rows, architecture, SECURITY-INVARIANTS, cli-reference and the\nskills are updated here. Per the owner's batching rule, the hot shared\ndocs (the CLAUDE.md/GEMINI.md status paragraph, the top of CHANGELOG and\ndocs/README) are **batched into the last PR of this batch**. The\nproposed text is kept locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T21:52:46Z",
-          "tree_id": "2ee5ca4da9c3dd4d2e8b6bc2748bbe0924e9caa4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9df8e507f3ed50b8434521c347aedb25135e60d6"
-        },
-        "date": 1794952787504,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.6851992499982,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 173.91270030000197,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.8665739499971,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c92d4a914e5062e4899bf4e378fc23b104092df5",
+          "message": "refactor(cli): the paths and the profile are resolved once (#2684)\n\nSecond half of \"the paths and the profile are resolved once\" (#2656 did\nthe gateway). Nothing moves on disk and no command behaves differently.\n\n- `getCliBasePaths()` gives what never depends on the profile and never\nfails on it; `requireProfilePaths()` is for a command that opens the\nprofile's own files.\n- Every CLI command uses one of the two.\n- `scripts/parity/platform-paths.parity.test.ts` holds the CLI's folders\nequal to the gateway's.\n- The static rule from #2656 (who may name the two folders that do not\nmove with a profile, and who may work out the active profile) now covers\nthe CLI too.\n\nIt prepares separate profiles; it does not turn them on.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved CLI path handling so gateway operations can locate runtime\nstate independently of profile-specific configuration.\n* Profile-dependent commands now resolve configuration paths when\nneeded, with clearer handling of invalid profile settings.\n* CLI and gateway path resolution now stays consistent across standard,\ndemo, and overridden configurations.\n\n* **Documentation**\n* Clarified how CLI path resolution works and which commands require\nprofile-specific paths.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-27T11:29:32Z",
+          "tree_id": "4297d1a431ef26b0cfe7fd51f4c463ff780fa5ed",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c92d4a914e5062e4899bf4e378fc23b104092df5"
+        },
+        "date": 1798371440160,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 224.60024110000305,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 225.37486125000615,
             "unit": "ms"
           }
         ]
