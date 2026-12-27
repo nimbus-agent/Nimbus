@@ -85,6 +85,18 @@ describe("tuiReducer", () => {
     expect(s.liveBuffer).toContain("partial");
   });
 
+  test("cancel keeps an open approval on screen until it is answered", () => {
+    const request = { requestId: "r1", prompt: "Send it?", label: "x.send" };
+    const s = reduce([
+      { type: "submit", streamId: "s1", query: "q" },
+      { type: "hitl-requested", request },
+      { type: "cancel" },
+    ]);
+    expect(s.mode).toBe("awaiting-hitl");
+    expect(s.hitlQueue).toEqual([request]);
+    expect(s.activeStreamId).toBeNull();
+  });
+
   test("flush-live clears the live buffer (used after ResultStream moves to <Static>)", () => {
     const s = reduce([
       { type: "submit", streamId: "s1", query: "q" },

@@ -201,7 +201,16 @@ export function QueryInput(props: Props): React.JSX.Element {
     });
   }, [historyPath]);
 
-  const { stdin } = useStdin();
+  const { stdin, setRawMode, isRawModeSupported } = useStdin();
+
+  // Without raw mode the terminal keeps the keys until Enter, and Ctrl+C ends the program.
+  React.useLayoutEffect(() => {
+    if (!isRawModeSupported) return;
+    setRawMode(true);
+    return () => {
+      setRawMode(false);
+    };
+  }, [setRawMode, isRawModeSupported]);
 
   React.useLayoutEffect(() => {
     const handler = (data: unknown): void => {

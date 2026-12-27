@@ -5,6 +5,7 @@ import {
   CANCEL_HINT_DURATION_MS,
   DOUBLE_CTRL_C_WINDOW_MS,
   MIN_HEIGHT_THRESHOLD,
+  STOP_CONFIRM_WAIT_MS,
 } from "./constants.ts";
 import { useIpc } from "./ipc-context.ts";
 import { Panes } from "./Panes.tsx";
@@ -28,6 +29,17 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
   const [clearKey, setClearKey] = React.useState(0);
   const [showCancelHint, setShowCancelHint] = React.useState(false);
   const lastCtrlCRef = React.useRef<number>(0);
+  /** Stops and answers the gateway has not confirmed yet; an exit waits a moment for them. */
+  const unconfirmedRef = React.useRef(new Set<Promise<void>>());
+  const exitingRef = React.useRef(false);
+  const exitTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hintTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const unmountedRef = React.useRef(false);
+  /** Two keys in one stdin chunk reach the same render's handler: a stream is stopped once. */
+  const stoppedRef = React.useRef(new Set<string>());
+  /** Goes up at each stop, so a question whose answer had not started by then is stopped as well. */
+  const stopsRef = React.useRef(0);
+  const leaveRef = React.useRef<() => void>(onExit);
 
   useGatewayEvents(client, dispatch);
   const addEntry = React.useCallback((entry: ResultStreamEntry): void => {
@@ -66,15 +78,29 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
     if (rows < MIN_HEIGHT_THRESHOLD) {
       logger.info({ event: "tui.short-terminal-exit", rows }, "exiting for short terminal");
-      onExit();
+      leaveRef.current();
     }
-  }, [rows, logger, onExit]);
+  }, [rows, logger]);
+
+  React.useEffect(
+    () => () => {
+      unmountedRef.current = true;
+      clearTimeout(exitTimerRef.current);
+      clearTimeout(hintTimerRef.current);
+    },
+    [],
+  );
 
   useReconnect(client, state.mode, dispatch);
 
   const sessionIdRef = React.useRef<string>(crypto.randomUUID());
 
   const handleSubmit = async (query: string): Promise<void> => {
+    // A press before this question does not make the next one, which stops it, an exit.
+    lastCtrlCRef.current = 0;
+    clearTimeout(hintTimerRef.current);
+    setShowCancelHint(false);
+    const stops = stopsRef.current;
     setEntries((e) => [...e, { kind: "query", text: query }]);
     setClearKey((k) => k + 1);
     try {
@@ -82,6 +108,11 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
         input: query,
         sessionId: sessionIdRef.current,
       });
+      if (stops !== stopsRef.current) {
+        addEntry({ kind: "error", text: "(canceled by user)" });
+        await stopModel(res.streamId);
+        return;
+      }
       dispatch({ type: "submit", streamId: res.streamId, query });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -90,46 +121,109 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
     }
   };
 
+  const track = (told: Promise<void>): void => {
+    unconfirmedRef.current.add(told);
+    void told.finally(() => unconfirmedRef.current.delete(told));
+  };
+
+  const declineOpen = (): void => {
+    for (const request of state.hitlQueue) {
+      track(answerConsent(request, false));
+    }
+  };
+
+  /** Exits once the gateway has what it was just told, or after a short wait; later calls do nothing. */
+  const exitOnceConfirmed = (): void => {
+    if (exitingRef.current) {
+      return;
+    }
+    exitingRef.current = true;
+    if (unconfirmedRef.current.size === 0) {
+      onExit();
+      return;
+    }
+    const giveUp = Promise.withResolvers<void>();
+    exitTimerRef.current = setTimeout(giveUp.resolve, STOP_CONFIRM_WAIT_MS);
+    void Promise.race([Promise.allSettled(unconfirmedRef.current), giveUp.promise]).then(() => {
+      clearTimeout(exitTimerRef.current);
+      // Unmounted meanwhile: a signal is already ending the app.
+      if (!unmountedRef.current) {
+        onExit();
+      }
+    });
+  };
+
   const handleHitlKey = (key: string): void => {
     const current = state.hitlQueue[0];
     if (current === undefined) {
       return;
     }
     if (key === "a" || key === "r") {
-      answerConsent(current, key === "a");
+      track(answerConsent(current, key === "a"));
     } else if (key === "q") {
-      for (const request of state.hitlQueue) {
-        answerConsent(request, false);
-      }
-      onExit();
+      leave();
     }
     // 'd' is a no-op: the banner already shows the whole prompt.
   };
 
+  /** No further text is shown; the gateway stops the model that writes it. */
+  const stopModel = async (streamId: string): Promise<void> => {
+    if (stoppedRef.current.has(streamId)) {
+      return;
+    }
+    stoppedRef.current.add(streamId);
+    try {
+      await client.call("engine.cancelStream", { streamId });
+    } catch (e) {
+      const err = e instanceof Error ? e.message : String(e);
+      logger.warn({ event: "tui.cancel.error", streamId, err }, "the gateway was not told to stop");
+      addEntry({
+        kind: "error",
+        text: "The model could not be stopped; it may go on in the background.",
+      });
+    }
+  };
+
+  /** Tells the gateway to stop the answer under way, or about to start, and declines open approvals. */
+  const stopAll = (): void => {
+    stopsRef.current += 1;
+    if (state.activeStreamId !== null) {
+      track(stopModel(state.activeStreamId));
+    }
+    declineOpen();
+  };
+
+  /** The one way out: the gateway is told to stop before the app closes. */
+  const leave = (): void => {
+    stopAll();
+    exitOnceConfirmed();
+  };
+  leaveRef.current = leave;
+
   const handleCancelKey = (): void => {
     const now = Date.now();
-    if (now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
-      logger.debug({ event: "tui.cancel.exit" }, "double Ctrl+C — exiting");
-      onExit();
+    // With the gateway gone there is nothing to stop, and the banner says that Ctrl+C exits.
+    if (state.mode === "disconnected" || now - lastCtrlCRef.current < DOUBLE_CTRL_C_WINDOW_MS) {
+      logger.debug({ event: "tui.cancel.exit" }, "Ctrl+C — exiting");
+      leave();
       return;
     }
     lastCtrlCRef.current = now;
-    if (state.mode === "streaming") {
-      logger.debug(
-        { event: "tui.cancel.local", streamId: state.activeStreamId },
-        "local-only cancel (engine.cancelStream not implemented — LLM may continue)",
-      );
+    // Open approvals are declined, not left to be approved afterwards. One can be on screen with no
+    // answer under way: it came before the answer's id, or just after the stop.
+    stopAll();
+    if (state.activeStreamId !== null) {
+      // The text so far goes above the line that says it was stopped.
+      if (state.liveBuffer !== "") {
+        addEntry({ kind: "reply", text: state.liveBuffer });
+        dispatch({ type: "flush-live" });
+      }
       dispatch({ type: "cancel" });
-      setEntries((e) => [
-        ...e,
-        {
-          kind: "error",
-          text: "(canceled by user — LLM may continue in the background)",
-        },
-      ]);
+      addEntry({ kind: "error", text: "(canceled by user)" });
     }
     setShowCancelHint(true);
-    setTimeout(() => {
+    clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => {
       setShowCancelHint(false);
     }, CANCEL_HINT_DURATION_MS);
   };
@@ -147,7 +241,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
         mode={state.mode}
         historyPath={historyPath}
         onSubmit={(q) => {
-          void handleSubmit(q);
+          track(handleSubmit(q));
         }}
         onHitlKey={handleHitlKey}
         onCancelKey={handleCancelKey}
@@ -161,7 +255,7 @@ export function App({ historyPath, onExit }: Props): React.JSX.Element {
         hitlBanner={hitlBanner}
         clearKey={clearKey}
       />
-      <Text dimColor>Ctrl+C twice to exit</Text>
+      <Text dimColor>{disconnected ? "Ctrl+C to exit" : "Ctrl+C twice to exit"}</Text>
     </Box>
   );
 }

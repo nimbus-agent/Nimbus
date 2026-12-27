@@ -1,4 +1,4 @@
-import { render as inkRender } from "ink";
+import type { Instance } from "ink";
 import { createCliFileLogger } from "../lib/cli-logger.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
@@ -7,6 +7,7 @@ import { requireProfilePaths } from "../paths.ts";
 import { App } from "../tui/App.tsx";
 import { currentFallbackEnv, detectFallbackReason } from "../tui/detect-fallback.ts";
 import { IpcContext } from "../tui/ipc-context.ts";
+import { renderTui } from "../tui/render-tui.ts";
 import { runRepl } from "./repl.ts";
 
 function printFallback(reason: string): void {
@@ -44,24 +45,36 @@ export async function runTui(args: string[]): Promise<void> {
 
   const historyPath = `${paths.dataDir}/tui-query-history.json`;
 
-  let exited = false;
-  const cleanup = async (): Promise<void> => {
-    if (exited) {
-      return;
-    }
-    exited = true;
+  let ink: Instance | undefined;
+  let closing: Promise<void> | undefined;
+  const close = async (): Promise<void> => {
+    // Gives the terminal back out of raw mode, also when a signal ends the app.
+    ink?.unmount();
     try {
       await client.disconnect();
     } catch {
       // best-effort
     }
   };
+  /** Closes once; every caller waits for that one close. */
+  const cleanup = (): Promise<void> => {
+    closing ??= close();
+    return closing;
+  };
+
+  let exitCode: number | undefined;
+  /** The first reason to exit decides the code; a later one only waits for the same close. */
+  const exitWith = (code: number): void => {
+    exitCode ??= code;
+    // Unmounting lets `runTui` return, which must not end the process with another code first.
+    process.exitCode = exitCode;
+    void cleanup().then(() => {
+      process.exit(exitCode);
+    });
+  };
 
   const handleSignal = (signal: NodeJS.Signals): void => {
-    void cleanup().then(() => {
-      const code = signal === "SIGTERM" ? 143 : 130;
-      process.exit(code);
-    });
+    exitWith(signal === "SIGTERM" ? 143 : 130);
   };
   process.on("SIGINT", handleSignal);
   process.on("SIGTERM", handleSignal);
@@ -69,15 +82,12 @@ export async function runTui(args: string[]): Promise<void> {
     void cleanup();
   });
 
-  const ink = inkRender(
+  ink = renderTui(
     <IpcContext.Provider value={{ client, logger }}>
       <App
         historyPath={historyPath}
         onExit={() => {
-          ink.unmount();
-          void cleanup().then(() => {
-            process.exit(0);
-          });
+          exitWith(0);
         }}
       />
     </IpcContext.Provider>,

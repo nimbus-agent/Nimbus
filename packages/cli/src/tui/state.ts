@@ -98,7 +98,11 @@ export function tuiReducer(state: TuiState, action: TuiAction): TuiState {
     }
 
     case "cancel":
-      return { ...state, mode: "idle", activeStreamId: null };
+      return {
+        ...state,
+        mode: state.hitlQueue.length > 0 ? "awaiting-hitl" : "idle",
+        activeStreamId: null,
+      };
 
     case "disconnect":
       return {
