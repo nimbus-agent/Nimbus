@@ -1,14 +1,16 @@
 /** Stage one of the pass: find new candidate terms in what changed, then catch up on history. */
 
 import type { Database } from "bun:sqlite";
+import { highestArrival } from "../../index/item-arrival.ts";
 import {
-  CATCHUP_SCAN_SQL,
-  type CatchupCursor,
   type CatchupSummary,
   catchupTypes,
+  cursorAfter,
   reconcileCatchupRows,
   runCatchup,
-  SCAN_COLUMNS,
+  type ScanRow,
+  scanArrivals,
+  scanCatchup,
 } from "../../sources/source-catchup.ts";
 import { sourceTypesFor } from "../../sources/source-kinds.ts";
 import { type SourceMapping, sourceFilterSql } from "../../sources/source-mapping.ts";
@@ -37,76 +39,9 @@ export const GLOSSARY_CATCHUP_BATCHES = 4;
 
 const BUILTIN_GLOSSARY_TYPES: ReadonlySet<string> = new Set(sourceTypesFor("glossary"));
 
-type ScanRow = {
-  id: string;
-  service: string;
-  type: string;
-  title: string;
-  body: string | null;
-  body_complete: number;
-  modified_at: number;
-};
-
-/**
- * The delta scan, resumed from a COMPOSITE `(modified_at, id)` cursor.
- *
- * A plain `modified_at > watermark` cursor loses rows whenever a tie group is
- * larger than what `LIMIT` returns: `ORDER BY modified_at` picks an arbitrary
- * subset of the rows sharing the boundary timestamp, the watermark advances to
- * that timestamp, and the rest are no longer `>` it — permanently invisible to
- * the glossary. Bulk imports stamping one job-level timestamp across thousands
- * of items make that ordinary rather than exotic. Ordering and comparing by
- * `(modified_at, id)` makes the cursor total, so a truncated batch resumes
- * exactly where it stopped.
- */
-function scanDelta(db: Database, cursor: CatchupCursor, mapping: SourceMapping): ScanRow[] {
-  const { sql: sourceFilter, params: sourceKeys } = sourceFilterSql(
-    mapping.typesFor("glossary"),
-    "i",
-  );
-  return db
-    .query(
-      `SELECT ${SCAN_COLUMNS}
-       FROM item i
-       WHERE ${sourceFilter}
-         AND (i.modified_at > ? OR (i.modified_at = ? AND i.id > ?))
-       ORDER BY i.modified_at ASC, i.id ASC
-       LIMIT ?`,
-    )
-    .all(
-      ...sourceKeys,
-      cursor.watermarkMs,
-      cursor.watermarkMs,
-      cursor.watermarkId,
-      SCAN_BATCH_LIMIT,
-    ) as ScanRow[];
-}
-
-/** One catch-up batch of ONE type, up to and including the run-start main cursor. */
-function scanCatchup(
-  db: Database,
-  serviceType: string,
-  after: CatchupCursor,
-  upTo: CatchupCursor,
-  limit: number,
-): ScanRow[] {
-  const colon = serviceType.indexOf(":");
-  return db
-    .query(CATCHUP_SCAN_SQL)
-    .all(
-      serviceType.slice(0, colon),
-      serviceType.slice(colon + 1),
-      after.watermarkMs,
-      after.watermarkId,
-      upTo.watermarkMs,
-      upTo.watermarkId,
-      limit,
-    ) as ScanRow[];
-}
-
 /**
  * A read-only candidate COUNT over the FULL glossary-source domain since
- * `sinceMs` — not the incremental delta `scanDelta` drains for mining. This
+ * `sinceMs` — not the incremental delta `scanArrivals` drains for mining. This
  * backs the brief's honesty count: "N source(s) considered, M truncated" (see
  * `agents/glossary.ts`), where "truncated" means `body_complete = 0` — either
  * a connector that has not declared a full body yet, or one that did but the
@@ -118,8 +53,8 @@ function scanCatchup(
  * `AgentCoordinator` JSON-stringify boundary just to discard it —
  * particularly costly here since `agents/glossary.ts` calls this
  * unconditionally on every invocation, list mode and single-term lookup
- * alike. Uses the SAME `sourceFilterSql(mapping.typesFor("glossary"), "i")` predicate as
- * `scanDelta` so the counted population always matches the mined population — that
+ * alike. Uses the SAME `sourceFilterSql(mapping.typesFor("glossary"), …)` predicate as
+ * `scanArrivals` so the counted population always matches the mined population — that
  * equivalence is what makes the reported number honest, so do not inline or
  * re-derive it. The mapping is required, so a caller cannot silently count an excluded type.
  */
@@ -208,7 +143,7 @@ export function prepareSets(db: Database, opts: GlossaryPassOptions): GlossarySe
     "glossary",
     opts.mapping.typesFor("glossary"),
     BUILTIN_GLOSSARY_TYPES,
-    readPassState(db),
+    readPassState(db).arrivalSeq,
   );
   return glossarySets(db, opts.mapping);
 }
@@ -217,12 +152,12 @@ export function prepareSets(db: Database, opts: GlossaryPassOptions): GlossarySe
  * Catch-up, before the delta scan: drain every effective type still behind the run-start main
  * cursor, within `GLOSSARY_CATCHUP_BATCHES` (the per-type rows were reconciled by `prepareSets`).
  * It NEVER writes `glossary_pass_state` — its cursors are older than the main one by construction,
- * so writing one there would rewind the main watermark and re-scan the index.
+ * so writing one there would rewind the main cursor and re-scan the index.
  */
 function catchupPhase(
   db: Database,
   opts: GlossaryPassOptions,
-  mainCursor: CatchupCursor,
+  mainCursor: number,
   sets: GlossarySets,
 ): CatchupSummary {
   const effective = opts.mapping.typesFor("glossary");
@@ -240,7 +175,7 @@ function catchupPhase(
 /**
  * Phase A — discover. Pure SQL, committed before any LLM call.
  *
- * The watermark advances HERE, not after consolidation: candidates are durable
+ * The cursor advances HERE, not after consolidation: candidates are durable
  * `pending` rows the moment this returns, so an interrupted phase B costs at
  * most one in-flight call rather than a full re-scan.
  */
@@ -250,8 +185,15 @@ export function discoverPhase(
   sets: GlossarySets,
 ): { scanned: number; discovered: number; demoted: number } {
   const state = readPassState(db);
-  const catchup = catchupPhase(db, opts, state, sets);
-  const rows = scanDelta(db, state, opts.mapping);
+  const upTo = Math.max(state.arrivalSeq, highestArrival(db));
+  const catchup = catchupPhase(db, opts, state.arrivalSeq, sets);
+  const rows = scanArrivals(
+    db,
+    opts.mapping.typesFor("glossary"),
+    state.arrivalSeq,
+    upTo,
+    SCAN_BATCH_LIMIT,
+  );
   const discovered = catchup.discovered + mineCandidates(db, rows, sets, opts);
   const scanned = catchup.scanned + rows.length;
 
@@ -266,14 +208,10 @@ export function discoverPhase(
   // last sweep (a no-op when it did not). No model call — a derived item only.
   sweepProjections(db, sets, opts.nowMs);
 
-  // The cursor advances to the LAST row of the batch, which under
-  // `ORDER BY modified_at, id` is the largest `(modified_at, id)` pair scanned.
-  // An empty batch leaves the cursor where it was. The watermark comes from the
-  // delta scan ALONE; catch-up's counts are this pass's work too, so they are added.
-  const last = rows.at(-1);
+  // The cursor comes from the delta scan ALONE; catch-up's counts are this pass's work too, so they
+  // are added.
   writePassState(db, {
-    watermarkMs: last?.modified_at ?? state.watermarkMs,
-    watermarkId: last?.id ?? state.watermarkId,
+    arrivalSeq: cursorAfter(rows, upTo, SCAN_BATCH_LIMIT),
     lastPassAt: opts.nowMs,
     lastPassNew: discovered,
     scannedItems: scanned,

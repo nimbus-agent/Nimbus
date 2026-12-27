@@ -358,9 +358,9 @@ Write-class companions to the read-only `agents.glossary` / `agents.decisions` b
 | Method | Type | Description |
 |---|---|---|
 | `glossary.refresh` | request | On-demand incremental pass. Emits `glossary.passProgress` / `passDone` / `passError`. Fails fast with `ERR_GLOSSARY_PASS_RUNNING` (shares the single-flight guard with the debounced post-sync trigger) |
-| `glossary.rebuild` | request | Truncates `glossary_term` + `glossary_pass_state`, deletes projected items, re-mines from a zero watermark |
+| `glossary.rebuild` | request | Truncates `glossary_term` + `glossary_pass_state`, deletes projected items, re-mines from the first item |
 | `decisions.refresh` | request | On-demand pass. Emits `decisions.passDone` / `passError` — **no meaningful `passProgress`**: `DecisionRefresher.run()` carries no `onProgress` hook |
-| `decisions.rebuild` | request | Clears `decision_record` / `decision_evidence` / the watermark — **vetoes included** — and re-mines |
+| `decisions.rebuild` | request | Clears `decision_record` / `decision_evidence` / the pass state — **vetoes included** — and re-mines |
 
 **One asymmetry that bites:** glossary checks "already running" *synchronously* before `registry.start()`, so a busy gateway never returns a jobId. Decisions enforces it *inside* the async `run()`, so a caller gets `{ jobId }` and then an immediate `decisions.passError`. Both namespaces exist only when their `[glossary]` / `[decisions]` config block is enabled; otherwise the refresher is never constructed and the method surfaces as "Method not found".
 

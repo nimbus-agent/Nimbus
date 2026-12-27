@@ -3,10 +3,9 @@ import type { ApiScope } from "../../clips/api-scopes.ts";
 import { ingestClip, validateClipInput } from "../../clips/clip-ingest.ts";
 import { addApiToken, generateClipToken, verifyApiToken } from "../../clips/clip-token-store.ts";
 import type { PdfClipRequest } from "../../clips/pdf/clip-pdf-service.ts";
-import { graphAnnotatedDeployment } from "../../deployment/graph-annotated.ts";
+import { graphDeploymentSeam } from "../../deployment/graph-annotated.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
-import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
 import type { HttpWriteRateLimiter } from "../http-rate-limit.ts";
 import type { ClipPdfRouteOutcome, dispatchWriteRoute } from "../http-write-routes.ts";
 import { loadServiceConfigs } from "./_shared.ts";
@@ -149,26 +148,6 @@ async function resolveMessagingSurface(opts: ReadOnlyHttpServerOptions) {
     : await opts.resolveTeamsEventsSurface();
 }
 
-/**
- * Graphs a CI-annotated deployment (IC2). The resolver is built lazily per call from the owner's config so
- * an edit is picked up; a malformed or absent config degrades to no resolver (the entity is still written,
- * with a null service, and `nimbus index regraph` repairs it).
- */
-function buildGraphDeploymentSeam(
-  writeDb: Database,
-  opts: ReadOnlyHttpServerOptions,
-): (itemId: string) => void {
-  return (itemId) => {
-    let resolver: ReturnType<typeof buildServiceIdentityResolver> | undefined;
-    try {
-      resolver = buildServiceIdentityResolver(loadServiceConfigs(opts));
-    } catch {
-      resolver = undefined;
-    }
-    graphAnnotatedDeployment(writeDb, itemId, resolver);
-  };
-}
-
 // Assembles the full I13 dispatcher dependency set. Each write seam (deployment token, SCIM,
 // policy, messaging) is resolved independently — a gateway can enable any surface alone.
 export async function resolveWriteRouteDeps(
@@ -190,7 +169,7 @@ export async function resolveWriteRouteDeps(
     rateLimiter,
     nowMs: opts.nowMs ?? ((): number => Date.now()),
     knownServices: resolveKnownServices(opts),
-    graphDeployment: buildGraphDeploymentSeam(writeDb, opts),
+    graphDeployment: graphDeploymentSeam(writeDb, () => loadServiceConfigs(opts)),
     ...(scim === undefined ? {} : { scim }),
     ...(policy === undefined ? {} : { policy }),
     ...(messaging === undefined ? {} : { messaging }),

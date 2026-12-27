@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
 import { upsertGraphEntity } from "../graph/relationship-graph.ts";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { runPremortemPass } from "./premortem-pass.ts";
 import { readPassState, themesForServices } from "./theme-store.ts";
@@ -19,6 +20,7 @@ import { readPassState, themesForServices } from "./theme-store.ts";
  * could never match in production. Mirrors `epic-services.test.ts`'s
  * `addEntity` fixture.
  */
+/** Two items: the epic, then its child, so the first epic is arrival 1 and the second is 3. */
 function seedClosedEpic(
   db: Database,
   id: string,
@@ -72,7 +74,7 @@ function seedClosedEpic(
 
 function freshDb(): Database {
   const db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, 53);
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   return db;
 }
 
@@ -92,7 +94,7 @@ test("writes themes under the AFFECTED service, not the connector", async () => 
   expect(r.themesWritten).toBe(1);
   expect(themesForServices(db, ["acme/billing-api"]).map((t) => t.label)).toEqual(["rate limits"]);
   expect(themesForServices(db, ["jira"])).toEqual([]);
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 2 });
   db.close();
 });
 
@@ -133,7 +135,7 @@ test("an epic touching two services writes the theme under both", async () => {
 
 test("an epic whose services cannot be resolved contributes no theme", async () => {
   // Correct, not a silent drop: with no service there is no key under which
-  // PR B could ever find the theme. The watermark still advances.
+  // PR B could ever find the theme. The place still advances.
   const db = freshDb();
   db.run(
     `INSERT INTO item (id, service, type, external_id, title, body, body_complete,
@@ -144,7 +146,7 @@ test("an epic whose services cannot be resolved contributes no theme", async () 
 
   const r = await runPremortemPass(db, { nowMs: 100, maxLlmCalls: 5, llm: okLlm });
   expect(r.themesWritten).toBe(0);
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 1 });
   db.close();
 });
 
@@ -166,17 +168,17 @@ test("a second pass over unchanged data scans nothing and calls no model", async
   db.close();
 });
 
-test("with no llm supplied at all (use_llm = false): zero themes, watermark UNCHANGED, and recovers on a later pass with a working model", async () => {
+test("with no llm supplied at all (use_llm = false): zero themes, place UNCHANGED, and recovers on a later pass with a working model", async () => {
   // OLD expectation (the defect this residual fix closes): with no
   // `opts.llm` at all, extraction was skipped for every batch by
-  // construction, but the loop still fell through to the watermark advance —
+  // construction, but the loop still fell through to the place advance —
   // so `[premortem].use_llm = false` silently consumed the corpus forever,
   // the exact same failure mode FINDING 1 fixed for "adapter present but
   // returns null", just through the `use_llm = false` door instead.
   //
   // NEW expectation: `opts.llm === undefined` is treated identically to the
   // `no-model` outcome below — the batch was never examined, so the
-  // watermark must not move, and `noModel` is true so a caller can tell this
+  // place must not move, and `noModel` is true so a caller can tell this
   // apart from a working model that genuinely found nothing.
   const db = freshDb();
   seedClosedEpic(db, "jira:A", 10, "Stripe capped us");
@@ -187,17 +189,17 @@ test("with no llm supplied at all (use_llm = false): zero themes, watermark UNCH
   expect(r1.llmCalls).toBe(0);
   expect(r1.noModel).toBe(true);
   expect(themesForServices(db, ["acme/billing-api"])).toEqual([]);
-  expect(readPassState(db)).toEqual({ watermarkMs: 0, watermarkId: "" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 0 });
 
   // RECOVERY is the point of the fix: flipping `use_llm` back on later must
-  // still find — and mine — this exact epic. Asserting only "the watermark
+  // still find — and mine — this exact epic. Asserting only "the place
   // didn't move" on r1 would also pass if something else silently consumed
   // the corpus; this proves it didn't.
   const r2 = await runPremortemPass(db, { nowMs: 200, maxLlmCalls: 5, llm: okLlm });
   expect(r2.scanned).toBe(1);
   expect(r2.themesWritten).toBe(1);
   expect(r2.noModel).toBe(false);
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 2 });
   expect(themesForServices(db, ["acme/billing-api"]).map((t) => t.label)).toEqual(["rate limits"]);
   db.close();
 });
@@ -223,11 +225,11 @@ test("use_llm = false: the reconcile sweep still runs and still prunes/demotes",
   db.close();
 });
 
-test("FINDING 1 — an llm that returns null: zero themes, watermark UNCHANGED, and recovers on a later pass with a working model", async () => {
+test("FINDING 1 — an llm that returns null: zero themes, place UNCHANGED, and recovers on a later pass with a working model", async () => {
   // This is the corpus-consumption bug: an `opts.llm` that IS supplied but
   // cannot complete (no local provider selected) must not advance past the
   // batch it could not examine. Asserting the RECOVERY, not just the
-  // non-advance, is the point — a watermark that merely "doesn't move" could
+  // non-advance, is the point — a place that merely "doesn't move" could
   // still hide a bug where the batch is silently dropped on the next attempt.
   const db = freshDb();
   seedClosedEpic(db, "jira:A", 10, "Stripe capped us");
@@ -237,7 +239,7 @@ test("FINDING 1 — an llm that returns null: zero themes, watermark UNCHANGED, 
   expect(r1.themesWritten).toBe(0);
   expect(r1.llmCalls).toBe(0);
   expect(r1.noModel).toBe(true);
-  expect(readPassState(db)).toEqual({ watermarkMs: 0, watermarkId: "" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 0 });
   expect(themesForServices(db, ["acme/billing-api"])).toEqual([]);
 
   // A later pass with a WORKING model still mines the exact same epic.
@@ -245,12 +247,12 @@ test("FINDING 1 — an llm that returns null: zero themes, watermark UNCHANGED, 
   expect(r2.scanned).toBe(1);
   expect(r2.themesWritten).toBe(1);
   expect(r2.noModel).toBe(false);
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 2 });
   expect(themesForServices(db, ["acme/billing-api"]).map((t) => t.label)).toEqual(["rate limits"]);
   db.close();
 });
 
-test("FINDING 1 — a throwing llm: watermark unchanged (transient failure is retryable)", async () => {
+test("FINDING 1 — a throwing llm: place unchanged (transient failure is retryable)", async () => {
   const db = freshDb();
   seedClosedEpic(db, "jira:A", 10, "Stripe capped us");
   const throwingLlm = {
@@ -262,11 +264,11 @@ test("FINDING 1 — a throwing llm: watermark unchanged (transient failure is re
   const r = await runPremortemPass(db, { nowMs: 100, maxLlmCalls: 5, llm: throwingLlm });
   expect(r.themesWritten).toBe(0);
   expect(r.noModel).toBe(true);
-  expect(readPassState(db)).toEqual({ watermarkMs: 0, watermarkId: "" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 0 });
   db.close();
 });
 
-test("FINDING 1 — a working model returning unparseable text: watermark DOES advance (not retryable forever)", async () => {
+test("FINDING 1 — a working model returning unparseable text: place DOES advance (not retryable forever)", async () => {
   const db = freshDb();
   seedClosedEpic(db, "jira:A", 10, "Stripe capped us");
   const garbageLlm = { complete: async () => "not json at all" };
@@ -275,7 +277,7 @@ test("FINDING 1 — a working model returning unparseable text: watermark DOES a
   expect(r.themesWritten).toBe(0);
   expect(r.llmCalls).toBe(1);
   expect(r.noModel).toBe(false);
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 2 });
   db.close();
 });
 
@@ -297,7 +299,7 @@ test("FINDING 1 — the reconcile sweep still runs on a no-model pass", async ()
   expect(r.demoted).toBe(1);
   expect(themesForServices(db, ["acme/billing-api"])).toEqual([]);
   // And the no-model batch (jira:B) still was not examined.
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 2 });
   db.close();
 });
 
@@ -317,12 +319,12 @@ test("maxLlmCalls bounds the pass and leaves the rest for next time", async () =
   const r = await runPremortemPass(db, { nowMs: 100, batchSize: 1, maxLlmCalls: 2, llm });
   expect(calls).toBe(2);
   expect(r.llmCalls).toBe(2);
-  // Stopped after B, so C is still ahead of the watermark.
-  expect(readPassState(db)).toEqual({ watermarkMs: 20, watermarkId: "jira:B" });
+  // Stopped after B, so C is still ahead of the place.
+  expect(readPassState(db)).toEqual({ arrivalSeq: 3 });
   db.close();
 });
 
-test("an aborted pass keeps the watermark it had already checkpointed", async () => {
+test("an aborted pass keeps the place it had already checkpointed", async () => {
   const db = freshDb();
   seedClosedEpic(db, "jira:A", 10, "one");
   seedClosedEpic(db, "jira:B", 20, "two");
@@ -343,7 +345,7 @@ test("an aborted pass keeps the watermark it had already checkpointed", async ()
     llm,
     signal: ctrl.signal,
   });
-  expect(readPassState(db)).toEqual({ watermarkMs: 10, watermarkId: "jira:A" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 1 });
   db.close();
 });
 

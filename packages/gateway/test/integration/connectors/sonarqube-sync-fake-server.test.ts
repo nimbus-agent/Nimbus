@@ -186,7 +186,7 @@ describe("sonarqube-sync against Bun.serve fake API", () => {
       "VULNERABILITY|RESOLVED,CLOSED",
     ]);
     for (const call of issueCalls) {
-      expect(call.search.get("ps")).toBe("100");
+      expect(call.search.get("ps")).toBe("500");
       expect(call.search.get("p")).toBe("1");
     }
   });
