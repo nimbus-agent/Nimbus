@@ -4,6 +4,7 @@ import type { NimbusIpcClient } from "./client/client-types";
 import { coreMethods } from "./client/core-methods";
 import { dataMethods } from "./client/data-methods";
 import { llmMethods } from "./client/llm-methods";
+import { proposalMethods } from "./client/proposal-methods";
 import { statusMethods } from "./client/status-methods";
 import { watcherMethods } from "./client/watcher-methods";
 
@@ -21,6 +22,7 @@ export function createIpcClient(): NimbusIpcClient {
     ...llmMethods,
     ...auditMethods,
     ...dataMethods,
+    ...proposalMethods,
     ...watcherMethods,
     ...automationMethods,
   };

@@ -396,7 +396,7 @@ describe("nimbus agent status", () => {
     expect(
       OUTSIDE_THE_DOOR.startsWith("An agent with a shell can run `nimbus approvals <id>` itself"),
     ).toBe(true);
-    expect(OUTSIDE_THE_DOOR).toContain("can still approve its own proposals");
+    expect(OUTSIDE_THE_DOOR).toContain("approve its own proposals there");
   });
 });
 

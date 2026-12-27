@@ -11,7 +11,7 @@ describe("the agent door's stated bounds", () => {
       "An agent that holds its own credentials, or can run commands, can act without it.",
       "The ledger records the actions Nimbus dispatches, not network traffic.",
       "The proposer's name is not verified.",
-      "Until desktop approval ships, an agent that can run commands in your terminal can still approve its own proposals.",
+      "An agent that can run commands in your terminal can still approve its own proposals.",
     ]);
   });
 

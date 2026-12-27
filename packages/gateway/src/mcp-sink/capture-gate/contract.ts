@@ -111,6 +111,7 @@ export interface CaptureStatus {
   readonly proposableActionTypes: readonly string[];
   readonly actionPending: number;
   readonly actionMaxPending: number;
+  readonly approveIn: "anywhere" | "desktop";
   readonly actionTtlHours: number;
   readonly actionExpiringWithinHour: number;
   readonly disabledReason?: string;

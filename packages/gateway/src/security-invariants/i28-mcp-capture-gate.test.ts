@@ -110,15 +110,18 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     expect(entries).toEqual(["captures.get", "captures.list"]);
   });
 
-  test("AD2: approvals is LAN-forbidden by namespace and is on no Tauri allowlist entry line", async () => {
+  test("AD2: approvals is LAN-forbidden by namespace; the renderer may read and decline, never approve", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures",[\s\S]*?"approvals"/);
     const tauri = await readTauriBridge();
     // Entry lines only: the Rust negative test asserts these names without a trailing comma line.
-    expect([
-      ...tauri.matchAll(/^\s*"(approvals\.[A-Za-z]+|capture\.mine|capture\.describe)",\s*$/gm),
-    ]).toEqual([]);
-    expect(tauri).toContain("fn allowlist_approvals_never_renderer()");
+    expect(
+      [
+        ...tauri.matchAll(/^\s*"(approvals\.[A-Za-z]+|capture\.mine|capture\.describe)",\s*$/gm),
+      ].map((m) => m[1]),
+    ).toEqual(["approvals.decline", "approvals.get", "approvals.list"]);
+    expect(tauri).toContain("fn allowlist_approvals_reads_and_decline_never_approve()");
+    expect(tauri).toContain('assert!(!is_method_allowed("approvals.approve"));');
   });
 
   test("capture items are never extraction input", async () => {

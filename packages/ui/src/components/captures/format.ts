@@ -15,13 +15,24 @@ export function formatTimeLeft(expiresAt: number, nowMs: number): string {
 
 const PURGEABLE: ReadonlySet<string> = new Set(["executed", "failed", "rejected", "expired"]);
 
+type Acted = Pick<CaptureSummary | CaptureDetail, "id" | "kind" | "state">;
+
+/** Where the owner can act on this capture in its present state; null when nothing is left to do. */
+export function whereToAct(c: Acted): string | null {
+  if (c.state === "proposed" && c.kind === "action") {
+    return 'Approve or decline this on the Approvals page, or in a terminal (which can only decline when [mcp_sink] approve_in is "desktop").';
+  }
+  if (c.state === "proposed") return "Accepting and rejecting happen in a terminal.";
+  if (c.state === "live" || c.state === "accepted") return "Revoking happens in a terminal.";
+  if (c.kind === "action" && PURGEABLE.has(c.state)) return "Purging happens in a terminal.";
+  return null;
+}
+
 /**
- * The terminal commands that act on this capture. The page performs none of them: every owner verb
- * stays CLI-only (it is absent from the Tauri allowlist), and this is only what to type.
+ * The terminal commands that act on this capture. This page performs none of them; it only says what
+ * to type. (A proposed action can also be approved or declined on the Approvals page.)
  */
-export function terminalCommands(
-  c: Pick<CaptureSummary | CaptureDetail, "id" | "kind" | "state">,
-): string[] {
+export function terminalCommands(c: Acted): string[] {
   if (c.state === "proposed" && c.kind === "action") {
     // An agent-proposed action is approved in one step by `nimbus approvals` (agent door AD2).
     return [`nimbus approvals ${c.id}`, `nimbus approvals ${c.id} --decline`];

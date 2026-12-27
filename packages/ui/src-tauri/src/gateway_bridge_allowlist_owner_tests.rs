@@ -137,15 +137,16 @@ fn allowlist_captures_reads_only() {
 }
 
 #[test]
-fn allowlist_approvals_never_renderer() {
-    // Phase 28 AD2 (I7, I28): the owner's queue and one-step approval are CLI-only; approving
-    // asks a person at a terminal. Neither the four approvals methods nor the two MCP client
+fn allowlist_approvals_reads_and_decline_never_approve() {
+    // Phase 28 AD2 (I7, I28): the Approvals page reads the owner's queue and declines, which only
+    // narrows. `approvals.approve` is never the renderer's: the shell's `approve_proposal` sends it,
+    // after dialogs the operating system draws (owner ruling 2026-12-23). The two MCP client
     // reads (capture.mine, the client's own list, and capture.describe, AD3a-2b, the types the
-    // door accepts) is ever the renderer's. One assert per name, as above.
-    assert!(!is_method_allowed("approvals.list"));
-    assert!(!is_method_allowed("approvals.get"));
+    // door accepts) are never the renderer's either. One assert per name, as above.
+    assert!(is_method_allowed("approvals.list"));
+    assert!(is_method_allowed("approvals.get"));
+    assert!(is_method_allowed("approvals.decline"));
     assert!(!is_method_allowed("approvals.approve"));
-    assert!(!is_method_allowed("approvals.decline"));
     assert!(!is_method_allowed("capture.mine"));
     assert!(!is_method_allowed("capture.describe"));
 }

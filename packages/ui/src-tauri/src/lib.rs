@@ -2,6 +2,7 @@ mod app_log;
 mod appimage_cli;
 mod appimage_link;
 mod appimage_link_exec;
+mod approve_proposal;
 mod autostart;
 mod bench_marks;
 mod bridge_notifications;
@@ -15,6 +16,7 @@ mod desktop_rollback_run;
 mod desktop_rollback_suggest;
 mod desktop_update;
 mod desktop_update_run;
+mod dialog_text;
 mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
@@ -62,6 +64,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
+        .manage(approve_proposal::ApproveTurn::default())
         .manage(data_import::ImportPick::default())
         .manage(profile_switch::ProfileSwitch::default())
         .manage(bench_marks::BenchMarks::from_process())
@@ -73,6 +76,7 @@ pub fn run() {
             bridge_proof::gateway_connection_state,
             supervisor_run::supervisor_start,
             supervisor_run::supervisor_state,
+            approve_proposal::approve_proposal,
             hitl_inbox::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,

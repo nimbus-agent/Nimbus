@@ -34,6 +34,7 @@ export function isCaptureState(v: unknown): v is CaptureState {
 export type CaptureErrorCode =
   | "ERR_CAPTURE_DISABLED"
   | "ERR_CAPTURE_FORBIDDEN_CLIENT"
+  | "ERR_CAPTURE_APPROVE_IN_DESKTOP"
   | "ERR_CAPTURE_RATE_LIMITED"
   | "ERR_CAPTURE_KIND_NOT_ALLOWED"
   | "ERR_CAPTURE_INVALID"

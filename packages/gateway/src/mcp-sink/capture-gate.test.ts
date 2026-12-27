@@ -356,6 +356,7 @@ describe("list / get / status", () => {
       actionPending: 0,
       actionExpiringWithinHour: 0,
       actionMaxPending: 10,
+      approveIn: "anywhere",
       actionTtlHours: 24,
     });
     fixture.cap = resolveCaptureCapability(

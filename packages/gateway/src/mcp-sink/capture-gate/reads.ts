@@ -214,6 +214,7 @@ export async function captureStatus(deps: CaptureGateDeps): Promise<CaptureStatu
     actionPending: deps.store.countPendingActions(now),
     actionExpiringWithinHour: deps.store.countPendingActionsExpiringBy(now, now + HOUR_MS),
     actionMaxPending: cap.config.actionMaxPending,
+    approveIn: cap.config.approveIn,
     actionTtlHours: cap.config.actionTtlHours,
   };
   return cap.enabled ? base : { ...base, disabledReason: cap.reason };
