@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
-import { sourceTypesFor } from "./source-kinds.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
+import { JOINED_LATER_TYPES, sourceTypesFor } from "./source-kinds.ts";
 
 /**
  * Catch-up for source types that joined a pass's mapping (decisions or glossary) after the main cursor passed their
@@ -41,11 +41,31 @@ function writeRow(
   );
 }
 
+/** Whether the main cursor has already passed a row of this `service:type`. */
+function hasItemBehind(db: Database, serviceType: string, cursor: CatchupCursor): boolean {
+  const at = serviceType.indexOf(":");
+  const row = db
+    .query(
+      `SELECT 1 FROM item
+        WHERE service = ? AND type = ? AND (modified_at, id) <= (?, ?)
+        LIMIT 1`,
+    )
+    .get(
+      serviceType.slice(0, at),
+      serviceType.slice(at + 1),
+      cursor.watermarkMs,
+      cursor.watermarkId,
+    );
+  return row !== null;
+}
+
 /**
  * Run-start bookkeeping, in its own transaction, before catch-up and the delta scan.
  *
  * - An effective type with no row: a built-in one is already covered by the main cursor, so it
- *   starts `done` there; any other starts not-done from the beginning of time.
+ *   starts `done` there; any other starts not-done from the beginning of time, and so does a
+ *   built-in one that joined later (`JOINED_LATER_TYPES`), once rows of it are behind. Until then
+ *   it gets no row, so a connector signed in to later is caught up too.
  * - A built-in type that is NOT effective and has no row (an owner excluded it before the first
  *   run after V74) is parked not-done at the main cursor: everything up to here was mined while
  *   no mapping existed, and only what is modified while it stays excluded must be caught up.
@@ -60,7 +80,7 @@ export function reconcileCatchupRows(
   builtin: ReadonlySet<string>,
   mainCursor: CatchupCursor,
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const rows = db
       .query("SELECT service_type, done FROM source_catchup_state WHERE pass = ?")
       .all(pass) as { service_type: string; done: number }[];
@@ -68,13 +88,17 @@ export function reconcileCatchupRows(
     const eff = new Set(effective);
     for (const serviceType of new Set([...effective, ...builtin])) {
       if (known.has(serviceType)) continue;
-      const covered = builtin.has(serviceType);
+      const joinedLater = JOINED_LATER_TYPES.has(serviceType);
+      const behind = joinedLater && hasItemBehind(db, serviceType, mainCursor);
+      // Decided once its items are there: a first sync brings in items older than the main cursor.
+      if (joinedLater && !behind) continue;
+      const covered = builtin.has(serviceType) && !behind;
       writeRow(db, pass, serviceType, covered ? mainCursor : ZERO, covered && eff.has(serviceType));
     }
     for (const [serviceType, done] of known) {
       if (done && !eff.has(serviceType)) writeRow(db, pass, serviceType, mainCursor, false);
     }
-  })();
+  });
 }
 
 /** The effective types still to catch up, with their cursors, in a stable order. */
@@ -144,10 +168,10 @@ export function runCatchup<R extends { id: string; modified_at: number }>(
       const next =
         last === undefined ? cursor : { watermarkMs: last.modified_at, watermarkId: last.id };
       const done = rows.length < run.batchLimit;
-      db.transaction(() => {
+      dbTransaction(db, () => {
         discovered += run.mine(rows);
         writeRow(db, run.pass, t.serviceType, next, done);
-      })();
+      });
       scanned += rows.length;
       cursor = next;
       if (done) break;

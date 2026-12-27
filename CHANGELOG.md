@@ -2,6 +2,30 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.23.0](https://github.com/nimbus-agent/Nimbus/compare/v12.22.0...v12.23.0) (2026-12-26)
+
+
+### Features
+
+* **connectors:** a rate-limited connector says why it waits and when it goes on ([#2645](https://github.com/nimbus-agent/Nimbus/issues/2645)) ([2e6b69b](https://github.com/nimbus-agent/Nimbus/commit/2e6b69b30a8e73f0025c2d4d416a41badee91129))
+* **connectors:** connect monday.com, reading only ([#2647](https://github.com/nimbus-agent/Nimbus/issues/2647)) ([61ab507](https://github.com/nimbus-agent/Nimbus/commit/61ab5078b954669c3cf726d0b0545e72c366dfd8))
+* **connectors:** monday.com in the briefing, pre-mortem, decisions and pull request links ([#2650](https://github.com/nimbus-agent/Nimbus/issues/2650)) ([5c51f18](https://github.com/nimbus-agent/Nimbus/commit/5c51f18601ae575a818868f906edfe4ed7552c6f))
+* **connectors:** monday.com writes, each approved by you ([#2652](https://github.com/nimbus-agent/Nimbus/issues/2652)) ([d39e20d](https://github.com/nimbus-agent/Nimbus/commit/d39e20db90e4de70aff171f5cefbd2f4690d8c17))
+
+
+### Bug Fixes
+
+* **ask:** give a question about commits or dependencies the newest of them, with a date ([#2603](https://github.com/nimbus-agent/Nimbus/issues/2603)) ([12c6af7](https://github.com/nimbus-agent/Nimbus/commit/12c6af7ea8a14d0d0c8eb96c7ebbb282a28e6061))
+* **connectors:** a SonarQube link opens the issue ([#2662](https://github.com/nimbus-agent/Nimbus/issues/2662)) ([9d2b1d3](https://github.com/nimbus-agent/Nimbus/commit/9d2b1d35354c8951ba35eb12c2d66592e9d7ea45))
+* **connectors:** remove the Google Photos connector ([#2665](https://github.com/nimbus-agent/Nimbus/issues/2665)) ([d6f58dd](https://github.com/nimbus-agent/Nimbus/commit/d6f58dd16d31f6b02c8bcf7a814248029b3d53ff))
+* **connectors:** show a sync whose request failed as failed (part 2) ([#2660](https://github.com/nimbus-agent/Nimbus/issues/2660)) ([cdb1496](https://github.com/nimbus-agent/Nimbus/commit/cdb1496291e3bba6ba445f2a8be86838ef9923ef))
+* **connectors:** the Azure sync signs in as the saved app, without the az command ([#2661](https://github.com/nimbus-agent/Nimbus/issues/2661)) ([baa90d8](https://github.com/nimbus-agent/Nimbus/commit/baa90d80593f2d0d5ddb1614cd10cc10f2f955c5))
+* **connectors:** wait when Google says too fast, instead of failing ([#2659](https://github.com/nimbus-agent/Nimbus/issues/2659)) ([1dcab8c](https://github.com/nimbus-agent/Nimbus/commit/1dcab8c064f343e98391063fb987f53269e94271))
+* **sync:** a new sign-in starts a stopped connector again ([#2663](https://github.com/nimbus-agent/Nimbus/issues/2663)) ([c495f36](https://github.com/nimbus-agent/Nimbus/commit/c495f368b56d984080fbea9cee670c79aa5820d4))
+* **sync:** an overdue sync runs within five minutes of a start ([#2657](https://github.com/nimbus-agent/Nimbus/issues/2657)) ([29698eb](https://github.com/nimbus-agent/Nimbus/commit/29698eb8400346ef9f35fe87ad64051bcc36a65f))
+* **sync:** show a sync whose request failed as failed (part 1) ([#2658](https://github.com/nimbus-agent/Nimbus/issues/2658)) ([1e02e62](https://github.com/nimbus-agent/Nimbus/commit/1e02e62ef73b0a5fb89155fcb0b3f9fc46d8aa33))
+* **sync:** take the write lock first, so a sync waits instead of failing ([#2667](https://github.com/nimbus-agent/Nimbus/issues/2667)) ([adc576d](https://github.com/nimbus-agent/Nimbus/commit/adc576d3ce12b1484b71e9f61d80c618f70c208c))
+
 ## [12.22.0](https://github.com/nimbus-agent/Nimbus/compare/v12.21.0...v12.22.0) (2026-12-26)
 
 

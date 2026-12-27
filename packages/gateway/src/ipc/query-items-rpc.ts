@@ -252,7 +252,7 @@ function negationResult<Row, Gaps>(outcome: NegationOutcome<Row, Gaps>, limit: n
  * `nimbus media allow-remote` consent preview printed "size unknown" for all of them.
  * `mediaSourceBytes` is the table the media pass itself budgets with, so the preview and the pass
  * read one definition. A hydrated `size_bytes` still wins, and a source with no recorded byte count
- * (Google Photos) stays absent rather than estimated.
+ * stays absent rather than estimated.
  */
 function withMediaSourceSize(item: IndexedItem): IndexedItem {
   if (item.sizeBytes !== undefined || item.rawMeta === undefined) return item;

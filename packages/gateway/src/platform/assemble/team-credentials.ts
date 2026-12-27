@@ -14,6 +14,7 @@ import {
   type LocalOperatorListCtx,
 } from "../../federation/invoke-gate.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
+import { countCall } from "../../index/connector-call-budget-store.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import {
   drainTeamListSession,
@@ -125,6 +126,8 @@ export function buildTeamCredentialContexts(deps: {
     vault,
     sandboxCwd: paths.sandboxDir,
     isConnectorAllowed,
+    countApiCall: (service: string) =>
+      countCall(db, service, new Date().toISOString().slice(0, 10)),
     credentialFor: (service: string) =>
       connectorsConfig.get(service as TeamCredentialConnector) ?? { credential: "personal" },
     runTeamInvoke: (req) =>

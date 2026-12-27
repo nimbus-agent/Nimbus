@@ -142,23 +142,21 @@ describe("createMendeleySyncable", () => {
     expect(calls[0]).toContain("modified_since=2024-03-02T08%3A00%3A00Z");
   });
 
-  test("first-page HTTP error returns an empty pass result", async () => {
+  test("a first-page HTTP error fails the run", async () => {
     const fetchFn = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
     const ctx = makeCtx(true);
     const syncable = createMendeleySyncable({ ensureMendeleyMcpRunning: async () => {} }, fetchFn);
-    const r = await syncable.sync(ctx, null);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(syncable.sync(ctx, null)).rejects.toThrow("mendeley documents: HTTP 500");
   });
 
-  test("no-ops when the OAuth token cannot be resolved (malformed secret)", async () => {
+  test("fails the run when the OAuth token cannot be resolved (malformed secret)", async () => {
     // Secret present but not valid JSON → getValidMendeleyAccessToken throws → catch arm noop.
     const fetchFn = (async () => {
       throw new Error("fetch should never run when the token cannot be resolved");
     }) as unknown as typeof fetch;
     const ctx = makeCtxWithSecret("not-json");
     const syncable = createMendeleySyncable({ ensureMendeleyMcpRunning: async () => {} }, fetchFn);
-    const r = await syncable.sync(ctx, null);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(syncable.sync(ctx, null)).rejects.toThrow("mendeley sign-in: could not sign in");
   });
 
   test("a wrong-prefix cursor is ignored (no modified_since)", async () => {
@@ -190,7 +188,7 @@ describe("createMendeleySyncable", () => {
     expect(r.itemsUpserted).toBe(1);
   });
 
-  test("first-page parse error returns an empty pass result", async () => {
+  test("a first-page parse error fails the run", async () => {
     const fetchFn = (async () =>
       new Response("not json", {
         status: 200,
@@ -198,7 +196,8 @@ describe("createMendeleySyncable", () => {
       })) as unknown as typeof fetch;
     const ctx = makeCtx(true);
     const syncable = createMendeleySyncable({ ensureMendeleyMcpRunning: async () => {} }, fetchFn);
-    const r = await syncable.sync(ctx, null);
-    expect(r.itemsUpserted).toBe(0);
+    await expect(syncable.sync(ctx, null)).rejects.toThrow(
+      "mendeley documents: the answer was not JSON",
+    );
   });
 });

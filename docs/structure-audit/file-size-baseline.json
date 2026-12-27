@@ -17,12 +17,12 @@
     "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts": 814,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 886,
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
-    "packages/gateway/src/engine/executor.ts": 1874,
+    "packages/gateway/src/engine/executor.ts": 1868,
     "packages/gateway/src/engine/run-ask.ts": 772,
     "packages/gateway/src/extensions/verify-extensions.test.ts": 1828,
     "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
     "packages/gateway/src/ipc/automation-rpc.test.ts": 2074,
-    "packages/gateway/src/ipc/connector-rpc-handlers/auth.test.ts": 1240,
+    "packages/gateway/src/ipc/connector-rpc-handlers/auth.test.ts": 1153,
     "packages/gateway/src/ipc/security-rpc.test.ts": 517,
     "packages/gateway/src/ipc/server/dispatchers-chain.test.ts": 1001,
     "packages/gateway/src/ipc/server/dispatchers-coverage.test.ts": 1399,
@@ -37,7 +37,7 @@
     "packages/gateway/test/integration/platform/sandbox/sandbox-wrapper-spawn.test.ts": 1109,
     "packages/gateway/test/integration/platform/sandbox/user-mcp-write-grant.integration.test.ts": 728,
     "packages/gateway/test/integration/standup-queries.test.ts": 764,
-    "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": 2006,
+    "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": 1995,
     "packages/gateway/test/unit/connectors/slack-sync.test.ts": 901
   }
 }

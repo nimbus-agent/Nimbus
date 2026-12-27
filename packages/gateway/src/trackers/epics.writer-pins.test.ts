@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { LocalIndex } from "../index/local-index.ts";
-import { childCountsFor } from "./cohort.ts";
-import { type EPIC_TRACKERS, JIRA_TRACKER, LINEAR_TRACKER } from "./epic-tracker.ts";
-import { seedJiraViaSync, seedLinearViaSync } from "./tracker-writers.test-helpers.ts";
+import { childCountsFor } from "../premortem/cohort.ts";
+import { seedJiraViaSync, seedLinearViaSync } from "../premortem/tracker-writers.test-helpers.ts";
+import { JIRA_TRACKER, LINEAR_TRACKER } from "./epics.ts";
+import type { EPIC_TRACKERS } from "./registry.ts";
 
 function makeDb(): Database {
   const db = new Database(":memory:");
@@ -79,19 +80,24 @@ describe("epic tracker descriptors against the REAL writers", () => {
     db.close();
   });
 
-  test("the metadata keys named in epic-tracker.ts appear in each writer's source", () => {
+  test("the metadata keys named in epics.ts appear in each writer's source", () => {
     const here = import.meta.dirname;
     const read = (rel: string): string => readFileSync(path.join(here, rel), "utf8");
+    // Jira and Linear write the shared keys through `workItemMetadata`, which spells them.
+    const shared = read("work-item.ts");
     const jira = read("../connectors/jira-sync/issue-row.ts");
     const linearSync = read("../connectors/linear-sync/issue-row.ts");
     const linearProjects = read("../connectors/linear-projects.ts");
-    expect(jira).toContain('"issue_type"');
-    expect(jira).toContain('"parent_key"');
-    expect(linearSync).toContain('"project_id"');
+    for (const key of ["issue_type", "parent_key", "project_id"]) {
+      expect(shared).toContain(`text("${key}", `);
+    }
+    expect(jira).toContain("issueType:");
+    expect(jira).toContain("parentKey:");
+    expect(linearSync).toContain("projectId:");
     expect(linearProjects).toContain('"slug_id"');
-    const tracker = read("epic-tracker.ts");
+    const epics = read("epics.ts");
     for (const key of ["issue_type", "parent_key", "project_id", "slug_id"]) {
-      expect(tracker).toContain(`$.${key}`);
+      expect(epics).toContain(`$.${key}`);
     }
   });
 });

@@ -6,13 +6,13 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 737,
-    "writes": 157,
+    "reads": 743,
+    "writes": 156,
     "unmatchedItemReads": 101,
     "totalAbsence": 45,
     "partialCoverage": 56,
     "ambiguousReadCount": 10,
-    "parameterizedReads": 37,
+    "parameterizedReads": 38,
     "nonItemReads": 12,
     "unscopedReads": 10,
     "annotationErrors": 0
@@ -2044,6 +2044,13 @@
     {
       "table": "graph_entity",
       "kind": "type",
+      "value": "person",
+      "file": "packages/gateway/src/graph/service-orphans.ts",
+      "line": 21
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
       "value": "obsidian_note",
       "file": "packages/gateway/src/graph/graph-populator/code-sync.ts",
       "line": 74
@@ -2593,6 +2600,41 @@
       "value": "all_day",
       "file": "packages/gateway/src/federation/_lib/free-busy-read.ts",
       "line": 88
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/engine/asked-state.ts",
+      "line": 56
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "status_category",
+      "file": "packages/gateway/src/engine/asked-state.ts",
+      "line": 59
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/engine/run-ask/context-item.ts",
+      "line": 51
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "status",
+      "file": "packages/gateway/src/engine/run-ask/context-item.ts",
+      "line": 53
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "draft",
+      "file": "packages/gateway/src/engine/run-ask/context-item.ts",
+      "line": 59
     },
     {
       "table": "graph_entity",
@@ -5283,7 +5325,7 @@
         "name"
       ],
       "file": "packages/gateway/src/connectors/aws-sync.ts",
-      "line": 81
+      "line": 76
     },
     {
       "service": "azure",
@@ -5292,7 +5334,7 @@
         "subscriptionId"
       ],
       "file": "packages/gateway/src/connectors/azure-sync.ts",
-      "line": 87
+      "line": 86
     },
     {
       "service": "backstage",
@@ -5776,7 +5818,7 @@
         "projectId"
       ],
       "file": "packages/gateway/src/connectors/gcp-sync.ts",
-      "line": 78
+      "line": 74
     },
     {
       "service": "gitguardian",
@@ -5821,7 +5863,7 @@
         "status"
       ],
       "file": "packages/gateway/src/connectors/github-actions-sync.ts",
-      "line": 162
+      "line": 169
     },
     {
       "service": "google_calendar",
@@ -5852,26 +5894,13 @@
       "line": 214
     },
     {
-      "service": "google_photos",
-      "itemType": "photo",
-      "metadataKeys": [
-        "mimeType",
-        "baseUrl",
-        "creationTime",
-        "width",
-        "height"
-      ],
-      "file": "packages/gateway/src/connectors/google-photos-sync.ts",
-      "line": 82
-    },
-    {
       "service": "grafana",
       "itemType": "dashboard",
       "metadataKeys": [
         "uid"
       ],
       "file": "packages/gateway/src/connectors/grafana-sync.ts",
-      "line": 77
+      "line": 73
     },
     {
       "service": "great_expectations",
@@ -8758,6 +8787,10 @@
     {
       "file": "packages/gateway/src/finops/cost-waste-query.ts",
       "line": 277
+    },
+    {
+      "file": "packages/gateway/src/engine/run-ask/item-kinds.ts",
+      "line": 193
     },
     {
       "file": "packages/gateway/src/decisions/decision-status.ts",

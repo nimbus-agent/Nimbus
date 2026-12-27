@@ -5,6 +5,7 @@ import {
   type TeamCredentialConnector,
 } from "../../config/nimbus-toml-connectors.ts";
 import { transitionHealth } from "../../connectors/health.ts";
+import { isRetiredConnectorVaultKey } from "../../connectors/retired-connectors.ts";
 import {
   CredentialUnreadableError,
   probeConnectorConfigured,
@@ -53,7 +54,7 @@ function errorText(err: unknown): string {
 
 /**
  * Phase 1: every unreadable key, sorted, or `null` to stop the sweep. Ephemeral keys are skipped
- * (the toolgen credential sweep deletes them). The first `locked` stops with no log and nothing
+ * (the toolgen credential sweep deletes them), and so are a retired connector's. The first `locked` stops with no log and nothing
  * changed: the first real read then fails fast with the #932 text. A throw (any status that is
  * not "interaction blocked") warns once and changes nothing.
  *
@@ -69,7 +70,8 @@ async function probeUnreadableKeys(
   const unreadable: string[] = [];
   try {
     for (const key of [...(await vault.listKeys())].sort(codeUnitCompare)) {
-      if (classifyVaultKey(key).kind === "ephemeral") continue;
+      // A retired connector's key is never asked for again.
+      if (classifyVaultKey(key).kind === "ephemeral" || isRetiredConnectorVaultKey(key)) continue;
       const result = await probe(key);
       if (result === "locked") return null;
       if (result === "unreadable") unreadable.push(key);

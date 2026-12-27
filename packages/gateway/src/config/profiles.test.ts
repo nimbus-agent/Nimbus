@@ -68,16 +68,4 @@ describe("ProfileManager", () => {
     expect(() => mgr.create("bad name!")).toThrow();
     expect(() => mgr.create("default")).toThrow();
   });
-
-  test("vaultKeyPrefix returns empty string for default profile", () => {
-    const mgr = new ProfileManager(dir);
-    expect(mgr.vaultKeyPrefix()).toBe("");
-  });
-
-  test("vaultKeyPrefix returns profile/ prefix after switch", () => {
-    const mgr = new ProfileManager(dir);
-    mgr.create("work");
-    mgr.switchTo("work");
-    expect(mgr.vaultKeyPrefix()).toBe("profile/work/");
-  });
 });

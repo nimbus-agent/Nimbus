@@ -170,6 +170,13 @@ describe("buildCatalogList", () => {
     expect(ext).toMatchObject({ serviceId: "ext_run", name: "Runner" });
   });
 
+  test("the retired google_photos connector is not listed", () => {
+    const { db } = setup();
+    const { connectors } = buildCatalogList({ ...EXTRAS, db, snapshot: snapshotOf("") });
+    expect(connectors.map((c) => c.id)).not.toContain("google_photos");
+    expect(connectors.map((c) => c.id)).toContain("google_drive");
+  });
+
   test("an installed unbundled connector is listed once, as an extension, never as built in", () => {
     const { db, root } = setup();
     addExtension(db, root, "com.nimbus.readwise", { name: "Readwise" });

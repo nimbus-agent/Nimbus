@@ -1007,14 +1007,15 @@ nimbus pre-review https://gitlab.com/acme/app/-/merge_requests/7 --json
 
 ### `nimbus pre-mortem`
 
-The thirteenth built-in agent: a risk brief for a Jira epic or a Linear project, built from comparable past epics (or projects) of the same tracker already in the local index. Four sequential lanes — resolve the epic to its affected services, build an IDF-weighted service-overlap cohort of closed epics touching those services, compute five structural risks over that cohort (cycle-time overrun, size overrun, review drag, incident coupling, abandonment), and read recurring blocker themes mined by the background pass (schema **V53**). It then proposes — but never arms — one paused `incident_opened` watcher per affected service that resolves to a configured deployment-service id.
+The thirteenth built-in agent: a risk brief for a Jira epic, a Linear project or a monday.com parent item, built from similar past ones of the same tracker already in the local index. Four sequential lanes — resolve the epic to its affected services, build an IDF-weighted service-overlap cohort of closed epics touching those services, compute five structural risks over that cohort (cycle-time overrun, size overrun, review drag, incident coupling, abandonment), and read recurring blocker themes mined by the background pass (schema **V53**). It then proposes — but never arms — one paused `incident_opened` watcher per affected service that resolves to a configured deployment-service id.
 
-**Two trackers, never blended.** A Jira epic is compared only with closed Jira epics, and a Linear project (indexed as `linear:project` items by the Linear sync, archived included, listed at most every 30 minutes) only with closed Linear projects; cohort rates never mix them. **Narrower within Jira:** `--service` overrides aside, affected-service derivation walks `parent_key`-linked children, which `jira-sync.ts` only populates for **team-managed** projects — a company-managed epic resolves to zero derived services. **For a Linear project** the children are the issues carrying its `project_id`, and an issue reaches a service only through a pull request whose title or opening text names the issue identifier (for example `ENG-123`) and that was indexed AFTER the issue (`nimbus index regraph` re-links earlier ones); issues older than the 30-day first-sync window are not indexed unless widened with `nimbus index rebody --service linear --since <days>`; cycle time runs from the project's creation, not its start date. Theme mining reaches a Linear project only if it was updated after the theme pass's single watermark, so a brief may say "Up to N closed Linear project(s) may not have been mined for themes" (an upper bound: a project mined with no theme looks the same), and `--refresh` does not reach those. Any other tracker prefix (e.g. `asana:`) is reported as an unsupported-tracker gap, not silently ignored.
+**Trackers are never blended.** A Jira epic is compared only with closed Jira epics, and a Linear project (indexed as `linear:project` items by the Linear sync, archived included, listed at most every 30 minutes) only with closed Linear projects; cohort rates never mix them. **Narrower within Jira:** `--service` overrides aside, affected-service derivation walks `parent_key`-linked children, which `jira-sync.ts` only populates for **team-managed** projects — a company-managed epic resolves to zero derived services. **For a Linear project** the children are the issues carrying its `project_id`, and an issue reaches a service only through a pull request whose title or opening text names the issue identifier (for example `ENG-123`) and that was indexed AFTER the issue (`nimbus index regraph` re-links earlier ones); issues older than the 30-day first-sync window are not indexed unless widened with `nimbus index rebody --service linear --since <days>`; cycle time runs from the project's creation, not its start date. Theme mining reaches a Linear project only if it was updated after the theme pass's single watermark, so a brief may say "Up to N closed Linear project(s) may not have been mined for themes" (an upper bound: a project mined with no theme looks the same), and `--refresh` does not reach those. Any other tracker prefix (e.g. `asana:`) is reported as an unsupported-tracker gap, not silently ignored. **For a monday.com parent item** (`monday:<item id>`) the children are its subitems, and one reaches a service only through a pull request that names its address (title or first 512 characters); only the latest five comments are indexed. A reference that is not indexed, or has no indexed subitem, is an error.
 
 ```text
 Usage: nimbus pre-mortem <epic-ref> [--service <name>]... [--json] [--refresh] [--repropose]
-  <epic-ref>   a Jira epic key, e.g. PROJ-120 or jira:PROJ-120, or a Linear project,
-               e.g. linear:<slug id | project URL | UUID | exact name>
+  <epic-ref>   a Jira epic key, e.g. PROJ-120 or jira:PROJ-120, a Linear project,
+               e.g. linear:<slug id | project URL | UUID | exact name>, or a monday.com
+               parent item, e.g. monday:<item id>
   --service    repeatable; overrides the derived affected-service set
   --refresh    run the pre-mortem theme pass before building the brief
   --repropose  re-create a previously-deleted watcher proposal for this epic
@@ -1032,7 +1033,7 @@ nimbus pre-mortem PROJ-120 --json
 
 | Flag | Description |
 |---|---|
-| `<epic-ref>` | Required. A Jira epic key (`PROJ-120`) or `jira:PROJ-120`; or a Linear project as `linear:<ref>` where `<ref>` is its slug id (the 12-character id at the end of the project URL, case-insensitive), the full project URL, the project UUID or its exact name (case-insensitive), tried in that order; a bare `https://linear.app/...` URL is accepted too. A reference that is not found, matches several projects (the error lists up to five and asks for the slug id) or finds no Linear projects indexed at all is an **error** (exit code 2), never an empty brief. Any other tracker prefix (e.g. `asana:`) is reported as an unsupported-tracker gap rather than looked up. |
+| `<epic-ref>` | Required. A Jira epic key (`PROJ-120`) or `jira:PROJ-120`; or a Linear project as `linear:<ref>` where `<ref>` is its slug id (the 12-character id at the end of the project URL, case-insensitive), the full project URL, the project UUID or its exact name (case-insensitive), tried in that order; a bare `https://linear.app/...` URL is accepted too. A reference that is not found, matches several projects (the error lists up to five and asks for the slug id) or finds no Linear projects indexed at all is an **error** (exit code 2), never an empty brief. A monday.com parent item is `monday:<item id>`. Any other tracker prefix (e.g. `asana:`) is reported as an unsupported-tracker gap rather than looked up. |
 | `--service <name>` | Repeatable. Overrides the derived affected-service set entirely — useful for a brand-new epic with no PR-derivable services yet. |
 | `--refresh` | Run `premortem.refresh` (the on-demand theme-extraction pass) before building the brief. Unlike `glossary`/`decisions`/`ownership`'s `.refresh`, this is a bare awaited RPC call, not a `{ jobId }` long-running job — a disabled pass (`[premortem].enabled = false`) or a concurrent pass surfaces as a normal error, exit code 2. |
 | `--repropose` | Deletes this epic's `premortem_watcher_proposal` tombstones before proposing, so a watcher the user had previously deleted is re-created (paused) instead of staying suppressed. Scoped to this one epic only. |
@@ -1332,7 +1333,7 @@ nimbus oncall handoff --json
 | `--service <id\|name>` | Limit incidents, alerts, deployments and the watch-list to one `[ci.service.<id>]` (its PagerDuty services, `jsm_alert_tags` and deployments). An unknown name exits 1 and lists the configured ones. |
 | `--json` | Print the structured result on one line, with the same exit codes. |
 
-**Sections.** *Shift*: the window and why it was chosen, your shift, who is on call now, who is next. *Events during the shift*: PagerDuty incidents and Jira Service Management alerts opened, changed (status, severity, urgency, assignee) or resolved, in time order, each marked `(observed)` when its time is the moment a sync saw the change rather than the provider's own; then the deployments that started in the window. *Still open*: incidents and alerts open at the end of the window, oldest first. *Watch-list*: items reopened after being resolved or whose status changed more than once, deployments followed by an incident or alert of the same service within that service's `incident_window_minutes`, and your assigned Jira, Linear and GitHub work due within 24 hours of the window end (overdue included). *Incident records* (Phase 10 IC9a, only on the CLI and the desktop, which declare their kind; absent for any other client): the records the incident engine assembled (`nimbus incident list`) that were opened in the window, resolved in it, still open at its end, and **smouldering** (open more than 4 hours at the window end, or re-triggered: an `item_history` status change from `resolved` or `closed` back to an open state inside the window; listed once, a re-trigger wins over age). It covers all five incident sources, not only PagerDuty and Jira Service Management, and follows `--service` through the bound service. Open and resolved come from the stored record as of its last refresh. Then `## Gaps` and `## Data freshness` (Sentry, Monte Carlo and Bigeye freshness join the PagerDuty and Jira lines when the records section is present). Each list shows at most 50 entries; the rest are counted.
+**Sections.** *Shift*: the window and why it was chosen, your shift, who is on call now, who is next. *Events during the shift*: PagerDuty incidents and Jira Service Management alerts opened, changed (status, severity, urgency, assignee) or resolved, in time order, each marked `(observed)` when its time is the moment a sync saw the change rather than the provider's own; then the deployments that started in the window. *Still open*: incidents and alerts open at the end of the window, oldest first. *Watch-list*: items reopened after being resolved or whose status changed more than once, deployments followed by an incident or alert of the same service within that service's `incident_window_minutes`, and your assigned Jira, Linear, monday.com and GitHub work due within 24 hours of the window end (overdue included). *Incident records* (Phase 10 IC9a, only on the CLI and the desktop, which declare their kind; absent for any other client): the records the incident engine assembled (`nimbus incident list`) that were opened in the window, resolved in it, still open at its end, and **smouldering** (open more than 4 hours at the window end, or re-triggered: an `item_history` status change from `resolved` or `closed` back to an open state inside the window; listed once, a re-trigger wins over age). It covers all five incident sources, not only PagerDuty and Jira Service Management, and follows `--service` through the bound service. Open and resolved come from the stored record as of its last refresh. Then `## Gaps` and `## Data freshness` (Sentry, Monte Carlo and Bigeye freshness join the PagerDuty and Jira lines when the records section is present). Each list shows at most 50 entries; the rest are counted.
 
 **Honesty rules.** A section with no substrate says so in `## Gaps`; an empty list is never the only evidence that nothing happened. Gaps name: no incident record assembled yet (the record lists are empty because nothing can be read), records that carry no open or close time, a window that ends in the past, that this brief does not read remediation proposals, runbook steps or radar findings, no incidents or alerts indexed, history that begins after the window starts, unsourced observation times, a shift that is not marked as yours, Jira Service Management shifts without times, no deployments or bindings, an empty work snapshot, and capped lists.
 
@@ -3819,7 +3820,7 @@ Only `false` carries meaning, matching `nimbus exec`'s lockoff.
 ### `nimbus media understand`
 
 Transcribe audio/video already in the index — local files and, as of PR 3 (2026-09-04),
-cloud-backed artifacts from Google Photos, Google Drive and OneDrive — caption still images,
+cloud-backed artifacts from Google Drive and OneDrive — caption still images,
 and — as of PR 2 (2026-09-03) — caption a small number of uniformly sampled frames from each
 video alongside its transcript. Output is stored as searchable derived items
 (`nimbus:video_understanding`, `nimbus:image_understanding`).
@@ -3857,8 +3858,8 @@ silently start walking every configured root for large binaries.
 | `vlm_base_url` | `http://127.0.0.1:11434` | The Ollama base URL the LOCAL vision model is served from. **Must be a loopback address** (`127.0.0.0/8`, `localhost`, or `[::1]` — the same `isLoopbackBaseUrl` check I34 uses) **or the gateway refuses to load `[multimodal]` at all**, throwing an error that names the offending value and the reason, rather than silently substituting the loopback default. This key has nothing to do with sending an image to a remote vendor — that is `remote_vlm`, below, a wholly separate provider selected per artifact by an explicit grant, never by pointing this URL off-loopback. A non-loopback value here is still refused after PR 4: `av-understander.ts` computes `isLocal` as `stt.isLocal && vlm.isLocal`, so a non-local value on this key would silently disable the audio transcription that works today — the failure mode `remote_vlm`'s separate, grant-gated opt-in exists to avoid. Leave this at its default, or point it at another loopback port. |
 | `vlm_model` | `qwen2.5vl:7b` | The Ollama model tag to caption with. **You must pull this yourself** (`ollama pull qwen2.5vl:7b` or your own tag) — nothing in this pass downloads a model. A daemon that is up but has not pulled a vision-capable model reports unavailable, and the pass refuses images/frames with `no_local_model` rather than guessing. |
 | `max_frames` | `8` | The maximum keyframes sampled per video, clamped to 1–64. Actual sampling is also density-capped at one frame per 2 seconds of video, so a short clip samples fewer than the maximum. |
-| `fetch_budget_bytes` | `2147483648` (2 GiB) | The byte budget for a single `nimbus media understand` run's cloud-backed fetches (Google Photos / Google Drive / OneDrive). A **negative** value is malformed for this key and fails the WHOLE `[multimodal]` section off (same fail-off direction as a malformed `enabled`), rather than substituting the default. `0` is accepted and means "no cloud bytes may be fetched this run" — a local-only pass still runs. Overridden per run by `--budget`, below. |
-| `prefer_renditions` | `false` | Ask Google Photos for a downsized rendition instead of the original artifact. Drive and OneDrive have no rendition concept and always serve the original regardless of this setting. Overridden per run by `--renditions`/`--originals`, below. |
+| `fetch_budget_bytes` | `2147483648` (2 GiB) | The byte budget for a single `nimbus media understand` run's cloud-backed fetches (Google Drive / OneDrive). A **negative** value is malformed for this key and fails the WHOLE `[multimodal]` section off (same fail-off direction as a malformed `enabled`), rather than substituting the default. `0` is accepted and means "no cloud bytes may be fetched this run" — a local-only pass still runs. Overridden per run by `--budget`, below. |
+| `prefer_renditions` | `false` | **Ignored.** It asked for a downsized copy, which only the removed Google Photos connector offered. Still accepted, so an existing config keeps loading. |
 | `remote_vlm` | unset | **As of PR 4 (2026-09-05).** Names the ONE vendor allowed to receive a per-artifact remote-vision grant: `anthropic`, `openai` or `gemini` — a deliberately narrower set than `[llm.remote.*]`'s four text vendors (no `xai`; it ships no vision adapter here). **Images only** — this key has no effect on audio or video, which stay local-only regardless of its value. Unset (the default) means no remote vendor is configured, and `nimbus media allow-remote` refuses every grant request outright rather than silently picking one. An unsupported or misspelled name **refuses to load `[multimodal]` at all**, naming the offending value — the same loud-refusal posture as a non-loopback `vlm_base_url`, and for the same reason: a silently-disabled section would be indistinguishable from the feature not existing. The vendor's API key is **reused**, never re-entered: it is the existing `[llm.remote.<vendor>]` Vault entry (`nimbus vault set <vendor>.api_key` — see the "Cloud vendors" subsection below). Reusing the credential is deliberate and its limit is stated plainly: having given that vendor a key for `nimbus ask` does **not** grant it permission to see this machine's photos — that permission is `nimbus media allow-remote`'s alone, artifact by artifact. |
 
 **Requires three external binaries on PATH:** `ffmpeg` (transcode + frame extraction) and
@@ -3876,21 +3877,21 @@ nimbus media understand --modality image       # still images only
 nimbus media understand --modality av          # audio/video only
 nimbus media understand --since 30             # modified within 30 days
 nimbus media understand --budget 500MB         # cap this run's cloud byte-fetches
-nimbus media understand --renditions           # prefer smaller downsized copies (Photos only)
-nimbus media understand --originals            # always fetch the original (mutually exclusive with --renditions)
+nimbus media understand --renditions           # accepted, does nothing (says so on stderr)
+nimbus media understand --originals            # accepted, does nothing: the original is always fetched
 nimbus media understand --json                 # machine-readable summary
 ```
 
 **Cloud-backed as of PR 3 (2026-09-04).** Alongside local files under `[[filesystem.roots]]`,
-the pass now discovers and fetches candidate bytes from Google Photos, Google Drive and
-OneDrive — the same three OAuth-backed services already indexed elsewhere. `--budget <size>`
+the pass now discovers and fetches candidate bytes from Google Drive and
+OneDrive — OAuth-backed services already indexed elsewhere (Google Photos was a third until
+its connector was removed). `--budget <size>`
 bounds one run's cloud byte-fetches (a raw byte count, or a number with a unit suffix —
 decimal `KB`/`MB`/`GB`, 10^3n, vs. binary `KiB`/`MiB`/`GiB`, 2^10n; the two are **not**
 interchangeable, e.g. `4GB` = 4,000,000,000 bytes but `4GiB` = 4,294,967,296), overriding
-`[multimodal] fetch_budget_bytes` for that run. `--renditions` asks Google Photos for a
-downsized copy rather than the original (Drive and OneDrive always serve the original
-regardless); `--originals` is the explicit opposite; the two are mutually exclusive. The
-whole candidate batch is priced before any fetch: if the known cost already exceeds the
+`[multimodal] fetch_budget_bytes` for that run. `--renditions` and `--originals` are still
+accepted (and still mutually exclusive) but change nothing: the original is always fetched.
+The whole candidate batch is priced before any fetch: if the known cost already exceeds the
 budget, the run refuses up front rather than fetching part of it and stopping mid-way.
 
 **Resumable, with two different behaviors depending on WHY a run stopped.** Progress is a
@@ -4738,6 +4739,8 @@ The data comes from `vantage.api_token` (set with `nimbus vault set vantage.api_
 
 Authenticate a service and store credentials in the OS keystore. Never stores credentials to disk or logs.
 
+A successful sign-in also starts again the connectors that were waiting for that credential: one that stopped after repeated failures, is backing off, lost its sign-in or was never set up (a paused one stays paused, and a rate limit still in force is waited out). The command names them in a `Syncing again: <services>` line. `nimbus vault set` of a connector's key does the same once you approve the write, without the line; a key of `aws`, for example, also restarts Athena and the AWS cost connector.
+
 The canonical per-connector credential keys live in `CONNECTOR_VAULT_SECRET_KEYS` (`packages/gateway/src/connectors/connector-secrets-manifest.ts`); the list below is grouped by domain.
 
 **Gmail and `gmail.modify` (Phase 10 SA2, 2026-11-11).** `nimbus connector auth gmail` now also requests `https://www.googleapis.com/auth/gmail.modify`, which the Gmail thread-archive write (`gmail_thread_archive`, connectors 0.12.0) needs. An existing Gmail connection keeps working unchanged: a token refresh asks for no new scope, and the connector does not list the archive tool while the scope is missing (the gateway passes the stored scopes to the Gmail connector; the only other Google connector given scopes is Google Calendar, and it gets its own credential's, see below). Run `nimbus connector auth gmail` again only if you want the archive; `nimbus connector writes status` and the `enable` prompt say the row needs it until you do.
@@ -4750,7 +4753,6 @@ The canonical per-connector credential keys live in `CONNECTOR_VAULT_SECRET_KEYS
 # Cloud storage / mail / calendar (OAuth PKCE — opens browser)
 nimbus connector auth google_drive
 nimbus connector auth gmail
-nimbus connector auth google_photos
 nimbus connector auth google_calendar   # its own consent: calendar.readonly and calendar
 nimbus connector auth onedrive
 nimbus connector auth outlook
@@ -4761,6 +4763,7 @@ nimbus connector auth github         # PAT prompt — stored in OS keystore; --a
 nimbus connector auth gitlab         # PAT; --api-base <url> = a self-hosted instance, https only (http only to localhost, 127.0.0.1 or ::1)
 nimbus connector auth bitbucket      # username + app password
 nimbus connector auth linear         # API key
+nimbus connector auth monday         # personal API token (--token, or env NIMBUS_MONDAY_API_TOKEN); see below
 nimbus connector auth jira           # API token + email + base URL; --cloud-id <uuid> (or env NIMBUS_JIRA_CLOUD_ID; vault key jira.cloud_id) = the Atlassian cloud id the alert tools need (optional on *.atlassian.net, found at https://<site>.atlassian.net/_edge/tenant_info; required for Data Center or a proxied site); re-running auth without the flag keeps a stored id while the site URL is unchanged, and deletes it when the site changes (a stored id belongs to its site), or on `connector remove jira`. A set `NIMBUS_JIRA_CLOUD_ID` counts as a given id, so unset it when you change sites without a new one; re-auth always needs the API token, e-mail and base URL again (flags or their env vars), since the CLI does not reuse the stored ones; every successful Jira auth restarts the Jira connector
 nimbus connector auth confluence     # API token + email + base URL
 nimbus connector auth notion         # OAuth
@@ -4806,6 +4809,26 @@ nimbus connector auth figma          # OAuth (+ non-secret team id)
 # Meetings
 nimbus connector auth zoom           # OAuth 3-legged PKCE — opens browser
 ```
+
+**monday.com** is new. Reading was checked against one small real account (one board, three items, 2026-12-26); writing has not been. Nimbus reads it, and writes only what you approve (**Writing to monday.com**, below). A personal API token can do everything its user can, so sign in with a user whose access you accept. Signing in asks monday once who the token belongs to and stores `monday.api_token`, `monday.user_id` and `monday.base_url` together; signing in as another user or account starts the sync over. The sync indexes boards, items and subitems (long text columns, the latest five comments, status, owner and due date; no other column's content), going back 30 days at first.
+
+monday.com limits API calls per account and per day (200 on the free plan, 1000 on Basic and Standard, 10000 on Pro, 25000 on Enterprise), shared by everyone in the company. Its syncs use at most a fifth of the limit a day, are spread over the day, and stop when the whole account has used 90 percent, counting Nimbus's own calls since it last asked. A write you approve is still sent after that, and counts towards the day. When monday does not tell the account's limit and use, there is no 90 percent stop: Nimbus takes the limit as 1000, and once monday refuses a call for the day it waits until midnight UTC and takes the limit as 200. `nimbus connector status monday` shows the calls used today, the budget, the next sync, and the boards where a column was not found. Archived and deleted items stay in the index.
+
+**Your monday.com work.** After each sync Nimbus lists your open items (at most 1,000, soonest due first) for the morning briefing, deadline notices and the on-call handoff. An item assigned to your team and not to you is not listed. Once a UTC day it also asks monday.com which items are assigned to you, so an old open item is listed and an archived one leaves the list. That question is skipped when it does not fit what a run may spend; after `sync --full`, and until the next answer, an archived item can show. `POST /v1/items/fetch` opens one item from its `https://<account>.monday.com/boards/<board>/pulses/<item>` address on your own account: one call from the day's budget, `rate_limited` once it is used. A pull request whose title or first 512 characters name that address links to the item, never a bare number; earlier pull requests are linked by `nimbus index regraph`. `nimbus decisions --service` does not find monday.com items.
+
+**Writing to monday.com.** Five writes: create an item, comment on one, replace a name, text, long text or date column, set a status and assign people (assigning replaces everyone). Each is a Wave 2 connector write, as Jira's and Linear's are: the same doors (your own workflows, and the model and an outside agent once you enabled Wave 2 for each and approved the tool by name), and an approval before anything is sent. The prompt shows the item as it is now, with the board and column by name (for a create, the board and group). A replaced column is read again after your answer: if it is not what the prompt showed, or cannot be read, nothing is sent. A create or a comment is never resent after a lost reply; the error then says it may have been applied. monday.com can accept a write to a cell rolled up from subitems and change nothing, so a column write whose reply does not show the new value is reported as a failure with `confirmed: false`. A comment is HTML, and one the model or an agent wrote may not load anything from outside. A write's calls are added to the day's count (one to show the item and one to check it again, two for a column change, one for a create or comment) and an approved write is never refused because the budget is used. A retry inside the connector is not counted, nor is a monday.com tool the model or `nimbus connector call` runs outside these writes.
+
+```toml
+[monday]
+daily_calls = 100              # instead of a fifth of the account's limit; may be more than that
+
+[monday.boards."1234567890"]   # a board's id
+status = "status_1"            # column ids, or "none"
+owner = "people"
+due = "none"
+```
+
+The status column is the one titled "Status", else the first with a label marked done, else the first. The owner column is a people column titled Owner, Assignee, Assigned to or Person, else the only one. The due date is a date column whose title contains "due" or "deadline", else the end of the only timeline column.
 
 **GitHub Enterprise Server.** `nimbus connector auth github --token <pat> --api-base https://ghe.example.com` connects the GitHub connector (and GitHub Actions, which shares its credential) to one self-hosted instance, stored as the Vault key `github.api_base`. The value is checked before anything is sent or stored, and the same checks apply to a base typed here and to one adopted from `gh`: it must be `https` (a plain-`http` instance is refused), carry no user, password, query or fragment, have no path other than empty or `/api/v3` (the stored form is always `https://<host>[:port]/api/v3`), and name a host that is not `github.com` or `api.github.com`, not a `*.ghe.com` host (GHE.com with data residency has a separate API host and is **not supported**), not an IPv6 literal, and not a loopback (`localhost` and `*.localhost`, `127.0.0.0/8`), unspecified (`0.0.0.0/8`) or link-local (`169.254.0.0/16`) address. Private addresses (RFC 1918) are allowed, since a corporate appliance behind a VPN is the main use. A literal check cannot stop DNS rebinding (a public name that resolves to a loopback address); the token only ever goes to the host you typed, and the connector's sandbox grants network to that host alone (plus the github.com hosts, which the connector never sends the instance's token to). **One instance at a time:** a gateway talks to github.com OR to one Enterprise Server, never both, so connecting one stops syncing the other. Re-running `connector auth github` without `--api-base` returns to github.com, and any change of instance clears the GitHub and GitHub Actions sync cursors (it never deletes what is already indexed: those items stay until you run `nimbus connector remove github`). A successful `connector auth github` also restarts the running GitHub connector process, so a changed token or instance takes effect at once and a model write offered before the change asks again. Every request the gateway makes with the token follows only same-origin redirects (at most three); a redirect to another host or to `http` is refused. The egress ledger records a call as `github` whether it goes to github.com or to the Enterprise Server; `nimbus connector status github` names the instance, and the consent prompt of a GitHub write names it as an `Instance:` line.
 
@@ -5591,7 +5614,7 @@ Both halves are required and they are independent: a key with no `enabled = true
 
 ## Profiles
 
-Named configuration profiles let you maintain separate settings (e.g. `work` vs `personal`). Each profile has its own Vault key prefix — credentials from one profile are not accessible to another.
+Named configuration profiles let you maintain separate settings (e.g. `work` vs `personal`). A profile changes settings and role packs only: **all profiles share the same credentials, index, watchers, workflows and audit log**, so a profile does not keep work and personal data apart. For that, use a separate user account on the computer (on Windows, with Nimbus running in one of them at a time).
 
 ### `nimbus profile create <name>`
 
@@ -5627,7 +5650,7 @@ nimbus profile switch personal
 
 ### `nimbus profile delete <name> --yes`
 
-Delete a profile and its associated configuration. Does not delete Vault entries (use `nimbus connector remove` first). Requires the `--yes` flag for confirmation (same pattern as other destructive operations).
+Delete a profile's settings file. Credentials and indexed data stay, because every profile uses them; `nimbus connector remove` would remove them for all profiles. Requires the `--yes` flag for confirmation (same pattern as other destructive operations).
 
 ```bash
 nimbus profile delete personal --yes
@@ -8134,14 +8157,14 @@ On macOS, a key that a different Nimbus build saved and this build cannot read f
 
 ### `nimbus vault list [prefix]`
 
-List Vault key names (never values). Keys are scoped per connector and per profile. An optional `prefix` filters the listing.
+List Vault key names (never values). Keys are scoped per connector; all profiles share them. An optional `prefix` filters the listing.
 
 ```bash
 nimbus vault list
 nimbus vault list github          # Only keys starting with "github"
 ```
 
-The single positional argument is the prefix filter — there is no `--profile` flag (passing one would be read as the prefix and match nothing). Profile scoping comes from `NIMBUS_PROFILE` or `nimbus profile switch`.
+The single positional argument is the prefix filter — there is no `--profile` flag (passing one would be read as the prefix and match nothing), and the active profile does not change the list.
 
 ---
 

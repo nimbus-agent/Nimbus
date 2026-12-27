@@ -27,10 +27,7 @@ import { runIndexedSchemaMigrations } from "../../../src/index/migrations/runner
 import type { MediaGateDeps } from "../../../src/multimodal/media-gate.ts";
 import type { MediaCloudDeps } from "../../../src/multimodal/media-pass.ts";
 import { runMediaPass } from "../../../src/multimodal/media-pass.ts";
-import {
-  DEFAULT_FETCH_BUDGET_BYTES,
-  DEFAULT_PREFER_RENDITIONS,
-} from "../../../src/multimodal/multimodal-config.ts";
+import { DEFAULT_FETCH_BUDGET_BYTES } from "../../../src/multimodal/multimodal-config.ts";
 
 let db: Database;
 let root: string;
@@ -120,7 +117,6 @@ describe("local understanding pass — egress", () => {
         called += 1;
       }),
       fetchBudgetBytes: DEFAULT_FETCH_BUDGET_BYTES,
-      preferRenditions: DEFAULT_PREFER_RENDITIONS,
       cloudBytes: unreachableCloudBytes(),
     });
 
@@ -152,7 +148,6 @@ describe("local understanding pass — egress", () => {
       passId: "claim",
       gate: gate(true, () => undefined),
       fetchBudgetBytes: DEFAULT_FETCH_BUDGET_BYTES,
-      preferRenditions: DEFAULT_PREFER_RENDITIONS,
       cloudBytes: unreachableCloudBytes(),
     });
 
@@ -178,7 +173,6 @@ describe("local understanding pass — egress", () => {
         called += 1;
       }),
       fetchBudgetBytes: DEFAULT_FETCH_BUDGET_BYTES,
-      preferRenditions: DEFAULT_PREFER_RENDITIONS,
       cloudBytes: unreachableCloudBytes(),
     });
 

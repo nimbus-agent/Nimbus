@@ -213,19 +213,19 @@ describe("salesforce-sync against a fake instance host", () => {
       }),
     );
     const syncable = createSalesforceSyncable({ ensureSalesforceMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
+    await expect(syncable.sync(h.ctx, null)).rejects.toThrow(
+      "salesforce sign-in: could not sign in",
+    );
     expect(h.fake.requests).toHaveLength(0);
   });
 
-  test("a 401 (auth failure) degrades gracefully — no throw, cursor preserved", async () => {
+  test("a 401 (auth failure) fails the run — no throw, cursor preserved", async () => {
     h = startHarness({ status: 401 });
     await setOAuth(h);
     const syncable = createSalesforceSyncable({ ensureSalesforceMcpRunning: async () => {} });
-    const result = await syncable.sync(h.ctx, "nimbus-salesforce1:prev");
-    expect(result.itemsUpserted).toBe(0);
-    // First-page http error preserves the incoming cursor.
-    expect(result.cursor).toBe("nimbus-salesforce1:prev");
+    await expect(syncable.sync(h.ctx, "nimbus-salesforce1:prev")).rejects.toThrow(
+      "salesforce opportunities: HTTP 401, sign in again",
+    );
   });
 
   test("mid-walk error keeps page-1 upserts without throwing", async () => {

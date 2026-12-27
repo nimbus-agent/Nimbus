@@ -70,8 +70,9 @@ export function createHubspotSyncable(options: HubspotSyncableOptions): Syncable
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "hubspot deals",
         ensureRunning: options.ensureHubspotMcpRunning,
-        loadCreds: () => oauthAccessToken(ctx),
+        loadCreds: () => oauthAccessToken(ctx, "hubspot sign-in"),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,

@@ -85,13 +85,13 @@ describeWithFetchRestore("cloudwatch-sync", () => {
 
   // ─── first page fails (page===0) → syncPassCursorParseEmpty ────────────
   // Covers: !res.ok branch when page === 0
-  test("returns empty pass when describe-log-groups first page fails", async () => {
+  test("fails the run when describe-log-groups first page fails", async () => {
     const db = createMemoryIndexDb();
     const runner = stubRunner(false, "access denied");
     const sync = createCloudwatchSyncable(opts(runner));
-    const r = await sync.sync(syncTestContext(db, awsVault(), "cloudwatch"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-cw1:");
+    await expect(sync.sync(syncTestContext(db, awsVault(), "cloudwatch"), null)).rejects.toThrow(
+      "aws logs describe-log-groups: the aws command failed",
+    );
     expectServiceItemCount(db, "cloudwatch", 0);
   });
 
@@ -133,13 +133,13 @@ describeWithFetchRestore("cloudwatch-sync", () => {
 
   // ─── malformed JSON → treated as empty page ─────────────────────────────
   // Covers: parseJson catch → undefined; extractArray(undefined) → []; nextToken(undefined) → null
-  test("handles invalid JSON from describe-log-groups gracefully", async () => {
+  test("fails the run on invalid JSON from describe-log-groups", async () => {
     const db = createMemoryIndexDb();
     const runner = stubRunner(true, "not valid json {{{{");
     const sync = createCloudwatchSyncable(opts(runner));
-    const r = await sync.sync(syncTestContext(db, awsVault(), "cloudwatch"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-cw1:");
+    await expect(sync.sync(syncTestContext(db, awsVault(), "cloudwatch"), null)).rejects.toThrow(
+      "aws logs describe-log-groups: the answer was not JSON",
+    );
   });
 
   // ─── nextToken present → second page fetched ────────────────────────────

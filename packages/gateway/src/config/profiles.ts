@@ -90,9 +90,4 @@ export class ProfileManager {
     if (!existsSync(dest)) throw new Error(`Profile not found: ${name}`);
     rmSync(dest, { force: true });
   }
-
-  vaultKeyPrefix(): string {
-    const active = this.readActiveMarker();
-    return active === undefined ? "" : `profile/${active}/`;
-  }
 }

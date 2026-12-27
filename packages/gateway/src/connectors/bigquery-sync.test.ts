@@ -71,34 +71,30 @@ describeWithFetchRestore("bigquery-sync — no-op paths", () => {
 // ─── Token mint failure ────────────────────────────────────────────────────────
 
 describeWithFetchRestore("bigquery-sync — token mint failure", () => {
-  test("returns pass cursor (http-empty) when mintAccessToken returns null", async () => {
+  test("fails the run when mintAccessToken returns null", async () => {
     const db = createMemoryIndexDb();
     const sync = createBigquerySyncable({
       ensureBigqueryMcpRunning: async () => {},
       mintAccessToken: failMint,
     });
-    const r = await sync.sync(
-      syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"),
-      null,
-    );
-    // cursor is preserved (null → null for httpEmpty with null prior cursor)
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-bq1:");
+    await expect(
+      sync.sync(syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"), null),
+    ).rejects.toThrow("bigquery: could not sign in");
     expectServiceItemCount(db, "bigquery", 0);
   });
 
-  test("preserves non-null prior cursor when mint fails", async () => {
+  test("fails the run when mint fails with a prior cursor", async () => {
     const db = createMemoryIndexDb();
     const sync = createBigquerySyncable({
       ensureBigqueryMcpRunning: async () => {},
       mintAccessToken: failMint,
     });
-    const r = await sync.sync(
-      syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"),
-      "nimbus-bq1:somecursor",
-    );
-    // Original cursor preserved in syncPassCursorHttpEmpty
-    expect(r.itemsUpserted).toBe(0);
+    await expect(
+      sync.sync(
+        syncTestContext(db, gcpVault("/creds.json", "my-project"), "bigquery"),
+        "nimbus-bq1:somecursor",
+      ),
+    ).rejects.toThrow("bigquery: could not sign in");
   });
 });
 

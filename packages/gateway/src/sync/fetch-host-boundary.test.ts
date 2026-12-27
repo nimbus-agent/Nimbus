@@ -333,4 +333,25 @@ describe("fetch-host-boundary", () => {
       ).toBe(0);
     });
   });
+
+  const monday = {
+    "monday.api_token": "t",
+    "monday.user_id": "42",
+    "monday.base_url": "https://acme.monday.com",
+  };
+
+  test("monday.com claims the signed-in account's host and no other", async () => {
+    const map = await deriveFetchHostMap(fakeVault(monday));
+    expect(serviceForHost(map, "acme.monday.com")).toBe("monday");
+    expect(serviceForHost(map, "other.monday.com")).toBeNull();
+    expect(serviceForHost(map, "monday.com")).toBeNull();
+  });
+
+  test.each(["monday.api_token", "monday.user_id", "monday.base_url"])(
+    "monday.com without %s claims nothing",
+    async (missing) => {
+      const rest = Object.fromEntries(Object.entries(monday).filter(([k]) => k !== missing));
+      expect((await deriveFetchHostMap(fakeVault(rest))).size).toBe(0);
+    },
+  );
 });

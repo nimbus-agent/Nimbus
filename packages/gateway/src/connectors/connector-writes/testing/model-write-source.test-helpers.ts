@@ -47,6 +47,7 @@ export const REAL_SERVICES = [
   "bitbucket",
   "jira",
   "linear",
+  "monday",
   "notion",
   "confluence",
   "gmail",

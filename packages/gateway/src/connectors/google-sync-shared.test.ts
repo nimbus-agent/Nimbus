@@ -363,7 +363,7 @@ describe("fetchGoogleText", () => {
       () => undefined,
       (e: unknown) => e,
     );
-    // The status is what lets the Drive sync tell a permanent 403 from a transient 429.
+    // The status is what lets the Drive sync tell a permanent 403 from a transient 5xx.
     expect(thrown).toBeInstanceOf(GoogleHttpError);
     expect((thrown as GoogleHttpError).status).toBe(403);
     expect((thrown as GoogleHttpError).message).toBe(

@@ -5,7 +5,9 @@ import {
 import { readConnectorSecret } from "../../connectors/connector-vault.ts";
 import { resolveGithubBase } from "../../connectors/github-api-base.ts";
 import { getConnectorHealthHistory } from "../../connectors/health.ts";
-import { listRecentSyncTelemetry } from "../../sync/scheduler-store.ts";
+import { mondayStatusDetail, utcDay } from "../../connectors/monday-sync.ts";
+import { readCallBudget } from "../../index/connector-call-budget-store.ts";
+import { listRecentSyncTelemetry, loadSchedulerState } from "../../sync/scheduler-store.ts";
 import type { SyncStatus } from "../../sync/types.ts";
 import {
   ConnectorRpcError,
@@ -66,6 +68,16 @@ async function withBitbucketCredential(
   return { kind: "hit", value: { ...(hit.value as object), credential, ...note } };
 }
 
+/** `connector.status` for monday.com: today's API calls, and boards missing a column. */
+function withMondayDetail(ctx: ConnectorRpcHandlerContext, hit: ConnectorRpcHit): ConnectorRpcHit {
+  const db = ctx.localIndex.getDatabase();
+  const detail = mondayStatusDetail(
+    loadSchedulerState(db, "monday")?.cursor ?? null,
+    readCallBudget(db, "monday", utcDay(Date.now())),
+  );
+  return { kind: "hit", value: { ...(hit.value as object), ...detail } };
+}
+
 /**
  * `connector.status` for a GitHub service adds `instance`: the GitHub Enterprise Server HOST the
  * connector is connected to (never the URL, never a credential), only when a valid
@@ -78,6 +90,7 @@ export async function withConfiguredInstance(
   const row = hit.value as { serviceId?: unknown } | null;
   const githubFamily = ["github", "github_actions", "github_billing", "supply_chain"];
   if (row?.serviceId === "bitbucket") return withBitbucketCredential(ctx, hit);
+  if (row?.serviceId === "monday") return withMondayDetail(ctx, hit);
   if (typeof row?.serviceId !== "string" || !githubFamily.includes(row.serviceId)) return hit;
   const base = resolveGithubBase(await readConnectorSecret(ctx.vault, "github", "api_base"));
   if (!base.ok || base.host === null) return hit;

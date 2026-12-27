@@ -13,7 +13,6 @@ import {
   type ConnectorWritePreview,
   findConnectorWriteRow,
   type PreviewPlan,
-  rowNamedByToolId,
 } from "../connectors/connector-writes/preview.ts";
 import type {
   BoundWrite,
@@ -47,10 +46,17 @@ import {
 import type { BoundWriteCapabilities, SettleContext } from "./bound-write-capabilities.ts";
 import { type RemoteApprovalOutcome, resolveDelegatedApproval } from "./delegated-approval.ts";
 import { isStandingRuleActionType, isUserMcpActionType } from "./executor/action-types.ts";
-import { auditedAction, boundValuesDigest } from "./executor/audit-shape.ts";
+import {
+  type AuditExtras,
+  auditedAction,
+  boundValuesDigest,
+  type ConfirmOutcome,
+  type StandingRuleAudit,
+} from "./executor/audit-shape.ts";
 import { type ConfirmPlan, NO_CONFIRM, withGuardMailConfirm } from "./executor/confirm-plan.ts";
 import { consentDisplayPayload, formatConsentPrompt } from "./executor/consent-display.ts";
 import {
+  type ExecuteOptions,
   type ExecutorDelegationDep,
   type ExecutorPolicyDep,
   NO_POLICY_OVERLAY,
@@ -58,6 +64,7 @@ import {
 import { gateResultOf, type HitlStatus } from "./executor/gate-result.ts";
 import { HONEYTOKEN_REFUSAL, withoutPayload } from "./executor/honeytoken-refusal.ts";
 import { executorLog } from "./executor/log.ts";
+import { namesOtherTypesWrite } from "./executor/names-other-write.ts";
 import { pinWorkingDirectory } from "./executor/pin-working-directory.ts";
 import {
   BOUND_NOT_HITL_REASON,
@@ -78,6 +85,7 @@ import {
   promptRowKeys,
 } from "./incident-link.ts";
 import { isAgentOrigin, isOutsideOrigin } from "./outside-origin.ts";
+import { missingPin, PINNED_UNREAD_REFUSAL, pinRefusal, splitPin } from "./pinned-state.ts";
 import {
   boundInputRefusal,
   injectBoundFields,
@@ -111,9 +119,10 @@ export {
   isUserMcpActionType,
   usesPromptText,
 } from "./executor/action-types.ts";
+export type { ConfirmOutcome, StandingRuleAudit } from "./executor/audit-shape.ts";
 export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
 export * from "./executor/refusal-reasons.ts";
-export type { ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
+export type { ExecuteOptions, ExecutorDelegationDep, ExecutorPolicyDep, HitlStatus };
 export { consentDisplayPayload, formatConsentPrompt, gateResultOf, NO_POLICY_OVERLAY };
 
 const HITL_REQUIRED_BACKING = new Set<string>([
@@ -138,6 +147,11 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "jira.issue.create",
   "jira.issue.update",
   "jira.comment.add",
+  "monday.item.create",
+  "monday.item.update",
+  "monday.comment.add",
+  "monday.item.status",
+  "monday.item.assign",
   "notion.page.create",
   "notion.page.update",
   "notion.block.append",
@@ -465,9 +479,6 @@ export function isOwnerOnlyActionType(type: string): boolean {
   );
 }
 
-/** What a type-to-confirm approval came to, for the audit row (never the typed text itself). */
-export type ConfirmOutcome = "matched" | "mismatched" | "unsupported_channel";
-
 /** ONE mutable record the gate's phases write and the audit row reads once, whichever phase ended it. */
 interface GateRecord {
   /** Where the prompted decision came from; absent when no prompt decided (SA1). */
@@ -494,13 +505,6 @@ interface GateRecord {
    * a timeout or a denial still records what was shown. Read only for an incident-linked action.
    */
   shownPrompt?: string;
-}
-
-/** The audit row's and the egress row's link to a standing-rule fire (I55). */
-export interface StandingRuleAudit {
-  readonly ruleId: string;
-  readonly fireId: string;
-  readonly matchedScopeSha256: string;
 }
 
 /** A refusal a phase already recorded (reason in the record), with no prompt shown. */
@@ -574,21 +578,6 @@ function auditExtrasOf(record: GateRecord): AuditExtras {
   };
 }
 
-interface AuditExtras {
-  /** IC4: the shown prompt of an incident-linked action (the link itself is the action's own). */
-  shownPrompt?: string;
-  /** Where each prompted decision came from (SA1, spec 6.1). */
-  answerSource?: AnswerSource;
-  hitlRejectReason?: string;
-  confirm?: ConfirmOutcome;
-  boundValuesSha256?: string;
-  diffSha256?: string;
-  filesSha256?: string;
-  discard?: "unused_changeset";
-  guardMatches?: number | "unchecked";
-  standingRule?: StandingRuleAudit;
-}
-
 /**
  * The audit row's JSON. A standing rule's link and a bound write's two digests come FIRST: the payload is capped, so a long
  * action (a 5000-character commit message) must never push them out of the row.
@@ -635,14 +624,6 @@ function auditPayload(
 export const USER_MCP_WRITE_UNKNOWN_REASON =
   "this call cannot be asked about: what the server's code may write could not be read";
 
-/** Per-call facts the caller (gateway code, never the model) knows about an action. */
-export interface ExecuteOptions {
-  /** The door found the row's `before` reader unlisted: `unavailable (failed)`, no read runs. */
-  readonly beforeReaderUnlisted?: boolean;
-  /** A bound row's prepare tool was unlisted: refused (`prepare: tool unavailable`); no read. */
-  readonly prepareToolUnlisted?: boolean;
-}
-
 /** A test's write table (the constructor's last parameter, D42(c)); production never passes one. */
 export interface WriteTable {
   readonly rows: readonly ConnectorWriteRow[];
@@ -677,6 +658,8 @@ interface GateScope {
    */
   step?: string | undefined;
   prepared?: PreparedWrite;
+  /** Written by `captureBeforePhase`: what a pinned write must still find (`unchangedPhase`). */
+  pin?: string | undefined;
   /** Written by `preflightPhase` (D2): frees the per-workdir lock; `execute()` calls it when the run ends. */
   release?: () => void;
   /** Written by `preflightPhase`: the real working directory it pinned into the action (D2). */
@@ -1064,6 +1047,10 @@ export class ToolExecutor {
     scope: GateScope,
   ): Promise<ApprovalOutcome> {
     const earlier = await this.captureBeforePhase(action, opts, scope);
+    if (missingPin(action, this.rows(), scope.pin)) {
+      refuseGate(record, PINNED_UNREAD_REFUSAL);
+      return gateRefusal(record);
+    }
     if (!(await this.preflightPhase(action, record, scope))) return gateRefusal(record);
     // A pinned working directory changes what the preview's target shows: rebuild it from the action.
     const captured =
@@ -1089,7 +1076,24 @@ export class ToolExecutor {
       record.hitlRejectReason = confirm.reason;
       return gateRefusal(record);
     }
-    return this.approvalPhase(action, preview, confirm, record, guardMail);
+    const outcome = await this.approvalPhase(action, preview, confirm, record, guardMail);
+    return this.unchangedPhase(action, opts, scope, record, outcome);
+  }
+
+  /** Last phase: a pinned write reads again after the answer, and goes on only if nothing changed. */
+  private async unchangedPhase(
+    action: PlannedAction,
+    opts: ExecuteOptions | undefined,
+    scope: GateScope,
+    record: GateRecord,
+    outcome: ApprovalOutcome,
+  ): Promise<ApprovalOutcome> {
+    if (scope.pin === undefined || outcome.kind === "rejected") return outcome;
+    const reason = pinRefusal(scope.pin, await this.readBeforeStateOf(action, opts, scope));
+    if (reason === undefined) return outcome;
+    refuseGate(record, reason);
+    const answerSource = outcome.kind === "approved" ? outcome.answerSource : "none";
+    return { kind: "rejected", reason, answerSource };
   }
 
   /**
@@ -1403,6 +1407,7 @@ export class ToolExecutor {
     scope: GateScope,
   ): Promise<ConnectorWritePreview | undefined> {
     const read = await this.readBeforeStateOf(action, opts, scope);
+    scope.pin = read.kind === "read" ? read.pin : undefined;
     if (read.kind === "no_runner") return read.preview;
     if (read.kind === "no_preview") {
       throwIfWave4WithoutPreview(action, this.rows());
@@ -1430,6 +1435,7 @@ export class ToolExecutor {
         readonly kind: "read";
         readonly preview: ConnectorWritePreview;
         readonly before: BeforeStateOutcome | undefined;
+        readonly pin: string | undefined;
       }
   > {
     await this.refreshPreviewInstance(action);
@@ -1437,7 +1443,7 @@ export class ToolExecutor {
     const preview = buildConnectorWritePreviewFrom(action, this.rows(), this.previewCredentialFor);
     if (runner === undefined) return { kind: "no_runner", preview };
     if (preview === undefined) return { kind: "no_preview" };
-    const before = await runner.read(
+    const outcome = await runner.read(
       action,
       {
         gate: (a) =>
@@ -1451,19 +1457,7 @@ export class ToolExecutor {
       },
       opts?.beforeReaderUnlisted === true ? { readerUnlisted: true } : {},
     );
-    return { kind: "read", preview, before };
-  }
-
-  /**
-   * Whether the payload's `mcpToolId` (bare or `<service>_<tool>`) names a connector-write row of
-   * ANOTHER action type. The dispatcher picks the tool from that field, not from the type (the
-   * gate consults the type only, I3), so this pairing is checked here and again at the dispatcher.
-   */
-  private namesOtherTypesWrite(action: PlannedAction): boolean {
-    const named = action.payload?.["mcpToolId"];
-    if (typeof named !== "string") return false;
-    const hit = rowNamedByToolId(named, this.rows());
-    return hit !== undefined && hit.actionType !== action.type;
+    return { kind: "read", preview, ...splitPin(outcome) };
   }
 
   /**
@@ -1491,7 +1485,7 @@ export class ToolExecutor {
     if (!this.dryRun) return refused(DRY_RUN_NOT_BUILT_REASON);
     if (caughtHoneytoken(planned, "action", planned.type)) return refused(HONEYTOKEN_REFUSAL);
     const action = structuredClone(planned);
-    if (this.namesOtherTypesWrite(action)) return refused(DRY_RUN_MISMATCH_REASON);
+    if (namesOtherTypesWrite(action, this.rows())) return refused(DRY_RUN_MISMATCH_REASON);
     const rowRefusal = this.rowRefusal(action);
     if (rowRefusal !== undefined) return refused(rowRefusal);
     if (this.boundRowOf(action) !== undefined) return refused(DRY_RUN_BOUND_REASON);
@@ -1598,7 +1592,7 @@ export class ToolExecutor {
     } else if (isOutsideOrigin(action) && containsStandIn(action.payload)) {
       // I67: a stand-in the model or an outside agent was shown never goes out literally.
       return refuseGate(record, STAND_IN_REFUSAL);
-    } else if (this.namesOtherTypesWrite(action)) {
+    } else if (namesOtherTypesWrite(action, this.rows())) {
       // I53: a connector write tool runs only under its OWN action type, so a plain-approval (or
       // no-approval) type can never carry a Wave 4 tool. Audited and ledgered (blocked) below.
       return refuseGate(record, TOOL_TYPE_MISMATCH_REASON);

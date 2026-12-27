@@ -125,16 +125,15 @@ describe("pipeline lists and URLs", () => {
     // the object guard is what keeps a non-object body from reaching the item walk.
     ["null", null],
   ])(
-    "a pipeline list that is %s, not an object, indexes nothing and keeps the counter",
+    "a pipeline list that is %s, not an object, fails the run when it is the only project",
     async (_label, body) => {
       mock.respond("GET", PIPELINES_RE, body);
       const db = createMemoryIndexDb();
       const cursor = encodeNimbusJsonCursor(CURSOR_PREFIX, { projects: { "gh/acme/app": 4 } });
 
-      const r = await createCircleciSyncable(ENSURE).sync(ctxFor(db, ["acme/app"]), cursor);
-
-      expect(r.itemsUpserted).toBe(0);
-      expect(projectsOf(r.cursor)).toEqual({ "gh/acme/app": 4 });
+      await expect(
+        createCircleciSyncable(ENSURE).sync(ctxFor(db, ["acme/app"]), cursor),
+      ).rejects.toThrow("circleci pipelines: the answer had an unexpected shape");
       db.close();
     },
   );
