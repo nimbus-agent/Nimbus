@@ -72,7 +72,7 @@ Nimbus owns and enforces security **within its process boundary**. What sits bel
 - Credential storage (OS-native keystore, or the opt-in sealed vault on Linux; never plaintext)
 - HITL enforcement (structural, executor-level)
 - Extension sandboxing (child process isolation, manifest integrity)
-- IPC access control (local socket or pipe; secrets cross it only after a key-file proof)
+- IPC access control (owner-only socket/pipe; secrets cross it only after a key-file proof)
 - Prompt injection defence (typed data blocks, never instructions)
 - Audit logging (every action and HITL decision, before execution)
 
