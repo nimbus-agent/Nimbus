@@ -113,7 +113,9 @@ gpg --verify /tmp/nimbus.deb.asc /tmp/nimbus.deb
 sudo apt install /tmp/nimbus.deb
 ```
 
-`libsecret-tools` is required — credentials live in the OS keystore and the
+`libsecret-tools` is required unless you use the
+[encrypted file](#headless-linux-no-desktop-session): by default credentials live in the OS
+keystore and the
 Gateway will not start without it (`sudo apt install libsecret-tools`).
 
 After installation:
@@ -126,7 +128,7 @@ nimbus --version
 instead. It is x86-64 only — there is no published Linux arm64 build — and it
 **warns** about `bubblewrap` rather than installing it, so you still need
 `sudo apt install bubblewrap libsecret-tools` for the Gateway to start. The
-`.deb` above is the only path that resolves those dependencies for you.
+`.deb` above resolves `bubblewrap` for you, but not `libsecret-tools`.
 
 ```bash
 curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/install.sh | sh -s -- --yes
@@ -136,7 +138,7 @@ curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/insta
   <TabItem label="macOS">
 
 One command. The installer resolves the latest release, picks Apple silicon or
-Intel from `uname -m`, verifies the release signature, and installs to
+Intel from `uname -m`, verifies the release signature if `gpg` is installed, and installs to
 `~/.local/bin`:
 
 ```bash
@@ -175,7 +177,7 @@ signed `SHA256SUMS.asc` manifest yourself. See
   <TabItem label="Windows">
 
 Open **PowerShell** (no administrator required). One command — it resolves the
-latest release, verifies the release signature, and installs to
+latest release, verifies the release signature if `gpg` is installed, and installs to
 `%LOCALAPPDATA%\Programs\Nimbus\bin`:
 
 ```powershell
@@ -526,7 +528,7 @@ stay there until you delete them.
 
 Before running the installer, you can cross-check the GPG signature and
 SHA-256 hash of every release artefact. This confirms the bytes you downloaded
-are the bytes the maintainer signed.
+are the bytes signed with the project's release key.
 
 See the full walkthrough: [Verify your download](/user-guide/verify-your-download/).
 

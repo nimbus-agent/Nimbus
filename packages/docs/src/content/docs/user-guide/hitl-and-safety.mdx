@@ -37,7 +37,7 @@ The gated action types are defined as a `ReadonlySet` frozen with
 code can add to it or remove from it after the process starts.
 
 The action types fall into the following categories. Every action in these
-categories **always** triggers a consent prompt, with no exceptions:
+categories triggers a consent prompt, unless a standing approval rule you made covers it:
 
 ### File writes, moves, and deletes
 
@@ -151,9 +151,8 @@ type a given text exactly instead.
 ### VS Code extension
 
 An inline consent card appears in the chat panel when it is focused. If the
-panel is not in the foreground, a VS Code information-message toast notifies you
-that consent is waiting — click it to bring the panel into focus and review the
-action.
+panel is not focused, a VS Code notification with **Approve**, **Reject** and
+**View Details** buttons asks you there.
 
 ---
 

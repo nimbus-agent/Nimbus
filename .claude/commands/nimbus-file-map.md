@@ -25,9 +25,9 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 | `packages/gateway/src/engine/tool-output-envelope.ts` | `wrapToolOutput` — invariant `I11` envelope at LLM-facing boundary |
 | `packages/gateway/src/db/tool-call-log.ts` | `writeToolCallLog` + `readToolCallLog` + `MAX_ENVELOPE_BYTES` — forensic complement to `I11` (V29) |
 | `packages/gateway/src/index/tool-call-log-v29-sql.ts` | V29 — `tool_call_log` table + 3 indexes |
-| `packages/gateway/src/ipc/audit-rpc.ts` | `dispatchAuditRpc` — `audit.verify/exportAll/getSummary/toolCalls`; CLI-only (NOT LAN, NOT Tauri) |
-| `packages/gateway/src/util/{base64,ed25519}.ts` | Gateway-owned base64 codec + Ed25519 keygen. Byte-identical to the SDK's, owned here because SDK 1.32.0 deprecated the whole flat-signature surface pointing at a `@nimbus-dev/sdk/signing` JWS envelope **that has not shipped** — neither codec nor keygen is part of the envelope being replaced |
-| `packages/gateway/src/extensions/verify-signature.ts` | The gateway's ONE seam onto the SDK's deprecated manifest-signature contract (`signManifest` / `verifyManifestSignature` / `errorToHardDisableReason`). Wrapped, not re-exported, so the deprecation stops here; when the JWS envelope ships, this is the file that changes |
+| `packages/gateway/src/ipc/audit-rpc.ts` | `dispatchAuditRpc` — `audit.*`; never over LAN; the Tauri allowlist has only `audit.verify`, `getSummary`, `list`, `export` |
+| `packages/gateway/src/util/{base64,ed25519}.ts` | Gateway-owned base64 codec + Ed25519 keygen. Byte-identical to the SDK's, owned here because SDK 1.32.0 deprecated the whole flat-signature surface pointing at a `@nimbus-dev/sdk/signing` JWS envelope, **a different, non-interchangeable contract** — neither codec nor keygen is part of the envelope being replaced |
+| `packages/gateway/src/extensions/verify-signature.ts` | The gateway's ONE seam onto the SDK's deprecated manifest-signature contract (`signManifest` / `verifyManifestSignature` / `errorToHardDisableReason`). Wrapped, not re-exported, so the deprecation stops here; when the gateway moves to the JWS envelope, this is the file that changes |
 | `packages/gateway/src/extensions/canonical-json.ts` | Same seam for canonicalization — and the gateway **cannot** migrate: the spec binding does NOT NFC-normalize string values while this one does, so the two disagree on bytes for any non-ASCII string, and those bytes are load-bearing for every installed extension signature (`I16`) and every saved-tool signature (`I40`) already on disk |
 | `packages/cli/src/lib/extension-signing.ts` | The CLI's own copy of that seam (`nimbus extension keygen` / `sign`). A separate copy because `cli` may not import gateway source — they are IPC-only neighbours |
 
@@ -93,7 +93,7 @@ Curated pointer index. Source of truth is the working tree — verify a path wit
 | `packages/gateway/src/vault/index.ts` | `NimbusVault` interface |
 | `packages/gateway/src/auth/google-access-token.ts` | Google per-service OAuth — `resolveGoogleOAuthVaultKey()`, `anyGoogleOAuthVaultPresent()` |
 | `packages/gateway/src/auth/oauth-vault-tokens.ts` | Generic OAuth helpers — `getValidVaultOAuthAccessToken()`, `microsoftOAuthAccessFromConfig()` |
-| `packages/gateway/src/auth/oauth-registry.ts` | OAuth provider registry — `getValidVaultAccessToken` single-flight here, `OAUTH_PROVIDERS` (google/microsoft/slack/notion/zoom/hubspot/miro/canva/figma/salesforce) in `oauth-registry/providers.ts`; `StoredOAuthTokens`/`PKCEResult` carry optional `instanceUrl` (Salesforce per-tenant host, additive) |
+| `packages/gateway/src/auth/oauth-registry.ts` | OAuth provider registry — `getValidVaultAccessToken` single-flight here, `OAUTH_PROVIDERS` (google/microsoft/slack/notion/zoom/hubspot/miro/canva/figma/salesforce/mendeley/workday) in `oauth-registry/providers.ts`; `StoredOAuthTokens`/`PKCEResult` carry optional `instanceUrl` (Salesforce per-tenant host, additive) |
 | `packages/gateway/src/auth/<svc>-access-token.ts` | Per-provider `getValid<Svc>AccessToken(vault)` delegating to `OAUTH_PROVIDERS.<svc>` (zoom/hubspot/miro/canva/figma). Salesforce's `getValidSalesforceAuth` returns `{ accessToken, instanceUrl }` — requires the per-tenant `instance_url` from the stored blob (no silent fallback) |
 
 ## Connectors + MCP Mesh
@@ -119,7 +119,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 
 | Class | Connectors | What's special |
 |---|---|---|
-| **3-legged OAuth via registry** | hubspot, miro, canva, figma, salesforce, zoom | Auth flows through `OAUTH_PROVIDERS` (`auth/oauth-registry/providers.ts`), not a static PAT. Salesforce carries a per-tenant `instance_url`; zoom also emits `zoom:transcript` (`zoom-transcript-mapping.ts` + `vttToPlainText`). |
+| **3-legged OAuth via registry** | hubspot, miro, canva, figma, salesforce, zoom, mendeley, workday | Auth flows through `OAUTH_PROVIDERS` (`auth/oauth-registry/providers.ts`), not a static PAT. Salesforce carries a per-tenant `instance_url`; zoom also emits `zoom:transcript` (`zoom-transcript-mapping.ts` + `vttToPlainText`). |
 | **OAuth sub-service** | google-meet, google-calendar | Extends the existing `google` provider (NOT a new `OAuthProvider`); reads `getValidGoogleAccessToken(vault, "google_meet")`; rides the shared google bundle spawn slot. `google_calendar` is OWN-KEY-ONLY (`GOOGLE_OWN_KEY_ONLY_SERVICES`: never the shared `google.oauth`) and its sync calls the Calendar REST API itself (`connectors/google-calendar-sync.ts`, `google-calendar-event-mapping.ts`; the Outlook calendar half is `outlook-calendar-step.ts`, the shared event contract `connectors/_lib/calendar-event-normalize.ts`; the sweep capability is `index/item-set-store.ts`). |
 | **Tier-3 metadata-only, reuses cloud creds** | bigquery · cloud-logging · vertex-ai (reuse `gcp.*`) · athena · cloudwatch · sagemaker (reuse `aws.*` via `_lib/aws-cli.ts`) | No own vault key. **METADATA only** — schema/counts/config, never row/log/inference data. Each `connectors/<x>/test/no-row-data.test.ts` calls `assertNoRowDataTools`; server `src/tools.ts` exports `<X>_TOOL_NAMES` + a `cliArg` flag-smuggle guard where it shells out. |
 | **Tier-3 metadata-only, own per-tenant key** | elasticsearch (`elasticsearch.url` + `.api_key`, REST via `connectorFetch`) · great-expectations (`great_expectations.results_dir`, filesystem-read, no network/creds) | Own key but still no-row-data (same `assertNoRowDataTools` gate). great-expectations' mapper is the strip site — copies aggregate scalars only, never the `unexpected_*` sample lists. |
@@ -266,7 +266,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 
 | File | Purpose |
 |---|---|
-| `packages/gateway/src/ipc/` | JSON-RPC 2.0 server (one file per namespace under `handlers/`) |
+| `packages/gateway/src/ipc/` | JSON-RPC 2.0 server (`<namespace>-rpc.ts` dispatchers) |
 | `packages/gateway/src/ipc/agents-rpc.ts` | `dispatchAgentsRpc`, the handler map and the fleet/external tables; the validators and handlers are in `ipc/agents-rpc/` (`file-param.ts` holds I36's `requireFileParam`) |
 | `packages/gateway/src/ipc/llm-rpc.ts` | `dispatchLlmRpc` — `llm.listModels` / `llm.getStatus` |
 | `packages/gateway/src/ipc/voice-rpc.ts` | `dispatchVoiceRpc` — `voice.*` |
@@ -277,7 +277,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/ipc/openapi-loader.ts` | `loadOpenApiJsonBytes` — cached YAML→JSON for `GET /v1/openapi.json` |
 | `packages/gateway/openapi/v1.yaml` | OpenAPI 3.1 schema; serves `/v1/metrics/dora`, `/v1/preflight/deploy`, `POST /v1/deployments` |
 | `packages/gateway/src/ipc/metrics-server.ts` | Prometheus endpoint (`localhost`, off by default) |
-| `packages/gateway/src/ipc/lan-crypto.ts` | NaCl box keypair, `sealBoxFrame` / `openBoxFrame` (legacy v1 primitives only, static D47) |
+| `packages/gateway/src/ipc/lan-crypto.ts` | NaCl box keypair only (`generateBoxKeypair`, `boxKeypairFromSecretKey`); nothing here seals (static D47) |
 | `packages/gateway/src/ipc/lan-noise.ts` | Noise Protocol Framework from `node:crypto`: IK, AES-256-GCM, SHA-256, X25519 (invariant `I56`) |
 | `packages/gateway/src/ipc/lan-session.ts` | v2 first frame, the IK drivers, records, chunking, rekey every 1,024 records |
 | `packages/gateway/src/ipc/lan-wire.ts` | Frame caps, service interfaces and framing helpers for the LAN wire |
@@ -286,7 +286,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/ipc/lan-pairing.ts` | `PairingWindow` — single-use base58 code, 5-min expiry |
 | `packages/gateway/src/ipc/lan-rate-limit.ts` | `LanRateLimiter` — per-IP sliding window |
 | `packages/gateway/src/ipc/lan-rpc.ts` | `LanError`, `checkLanMethodAllowed` — invariant `I5` |
-| `packages/gateway/src/ipc/lan-server.ts` | `LanServer` — `Bun.listen` TCP; length-framed RPC over a Noise IK session (v2) or the legacy NaCl-box wire (v1), by first byte |
+| `packages/gateway/src/ipc/lan-server.ts` | `LanServer` — `Bun.listen` TCP; length-framed RPC over a Noise IK session (v2) a v1 first byte gets no reply |
 
 ## Updater
 
@@ -341,7 +341,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/platform/assemble/clip-pdf-boot.ts` | Builds the gateway's one PDF clip service and its extractor at boot (skipped in a demo root) |
 | `packages/gateway/src/egress/clip-fetch-egress.ts`, `scripts/structure-audit/invariants/{clip-fetch-egress,pdf-extract-role}.ts` | The `clip_fetch` class's sole appender; static D22 (clip-fetch) and D33(e) (`__nimbus-pdf-extract` confinement) |
 | _(standalone repo)_ | `@nimbus-dev/sdk` — [nimbus-agent/nimbus-sdk](https://github.com/nimbus-agent/nimbus-sdk) (npm, MIT) — extension-authoring contract; the connectors consume the published package |
-| _(standalone repo)_ | `@nimbus-dev/connectors` — [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) (npm, AGPL-3.0-only) — 100 first-party MCP connectors as ONE package; the gateway bundles 99 of them into its binary via `BUNDLED_CONNECTORS` (Readwise ships as a signed extension). Per-connector SYNC handlers stay here in `gateway/src/connectors/` |
+| _(standalone repo)_ | `@nimbus-dev/connectors` — [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) (npm, AGPL-3.0-only) — the first-party MCP connectors as ONE package; the gateway bundles all but a few of them into its binary via `BUNDLED_CONNECTORS` (Readwise ships as a signed extension). Per-connector SYNC handlers stay here in `gateway/src/connectors/` |
 | _(standalone repo)_ | `@nimbus-dev/client` — [nimbus-agent/nimbus-client](https://github.com/nimbus-agent/nimbus-client) (npm, MIT) — `NimbusClient`, `MockClient`; `packages/cli` and the VS Code extension consume the published package |
 | _(standalone repo)_ | VS Code extension — [nimbus-agent/nimbus-vscode](https://github.com/nimbus-agent/nimbus-vscode) (Marketplace + Open VSX) |
 | _(standalone repo)_ | Web clipper — [nimbus-agent/nimbus-web-clipper](https://github.com/nimbus-agent/nimbus-web-clipper) (Chrome + Firefox MV3) |
@@ -359,8 +359,8 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/ui/src-tauri/tauri.conf.json` | CSP + window config (invariant `I8`) |
 | `packages/ui/src/ipc/client.ts` + `client/` | `createIpcClient()`; the type (`client-types.ts`), `parseError()` (`replies.ts`) and the methods by area (`*-methods.ts`). Credential redaction: `ipc/redact.ts` |
 | `packages/ui/src/ipc/types.ts` | Shared IPC types; it re-exports the per-area `ipc/*-types.ts` files and `ipc/errors.ts` |
-| `packages/ui/src/store/index.ts` | `useNimbusStore` — Zustand v5 + `persist`; 11 slices |
-| `packages/ui/src/store/partialize.ts` | `persistPartialize` — 5-key whitelist + 5-key forbidden deep-scrub |
+| `packages/ui/src/store/index.ts` | `useNimbusStore` — Zustand v5 + `persist`; one slice per file in `slices/` |
+| `packages/ui/src/store/partialize.ts` | `persistPartialize` — 6-key whitelist + 5-key forbidden deep-scrub |
 | `packages/ui/src/providers/GatewayConnectionProvider.tsx` | `onConnectionState` mirror + first-run routing |
 | `packages/ui/src/App.tsx` | `createBrowserRouter` — all UI routes |
 | `packages/ui/src/pages/` | Route-level pages: `QuickQuery`, `Onboarding`, `Dashboard`, `HitlPopup`, `Settings/*` |
@@ -369,7 +369,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/ui/src/hooks/useIpcQuery.ts` | Typed polling hook (pauses on hidden / disconnected) |
 | `packages/ui/src/hooks/useIpcSubscription.ts` | Typed Tauri event listener hook |
 | `packages/ui/src/hooks/useConfirm.tsx` | Inline confirm dialog hook with typed-name confirmation |
-| `packages/ui/src/store/slices/` | Per-domain Zustand slices (dashboard / hitl / settings / profile / telemetry / connectors / model / data) |
+| `packages/ui/src/store/slices/` | Per-domain Zustand slices (dashboard, hitl, settings, profile and others) |
 | `packages/ui/src/ipc/connection-state.ts` | `onConnectionState` — listens for `gateway://connection-state`, then asks `gateway_connection_state` once for a late window |
 
 ## Desktop shell and distribution (Phase 9)

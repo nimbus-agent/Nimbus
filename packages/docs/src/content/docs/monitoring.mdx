@@ -45,6 +45,7 @@ audit chain growing, is the data fresh.
 
 ```bash
 nimbus vault set http_api.deployment_token   # prompts for <token> (input is hidden)
+nimbus stop                           # serve refuses while a gateway runs
 NIMBUS_HTTP_PORT=8787 nimbus serve
 curl -H "Authorization: Bearer <token>" http://127.0.0.1:8787/metrics
 ```
@@ -52,7 +53,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:8787/metrics
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `nimbus_policy_signature_valid` | gauge | — | `1` if the active org policy signature verifies |
-| `nimbus_hitl_pending` | gauge | — | approvals waiting on a human |
+| `nimbus_hitl_pending` | gauge | — | delegated and ChatOps approval requests waiting; not prompts in your CLI or app |
 | `nimbus_audit_chain_length` | gauge | — | entries in the local audit chain |
 | `nimbus_connector_enabled` | gauge | `connector` | `1` if enabled and not blocked by policy |
 | `nimbus_peer_reachable` | gauge | `peer` | `1` if a federated peer is reachable |
@@ -65,8 +66,8 @@ fall open.
 
 :::caution[Partial metric]
 `nimbus_hitl_pending` sums pending approvals and pending quorum requests, but the quorum term is
-currently hard-coded to `0` — the quorum coordinator exposes no pending-count accessor yet. Treat the
-gauge as *pending approvals* until that lands.
+currently hard-coded to `0` — the quorum coordinator exposes no pending-count accessor yet. The
+approvals term counts only delegated and ChatOps requests, not a prompt in your own CLI or app.
 :::
 
 ## Alerts worth setting

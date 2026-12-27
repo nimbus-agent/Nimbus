@@ -69,7 +69,7 @@ nimbus/
 
 ### `packages/cli/src/`
 
-- `commands/` — one file per CLI subcommand. The registered set is `COMMAND_HANDLERS` in `packages/cli/src/index.ts`; `bench` and `fleet` are dispatched in separate branches, because both return an exit code the generic handler path would discard
+- `commands/` — one file per CLI subcommand. The registered set is `COMMAND_HANDLERS` in `packages/cli/src/index.ts`; `bench`, `fleet` and `eval` are dispatched in separate branches, because they return an exit code the generic handler path would discard
 - `tui/` — Ink-based TUI components (Phase 4): `App.tsx`, `QueryInput.tsx`, `ConnectorHealth.tsx`, `WatcherPane.tsx`, `SubTaskPane.tsx`
 
 ### `packages/ui/src/` (Tauri desktop — Phase 4)

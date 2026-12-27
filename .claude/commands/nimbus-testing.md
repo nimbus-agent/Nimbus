@@ -42,7 +42,7 @@ packages/<pkg>/test/
   e2e/scenarios/<scenario>.e2e.test.ts     e.g. scenarios/decisions.e2e.test.ts
 ```
 
-UI tests (Vitest) are grouped by kind — there are **no** flat files directly under `packages/ui/test/`:
+UI tests (Vitest) are grouped by kind — in folders (only `capabilities-cover-plugin-imports.test.ts` sits flat under `packages/ui/test/`):
 ```
 packages/ui/test/
   components/   e.g. components/GatewayOfflineBanner.test.tsx, components/hitl/HitlPopupPage.test.tsx
@@ -364,7 +364,7 @@ NIMBUS_RUN_QUERY_BENCH=1 bun test
 
 | Trigger | Jobs |
 |---|---|
-| PR opened/updated | `pr-quality` on Ubuntu: lint (Biome), typecheck, unit + integration tests, `bun audit` — **plus** `pr-quality-cross-platform`: one `macos-15` leg and one `windows-2025` leg, each running the same whole-repo `bun test packages/gateway packages/cli scripts --parallel` as the push matrix, in two shards |
+| PR opened/updated | `pr-quality` on Ubuntu: lint (Biome), typecheck, unit + integration tests, `bun audit` — **plus** `pr-quality-cross-platform`: one `macos-15` leg and one `windows-2025` leg, each running the same whole-repo `bun test packages/gateway packages/cli packages/registry-format scripts --parallel` as the push matrix, in two shards |
 | Push to `main` / `develop` | Full 3-platform matrix: `windows-2025`, `macos-15`, `ubuntu-24.04` |
 | Push to `main` | E2E Desktop (Playwright + Tauri WebDriver) on all three platforms — not on release tags; on a PR only with the `ci:e2e-desktop` label and changes under `packages/ui/` |
 

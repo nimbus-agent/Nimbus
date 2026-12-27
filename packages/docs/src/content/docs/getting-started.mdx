@@ -15,12 +15,12 @@ instead.
 | Dependency | Version | Notes |
 |---|---|---|
 | [Bun](https://bun.sh/) | v1.4 or newer | Verify with `bun --version`. |
-| Git | any recent | The build embeds the short SHA and dirty flag. |
+| Git | any recent | To clone the repository. |
 | Linux only: `libsecret-1-dev`, `libsecret-tools` | system packages | Used by the Vault. `sudo apt install libsecret-1-dev libsecret-tools` on Debian / Ubuntu. |
 | Optional: Rust toolchain | stable | Only needed if building the Tauri desktop UI under `packages/ui`. |
 
-`bun run dev-doctor` from the repo root checks every requirement above and
-prints actionable remediation for anything missing.
+`bun run dev-doctor` from the repo root checks Bun, Rust and the Linux packages, and
+prints what to do about anything missing.
 
 ---
 

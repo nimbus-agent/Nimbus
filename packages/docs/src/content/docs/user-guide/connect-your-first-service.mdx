@@ -86,7 +86,7 @@ for your approval.
 
 ## What gets indexed
 
-Once connected, the initial sync starts. For every file, Nimbus indexes:
+Once connected, the initial sync starts. For each file changed in the last 30 days, and each later change, Nimbus indexes:
 
 - Name and description
 - MIME type
@@ -146,7 +146,7 @@ To remove a connector, run `nimbus connector remove <service>`:
    Gateway; the CLI's confirmation is the answer to that consent request, so you
    are asked once. Decline and nothing is sent.
 
-The removal cascade deletes the vault credential first, then the indexed items.
+The removal cascade deletes the indexed items first, then the vault credential.
 If you reconnect the same service later, a fresh initial sync re-populates the
 index.
 
