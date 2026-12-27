@@ -167,9 +167,10 @@ function usesShared(
 }
 
 /**
- * Microsoft's running code reads only the shared key. When its token covers no kept connector (the
- * removed one signed in last), a kept one's own sign-in takes its place: one whose scopes cover it,
- * else one that records none. Returns whether the token is of no use to any kept one, and must go.
+ * The shared key stays only while it can serve a kept connector. When its token covers none (the
+ * removed one signed in last under it), a kept one's own sign-in takes its place: one whose scopes
+ * cover it, else one that records none. Returns whether the token is of no use to any kept one, and
+ * must go.
  */
 async function keepMicrosoftToken(
   vault: NimbusVault,
@@ -191,8 +192,8 @@ async function keepMicrosoftToken(
  * Removing a Google or Microsoft connector signs it out, also after a restart, and leaves the
  * provider's other connectors signed in. With none of those left, every key of the provider goes.
  * Otherwise a Google connector that used the shared key gets its own copy and the shared key goes;
- * Microsoft's stays, because the kept ones read it, and the missing own key says the removed one is
- * signed out (`isMicrosoftSignedIn`). Every write comes before the first delete, so an interrupted
+ * Microsoft's stays, because a kept one may still be served by it (`resolveMicrosoftKey`), and the
+ * missing own key says the removed one is signed out. Every write comes before the first delete, so an interrupted
  * removal, which the next start finishes, never leaves a kept connector without its sign-in.
  * Returns the deleted keys.
  */

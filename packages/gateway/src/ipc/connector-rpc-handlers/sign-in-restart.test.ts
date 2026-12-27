@@ -92,10 +92,11 @@ describe("connector.auth restarts what waited for the credential", () => {
     expect(await signIn({ service: "google_calendar" })).toEqual(["google_calendar"]);
   });
 
-  test("a Microsoft sign-in restarts the connected siblings, which share its token", async () => {
+  test("a Microsoft sign-in restarts only its connector, which alone has a new token", async () => {
     await vault.set("onedrive.oauth", "{}");
     stopped(db, "onedrive", "outlook", "teams");
-    expect(sorted(await signIn({ service: "outlook" }))).toEqual(["onedrive", "outlook"]);
+    expect(await signIn({ service: "outlook" })).toEqual(["outlook"]);
+    expect(statusOf(db, "onedrive")).toBe("error");
     expect(statusOf(db, "teams")).toBe("error");
   });
 
