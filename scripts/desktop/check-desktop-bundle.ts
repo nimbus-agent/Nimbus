@@ -216,22 +216,32 @@ function pathIn(tree: Tree, name: string): string {
   return join(tree.root, ...tree.folderOf(name), name);
 }
 
-function fileProblems(tree: Tree, platform: NodeJS.Platform): string[] {
-  const problems: string[] = [];
-  for (const name of sidecarNames(platform)) {
-    const path = pathIn(tree, name);
-    if (!existsSync(path)) {
-      problems.push(`${path} is missing`);
-    } else if (statSync(path).size === 0) {
-      problems.push(`${path} is empty`);
-    } else if (name === CHANNEL_MARKER) {
-      const content = readFileSync(path, "utf8");
-      if (content !== tree.marker) {
-        problems.push(`${path} holds "${content}", expected "${tree.marker}"`);
-      }
-    }
+/** What is wrong with the channel marker at `path`, if anything. */
+function markerProblem(path: string, expected: string): string | undefined {
+  let content: string;
+  try {
+    content = readFileSync(path, "utf8");
+  } catch {
+    return `${path} is missing`;
   }
-  return problems;
+  if (content === expected) return undefined;
+  return content === "" ? `${path} is empty` : `${path} holds "${content}", expected "${expected}"`;
+}
+
+/** What is wrong with the program at `path`, if anything. */
+function programProblem(path: string): string | undefined {
+  const size = statSync(path, { throwIfNoEntry: false })?.size;
+  if (size === undefined) return `${path} is missing`;
+  return size === 0 ? `${path} is empty` : undefined;
+}
+
+function fileProblems(tree: Tree, platform: NodeJS.Platform): string[] {
+  return sidecarNames(platform).flatMap((name) => {
+    const path = pathIn(tree, name);
+    const problem =
+      name === CHANNEL_MARKER ? markerProblem(path, tree.marker) : programProblem(path);
+    return problem === undefined ? [] : [problem];
+  });
 }
 
 /** Home and data folders under `scratchDir`, so that no program sees the user's own. */

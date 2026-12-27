@@ -238,9 +238,15 @@ describe("spawnProgram", () => {
 
   test("feeds stdin and stops at the wanted text although the program stays up", async () => {
     const marker = join(folder(), "still-running");
-    const script = `process.stdin.once("data", (d) => { process.stdout.write("got " + d); setInterval(() => {}, 1000); }); process.on("exit", () => require("node:fs").writeFileSync(${JSON.stringify(marker)}, ""));`;
+    const script = `
+      process.stdin.once("data", (d) => {
+        process.stdout.write("got " + d);
+        setInterval(() => {}, 1000);
+      });
+      process.on("exit", () => require("node:fs").writeFileSync(process.argv.at(-1), ""));
+    `;
     const result = await spawnProgram({
-      cmd: [process.execPath, "-e", script],
+      cmd: [process.execPath, "-e", script, marker],
       input: "hello\n",
       until: "got hello",
     });
