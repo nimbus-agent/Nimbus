@@ -168,6 +168,24 @@ describe("a new credential stops the process that read the old one", () => {
   });
 });
 
+test("an idle stop that waited for a call does not lose the process started since", async () => {
+  const key = LAZY_MESH.gitlab;
+  const old = runEverySlot([key]);
+  old.drains.get(key)?.bump();
+  const { stopLazyClient } = mesh as unknown as { stopLazyClient(key: string): Promise<void> };
+  const idleStop = stopLazyClient.call(mesh, key);
+  retireChildrenFor(mesh, ["gitlab"]);
+  const fresh = runEverySlot([key]);
+  const replacement = slots().get(key);
+  old.drains.get(key)?.drop();
+  await idleStop;
+  await settle();
+  expect(old.stopped).toEqual([key]);
+  expect(slots().get(key)).toBe(replacement);
+  await stopLazyClient.call(mesh, key);
+  expect(fresh.stopped).toEqual([key]);
+});
+
 describe("a process being started while the credential changes", () => {
   /** Holds every Vault read until `release`, runs `start`, and signs in while it waits. */
   async function signInDuring(start: () => Promise<void>, rec: Record<string, unknown>) {

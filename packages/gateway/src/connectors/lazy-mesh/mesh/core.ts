@@ -128,7 +128,8 @@ export abstract class MeshCore {
       }
     }
     this.forgetExtensionSlot(key);
-    if (slot.idleTimer === undefined) {
+    // While this waited for the drain, a sign-in may have detached the slot and a new one been made.
+    if (slot.idleTimer === undefined && this.lazySlots.get(key) === slot) {
       this.lazySlots.delete(key);
     }
     if (disconnected !== undefined) await disconnected;
