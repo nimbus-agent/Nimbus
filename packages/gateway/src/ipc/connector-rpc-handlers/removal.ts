@@ -89,8 +89,9 @@ async function restoreOAuthKeys(
     const held = now[i] ?? null;
     return held !== v && (held === null || written.has(held));
   });
-  // Sign-ins back first, then the copies away.
-  for (const [k, v] of undo) {
+  // Sign-ins back first, own keys before the shared one (which alone would serve every connector), then
+  // the copies away.
+  for (const [k, v] of undo.toReversed()) {
     if (v !== null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
   }
   await deleteKeys(

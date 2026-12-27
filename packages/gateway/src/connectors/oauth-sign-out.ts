@@ -66,12 +66,24 @@ interface Sibling {
   readonly hasItems: boolean;
 }
 
+function lookupFailed(): Error {
+  return new Error("A saved sign-in could not be read, so nothing was signed out.");
+}
+
+/**
+ * Throws when the lookup of a Microsoft own key failed for the moment, as `readSharedKey` does: its
+ * scopes decide whether the connector is kept. Another build's key (`unreadable`) stays unreadable.
+ */
 async function readSibling(
   vault: NimbusVault,
   db: Database,
   service: ConnectorServiceId,
 ): Promise<Sibling> {
   const own = await readOwnOAuthKey(vault, service);
+  if (own.held && own.payload === "" && MICROSOFT_CONNECTOR_SERVICES.has(service)) {
+    const probe = await vault.probeReadable?.(perServiceOAuthVaultKey(service) ?? "");
+    if (probe !== "unreadable") throw lookupFailed();
+  }
   const hasItems = countItemsForService(db, service) > 0;
   return { service, key: perServiceOAuthVaultKey(service) ?? "", ...own, hasItems };
 }
@@ -114,7 +126,7 @@ async function readSharedKey(
   if (probe === "unreadable") return { payload: "", unreadable: true };
   const payload = await vault.get(key);
   if (payload === null && (await vault.holdsNothing?.(key)) === false) {
-    throw new Error("The provider's saved sign-in could not be read, so nothing was signed out.");
+    throw lookupFailed();
   }
   return { payload: payload ?? "", unreadable: false };
 }
@@ -170,12 +182,14 @@ export async function clearOAuthVaultIfProviderUnused(
   const viaShared = siblings.filter((s) => usesShared(provider, s, shared, beforeOwnKeys));
   const kept = siblings.filter((s) => viaShared.includes(s) || hasOwnSignIn(provider, s));
 
-  const deletes = [own];
+  let deletes = [own];
   if (isRetiredConnector(removed)) {
     // It is never signed in again, so the shared key cannot bring it back.
     if (kept.length === 0) deletes.push(sharedKey);
   } else if (kept.length === 0) {
-    deletes.push(sharedKey, ...ownKeysOf(family.services).filter((key) => key !== own));
+    // The shared key first: alone it would look like one from before own keys, which serves every
+    // connector, also one that was removed earlier.
+    deletes = [sharedKey, own, ...ownKeysOf(family.services).filter((key) => key !== own)];
   } else {
     if (provider === "microsoft" && beforeOwnKeys) await vault.set(own, COPYING);
     for (const s of viaShared) {

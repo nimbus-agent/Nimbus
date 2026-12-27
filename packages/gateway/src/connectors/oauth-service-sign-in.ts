@@ -80,7 +80,8 @@ export async function isMicrosoftSignedIn(
   const mine = await readOwnOAuthKey(vault, service);
   if (mine.payload === COPYING) return false;
   if (!mine.held) {
-    const own = await Promise.all(MICROSOFT_SERVICES.map((s) => readOwnOAuthKey(vault, s)));
+    const others = MICROSOFT_SERVICES.filter((s) => s !== service);
+    const own = await Promise.all(others.map((s) => readOwnOAuthKey(vault, s)));
     // Before the shared key is read, so an unreadable one is not reported for a removed connector.
     if (own.some((o) => o.held) && !own.some((o) => o.payload === COPYING)) return false;
   }
@@ -95,8 +96,9 @@ export async function isMicrosoftSignedIn(
  * ABSENT stays absent: that connector was removed or never connected. A locked keychain throws.
  */
 export async function restoreUnreadableMicrosoftKeys(vault: NimbusVault): Promise<void> {
+  if (vault.probeReadable === undefined) return;
   const shared = await vault.get(sharedOAuthKey("microsoft"));
-  if (shared === null || shared === "" || vault.probeReadable === undefined) return;
+  if (shared === null || shared === "") return;
   const covered = MICROSOFT_SERVICES.filter((s) => payloadCovers(s, shared) !== false);
   const keys = covered.map(perServiceOAuthVaultKey).filter((key) => key !== undefined);
   const probes = await Promise.all(keys.map((key) => vault.probeReadable?.(key)));

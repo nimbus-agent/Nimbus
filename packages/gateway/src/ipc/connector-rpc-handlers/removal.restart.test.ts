@@ -218,6 +218,12 @@ describe("a removal that stops at any Vault write", () => {
         "teams.oauth": ["outlook"],
       },
     ],
+    // The last one, after Outlook was removed: the token still has Outlook's scopes.
+    [
+      "onedrive",
+      "",
+      { "microsoft.oauth": ["outlook", "onedrive"], "onedrive.oauth": ["outlook", "onedrive"] },
+    ],
   ];
   test.each(cases)(
     "%s: %s stays signed in and the next start finishes it (%o)",
@@ -253,7 +259,7 @@ describe("a removal that stops at any Vault write", () => {
           );
           if (undo && !done) expect(await stored()).toEqual(before);
           await restart();
-          expect(await synced()).toEqual(kept.split(","));
+          expect(await synced()).toEqual(kept.split(",").filter((s) => s !== ""));
           if (done) {
             expect(failAt).toBeGreaterThan(2);
             break;

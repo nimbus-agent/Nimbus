@@ -235,6 +235,19 @@ describe("removing one Microsoft connector", () => {
     expect(left).toEqual({ "onedrive.oauth": FILES });
   });
 
+  test("a failed lookup of a kept one's own key stops the removal, with and without items", async () => {
+    const keys = { "microsoft.oauth": MAIL, "outlook.oauth": MAIL, "onedrive.oauth": FILES };
+    const over: Partial<NimbusVault> = {
+      get: async (k) => (k === "onedrive.oauth" ? null : (keys[k as keyof typeof keys] ?? null)),
+      holdsNothing: async (k) => !(k in keys),
+      set: () => Promise.reject(new Error("written")),
+      delete: () => Promise.reject(new Error("deleted")),
+    };
+    for (const items of [[], ["onedrive"]]) {
+      await expect(remove("outlook", keys, items, over)).rejects.toThrow("could not be read");
+    }
+  });
+
   test("a removal that stopped while copying: the removed one is out, the others are in", async () => {
     const both = payload("Mail.Read", "Files.Read.All");
     const inner = createMemoryVault();
