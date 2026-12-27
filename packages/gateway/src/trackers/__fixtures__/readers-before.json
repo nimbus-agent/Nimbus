@@ -506,7 +506,7 @@
       },
       {
         "category": "missing_entity_type",
-        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira, Linear and monday.com are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear below.",
+        "detail": "Tickets you moved or commented on are absent and cannot be listed: ticket comments are not indexed as items, and Jira, Linear and monday.com are indexed with only a ticket's current status rather than its transitions, so there is no record of a status change. Only tickets you OPENED in the window appear above.",
         "remediation": "No action available today — no connector indexes ticket comments or status transitions as their own item type."
       }
     ]
