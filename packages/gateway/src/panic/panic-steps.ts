@@ -116,7 +116,9 @@ async function lanStop(deps: PanicStepsDeps): Promise<PanicStepOutput> {
   const count = await stopService(deps.lan, "LAN listener", errors);
   const discovery = deps.discovery;
   if (discovery !== undefined) await attempt(errors, "mDNS discovery", () => discovery.stop());
-  return outcomeOf(count, errors, count > 0 ? { restore: [RESTART_LAN] } : {});
+  // A listener that could not be stopped may still answer: nothing may say that it stays off.
+  const stopped = count > 0 && deps.lan?.running() !== true;
+  return outcomeOf(count, errors, stopped ? { restore: [RESTART_LAN] } : {});
 }
 
 /**

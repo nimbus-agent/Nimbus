@@ -142,6 +142,16 @@ describe("parseFocusCsv", () => {
     expect(r.skipped[1]?.reason).toContain("Refund");
   });
 
+  test.each(["2026-02-30", "2026-02-30T10:00:00Z", "2026-11-31 00:00:00+02:00"])(
+    "a day the calendar does not have is skipped, not booked on another day: %s",
+    (day) => {
+      const text = [HEADER, row({ ...BASE, ChargePeriodStart: day })].join("\n");
+      const r = parseFocusCsv(text, { importId: "i" });
+      expect(r.lines).toEqual([]);
+      expect(r.skipped).toEqual([{ row: 2, reason: `ChargePeriodStart is not a date: ${day}` }]);
+    },
+  );
+
   test("--provider is used when ProviderName is empty, and a conflicting ProviderName is skipped", () => {
     const text = [
       HEADER,
