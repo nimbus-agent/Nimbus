@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798357103562,
+  "lastUpdate": 1798360621445,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0269ea1aebfeda198d806b9fd9616e7a30464b04",
-          "message": "feat(gateway): add nimbus incident debt, symbols that incidents keep pointing at and nobody has touched (incident engine IC7b) (#2045)\n\n## Summary\n- `nimbus incident debt [--since <n>d] [--untouched <n>d]\n[--min-incidents <n>] [--limit <n>] [--json]` (IPC `incident.debt`,\nowner kinds `cli`/`ui` only, off the LAN, not renderer-callable) lists\ncode symbols in files that at least 2 incident records pointed at,\nthrough their change-lane pull request's changed files, and that nobody\nhas committed to in the owner's local checkout for the untouched period\n(Phase 10 \"Proactive technical debt detection\").\n- It lives in `debt/`, not `incident/`, because it runs `git`;\n`debt/git-history.ts` is the only child process, so I57 (a) (\"incident\nassembly is inert\") stays true, pinned by a source test.\n- **Default `--since` is 365d, not the spec's 90d.** A file an\nincident's change touched was touched by that change, so with `--since`\nno longer than `--untouched` (180d) nothing can ever qualify; the output\nsays so (`window_too_short`). One constant (`DEBT_DEFAULTS.sinceDays`)\nif a different default is wanted.\n- Every gap is named, never silent: `repo_not_local`, `not_a_repo`,\n`history_shallow`, `git_failed`, `history_too_large`,\n`history_truncated`, `last_touch_unknown`, `no_symbols_indexed`,\n`no_pr_evidence`, `pr_files_unknown`, `pr_files_truncated`,\n`record_unreadable`, `record_cap`, `window_too_short`.\n\n## Security shape\n- A direct `Bun.spawn([\"git\",\"-C\",<configured root>,...])`, the same\nclass as `blame-index-sync` and `repo-remote`; env is\n`extensionProcessEnv` plus `GIT_TERMINAL_PROMPT=0`,\n`GIT_OPTIONAL_LOCKS=0`, `LC_ALL=C` (I1).\n- Constant argv (`-c core.fsmonitor=false --no-pager`, then `rev-parse`,\n`ls-files -z`, and `log --raw --no-renames --relative -z --no-ext-diff\n--no-textconv --no-show-signature --max-count=20000`), no pathspec, so\nno PR file, symbol or repo name reaches git; the root is the owner's\nconfigured spelling, never the index's.\n- 30 s deadline, a 32 MiB stdout cap that kills the child, stdin/stderr\nignored, hidden window.\n- The log parser consumes the token after a `:<modes>` line as a path,\nso a file named like a commit header cannot forge a time.\n\n## Verification\n- Red-proofs for header/meta forgery, real-git framing, shallow check,\nextra pathspec, env spread, threshold and min-incident off-by-ones, the\nconfigured-root intersection and `gitAware` filter, the root spelling,\nprefix stripping, the removed-file filter, `no_symbols_indexed` and\n`window_too_short`, the IPC kind gate and param allowlist, a spawn under\n`incident/`, the `assemble.ts` wiring pin, and the CLI bidi strip and\nexit mapping. A real-git test builds a temp repo (fixed dates, a\nsub-directory root, a shallow clone, a spaced non-ASCII name, an\nuntracked file).\n- `preflight:fast`, `typecheck:tests`, `bunx biome ci .` pass; gateway\n`debt`, `incident`, `ipc`, `security-invariants.test.ts` (621), CLI\ncommands (5,118) and `scripts/structure-audit` (1,711) pass. The `debt/`\nfiles are 99.6–100% line coverage.\n- Antigravity: plan APPROVE (round 2); code APPROVE (round 4, on the\nfinal tree).\n\n## Stated bounds\nFile-level, PR-only evidence (a Sentry culprit has no file; failing CI\nruns are not evidence); one PR per record; committer time (a rebase\nmoves it); the log is capped at 20,000 commits or 32 MiB; shallow\nclones, merge-only changes, repos no configured root tracks and files\nwith no indexed symbol are named gaps; a hostile `.git/config` in a\nconfigured root is the same trust the index sync already extends.\n\nNo migration, no allowlist change, no new invariant or static rule. The\nstatus paragraph, CHANGELOG top and README are batched into the batch\ndocs PR (owner-approved exception).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-17T19:42:52Z",
-          "tree_id": "26cdd39a048ed9a79ca066cdb44daab13c3e79d5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0269ea1aebfeda198d806b9fd9616e7a30464b04"
-        },
-        "date": 1794944940194,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 156.96230845000136,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.95207910000244,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 280.04353329999685,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c9cfbfc8e59bd2ace8c4e5c029306ee93efa5aa2",
+          "message": "fix(gateway): no terminal window when the background gateway starts on Windows, and no shared console for a sandboxed child (#2590)\n\n## What\n\n`nimbus start` on Windows 11 with Windows Terminal as the default terminal opened a terminal window about a second after every start (bug B1, High, from the manual test of v12.18.0). The recorded evidence: a `CASCADIA_HOSTING_WINDOW_CLASS` window, then a `PseudoConsoleWindow` owned by `nimbus-sandbox-helper.exe`.\n\n## Why it happened\n\n1. The CLI starts the gateway detached. On Windows that is `DETACHED_PROCESS`: the gateway has no console.\n2. A console program started by a process with no console gets a new console, unless the launch carries `CREATE_NO_WINDOW`.\n3. `windowsHide: true` is that flag only when the launch inherits no stream. libuv sets `CREATE_NO_WINDOW` when no stdio entry is inherited and otherwise only asks the window to hide. Measured on Bun 1.4.5 with a probe that lists the processes on its console: pipes or ignore give the child its own windowless console; `stdio: \"inherit\"` or `[\"pipe\",\"pipe\",\"inherit\"]` do not.\n4. Two launches on the path of every sandboxed connector inherit a stream: the MCP library's launch of the sandbox wrapper (stderr) and the wrapper's launch of the helper (all three). So the helper sat in a real console that was only asked to hide, and Windows Terminal showed it.\n\n`audit:windows-console` checks that each gateway launch passes `windowsHide: true`. It could not see that the flag means less with an inherited stream, and it cannot read `node_modules`.\n\n## The fix\n\n**The gateway takes one console with no window at start, and every child shares it.** `ensureWindowlessConsole()` (`packages/gateway/src/platform/win32-console.ts`) runs from the gateway role in `index.ts` before the gateway's modules are imported:\n\n- not Windows, or the gateway already has a console (run in a terminal): nothing;\n- otherwise start a holder (this executable in a new `__nimbus-console-holder` role) with no inherited stream, which does carry `CREATE_NO_WINDOW`; attach to its console; check the console has no window; let the holder go. The console lives on because the gateway is attached to it;\n- any failure is one warning line and the gateway starts as before. If the console turns out to have a window it is released again.\n\n**The helper puts the sandboxed child on a console of its own** (`CREATE_NO_WINDOW` in `main.c`). Without this, the first change would put a sandboxed child on the gateway's console, and a process on a shared console can send Ctrl+C or Ctrl+Break to every other process on it. I measured that: a sandboxed child on its launcher's console ended the launcher. From its own console the child cannot move onto another (`AttachConsole` from the AppContainer: access denied, measured).\n\n**A sandboxed child is never handed a console (B32, found while fixing B1).** The helper cannot take a child off a console it was handed as a stream: a handle of one console cannot be written from a process on another (measured). A gateway run in a terminal hands its stderr, the terminal, to every connector, so there the child sat on the user's terminal console. Now the sandbox wrapper passes a pipe in place of each console stream and copies it to its own (`packages/gateway/src/platform/sandbox/console-streams.ts`; a console stdin becomes end-of-file), waiting up to 2 seconds after the child's exit for the last of it. The Windows runner, the one place every launch of a sandboxed child passes (the wrapper and seven direct callers, which all pass pipes today), refuses a launch that would hand a console down, so a caller added later cannot reopen this. This part's design was reviewed by a second Claude reviewer against the code (no blocker; its six points are applied).\n\n## Alternatives not taken\n\n- Pipe stderr at each gateway launch: fixes only the launches we know, and a connector that fails before it connects would lose its stderr.\n- Start the gateway with `CREATE_NO_WINDOW` instead of detached: not reachable through `spawn` (a non-detached child dies with the CLI). A hand-written `CreateProcessW` call would have to rebuild the log handles and the pid handling.\n- `AllocConsole` in the gateway: it makes the same hidden-but-real console this bug is about.\n\n## Tests\n\n- `packages/gateway/test/integration/platform/win32-windowless-console.test.ts` (Windows only): a real detached, console-less process runs the real function, then a child launched with an inherited stream must list that process on its console and see no window. With the real helper, a sandboxed child whose streams are pipes and files leaves two processes on the launcher's console (launcher and helper), not three. That case fails against the helper built from `main`. The fixture launches a stream-inheriting child only after it has checked it is on a console with no window, so the test cannot open one.\n- The same test, through the real wrapper with stderr the console: three processes on the console (launcher, wrapper, helper), and the line the child wrote to stderr is read back from the console's own text. Against the wrapper before this change it gives four.\n- `packages/gateway/src/platform/sandbox/console-streams.test.ts`: what replaces each stream, what the runner refuses (with the real helper on Windows, a stand-in elsewhere), and the copy: it resolves only when the sink has the last of the stream, and a failing stream or sink does not throw.\n- Unit tests with a stand-in for `kernel32.dll` and for the holder: every failure path, the release of a console that has a window, the holder's launch options.\n- `windowless-console-wiring.test.ts` pins the call in `index.ts` before the gateway import.\n\n`bun run preflight:fast` passes. After the B32 commit: `bun test packages/gateway/src/platform/sandbox packages/gateway/src/security-invariants/i15-sandbox-runner.test.ts` 759 pass, `bun test packages/gateway/test/integration/platform` 56 pass, 0 fail in both. Before it, `bun test packages/gateway/src/platform packages/gateway/test/integration/platform`: 1,981 pass, 0 fail. `exec-e2e` passes with the changed helper. Three cases of `user-mcp.e2e.test.ts` (AD5b write directories) fail on this machine with the changed helper and equally with the helper built from `main`.\n\n## Stated bounds\n\n- Not re-run as a real `nimbus start` on a desktop: that is the one check that would show a window if this were wrong.\n- Under a gateway run in a terminal, a connector's stderr is now a pipe and not a terminal: no colour, and text in the console's legacy code page may show characters outside ASCII differently. Ctrl+C in the terminal reaches the gateway and not the child.\n- A launch of the helper outside the runner that hands it a console keeps the child on that console. Nimbus has none.\n- A console handle the wrapper itself holds may still be inherited into the child's handle table. A handle of another console was measured unusable (`ERROR_INVALID_HANDLE`); that copy was not probed separately. Closing it for certain means an explicit handle list in the helper's `CreateProcessW`, which this PR does not do.\n- The wrapper and the helper themselves share the gateway's console. They are our code.\n\n## Docs\n\n`docs/sandbox.md` § Consoles (new), the helper's `README.md`, the header of `scripts/audit/check-windows-console-hide.ts`, and a changelog entry. `CLAUDE.md` and `GEMINI.md` (no invariant or command changed), `docs/roadmap.md`, `docs/architecture.md`, `docs/README.md` and `docs/cli-reference.md` are unchanged: none of them describes how the gateway's console is set up.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEVtQrisn41bWacFYs",
+          "timestamp": "2026-12-27T10:26:04+02:00",
+          "tree_id": "8c533d4bd7ac3d35b3d2714216b52a9b7b138f89",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c9cfbfc8e59bd2ace8c4e5c029306ee93efa5aa2"
+        },
+        "date": 1798360614032,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.3032865500001,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 292.12096529999474,
             "unit": "ms"
           }
         ]
