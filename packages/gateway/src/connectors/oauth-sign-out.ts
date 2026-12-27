@@ -13,14 +13,8 @@ import {
   sharedOAuthKey,
 } from "./connector-vault.ts";
 import { GOOGLE_OWN_KEY_ONLY_SERVICES } from "./google-oauth-scopes.ts";
-import { payloadCovers, readOwnOAuthKey } from "./oauth-service-sign-in.ts";
+import { COPYING, payloadCovers, readOwnOAuthKey } from "./oauth-service-sign-in.ts";
 import { isRetiredConnector } from "./retired-connectors.ts";
-
-/**
- * Held under the removed connector's own key while the others that used a shared Microsoft key from
- * before own keys get theirs: a removal that was interrupted there must still copy to the rest.
- */
-const COPYING = JSON.stringify({ scopes: [] });
 
 const OWN_KEY_ONLY: ReadonlySet<string> = GOOGLE_OWN_KEY_ONLY_SERVICES;
 
@@ -89,7 +83,7 @@ async function readSibling(
  */
 function hasOwnSignIn(provider: SharedOAuthProvider, s: Sibling): boolean {
   if (provider === "google") return s.held;
-  return payloadCovers(s.service, s.payload) === true || (s.held && s.hasItems);
+  return payloadCovers(s.service, s.payload) ?? (s.held && s.hasItems);
 }
 
 /**
@@ -108,20 +102,40 @@ function usesShared(
 }
 
 /**
+ * The shared key's payload, `""` when it holds none. `unreadable`: another build's item, which this one
+ * can only delete. A lookup that failed for the moment throws: connectors may depend on the key, and
+ * the next start finishes the removal.
+ */
+async function readSharedKey(
+  vault: NimbusVault,
+  key: string,
+): Promise<{ readonly payload: string; readonly unreadable: boolean }> {
+  const probe = await vault.probeReadable?.(key);
+  if (probe === "unreadable") return { payload: "", unreadable: true };
+  const payload = await vault.get(key);
+  if (payload === null && (await vault.holdsNothing?.(key)) === false) {
+    throw new Error("The provider's saved sign-in could not be read, so nothing was signed out.");
+  }
+  return { payload: payload ?? "", unreadable: false };
+}
+
+/**
  * Microsoft's running code reads only the shared key. When its token covers no kept connector (the
  * removed one signed in last), a kept one's own sign-in takes its place: one whose scopes cover it,
- * else one that records none.
+ * else one that records none. Returns whether the token is of no use to any kept one, and must go.
  */
 async function keepMicrosoftToken(
   vault: NimbusVault,
   shared: string,
   kept: readonly Sibling[],
-): Promise<void> {
-  if (kept.some((s) => payloadCovers(s.service, shared) !== false)) return;
+): Promise<boolean> {
+  if (shared === "" || kept.some((s) => payloadCovers(s.service, shared) !== false)) return false;
   const heir =
     kept.find((s) => payloadCovers(s.service, s.payload) === true) ??
     kept.find((s) => s.payload !== "" && payloadCovers(s.service, s.payload) === undefined);
-  if (heir !== undefined) await vault.set(sharedOAuthKey("microsoft"), heir.payload);
+  if (heir === undefined) return true;
+  await vault.set(sharedOAuthKey("microsoft"), heir.payload);
+  return false;
 }
 
 /**
@@ -144,7 +158,7 @@ export async function clearOAuthVaultIfProviderUnused(
   if (family === undefined || own === undefined) return [];
   const { provider } = family;
   const sharedKey = sharedOAuthKey(provider);
-  const shared = (await vault.get(sharedKey)) ?? "";
+  const { payload: shared, unreadable } = await readSharedKey(vault, sharedKey);
   const removedOwn = await readOwnOAuthKey(vault, removed);
   const siblings = await Promise.all(
     family.services
@@ -168,10 +182,10 @@ export async function clearOAuthVaultIfProviderUnused(
       await vault.set(s.key, shared); // sequential: the macOS vault rewrites one key index per set
     }
     if (provider === "microsoft") {
-      await keepMicrosoftToken(vault, shared, kept);
+      if (await keepMicrosoftToken(vault, shared, kept)) deletes.push(sharedKey);
       // Copies that earlier versions made of another connector's sign-in.
       deletes.push(...siblings.filter((s) => s.held && !kept.includes(s)).map((s) => s.key));
-    } else if (shared !== "") {
+    } else if (shared !== "" || unreadable) {
       deletes.push(sharedKey);
     }
   }

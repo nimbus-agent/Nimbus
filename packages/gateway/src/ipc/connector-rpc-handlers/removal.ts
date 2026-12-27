@@ -43,13 +43,14 @@ async function snapshotOAuthKeys(
   // Independent per-key lookups over a short fixed key list, so they run concurrently.
   const entries = await Promise.all(
     oauthFamilyKeys(serviceId).map(async (k) => {
-      const value = await vault.get(k);
-      const unreadable =
+      // Asked before the read, which would record an unreadable key as a missing credential.
+      const probe = await vault.probeReadable?.(k);
+      if (probe === "unreadable") return undefined;
+      const value = probe === "absent" ? null : await vault.get(k);
+      const failed =
         value === null &&
-        (vault.probeReadable === undefined
-          ? (await vault.holdsNothing?.(k)) === false
-          : (await vault.probeReadable(k)) !== "absent");
-      return unreadable ? undefined : ([k, value === "" ? null : value] as const);
+        (probe === undefined ? (await vault.holdsNothing?.(k)) === false : probe !== "absent");
+      return failed ? undefined : ([k, value === "" ? null : value] as const);
     }),
   );
   return entries.filter((entry) => entry !== undefined);

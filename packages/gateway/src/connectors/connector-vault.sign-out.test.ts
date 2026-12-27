@@ -91,6 +91,31 @@ describe("removing one Google connector", () => {
     expect(left).toEqual({});
   });
 
+  test("a shared key this build cannot read goes with the removed one", async () => {
+    const keys = { "google.oauth": "x", "google_drive.oauth": DRIVE, "google_gmail.oauth": GMAIL };
+    const over: Partial<NimbusVault> = {
+      probeReadable: async (k) => (k === "google.oauth" ? "unreadable" : "readable"),
+      get: async (k) => ({ "google_drive.oauth": DRIVE, "google_gmail.oauth": GMAIL })[k] ?? null,
+    };
+    const { left } = await remove("google_drive", keys, [], over);
+    expect(left).toEqual({ "google_gmail.oauth": GMAIL });
+  });
+
+  test("a failed lookup of the shared key stops the removal: others may depend on it", async () => {
+    const inner = createMemoryVault();
+    const both = payload(g("drive.readonly"), g("gmail.readonly"));
+    await inner.set("google.oauth", both);
+    const vault: NimbusVault = {
+      ...inner,
+      get: async (k) => (k === "google.oauth" ? null : await inner.get(k)),
+      holdsNothing: async (k) => k !== "google.oauth",
+    };
+    await expect(
+      clearOAuthVaultIfProviderUnused(vault, openMemoryIndexDatabase(), "google_drive"),
+    ).rejects.toThrow("could not be read");
+    expect(await inner.get("google.oauth")).toBe(both);
+  });
+
   test("a key this build cannot read still counts as a sign-in", async () => {
     for (const over of [
       {
@@ -183,14 +208,46 @@ describe("removing one Microsoft connector", () => {
     expect(left).toEqual({ "microsoft.oauth": FILES, "onedrive.oauth": FILES });
   });
 
-  test("a shared token that covers one keeps it, also when its own key holds an old copy", async () => {
+  test.each([[[]], [["onedrive"]]])(
+    "a shared token that covers one keeps it, also when its own key holds an old copy (items of %j)",
+    async (items) => {
+      const both = payload("Mail.Read", "Files.Read.All");
+      const keys = { "microsoft.oauth": both, "onedrive.oauth": MAIL, "outlook.oauth": both };
+      const { left } = await remove("outlook", keys, items);
+      expect(left).toEqual({ "microsoft.oauth": both, "onedrive.oauth": both });
+    },
+  );
+
+  test("the removed one's token does not stay under an old copy of a connector with items", async () => {
+    const keys = { "microsoft.oauth": MAIL, "outlook.oauth": MAIL, "onedrive.oauth": MAIL };
+    expect((await remove("outlook", keys, ["onedrive"])).left).toEqual({});
+  });
+
+  test("nor as the shared token beside a kept key that this build cannot read", async () => {
+    const keys = { "microsoft.oauth": MAIL, "outlook.oauth": MAIL, "onedrive.oauth": FILES };
+    const over: Partial<NimbusVault> = {
+      probeReadable: async (k) => {
+        if (k === "teams.oauth") return "absent";
+        return k === "onedrive.oauth" ? "unreadable" : "readable";
+      },
+    };
+    const { left } = await remove("outlook", keys, ["onedrive"], over);
+    expect(left).toEqual({ "onedrive.oauth": FILES });
+  });
+
+  test("a removal that stopped while copying: the removed one is out, the others are in", async () => {
     const both = payload("Mail.Read", "Files.Read.All");
-    const { left } = await remove("outlook", {
-      "microsoft.oauth": both,
-      "onedrive.oauth": MAIL,
-      "outlook.oauth": both,
-    });
-    expect(left).toEqual({ "microsoft.oauth": both, "onedrive.oauth": both });
+    const inner = createMemoryVault();
+    await inner.set("microsoft.oauth", both);
+    const set = async (k: string, v: string) => {
+      if (v === both) throw new Error("stopped");
+      await inner.set(k, v);
+    };
+    await expect(
+      clearOAuthVaultIfProviderUnused({ ...inner, set }, openMemoryIndexDatabase(), "outlook"),
+    ).rejects.toThrow("stopped");
+    expect(await isMicrosoftSignedIn(inner, "outlook")).toBe(false);
+    expect(await isMicrosoftSignedIn(inner, "onedrive")).toBe(true);
   });
 
   test("the only kept one records no scopes: its sign-in still replaces the removed one's", async () => {

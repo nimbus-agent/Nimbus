@@ -10,6 +10,12 @@ import { perServiceOAuthVaultKey, sharedOAuthKey } from "./connector-vault.ts";
 
 const MICROSOFT_SERVICES = [...MICROSOFT_CONNECTOR_SERVICES] as ConnectorServiceId[];
 
+/**
+ * Held under a removed connector's own key while the others that used a shared Microsoft key from
+ * before own keys get theirs: a removal that was interrupted there must still copy to the rest.
+ */
+export const COPYING = JSON.stringify({ scopes: [] });
+
 /** Gmail's full-access scope, the one Google scope whose address does not name the service. */
 const GMAIL_FULL_SCOPE = "https://mail.google.com/";
 
@@ -64,16 +70,19 @@ export async function readOwnOAuthKey(
  * Every Microsoft connector uses the token under the shared key, so the token cannot say which of
  * them the owner connected: each one's own key does. `connector auth` writes it and
  * `connector remove` deletes it, so a removed one stays removed while another keeps the token. A
- * shared key with no own key at all comes from before own keys, and serves all of them.
+ * shared key with no own key at all comes from before own keys, and serves all of them; so it does,
+ * but for the removed one, while a removal is copying it.
  */
 export async function isMicrosoftSignedIn(
   vault: NimbusVault,
   service: ConnectorServiceId,
 ): Promise<boolean> {
-  if (!(await readOwnOAuthKey(vault, service)).held) {
+  const mine = await readOwnOAuthKey(vault, service);
+  if (mine.payload === COPYING) return false;
+  if (!mine.held) {
     const own = await Promise.all(MICROSOFT_SERVICES.map((s) => readOwnOAuthKey(vault, s)));
     // Before the shared key is read, so an unreadable one is not reported for a removed connector.
-    if (own.some((o) => o.held)) return false;
+    if (own.some((o) => o.held) && !own.some((o) => o.payload === COPYING)) return false;
   }
   const shared = await vault.get(sharedOAuthKey("microsoft"));
   return shared !== null && shared.trim() !== "";
