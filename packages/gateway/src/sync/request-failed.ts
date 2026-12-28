@@ -86,6 +86,11 @@ export function signInFailed(what: string): SyncRequestFailedError {
   return new SyncRequestFailedError(`${what}: could not sign in`);
 }
 
+/** Signed in, but with no project to ask about: nothing was requested. */
+export function projectMissing(what: string): SyncRequestFailedError {
+  return new SyncRequestFailedError(`${what}: no project id is stored, sign in again`);
+}
+
 /**
  * What a stored sign-in gives, or a failed run. A dead or rate-limited token keeps its own arm in
  * the scheduler; anything else is a sign-in that failed.

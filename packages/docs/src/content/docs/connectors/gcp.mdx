@@ -18,6 +18,8 @@ The GCP connector indexes project metadata into the local SQLite index and expos
 nimbus connector auth gcp --gcp-credentials-json <path> --gcp-project-id <id>
 ```
 
+`--gcp-project-id` names the project that is indexed. Leave it out and the project your key file names is taken: a service-account key names the project it was made in, and the command prints which one that is. A file that names none, such as a workload identity file, needs the flag, and without it the sign-in is refused, because there would be nothing to index.
+
 Stored in the Vault as `gcp.credentials_json_path` and `gcp.project_id`. The credentials JSON path is exported into the connector spawn as both `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`, which `gcloud` reads for its own authentication, and `GOOGLE_APPLICATION_CREDENTIALS`, which Google client libraries pick up as Application Default Credentials.
 
 ## Read tools (no HITL)

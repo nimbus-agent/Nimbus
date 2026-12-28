@@ -280,7 +280,11 @@ describe("handleConnectorAuth — gcp", () => {
 
   test("happy path: writes gcp.credentials_json_path and registers scheduler row", async () => {
     const PATH = "/home/user/.gcp/service-account.json";
-    const ctx = makeCtx({ service: "gcp", gcpCredentialsJsonPath: PATH }, vault, localIndex);
+    const ctx = makeCtx(
+      { service: "gcp", gcpCredentialsJsonPath: PATH, gcpProjectId: "my-project-123" },
+      vault,
+      localIndex,
+    );
     const result = await handleConnectorAuth(ctx);
 
     expect((result.value as Record<string, unknown>).ok).toBe(true);
@@ -289,7 +293,8 @@ describe("handleConnectorAuth — gcp", () => {
     assertSchedulerRow(db, "gcp");
   });
 
-  test("happy path: optional gcpProjectId writes gcp.project_id", async () => {
+  // Without a project id the key file's own is taken: auth.gcp-project.test.ts.
+  test("happy path: gcpProjectId writes gcp.project_id", async () => {
     const ctx = makeCtx(
       {
         service: "gcp",
@@ -304,31 +309,24 @@ describe("handleConnectorAuth — gcp", () => {
     await assertVaultKey(vault, "gcp.project_id", "my-project-123");
   });
 
-  test("happy path: omitting gcpProjectId removes gcp.project_id if previously set", async () => {
-    await vault.set("gcp.project_id", "old-project");
-    const ctx = makeCtx(
-      { service: "gcp", gcpCredentialsJsonPath: "/path/to/sa.json" },
-      vault,
-      localIndex,
-    );
-    await handleConnectorAuth(ctx);
-
-    await assertVaultKeyAbsent(vault, "gcp.project_id");
-  });
-
   test("accepts credentialsJsonPath alias field", async () => {
     const ctx = makeCtx(
-      { service: "gcp", credentialsJsonPath: "/alt/path/sa.json" },
+      { service: "gcp", credentialsJsonPath: "/alt/path/sa.json", projectId: "my-project-123" },
       vault,
       localIndex,
     );
     await handleConnectorAuth(ctx);
 
     await assertVaultKey(vault, "gcp.credentials_json_path", "/alt/path/sa.json");
+    await assertVaultKey(vault, "gcp.project_id", "my-project-123");
   });
 
   test("accepts path alias field", async () => {
-    const ctx = makeCtx({ service: "gcp", path: "/bare/path/sa.json" }, vault, localIndex);
+    const ctx = makeCtx(
+      { service: "gcp", path: "/bare/path/sa.json", projectId: "my-project-123" },
+      vault,
+      localIndex,
+    );
     await handleConnectorAuth(ctx);
 
     await assertVaultKey(vault, "gcp.credentials_json_path", "/bare/path/sa.json");

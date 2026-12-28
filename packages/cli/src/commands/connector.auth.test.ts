@@ -145,6 +145,19 @@ describe("runConnector auth — connectors the sign-in restarted", () => {
   it.each([[undefined], [[]]])("says nothing when none were restarted (%p)", async (restarted) => {
     expect(await signIn(restarted)).not.toContain("Syncing again");
   });
+
+  it("names the project the gateway took from a Google key file, and how to choose another", async () => {
+    const reply = { ok: true, serviceId: "gcp", scopesGranted: [], keyFileProject: "acme-prod" };
+    const mock = createMockIpcClient([reply, { ...reply, keyFileProject: undefined }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runConnector(["auth", "gcp", "--gcp-credentials-json", "/tmp/gcp.json"]);
+    expect(out.stdout).toContain("Project: acme-prod (the key file names it)");
+    expect(out.stdout).toContain("--gcp-project-id");
+
+    out.reset();
+    await runConnector(["auth", "gcp", "--gcp-credentials-json", "/tmp/gcp.json"]);
+    expect(out.stdout).not.toContain("Project:");
+  });
 });
 
 describe("runConnector auth — per-applier primary error (env cleared)", () => {

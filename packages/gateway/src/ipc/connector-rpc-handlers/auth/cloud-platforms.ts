@@ -1,5 +1,6 @@
 /** `connector.auth` for the cloud platforms and the infrastructure tooling around them. */
 
+import { projectOfKeyFile } from "../../../connectors/_lib/gcp-key-file.ts";
 import {
   deleteConnectorSecret,
   writeConnectorSecret,
@@ -93,6 +94,21 @@ export async function connectorAuthAzure(
 }
 
 /**
+ * The project a key file names, for a sign-in that gave none. Without a project the sync has nothing to ask for, so a
+ * sign-in that ends without one is refused here, before anything is stored.
+ */
+async function requireKeyFileProject(keyPath: string): Promise<string> {
+  const found = await projectOfKeyFile(keyPath);
+  if (found.kind === "project") return found.id;
+  throw new ConnectorRpcError(
+    -32602,
+    found.kind === "none"
+      ? "The key file names no project, and GCP needs one: nimbus connector auth gcp --gcp-credentials-json <path> --gcp-project-id <id>"
+      : "The gateway could not read a Google key file at that path. Check it, and give the full path.",
+  );
+}
+
+/**
  * GCP has two auth modes. `authSource: "gcloud"` reuses the owner's own `gcloud auth login`
  * session (`GcpAuth`'s `gcloud` kind — see `_lib/gcp-auth.ts`) and needs only a project id; a key
  * path would WIN over it (`resolveGcpAuth`'s more-specific-wins rule), so any previously stored
@@ -131,12 +147,16 @@ export async function connectorAuthGcp(
       "GCP requires a service account JSON key path (connector.auth gcp --gcp-credentials-json <path>)",
     );
   }
+  const given = extractStringField(rec?.["gcpProjectId"] ?? rec?.["projectId"]);
+  const project = given === "" ? await requireKeyFileProject(path) : given;
   await writeConnectorSecret(vault, "gcp", "credentials_json_path", path);
   await deleteConnectorSecret(vault, "gcp", "auth_source");
-  const projRaw = rec?.["gcpProjectId"] ?? rec?.["projectId"];
-  const proj = extractStringField(projRaw);
-  await writeOrDeleteConnectorSecret(vault, "gcp", "project_id", proj);
-  return registerAndSucceed(localIndex, "gcp");
+  await writeConnectorSecret(vault, "gcp", "project_id", project);
+  const hit = registerAndSucceed(localIndex, "gcp");
+  // The owner named no project, so the reply says which one will be read.
+  return given === ""
+    ? { kind: "hit", value: { ...(hit.value as object), keyFileProject: project } }
+    : hit;
 }
 
 export async function connectorAuthIac(

@@ -1,7 +1,7 @@
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
 import { spawnCapture } from "../platform/spawn-capture.ts";
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { gcloudFailed, notJson } from "../sync/request-failed.ts";
+import { gcloudFailed, notJson, projectMissing } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { type GcpAuth, gcloudAuthEnv, resolveGcpAuth } from "./_lib/gcp-auth.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
@@ -53,7 +53,7 @@ export function createGcpSyncable(options: GcpSyncableOptions): Syncable {
       const projectRaw = await ctx.getSecret("project_id");
       const projectId = projectRaw !== null && projectRaw.trim() !== "" ? projectRaw.trim() : null;
       if (projectId === null) {
-        return syncNoopResult(cursor, t0);
+        throw projectMissing(SERVICE_ID);
       }
 
       await ctx.rateLimiter.acquire("gcp");

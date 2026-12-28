@@ -52,6 +52,8 @@ type AuthReply = {
   verified?: "verified" | "unverified" | null;
   /** The stopped or waiting connectors the sign-in started again. */
   restarted?: string[];
+  /** Google Cloud: no project was given, so the gateway took the one the key file names. */
+  keyFileProject?: string;
 };
 
 async function authCallWithTimeoutGuidance(
@@ -162,6 +164,11 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     }
   } else {
     console.log(`Scopes: ${res.scopesGranted.join(", ")}`);
+  }
+  if (res.keyFileProject !== undefined) {
+    console.log(
+      `Project: ${res.keyFileProject} (the key file names it). To index another one, sign in again with --gcp-project-id <id>.`,
+    );
   }
   if (res.restarted !== undefined && res.restarted.length > 0) {
     console.log(`Syncing again: ${res.restarted.join(", ")}`);
