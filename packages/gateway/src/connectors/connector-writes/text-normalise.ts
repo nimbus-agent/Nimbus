@@ -2,7 +2,7 @@
 // The connector-write text normalisation (Phase 9.7 B1, moved here unchanged in B3r): NFKC
 // folding, invisible and control stripping, the six-name HTML entity decoder and the `settle`
 // loop that repeats them until the text is stable. Every value they return is a MATCHING copy:
-// nothing here is ever sent, shown or written back. The refusals in `model-write-refusals.ts` and
+// nothing here is ever sent, shown or written back. The refusals in `model-write-refusals/` and
 // the remote-content detectors in `remote-content.ts` read these copies to decide; neither strips
 // or rewrites what the model wrote.
 import { FORMAT_INVISIBLE_RANGES } from "../../util/invisible-text.ts";
