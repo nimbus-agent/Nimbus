@@ -71,7 +71,7 @@ AGENTS — read-only briefs over the local index
   nimbus services list [--owned-by <team>]|show <id>   Your services (nimbus.toml, catalog-info.yaml, CODEOWNERS), each owner with its source
 
 AGENTS THAT NEED PAIRED PEERS — see TEAM below; these query the federation mesh
-  nimbus conflicts <file>            Teammates with an open PR, ticket or branch on the same file
+  nimbus conflicts <file>            Teammates' recent PRs, tickets and commits that name the file
   nimbus ghost <file>                Ambient teammate context for a file, from paired peers
   nimbus huddle                      Team-scoped briefing across paired peers
   nimbus janitor <resource>          Is this cloud resource still in use by a teammate

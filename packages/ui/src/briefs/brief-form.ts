@@ -4,7 +4,12 @@ import type { CatalogAgent, CatalogParam } from "../ipc/types";
 export const FEDERATION_PARAMS: ReadonlySet<string> = new Set(["namespace", "namespaces"]);
 
 /** Agents that fan out to paired peers on their own, so their form says so before Run. */
-export const FEDERATED_AGENTS: ReadonlySet<string> = new Set(["huddle", "ghost"]);
+export const FEDERATED_AGENTS: ReadonlySet<string> = new Set([
+  "conflicts",
+  "ghost",
+  "huddle",
+  "janitor",
+]);
 
 export const CATEGORY_ORDER = ["catch-up", "knowledge", "people", "code", "operations"] as const;
 

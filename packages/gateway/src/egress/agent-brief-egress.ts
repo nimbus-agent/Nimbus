@@ -6,11 +6,19 @@ import { redactEgressSummary } from "./egress-record.ts";
 import type { EgressSourceType } from "./egress-source-type.ts";
 
 /**
- * Agents that answer by querying paired peers rather than purely from the local index. Their rows
- * must stay distinguishable from purely local briefs — collapsing them into one undifferentiated
- * destination would hide outbound peer traffic inside a local-looking record.
+ * Agents that ask paired peers rather than answer purely from the local index: the handlers built on
+ * `federatedAgentBase`, which the test file holds this list to. Their rows must stay distinguishable
+ * from purely local briefs — collapsing them into one undifferentiated destination would hide
+ * outbound peer traffic inside a local-looking record. The row is written before the run, so it says
+ * that peers may be asked: a question that stays local (I36) is marked the same.
  */
-const FEDERATION_TOUCHING: ReadonlySet<string> = new Set(["agents.ghost", "agents.huddle"]);
+const FEDERATION_TOUCHING: ReadonlySet<string> = new Set([
+  "agents.conflicts",
+  "agents.ghost",
+  "agents.huddle",
+  "agents.janitor",
+  "agents.preflight",
+]);
 
 /**
  * The transports whose agent briefs are ledgered.

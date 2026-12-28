@@ -223,6 +223,7 @@ export function buildFleetInvoker(deps: FleetInvokerDeps): FleetInvoker {
             // Server-derived on both fields: the gateway's own scheduler is calling, so this is a
             // fact, not a client's claim (D28 confines this literal to this file).
             caller: { clientId: job.name, kind: "fleet" },
+            ...(job.sweep === null ? {} : { sweep: true }),
           });
           expected = sessionIdOf(out);
           if (expected === undefined) {
