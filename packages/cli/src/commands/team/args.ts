@@ -1,5 +1,7 @@
 /** The argv grammar of `nimbus team`: one parser per subcommand, each with its own usage line. */
 
+import { isIPv6 } from "node:net";
+
 import type { TeamCommand } from "./types.ts";
 
 function collectFilters(args: string[]): Array<{ kind: string; value: string }> {
@@ -16,11 +18,24 @@ function collectFilters(args: string[]): Array<{ kind: string; value: string }> 
   return filters;
 }
 
+const PAIR_USAGE = "Usage: nimbus team pair <host>[:<port>] <code>";
+
+/** `gw.lan`, `gw.lan:7700`, `::1` or `[::1]:7700`. Without a port the gateway uses its default. */
+function parseHostPort(address: string): { host: string; port?: number } {
+  if (isIPv6(address)) return { host: address };
+  const m = /^(?:\[([^\]]+)\]|([^:]+))(?::(\d{1,5}))?$/.exec(address);
+  if (m === null) throw new Error(`Not a host or host:port: ${address}\n${PAIR_USAGE}`);
+  const host = m[1] ?? m[2] ?? "";
+  if (m[3] === undefined) return { host };
+  const port = Number(m[3]);
+  if (port < 1 || port > 65_535) throw new Error(`Port must be 1 to 65535: ${address}`);
+  return { host, port };
+}
+
 function parsePair(rest: string[]): TeamCommand {
-  const host = rest[0];
-  const code = rest[1];
-  if (!host || !code) throw new Error("Usage: nimbus team pair <host> <code>");
-  return { kind: "pair", host, code };
+  const [address, code] = rest;
+  if (!address || !code) throw new Error(PAIR_USAGE);
+  return { kind: "pair", ...parseHostPort(address), code };
 }
 
 function parseNamespace(rest: string[]): TeamCommand {

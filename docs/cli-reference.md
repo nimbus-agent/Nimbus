@@ -5733,7 +5733,7 @@ Discover reachable peer Gateways via mDNS (with a manual fallback). Read-only. T
 nimbus team discover
 ```
 
-### `nimbus team pair <host> <code>`
+### `nimbus team pair <host>[:<port>] <code>`
 
 Pair with a peer Gateway using a one-time, out-of-band pairing code: the 20-character code `nimbus lan open` printed on the host. The code keys the pairing handshake and is never sent, so a network observer or a man in the middle cannot read it or pair in your place; tell it to the other owner over a channel an attacker does not read (aloud, in person). Both gateways must be upgraded to this version: the client never falls back to the old plaintext pairing frame, so a host that stays silent (wrong or expired code, or an old version) gives `no reply`. A code that is not exactly 20 base58 characters is refused before any connection, and the paired peer starts on the v2 (forward-secret) wire.
 
