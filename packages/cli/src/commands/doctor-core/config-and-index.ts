@@ -5,12 +5,9 @@ export function doctorPrintConfigValidation(val: {
   errors: string[];
   warnings: string[];
 }): number {
-  let exit = 0;
-  if (val.warnings.length > 0) {
-    for (const w of val.warnings) {
-      console.log(`[warn] Config: ${w}`);
-    }
-    exit = 1;
+  // A warning is a setting nothing reads: it is shown, and it does not change the exit code.
+  for (const w of val.warnings) {
+    console.log(`[warn] Config: ${w}`);
   }
   if (!val.ok) {
     for (const e of val.errors) {
@@ -21,7 +18,7 @@ export function doctorPrintConfigValidation(val: {
   if (val.errors.length === 0 && val.warnings.length === 0) {
     console.log("[ok] Config: valid.");
   }
-  return exit;
+  return 0;
 }
 
 export function doctorPrintIndexFromSnapshot(snap: { index?: { totalItems?: unknown } }): number {

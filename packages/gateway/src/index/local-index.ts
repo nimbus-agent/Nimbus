@@ -75,7 +75,7 @@ export type {
 export type { RankedIndexItem } from "./ranked-item.ts";
 export type { IndexSearchQuery } from "./search-filters.ts";
 
-export const CURRENT_SCHEMA_VERSION = 125;
+export const CURRENT_SCHEMA_VERSION = 126;
 
 export { isAllowedMetaKey } from "./local-index/audit-and-meta.ts";
 

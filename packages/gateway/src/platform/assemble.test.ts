@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeInMemoryVault } from "../../test/helpers/in-memory-vault.ts";
+import { forgetLayeredConfigForTests } from "../config/layered-config.ts";
 import { writeConnectorSecret } from "../connectors/connector-vault.ts";
 import { ALL_NONE_COVERAGE, THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
 import { appendEgressEntry } from "../egress/egress-ledger.ts";
@@ -308,14 +309,25 @@ describe("assemblePlatformServices — in-process assembly", () => {
       }
       return p;
     };
-    const httpPort = String(discoverFreePort());
-    const metricsPort = String(discoverFreePort());
     const originalHttpPort = process.env["NIMBUS_HTTP_PORT"];
     const originalMetricsPort = process.env["NIMBUS_METRICS_PORT"];
-    processEnvSet("NIMBUS_HTTP_PORT", httpPort);
-    processEnvSet("NIMBUS_METRICS_PORT", metricsPort);
     try {
-      scene.services = await assemblePlatformServices(paths, makeInMemoryVault(), NO_TRUST_FEED);
+      for (let attempt = 1; scene.services === null; attempt += 1) {
+        processEnvSet("NIMBUS_HTTP_PORT", String(discoverFreePort()));
+        processEnvSet("NIMBUS_METRICS_PORT", String(discoverFreePort()));
+        try {
+          scene.services = await assemblePlatformServices(
+            paths,
+            makeInMemoryVault(),
+            NO_TRUST_FEED,
+          );
+        } catch (err) {
+          // Another process can take a port between the probe and the bind.
+          if (attempt === 3 || (err as NodeJS.ErrnoException).code !== "EADDRINUSE") throw err;
+          // The failed boot left its config reader registered, which the next boot refuses.
+          forgetLayeredConfigForTests(paths.configDir);
+        }
+      }
       expect(typeof scene.services.disposeSidecars).toBe("function");
       scene.services.disposeSidecars?.();
     } finally {

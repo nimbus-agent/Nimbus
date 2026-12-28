@@ -35,7 +35,7 @@ The whole subsystem exists to make that one path the *only* path (`I27`/`D21`). 
 | `recipe-yaml.ts` | Serialize/parse the recipe to/from YAML for the `--as-recipe` artifact. |
 | `verify-share.ts` | `verifyShareFromBytes` / `verifyShareFromInput` — UNTRUSTED until `VerifyResult.signatureValid` is true; accepts JSON or YAML, normalizing YAML to JSON bytes before the single verify primitive. |
 | `share-consent-broker.ts` | Owner-approval round-trip wiring for the gate's `requestApproval` dependency. |
-| `share-forward.ts` / `share-forwarding.ts` | `forwardShare()` (the other I27 emit path: re-sign and send a received share to a peer) and the signed forwarding-hop chain (`hopSigningMessage`, `appendForwardingHop`). |
+| `share-forward.ts` / `share-forwarding.ts` | `forwardShare()` (the other I27 emit path: add a signed hop and send an existing share to a peer) and the signed forwarding-hop chain (`hopSigningMessage`, `appendForwardingHop`). |
 | `share-inbox-store.ts` | Received/forwarded shares (V43 `share_inbox`); received shares are inert. |
 | `recipe-runner.ts` / `read-tool-registry.ts` | `share.replay`: replays a recipe step by step using only a positive read-only tool allowlist (`read-tool-registry.ts`); writes and code-execution tool ids are never replayed. |
 | `attribution.ts` | Pure provenance chip ("forwarded from X, N hops away"). |
@@ -46,7 +46,7 @@ The guarded outbound fetch for the HTTP sink is `packages/gateway/src/util/safe-
 
 ## Security Invariant — I27 / static D21 (the triple)
 
-An outbound share leaves the machine **only** through `share/share-gate.ts` `createShare()`:
+An outbound share leaves the machine **only** through `share/share-gate.ts` `createShare()` or, when an existing signed share is forwarded to a peer, `share/share-forward.ts` `forwardShare()`. For `createShare()`:
 
 1. **Redact** — default redaction set + caller `RegExp[]` applied; recipe kind omits `turns`/`toolCalls` entirely and shares only the redacted DAG.
 2. **Owner HITL** — the LOCAL owner approves the exact redacted preview via the `share.publish` HITL action type (a member of the `I2` frozen set). Caller never approves on the owner's behalf.
@@ -55,7 +55,7 @@ An outbound share leaves the machine **only** through `share/share-gate.ts` `cre
 5. **Audit** — the applied redaction-set is appended to the audit log (`approved` on success, `rejected` on deny/timeout).
 6. **Fail-closed** — a denied or timed-out approval emits nothing.
 
-**Static `D21`** (`scripts/structure-audit/check-nimbus-invariants.ts`): the `share.publish` literal may be NAMED only in `engine/executor.ts` (the frozen-set membership) + `share-gate.ts`; the `share.signing.privkey` literal only in `share-keypair.ts`; and `createShare` may be CALLED only from `share-gate.ts` (its home) + `share-rpc.ts` (the single wiring/emit site) + the boot site that builds its `requestApproval` dependency. The runtime counterpart is the I27 describe block in `packages/gateway/src/security-invariants/i27-share-gate.test.ts`. See the `nimbus-security-invariants` skill for the triple-rule contract.
+**Static `D21`** (`scripts/structure-audit/check-nimbus-invariants.ts`): the `share.publish` literal may be NAMED only in `engine/executor.ts` (the frozen-set membership), `share-gate.ts` and `share-forward.ts`; the `share.signing.privkey` literal only in `share-keypair.ts`; and `createShare` may be CALLED only from `share-gate.ts` (its home) and `share-rpc.ts` (the single wiring/emit site). The runtime counterpart is the I27 describe block in `packages/gateway/src/security-invariants/i27-share-gate.test.ts`. See the `nimbus-security-invariants` skill for the triple-rule contract.
 
 ## Surfaces
 
@@ -70,7 +70,7 @@ An outbound share leaves the machine **only** through `share/share-gate.ts` `cre
 
 ## Gotchas
 
-- **The gate is the chokepoint.** Never add a second path that writes a share to a file, POSTs it to HTTP, or forwards it to a peer. Any new emit must route through `createShare` → `share-rpc.ts`, or it violates I27/D21 (the static audit fails before tests run).
+- **The gate is the chokepoint.** Never add a second path that writes a share to a file, POSTs it to HTTP, or forwards it to a peer. Any new emit must route through `createShare` → `share-rpc.ts` (a forward through `forwardShare`), or it violates I27/D21 (the static audit fails before tests run).
 - **Redaction-set is the audited boundary.** The owner approves the *exact redacted preview*; the `applied` set is what gets audit-logged. Don't redact after approval or approve a non-redacted payload.
 - **`share.signing.privkey` is Vault-only.** Never log it, return it over IPC, or name the literal outside `share-keypair.ts` (D21).
 - **Recipe `dependsOn` is advisory.** Nimbus tracks no parameter lineage; edges are inferred by a conservative value-matcher and may be incomplete. Replay executes recorded order and never relies on `dependsOn`.

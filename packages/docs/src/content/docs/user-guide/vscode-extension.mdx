@@ -68,7 +68,7 @@ Gateway.
 ## Prerequisites
 
 A running Nimbus Gateway is required. The extension auto-detects the IPC
-socket path from `gateway.json` in the platform config directory, or via the
+socket path from `gateway.json` in the platform data directory, or via the
 platform default. If you have moved the socket, override it with
 `nimbus.socketPath` in VS Code settings (see [Settings](#settings) below).
 
@@ -88,10 +88,10 @@ All commands are accessible from the Command Palette (`Ctrl+Shift+P` /
 | Command | Palette entry | Description |
 |---|---|---|
 | `nimbus.ask` | **Nimbus: Ask** | Opens the chat side-panel. Tokens stream in as the agent responds. |
-| `nimbus.askAboutSelection` | **Nimbus: Ask About Selection** | Prefills the chat with the current editor selection as context. Requires an active text selection. |
+| `nimbus.askAboutSelection` | **Nimbus: Ask About Selection** | Asks for your question, then sends it to the chat with the current selection. Requires an active text selection. |
 | `nimbus.search` | **Nimbus: Search** | Opens a Quick Pick search box across your local Nimbus index. |
 | `nimbus.searchSelection` | **Nimbus: Search Selection** | Uses the current editor selection as the search query. Requires an active text selection. |
-| `nimbus.runWorkflow` | **Nimbus: Run Workflow** | Lists saved workflows; select one to run it. HITL consent cards appear inline if any step requires approval. |
+| `nimbus.runWorkflow` | **Nimbus: Run Workflow** | Lists saved workflows; select one to run it. If a step needs approval, a VS Code notification asks you. |
 | `nimbus.newConversation` | **Nimbus: New Conversation** | Resets the chat panel, clearing the current turn history. |
 | `nimbus.startGateway` | **Nimbus: Start Gateway** | Spawns `nimbus start` if the Gateway is unreachable. Equivalent to enabling `nimbus.autoStartGateway`. |
 | `nimbus.reconnect` | **Nimbus: Reconnect to Gateway** | Re-establishes the JSON-RPC IPC connection. Use this after manually restarting the Gateway. |
@@ -108,14 +108,13 @@ HITL gate used by the Tauri app and the CLI.
   chat panel with **Approve** and **Reject** buttons. Approving or rejecting
   sends the response back to the agent and the workflow continues.
 - **Panel hidden or editor not focused** — the request falls back to a VS Code
-  information-message toast with the same **Approve** / **Reject** buttons. Set
+  notification with **Approve**, **Reject** and **View Details** buttons. Set
   `nimbus.hitlAlwaysModal = true` to render it as a blocking modal instead of a
   dismissible toast.
 
 <Aside type="caution">
-Consent requests time out if left unresponded. The timeout is configured
-on the Gateway side; the extension respects it and marks the request as
-expired if the connection drops before you respond.
+The Gateway waits 2 minutes for an answer to a consent request. After that
+nothing is approved, and a later answer does nothing.
 </Aside>
 
 ---
@@ -125,12 +124,12 @@ expired if the connection drops before you respond.
 A status-bar item in the bottom bar shows:
 
 - **Active profile** — the name of the currently active Nimbus profile.
-- **Connector health dot** — green (all healthy), amber (degraded), or red
-  (error / disconnected).
+- **State** — a dot when all is well, a warning icon when a connector is degraded, a bell when a
+  consent request is waiting, with the counts; or `Gateway not running`.
 
-Click the status-bar item to open the **Nimbus** output channel
-(`Nimbus: Open Logs`), which streams Gateway connection events, IPC errors,
-and diagnostics at the configured `nimbus.logLevel` verbosity.
+Click the item for Quick Actions, for waiting consent requests, or to start a stopped Gateway.
+`Nimbus: Show Logs` opens the **Nimbus** output channel, which streams connection events, IPC
+errors and diagnostics at the configured `nimbus.logLevel` verbosity.
 
 The status bar polls the Gateway every `nimbus.statusBarPollMs` milliseconds
 (default 30 000 ms). Reduce the interval to see health changes faster, at the
@@ -158,9 +157,9 @@ All settings are available in **File → Preferences → Settings** under the
 ## Editor context-menu integration
 
 Right-clicking on a text selection in the editor opens a context menu with a
-**Nimbus** group containing two entries:
+**Nimbus** group. Two of its entries are:
 
-- **Ask About Selection** — opens the chat panel with the selection pre-filled.
+- **Ask About Selection** — asks for your question, then sends it with the selection to the chat.
 - **Search Selection** — runs a Nimbus index search for the selected text.
 
 Both entries are only visible when there is an active text selection

@@ -67,14 +67,15 @@ describe("doctorPrintConfigValidation", () => {
     expect(out.stdout).toContain("[ok] Config: valid.");
   });
 
-  it("returns 1 and prints warnings when ok is true with warnings", () => {
+  it("returns 0 and prints warnings when ok is true with warnings", () => {
     const code = doctorPrintConfigValidation({
       ok: true,
       errors: [],
-      warnings: ["llm.remote_model is unset"],
+      warnings: ['nimbus.toml: [llm] has no setting "nosuchkey"'],
     });
-    expect(code).toBe(1);
-    expect(out.stdout).toContain("[warn] Config: llm.remote_model is unset");
+    expect(code).toBe(0);
+    expect(out.stdout).toContain('[warn] Config: nimbus.toml: [llm] has no setting "nosuchkey"');
+    expect(out.stdout).not.toContain("[ok] Config");
   });
 
   it("returns 2 and prints errors when ok is false", () => {

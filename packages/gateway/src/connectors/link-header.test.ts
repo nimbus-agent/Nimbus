@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { expectLinearGrowth } from "../testing/linear-growth.ts";
 import { nextPageUrl, parseLinkHeader } from "./link-header.ts";
 
 describe("parseLinkHeader", () => {
@@ -44,75 +45,37 @@ describe("parseLinkHeader", () => {
     expect(link?.params).toEqual({});
   });
 
-  test("stays linear on adversarial headers", () => {
-    // `parseLinkHeader` once split each link-value with a regex SonarCloud flagged as
-    // super-linear (`typescript:S8786`). It is now a linear scan (`splitLinkValue`), and
-    // this test is what keeps it linear: any future edit that reintroduces backtracking
-    // over adversarial input fails here, not in production.
-    //
-    // It asserts GROWTH, not one wall-clock number. A single bounded check at a single
-    // size is weak: a super-linear implementation can pass one 100 ms budget on a fast
-    // machine and only bite in production. So each shape is timed at n and at 4n, and
-    // the test fails if quadrupling the input costs more than MAX_GROWTH times as much.
-    // Linear predicts 4x; quadratic predicts 16x or worse.
-    //
-    // Measured locally, 20k -> 80k: the shapes below come out at 2.80x, 3.71x, 3.33x
-    // and 4.02x. A genuinely quadratic control (`\s+([.,;:])` over a whitespace run —
-    // the real defect fixed in the sibling repos this pass) measured 54.97x on the same
-    // harness, so the 8x threshold sits with wide margin on both sides.
-    //
-    // RED-PROVED, which the earlier single-fixed-bound version of this test was not:
-    // splicing that quadratic into `parseLinkHeader` fails this assertion with
-    // "4x the input cost 20.6x the time (12947.4ms -> 266552.0ms over 60 reps)".
-    // The fixed-bound version could not be tripped at all — every quadratic edit that
-    // preserved parsing stayed under its budget — which is exactly why growth, not a
-    // wall-clock number, is the property worth asserting.
-    const BASE = 20_000;
-    const REPS = 60; // enough repetitions that the small size is measurable, not noise
-    const MAX_GROWTH = 8;
-    // Absorbs jitter when the baseline is a fraction of a millisecond — without it a
-    // 0.1 ms baseline turns ordinary scheduler noise into a huge ratio on a loaded CI
-    // runner. Large enough to be quiet, far too small to let a quadratic through: the
-    // control above needed 17 000 ms at 4n against a 2 569 ms allowance.
-    const SLACK_MS = 25;
+  // Each link-value was once split by a super-linear regex; this keeps the scan linear. `repeats`
+  // puts the smallest size's linear trial well above the clock floor.
+  const SHAPES: ReadonlyArray<readonly [string, (n: number) => string, number]> = [
+    ["unclosed <", (n) => `<${"a".repeat(n)}`, 2000],
+    [
+      "whitespace and newlines after the URL",
+      (n) => `<u>${" \n\t".repeat(Math.floor(n / 3))}`,
+      400,
+    ],
+    ["a long run of spaces before the params", (n) => `<u>${" ".repeat(n)}x`, 400],
+    [
+      "many separators",
+      (n) =>
+        Array.from({ length: Math.floor(n / 20) }, (_, i) => `<u${String(i)}>; rel="next"`).join(
+          ", ",
+        ),
+      10,
+    ],
+    ["nested angle brackets", (n) => `<${"<>".repeat(Math.floor(n / 2))}>`, 4000],
+  ];
 
-    const shapes: ReadonlyArray<readonly [string, (n: number) => string]> = [
-      ["unclosed <", (n) => `<${"a".repeat(n)}`],
-      ["whitespace and newlines after the URL", (n) => `<u>${" \n\t".repeat(Math.floor(n / 3))}`],
-      ["a long run of spaces before the params", (n) => `<u>${" ".repeat(n)}x`],
-      [
-        "many separators",
-        (n) =>
-          Array.from({ length: Math.floor(n / 20) }, (_, i) => `<u${String(i)}>; rel="next"`).join(
-            ", ",
-          ),
-      ],
-      ["nested angle brackets", (n) => `<${"<>".repeat(Math.floor(n / 2))}>`],
-    ];
-
-    const timeParse = (header: string): number => {
-      parseLinkHeader(header); // warm up, so JIT compilation is not charged to the first size
-      const started = performance.now();
-      for (let i = 0; i < REPS; i++) parseLinkHeader(header);
-      return performance.now() - started;
-    };
-
-    for (const [label, build] of shapes) {
-      const small = timeParse(build(BASE));
-      const large = timeParse(build(BASE * 4));
-      const budget = small * MAX_GROWTH + SLACK_MS;
-      expect(
-        large,
-        `${label}: 4x the input cost ${(large / Math.max(small, 0.01)).toFixed(1)}x the time ` +
-          `(${small.toFixed(1)}ms -> ${large.toFixed(1)}ms over ${String(REPS)} reps); ` +
-          `linear predicts ~4x`,
-      ).toBeLessThanOrEqual(budget);
-      // Keep an absolute ceiling at the largest size too: growth alone would not catch
-      // a pattern that is linear but uniformly, catastrophically slow.
-      expect(large, `${label} took ${large.toFixed(1)}ms for ${String(REPS)} reps`).toBeLessThan(
-        1_000,
-      );
-    }
+  test.each(SHAPES)("stays linear on an adversarial header: %s", (_label, build, repeats) => {
+    expectLinearGrowth({
+      sizes: [10_000, 20_000, 40_000, 80_000],
+      repeats,
+      perSizeCeilingMs: 1_000,
+      makeCall: (n) => {
+        const header = build(n);
+        return () => parseLinkHeader(header);
+      },
+    });
   });
 });
 

@@ -18,7 +18,7 @@ first sync, and include resolved issues, not just unresolved ones.
 ## Authenticate
 
 ```bash
-nimbus connector auth sentry
+nimbus connector auth sentry --token <token> --sentry-org <slug>   # self-hosted: --sentry-url <url>
 ```
 
 Stored in the Vault as `sentry.url`, `sentry.org_slug`, and `sentry.auth_token` and injected at spawn as `SENTRY_URL`, `SENTRY_ORG_SLUG`, `SENTRY_AUTH_TOKEN`. The MCP server uses Bearer auth.

@@ -1,10 +1,10 @@
 # Manual Smoke Checklist — Headless Release
 
-Run this end-to-end on **every supported platform** before pushing a paired `v<X.Y.Z>` + `vscode-v<X.Y.Z>` release tag. Anything blocking is a release-stopper.
+Run this end-to-end on **every supported platform** before a `v<X.Y.Z>` release. Anything blocking is a release-stopper.
 
 This checklist is reusable across headless point releases (`v0.1.x`, `v0.2.0`, …). It was originally executed for `v0.1.0` (shipped 2026-05-09) and remains the gating runbook for subsequent headless tags. Companion Windows run sheet: [`manual-smoke-headless-windows.md`](./manual-smoke-headless-windows.md).
 
-The headless tags ship only the gateway + CLI binaries and the VS Code extension. The Tauri desktop UI release vehicle ships under its own tag (`desktop-v<X.Y.Z>`) — its smoke checklist lives at [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and gates the desktop tag, not the headless tags.
+The headless tags ship only the gateway + CLI binaries; the VS Code extension is released from `nimbus-vscode`. The Tauri desktop app ships with each `v<X.Y.Z>` release (the `desktop-v*` tag was retired 2026-12-06); its smoke checklist is [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and does not hold up a release.
 
 This consolidates the WS6 (Rich TUI) checklist and the WS7 VS Code extension section.
 
@@ -24,14 +24,14 @@ Each platform runs every section. Record observations inline. Mark blocked items
 
 - A clean OS user account (no prior `nimbus.toml`, no prior data dir) — at least one platform should run the **fresh install** path.
 - Nimbus Gateway built and installed (`bun run build:release` or platform installer).
-- VS Code 1.90+ available on at least one platform; Cursor available on one platform for Open VSX coverage.
+- VS Code 1.95+ available on at least one platform; Cursor available on one platform for Open VSX coverage.
 - At least two connectors authenticated (e.g. filesystem + GitHub). One should be in a deliberately broken state to exercise the TUI status line and the VS Code status bar.
 
 > The Data panel import/export tests moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md), so the previous "valid Nimbus backup `.tar.gz`" precondition is no longer needed for the `v0.1.0` smoke.
 
 ---
 
-> **Tauri desktop UI sections were extracted to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md).** Sections 1 (App shell + onboarding), 2 (Dashboard + tray + HITL popup), and 3 (Settings panels) gate the desktop app's publish for a release and do not block its headless binaries.
+> **Tauri desktop UI sections were extracted to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md).** Sections 1 (App shell + onboarding), 2 (Dashboard + tray + HITL popup), and 3 (Settings panels) belong to the desktop app's smoke pass, which does not hold up a release.
 
 ---
 
@@ -130,7 +130,7 @@ Launch `nimbus tui` again. Paste a 5-paragraph prompt (~2 KB with newlines) into
 
 ## 2. VS Code extension (WS7)
 
-Run on at least one Windows + one macOS + one Linux platform with VS Code 1.90+. Cursor coverage on one platform via the Open VSX install path.
+Run on at least one Windows + one macOS + one Linux platform with VS Code 1.95+. Cursor coverage on one platform via the Open VSX install path.
 
 ### 2.1 Install (Marketplace)
 
@@ -190,9 +190,9 @@ Trigger a consent-gated action from the chat panel (e.g. ask the agent to delete
 - [x] Change `nimbus.socketPath`, `nimbus.autoStartGateway`, or `nimbus.statusBarPollMs` in Settings → status bar repaints without restarting the extension host.
 - [x] Change `nimbus.askAgent` → next **Ask** invocation includes the new `agent` value in the streamed request.
 
-### 2.10 Output channel + Open Logs
+### 2.10 Output channel + Show Logs
 
-- [x] **Nimbus: Open Logs** (or status-bar tooltip click in `permission-denied` state) reveals the Nimbus output channel.
+- [x] **Nimbus: Show Logs** (or status-bar tooltip click in `permission-denied` state) reveals the Nimbus output channel.
 - [x] Levels respect `nimbus.logLevel`.
 
 ---
@@ -215,7 +215,7 @@ A platform is **release-ready** when every section in its row is ✅ or ⚠ (wit
 
 When every row is ✅/⚠ across the matrix:
 
-1. Push `vscode-v0.1.0` (publishes the VS Code extension to Marketplace + Open VSX + GitHub Release).
-2. Push `v0.1.0` (publishes the Gateway + CLI binaries to GitHub Release).
+1. Release the VS Code extension from its own repository, `nimbus-vscode`.
+2. Merge the release-please pull request, which tags `v<X.Y.Z>` and publishes the Gateway + CLI binaries.
 
-If a regression is found after a tag push, do **not** delete the tag — issue a `v0.1.1` (or `vscode-v0.1.1`) with the fix and a release note describing the rollback path.
+If a regression is found after a tag push, do **not** delete the tag — release a new patch version with the fix and a release note describing the rollback path.

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,7 @@ import { Approvals } from "../../src/pages/Approvals";
 import { ApprovalsProvider } from "../../src/providers/ApprovalsProvider";
 
 const ID = "cap_0123456789abcdef0123456789abcdef";
+const OTHER = "cap_fedcba9876543210fedcba9876543210";
 const proposal = {
   id: ID,
   actionType: "github.pr.merge",
@@ -137,12 +138,78 @@ describe("Approvals", () => {
   it.each([
     ["ERR_APPROVE_WAIT:9", /in 9 seconds/],
     ["ERR_APPROVE_TOO_LONG", /in a terminal/],
+    ["ERR_APPROVE_BUSY", /Another approval is open/],
+    ["ERR_APPROVE_RUNNING", /not finished yet/],
     ["ERR_APPROVE_CONNECTION_CHANGED", /Nothing was sent/],
     ['{"code":-32000,"message":"refused by the gateway"}', /refused by the gateway/],
   ])("explains a refusal: %s", async (code, text) => {
     h.invoke.mockRejectedValue(code);
     ui();
     expect(await approveAnd()).toMatch(text);
+  });
+
+  it("says that an approved action still runs, holds the next approval, and keeps its end", async () => {
+    const other = { ...proposal, id: OTHER, actionType: "jira.issue.create" };
+    h.replies.set("approvals.list", { proposals: [proposal, other] });
+    const first = Promise.withResolvers<unknown>();
+    h.invoke.mockReturnValueOnce(first.promise);
+    ui();
+    await userEvent.click(screen.getByRole("button", { name: "Approve…" }));
+    expect(screen.getByTestId("last-approval")).toHaveTextContent(
+      /^github\.pr\.merge: not finished yet/,
+    );
+    expect(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
+
+    h.replies.set("approvals.get", { ...detail, ...other });
+    await userEvent.click(screen.getByRole("link", { name: /jira\.issue\.create/ }));
+    expect(screen.getByTestId("last-approval")).toHaveTextContent(/^github\.pr\.merge/);
+    expect(screen.getByRole("button", { name: "Approve…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Decline" })).toBeEnabled();
+
+    first.resolve({ outcome: "settled", result: { state: "executed", outcomeRef: "PR 7" } });
+    await waitFor(() =>
+      expect(screen.getByTestId("last-approval")).toHaveTextContent("github.pr.merge: Done: PR 7"),
+    );
+    h.invoke.mockResolvedValueOnce({ outcome: "cancelled" });
+    expect(await approveAnd()).toBe("Cancelled. Nothing was run.");
+    expect(screen.queryByTestId("last-approval")).toBeNull();
+    expect(h.invoke.mock.calls.map((c) => c[1])).toEqual([{ id: ID }, { id: OTHER }]);
+  });
+
+  it("keeps how it ended in view while its proposal loads again, and when that fails", async () => {
+    const other = { ...proposal, id: OTHER, actionType: "jira.issue.create" };
+    h.replies.set("approvals.list", { proposals: [proposal, other] });
+    h.invoke.mockResolvedValue({ outcome: "unknown" });
+    ui();
+    expect(await approveAnd()).toMatch(/may have run/);
+
+    h.replies.set("approvals.get", { ...detail, ...other });
+    await userEvent.click(screen.getByRole("link", { name: /jira\.issue\.create/ }));
+    // The action may still run after a lost connection, but nothing can say when it ends.
+    expect(screen.getByRole("button", { name: "Approve…" })).toBeEnabled();
+
+    h.replies.delete("approvals.get");
+    await userEvent.click(screen.getByRole("link", { name: /github\.pr\.merge/ }));
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/may have run/);
+
+    await userEvent.click(screen.getByRole("link", { name: /jira\.issue\.create/ }));
+    expect(screen.queryByRole("status")).toBeNull();
+    h.errors.set("approvals.get", "gone");
+    await userEvent.click(screen.getByRole("link", { name: /github\.pr\.merge/ }));
+    expect(screen.getByText(/Could not load this proposal: gone/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/may have run/);
+  });
+
+  it("asks the shell once for two approvals in the same moment", async () => {
+    h.invoke.mockReturnValue(new Promise(() => undefined));
+    ui();
+    const button = screen.getByRole("button", { name: "Approve…" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(h.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("declines from the page", async () => {

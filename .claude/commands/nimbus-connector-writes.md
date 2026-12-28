@@ -58,7 +58,8 @@ refuses it (`ERR_CONNECTOR_WRITES_POLICY`). The Obsidian append's approval is al
 A write reaches the model only on the local owner's non-demo `cli`/`ui` turn (`CONNECTOR_WRITE_OFFER_BY_KIND`), for a service
 enabled up to the row's wave, a tool approved by name, policy allowing it, and `isModelOfferableRow(row)`
 (`connector-writes/model-offerable.ts`): never a row in `MODEL_NEVER_OFFERED_REASONS`/`MODEL_NEVER_OFFERED_TOOL_IDS` (the seven
-mail sends, the Bitbucket merge, owner-only iac rows, the four `az`/`gcloud`-read cloud rows, the pod delete; add a row there
+mail sends, the Bitbucket merge, owner-only iac rows, the four `az`/`gcloud`-read cloud rows, the pod delete, the cost creates, the CloudHealth anomaly feedback, the Okta and
+FireHydrant writes; add a row there
 WITH a reason); otherwise a typed `preview`, and for wave 4 also (`before` or `bound`) and a `confirm` target.
 
 - Builder: ONLY `engine/connector-write-agent-tools.ts` builds model tools from the write table (D39); source:
@@ -80,7 +81,7 @@ through the same gate (audited, I29-ledgered, refused rather than prompted if ap
 dispatcher only to a READ of the same connector, 5 s together (`BEFORE_STATE_TIMEOUT_MS`), shown to the owner only, never to the model.
 A reader may carry a `guard` that refuses the write inside the gate before any prompt, fail closed. A Wave 4 model write whose
 state cannot be read is refused (`WAVE4_BEFORE_REFUSAL`). Readers are grouped by family (`gitops-readers.ts`, `cloud-readers.ts`, `deploy-readers.ts`, `delete-readers.ts`, `vcs-ci-readers.ts`).
-D40: the `.before.read` literal only in `engine/before-state.ts` and `connectors/registry.ts`; `createBeforeStateRunner` only in `run-ask.ts`'s door, workflow and remediation makers.
+D40: the `.before.read` literal only in `engine/before-state.ts` and `connectors/registry.ts`; `createBeforeStateRunner` only in `run-ask.ts`'s door, workflow, remediation and security triage makers.
 `captures` on a reader supply the values a reversible row's inverse needs (see Reversibility).
 
 ## Wave 4 type-to-confirm (D41, I20)
@@ -100,8 +101,9 @@ A row declaring `bound` is dispatched only with values its own gate-run prepare 
 executor's own gate (`engine/prepare-step.ts`: `runPrepareStep`, `injectBoundFields`, `boundInputRefusal`), after the
 before-state and before the confirm text. A caller-supplied bound field is refused before any read; the audit row carries SHA-256s, never file text.
 Rows: the two commits (`commit-bound.ts`, `commit-limits.ts`, `diff.ts`: the gateway renders the unified diff itself, in full or refuses),
-Terraform apply/destroy/refresh-only and CloudFormation deploy (`iac-bound.ts`, `iac-plan-preview.ts`, `iac-grants.ts`; six per-run sandbox Phase 8 S5b: a Terraform settle appends a `Cost context` Prepared field (`connectors/iac-cost-field.ts`, `finops/iac-cost-context.ts`) — owner cost history, never a delta, never part of the hashed plan text.
-profiles built only in `connectors/lazy-mesh/iac-runner.ts`, D43; the unbound Terraform init has its own `init` profile), Kubernetes apply (`k8s-bound.ts`, `k8s-manifest.ts` and its folder; settled by `engine/k8s-settle.ts`, D42(h)).
+Terraform apply/destroy/refresh-only and CloudFormation deploy (`iac-bound.ts`, `iac-plan-preview.ts`, `iac-grants.ts`; six per-run sandbox profiles built only in `connectors/lazy-mesh/iac-runner.ts`, D43; the unbound Terraform init has its own `init` profile),
+Kubernetes apply (`k8s-bound.ts`, `k8s-manifest.ts` and its folder; settled by `engine/k8s-settle.ts`, D42(h)).
+A Terraform settle appends a `Cost context` Prepared field (`connectors/iac-cost-field.ts`, `finops/iac-cost-context.ts`): the owner's cost history, never a delta, never part of the hashed plan text.
 Pulumi apply carries `refuse`. `ChatOps` cannot approve a bound commit. Terraform drift check is the one other prepare caller (`checkTerraformDrift`, D42(i)).
 
 ## Reversibility

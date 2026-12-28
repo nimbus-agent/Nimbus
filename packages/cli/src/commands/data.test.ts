@@ -387,6 +387,43 @@ describe("runData delete", () => {
     expect(out.stdout).toContain("Vault entries to delete: 3");
   });
 
+  it("names the records, briefs and blame lines that would go too", async () => {
+    const ipc = createMockIpcClient([
+      {
+        preflight: {
+          itemsToDelete: 1,
+          incidentRecordsToDelete: 4,
+          pushedBriefsToDelete: 5,
+          blameLinesToDelete: 6,
+          vaultEntriesToDelete: 0,
+        },
+        deleted: false,
+      },
+    ]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await runData(["delete", "--service", "github", "--dry-run"]);
+    expect(out.stdout).toContain("Incident records to delete: 4");
+    expect(out.stdout).toContain("Pushed briefs to delete: 5");
+    expect(out.stdout).toContain("Blame lines to delete: 6");
+  });
+
+  it("does not report success when the gateway says nothing was deleted", async () => {
+    const ipc = createMockIpcClient([
+      { preflight: { itemsToDelete: 1, vaultEntriesToDelete: 0 }, deleted: false },
+      { deleted: false },
+    ]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await runData(["delete", "--service", "linear", "--yes"]);
+    expect(out.stdout).toContain("[fail] deletion did not run");
+    expect(out.stdout).not.toContain("[ok]");
+  });
+
   it("non-dry-run path issues two data.delete calls when --yes is given", async () => {
     const ipc = createMockIpcClient([
       {

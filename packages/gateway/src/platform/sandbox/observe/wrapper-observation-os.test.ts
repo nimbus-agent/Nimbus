@@ -2,9 +2,10 @@
  * The whole Windows/macOS observation path on a real OS: the real `runSandboxWrapper` (the
  * `sandbox-wrapper-real.ts` fixture, production dependencies), a real sandboxed child, the real
  * connection source, the real poller and the real resolver. The child connects to its one declared
- * host, `api.github.com:443`, and to an undeclared address on 443 (another public host's, resolved
- * here at runtime, never one of GitHub's); the window files must say `used api.github.com:443` and
- * `unmatched <that address>:443`, and never name the undeclared host.
+ * host, `one.one.one.one:443` (its addresses do not rotate), and to an undeclared address on 443
+ * (another public host's, resolved here at runtime, never one of the declared host's); the window
+ * files must say `used one.one.one.one:443` and `unmatched <that address>:443`, and never name the
+ * undeclared host.
  *
  * Windows runs where the helper is built (and fails loudly on CI without it); macOS runs on the
  * macOS CI leg. Both need the network.
@@ -39,10 +40,10 @@ const HELPER =
 const HELPER_READY = IS_WIN && existsSync(HELPER);
 const RUNS = IS_DARWIN || (IS_WIN && (HELPER_READY || IS_CI));
 const POLICY_ID = "nimbus.observe-wrapper-test";
-const HOST = "api.github.com";
+const HOST = "one.one.one.one";
 const FIXTURE = resolve(import.meta.dir, "../../../../test/fixtures/sandbox-wrapper-real.ts");
-/** Hosts whose IPv4 address can stand for "undeclared": unrelated to GitHub. */
-const OTHER_HOSTS = ["example.com", "www.wikipedia.org", "one.one.one.one"];
+/** Hosts whose IPv4 address can stand for "undeclared": unrelated to the declared host. */
+const OTHER_HOSTS = ["example.com", "www.wikipedia.org", "api.github.com"];
 
 /**
  * Runs inside the sandbox. Opens both connections at once and holds each 2 s (eight 250 ms polls),
@@ -68,11 +69,11 @@ writeFileSync(outFile, JSON.stringify({ declared, other }));
 `;
 
 async function undeclaredAddress(): Promise<string> {
-  const github = new Set((await lookup(HOST, { all: true })).map((r) => r.address));
+  const declared = new Set((await lookup(HOST, { all: true })).map((r) => r.address));
   for (const host of OTHER_HOSTS) {
     try {
       const { address } = await lookup(host, { family: 4 });
-      if (!github.has(address)) return address;
+      if (!declared.has(address)) return address;
     } catch {
       // The next candidate.
     }
@@ -161,8 +162,9 @@ describe.skipIf(!RUNS)("the wrapper observes a real sandboxed child (Windows, ma
     expect(files.every((f) => f["networkObserved"] === true)).toBe(true);
     const entries = files.flatMap((f) => f["entries"] as Entry[]);
     const lines = entries.map((e) => `${e.o} ${e.h}:${String(e.p)}`);
-    expect(lines).toContain(`used ${HOST}:443`);
-    expect(lines).toContain(`unmatched ${ip}:443`);
+    // The wrapper's stderr says why when a declared host's lookup failed.
+    expect(lines, stderr).toContain(`used ${HOST}:443`);
+    expect(lines, stderr).toContain(`unmatched ${ip}:443`);
     // Never a name for what was not declared, and nothing used but the declared host.
     for (const e of entries) {
       if (e.o === "used") expect(e.h).toBe(HOST);

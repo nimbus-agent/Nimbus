@@ -107,18 +107,17 @@ export function themesForServices(db: Database, services: readonly string[]): Pr
   }));
 }
 
-export function readPassState(db: Database): { watermarkMs: number; watermarkId: string } {
-  const row = db
-    .query(`SELECT watermark_ms, watermark_id FROM premortem_pass_state WHERE id = 1`)
-    .get() as { watermark_ms: number; watermark_id: string } | undefined;
-  return { watermarkMs: row?.watermark_ms ?? 0, watermarkId: row?.watermark_id ?? "" };
+export function readPassState(db: Database): { arrivalSeq: number } {
+  const row = db.query(`SELECT arrival_seq FROM premortem_pass_state WHERE id = 1`).get() as {
+    arrival_seq: number;
+  } | null;
+  return { arrivalSeq: row?.arrival_seq ?? 0 };
 }
 
 export function writePassState(
   db: Database,
   s: {
-    watermarkMs: number;
-    watermarkId: string;
+    arrivalSeq: number;
     nowMs: number;
     newThemes: number;
     scanned: number;
@@ -127,10 +126,10 @@ export function writePassState(
   dbRun(
     db,
     `UPDATE premortem_pass_state
-        SET watermark_ms = ?, watermark_id = ?, last_pass_at = ?,
+        SET arrival_seq = ?, last_pass_at = ?,
             last_pass_new = ?, scanned_items = ?
       WHERE id = 1`,
-    [s.watermarkMs, s.watermarkId, s.nowMs, s.newThemes, s.scanned],
+    [s.arrivalSeq, s.nowMs, s.newThemes, s.scanned],
   );
 }
 
@@ -144,12 +143,8 @@ export function writePassState(
  * honest: corroboration the user can no longer inspect should not still be
  * counted toward it.
  *
- * KNOWN LIMIT, accepted deliberately: an item that is pruned and later
- * re-synced UNCHANGED keeps its original `modified_at`, so it lands behind the
- * watermark and is never re-mined — its evidence does not come back, and the
- * theme's confidence stays permanently lower. The alternative (keeping dead
- * rows forever so a hypothetical restore works) overstates corroboration in
- * the common case to protect the rare one.
+ * An item that is pruned and later re-synced gets a new arrival number, so the
+ * next pass reads it again and its evidence can come back.
  */
 export function pruneOrphanedEvidence(db: Database): number {
   const orphans = db

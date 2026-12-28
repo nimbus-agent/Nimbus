@@ -33,21 +33,25 @@ export function flagValue(args: string[], i: number, flag: string): string {
  * locally (`changelog` and `standup` leave the 90d bound to the gateway) — and `oncall` must
  * refuse an `--incident`/`--service` pair BEFORE it reports a bad duration.
  */
-export type BriefCommandFlags<V extends string> = {
+export type BriefCommandFlags<V extends string, B extends string = never> = {
   since: string;
   format: BriefTextFormat;
   json: boolean;
   /** The command's own value flags, keyed by flag name (`"--service"`); absent when not given. */
   values: Partial<Record<V, string>>;
+  /** The command's own on/off flags that were given. */
+  switches: ReadonlySet<B>;
 };
 
-export type BriefCommandFlagSpec<V extends string> = {
+export type BriefCommandFlagSpec<V extends string, B extends string = never> = {
   /** Appended to every refusal, and thrown on its own for `--help` / `-h`. */
   usage: string;
   /** `--since` when the flag is not given. */
   defaultSince: string;
   /** The command's own value flags, each consuming the next argument (`flagValue`). */
   valueFlags: readonly V[];
+  /** The command's own flags without a value. */
+  booleanFlags?: readonly B[];
 };
 
 /** `--format`'s value — refused, with the usage text, unless it names a known format. */
@@ -58,9 +62,9 @@ function parseBriefFormat(raw: string, usage: string): BriefTextFormat {
   return raw;
 }
 
-/** Whether `a` is one of the command's own value flags — the narrowing `values[a]` needs. */
-function isValueFlag<V extends string>(valueFlags: readonly V[], a: string | undefined): a is V {
-  const declared: readonly (string | undefined)[] = valueFlags;
+/** Whether `a` is one of the command's own flags in `flags`, as a type guard. */
+function isOwnFlag<V extends string>(flags: readonly V[], a: string | undefined): a is V {
+  const declared: readonly (string | undefined)[] = flags;
   return declared.includes(a);
 }
 
@@ -70,14 +74,16 @@ function isValueFlag<V extends string>(valueFlags: readonly V[], a: string | und
  * `--flag` or a positional argument is REFUSED with the usage text rather than ignored: silently
  * dropping `--sicne 7d` would print a one-day brief to a user who believes they asked for a week.
  */
-export function scanBriefCommandFlags<V extends string = never>(
+export function scanBriefCommandFlags<V extends string = never, B extends string = never>(
   args: string[],
-  spec: BriefCommandFlagSpec<V>,
-): BriefCommandFlags<V> {
+  spec: BriefCommandFlagSpec<V, B>,
+): BriefCommandFlags<V, B> {
   let since = spec.defaultSince;
   let format: BriefTextFormat = "markdown";
   let json = false;
   const values: Partial<Record<V, string>> = {};
+  const switches = new Set<B>();
+  const booleanFlags = spec.booleanFlags ?? [];
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -91,7 +97,9 @@ export function scanBriefCommandFlags<V extends string = never>(
       i += 1;
     } else if (a === "--help" || a === "-h") {
       throw new Error(spec.usage);
-    } else if (isValueFlag(spec.valueFlags, a)) {
+    } else if (isOwnFlag(booleanFlags, a)) {
+      switches.add(a);
+    } else if (isOwnFlag(spec.valueFlags, a)) {
       values[a] = flagValue(args, i, a);
       i += 1;
     } else if (a?.startsWith("--")) {
@@ -101,7 +109,7 @@ export function scanBriefCommandFlags<V extends string = never>(
     }
   }
 
-  return { since, format, json, values };
+  return { since, format, json, values, switches };
 }
 
 /**

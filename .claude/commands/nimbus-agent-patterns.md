@@ -61,7 +61,7 @@ Three read-only agents that surface cross-colleague context by fanning the shipp
 
 **`huddle`** (`packages/gateway/src/agents/huddle.ts`) — IPC `agents.huddle`, CLI `nimbus huddle [--since <ms>] [--namespace <n>] [--json]`, notification `huddle.briefReady`. Team-scoped morning briefing aggregating each teammate's recent PRs, tickets, and incidents from across paired peers. One `federation.query` fan-out per peer, one sub-agent per peer, results merged into a per-teammate section.
 
-**Shared fan-out helper:** `federation/peer-fanout.ts` — iterates `PeerRegistry`, calls `federation.query` / `federation.expertise` per peer with per-peer timeout + error isolation, and returns merged results. Consumed only by these three agents.
+**Shared fan-out helper:** `federation/peer-fanout.ts` — iterates the paired, addressable peers (`LocalIndex.listLanPeers`), calls `federation.query` / `federation.expertise` per peer with per-peer timeout + error isolation, and returns merged results. Also used by `janitor` and `preflight`.
 
 **V38 known-namespaces cache:** `federation_known_namespaces` table (added by V38 migration) caches which remote namespaces a successful federated query touched on the asker side, letting the agents default to an ambient sweep when `--namespace` is omitted. Rows are pruned on `no_grant` / unpair events.
 
@@ -160,7 +160,7 @@ opts.notify(opts.briefReadyMethod, { sessionId, brief: markdown, findings: brief
   (`"off"` | `"local"` default | `"allow-remote"`); a
   non-local generation appends an egress-ledger row (invariant I29, coverage class `model`) before
   `synthesis.used` can read `true` with `remote: true`.
-- `sessionId` ties the notification to the originating `engine.askStream` call.
+- `sessionId` ties the notification to the `agents.*` call that started it.
 - Notification name is always `<agentName>.briefReady` — the CLI subscribes to that exact name.
 
 ## CLI Entry Point
@@ -197,7 +197,7 @@ Built-in agents targeting interactive use (`oncall`, `expert`, `standup`) should
 - [ ] File created at `packages/gateway/src/agents/<agent-name>.ts`.
 - [ ] Agent is read-only — no write tools in scope. (The sole existing exception is `pre-mortem`'s paused-watcher-proposal write — see "The pre-mortem exception" above; do not add a second exception without the same level of review.)
 - [ ] Decomposed into parallel sub-agents via `AgentCoordinator` where independent steps exist.
-- [ ] Each sub-agent's `toolScope` lists exactly the tools it needs — nothing extra.
+- [ ] Each sub-agent function reads only the data its task needs — nothing extra.
 - [ ] HITL-required tools are skipped and noted in output, never awaited.
 - [ ] Emits `<agentName>.briefReady { sessionId, brief }` on completion; `brief` is Markdown.
 - [ ] CLI command added under `packages/cli/src/commands/` and registered in `packages/cli/src/index.ts`; respects `NO_COLOR`.
