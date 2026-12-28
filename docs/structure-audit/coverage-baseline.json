@@ -7,6 +7,10 @@
       "min_line_pct": 100,
       "min_branch_pct": 100
     },
+    "packages/gateway/src/engine/executor/hitl-required.ts": {
+      "min_line_pct": 100,
+      "min_branch_pct": 100
+    },
     "packages/gateway/src/engine/tool-output-envelope.ts": {
       "min_line_pct": 100,
       "min_branch_pct": 100

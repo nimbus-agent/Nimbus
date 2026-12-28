@@ -457,7 +457,7 @@ The HITL gate is the most security-critical component. Its invariants are struct
 5. **Extension and user MCP tools are always gated.** Every `ext_*` and `mcp_*` call needs approval, whatever the manifest's `hitlRequired` says.
 
 ```typescript
-// packages/gateway/src/engine/executor.ts
+// packages/gateway/src/engine/executor/hitl-required.ts
 
 // Module-private backing set, statically declared — never populated from any
 // runtime source (config files, IPC, or extension APIs). HITL_REQUIRED (below)
@@ -494,11 +494,13 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // Abridged for readability — the live set has many more entries, including the
   // warehouse/BI and GitOps/ML write types (e.g. "snowflake.tag.set",
   // "argocd.app.sync"), "share.publish" and "egress.prune".
-  // `engine/executor.ts` is authoritative.
+  // `engine/executor/hitl-required.ts` is authoritative.
 ]);
 
 // Frozen façade — `has`, iteration, and `forEach`; mutators are absent or throw.
 export const HITL_REQUIRED = Object.freeze({ /* read methods over HITL_REQUIRED_BACKING */ });
+
+// packages/gateway/src/engine/executor.ts (re-exports HITL_REQUIRED)
 
 export class ToolExecutor {
   async execute(action: PlannedAction): Promise<ActionResult> {
@@ -1762,7 +1764,7 @@ Warehouse, orchestration, BI, and ML/MLOps connectors are live (Snowflake, Table
 
 > **Metadata-only boundary.** These connectors ingest schema definitions (DDL), column tags, job/run status, run history, and query plans — **never row data, binary extracts, or result sets**. There is no code path in any connector that fetches them, and a contract test asserts the absence of row-fetch tools on each connector's MCP surface (see the [Security threat-to-mitigation table](#threat-to-mitigation-table)). The same boundary applies to the Phase 5 local data-file profiler (Parquet / CSV / JSONL / ORC under `[[filesystem.roots]]`): it reads footers, header rows, and line counts to derive column names, types, and row-count estimates — it never reads row groups, samples rows, or captures cell values.
 
-They introduce these item types. Their write tools are HITL-gated: the connector write action types — warehouse/BI (`snowflake.tag.set`, `snowflake.comment.set`, `tableau.datasource.refresh`, `tableau.workbook.refresh`, `looker.datagroup.trigger`, `looker.schedule.run_once`, `powerbi.dataset.refresh`, `powerbi.dataflow.refresh`, `montecarlo.incident.acknowledge`, `montecarlo.incident.resolve`, `bigeye.issue.acknowledge`, `bigeye.issue.resolve`) and GitOps/ML (`argocd.app.sync`, `argocd.app.rollback`, `flux.kustomization.reconcile`, `flux.helmrelease.reconcile`, `mlflow.model.promote`, `mlflow.model.transition_stage`) — are live in the frozen HITL set (I2) — see `HITL_REQUIRED_BACKING` in `engine/executor.ts` and the rows in `connectors/connector-writes/` (these 18 are the `transport: "write"` rows; `connectors/connector-write-registry.ts` derives `CONNECTOR_WRITES` from them):
+They introduce these item types. Their write tools are HITL-gated: the connector write action types — warehouse/BI (`snowflake.tag.set`, `snowflake.comment.set`, `tableau.datasource.refresh`, `tableau.workbook.refresh`, `looker.datagroup.trigger`, `looker.schedule.run_once`, `powerbi.dataset.refresh`, `powerbi.dataflow.refresh`, `montecarlo.incident.acknowledge`, `montecarlo.incident.resolve`, `bigeye.issue.acknowledge`, `bigeye.issue.resolve`) and GitOps/ML (`argocd.app.sync`, `argocd.app.rollback`, `flux.kustomization.reconcile`, `flux.helmrelease.reconcile`, `mlflow.model.promote`, `mlflow.model.transition_stage`) — are live in the frozen HITL set (I2) — see `HITL_REQUIRED_BACKING` in `engine/executor/hitl-required.ts` and the rows in `connectors/connector-writes/` (these 18 are the `transport: "write"` rows; `connectors/connector-write-registry.ts` derives `CONNECTOR_WRITES` from them):
 
 | Item type | Source domain | Key indexed fields |
 |---|---|---|

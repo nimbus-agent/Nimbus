@@ -212,7 +212,7 @@ CI gate (reusable workflow): `.github/workflows/_structure.yml`.
 
 ## Mutation testing (dev-only, advisory — True Coverage Sub-project C)
 
-StrykerJS, configured for `engine/executor.ts` and `engine/tool-output-envelope.ts` only. Advisory, not a blocking CI gate; run it to find weak assertions in well-covered code.
+StrykerJS, configured for `engine/executor.ts`, `engine/executor/hitl-required.ts` and `engine/tool-output-envelope.ts` only. Advisory, not a blocking CI gate; run it to find weak assertions in well-covered code.
 
 ```bash
 bun run mutation          # stryker run — full configured scope (stryker.conf.*)

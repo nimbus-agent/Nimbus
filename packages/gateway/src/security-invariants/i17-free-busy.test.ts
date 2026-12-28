@@ -3,7 +3,7 @@ import {
   checkFreeBusyConfinement,
   type FileEntry,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { read, readDirFiles, readSplitModule } from "../../test/helpers/security-invariants.ts";
 
 const F = "packages/gateway/src/federation/";
 const file = (relPath: string, contents: string): FileEntry => ({ relPath, contents });
@@ -31,7 +31,9 @@ describe("I17 (b): federated free/busy answering is intrinsic to its gate", () =
     const broker = await read(`${F}schedule-consent-broker.ts`);
     expect(broker).toContain('from.answerSource === "human"');
     expect(broker).toContain("isOwnerWriteKind(from.kind)"); // cli or ui, never editor (I63)
-    const executor = await read("packages/gateway/src/engine/executor.ts");
+    // The executor with its modules: the frozen set lives in `engine/executor/hitl-required.ts`.
+    const executor = await readSplitModule("packages/gateway/src/engine/executor.ts");
+    expect(executor).toContain("const HITL_REQUIRED_BACKING = new Set");
     expect(executor).not.toMatch(/federation\.(?:freebusy|schedule)/i);
   });
 

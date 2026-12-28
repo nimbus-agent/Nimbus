@@ -16,7 +16,7 @@ description: >
 These are **load-bearing constraints**, not style preferences. Check every new feature against all six:
 
 1. **Local-first** — machine is the source of truth; cloud is a connector. No user data or credentials leave the machine without explicit user action.
-2. **HITL is structural** — the consent gate lives in the executor (`packages/gateway/src/engine/executor.ts`) as a compile-time constant set (`HITL_REQUIRED`). It is NOT a prompt instruction, NOT runtime-configurable. A prompt nobody answers within two minutes is a refusal; nothing auto-approves. The audit log is written **before** the connector is called.
+2. **HITL is structural** — the consent gate lives in the executor (`packages/gateway/src/engine/executor.ts`) and reads a compile-time constant set (`HITL_REQUIRED` in `engine/executor/hitl-required.ts`). It is NOT a prompt instruction, NOT runtime-configurable. A prompt nobody answers within two minutes is a refusal; nothing auto-approves. The audit log is written **before** the connector is called.
 3. **No plaintext credentials** — Vault only. Never in logs, config files, or env vars persisted outside spawn context; a secret crosses IPC only on a local connection that completed the gateway's key-file proof (I62), and only to or from the gateway (the only Vault writer). The structured logger auto-redacts `*.token`, `*.secret`, `oauth.*`.
 4. **MCP as connector standard** — the Engine never calls cloud APIs directly. Every integration is an MCP server. Engine ↔ connector boundary is always MCP.
 5. **Platform equality** — Windows 10+, macOS 13+, Ubuntu 22.04+ are equally supported in every change. (Ubuntu 22.04 is a source-build target only: the pre-built Linux binaries need glibc ≥ 2.39, i.e. Ubuntu 24.04+ — see `docs/cross-platform.md`.)
@@ -63,7 +63,7 @@ nimbus/
 | `voice/` | STT (Whisper.cpp), TTS, wake-word *(Phase 4)* — **not wired**: nothing constructs `VoiceService` |
 
 **Key files to know:**
-- `engine/executor.ts` — HITL gate lives here. Touch carefully.
+- `engine/executor.ts` — HITL gate lives here; the set of gated action types is in `engine/executor/hitl-required.ts`. Touch carefully.
 - `ipc/<namespace>-rpc.ts` — one file per IPC namespace (e.g. `federation-rpc.ts`, `connector-rpc.ts`, `llm-rpc.ts`); each exports a `dispatch<Namespace>Rpc` called from a `tryDispatch*Rpc` wrapper in `ipc/server/dispatchers/<group>-rpcs.ts` (`dispatchers.ts` only re-exports them)
 - `index/migrations/runner.ts` (the steps are `INDEXED_SCHEMA_STEPS` in `step-table.ts`) — all SQLite schema changes go through migrations, never manual ALTER
 
@@ -126,7 +126,7 @@ nimbus/
 
 When writing any feature that performs a write, outgoing, or irreversible action:
 
-- The tool **must** be in the `HITL_REQUIRED` frozen set in `executor.ts`
+- Its action type **must** be in the `HITL_REQUIRED` frozen set in `engine/executor/hitl-required.ts`
 - This is not optional and cannot be bypassed via config
 - The audit log entry is written **before** the action executes
 - For multi-agent flows the design is one consolidated request rather than per-sub-agent consent. The `agent.hitlBatch` notification that older text names for it is **not emitted** by the gateway, and no client in this repo listens for it; consent reaches the acting client as a unicast `consent.request`, answered with `consent.respond`

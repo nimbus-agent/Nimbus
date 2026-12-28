@@ -323,6 +323,15 @@ describe("D21 (I27) extension — createShare call-site + consent-broker wiring 
     expect(v).toHaveLength(0);
   });
 
+  test("D21: share.publish is allowed in the HITL frozen set, not in the executor's facade", () => {
+    const rulesFor = (relPath: string): string[] =>
+      checkSharePublishConfinement([{ relPath, contents: '  "share.publish",' }]).map(
+        (x) => x.rule,
+      );
+    expect(rulesFor("packages/gateway/src/engine/executor/hitl-required.ts")).toEqual([]);
+    expect(rulesFor("packages/gateway/src/engine/executor.ts")).toEqual(["D21-share-publish"]);
+  });
+
   test("D21: share.publish named in share-forward.ts is allowed (re-forward audit action)", () => {
     const v = checkSharePublishConfinement([
       {

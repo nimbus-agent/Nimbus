@@ -10,6 +10,7 @@
 
 # HITL gate — I2, I3, I4
 /packages/gateway/src/engine/executor.ts                            @asafgolombek
+/packages/gateway/src/engine/executor/hitl-required.ts              @asafgolombek
 
 # Vault — I3 (no plaintext credentials), I12 (DPAPI entropy)
 /packages/gateway/src/vault/                                        @asafgolombek

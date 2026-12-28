@@ -31,7 +31,7 @@ The Phase 4 internal audit found three defenses (`extensionProcessEnv`, `checkLa
 
 ## HITL Invariants
 
-`HITL_REQUIRED` in `packages/gateway/src/engine/executor.ts` is a **module-level `ReadonlySet` frozen with `Object.freeze`**. Rules:
+`HITL_REQUIRED` in `packages/gateway/src/engine/executor/hitl-required.ts` is a **module-level `ReadonlySet` frozen with `Object.freeze`**. Rules:
 
 - Never populated from config files, IPC calls, or extension APIs at runtime.
 - New action types are added by editing the static source declaration only.

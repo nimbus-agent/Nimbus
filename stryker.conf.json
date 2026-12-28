@@ -9,6 +9,7 @@
   "inPlace": true,
   "mutate": [
     "packages/gateway/src/engine/executor.ts",
+    "packages/gateway/src/engine/executor/hitl-required.ts",
     "packages/gateway/src/engine/tool-output-envelope.ts"
   ],
   "thresholds": { "high": 80, "low": 60, "break": null }

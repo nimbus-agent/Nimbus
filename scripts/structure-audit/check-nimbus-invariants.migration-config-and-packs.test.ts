@@ -43,7 +43,7 @@ describe("D34 — the connector migration's table, grant entry point and consent
           "packages/gateway/src/platform/migration-boot.ts",
           "return createMigrationEngine({});",
         ),
-        file("packages/gateway/src/engine/executor.ts", '  "extension.migrate",'),
+        file("packages/gateway/src/engine/executor/hitl-required.ts", '  "extension.migrate",'),
       ]),
     ).toEqual([]);
   });
@@ -87,6 +87,13 @@ describe("D34 — the connector migration's table, grant entry point and consent
     expect(v).toHaveLength(1);
     expect(v[0]?.rule).toBe(rule);
     expect(v[0]?.line).toBe(1);
+  });
+
+  test("the literal sits in the HITL frozen set, not in the executor's facade", () => {
+    const v = checkMigrationConfinement([
+      file("packages/gateway/src/engine/executor.ts", '  "extension.migrate",'),
+    ]);
+    expect(v.map((x) => x.rule)).toEqual(["migration-consent-raisers"]);
   });
 
   test("the RPC path may raise the consent but never names the table or the grant entry point", () => {

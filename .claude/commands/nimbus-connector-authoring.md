@@ -44,7 +44,7 @@ Every mutating tool registers through `createWriteToolRegistrar` in that reposit
 | `syncInterval` | seconds | default sync cadence |
 | `minNimbusVersion` | semver | gating |
 
-The `hitlRequired` field is a manifest declaration of which write/delete permissions need consent (it must be an array; leave it empty if all tools are read-only). It is NOT what the gateway gates on: omitting an entry does not bypass the gateway's gate. Connector writes are gated by `HITL_REQUIRED_BACKING` (module-private in `packages/gateway/src/engine/executor.ts`) and by `CONNECTOR_WRITE_ROWS` (`packages/gateway/src/connectors/connector-writes/index.ts`); a write tool with no row is refused. See § Write tools on the gateway side.
+The `hitlRequired` field is a manifest declaration of which write/delete permissions need consent (it must be an array; leave it empty if all tools are read-only). It is NOT what the gateway gates on: omitting an entry does not bypass the gateway's gate. Connector writes are gated by `HITL_REQUIRED_BACKING` (module-private in `packages/gateway/src/engine/executor/hitl-required.ts`) and by `CONNECTOR_WRITE_ROWS` (`packages/gateway/src/connectors/connector-writes/index.ts`); a write tool with no row is refused. See § Write tools on the gateway side.
 
 ### Sandbox declaration
 

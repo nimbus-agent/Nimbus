@@ -4,7 +4,6 @@ import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
 import { indexCountFor, indexCountLine } from "../index-count-question.ts";
 import { resolveAskStyle } from "../personalization.ts";
-import type { RunAskParams } from "../run-ask.ts";
 import {
   type RunConversationalAgentParams,
   type runConversationalAgent,
@@ -13,6 +12,7 @@ import {
 import { answeringLocally, isLocalOwnerTurn } from "./episodic.ts";
 import { conversationalExplainRoute, type ExplainPartial } from "./explain.ts";
 import { buildScopedContext, type LocalIndexedContext } from "./local-context.ts";
+import type { RunAskParams } from "./param-types.ts";
 import { sourceScopeFor, sourceScopeLine } from "./source-scope.ts";
 
 /** What the retrieval phase of a conversational turn produced, for the agent's input. */

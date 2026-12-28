@@ -720,7 +720,7 @@ implement one, delete its "reserved" mention here in the same commit.
    test for it, assert against the `diagnosticsRpcSkipped` sentinel — `expect(out).toBeDefined()`
    passes on the skip.
 7. **Tauri-accessible?** — add to `ALLOWED_METHODS` in `gateway_bridge.rs`
-8. **HITL-required?** — if it triggers a write/destructive action, add the tool to `HITL_REQUIRED` in `executor.ts`
+8. **HITL-required?** — if it triggers a write/destructive action, add the action type to `HITL_REQUIRED_BACKING` in `engine/executor/hitl-required.ts`
 9. **Write the unit test** — `packages/gateway/test/unit/ipc/<namespace>-<method>.test.ts`
 10. **Update `@nimbus-dev/client`** — add a typed wrapper in the standalone [nimbus-agent/nimbus-client](https://github.com/nimbus-agent/nimbus-client) repo so CLI and extensions can call it without raw JSON-RPC
 
