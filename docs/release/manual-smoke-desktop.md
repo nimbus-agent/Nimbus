@@ -73,6 +73,8 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] `Esc` closes the popup immediately; clicking outside closes after 150 ms debounce. Up to 12.24.0 `Esc` did nothing: the page had no permission to close its window.
 - [ ] `Esc` while the answer is still arriving closes the popup and stops the model (with Ollama, its processor use drops).
 - [ ] With no model to reach, the popup says why, in the error colour, instead of staying empty.
+- [ ] Stopping the gateway while an answer is arriving (`nimbus stop`) → the popup says that the connection was lost.
+- [ ] A question whose answer needs an approval → the approval window opens over the popup and the popup stays open; after the decision the popup has the focus again and shows the rest of the answer. Up to 12.24.0 the popup closed as soon as the approval window opened.
 - [ ] Pressing the hotkey while the popup is open **focuses** the existing popup (no second instance).
 - [ ] The popup shows its page (the prompt box), never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/quick`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
 

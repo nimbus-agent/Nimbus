@@ -52,12 +52,29 @@ async function askAndGetId(text: string, streamId: string) {
 
 const pressEscape = () => fireEvent.keyDown(globalThis, { key: "Escape" });
 
+const setConnection = (state: "connected" | "disconnected") =>
+  act(() => useNimbusStore.getState().setConnectionState(state));
+
+/** Answers each `engine.askStream` when the test says so, in the order of the returned list. */
+function askRepliesByHand() {
+  const replies: ((r: { streamId: string }) => void)[] = [];
+  callMock.mockImplementation((method) =>
+    method === "engine.askStream"
+      ? new Promise((resolve) => {
+          replies.push(resolve);
+        })
+      : Promise.resolve({ ok: true }),
+  );
+  return replies;
+}
+
 describe("QuickQuery", () => {
   beforeEach(() => {
     callMock.mockReset();
     notifHandlers.length = 0;
     closeMock.mockReset();
     useNimbusStore.getState().reset();
+    useNimbusStore.setState({ connectionState: "connected" });
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
@@ -140,6 +157,31 @@ describe("QuickQuery", () => {
     expect(screen.getByRole("alert").textContent).toBe("The answer stopped with an error.");
   });
 
+  it("says so when the gateway goes away in the middle of an answer", async () => {
+    renderQQ();
+    await askAndGetId("hi", "s-gone");
+    emitNotif({ method: "engine.streamToken", params: { streamId: "s-gone", text: "Half an" } });
+    setConnection("disconnected");
+    expect(screen.getByRole("alert").textContent).toMatch(/connection to the gateway was lost/);
+    expect(screen.getByText(/Half an/)).toBeTruthy();
+
+    // There is nothing left to stop.
+    setConnection("connected");
+    pressEscape();
+    await waitFor(() => expect(closeMock).toHaveBeenCalledTimes(1));
+    expect(callMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a gateway that goes away after the answer changes nothing", async () => {
+    renderQQ();
+    await askAndGetId("hi", "s-whole");
+    emitNotif({ method: "engine.streamToken", params: { streamId: "s-whole", text: "All of it" } });
+    emitNotif({ method: "engine.streamDone", params: { streamId: "s-whole", model: "m" } });
+    setConnection("disconnected");
+    expect(screen.getByText("All of it")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it.each([
     ["an error", new Error("The gateway is not running"), "The gateway is not running"],
     ["anything else", "refused", "refused"],
@@ -172,14 +214,7 @@ describe("QuickQuery", () => {
   });
 
   it("a second question stops the first and takes its place", async () => {
-    const replies: ((r: { streamId: string }) => void)[] = [];
-    callMock.mockImplementation((method) =>
-      method === "engine.askStream"
-        ? new Promise((resolve) => {
-            replies.push(resolve);
-          })
-        : Promise.resolve({ ok: true }),
-    );
+    const replies = askRepliesByHand();
     renderQQ();
     submitPrompt("first");
     submitPrompt("second");
@@ -195,6 +230,32 @@ describe("QuickQuery", () => {
     expect(screen.getByText("NEW")).toBeTruthy();
     expect(screen.queryByText(/OLD/)).toBeNull();
     expect(callMock).not.toHaveBeenCalledWith("engine.cancelStream", { streamId: "two" });
+
+    // The gateway reports the stop of the first; the second goes on, and can still be stopped.
+    emitNotif({
+      method: "engine.streamError",
+      params: { streamId: "one", code: "cancelled", error: "Stream cancelled" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    pressEscape();
+    await waitFor(() =>
+      expect(callMock).toHaveBeenCalledWith("engine.cancelStream", { streamId: "two" }),
+    );
+  });
+
+  it("keeps the second answer's first words when the replies come in order", async () => {
+    const replies = askRepliesByHand();
+    renderQQ();
+    submitPrompt("first");
+    submitPrompt("second");
+    await waitFor(() => expect(replies).toHaveLength(2));
+    replies[0]?.({ streamId: "one" });
+    await waitFor(() =>
+      expect(callMock).toHaveBeenCalledWith("engine.cancelStream", { streamId: "one" }),
+    );
+    emitNotif({ method: "engine.streamToken", params: { streamId: "two", text: "Quick" } });
+    replies[1]?.({ streamId: "two" });
+    expect(await screen.findByText("Quick")).toBeTruthy();
   });
 
   it("does not call IPC when prompt is empty or whitespace", async () => {

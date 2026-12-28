@@ -3,6 +3,11 @@ use std::sync::OnceLock;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
+use crate::hitl_popup;
+
+/// The window's name inside the app; `capabilities/quick-query.json` lets its page close it.
+pub const LABEL: &str = "quick-query";
+
 /// The Quick Query window's title.
 pub const TITLE: &str = "Nimbus — Quick Query";
 
@@ -44,27 +49,23 @@ pub fn hotkey_failure(state: State<'_, HotkeyFailure>) -> Option<HotkeyFailureVi
 }
 
 pub fn spawn_or_focus(app: &AppHandle) -> tauri::Result<()> {
-    if let Some(existing) = app.get_webview_window("quick-query") {
+    if let Some(existing) = app.get_webview_window(LABEL) {
         let _ = existing.show();
         let _ = existing.set_focus();
         return Ok(());
     }
-    let window = WebviewWindowBuilder::new(
-        app,
-        "quick-query",
-        WebviewUrl::App("index.html#/quick".into()),
-    )
-    // Without a title the window is "Tauri App" to Alt+Tab and screen readers (2026-12-12
-    // Windows smoke pass); the HITL popup names itself the same way.
-    .title(TITLE)
-    .inner_size(560.0, 220.0)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .center()
-    .focused(true)
-    .build()?;
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#/quick".into()))
+        // Without a title the window is "Tauri App" to Alt+Tab and screen readers (2026-12-12
+        // Windows smoke pass); the HITL popup names itself the same way.
+        .title(TITLE)
+        .inner_size(560.0, 220.0)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .center()
+        .focused(true)
+        .build()?;
 
     let handle_for_event = app.clone();
     window.on_window_event(move |event| {
@@ -72,13 +73,26 @@ pub fn spawn_or_focus(app: &AppHandle) -> tauri::Result<()> {
             let hnd = handle_for_event.clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-                if let Some(win) = hnd.get_webview_window("quick-query") {
+                // The approval window takes the focus, often for this very question: the rest of
+                // the answer comes after it.
+                if hnd.get_webview_window(hitl_popup::LABEL).is_some() {
+                    return;
+                }
+                if let Some(win) = hnd.get_webview_window(LABEL) {
                     let _ = win.close();
                 }
             });
         }
     });
     Ok(())
+}
+
+/// Gives the window the focus back when the approval window over it is gone. Without the focus it
+/// would hear neither Esc nor a click outside.
+pub fn focus_if_open(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(LABEL) {
+        let _ = win.set_focus();
+    }
 }
 
 #[cfg(test)]
@@ -100,6 +114,14 @@ mod tests {
             std::env::consts::OS == "macos",
             "{HOTKEY}"
         );
+    }
+
+    #[test]
+    fn the_permission_to_close_names_this_window_alone() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/quick-query.json"))
+                .expect("the capability is JSON");
+        assert_eq!(capability["windows"], serde_json::json!([super::LABEL]));
     }
 
     #[test]

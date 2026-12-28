@@ -65,6 +65,21 @@ function requiredPermissions(): Map<string, string> {
   return needed;
 }
 
+/** Files that reach a window in any way other than `getCurrentWindow().<name>(`, the form read below. */
+function otherWindowUses(): string[] {
+  return sourceFiles(SRC)
+    .filter((file) => {
+      const text = readFileSync(file, "utf8");
+      const imports = [
+        ...text.matchAll(/import\s+([^;]*?)\s+from\s+"@tauri-apps\/api\/(?:window|webview\w*)"/g),
+      ].map((m) => m[1]);
+      const named = text.match(/\bgetCurrentWindow\b/g)?.length ?? 0;
+      const called = text.match(/\bgetCurrentWindow\(\)\s*\.\s*\w+\(/g)?.length ?? 0;
+      return imports.some((i) => i !== "{ getCurrentWindow }") || named !== imports.length + called;
+    })
+    .map((file) => basename(file));
+}
+
 /** The files that call `getCurrentWindow().<name>(`, by name. Event methods need no permission of their own. */
 function ownWindowCalls(): Map<string, string[]> {
   const calls = new Map<string, string[]>();
@@ -90,6 +105,7 @@ describe("the renderer's capability covers its plugin calls", () => {
   });
 
   it("lets the Quick Query popup close itself, the one thing a page does to its window", () => {
+    expect(otherWindowUses()).toEqual([]);
     expect([...ownWindowCalls()]).toEqual([["close", ["QuickQuery.tsx"]]]);
     expect([...grantedTo("quick-query")]).toContain("core:window:allow-close");
     for (const other of ["main", "hitl-popup"]) {

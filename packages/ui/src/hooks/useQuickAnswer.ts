@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createIpcClient } from "../ipc/client";
 import type { JsonRpcNotification } from "../ipc/types";
 import { useNimbusStore } from "../store";
@@ -59,6 +59,14 @@ export function useQuickAnswer(): QuickAnswer {
     [appendToken, markDone, markFailed],
   );
   useGatewayNotifications(show);
+
+  // A gateway that goes away sends nothing more, not even an error.
+  const connected = useNimbusStore((s) => s.connectionState === "connected");
+  useEffect(() => {
+    if (connected || question.current === null) return;
+    question.current = null;
+    markFailed("The connection to the gateway was lost before the answer was complete.");
+  }, [connected, markFailed]);
 
   const stop = useCallback(async () => {
     const running = question.current;
