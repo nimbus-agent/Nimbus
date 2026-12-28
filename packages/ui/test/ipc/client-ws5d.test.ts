@@ -164,6 +164,26 @@ describe("WS5-D — workflow IPC wrappers", () => {
     });
   });
 
+  it("workflowSave passes a schedule and its zone on", async () => {
+    invokeMock.mockResolvedValueOnce({ id: "wf-3" });
+    await createIpcClient().workflowSave({
+      name: "Weekly",
+      stepsJson: "[]",
+      schedule: "0 9 * * 1",
+      scheduleTz: "Europe/Berlin",
+    });
+    expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
+      method: "workflow.save",
+      params: {
+        name: "Weekly",
+        description: null,
+        stepsJson: "[]",
+        schedule: "0 9 * * 1",
+        scheduleTz: "Europe/Berlin",
+      },
+    });
+  });
+
   it("workflowDelete calls workflow.delete with name", async () => {
     invokeMock.mockResolvedValueOnce({ ok: true });
     await createIpcClient().workflowDelete("Deploy");

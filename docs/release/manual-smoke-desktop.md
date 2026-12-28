@@ -40,6 +40,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 ### 1.1 First-run onboarding (fresh install)
 
 - [ ] App opens to `/onboarding/welcome` when no `onboarding_completed` meta exists.
+- [ ] It still does after the gateway has run for some minutes with no connector set up (its connector rows then all read `not_configured`).
 - [ ] Welcome page renders heading + Continue / Skip.
 - [ ] **Skip** → navigates to `/`; relaunch does **not** show onboarding again.
 - [ ] **Continue** → navigates to `/onboarding/connect` showing 6 connector cards (Google Drive, GitHub, Slack, Linear, Notion, Gmail).
@@ -47,6 +48,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] **Authenticate** is disabled with no selection; with ≥ 1 selected it shows "Authenticating…" per card.
 - [ ] A connector that completes OAuth flips to "Connected"; once any connector connects, app navigates to `/onboarding/syncing`.
 - [ ] Syncing page shows live item-count incrementing every ~5 s.
+- [ ] Syncing page counts only the connectors that are set up as syncing (one after the first connector, not about 100).
 - [ ] **Open Dashboard** navigates to `/`.
 
 ### 1.2 Returning-user routing
@@ -166,6 +168,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 - [ ] Main window opens to Dashboard within 2 s.
 - [ ] Metric strip shows non-zero values (items, embeddings, p95, size).
 - [ ] Connector tiles render with health dot + last-sync time.
+- [ ] With no connector set up, "No connectors configured. Open onboarding." shows above the tiles; it goes away once one is set up.
 - [ ] Hovering a degraded tile shows `degradationReason` in a tooltip.
 - [ ] Audit feed lists recent entries newest-first.
 - [ ] Switching away for 1 minute → no network activity (verify in DevTools Network tab); return → immediate refetch.
@@ -190,6 +193,15 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 - [ ] Reject → action aborts; audit row shows `rejected`.
 - [ ] Close popup (X) without responding → the tray tooltip reads "Nimbus (1 pending)" and the sidebar's **HITL** entry shows the badge; its page says "1 pending action." with **Open popup**, which reopens the popup on the same request.
 - [ ] Trigger a `file.delete` consent request → Approve does **not** receive initial focus (deny-list).
+
+### 2.4 Workflows page
+
+- [ ] **New workflow** with one prompt step saves; `nimbus workflow list --json` shows `[{"run": "..."}]`, and **Run** runs it.
+- [ ] Save a workflow with the CLI that has a label, `continueOnError` and a query step. Open it in the app and save without a change: `nimbus workflow list --json` shows the same steps.
+- [ ] A step that cannot be saved (an empty prompt, broken JSON) shows which step and why; the stored workflow is unchanged.
+- [ ] **New workflow** with the name of an existing one is refused, and the existing one is unchanged.
+- [ ] Edit a scheduled workflow: the dialog names the schedule, and after Save `nimbus schedule list` still shows it.
+- [ ] A run that fails shows the workflow's name and the reason on the page.
 
 ---
 

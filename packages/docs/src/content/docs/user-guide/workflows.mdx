@@ -165,8 +165,8 @@ automatically after each execution.
 The CLI does not yet have a `nimbus workflow runs` subcommand, so in a terminal run
 history is read by querying the index directly with `nimbus query --sql` (the
 `workflow_run` and `workflow_run_step` tables). The desktop app's **Workflows panel**
-shows recent runs for each saved workflow with per-step status badges and output
-previews.
+shows the last 10 runs of each saved workflow, with start time, duration, status and a
+link to the audit entry.
 
 ---
 

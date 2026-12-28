@@ -59,11 +59,12 @@ export const automationMethods: Pick<
     name: string;
     description?: string;
     stepsJson: string;
+    schedule?: string;
+    scheduleTz?: string;
   }): Promise<WorkflowSaveResult> {
     return await this.call<WorkflowSaveResult>("workflow.save", {
-      name: params.name,
+      ...params,
       description: params.description ?? null,
-      stepsJson: params.stepsJson,
     });
   },
   async workflowDelete(name: string): Promise<{ ok: boolean }> {

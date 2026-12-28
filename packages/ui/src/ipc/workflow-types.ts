@@ -7,6 +7,8 @@ export interface WorkflowSummary {
   readonly steps_json: string;
   readonly created_at: number;
   readonly updated_at: number;
+  readonly schedule?: string | null;
+  readonly schedule_tz?: string | null;
 }
 
 export interface WorkflowListResult {
@@ -40,6 +42,8 @@ export interface WorkflowSaveResult {
 }
 
 export interface WorkflowRunResult {
-  readonly ok: boolean;
   readonly dryRun: boolean;
+  /** `error` when a step stopped the run; the call itself still succeeds. */
+  readonly status?: string;
+  readonly stepResults?: ReadonlyArray<{ readonly status: string; readonly error?: string }>;
 }
