@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:4425b4736138cbfecef5a3b8b42c2e3b201940fba1476e0d52c428a7ac8681cf
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:1a562f2bcf4659f5fd66d449fa5f6ed796d75196e7aa39b15daa91408c1aa2f1
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4977,7 +4977,7 @@ import { createHash } from "node:crypto";
 function publisherKeyFingerprint(base64Key) {
   return createHash("sha256").update(Buffer.from(base64Key, "base64")).digest("hex").slice(0, 32);
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/agents/guard-factory.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/agents/guard-factory.js
 function createBriefGuard(kind, extra, opts) {
   const requireQuery = opts?.requireQuery ?? false;
   return (x) => {
@@ -4995,7 +4995,7 @@ function createBriefGuard(kind, extra, opts) {
   };
 }
 
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/agents/brief-guards.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/agents/brief-guards.js
 var STRICT = { requireQuery: true };
 var isExpertBrief = createBriefGuard("expert", (b) => Array.isArray(b["ranked"]), STRICT);
 var isImpactBrief = createBriefGuard("impact", (b) => Array.isArray(b["affected"]), STRICT);
@@ -5015,15 +5015,15 @@ var isOncallBrief = createBriefGuard("oncall", (b) => typeof b["incident"] === "
 var isExcellenceBrief = createBriefGuard("excellence", (b) => Array.isArray(b["services"]), STRICT);
 var isNegotiateBrief = createBriefGuard("negotiate", (b) => typeof b["subject"] === "object" && b["subject"] !== null && Array.isArray(b["unavailableEvidence"]), STRICT);
 var isPremortemBrief = createBriefGuard("premortem", (b) => Array.isArray(b["services"]) && typeof b["cohort"] === "object" && b["cohort"] !== null && Array.isArray(b["risks"]) && Array.isArray(b["themes"]) && Array.isArray(b["watchers"]), STRICT);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/contract-version.js
-var CONTRACT_VERSION_PATTERN = /^[1-9][0-9]*$/;
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/internal/json-pointer.js
+var escapePointerToken = (token) => token.replaceAll("~", "~0").replaceAll("/", "~1");
 
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/contract-tests.js
-var PERMS = new Set(["read", "write", "delete"]);
-var HITL = new Set(["write", "delete"]);
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/internal/narrow.js
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/rule-shapes.js
 var ALL_BLANK = /^[\p{White_Space}\uFEFF]*$/u;
 var BLANK_CHAR = /[\p{White_Space}\uFEFF]/u;
-var SEMVER_PREFIX = /^[0-9]+\.[0-9]+\.[0-9]+/;
 function isNonBlankString(v) {
   return typeof v === "string" && !ALL_BLANK.test(v);
 }
@@ -5049,14 +5049,6 @@ function trimBlank(s) {
   }
   return s.slice(start, end);
 }
-var REQUIRED_STRING_FIELDS = [
-  "id",
-  "displayName",
-  "version",
-  "description",
-  "author",
-  "entrypoint"
-];
 function requiredStringRule(field) {
   const rule = `manifest.${field}.required`;
   return {
@@ -5100,6 +5092,8 @@ function arrayEntryRule(field, allowed) {
     }
   };
 }
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/permissions-rules.js
 var HOST_LABEL = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`;
 var HOST_LENGTH_LOOKAHEAD = `(?=[^:]{1,253}(?::|$))`;
 var PORT_SUFFIX = String.raw`(?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?`;
@@ -5109,12 +5103,6 @@ var PATH_ENTRY = /^(?!(?:[^/\\]*[/\\])*\.\.(?:[/\\]|$))[\s\S]+$/;
 var PERMISSION_KEYS = new Set(["network", "filesystem"]);
 var PATH_LISTS = ["read", "write"];
 var FILESYSTEM_KEYS = new Set(["read", "write"]);
-function isPlainObject2(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-function pointerToken(key) {
-  return key.replaceAll("~", "~0").replaceAll("/", "~1");
-}
 function isNetworkEntry(entry) {
   return typeof entry === "string" && NETWORK_ENTRY.test(entry) && !NETWORK_ALL_NUMERIC.test(entry);
 }
@@ -5123,16 +5111,16 @@ function isPathEntry(entry) {
 }
 function permissionsObject(manifest) {
   const value = manifest["permissions"];
-  return isPlainObject2(value) ? value : undefined;
+  return isRecord(value) ? value : undefined;
 }
 function filesystemObject(manifest) {
   const value = permissionsObject(manifest)?.["filesystem"];
-  return isPlainObject2(value) ? value : undefined;
+  return isRecord(value) ? value : undefined;
 }
 function unknownKeyViolations(rule, object, allowed, base, label) {
   return Object.keys(object).filter((key) => !allowed.has(key)).map((key) => ({
     rule,
-    path: `${base}/${pointerToken(key)}`,
+    path: `${base}/${escapePointerToken(key)}`,
     message: `unknown ${label} key: ${key}`
   }));
 }
@@ -5165,7 +5153,7 @@ var PERMISSIONS_TYPE = {
   ],
   check: (manifest) => {
     const value = manifest["permissions"];
-    return Array.isArray(value) || isPlainObject2(value) ? [] : [
+    return Array.isArray(value) || isRecord(value) ? [] : [
       {
         rule: "manifest.permissions.type",
         path: "/permissions",
@@ -5215,7 +5203,7 @@ var PERMISSIONS_FILESYSTEM = {
   ],
   check: (manifest) => {
     const value = permissionsObject(manifest)?.["filesystem"];
-    return value === undefined || isPlainObject2(value) ? [] : [
+    return value === undefined || isRecord(value) ? [] : [
       {
         rule: "manifest.permissions.filesystem",
         path: "/permissions/filesystem",
@@ -5276,6 +5264,12 @@ var PERMISSIONS_PATH_ENTRY = {
     return violations;
   }
 };
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-version.js
+var CONTRACT_VERSION_PATTERN = /^[1-9][0-9]*$/;
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/runtime-rules.js
+var SEMVER_PREFIX = /^[0-9]+\.[0-9]+\.[0-9]+/;
 var RUNTIME_ENUM = {
   id: "manifest.runtime.enum",
   field: "runtime",
@@ -5378,6 +5372,18 @@ var CONTRACT_VERSIONS_ENTRY = {
     return violations;
   }
 };
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/manifest-rules.js
+var PERMS = new Set(["read", "write", "delete"]);
+var HITL = new Set(["write", "delete"]);
+var REQUIRED_STRING_FIELDS = [
+  "id",
+  "displayName",
+  "version",
+  "description",
+  "author",
+  "entrypoint"
+];
 var MANIFEST_RULES = [
   ...REQUIRED_STRING_FIELDS.map(requiredStringRule),
   RUNTIME_ENUM,
@@ -5398,6 +5404,7 @@ var MANIFEST_RULES = [
   CONTRACT_VERSIONS_NONEMPTY,
   CONTRACT_VERSIONS_ENTRY
 ];
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/row-data-tools.js
 var ROW_DATA_TOOL_SEGMENTS = new Set([
   "query",
   "queries",
@@ -5423,7 +5430,7 @@ var ROW_DATA_TOOL_SEGMENTS = new Set([
   "export",
   "download"
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/crypto/canonical-json.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/crypto/canonical-json.js
 class NonIntegerNumberInManifest extends Error {
   name = "NonIntegerNumberInManifest";
 }
@@ -5458,13 +5465,7 @@ function canonicalize(value, depth = 0) {
   }
   if (typeof value === "object") {
     const obj = value;
-    const keys = Object.keys(obj).sort((a, b) => {
-      if (a < b)
-        return -1;
-      if (a > b)
-        return 1;
-      return 0;
-    });
+    const keys = Object.keys(obj).sort((a, b) => a < b ? -1 : 1);
     return "{" + keys.map((k) => `${JSON.stringify(k)}:${canonicalize(obj[k], depth + 1)}`).join(",") + "}";
   }
   throw new UnsupportedManifestValueType;
@@ -5474,7 +5475,7 @@ function canonicalizeManifest(manifest) {
   delete clone["signature"];
   return new TextEncoder().encode(canonicalize(clone));
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/crypto/verify-signature.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/crypto/verify-signature.js
 class PublisherKeyMismatch extends Error {
   name = "PublisherKeyMismatch";
 }
@@ -5537,7 +5538,7 @@ var ED25519_PKCS8_PREFIX = new Uint8Array([
   4,
   32
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/internal/whitespace.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/internal/whitespace.js
 var NORMATIVE_WHITESPACE = new Set([
   9,
   10,
@@ -5565,7 +5566,7 @@ var NORMATIVE_WHITESPACE = new Set([
   12288,
   65279
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/distribution-channel.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/distribution-channel.js
 var KNOWN_CHANNELS = new Set([
   "homebrew",
   "scoop",
@@ -5577,7 +5578,7 @@ var KNOWN_CHANNELS = new Set([
   "desktop"
 ]);
 var BOM = String.fromCodePoint(65279);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/item-types.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/item-types.js
 var KNOWN_ITEM_TYPES = [
   "account",
   "api_endpoint",
@@ -5649,9 +5650,9 @@ var KNOWN_ITEM_TYPES = [
   "worker"
 ];
 var KNOWN = new Set(KNOWN_ITEM_TYPES);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/ipc/ndjson-line-reader.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/ipc/ndjson-line-reader.js
 var IPC_MAX_LINE_BYTES = 1024 * 1024;
-// ../../../node_modules/.bun/@nimbus-dev+sdk@4.1.0/node_modules/@nimbus-dev/sdk/dist/testing/sandbox-protocol.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/testing/sandbox-protocol.js
 var NETWORK_BLOCKED_CODES = new Set([
   "ECONNREFUSED",
   "EPERM",
@@ -5943,13 +5944,13 @@ function parseDependencyObject(depId, o) {
     ...typeof fp === "string" ? { rootKeyFingerprint: fp.toLowerCase() } : {}
   };
 }
-function isPlainObject3(value) {
+function isPlainObject2(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function parseDependsOn(value) {
   if (value === undefined)
     return;
-  if (!isPlainObject3(value)) {
+  if (!isPlainObject2(value)) {
     throw new Error("extension manifest dependsOn must be an object");
   }
   const out = {};
@@ -5957,7 +5958,7 @@ function parseDependsOn(value) {
     if (depId.trim() === "") {
       throw new Error("extension manifest dependsOn keys must be non-empty strings");
     }
-    out[depId] = isPlainObject3(spec) ? parseDependencyObject(depId, spec) : { range: parseDependencyRange(depId, spec, `dependsOn.${depId}`) };
+    out[depId] = isPlainObject2(spec) ? parseDependencyObject(depId, spec) : { range: parseDependencyRange(depId, spec, `dependsOn.${depId}`) };
   }
   return Object.keys(out).length === 0 ? undefined : out;
 }
@@ -6009,7 +6010,7 @@ function parseRequires(value) {
 function grantsAnyPermission(raw) {
   if (raw === undefined)
     return false;
-  if (!isPlainObject3(raw))
+  if (!isPlainObject2(raw))
     return true;
   const isEmptyList = (v) => v === undefined || Array.isArray(v) && v.length === 0;
   if (!isEmptyList(raw["network"]))
@@ -6017,7 +6018,7 @@ function grantsAnyPermission(raw) {
   const fs = raw["filesystem"];
   if (fs === undefined)
     return false;
-  return !isPlainObject3(fs) || !isEmptyList(fs["read"]) || !isEmptyList(fs["write"]);
+  return !isPlainObject2(fs) || !isEmptyList(fs["read"]) || !isEmptyList(fs["write"]);
 }
 function assertStarterPackShape(o, blocks) {
   if (o["entry"] !== undefined || o["entrypoint"] !== undefined) {
@@ -9170,7 +9171,7 @@ var errorText = (e) => e instanceof Error ? e.message : String(e);
 function refuseScores(path, why) {
   return new Error(`refusing to sign: the scores input (${path}) ${why}`);
 }
-function isPlainObject4(v) {
+function isPlainObject3(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function readScores(path) {
@@ -9189,7 +9190,7 @@ function readScores(path) {
   } catch {
     throw refuseScores(path, "is not valid JSON");
   }
-  if (!isPlainObject4(parsed))
+  if (!isPlainObject3(parsed))
     throw refuseScores(path, "is not a JSON object");
   return new Map(Object.entries(parsed));
 }
@@ -9198,7 +9199,7 @@ var MALFORMED = "its scores.json entry is malformed (want exactly packageSha256 
 var BASELINE_UNBOUND = "its scores.json entry is not a baseline entry for this package (want exactly packageSha256 and baseline); ignored";
 var BASELINE_INVALID = "its scores.json baseline is invalid; signed without a baseline";
 function failedCode(error) {
-  const c = isPlainObject4(error) ? error["code"] : undefined;
+  const c = isPlainObject3(error) ? error["code"] : undefined;
   return typeof c === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(c) ? c : "ERR_EVAL_FAILED";
 }
 var sortedKeys = (o) => Object.keys(o).sort(codeUnitCompare).join(",");
@@ -9213,7 +9214,7 @@ function judgeBaselineOnly(scores, v) {
   const raw = scores.get(`${v.id}@${v.version}`);
   if (raw === undefined)
     return { ok: true };
-  if (!isPlainObject4(raw) || sortedKeys(raw) !== "baseline,packageSha256" || raw["packageSha256"] !== v.packageSha256) {
+  if (!isPlainObject3(raw) || sortedKeys(raw) !== "baseline,packageSha256" || raw["packageSha256"] !== v.packageSha256) {
     return { ok: true, baselineIgnored: BASELINE_UNBOUND };
   }
   return { ok: true, ...baselineOf(raw) };
@@ -9226,7 +9227,7 @@ function judgeSuite(scores, v) {
       reason: "it has eval suites and scores.json has no score for it; not signed without a score"
     };
   }
-  if (!isPlainObject4(raw))
+  if (!isPlainObject3(raw))
     return { ok: false, reason: MALFORMED };
   const keys = sortedKeys(raw);
   const withBaseline = keys.startsWith("baseline,");
@@ -11721,7 +11722,7 @@ var SHARED5 = { git: exports_git_tree, io: GHA_IO, now: Date.now };
 var ENTRY_KEY_RE = /^(.+)@([^@]+)$/;
 var ENVELOPE_KEYS = new Set(["format", "nimbusVersion", "extensions"]);
 var LIVENESS_KEY_REFUSAL = 'input "liveness-key" is not a liveness signing key: expected the base64 of a 32-byte Ed25519 seed';
-function isPlainObject5(v) {
+function isPlainObject4(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function entryProblem(key, raw, now) {
@@ -11770,7 +11771,7 @@ function readEnvelope2(path, expectedVersion) {
   } catch {
     throw new Error("refusing the results file: it is not valid JSON");
   }
-  if (!isPlainObject5(doc) || !Object.keys(doc).every((k) => ENVELOPE_KEYS.has(k))) {
+  if (!isPlainObject4(doc) || !Object.keys(doc).every((k) => ENVELOPE_KEYS.has(k))) {
     throw new Error("refusing the results file: it is not an object of exactly format, nimbusVersion and extensions");
   }
   if (doc["format"] !== 1)
@@ -11783,7 +11784,7 @@ function readEnvelope2(path, expectedVersion) {
     throw new Error(`refusing the results file: it was produced for Nimbus ${code(version)}, not the ${code(expectedVersion)} this job was told`);
   }
   const raw = doc["extensions"];
-  if (!isPlainObject5(raw)) {
+  if (!isPlainObject4(raw)) {
     throw new Error("refusing the results file: extensions is not an object");
   }
   return { nimbusVersion: version, raw };

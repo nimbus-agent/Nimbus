@@ -52,7 +52,7 @@
         "@clack/prompts": "^1.9.0",
         "@nimbus-dev/client": "^0.34.1",
         "@nimbus-dev/registry-format": "workspace:*",
-        "@nimbus-dev/sdk": "^4.1.0",
+        "@nimbus-dev/sdk": "^4.2.0",
         "ink": "^8.0.0",
         "pino": "^10.4.0",
         "react": "^19.3.1",
@@ -87,7 +87,7 @@
         "@mastra/mcp": "^2.10.0",
         "@nimbus-dev/connectors": "^0.39.0",
         "@nimbus-dev/registry-format": "workspace:*",
-        "@nimbus-dev/sdk": "^4.1.0",
+        "@nimbus-dev/sdk": "^4.2.0",
         "@noble/hashes": "^2.4.0",
         "@scure/bip39": "^2.4.0",
         "@sigstore/bundle": "5.0.1",
@@ -122,7 +122,7 @@
       "name": "@nimbus-dev/registry-format",
       "version": "0.0.0",
       "dependencies": {
-        "@nimbus-dev/sdk": "^4.1.0",
+        "@nimbus-dev/sdk": "^4.2.0",
         "semver": "^7.8.6",
         "tar": "^8.0.5",
         "tweetnacl": "^1.0.3",
@@ -627,7 +627,7 @@
 
     "@nimbus-dev/registry-format": ["@nimbus-dev/registry-format@workspace:packages/registry-format"],
 
-    "@nimbus-dev/sdk": ["@nimbus-dev/sdk@4.1.0", "", {}, "sha512-542rkKMlr86iYXUMNmg/DWu0RvUltzkhhhgLKHbgeGpjOxK92TJDZYH/8tgh3cfdkWSxulp7yj5bGo/H4ly27Q=="],
+    "@nimbus-dev/sdk": ["@nimbus-dev/sdk@4.2.0", "", {}, "sha512-6AEOrXtVqLMasViAhBMj53keYmgs6vRV6JY+J34+T0uMwL9PGRWwa6t72greGXK4qLKlv+4pqh6aKVMEY/SQnA=="],
 
     "@nimbus/cli": ["@nimbus/cli@workspace:packages/cli"],
 
