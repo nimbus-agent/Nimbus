@@ -182,7 +182,7 @@ export function useRunControl(deps: Deps): RunControl {
         await stopModel(res.streamId);
         return;
       }
-      store.dispatch({ type: "stream-started", runId, streamId: res.streamId });
+      store.dispatch({ type: "stream-started", runId, streamId: res.streamId, at: clock.now() });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       logger.debug({ event: "tui.submit.error", err: msg }, "submit failed");

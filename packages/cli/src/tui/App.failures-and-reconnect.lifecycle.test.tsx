@@ -311,9 +311,12 @@ describe("Ctrl+C", () => {
     clock.advance(50);
     await flush();
     const told = stub.calls.map((c) => c.method);
-    expect(told).toContain("consent.respond");
+    expect(stub.calls.filter((c) => c.method === "consent.respond").map((c) => c.params)).toEqual([
+      { requestId: "r1", approved: false, answerSource: "human" },
+    ]);
     expect(told).not.toContain("engine.cancelStream");
     expect(app.frame()).toContain("Thinking…");
+    expect(app.exits()).toBe(0);
   });
 
   test("two presses in one go stop once and do not exit", async () => {

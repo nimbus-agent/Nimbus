@@ -77,11 +77,49 @@ describe("flush", () => {
     expect(flush(read("\x1b[").state).events).toEqual([]);
   });
 
-  test("ends a paste whose end mark never came", () => {
+  test("gives up a paste whose end mark did not come, and keeps the part of the mark", () => {
     const open = read("\x1b[200~hello\r\x03\x1b[20").state;
     expect(flush(open)).toEqual({
       events: [{ type: "paste", text: "hello\r\x03" }],
-      state: initialParserState,
+      state: { pending: "\x1b[20", paste: null, late: true },
+    });
+    expect(flush(read("\x1b[200~").state).events).toEqual([]);
+  });
+});
+
+describe("after a paste was given up", () => {
+  const late = flush(read("\x1b[200~one").state).state;
+  const after = (...chunks: string[]) => {
+    let state = late;
+    const events = chunks.flatMap((chunk) => {
+      const parsed = feed(state, chunk);
+      state = parsed.state;
+      return parsed.events;
+    });
+    return { events, late: state.late };
+  };
+
+  test("everything up to the end mark is its text, cut at any position", () => {
+    const input = "a\r\x1b\x03r\x1b[201~";
+    for (let i = 0; i <= input.length; i++) {
+      const { events, late: open } = after(input.slice(0, i), input.slice(i));
+      expect(open).toBe(false);
+      expect(events.every((e) => e.type === "paste")).toBe(true);
+      expect(events.map((e) => (e.type === "paste" ? e.text : "")).join("")).toBe("a\r\x1b\x03r");
+    }
+    expect(after("b\x1b[201~x").events).toEqual([
+      { type: "paste", text: "b" },
+      { type: "char", text: "x" },
+    ]);
+  });
+
+  test("Ctrl+C alone is the key and ends it; a new paste ends it too", () => {
+    const ctrlC = { type: "key", key: "ctrl-c" } as const;
+    expect(after("\x03")).toEqual({ events: [ctrlC], late: false });
+    expect(after("\x03\x03")).toEqual({ events: [ctrlC, ctrlC], late: false });
+    expect(after("\x1b[200~two\x1b[201~")).toEqual({
+      events: [{ type: "paste", text: "two" }],
+      late: false,
     });
   });
 });

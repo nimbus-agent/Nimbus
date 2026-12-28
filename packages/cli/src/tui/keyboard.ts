@@ -39,8 +39,8 @@ interface Deps {
 interface Chunk {
   /** It holds more than one key, so none of them approves. */
   readonly multi: boolean;
-  /** The request on screen when it arrived: its keys answer no other one. */
-  readonly front: string | undefined;
+  /** What was on screen when it arrived: its keys answer and stop nothing else. */
+  readonly shot: ScreenShot;
   /** What was on screen when an Esc cut off from this chunk was pressed. */
   readonly escShot: ScreenShot | undefined;
 }
@@ -79,18 +79,29 @@ export class Keyboard {
     this.history = await readHistory(this.deps.historyPath);
   }
 
+  /** A paste was given up and its end mark has not come: keys are read as its text. */
+  get latePaste(): boolean {
+    return this.parser.late;
+  }
+
   dispose(): void {
     this.timer?.();
   }
 
   data(text: string): void {
-    const escWasWaiting = this.parser.pending === ESC;
+    const escWasWaiting = this.parser.pending === ESC && !this.parser.late;
+    // Taken before the keys act: one that ends this chunk must not mean what they brought up.
+    const shot = screenShot(this.deps.store.getState());
     const { events, state } = feed(this.parser, text);
     this.parser = state;
     const keys = events.length + (state.pending === "" ? 0 : 1);
-    this.route(events, keys > 1, escWasWaiting ? this.escShot : undefined);
+    this.route(events, {
+      multi: keys > 1,
+      shot,
+      escShot: escWasWaiting ? this.escShot : undefined,
+    });
     if (state.pending === ESC) {
-      this.escShot = screenShot(this.deps.store.getState());
+      this.escShot = shot;
     }
     this.wait();
   }
@@ -98,22 +109,22 @@ export class Keyboard {
   /** A lone Esc, or a paste without its end mark, is acted on when nothing more arrives. */
   private wait(): void {
     this.timer?.();
-    const { paste, pending } = this.parser;
-    if (paste === null && pending === "") {
+    const { paste, pending, late } = this.parser;
+    if (late || (paste === null && pending === "")) {
       return;
     }
     const ms = paste === null ? ESC_WAIT_MS : PASTE_WAIT_MS;
     this.timer = this.deps.clock.after(ms, () => {
-      const { events } = flush(this.parser);
-      this.parser = initialParserState;
-      this.route(events, false, this.escShot);
+      const { events, state } = flush(this.parser);
+      this.parser = state;
+      const shot = screenShot(this.deps.store.getState());
+      this.route(events, { multi: false, shot, escShot: this.escShot });
     });
   }
 
-  private route(events: KeyEvent[], multi: boolean, escShot: ScreenShot | undefined): void {
-    const front = this.deps.store.getState().hitlQueue[0]?.requestId;
+  private route(events: KeyEvent[], chunk: Chunk): void {
     events.forEach((event, i) => {
-      this.press(event, { multi, front, escShot: i === 0 ? escShot : undefined });
+      this.press(event, i === 0 ? chunk : { ...chunk, escShot: undefined });
     });
     this.deps.changed();
   }
@@ -136,7 +147,7 @@ export class Keyboard {
       (event.key === "up" || event.key === "down") &&
       now - state.hitlShownAt >= APPROVE_AFTER_SHOWN_MS;
     if (event.type === "key" && event.key === "escape") {
-      control.escape(chunk.escShot ?? screenShot(state));
+      control.escape(chunk.escShot ?? chunk.shot);
     } else if (event.type === "paste") {
       this.paste(event.text);
     } else if (box !== undefined) {
@@ -154,7 +165,7 @@ export class Keyboard {
     box: HitlRequest,
     chunk: Chunk,
   ): void {
-    if (box.requestId !== chunk.front) {
+    if (box.requestId !== chunk.shot.front) {
       return;
     }
     const name = event.type === "char" ? event.text : event.key;

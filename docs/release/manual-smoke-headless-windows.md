@@ -133,6 +133,7 @@ mode con cols=80  lines=40   # the boxes follow the width
 mode con cols=120 lines=40
 mode con cols=120 lines=10   # short: Ink unmounts, exit code 0
 mode con cols=120 lines=40   # restore
+nimbus tui                   # it has exited: launch it again for 1.7
 ```
 
 ### 1.7 Cancel semantics (inside TUI)
@@ -153,6 +154,8 @@ While tokens stream:
 Skip on Windows. The smoke checklist explicitly limits this to Linux + macOS. Windows SIGINT is covered by §1.7.
 
 ### 1.9 Paste safety (inside TUI)
+
+The last check of 1.7 closed the app: launch `nimbus tui` again.
 
 Paste this 5-paragraph block (~2 KB) into the input box:
 

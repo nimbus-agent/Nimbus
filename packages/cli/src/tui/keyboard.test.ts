@@ -287,6 +287,56 @@ describe("the approval keys", () => {
     expect(keys.editor.text).toBe("half a ques");
   });
 
+  test("an Esc that ends a chunk means the request the chunk arrived on", () => {
+    const { type, shots, told, clock, ask } = setup();
+    ask(R1);
+    ask(R2);
+    clock.advance(2_000);
+    type("r\x1b");
+    clock.advance(50);
+    expect(told).toEqual(["reject r1", "escape r1"]);
+    ask(R1);
+    type("r\x1b\x1b");
+    expect(shots.map((s) => s.front)).toEqual(["r1", "r2"]);
+  });
+
+  test("the rest of a stalled paste never approves, sends or rejects; Ctrl+C still works", () => {
+    const { type, told, clock, ask, keys } = setup();
+    ask(R1);
+    clock.advance(2_000);
+    type("\x1b[200~first ");
+    clock.advance(2_000);
+    expect(keys.latePaste).toBe(true);
+    for (const chunk of ["a", "\r", "r", "\x1b"]) {
+      clock.advance(1_000);
+      type(chunk);
+    }
+    clock.advance(1_000);
+    expect(told).toEqual([]);
+    expect(keys.editor.text).toBe("first a\nr");
+    type("[201~");
+    expect(keys.latePaste).toBe(false);
+    clock.advance(499);
+    type("a");
+    expect(told).toEqual([]);
+    clock.advance(500);
+    type("a");
+    expect(told).toEqual(["approve r1"]);
+  });
+
+  test("a line break in the rest of a stalled paste does not send it", () => {
+    const { type, told, clock, keys } = setup();
+    type("\x1b[200~question");
+    clock.advance(2_000);
+    type("\r");
+    expect(told).toEqual([]);
+    type("\x03");
+    expect(told).toEqual(["ctrl-c"]);
+    type("\r");
+    expect(told).toEqual(["ctrl-c", "submit question"]);
+    expect(keys.latePaste).toBe(false);
+  });
+
   test("an open paste survives the box", () => {
     const { type, told, ask, keys } = setup();
     type("\x1b[200~first ");

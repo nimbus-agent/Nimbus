@@ -44,11 +44,16 @@ export function localityOf(status: unknown, route: Route): boolean | undefined {
   return typeof local === "boolean" ? local : undefined;
 }
 
-async function questionModel(client: Client): Promise<ModelName | undefined> {
+/** `named` gets the name before the slower question where the model runs. */
+async function questionModel(
+  client: Client,
+  named: (model: ModelName) => void,
+): Promise<ModelName | undefined> {
   const route = questionRoute(await client.call<unknown>("llm.getRouterStatus"));
   if (route === undefined) {
     return undefined;
   }
+  named({ name: route.modelName, isLocal: undefined });
   const isLocal = await client.call<unknown>("llm.status").then(
     (status) => localityOf(status, route),
     () => undefined,
@@ -69,7 +74,9 @@ export function useHeader(client: Client, store: TuiStore, clock: Clock): void {
       .then((version) => {
         store.dispatch({ type: "header-info", version });
       });
-    void questionModel(client)
+    void questionModel(client, (model) => {
+      store.dispatch({ type: "header-info", model, partial: true });
+    })
       .catch(none)
       .then((model) => {
         store.dispatch({ type: "header-info", model });

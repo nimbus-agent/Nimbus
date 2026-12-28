@@ -29,11 +29,14 @@ export interface ParserState {
   readonly pending: string;
   /** The text of a paste whose end mark has not come; `null` when no paste is open. */
   readonly paste: string | null;
+  /** The last paste was given up before its end mark came: what still comes belongs to it. */
+  readonly late: boolean;
 }
 
-export const initialParserState: ParserState = { pending: "", paste: null };
+export const initialParserState: ParserState = { pending: "", paste: null, late: false };
 
 export const ESC = "\x1b";
+const PASTE_START = `${ESC}[200~`;
 const PASTE_END = `${ESC}[201~`;
 
 const CONTROL_KEYS: Readonly<Record<string, KeyName>> = {
@@ -149,7 +152,44 @@ export interface Parsed {
   readonly state: ParserState;
 }
 
+/** Splits off the start of an end mark at the end of `text`. */
+function cutEndMark(text: string): { readonly text: string; readonly mark: string } {
+  for (let n = PASTE_END.length - 1; n > 0; n--) {
+    if (text.endsWith(PASTE_END.slice(0, n))) {
+      return { text: text.slice(0, -n), mark: PASTE_END.slice(0, n) };
+    }
+  }
+  return { text, mark: "" };
+}
+
+function pasteEvents(text: string): KeyEvent[] {
+  return text === "" ? [] : [{ type: "paste", text }];
+}
+
+/**
+ * The rest of a paste that was given up: text up to its end mark, so that it cannot send or approve.
+ * Only a chunk of nothing but Ctrl+C is a key press, and ends it: the mark may never come.
+ */
+function feedLate(state: ParserState, chunk: string): Parsed {
+  if (chunk !== "" && chunk.replaceAll("\x03", "") === "") {
+    return { events: Array.from(chunk, () => key("ctrl-c")), state: initialParserState };
+  }
+  const all = (state.pending + chunk).replaceAll(PASTE_START, "");
+  const end = all.indexOf(PASTE_END);
+  if (end === -1) {
+    const { text, mark } = cutEndMark(all);
+    return { events: pasteEvents(text), state: { pending: mark, paste: null, late: true } };
+  }
+  const rest = feed(initialParserState, all.slice(end + PASTE_END.length));
+  // The end counts as input even without text: what follows it at once must not approve.
+  const last: KeyEvent = { type: "paste", text: all.slice(0, end) };
+  return { events: [last, ...rest.events], state: rest.state };
+}
+
 export function feed(state: ParserState, chunk: string): Parsed {
+  if (state.late) {
+    return feedLate(state, chunk);
+  }
   const events: KeyEvent[] = [];
   let input = state.pending + chunk;
   let paste = state.paste;
@@ -160,7 +200,7 @@ export function feed(state: ParserState, chunk: string): Parsed {
       const all = paste + input.slice(at);
       const end = all.indexOf(PASTE_END);
       if (end === -1) {
-        return { events, state: { pending: "", paste: all } };
+        return { events, state: { pending: "", paste: all, late: false } };
       }
       events.push({ type: "paste", text: all.slice(0, end) });
       paste = null;
@@ -170,7 +210,7 @@ export function feed(state: ParserState, chunk: string): Parsed {
     }
     const read = input[at] === ESC ? readEscape(input, at) : readPlain(input, at);
     if (read === null) {
-      return { events, state: { pending: input.slice(at), paste: null } };
+      return { events, state: { pending: input.slice(at), paste: null, late: false } };
     }
     at += read.length;
     if (read.event === "paste-start") {
@@ -179,23 +219,15 @@ export function feed(state: ParserState, chunk: string): Parsed {
       events.push(read.event);
     }
   }
-  return { events, state: { pending: "", paste } };
+  return { events, state: { pending: "", paste, late: false } };
 }
 
-/** No more bytes are coming: a lone Esc is the key, and a paste without an end mark is over. */
+/** Nothing came for a while: a lone Esc is the key, and an open paste is given up. */
 export function flush(state: ParserState): Parsed {
-  const events: KeyEvent[] = [];
   if (state.paste !== null) {
-    let text = state.paste;
-    for (let n = PASTE_END.length - 1; n > 0; n--) {
-      if (text.endsWith(PASTE_END.slice(0, n))) {
-        text = text.slice(0, -n);
-        break;
-      }
-    }
-    events.push({ type: "paste", text });
-  } else if (state.pending === ESC) {
-    events.push(key("escape"));
+    const { text, mark } = cutEndMark(state.paste);
+    return { events: pasteEvents(text), state: { pending: mark, paste: null, late: true } };
   }
+  const events = state.pending === ESC ? [key("escape")] : [];
   return { events, state: initialParserState };
 }

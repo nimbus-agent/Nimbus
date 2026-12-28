@@ -25,16 +25,62 @@ interface Scan {
   readonly style: Style;
   /** Markers found to have no partner further on: a long line is searched once for each. */
   readonly dead: Set<string>;
+  /** Where each searched text stands next, or -1: the scan only goes forward. */
+  readonly next: Map<string, number>;
+}
+
+function nextOf(scan: Scan, wanted: string, from: number): number {
+  const known = scan.next.get(wanted);
+  if (known !== undefined && (known === -1 || known >= from)) {
+    return known;
+  }
+  const at = scan.text.indexOf(wanted, from);
+  scan.next.set(wanted, at);
+  return at;
+}
+
+/** How many backticks stand at `at`. */
+function ticksAt(text: string, at: number): number {
+  let end = at;
+  while (text.charAt(end) === "`") {
+    end += 1;
+  }
+  return end - at;
+}
+
+/** Where the closing backticks of the code opened at `at` start: a run of the same length. */
+function codeClose(scan: Scan, at: number, ticks: number): number {
+  const marker = "`".repeat(ticks);
+  if (scan.dead.has(marker)) {
+    return -1;
+  }
+  let from = at + ticks;
+  for (let run = scan.text.indexOf("`", from); run !== -1; run = scan.text.indexOf("`", from)) {
+    const length = ticksAt(scan.text, run);
+    if (length === ticks) {
+      return run;
+    }
+    from = run + length;
+  }
+  scan.dead.add(marker);
+  return -1;
+}
+
+/** One space on each side is not part of the code: it lets the code start with a backtick. */
+function codeText(raw: string): string {
+  const padded = raw.startsWith(" ") && raw.endsWith(" ") && raw.trim() !== "";
+  return padded ? raw.slice(1, -1) : raw;
 }
 
 function codeAt(scan: Scan, at: number): Token | null {
-  const close = scan.text.indexOf("`", at + 1);
-  if (close <= at + 1) {
+  const ticks = ticksAt(scan.text, at);
+  const close = codeClose(scan, at, ticks);
+  if (close === -1) {
     return null;
   }
   return {
-    end: close + 1,
-    spans: [{ ...scan.style, text: scan.text.slice(at + 1, close), code: true }],
+    end: close + ticks,
+    spans: [{ ...scan.style, text: codeText(scan.text.slice(at + ticks, close)), code: true }],
   };
 }
 
@@ -42,8 +88,8 @@ function linkAt(scan: Scan, at: number): Token | null {
   if (scan.dead.has("[")) {
     return null;
   }
-  const middle = scan.text.indexOf("](", at + 1);
-  const close = middle === -1 ? -1 : scan.text.indexOf(")", middle + 2);
+  const middle = nextOf(scan, "](", at + 1);
+  const close = middle === -1 ? -1 : nextOf(scan, ")", middle + 2);
   if (close === -1) {
     scan.dead.add("[");
     return null;
@@ -59,12 +105,29 @@ function linkAt(scan: Scan, at: number): Token | null {
   };
 }
 
-/** The closing marker: not after a space, and for `*` not a part of `**`. */
-function closerAt(text: string, marker: string, from: number): number {
-  for (let at = text.indexOf(marker, from); at !== -1; at = text.indexOf(marker, at + 1)) {
-    const lone = marker.length === 2 || (text[at - 1] !== "*" && text[at + 1] !== "*");
-    if (lone && text[at - 1] !== " ") {
+/** Not after a space, and for `*` not a part of `**`. */
+function closes(text: string, marker: string, at: number): boolean {
+  const lone = marker.length === 2 || (text[at - 1] !== "*" && text[at + 1] !== "*");
+  return lone && text[at - 1] !== " " && text.startsWith(marker, at);
+}
+
+/** Where the text goes on after the backticks at `at`, with the code they open if they do. */
+function afterTicks(scan: Scan, at: number): number {
+  const ticks = ticksAt(scan.text, at);
+  const close = codeClose(scan, at, ticks);
+  return (close === -1 ? at : close) + ticks;
+}
+
+/** The closing marker; one inside code is text. */
+function closerAt(scan: Scan, marker: string, from: number): number {
+  let at = from;
+  while (at < scan.text.length) {
+    if (scan.text[at] === "`") {
+      at = afterTicks(scan, at);
+    } else if (closes(scan.text, marker, at)) {
       return at;
+    } else {
+      at += 1;
     }
   }
   return -1;
@@ -76,7 +139,7 @@ function emphasisAt(scan: Scan, at: number): Token | null {
   if (first === undefined || first === " " || first === "*" || scan.dead.has(marker)) {
     return null;
   }
-  const close = closerAt(scan.text, marker, at + marker.length + 1);
+  const close = closerAt(scan, marker, at + marker.length);
   if (close === -1) {
     scan.dead.add(marker);
     return null;
@@ -99,8 +162,13 @@ function tokenAt(scan: Scan, at: number): Token | null {
   return ch === "*" ? emphasisAt(scan, at) : null;
 }
 
+/** How much text a marker without a partner is: `**` and a run of backticks stay whole. */
+function unpaired(text: string, at: number): number {
+  return text.startsWith("**", at) ? 2 : Math.max(1, ticksAt(text, at));
+}
+
 function inline(text: string, style: Style): Span[] {
-  const scan: Scan = { text, style, dead: new Set() };
+  const scan: Scan = { text, style, dead: new Set(), next: new Map() };
   const spans: Span[] = [];
   let plain = 0;
   let at = 0;
@@ -112,8 +180,7 @@ function inline(text: string, style: Style): Span[] {
   while (at < text.length) {
     const token = tokenAt(scan, at);
     if (token === null) {
-      // `**` without a partner stays two characters of text, not the start of an italic.
-      at += text.startsWith("**", at) ? 2 : 1;
+      at += unpaired(text, at);
       continue;
     }
     addPlain(at);

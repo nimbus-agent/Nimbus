@@ -86,11 +86,19 @@ describe("statusText", () => {
     expect(statusText(answered(null), none, NOW)).toBe("connector status unavailable");
   });
 
-  test("names the watchers that fired, and says nothing of them when unknown", () => {
+  test("names the watchers that fired; unknown ones are not taken for quiet ones", () => {
     const fired = answered({ watchers: [watcher("w1", 1_000)] }, true);
     expect(statusText(answered([]), fired, NOW)).toBe(
       "0 connectors ok · 0 need attention · 1 watcher fired (stale)",
     );
-    expect(statusText(answered([]), failed, NOW)).toBe("0 connectors ok · 0 need attention");
+    const texts = [noAnswer, none, failed, answered(null)].map((w) =>
+      statusText(answered([]), w, NOW),
+    );
+    expect(texts).toEqual([
+      "0 connectors ok · 0 need attention",
+      "0 connectors ok · 0 need attention",
+      "0 connectors ok · 0 need attention · watchers unavailable",
+      "0 connectors ok · 0 need attention · watchers unavailable",
+    ]);
   });
 });

@@ -12,7 +12,7 @@ const R1 = { requestId: "r1", prompt: "Merge PR 7?", label: "github.pr.merge" };
 const R2 = { requestId: "r2", prompt: "Post to #x?", label: "slack.message.post" };
 
 const ASK: TuiAction = { type: "submit", query: "q", at: 1_000 };
-const STARTED: TuiAction = { type: "stream-started", runId: 1, streamId: "s1" };
+const STARTED: TuiAction = { type: "stream-started", runId: 1, streamId: "s1", at: 4_000 };
 const RUNNING: readonly TuiAction[] = [ASK, STARTED];
 const token = (text: string): TuiAction => ({ type: "stream-token", streamId: "s1", text });
 const request = (r: typeof R1, at = 2_000): TuiAction => ({
@@ -200,6 +200,53 @@ describe("requests", () => {
     expect(tuiReducer(early, answered("r1", false)).mode).toBe("submitting");
   });
 
+  test("text that came before it, but has no id yet, is printed above its prompt", () => {
+    const held = reduce([ASK, token("why"), request(R1, 100), request(R2, 200)]);
+    expect(held.mode).toBe("awaiting-hitl");
+    expect(printed(held).slice(2)).toEqual([]);
+    // No key can approve what is not on the screen.
+    expect(held.hitlShownAt).toBe(Number.POSITIVE_INFINITY);
+    const shown = tuiReducer(held, STARTED);
+    expect(printed(shown).slice(2)).toEqual(["answer:why", "prompt:github.pr.merge"]);
+    expect(shown.hitlShownAt).toBe(4_000);
+    expect(shown.promptHeld).toBe(false);
+  });
+
+  test("a word of a stopped answer does not hold back a request during a standup", () => {
+    const standup: TuiAction = { type: "standup-start", at: 2_000 };
+    const s = reduce([...RUNNING, { type: "cancel" }, standup, token("late"), request(R1, 3_000)]);
+    expect(printed(s).at(-1)).toBe("prompt:github.pr.merge");
+    expect(s.hitlShownAt).toBe(3_000);
+  });
+
+  test("a held request can still be rejected or stopped, and ends with the run", () => {
+    const held = [ASK, token("why"), request(R1)];
+    const rejected = reduce([...held, answered("r1", false)]);
+    expect(rejected.promptHeld).toBe(false);
+    expect(rejected.mode).toBe("submitting");
+    const stopped = reduce([...held, { type: "cancel" }]);
+    expect(printed(stopped)).toContain("outcome:✗ rejected github.pr.merge");
+    expect(stopped.promptHeld).toBe(false);
+    expect(printed(reduce([...held, DONE, STARTED])).join()).not.toContain("prompt:");
+  });
+
+  test.each([
+    ["a closing fence", ["```py\nx\n``", "`\nafter\n\n"], [null, "```", null], ["after"]],
+    ["an opening fence", ["see\n``", "`py\nx\n```\nafter\n\n"], [null, null, null], ["after"]],
+    ["a fence with half its language", ["```p", "y\nx\n```\nafter\n\n"], [null, null], ["after"]],
+  ] as const)("%s cut in two by a request is still one", (_name, [one, two], fences, last) => {
+    const s = reduce([...RUNNING, token(one), request(R1), answered("r1", false), token(two)]);
+    const answers = s.entries.filter((e) => e.kind === "answer");
+    expect(answers.map((e) => e.openFence)).toEqual([...fences]);
+    expect(answers.at(-1)?.text.trim()).toBe(last[0]);
+    expect(s.openFence).toBeNull();
+  });
+
+  test("a half-written sentence is not held back: it can explain the request", () => {
+    const s = reduce([...RUNNING, token("ok\nI will now merge"), request(R1)]);
+    expect(printed(s).slice(2)).toEqual(["answer:ok\nI will now merge", "prompt:github.pr.merge"]);
+  });
+
   test("inside an open code fence, both parts are code", () => {
     const s = reduce([...RUNNING, token("```py\na = 1\n"), request(R1), token("b\n```\n")]);
     const answers = s.entries.filter((e) => e.kind === "answer");
@@ -224,6 +271,21 @@ describe("the header", () => {
   test("is added when both calls have settled", () => {
     expect(printed(reduce([info]))).toEqual([]);
     expect(reduce([info, model]).entries).toEqual([
+      { kind: "header", version: "1.2.3", model: { name: "m", isLocal: true } },
+    ]);
+  });
+
+  test("a name whose place is still asked for does not settle the call, and is not lost", () => {
+    const named: TuiAction = {
+      type: "header-info",
+      model: { name: "m", isLocal: undefined },
+      partial: true,
+    };
+    expect(printed(reduce([info, named]))).toEqual([]);
+    expect(reduce([info, named, { type: "header-due" }]).entries).toEqual([
+      { kind: "header", version: "1.2.3", model: { name: "m", isLocal: undefined } },
+    ]);
+    expect(reduce([info, named, model]).entries).toEqual([
       { kind: "header", version: "1.2.3", model: { name: "m", isLocal: true } },
     ]);
   });

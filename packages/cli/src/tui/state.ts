@@ -1,4 +1,4 @@
-import { fenceAfter, takeCompleteBlocks, withoutLastNewlines } from "./blocks.ts";
+import { fenceAfter, takeCompleteBlocks, unfinishedFence, withoutLastNewlines } from "./blocks.ts";
 import { type ModelName, placeOf, type TuiEntry } from "./entries.ts";
 
 /** One `consent.request` the owner has not answered yet, reduced to what is shown. */
@@ -39,6 +39,8 @@ export interface TuiState {
   /** The choice and the arrival time belong to the first request only. */
   readonly hitlSelected: HitlChoice;
   readonly hitlShownAt: number;
+  /** The first request's prompt waits for text that came before it and has no stream id yet. */
+  readonly promptHeld: boolean;
   readonly entries: readonly TuiEntry[];
   readonly header: {
     readonly version: string | undefined;
@@ -51,7 +53,7 @@ export interface TuiState {
 
 export type TuiAction =
   | { type: "submit"; query: string; at: number }
-  | { type: "stream-started"; runId: number; streamId: string }
+  | { type: "stream-started"; runId: number; streamId: string; at: number }
   | { type: "stream-token"; streamId: string; text: string }
   | { type: "stream-done"; streamId: string; at: number; model?: ModelName | undefined }
   | { type: "stream-error"; streamId: string; error: string }
@@ -62,7 +64,13 @@ export type TuiAction =
   | { type: "cancel" }
   | { type: "disconnect" }
   | { type: "reconnect" }
-  | { type: "header-info"; version?: string | undefined; model?: ModelName | undefined }
+  | {
+      type: "header-info";
+      version?: string | undefined;
+      model?: ModelName | undefined;
+      /** More is still to come from the same call. */
+      partial?: boolean;
+    }
   | { type: "header-due" }
   | { type: "command-output"; command: string; lines: readonly string[] }
   | { type: "standup-start"; at: number }
@@ -86,6 +94,7 @@ export const initialTuiState: TuiState = {
   hitlQueue: [],
   hitlSelected: "reject",
   hitlShownAt: 0,
+  promptHeld: false,
   entries: [],
   header: { version: undefined, model: undefined, waiting: 2, added: false },
 };
@@ -139,13 +148,18 @@ function appendAnswer(state: TuiState, text: string, openFence: string | null): 
   return { ...append(state, entry), answerStarted: true };
 }
 
-/** Moves the text so far into the entries, and keeps a fence it left open. */
-function flushLive(state: TuiState): TuiState {
-  if (state.liveBuffer === "") {
+/** Moves the first `end` characters of the text so far into the entries, and keeps a fence they left open. */
+function flushLive(state: TuiState, end = state.liveBuffer.length): TuiState {
+  if (end === 0) {
     return state;
   }
-  const printed = appendAnswer(state, withoutLastNewlines(state.liveBuffer), state.openFence);
-  return { ...printed, liveBuffer: "", openFence: fenceAfter(state.liveBuffer, state.openFence) };
+  const text = state.liveBuffer.slice(0, end);
+  const printed = appendAnswer(state, withoutLastNewlines(text), state.openFence);
+  return {
+    ...printed,
+    liveBuffer: state.liveBuffer.slice(end),
+    openFence: fenceAfter(text, state.openFence),
+  };
 }
 
 /** A run that is over takes its open requests with it: the gateway has settled them. */
@@ -158,6 +172,7 @@ function endRun(state: TuiState): TuiState {
     early: [],
     openFence: null,
     hitlQueue: [],
+    promptHeld: false,
   });
 }
 
@@ -195,23 +210,40 @@ function streamDone(state: TuiState, at: number, model: ModelName | undefined): 
   return endRun(printed);
 }
 
-/** Puts the first request's prompt under the text so far, with Reject selected. */
+/**
+ * Puts the first request's prompt under the text so far, with Reject selected. A code fence whose
+ * marker is cut off here waits for its rest: split in two, it would never open or close.
+ */
 function present(state: TuiState, at: number): TuiState {
   const front = state.hitlQueue[0];
   if (front === undefined) {
-    return state;
+    return { ...state, promptHeld: false };
   }
-  const printed = append(flushLive(state), {
+  const end = unfinishedFence(state.liveBuffer, state.openFence);
+  const printed = append(flushLive(state, end), {
     kind: "prompt",
     label: front.label,
     text: front.prompt,
   });
-  return { ...printed, hitlSelected: "reject", hitlShownAt: at };
+  return { ...printed, hitlSelected: "reject", hitlShownAt: at, promptHeld: false };
+}
+
+/** The box takes the keys at once, but nothing is approved before its prompt is printed. */
+function hold(state: TuiState): TuiState {
+  return {
+    ...state,
+    hitlSelected: "reject",
+    hitlShownAt: Number.POSITIVE_INFINITY,
+    promptHeld: true,
+  };
 }
 
 function hitlRequested(state: TuiState, request: HitlRequest, at: number): TuiState {
   const queued = { ...state, hitlQueue: [...state.hitlQueue, request] };
-  const next = state.hitlQueue.length === 0 ? present(queued, at) : queued;
+  // A standup has no stream id to wait for: what is early then belongs to a stopped answer.
+  const held = state.submitting && !state.standup && state.early.length > 0;
+  const show = held ? hold(queued) : present(queued, at);
+  const next = state.hitlQueue.length === 0 ? show : queued;
   // A request can be shown to a gateway that was thought gone: it takes the keys.
   return { ...next, mode: "awaiting-hitl" };
 }
@@ -295,7 +327,7 @@ function headerInfo(
       ...state.header,
       version: action.version ?? state.header.version,
       model: action.model ?? state.header.model,
-      waiting: state.header.waiting - 1,
+      waiting: state.header.waiting - (action.partial === true ? 0 : 1),
     },
   };
   return next.header.waiting > 0 ? next : withHeader(next);
@@ -319,12 +351,16 @@ function stream(state: TuiState, action: StreamAction): TuiState {
   }
 }
 
-function streamStarted(state: TuiState, runId: number, streamId: string): TuiState {
+function streamStarted(
+  state: TuiState,
+  { runId, streamId, at }: Extract<TuiAction, { type: "stream-started" }>,
+): TuiState {
   if (runId !== state.runId || !state.submitting) {
     return state;
   }
   const started = settled({ ...state, submitting: false, activeStreamId: streamId, early: [] });
-  return state.early.reduce((next, action) => stream(next, action), started);
+  const replayed = state.early.reduce((next, action) => stream(next, action), started);
+  return replayed.promptHeld ? present(replayed, at) : replayed;
 }
 
 type Reducers = {
@@ -341,7 +377,7 @@ const REDUCERS: Reducers = {
   "command-output": (s, a) =>
     append(s, { kind: "query", text: `/${a.command}` }, { kind: "listing", lines: a.lines }),
   clear: (s) => clear(s),
-  "stream-started": (s, a) => streamStarted(s, a.runId, a.streamId),
+  "stream-started": (s, a) => streamStarted(s, a),
   "stream-token": stream,
   "stream-done": stream,
   "stream-error": stream,
