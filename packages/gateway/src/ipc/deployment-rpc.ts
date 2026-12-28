@@ -16,7 +16,7 @@ export class DeploymentRpcError extends Error {
 export interface DeploymentRpcContext {
   readonly db: Database;
   readonly nowMs?: () => number;
-  readonly deployEnvironments?: readonly string[];
+  readonly deployEnvironmentsFor?: AnnotateOptions["deployEnvironmentsFor"];
   /**
    * Graphs the annotated deployment (Phase 10 IC2): `annotateDeployment` never reaches the graph populator,
    * so without this no `deployment` entity exists until `nimbus index regraph`. Called with the stored item
@@ -45,7 +45,9 @@ function annotateDeploymentRpc(
   const nowMs = (ctx.nowMs ?? (() => Date.now()))();
   try {
     const opts: AnnotateOptions =
-      ctx.deployEnvironments === undefined ? {} : { deployEnvironments: ctx.deployEnvironments };
+      ctx.deployEnvironmentsFor === undefined
+        ? {}
+        : { deployEnvironmentsFor: ctx.deployEnvironmentsFor };
     const value = annotateDeployment(ctx.db, input, nowMs, opts);
     try {
       ctx.graphDeployment?.(`deployment:${value.external_id}`);

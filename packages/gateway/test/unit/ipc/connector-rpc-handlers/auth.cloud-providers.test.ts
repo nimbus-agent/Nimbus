@@ -109,7 +109,10 @@ describe("handleConnectorAuth — aws", () => {
       localIndex,
     );
 
-    await expect(handleConnectorAuth(ctx)).rejects.toMatchObject({ rpcCode: -32602 });
+    await expect(handleConnectorAuth(ctx)).rejects.toMatchObject({
+      rpcCode: -32602,
+      message: expect.stringContaining("--aws-region … or --aws-profile …"),
+    });
     await assertVaultKeyAbsent(vault, "aws.access_key_id");
   });
 

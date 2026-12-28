@@ -73,8 +73,8 @@ export interface ConnectorWriteRow {
   /**
    * A bound write (Phase 9.7 D0b, I54): the gateway runs this row's PREPARE read at the gate and
    * injects the values it binds into the write's input; the caller never supplies them. Set with
-   * {@link withBound}. Five rows declare one: the GitHub and GitLab multi-file commits (D1c) and
-   * the Terraform apply, Terraform destroy and CloudFormation deploy (D2).
+   * {@link withBound}. Declared by the GitHub and GitLab multi-file commits (D1c), the Terraform
+   * applies and destroy and the CloudFormation deploy (D2), and the Kubernetes manifest apply (D3a).
    */
   readonly bound?: BoundWrite;
   /**
