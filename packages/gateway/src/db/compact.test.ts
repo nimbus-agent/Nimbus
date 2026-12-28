@@ -90,9 +90,14 @@ describe("compactDatabase", () => {
     const other = new Database(dbPath);
     other.run("BEGIN IMMEDIATE");
     try {
-      expect(() => compactDatabase(dbPath, { ...roomy, busyTimeoutMs: 50 })).toThrow(
+      let started = false;
+      const onStart = (): void => {
+        started = true;
+      };
+      expect(() => compactDatabase(dbPath, { ...roomy, busyTimeoutMs: 50, onStart })).toThrow(
         /Another program is using .* Nothing was changed/,
       );
+      expect(started).toBe(false);
     } finally {
       other.run("ROLLBACK");
       other.close();

@@ -77,7 +77,12 @@ export async function runDbCompactRole(
     if (!existsSync(dbPath)) throw new Error(`There is no database yet (${dbPath}).`);
     const report = await whileNoGatewayRuns(paths.socketPath, () => {
       refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
-      return compactDatabase(dbPath, { volumeOf, tempDir: sqliteTempDir() });
+      return compactDatabase(dbPath, {
+        volumeOf,
+        tempDir: sqliteTempDir(),
+        onStart: () =>
+          say("stdout", "Compacting the database. This can take a few minutes on a large index."),
+      });
     }).catch((err: unknown) => {
       throw explainStartFailure(err, paths);
     });

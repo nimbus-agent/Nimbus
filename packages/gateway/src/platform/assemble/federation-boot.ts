@@ -52,6 +52,7 @@ import { OWNER_PROMPT_TIMEOUT_MS } from "../../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
 import type { PlatformPaths } from "../paths.ts";
+import { explainTakenPort } from "../port-in-use.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
 import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
 import { isBootedOperatorValid } from "./operator-validity.ts";
@@ -340,7 +341,10 @@ export async function bootFederationIntoIpcOpts(
   });
   // Register the stop callback BEFORE start() so a throw from start() can't leak the server.
   sidecarStops.push(() => void built.lanServer.stop());
-  await built.lanServer.start();
+  await built.lanServer.start().catch((err: unknown) => {
+    const setting = "[lan] port in nimbus.toml";
+    throw explainTakenPort(err, { what: "LAN access", port: lanCfg.port, setting });
+  });
   const addr = built.lanServer.listenAddr();
   if (addr !== undefined && federationCfg.mdnsEnabled) {
     // Never an unhandled rejection: a panic between start() and here is expected (logged at debug).

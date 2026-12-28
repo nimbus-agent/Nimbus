@@ -15,6 +15,7 @@ import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { processEnvGet } from "../env-access.ts";
 import type { PlatformPaths } from "../paths.ts";
+import { namingTheTakenPort } from "../port-in-use.ts";
 
 export interface HttpSidecarOpts {
   resolveScimToken?: () => Promise<string>;
@@ -132,15 +133,24 @@ export function collectSidecarsFromEnv(
   const httpPort = parseSidecarPortEnv(processEnvGet("NIMBUS_HTTP_PORT"));
   if (httpPort !== undefined) {
     sidecarStops.push(
-      startReadOnlyHttpServer(
-        join(paths.dataDir, "nimbus.db"),
-        httpPort,
-        buildReadOnlyHttpServerOpts(paths.configDir, httpOpts),
-      ).stop,
+      namingTheTakenPort(
+        { what: "The HTTP API", port: httpPort, setting: "NIMBUS_HTTP_PORT" },
+        () =>
+          startReadOnlyHttpServer(
+            join(paths.dataDir, "nimbus.db"),
+            httpPort,
+            buildReadOnlyHttpServerOpts(paths.configDir, httpOpts),
+          ).stop,
+      ),
     );
   }
   const metricsPort = parseSidecarPortEnv(processEnvGet("NIMBUS_METRICS_PORT"));
   if (metricsPort !== undefined) {
-    sidecarStops.push(startMetricsServer(() => db, metricsPort).stop);
+    sidecarStops.push(
+      namingTheTakenPort(
+        { what: "The metrics server", port: metricsPort, setting: "NIMBUS_METRICS_PORT" },
+        () => startMetricsServer(() => db, metricsPort).stop,
+      ),
+    );
   }
 }

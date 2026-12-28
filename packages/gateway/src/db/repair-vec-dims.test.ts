@@ -7,6 +7,7 @@ import { repairIndex } from "./repair.ts";
 function twoDimensionDb(): Database {
   const db = new Database(":memory:");
   db.exec(`
+    CREATE TABLE item (id TEXT PRIMARY KEY);
     CREATE TABLE _schema_migrations (version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at INTEGER NOT NULL);
     CREATE TABLE sync_state (connector_id TEXT PRIMARY KEY, last_sync_at INTEGER, next_sync_token TEXT);
     CREATE TABLE scheduler_state (service_id TEXT PRIMARY KEY, cursor TEXT);

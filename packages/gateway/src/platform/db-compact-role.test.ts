@@ -104,8 +104,9 @@ async function run(): Promise<{ code: number; said: string[] }> {
 test("the role compacts the database of the profile", async () => {
   setupDb(join(dir, "nimbus.db")).close();
   const { code, said } = await run();
-  expect(said).toHaveLength(1);
-  expect(said[0]).toStartWith("stdout: The database is ");
+  expect(said).toHaveLength(2);
+  expect(said[0]).toStartWith("stdout: Compacting the database.");
+  expect(said[1]).toStartWith("stdout: The database is ");
   expect(code).toBe(0);
 });
 
@@ -120,6 +121,7 @@ test("the role refuses without a database, with a newer one, and while a gateway
   const gateway = await listening();
   const busy = await run();
   expect(busy.code).toBe(1);
+  expect(busy.said).toHaveLength(1);
   expect(busy.said[0]).toContain("Another Nimbus gateway is already running for this profile");
   await closed(gateway);
 

@@ -65,11 +65,13 @@ describe("statusLine", () => {
     expect(statusLine([forge("monday", "issue", "3463019717")], "3463019717", "")).toBeUndefined();
   });
 
-  test("five items at most, each once", () => {
+  test("five items at most, each once, and how many more there are", () => {
     const items = [1, 1, 2, 3, 4, 5, 6].map((n) => jira(`A-${n}`, "Open"));
     const line = statusLine(items, "A-1 A-2 A-3 A-4 A-5 A-6", "") ?? "";
     expect(line.match(/is Open/g)).toHaveLength(5);
     expect(line).not.toContain("A-6");
+    expect(line).toEndWith("; and 1 more._");
+    expect(statusLine(items.slice(0, 6), "A-1 A-2 A-3 A-4 A-5", "")).not.toContain("more");
   });
 
   test("a state cannot bring a link, a picture or markup", () => {
