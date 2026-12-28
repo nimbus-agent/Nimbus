@@ -203,8 +203,10 @@ describe("I63 the payload-bearing audit reads (step 2)", () => {
       expect(src.slice(bodyStart).trimStart()).toMatch(first);
     }
     // Each export alias names itself, so the refusal says which method was asked.
-    expect(src).toContain(`"audit.exportAll": (_p, c) => handleAuditExport("audit.exportAll", c),`);
-    expect(src).toContain(`"audit.export": (_p, c) => handleAuditExport("audit.export", c),`);
+    expect(src).toContain(
+      `"audit.exportAll": (p, c) => handleAuditExport("audit.exportAll", p, c),`,
+    );
+    expect(src).toContain(`"audit.export": (p, c) => handleAuditExport("audit.export", p, c),`);
     expect(src).toContain(`"audit.list": handleAuditList,`);
   });
 

@@ -111,7 +111,10 @@ export function buildCandidateSql(p: ReembedParams): {
   sql: string;
   params: Array<string | number>;
 } {
-  const params: Array<string | number> = [p.model];
+  // Stored chunks carry the real name of the model that `local` stands for.
+  const params: Array<string | number> = [
+    p.model === "local" ? "Xenova/all-MiniLM-L6-v2" : p.model,
+  ];
   let sql = `SELECT i.id AS id, i.service AS service, i.type AS type,
                     i.title AS title, i.body_preview AS body_preview
              FROM item i WHERE NOT EXISTS (

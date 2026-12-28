@@ -340,7 +340,7 @@ nimbus start --no-wizard        # Skip first-run onboarding hints
 
 The Gateway starts in the background and listens on the platform-native IPC socket. On first start it prints next-step hints (connect a service, run `nimbus doctor`) unless `--no-wizard` is passed or the index already contains items.
 
-The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console.
+The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console. The Gateway deletes its own daily files and those of the CLI (`cli-YYYY-MM-DD.log`) after 30 days.
 
 If the index was written by a newer Nimbus (its `PRAGMA user_version` is above this build's schema), the Gateway refuses to open it and exits, and `nimbus start` exits `1` with the refusal (`ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…`) as its last output line. The index gets no schema, data or journal-mode change; install the newer Nimbus (or a newer one still) to open it.
 
@@ -381,6 +381,8 @@ nimbus status --drift           # Include IaC drift hints alongside status
 nimbus status --json            # One JSON object; `--verbose` / `--drift` add keys to it
 nimbus status --json | jq -r '.version'
 ```
+
+It also shows the size of the database, how much of it is empty when that is 100 MB or more, and any old database that a restore put aside in the backups folder. Above 2 GB, or with less than 2 GB free on the disk, it names `nimbus db compact` when that would help.
 
 `nimbus status` reads exactly three flags — `--verbose`, `--drift`, and `--json`. Any other dash-argument is silently ignored.
 
@@ -5779,7 +5781,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); results never include raw item bodies.
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it.
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"
@@ -6834,7 +6836,7 @@ nimbus db repair --yes --json
 
 **`--json` shape.** The structured repair report: `{ outcomes: [{ action, status: "applied" | "skipped" | "error", detail? }], repairedAt: string }`, where `action` is one of `vec_orphan_delete` / `fts5_rebuild` / `orphaned_sync_tokens_delete` / `foreign_key_cascade_delete` and `repairedAt` is an ISO timestamp. The pre-rendered human report is dropped, not embedded.
 
-**Repair actions:** Delete orphaned vec rows + re-queue resync, FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
+**Repair actions:** Delete vec rows that belong to no item and no saved conversation + re-queue resync, detach conversation entries that had lost their vector (their text stays, but they are not found by meaning any more), FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
 
 ---
 
@@ -6849,6 +6851,17 @@ nimbus db snapshot
 The command takes no arguments and prints the path of the snapshot it wrote. Snapshots are stored under `<dataDir>/snapshots/`, named `nimbus-<epoch-ms>.db.gz`. (`<dataDir>/backups/` is a different directory — it holds the automatic pre-migration backups listed by `nimbus db backups list`.)
 
 ---
+
+### `nimbus db compact`
+
+Gives the empty space inside `nimbus.db` back to the disk. Nimbus reuses that space by itself, so this is only for getting disk space back, for example after you removed a large connector. Nothing in the index changes.
+
+```bash
+nimbus stop
+nimbus db compact
+```
+
+The Gateway must be stopped; the command refuses while one runs. It needs free disk space of about three times the used size of the database, and says how much when there is too little. A database of 2.5 GB took 21 seconds on a Windows computer with an SSD.
 
 ### `nimbus db restore <snapshot>`
 
@@ -8431,7 +8444,7 @@ A break indicates either tampering or unsynchronized writes. A break is a hard f
 
 ### `nimbus audit export`
 
-Export the full audit log as a JSON array. Suitable for backup, compliance handoff, or external SIEM ingestion.
+Export the full audit log, however long, as a JSON array, oldest row first. Suitable for backup, compliance handoff, or external SIEM ingestion.
 
 ```bash
 nimbus audit export --output ./audit-2026-04-30.json

@@ -43,8 +43,12 @@ describe("startIndexRetentionSidecars", () => {
     }
     db.run("COMMIT");
     const stops: Array<() => void> = [];
-    startIndexRetentionSidecars({ db, paths: { configDir } as PlatformPaths, sidecarStops: stops });
-    expect(stops).toHaveLength(3);
+    startIndexRetentionSidecars({
+      db,
+      paths: { configDir, logDir: join(configDir, "logs") } as PlatformPaths,
+      sidecarStops: stops,
+    });
+    expect(stops).toHaveLength(4);
     await new Promise((r) => setTimeout(r, 50));
     expect((db.query("SELECT COUNT(*) AS n FROM item").get() as { n: number }).n).toBe(0);
     expect(

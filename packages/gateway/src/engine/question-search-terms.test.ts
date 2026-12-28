@@ -89,6 +89,34 @@ describe("questionSearchTerms (F1)", () => {
   });
 });
 
+describe("the name of a source is no identifier", () => {
+  test("the words about the item are searched too", () => {
+    expect(questionSearchTerms("What is the GitHub issue about the slow search page?")).toBe(
+      "GitHub issue slow search",
+    );
+    expect(questionSearchTerms("the PagerDuty alert for checkout")).toBe(
+      "PagerDuty alert checkout",
+    );
+  });
+
+  test("a real identifier beside it is still the whole question", () => {
+    expect(questionSearchTerms("the GitHub issue about egressRowToItem")).toBe("egressRowToItem");
+  });
+
+  test("alone it is what to look for", () => {
+    expect(questionSearchTerms("What is GitHub?")).toBe("GitHub");
+  });
+
+  test("searched one by one, it comes last", () => {
+    expect(fallbackSearchTerms("GitHub issue slow search")).toEqual([
+      "search",
+      "issue",
+      "slow",
+      "GitHub",
+    ]);
+  });
+});
+
 describe("fallbackSearchTerms (F1 — relaxing an over-strict AND join)", () => {
   test("longest first, as a distinctiveness proxy", () => {
     expect(fallbackSearchTerms("smoke test billing")).toEqual(["billing", "smoke", "test"]);

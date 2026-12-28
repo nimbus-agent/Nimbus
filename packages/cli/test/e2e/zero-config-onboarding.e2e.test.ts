@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { platformEnv } from "../helpers/isolate-platform-env.ts";
+
 /**
  * The funnel, as a test.
  *
@@ -33,7 +35,7 @@ async function runInitInRepo(args: string[] = []): Promise<Run> {
     // real config, and no NIMBUS_OAUTH_* / API key is set. The repo-wide test
     // preload also blanks inherited credentials, so a stray provider key cannot
     // silently satisfy the no-LLM precondition.
-    env: { ...process.env, NIMBUS_CONFIG_DIR: configDir },
+    env: { ...process.env, ...platformEnv(root), NIMBUS_CONFIG_DIR: configDir },
     stdout: "pipe",
     stderr: "pipe",
   });

@@ -1,7 +1,8 @@
 import type { RankedIndexItem } from "../../index/ranked-item.ts";
 import { classifyCandidateOutcome } from "../ask-explain-outcome.ts";
 import type { CandidateOutcome, ContributingPass, LocalCandidate } from "../ask-explain-types.ts";
-import { cleanContextText, type LocalContextItem } from "./context-item.ts";
+import { cleanContextText } from "../item-state.ts";
+import type { LocalContextItem } from "./context-item.ts";
 
 /** One group of the discarded tail: how many cut candidates share a service + item type. */
 export type DiscardedTailEntry = { service: string; type: string; count: number };
