@@ -250,3 +250,60 @@ describe("a probe that cannot tell (review fix)", () => {
     }
   });
 });
+
+describe("an answer that is not a readable file", () => {
+  const API = "https://gitlab.com/api/v4";
+  const github = (respond: () => Response | Promise<Response>) =>
+    githubRepoFileFetcher({
+      restRoot: GH,
+      pat: "tok",
+      fetchImpl: async () => respond(),
+      rateLimitCheck: () => {},
+    });
+  const gitlab = (respond: () => Response | Promise<Response>) =>
+    gitlabRepoFileFetcher({ apiBase: API, pat: "tok", fetchImpl: async () => respond() });
+
+  test("no usable size: the content is not decoded", async () => {
+    for (const size of [undefined, "9", -1]) {
+      const body = { type: "file", size, encoding: "base64", content: b64("* @acme/x") };
+      expect(await github(() => Response.json(body))("acme/pay", "CODEOWNERS")).toEqual({
+        kind: "error",
+        detail: "no size",
+      });
+    }
+  });
+
+  test("an encoding other than base64 is not read as content", async () => {
+    const body = { type: "file", size: 9, encoding: "none", content: "" };
+    expect(await github(() => Response.json(body))("acme/pay", "CODEOWNERS")).toEqual({
+      kind: "error",
+      detail: "unexpected encoding",
+    });
+  });
+
+  test("a 200 that is not JSON is an error, not an empty file", async () => {
+    const f = gitlab(() => new Response("<html>sign in</html>", { status: 200 }));
+    expect(await f("g/pay", "CODEOWNERS")).toEqual({ kind: "error", detail: "not a file" });
+  });
+
+  test("a failed request is reported without the address it was sent to", async () => {
+    const f = gitlab(() => {
+      throw new Error("getaddrinfo ENOTFOUND gitlab.internal.example");
+    });
+    expect(await f("g/pay", "CODEOWNERS")).toEqual({ kind: "error", detail: "request failed" });
+  });
+
+  test("a server error names its status", async () => {
+    const f = gitlab(() => new Response("busy", { status: 503 }));
+    expect(await f("g/pay", "CODEOWNERS")).toEqual({ kind: "error", detail: "HTTP 503" });
+  });
+
+  test("gitlab probe: 429 is a RateLimitError, so no repository is recorded as unreachable", async () => {
+    const probe = gitlabRepoProbe({
+      apiBase: API,
+      pat: "tok",
+      fetchImpl: async () => new Response("", { status: 429, headers: { "retry-after": "30" } }),
+    });
+    await expect(probe("g/pay")).rejects.toBeInstanceOf(RateLimitError);
+  });
+});

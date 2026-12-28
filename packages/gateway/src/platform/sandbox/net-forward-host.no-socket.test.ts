@@ -397,3 +397,23 @@ describe("the production socket helpers", () => {
     }
   });
 });
+
+describe("a bug while bytes are relayed", () => {
+  test("closes that connection, both sides, and leaves the next one working", async () => {
+    const h = harness();
+    const broken = await relayed(h);
+    const next = h.open();
+    next.send(tcpHeader(0));
+    await waitFor("the second relay", () => h.remotes[1]?.handlers != null);
+    broken.remote.write = () => {
+      throw new Error("write failed");
+    };
+    expect(() => broken.send(text("x"))).not.toThrow();
+    expect(broken.side.closeCount).toBe(1);
+    expect(broken.remote.closeCount).toBe(1);
+
+    next.send(text("y"));
+    expect(h.remotes[1]?.text()).toBe("y");
+    expect(next.side.closeCount).toBe(0);
+  });
+});

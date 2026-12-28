@@ -16,7 +16,7 @@ export async function rejectionOf(p: Promise<unknown>): Promise<unknown> {
 /** One test file's own state and hooks. Call it once, at the top of the file. */
 export function setupAutomationRpcEdgesTests() {
   /**
-   * `automation-rpc.ts` paths `automation-rpc.test.ts` does not reach: a REAL extension install
+   * `automation-rpc.ts` paths the per-method test files do not reach: a REAL extension install
    * through the RPC (unsigned, and signed with an explicit publisher key), the `extension.update`
    * outcomes the `extension.stateChanged` event must carry, the pre-T2 and `_prev/` decorations of
    * `extension.list`/`info`, the sync fetcher/dry-run defaults, and the numeric-param refusals.

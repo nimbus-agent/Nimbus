@@ -56,11 +56,11 @@ test("a vetoed candidate is not re-asked on a second pass", async () => {
   expect(calls).toBe(1);
 });
 
-test("the watermark advances even when extraction fails", async () => {
+test("the place advances even when extraction fails", async () => {
   seed("s1", "slack", "message", "thread", "We decided to ship it.", 5_000);
   const llm: DecisionLlm = { complete: async () => "unparseable" };
   await runDecisionPass(fixture.db, { ...OPTS, llm });
-  expect(readPassState(fixture.db).watermarkMs).toBe(5_000);
+  expect(readPassState(fixture.db).arrivalSeq).toBe(1);
   expect(countByStatus(fixture.db, BUILTIN_SOURCE_MAPPING).pending).toBe(1); // stays pending, retries later
 });
 

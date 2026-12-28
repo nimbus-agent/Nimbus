@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { stripVTControlCharacters } from "node:util";
 import { render as inkRender } from "ink";
 import { App } from "../App.tsx";
+import type { Clock } from "../clock.ts";
 import type { IpcContextValue } from "../ipc-context.ts";
 import { IpcContext } from "../ipc-context.ts";
 import type { StubIpcClient } from "../test-helpers/stub-client.ts";
@@ -135,7 +136,12 @@ export function restoreOwnProperty(
 export function setupAppLifecycleTests() {
   const cleanups: Array<() => void> = [];
 
-  function renderApp(client: StubIpcClient, size: TerminalSize = WIDE): RenderedApp {
+  function renderApp(
+    client: StubIpcClient,
+    size: TerminalSize = WIDE,
+    clock?: Clock,
+    clearScreen?: () => void,
+  ): RenderedApp {
     const history = makeHistoryPath("nimbus-tui-lifecycle-");
     const stdout = new SizedStdout(size);
     const stdin = new KeyboardStdin();
@@ -149,6 +155,8 @@ export function setupAppLifecycleTests() {
           onExit={() => {
             exitCount += 1;
           }}
+          {...(clock === undefined ? {} : { clock })}
+          {...(clearScreen === undefined ? {} : { clearScreen })}
         />
       </IpcContext.Provider>,
       {

@@ -385,6 +385,32 @@ describe("parseEvalRecordDocument", () => {
       error: err,
     });
   });
+  test("refuses a document with a field of the wrong type", () => {
+    const ok = { ok: true, extensionId: "e", version: "1", suite, skipped: [] };
+    const bad = [
+      null,
+      [],
+      { ...ok, ok: "true" },
+      { ...ok, extensionId: 1 },
+      { ...ok, version: null },
+      { ...ok, extensionId: "e".repeat(257) },
+      { ...ok, skipped: {} },
+      { ...ok, skipped: [{ case: 1, why: "call-failed" }] },
+      { ...ok, suite: [] },
+      { ok: false },
+      { ok: false, error: "boom" },
+      { ok: false, error: { code: 1, message: "m" } },
+      { ok: false, error: { code: "C" } },
+      { ok: false, error: { code: "C", message: "m", skipped: "all" } },
+    ];
+    for (const b of bad) expect([b, parseEvalRecordDocument(doc(b))]).toEqual([b, null]);
+  });
+  test("cuts a long error message and keeps the code", () => {
+    const parsed = parseEvalRecordDocument(
+      doc({ ok: false, error: { code: "ERR_X", message: "m".repeat(5000) } }),
+    );
+    expect(parsed).toEqual({ ok: false, error: { code: "ERR_X", message: "m".repeat(1000) } });
+  });
   test("refuses extra keys, unknown why and an invalid suite", () => {
     const base = { ok: true, extensionId: "e", version: "1", suite, skipped: [] };
     expect(parseEvalRecordDocument(doc({ ...base, extra: 1 }))).toBeNull();

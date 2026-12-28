@@ -224,3 +224,78 @@ describe("finding the one resource that writes a policy", () => {
     expect(find(files, INLINE)).toContain("whose it is cannot be told");
   });
 });
+
+describe("what the text says, however it is written", () => {
+  const named = (name: string): string => policy(`name = "${name}"\n ${DOCUMENT}`);
+
+  test("a name written with escapes is the name Terraform would send", () => {
+    for (const name of ["dep\\u006Coy", "dep\\U0000006Coy"]) {
+      expect(reason(() => findPolicy([tf(named(name))], MANAGED))).toBe("no refusal");
+    }
+  });
+
+  test.each([
+    ["a code point beyond Unicode", `locals {\n a = "\\U00110000"\n}`],
+    ["a heredoc end with a space after it", "locals {\n a = <<E\nx\nE \ny\nE\n}\n"],
+    ["a heredoc end with a space after it and nothing more", "locals {\n a = <<E\nx\nE \n}\n"],
+  ])("a file with %s is refused in words for the owner", (_what, text) => {
+    expect(reason(() => findPolicy([tf(text)], MANAGED))).toContain(
+      "iam.tf has Terraform this release",
+    );
+  });
+
+  test.each([
+    ["nothing inside jsonencode", "jsonencode()"],
+    ["a number too large to keep exactly", "jsonencode({ a = 9007199254740993 })"],
+    ["such a number in a heredoc", '<<E\n{ "a": 9007199254740993 }\nE'],
+  ])("a policy with %s is not read", (_what, value) => {
+    const text = policy(`name = "deploy"\n policy = ${value}`);
+    expect(reason(() => findPolicy([tf(text)], MANAGED))).toContain("not written out in full");
+  });
+
+  test("a lifecycle block that ignores nothing does not stop a draft", () => {
+    const text = policy(
+      `name = "deploy"\n ${DOCUMENT}\n lifecycle {\n create_before_destroy = true\n }`,
+    );
+    expect(edited(text, [{ statement: 0, entry: "c:D" }])).toBe(
+      text.replace('["a:B", "c:D"]', '["a:B"]'),
+    );
+  });
+
+  test("a role referred to by another field than its name or id is not guessed", () => {
+    const text = `${policy(
+      `name = "default"\n role = aws_iam_role.ci.arn\n ${DOCUMENT}`,
+      "aws_iam_role_policy",
+    )}${policy('name = "ci"', "aws_iam_role", "ci")}`;
+    const wanted: WantedPolicy = { name: "default", holder: { kind: "role", name: "ci" } };
+    expect(reason(() => findPolicy([tf(text)], wanted))).toContain("whose it is cannot be told");
+  });
+
+  test.each([
+    ["no Statement", '{ Version = "2012-10-17" }'],
+    ["a Statement that is not an object", '{ Statement = ["a:B"] }'],
+  ])("a document with %s is not edited", (_what, document) => {
+    const text = policy(`name = "deploy"\n policy = jsonencode(${document})`);
+    expect(reason(() => edited(text, [{ statement: 0, entry: "a:B" }]))).toContain("plain Allow");
+  });
+
+  test("the edit is checked against all listed files, a role in another one included", () => {
+    const wanted: WantedPolicy = { name: "default", holder: { kind: "role", name: "ci" } };
+    const files = [
+      tf(policy('name = "ci"', "aws_iam_role", "ci"), "roles.tf"),
+      tf(
+        policy(
+          `name = "default"\n role = aws_iam_role.ci.name\n ${DOCUMENT}`,
+          "aws_iam_role_policy",
+        ),
+      ),
+    ];
+    const out = withoutEntries(
+      findPolicy(files, wanted),
+      [{ statement: 0, entry: "c:D" }],
+      files,
+      wanted,
+    );
+    expect(out).toContain('Action = ["a:B"]');
+  });
+});

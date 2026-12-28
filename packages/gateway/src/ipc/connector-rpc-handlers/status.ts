@@ -11,7 +11,7 @@ import { listRecentSyncTelemetry, loadSchedulerState } from "../../sync/schedule
 import type { SyncStatus } from "../../sync/types.ts";
 import {
   ConnectorRpcError,
-  parseServiceArg,
+  parseListedServiceArg,
   requireRegisteredSchedulerServiceId,
   resolveConnectorListFilterServiceId,
 } from "../connector-rpc-shared.ts";
@@ -99,7 +99,7 @@ export async function withConfiguredInstance(
 
 export function handleConnectorHealthHistory(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex } = ctx;
-  const id = parseServiceArg(rec);
+  const id = parseListedServiceArg(rec);
   let limit = 100;
   if (rec !== undefined && typeof rec["limit"] === "number" && Number.isFinite(rec["limit"])) {
     limit = Math.min(500, Math.max(1, Math.floor(rec["limit"])));

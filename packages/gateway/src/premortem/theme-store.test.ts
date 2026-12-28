@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import {
   demoteThemesWithNoLiveEvidence,
@@ -13,7 +14,7 @@ import {
 
 function freshDb(): Database {
   const db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, 53);
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   // Evidence liveness is checked against `item`, so seed one real row.
   db.run(
     `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
@@ -148,26 +149,25 @@ test("pruning is a no-op when every source is live", () => {
   db.close();
 });
 
-test("pass state round-trips the composite watermark", () => {
+test("pass state round-trips the arrival number", () => {
   const db = freshDb();
-  expect(readPassState(db)).toEqual({ watermarkMs: 0, watermarkId: "" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 0 });
   writePassState(db, {
-    watermarkMs: 42,
-    watermarkId: "jira:PROJ-9",
+    arrivalSeq: 42,
     nowMs: 100,
     newThemes: 3,
     scanned: 7,
   });
-  expect(readPassState(db)).toEqual({ watermarkMs: 42, watermarkId: "jira:PROJ-9" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 42 });
   db.close();
 });
 
-test('readPassState falls back to (0, "") rather than throwing when the singleton row is gone', () => {
+test("readPassState falls back to 0 rather than throwing when the singleton row is gone", () => {
   // V53 seeds `premortem_pass_state` with `INSERT OR IGNORE`, so the row is
   // never absent in normal operation — but a corrupted or manually-truncated
   // table must not crash the pass; it must resume from the start instead.
   const db = freshDb();
   db.run(`DELETE FROM premortem_pass_state`);
-  expect(readPassState(db)).toEqual({ watermarkMs: 0, watermarkId: "" });
+  expect(readPassState(db)).toEqual({ arrivalSeq: 0 });
   db.close();
 });

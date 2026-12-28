@@ -219,3 +219,34 @@ describe("CCF sync (Phase 8 S5a-1)", () => {
     expect(new Set(stored().map((l) => l.billingPeriod))).toEqual(new Set(["2026-10"]));
   });
 });
+
+describe("CCF sync: an answer that cannot be finished", () => {
+  test("a reply that breaks off mid-body retries the month, with no gap and no write", async () => {
+    const broken = () =>
+      new Response(
+        new ReadableStream({
+          pull(c) {
+            c.error(new Error("connection reset"));
+          },
+        }),
+      );
+    const { cursor } = await run(ccf(broken).fetch);
+    expect(cursor.gaps).toEqual({});
+    expect(cursor.pending[CCF_SCOPE]).toContain("2026-11");
+    expect(stored()).toEqual([]);
+  });
+
+  test("pages that never end stop at the page cap as a gap, and nothing is written", async () => {
+    let n = 0;
+    const fetch = (async () => {
+      n += 1;
+      // A full page every time, each different, so only the cap can stop it.
+      return json([day("2026-11-02", [est("AWS", n)])]);
+    }) as unknown as typeof globalThis.fetch;
+    const r = await createCcfSyncable({ now: () => NOW, fetch, pageSize: 1 }).sync(ctx(), null);
+    const cursor = decodeCostSyncCursor(PREFIX, r.cursor);
+    expect(cursor.gaps[CCF_SCOPE]).toContain("could not be read in pages");
+    expect(n).toBe(2 * 40); // 40 pages for each of the two months
+    expect(stored()).toEqual([]);
+  });
+});

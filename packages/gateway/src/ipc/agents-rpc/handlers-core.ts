@@ -167,6 +167,7 @@ export async function handleStandup(
       db: ctx.db,
       sessionId: newSessionId("standup"),
       lookbackMs: input.sinceMs ?? STANDUP_DEFAULT_SINCE_MS,
+      ...(input.perSection === undefined ? {} : { perSection: input.perSection }),
       ...(userToml.mePersonId === undefined ? {} : { mePersonIdOverride: userToml.mePersonId }),
       notify: ctx.notify,
       ...(ctx.runner === undefined ? {} : { runner: ctx.runner }),

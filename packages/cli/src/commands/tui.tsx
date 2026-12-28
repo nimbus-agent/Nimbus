@@ -14,6 +14,13 @@ function printFallback(reason: string): void {
   process.stderr.write(`Unsuitable terminal detected (${reason}) — falling back to REPL.\n`);
 }
 
+/** Written directly on every way out: React's own cleanup is not certain to run there. */
+function pasteModeOff(): void {
+  if (process.stdout.isTTY) {
+    process.stdout.write("\x1b[?2004l");
+  }
+}
+
 export async function runTui(args: string[]): Promise<void> {
   if (args.includes("--help") || args.includes("-h")) {
     process.stdout.write(
@@ -50,6 +57,7 @@ export async function runTui(args: string[]): Promise<void> {
   const close = async (): Promise<void> => {
     // Gives the terminal back out of raw mode, also when a signal ends the app.
     ink?.unmount();
+    pasteModeOff();
     try {
       await client.disconnect();
     } catch {
@@ -79,13 +87,21 @@ export async function runTui(args: string[]): Promise<void> {
   process.on("SIGINT", handleSignal);
   process.on("SIGTERM", handleSignal);
   process.on("exit", () => {
+    pasteModeOff();
     void cleanup();
   });
+
+  /** For `/clear`. What is above the screen stays: it may be the user's own shell history. */
+  const clearScreen = (): void => {
+    ink?.clear();
+    process.stdout.write("\x1b[2J\x1b[H");
+  };
 
   ink = renderTui(
     <IpcContext.Provider value={{ client, logger }}>
       <App
         historyPath={historyPath}
+        clearScreen={clearScreen}
         onExit={() => {
           exitWith(0);
         }}

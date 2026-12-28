@@ -35,7 +35,8 @@ beforeEach(() => {
   saved = process.exitCode;
 }, GIT_TIMEOUT_MS);
 afterEach(() => {
-  process.exitCode = saved;
+  // Bun ignores `process.exitCode = undefined`, so an unset code is restored as 0.
+  process.exitCode = saved ?? 0;
   rmSync(repo, { recursive: true, force: true });
 });
 

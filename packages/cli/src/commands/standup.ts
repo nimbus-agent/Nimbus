@@ -19,6 +19,9 @@ export type StandupBriefLike = {
   incidents: unknown[];
   messages: unknown[];
   gaps: unknown[];
+  /** Absent from a gateway that does not know the setting. */
+  perSection?: number;
+  truncatedCount?: number;
 };
 
 export function isStandupBriefLike(v: unknown): v is StandupBriefLike {
@@ -42,14 +45,18 @@ export type StandupCliArgs = {
   sinceMs: number;
   format: StandupFormat;
   json: boolean;
+  all: boolean;
 };
 
 const DEFAULT_SINCE = "24h";
+/** Entries per section unless `--all` or `--json` is given; the gateway lists up to 50. */
+const SHORT_SECTION = 10;
 
 const USAGE =
-  "Usage: nimbus standup [--since <duration>] [--format markdown|slack|plain] [--json]\n" +
+  "Usage: nimbus standup [--since <duration>] [--all] [--format markdown|slack|plain] [--json]\n" +
   "  --since      lookback duration, e.g. 24h, 3d (default: 24h; max 90d — the gateway\n" +
   "               refuses a longer window)\n" +
+  "  --all        up to 50 entries per section instead of the newest 10\n" +
   "  --format     markdown (default) | slack | plain — a text transform over the\n" +
   "               brief's Markdown, never a re-render from findings\n" +
   "  --json       print structured findings instead of the brief\n" +
@@ -60,17 +67,18 @@ const USAGE =
   "There is no flag to report on someone else.";
 
 export function parseStandupArgs(args: string[]): StandupCliArgs {
-  const { since, format, json } = scanBriefCommandFlags(args, {
+  const { since, format, json, switches } = scanBriefCommandFlags(args, {
     usage: USAGE,
     defaultSince: DEFAULT_SINCE,
     // None, deliberately: a `--person` (like any other flag not named here) is refused as an
     // unknown flag — there is no way to aim this brief at someone else (see USAGE).
     valueFlags: [],
+    booleanFlags: ["--all"],
   });
-  return { sinceMs: parseDurationToMs(since), format, json };
+  return { sinceMs: parseDurationToMs(since), format, json, all: switches.has("--all") };
 }
 
-export type StandupFetchParams = { sinceMs: number };
+export type StandupFetchParams = { sinceMs: number; perSection?: number };
 export type StandupFetchResult = { brief: string; findings: StandupBriefLike };
 
 /**
@@ -111,6 +119,17 @@ export async function runStandupCommand(
 ): Promise<void> {
   const parsed = parseStandupArgs(args);
 
-  const { brief, findings } = await deps.fetchBrief({ sinceMs: parsed.sinceMs });
+  const short = !parsed.all && !parsed.json;
+
+  const { brief, findings } = await deps.fetchBrief({
+    sinceMs: parsed.sinceMs,
+    ...(short ? { perSection: SHORT_SECTION } : {}),
+  });
   writeBriefOutput(brief, findings, parsed);
+  // On stderr, so that it is not pasted with the text.
+  if (short && findings.perSection === SHORT_SECTION && (findings.truncatedCount ?? 0) > 0) {
+    process.stderr.write(
+      "\nSome lists are shortened. `nimbus standup --all` shows up to 50 per section.\n",
+    );
+  }
 }
