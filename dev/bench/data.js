@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798455551904,
+  "lastUpdate": 1798456683869,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a6f4bda76c81a85fc8dc3917004ac986c1e4aac5",
-          "message": "refactor(cli): split commands/extension.ts into per-subcommand-group modules (no behaviour change) (#2097)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines.\n`packages/cli/src/commands/extension.ts` was 1,879 lines. Pure move,\nzero behaviour change. No release note, roadmap row or CHANGELOG entry\n(internal refactor).\n\n## Layout (`packages/cli/src/commands/extension/`)\n- `extension.ts` (55, facade re-exporting the same 31 names)\n- `flags.ts` 45, `list.ts` 260, `info.ts` 192, `install.ts` 307,\n`approve.ts` 177, `credential.ts` 85, `lifecycle.ts`\n(enable/disable/remove) 147, `keys.ts` (keygen/sign) 138, `dispatch.ts`\n242, `update.ts` 270, `downgrade.ts` 71\n- New `dispatch.test.ts` (103) for routing coverage.\nMoved verbatim; the only edits are `export` on helpers now shared across\nmodules, and `extensionUpdateApplies` living in `update.ts` (it is still\nexported from the facade) so `dispatch` -> `update` has no import cycle.\n\n## Proof\n1. `typecheck` and `typecheck:tests` pass (469 baselined, 0 new).\n2. Public surface: `Object.keys` of old vs new module: 31 = 31,\nidentical. A line-multiset comparison of the old body against the union\nof the new modules shows no differences besides `export`.\n3. `bun test packages/cli/src` JUnit before/after: 6536 / 6536\ntestcases, (classname, name, status) lists identical, 0 failures. (One\nearlier run showed a single unrelated flake; two reruns were clean.)\n4. Path pins: `scripts/structure-audit/platform-branching-allowlist.ts`\n(now `extension/dispatch.ts` and `extension/keys.ts`), two pointers in\n`docs/SECURITY-INVARIANTS.md` (badge -> `list.ts`, `--network` ->\n`approve.ts`). No `mock.module` targets the file or its importers.\n5. `preflight:fast` passes; `audit:file-size` passes with the baseline\nentry removed.\n\nCoverage (bun, lines): every new module is at 92% or more; `dispatch.ts`\nwas 80.6% and is now 95.6% via the new test. CI-Linux lcov is\nauthoritative.\n\nLeft over: `docs/structure-audit/sonarqube-rule-tuning.md` still names\n`extension.ts` for one S9382 finding (a historical count table; the\nmodule it moved to is unknown).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * Added an extension downgrade command with text and JSON results.\n* Extension commands now support managing approvals and credentials,\nviewing extension details, installing and rehashing extensions,\ngenerating publisher keys and signing manifests, and enabling,\ndisabling, or removing extensions.\n* Extension listings and update workflows include dependency details,\nnetwork findings, publisher verification, and clearer success or failure\ninformation.\n* **Documentation**\n* Updated security-invariant references for extension listing and\napproval commands.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T12:43:50Z",
-          "tree_id": "716cbba3fc3bb0a387e4adaa9c0f6a105d00d784",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a6f4bda76c81a85fc8dc3917004ac986c1e4aac5"
-        },
-        "date": 1795438450713,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.542046249998,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.64215254999763,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.19867374999848,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "efd08f60a194cfe9750f41d3bfb16638b43f1b43",
+          "message": "test(gateway): split the long connector, fleet and agent test files (#2781)\n\n## Summary\n\nSeven long test and fixture files of the gateway are split by subject. No test changed what it checks: the names, the number of tests and the number of assertions are the same before and after. Part 2 of the plan to bring every file under 500 lines; the size baseline shrinks from 19 entries to 12.\n\n| Before | After | Tests / assertions, before = after |\n| --- | --- | --- |\n| `connectors/lazy-mesh/connector-spawns.test.ts` (1,995 lines) | five files by kind of connector, one helper | 154 / 373 |\n| `connectors/slack-sync.test.ts` (901) | credentials and API, the sync phases, one helper | 55 / 87 |\n| `fleet/fleet-digest-extractors.test.ts` (988) | three files | 63 / 122 |\n| `agents/_lib/briefing-build.test.ts` (639) | two files, one helper | 18 / 79 |\n| `agents/standup.test.ts` (608) | two files, one helper | 21 / 63 |\n| `connectors/testing/remote-content-fixtures.ts` (665) | the refused and the allowed forms | same 993 and 258 cases |\n| `connector-writes/d1-golden.test-helpers.ts` (501) | the inputs and the golden answers | same data |\n\nA script compared each old file with its new ones: every top-level statement stands, token for token, in exactly one new file. What is new are imports, one-line file headers and the set-up functions.\n\n## Two things that are not a plain move\n\n- **`connector-spawns` replaces the module `@mastra/mcp`**, and such a replacement holds for the whole test process. The old file installed it at import and never took it back. Now a helper installs it in `beforeAll` and puts the real module back in `afterAll`, so no other file can see the replacement. Checked with a file that asserts the real class before, between and after the five, in both file orders and also with `--no-isolate`; without the undo that check fails.\n- **Two lines are gone** that set `NIMBUS_WORKDAY_…` in the environment of the whole test process and never removed them. No test read them.\n\nSix known type errors in the old files are fixed while moving, so the baseline of `typecheck:tests` loses two entries. Citations in `docs/SECURITY-INVARIANTS.md` and `docs/connectors/slack.md` name the new files.\n\n## Test plan\n\nThe comparison above; `typecheck` clean; 3,634 tests of the touched gateway folders and 2,216 under `scripts/structure-audit` pass; `preflight:fast` passes.\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T13:10:44+02:00",
+          "tree_id": "436cdcd17ca07037b93deb75759dfdfe741e70cd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/efd08f60a194cfe9750f41d3bfb16638b43f1b43"
+        },
+        "date": 1798456675906,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 214.70318055000024,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 209.0449036499991,
             "unit": "ms"
           }
         ]
