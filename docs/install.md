@@ -65,7 +65,7 @@ Native installers and package-manager builds disable the self-updater — the
 installer/package owns updates. An `install.sh` or `install.ps1` install updates with `nimbus update`:
 it verifies the new release's `SHA256SUMS` against its Ed25519 signature (`SHA256SUMS.sig`), checks
 the release's install script against it, stops the gateway, runs the script, and starts the gateway
-again (see [`cli-reference.md`](./cli-reference.md#nimbus-update)). Other direct copies can check
+again (see [`cli/gateway.md`](./cli/gateway.md#nimbus-update)). Other direct copies can check
 for a new version (`nimbus update --check`) but are refused an install with
 `ERR_UPDATER_INSTALL_UNSUPPORTED`, and `nimbus update` prints what to do for that copy. See
 [Direct downloads](#direct-downloads) for the AppImage and for a copy kept anywhere else.

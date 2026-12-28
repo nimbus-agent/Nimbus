@@ -189,7 +189,7 @@ Nimbus maintains a local SQLite metadata index. Searching across 50,000 indexed 
 
 ### True Cross-Platform
 
-Windows, macOS, and Linux are equally supported. Every PR runs the full gate on Ubuntu (typecheck, lint, build, tests) and the whole test suite on macOS and Windows too. Pushes to `main` run the full three-platform matrix in parallel. Platform-specific code (IPC, secrets, autostart) lives behind a typed `PlatformServices` abstraction — business logic never knows which OS it's on. OS desktop notifications are delivered on all three (since 2026-10-10; verified live on Windows 11, by tests on macOS and Linux) — see `nimbus notifications status|test` and `[notifications]` in [`cli-reference.md`](./cli-reference.md#nimbus-notifications).
+Windows, macOS, and Linux are equally supported. Every PR runs the full gate on Ubuntu (typecheck, lint, build, tests) and the whole test suite on macOS and Windows too. Pushes to `main` run the full three-platform matrix in parallel. Platform-specific code (IPC, secrets, autostart) lives behind a typed `PlatformServices` abstraction — business logic never knows which OS it's on. OS desktop notifications are delivered on all three (since 2026-10-10; verified live on Windows 11, by tests on macOS and Linux) — see `nimbus notifications status|test` and `[notifications]` in [`cli/gateway.md`](./cli/gateway.md#nimbus-notifications).
 
 ### Extensible
 
@@ -568,7 +568,7 @@ Gateway binaries built with `bun build --compile` bundle JavaScript into a singl
 |---|---|---|
 | **Local LLM (Ollama)** | [Ollama](https://ollama.com/download) running on `localhost:11434`, plus at least one pulled model (e.g. `ollama pull llama3.1`) | Default endpoint: `http://127.0.0.1:11434`. Set the local model with `nimbus config set llm.local_model <model>` and prefer it with `nimbus config set llm.prefer_local true`. |
 | **Local LLM (llama.cpp)** | A `llama-server` HTTP endpoint reachable from the Gateway | Default endpoint: `http://127.0.0.1:8080`; override with `nimbus config set llm.llamacpp_server_path http://127.0.0.1:8080`. The key stores the HTTP base URL, not the binary path. |
-| **Cloud LLM (Anthropic / OpenAI / Gemini / xAI)** | That vendor's API key | Two independent halves, both required. Store the key in the Vault — `nimbus vault set anthropic.api_key` (or `openai` / `gemini` / `xai`) — and opt the vendor in with an `[llm.remote.<vendor>]` table carrying `enabled = true` and a `model`. **No environment variable enables a vendor**, so a key alone does nothing. See [`cli-reference.md`](./cli-reference.md#configuration-file). |
+| **Cloud LLM (Anthropic / OpenAI / Gemini / xAI)** | That vendor's API key | Two independent halves, both required. Store the key in the Vault — `nimbus vault set anthropic.api_key` (or `openai` / `gemini` / `xai`) — and opt the vendor in with an `[llm.remote.<vendor>]` table carrying `enabled = true` and a `model`. **No environment variable enables a vendor**, so a key alone does nothing. See [`cli/configuration.md`](./cli/configuration.md#configuration-file). |
 | **GPU acceleration for embeddings or LLM** | Provider-specific (CUDA, ROCm, Metal). Nimbus serializes GPU access via `GpuArbiter` | Configure your provider's GPU support; Nimbus does not require any extra config. |
 
 Once installed, run **`nimbus doctor`**: it checks your setup and says how to fix what is missing.
@@ -623,7 +623,7 @@ nimbus config set llm.local_model llama3.1
 nimbus config set llm.prefer_local true
 ```
 
-See [`cli-reference.md`](./cli-reference.md#configuration-file) for the full `nimbus.toml` schema.
+See [`cli/configuration.md`](./cli/configuration.md#configuration-file) for the full `nimbus.toml` schema.
 
 ---
 
