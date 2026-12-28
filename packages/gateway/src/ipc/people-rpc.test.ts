@@ -414,14 +414,25 @@ describe("people.merge", () => {
     expect(dropRow).toBeNull();
   });
 
-  test("UNIQUE-constraint conflict surfaces as -32603 (catchall)", () => {
-    seedPerson(fixture.db, { id: "p_keep" });
+  test("the address of the second goes to the first", () => {
+    seedPerson(fixture.db, { id: "p_keep", githubLogin: "ghuser" });
     seedPerson(fixture.db, { id: "p_drop", canonicalEmail: "x@example.com" });
-    try {
-      call("people.merge", { personIdA: "p_keep", personIdB: "p_drop" });
-      throw new Error("expected throw");
-    } catch (e) {
-      expect((e as PeopleRpcError).rpcCode).toBe(-32603);
-    }
+    const r = call("people.merge", { personIdA: "p_keep", personIdB: "p_drop" });
+    expect(r).toMatchObject({
+      kind: "hit",
+      value: { person: { githubLogin: "ghuser", canonicalEmail: "x@example.com" } },
+    });
+  });
+
+  test("any other failure -> -32603, and nothing is merged", () => {
+    seedPerson(fixture.db, { id: "p_keep" });
+    seedPerson(fixture.db, { id: "p_drop" });
+    fixture.db.run(
+      "CREATE TRIGGER boom BEFORE DELETE ON person BEGIN SELECT RAISE(ABORT, 'forced'); END",
+    );
+    expect(() => call("people.merge", { personIdA: "p_keep", personIdB: "p_drop" })).toThrow(
+      expect.objectContaining({ rpcCode: -32603, message: "forced" }),
+    );
+    expect(fixture.db.query("SELECT COUNT(*) AS n FROM person").get()).toEqual({ n: 2 });
   });
 });

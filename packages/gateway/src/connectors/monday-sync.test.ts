@@ -344,3 +344,48 @@ describe("monday sync: whose token it is", () => {
     expect(await who(id)).toBeNull();
   });
 });
+
+describe("monday sync: statuses and values that are not the usual shape", () => {
+  const sync = async (values: Record<string, unknown>[], multiLevel = false) => {
+    const fake = new FakeMonday([
+      board("1", [item("10", RECENT, { values })], multiLevel ? { multiLevel } : {}),
+    ]);
+    const h = mondayHarness(fake);
+    await h.run(null);
+    return h.meta("10");
+  };
+
+  test.each([
+    [
+      "every child done",
+      [
+        { key: 1, count: 2 },
+        { key: 0, count: 0 },
+      ],
+      "done",
+      "Done",
+    ],
+    ["no child started", [{ key: 5, count: 3 }], "todo", "Not Started"],
+    ["no child counted", [{ key: 1, count: 0 }], "todo", undefined],
+    ["a label the board does not have", [{ key: 99, count: 1 }], "in_progress", undefined],
+  ])("a rollup with %s", async (_name, battery, category, status) => {
+    const meta = await sync([{ id: "status", battery_value: battery }], true);
+    expect(meta?.["status_category"]).toBe(category);
+    expect(meta?.["status"]).toBe(status);
+  });
+
+  test("a raw value that is not JSON: the status stands, dated by the column, and no due date", async () => {
+    const meta = await sync([
+      {
+        id: "status",
+        label: "Done",
+        is_done: true,
+        value: "{broken",
+        updated_at: "2026-11-30T10:00:00Z",
+      },
+      { id: "date4", value: "{broken" },
+    ]);
+    expect(meta?.["resolved_at_ms"]).toBe(Date.parse("2026-11-30T10:00:00Z"));
+    expect(meta?.["due_at_ms"]).toBeUndefined();
+  });
+});

@@ -37,7 +37,6 @@ export async function runSupplyChainCli(args: readonly string[]): Promise<void> 
   const { target, json } = parseSupplyChainArgs(args);
   await runAgentCli({
     agentName: "supplyChain",
-    ipcMethod: "agents.supplyChain",
     callParams: { target },
     guard: isSupplyChainBriefLike,
     json,

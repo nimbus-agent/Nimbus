@@ -1,4 +1,4 @@
-// R1 of the extension-runtime design (docs/superpowers/specs/2026-10-11-extension-runtime-design.md
+// R1 of the extension-runtime design (in git history: `2026-10-11-extension-runtime-design.md`
 // § 9): the runtime will launch an installed extension as a self-role of the COMPILED gateway that
 // `import()`s the extension's entry file from disk. First-party connectors never exercise that
 // path — they are bundled into the binary — so nothing else in the suite proves a

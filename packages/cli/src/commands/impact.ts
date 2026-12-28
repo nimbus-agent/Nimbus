@@ -63,7 +63,6 @@ export async function runImpactCli(args: string[]): Promise<void> {
   if (parsed.service !== undefined) callParams.service = parsed.service;
   await runAgentCli({
     agentName: "impact",
-    ipcMethod: "agents.impact",
     callParams,
     guard: isImpactBrief,
     json: parsed.json,

@@ -1,0 +1,4 @@
+- **2026-12-28: a command shows the brief it asked for, not the first one that arrives.**
+  What changed: the gateway sends most briefs to every connected program. `nimbus expert`, `conflicts`, `decisions`, `ghost`, `glossary`, `huddle`, `janitor`, `negotiate`, `owners`, `pre-mortem` and `preflight` took the first brief of their kind, so two of them running at once, or one beside an AI tool that uses the MCP server, could print each other's answer. Every command and every MCP tool now asks through one function (`packages/cli/src/lib/agent-brief-request.ts`), which waits for the brief of its own session.
+  Also: when the gateway stops while a brief is being written, the command says so at once instead of waiting two minutes for its timeout, and the MCP server no longer prints a stack trace or ends with exit code 1 because of it. The timeout is said in seconds.
+  Who must act: nobody.

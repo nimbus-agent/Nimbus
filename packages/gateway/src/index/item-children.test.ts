@@ -69,13 +69,6 @@ function ftsHits(d: Database, word: string): number {
   ).n;
 }
 
-function graphEntity(d: Database, externalId: string): void {
-  d.run(
-    "INSERT OR IGNORE INTO graph_entity (id, type, external_id, label, service) VALUES (?, 'review', ?, 'l', 'github')",
-    [`g-${externalId}`, externalId],
-  );
-}
-
 function graphCount(d: Database, externalId: string): number {
   return (
     d.query("SELECT count(*) AS n FROM graph_entity WHERE external_id = ?").get(externalId) as {
@@ -152,19 +145,19 @@ describe("deleting a parent", () => {
   test("deleting a pr deletes its children with their FTS and graph rows", () => {
     const d = db();
     seedPr(d);
-    const a = seedChild(d, { externalId: "c1", type: "review", parentItemId: PR_ID });
+    // Of these, only the issue is a node of the graph.
+    const a = seedChild(d, { externalId: "c1", type: "issue", parentItemId: PR_ID });
     const b = seedChild(d, { externalId: "c2", parentItemId: PR_ID });
     const unrelated = seedChild(d, { externalId: "c3", body: "keepword" });
-    graphEntity(d, a);
-    graphEntity(d, b);
     expect(ftsHits(d, "childword")).toBe(2);
+    expect(graphCount(d, a)).toBe(1);
     deleteItemByPrimaryKey(d, PR_ID, 77);
     expect([PR_ID, a, b].map((id) => exists(d, id))).toEqual([false, false, false]);
     expect(exists(d, unrelated)).toBe(true);
     expect(ftsHits(d, "childword")).toBe(0);
     expect(ftsHits(d, "parentword")).toBe(0);
     expect(ftsHits(d, "keepword")).toBe(1);
-    expect(graphCount(d, a) + graphCount(d, b)).toBe(0);
+    expect(graphCount(d, a)).toBe(0);
     d.close();
   });
 

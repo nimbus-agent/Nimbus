@@ -173,3 +173,60 @@ describe("the PR cross-platform legs", () => {
     );
   });
 });
+
+describe("the checks that read documents", () => {
+  const CHECKS = [
+    "bun run audit:doc-refs",
+    "bun run audit:status-drift",
+    "bun run audit:changelog",
+    "bun test scripts/structure-audit",
+  ];
+
+  test("run in the job that a documentation-only pull request does not skip", () => {
+    const structure = runLines(job("_structure.yml", "structure"));
+    for (const check of CHECKS) expect(structure).toContain(check);
+    expect(job("ci.yml", "pr-quality-structure").if).toBe("github.event_name == 'pull_request'");
+  });
+
+  test("do not run a second time in the suite's static job", () => {
+    const rest = runLines(job("_test-suite.yml", "static"));
+    for (const check of CHECKS) expect(rest).not.toContain(check);
+  });
+});
+
+describe("the alerts for a red `main`", () => {
+  const ALERTS: ReadonlyArray<readonly [string, string]> = [
+    ["ci.yml", "ci-health-main"],
+    ["ci.yml", "ci-health-desktop"],
+    ["security.yml", "main-health-alert"],
+  ];
+
+  test.each(ALERTS)("%s %s says nothing about a run that somebody cancelled", (file, id) => {
+    const condition = job(file, id).if ?? "";
+    expect(condition).toStartWith("!cancelled() && ");
+    expect(condition).not.toContain("always()");
+    expect(condition).toContain("github.ref == 'refs/heads/main'");
+  });
+
+  test("every job of a push is watched by one of the two in ci.yml", () => {
+    const { jobs = {} } = workflow("ci.yml");
+    const onPush = Object.keys(jobs).filter(
+      (id) => !id.startsWith("ci-health-") && !(jobs[id]?.if ?? "").includes("'pull_request'"),
+    );
+    const watched = new Set([
+      ...(job("ci.yml", "ci-health-main").needs ?? []),
+      ...(job("ci.yml", "ci-health-desktop").needs ?? []),
+    ]);
+    expect([...watched].sort()).toEqual(onPush.sort());
+  });
+
+  test("each gives the script its own watch and the results of its jobs", () => {
+    for (const watch of ["main", "desktop"]) {
+      const alert = job("ci.yml", `ci-health-${watch}`);
+      expect(alert.permissions).toEqual({ contents: "read", issues: "write" });
+      const step = alert.steps?.at(-1);
+      expect(step?.run).toBe(`bun scripts/ci/report-ci-health.ts ${watch}`);
+      expect(step?.env?.["NEEDS"]).toBe(`\${{ toJSON(needs) }}`);
+    }
+  });
+});

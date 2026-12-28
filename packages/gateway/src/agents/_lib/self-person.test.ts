@@ -3,6 +3,7 @@ import { afterEach, describe, expect, mock, test } from "bun:test";
 import { GITHUB_CURSOR_PREFIX } from "../../connectors/_lib/github/ids.ts";
 import { encodeNimbusJsonCursor } from "../../connectors/nimbus-json-cursor.ts";
 import { LocalIndex } from "../../index/local-index.ts";
+import { resolvePersonForSync } from "../../people/linker.ts";
 import { insertPerson } from "../../people/person-store.ts";
 import { setSchedulerCursor, upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
 import {
@@ -208,6 +209,21 @@ describe("resolveSelfPerson (orchestrator)", () => {
     });
     expect(out.personId).toBeNull();
     expect(out.source).toBe("unresolved");
+  });
+
+  test("an override that names someone joined to another person since leads to that one", async () => {
+    const db = freshDb();
+    const byLogin = resolvePersonForSync(db, { githubLogin: "alice" }) ?? "";
+    const byMail = resolvePersonForSync(db, { canonicalEmail: "alice@example.com" }) ?? "";
+    expect(await resolveSelfPerson(db, { override: byLogin })).toEqual({
+      personId: byLogin,
+      source: "override",
+    });
+    resolvePersonForSync(db, { githubLogin: "alice", canonicalEmail: "alice@example.com" });
+    expect(await resolveSelfPerson(db, { override: byLogin })).toEqual({
+      personId: byMail,
+      source: "override",
+    });
   });
 
   test("override is used verbatim — no validation that the person exists", async () => {
