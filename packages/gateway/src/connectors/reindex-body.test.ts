@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { upsertIndexedItem } from "../index/item-store.ts";
-import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { reindexConnector } from "./reindex.ts";
 
@@ -26,7 +26,7 @@ test("metadata_only depth strips body, body_preview and body_complete together",
   expect(before.body_complete).toBe(1);
 
   reindexConnector({
-    index: { rawDb: raw, recordAudit: () => undefined } as never,
+    index: new LocalIndex(raw),
     service: "slack",
     depth: "metadata_only",
   });

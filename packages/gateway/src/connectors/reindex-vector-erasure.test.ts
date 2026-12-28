@@ -249,6 +249,7 @@ describe.skipIf(!VEC_AVAILABLE)("metadata_only reindex — defensive branch cove
       itemsAffected: 1,
       depth: "metadata_only",
       mode: "shallow",
+      depthSaved: false,
     });
 
     const remaining = idx.rawDb
@@ -274,6 +275,7 @@ describe.skipIf(!VEC_AVAILABLE)("metadata_only reindex — defensive branch cove
       itemsAffected: 1,
       depth: "metadata_only",
       mode: "shallow",
+      depthSaved: false,
     });
 
     const remaining = idx.rawDb
@@ -304,6 +306,7 @@ describe.skipIf(!VEC_AVAILABLE)("metadata_only reindex — defensive branch cove
       itemsAffected: 1,
       depth: "metadata_only",
       mode: "shallow",
+      depthSaved: false,
     });
 
     const remaining = idx.rawDb
