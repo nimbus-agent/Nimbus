@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798475177351,
+  "lastUpdate": 1798479060968,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ce57cf091ce69132851872f47f8f03f52a4fed7c",
-          "message": "feat(gateway): LAN pairing over Noise XXpsk0 keyed by the pairing code (Phase 10 FS2) (#2127)\n\n## What and why\n\nPhase 10 LAN forward secrecy, slice FS2 (spec\n`2026-11-12-lan-forward-secrecy.md`, owner rulings OR-FS-1 to OR-FS-6;\nthe spec stays on its own branch and is not in this PR). FS1 made\nsessions between upgraded gateways forward-secret but left pairing on\nthe plaintext `pair` / `pair_ok` JSON frames, so the pairing code was\nreadable by an observer and a man in the middle could race it. This\nslice replaces them with a Noise `XXpsk0` exchange keyed by the pairing\ncode. The code never travels.\n\n- `Noise_XXpsk0_25519_AESGCM_SHA256`, prologue `\"nimbus-lan/2\" || 0x02\n|| 0x02`, first frame `0x4E 0x4C 0x02 0x02`: `-> psk, e`, `<- e, ee, s,\nes`, `-> s, se`, empty payloads, then one transport record\n`{kind:\"pair_ok\", peer_id}` from the host.\n- PSK = `HKDF-SHA256(salt \"nimbus-lan/2 pair psk\", ikm = the code's 20\nASCII bytes, info \"psk0\", L 32)`, derived once by `PairingWindow.open`,\nzeroed at close or expiry (D-FS-6, D-FS-15). `PairingService` gains\n`currentPsk()` and `consumeOpen()`.\n- Responder steps (`ipc/lan-pair-server.ts`, ordered, visible): rate\nlimiter; a PSK must exist; message 1 must open (a wrong code: no reply,\nONE counted failure, the window stays open); message 2; message 3 must\nopen; `consumeOpen()` (the loser of a race is refused);\n`registerPeer(pubkey, ip, 2)`; `pair_ok`; socket ended.\n- Initiator (`ipc/lan-pair-client.ts`): refuses a code that is not\nexactly 20 base58 characters before any socket (D-FS-16), persists the\nhost only after `pair_ok` opened, and has NO fallback to the plaintext\nframe (an attacker who can drop the v2 attempt must not be handed the\ncode).\n- A peer made by a v2 pairing starts at `proto_version = 2` on both\nrows; `addLanPeer` takes `protoVersion` and its upsert is `MAX`\n(D-FS-17). The v1 `pair` frame is still answered by an upgraded host\nwhile `min_protocol = 1` (an old initiator) and refused under `2`;\n`min_protocol = 2` now accepts a v2 pairing (FS1's bound (c) is closed).\n- `lan.getStatus` returns `minProtocol`, `peers` (id, direction,\nprotocol; never a key) and `peersByProtocol`; `nimbus lan status` prints\nthem and warns while any peer is on v1. `nimbus team pair` messages: the\nfailure text names the silent-host cases and says the code is never\nsent.\n- `lan-noise.ts` gains the `psk` token and `MixKeyAndHash` (the engine\nstays one file of pattern data plus one new token); its primitives moved\nto `lan-noise-cipher.ts` so neither file passes 500 lines (no behaviour\nchange).\n\n## Test vectors\n\n`test/fixtures/noise/noise-xxpsk-25519-aesgcm-sha256.vectors.json`\n(provenance in `PROVENANCE.md`): the `AESGCM_SHA256` entries that use\nthe `psk` token on `XX`, from two independent implementations, fetched\nfrom raw.githubusercontent.com 2026-11-23: `mcginty/snow`\n`tests/vectors/snow.txt` (`Noise_XXpsk0+psk1`, `+psk2`, `+psk3`,\n`+psk1+psk2+psk3`; each opens with the `psk0` token) and\n`centromere/cacophony` `vectors/cacophony.txt` (`Noise_XXpsk3`, the psk\nat the end of a message). Neither file has a plain `Noise_XXpsk0` entry,\nso the plain pattern is the same engine with one `psk` token (the test\nalso checks the table row equals the pattern the vectors derive). Every\nhandshake ciphertext, the handshake hash where given, and every\ntransport ciphertext match.\n\n## Negative and attack tests\n\nWrong code (no reply at message 1, one failure, window kept, the right\ncode then pairs); no window; expired window; locked-out address;\ntruncated or bit-flipped message 1 and message 3; wrong pattern byte or\nversion; a client that stops after message 2 (10 s deadline, counted);\nmessage 3 first; two initiators racing for one window (exactly one\npairs); window closed between message 1 and 3; `registerPeer` throwing;\nreplay of a recorded pairing against a fresh window with the same code\n(message 2 is fresh, the recorded message 3 fails, nothing registered);\na recorded host reply replayed to a new initiator; a rogue host without\nthe code (the initiator never sends message 3); a legacy host (the\ninitiator sends only the v2 frame, never the code, no retry); a\n`pair_err` record; a malformed code refused before any socket. Recorded\npairing (the I56 block): the transcript holds neither the code, the PSK\nnor either static public key, and an attacker holding BOTH static\nsecrets and the PSK opens nothing while the same routine given the\ninitiator's ephemeral (test hook) opens message 2 and `pair_ok` (the\npositive control). The I56 block also pins: a legacy `pair` frame under\n`min_protocol = 2` gets no reply and leaves the window; no\n`pairing_code` or `kind: \"pair\"` in the initiator files; the window is\nconsumed after message 3 and before the peer is registered; the v2 path\nnever calls the plaintext consume check.\n\n## Security notes\n\n- **Invariants:** I56 text amended (statement, mechanism, ratchet,\nstated bounds (c), (e), (i) to (l), anti-pattern, wiring, enforcement).\nNo new invariant. **Static rule D47** unchanged in scope (pairing uses\nno box function; `sealBoxFrame`/`openBoxFrame`/`nacl.box` still appear\nonly in `lan-legacy.ts` and `lan-crypto.ts`; the new files are added to\nthe I56 test's box-free pin). I5 untouched (`checkLanMethodAllowed`\nstill runs before `onMessage`; the pairing socket carries no requests).\nI10: the v2 path compares nothing (an AEAD tag is the check); the v1\n`consume(code)` keeps its constant-time compare. I21/I17/I19/I20 sit\nabove the transport and are untouched.\n- **LAN / Tauri / egress / HITL:** no new IPC method (`lan.getStatus`\ngained fields), no new allowlist entry, no new egress path or HITL type,\nno config key, no migration (V95 stays; its header comment notes the\nsecond writer).\n- **Stated bounds (also in `docs/SECURITY.md`):** the pairing is as\nstrong as the code, about 114 bits (below Noise § 14's 256), per\nOR-FS-6; message 1 gives a passive recorder an offline oracle,\ninfeasible at that size; a shoulder-surfed code is not protected; a new\npairing needs BOTH gateways upgraded; pairing a new peer to an old host\nfails silently; the Noise engine is ours and unreviewed externally.\n- **Decision recorded for the owner (not in the spec text):** the\ninitiator has no v1 fallback. The alternative (retry the plaintext\n`pair` frame against a host that stays silent, in the compat window)\nwould hand the code to anyone who can drop the first attempt, which\ndefeats the point of FS2; recommend keeping it. The cost is that an\nupgraded gateway cannot pair NEW peers with a non-upgraded host\n(existing pairs are unaffected).\n- **Tests whose environment matters:** a Bun 1.3.14 Windows crash\n(segfault) appeared intermittently when a test awaited\n`expect(promise).rejects.toThrow()` on a promise that a socket rejects\nat once; the new pairing tests use a `.then(…)` helper instead (stable\nover 15 full runs).\n- **Test fixups caused by the change:** eight integration/e2e tests\nmigrated their gateway DBs to schema 33 to 43, which has no\n`proto_version` column; they previously fell back to the v1 wire\nsilently when the v2 handshake could not write the ratchet. They now\nmigrate to 95. `PairingService` fakes in tests use a shared\n`fakePairing()`; file-size baselines only went down.\n\n## Verification\n\n`bun run typecheck`, `typecheck:tests`, `bun run preflight:fast` (all\ngates), `bun scripts/structure-audit/check-nimbus-invariants.ts`,\n`audit:file-size`, `audit:split-privacy`, `audit:doc-refs`,\n`audit:status-drift`; `bun test` over\n`packages/gateway/src/{ipc,federation,security-invariants,index,platform/assemble,config}`,\n`packages/gateway/test/{integration/federation,integration/teamvault,e2e/share-forward-e2e}`,\n`packages/cli/src/commands/{lan,team}*`, `scripts/structure-audit`:\ngreen. Istanbul coverage of the new files (this run, Windows):\n`lan-noise-cipher` 100/100 line/branch, `lan-noise` 100/95,\n`lan-pair-client` 90/85, `lan-pair-server` 94/88, `lan-pair-session`\n100/82, `lan-pairing` 98/93. `audit:platform-test-gaps`: every changed\ntest runs on win32 (none skipped). Not run: the macOS and Linux legs\n(CI).\n\n## For the batch-docs PR\n\n**Roadmap** (`docs/roadmap.md`, § Phase 10, the LAN forward secrecy row,\nafter the FS1 sub-bullet): add `- **FS2 ✅ 2026-11-23 (no migration, no\nnew invariant or static rule).** Pairing is a Noise XXpsk0 exchange\nkeyed by the pairing code (HKDF PSK; the code never travels); a wrong\ncode fails at message 1 with no reply; the window is consumed only after\nmessage 3; a v2-paired peer starts at protocol 2; the initiator never\nfalls back to the plaintext pair frame; min_protocol = 2 accepts a\npairing; nimbus lan status and lan.getStatus list each peer's protocol\nand warn on v1. Stated bounds: the code is about 114 bits, below Noise §\n14 (OR-FS-6); a new pairing needs both gateways upgraded; vectors cover\nthe psk token on XX, not a plain XXpsk0 entry.` Leave the FS3 sub-row\nopen.\n\n**CHANGELOG** (`docs/CHANGELOG.md`, 2026-11-23): `Phase 10 LAN forward\nsecrecy FS2: pairing moved to Noise XXpsk0 keyed by the pairing code, so\nthe code is never sent and a man in the middle cannot finish a pairing;\nnimbus lan status lists peers by protocol version and warns while any is\non the old wire.`\n\n**CLAUDE.md / GEMINI.md** (the FS1 sentence, replace its last clause):\n`... pairing is UNCHANGED (the plaintext pair frames stay until slice\nFS2) ...` becomes `Phase 10 FS2 ✅ 2026-11-23: pairing is a Noise XXpsk0\nexchange keyed by the pairing code (the code is never sent; HKDF-SHA256\nPSK; a wrong code gets no reply; the window is consumed only after\nmessage 3; a v2-paired peer starts at proto_version 2; the initiator has\nno fallback to the plaintext pair frame, so a new pairing needs both\ngateways upgraded; min_protocol = 2 now accepts a pairing); nimbus lan\nstatus and lan.getStatus list each peer's protocol; the code's strength\nis about 114 bits (OR-FS-6). No new invariant, rule, migration or\nallowlist entry; I56's text is extended.` Also drop \"so `min_protocol =\n2` also refuses a NEW pairing for now\" from the FS1 bounds.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T07:00:19+02:00",
-          "tree_id": "66ba3dd2f8bb3b52d0bc45985552038dd2194f30",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ce57cf091ce69132851872f47f8f03f52a4fed7c"
-        },
-        "date": 1795497167933,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.2384340499986,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.67503895000135,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 202.368603600005,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f210073a38c35e7f2b7d07c73c078ffd631c68a5",
+          "message": "fix(oncall): the report shows the CI run behind a deployment (#2804)\n\nThe CI section of `nimbus oncall` has been empty since it shipped. It looked for the run through `deployment_items.ci_run_external_id`, a column that its only writer always fills with NULL. The incident records already found the run another way, through the graph.\n\n**What was wrong, and is right now**\n\n- `nimbus oncall` shows the CI run behind a deployment. When there is none, its `## Gaps` says why: the deployment was reported without a run id, its CI service cannot be matched, or the run is not in the index.\n- A deployment reported with a short commit id (the documents' own example is one) found no pull request in `nimbus oncall` and `nimbus cost why`. Now it does.\n- An incident record said \"no CI run link\" also when the deployment named a run that was only not indexed.\n- The record's data freshness listed `github-actions` as \"not connected\". That is the name a deployment is reported with; the connector is `github_actions`.\n- `nimbus demo` never linked its deployments, so its page said \"No earlier incident on this service\" with several of them in its own index, and it had no CI run.\n- `nimbus cost why` no longer says \"no pull request is joined\" for a service without a repository when the graph links one.\n\n**How.** One lookup, `agents/_lib/deployment-links.ts`, now serves all three features: first the graph's edges, then a match by the rows for a deployment that was indexed before those edges existed. The separate lookups it replaces are gone. The demo seeds its rows in `demo/seed-rows.ts` through the write calls a real gateway uses.\n\n**Why no test noticed.** The old tests put a value into `ci_run_external_id` by hand, one that no writer makes. The new end-to-end scenario (`test/e2e/scenarios/oncall.e2e.test.ts`) uses rows from the real writers; it failed on the old code.\n\n**Documents.** The command pages, the README of the GitHub action (what `run-id` and `job-id` do; its example sends both), the demo sample in the README (taken from a real run), and the sentences about computer-use prompts that no longer matched the code: a prompt of a connection that goes away counts as not answered, not as a No.\n\n**How it was checked.** 11,309 tests of the touched gateway folders and 2,989 script and document tests pass, the pre-push gates pass, and `nimbus demo` was run from this branch in throwaway folders.\n\n**Stated bounds.** A CI run is found only for a deployment that was reported with its run id, and only on GitHub Actions, GitLab and CircleCI. A pull request is found only on GitHub. A short commit id that fits two merges finds none.\n\n**Who must act.** Whoever reports deployments without a run id and wants the CI result in the report: add `--run-id`, or `run-id` in the GitHub action, and a `job-id` when one run deploys several services or environments.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T19:22:52+02:00",
+          "tree_id": "865f0adc000adb25fdef1d07123db8f4971278a4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f210073a38c35e7f2b7d07c73c078ffd631c68a5"
+        },
+        "date": 1798479052962,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 247.36479829999772,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 246.31312855000178,
             "unit": "ms"
           }
         ]
