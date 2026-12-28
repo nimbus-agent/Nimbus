@@ -246,7 +246,7 @@ describe("no table is missing from the list", () => {
   const OTHER_FILES = [/^\[policy\./m, /^\[\[steps\]\]/m];
 
   function docsExamples(): { readonly at: string; readonly lines: readonly string[] }[] {
-    const files = ["*.md", "docs/*.md", "packages/docs/src/**/*.{md,mdx}"].flatMap((pattern) => [
+    const files = ["*.md", "docs/**/*.md", "packages/docs/src/**/*.{md,mdx}"].flatMap((pattern) => [
       ...new Bun.Glob(pattern).scanSync(REPO),
     ]);
     return files.flatMap((file) => {
