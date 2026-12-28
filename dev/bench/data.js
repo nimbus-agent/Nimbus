@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798464273599,
+  "lastUpdate": 1798465427814,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "adc2007ca2205f23331d53f97c265a1649a12f3e",
-          "message": "test(gateway): real tests for platform/assemble federation, policy, team-credential, ChatOps and extension-observation boots (#2105)\n\n## What\n\nReal tests for five of the 18 boot helpers PR #2098 moved into\n`packages/gateway/src/platform/assemble/`. They kept the coverage\nexemption `assemble.ts` had; this PR gives them tests so a follow-up can\nremove it. **Tests only, no source change.**\n\n## Coverage (Istanbul lcov, the way CI measures it; not Bun's own\nreporter)\n\n\"Before\" is what the existing `assemble.test.ts` and\n`chatops-agent-invoker-boot.test.ts` give these files (measured on their\nown). \"After\" is the new test files on their own (the existing tests\nonly add to it). Floor: 85% line and 80% branch.\n\n| module | lines before | lines after | branches before | branches after\n|\n| --- | --- | --- | --- | --- |\n| `federation-boot.ts` | 42/106 (40%) | 103/106 (97%) | 9/50 (18%) |\n42/50 (84%) |\n| `policy-identity-boot.ts` | 18/43 (42%) | 42/43 (98%) | 2/10 (20%) |\n10/10 (100%) |\n| `team-credentials.ts` | 8/25 (32%) | 24/25 (96%) | 3/16 (19%) | 14/16\n(88%) |\n| `chatops-boot.ts` | 35/50 (70%) | 46/50 (92%) | 35/54 (65%) | 53/54\n(98%) |\n| `extension-observation.ts` | 5/12 (42%) | 11/12 (92%) | no branches |\nno branches |\n\nEvery module is over the floor. None needs a source seam.\n\n## What each test file covers\n\n- `federation-boot.test.ts`: pure helpers; `bindFederationBroadcasts`\nreaches the owner through all four request brokers; the boot against a\nreal loopback LAN server (port 0): wiring into the IPC options, `[lan]\nmin_protocol`, stops that release the listener, the team vault's quorum\nand connector allowlist, the fail-closed secret check, peer resolution\n(paired id, canonical 32-byte key, garbage and non-canonical spellings\nrefused), forward deps (stored share rebuilt, queued pending forwards,\naudit append).\n- `federation-boot.wire.test.ts`: a second gateway pairs over the real\nwire and calls the closures the boot handed the LAN server: share\nreceive (signed accepted, tampered refused, inert), delegated approval,\nGDPR purge (approved revokes the peer's grants and signs a record;\ndenied deletes nothing), inbound preflight (grant, local command, owner\napproval, denial), the I18 operator-validity guard (unbooted holder\nrefuses, live session serves, expired session refuses again), and\ndrain-on-pair (delivered once the peer pairs; a refused delivery stays\nqueued).\n- `policy-identity-boot.test.ts`: I22 gate boot (ungoverned allows all\nand audits nothing; a stored policy blocks and audits each other\nconnector, tightens retention, reads live; local `[hitl.quorum]`\nbaseline), identity boot into the IPC and HTTP options, and the policy\nRPC context (show, trust, refetch with no bundle / valid / bad\nsignature, sign, purge with grant revocation and numbered jobs, fail\nclosed for an unknown user).\n- `team-credentials.test.ts`: credential selection, I22 allowlist\npass-through, the local-operator list and write paths (no entry, other\nservice, drained pages through the warehouse sink, missing secret\nrefused before any spawn, unsupported service), and the late-bound I18\nguard (unbooted, populated later, expired, grace, non-active status).\n- `chatops-boot.test.ts` and `chatops-boot.assembly.test.ts`: the\non-call push and watcher-notice settlement, the agent-invoker binding,\nthe local-owner consent leg through the real broker, and the real\n`bootChatopsIntoAssembly` (disabled, demo boot policy, Teams surface\nonly with an app id, tribal rebinding, the pinned watcher channel under\nI23/I22 including the ledger row, and identity mapping for a chat user).\n- `extension-observation.test.ts`: directory creation and its failure,\nthe boot pass ingesting a real window file, the undeclared-lookup\nnotification, rejection of an uninstalled extension, and a throwing\nnotification service.\n\n## Verification\n\n- Mutation checks: flipping the unbooted-identity guard to \"valid\" in\n`federation-boot.ts` fails the wire test; the same flip in\n`team-credentials.ts` fails three tests. Both were reverted.\n- `bun run typecheck`, `bun run typecheck:tests` (0 new), the new tests,\n`bun test packages/gateway/src/security-invariants` (676 pass), `bun run\naudit:file-size` (none grew; each new file is under 500 lines).\n- No `mock.module`. The one environment variable the tests set\n(`NIMBUS_LAN_PORT=0`, `NIMBUS_CHATOPS_E2E_SINK_DIR`,\n`NIMBUS_WAREHOUSE_E2E_SINK_DIR`) is restored in `afterEach`. No pin in\n`packages/gateway/src/security-invariants/` was touched.\n\n## Not in this PR\n\nThe exemptions in `scripts/coverage-floor/exclusions.ts` and\n`sonar-project.properties` are removed in one follow-up PR once the\nthree parallel test PRs have merged.\n\n## Docs\n\nCLAUDE.md, GEMINI.md, roadmap, architecture, docs/README and\ncli-reference are unchanged: no behaviour, schema, IPC method, invariant\nor command changed; this adds tests only.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Expanded automated coverage for ChatOps, federation, policy and\nidentity, team credentials, and extension observation.\n* Added checks for boot and cleanup behavior, access controls, identity\nand session validation, sharing and forwarding, audit outcomes, and\nfailure handling.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T16:02:02Z",
-          "tree_id": "fe59b7616a8dc2be1ce8ff8d9e623c3940e77ddc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/adc2007ca2205f23331d53f97c265a1649a12f3e"
-        },
-        "date": 1795450604491,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 179.7132559000025,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.93383115000432,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.8218798000009,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "263d207f5a69a288c10207433b59325d66d01804",
+          "message": "fix: received shares can be forwarded, and nimbus share says when nothing was sent (#2792)\n\nThings `nimbus share` got wrong, most of them without saying so.\n\n- **A share you received could not be forwarded.** `forwardShare` was written to pass a received share on with this gateway's signed hop, but the production wiring looked the share up only among the gateway's own shares, never in the inbox. Every such forward came back as `rejected … (owner did not approve the forward)`, though nobody had been asked. The lookup now reads both. The owner's approval (`share.publish`, I27) is asked exactly as before.\n- **A forward names its real problem.** A content hash that is not stored here and a recipient that is not paired are refused with that reason. An approved forward whose delivery fails is now in the audit log as not delivered; the exception used to skip the row. A forward the owner did not approve exits with 1, as a refused `share create` does. `queued` says that no address is known for the recipient.\n- **`--expires 7days`** (or `7`, or `0d`: any value the command could not read) became \"no expiry\", so a mistyped limit made a share that never expires. The value is refused now, before a connection is opened. Weeks (`2w`) work too.\n- **`share create --to-peer`** printed `Shared: <hash>` when the gateway had answered `delivered: false`. It prints `Not delivered: <hash>`, says how to send the stored share later, and exits with 1.\n- **`share create --http`** never looked at the answer, so a 401 or a 500 was `Shared` too. It is an error now, with the status and the hash of the stored share. A redirect is not followed: it could take the share and its token to another host (the reference always promised that `[share.http_sink]` is the only address `--http` can reach), or drop the body and answer 200. The request ends after 30 seconds, and without a configured address the command is refused before the owner is asked.\n- **`share inbox`** says `No received shares.` instead of printing nothing.\n\n`share.ts` also held a second version of `create` and `forward` that only tests reached: the command itself runs the ones in `share-approval.ts`, which answer their own approval. The unreachable versions and their tests are removed.\n\nThe command reference described sharing in two sections that contradicted each other and the code; one section, written from the code, replaces them.\n\n**How it was checked.** The new tests fail on the old code. One of them runs the production wiring over a real loopback connection: gateway A sends a share to B, B forwards it to C, and C receives it with one hop and A's name on it. The tests of the http sink use an injected `fetch`, so no request leaves the machine; they also check the token header, which the old tests could not. The test that runs the whole command uses the fake gateway connection, so it can never reach a developer's own gateway. Not run: a real endpoint, and two real machines.\n\n**Stated bounds.** A share made earlier with a mistyped expiry still never expires. A forward to a paired gateway that is switched off is not queued: it fails with the connection error, and you run it again.\n\n**Who must act:** only someone whose `[share.http_sink]` address answers with a redirect: put the final address there.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T15:35:43+02:00",
+          "tree_id": "e5baf1cbd9728e9e8ce22c8c1a08f4c54ed60851",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/263d207f5a69a288c10207433b59325d66d01804"
+        },
+        "date": 1798465420470,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 243.5743945500006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 241.19137414999932,
             "unit": "ms"
           }
         ]
