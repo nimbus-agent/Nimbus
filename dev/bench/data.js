@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798427612676,
+  "lastUpdate": 1798430983913,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8712b19944ff4b0d373f87a5c86560db3592ca57",
-          "message": "feat(gateway): nimbus cost waste, orphaned and idle cloud resources from the indexed FinOps recommendations (Phase 10 cost garbage collection, slice G4a) (#2078)\n\nPhase 10 Stretch row **Cloud cost \"garbage collection\"**, slice G4a.\n\n`nimbus cost waste [--service <id>] [--kind\n<unattached|idle|orphaned_snapshot|empty_environment>] [--json]` (IPC\n`cost.waste`) lists the orphaned and idle cloud resources among the\nrecommendations the FinOps vendor already made, which today are the\nVantage sync's indexed `cost_recommendation` rows. It shows estimated\nmonthly savings per kind and per currency. It reads the local index\nonly: no network, no connector, no model, no egress row.\n\n## What it does\n- **Classification:** `finops/cost-waste.ts` `classifyWaste` is a pure\nkeyword table, `WASTE_RULES` plus `NOT_WASTE_WORDS`, over the vendor's\ntype, category and description. Rightsizing, reservations, savings plans\nand commitments are counted as \"other\" and not listed.\n- **Query:** `finops/cost-waste-query.ts` `queryCostWaste` reads every\nrecommendation row once and totals savings per kind and **per\ncurrency**: never across currencies, and a figure with no currency gets\nits own bucket. A missing estimate is counted, never treated as zero.\nCandidates sort by currency code (by code unit), then saving, then title\nand id. A documentation link is kept only when it is `http(s)`. At most\n100 are listed, and the rest are counted.\n- **Statuses:**\n  - `no_data`, exit 1: no FinOps row of any kind is indexed.\n- `no_waste_found` and `waste`, exit 0: every such answer carries a\nfixed note that the report sees only vendor recommendations, so an empty\nlist does not mean there is no waste.\n- Notes name a set synced more than 24 hours ago, and cost rows indexed\nwith no recommendations.\n- **CLI:** `cli/commands/cost-waste.ts`, plus the `costRunner` routing\nin `cost.ts`. Vendor strings are passed through `stripTerminalText`\n(control and direction controls) and cut to 200 characters. Each\ncandidate shows its index id. The command deletes, queues and proposes\nnothing.\n\n## What it does not touch\n- **Schema:** no migration, no new invariant or static rule. `finops/**`\nis already confined by D48, and no HITL type or egress class is added.\n- **Exposure:** the whole `cost` namespace stays LAN-forbidden (pinned\nfor `cost.waste`). It is not on the desktop allowlist, which stays at\n140; a test pins that the Tauri bridge names no `cost.*` method. The\ndemo gateway answers `no_data`.\n\n## Stated bounds (the row stays open)\n- **No resource ids:** the index holds no resource ids and no cloud\ninventory, and the connectors expose no read or delete tool for volumes,\nsnapshots or IPs. The row's \"queue for deletion behind a single HITL\nclick\" half therefore needs a connectors release, new Wave 4 rows and an\nowner ruling.\n- **Unverified classifier:** it is a heuristic over vendor strings, not\nchecked against a live account. Savings are the vendor's estimates.\n\n## Review\n- **Antigravity:** reviewed the spec and code over rounds 1 to 3. Its\nfixes are applied: the `none` status renamed to `no_waste_found` with a\nscope note, null-currency buckets, no cross-currency comparison, URL\nscheme filtering, terminal hardening, the index id shown, and a routing\ntest.\n- **Local:** `bun run preflight:fast` passed, and so did 256 tests\nacross the touched suites.\n\n## Docs\n`docs/cli-reference.md`, `docs/architecture.md` and the roadmap row's\nprogress note are in this PR. Per the owner's batch rule, the shared\nstatus docs (the CLAUDE.md/GEMINI.md status paragraph, the top of\n`docs/CHANGELOG.md` and `docs/README.md`) are batched into the round's\nlast docs PR, and their text is prepared.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus cost waste` to report likely unattached, idle, orphaned\nsnapshot, and empty-environment recommendations from indexed FinOps\ndata.\n* View estimated monthly savings by kind and currency, filter by service\nor kind, and review data-quality gaps. Reports support text and JSON\noutput and list up to 100 candidates.\n* The report is read-only; it does not scan cloud inventory, delete\nresources, or queue cleanup.\n* **Documentation**\n* Added CLI usage details and documented report statuses, limitations,\nand data scope.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-22T16:26:01Z",
-          "tree_id": "7c7891586588d914d516ac4bbbe55af8e871b1e1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8712b19944ff4b0d373f87a5c86560db3592ca57"
-        },
-        "date": 1795365287678,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 228.32632775000238,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 226.94259594999932,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 223.46171699999758,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0aa535e16c9995a4486036905779f5eb5d1b5eaf",
+          "message": "feat(cli): a standup that is short enough to paste (#2726)\n\n## Problem\n\n`nimbus standup` was too long to paste. On a busy day it printed up to\n50 entries in each of six sections, and one line for every review reply:\nGitHub stores each reply in a review as a review of its own, so one pull\nrequest filled most of a page.\n\n## Change\n\n- Each section lists its newest 10 entries and then says how many more\nthere are (`_and 25 more_`). `nimbus standup --all` lists up to 50, as\nbefore.\n- \"Reviews given\" lists each pull request once, with the number of\nreviews and the time of the newest.\n- When something was left out, a line on stderr names `--all`, so it\nisn't pasted with the text.\n- `agents.standup` takes an optional `perSection` (1 to 50, default 50).\nCallers that don't send it, and `--json`, keep lists of up to 50. The\nfindings gain `reviewedPrs`, `counts.reviewedPrs` and `perSection`;\n`reviews` is unchanged.\n- Two notes in `## Gaps` said \"below\" about sections that stand above\nthem.\n\nThe grouping happens before the cut, so the number of reviews and the\n\"more\" lines are true totals.\n\nThe guard on this method's parameters\n(`i31-disclosure-integrity.test.ts`) lists every accepted name. It gains\nexactly `perSection`, a number: the standup still can't be pointed at\nanother person.\n\n## Who must act\n\nNobody. A script that reads the text and needs more than ten entries per\nsection adds `--all`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus standup` now shows up to 10 entries per section by default,\nwith an “and N more” notice for omitted entries. Use `--all` to show up\nto 50; JSON output retains up to 50 entries.\n* Reviews are grouped by pull request in the text brief, with a review\ncount for each. Counts reflect all matching entries, including those not\nshown.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T04:02:57Z",
+          "tree_id": "da648eff0d84fd98b0ef67843ee28f02386e8fe5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0aa535e16c9995a4486036905779f5eb5d1b5eaf"
+        },
+        "date": 1798430979316,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 189.60304530000104,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.2280244999998,
             "unit": "ms"
           }
         ]
