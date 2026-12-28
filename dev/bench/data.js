@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798452826345,
+  "lastUpdate": 1798454044708,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "19d5af4dfd00038beb13901dccd73798a57a25c6",
-          "message": "refactor(gateway): split ipc/server/dispatchers.ts into per-namespace-group modules (no behaviour change) (#2089)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines.\n`ipc/server/dispatchers.ts` was 2,956 lines. This is a pure move, no\nbehaviour change.\n\n## Layout (`packages/gateway/src/ipc/server/`)\n`dispatchers.ts` (86 lines) is now a re-exporting facade, so its ~54\nimporters are unchanged. The code is in `dispatchers/`:\n\n| module | lines | holds |\n| --- | --- | --- |\n| core-rpcs | 392 | llm, agents, voice, updater, audit, security,\nfederation, teamvault, hitl, identity (+ SCIM token) |\n| index-rpcs | 201 | metrics, preflight, deployment, reindex, reembed,\nrebody |\n| media-rpcs | 226 | media pass deps, remote VLM check, media RPC |\n| local-surface-rpcs | 426 | index demo symbol, tour, locality, catalog,\ndemo, regraph, filesystem, profile, data, LAN, policy, chatops |\n| tribal-compute-rpcs | 214 | tribal, exec, toolgen, computer, fleet |\n| ops-rpcs | 332 | oncall now, statuspage, cost, briefing, incident,\npostmortem, incident update, oncall push, notifications, iac drift |\n| capture-rpcs | 94 | capture, approvals, standing |\n| migration-rpcs | 44 | `tryDispatchMigrationRpc` alone |\n| share-rpcs | 227 | share, egress, glossary, decisions, premortem,\nownership, admin, clip |\n| phase4-router | 250 | the phase-4 chain: the ordered groups and\n`tryDispatchPhase4Rpc` / `tryDispatchSessionRpc` |\n| automation-rpcs | 300 | auto-update, extension gate executor, owner\ngate, evidence/eval deps, workflow import, automation |\n| platform-rpcs | 379 | people, connector, diagnostics (+ access\nassert), trust, registry, pack |\n\nRouting order is untouched: the chain bodies (`dispatchPhase4*Group`,\n`PHASE4_PLATFORM_DISPATCHERS`) moved verbatim and call the same\nfunctions in the same order; the demo gate, LAN check, kind checks and\nHITL wiring are inside the same functions as before. Two private helpers\nused across modules (`buildExtensionGateExecutor`,\n`extensionEvidenceDepsFor`) gained `export`. `tryDispatchMigrationRpc`\nhas its own module so D34(c)'s whole-file exemption is now exactly that\none function's file. No function over 500 lines; all modules under 500.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (0 new).\n2. Public surface: `Object.keys` of the original and the facade are\nidentical (69 names, same set).\n3. JUnit before/after over `ipc/server`, the whole `security-invariants`\nfolder, the other dispatcher importers' tests, and\n`scripts/structure-audit`: 3,838 tests, 0 failures, `(classname, name)`\nlists identical (the i43 test keeps its old title for that reason).\n4. By-path readers updated to the module that now holds the code, with\nthe same assertions: i02, i15, i18, i22, i28, i35, i43, i47, i55, i58,\ni59 invariant tests; `connector-rpc-model-writes`,\n`media-policy-wiring`, `migration-boot`, `connector-dispatcher-census`\ntests; static rule D34(c) allow-list and the platform-branching\nallow-list (path strings only); doc refs in `SECURITY-INVARIANTS.md`,\n`architecture.md` and two `.claude/commands` skills. `bun run\naudit:invariants` passes.\n5. `bun run preflight:fast` passes.\n\nNot done: `audit:file-size --update`, because #2085 had not landed on\n`origin/main` when this was opened. Rebase and run it before merge.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Reorganized gateway RPC routing into focused areas covering\nautomation, media, operations, platform services, and other\ncapabilities. Existing RPC functionality and routing order are\npreserved.\n* **Documentation**\n* Updated architecture and security references to reflect the revised\nRPC routing structure.\n* **Tests**\n* Updated routing and security checks for the new structure, and added\ncoverage for operations RPC dispatch behavior.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T10:51:25Z",
-          "tree_id": "b40181c3c9341b37fb8078d8fa4c6c0a0c3f458b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/19d5af4dfd00038beb13901dccd73798a57a25c6"
-        },
-        "date": 1795431703014,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.7769050500001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.17478690000044,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 229.47504440000665,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ab30bf83a7396cf5dc2ad938cf95313459b7f97a",
+          "message": "fix(cli): a command shows the brief it asked for, not the first that arrives (#2744)\n\nThe gateway sends most `<agent>.briefReady` notifications to every connected program. Three places in the CLI took the first one that arrived without looking at its session:\n\n- the runner behind `conflicts`, `decisions`, `ghost`, `glossary`, `huddle`, `janitor`, `negotiate`, `owners`, `pre-mortem` and `preflight`;\n- `nimbus expert`;\n- the preview of `nimbus glossary --rebuild`.\n\nSo two such commands running at once, or one beside an AI tool on the MCP server, could print each other's answer.\n\n**What changed**\n\n- One function asks for a brief and waits for it: `requestAgentBrief` in `packages/cli/src/lib/agent-brief-request.ts`. It binds the wait to the session the gateway names in its answer. Every CLI command and every MCP tool that shows a brief goes through it, and the copies are gone (187 lines of product code less in all). A test refuses a second listener.\n- `runAgentBriefCli` and `expert` now stand on `withAgentBrief`, which `why`, `catchup` and the others already used. `expert` ends through `CliExit` like them, instead of `process.exit`.\n- The method name follows from the agent's name, so the eight commands that passed both now pass one.\n\n**Two faults found on the way, fixed here**\n\n- When the gateway stopped while a brief was being written, the command waited for its whole timeout (two minutes). It now fails at once with the connection's error.\n- In the MCP server the same event left an unhandled rejection: a stack trace on stderr, and exit code 1 when the server later ended.\n\n**Small text changes:** a timeout is said in seconds (\"after 120 s\", not \"120000 ms\"), and an error without a message names its channel (\"Malformed ghost.briefError payload\") for every command; eleven of them said \"Agent failed\".\n\n**Checked:** the new tests with another program's brief first fail on the old code (4 of 4). Leaving out any one part of the shared function fails a test. All 8,073 tests of `packages/cli` pass, and `preflight:fast` passes. `agent-tools.test.ts` had grown past 500 lines, so its half about parameters moved to `agent-tools.params.test.ts`; no test was dropped there.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T12:22:06+02:00",
+          "tree_id": "ddc204834e77c1fb08eaeef61b0d963f3da1fcaf",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ab30bf83a7396cf5dc2ad938cf95313459b7f97a"
+        },
+        "date": 1798454037806,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 296.02784644999736,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 293.0157645999989,
             "unit": "ms"
           }
         ]
