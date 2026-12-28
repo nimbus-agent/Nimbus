@@ -288,7 +288,9 @@ is inherited works on both, so the empty input Nimbus gives a sandboxed child is
 fine. What fails is code in the sandbox that opens it: `stdio: "ignore"` in Node
 and Bun, `Bun.spawn` without a `stdin` option (its default is "ignore"), or
 `> nul` in a batch file. Start a process from sandboxed code with a pipe that is
-closed at once, or let it inherit.
+closed at once, or let it inherit. The first-party connectors do so since 0.39.4;
+before it, none of those that work through a command-line tool (`aws`, `gcloud`,
+`kubectl`, `terraform`) could start that tool on Windows Server 2025.
 
 #### Consoles {#windows-consoles}
 

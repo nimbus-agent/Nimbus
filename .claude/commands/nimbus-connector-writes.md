@@ -58,7 +58,7 @@ refuses it (`ERR_CONNECTOR_WRITES_POLICY`). The Obsidian append's approval is al
 A write reaches the model only on the local owner's non-demo `cli`/`ui` turn (`CONNECTOR_WRITE_OFFER_BY_KIND`), for a service
 enabled up to the row's wave, a tool approved by name, policy allowing it, and `isModelOfferableRow(row)`
 (`connector-writes/model-offerable.ts`): never a row in `MODEL_NEVER_OFFERED_REASONS`/`MODEL_NEVER_OFFERED_TOOL_IDS` (the seven
-mail sends, the Bitbucket merge, owner-only iac rows, the four `az`/`gcloud`-read cloud rows, the pod delete, the cost creates, the CloudHealth anomaly feedback, the Okta and
+mail sends, the Bitbucket merge, owner-only iac rows, the four Azure and Google Cloud rows whose reads are code-execution class, the pod delete, the cost creates, the CloudHealth anomaly feedback, the Okta and
 FireHydrant writes; add a row there
 WITH a reason); otherwise a typed `preview`, and for wave 4 also (`before` or `bound`) and a `confirm` target.
 
