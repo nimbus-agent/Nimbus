@@ -96,9 +96,9 @@ export function syncFilesystemPackageDeps(
   for (const manifestPath of manifests) {
     const deps = parsePackageJsonDeps(manifestPath);
     bytes += deps.length * 40;
-    const rel = relative(root, manifestPath);
+    const rel = relative(root, manifestPath).replaceAll("\\", "/");
     for (const d of deps) {
-      const extId = `dep:${rk}:${rel.replaceAll("\\", "/")}:${d.name}:${d.kind}`;
+      const extId = `dep:${rk}:${rel}:${d.name}:${d.kind}`;
       ctx.upsertItem({
         service: SERVICE_ID,
         type: "dependency",

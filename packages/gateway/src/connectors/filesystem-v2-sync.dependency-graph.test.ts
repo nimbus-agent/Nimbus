@@ -37,6 +37,36 @@ test("indexes dependencies from package.json in a root", async () => {
   expectServiceItemCount(db, "filesystem", 2);
 });
 
+test("a nested package.json has one path, with / on every system, in the row and in its id", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-nested-"));
+  mkdirSync(join(dir, "packages", "web"), { recursive: true });
+  writeFileSync(
+    join(dir, "packages", "web", "package.json"),
+    JSON.stringify({ dependencies: { lodash: "^4.17.21" } }),
+  );
+  const sync = createFilesystemV2Syncable({
+    roots: [
+      {
+        path: dir,
+        gitAware: false,
+        codeIndex: false,
+        dependencyGraph: true,
+        mediaIndex: false,
+        exclude: [],
+      },
+    ],
+  });
+  const db = createMemoryIndexDb();
+  await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), null);
+  const row = db
+    .query(
+      `SELECT id, json_extract(metadata, '$.manifestPath') AS path FROM item WHERE type = 'dependency'`,
+    )
+    .get() as { id: string; path: string };
+  expect(row.path).toBe("packages/web/package.json");
+  expect(row.id).toEndWith(":packages/web/package.json:lodash:dependency");
+});
+
 test("excludes directories listed in `exclude` from the dependency walk (defends against node_modules recursion / symlink-cycle analog)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-excl-"));
   writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: { top: "1.0.0" } }));
