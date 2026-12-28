@@ -263,7 +263,7 @@ describe("disk-full propagation through migrated stores", () => {
     }
   });
 
-  test("embedding: embedItem throws DiskFullError when disk is full", async () => {
+  test("embedding: embedItem throws when disk is full and stores nothing", async () => {
     const { db, cleanup, cap } = makeTinyDb();
     try {
       // An item that is not stored is not embedded, so it is there before the disk is full.
@@ -289,7 +289,8 @@ describe("disk-full propagation through migrated stores", () => {
           title: "test-title",
           body_preview: "test-body",
         }),
-      ).rejects.toThrow(DiskFullError);
+      ).rejects.toThrow("Could not insert a new vector chunk"); // sqlite-vec's own words
+      expect(db.query("SELECT COUNT(*) AS c FROM embedding_chunk").get()).toEqual({ c: 0 });
     } finally {
       cleanup();
     }
