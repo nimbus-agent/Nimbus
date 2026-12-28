@@ -931,25 +931,46 @@ The gateway pins `@nimbus-dev/connectors` 0.9.0 (`iac_terraform_plan`, `iac_terr
 
 ### Script Execution Mode
 
-`nimbus run <path>` executes a YAML script file as a single session. The execution engine is identical to interactive execution — same intent router, same planner, same HITL gate — with one addition: context accumulates across all steps in a single session. A preview phase is available but **not** mandatory; it is requested with `--dry-run` or `--no-ttv`.
+`nimbus run <path>` saves a YAML script file as a workflow and runs it. A plain step is one conversational turn that is given the answers of the steps before it; it has no write tool. A `query` or `write` step involves no model, and every write passes the same HITL gate as in interactive mode. A preview phase is available but **not** mandatory; it is requested with `--dry-run` or `--no-ttv`.
 
 **Script format:**
 
 ```yaml
+name: weekly-review
+steps:
+  - List the pull requests that have waited more than a week for a review
+  - Group them by repository, and say who each one waits for
+```
+
+A script that changes something names the write itself:
+
+```yaml
 name: weekly-cleanup
 steps:
-  - Find all PDF files in Google Drive not opened in 90 days
-  - Summarize them by project folder
-  - Move the ones from the Zurich project to /Archive/2025
-  - Send me an email with the summary
+  - kind: query                     # read mail still in the inbox after 60 days
+    label: old-read-mail
+    query:
+      service: gmail
+      type: email
+      where:
+        - { metadata: labelIds, notContains: UNREAD }
+        - { metadata: labelIds, contains: INBOX }
+        - { olderThanDays: 60 }
+      select: metadata.threadId
+      distinct: true
+      limit: 200
+  - kind: write                     # asks you about each thread it would archive
+    tool: gmail_thread_archive
+    input:
+      threadId: { from: old-read-mail, column: metadata.threadId }
 ```
 
 Optional per-step metadata:
 
 ```yaml
 steps:
-  - prompt: Move files older than 90 days to archive
-    label: archive-old-files    # displayed in preview and audit log
+  - prompt: Summarize the incidents of the last 7 days
+    label: week-in-incidents    # displayed in preview and audit log
     continue-on-error: false    # default false — abort script on step failure
 ```
 

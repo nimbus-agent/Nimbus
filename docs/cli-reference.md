@@ -616,24 +616,10 @@ nimbus run ./deploy.yml --no-ttv          # Preview first, abort if any step is 
 **Script format:**
 
 ```yaml
-name: weekly-cleanup
+name: weekly-review
 steps:
-  - kind: query                     # read mail still in the inbox after 60 days
-    label: old-read-mail
-    query:
-      service: gmail
-      type: email
-      where:
-        - { metadata: labelIds, notContains: UNREAD }
-        - { metadata: labelIds, contains: INBOX }
-        - { olderThanDays: 60 }
-      select: metadata.threadId
-      distinct: true
-      limit: 200
-  - kind: write                     # asks you about each thread it would archive
-    tool: gmail_thread_archive
-    input:
-      threadId: { from: old-read-mail, column: metadata.threadId }
+  - List the pull requests that have waited more than a week for a review
+  - Group them by repository, and say who each one waits for
 ```
 
 Optional per-step metadata:
@@ -645,7 +631,7 @@ steps:
     continue-on-error: false
 ```
 
-A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow export` writes). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
+A prompt step only reads and writes text: it has no tool that changes anything, so a script that must change something names a `write` step. A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow export` writes). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
 
 Scripts with only read-only steps run without a TTY (safe for CI). Scripts with HITL-required steps require an interactive terminal. The exit code is 1 when the run failed, was cancelled or stopped to wait for an approval, and 0 when it finished or was a preview.
 
