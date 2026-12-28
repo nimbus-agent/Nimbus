@@ -104,6 +104,27 @@ test("failBriefsForClient rejects a brief in flight on that client", async () =>
   expect(out.isError).toBe(true);
 });
 
+test("a tool gives up after NIMBUS_MCP_TIMEOUT_MS, not after the limit of the CLI", async () => {
+  const names = ["NIMBUS_MCP_TIMEOUT_MS", "NIMBUS_BRIEF_TIMEOUT_MS"] as const;
+  const before = names.map((name) => [name, process.env[name]] as const);
+  process.env["NIMBUS_MCP_TIMEOUT_MS"] = "30";
+  process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = "2000";
+  const client = {
+    ...briefClient("s1", "never sent"),
+    call: async <T>(): Promise<T> => ({ sessionId: "s1" }) as T,
+  };
+  try {
+    const out = await specFor("explainWhy").run({ getClient: async () => client }, { ref: "x" });
+    expect(out.isError).toBe(true);
+    expect(out.content[0]?.text).toContain("timed out after 30 ms");
+  } finally {
+    for (const [name, value] of before) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
 test("a gateway that goes away during the call is one error result, and nothing the server crashes on", async () => {
   const unhandled: unknown[] = [];
   const onUnhandled = (e: Event): void => {

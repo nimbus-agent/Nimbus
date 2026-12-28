@@ -249,6 +249,56 @@ describe("runAgentBriefCli — another program's brief arrives first", () => {
   });
 });
 
+describe("runAgentBriefCli — how long it waits for the brief", () => {
+  const envBefore = process.env["NIMBUS_BRIEF_TIMEOUT_MS"];
+  beforeEach(() => {
+    out.stdoutChunks.length = 0;
+    out.stderrChunks.length = 0;
+    out.install();
+  });
+  afterEach(() => {
+    out.restore();
+    clearFixture();
+    if (envBefore === undefined) delete process.env["NIMBUS_BRIEF_TIMEOUT_MS"];
+    else process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = envBefore;
+  });
+
+  it("a command's first step (a --refresh pass) is over before the wait begins", async () => {
+    const handlers: Handlers = {};
+    const client = respondingClient(handlers, { ok: true });
+    const steps: string[] = [];
+    const call = async (method: string): Promise<unknown> => {
+      steps.push(method);
+      return client.call();
+    };
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { ...client, call },
+    });
+    await runAgentBriefCli({
+      ...spec,
+      beforeCall: async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        // The wait listens for the brief from the moment its clock starts.
+        steps.push(handlers["premortem.briefReady"] === undefined ? "refresh" : "refresh, late");
+      },
+    });
+    expect(steps).toEqual(["refresh", "agents.premortem"]);
+  });
+
+  it.each([
+    ["the command's own limit, when it has one", { timeoutMs: 30 }, "2000", "30 ms"],
+    ["NIMBUS_BRIEF_TIMEOUT_MS otherwise", {}, "40", "40 ms"],
+  ])("gives up after %s", async (_which, own, env, waited) => {
+    process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = env;
+    const silent = { ...respondingClient({}, {}), call: async () => ({ sessionId: "s1" }) };
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: silent });
+    const run = runAgentBriefCli({ ...spec, ...own });
+    await expect(run).rejects.toMatchObject({ name: "CliExit", code: 2 });
+    expect(out.stderrChunks.join("")).toBe(`Agent timed out after ${waited}\n`);
+  });
+});
+
 const USAGE = "Usage: nimbus probe [--service <name>]";
 
 /** A command with two value flags of its own, the `oncall` shape. */
