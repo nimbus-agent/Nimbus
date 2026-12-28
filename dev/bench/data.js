@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798449693125,
+  "lastUpdate": 1798451069908,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e01d5e5bf7cd0f626a3dcc9f522a84d5dd8df57c",
-          "message": "refactor(gateway): split config/nimbus-toml.ts into per-section modules (no behaviour change) (#2087)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines, and a file\nalready over 500 never grows. `config/nimbus-toml.ts` was 3,096 lines.\n\n## Layout\n`config/nimbus-toml.ts` (251 lines) is now a facade: it re-exports each\noriginal public name BY LIST (so no helper becomes public surface),\nkeeps `loadNimbusServiceConfigsFromConfigDir`, and re-exports\n`service-config-toml.ts` and `nimbus-toml-connectors.ts` as before. Code\nmoved verbatim into `config/nimbus-toml/`:\n\n| module | lines |\n| --- | --- |\n| shared (loaders, parse helpers, sub-table scanner) | 274 |\n| embedding | 121 |\n| llm | 362 |\n| voice-updater | 162 |\n| lan (I6 default) | 102 |\n| code-execution-computer-use | 220 |\n| tool-generation | 133 |\n| federation-automation | 113 |\n| extensions | 106 |\n| audit-security-user | 160 |\n| pagerduty-identity | 212 |\n| quorum-scim-chatops | 180 |\n| preflight-tribal-share | 257 |\n| briefs-glossary-decisions | 258 |\n| ownership-premortem-negotiate | 301 |\n| agents-persona | 152 |\n\nHelpers used by more than one section (`collectSubTableKv`,\n`beginQuotedIdTable`, `parseIntWithMin`, `assign*`, the pass toggles)\nlive in `shared.ts`, so no section module imports another (no cycles).\nNothing is over 500 lines.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (469\nbaselined, 0 new).\n2. Public surface: `Object.keys(await import(\"config/nimbus-toml.ts\"))`\nis identical before and after (124 names); all ~121 importers typecheck\nunchanged. No test `mock.module`s the file.\n3. Tests: `config/`, `test/unit/config`, `test/integration/config` and\n`security-invariants` run before and after: 1,799 tests, JUnit\n(classname, name, status) lists identical.\n4. Path readers updated: the I6 test now reads `nimbus-toml/lan.ts`\n(same assertions); three tests that scanned `config/*.ts` by path\n(`config-env-overrides`, `config-explain`, `active-profile`) also scan\n`config/nimbus-toml/`; `docs/SECURITY-INVARIANTS.md`, CLAUDE.md and\nGEMINI.md name the new I6 / `[lan]` / `model_tools` modules. Static rule\nD35 does not name the file (it scans `config/` by prefix), and\n`audit:invariants` passes.\n5. `bun run preflight:fast` passes.\n\nThe file-size baseline is not touched: the gate (#2085) was not on\n`main` when this was opened. After it lands, `bun run audit:file-size\n--update` should drop the `nimbus-toml.ts` entry.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Reorganized configuration handling into focused sections while\npreserving existing configuration exports and behavior.\n* **Documentation**\n* Updated security-invariant references to match the configuration\nlayout.\n* **Tests**\n* Expanded configuration checks to cover section-based configuration\nfiles and updated LAN binding checks to follow the revised layout.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T09:35:20Z",
-          "tree_id": "1b374ff6536835a5762333e0cdb0489f7d837262",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e01d5e5bf7cd0f626a3dcc9f522a84d5dd8df57c"
-        },
-        "date": 1795426894664,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 167.57033715000617,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 160.29022470000092,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.49621435000117,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c340873cc7e44738602768c2785bbb4f701eda32",
+          "message": "fix(gateway): deleting a service's data takes its people and graph nodes too (#2742)\n\n`nimbus connector remove` and `nimbus data delete` each kept a list of their own of what to delete, and each list missed something. Both now call one function, `eraseServiceRows` (`packages/gateway/src/index/service-erasure.ts`).\n\n## What was wrong\n\n- `nimbus data delete` left the names of people, repositories and items in the graph, and the people no other service knows. It also left the connector's position: after a later sign-in the sync started after everything that had been deleted, so those items never came back.\n- `nimbus connector remove` left the commit authors' names and emails that the `blame` and `filesystem` connectors store.\n- Removing any connector deleted people whom another service still knows: a PagerDuty incident was assigned to them, or they have an account there.\n- Both left graph nodes: the commit titles, folder paths, file, function and package names of `filesystem`; who owns which file, with the authors' emails; the table names of a warehouse connector; the name of someone who had only reviewed.\n- Removing a connector with more than about 250,000 items failed with \"too many SQL variables\" and removed nothing.\n- After a removal, the sync of another service could stop with `UNIQUE constraint failed: person.id`. A person's id is derived from the account they were first known by; a person who stayed lost that account, and the next sync that named it tried to add them a second time. Removing Jira did this to Confluence, because both name people by the same Atlassian account.\n- The dry run of `nimbus data delete` reported \"0 people\" always, and nothing showed that number.\n\n## What changed\n\n- `eraseServiceRows` deletes the items with everything that hangs on them, the read markers, the incident records, the blame lines with the ownership worked out from them, the sync state, and then the people no other service knows and every graph node it wrote. Someone nothing names any more, and with no account anywhere, goes with whichever service is erased, because nothing else would ever delete them. A repository that a local folder tracks, and a table that another service's dashboard refers to, stay by their key.\n- `data delete` also clears the connector's position, so the next sync starts from the beginning.\n- An account that two services share (Jira and Confluence) stays while the other one still names the person by it. The Microsoft account id now goes with Teams, which it did not.\n- A person met again under the account or address they were first known by is found, and what they have now is kept.\n- `nimbus data delete --dry-run` and the desktop dialog say how many records of people would go. `data.getDeletePreflight` returns `peopleCount`.\n- A static rule (`service-erasure`) fails when either path stops calling the shared list, or when anything else calls the item deletion or has a `DELETE FROM item WHERE service` of its own.\n\n## Tests\n\n- `index/service-erasure.test.ts` fills every table that has a column naming a service, runs both paths, and fails for a table that keeps its row without being listed there with a reason.\n- `graph/service-nodes.test.ts` has one example for every item type that fills the graph and expects an empty graph afterwards. The type checker asks for an example when a type is added.\n- `people/prune.test.ts` and `people/linker.handle-only.test.ts` cover every kind of account.\n- New tests were run against the old code first: 14 of 25 graph tests, 10 of 14 erasure tests and 15 of the people tests failed there.\n- On a made-up graph of 403,700 nodes and 733,333 edges, erasing GitHub took 2.2 s.\n\n## Not changed\n\n- What was derived from the items (glossary, decisions, session memory), the audit log, shares, snapshots and backups are not erased.\n- A sync that is running while `nimbus data delete` works can still store what it had read.\n- `nimbus data delete` erases the one service it names. With `--service github` the workflow runs stay until `--service github_actions` is given too; `nimbus connector remove github` takes both.\n- What an earlier removal of `blame` or `filesystem` left stays until `nimbus data delete --service blame` is run.\n- `docs/architecture.md` and `docs/cli-reference.md` are being changed in other open pull requests; their sentences about this follow in one of those.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T11:35:51+02:00",
+          "tree_id": "5a026d066aa75db4dcd3465fd39c44bf13f38675",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c340873cc7e44738602768c2785bbb4f701eda32"
+        },
+        "date": 1798451062533,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 224.58015849999612,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 223.6805163999983,
             "unit": "ms"
           }
         ]
