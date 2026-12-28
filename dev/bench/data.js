@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798414801542,
+  "lastUpdate": 1798419792121,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f6fce1a380f6e61f37c77b01ff3317dade475db9",
-          "message": "feat(gateway): installed extensions keep their offline-verified build provenance, with nimbus extension verify-provenance (V105) (#2073)\n\nSlice 2 of the S4 carried-in row **Offline provenance re-verification**:\ninstalled copies carry it. Owner rulings OR-PROV-1 to OR-PROV-5\n(2026-11-18). Slice 1 was #2066. With this PR the row is complete, and\nthe roadmap ticks it.\n\n## What changes\n\n- **V105.** Two nullable columns on `extension`: `provenance_json` and\n`provenance_bundle`. They are added by a hand step with column probes,\nso the step re-runs safely when `user_version` is rewound. The number\nwas re-derived from `origin/main` (`CURRENT_SCHEMA_VERSION` 104 at\n`fdaf3c9aa`), and no open PR holds a migration.\n- **Recorded at install.** `installVerifiedRegistryPackage` records what\nthe install showed of the package's provenance.\n`extensions/registry/installed-provenance.ts` is the only writer and\nreader. The record holds:\n  - the five registry-signed fields;\n  - the signed package sha256;\n  - the offline re-check result and when it ran;\n- the bundle itself, but only when it was fetched and matched the signed\nindex (at most 64 KiB, kept in the row, not as a file).\n\n  The write is wrapped, so it can never fail a committed install.\n- **Version changes clear it.** The record names its version and is read\nonly for that installed version. `updateExtensionRowVersion`, which\nalready clears `tree_digest`, now also clears both columns on any\nversion change, so an update, or a later downgrade back to the old\nversion, cannot bring the record back. The migration engine records\nnothing: it shows no per-version provenance (I46).\n- **`nimbus extension info <id>`** prints a `Provenance:` line from the\nnew `installedProvenance` field. That field sits on `extension` and\nnever carries the bundle.\n- **`nimbus extension verify-provenance <id> [--json]`** calls the new\n`extension.verifyProvenance` method. It is CLI-only: forbidden over the\nLAN and not on the Tauri allowlist, so `ALLOWED_METHODS` is unchanged.\nIt re-runs the slice-1 verifier over the stored bundle against the\nrunning release's Sigstore roots, with no network and no write. Exit 0\nonly when the bundle verifies. The statuses are `verified`,\n`unverified`, `no_bundle` and `none`.\n- **Evidence only (I51).** Nothing reads the record to install, update,\nspawn, grant or block. Source pins in the I51 block hold the bundle\ncolumn, the reader and the writer to their owners.\n\n## Verification\n\n- **Tests:** V105 migration (fresh, upgrade, re-run), the store, the\ndoor, the IPC handlers, the LAN deny, the CLI and the I51 pins. They use\nthe real `cli/cli` SLSA bundle, plus the slice-1 runtime probe for Bun\nversions before 1.4.\n- **Locally:** `preflight:fast` passes. 4,075 tests pass across the\nextension, automation, migration, IPC, security-invariants and CLI\nextension suites.\n- **Antigravity review, two rounds:**\n- Round 1 had 6 blocking items. Its main asks were clearing the record\non a version change, a probed hand step, an explicit LAN deny and test\ncoverage.\n- All six were resolved, and round 2 approved with advisories only. The\nreplies are recorded in the spec, which stays local.\n\n## Docs\n\n- `docs/SECURITY-INVARIANTS.md`: I51 text extended.\n- `docs/architecture.md`, `docs/schema-reference.md`,\n`docs/cli-reference.md` (new section), `docs/roadmap.md` (row ticked)\nand the `nimbus-ipc` skill.\n- CLAUDE.md and GEMINI.md: the I51 bullet, and `schema V104 → V105` in\nthe status paragraph, which `audit:status-drift` requires. The rest of\nthe hot docs (the status sentence, the top of the CHANGELOG,\n`docs/README.md`) are batched into the batch-final docs PR, per the\nowner's rule; their text is held locally.\n\nNo new invariant, static rule, HITL type or allowlist entry.\n\n## Stated bounds\n\n- **Updates record no provenance.** After an update, the old record is\nno longer shown.\n- **Re-checks use the running release's roots.** A newer Nimbus may\nverify a bundle an older one could not, and the reverse.\n- **GitHub's own Sigstore instance is untested end to end.** No public\nSLSA bundle it signed exists to test with.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Extension details now show available provenance information for\ninstalled registry extensions.\n- Added a command to re-check an installed extension’s stored provenance\noffline. Results indicate whether verification succeeded, failed, or\nevidence is unavailable.\n- Matching provenance bundles are retained during installation for later\noffline checks.\n\n- **Documentation**\n- Updated CLI, security, architecture, and schema references to describe\nprovenance storage and verification limits.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T19:19:05Z",
-          "tree_id": "506edb6e62bc52f990365c2dcd1dbe65501923b0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f6fce1a380f6e61f37c77b01ff3317dade475db9"
-        },
-        "date": 1795030078147,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 210.28553470000116,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 212.42379659999642,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 284.7276679499984,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0c7c33a41027617ec121d8a591905459a1b39bda",
+          "message": "fix(sync): a pause given while a connector syncs holds (#2719)\n\nA sync read its connector's row when it started and wrote the pause and\nthe interval from that copy back when it ended. So a pause, a resume or\na new interval given during a sync was lost without a word. Found in the\ntest round on 12.24.0: a paused connector was active again after its\nsync.\n\n- A finished run no longer writes `paused` or `interval_ms`\n(`recordSchedulerRun`), and works out the next sync from the interval of\nthat moment.\n- `nimbus connector set-interval` refuses less than one minute, with the\nlimit `connector.setConfig` already had. One second was accepted before.\n- `nimbus watch pause|resume <id>` ends with an error when no watcher\nhas the id. It printed `\"ok\": false` and exit code 0.\n- `nimbus people get` ends with exit code 1 for an id no person has;\n`people link` and `workflow import` say what is wrong without an\ninternal name or a raw system error.\n- `nimbus share create` refuses a session with nothing in it. It asked\nfor the approval of an empty share before.\n- A second gateway for the same profile says in one sentence that one is\nalready running, instead of a stack with source lines.\n\nTests: a pause, a resume and a new interval during a run that succeeds,\nfails or is rate-limited; the failing ones were seen failing before the\nchange. The start message is tested with the real error of a second\nlistener.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Connector pause, resume, and interval changes made during a sync now\nremain in effect after it ends. Sync intervals must be at least 60\nseconds.\n  * Empty share sessions are rejected before approval is requested.\n* **Bug Fixes**\n* CLI commands now report errors for missing people, watchers, or\nworkflow files.\n* Gateway startup errors give clearer guidance when it is already\nrunning.\n  * Unknown person IDs are included in error messages.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T00:56:13Z",
+          "tree_id": "0e175d4b1ae1844d922428c6a090dc84c6841b41",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0c7c33a41027617ec121d8a591905459a1b39bda"
+        },
+        "date": 1798419787544,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 202.63629319999998,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 200.57637379999906,
             "unit": "ms"
           }
         ]
