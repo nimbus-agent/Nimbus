@@ -1,6 +1,8 @@
 /** What the live area shows for a state: its texts, and the rows each part takes. */
 import { displayText } from "../lib/display-text.ts";
+import { withoutLastNewlines } from "./blocks.ts";
 import { type MenuRow, menuItems, menuRows } from "./commands-menu.ts";
+
 import type { Keyboard } from "./keyboard.ts";
 import {
   APPROVAL_BOX_ROWS,
@@ -76,6 +78,6 @@ export function liveView(state: TuiState, keys: Keyboard, cols: number, height: 
     working,
     box: input.boxRows,
   });
-  const text = displayText(state.liveBuffer).replace(/\n+$/u, "");
+  const text = withoutLastNewlines(displayText(state.liveBuffer));
   return { ...input, working, live: tailRows(text, cols - 2, room) };
 }

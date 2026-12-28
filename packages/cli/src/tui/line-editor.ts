@@ -45,7 +45,12 @@ function lineEnd(text: string, cursor: number): number {
 }
 
 function wordStart(text: string, cursor: number): number {
-  return text.slice(0, cursor).replace(/\S*\s*$/u, "").length;
+  const head = text.slice(0, cursor).trimEnd();
+  let at = head.length;
+  while (at > 0 && head.charAt(at - 1).trim() !== "") {
+    at -= 1;
+  }
+  return at;
 }
 
 function cut(editor: Editor, from: number, to: number): Editor {

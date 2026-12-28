@@ -1,4 +1,4 @@
-import { fenceAfter, takeCompleteBlocks } from "./blocks.ts";
+import { fenceAfter, takeCompleteBlocks, withoutLastNewlines } from "./blocks.ts";
 import { type ModelName, placeOf, type TuiEntry } from "./entries.ts";
 
 /** One `consent.request` the owner has not answered yet, reduced to what is shown. */
@@ -144,7 +144,7 @@ function flushLive(state: TuiState): TuiState {
   if (state.liveBuffer === "") {
     return state;
   }
-  const printed = appendAnswer(state, state.liveBuffer.replace(/\n+$/u, ""), state.openFence);
+  const printed = appendAnswer(state, withoutLastNewlines(state.liveBuffer), state.openFence);
   return { ...printed, liveBuffer: "", openFence: fenceAfter(state.liveBuffer, state.openFence) };
 }
 
@@ -324,7 +324,7 @@ function streamStarted(state: TuiState, runId: number, streamId: string): TuiSta
     return state;
   }
   const started = settled({ ...state, submitting: false, activeStreamId: streamId, early: [] });
-  return state.early.reduce(stream, started);
+  return state.early.reduce((next, action) => stream(next, action), started);
 }
 
 type Reducers = {

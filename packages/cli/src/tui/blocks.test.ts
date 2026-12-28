@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { type Block, fenceAfter, takeCompleteBlocks } from "./blocks.ts";
+import {
+  type Block,
+  fenceAfter,
+  fenceOpening,
+  takeCompleteBlocks,
+  withoutLastNewlines,
+} from "./blocks.ts";
 
 const ANSWER = "Intro\nstill intro\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\nafter\n\ntail";
 
@@ -49,4 +55,24 @@ describe("fenceAfter", () => {
     expect(fenceAfter("``` not`a fence", null)).toBeNull();
     expect(fenceAfter("```", "````")).toBe("````");
   });
+});
+
+describe("fenceOpening", () => {
+  test.each<[string, string | null]>([
+    ["```ts", "```"],
+    ["   `````", "`````"],
+    ["~~~ a ` b", "~~~"],
+    ["``` code ``` in a line", null],
+    ["    ```", null],
+    ["``", null],
+    ["text ```", null],
+  ])("%j", (line, marker) => {
+    expect(fenceOpening(line)).toBe(marker);
+  });
+});
+
+test("withoutLastNewlines cuts line breaks at the end only", () => {
+  expect(withoutLastNewlines("\na\n\nb \n\n")).toBe("\na\n\nb ");
+  expect(withoutLastNewlines("\n\n")).toBe("");
+  expect(withoutLastNewlines("")).toBe("");
 });

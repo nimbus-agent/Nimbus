@@ -47,21 +47,24 @@ export interface MenuRow {
   readonly selected: boolean;
 }
 
+function nameColumn(command: Command): string {
+  return `/${command.name}`.padEnd(13);
+}
+
 /** At most `max` rows of the menu, around the selected one. */
 export function menuRows(items: readonly Command[], selected: number, max: number): MenuRow[] {
   const shown = Math.max(1, max);
   const first = Math.min(Math.max(0, selected - shown + 1), Math.max(0, items.length - shown));
   return items.slice(first, first + shown).map((item, i) => {
     const marked = first + i === selected;
-    const name = `/${item.name}`.padEnd(13);
-    return { text: `${marked ? "❯" : " "} ${name}${item.summary}`, selected: marked };
+    return { text: `${marked ? "❯" : " "} ${nameColumn(item)}${item.summary}`, selected: marked };
   });
 }
 
 export function helpLines(): string[] {
   return [
     "Commands",
-    ...COMMANDS.map((c) => `  ${`/${c.name}`.padEnd(13)}${c.summary}`),
+    ...COMMANDS.map((c) => `  ${nameColumn(c)}${c.summary}`),
     "Keys",
     "  Enter        send",
     "  Tab          complete a command",

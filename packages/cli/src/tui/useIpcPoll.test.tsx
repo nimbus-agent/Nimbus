@@ -205,6 +205,7 @@ describe("useIpcPoll", () => {
     await waitFor(() => lastFrame() === "data fresh");
     fail = true;
     await waitFor(() => lastFrame() === "data stale");
+    expect(lastFrame()).toBe("data stale");
     unmount();
   });
 
