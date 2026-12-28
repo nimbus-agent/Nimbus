@@ -165,11 +165,13 @@ opts.notify(opts.briefReadyMethod, { sessionId, brief: markdown, findings: brief
 
 ## CLI Entry Point
 
-Each built-in agent gets a dedicated CLI command in `packages/cli/src/commands/`. The command:
+Each built-in agent gets a dedicated CLI command in `packages/cli/src/commands/`. The command parses its flags, then makes one call, which connects, asks, waits for the brief and prints it to stdout, **respecting `NO_COLOR`**:
 
-1. Calls the Gateway IPC method.
-2. Streams the `briefReady` notification.
-3. Renders the Markdown brief to stdout, **respecting `NO_COLOR`**.
+- `runAgentCli` (`packages/cli/src/lib/agent-cli-dispatcher.ts`) for the plain case: the Markdown, the `--json` findings, or the empty-index hint.
+- `runAgentBriefCli` (`packages/cli/src/commands/_agent-brief-cli.ts`) when a `--refresh` pass runs first, a person must answer first, or the findings decide the exit code.
+- `fetchAgentBrief` (beside `runAgentCli`) when the command renders the brief itself, as `--format` does.
+
+Never listen for `<agentName>.briefReady` in a command. The gateway sends most briefs to every connection, so the first to arrive can be another program's. All three calls go through `requestAgentBrief` (`packages/cli/src/lib/agent-brief-request.ts`), which waits for the brief of its own `sessionId`; a test beside it refuses a second listener.
 
 Add the command to the CLI's command registry in `packages/cli/src/index.ts`.
 
