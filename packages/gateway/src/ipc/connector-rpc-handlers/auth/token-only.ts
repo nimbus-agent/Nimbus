@@ -26,9 +26,9 @@ interface TokenOnlyAuthSpec<S extends ConnectorServiceId> {
 /**
  * The handler for a {@link TokenOnlyAuthSpec} connector. None of these services has a pre-store
  * credential probe, so nothing is probed here; one that gains a probe needs its own handler, with
- * `verifyBeforeStore` ahead of the write. auth.test.ts walks `CREDENTIAL_PROBES` and fails when a
- * probed service reaches its first write without probing, so registering a probe for a service
- * still built here is caught rather than silently never run.
+ * `verifyBeforeStore` ahead of the write. auth.vault-plans.test.ts walks `CREDENTIAL_PROBES` and
+ * fails when a probed service reaches its first write without probing, so registering a probe for a
+ * service still built here is caught rather than silently never run.
  */
 export function tokenOnlyConnectorAuth<S extends ConnectorServiceId>(
   spec: TokenOnlyAuthSpec<S>,
