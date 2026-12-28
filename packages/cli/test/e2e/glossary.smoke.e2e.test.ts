@@ -111,6 +111,7 @@ describe("nimbus glossary e2e (no-Gateway smoke)", () => {
       cmd: [process.execPath, "run", cliEntry, "help"],
       stdout: "pipe",
       stderr: "pipe",
+      env: { ...process.env, ...emptyEnvOverrides() },
     });
     const stdout = await new Response(proc.stdout).text();
     const code = await proc.exited;

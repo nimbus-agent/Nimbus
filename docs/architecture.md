@@ -5295,7 +5295,7 @@ The index is designed for a single engineer's working set, not a data warehouse.
 |---|---|
 | ≤ 50k items | Comfortable; structured `nimbus query` p95 well under the 500 ms gate (measured: p95 < 500 ms at 8k rows). |
 | 50k–250k items | Hybrid search (FTS5 BM25 + dual-vec KNN over `vec_items_384` + `vec_items_1536`) stays interactive; embedding backfill is the slow path on first sync. *(target)* |
-| 250k–1M items | KNN latency and FTS5 index size become the first constraints; prune via `retentionDays` / `nimbus connector reindex --depth` to stay responsive. *(target)* |
+| 250k–1M items | KNN latency and FTS5 index size become the first constraints; index less with `nimbus connector reindex --depth` to stay responsive; indexed items are not deleted by age. *(target)* |
 | > 1M items | Beyond the single-Gateway design point; partition by profile or shorten retention. *(design ceiling, not benchmarked)* |
 
 Embedding storage is the dominant on-disk cost at scale: each item contributes one or more chunk vectors to a `vec_items_*` table (384 floats local MiniLM, 1536 floats for prose-heavy types routed to OpenAI). Rows marked *(target)* / *(design ceiling)* are estimates pending a dedicated scaling benchmark; only the 8k-row figure is measured (the `nimbus query` latency harness, `NIMBUS_RUN_QUERY_BENCH=1`).
