@@ -10,6 +10,7 @@ export function connectorSpawn(packageDir: string): { command: string; args: str
   return selfSpawn("connector", [packageDir]);
 }
 
+/** Every slot of a first-party connector, in the order their tools are listed. */
 export const LAZY_MESH = {
   googleBundle: "mesh:google-bundle",
   microsoftBundle: "mesh:microsoft-bundle",
@@ -23,20 +24,20 @@ export const LAZY_MESH = {
   notion: "mesh:notion",
   mendeley: "mesh:mendeley",
   workday: "mesh:workday",
+  apple: "mesh:apple",
+  obsidian: "mesh:obsidian",
   confluence: "mesh:confluence",
   discord: "mesh:discord",
   jenkins: "mesh:jenkins",
   circleci: "mesh:circleci",
   pagerduty: "mesh:pagerduty",
   kubernetes: "mesh:kubernetes",
-  obsidian: "mesh:obsidian",
   zoom: "mesh:zoom",
   hubspot: "mesh:hubspot",
   miro: "mesh:miro",
   canva: "mesh:canva",
   figma: "mesh:figma",
   salesforce: "mesh:salesforce",
-  apple: "mesh:apple",
   phase3Bundle: "mesh:phase3-bundle",
 } as const;
 

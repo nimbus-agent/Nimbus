@@ -176,6 +176,23 @@ describe("listToolsForDispatcher merges builtin and user slot tools", () => {
     expect(ghDrain.count).toBe(0);
   });
 
+  test("lists the tools of every slot, in the order of LAZY_MESH", async () => {
+    const mesh = new LazyConnectorMesh(makePaths(), createMockVault());
+    fixture.mesh = mesh;
+    for (const slot of Object.values(LAZY_MESH)) {
+      const client = makeFakeMcpClient({ tools: { [`tool of ${slot}`]: {} } });
+      asPrivate(mesh).lazySlots.set(slot, {
+        client: client as unknown as import("@mastra/mcp").MCPClient,
+        idleTimer: undefined,
+        drain: new LazyDrainTracker(),
+      });
+    }
+
+    const merged = await mesh.listToolsForDispatcher();
+
+    expect(Object.keys(merged)).toEqual(Object.values(LAZY_MESH).map((slot) => `tool of ${slot}`));
+  });
+
   test("merges user-mcp slot tools when key starts with mesh:user: prefix", async () => {
     const rows = [
       {
