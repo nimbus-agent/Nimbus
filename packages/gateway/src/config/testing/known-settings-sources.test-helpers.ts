@@ -161,17 +161,17 @@ function namesIn(node: ts.Node): string[] {
   return [];
 }
 
-/** Every name the readers could be asking a file for, with the first module that has it. */
+/** Every name each reader could be asking a file for, once per module that has it. */
 export function namesAskedFor(): Name[] {
-  const found = new Map<string, string>();
-  for (const file of settingsReaders()) {
+  return settingsReaders().flatMap((file) => {
+    const names = new Set<string>();
     const visit = (node: ts.Node): void => {
       // A module specifier is not a setting.
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
-      for (const name of namesIn(node)) if (!found.has(name)) found.set(name, file);
+      for (const name of namesIn(node)) names.add(name);
       ts.forEachChild(node, visit);
     };
     visit(parse(file));
-  }
-  return [...found].map(([name, file]) => ({ name, file }));
+    return [...names].map((name) => ({ name, file }));
+  });
 }

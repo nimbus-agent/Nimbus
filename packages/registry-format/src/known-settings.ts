@@ -189,13 +189,26 @@ function readEntryLine(reading: Reading, line: string): void {
   if (unknown !== undefined) reading.found.push(unknown);
 }
 
+/**
+ * A line of a text over many lines. The gateway takes one that starts with `[` for a header, so what
+ * follows is lost; that is reported once, and never with the line, which is a value.
+ */
+function readTextLine(reading: Reading, line: string): void {
+  if (line.startsWith("[") && reading.place !== "skipped") {
+    reading.found.push({ kind: "malformed", after: reading.last });
+    reading.place = "skipped";
+  }
+  readEntryLine(reading, line);
+}
+
 /** Every table and key in one file's text that nothing reads. */
 export function unknownSettings(text: string): UnknownSetting[] {
   const reading: Reading = { place: "root", last: null, open: null, found: [] };
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    if (line.startsWith("[")) enterSection(reading, line);
+    if (reading.open !== null && reading.open.quote !== "") readTextLine(reading, line);
+    else if (line === "" || line.startsWith("#")) continue;
+    else if (line.startsWith("[")) enterSection(reading, line);
     else readEntryLine(reading, line);
   }
   return reading.found;

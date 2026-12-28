@@ -16,6 +16,7 @@ import { PACK_SETTABLE_ARRAYS, PACK_SETTABLE_KEYS, PACK_SETTABLE_LISTS } from ".
 import { SECTION_LOADERS } from "./section-loaders.ts";
 import {
   importClosure,
+  type Name,
   namesAskedFor,
   READERS_OUTSIDE_CONFIG,
   settingsReaders,
@@ -26,76 +27,149 @@ const REPO = resolve(SRC, "..", "..", "..");
 
 const words = (text: string): string[] => text.split(" ");
 
-/** Why each of these names in a reader is no setting. */
-const NOT_SETTINGS: readonly { readonly reason: string; readonly names: readonly string[] }[] = [
-  {
-    reason: "a type name, a parser's own tag or a runtime word",
-    names: words(
-      "string number boolean object utf8 argument env marker win32 passthrough entry w true false " +
-        "nimbus.toml",
-    ),
-  },
-  {
-    reason: "an environment variable",
-    names: words(
-      "NIMBUS_PROFILE NIMBUS_LAN_PORT NIMBUS_UPDATER_URL NIMBUS_UPDATER_DISABLE " +
-        "NIMBUS_NOTIFICATIONS NIMBUS_TELEMETRY_ENABLED NIMBUS_TELEMETRY_ENDPOINT " +
-        "NIMBUS_TELEMETRY_FLUSH_SECONDS",
-    ),
-  },
-  {
-    reason: "a value a setting can take, or a default in one",
-    names: words(
-      "calendar incidents reviews tickets mail chat main public local container azure gcp " +
-        "resource product slack teams gmail outlook text markdown html team list csv dev test " +
-        "staging node_modules dist target build history infracost ci_success deploy sync item " +
-        "anywhere desktop board root snowflake tableau looker powerbi montecarlo bigeye personal " +
-        "neutral terse formal casual verbose opinionated collective gitlab bitbucket bun browser " +
-        "terminal screen openai hybrid llama3.2 device_code openid email full title_only jira " +
-        "sentry default brief detailed high medium low sun mon tue wed thu fri sat elevated " +
-        "statsig launchdarkly unleash split flagsmith gate dynamic_config deny allow passphrase " +
-        "off all",
-    ),
-  },
-  {
-    reason: "a field of a parsed result, not a key of the file",
-    names: words(
-      "retentionDays chunkTokens backfillBatchSize expect pack profile nimbus builtin layer",
-    ),
-  },
-  {
-    reason: "a parameter of a fleet job (any key of [[fleet.job]] is one)",
-    names: words(
-      "paths symbols services terms agent interval_seconds digest_min_delta sweep max_subjects " +
-        "path_prefix",
-    ),
-  },
-  { reason: "a host name the AWS source refuses", names: words("localhost invalid") },
-];
+/** A type name, a runtime word or an environment variable: no setting in any reader. */
+const NEVER_SETTINGS = words(
+  "string number boolean object utf8 win32 true false NIMBUS_PROFILE NIMBUS_LAN_PORT " +
+    "NIMBUS_UPDATER_URL NIMBUS_UPDATER_DISABLE NIMBUS_NOTIFICATIONS NIMBUS_TELEMETRY_ENABLED " +
+    "NIMBUS_TELEMETRY_ENDPOINT NIMBUS_TELEMETRY_FLUSH_SECONDS",
+);
 
-/** Every key, table name and beginning of a table name on the list. */
-function listedNames(): Set<string> {
-  const names = new Set<string>();
-  for (const entry of KNOWN_SETTINGS) {
-    if (entry.keys !== ANY_KEY) for (const key of entry.keys) names.add(key);
-    const parts = entry.header.replace(/\.\*$/, "").split(".");
-    for (let i = 1; i <= parts.length; i += 1) names.add(parts.slice(0, i).join("."));
+const JOB = "a reserved key or a parameter of a fleet job (any key of [[fleet.job]] is one)";
+const VALUE = "a value a setting can take, or a default in one";
+const FIELD = "a field of a parsed result or of a nested table, or a parser's own tag";
+
+/** Why each of these names is no setting of the tables its reader reads. */
+const NOT_SETTINGS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "catalog/agent-visibility.ts": { [VALUE]: "all", [FIELD]: "pack base profile" },
+  "config/active-profile.ts": { [FIELD]: "argument env marker" },
+  "config/briefing-toml.ts": { [VALUE]: "calendar incidents reviews tickets mail chat main" },
+  "config/clips-toml.ts": { [VALUE]: "public local" },
+  "config/cost-azure-toml.ts": { [FIELD]: "account container path" },
+  "config/cost-jenkins-toml.ts": { [VALUE]: "aws azure gcp", [FIELD]: "provider resource" },
+  "config/cost-report-toml.ts": {
+    [VALUE]: "product env service provider slack teams gmail outlook text markdown html team csv",
+    [FIELD]: "channel list",
+  },
+  "config/cost-toml.ts": { [VALUE]: "dev test staging" },
+  "config/filesystem-toml.ts": { [VALUE]: "node_modules dist target build" },
+  "config/fleet-toml/fleet-section.ts": { [FIELD]: "retentionDays" },
+  "config/fleet-toml/job-blocks.ts": {
+    [JOB]:
+      "paths symbols name agent interval_seconds enabled digest_min_delta sweep max_subjects path_prefix",
+  },
+  "config/fleet-toml/schema.ts": { [JOB]: "paths services symbols terms" },
+  "config/iac-aws-source.ts": {
+    ["a host name the reader refuses"]: "localhost invalid",
+    [VALUE]: "off",
+    [FIELD]: "pack",
+  },
+  "config/iac-toml.ts": { [VALUE]: "history infracost" },
+  "config/incident-predict-toml.ts": { [VALUE]: "ci_success deploy sync item", [FIELD]: "expect" },
+  "config/layered-merge.ts": { [FIELD]: "passthrough entry", [JOB]: "name" },
+  "config/mcp-sink-toml.ts": { [VALUE]: "anywhere desktop" },
+  "config/monday-toml.ts": { [FIELD]: "board root" },
+  "config/nimbus-toml-connectors.ts": {
+    [VALUE]: "snowflake tableau looker powerbi montecarlo bigeye personal team",
+  },
+  "config/nimbus-toml-discord.ts": { [VALUE]: "all" },
+  "config/nimbus-toml-workday.ts": { [FIELD]: "report main" },
+  "config/nimbus-toml/agents-persona.ts": {
+    [VALUE]: "off local neutral terse formal casual verbose opinionated collective",
+  },
+  "config/nimbus-toml/audit-security-user.ts": { [VALUE]: "gitlab bitbucket" },
+  "config/nimbus-toml/code-execution-computer-use.ts": { [VALUE]: "bun browser terminal screen" },
+  "config/nimbus-toml/embedding.ts": {
+    [VALUE]: "local openai hybrid",
+    [FIELD]: "chunkTokens backfillBatchSize",
+  },
+  "config/nimbus-toml/llm.ts": { [VALUE]: "llama3.2" },
+  "config/nimbus-toml/pagerduty-identity.ts": { [VALUE]: "device_code openid email profile" },
+  "config/nimbus-toml/tool-generation.ts": { [VALUE]: "off local" },
+  "config/notifications-toml.ts": { [VALUE]: "full title_only off" },
+  "config/oncall-push-toml.ts": { [VALUE]: "jira sentry montecarlo bigeye" },
+  "config/pack-settable.ts": { [FIELD]: "passthrough", [JOB]: "name" },
+  "config/personalization-toml.ts": {
+    [VALUE]: "neutral terse formal casual verbose default brief detailed",
+  },
+  "config/posture-toml.ts": { [VALUE]: "high medium low" },
+  "config/preflight-risk-toml.ts": { [VALUE]: "sun mon tue wed thu fri sat elevated high" },
+  "config/service-config-toml.ts": {
+    [VALUE]: "statsig launchdarkly unleash split flagsmith gate dynamic_config",
+  },
+  "config/supply-chain-toml.ts": { [VALUE]: "deny allow" },
+  "config/toml-section-writer.ts": { [FIELD]: "content w" },
+  "config/vault-backend.ts": { [VALUE]: "passphrase", ["a file name"]: "nimbus.toml" },
+  "sources/source-mapping.ts": { [FIELD]: "nimbus pack builtin layer base profile" },
+};
+
+/** Tables a reader reads without naming them: a caller passes the name, or it is put together. */
+const UNNAMED_TABLES: Readonly<Record<string, readonly string[]>> = {
+  "config/cost-azure-toml.ts": ["cost.azure"],
+  "config/cost-report-toml.ts": ["cost.report", "cost.report.channel"],
+  "config/nimbus-toml/shared.ts": ["glossary", "decisions"],
+  "config/pack-settable.ts": ["fleet", "decisions"],
+};
+
+type Listed = { readonly table: string; readonly keys: readonly string[] };
+
+const LISTED: readonly Listed[] = KNOWN_SETTINGS.map((entry) => ({
+  table: entry.header.replace(/\.\*$/, ""),
+  keys: entry.keys === ANY_KEY ? [] : entry.keys,
+}));
+
+function namesByFile(names: readonly Name[]): Map<string, Set<string>> {
+  const files = new Map<string, Set<string>>();
+  for (const { file, name } of names) {
+    const own = files.get(file);
+    if (own === undefined) files.set(file, new Set([name]));
+    else own.add(name);
   }
-  return names;
+  return files;
 }
 
-const excused = new Set(NOT_SETTINGS.flatMap((group) => group.names));
+/** The listed tables a reader names, and those it is known to read without a name. */
+function tablesOf(file: string, names: ReadonlySet<string>): Listed[] {
+  const unnamed = UNNAMED_TABLES[file] ?? [];
+  return LISTED.filter((l) => names.has(l.table) || unnamed.includes(l.table));
+}
+
+/** The names a reader asks for that are no key of ITS tables, and no table or beginning of one. */
+function unlisted(names: readonly Name[]): Name[] {
+  return [...namesByFile(names)].flatMap(([file, own]) => {
+    const keys = new Set(tablesOf(file, own).flatMap((l) => l.keys));
+    const isTable = (name: string): boolean =>
+      LISTED.some((l) => l.table === name || l.table.startsWith(`${name}.`));
+    return [...own]
+      .filter((name) => !keys.has(name) && !isTable(name))
+      .map((name) => ({ file, name }));
+  });
+}
+
+const excusedIn = (file: string): string[] =>
+  Object.values(NOT_SETTINGS[file] ?? {}).flatMap((names) => words(names));
+
+function missing(names: readonly Name[]): string[] {
+  return unlisted(names)
+    .filter((n) => !NEVER_SETTINGS.includes(n.name) && !excusedIn(n.file).includes(n.name))
+    .map((n) => `${n.file}: ${n.name}`);
+}
+
 const sourceOf = (file: string): string => readFileSync(join(SRC, file), "utf8");
 
 describe("no key is missing from the list", () => {
   const asked = namesAskedFor();
 
-  test("every name a reader asks for is listed, or excused with a reason", () => {
-    const listed = listedNames();
-    const missing = asked
-      .filter((n) => !listed.has(n.name) && !excused.has(n.name))
-      .map((n) => `${n.file}: ${n.name}`);
-    expect(missing).toEqual([]);
+  test("every name a reader asks for is a key of its tables, or excused with a reason", () => {
+    expect(missing(asked)).toEqual([]);
+  });
+
+  test("a key of one table does not cover the same name in another table's reader", () => {
+    const llm = "config/nimbus-toml/llm.ts";
+    const added = { file: llm, name: "timeout_seconds" };
+    expect(LISTED.some((l) => l.keys.includes(added.name))).toBe(true);
+    expect(missing([...asked, added])).toEqual([`${llm}: timeout_seconds`]);
+    // Nor does another reader's excuse.
+    expect(missing([...asked, { file: llm, name: "gate" }])).toEqual([`${llm}: gate`]);
   });
 
   test("the walk finds keys of each shape, so it cannot pass by finding nothing", () => {
@@ -109,19 +183,29 @@ describe("no key is missing from the list", () => {
   });
 
   test("no excuse is left over", () => {
-    const names = new Set(asked.map((n) => n.name));
-    expect([...excused].filter((name) => !names.has(name))).toEqual([]);
+    const needed = unlisted(asked);
+    const isNeeded = (file: string, name: string): boolean =>
+      needed.some((n) => n.file === file && n.name === name);
+    const stale = Object.keys(NOT_SETTINGS).flatMap((file) =>
+      excusedIn(file)
+        .filter((name) => !isNeeded(file, name) || NEVER_SETTINGS.includes(name))
+        .map((name) => `${file}: ${name}`),
+    );
+    expect(stale).toEqual([]);
+    expect(NEVER_SETTINGS.filter((name) => !needed.some((n) => n.name === name))).toEqual([]);
   });
 
-  test("every listed key stands in a reader", () => {
-    const all = settingsReaders().map(sourceOf).join("\n");
-    const invented = KNOWN_SETTINGS.flatMap((entry) =>
-      entry.keys === ANY_KEY
-        ? []
-        : entry.keys
-            .filter((key) => !new RegExp(`\\b${key}\\b`).test(all))
-            .map((key) => `[${entry.header}] ${key}`),
-    );
+  test("every listed key stands in a reader of its table", () => {
+    const files = namesByFile(asked);
+    const invented = LISTED.flatMap(({ table, keys }) => {
+      const text = [...files]
+        .filter(([file, own]) => tablesOf(file, own).some((l) => l.table === table))
+        .map(([file]) => sourceOf(file))
+        .join("\n");
+      return keys
+        .filter((key) => !new RegExp(`\\b${key}\\b`).test(text))
+        .map((key) => `[${table}] ${key}`);
+    });
     expect(invented).toEqual([]);
   });
 

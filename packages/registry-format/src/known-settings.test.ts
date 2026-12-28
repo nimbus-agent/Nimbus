@@ -239,6 +239,51 @@ describe("open values", () => {
   });
 });
 
+describe("text over many lines", () => {
+  test.each([
+    ["an escaped quote does not end it", `dir = """\n\\"""\n${TOKEN} = 1\n"""`],
+    ["an escaped quote on its first line does not end it", `dir = """a\\"""\n${TOKEN} = 1\n"""`],
+    ["a backslash before ''' is no escape", `dir = '''\n${TOKEN} = 1\n\\'''`],
+    ["two more quotes may stand before the end", `dir = """\n${TOKEN} = 1\n"""""`],
+    ["a line that looks like a comment ends it", `dir = """\n${TOKEN} = 1\n# """`],
+    ["a # and a quote inside it are text", `dir = '''a # b"\n${TOKEN} = 1\n''' # """`],
+    ["empty text opens nothing", `dir = """"""`],
+  ])("%s", (_name, lines) => {
+    expect(messages(`[cost.focus]\n${lines}\nnosuch = 1\n`)).toEqual([
+      '[cost.focus] has no setting "nosuch"',
+    ]);
+  });
+
+  test.each([
+    ["on the list's first line", `["""\n${TOKEN} = 1\n]\n"""]`],
+    ["on a later line", `[\n"a",\n'''\n${TOKEN} = 1\n]\n''',\n]`],
+    ["twice on one line", `["""a""", """\n${TOKEN} = 1\n"""]`],
+  ])("inside a list: %s", (_name, value) => {
+    expect(messages(`[cost]\ninternal_envs = ${value}\nnosuch = 1\n`)).toEqual([
+      '[cost] has no setting "nosuch"',
+    ]);
+  });
+
+  test("the key in front of it is judged", () => {
+    const wrong = '[cost.focus] has no setting "dri"';
+    expect(messages('[cost.focus]\ndri = """\n./exports\n"""\n')).toEqual([wrong]);
+    expect(messages("[cost.focus]\ndri = '''it\"s\n'''\n")).toEqual([wrong]);
+    expect(messages('[cost.focus]\ndri = ["""\na\n"""]\n')).toEqual([wrong]);
+  });
+
+  test("a comment in front of it is no key", () => {
+    expect(messages('[cost.focus]\ndri # = """\n')).toEqual([]);
+  });
+
+  test("a line in it that starts with [ is reported once, without its text", () => {
+    const text = `[[fleet.job]]\nprompt = """\n[${TOKEN}]\n[llm]\n"""\nx = 1\n[llm]\nnosuch = 1\n`;
+    expect(messages(text)).toEqual([
+      malformedAfter("[[fleet.job]]"),
+      '[llm] has no setting "nosuch"',
+    ]);
+  });
+});
+
 describe("what is never shown", () => {
   test("a value", () => {
     const text = `tok = "${TOKEN}"\n[llm]\nnosuch = "${TOKEN}"\n[nothing]\na = "${TOKEN}"\n[x = "${TOKEN}"]\n`;
