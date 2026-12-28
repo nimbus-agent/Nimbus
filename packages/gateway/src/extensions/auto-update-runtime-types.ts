@@ -20,8 +20,8 @@ export interface AutoUpdateInitOpts {
   extensionsDir: string;
   dataDir: string;
   /**
-   * The registry fetch deps `platform/assemble.ts` also hands the `registry.*` methods — the SAME
-   * object, so the daemon, install, search and `registry add|refresh` obey ONE air-gap switch.
+   * The registry fetch deps `platform/assemble/extension-boot.ts` also hands the `registry.*` methods —
+   * the SAME object, so the daemon, install, search and `registry add|refresh` obey ONE air-gap switch.
    */
   fetch: Omit<RegistryFetchDeps, "db">;
   intervalHours: number;

@@ -5,6 +5,7 @@
  * an `Error`, and a `close()` whose child dies only from the SIGKILL escalation.
  */
 import { describe, expect, test } from "bun:test";
+import { fakeSubprocess } from "./testing/toolgen-client.test-helpers.ts";
 import type { ToolgenBroker } from "./toolgen-broker.ts";
 import {
   buildToolSpawnSpec,
@@ -46,60 +47,6 @@ const unusedBroker = {
     throw new Error("the broker was not expected to be called");
   },
 } as unknown as ToolgenBroker;
-
-interface FakeSubprocess {
-  readonly sub: unknown;
-  readonly signals: unknown[];
-  readonly stdinLines: string[];
-}
-
-/**
- * A stand-in for a `Bun.spawn` subprocess with piped stdin/stdout: every complete stdin line is
- * handed to `answer`, whose return value (if any) is written back on stdout as one JSON line.
- * `kill` ends the process.
- */
-function fakeSubprocess(answer: (msg: Record<string, unknown>) => unknown): FakeSubprocess {
-  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-  const stdout = new ReadableStream<Uint8Array>({
-    start(c) {
-      controller = c;
-    },
-  });
-  let markExited: (code: number) => void = () => {};
-  const exited = new Promise<number>((resolve) => {
-    markExited = resolve;
-  });
-  const signals: unknown[] = [];
-  const stdinLines: string[] = [];
-  let partial = "";
-  const stdin = {
-    write: (s: string): number => {
-      partial += s;
-      for (let nl = partial.indexOf("\n"); nl >= 0; nl = partial.indexOf("\n")) {
-        const line = partial.slice(0, nl);
-        partial = partial.slice(nl + 1);
-        stdinLines.push(line);
-        const reply = answer(JSON.parse(line) as Record<string, unknown>);
-        if (reply !== undefined) {
-          controller?.enqueue(new TextEncoder().encode(`${JSON.stringify(reply)}\n`));
-        }
-      }
-      return s.length;
-    },
-    flush: (): void => {},
-  };
-  const sub = {
-    stdin,
-    stdout,
-    exited,
-    kill: (signal?: unknown) => {
-      signals.push(signal);
-      markExited(143);
-      controller?.close();
-    },
-  };
-  return { sub, signals, stdinLines };
-}
 
 describe("spawnGeneratedTool", () => {
   test("spawns the WRAPPED spec with stdin/stdout piped, stderr INHERITED and the console hidden, then speaks the protocol over those pipes", async () => {

@@ -6,7 +6,7 @@
  * Everything between the agent's `capture.submit` and the connector call is the PRODUCTION chain:
  * the real dispatch entries (`tryDispatchConnectorRpc` for `connector.writes*`, `tryDispatchPhase4Rpc`
  * for `capture.*` and `approvals.*`), the real capture gate and store over migrated SQLite, the real
- * agent door (`createAgentDoor`, injected as `platform/assemble.ts` injects it), a real
+ * agent door (`createAgentDoor`, injected as `platform/assemble/capture-door-boot.ts` injects it), a real
  * `ConsentCoordinatorImpl` whose "owner connection" answers `consent.request` notifications, a real
  * `ToolExecutor` (via `buildActDeps`), the real egress ledger and audit chain. Only the third-party
  * server is fake: a mesh lister that returns each registered server's listed definitions and counts

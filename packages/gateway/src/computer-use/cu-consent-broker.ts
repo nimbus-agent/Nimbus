@@ -4,7 +4,7 @@ import { CuUnicastConsentBroker } from "./cu-unicast-broker.ts";
 /**
  * The DISCRIMINANT that routes an approval request to its broker.
  *
- * `platform/assemble.ts` used to pick a broker by probing `"seq" in input` — a structural property
+ * The gateway's start used to pick a broker by probing `"seq" in input` — a structural property
  * standing in for a tagged union. It was sound only by coincidence: `seq` happens to exist on the
  * per-action shape and not on the envelope shape today. Adding a `seq` to the envelope input (a
  * sequence number for a multi-step approval, say) would silently route every envelope prompt to

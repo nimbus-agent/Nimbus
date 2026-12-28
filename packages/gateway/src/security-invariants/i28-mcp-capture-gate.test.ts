@@ -297,23 +297,27 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     );
   });
 
-  test("B3 (OR-B3-1, review fix 2): assemble wires the act door with TWO accessors, the KB one the same as platform.tribalKbConfig, loaded before the capture gate", async () => {
+  test("B3 (OR-B3-1, review fix 2): the act door is wired with TWO accessors, the KB one the same as platform.tribalKbConfig, loaded before the capture gate", async () => {
     const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    expect(assemble).toContain("actionDestinationRefusal: agentDoor.refusal,");
-    expect(assemble).toMatch(
-      /enforcedPolicy: \(\) => policyGate\.enforced\(\),\s*listServerTools:/,
+    const door = stripComments(
+      await read("packages/gateway/src/platform/assemble/capture-door-boot.ts"),
     );
-    expect(assemble).toMatch(
-      /tribalKbConfig: \(\) => tribalKbConfigOf\(tribalCfg, tribalUnreadable\),/,
-    );
+    expect(door).toContain("actionDestinationRefusal: agentDoor.refusal,");
+    expect(door).toMatch(/enforcedPolicy: \(\) => policyGate\.enforced\(\),\s*listServerTools:/);
+    const kb = "tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),";
+    for (const src of [door, assemble]) expect(src).toContain(kb);
     const load = assemble.indexOf(
       "const tribalCfg = loadNimbusTribalFromConfigDir(paths.configDir);",
     );
-    const gate = assemble.indexOf("const captureGate: CaptureGateDeps = {");
+    const gate = assemble.indexOf("const captureDoor = createCaptureDoor({");
     expect(load).toBeGreaterThan(0);
     expect(gate).toBeGreaterThan(load);
+    expect(assemble.slice(gate, assemble.indexOf("});", gate))).toMatch(
+      /\stribalCfg,\s+tribalUnreadable,\s/,
+    );
     // Loaded once: the act door and the platform accessor read the same value.
     expect(assemble.split("loadNimbusTribalFromConfigDir(paths.configDir)")).toHaveLength(2);
+    expect(door).not.toContain("loadNimbusTribalFromConfigDir");
   });
 
   test("act door: acceptCapture routes an action row to an acceptAction CALL, after the owner check", async () => {

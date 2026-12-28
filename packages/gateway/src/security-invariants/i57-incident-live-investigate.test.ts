@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { read, readAssembleFamily, readDirFiles } from "../../test/helpers/security-invariants.ts";
 
 // I57 (a), extended by owner ruling 9 (`nimbus incident investigate --live`): incident assembly stays read-only over
 // the index; the ONE live read lives outside `incident/`, starts only from the terminal on the owner's request, goes
@@ -77,11 +77,14 @@ describe("I57 (a) - owner ruling 9: the live investigation read is the owner's, 
   });
 
   test("6: the live investigator is wired on the gateway options once, from the same executor factory as remediation, and no schedule, workflow, ChatOps or agent-door module names it", async () => {
-    const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    expect(assemble.match(/ipcOpts\.investigationLive = createLiveInvestigator\(/g)?.length).toBe(
-      1,
+    const family = Object.values(await readAssembleFamily()).map((text) => stripComments(text));
+    expect(family.join("\n").match(/createLiveInvestigator\(/g)).toHaveLength(1);
+    const boot = stripComments(
+      await read("packages/gateway/src/platform/assemble/incident-boot.ts"),
     );
-    expect(assemble).toMatch(/createLiveInvestigator\(\{ db, makeExecutor: incidentExecutor \}\)/);
+    expect(boot).toContain(
+      "ipcOpts.investigationLive = createLiveInvestigator({ db, makeExecutor: incidentExecutor });",
+    );
     for (const dir of ["automation", "chatops", "mcp-sink", "fleet", "briefing", "oncall-push"]) {
       for (const f of await readDirFiles(`packages/gateway/src/${dir}`)) {
         if (f.rel.endsWith(".test.ts")) continue;

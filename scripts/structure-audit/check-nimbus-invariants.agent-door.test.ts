@@ -73,7 +73,7 @@ describe("D49(a), (c)-(e) - the agent door's enforcement sites (Phase 28 AD3a-2a
   const ACT = `${SRC}mcp-sink/capture-act.ts`;
   const GATE = `${SRC}mcp-sink/capture-gate.ts`;
   const RUNTIME = `${SRC}connectors/connector-writes/agent-door-runtime.ts`;
-  const ASSEMBLE = `${SRC}platform/assemble.ts`;
+  const DOOR_BOOT = `${SRC}platform/assemble/capture-door-boot.ts`;
 
   const CHANNEL = `      const channel =
         provenance.basis === "approved"
@@ -123,7 +123,7 @@ ${middle}}`;
     file(ACT, GOOD_ACT),
     file(GATE, GOOD_GATE),
     file(RUNTIME, "export function createAgentDoor() {}"),
-    file(ASSEMBLE, "const d = createAgentDoor({});"),
+    file(DOOR_BOOT, "const d = createAgentDoor({});"),
     file(`${SRC}engine/outside-origin.ts`, 'return action.origin === "agent";'),
     file(`${SRC}engine/types.ts`, "proposer?: AgentProposer;"),
   ];
@@ -164,11 +164,14 @@ ${middle}}`;
     ]);
   });
 
-  test("(a) createAgentDoor in a third file is refused", () => {
-    expect(
-      rules(checkAgentDoorWindowRetired, add(`${SRC}ipc/other.ts`, "createAgentDoor(d);")),
-    ).toEqual(["agent-door-built-once"]);
-  });
+  test.each(["ipc/other.ts", "platform/assemble.ts"])(
+    "(a) createAgentDoor in a third file is refused: %s",
+    (path) => {
+      expect(
+        rules(checkAgentDoorWindowRetired, add(`${SRC}${path}`, "createAgentDoor(d);")),
+      ).toEqual(["agent-door-built-once"]);
+    },
+  );
 
   test("(a) comments, test files and test helpers stay clean", () => {
     expect(

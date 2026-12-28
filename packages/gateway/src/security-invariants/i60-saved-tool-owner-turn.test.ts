@@ -96,13 +96,15 @@ describe("I60 - a saved generated tool reaches the model only on the owner's tur
       "...(platform.paths.demo === true ? {} : { toolgen: platform.toolgenModelDoor })",
     );
 
-    const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    const door = assemble.slice(assemble.indexOf("const toolgenModelDoor: ToolgenModelDoorSource"));
+    const boot = stripComments(
+      await read("packages/gateway/src/platform/assemble/toolgen-boot.ts"),
+    );
+    const door = boot.slice(boot.indexOf("const toolgenModelDoor: ToolgenModelDoorSource"));
     expect(door).toContain("spawn: (id) => spawnSaved(id, pin)");
     expect(door).toContain(
       "policyUnverified: () => policyGate.governanceIntended() && !policyGate.status().signatureValid",
     );
-    const spawn = assemble.slice(assemble.indexOf("const spawnSaved = async ("));
+    const spawn = boot.slice(boot.indexOf("const spawnSaved = async ("));
     expect(spawn.slice(0, spawn.indexOf("\n  };\n"))).toContain(
       "if (pin !== undefined && !pin.stillAllowed())",
     );

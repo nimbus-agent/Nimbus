@@ -64,7 +64,7 @@ describe("toolgen.save", () => {
   });
 
   // Carried-forward review item 2: proves `ctx.saveDeps.enforced` is a REAL, live-checked field on
-  // this ctx (not a stub that always reads as enabled) -- a wrong wiring in `assemble.ts` (e.g. an
+  // this ctx (not a stub that always reads as enabled) -- a wrong wiring in `toolgen-boot.ts` (e.g. an
   // always-empty `capabilitiesDisabled`) would make this refusal never fire in production even
   // though every gate-level unit test in `toolgen-save-gate.test.ts` still passes.
   test("refuses fail-closed when org policy disables tool_generation, via saveDeps' OWN enforced accessor", async () => {

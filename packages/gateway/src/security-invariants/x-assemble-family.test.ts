@@ -20,6 +20,64 @@ describe("platform/assemble family: counts and absences hold across every file",
     for (const [rel, text] of family) expect(text.trim().length, rel).toBeGreaterThan(0);
   });
 
+  test("each boot module that holds state is started once and bound when what it waits for exists", async () => {
+    const root = await asm.code("assemble.ts");
+    for (const name of [
+      "createCaptureDoor",
+      "startIncidentSidecars",
+      "bootIncident",
+      "bootExtensions",
+      "bootComputerUse",
+      "bootToolgen",
+    ]) {
+      expect(count(new RegExp(`(?<!function )\\b${name}\\(`, "g")), name).toBe(1);
+      expect(root, name).toMatch(new RegExp(`(?<!function )\\b${name}\\(`));
+    }
+    // The order of the start: a later step uses what an earlier one built.
+    const steps = [
+      "const captureDoor = createCaptureDoor({",
+      "startIncidentSidecars({",
+      "} = await createSchedulerWithMesh({",
+      "captureDoor.bindMesh(connectorMesh);",
+      "const extensionBoot = await bootExtensions({",
+      "rt?.startBackgroundJobs();",
+      "const ipcOpts: Parameters<typeof createIpcServer>[0] = {",
+      "const computerUseBoot = bootComputerUse({",
+      "const { bindIncidentExecutor } = bootIncident({",
+      "captureDoor.wireIpc(ipcOpts, {",
+      "const toolgenBoot = await bootToolgen({",
+      "const ipc = createIpcServer(ipcOpts);",
+      "captureDoor.bindIpc(ipc);",
+      "toolgenBoot.bindIpc(ipc);",
+      "computerUseBoot.bindIpc(ipc);",
+      "const services: PlatformServices = {",
+    ];
+    for (const step of steps) expect(root.split(step), step).toHaveLength(2);
+    const at = steps.map((step) => root.indexOf(step));
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+
+  test("each of these is called once in the whole start", () => {
+    for (const name of [
+      "createIpcServer",
+      "createGatewayPanicLatch",
+      "createDepsReadExecutorSlot",
+      "createSecurityTriageExecutorSlot",
+      "resolveMigrationComposition",
+      "loadNimbusTribalFromConfigDir",
+      "reapAppContainersAtBoot",
+      "collectSidecarsFromEnv",
+      "createNotificationsRuntime",
+    ]) {
+      expect(count(new RegExp(`(?<!function )\\b${name}\\(`, "g")), name).toBe(1);
+    }
+  });
+
+  test("I41: the demo switch and the IPC options are never assigned again", () => {
+    expect(code).not.toMatch(/\bipcOpts\.demo\s*=/);
+    expect(code).not.toMatch(/\bipcOpts\s*=\s*\{/);
+  });
+
   test("I22: connectorAllowPredicate is imported and used once, in the policy boot", () => {
     expect(count(/\bconnectorAllowPredicate\s*\(/g)).toBe(1);
     expect(count(/\bconnectorAllowPredicate\b/g)).toBe(2);

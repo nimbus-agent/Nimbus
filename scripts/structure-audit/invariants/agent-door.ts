@@ -11,7 +11,7 @@ import { lineOfOffset } from "./policy-chatops-writes.ts";
 //     `actDoorRefusal`, `createActionDestinationRefusal`, `agentDoorLegacy`, `legacyActionTypesSince`,
 //     `isLegacyBasis`) appear in NO production source file, so nothing can consult a table other than
 //     the write table and the owner's list again; and `createAgentDoor` only in its module and
-//     `platform/assemble.ts`, so a second door built over other facts cannot appear.
+//     `platform/assemble/capture-door-boot.ts`, so a second door built over other facts cannot appear.
 // (c) `origin: "agent"` is written only by `ipc/capture-rpc.ts` `buildActDeps`, the one place that
 //     holds the accepting session's consent channel; a `proposer:` property only there and in the
 //     two files that declare or project it (`engine/types.ts`, and `engine/executor/audit-shape.ts`'s audit
@@ -33,9 +33,10 @@ import { lineOfOffset } from "./policy-chatops-writes.ts";
 //     definition check did not hash.
 // (h) The agent door's reach into user-registered servers (AD5a): `listUserMcpToolDefinitions` (the
 //     stripped listing that STARTS a third-party server) is named only by the mesh that defines it, the
-//     assembly that wires the door's check, and the connector RPC that wires the owner's enable and
-//     status; and `removeDoorApprovals` (what ends an agent approval with its registration) only by its
-//     store, the disable handler and the two registration handlers (remove and add).
+//     boot module that wires the door's check (`platform/assemble/capture-door-boot.ts`), and the
+//     connector RPC that wires the owner's enable and status; and `removeDoorApprovals` (what ends an
+//     agent approval with its registration) only by its store, the disable handler and the two
+//     registration handlers (remove and add).
 // Same stated bound as D32(a): a dynamically composed identifier evades a text scan; the behavioural
 // tests under I58 and I42 are authoritative. Test files (and `.test-helpers.ts`) are not scanned.
 export const D49_SRC = "packages/gateway/src/";
@@ -45,7 +46,7 @@ const D49_RETIRED_NAMES_ALLOWED: readonly string[] = [];
 const D49_BUILD_DOOR_RE = /\bcreateAgentDoor\b/g;
 const D49_BUILD_DOOR_ALLOWED: readonly string[] = [
   `${D49_SRC}connectors/connector-writes/agent-door-runtime.ts`,
-  `${D49_SRC}platform/assemble.ts`,
+  `${D49_SRC}platform/assemble/capture-door-boot.ts`,
 ];
 const D49_AGENT_ORIGIN_RE = /\borigin\s*:\s*["']agent["']/g;
 const D49_AGENT_ORIGIN_ALLOWED: readonly string[] = [`${D49_SRC}ipc/capture-rpc.ts`];
@@ -90,7 +91,7 @@ const D49_USER_MCP_CALL_WRITE_ALLOWED: readonly string[] = [
 const D49_USER_MCP_LISTER_RE = /\blistUserMcpToolDefinitions\b/g;
 const D49_USER_MCP_LISTER_ALLOWED: readonly string[] = [
   `${D49_SRC}connectors/lazy-mesh/mesh/user-mcp-layer.ts`,
-  `${D49_SRC}platform/assemble.ts`,
+  `${D49_SRC}platform/assemble/capture-door-boot.ts`,
   `${D49_SRC}ipc/connector-rpc.ts`,
 ];
 // The injected dependency the door's check and the owner's enable and status receive (the mesh method
@@ -106,7 +107,7 @@ const D49_USER_MCP_INJECTED_LISTER_ALLOWED: readonly string[] = [
   `${D49_SRC}ipc/connector-rpc-handlers/agent-writes-user-mcp.ts`,
   `${D49_SRC}ipc/connector-rpc-handlers/model-writes.ts`,
   `${D49_SRC}ipc/connector-rpc.ts`,
-  `${D49_SRC}platform/assemble.ts`,
+  `${D49_SRC}platform/assemble/capture-door-boot.ts`,
 ];
 const D49_REMOVE_APPROVALS_RE = /\bremoveDoorApprovals\b/g;
 const D49_REMOVE_APPROVALS_ALLOWED: readonly string[] = [

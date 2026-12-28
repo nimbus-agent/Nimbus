@@ -286,8 +286,8 @@ export function setupToolgenRpcTests() {
         ...saveOver,
       },
       // Task 4's `toolgen.invoke` deps -- shares the SAME `registry` instance as `gateDeps`/
-      // `saveDeps` above, matching production (`platform/assemble.ts` shares ONE `toolgenRegistry`
-      // across all three). `spawn` throws by default so a test that reaches it without meaning to
+      // `saveDeps` above, matching production (`platform/assemble/toolgen-boot.ts` shares ONE
+      // `toolgenRegistry` across all three). `spawn` throws by default so a test that reaches it without meaning to
       // fails loudly rather than silently returning a fake handle.
       invokeDeps: {
         config: { enabled: true },

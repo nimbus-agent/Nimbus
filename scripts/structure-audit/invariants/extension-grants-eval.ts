@@ -303,8 +303,8 @@ export const D39_BUILDERS: ReadonlyArray<readonly [RegExp, readonly string[]]> =
     ],
   ],
   // Phase 28 AD1: the MCP act door's door executor. The wiring site is `buildActDeps`, which holds
-  // the accepting client and the consent coordinator; `platform/assemble.ts` builds only the
-  // static wiring around it.
+  // the accepting client and the consent coordinator; `platform/assemble/capture-door-boot.ts` builds
+  // only the static wiring around it.
   [
     /\bbuildAgentWriteExecutor\b/g,
     ["packages/gateway/src/engine/run-ask.ts", "packages/gateway/src/ipc/capture-rpc.ts"],

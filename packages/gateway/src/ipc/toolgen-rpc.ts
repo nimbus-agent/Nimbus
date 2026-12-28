@@ -32,7 +32,7 @@ export { type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc/context.ts";
  * envelope's -- the exact same signed list the create/save gate already put in front of the owner.
  * An unknown or unhealthy-saved toolId resolves to an EMPTY list, so binding a credential for it
  * refuses the same way a genuinely-out-of-scope host would (`credentialHostsFor`'s `?? []` in
- * `platform/assemble.ts` is the identical fail-closed shape at the broker).
+ * `platform/assemble/toolgen-boot.ts` is the identical fail-closed shape at the broker).
  */
 function credentialHostsForTool(ctx: ToolgenRpcCtx, toolId: string): readonly string[] {
   const live = ctx.gateDeps.registry.get(toolId);

@@ -64,7 +64,7 @@ export async function sweepToolgenCredentials(vault: NimbusVault): Promise<numbe
  * or shutdown) will still catch. Denying the user their whole local index over a credential-hygiene
  * pass that failed to run would be a badly wrong trade.
  *
- * Mirrors `assemble.ts`'s `appendBootMarkerOrWarn` / `reconcileOrphanedCuSessionsOrWarn`: swallow
+ * Mirrors `boot-misc.ts`'s `appendBootMarkerOrWarn` / `reconcileOrphanedCuSessionsOrWarn`: swallow
  * on failure, but never SILENTLY — log a warning naming what failed. On success, log the swept
  * count only when it is non-zero (an owner reading gateway logs cares that N stale credentials
  * were found and removed; zero is the steady-state case and would just be noise every boot).

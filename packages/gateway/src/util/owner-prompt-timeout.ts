@@ -1,8 +1,8 @@
 /**
  * The ONE bound on how long a prompt that a person must answer waits for that answer (OR-P2-NOTTY,
  * 2026-11-29). Every owner-approval broker and coordinator uses it: the generic `consent.request`
- * channel (`ipc/consent.ts`), the code-execution and computer-use brokers (`platform/assemble.ts`),
- * and the toolgen gates. Two minutes is long enough to read a code body or an extension's
+ * channel (`ipc/consent.ts`), the code-execution broker (`platform/assemble.ts`), the computer-use
+ * brokers (`platform/assemble/computer-use-boot.ts`) and the toolgen gates. Two minutes is long enough to read a code body or an extension's
  * permissions, and short enough that a prompt nobody can see does not pin a gateway request.
  *
  * Federation consent (a PEER's request, answered by the local owner) keeps its own configurable

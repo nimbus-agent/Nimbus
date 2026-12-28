@@ -15,7 +15,8 @@ import type {
 /**
  * The terminal lane's driver: a long-lived shell, confined by `SandboxRunner`, driven over ordinary
  * stdio pipes. The ONLY file in the tree that spawns a shell for computer-use or writes to its
- * stdin (static rule D26(c) confines `openTerminalLane` to this file plus `platform/assemble.ts`).
+ * stdin (static rule D26(c) confines `openTerminalLane` to this file plus
+ * `platform/assemble/computer-use-boot.ts`).
  *
  * NOT A PTY, and that is a decision rather than a shortcut. Spec § 3.5 says "a PTY under the
  * sandbox", but § 4.3.1 narrows the lane to line-oriented only, which removes the only thing a PTY

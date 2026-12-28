@@ -38,8 +38,8 @@ export interface ReconcileResult {
  * about the machine's state.
  *
  * Idempotent by construction: it only ever selects rows with `closed_at IS NULL` and immediately
- * sets `closed_at`, so a second run finds nothing. Called ONCE per boot, from `platform/assemble.ts`,
- * before any session can be opened — a session opened by THIS process would otherwise be a
+ * sets `closed_at`, so a second run finds nothing. Called ONCE per boot, from
+ * `platform/assemble/computer-use-boot.ts`, before any session can be opened — a session opened by THIS process would otherwise be a
  * candidate for its own reconciliation.
  *
  * Each reconciled session gets one chained `computer.session` audit row, matching every other

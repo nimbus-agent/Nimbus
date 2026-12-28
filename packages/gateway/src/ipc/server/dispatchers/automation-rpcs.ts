@@ -104,8 +104,9 @@ function extensionRunGrantEnvFor(ctx: ServerCtx, method: string): ExtensionRunGr
   if ((method !== "extension.approveRun" && method !== "extension.eval") || mesh === undefined) {
     return undefined;
   }
-  // The SAME builder the runtime's pre-spawn verifier is given in `platform/assemble.ts`, so the
-  // grant approved here is resolved identically before every spawn.
+  // The SAME builder the runtime's pre-spawn verifier is given in
+  // `platform/assemble/scheduler-mesh.ts`, so the grant approved here is resolved identically before
+  // every spawn.
   return buildExtensionRunGrantEnv(mesh.userMcpProtectedRoots(), ctx.options.extensionsDir);
 }
 

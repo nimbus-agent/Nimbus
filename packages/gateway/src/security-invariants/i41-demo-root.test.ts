@@ -393,8 +393,12 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
     // One air-gap switch (spec § 8.8): the daemon and the `registry.*` IPC methods share the SAME
     // registry fetch deps object, whose `enforceAirGap` is the LLM router's.
     expect(updater).toMatch(/fetch: registryFetch,/);
-    expect(src).toMatch(/^\s*registryFetch,$/m);
-    expect(src).toMatch(/enforceAirGap: \(\) => llmRegistry\.llmRouter\.enforcesAirGap\(\),/);
+    const extensions = await read("packages/gateway/src/platform/assemble/extension-boot.ts");
+    expect(extensions).toMatch(/ipcOptions: \(\) => \(\{\s*migrationEngine,\s*registryFetch,/);
+    expect(src).toMatch(/^\s*\.\.\.extensionBoot\.ipcOptions\(\),$/m);
+    expect(extensions).toMatch(
+      /enforceAirGap: \(\) => llmRegistry\.llmRouter\.enforcesAirGap\(\),/,
+    );
   });
 
   test("clause 6: a demo-rooted gateway runs no extension — the runtime predicate is false even with [extensions] runtime = true (negative control: real is true)", async () => {

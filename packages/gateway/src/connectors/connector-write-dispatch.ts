@@ -32,8 +32,8 @@ function mondayRefusal(action: PlannedAction): Error | undefined {
 /**
  * Wraps the base connector dispatcher: a connector write action.type (warehouse/BI ∪ GitOps/ML) is
  * routed to the credential-aware {@link invokeConnectorWrite} transport; everything else delegates to
- * `inner`. Installed in assemble.ts AROUND the executor's dispatcher, so the executor + registry stay
- * generic. Credential selection is config-driven via `deps.credentialFor` — never from the payload.
+ * `inner`. Installed by the gateway's start (`gateway-main.ts`, `platform/assemble/`) AROUND the
+ * executor's dispatcher, so the executor + registry stay generic. Credential selection is config-driven via `deps.credentialFor` — never from the payload.
  * The HITL (I2) gate is upstream in the executor; this is reached only after `gate()` → "proceed".
  * A string `payload.mcpToolId` must name the routed row (bare, or `<service>_<toolId>`); any other
  * id is refused (rejects) before anything is sent.

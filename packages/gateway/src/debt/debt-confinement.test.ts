@@ -68,14 +68,14 @@ describe("IC7b confinement", () => {
     expect(argvLines[0]).toContain('["git", "-C", root, ...GIT_GLOBAL_ARGS, ...subArgs]');
   });
 
-  test("assemble wires the debt context into incidentRpcCtx with the git-aware roots, re-read per call", () => {
-    const text = strip(readFileSync(join(SRC, "platform", "assemble.ts"), "utf8"));
+  test("the incident boot wires the debt context into incidentRpcCtx with the git-aware roots, re-read per call", () => {
+    const text = strip(readFileSync(join(SRC, "platform", "assemble", "incident-boot.ts"), "utf8"));
     const start = text.indexOf("ipcOpts.incidentRpcCtx = {");
     expect(start).toBeGreaterThan(0);
     const block = text.slice(start, text.indexOf("};", start));
     expect(block).toContain("debt: {");
     expect(block).toMatch(/roots: \(\) =>\s+gitAwareRootPaths\(/);
-    // the real git reader is the handler default; assemble injects none
+    // the real git reader is the handler default; the wiring injects none
     expect(block).not.toContain("git:");
   });
 });
