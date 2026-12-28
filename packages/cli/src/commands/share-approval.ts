@@ -207,13 +207,23 @@ export async function runShareCreateInteractive(
         expiresMs: a.expiresMs,
         redact: a.redact,
       }),
-  )) as { status: string; contentHash?: string };
-  if (r.status === "ok") {
-    deps.sink.out(`Shared: ${r.contentHash ?? "(no content hash)"}\n`);
-  } else {
+  )) as { status: string; contentHash?: string; delivered?: boolean };
+  if (r.status !== "ok") {
     deps.sink.out(`Share ${r.status}\n`);
     deps.setExitCode(1);
+    return;
   }
+  const hash = r.contentHash ?? "(no content hash)";
+  if (sink.type === "peer" && r.delivered !== true) {
+    // The share is signed and stored by then, so the owner can send it again without a new one.
+    deps.sink.out(`Not delivered: ${hash}\n`);
+    deps.sink.err(
+      `${sink.peerId} is not paired or could not be reached. The share is stored on this machine; once the peer is paired and running, send it with: nimbus share forward ${hash} --to-peer ${sink.peerId}\n`,
+    );
+    deps.setExitCode(1);
+    return;
+  }
+  deps.sink.out(`Shared: ${hash}\n`);
 }
 
 /** `nimbus share forward`, answering the approval for its own share. */
@@ -231,11 +241,12 @@ export async function runShareForwardInteractive(
   )) as { status: string; delivered?: boolean };
   if (r.status === "rejected") {
     deps.sink.out(`rejected ${contentHash} (owner did not approve the forward)\n`);
+    deps.setExitCode(1);
     return;
   }
   deps.sink.out(
     r.delivered === true
       ? `delivered ${contentHash}\n`
-      : `queued ${contentHash} (recipient not yet paired — will deliver on first pair)\n`,
+      : `queued ${contentHash} (no address for the recipient yet: it is sent when you run nimbus team pair with them)\n`,
   );
 }

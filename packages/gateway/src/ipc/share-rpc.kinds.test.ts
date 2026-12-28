@@ -170,7 +170,7 @@ describe("share.create", () => {
     expect(
       await dest({ type: "http" }, { url: "https://user:pw@shares.example:8443/in?token=x" }),
     ).toBe("shares.example:8443");
-    expect(await dest({ type: "http" })).toBeNull();
+    expect(await dest({ type: "http" }, { url: "not a url" })).toBeNull();
     expect(await dest({ type: "peer", peerId: "peer:abc" })).toBe("peer:abc");
   });
 });

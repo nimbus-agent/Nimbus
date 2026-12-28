@@ -177,7 +177,7 @@ describe("federation — the closures tryDispatchFederationRpc builds from local
       }),
     );
     expect(err.rpcCode).toBe(-32602);
-    expect(err.message).toBe("ERR_UNKNOWN_RECIPIENT: no pubkey for recipient");
+    expect(err.message).toBe("ERR_UNKNOWN_RECIPIENT: peer:bob is not a paired gateway");
     expect(resolved).toEqual(["peer:bob"]);
   });
 
