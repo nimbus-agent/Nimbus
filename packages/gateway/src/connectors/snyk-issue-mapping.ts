@@ -1,5 +1,5 @@
 import { normalizeAdvisoryId } from "../security/findings/normalize.ts";
-import { pickEnum, pickStringArray } from "./_lib/field-helpers.ts";
+import { parseIsoMs, pickEnum, pickStringArray } from "./_lib/field-helpers.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 type Severity = "critical" | "high" | "medium" | "low";
@@ -64,14 +64,6 @@ function advisoryIds(identifiers: Record<string, unknown>, fallbackId: string): 
     }
   }
   return out.length > 0 ? out : [normalizeAdvisoryId(fallbackId)];
-}
-
-function parseIsoMs(value: unknown): number | null {
-  if (typeof value !== "string" || value === "") {
-    return null;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : null;
 }
 
 export function mapSnykAggregatedIssueToItem(

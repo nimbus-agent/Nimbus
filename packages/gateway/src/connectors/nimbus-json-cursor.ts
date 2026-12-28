@@ -4,6 +4,14 @@ export function encodeNimbusJsonCursor(prefix: string, payload: unknown): string
   return prefix + Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
 }
 
+/**
+ * The cursor of a connector that reads everything in each pass. It says only that a pass was made;
+ * nothing reads it back.
+ */
+export function pass1CursorFor(prefix: string): () => string {
+  return () => encodeNimbusJsonCursor(prefix, { pass: 1 });
+}
+
 export function decodeNimbusJsonCursorPayload(raw: string, prefix: string): unknown {
   if (!raw.startsWith(prefix)) {
     return undefined;

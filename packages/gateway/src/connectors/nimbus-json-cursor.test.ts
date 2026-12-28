@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import {
+  decodeNimbusJsonCursorObject,
+  encodeNimbusJsonCursor,
+  pass1CursorFor,
+} from "./nimbus-json-cursor.ts";
 
 const PREFIX = "nimbus-test1:";
 
@@ -7,6 +11,13 @@ const PREFIX = "nimbus-test1:";
 function rawCursor(json: string): string {
   return PREFIX + Buffer.from(json, "utf8").toString("base64url");
 }
+
+describe("pass1CursorFor", () => {
+  test("writes one pass under the connector's own prefix", () => {
+    // Base64url of `{"pass":1}`.
+    expect(pass1CursorFor(PREFIX)()).toBe("nimbus-test1:eyJwYXNzIjoxfQ");
+  });
+});
 
 describe("decodeNimbusJsonCursorObject", () => {
   test("returns the payload of a cursor written under the same prefix", () => {

@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type ParsedPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapStripeInvoiceToItem } from "./stripe-invoice-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -11,11 +11,7 @@ const BASE = "https://api.stripe.com";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type StripeCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies StripeCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type StripeSyncableOptions = {
   ensureStripeMcpRunning: () => Promise<void>;

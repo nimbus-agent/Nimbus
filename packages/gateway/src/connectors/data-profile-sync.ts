@@ -16,7 +16,7 @@ import {
   parseJsonColumns,
   parseJsonlColumns,
 } from "./data-profile-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 // Local-only filesystem connector (Tier-5, no-row-data): profiles local data
 // files into schema-only `dataprofile:data_model` items. No network.
@@ -38,11 +38,7 @@ const EXT_FORMAT: Record<string, DataFileFormat> = {
   ".json": "json",
 };
 
-type DataProfileCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies DataProfileCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /** Reads Parquet footer metadata (schema + row count) WITHOUT reading row data. Injectable for tests. */
 export type ParquetMetadataReader = (path: string) => Promise<ParquetMetadataLike | null>;

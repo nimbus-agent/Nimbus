@@ -3,7 +3,7 @@ import { runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
 import { runGcloudCommand } from "./_lib/gcloud-runner.ts";
 import { type GcpAuth, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { mapCloudLoggingSinkToItem } from "./cloud-logging-sink-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "cloud_logging";
 const CURSOR_PREFIX = "nimbus-gcplog1:";
@@ -12,11 +12,7 @@ const CURSOR_PREFIX = "nimbus-gcplog1:";
 // token-paginated stream), so a single forward pass emits up to MAX_SINKS.
 const MAX_SINKS = 500;
 
-type CloudLoggingCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies CloudLoggingCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /**
  * Mints nothing — `gcloud logging` is a native CLI that authenticates per `auth` through

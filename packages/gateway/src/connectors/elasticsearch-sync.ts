@@ -7,7 +7,7 @@ import {
   flattenMappingFields,
   mapElasticsearchIndexToItem,
 } from "./elasticsearch-index-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "elasticsearch";
@@ -19,11 +19,7 @@ const MAX_INDICES = 500;
 // fan-out. Indices beyond this cap are emitted with empty `fields`.
 const MAX_INDEX_DETAIL = 200;
 
-type ElasticsearchCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies ElasticsearchCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type ElasticsearchSyncableOptions = {
   ensureElasticsearchMcpRunning: () => Promise<void>;

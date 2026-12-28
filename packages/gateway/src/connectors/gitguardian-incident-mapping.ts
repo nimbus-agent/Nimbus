@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -49,14 +50,6 @@ function intOrNull(v: unknown): number | null {
 
 function boolOrNull(v: unknown): boolean | null {
   return typeof v === "boolean" ? v : null;
-}
-
-function parseMs(v: unknown): number | null {
-  if (typeof v !== "string" || v === "") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
 }
 
 /** The SaaS API hosts serve the dashboard from a sibling host; any other (self-hosted) API host serves both. */
@@ -121,7 +114,7 @@ function occurrenceAsRaw(o: GitguardianOccurrenceFields): Record<string, unknown
 
 function latestModified(row: Record<string, unknown>, fallback: number): number {
   const times = [row["date"], row["resolved_at"], row["ignored_at"]]
-    .map(parseMs)
+    .map(parseIsoMs)
     .filter((t): t is number => t !== null);
   return times.length === 0 ? fallback : Math.max(...times);
 }

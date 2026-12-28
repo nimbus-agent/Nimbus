@@ -32,7 +32,7 @@ import { runImapLikeSync } from "./_lib/imap-sync-core.ts";
 import { mapAppleEventToItem } from "./apple-event-mapping.ts";
 import { mapImapLikeMessageToItem } from "./imap-email-mapping.ts";
 import type { ImapConnectionConfig, ImapMessageFetcher } from "./imap-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "apple" as const;
 const CURSOR_PREFIX = "nimbus-apple1:";
@@ -43,11 +43,7 @@ const ICLOUD_IMAP_PORT = 993;
 /** Single forward pass per cycle: index the most-recent N messages. */
 const MAX_MESSAGES = 200;
 
-type AppleCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies AppleCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /**
  * Resolve the iCloud Mail connection config from the Vault.

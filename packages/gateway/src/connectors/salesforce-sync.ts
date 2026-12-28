@@ -3,7 +3,7 @@ import { requireSignIn, signInFailed } from "../sync/request-failed.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapSalesforceOpportunityToItem } from "./salesforce-opportunity-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -17,11 +17,7 @@ const MAX_PAGES = 20;
 const OPPORTUNITY_FIELDS =
   "Id, Name, StageName, Amount, CloseDate, Probability, Type, IsClosed, IsWon, LastModifiedDate, CreatedDate";
 
-type SalesforceCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies SalesforceCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type SalesforceSyncableOptions = {
   ensureSalesforceMcpRunning: () => Promise<void>;

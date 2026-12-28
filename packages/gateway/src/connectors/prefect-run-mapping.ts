@@ -3,9 +3,9 @@ import {
   clampRunTitle,
   type DagRunOutcome,
   failedTaskNames,
-  isoMs,
   runDurationMs,
 } from "./_lib/dag-run.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -52,8 +52,8 @@ export function mapPrefectRunToItem(
   const deploymentId = stringField(row, "deployment_id");
   const stateType = stringField(row, "state_type") ?? null;
   const stateName = stringField(row, "state_name") ?? stateType;
-  const start = isoMs(row["start_time"]) ?? isoMs(row["expected_start_time"]);
-  const end = isoMs(row["end_time"]);
+  const start = parseIsoMs(row["start_time"]) ?? parseIsoMs(row["expected_start_time"]);
+  const end = parseIsoMs(row["end_time"]);
   const label = name ?? id;
   const tasks = failedTaskNames(ctx.failedTasks.get(id) ?? []);
   return {

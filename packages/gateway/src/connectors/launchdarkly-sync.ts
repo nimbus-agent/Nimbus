@@ -5,7 +5,7 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapLaunchDarklyFlagToItem } from "./launchdarkly-flag-mapping.ts";
 import { type LdProjectEnvironments, runLaunchdarklySegmentPass } from "./launchdarkly-segments.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "launchdarkly";
@@ -14,11 +14,7 @@ const DEFAULT_BASE = "https://app.launchdarkly.com";
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_PROJECT = 20;
 
-type LaunchdarklyCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies LaunchdarklyCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type LaunchdarklySyncableOptions = {
   ensureLaunchdarklyMcpRunning: () => Promise<void>;

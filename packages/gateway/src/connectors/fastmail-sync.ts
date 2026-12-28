@@ -19,7 +19,7 @@ import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { type FastmailEmailInput, mapFastmailEmailToItem } from "./fastmail-email-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "fastmail";
 const CURSOR_PREFIX = "nimbus-fastmail1:";
@@ -27,11 +27,7 @@ const DEFAULT_BASE_URL = "https://api.fastmail.com";
 /** Single forward pass per cycle: index the most-recent N emails. */
 const MAX_EMAILS = 200;
 
-type FastmailCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies FastmailCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type FastmailSyncableOptions = {
   ensureFastmailMcpRunning: () => Promise<void>;

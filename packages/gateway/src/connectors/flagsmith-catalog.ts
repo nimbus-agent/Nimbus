@@ -8,6 +8,7 @@
 
 import type { SyncContext } from "../sync/types.ts";
 import type { FetchOutcome } from "./_lib/fetch-outcome.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { optionalRead } from "./flag-change.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -55,19 +56,13 @@ function upsert(ctx: SyncContext, type: string, rows: readonly Row[], now: numbe
   });
 }
 
-const parseTime = (v: unknown): number | null => {
-  if (typeof v !== "string") return null;
-  const t = Date.parse(v);
-  return Number.isFinite(t) ? t : null;
-};
-
 function segmentRow(raw: unknown, projectId: number, now: number): Row | null {
   const r = asRecord(raw);
   const id = r === undefined ? undefined : numberField(r, "id");
   if (r === undefined || id === undefined) return null;
   const name = stringField(r, "name") ?? String(id);
-  const created = parseTime(r["created_at"]);
-  const updated = parseTime(r["updated_at"]);
+  const created = parseIsoMs(r["created_at"]);
+  const updated = parseIsoMs(r["updated_at"]);
   return {
     externalId: `${String(projectId)}:${String(id)}`,
     title: name,

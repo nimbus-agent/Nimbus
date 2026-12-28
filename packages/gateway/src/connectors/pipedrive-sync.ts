@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import type { FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapPipedriveDealToItem } from "./pipedrive-deal-mapping.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -14,11 +14,7 @@ const BASE = "https://api.pipedrive.com";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type PipedriveCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies PipedriveCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type PipedriveSyncableOptions = {
   ensurePipedriveMcpRunning: () => Promise<void>;

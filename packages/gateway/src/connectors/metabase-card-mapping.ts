@@ -1,11 +1,7 @@
 import { BODY_MAX_PROSE } from "../index/body-caps.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import {
-  collectionIdKey,
-  type MetabaseMappingContext,
-  parseIsoMs,
-} from "./metabase-dashboard-mapping.ts";
+import { collectionIdKey, type MetabaseMappingContext } from "./metabase-dashboard-mapping.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export type MetabaseCardMappedRow = MappedRow<"metabase", "card", string>;

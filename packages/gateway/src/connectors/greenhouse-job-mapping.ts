@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -6,10 +7,6 @@ export interface GreenhouseMappingContext {
 }
 
 export type GreenhouseMappedRow = MappedRow<"greenhouse", "job">;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 export function namedEntryNames(raw: unknown): string[] {
   if (!Array.isArray(raw)) {

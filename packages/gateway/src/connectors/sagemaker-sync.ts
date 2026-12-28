@@ -6,7 +6,7 @@ import {
   type RunAwsCli,
   runAwsCliPaginatedWalk,
 } from "./_lib/aws-cli.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapSagemakerModelToItem } from "./sagemaker-model-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -22,11 +22,7 @@ const PAGE_SIZE = 50;
 // richer METADATA (container image, model-data S3 pointer, execution role).
 const MAX_DESCRIBE = 50;
 
-type SagemakerCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies SagemakerCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type SagemakerSyncableOptions = {
   ensureSagemakerMcpRunning: () => Promise<void>;

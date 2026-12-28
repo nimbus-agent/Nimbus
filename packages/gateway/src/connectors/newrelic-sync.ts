@@ -1,21 +1,13 @@
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { httpFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "newrelic";
 const CURSOR_PREFIX = "nimbus-nr1:";
 
-type NrCursorV1 = { pass: number };
-
-function encodeCursor(c: NrCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type NewrelicSyncableOptions = {
   ensureNewrelicMcpRunning: () => Promise<void>;

@@ -16,7 +16,7 @@ import {
   type RunAwsCli,
 } from "./_lib/aws-cli.ts";
 import { mapAthenaTableToItem } from "./athena-table-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "athena";
@@ -28,11 +28,7 @@ const MAX_DATABASES_PER_CATALOG = 200;
 const MAX_TABLES_PER_DATABASE = 500;
 const PAGE_SIZE = 50;
 
-type AthenaCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies AthenaCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type { RunAwsCli };
 

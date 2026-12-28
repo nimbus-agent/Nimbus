@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { parsePortSecret, runImapLikeSync } from "./_lib/imap-sync-core.ts";
 import { type ImapMessageInput, mapImapMessageToItem } from "./imap-email-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "imap";
 const CURSOR_PREFIX = "nimbus-imap1:";
@@ -9,11 +9,7 @@ const DEFAULT_MAILBOX = "INBOX";
 /** Single forward pass per cycle: index the most-recent N messages. */
 const MAX_MESSAGES = 200;
 
-type ImapCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies ImapCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /** Per-tenant IMAP connection config resolved from the vault (read in the gateway, NOT the connector). */
 export interface ImapConnectionConfig {

@@ -1,4 +1,4 @@
-import { namedTags, trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { namedTags, parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -13,15 +13,6 @@ const TITLE_MAX = 200;
 
 export function dagUrl(baseUrl: string, dagId: string): string {
   return `${trimTrailingSlash(baseUrl)}/dags/${encodeURIComponent(dagId)}/grid`;
-}
-
-/** Parse an ISO-8601 timestamp string into unix ms, or null if absent/unparseable. */
-export function parseIsoMs(raw: unknown): number | null {
-  if (typeof raw !== "string" || raw === "") {
-    return null;
-  }
-  const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? null : ms;
 }
 
 function owners(raw: unknown): string[] {

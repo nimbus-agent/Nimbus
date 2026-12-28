@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -47,18 +48,6 @@ export type GoogleMeetMappedRow = MappedRow<"google_meet", "meeting">;
 
 /** Names carried in the synthesized title before it collapses to a `+N` suffix. */
 const TITLE_NAME_LIMIT = 3;
-
-/**
- * Google Meet conference-record timestamps (`startTime`, `endTime`) are RFC-3339
- * ISO-8601 strings. Return epoch-milliseconds, or null when unrecognizable.
- */
-function parseIsoMs(v: unknown): number | null {
-  if (typeof v !== "string" || v === "") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 /**
  * The conference-record `name` is `conferenceRecords/<id>`. Strip the collection

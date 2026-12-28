@@ -3,10 +3,9 @@ import {
   clampRunTitle,
   type DagRunOutcome,
   failedTaskNames,
-  isoMs,
   runDurationMs,
 } from "./_lib/dag-run.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { dagUrl } from "./airflow-dag-mapping.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -52,8 +51,8 @@ export function mapAirflowRunToItem(
   const runId = stringField(row, "dag_run_id");
   if (dagId === undefined || dagId === "" || runId === undefined || runId === "") return null;
   const state = stringField(row, "state") ?? null;
-  const start = isoMs(row["start_date"]);
-  const end = isoMs(row["end_date"]);
+  const start = parseIsoMs(row["start_date"]);
+  const end = parseIsoMs(row["end_date"]);
   const url = `${dagUrl(trimTrailingSlash(ctx.baseUrl), dagId)}?dag_run_id=${encodeURIComponent(runId)}`;
   const tasks = failedTaskNames(ctx.failedTasks.get(airflowRunKey(dagId, runId)) ?? []);
   return {

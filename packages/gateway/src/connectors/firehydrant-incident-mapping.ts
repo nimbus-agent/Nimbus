@@ -1,4 +1,6 @@
 /** One FireHydrant incident as an index item. Built from the fields named here, so no person it names is kept. Pure. */
+
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { SyncUpsertRow } from "./_lib/paginated-sync.ts";
 import { asRecord, extractRecords, nonEmptyStringField, numberField } from "./unknown-record.ts";
 
@@ -9,11 +11,6 @@ const MAX_NAMES = 50;
 const MAX_TITLE = 512;
 
 type Fields = Record<string, unknown>;
-
-const timeOf = (value: unknown): number | null => {
-  const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
-  return Number.isNaN(at) ? null : at;
-};
 
 const names = (incident: Fields, key: string): string[] =>
   extractRecords(incident, key)
@@ -29,7 +26,7 @@ function reachedAt(incident: Fields, phase: "postincident" | "closed"): number |
   const times = extractRecords(incident, "lifecycle_phases")
     .filter((p) => phaseKey(p["type"]) === phase || phaseKey(p["name"]) === phase)
     .flatMap((p) => extractRecords(p, "milestones"))
-    .flatMap((m) => timeOf(m["occurred_at"]) ?? []);
+    .flatMap((m) => parseIsoMs(m["occurred_at"]) ?? []);
   return times.length === 0 ? null : Math.min(...times);
 }
 
@@ -45,7 +42,7 @@ export function mapFirehydrantIncident(raw: unknown, syncedAt: number): SyncUpse
   const id = incident === undefined ? undefined : nonEmptyStringField(incident, "id");
   if (incident === undefined || id === undefined) return null;
   const number = numberField(incident, "number") ?? null;
-  const startedAt = timeOf(incident["started_at"]) ?? timeOf(incident["created_at"]);
+  const startedAt = parseIsoMs(incident["started_at"]) ?? parseIsoMs(incident["created_at"]);
   const closedAt = reachedAt(incident, "closed");
   const resolvedAt = reachedAt(incident, "postincident");
   const url = nonEmptyStringField(incident, "incident_url");

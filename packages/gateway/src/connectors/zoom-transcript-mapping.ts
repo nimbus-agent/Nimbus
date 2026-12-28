@@ -18,6 +18,7 @@
  * Receiving already-fetched `plainText` keeps the mapper pure.
  */
 
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export interface ZoomTranscriptMappingInput {
@@ -47,11 +48,6 @@ export interface ZoomTranscriptMappedRow {
   readonly modifiedAt: number;
   readonly metadata: Record<string, unknown>;
   readonly syncedAt: number;
-}
-
-/** ISO-8601 string → epoch ms, or null for non-strings / unparseable input. */
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 }
 
 /**

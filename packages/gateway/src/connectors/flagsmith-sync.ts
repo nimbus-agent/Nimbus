@@ -6,7 +6,7 @@ import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { type FlagChange, optionalRead, recordFlagChange } from "./flag-change.ts";
 import { runFlagsmithCatalogPass } from "./flagsmith-catalog.ts";
 import { mapFlagsmithFeatureToItem } from "./flagsmith-feature-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "flagsmith";
@@ -24,11 +24,7 @@ export const FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT = 20;
 /** Pages of one project's environment list (the stated ten-page bound per list). */
 export const FLAGSMITH_MAX_ENVIRONMENT_LIST_PAGES = 10;
 
-type FlagsmithCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies FlagsmithCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type FlagsmithSyncableOptions = {
   ensureFlagsmithMcpRunning: () => Promise<void>;

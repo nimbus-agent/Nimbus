@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -7,10 +8,6 @@ export interface FluxMappingContext {
 }
 
 export type FluxMappedRow = MappedRow<"flux", "resource", string>;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 interface ReadyCondition {
   readonly status: string | null;

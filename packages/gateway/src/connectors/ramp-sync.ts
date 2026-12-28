@@ -9,7 +9,7 @@ import {
 } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapRampTransactionToItem } from "./ramp-transaction-mapping.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -21,11 +21,7 @@ const TRANSACTIONS_PATH = "/developer/v1/transactions?page_size=100";
 const TOKEN_SCOPE = "transactions:read";
 const MAX_PAGES = 20;
 
-type RampCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies RampCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type RampSyncableOptions = {
   ensureRampMcpRunning: () => Promise<void>;

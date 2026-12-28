@@ -1,4 +1,4 @@
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -11,10 +11,6 @@ export type SupersetMappedRow = MappedRow<"superset", "dashboard", string>;
 
 export function dashboardUrl(baseUrl: string, id: number): string {
   return `${trimTrailingSlash(baseUrl)}/superset/dashboard/${encodeURIComponent(String(id))}/`;
-}
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 }
 
 function changedByDisplay(raw: unknown): string | null {

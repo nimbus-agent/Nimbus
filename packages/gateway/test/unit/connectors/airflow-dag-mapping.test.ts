@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-
-import {
-  dagUrl,
-  mapAirflowDagToItem,
-  parseIsoMs,
-} from "../../../src/connectors/airflow-dag-mapping.ts";
+import { dagUrl, mapAirflowDagToItem } from "../../../src/connectors/airflow-dag-mapping.ts";
 
 const NOW = 1_700_009_999_999;
 const BASE_URL = "https://airflow.example.com";
@@ -163,19 +158,5 @@ describe("dagUrl", () => {
     expect(dagUrl("https://airflow.example.com/", "my_dag")).toBe(
       "https://airflow.example.com/dags/my_dag/grid",
     );
-  });
-});
-
-describe("parseIsoMs", () => {
-  test("parses an ISO string", () => {
-    expect(parseIsoMs("2026-05-31T12:00:00+00:00")).toBe(Date.parse("2026-05-31T12:00:00+00:00"));
-  });
-
-  test("returns null for non-strings, empty, and unparseable values", () => {
-    expect(parseIsoMs(undefined)).toBeNull();
-    expect(parseIsoMs(null)).toBeNull();
-    expect(parseIsoMs(123)).toBeNull();
-    expect(parseIsoMs("")).toBeNull();
-    expect(parseIsoMs("not a date")).toBeNull();
   });
 });
