@@ -1,6 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -101,13 +109,20 @@ describe("the incident scribe", () => {
 
   test("the queue keeps the newest entries only", () => {
     const h = harness();
-    for (let v = 1; v <= SCRIBE_QUEUE_MAX + 5; v++) {
-      h.clock.t += 1;
-      h.scribe.onAssembled({ recordId: ID_A, version: v });
+    const dir = join(h.dataDir, SCRIBE_DIR);
+    // A full queue, written straight to disk: going through the scribe would read it all again for every entry.
+    mkdirSync(dir, { recursive: true });
+    for (let v = 1; v < SCRIBE_QUEUE_MAX + 5; v++) {
+      const entry = { recordId: ID_A, version: v, queuedAtMs: h.clock.t + v };
+      writeFileSync(join(dir, `${ID_A}.v${String(v)}.json`), JSON.stringify(entry));
     }
-    const files = readdirSync(join(h.dataDir, SCRIBE_DIR));
+    h.clock.t += SCRIBE_QUEUE_MAX + 5;
+    h.scribe.onAssembled({ recordId: ID_A, version: SCRIBE_QUEUE_MAX + 5 });
+    const files = readdirSync(dir);
     expect(files).toHaveLength(SCRIBE_QUEUE_MAX);
-    expect(files).not.toContain(`${ID_A}.v1.json`);
+    // The five oldest are gone, the sixth is the oldest one kept.
+    for (let v = 1; v <= 5; v++) expect(files).not.toContain(`${ID_A}.v${String(v)}.json`);
+    expect(files).toContain(`${ID_A}.v6.json`);
     expect(files).toContain(`${ID_A}.v${String(SCRIBE_QUEUE_MAX + 5)}.json`);
   });
 
