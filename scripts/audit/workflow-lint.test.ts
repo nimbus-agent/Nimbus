@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  appTokensWithoutPermissions,
   bashRunBodies,
   findColumnZeroEscapes,
   jobsWithoutTimeout,
@@ -186,6 +187,64 @@ jobs:
 
   it("returns nothing when the file has no jobs block", () => {
     expect(jobsWithoutTimeout("name: demo\non: push\n")).toEqual([]);
+  });
+});
+
+describe("appTokensWithoutPermissions", () => {
+  const minting = (inputs: string, name = "      - name: Mint token\n        uses:"): string =>
+    `name: demo
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+${name} actions/create-github-app-token@0123abcd
+        with:
+          private-key: \${{ secrets.SOME_APP_PRIVATE_KEY }}
+${inputs}`;
+
+  it("flags a token that would carry every permission of its app", () => {
+    // `cla.yml` was like this until 2026-12-28, on a workflow that any outsider's pull request starts.
+    const text = minting("          client-id: x\n          repositories: a,b\n");
+    expect(appTokensWithoutPermissions(text)).toEqual([{ job: "build", step: "Mint token" }]);
+    expect(lintWorkflow("w.yml", text).join("\n")).toContain("`permission-*`");
+  });
+
+  it("names a step without a name by its place", () => {
+    const text = minting("          client-id: x\n", "      - run: 'true'\n      - uses:");
+    expect(appTokensWithoutPermissions(text)).toEqual([{ job: "build", step: "step #2" }]);
+  });
+
+  it("flags a step with no inputs at all", () => {
+    const text = CLEAN.replace(
+      / {6}- name: Say hi[\s\S]*/,
+      "      - uses: actions/create-github-app-token@0123abcd\n",
+    );
+    expect(appTokensWithoutPermissions(text)).toHaveLength(1);
+  });
+
+  it("accepts a token whose permissions are named", () => {
+    const text = minting("          client-id: x\n          permission-contents: write\n");
+    expect(appTokensWithoutPermissions(text)).toEqual([]);
+  });
+
+  it("accepts the auditor app, which can only read, and no other app", () => {
+    const client = (secret: string): string =>
+      minting(`          client-id: \${{ secrets.${secret} }}\n`);
+    expect(appTokensWithoutPermissions(client("SECRET_AUDITOR_CLIENT_ID"))).toEqual([]);
+    expect(appTokensWithoutPermissions(client("CLA_BOT_CLIENT_ID"))).toHaveLength(1);
+  });
+
+  it("does not look at other actions, and reads nothing from a file that is no workflow", () => {
+    const other = minting("          client-id: x\n").replace(
+      "create-github-app-token",
+      "checkout",
+    );
+    expect(other).toContain("uses: actions/checkout@");
+    expect(appTokensWithoutPermissions(other)).toEqual([]);
+    expect(appTokensWithoutPermissions(CLEAN)).toEqual([]);
+    expect(appTokensWithoutPermissions("a: b: c:\n  - nope")).toEqual([]);
   });
 });
 
