@@ -176,6 +176,31 @@ describe("Approvals", () => {
     expect(h.invoke.mock.calls.map((c) => c[1])).toEqual([{ id: ID }, { id: OTHER }]);
   });
 
+  it("keeps how it ended in view while its proposal loads again, and when that fails", async () => {
+    const other = { ...proposal, id: OTHER, actionType: "jira.issue.create" };
+    h.replies.set("approvals.list", { proposals: [proposal, other] });
+    h.invoke.mockResolvedValue({ outcome: "unknown" });
+    ui();
+    expect(await approveAnd()).toMatch(/may have run/);
+
+    h.replies.set("approvals.get", { ...detail, ...other });
+    await userEvent.click(screen.getByRole("link", { name: /jira\.issue\.create/ }));
+    // The action may still run after a lost connection, but nothing can say when it ends.
+    expect(screen.getByRole("button", { name: "Approve…" })).toBeEnabled();
+
+    h.replies.delete("approvals.get");
+    await userEvent.click(screen.getByRole("link", { name: /github\.pr\.merge/ }));
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/may have run/);
+
+    await userEvent.click(screen.getByRole("link", { name: /jira\.issue\.create/ }));
+    expect(screen.queryByRole("status")).toBeNull();
+    h.errors.set("approvals.get", "gone");
+    await userEvent.click(screen.getByRole("link", { name: /github\.pr\.merge/ }));
+    expect(screen.getByText(/Could not load this proposal: gone/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/may have run/);
+  });
+
   it("asks the shell once for two approvals in the same moment", async () => {
     h.invoke.mockReturnValue(new Promise(() => undefined));
     ui();

@@ -9,16 +9,7 @@ import { showInvisible } from "../../lib/escape-invisible";
  */
 export function ProposalDetail({ id }: { readonly id: string }): ReactNode {
   const { proposal, error, refetch } = useProposal(id);
-  if (proposal?.id !== id) {
-    return error === null ? (
-      <p className="text-sm text-[var(--color-fg-muted)]">Loading…</p>
-    ) : (
-      <p
-        role="alert"
-        className="text-sm"
-      >{`Could not load this proposal: ${showInvisible(error)}`}</p>
-    );
-  }
+  if (proposal?.id !== id) return <NotLoaded id={id} error={error} />;
   return (
     <article aria-label="Proposal" className="space-y-3 text-sm">
       {error !== null && (
@@ -40,6 +31,26 @@ export function ProposalDetail({ id }: { readonly id: string }): ReactNode {
       </section>
     </article>
   );
+}
+
+/** Before the proposal is there: how its approval ended, when it has one, stays in view. */
+function NotLoaded(props: { readonly id: string; readonly error: string | null }): ReactNode {
+  const { last } = useApprovals();
+  const ended = last?.id === props.id ? last.ended : null;
+  return (
+    <div className="space-y-2 text-sm">
+      {props.error === null ? (
+        <p className="text-[var(--color-fg-muted)]">Loading…</p>
+      ) : (
+        <p role="alert">{`Could not load this proposal: ${showInvisible(props.error)}`}</p>
+      )}
+      {ended !== null && <Outcome text={ended} />}
+    </div>
+  );
+}
+
+function Outcome({ text }: { readonly text: string }): ReactNode {
+  return <output className="block text-xs">{showInvisible(text)}</output>;
 }
 
 function Fields({ p }: { readonly p: Detail }): ReactNode {
@@ -119,7 +130,7 @@ function Actions(props: { readonly p: Detail; readonly onSettled: () => void }):
       {waiting && p.typedConfirm && (
         <p className="text-xs">High-risk action: you will be asked to type a confirmation.</p>
       )}
-      {message !== null && <output className="block text-xs">{showInvisible(message)}</output>}
+      {message !== null && <Outcome text={message} />}
     </section>
   );
 }
