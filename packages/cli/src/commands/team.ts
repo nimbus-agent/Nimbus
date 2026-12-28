@@ -72,7 +72,7 @@ const FEDERATION_NAMESPACES = ["federation", "teamvault", "scheduling"] as const
  * (`packages/gateway/src/ipc/federation-rpc.ts`), while `team.purge` and `team.revokePeer` are
  * served without federation, so the whole `team` namespace must not be listed above.
  */
-const FEDERATION_ONLY_METHODS: readonly string[] = ["team.auditMerged"];
+const FEDERATION_ONLY_METHODS: ReadonlySet<string> = new Set(["team.auditMerged"]);
 
 const NOT_FOUND_PREFIX = "Method not found: ";
 
@@ -82,7 +82,7 @@ export function teamNotEnabledLine(e: unknown): string | undefined {
   const method = e.message.slice(NOT_FOUND_PREFIX.length);
   const needsFederation =
     FEDERATION_NAMESPACES.some((n) => isNamespaceNotFound(e, n)) ||
-    (isNamespaceNotFound(e, "team") && FEDERATION_ONLY_METHODS.includes(method));
+    (isNamespaceNotFound(e, "team") && FEDERATION_ONLY_METHODS.has(method));
   if (!needsFederation) return undefined;
   return `This gateway does not serve ${method}: team federation is not enabled. Set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).`;
 }

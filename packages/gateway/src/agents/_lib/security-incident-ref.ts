@@ -99,7 +99,7 @@ function subjectOfItem(row: ItemRow, source: ItemSource): IncidentSubject {
   const shape = SOURCES[source];
   const metadata = metaOf(row.metadata);
   const start = timeOf(metadata[shape.start]);
-  const ends = shape.end.map((key) => timeOf(metadata[key])).filter((t) => t !== null);
+  const ended = shape.end.map((key) => timeOf(metadata[key])).find((t) => t !== null);
   return {
     source,
     ref: row.id,
@@ -110,7 +110,7 @@ function subjectOfItem(row: ItemRow, source: ItemSource): IncidentSubject {
     status: wordOf(metadata[shape.status]),
     startedAt: start ?? row.modified_at,
     startKnown: start !== null,
-    endedAt: ends[0] ?? null,
+    endedAt: ended ?? null,
     metadata,
   };
 }

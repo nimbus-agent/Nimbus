@@ -73,14 +73,24 @@ let seq = 0;
 /** An incident record whose change lane names `prNumber`'s PR, with that PR's changed files indexed. */
 export function incident(
   d: Database,
-  args: { pr: number; files?: string[]; openedAtMs?: number; title?: string; status?: "removed" },
+  args: {
+    pr: number;
+    files?: string[];
+    openedAtMs?: number;
+    title?: string;
+    status?: "removed";
+    repo?: string;
+  },
 ): string {
   seq += 1;
-  const prId = writeMergedPr(d, resolverFor(serviceConfig()), { number: args.pr, repo: DEBT_REPO });
+  const prId = writeMergedPr(d, resolverFor(serviceConfig()), {
+    number: args.pr,
+    repo: args.repo ?? DEBT_REPO,
+  });
   if (args.files !== undefined) {
     recordPrChangedFiles(d, {
       itemId: prId,
-      repoFull: DEBT_REPO,
+      repoFull: args.repo ?? DEBT_REPO,
       files: args.files.map((path) => ({
         path,
         status: args.status ?? "modified",

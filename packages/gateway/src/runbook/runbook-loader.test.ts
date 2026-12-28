@@ -291,3 +291,18 @@ describe("loadRunbooks", () => {
     ]);
   });
 });
+
+describe("loadRunbooks: a folder it cannot list", () => {
+  test("a file where the runbooks folder should be is reported, not treated as none", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-runbooks-"));
+    try {
+      writeFileSync(join(dir, "runbooks"), "not a folder");
+      expect(loadRunbooks(dir)).toEqual({
+        runbooks: [],
+        errors: [{ file: "runbooks", reason: "the runbooks folder could not be read" }],
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

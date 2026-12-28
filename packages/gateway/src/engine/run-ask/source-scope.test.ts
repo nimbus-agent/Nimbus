@@ -177,7 +177,7 @@ describe("a question limited to a source", () => {
     const one: PointInTimeFacts[] = [];
     await buildScopedContext(index, "zebra", undefined, 1, one);
     expect(one.length).toBeGreaterThan(0);
-    expect(facts.length).toBe(2 * one.length);
+    expect(facts).toHaveLength(2 * one.length);
   });
 
   test("strict: nothing found stays nothing", async () => {

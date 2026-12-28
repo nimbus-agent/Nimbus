@@ -13,6 +13,7 @@ import {
   windowFor,
 } from "./finops-sync-transport.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { installedConnectorSource } from "./testing/installed-connector-source.ts";
 import {
   createVantageSyncable,
   VANTAGE_COST_PAGE_LIMIT,
@@ -149,7 +150,8 @@ describe("the arguments match the connector's real zod bounds", () => {
   }
 
   test("the copied shapes still say what the installed package says", () => {
-    const tools = connectorsSource("connectors/vantage/src/tools.ts");
+    // The whole folder: which of its files holds a tool is the connector's own business.
+    const tools = installedConnectorSource("vantage");
     expect(tools).toContain("const COSTS_PAGE_LIMIT = 5000;");
     expect(tools).toContain("const RECOMMENDATIONS_PAGE_LIMIT = 1000;");
     expect(tools).toContain("limit: z.number().int().min(1).max(COSTS_PAGE_LIMIT).optional(),");

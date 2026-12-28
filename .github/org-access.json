@@ -1,5 +1,5 @@
 {
-  "$comment": "Desired org-access config. `settings` and every block under `actions` are audited by check-org-settings-drift.ts (one block per read endpoint — see ORG_SETTING_SOURCES); `team_reachability.exempt` by check-team-reachability.ts. Every key here is a setting whose reversion in the UI would otherwise be undetectable: the org is on the Free plan, so `GET /orgs/{org}/audit-log` is unavailable and a revert cannot be reconstructed after the fact. See docs/infrastructure-roadmap.md.",
+  "$comment": "Desired org-access config. `settings` and every block under `actions` are audited by check-org-settings-drift.ts (one block per read endpoint — see ORG_SETTING_SOURCES); `team_reachability.exempt` by check-team-reachability.ts. Every key here is a setting whose reversion in the UI would otherwise be undetectable: `GET /orgs/{org}/audit-log` needs GitHub Enterprise Cloud, which the org does not have, so a revert cannot be reconstructed after the fact. See docs/infrastructure-roadmap.md.",
   "settings": {
     "members_can_create_repositories": false,
     "members_can_create_public_repositories": false,

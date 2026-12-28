@@ -25,8 +25,17 @@ export interface Indicator {
 
 const bare = (host: string): string => host.replace(/^\[|\]$/g, "");
 
+const SENTENCE_MARKS = ".,;:!?";
+
+/** Without the marks of the sentence at its end. A loop: `/[.,;:!?]+$/` backtracks over a long run of marks. */
+function withoutEndMarks(text: string): string {
+  let end = text.length;
+  while (end > 0 && SENTENCE_MARKS.includes(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
 function linkOf(raw: string): URL | null {
-  const text = raw.replace(/^hxxp/i, "http").replace(/[.,;:!?]+$/, "");
+  const text = withoutEndMarks(raw.replace(/^hxxp/i, "http"));
   if (text.length > URL_MAX || !URL.canParse(text)) return null;
   const link = new URL(text);
   // A name and password in a link are not an indicator, and may be somebody's.
@@ -108,5 +117,6 @@ export function defanged({ kind, value }: Indicator): string {
   }
   const { protocol, host, pathname, search, hash } = new URL(value);
   const cut = host.includes(".") ? host.replaceAll(".", "[.]") : host.replace(":", "[:]");
-  return `hxxp${protocol.slice(4)}//${cut}${withoutLiveLinks(`${pathname}${search}${hash}`)}`;
+  const tail = withoutLiveLinks(`${pathname}${search}${hash}`);
+  return `hxxp${protocol.slice(4)}//${cut}${tail}`;
 }

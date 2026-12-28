@@ -1,8 +1,8 @@
 // D59 (Phase 12 Wave 3, invariant I73): Okta's events are about colleagues, and stay in one table with few doors.
 //   `identity-event-table`: the table's name is written in its store and its migration only.
-//   `identity-event-door`: the store is imported by the Okta sync, its registration, the two erasers and the
+//   `identity-event-door`: the store is imported by the Okta sync, its registration, the eraser and the
 //   two files of the security incident brief only.
-//   `identity-event-erase`: both ways a connector's data goes away call the one erasure function.
+//   `identity-event-erase`: deleting a service's items, which both owner erasures do (rule `service-erasure`), erases them.
 //   `identity-event-item`: the Okta sync and its mapping put nothing in the index of items.
 // Stated bound: a text scan; a table name built at run time evades it. The I73 tests prove the behaviour.
 
@@ -12,9 +12,9 @@ import type { FileEntry, Violation } from "./_shared.ts";
 const G = "packages/gateway/src/";
 const STORE = `${G}identity-events/store.ts`;
 const TABLE_FILES = new Set([STORE, `${G}index/identity-event-v124-sql.ts`]);
-const ERASERS = [`${G}commands/data-delete.ts`, `${G}index/item-store.ts`];
+const ERASER = `${G}index/item-store.ts`;
 const DOORS = new Set([
-  ...ERASERS,
+  ERASER,
   `${G}agents/_lib/security-incident-ref.ts`,
   `${G}agents/_lib/security-incident-queries.ts`,
   `${G}connectors/okta-sync.ts`,
@@ -44,17 +44,11 @@ function inFile(file: FileEntry): Violation[] {
 
 export function checkIdentityEvents(files: readonly FileEntry[]): Violation[] {
   const scanned = files.filter((f) => f.relPath.startsWith(G) && !isTest(f.relPath));
-  const source = new Map(scanned.map((f) => [f.relPath, stripComments(f.contents)]));
-  const silent = ERASERS.filter(
-    (file) => !(source.get(file) ?? "").includes("eraseIdentityEventsForService("),
-  );
-  return [
-    ...scanned.flatMap(inFile),
-    ...silent.map((file) => ({
-      rule: "identity-event-erase",
-      file,
-      line: 1,
-      snippet: "eraseIdentityEventsForService( is not called",
-    })),
-  ];
+  const eraser = scanned.find((f) => f.relPath === ERASER);
+  const found = scanned.flatMap(inFile);
+  if (!stripComments(eraser?.contents ?? "").includes("eraseIdentityEventsForService(")) {
+    const snippet = "eraseIdentityEventsForService( is not called";
+    found.push({ rule: "identity-event-erase", file: ERASER, line: 1, snippet });
+  }
+  return found;
 }

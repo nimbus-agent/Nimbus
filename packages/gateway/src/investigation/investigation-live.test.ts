@@ -389,3 +389,52 @@ describe("what is never read", () => {
     expect(h.inv.live).toBeUndefined();
   });
 });
+
+describe("replies and records that are not what was expected", () => {
+  test("a reply that is not JSON is unreadable", async () => {
+    const reply = { content: [{ type: "text", text: "<html>gateway error</html>" }] };
+    const out = await run(setup({ replies: { "payments-api": reply } }));
+    expect(out.live?.projects[0]?.outcome).toBe("unreadable");
+  });
+
+  test("a link that is not a URL, or is very long, is dropped", async () => {
+    const long = `https://sentry.example/${"a".repeat(500)}`;
+    const replies = {
+      "payments-api": mcp([
+        issue({ id: "1", permalink: "not a url" }),
+        issue({ id: "2", permalink: long }),
+      ]),
+    };
+    const out = await run(setup({ replies }));
+    expect(out.live?.rows.map((r) => r.url)).toEqual([null, null]);
+  });
+
+  test("a closed incident drops an issue last seen after it closed", async () => {
+    const h = setup({
+      replies: {
+        "payments-api": mcp([
+          issue({ id: "1", lastSeen: iso(NOW - MIN) }),
+          issue({ id: "2", lastSeen: iso(NOW - 15 * MIN) }),
+        ]),
+      },
+    });
+    const trigger = { ...h.inv.trigger, status: "closed" as const, closedAtMs: NOW - 10 * MIN };
+    const out = await h.svc.run({ investigation: { ...h.inv, trigger }, clientId: "c1" });
+    expect(out.live?.rows.map((r) => r.issueId)).toEqual(["2"]);
+  });
+
+  test("a full page says older issues may exist", async () => {
+    const page = Array.from({ length: 50 }, (_, i) => issue({ id: String(i + 1) }));
+    const out = await run(setup({ replies: { "payments-api": mcp(page) } }));
+    expect(out.gaps.map((g) => g.code)).toContain("live_sentry_page_full");
+    const short = await run(setup({ replies: { "payments-api": mcp(page.slice(1)) } }));
+    expect(short.gaps.map((g) => g.code)).not.toContain("live_sentry_page_full");
+  });
+
+  test("an unreadable stored record still gets the read, with no since-deployment claim", async () => {
+    const h = setup();
+    db.run("UPDATE incident_record SET record_json = '{broken'");
+    const out = await run(h);
+    expect(out.live?.rows.map((r) => r.newSinceDeploy)).toEqual([false]);
+  });
+});

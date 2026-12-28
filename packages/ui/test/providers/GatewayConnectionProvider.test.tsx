@@ -97,6 +97,24 @@ describe("GatewayConnectionProvider", () => {
     rerender(<div />);
   });
 
+  it("treats an install whose only connector rows are not_configured as fresh", async () => {
+    callMock.mockImplementation(async (method) => {
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 0 },
+          connectorHealth: [
+            { connectorId: "github", state: "not_configured" },
+            { connectorId: "jira", state: "not_configured" },
+          ],
+        };
+      if (method === "db.getMeta") return { value: null };
+      throw new Error(`unexpected method ${method}`);
+    });
+    const { seen, rerender } = await renderAndConnect("/");
+    await waitFor(() => expect(seen.at(-1)).toBe("/onboarding/welcome"));
+    rerender(<div />);
+  });
+
   it("fires runFirstConnect only once when 'connected' arrives twice", async () => {
     callMock.mockImplementation(async (method) => {
       if (method === "diag.snapshot")

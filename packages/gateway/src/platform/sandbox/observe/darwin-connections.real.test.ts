@@ -126,7 +126,7 @@ import { dirname, join } from "node:path";
 import { createSandboxRunner } from ${JSON.stringify(pathToFileURL(resolve(import.meta.dir, "../index.ts")).href)};
 import { openDarwinConnectionSource } from ${JSON.stringify(pathToFileURL(resolve(import.meta.dir, "darwin-connections.ts")).href)};
 const bunDir = dirname(process.execPath);
-// Bun reads its own home tree (~/.bun) at startup, not only the binary (sandbox-wrapper-spawn.test.ts).
+// Bun reads its own home tree (~/.bun) at startup, not only the binary (sandbox-wrapper-spawn.test-helpers.ts).
 const policy = { id: ${JSON.stringify(POLICY_ID)}, permissions: {
   network: ["${HOST}:443"],
   filesystem: { read: [${JSON.stringify(workDir)}, bunDir, dirname(bunDir)], write: [join(${JSON.stringify(workDir)}, "out")] } } };

@@ -6,6 +6,7 @@ import {
   loadNimbusAgentsFromConfigDir,
 } from "../../config/nimbus-toml.ts";
 import { resolvePersona } from "../../config/persona.ts";
+import { OWNER_ONLY_AGENT_METHODS } from "./owner-only-agents.ts";
 import {
   buildSynthesisRunner,
   type SynthesisRouter,
@@ -34,19 +35,12 @@ export function briefKindForMethod(method: string): string {
  * data, the reason the method is also kept off every external surface and refused over LAN, so an
  * `allow-remote` setting made for other briefs must not send it off the machine. The mode is only
  * ever narrowed here: `"off"` stays off.
+ *
+ * `agents.supplyChain`, `agents.accessReview` and `agents.securityIncident` pass no runner at all; here they
+ * keep one added by mistake from being remote (I70, I72, I73). `agents.depsUpdate` has its verdict written by
+ * a local model only (owner ruling U0, 2026-12-15).
  */
-export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set([
-  "agents.security",
-  // The handlers of these three pass no runner at all; they are here so that one added by mistake could not be a remote
-  // one (I70, I72, I73).
-  "agents.supplyChain",
-  "agents.accessReview",
-  "agents.securityIncident",
-  "agents.posture",
-  // Owner ruling U0 (2026-12-15): the deps-update verdict is written by a local model only. Its brief names the
-  // owner's dependencies, the files that import them, open findings and incidents, so no remote model sees it.
-  "agents.depsUpdate",
-]);
+export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set(OWNER_ONLY_AGENT_METHODS);
 
 export type AgentSynthesisRunnerDeps = {
   /** `nimbus.toml`'s directory. `undefined` falls back to `DEFAULT_NIMBUS_AGENTS_TOML` (synthesis: "local"). */

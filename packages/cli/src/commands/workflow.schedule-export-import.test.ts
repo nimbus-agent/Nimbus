@@ -251,6 +251,16 @@ describe("runWorkflowExport and runWorkflowImport (I59)", () => {
     expect(ipc.allCalls).toHaveLength(0);
   });
 
+  it("import refuses a folder in plain words, and sends nothing", async () => {
+    const folder = tmp();
+    const ipc = createDeclaringMockIpcClient([]);
+    // Windows cannot open a folder; elsewhere it opens and is then no regular file.
+    await expect(runWorkflowImport(ipc.client, [folder])).rejects.toThrow(
+      /: (could not be opened|not a regular file)$/,
+    );
+    expect(ipc.allCalls).toHaveLength(0);
+  });
+
   it("import refuses a file far larger than a bundle without reading it", async () => {
     const file = join(tmp(), "big.json");
     writeFileSync(file, "x".repeat(1024 * 1024 + 1));

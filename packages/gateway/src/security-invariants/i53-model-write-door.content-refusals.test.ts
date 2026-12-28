@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, SRC_ROOT } from "../../test/helpers/security-invariants.ts";
+import { read, readSplitModule, SRC_ROOT } from "../../test/helpers/security-invariants.ts";
 import {
   COMMIT_CREDENTIAL_REFUSAL,
   COMMIT_PATH_REFUSAL,
@@ -14,9 +14,9 @@ import {
   remoteContentScannedRows,
 } from "../connectors/connector-writes/model-write-refusals.ts";
 
-describe("I53 / I28 — B3r: remote content in drafts, pages, notes and markup files is refused on both doors", () => {
-  const REFUSALS = "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts";
+const REFUSALS = "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts";
 
+describe("I53 / I28 — B3r: remote content in drafts, pages, notes and markup files is refused on both doors", () => {
   /** The comment-free body of `name` (a top-level function) in `src`. */
   function bodyOf(src: string, name: string): string {
     const at = src.indexOf(`export function ${name}(`);
@@ -44,7 +44,7 @@ describe("I53 / I28 — B3r: remote content in drafts, pages, notes and markup f
   });
 
   test("the rule calls the detector with exactly two arguments (the tripwire seam is unreachable)", async () => {
-    const src = stripComments(await read(REFUSALS));
+    const src = stripComments(await readSplitModule(REFUSALS));
     const calls = src.split("remoteContentIn(").length - 1;
     expect(calls).toBe(1);
     expect(src).toMatch(/remoteContentIn\(format, text\)/);
@@ -107,16 +107,15 @@ describe("I53 / I28 - B3w: sent mail, Teams and forge Markdown cannot load remot
 });
 
 describe("I53 / I54 - D1c: a commit the model proposes is refused for a CI, hook or credential path and never carries the bound head", () => {
-  const SRC = join(SRC_ROOT, "connectors", "connector-writes");
   const COMMIT_FILES = [{ path: ".github/workflows/ci.yml", content: "on: push\n" }];
 
   test("modelWriteRefusal calls commitModelRefusal after the messaging check, and the agent door runs it (AD3b)", async () => {
-    const src = stripComments(await readFile(join(SRC, "model-write-refusals.ts"), "utf8"));
+    const src = stripComments(await read(REFUSALS));
     const model = src.slice(src.indexOf("export function modelWriteRefusal("));
     expect(model).toMatch(
       /messagingDestinationRefusal\([\s\S]*commitModelRefusal\(toolId, input\)[\s\S]*knowledgeBaseRefusal\(/,
     );
-    expect(src).not.toContain("actDoorRefusal");
+    expect(stripComments(await readSplitModule(REFUSALS))).not.toContain("actDoorRefusal");
   });
 
   test("behaviour: a workflow path, a CODEOWNERS file and a credential are refused (the model door and, since AD3b, the agent door)", () => {

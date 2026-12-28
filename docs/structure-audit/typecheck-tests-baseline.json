@@ -329,12 +329,6 @@
     "packages/gateway/test/unit/connectors/kubernetes-sync.test.ts": {
       "TS4111": 3
     },
-    "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": {
-      "TS4111": 4
-    },
-    "packages/gateway/test/unit/connectors/lazy-mesh/credential-orchestration.test-helpers.ts": {
-      "TS2739": 1
-    },
     "packages/gateway/test/unit/connectors/localdb-query-mapping.test.ts": {
       "TS4111": 3
     },
@@ -349,9 +343,6 @@
     },
     "packages/gateway/test/unit/connectors/sagemaker-model-mapping.test.ts": {
       "TS4111": 2
-    },
-    "packages/gateway/test/unit/connectors/slack-sync.test.ts": {
-      "TS2532": 2
     },
     "packages/gateway/test/unit/connectors/storybook-story-mapping.test.ts": {
       "TS4111": 2
@@ -403,9 +394,6 @@
     },
     "packages/ui/test/components/settings/model/PullDialog.test.tsx": {
       "TS2349": 1
-    },
-    "packages/ui/test/e2e/desktop-smoke.e2e.test.ts": {
-      "TS2307": 1
     },
     "packages/ui/test/pages/QuickQuery.test.tsx": {
       "TS2345": 1

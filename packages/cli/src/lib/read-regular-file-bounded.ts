@@ -6,14 +6,21 @@
  */
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 
-export type BoundedRead = { ok: true; bytes: Buffer } | { ok: false; why: string };
+export type ReadProblem =
+  | "does not exist"
+  | "could not be opened"
+  | "not a regular file"
+  | "too large"
+  | "could not be read";
+export type BoundedRead = { ok: true; bytes: Buffer } | { ok: false; why: ReadProblem };
 
 export function readRegularFileBounded(path: string, max: number): BoundedRead {
   let fd: number;
   try {
     fd = openSync(path, "r");
-  } catch {
-    return { ok: false, why: "could not be opened" };
+  } catch (e) {
+    const missing = e instanceof Error && "code" in e && e.code === "ENOENT";
+    return { ok: false, why: missing ? "does not exist" : "could not be opened" };
   }
   try {
     const st = fstatSync(fd);

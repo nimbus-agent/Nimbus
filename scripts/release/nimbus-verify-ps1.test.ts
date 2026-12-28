@@ -154,6 +154,22 @@ test.skipIf(!HAS_PWSH)(
 );
 
 test.skipIf(!HAS_PWSH)(
+  "ps1: a file name or an unknown option ends with 2, and nothing is checked",
+  () => {
+    const file = run(["-NoFetch", "/elsewhere/nimbus-headless-windows-x64.msi"]);
+    expect(file.stderr).toContain("nimbus-verify takes no file name");
+    expect(file.status).toBe(2);
+    expect(file.stdout).not.toContain("✅");
+
+    const option = run(["-NoFetch", "-Offline"]);
+    expect(option.stderr).toContain("unknown option -Offline");
+    expect(option.status).toBe(2);
+    expect(option.stdout).not.toContain("✅");
+  },
+  PWSH_TEST_TIMEOUT_MS,
+);
+
+test.skipIf(!HAS_PWSH)(
   "ps1: prints imported fingerprint for bootstrap trust",
   () => {
     const r = run(["-NoFetch"]);

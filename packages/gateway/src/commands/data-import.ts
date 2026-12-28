@@ -134,7 +134,7 @@ async function unpackArchive(path: string, stage: string): Promise<void> {
 
 /** The seed as it was printed: lower case, one space between words. Typed or pasted, it may differ. */
 function canonicalSeed(seed: string): string {
-  return seed.trim().toLowerCase().split(/\s+/).join(" ");
+  return seed.trim().toLowerCase().replaceAll(/\s+/g, " ");
 }
 
 export async function runDataImport(input: RunDataImportInput): Promise<RunDataImportResult> {

@@ -9,14 +9,28 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import * as cliCrypto from "../../packages/cli/src/lib/ipc-proof/proof-crypto.ts";
-import { SECRET_IPC_METHODS as CLI_METHODS } from "../../packages/cli/src/lib/ipc-proof/secret-ipc-methods.ts";
+import {
+  SECRET_IPC_METHODS as CLI_METHODS,
+  needsProvenConnection as cliNeedsProof,
+} from "../../packages/cli/src/lib/ipc-proof/secret-ipc-methods.ts";
 import * as gwCrypto from "../../packages/gateway/src/ipc/proof/ipc-proof-crypto.ts";
-import { SECRET_IPC_METHODS as GATEWAY_METHODS } from "../../packages/gateway/src/ipc/proof/secret-ipc-methods.ts";
+import {
+  SECRET_IPC_METHODS as GATEWAY_METHODS,
+  needsProvenConnection as gatewayNeedsProof,
+} from "../../packages/gateway/src/ipc/proof/secret-ipc-methods.ts";
 
 describe("IPC proof parity (CLI copy vs gateway)", () => {
   test("the secret-method lists are equal", () => {
     expect([...CLI_METHODS].sort()).toEqual([...GATEWAY_METHODS].sort());
     expect(GATEWAY_METHODS.size).toBe(13);
+  });
+
+  test("the same methods wait for the proof: the listed ones and all of honeytoken.*", () => {
+    const waiting = [...GATEWAY_METHODS, "honeytoken.plant", "honeytoken.status"];
+    const others = ["vault.listKeys", "connector.list", "honeytokens.plant"];
+    for (const needsProof of [gatewayNeedsProof, cliNeedsProof]) {
+      expect([...waiting, ...others].filter(needsProof)).toEqual(waiting);
+    }
   });
 
   test("labels are equal", () => {

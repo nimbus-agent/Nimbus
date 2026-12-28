@@ -20,8 +20,8 @@ export interface RmDirWithRetryOptions {
  * The loop is ours because Bun's recursive `rmSync` IGNORES `maxRetries` / `retryDelay`: with them
  * set it still fails EBUSY in about 1 ms (measured on Windows, Bun 1.3.14), which made a second
  * `nimbus demo` exit 1 intermittently on the Windows CI leg. Any other error, or the last failed
- * attempt, is rethrown unchanged. The gateway's test tree carries the same loop
- * (`packages/gateway/test/helpers/rm-dir-with-retry.ts`); the CLI cannot import gateway code.
+ * attempt, is rethrown unchanged. The gateway carries the same loop
+ * (`packages/gateway/src/util/rm-dir-with-retry.ts`); the CLI cannot import gateway code.
  */
 export function rmDirWithRetry(path: string, opts: RmDirWithRetryOptions = {}): void {
   const attempts = opts.attempts ?? 20;

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
+import type { Writable } from "node:stream";
 
 import { compareVaultKeysAlphabetically, validateVaultKeyOrThrow } from "./key-format.ts";
 import type { NimbusVault } from "./nimbus-vault.ts";
@@ -65,6 +66,40 @@ export function extractNimbusVaultKeysFromSecretToolSearchOutput(
   return Array.from(keys).sort(compareVaultKeysAlphabetically);
 }
 
+/**
+ * Writes `value` to a child's stdin, ends it, and tells whether the child took it whole. A read has no value, so it has
+ * nothing to lose, but its stream's error still needs a listener: unheard it would take the process down.
+ *
+ * Bun may destroy the stream of a child that has gone before the write ended, and then only the write's callback gets
+ * the EPIPE. So the answer waits for the callback and for the stream's close, or until `boundMs` after the child itself
+ * has closed, which does not wait for its stdin. The error is never kept: its message stays here.
+ */
+export async function stdinTaken(
+  child: EventEmitter,
+  stream: Writable,
+  value: string | undefined,
+  boundMs = 1000,
+): Promise<boolean> {
+  let failed = false;
+  stream.on("error", () => {
+    failed = true;
+  });
+  const closed = new Promise<void>((done) => stream.once("close", () => done()));
+  const bound = new Promise<void>((done) => {
+    child.once("close", () => setTimeout(done, boundMs).unref());
+  });
+  const written = new Promise<void>((done) => {
+    if (value === undefined) return done();
+    stream.write(value, "utf8", (error) => {
+      if (error) failed = true;
+      done();
+    });
+  });
+  stream.end();
+  await Promise.race([Promise.all([closed, written]), bound]);
+  return value === undefined || !failed;
+}
+
 function spawnSecretTool(
   command: SecretToolCommand,
   args: string[],
@@ -98,30 +133,16 @@ function spawnSecretTool(
     (child as unknown as EventEmitter).on("error", (err: Error) => {
       reject(err);
     });
-    // A secret-tool that exits before reading all of its stdin makes the write fail (EPIPE). Unheard, that error is
-    // thrown out of the stream and takes the process down. For a store it means the value was not taken whole, even if
-    // the tool then exits 0, so the call is refused; a read writes nothing, so there it means nothing. The error's own
-    // message never leaves here (it is replaced by a fixed one), and nothing here logs it. A value that fits the pipe
+    // A secret-tool that exits before reading all of its stdin makes the write fail (EPIPE). For a store that means
+    // the value was not taken whole, even if the tool then exits 0, so the call is refused. A value that fits the pipe
     // buffer is accepted by the OS before the tool reads it: a tool that drops one is caught only by its exit code.
-    let writeFailed = false;
-    inStream.on("error", () => {
-      writeFailed = options.stdin !== undefined;
-    });
-    // `close` on the child does not wait for its stdin, so the write's outcome is awaited too (bounded, never a hang).
-    const stdinClosed = new Promise<void>((done) => {
-      inStream.once("close", () => done());
-      (child as unknown as EventEmitter).once("close", () => setTimeout(done, 1000).unref());
-    });
+    const taken = stdinTaken(child as unknown as EventEmitter, inStream, options.stdin);
     (child as unknown as EventEmitter).on("close", (code: number | null) => {
-      void stdinClosed.then(() => {
-        if (writeFailed) reject(new Error("Vault operation failed"));
-        else resolve({ code, stdout, stderr });
+      void taken.then((whole) => {
+        if (whole) resolve({ code, stdout, stderr });
+        else reject(new Error("Vault operation failed"));
       });
     });
-    if (options.stdin !== undefined) {
-      inStream.write(options.stdin, "utf8");
-    }
-    inStream.end();
   });
 }
 

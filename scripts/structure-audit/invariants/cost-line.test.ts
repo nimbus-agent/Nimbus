@@ -30,7 +30,6 @@ const GOOD: FileEntry[] = [
     "ingestSyncedCostLines(db, serviceId, t, l, now); repriceSyncedCostLines(db, serviceId, r);\n",
   ),
   file(`${SRC}index/item-store.ts`, "deleteCostLinesBySource(db, service);\n"),
-  file(`${SRC}commands/data-delete.ts`, "deleteCostLinesBySource(db, service);\n"),
   file(`${SRC}finops/cost-retention.ts`, "pruneCostLinesBefore(db, day);\n"),
   file(
     `${SRC}finops/cost-views.ts`,
@@ -97,8 +96,8 @@ describe("D24 - cost_line is written only by its store (schema V109)", () => {
     ]);
     expect(rules(withBad(`${SRC}ipc/x-rpc.ts`, "recordCostImport(db, r);\n"))).toEqual([RULE]);
     // each mutator is allowed in ITS files only
-    const swapped = [...GOOD.filter((f) => f.relPath !== `${SRC}commands/data-delete.ts`)];
-    swapped.push(file(`${SRC}commands/data-delete.ts`, "replaceCostLines(db, k, d, l);\n"));
+    const swapped = [...GOOD.filter((f) => f.relPath !== `${SRC}index/item-store.ts`)];
+    swapped.push(file(`${SRC}index/item-store.ts`, "replaceCostLines(db, k, d, l);\n"));
     expect(rules(swapped)).toEqual([RULE]);
   });
 

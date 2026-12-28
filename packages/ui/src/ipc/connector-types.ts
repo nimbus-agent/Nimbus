@@ -3,7 +3,10 @@
 /** The slice of `diag.snapshot` the renderer reads; counts via `diagItemCount` / `diagConnectorCount`. */
 export interface DiagSnapshot {
   readonly index?: { readonly totalItems?: number };
-  readonly connectorHealth?: ReadonlyArray<unknown>;
+  readonly connectorHealth?: ReadonlyArray<{
+    readonly connectorId?: string;
+    readonly state?: ConnectorHealth;
+  }>;
 }
 
 export type ConnectorHealth =

@@ -55,14 +55,16 @@ jobs:
       # "true" when the desktop bundle's inputs changed: the stager, the scripts and native
       # sources its `--dev` build runs (copy-vec0-sidecar, build-sqlite-darwin, both sandbox
       # helpers), the root package.json (`desktop:stage`, `build:sandbox-helper*`), the Tauri
-      # crate (its config files declare what is staged) or the desktop release workflow. Gates
+      # crate (its config files declare what is staged), the desktop release workflow, the Rust
+      # version and the action that installs it, or this workflow, which holds the job. Gates
       # `pr-quality-desktop-stage`.
       desktop-stage: ${{ steps.release-only.outputs.release-only != 'true' && steps.changes.outputs.desktop-stage || 'false' }}
       # code-changed=false when every changed file matches docs/, *.md,
       # LICENSE*, CHANGELOG*, or .github/*.md. Gates the heavy TS/Bun and
       # cross-platform PR jobs so docs-only PRs still get a structure audit
-      # (which checks doc-ref drift — the relevant gate for docs PRs) without
-      # paying for a full 3-runner test cycle.
+      # (`_structure.yml`: doc references, status drift, the changelog entries
+      # and the tests that read documents) without paying for a full 3-runner
+      # test cycle.
       #
       # Also false for a release PR that is a version bump and nothing else (`release-only`
       # below): structure audit and release safety still run on it, and release safety
@@ -109,8 +111,15 @@ jobs:
           fi
           CHANGED=$(git diff --name-only "$BASE" "${{ github.sha }}" 2>/dev/null || echo "")
           echo "ui=$(grep -qE '^packages/ui/' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "rust=$(grep -qE '^packages/ui/src-tauri/' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "desktop-stage=$(grep -qE '^(scripts/desktop/|scripts/(copy-vec0-sidecar\.ts|build-sqlite-darwin\.ts|build-sandbox-helper-win32\.ps1)$|packages/gateway/src-native/sandbox-helper(-win32)?/|package\.json$|packages/ui/src-tauri/|\.github/workflows/release-desktop\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          # An empty list means the changed files are not known, so both jobs run.
+          # `scripts/ci/ci-release-only-filters.test.ts` reads the two patterns from here.
+          if [[ -z "$CHANGED" ]]; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            echo "desktop-stage=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=$(grep -qE '^(packages/ui/src-tauri/|rust-toolchain\.toml$|\.github/actions/setup-rust-(toolchain|tauri)/|\.github/workflows/ci\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            echo "desktop-stage=$(grep -qE '^(scripts/desktop/|scripts/(copy-vec0-sidecar\.ts|build-sqlite-darwin\.ts|build-sandbox-helper-win32\.ps1)$|packages/gateway/src-native/sandbox-helper(-win32)?/|package\.json$|packages/ui/src-tauri/|rust-toolchain\.toml$|\.github/actions/setup-rust-toolchain/|\.github/workflows/(release-desktop|ci)\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          fi
 
           # Fail-safe: an empty diff (e.g. base resolution glitch) is treated as
           # "code might have changed" so we never skip the test suite on an
@@ -546,13 +555,11 @@ jobs:
           security unlock-keychain -p "" nimbus-ci.keychain
           security set-keychain-settings -lut 7200 nimbus-ci.keychain
 
-      # Typecheck is monorepo-wide, so it runs once per OS — which is exactly
-      # once per leg now that the matrix has no package dimension. (It used to be
-      # pinned to the `gateway` entry to avoid running twice on the same OS.)
-      # cli consumes the published @nimbus-dev/client from npm, so no local client
+      # Typecheck is monorepo-wide and every shard of an OS checks the same files, so only
+      # shard 1 runs it. cli consumes the published @nimbus-dev/client from npm, so no local client
       # build is needed.
       - name: Typecheck (catches host-specific TS quirks)
-        if: needs.filter.outputs.code-changed == 'true'
+        if: needs.filter.outputs.code-changed == 'true' && startsWith(matrix.shard, '1/')
         shell: bash
         # @nimbus/docs is excluded here: it has no host-specific TS surface and
         # its astro-sync content-type generation flakes a 60s Vite timeout on slow
@@ -1008,15 +1015,20 @@ jobs:
   # E2E Desktop (PR) — optional: add label ci:e2e-desktop to the PR
   e2e-desktop-pr:
     name: E2E Desktop (PR) — ubuntu-24.04
-    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:e2e-desktop') && needs.filter.outputs.ui == 'true'
+    # `!cancelled()` plus explicit results: `pr-quality-rust` is skipped on a PR without Rust
+    # changes, which would otherwise skip this job too.
+    if: >-
+      !cancelled() && github.event_name == 'pull_request'
+      && contains(github.event.pull_request.labels.*.name, 'ci:e2e-desktop')
+      && needs.filter.result == 'success' && needs.filter.outputs.ui == 'true'
+      && needs.pr-quality-ts.result == 'success'
+      && (needs.pr-quality-rust.result == 'success' || needs.pr-quality-rust.result == 'skipped')
     needs: [filter, pr-quality-ts, pr-quality-rust]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
       contents: read
       checks: write
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
 
     steps:
       - name: Harden Runner
@@ -1037,24 +1049,21 @@ jobs:
         with:
           run-checks: "false"
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .playwright-browsers
-          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
       # The desktop app bundles the gateway, the CLI and their sidecars (`externalBin`/`resources`
       # in packages/ui/src-tauri/tauri*.conf.json); tauri-build refuses to start without them.
       - name: Stage the desktop sidecars (host build)
         run: bun run desktop:stage -- --dev
 
+      # The Cargo cache restores `target/`, and with it an earlier run's bundles and, on Windows, the
+      # sidecar copies beside the app that the check reads. The build copies them again.
+      - name: Clear stale bundles
+        shell: bash
+        run: |
+          rm -rf packages/ui/src-tauri/target/release/bundle
+          rm -f packages/ui/src-tauri/target/release/{nimbus-gateway.exe,nimbus.exe,nimbus-sandbox-helper.exe,vec0.dll,nimbus-channel}
+
       - name: Build Tauri app
         run: cd packages/ui && bunx tauri build
-
-      - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chromium
 
       - name: Run E2E desktop tests
         shell: bash
@@ -1075,11 +1084,12 @@ jobs:
           fail-on-error: false
           fail-on-empty: false
 
-  # E2E Desktop (Playwright + Tauri WebDriver) — full OS matrix, on a push to main that changed
-  # `packages/ui/` (Rust included), and nightly. It used to run on EVERY push: three Tauri builds
-  # plus Playwright, 6-15 min each (Windows ~15), on commits that never touched the desktop app,
-  # holding macOS/Windows runner slots the PR legs queue for. The nightly run catches anything
-  # outside `packages/ui/` that breaks it, within a day.
+  # E2E Desktop — builds the app, then checks what was built: every sidecar is in it, and the
+  # packaged CLI and gateway run (`packages/ui/test/e2e/`). No window is driven. Full OS matrix, on
+  # a push to main that changed `packages/ui/` (Rust included), and nightly. It used to run on
+  # EVERY push: three Tauri builds, 6-15 min each (Windows ~15), on commits that never touched the
+  # desktop app, holding macOS/Windows runner slots the PR legs queue for. The nightly run catches
+  # anything outside `packages/ui/` that breaks it, within a day.
   e2e-desktop:
     # `!cancelled()` plus explicit results, so the NIGHTLY run depends on `ci-rust` alone: without
     # it, a failed `filter` (which only exists to pick UI pushes) would skip the nightly silently.
@@ -1113,8 +1123,6 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
 
     steps:
       - name: Harden Runner
@@ -1135,24 +1143,21 @@ jobs:
         with:
           run-checks: "false"
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .playwright-browsers
-          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
       # The desktop app bundles the gateway, the CLI and their sidecars (`externalBin`/`resources`
       # in packages/ui/src-tauri/tauri*.conf.json); tauri-build refuses to start without them.
       - name: Stage the desktop sidecars (host build)
         run: bun run desktop:stage -- --dev
 
+      # The Cargo cache restores `target/`, and with it an earlier run's bundles and, on Windows, the
+      # sidecar copies beside the app that the check reads. The build copies them again.
+      - name: Clear stale bundles
+        shell: bash
+        run: |
+          rm -rf packages/ui/src-tauri/target/release/bundle
+          rm -f packages/ui/src-tauri/target/release/{nimbus-gateway.exe,nimbus.exe,nimbus-sandbox-helper.exe,vec0.dll,nimbus-channel}
+
       - name: Build Tauri app
         run: cd packages/ui && bunx tauri build
-
-      - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chromium
 
       - name: Run E2E desktop tests
         shell: bash
@@ -1172,3 +1177,88 @@ jobs:
           reporter: java-junit
           fail-on-error: false
           fail-on-empty: false
+
+  # ── A red `main` opens an issue ─────────────────────────────────────────────
+  #
+  # One issue for the suite, one for the desktop build, which runs only when a push changed
+  # `packages/ui/` and at night. `scripts/ci/report-ci-health.ts` holds the rules.
+  #
+  # `!cancelled()`, not `always()`: a run that somebody cancelled says nothing about `main`, and
+  # the runs of superseded merges are cancelled by hand, to free their macOS runners. A job that
+  # fails or runs out of time does not cancel its run, so it is still reported.
+  #
+  # Each job has a concurrency group of its own, repo-wide, because "look for the issue, then open
+  # it" is two calls: two runs at once would open one issue each.
+  ci-health-main:
+    name: Report CI status on main
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [filter, ci-ts, ci-rust, ci-structure]
+    concurrency:
+      group: ci-health-main
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4"
+
+      - name: Open, update or close the tracking issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: bun scripts/ci/report-ci-health.ts main
+
+  ci-health-desktop:
+    name: Report desktop build status on main
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'schedule'
+        || (github.event_name == 'push' && needs.e2e-desktop.result != 'skipped'))
+    needs: [ci-rust, e2e-desktop]
+    concurrency:
+      group: ci-health-desktop
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4"
+
+      - name: Open, update or close the tracking issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: bun scripts/ci/report-ci-health.ts desktop

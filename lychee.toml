@@ -31,6 +31,7 @@ exclude = [
   "asciinema\\.org/a/",    # cast pages also time out under load from runner egress; verified live (200)
   "nimbus-agent\\.dev",    # exclude until PR 1 DNS propagates
   "glama\\.ai",            # 525/403 to scripted UAs due to Cloudflare
+  "img\\.shields\\.io",    # badge images; the release badge timed out in both passes on #2706 and #2715
   # 403 from GitHub runner egress only. Checked rather than assumed: from a dev
   # machine it returns 200 to BOTH a browser UA and curl's default UA, so this is
   # origin/IP-based blocking, not the scripted-UA kind the entries above describe.

@@ -58,7 +58,7 @@ function asLink(v: unknown): string | undefined {
     return undefined;
   }
   const at = URL.parse(v);
-  if (at === null || at.username !== "" || at.password !== "") return undefined;
+  if (at?.username !== "" || at.password !== "") return undefined;
   return at.href.length > OUTCOME_MAX ? undefined : at.href;
 }
 

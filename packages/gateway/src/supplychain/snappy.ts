@@ -62,6 +62,23 @@ function readCopy(input: Uint8Array, tag: number, at: number): Step {
   }
 }
 
+/** Puts the step's bytes into `output` at `written`; returns where the next tag starts. */
+function applyStep(input: Uint8Array, output: Uint8Array, written: number, step: Step): number {
+  const { length, offset, next } = step;
+  if (written + length > output.length) throw new SnappyError("output overruns its length");
+  if (offset === undefined) {
+    if (next + length > input.length) throw new SnappyError("input ends early");
+    output.set(input.subarray(next, next + length), written);
+    return next + length;
+  }
+  if (offset < 1 || offset > written) throw new SnappyError("bad offset");
+  // Byte by byte: a copy may overlap what it is writing, and then repeats it.
+  for (let i = 0; i < length; i += 1) {
+    output[written + i] = output[written + i - offset] ?? 0;
+  }
+  return next;
+}
+
 /** Decodes `input`, whose declared size may be at most `maxOutput` bytes. */
 export function decodeSnappy(input: Uint8Array, maxOutput: number): Uint8Array {
   const { length, next } = readLength(input);
@@ -72,19 +89,7 @@ export function decodeSnappy(input: Uint8Array, maxOutput: number): Uint8Array {
   while (at < input.length) {
     const tag = input[at] ?? 0;
     const step = (tag & 3) === 0 ? readLiteral(input, tag, at + 1) : readCopy(input, tag, at + 1);
-    at = step.next;
-    if (written + step.length > length) throw new SnappyError("output overruns its length");
-    if (step.offset === undefined) {
-      if (at + step.length > input.length) throw new SnappyError("input ends early");
-      output.set(input.subarray(at, at + step.length), written);
-      at += step.length;
-    } else {
-      if (step.offset < 1 || step.offset > written) throw new SnappyError("bad offset");
-      // Byte by byte: a copy may overlap what it is writing, and then repeats it.
-      for (let i = 0; i < step.length; i += 1) {
-        output[written + i] = output[written + i - step.offset] ?? 0;
-      }
-    }
+    at = applyStep(input, output, written, step);
     written += step.length;
   }
   if (written !== length) throw new SnappyError("output ends early");

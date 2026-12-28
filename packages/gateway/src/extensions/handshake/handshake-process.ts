@@ -4,7 +4,7 @@
  * both ways. Every dependency is injected, so this is tested in-process against real children;
  * `handshake-role.ts` is the thin entry that hands it the real `process`, `spawn` and `fs`.
  *
- * Sequence (design: docs/superpowers/specs/2026-12-09-extension-handshake-design.md §3):
+ * Sequence (`docs/sandbox.md` § The contract-version handshake):
  *   1. validate and delete the three `NIMBUS_HANDSHAKE_*` keys, spawn the inner command with
  *      stdin/stdout piped and `windowsHide: true`;
  *   2. the phase (`handshake-phase.ts`): our hello first, the role's own stdin held, the child's

@@ -2,11 +2,13 @@
 
 A drop-in `git` pre-commit hook that queries the local Nimbus index for active P1 incidents and recent failing CI runs on the current branch, then either warns or blocks the commit depending on environment-variable toggles.
 
-The hook is **fail-open**: if `nimbus` is not on `PATH` or the Gateway is unreachable, it logs a one-line note to stderr and exits `0` so commits are never blocked by missing tooling.
+The hook is **fail-open**: if `nimbus` or `jq` is not on `PATH` or the Gateway is unreachable, it logs a one-line note to stderr and exits `0` so commits are never blocked by missing tooling.
 
 Source: [`docs/templates/nimbus-pre-commit.sh`](../templates/nimbus-pre-commit.sh).
 
 ## Install
+
+The hook needs `jq` on `PATH`, next to `nimbus`. Without it the hook says so and checks nothing.
 
 From the repo root:
 
@@ -29,8 +31,10 @@ A clean run prints nothing and exits `0`. A warn-only run prints `[nimbus pre-co
 
 | # | Check | Source query | Window |
 |---|---|---|---|
-| 1 | Active P1 incidents | `nimbus query --service pagerduty --type incident --since 24h --json` filtered by `metadata.severity == "p1"` | 24 h |
-| 2 | Failing CI runs on the current branch | `nimbus query --service github_actions --type ci_run --since 4h --json` filtered by `metadata.headBranch == <branch>` and `metadata.conclusion == "failure"` | 4 h |
+| 1 | Active P1 incidents | `nimbus query --service pagerduty --type incident --since 24h --limit 1000 --json` filtered by `rawMeta.severity` being `P1` (any case) and `rawMeta.status != "resolved"` | 24 h |
+| 2 | Failing CI runs on the current branch | `nimbus query --service github_actions --type ci_run --since 4h --limit 1000 --json` filtered by `rawMeta.branch == <branch>` and `rawMeta.conclusion == "failure"` | 4 h |
+
+`P1` is the name of the incident's priority in PagerDuty. The window counts from an incident's last update and from a run's start. `--limit 1000` is the most one query returns; without it a query returns 50 rows.
 
 Both checks rely on data already in the local index — they never contact PagerDuty or GitHub directly. Run `nimbus query --service pagerduty --type incident --since 24h` (or the equivalent for `github_actions`) interactively to confirm your index is populated before installing the hook.
 
@@ -69,11 +73,11 @@ The hook never emits exit code `2`; tool-availability problems exit `0` with a s
 
 ## Extending the hook
 
-The hook is a small bash file (~60 lines). Adapt it by adding new `nimbus query` blocks and threading them through `block_or_warn`. The pattern for a new check:
+The hook is a small bash file (under 100 lines). Adapt it by adding new `nimbus query` blocks and threading them through `block_or_warn`. The pattern for a new check:
 
 ```bash
-new_count=$(nimbus query --service <name> --type <type> --since <window> --json 2>/dev/null \
-             | jq '[ .[] | select(.<filter>) ] | length' 2>/dev/null \
+new_count=$(nimbus query --service <name> --type <type> --since <window> --limit 1000 --json 2>/dev/null \
+             | jq '[ .[] | select(.rawMeta.<field> == "<value>") ] | length' 2>/dev/null \
              || echo 0)
 block_or_warn "<label>" NIMBUS_HOOK_BLOCK_ON_<NAME> "$new_count" || status=1
 ```

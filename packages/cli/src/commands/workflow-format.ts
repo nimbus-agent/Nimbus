@@ -79,6 +79,9 @@ export function formatRunSummary(out: unknown): string | undefined {
   const count = `${String(results.length)} ${results.length === 1 ? "step" : "steps"}`;
   const reasons = results
     .filter((s) => typeof s.error === "string" && s.error !== "")
-    .map((s) => stripControlChars(`  ${String(s.label ?? "step")}: ${String(s.error)}`));
+    .map((s) => {
+      const label = typeof s.label === "string" ? s.label : "step";
+      return stripControlChars(`  ${label}: ${String(s.error)}`);
+    });
   return [`Workflow run ${r.status}: ${count}, ${parts.join(", ")}${id}`, ...reasons].join("\n");
 }

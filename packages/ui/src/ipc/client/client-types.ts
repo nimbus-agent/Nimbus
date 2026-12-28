@@ -105,10 +105,12 @@ export interface NimbusIpcClient {
   watcherPause(id: string): Promise<{ ok: boolean }>;
   watcherResume(id: string): Promise<{ ok: boolean }>;
   watcherListCandidateRelations(): Promise<WatcherCandidateRelationsResult>;
-  watcherValidateCondition(
-    graphPredicateJson: string,
-    sinceMs: number,
-  ): Promise<WatcherValidateConditionResult>;
+  /** How many items of the condition's type, changed after `sinceMs`, the predicate matches. */
+  watcherValidateCondition(params: {
+    graphPredicateJson: string;
+    conditionType: string;
+    sinceMs: number;
+  }): Promise<WatcherValidateConditionResult>;
   watcherListHistory(watcherId: string, limit: number): Promise<WatcherListHistoryResult>;
   extensionList(): Promise<ExtensionListResult>;
   extensionEnable(id: string): Promise<{ ok: boolean }>;
@@ -120,6 +122,8 @@ export interface NimbusIpcClient {
     name: string;
     description?: string;
     stepsJson: string;
+    schedule?: string;
+    scheduleTz?: string;
   }): Promise<WorkflowSaveResult>;
   workflowDelete(name: string): Promise<{ ok: boolean }>;
   workflowRun(params: WorkflowRunParams): Promise<WorkflowRunResult>;

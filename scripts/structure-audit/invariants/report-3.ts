@@ -139,13 +139,13 @@ export function reportRulesPart3(files: readonly FileEntry[], mode: Mode): numbe
       "before-read-literal-confined":
         "(a) the .before.read action-type literal outside engine/before-state.ts and connectors/registry.ts",
       "before-state-runner-confined":
-        "(b) createBeforeStateRunner named outside engine/before-state.ts and run-ask.ts's newDoorExecutor or newWorkflowWriteExecutor",
+        "(b) createBeforeStateRunner named outside engine/before-state.ts and run-ask.ts's import, newDoorExecutor, newWorkflowWriteExecutor, newRemediationExecutor or newSecurityTriageExecutor",
       "before-read-guard-present":
         "(c) isBeforeReadActionType no longer called by engine/executor.ts or connectors/registry.ts",
     };
     for (const e of v) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D40${D40_CLAUSE[e.rule] ?? ""} — a before-state read could skip its guard or run on an executor other than the model door's (I53): ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D40${D40_CLAUSE[e.rule] ?? ""} — a before-state read could skip its guard or run on an executor D40 does not allow (I53): ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

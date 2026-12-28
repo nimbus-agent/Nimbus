@@ -1,6 +1,6 @@
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
-import { basicAuthHeader } from "./basic-auth.ts";
 
+export { basicAuthHeader } from "./basic-auth.ts";
 export { asRecord, stringField } from "./unknown-record.ts";
 
 /** Added to every "since" search, so a clock some minutes slow on this computer leaves no gap. */
@@ -23,5 +23,3 @@ export function normalizeAtlassianSiteBaseUrl(raw: string): string {
   }
   return t.startsWith("http") ? t : `https://${t}`;
 }
-
-export { basicAuthHeader };

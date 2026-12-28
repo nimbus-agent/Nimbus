@@ -11,9 +11,9 @@
 #   NIMBUS_HOOK_BLOCK_ON_FAILING_CI=1 block when a failing CI run on the current
 #                                     branch is found (default: warn-only)
 #
-# Both preflight checks below are fail-open: if `nimbus` is not on PATH or the
-# Gateway is unreachable, the hook prints a one-line note to stderr and exits 0
-# so commits are never blocked by missing tooling.
+# The preflight checks below are fail-open: if `nimbus` or `jq` is not on PATH
+# or the Gateway is unreachable, the hook prints a one-line note to stderr and
+# exits 0 so commits are never blocked by missing tooling.
 
 set -uo pipefail
 
@@ -23,7 +23,13 @@ if ! command -v nimbus >/dev/null 2>&1; then
   exit 0
 fi
 
-# Preflight 2: Gateway reachable?
+# Preflight 2: jq on PATH? Without it both counts would read as 0.
+if ! command -v jq >/dev/null 2>&1; then
+  echo "[nimbus pre-commit] jq not on PATH; skipping checks." >&2
+  exit 0
+fi
+
+# Preflight 3: Gateway reachable?
 if ! nimbus diag --json >/dev/null 2>&1; then
   echo "[nimbus pre-commit] Gateway not reachable; skipping checks." >&2
   exit 0
@@ -45,15 +51,17 @@ block_or_warn() {
   return 0
 }
 
-# Check 1: active P1 incidents.
-incident_count=$(nimbus query --service pagerduty --type incident --since 24h --json 2>/dev/null \
-                  | jq '[ .[] | select(.metadata.severity == "p1") ] | length' 2>/dev/null \
+# Check 1: active (not resolved) P1 incidents. 1000 is the most one query
+# returns; the default of 50 could leave the row out.
+incident_count=$(nimbus query --service pagerduty --type incident --since 24h --limit 1000 --json 2>/dev/null \
+                  | jq '[ .[] | select((.rawMeta.severity | tostring | ascii_downcase) == "p1"
+                                       and .rawMeta.status != "resolved") ] | length' 2>/dev/null \
                   || echo 0)
 
 # Check 2: failing CI runs on the current branch.
-ci_failures=$(nimbus query --service github_actions --type ci_run --since 4h --json 2>/dev/null \
+ci_failures=$(nimbus query --service github_actions --type ci_run --since 4h --limit 1000 --json 2>/dev/null \
                | jq --arg branch "$branch" \
-                  '[ .[] | select(.metadata.headBranch == $branch and .metadata.conclusion == "failure") ] | length' 2>/dev/null \
+                  '[ .[] | select(.rawMeta.branch == $branch and .rawMeta.conclusion == "failure") ] | length' 2>/dev/null \
                || echo 0)
 
 status=0

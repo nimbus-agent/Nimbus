@@ -10,6 +10,7 @@
 // estimate leaves the whole month unmapped, so the sync writes nothing for it.
 //
 // Pure (static rule D48): `connectors/ccf-sync.ts` imports the source id and the mapper from here.
+import { isCalendarDay } from "./calendar-day.ts";
 import type { CostLine } from "./cost-line.ts";
 import { canonicalProvider } from "./provider-alias.ts";
 
@@ -33,12 +34,6 @@ interface Grain {
   readonly region: string | null;
   tonnes: number;
   kwh: number;
-}
-
-/** A real calendar day (`2026-02-30` and `2026-10-99` are not). */
-function isCalendarDay(day: string): boolean {
-  const ms = Date.parse(`${day}T00:00:00Z`);
-  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {

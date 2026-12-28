@@ -187,13 +187,37 @@ function countOfType(
   services: readonly string[] | undefined,
 ): number {
   const within = serviceCondition(services, "service");
+  const also = within === undefined ? "" : ` AND ${within.sql}`;
   const row = localIndex
     .getDatabase()
-    .query(
-      `SELECT COUNT(*) AS n FROM item WHERE type = ?${within === undefined ? "" : ` AND ${within.sql}`}`,
-    )
+    .query(`SELECT COUNT(*) AS n FROM item WHERE type = ?${also}`)
     .get(type, ...(within?.params ?? [])) as { n: number };
   return row.n;
+}
+
+/** One listed row as a context item of the kind `type`; its author only when `namePeople`. */
+function kindItem(
+  localIndex: LocalIndex,
+  row: ReturnType<LocalIndex["listItems"]>[number],
+  type: string,
+  namePeople: boolean,
+): Omit<LocalContextItem, "rank"> {
+  const preview = cleanContextText(localIndex.getBodyPreview(row.indexPrimaryKey) ?? "");
+  const url = cleanContextText(row.url ?? "");
+  const date = contextDate(row.service, type, row.modifiedAt);
+  const author = namePeople ? contextAuthor(localIndex, row.indexPrimaryKey) : undefined;
+  return {
+    sourceId: row.indexPrimaryKey,
+    service: row.service,
+    indexedType: type,
+    title: cleanContextText(row.name),
+    ...(preview === ""
+      ? {}
+      : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
+    ...(url === "" ? {} : { url }),
+    ...(date === undefined ? {} : { date }),
+    ...(author === undefined ? {} : { author }),
+  };
 }
 
 /**
@@ -228,23 +252,8 @@ export function gatherKindContext(
     total += held;
     for (const row of shown) {
       if (typeById.has(row.indexPrimaryKey)) continue;
-      const preview = cleanContextText(localIndex.getBodyPreview(row.indexPrimaryKey) ?? "");
-      const url = cleanContextText(row.url ?? "");
-      const date = contextDate(row.service, kind.type, row.modifiedAt);
-      const author = by.namePeople ? contextAuthor(localIndex, row.indexPrimaryKey) : undefined;
       typeById.set(row.indexPrimaryKey, kind.type);
-      items.push({
-        sourceId: row.indexPrimaryKey,
-        service: row.service,
-        indexedType: kind.type,
-        title: cleanContextText(row.name),
-        ...(preview === ""
-          ? {}
-          : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
-        ...(url === "" ? {} : { url }),
-        ...(date === undefined ? {} : { date }),
-        ...(author === undefined ? {} : { author }),
-      });
+      items.push(kindItem(localIndex, row, kind.type, by.namePeople));
     }
     if (shown.length > 0) {
       const { type, singular, plural, ownTime } = kind;

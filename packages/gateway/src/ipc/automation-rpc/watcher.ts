@@ -4,7 +4,11 @@ import {
   listCandidateGraphRelations,
   parseGraphPredicate,
 } from "../../automation/graph-predicate.ts";
-import { watcherDefinitionProblem } from "../../automation/watcher-definition.ts";
+import { watcherConditionKind } from "../../automation/watcher-condition-kinds.ts";
+import {
+  unsupportedConditionType,
+  watcherDefinitionProblem,
+} from "../../automation/watcher-definition.ts";
 import { listWatcherHistory } from "../../automation/watcher-history.ts";
 import {
   deleteWatcher,
@@ -20,6 +24,16 @@ import {
   requireString,
 } from "./shared.ts";
 
+/** The type of item a condition looks at; undefined without a condition, as an older desktop app asks. */
+function watchedItemType(conditionType: unknown): string | undefined {
+  if (typeof conditionType !== "string") return undefined;
+  const kind = watcherConditionKind(conditionType);
+  if (kind === undefined) {
+    throw new AutomationRpcError(-32602, unsupportedConditionType(conditionType));
+  }
+  return kind.itemType;
+}
+
 function handleValidateCondition(rec: Record<string, unknown> | undefined, db: Database): Hit {
   const graphPredicateJson = requireString(rec, "graphPredicateJson");
   const sinceMs = requireNumber(rec, "sinceMs");
@@ -27,12 +41,14 @@ function handleValidateCondition(rec: Record<string, unknown> | undefined, db: D
   if (!parsed.ok) {
     throw new AutomationRpcError(-32602, parsed.error);
   }
-  return {
-    kind: "hit",
-    value: {
-      matchCount: countItemsMatchingGraphPredicate({ db, predicate: parsed.predicate, sinceMs }),
-    },
-  };
+  const itemType = watchedItemType(rec?.["conditionType"]);
+  const matchCount = countItemsMatchingGraphPredicate({
+    db,
+    predicate: parsed.predicate,
+    sinceMs,
+    ...(itemType === undefined ? {} : { itemType }),
+  });
+  return { kind: "hit", value: { matchCount } };
 }
 
 export const WATCHER_HANDLERS: Readonly<Record<string, AutomationHandler>> = {
