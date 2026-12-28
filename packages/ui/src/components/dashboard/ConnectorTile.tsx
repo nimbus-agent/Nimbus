@@ -3,6 +3,8 @@ import type { ConnectorStatus } from "../../ipc/types";
 import { formatRelative } from "./format";
 
 interface Props {
+  /** What a person calls the connector; `status.name` is the gateway's id. */
+  readonly name: string;
   readonly status: ConnectorStatus;
   readonly highlighted: boolean;
 }
@@ -35,45 +37,7 @@ function healthLabel(h: ConnectorStatus["health"]): string | null {
   return h === "not_configured" ? "Not configured" : null;
 }
 
-const DISPLAY_NAMES: Record<string, string> = {
-  drive: "Google Drive",
-  gmail: "Gmail",
-  photos: "Google Photos",
-  onedrive: "OneDrive",
-  outlook: "Outlook",
-  teams: "Microsoft Teams",
-  github: "GitHub",
-  gitlab: "GitLab",
-  bitbucket: "Bitbucket",
-  slack: "Slack",
-  discord: "Discord",
-  linear: "Linear",
-  monday: "monday.com",
-  jira: "Jira",
-  notion: "Notion",
-  confluence: "Confluence",
-  jenkins: "Jenkins",
-  "github-actions": "GitHub Actions",
-  circleci: "CircleCI",
-  "gitlab-ci": "GitLab CI",
-  aws: "AWS",
-  azure: "Azure",
-  gcp: "GCP",
-  iac: "IaC",
-  kubernetes: "Kubernetes",
-  pagerduty: "PagerDuty",
-  grafana: "Grafana",
-  sentry: "Sentry",
-  "new-relic": "New Relic",
-  datadog: "Datadog",
-  filesystem: "Filesystem",
-};
-
-function displayName(name: string): string {
-  return DISPLAY_NAMES[name] ?? name;
-}
-
-export function ConnectorTile({ status, highlighted }: Props): ReactNode {
+export function ConnectorTile({ name, status, highlighted }: Props): ReactNode {
   return (
     <div
       data-connector={status.name}
@@ -87,7 +51,7 @@ export function ConnectorTile({ status, highlighted }: Props): ReactNode {
           aria-hidden="true"
           className={`inline-block w-2 h-2 rounded-full ${dotColour(status.health)}`}
         />
-        <span className="text-[var(--color-fg)] text-sm">{displayName(status.name)}</span>
+        <span className="text-[var(--color-fg)] text-sm">{name}</span>
       </div>
       <div className="text-[var(--color-fg-muted)] text-xs mt-1">
         {healthLabel(status.health) ??

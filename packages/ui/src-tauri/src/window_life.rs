@@ -144,6 +144,26 @@ pub fn approvals_label(waiting: u32) -> String {
     }
 }
 
+fn health_glyph(health: &str) -> &'static str {
+    match health {
+        "healthy" => "●",
+        "degraded" | "rate_limited" => "◐",
+        "error" | "unauthenticated" => "○",
+        _ => "·",
+    }
+}
+
+/// One line of the tray's Connectors submenu. A menu takes `&` as the mark of a shortcut key, so
+/// the one in a name is doubled (an extension may be called "Notes & Tasks").
+pub fn connector_label(name: &str, health: &str) -> String {
+    format!(
+        "{} {} — {}",
+        health_glyph(health),
+        name.replace('&', "&&"),
+        health.replace('_', " ")
+    )
+}
+
 fn plural(n: u32, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }

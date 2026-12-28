@@ -325,3 +325,30 @@ fn approvals_label_counts_only_when_something_waits() {
     assert_eq!(approvals_label(1), "Approvals (1)");
     assert_eq!(approvals_label(12), "Approvals (12)");
 }
+
+#[test]
+fn connector_label_shows_the_name_and_the_health_in_words() {
+    assert_eq!(
+        connector_label("Google Drive", "healthy"),
+        "● Google Drive — healthy"
+    );
+    assert_eq!(
+        connector_label("GitHub", "rate_limited"),
+        "◐ GitHub — rate limited"
+    );
+    assert_eq!(connector_label("Slack", "degraded"), "◐ Slack — degraded");
+    assert_eq!(
+        connector_label("Jira", "unauthenticated"),
+        "○ Jira — unauthenticated"
+    );
+    assert_eq!(connector_label("Gmail", "error"), "○ Gmail — error");
+    assert_eq!(connector_label("Readwise", "paused"), "· Readwise — paused");
+}
+
+#[test]
+fn connector_label_keeps_an_ampersand_in_a_name() {
+    assert_eq!(
+        connector_label("Notes & Tasks", "healthy"),
+        "● Notes && Tasks — healthy"
+    );
+}

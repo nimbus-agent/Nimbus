@@ -67,7 +67,7 @@ describe("Onboarding → Pack: edges", () => {
       throw new Error(`unexpected ${m}`);
     });
     mount();
-    expect(await screen.findByText("Suggests: Notes, Slack, unknown-svc")).toBeTruthy();
+    expect(await screen.findByText("Suggests: Notes (ext_notes), Slack, unknown-svc")).toBeTruthy();
     expect(screen.getByText("Shows: Decisions, mystery")).toBeTruthy();
     expect(screen.getByText("Decisions for product work.")).toBeTruthy();
     expect(screen.getByRole("heading").textContent).toBe("Set up Nimbus for Product");

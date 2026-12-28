@@ -23,7 +23,6 @@ vi.mock("../../src/store", () => ({
       setConnectors: () => void;
       patchConnector: () => void;
       recomputeAggregate: () => void;
-      setConnectorsMenu: () => void;
       aggregateHealth: "normal" | "amber" | "red";
     }) => unknown,
   ) =>
@@ -34,7 +33,6 @@ vi.mock("../../src/store", () => ({
       setConnectors: () => undefined,
       patchConnector: () => undefined,
       recomputeAggregate: () => undefined,
-      setConnectorsMenu: () => undefined,
       aggregateHealth: "normal",
     }),
 }));
