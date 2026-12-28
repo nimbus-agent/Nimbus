@@ -184,7 +184,10 @@ type MailStepResult = {
   readonly hasMore: boolean;
 };
 
-/** The mail stream, unchanged in behaviour: one delta page per run. */
+/**
+ * One delta page per run, of the inbox. Graph has no delta over the whole mailbox (a 400): it is a
+ * per-folder operation, so a mail that leaves the inbox comes back as `@removed`.
+ */
 async function runMailStep(
   ctx: SyncContext,
   token: string,
@@ -194,7 +197,7 @@ async function runMailStep(
     ctx,
     token,
     nextUrl,
-    `${GRAPH}/me/messages/delta?$top=${String(PAGE_SIZE)}` +
+    `${GRAPH}/me/mailFolders/inbox/messages/delta?$top=${String(PAGE_SIZE)}` +
       `&$select=id,subject,bodyPreview,body,receivedDateTime,lastModifiedDateTime,webLink,from,isRead`,
     "Outlook",
   );

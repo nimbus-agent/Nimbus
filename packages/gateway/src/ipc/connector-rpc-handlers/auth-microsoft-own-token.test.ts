@@ -29,12 +29,17 @@ afterEach(() => {
 });
 
 /** Signs in as the real flow does: the hook once the provider has answered, then the save. */
-async function signIn(service: "onedrive" | "outlook" | "teams"): Promise<void> {
+async function signIn(
+  service: "onedrive" | "outlook" | "teams",
+  granted?: string[],
+): Promise<void> {
   const run = async (options: PKCEOptions): Promise<PKCEResult> => {
-    await options.beforeSave?.();
+    const scopes = granted ?? options.scopes;
+    const result = { accessToken: "a", refreshToken: "r", expiresAt: 1, scopes };
+    await options.beforeSave?.(result);
     const key = options.vaultKey ?? "microsoft.oauth";
-    await options.vault.set(key, stored(`new-${service}`, ...options.scopes));
-    return { accessToken: "a", refreshToken: "r", expiresAt: 1, scopes: options.scopes };
+    await options.vault.set(key, stored(`new-${service}`, ...scopes));
+    return result;
   };
   const ctx: ConnectorRpcHandlerContext = {
     rec: { service },
@@ -60,6 +65,25 @@ describe("signing in to a Microsoft connector", () => {
     expect(await tokenOf("outlook")).toBe("new-outlook");
     await expect(tokenOf("teams")).rejects.toThrow("nimbus connector auth teams");
     expect(await vault.get("microsoft.oauth")).toBeNull();
+  });
+
+  test("a personal account, which gets no Teams permission: refused with the reason, nothing saved", async () => {
+    await expect(signIn("teams", ["openid", "offline_access", "User.Read"])).rejects.toThrow(
+      "work or school account",
+    );
+    expect(await vault.get("teams.oauth")).toBeNull();
+  });
+
+  test("a sign-in without the permission leaves the one from before", async () => {
+    await signIn("outlook");
+    const before = await vault.get("outlook.oauth");
+    await expect(signIn("outlook", ["User.Read"])).rejects.toThrow("no permission for Outlook");
+    expect(await vault.get("outlook.oauth")).toBe(before);
+  });
+
+  test("one of the asked permissions is enough", async () => {
+    await signIn("teams", ["https://graph.microsoft.com/Team.ReadBasic.All"]);
+    expect(await tokenOf("teams")).toBe("new-teams");
   });
 
   test("from before own keys, the connector the shared token serves keeps it", async () => {

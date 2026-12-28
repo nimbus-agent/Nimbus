@@ -32,6 +32,11 @@ import {
   defaultSyncIntervalMsForService,
   oauthProfileForService,
 } from "../../../connectors/connector-catalog.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  scopesCover,
+} from "../../../connectors/oauth-service-sign-in.ts";
+import { sourceLabel } from "../../../engine/question-sources.ts";
 import type { LocalIndex } from "../../../index/local-index.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { ConnectorRpcError } from "../../connector-rpc-shared.ts";
@@ -171,6 +176,25 @@ export function oauthClientConfigForProvider(profile: ConnectorOAuthProfile): OA
   }
 }
 
+/**
+ * Microsoft completes a sign-in also when it grants none of the permissions asked for. Such a token
+ * would replace a working one and leave the connector "not configured" without a reason.
+ */
+function requireMicrosoftPermission(
+  id: MicrosoftConnectorServiceId,
+  scopes: readonly string[],
+): void {
+  if (scopes.length === 0 || scopesCover(id, scopes.join(" "))) return;
+  const help =
+    id === "teams"
+      ? "Microsoft offers Teams to a work or school account only, not to a personal one."
+      : "Sign in again and accept the permissions it asks for.";
+  throw new ConnectorRpcError(
+    -32602,
+    `Microsoft signed you in, but gave no permission for ${sourceLabel(id)}, so nothing was saved. ${help}`,
+  );
+}
+
 export async function connectorAuthOAuthPkce(
   id: ConnectorServiceId,
   rec: Record<string, unknown> | undefined,
@@ -217,9 +241,15 @@ export async function connectorAuthOAuthPkce(
   const ownKey = ownOnlyOAuthSaveKey(id, profile.provider);
   const keyed = ownKey === undefined ? withPort : { ...withPort, vaultKey: ownKey };
   // Only once the provider has issued the token: a cancelled consent changes nothing.
-  const pkceFlowInput =
+  const pkceFlowInput: PKCEOptions =
     profile.provider === "microsoft"
-      ? { ...keyed, beforeSave: () => copySharedMicrosoftSignIns(vault, id) }
+      ? {
+          ...keyed,
+          beforeSave: async (tokens) => {
+            requireMicrosoftPermission(id as MicrosoftConnectorServiceId, tokens.scopes);
+            await copySharedMicrosoftSignIns(vault, id);
+          },
+        }
       : keyed;
   const tokens = await runPkceFlow(pkceFlowInput);
   if (ownKey === undefined) await mirrorSharedOAuthToken(vault, id, profile.provider);

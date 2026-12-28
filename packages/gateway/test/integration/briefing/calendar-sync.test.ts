@@ -199,7 +199,8 @@ describe("Outlook calendar over real SQLite", () => {
       `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
        VALUES ('outlook:stale-event', 'outlook', 'event', 'stale-event', 't', 1, 1)`,
     );
-    const mailLink = "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=mid";
+    const mailLink =
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=mid";
     const outl3 = `nimbus-outl3:${Buffer.from(JSON.stringify({ v: 1, nextUrl: mailLink })).toString("base64url")}`;
     router = (url) => {
       if (url.pathname.includes("/calendarView/")) {
@@ -218,7 +219,8 @@ describe("Outlook calendar over real SQLite", () => {
       }
       return json({
         value: [{ id: "new-mail", subject: "s", bodyPreview: "p" }],
-        "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/messages/delta?$deltatoken=M",
+        "@odata.deltaLink":
+          "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=M",
       });
     };
     const r = await sync(outl3);

@@ -59,7 +59,10 @@ const TOKENS: PKCEResult = {
  * A stand-in for `runPKCEFlow` that records the options it was handed and, like the real flow,
  * persists the tokens under `options.vaultKey` when given, else the provider's SHARED Vault key.
  */
-function fakeFlow(sharedKey: string | undefined): {
+function fakeFlow(
+  sharedKey: string | undefined,
+  tokens: PKCEResult = TOKENS,
+): {
   readonly calls: PKCEOptions[];
   readonly run: (options: PKCEOptions) => Promise<PKCEResult>;
 } {
@@ -69,9 +72,9 @@ function fakeFlow(sharedKey: string | undefined): {
     run: async (options) => {
       calls.push(options);
       const key = options.vaultKey ?? sharedKey;
-      await options.beforeSave?.();
-      if (key !== undefined) await options.vault.set(key, JSON.stringify(TOKENS));
-      return TOKENS;
+      await options.beforeSave?.(tokens);
+      if (key !== undefined) await options.vault.set(key, JSON.stringify(tokens));
+      return tokens;
     },
   };
 }
@@ -177,10 +180,11 @@ describe("connectorAuthOAuthPkce — after the guards pass", () => {
   });
 
   test("microsoft: the token is saved to onedrive's own key and no shared key is written", async () => {
-    const flow = fakeFlow("microsoft.oauth");
+    const tokens = { ...TOKENS, scopes: ["Files.Read.All"] };
+    const flow = fakeFlow("microsoft.oauth", tokens);
     await handleConnectorAuth(ctxFor({ service: "onedrive" }, CONFIG, flow.run));
     expect(flow.calls[0]?.provider).toBe("microsoft");
-    expect(await vault.get("onedrive.oauth")).toBe(JSON.stringify(TOKENS));
+    expect(await vault.get("onedrive.oauth")).toBe(JSON.stringify(tokens));
     expect(flow.calls[0]?.vaultKey).toBe("onedrive.oauth");
     expect(await storedKeys()).toEqual(["onedrive.oauth"]);
   });

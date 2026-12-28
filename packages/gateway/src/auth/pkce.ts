@@ -29,7 +29,7 @@ export interface PKCEOptions {
   /** Save the tokens under this Vault key instead of the provider's shared one (own-key-only services). */
   vaultKey?: string;
   /** Runs once the provider has issued the tokens, before they are saved; a throw saves nothing. */
-  beforeSave?: () => Promise<void>;
+  beforeSave?: (tokens: PKCEResult) => Promise<void>;
   openUrl: (url: string) => Promise<void>;
   fetchImpl?: PKCEFetch;
   onRandomPortFallback?: () => void;
@@ -259,7 +259,7 @@ async function runOnLocalPort(
       authCode: done.code,
       requestedScopes: options.scopes,
     });
-    await options.beforeSave?.();
+    await options.beforeSave?.(result);
     await persistOAuthTokensToVaultKey(
       options.vault,
       options.vaultKey ?? descriptor.vaultKey,

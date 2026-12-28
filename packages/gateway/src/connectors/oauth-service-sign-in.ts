@@ -46,7 +46,11 @@ export function payloadCovers(
   payload: string | null,
 ): boolean | undefined {
   const scopes = oauthScopesFromVaultPayload(payload);
-  if (scopes === undefined) return undefined;
+  return scopes === undefined ? undefined : scopesCover(service, scopes);
+}
+
+/** Whether `scopes`, separated by spaces, hold one that `service` asks for. */
+export function scopesCover(service: ConnectorServiceId, scopes: string): boolean {
   const granted = new Set(scopes.split(/\s+/).map(scopeFamily));
   return familiesOf(service).some((family) => granted.has(family));
 }

@@ -313,15 +313,19 @@ describe("work snapshots, end to end", () => {
                   isRead: false,
                 },
               ],
-              "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/messages/delta?token=end",
+              "@odata.deltaLink":
+                "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?token=end",
             }),
             { status: 200 },
           );
     const stale = `nimbus-outl2:${Buffer.from(
-      JSON.stringify({ v: 1, nextUrl: "https://graph.microsoft.com/v1.0/me/messages/delta?x=1" }),
+      JSON.stringify({
+        v: 1,
+        nextUrl: "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?x=1",
+      }),
     ).toString("base64url")}`;
     await sync.sync(ctx, stale);
-    expect(requests[0]).toContain("/me/messages/delta?$top=");
+    expect(requests[0]).toContain("/me/mailFolders/inbox/messages/delta?$top=");
     expect(decodeURIComponent(requests[0] ?? "")).toContain(",isRead");
     const row = db.query("SELECT metadata FROM item WHERE external_id = 'm1'").get() as {
       metadata: string;
