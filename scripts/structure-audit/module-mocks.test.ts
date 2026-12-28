@@ -25,7 +25,7 @@ const REPLACES_A_MODULE = [
   "packages/gateway/src/platform/index.test.ts",
   "packages/gateway/src/vault/factory.test.ts",
   "packages/gateway/test/e2e/run-ask-conversational.e2e.test.ts",
-  "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts",
+  "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test-helpers.ts",
 ];
 
 /** A call anywhere in the code, also inside a callback. A comment that spells the name is not one. */

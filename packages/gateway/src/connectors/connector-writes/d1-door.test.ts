@@ -33,7 +33,7 @@ import type {
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
-import { D1_SHA, MIN_INPUT } from "./d1-golden.test-helpers.ts";
+import { D1_SHA, MIN_INPUT } from "./d1-inputs.test-helpers.ts";
 import { DEPLOY_MOBILE_ROWS } from "./deploy-mobile.ts";
 import {
   offerableWritesEnabledBy,
