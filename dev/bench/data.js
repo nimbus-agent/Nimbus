@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798461764954,
+  "lastUpdate": 1798462363576,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e18b8bdcccf120f1c55e487385986493101f2a80",
-          "message": "refactor(gateway): split ipc/http-server.ts into the request pipeline and route families (no behaviour change) (#2102)\n\n## Why\nOwner's 500-line ruling (2026-11-23): files stay under 500 lines and a\nfile over 500 never grows. `ipc/http-server.ts` was 1,686 lines.\n\n## Layout (zero behaviour change, code moved verbatim)\n| file | lines |\n|---|---|\n| `ipc/http-server.ts` (the ORDERED request pipeline: host guard, SCIM\nread, clip-related read, bearer-authed reads, writes via\n`dispatchWriteRoute`, public reads; owns the only `Bun.serve`, the one\nwritable `Database` handle and `applyWritablePragmas`) | 338 |\n| `ipc/http-server/_shared.ts` (scoped-read gate `requireScopedSurface`,\nparam helpers, `json`) | 163 |\n| `ipc/http-server/options.ts` (`ReadOnlyHttpServerOptions`, re-exported\nfrom the facade) | 68 |\n| `metrics-reads.ts` | 191 |\n| `admin-reads.ts` | 91 |\n| `data-reads.ts` | 171 |\n| `resolve-reads.ts` | 223 |\n| `egress-reads.ts` | 133 |\n| `run-reads.ts` (briefs, agents) | 126 |\n| `clip-related.ts` | 86 |\n| `write-seams.ts` | 177 |\n\nNo ordered check was extracted into a helper: every gate decision stays\nin `http-server.ts`'s `fetch` handler, `tryBearerAuthedGet`,\n`tryDataScopedGet` and `handleGet`, in the original order. Only the\nper-route handlers moved. I13 (`dispatchWriteRoute` import, one writable\nhandle) and I45 (`rejectNonLoopbackHost` first in `fetch`) stay in\n`http-server.ts`.\n\n## Proof\n1. `bun run typecheck` and `typecheck:tests` pass (469 baselined, 0\nnew).\n2. Public surface: `Object.keys(import(\"http-server.ts\"))` is\n`[\"startReadOnlyHttpServer\"]` before and after; the two exported types\nstill export from the same path and every importer typechecks.\n3. Tests: 29 files / 1,221 tests (every test that names the server, plus\n`test/integration/http`) run before and after with JUnit: 1,221 pass, 0\nfail, 0 skipped, (classname, name, status) lists identical.\n4. Pins that read the file as source: `http-route-auth.test.ts`\n(route-literal scan) and `http-read-gates.test.ts` (gate-call scan) now\nread the pipeline plus the family modules through a new helper,\n`test/helpers/http-server-sources.ts` (the gate scan transpiles each\nmodule separately). `i13-http-write-routes`, `i45-loopback-host`, `i29`\nand `writable-pragmas` pins still hold on `http-server.ts` unchanged.\nDocs repointed: `docs/SECURITY-INVARIANTS.md` (I13 wired-at, two stale\nline refs for the DB handles), `docs/architecture.md`,\n`nimbus-http-write-surface` and `nimbus-file-map` skills.\n`audit:status-drift`, `audit:doc-refs`, `audit:file-size` pass;\nCLAUDE.md/GEMINI.md I13 line unchanged because both claims still live in\n`http-server.ts`.\n5. `bun run preflight:fast` passes.\n\nCoverage (Istanbul preloads as CI, the HTTP-related tests only): every\nnew module is at or above the floor (lines 97-100%, branches 91-100%;\n`http-server.ts` 99% / 98%), so no new tests were needed. `options.ts`\nis types only.\n\nBaseline: `http-server.ts` entry removed (338 lines now).\n`http-read-gates.test.ts` stays at exactly 882.\n\nInternal refactor: no release note, roadmap row or CHANGELOG entry.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* HTTP API request handling is now organized into distinct route groups.\nExisting routing behavior remains unchanged.\n* **Documentation**\n* Architecture and security guidance now describe the API’s request flow\nand route organization.\n* API reference materials have been updated to reflect the current\nstructure.\n* **Tests**\n  * HTTP route checks now account for the reorganized server sources.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T14:05:26Z",
-          "tree_id": "03e7ed2719a7a3d8d4fa6f0040233a0576fe23ec",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e18b8bdcccf120f1c55e487385986493101f2a80"
-        },
-        "date": 1795443434646,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.76712174999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.50238214999882,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 234.98327185000306,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "79447eac6b3e7856c2e3d4d57fb87a65f183c50a",
+          "message": "fix(embedding): embed only what changed, and replace vectors in place (#2772)\n\nEvery sync embedded each item it wrote again, also when its text was the same, and stored the vector in a new slot. sqlite-vec does not reuse a freed slot in a block that still holds other vectors, and every search reads whole blocks. On one real database only 12% of the slots were in use.\n\n- **Unchanged item:** same text, model and dimensions, and its vectors are there: nothing is computed or written.\n- **Changed item:** its vectors are updated in place. Extra chunks are added, left-over ones deleted.\n- **Changed or erased while being embedded:** the result is dropped. Each path that changes an item schedules its own embedding. Before, an embedding under way when `connector reindex` erased a connector's text could write that text back.\n- **`index reembed --model local`** selected every item each time, because stored chunks carry the model's real name. It now selects only those that lack it.\n\n1,500 changes of one item now leave one vector in one block. Space already lost is not given back; that is a later pull request.\n\nSome older tests embedded text the stored item did not have; they store it first now. The embedding, index, database and integration tests, the type checks and `preflight:fast` pass locally. The sandbox tests need a helper that is not built in this worktree, so CI covers them.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T14:39:48+02:00",
+          "tree_id": "f4aba43c2f6998093aa91c79598b3e42bcf02e05",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/79447eac6b3e7856c2e3d4d57fb87a65f183c50a"
+        },
+        "date": 1798462356393,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 226.42657774999788,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 224.7855308000002,
             "unit": "ms"
           }
         ]
