@@ -57,6 +57,27 @@ describe("platform/assemble family: counts and absences hold across every file",
     expect([...at].sort((x, y) => x - y)).toEqual(at);
   });
 
+  test("each of these is called once in the whole start", () => {
+    for (const name of [
+      "createIpcServer",
+      "createGatewayPanicLatch",
+      "createDepsReadExecutorSlot",
+      "createSecurityTriageExecutorSlot",
+      "resolveMigrationComposition",
+      "loadNimbusTribalFromConfigDir",
+      "reapAppContainersAtBoot",
+      "collectSidecarsFromEnv",
+      "createNotificationsRuntime",
+    ]) {
+      expect(count(new RegExp(`(?<!function )\\b${name}\\(`, "g")), name).toBe(1);
+    }
+  });
+
+  test("I41: the demo switch and the IPC options are never assigned again", () => {
+    expect(code).not.toMatch(/\bipcOpts\.demo\s*=/);
+    expect(code).not.toMatch(/\bipcOpts\s*=\s*\{/);
+  });
+
   test("I22: connectorAllowPredicate is imported and used once, in the policy boot", () => {
     expect(count(/\bconnectorAllowPredicate\s*\(/g)).toBe(1);
     expect(count(/\bconnectorAllowPredicate\b/g)).toBe(2);

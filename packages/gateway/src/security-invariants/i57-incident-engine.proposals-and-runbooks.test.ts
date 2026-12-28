@@ -3,6 +3,7 @@ import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import {
   ownerGatesOf,
   read,
+  readAssembleFamily,
   readDirConcat,
   readTauriBridge,
 } from "../../test/helpers/security-invariants.ts";
@@ -217,8 +218,12 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
     expect(boot).toContain(
       "oncallPush.bindTopProposal((recordId) => remediation.topProposal(recordId));",
     );
-    const assemble = await read("packages/gateway/src/platform/assemble.ts");
-    expect(assemble).not.toContain("bindTopProposal(");
+    const binders = Object.entries(await readAssembleFamily()).filter(([, text]) =>
+      text.includes("bindTopProposal("),
+    );
+    expect(binders.map(([rel]) => rel)).toEqual([
+      "packages/gateway/src/platform/assemble/incident-boot.ts",
+    ]);
     // `topProposal` lists (derive, store, revive) and picks; it builds no action and builds no executor.
     const rem = await read("packages/gateway/src/incident/remediation.ts");
     const start = rem.indexOf("function topProposal(");
