@@ -77,12 +77,10 @@ export function planRetry(
   return { kind: "targeted", files: [...new Set(cases.map((c) => c.file))].sort() };
 }
 
-const DROPPED_WITH_VALUE = new Set(["--shard", "--timings"]);
-
 /**
  * The attempt-1 command with its positional path list replaced by `files` (each `./`-prefixed, so
- * Bun reads it as a path rather than a substring filter), and the flags that must not apply to a
- * handful of re-run files removed: sharding, and reading/writing the per-file timings table.
+ * Bun reads it as a path rather than a substring filter), and without `--shard`, which would drop
+ * some of the files the retry is for.
  */
 export function retryArgv(cmd: readonly string[], files: readonly string[]): string[] {
   const rest = cmd.slice(2);
@@ -91,13 +89,11 @@ export function retryArgv(cmd: readonly string[], files: readonly string[]): str
   const flags: string[] = [];
   for (let j = i; j < rest.length; j += 1) {
     const f = rest[j] ?? "";
-    if (DROPPED_WITH_VALUE.has(f)) {
+    if (f === "--shard") {
       j += 1;
       continue;
     }
-    if (f === "--update-timings" || f.startsWith("--shard=") || f.startsWith("--timings=")) {
-      continue;
-    }
+    if (f.startsWith("--shard=")) continue;
     flags.push(f);
   }
   return [...cmd.slice(0, 2), ...files.map((f) => `./${f}`), ...flags];

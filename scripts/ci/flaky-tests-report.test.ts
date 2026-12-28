@@ -247,6 +247,9 @@ describe("legLabel", () => {
     expect(legLabel("CI — TS/Bun (windows-2025) / Unit + Coverage — windows-2025")).toBe(
       "windows-2025 (push)",
     );
+    expect(legLabel("CI — TS/Bun (windows-2025) / Unit + Coverage — windows-2025, 1/2")).toBe(
+      "windows-2025, 1/2 (push)",
+    );
   });
 
   test("ignores every other check run, including the never-retrying Linux leg", () => {
@@ -255,6 +258,7 @@ describe("legLabel", () => {
       "PR quality — TS/Bun (ubuntu-24.04) / Unit + Coverage — ubuntu-24.04",
       // The name a SKIPPED matrix job reports: GitHub never expands it.
       `PR quality — Cross-platform (\${{ matrix.label }})`,
+      "CI — TS/Bun (windows-2025) / Unit + Coverage — windows-2025, 1/2, more",
       "CI — TS/Bun (windows-2025) / Coverage — Vault (windows-2025)",
       "E2E Desktop — macos-15",
       "PR quality — required gates",
