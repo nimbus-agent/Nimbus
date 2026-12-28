@@ -20,7 +20,7 @@ import {
   verifyShareFromInput,
 } from "../share/verify-share.ts";
 import type { ConsentOrigin } from "../util/consent-broker.ts";
-import { safeFetch } from "../util/safe-fetch.ts";
+import { type SafeFetchDeps, safeFetch } from "../util/safe-fetch.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   dispatchByMethod,
@@ -109,6 +109,8 @@ export interface ShareRpcCtx {
     mayAnswer: (origin: ConsentOrigin | undefined) => boolean,
   ) => boolean;
   readonly httpSink: ShareHttpSinkConfig;
+  /** The resolver and `fetch` the http sink uses. Tests supply them; production leaves it out. */
+  readonly httpDeps?: SafeFetchDeps;
   /**
    * The live connector tool map for recipe replay (Slice 8c). Mesh-backed in production
    * (`platform/assemble.ts`). A tool absent from the map → `missing-connector`. Read-only by
@@ -149,7 +151,6 @@ function destinationOf(
 ): string | null {
   if (sink.type === "file") return filePath ?? null;
   if (sink.type === "peer") return sink.peerId;
-  if (ctx.httpSink.url === "") return null;
   try {
     return new URL(ctx.httpSink.url).host;
   } catch {
@@ -206,11 +207,19 @@ async function emitFile(filePath: string, json: string): Promise<void> {
   await Bun.write(filePath, json);
 }
 
-async function emitHttp(ctx: ShareRpcCtx, json: string): Promise<void> {
-  const url = ctx.httpSink.url;
-  if (url === "") {
-    throw new ShareRpcError(-32603, "ERR_SHARE_HTTP_SINK_UNCONFIGURED");
-  }
+/** How long the http sink may take to answer. */
+const HTTP_SINK_TIMEOUT_MS = 30_000;
+
+/** Refused before the owner is asked: approving a share that can go nowhere would sign it for nothing. */
+function requireHttpSink(ctx: ShareRpcCtx): void {
+  if (ctx.httpSink.url !== "") return;
+  throw new ShareRpcError(
+    -32603,
+    "ERR_SHARE_HTTP_SINK_UNCONFIGURED: --http needs url under [share.http_sink] in nimbus.toml",
+  );
+}
+
+async function emitHttp(ctx: ShareRpcCtx, share: ShareFile, json: string): Promise<void> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (ctx.httpSink.authHeaderName !== undefined && ctx.httpSink.authVaultKey !== undefined) {
     const token = await ctx.vault.get(ctx.httpSink.authVaultKey);
@@ -218,8 +227,28 @@ async function emitHttp(ctx: ShareRpcCtx, json: string): Promise<void> {
       headers[ctx.httpSink.authHeaderName] = token;
     }
   }
-  // SSRF-safe (private-IP blocked); the host is the config-pinned [share.http_sink].url.
-  await safeFetch(url, { method: "POST", headers, body: json });
+  // SSRF-safe (private-IP blocked). The host is the config-pinned [share.http_sink].url and no other:
+  // a followed redirect would take the share and the token elsewhere, or drop the body and answer 200.
+  const res = await safeFetch(
+    ctx.httpSink.url,
+    {
+      method: "POST",
+      headers,
+      body: json,
+      redirect: "manual",
+      signal: AbortSignal.timeout(HTTP_SINK_TIMEOUT_MS),
+    },
+    ctx.httpDeps,
+  );
+  if (res.ok) return;
+  const hint =
+    res.status >= 300 && res.status < 400
+      ? " (a redirect is not followed: put the final address in url under [share.http_sink])"
+      : "";
+  throw new ShareRpcError(
+    -32603,
+    `ERR_SHARE_HTTP_SINK_REFUSED: the endpoint answered HTTP ${res.status}${hint}. The share was not delivered; it is stored on this machine as ${share.contentHash}`,
+  );
 }
 
 /** Run one mesh tool and normalize the outcome for the replay runner. Read-only: callers gate first. */
@@ -272,6 +301,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
     const rec = asRecord(params) ?? {};
     const kind: "transcript" | "recipe" = rec["kind"] === "recipe" ? "recipe" : "transcript";
     const { sink, filePath } = parseSink(params);
+    if (sink.type === "http") requireHttpSink(ctx);
 
     // Each kind reads only its own source: a recipe comes from tool_call_log, not session memory.
     const content =
@@ -311,7 +341,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
         await emitFile(filePath, out);
       }
     } else if (sink.type === "http") {
-      await emitHttp(ctx, json);
+      await emitHttp(ctx, result.share, json);
     } else if (sink.type === "peer") {
       // Origin emit: createShare already ran the share.publish HITL + signed; deliver the
       // already-approved share to the peer over the federation wire. No hop is appended (origin,
