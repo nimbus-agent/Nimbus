@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798494444406,
+  "lastUpdate": 1798495572312,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "be4df0e84c2dc8ba85498af9454a5b598f7f47da",
-          "message": "feat(gateway): nimbus incident investigate --live, a gated and ledgered live Sentry read (#2137)\n\n## What and why\n\nOwner ruling 9 (2026-11-23): `nimbus incident investigate <id> --live`.\nUntil now the investigation read the local index only. With `--live` it\nalso asks Sentry, now, through the gateway's own gate:\n\n- **Owner-triggered, terminal only.** `incident.investigateLive` (and\n`incident.investigateSynthesize { live: true }`) answer a connection\nthat declared `cli` and nobody else: not the desktop, not an outside\nagent, not ChatOps, not a schedule, not the LAN, not the model.\n- **Gated, ledgered reads.** Each read is ONE `execute()` of a\n`sentry.investigate.read` action on the remediation executor factory (no\ndelegation, no standing rule, human-only consent, so an org policy that\nasks about the read asks the person on the asking terminal). It carries\nthe incident link, gets an audit row and an I29 `egress_ledger` row\n(appended before the call), and the dispatcher lets the type resolve\nonly to a READ tool of the same service (the before-read and\nrunbook-read rule).\n- **Budgets.** One wall-clock budget for all reads (15 s default,\n`--live-budget` 1 to 60 s; a late reply is dropped), at most 5 projects,\n50 issues requested and 100 scanned per project, 25 rows shown.\n- **Correlated only.** An issue is kept only if it belongs to the asked\nproject (one of the service's declared `sentry_projects`) and was active\ninside the incident window. Leads say \"timing only, not a proven cause\".\n- **Untrusted text.** Shape-checked, single-lined, links kept only if\n`http(s)`, rendered through `hardenedTitleLink`/`hardenedPlain`.\nReturned to the asking terminal once; never written to the record, the\nindex, the audit row or the egress row (the module has no write path). A\nmodel sees it only if the owner also passes `--synthesize`, and then\nonly inside the I11 envelope.\n- **A failure is a Gap, never silence.** `live_sentry_failed`,\n`_refused`, `_timeout`, `_unreadable`, `_skipped_budget`,\n`_skipped_cap`, `_not_read` (unconnected or unbound), each with a FIXED\nreason, never the connector's error text. The other four backends keep\ntheir Gap, reworded: \"no live read is built for this backend yet\".\n\n### Backend chosen: Sentry\n\nIt is the one backend that already has BOTH a read tool\n(`sentry_issue_list`) and a binding the owner declared\n(`[ci.service.<id>] sentry_projects`, resolved by the existing\nservice-identity rules). Datadog, Grafana, New Relic and CloudWatch have\nneither (no binding key, no read tool in the connectors package), so a\nlive read there would need a new binding design first. Sentry's issues\nare also already indexed, so the live read adds something real: what the\nsync has not yet picked up, and current status and counts.\n\n## Design decisions\n\n- **Assembly stays read-only (I57 (a)).** The live reader lives in\n`investigation/investigation-live.ts`, outside `incident/**` (the same\nplace `investigation-synthesis.ts` lives for the same reason). Static\nD46(a) is unchanged and still true. `incident/investigate-live-types.ts`\nholds only the result types; `Investigation` gains an optional `live`\nthat only the live module sets.\n- **A separate IPC method** (`incident.investigateLive`) instead of a\n`live` flag on `incident.investigate`, so the index-only method keeps\nits \"no live call\" contract and its tests unchanged.\n- **`cli` only, stricter than the owner kinds** (`requireLiveKind` after\n`requireOwnerKind`). `ui` is refused with\n`ERR_INVESTIGATE_LIVE_CLI_ONLY`; there is no renderer method.\n- **Model path is the existing one.** `--live --synthesize` runs the\nlive investigation through the existing `draftInvestigation`, so the\nlive section is part of the prose the model may rewrite (inside the\n`agents.incident_investigation` envelope); the reserved blocks,\nincluding the live gaps and leads, stay verbatim (I31).\n- **Executor reuse.** `assemble.ts` now shares one `incidentExecutor`\nbetween remediation, runbooks and the live reader (net zero lines; the\nfile stays at its baseline of 1993).\n\n## Security notes\n\n- LAN: the whole `incident` namespace is already in\n`FORBIDDEN_OVER_LAN`; pinned for the new method. Tauri: no\n`ALLOWED_METHODS` entry (pinned). Egress: every read is an I29 row to\n`sentry`. HITL: no new type; a read is `not_required` unless org policy\nsays otherwise. No migration, no new invariant number.\n- **Invariants touched (text, under the triple rule):** I57 (a) gains a\nparagraph (live read: outside `incident/`, `cli` only, gated and\nledgered, correlated, bounded, never stored, model only on\n`--synthesize`). New static rule **D46(h)**\n(`checkInvestigateLiveConfinement`: the `.investigate.read` type, the\nreader's identifiers, `incident/` never naming the module, the module's\nimports and no network primitive). D46(e)'s mint list gains the module.\n`RULE_ANCHORS` gains the module.\n- **Stated bounds:** the live read lists UNRESOLVED issues only (the\nconnector's query); correlation is by project and time, not causation;\nSentry reply shapes follow its documentation and are not verified\nagainst a live account; a read that times out may still finish in the\nconnector after the answer (its ledger rows stand); the declared client\nkind is the client's claim on the local socket.\n- `audit:file-size --update` also lowers the stale `engine/run-ask.ts`\nbaseline entry (882 to 881), which was already stale on `main` and\nfailed the gate on its own.\n\n## Tests\n\n- `investigation/investigation-live.test.ts` (17): real `ToolExecutor`,\nSQLite and a fake dispatcher: the read is one linked\n`sentry.investigate.read` with an audit row and an egress row and no\nprompt; correlation by project and window; the row cap; nothing stored;\nhostile text; failed, unreadable, timed-out, refused (org policy\ndecline), budget-skipped and cap-skipped reads are named Gaps with no\nerror text; unconnected and unbound; the input is not mutated.\n- `ipc/investigation-live-rpc.test.ts`: `ui` and every non-owner kind\nrefused before any read; off the LAN; no reader on a demo gateway;\nparameter checks; the model sees live rows only on `--synthesize`,\ninside `<tool_output>`.\n- `connectors/registry-investigate-read.test.ts`: the dispatcher rule.\n- `security-invariants/i57-incident-live-investigate.test.ts`: wiring\npins (D46(h) over the real tree, `incident/` never names the module, the\nread is an `execute()` of an own-service read type linked to the record\nwith no fetch or write path, `cli` only, off the LAN and the renderer,\none wiring site).\n- `scripts/structure-audit/invariants/investigate-live.test.ts`: every\nD46(h) clause red-proved on fixtures.\n- `agents/_lib/investigation-render-live.test.ts`, CLI\n`incident-investigate-live.test.ts`.\n- **Red-proved by mutation** (each made the named tests fail, then\nrestored): drop `requireLiveKind`, revert the dispatcher rule, drop the\nproject filter, drop the window filter, drop the incident link, swallow\na failed read.\n- Run: `bun run typecheck`, `bun run typecheck:tests`, the touched\ntests, `bun test packages/gateway/src/security-invariants` and\n`scripts/structure-audit`, `bun\nscripts/structure-audit/check-nimbus-invariants.ts`, `audit:file-size`,\n`audit:split-privacy`, `audit:status-drift`, `audit:doc-refs`, `bun run\npreflight:fast` (all pass); the gateway `ipc`, `incident`,\n`investigation`, `agents/_lib` and `connectors/registry` directories\npass in full (6,191 tests). No test here is platform-skipped, so\n`audit:platform-test-gaps` names none.\n\nDocs in this PR: `docs/SECURITY-INVARIANTS.md` (I57 (a) paragraph,\nD46(h)), `docs/architecture.md`, `docs/cli-reference.md`,\n`.claude/commands/nimbus-ipc.md`.\n\n## For the batch-docs PR\n\n**`docs/roadmap.md`**, the IC9a bullet (the 2026-11-17 line under Phase\n17 deep investigation): replace \"NOT built, so this row stays open: the\nlive fan-out through the executor (Datadog, Grafana, New Relic,\nCloudWatch), dashboard snapshots, `--synthesize` and any\nAgentCoordinator use.\" with: \"*2026-11-24 (owner ruling 9):* `nimbus\nincident investigate <id> --live` reads Sentry now (terminal only, one\ngated, ledgered `sentry.investigate.read` per declared project, a time\nand a result budget, correlated results only, never stored); a model\nsees it only with `--synthesize`. Datadog, Grafana, New Relic and\nCloudWatch stay named Gaps (no binding, no read tool). NOT built:\ndashboard snapshots and any AgentCoordinator use. Row closed for the\nowner-triggered investigation.\"\n\n**`docs/CHANGELOG.md`** (entry above the 2026-11-17 IC9a one):\n```\n- **2026-11-24: `nimbus incident investigate --live` (owner ruling 9; static D46(h); I57 (a) text extended; no migration).**\n  What you can do now: `nimbus incident investigate <id> --live [--live-budget <seconds>]` also reads Sentry now, from the terminal only: one gated, audited, ledgered read per declared `sentry_projects` entry, inside a time budget (15 seconds by default) and a result budget (25 issues), showing only unresolved issues of the bound projects that were active inside the incident window. Nothing is stored; a read that failed, was refused or ran out of time is a line under Gaps; a model sees the rows only if you also pass `--synthesize`. Datadog, Grafana, New Relic and CloudWatch still have no live read.\n```\n\n**`CLAUDE.md` and `GEMINI.md`** (after the IC9a sentence, \"`nimbus\nincident investigate <id>` ... index-only today\"): append \"Owner ruling\n9 ✅ 2026-11-24 (`nimbus incident investigate <id> --live`;\n`incident.investigateLive`, `cli` connections only; static D46(h), I57\n(a) text extended; no migration, new invariant, HITL type or allowlist\nentry): the investigation also reads SENTRY now, one gated, audited,\nI29-ledgered `sentry.investigate.read` per declared `sentry_projects`\nentry (at most 5) on the remediation executor factory, inside one time\nbudget (15 s, `--live-budget` 1 to 60) and a result budget (25 rows),\nkeeping only issues of the asked project active inside the incident\nwindow, returned once and never stored, shown to a model only with\n`--synthesize` inside the I11 envelope; the module lives outside\n`incident/**`, so assembly stays read-only; a failed read is a named Gap\nwith a fixed reason. Stated bounds: unresolved issues only;\nproject-and-time correlation, not causation; reply shapes unverified\nagainst a live Sentry; the other four backends have no binding or read\ntool.\" In the invariants list, I57 (a) gains: \"the owner's `--live`\ninvestigation reads one connected backend outside `incident/**`, `cli`\nonly, gated and ledgered (D46(h))\".\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an optional `--live` mode to incident investigations to include\ncurrent Sentry issues alongside indexed results. Live reads are limited\nby time and result caps, and the output indicates when data is\nunavailable or incomplete.\n* Added `--live-budget` to set the live-read time limit, from 1 to 60\nseconds. This option is available with `--live`.\n* Live results can also be included in synthesized investigations when\nrequested.\n* Live investigation is available from the CLI; results are not stored\nwith incident records.\n\n* **Documentation**\n* Updated CLI help and references with the live investigation options\nand behavior.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T14:59:34Z",
-          "tree_id": "d1e0c0b5adc8f85331b3427e1d992877ce441333",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/be4df0e84c2dc8ba85498af9454a5b598f7f47da"
-        },
-        "date": 1795532861964,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.81601389999668,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.41980704999952,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.28205954999902,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6bd60102bc1b891c6c8f9edea621fcac1b7ba94c",
+          "message": "fix(ui): call each connector by its name, not by its id (#2821)\n\nThe desktop dashboard kept its own table of connector names. Its keys (`drive`, `github-actions`, `new-relic`, …) fitted 26 of the 127 built-in connectors, because the gateway calls them `google_drive`, `github_actions` and `newrelic`. The other 101 tiles showed the id. The table's test used `drive`, an id no gateway sends, so it passed. The tray's Connectors menu and Settings → Connectors showed only ids.\n\n**What changed**\n\n- `useConnectorNames` reads the names from `catalog.list`, which `RolePacksProvider` already loads for the whole app. The table is gone, so a new connector has its name everywhere without a change here.\n- Dashboard, tray menu and Settings show these names, in the order of the names. In Settings the id is the name's tooltip, because `nimbus connector` commands take the id. Clicks, links and changes still use the id.\n- An extension's author chooses its name, so its id stays beside it (\"GitHub (ext_com_example_hub)\"). The role pack's setup page now does the same for a suggested extension.\n- The shell builds the tray's line in one tested function: the health in words (\"rate limited\"), and an `&` in a name doubled, since a menu reads a single one as a shortcut mark.\n- The tray gets its list only when it differs from the last one. Until now the dashboard sent it with every 30-second poll, and the shell rebuilds the menu each time, which can close an open menu. A list the shell could not take is sent again.\n- `connectorsMenu` in the store was written and never read; it is removed.\n\n**Stated bounds:** ids stay where they must be typed (Settings → Data → Delete) and in the audit log. Against a gateway without `catalog.list`, and until its first answer, the ids are shown.\n\n**Tests**\n\n- All 1,600 desktop tests pass. The tests use ids the gateway really sends, and 15 planted faults are all caught.\n- Both pages were opened in headless Chromium at 1024×700, the smallest window size, with the gateway's real catalog: 130 connectors, nothing cut off.\n- Not run here: the desktop shell itself. Its Rust code is built and tested by CI; the two new functions were also tested alone. The tray menu was not looked at in a real window (rows in `docs/release/manual-smoke-desktop.md` §2.1, §2.2 and §3.3).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T23:55:12+02:00",
+          "tree_id": "ffb597319979814a6ef2f37f7b114fe67166c57c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6bd60102bc1b891c6c8f9edea621fcac1b7ba94c"
+        },
+        "date": 1798495565268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 315.7675054500025,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 317.0786989000015,
             "unit": "ms"
           }
         ]
