@@ -10,7 +10,7 @@ const MAX_ITEMS = 5;
 
 export const STATUS_LINE_START = "Status in the index";
 
-type Named = { readonly label: string; readonly names: RegExp };
+export type Named = { readonly label: string; readonly names: RegExp };
 
 const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\/-]/g, String.raw`\$&`);
 
@@ -38,15 +38,20 @@ function trackerName(externalId: string): Named | undefined {
   };
 }
 
+/** How a text can name an item by its id at the source; undefined for an id that nobody writes. */
+export function itemName(externalId: string): Named | undefined {
+  return forgeName(externalId) ?? trackerName(externalId);
+}
+
 /** A stored state is a stranger's text too: letters, digits and a little punctuation of it are shown. */
-function plainState(state: string): string {
+export function plainText(state: string): string {
   return state
     .replaceAll(/[^\p{L}\p{M}\p{N} ,&+()'/-]/gu, " ")
     .replaceAll(/\/{2,}|\s+/g, " ")
     .trim();
 }
 
-function hasUrl(text: string, urls: readonly string[]): boolean {
+export function hasUrl(text: string, urls: readonly string[]): boolean {
   return urls.some(
     (url) => url !== "" && new RegExp(String.raw`${escaped(url)}(?![\w/-])`).test(text),
   );
@@ -62,8 +67,8 @@ export function statusLine(
   for (const { service, type, externalId, urls, state } of items) {
     if (shown.size === MAX_ITEMS) break;
     if (type !== "issue" && type !== "pr") continue;
-    const plain = plainState(state ?? "");
-    const named = forgeName(externalId) ?? trackerName(externalId);
+    const plain = plainText(state ?? "");
+    const named = itemName(externalId);
     if (named === undefined || plain === "" || state === "unknown") continue;
     if (!named.names.test(text) && !hasUrl(text, urls)) continue;
     shown.set(`${service}:${externalId}`, `${named.label} is ${plain} (${sourceLabel(service)})`);

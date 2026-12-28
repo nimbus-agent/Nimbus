@@ -1,4 +1,5 @@
 import { givenItems } from "../agent-request-context.ts";
+import { assistantNotes } from "./assistant-note.ts";
 import type { GivenItem } from "./given-items.ts";
 import { knownUrls, urlsIn } from "./known-urls.ts";
 import { statusLine } from "./status-line.ts";
@@ -46,8 +47,16 @@ export class AnswerGuard {
     return filter.push(reply) + filter.end();
   }
 
-  /** The stored status of the items that the question or the answer names. */
-  statusLine(answer: string): string | undefined {
-    return statusLine([...this.contextItems, ...givenItems()], this.userText, answer);
+  /**
+   * What Nimbus itself says under the answer about the items that the question or the answer names: their
+   * stored status, unless the question is about another time, and which of them speak to an assistant.
+   */
+  notes(answer: string, pointInTime: boolean): string[] {
+    const items = [...this.contextItems, ...givenItems()];
+    const status = pointInTime ? undefined : statusLine(items, this.userText, answer);
+    return [
+      ...(status === undefined ? [] : [status]),
+      ...assistantNotes(items, this.userText, answer),
+    ];
   }
 }
