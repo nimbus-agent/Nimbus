@@ -168,6 +168,11 @@ describe("/standup", () => {
     await refused.send("/standup");
     expect(refused.app.frame()).toContain(`❌ ${refusal}`);
     expect(refused.app.frame()).not.toContain("Gateway disconnected");
+
+    // What is thrown need not be an Error.
+    const odd = await start(plain, { errors: { "agents.standup": "no reason given" } });
+    await odd.send("/standup");
+    expect(odd.app.frame()).toContain("❌ no reason given");
   });
 
   test.each([null, {}, { sessionId: 7 }])(
