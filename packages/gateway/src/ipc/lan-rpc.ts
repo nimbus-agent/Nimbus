@@ -12,6 +12,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   "updater",
   "lan",
   "profile",
+  "consent", // only the local owner answers a consent prompt
   "filesystem", // Stage 2a — local-only blame-root registration, never over LAN (I5 defense-in-depth)
   "chatops", // Slice 5 — local/Tauri-read-only bot lifecycle; never answerable over the wire
   "tribal", // Slice 6c — local/Tauri-read-only knowledge extraction + owner-HITL capture; never over the wire
