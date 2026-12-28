@@ -16,6 +16,18 @@ const KEYS = [
   "NIMBUS_GATEWAY_SOCKET",
 ] as const;
 
+/** The folders of {@link KEYS} below `root`, for the `env` of a CLI that a test starts as a program. */
+export function platformEnv(root: string): Record<string, string> {
+  return {
+    APPDATA: join(root, "appdata"),
+    LOCALAPPDATA: join(root, "localappdata"),
+    HOME: join(root, "home"),
+    USERPROFILE: join(root, "home"),
+    XDG_CONFIG_HOME: join(root, "xdg-config"),
+    XDG_DATA_HOME: join(root, "xdg-data"),
+  };
+}
+
 /**
  * Point every per-user directory `requireProfilePaths()` reads at `root` (which need not exist)
  * and clear the `NIMBUS_*` overrides; returns the function that restores the previous values.
@@ -30,12 +42,7 @@ const KEYS = [
  */
 export function isolatePlatformEnv(root: string): () => void {
   const saved = new Map<string, string | undefined>(KEYS.map((k) => [k, process.env[k]]));
-  process.env["APPDATA"] = join(root, "appdata");
-  process.env["LOCALAPPDATA"] = join(root, "localappdata");
-  process.env["HOME"] = join(root, "home");
-  process.env["USERPROFILE"] = join(root, "home");
-  process.env["XDG_CONFIG_HOME"] = join(root, "xdg-config");
-  process.env["XDG_DATA_HOME"] = join(root, "xdg-data");
+  Object.assign(process.env, platformEnv(root));
   delete process.env["NIMBUS_DEMO"];
   delete process.env["NIMBUS_CONFIG_DIR"];
   delete process.env["NIMBUS_GATEWAY_SOCKET"];

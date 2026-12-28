@@ -9,10 +9,11 @@ export const DOUBLE_CTRL_C_WINDOW_MS = 2_000;
 /**
  * After a Ctrl+C that stopped something, further ones are ignored this long, and then until none
  * has come for {@link CTRL_C_QUIET_MS}: a held key repeats after 250 to 1000 ms, then every 30 ms.
+ * The quiet time is far longer than a repeat, because a busy computer delivers the repeats with gaps.
  */
 export const CTRL_C_IGNORE_MS = 1_100;
 
-export const CTRL_C_QUIET_MS = 150;
+export const CTRL_C_QUIET_MS = 500;
 
 /** How long an exit waits for the gateway to confirm a stop or an answer it was just sent. */
 export const STOP_CONFIRM_WAIT_MS = 500;

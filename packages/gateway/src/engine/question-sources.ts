@@ -52,6 +52,11 @@ const SOURCE_BY_NAME: ReadonlyMap<string, Source> = new Map(
   }),
 );
 
+/** Whether a single word is the name of a source: `GitHub`, `PagerDuty`. */
+export function isSourceName(word: string): boolean {
+  return SOURCE_BY_NAME.has(word.toLowerCase());
+}
+
 const escaped = (name: string): string => name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 // Longest first, so "GitHub Actions" is never read as "GitHub". Not inside a path, an address or a longer word.

@@ -5,7 +5,7 @@ import { markGuardStaleAndRepair, refreshStoredItemFingerprints } from "./finger
 /** Candidate rows read per page. */
 const PAGE = 200;
 /** Longest the refresh runs before it yields to the event loop. */
-export const OWN_ADDRESS_REFRESH_SLICE_MS = 250;
+export const OWN_ADDRESS_REFRESH_SLICE_MS = 50;
 
 const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
