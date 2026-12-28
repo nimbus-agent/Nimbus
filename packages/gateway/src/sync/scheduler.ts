@@ -47,7 +47,6 @@ export {
 const DEFAULT_CONFIG: SyncSchedulerConfig = {
   maxConcurrentSyncs: 3,
   catchUpOnRestart: false,
-  retentionDays: 90,
 };
 
 export class SyncDisabledError extends Error {

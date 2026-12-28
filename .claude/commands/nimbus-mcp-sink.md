@@ -156,7 +156,7 @@ and `agentOffered` holds: the owner enabled the service to the row's wave and ap
 agents by name, the listed definition hashes to the stored value, policy allows `mcp_action` and
 `connector_write_model_access`, and the row is offered to the model (never a row in `MODEL_NEVER_OFFERED_TOOL_IDS`
 (`connectors/connector-writes/model-offerable.ts`): the seven mail sends, the Bitbucket merge, the owner-only iac rows, the
-four `az`/`gcloud`-read cloud rows, the pod delete, the cost creates, the CloudHealth anomaly
+four Azure and Google Cloud rows whose reads are code-execution class, the pod delete, the cost creates, the CloudHealth anomaly
 feedback, the Okta and FireHydrant writes), not the Slack DM row and not a security triage row. Anything else is `denied` with a fixed `agent_*`
 class (`agent_not_enabled`, `agent_wave`, `agent_not_approved`, `agent_policy`, `agent_no_scope`,
 `agent_never_offered`, `agent_not_offerable`, `agent_unroutable`) or `unknown` (a HITL type no row
