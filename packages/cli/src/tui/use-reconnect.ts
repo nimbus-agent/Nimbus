@@ -2,13 +2,14 @@ import React from "react";
 
 import { RECONNECT_BACKOFF_MS } from "./constants.ts";
 import type { useIpc } from "./ipc-context.ts";
-import type { TuiState, tuiReducer } from "./state.ts";
+import type { TuiMode } from "./state.ts";
+import type { TuiStore } from "./tui-store.ts";
 
 type Client = ReturnType<typeof useIpc>["client"];
-type Dispatch = React.Dispatch<Parameters<typeof tuiReducer>[1]>;
+type Dispatch = TuiStore["dispatch"];
 
 /** While the mode is `disconnected`, retries the connection with backoff until it succeeds. */
-export function useReconnect(client: Client, mode: TuiState["mode"], dispatch: Dispatch): void {
+export function useReconnect(client: Client, mode: TuiMode, dispatch: Dispatch): void {
   const reconnectAttemptRef = React.useRef(0);
 
   React.useEffect(() => {

@@ -55,7 +55,8 @@ describe("runExtensionInfo", () => {
     expect(out.stdout).toContain("Network isolation: per-host");
   });
 
-  // The object the gateway test (`automation-rpc.test.ts`, "runs the self-write check") asserted.
+  // The object the gateway test (`automation-rpc.extension-install.test.ts`, "runs the self-write
+  // check") asserted.
   const GATEWAY_ACCESS = {
     networkReach: "network access to a.com",
     fileAccess:
@@ -128,8 +129,8 @@ describe("runExtensionInfo", () => {
     expect(out.stdout).not.toContain("Files:");
   });
 
-  // The texts the gateway test (`automation-rpc.test.ts`, "a local install states its own
-  // evidence") asserted.
+  // The texts the gateway test (`automation-rpc.extension-read.test.ts`, "a local install states
+  // its own evidence") asserted.
   test("a local install prints its four evidence lines", async () => {
     const { client } = createMockIpcClient([
       {

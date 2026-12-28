@@ -285,7 +285,7 @@ describe("nimbus standup (e2e, in-process)", () => {
     for (const title of [
       "WIP: retry backoff tuning",
       "Ship faster retry backoff",
-      "Review on acme/payments#880",
+      "acme/payments#880 — 1 review",
       "Retry storm on payment callbacks",
       "Elevated 5xx on checkout",
       "found it — backoff was linear",
@@ -306,6 +306,7 @@ describe("nimbus standup (e2e, in-process)", () => {
       prsActive: 1,
       prsMerged: 1,
       reviews: 1,
+      reviewedPrs: 1,
       ticketsOpened: 1,
       incidents: 1,
       messages: 2,

@@ -2,9 +2,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test"
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { unknownSettings } from "@nimbus-dev/registry-format/known-settings";
 import { clearFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { appendFilesystemRoot } from "../lib/toml-append.ts";
 import {
   makeTmp,
   relocateConfigEnv,
@@ -299,5 +301,63 @@ describe("config set/get refuse a nested-table key with an actionable message (#
     runConfigGet(p, "telemetry.enabled");
     expect(out.stdout).toContain("true");
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("runConfigSet says when a setting does not exist", () => {
+  let tmp: string;
+  beforeEach(() => {
+    out.reset();
+    process.exitCode = 0;
+    tmp = makeTmp();
+  });
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+    process.exitCode = 0;
+  });
+
+  // `tmp` holds nothing but the settings file: no gateway state, so nothing can be asked.
+  const set = (key: string, value = "1"): string => {
+    const path = join(tmp, "nimbus.toml");
+    runConfigSet(path, key, value);
+    return readFileSync(path, "utf8");
+  };
+
+  it("is silent for a known setting", () => {
+    set("llm.local_model", "qwen3");
+    expect(out.stderr).toBe("");
+  });
+
+  it("names an unknown key, keeps it written and exits 0", () => {
+    expect(set("llm.nosuchkey")).toContain("nosuchkey = 1");
+    expect(out.stderr.trim()).toBe('Written, but [llm] has no setting "nosuchkey"');
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("suggests the nearest key", () => {
+    set("llm.local_modle", "x");
+    expect(out.stderr.trim()).toBe(
+      'Written, but [llm] has no setting "local_modle"; did you mean "local_model"?',
+    );
+  });
+
+  it("names an unknown table and never the value", () => {
+    const value = `ghp_${"Ab1".repeat(12)}`;
+    set("lm.prefer_local", value);
+    expect(out.stderr.trim()).toBe("Written, but there is no section [lm]; did you mean [llm]?");
+    expect(out.stderr).not.toContain(value);
+    expect(process.exitCode).toBe(0);
+  });
+});
+
+describe("the file nimbus init writes", () => {
+  it("has no setting that nothing reads", () => {
+    const dir = makeTmp();
+    try {
+      appendFilesystemRoot(dir, dir);
+      expect(unknownSettings(readFileSync(join(dir, "nimbus.toml"), "utf8"))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -253,7 +253,7 @@ describe("config.validate", () => {
   test("returns ok:true with no warnings when nimbus.toml lacks schema_version", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nimbus-diag-cfg2-"));
     try {
-      writeFileSync(join(dir, "nimbus.toml"), `[llm]\nremote_model = "gpt-4o"\n`);
+      writeFileSync(join(dir, "nimbus.toml"), `[llm]\nlocal_model = "qwen3"\n`);
       const r = await dispatchDiagnosticsRpc("config.validate", null, makeCtx(dir));
       expect(r.kind).toBe("hit");
       const v = (r as { kind: "hit"; value: { ok: boolean; warnings: string[] } }).value;

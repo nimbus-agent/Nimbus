@@ -267,10 +267,15 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
       ? redactRaw.filter((x): x is string => typeof x === "string").map(literalToRegExp)
       : [];
 
-    // Only the transcript path consumes `content`; the recipe path builds from tool_call_log via
-    // buildRecipe, so skip the session-memory read entirely for recipes (no wasted DB query).
+    // Each kind reads only its own source: a recipe comes from tool_call_log, not session memory.
     const content =
       kind === "transcript" ? await ctx.collectSession(sessionId) : { turns: [], toolCalls: [] };
+    const recipe =
+      kind === "recipe" ? buildRecipeFromSession(ctx.db, sessionId, ctx.now) : undefined;
+    // A mistyped or expired session: refused before the owner is asked to sign an empty share.
+    if (content.turns.length + content.toolCalls.length + (recipe?.steps.length ?? 0) === 0) {
+      throw new ShareRpcError(-32602, `There is nothing to share in session "${sessionId}".`);
+    }
     const req: CreateShareRequest = { sessionId, kind, sink, expiresAt, callerPatterns };
 
     const result = await createShare(req, {
@@ -279,7 +284,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
       label: ctx.label,
       now: ctx.now,
       collectSession: () => content,
-      buildRecipe: (sid) => buildRecipeFromSession(ctx.db, sid, ctx.now),
+      buildRecipe: (sid) => recipe ?? buildRecipeFromSession(ctx.db, sid, ctx.now),
       requestApproval: (preview, redactionSet) =>
         ctx.requestApproval(sessionId, kind, sink.type, preview, redactionSet, {
           destination: destinationOf(sink, filePath, ctx),

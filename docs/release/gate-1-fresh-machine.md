@@ -139,10 +139,10 @@ ships in the archive, so that is what this run does.
 
 - **Windows** — `nimbus-headless-windows-x64.zip`, then the *File Explorer Workflow* in
   [`install-windows-unsigned.md`](../install-windows-unsigned.md): extract in File Explorer,
-  double-click `nimbus-gateway-windows-x64.exe`, and take SmartScreen's **More info → Run anyway**.
+  double-click `nimbus-gateway.exe`, and take SmartScreen's **More info → Run anyway**.
 - **macOS** — `nimbus-headless-macos-arm64.tar.gz` (or `-x64` on Intel), then the *Finder
   Workflow* in [`install-macos-unsigned.md`](../install-macos-unsigned.md): extract in Finder,
-  **right-click `nimbus-gateway-macos-<arch>` → Open** (a double-click offers no way through),
+  **right-click `nimbus-gateway` → Open** (a double-click offers no way through),
   and confirm Gatekeeper's **Open**.
 
 This is where SmartScreen and Gatekeeper are expected to appear, and the question is whether

@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from "bun:test";
 import {
   CANCEL_HINT_DURATION_MS,
+  CTRL_C_IGNORE_MS,
   DOUBLE_CTRL_C_WINDOW_MS,
   RECONNECT_BACKOFF_MS,
   STOP_CONFIRM_WAIT_MS,
@@ -11,9 +12,11 @@ import {
   flush,
   type RenderedApp,
   setupAppLifecycleTests,
+  WIDE,
 } from "./testing/App.lifecycle.test-helpers.tsx";
+import { FakeClock } from "./testing/fake-clock.ts";
 
-const CANCEL_HINT = "Press again within 2s to exit";
+const CANCEL_HINT = "Press Ctrl+C again to exit";
 const DISCONNECTED_BANNER = "Gateway disconnected";
 
 const { renderApp } = setupAppLifecycleTests();
@@ -80,10 +83,11 @@ describe("failure arms of submit, stream and consent", () => {
     stub.emit("engine.streamError", { streamId: "s-test", error: "upstream reset" });
     await flush();
     const frame = app.frame();
-    expect(frame).toContain("❌ partial answer");
-    // Recorded once, as an error — not also as an ordinary reply line.
+    expect(frame).toContain("● partial answer");
+    expect(frame).toContain("❌ upstream reset");
+    expect(frame.indexOf("partial answer")).toBeLessThan(frame.indexOf("upstream reset"));
     expect(frame.split("\n").filter((l) => l.includes("partial answer"))).toHaveLength(1);
-    expect(frame).toContain("nimbus>");
+    expect(frame).toContain("│ >");
   });
 });
 
@@ -179,8 +183,9 @@ describe("Ctrl+C", () => {
         params: { requestId: "r1", approved: false, answerSource: "human" },
       },
     ]);
-    expect(app.frame()).not.toContain("Send it?");
-    expect(app.frame()).toContain("nimbus>");
+    expect(app.frame()).not.toContain("Approve (a)");
+    expect(app.frame()).toContain("✗ rejected x.send");
+    expect(app.frame()).toContain("│ >");
     expect(app.exits()).toBe(0);
   });
 
@@ -196,7 +201,7 @@ describe("Ctrl+C", () => {
       requestId: "r1",
       approved: false,
     });
-    expect(app.frame()).not.toContain("Send it?");
+    expect(app.frame()).not.toContain("Approve (a)");
   });
 
   test("a press before a question does not make the one that stops it an exit", async () => {
@@ -205,15 +210,24 @@ describe("Ctrl+C", () => {
     await flush();
     app.type("\x03");
     await flush();
-    expect(app.frame()).toContain("Press again");
+    expect(app.frame()).toContain(CANCEL_HINT);
     app.type("long question\r");
     await flush();
-    expect(app.frame()).not.toContain("Press again");
+    expect(app.frame()).not.toContain(CANCEL_HINT);
     app.type("\x03");
     await flush();
     expect(app.exits()).toBe(0);
     expect(stub.calls.some((c) => c.method === "engine.cancelStream")).toBe(true);
   });
+
+  /** Past the time in which a Ctrl+C that follows a stop is ignored. */
+  async function pressTwiceLater(app: RenderedApp, clock: FakeClock): Promise<void> {
+    await flush();
+    clock.advance(CTRL_C_IGNORE_MS);
+    app.type("\x03");
+    app.type("\x03");
+    await flush();
+  }
 
   test("an exit waits for the gateway to take the answer to an open approval, and happens once", async () => {
     const stub = new StubIpcClient({ results: BASE_RESULTS });
@@ -221,23 +235,25 @@ describe("Ctrl+C", () => {
     const taken = Promise.withResolvers<unknown>();
     stub.call = ((method: string, params?: unknown) =>
       method === "consent.respond" ? taken.promise : call(method, params)) as typeof stub.call;
-    const app = renderApp(stub);
+    const clock = new FakeClock();
+    const app = renderApp(stub, WIDE, clock);
     await flush();
     stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
     await flush();
-    jest.useFakeTimers();
-    app.type("\x03\x03\x03");
+    app.type("\x03");
+    await pressTwiceLater(app, clock);
+    app.type("\x03");
     await flush();
     expect(app.exits()).toBe(0);
     taken.resolve({});
     await flush();
     expect(app.exits()).toBe(1);
-    jest.advanceTimersByTime(STOP_CONFIRM_WAIT_MS);
+    clock.advance(STOP_CONFIRM_WAIT_MS);
     await flush();
     expect(app.exits()).toBe(1);
   });
 
-  test("an approval that comes between the two presses is declined before the exit", async () => {
+  test("an approval that comes just after a first press is declined, and does not exit", async () => {
     const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
     const app = renderApp(stub);
     await flush();
@@ -250,7 +266,8 @@ describe("Ctrl+C", () => {
       requestId: "r1",
       approved: false,
     });
-    expect(app.exits()).toBe(1);
+    expect(app.exits()).toBe(0);
+    expect(app.frame()).toContain("Stopped. Press Ctrl+C twice to exit");
   });
 
   test("a question stopped before its answer began is stopped when it begins, also on the way out", async () => {
@@ -259,12 +276,13 @@ describe("Ctrl+C", () => {
     const asked = Promise.withResolvers<unknown>();
     stub.call = ((method: string, params?: unknown) =>
       method === "engine.askStream" ? asked.promise : call(method, params)) as typeof stub.call;
-    const app = renderApp(stub);
+    const clock = new FakeClock();
+    const app = renderApp(stub, WIDE, clock);
     await flush();
     app.type("long question\r");
     await flush();
-    app.type("\x03\x03");
-    await flush();
+    app.type("\x03");
+    await pressTwiceLater(app, clock);
     expect(app.exits()).toBe(0);
     asked.resolve({ streamId: "late" });
     await flush();
@@ -272,25 +290,36 @@ describe("Ctrl+C", () => {
       streamId: "late",
     });
     expect(app.exits()).toBe(1);
+    expect(
+      app
+        .frame()
+        .split("\n")
+        .filter((l) => l.includes("canceled by user")),
+    ).toHaveLength(1);
   });
 
-  test("q on an approval stops the model as well, then exits", async () => {
+  test("Esc rejects the one request on screen and the run goes on", async () => {
     const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "consent.respond": {} } });
-    const app = renderApp(stub);
+    const clock = new FakeClock();
+    const app = renderApp(stub, WIDE, clock);
     await flush();
     app.type("long question\r");
     await flush();
     stub.emit("consent.request", { requestId: "r1", prompt: "Send it?", actionType: "x.send" });
     await flush();
-    app.type("q");
+    app.type("\x1b");
+    clock.advance(50);
     await flush();
     const told = stub.calls.map((c) => c.method);
-    expect(told.indexOf("engine.cancelStream")).toBeGreaterThan(-1);
-    expect(told.indexOf("engine.cancelStream")).toBeLessThan(told.indexOf("consent.respond"));
-    expect(app.exits()).toBe(1);
+    expect(stub.calls.filter((c) => c.method === "consent.respond").map((c) => c.params)).toEqual([
+      { requestId: "r1", approved: false, answerSource: "human" },
+    ]);
+    expect(told).not.toContain("engine.cancelStream");
+    expect(app.frame()).toContain("Thinking…");
+    expect(app.exits()).toBe(0);
   });
 
-  test("two presses in one go tell the gateway to stop once", async () => {
+  test("two presses in one go stop once and do not exit", async () => {
     const stub = new StubIpcClient({ results: { ...BASE_RESULTS, "engine.cancelStream": {} } });
     const app = renderApp(stub);
     await flush();
@@ -299,25 +328,25 @@ describe("Ctrl+C", () => {
     app.type("\x03\x03");
     await flush();
     expect(stub.calls.filter((c) => c.method === "engine.cancelStream")).toHaveLength(1);
-    expect(app.exits()).toBe(1);
+    expect(app.exits()).toBe(0);
   });
 
-  test("a quick second press exits after a short wait when the gateway does not answer", async () => {
+  test("an exit goes on after a short wait when the gateway does not answer", async () => {
     const stub = new StubIpcClient({ results: BASE_RESULTS });
     const call = stub.call.bind(stub);
     stub.call = ((method: string, params?: unknown) =>
       method === "engine.cancelStream"
         ? new Promise(() => undefined)
         : call(method, params)) as typeof stub.call;
-    const app = renderApp(stub);
+    const clock = new FakeClock();
+    const app = renderApp(stub, WIDE, clock);
     await flush();
-    jest.useFakeTimers();
     app.type("long question\r");
     await flush();
-    app.type("\x03\x03");
-    await flush();
+    app.type("\x03");
+    await pressTwiceLater(app, clock);
     expect(app.exits()).toBe(0);
-    jest.advanceTimersByTime(STOP_CONFIRM_WAIT_MS);
+    clock.advance(STOP_CONFIRM_WAIT_MS);
     await flush();
     expect(app.exits()).toBe(1);
   });
@@ -364,7 +393,7 @@ describe("reconnect loop", () => {
     await flush();
     expect(stub.connectCalls).toBe(1);
     expect(app.frame()).not.toContain(DISCONNECTED_BANNER);
-    expect(app.frame()).toContain("nimbus>");
+    expect(app.frame()).toContain("│ >");
   });
 
   test("one Ctrl+C exits while disconnected, as the banner says", async () => {

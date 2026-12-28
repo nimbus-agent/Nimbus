@@ -1,7 +1,6 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { ingestClip } from "../../clips/clip-ingest.ts";
 import { PairingWindowController } from "../../clips/pairing-window.ts";
-import { LocalIndex } from "../../index/local-index.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 
 export function fakeVault(seed: Record<string, string> = {}): NimbusVault {
@@ -20,12 +19,6 @@ export function deps() {
     vault: fakeVault(),
     briefsEnabled: false,
   };
-}
-
-export function seededDb(): Database {
-  const db = new Database(":memory:");
-  LocalIndex.ensureSchema(db);
-  return db;
 }
 
 export function seedClip(

@@ -225,3 +225,55 @@ describe("bitbucket_billing sync: one repository incomplete", () => {
     expect(gaps(r)["acme"]).toContain("acme/web: more than 5,000 pipelines since");
   });
 });
+
+describe("bitbucket_billing sync: a listing that cannot be finished", () => {
+  const page = (values: unknown[], next?: unknown) => ({
+    status: 200,
+    body: { values, ...(next === undefined ? {} : { next }) },
+  });
+  const expectRetry = (r: { cursor?: string | null }) => {
+    expect(stored()).toEqual([]);
+    expect(pending(r)).toContain("2026-11");
+    expect(gaps(r)).toEqual({});
+  };
+
+  test("a next link that is not a usable URL is a retry", async () => {
+    for (const next of [7, "", "page two"]) {
+      expectRetry(
+        await sync(
+          fakeBitbucket((url) =>
+            url.pathname.includes("/pipelines") ? page([pipe("{p1}", D1, 60)]) : page([web], next),
+          ),
+          cfg(),
+        ),
+      );
+    }
+  });
+
+  test("a repository entry without an id or a name is a retry, not a shorter repository list", async () => {
+    for (const bad of [{ full_name: "acme/x" }, { uuid: "{x}" }, null]) {
+      expectRetry(
+        await sync(
+          fakeBitbucket((url) =>
+            url.pathname.includes("/pipelines") ? page([pipe("{p1}", D1, 60)]) : page([web, bad]),
+          ),
+          cfg(),
+        ),
+      );
+    }
+  });
+
+  test("a 5xx on one repository's pipelines writes no repository", async () => {
+    expectRetry(
+      await sync(
+        fakeBitbucket((url) => {
+          if (!url.pathname.includes("/pipelines")) return page([web, api]);
+          return url.pathname.includes("/acme/api/")
+            ? { status: 503 }
+            : page([pipe("{p1}", D1, 60)]);
+        }),
+        cfg(),
+      ),
+    );
+  });
+});
