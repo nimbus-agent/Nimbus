@@ -22,7 +22,7 @@ function brokenText(raw: string): string {
 
 /** Without the user part: `https://github.com@evil.example/` goes to evil.example. */
 export function describeUncheckedLink(raw: string): string {
-  const withScheme = /^www\./i.test(raw) ? `https://${raw}` : raw.replace(/^[/\\]{2}/, "https://");
+  const withScheme = /^www\./i.test(raw) ? `https://${raw}` : raw.replace(/^[/\\]{2,}/, "https://");
   const url = URL.canParse(withScheme) ? new URL(withScheme) : undefined;
   if (url === undefined || url.hostname === "" || !/^https?:$/.test(url.protocol)) {
     return `link not checked: ${brokenText(raw)}`;

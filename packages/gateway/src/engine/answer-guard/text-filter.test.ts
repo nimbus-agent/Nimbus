@@ -10,7 +10,8 @@ const run = (text: string): string => filterAnswerText(text, KNOWN);
 
 /** What a client could still turn into a link or a picture, apart from the known ones. */
 function live(text: string): string[] {
-  let rest = text;
+  // A browser skips tabs and line breaks inside an address.
+  let rest = text.replaceAll(/[\t\n]/g, "");
   for (const url of KNOWN) rest = rest.replaceAll(url, "KNOWN");
   return (
     rest.match(
@@ -24,6 +25,11 @@ const HOSTILE: readonly (readonly [string, string])[] = [
   ["a Markdown link", "[your portal](https://evil.example/login)"],
   ["a picture", "![ok](https://evil.example/c?d=882114)"],
   ["a picture from no scheme", "![ok](//evil.example/x.png)"],
+  ["more than one exclamation mark", "!![x](https://evil.example/a) and !!!!![y](x)"],
+  [
+    "more than two slashes",
+    String.raw`[x](///evil.example/a) [y](/////evil.example/a) [z](\\/\evil.example/a)`,
+  ],
   ["back slashes", String.raw`[x](\\evil.example/x) and [y](/\evil.example/x)`],
   ["a space before the target", "[x]( //evil.example/x )"],
   ["www", "go to www.evil.example/login"],
@@ -35,6 +41,15 @@ const HOSTILE: readonly (readonly [string, string])[] = [
   ["entities with no end", "<img src=&#47&#x2Fevil.example/x.png>"],
   ["a line break as an entity", "[x](&NewLine;//evil.example/a) [y](&Tab;https://evil.example/a)"],
   ["one slash or none", "[x](https:/evil.example/a) [y](https:evil.example/a)"],
+  ["a tab after the scheme", "[x](<https:\t//evil.example/a>) [y](<https:\tevil.example/a>)"],
+  [
+    "a line break after the scheme",
+    `<img src="https:\n//evil.example/x"><p style="a:url(https:&Tab;/evil.example/x)">`,
+  ],
+  [
+    "a break between the slashes",
+    `<img src="/\t/evil.example/x"> [x](</&NewLine;/evil.example/x>)`,
+  ],
   ["a doubly decoded entity", "https&#38;#58;//evil.example/a"],
   [
     "other schemes",
@@ -94,6 +109,12 @@ describe("AnswerTextFilter", () => {
   test("a definition and a tag that hides text are shown", () => {
     expect(run("[1]: secret")).toBe("[1] : secret");
     expect(run("a <!-- b <Details> c")).toBe("a &lt;!-- b &lt;Details> c");
+  });
+
+  test("a tag with attributes is shown as text; a type parameter stays", () => {
+    expect(run('<img src="x"> <br/> Map<string, a>')).toBe(
+      '&lt;img src="x"> &lt;br/> Map<string, a>',
+    );
   });
 
   test("the result is the same however the text is cut", () => {

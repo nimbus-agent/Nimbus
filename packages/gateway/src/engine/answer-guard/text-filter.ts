@@ -29,10 +29,16 @@ const BARE_SCHEMES = new Set(
   ),
 );
 
+/** After these a browser skips tabs and line breaks: `https:<tab>//host` is `https://host`. */
+const SPLIT_SCHEMES = new Set(["ftp", "http", "https", "javascript", "vbscript"]);
+
+/** A tag with attributes: any of them can name an address in ways that only a browser reads. */
+const TAG_WITH_ATTRIBUTES = /^<\/?[a-z][a-z0-9-]*[\s/]/i;
+
 /** Tags that hide what follows them in a client that renders HTML. */
 const HIDING_TAG =
   /^<(?:!|\?|\/?(?:details|iframe|noembed|noframes|noscript|script|style|template|textarea|title|xmp)\b)/i;
-const HIDING_TAG_MAX_CHARS = 12;
+const TAG_NAME_MAX_CHARS = 32;
 
 const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   colon: ":",
@@ -168,7 +174,8 @@ export class AnswerTextFilter {
         return { take: 1, out: "\n" };
       case "!":
         // A picture loads by itself; without the `!` it is a link, which the rule for links covers.
-        return this.pair(text, final, "[", "");
+        // A `!` that stands before this one must not take its place.
+        return this.pair(text, final, "[", this.lastTwo.endsWith("!") ? " " : "");
       case "]":
         // `[name]: target` is a definition, which a client does not show at all.
         return this.pair(text, final, ":", "] ");
@@ -190,17 +197,20 @@ export class AnswerTextFilter {
 
   private tag(text: string, final: boolean): Step {
     if (this.inFence) return { take: 1, out: "<" };
-    const undecided = text.length < HIDING_TAG_MAX_CHARS && /^<\/?[a-z]*$/i.test(text);
+    const undecided = text.length < TAG_NAME_MAX_CHARS && /^<\/?[a-z0-9-]*$/i.test(text);
     if (undecided && !final) return undefined;
-    return { take: 1, out: HIDING_TAG.test(text) ? "&lt;" : "<" };
+    const isTag = HIDING_TAG.test(text) || TAG_WITH_ATTRIBUTES.test(text);
+    return { take: 1, out: isTag ? "&lt;" : "<" };
   }
 
-  /** `//host` is a link only where a link's target stands; elsewhere it is a comment or a path. */
+  /** `//host`, or any longer row of slashes, is a link only where a link's target stands; elsewhere it is a comment or a path. */
   private slashes(text: string, final: boolean): Step {
     const first = text.charAt(0);
     if (!`("'=<`.includes(this.lastInk) || this.lastInk === "") return { take: 1, out: first };
-    if (text.length < 5 && !final && !/\s/.test(text)) return undefined;
-    const isTarget = /^(?:\\?[/\\]){2}[^\s/\\]/.test(text);
+    const seen = text.replaceAll(/[\t\n]/g, "");
+    const undecided = /^[/\\]*$/.test(seen) && text.length < LINK_MAX_CHARS;
+    if (undecided && !final) return undefined;
+    const isTarget = /^[/\\]{2,}[^\s/\\]/.test(seen);
     return isTarget ? this.link(text, final) : { take: 1, out: first };
   }
 
@@ -214,11 +224,12 @@ export class AnswerTextFilter {
     if (after === "" && !final) return undefined;
     if (/^www\../i.test(word)) return this.link(text, final);
     if (!/^\\?:/.test(after) && after !== "\\") return { take: word.length, out: word };
-    const decided = final || after.length >= SEPARATOR_CHARS || /\s/.test(after);
+    const scheme = word.toLowerCase();
+    const seen = SPLIT_SCHEMES.has(scheme) ? after.replaceAll(/[\t\n]/g, "") : after;
+    const decided = final || seen.length >= SEPARATOR_CHARS || /\s/.test(seen);
     if (!decided) return undefined;
     const isLink =
-      /^\\?:(?:\\?\/){2}/.test(after) ||
-      (BARE_SCHEMES.has(word.toLowerCase()) && /^\\?:\S/.test(after));
+      /^\\?:(?:\\?\/){2}/.test(after) || (BARE_SCHEMES.has(scheme) && /^\\?:\S/.test(seen));
     return isLink ? this.link(text, final) : { take: word.length, out: word };
   }
 
