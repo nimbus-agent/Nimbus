@@ -236,18 +236,6 @@ describe("bitbucket_billing sync: a run that cannot finish", () => {
   const refuseWrites = () =>
     db.run("CREATE TRIGGER refuse BEFORE INSERT ON cost_line BEGIN SELECT RAISE(ABORT, 'no'); END");
 
-  test("one repository's pipelines failing with a 5xx writes no part of the month", async () => {
-    const bb = fakeBitbucket((url) => {
-      if (!url.pathname.includes("/pipelines"))
-        return { status: 200, body: { values: [web, api] } };
-      if (url.pathname.includes("/acme/api/")) return { status: 503 };
-      return { status: 200, body: { values: [pipe("{p1}", D1, 60)] } };
-    });
-    const r = await sync(bb, cfg());
-    expect(stored()).toEqual([]);
-    expect(pending(r)).toContain("2026-11");
-  });
-
   test("lines the store refuses stay pending and are written by the next run", async () => {
     refuseWrites();
     const failed = await sync(full(), cfg());
@@ -277,5 +265,57 @@ describe("bitbucket_billing sync: a run that cannot finish", () => {
       ["acme/api", "2026-11-02", 5, 0.1, true],
       ["acme/web", "2026-11-02", 1, 0.02, true],
     ]);
+  });
+});
+
+describe("bitbucket_billing sync: a listing that cannot be finished", () => {
+  const page = (values: unknown[], next?: unknown) => ({
+    status: 200,
+    body: { values, ...(next === undefined ? {} : { next }) },
+  });
+  const expectRetry = (r: { cursor?: string | null }) => {
+    expect(stored()).toEqual([]);
+    expect(pending(r)).toContain("2026-11");
+    expect(gaps(r)).toEqual({});
+  };
+
+  test("a next link that is not a usable URL is a retry", async () => {
+    for (const next of [7, "", "page two"]) {
+      expectRetry(
+        await sync(
+          fakeBitbucket((url) =>
+            url.pathname.includes("/pipelines") ? page([pipe("{p1}", D1, 60)]) : page([web], next),
+          ),
+          cfg(),
+        ),
+      );
+    }
+  });
+
+  test("a repository entry without an id or a name is a retry, not a shorter repository list", async () => {
+    for (const bad of [{ full_name: "acme/x" }, { uuid: "{x}" }, null]) {
+      expectRetry(
+        await sync(
+          fakeBitbucket((url) =>
+            url.pathname.includes("/pipelines") ? page([pipe("{p1}", D1, 60)]) : page([web, bad]),
+          ),
+          cfg(),
+        ),
+      );
+    }
+  });
+
+  test("a 5xx on one repository's pipelines writes no repository", async () => {
+    expectRetry(
+      await sync(
+        fakeBitbucket((url) => {
+          if (!url.pathname.includes("/pipelines")) return page([web, api]);
+          return url.pathname.includes("/acme/api/")
+            ? { status: 503 }
+            : page([pipe("{p1}", D1, 60)]);
+        }),
+        cfg(),
+      ),
+    );
   });
 });

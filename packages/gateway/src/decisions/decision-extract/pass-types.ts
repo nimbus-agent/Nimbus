@@ -50,10 +50,10 @@ export interface DecisionPassSummary {
   readonly noModel: number;
   /**
    * `false` when discovery stopped on the `MAX_DISCOVERY_BATCHES` safety bound
-   * with items still behind the watermark. A capped scan that reports success
+   * with items still unread. A capped scan that reports success
    * is the silent-truncation shape this feature already had to fix once in the
    * ADR query, so the truth is carried in the summary rather than inferred.
-   * The next pass resumes from the persisted watermark, so the work is
+   * The next pass resumes from the persisted place, so the work is
    * deferred, never lost.
    */
   readonly discoveryComplete: boolean;

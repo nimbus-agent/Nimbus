@@ -144,7 +144,7 @@ describe("unleashSyncRoot (the connector's URL rule)", () => {
 describe("registerFlagSyncables", () => {
   test("registers the five flag syncables, each ensuring the phase-3 bundle", () => {
     const got: Syncable[] = [];
-    registerFlagSyncables({ register: (s) => got.push(s) }, async () => {});
+    registerFlagSyncables({ register: (s) => got.push(s) });
     expect(got.map((s) => s.serviceId)).toEqual([
       "launchdarkly",
       "flagsmith",

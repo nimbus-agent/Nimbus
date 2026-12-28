@@ -239,8 +239,8 @@ describe("mergePeople — edge cases", () => {
   test("an unknown id on either side throws and deletes nothing", () => {
     const db = openDb();
     insertFullPerson(db, "p-real");
-    expect(() => mergePeople(db, "p-real", "p-missing")).toThrow("mergePeople: unknown person id");
-    expect(() => mergePeople(db, "p-missing", "p-real")).toThrow("mergePeople: unknown person id");
+    expect(() => mergePeople(db, "p-real", "p-missing")).toThrow('unknown person id "p-missing"');
+    expect(() => mergePeople(db, "p-missing", "p-real")).toThrow('unknown person id "p-missing"');
     expect(getPersonById(db, "p-real")).not.toBeNull();
     db.close();
   });

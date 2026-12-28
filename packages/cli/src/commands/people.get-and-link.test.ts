@@ -29,14 +29,18 @@ describe("runPeople — get", () => {
     expect(out.stdout).toContain("p1");
   });
 
-  it("prints '(not found)' when null returned", async () => {
+  it("prints '(not found)' and fails when null returned", async () => {
+    const before = process.exitCode;
     const mock = createMockIpcClient([null]);
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: mock.client,
     });
     await runPeople(["get", "missing"]);
+    const code = process.exitCode;
+    process.exitCode = before ?? 0;
     expect(out.stdout).toContain("(not found)");
+    expect(code).toBe(1);
   });
 
   it("throws usage when id missing", async () => {

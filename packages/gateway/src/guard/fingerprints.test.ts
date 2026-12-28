@@ -8,6 +8,7 @@ import { refreshItemFingerprints, refreshStoredItemFingerprints } from "./finger
 import { getGuardContext, setGuardContext } from "./guard-context.ts";
 import { guardHash } from "./guard-hash.ts";
 import type { OwnDomains } from "./own-domains.ts";
+import { setGuardStaleRepair } from "./stale-repair.ts";
 import { GUARD_WINNOW_WINDOW, winnowRunHashes } from "./winnow.ts";
 
 const SALT = new Uint8Array(32).fill(7);
@@ -23,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setGuardContext(undefined);
+  setGuardStaleRepair(undefined);
   db.close();
 });
 
@@ -222,4 +224,48 @@ test("any copied passage of 11 words shares a stored hash with its source", () =
     );
     expect(hashes.some((h) => stored.has(h))).toBe(true);
   }
+});
+
+test("a failed refresh marks the guard stale, keeps the old rows and goes on to the next item", async () => {
+  const repair = new Promise<string>((resolve) => {
+    setGuardStaleRepair(() => {
+      resolve("asked for a rebuild");
+      return true;
+    });
+  });
+  const insert = (id: string, body: string): void => {
+    db.run(
+      "INSERT INTO item (id, service, type, external_id, title, body, modified_at, synced_at, pinned) VALUES (?,'zendesk','ticket',?,'Help',?,1,1,0)",
+      [id, id, body],
+    );
+  };
+  insert("zendesk:1", `jane@cust.com ${TEN_WORDS}`);
+  insert("zendesk:2", `john@cust.com ${TEN_WORDS}`);
+  refreshStoredItemFingerprints(db, ["zendesk:1"]);
+  db.run("UPDATE item SET body = 'new@cust.com' WHERE id = 'zendesk:1'");
+  db.run(
+    "CREATE TRIGGER refuse_one BEFORE INSERT ON guard_fp WHEN new.item_id = 'zendesk:1' BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
+
+  refreshStoredItemFingerprints(db, ["zendesk:gone", "zendesk:1", "zendesk:2"]);
+
+  expect(count("guard_meta", "key = 'stale' AND value = '1'")).toBe(1);
+  expect(await repair).toBe("asked for a rebuild");
+  const emailOf = (id: string): string[] =>
+    (
+      db
+        .query("SELECT hex(hash) AS h FROM guard_fp WHERE kind = 'email' AND item_id = ?")
+        .all(id) as Array<{ h: string }>
+    ).map((r) => r.h);
+  const hex = (email: string): string =>
+    Buffer.from(guardHash(SALT, "email", email))
+      .toString("hex")
+      .toUpperCase();
+  expect(emailOf("zendesk:1")).toEqual([hex("jane@cust.com")]);
+  expect(emailOf("zendesk:2")).toEqual([hex("john@cust.com")]);
+});
+
+test("an item that is no longer stored is skipped without marking the guard stale", () => {
+  refreshStoredItemFingerprints(db, ["zendesk:gone"]);
+  expect(count("guard_meta", "key = 'stale'")).toBe(0);
 });

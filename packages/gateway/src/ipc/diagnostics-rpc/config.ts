@@ -1,23 +1,42 @@
 /** `config.validate` and `config.explain`: the effective, layered configuration and what is wrong with it. */
 
 import { basename } from "node:path";
+import { formatUnknownSetting, unknownSettings } from "@nimbus-dev/registry-format/known-settings";
 import { CATALOG_AGENT_NAMES } from "../../catalog/agent-catalog.ts";
 import { describeAgentVisibility, resolveAgentVisibility } from "../../catalog/agent-visibility.ts";
 import { explainConfig } from "../../config/config-explain.ts";
-import { getLayeredConfig } from "../../config/layered-config.ts";
+import { getLayeredConfig, type LayeredConfig } from "../../config/layered-config.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import { describeSourceMapping, resolveSourceMapping } from "../../sources/source-mapping.ts";
 import { DiagnosticsRpcError } from "../diagnostics-rpc-error.ts";
 import type { DiagnosticsRpcContext, DiagnosticsRpcOutcome } from "./context.ts";
 
+const WARNINGS_MAX = 20;
+
 /**
- * What is wrong with the user's config files: today, a layer that cannot be read. `warnings` stays
- * in the answer for its readers (`nimbus config validate`, `nimbus doctor`) and is empty: the one
- * warning there was asked for a root `schema_version` key, which nothing reads, in files Nimbus's
- * own `init` and `config set` write without it.
+ * The tables and keys of the base and profile files that nothing reads, each file's under its base
+ * name. Packs and the team layer are not judged: they are not the user's to correct.
+ */
+function unknownSettingWarnings(reader: LayeredConfig): string[] {
+  const all = new Set<string>();
+  for (const { layer, text } of reader.userLayerTexts()) {
+    for (const unknown of unknownSettings(text)) {
+      all.add(`${basename(layer.path)}: ${formatUnknownSetting(unknown)}`);
+    }
+  }
+  const warnings = [...all];
+  if (warnings.length <= WARNINGS_MAX) return warnings;
+  return [...warnings.slice(0, WARNINGS_MAX), `and ${String(warnings.length - WARNINGS_MAX)} more`];
+}
+
+/**
+ * What is wrong with the user's config files: an error is a layer that cannot be read; a warning is
+ * a table or key nothing reads. A warning never makes `ok` false: the key may come from a newer
+ * Nimbus, and the settings that are right must keep working.
  */
 export function rpcConfigValidate(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
-  const snap = getLayeredConfig(ctx.configDir).snapshot();
+  const reader = getLayeredConfig(ctx.configDir);
+  const snap = reader.snapshot();
   const errors = snap.layers
     .filter((l) => l.readError !== undefined)
     .map((l) => `could not read ${l.layer.path}: ${l.readError ?? ""}`);
@@ -28,7 +47,8 @@ export function rpcConfigValidate(ctx: DiagnosticsRpcContext): DiagnosticsRpcOut
     if (errors.length === 0) errors.push("nimbus.toml not found");
     return { kind: "hit", value: { ok: false, errors, warnings: [] } };
   }
-  return { kind: "hit", value: { ok: errors.length === 0, errors, warnings: [] } };
+  const warnings = unknownSettingWarnings(reader);
+  return { kind: "hit", value: { ok: errors.length === 0, errors, warnings } };
 }
 
 export function rpcConfigExplain(

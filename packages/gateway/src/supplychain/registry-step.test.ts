@@ -181,6 +181,37 @@ describe("what npm and PyPI answer", () => {
     });
   });
 
+  test("a version the registry does not have is not covered, not clean", async () => {
+    const notFound = { state: "not_covered", reason: "not_found" };
+    expect(await run({ [URLS.npm]: reply({}, 404) }, NPM_PURL)).toMatchObject(notFound);
+    expect(await run({ [URLS.pypi]: reply({}, 404) }, PYPI_PURL)).toMatchObject(notFound);
+    expect(await run({ [URLS.npmAttestations]: reply({}, 404) }, NPM_PURL)).toMatchObject({
+      state: "none",
+      repository: "sigstore/sigstore-js",
+    });
+  });
+
+  test("PyPI: a file listed without its digest cannot be checked and is not asked about", async () => {
+    const h = start();
+    h.answers[URLS.pypi] = reply({ urls: [{ filename: "a.tar.gz", packagetype: "sdist" }] });
+    await h.sync();
+    expect(evidenceOf(h, PYPI_PURL)).toMatchObject({ state: "not_covered" });
+    expect(h.urls().filter((u) => u.includes("/integrity/"))).toEqual([]);
+  });
+
+  test("PyPI: an attestation that is no bundle, or names no repository, is unverified", async () => {
+    const from = (publisher: object) => ({
+      [URLS.pypiSource]: reply({ attestation_bundles: [{ publisher, attestations: [{}] }] }),
+    });
+    expect(
+      await run(from({ kind: "GitHub", repository: "pypa/sampleproject" }), PYPI_PURL),
+    ).toMatchObject({ state: "unverified", reason: "bundle_malformed" });
+    expect(await run(from({ kind: "GitHub" }), PYPI_PURL)).toMatchObject({
+      state: "unverified",
+      reason: "other_publisher",
+    });
+  });
+
   test("a registry that is down ends the step and keeps what was known", async () => {
     const h = start();
     await h.sync();

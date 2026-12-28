@@ -404,3 +404,47 @@ describe("nodeKubeFs (the real filesystem)", () => {
     }
   });
 });
+
+describe("what cannot be vouched for is refused with a fixed text", () => {
+  const R = KUBECONFIG_REFUSALS;
+  const server = "    server: https://prod.example.com";
+
+  test("disable-compression is read only as a boolean", () => {
+    const flag = (v: string) => config({ cluster: `${server}\n    disable-compression: ${v}` });
+    expect(inspect(flag("true")).ok).toBe(true);
+    for (const value of ["'yes'", "1", "{}"]) {
+      expect(reason(inspect(flag(value))), value).toBe(R.clusterKey);
+    }
+  });
+
+  test("a server that is not a URL", () => {
+    for (const value of ["prod.example.com", "'https://'", "':::'"]) {
+      expect(reason(inspect(config({ cluster: `    server: ${value}` }))), value).toBe(R.badServer);
+    }
+  });
+
+  test("a section that is not a list", () => {
+    expect(reason(inspect("contexts: prod\n"))).toBe(R.unreadable);
+    expect(reason(inspect("contexts:\n"))).toBe(R.noContext);
+  });
+
+  test("a file that cannot be read never shows the system's own message", () => {
+    const failing: KubeFs = {
+      lstat: () => ({ isFile: true, isSymbolicLink: false, size: 10 }),
+      readFile: () => {
+        throw new Error("EACCES: permission denied, open '/home/me/.kube/config'");
+      },
+    };
+    const refused = { ok: false, reason: R.unreadable } as const;
+    expect(inspectKubeconfig(failing, CFG, "prod", ":")).toEqual(refused);
+    expect(buildSingleContextKubeconfig(failing, CFG, "prod", ":")).toEqual(refused);
+  });
+
+  test("a file that grew past the limit between the size check and the read", () => {
+    const grown: KubeFs = {
+      lstat: () => ({ isFile: true, isSymbolicLink: false, size: 10 }),
+      readFile: () => new Uint8Array(1024 * 1024 + 1),
+    };
+    expect(reason(inspectKubeconfig(grown, CFG, "prod", ":"))).toBe(R.tooLarge);
+  });
+});

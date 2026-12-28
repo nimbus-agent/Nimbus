@@ -107,17 +107,14 @@ export const WATCHER_CONDITION_KINDS = [
     itemType: "deployment",
     extraSql: "AND json_valid(metadata) AND json_extract(metadata, '$.conclusion') = 'failure'",
     // The ENGINE supports the filter here — `syncTimelineEventGraph` writes `affectedService` for
-    // `deployment` entities exactly as it does for incidents. The DATA does not follow yet, and
-    // that gap is stated rather than papered over: `deployment/annotate.ts`, the only writer of
-    // the `metadata.conclusion` this kind matches, INSERTs its `item` row directly instead of
-    // going through `index/item-store.ts`, so no `deployment` graph entity is created at
-    // annotation time. Such a deployment only becomes matchable after `nimbus index regraph`
-    // (which does route it through the populator). So a service-scoped `deploy_failed` watcher is
-    // expressible and correct, and matches nothing on an index that has never been regraphed.
+    // `deployment` entities exactly as it does for incidents. `deployment/annotate.ts`, the only
+    // writer of the `metadata.conclusion` this kind matches, INSERTs its `item` row directly; both
+    // its doors then graph it (`graphDeploymentSeam`), so the entity exists at annotation time.
+    // The service is bound only when `[ci.service.<id>]` names it and lists its environment.
     affectedServiceEntityType: "deployment",
   },
   // `as const` keeps each `extraSql` a literal type rather than widening it to `string`. That
-  // matters because the engine binds exactly four positional parameters around this fragment: an
+  // matters because the engine binds positional parameters around this fragment: an
   // `extraSql` containing a `?` would silently shift every one of them. The table test pins the
   // absence of `?`; `satisfies` keeps the shape checked without widening.
 ] as const satisfies readonly WatcherConditionKind[];

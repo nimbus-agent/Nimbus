@@ -22,6 +22,7 @@ import {
   setup,
   withCursor,
 } from "./__fixtures__/review-pass-harness.ts";
+import { decodeGithubOpenPrs } from "./review-pass.ts";
 
 /**
  * The GitHub review pass (Phase 8.5 slice 3, "Reviews you receive"), driven through the real syncable with
@@ -319,5 +320,22 @@ describe("the GitHub review pass", () => {
     expect(reviewCalls().filter((c) => c.url.includes("/8/"))).toHaveLength(1);
     expect(warns.some((w) => w.includes("review pass ended early"))).toBe(true);
     expect(warns.some((w) => w.includes("pat-secret-value"))).toBe(false);
+  });
+});
+
+describe("the stored open set", () => {
+  test("an entry that could not name a pull request is dropped before any request is built", () => {
+    const open = decodeGithubOpenPrs([
+      "not a tuple",
+      ["o/r/../../user", 1, 5, null],
+      ["o/r?per_page=1", 1, 5, null],
+      [7, 1, 5, null],
+      ["o/r", 0, 5, null],
+      ["o/r", "2", 5, null],
+      ["o/r", 3, "yesterday", null],
+      ["o/r", 1.5, 5, null],
+      ["o/r", 4, 5, "never"],
+    ]);
+    expect(open).toEqual([{ repo: "o/r", number: 4, updatedAtMs: 5, fetchedAtMs: null }]);
   });
 });

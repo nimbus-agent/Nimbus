@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { dispatchClipRpc } from "./clip-rpc.ts";
-import { deps, seedClip, seededDb } from "./testing/clip-rpc.test-helpers.ts";
+import { deps, seedClip } from "./testing/clip-rpc.test-helpers.ts";
+import { seededDb } from "./testing/index-db.test-helpers.ts";
 
 describe("dispatchClipRpc — clip.list", () => {
   test("lists web_clip items newest-first with tags/mode/wordCount", async () => {

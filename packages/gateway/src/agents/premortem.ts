@@ -94,8 +94,8 @@ function analyseCohort(
   });
 
   const themes = themesForServices(db, services);
-  // An UPPER BOUND, never a claim: the theme pass has one global watermark, so a closed epic last
-  // updated before it is not reached by `--refresh`, and the pass leaves no trace of an epic it
+  // An UPPER BOUND, never a claim: the theme pass has one place in the arrival order, so a closed epic
+  // indexed before it is not reached by `--refresh`, and the pass leaves no trace of an epic it
   // examined that yielded no theme.
   const unmined = mayBeUnminedEpics(db, args.tracker);
   if (unmined > 0) {

@@ -455,6 +455,27 @@ describe("runPKCEFlow: vaultKey (an own-key-only service's consent, connectors 0
         )
       : new Response("not found", { status: 404 });
 
+  test("beforeSave runs before the tokens are saved, and its throw saves nothing", async () => {
+    const vault = createMemoryVault();
+    const seen: (string | null)[] = [];
+    const run = runPKCEFlow({
+      clientId: "test-client",
+      scopes: ["openid"],
+      provider: "google",
+      vault,
+      vaultKey: "google_calendar.oauth",
+      openUrl: googlePkceOpenUrlCompleter("code", { expectAccountsHost: true }),
+      fetchImpl: tokenReply,
+      beforeSave: async () => {
+        seen.push(await vault.get("google_calendar.oauth"));
+        throw new Error("copy failed");
+      },
+    });
+    await expect(run).rejects.toThrow("copy failed");
+    expect(seen).toEqual([null]);
+    expect(await vault.get("google_calendar.oauth")).toBeNull();
+  });
+
   test("persists to the given key only; the provider's shared key is left exactly as it was", async () => {
     const vault = createMemoryVault();
     await vault.set("google.oauth", "PRE-EXISTING");

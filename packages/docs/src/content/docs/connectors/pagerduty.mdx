@@ -19,7 +19,7 @@ The PagerDuty connector indexes incidents into the local SQLite index — includ
 ## Authenticate
 
 ```bash
-nimbus connector auth pagerduty
+nimbus connector auth pagerduty --token <token> --username <email>   # --username: needed for the writes
 ```
 
 Stored in the Vault as `pagerduty.api_token` and injected at spawn as `PAGERDUTY_API_TOKEN`. The MCP server uses the `Authorization: Token token=...` header.
