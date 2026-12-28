@@ -5,7 +5,6 @@ import { registerConnectorMeshSyncables } from "../../../platform/assemble-sync-
 import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
 import type { Syncable, SyncContext } from "../../../sync/types.ts";
 import { createBitbucketSyncable } from "../../bitbucket-sync.ts";
-import type { LazyConnectorMesh } from "../../lazy-mesh/index.ts";
 import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
 import {
   child,
@@ -382,21 +381,20 @@ describe("the snapshot interval", () => {
 
   test("the production registration hands the interval to the Bitbucket syncable", async () => {
     const out: Syncable[] = [];
-    const mesh = new Proxy(
-      {},
-      { get: () => () => Promise.resolve() },
-    ) as unknown as LazyConnectorMesh;
     let asked = 0;
-    registerConnectorMeshSyncables({ register: (s) => void out.push(s) }, mesh, {
-      db: new Database(":memory:"),
-      pagerdutyMaxPagesPerSync: 1,
-      workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
-      discordHistoryDays: 90,
-      briefingSnapshotIntervalMinutes: () => {
-        asked += 1;
-        return 240;
+    registerConnectorMeshSyncables(
+      { register: (s) => void out.push(s) },
+      {
+        db: new Database(":memory:"),
+        pagerdutyMaxPagesPerSync: 1,
+        workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
+        discordHistoryDays: 90,
+        briefingSnapshotIntervalMinutes: () => {
+          asked += 1;
+          return 240;
+        },
       },
-    });
+    );
     const bitbucket = out.find((s) => s.serviceId === "bitbucket");
     const { ctx } = setup();
     route([listedPr(9)]);

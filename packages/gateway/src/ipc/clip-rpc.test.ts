@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { dispatchClipRpc } from "./clip-rpc.ts";
-import { deps, fakeVault, seedClip, seededDb } from "./testing/clip-rpc.test-helpers.ts";
+import { deps, fakeVault, seedClip } from "./testing/clip-rpc.test-helpers.ts";
+import { seededDb } from "./testing/index-db.test-helpers.ts";
 
 describe("dispatchClipRpc", () => {
   test("clip.pair opens a window and returns the code + label", async () => {

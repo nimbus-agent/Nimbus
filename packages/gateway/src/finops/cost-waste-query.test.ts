@@ -257,3 +257,19 @@ describe("queryCostWaste", () => {
     ]);
   });
 });
+
+describe("queryCostWaste: a row with damaged metadata", () => {
+  test("it is still listed, with no saving, and does not stop the report", () => {
+    const db = freshDb();
+    indexRecs(db, [
+      { token: "a", type: "idle_instance", potential_savings: "10", currency_code: "USD" },
+      { token: "b", description: "Delete old EBS snapshot", potential_savings: 5 },
+    ]);
+    for (const bad of ["{not json", "[1]", "null", null]) {
+      db.run("UPDATE item SET metadata = ? WHERE title = ?", [bad, "Delete old EBS snapshot"]);
+      const r = queryCostWaste(db, { nowMs: NOW });
+      expect(r.counts, String(bad)).toMatchObject({ waste: 2, noEstimate: 1 });
+      expect(r.totals).toEqual([{ currency: "USD", monthlySavings: 10, count: 1 }]);
+    }
+  });
+});

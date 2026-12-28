@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { createBackstageSyncable } from "./backstage-sync.ts";
+import {
+  BACKSTAGE_MAX_ENTITIES,
+  BACKSTAGE_MAX_PAGES,
+  createBackstageSyncable,
+} from "./backstage-sync.ts";
 import {
   createMemoryIndexDb,
   createStubVault,
@@ -62,5 +66,43 @@ describe("backstage sync never prunes on a read it could not fully trust", () =>
     expect(s.items()).toEqual(["component:default/pay", "component:default/web"]);
     expect(r.itemsDeleted).toBe(0);
     expect(r.truncated).toBe("oversized entities");
+  });
+});
+
+describe("backstage sync stops at its caps without pruning", () => {
+  test("past the entity cap it keeps what it read and deletes nothing", async () => {
+    const s = seeded();
+    await createBackstageSyncable({ fetchImpl: reply({ items: [comp("old")] }) }).sync(s.ctx, null);
+    const many = Array.from({ length: BACKSTAGE_MAX_ENTITIES + 1 }, (_, i) => comp(`c${i}`));
+    const r = await createBackstageSyncable({ fetchImpl: reply({ items: many }) }).sync(
+      s.ctx,
+      null,
+    );
+    expect(r.truncated).toBe("entity cap");
+    expect(r.itemsUpserted).toBe(BACKSTAGE_MAX_ENTITIES);
+    expect(r.itemsDeleted).toBe(0);
+    expect(s.items()).toContain("component:default/old");
+    expect(s.items()).not.toContain(`component:default/c${BACKSTAGE_MAX_ENTITIES}`);
+  });
+
+  test("a catalog that never ends is read for the page cap only, and deletes nothing", async () => {
+    const s = seeded();
+    await createBackstageSyncable({ fetchImpl: reply({ items: [comp("old")] }) }).sync(s.ctx, null);
+    let requests = 0;
+    const endless = createBackstageSyncable({
+      fetchImpl: async () => {
+        requests += 1;
+        const body = {
+          items: [comp(`p${requests}`)],
+          pageInfo: { nextCursor: `after-${requests}` },
+        };
+        return new Response(JSON.stringify(body), { status: 200 });
+      },
+    });
+    const r = await endless.sync(s.ctx, null);
+    expect(requests).toBe(BACKSTAGE_MAX_PAGES);
+    expect(r.truncated).toBe("page cap");
+    expect(r.itemsDeleted).toBe(0);
+    expect(s.items()).toContain("component:default/old");
   });
 });

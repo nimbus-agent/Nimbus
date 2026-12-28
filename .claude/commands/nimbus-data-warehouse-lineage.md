@@ -2,7 +2,7 @@
 name: nimbus-data-warehouse-lineage
 description: >
   Phase 6 Slice 7 (Wave 7a) data-warehouse / BI connectors and the cross-warehouse
-  lineage graph: the six read-only connectors (Snowflake, Tableau, Looker, Power BI,
+  lineage graph: the six metadata-only connectors (Snowflake, Tableau, Looker, Power BI,
   Monte Carlo, Bigeye), the `data_model` / `dashboard` / `data_quality_test` item types,
   the metadata-only ("no cell values") contract, the V40 `graph_relation_type` lineage
   edges (`derived_from` / `upstream_refs` / `monitors`), the `normalizeDataModelKey`
@@ -16,7 +16,7 @@ description: >
 
 # Data-Warehouse / BI Connectors + Cross-Warehouse Lineage (Phase 6 Slice 7, Wave 7a)
 
-Shipped 2026-06-13 (PR #595, schema **V40**). Six **read-only, metadata-only** connectors feed a shared lineage graph so a single warehouse table is one graph node no matter which BI tool references it — enabling `nimbus impact` / `nimbus ask` to trace *dashboard → model → warehouse table → data-quality monitor* across tools.
+Shipped 2026-06-13 (PR #595, schema **V40**). Six **metadata-only** connectors feed a shared lineage graph so a single warehouse table is one graph node no matter which BI tool references it — enabling `nimbus impact` / `nimbus ask` to trace *dashboard → model → warehouse table → data-quality monitor* across tools.
 
 Read `nimbus-connector-authoring` first for the generic connector contract; this skill covers only the warehouse/BI-specific shape.
 
@@ -24,7 +24,7 @@ Read `nimbus-connector-authoring` first for the generic connector contract; this
 
 | Connector (catalog id) | Emits item type(s) | Lineage metadata it writes | Vault keys |
 | --- | --- | --- | --- |
-| `snowflake` | `data_model` | `dataModelKey`, `columns` (name+tag, **no values**), `rowCountEstimate`, `lastAltered` | `snowflake.account`, `snowflake.oauth_token`, `snowflake.key_pair_jwt` |
+| `snowflake` | `data_model` | `dataModelKey`, `columns` (name+tag, **no values**), `rowCountEstimate`, `lastAltered` | `snowflake.account`, `snowflake.oauth_token`, `snowflake.key_pair_jwt` (plus `snowflake.user`, `snowflake.private_key` for usage) |
 | `tableau` | `dashboard` | `upstreamDataModelKeys[]` | `tableau.url`, `tableau.pat_name`, `tableau.pat_secret` |
 | `looker` | `dashboard` + `data_model` (LookML views) | dashboard: `upstreamDataModelKeys[]`; view: `dataModelKey`, `derivedFromKeys[]` (the `sql_table_name`) | `looker.base_url`, `looker.client_id`, `looker.client_secret` |
 | `powerbi` | `dashboard` | `upstreamDataModelKeys[]` | `powerbi.tenant_id`, `powerbi.client_id`, `powerbi.client_secret` |
@@ -39,7 +39,7 @@ These MCP servers are **live** (real APIs), not stubs. Per-connector files:
 Warehouse/BI connectors index **schema and aggregate metadata only** — table/column names, column tags, row-count *estimates*, refresh status, DQ verdicts — **never cell values, query results, or report data**. This is the same locality guarantee as the Tier-3 "no-row-data" warehouse connectors (BigQuery/Athena/etc.; see `nimbus-file-map` for `assertNoRowDataTools`). For these six, the contract is enforced by:
 
 1. **Mapper design** — e.g. `snowflake-data-model-mapping.ts` stores `columns` (name + tag) + `rowCountEstimate` + `lastAltered`, nothing row-shaped.
-2. **Per-mapper unit tests** — each `*-mapping.test.ts` asserts the mapped item carries "**no cell values**".
+2. **Per-mapper unit tests** — `snowflake-data-model-mapping.test.ts` asserts the mapped item carries "**no cell values**".
 3. **MCP server queries** — `information_schema` / metadata-API calls only; no `SELECT *` / data fetches.
 
 When adding a warehouse/BI connector, add a mapper test that asserts the absence of any row/cell field, and keep the MCP tool surface free of any row-fetch tool.
@@ -66,7 +66,7 @@ A new warehouse/BI connector must land all of these in one PR (a `bun test` pass
 1. `packages/gateway/src/connectors/connector-catalog.ts` — add the catalog id.
 2. `packages/gateway/src/connectors/connector-secrets-manifest.ts` — add the `CONNECTOR_VAULT_SECRET_KEYS` entry (gates the static vault-key allow-list audit).
 3. `packages/gateway/src/platform/assemble-sync-registrations-data-platform.ts` — `syncScheduler.register(create<Name>Syncable({...}))`.
-4. `packages/gateway/src/connectors/lazy-mesh/phase3-config.ts` — `phase3Add<Name>Mcp(...)` (spawns the MCP server when its creds are present).
+4. `packages/gateway/src/connectors/lazy-mesh/phase3-data-bi.ts` — `phase3Add<Name>Mcp(...)`, called from `phase3-config.ts` (spawns the MCP server when its creds are present).
 5. `packages/gateway/src/graph/relationship-graph.ts` — `ITEM_LINKED_ENTITY_TYPES` must include the item type(s) you emit (`data_model` / `dashboard` / `data_quality_test` already present).
 6. `packages/gateway/src/graph/graph-populator.ts` — only if you introduce a **new** item type / edge type; the three existing types already dispatch.
 
@@ -77,8 +77,8 @@ New item type → also a V-migration if it needs new graph relation types (see `
 - **dbt Cloud tests** are a second producer of `data_quality_test` items (`connectors/dbt-test-{mapping,sync}.ts`: failing, erroring and warning tests only, keyed `account:run:test`, `monitoredDataModelKeys` from the run's manifest, so the same `monitors` edges apply); pruned after `[index] dbt_test_retention_days`.
 - **DAG runs** (`airflow:dag_run`, `dagster:job_run`, `prefect:flow_run`; `connectors/{airflow,dagster,prefect}-runs.ts`) are metadata-only run items the incident data lane reads; never embedded.
 - **Schema history (V108, `index/schema-history*.ts`)**: Snowflake `data_model` and BigQuery `table` column sets are recorded when they change (`recordSchemaObservation`, called from `index/item-write-tracking.ts` on the item upsert; static D24 `schema-history-confined`). An incomplete column list is a named gap, never a dropped column. The incident data lane (`incident/lanes/data-schema.ts`) reads it.
-- Data-quality and model items feed `incident_record`'s data lane and the `incident_data` brief (I57 (a)); keep these connectors read-only and index-only for that reason.
+- Data-quality and model items feed `incident_record`'s data lane and the `incident_data` brief (I57 (a)); keep their syncs read-only and index-only for that reason.
 
 ## Roadmap note
 
-Wave 7a is read-only. Wave 7b (team-vault-gated access, I19) and Wave 7c (HITL-gated writes) are separate, later slices — keep new warehouse work read-only unless you are explicitly implementing 7b/7c.
+Wave 7a was read-only. Wave 7b (team-vault access, I19) and Wave 7c (HITL-gated writes, I26) shipped 2026-06-14; syncs stay metadata-only, and a new write is a write row (`nimbus-connector-writes`).

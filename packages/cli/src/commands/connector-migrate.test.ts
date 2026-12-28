@@ -191,6 +191,26 @@ describe("nimbus connector migrate", () => {
     expect(out).toContain("nimbus connector status fixturewise");
   });
 
+  test.each([
+    ["accept", null],
+    ["accept", { id: "m-1", state: "approved" }],
+    ["decline", { ok: true }],
+  ])("%s reports nothing done when the reply is not a migration row: %j", async (verb, reply) => {
+    const h = harness([reply]);
+    await expect(runConnectorMigrate([verb, "m-1"], h.io)).rejects.toThrow(
+      `malformed migration.${verb} response`,
+    );
+    expect(h.lines).toEqual([]);
+    expect(h.disconnects()).toBe(1);
+  });
+
+  test("accept does not claim sync is running when the status reply is not a list", async () => {
+    const h = harness([{ ...ROW, state: "approved" }, { services: [] }]);
+    await runConnectorMigrate(["accept", "m-1"], h.io);
+    expect(h.lines.join("\n")).toContain("to confirm it is syncing");
+    expect(h.lines.join("\n")).not.toContain("carried over");
+  });
+
   test("any other accept failure propagates unchanged", async () => {
     const h = harness([new Error("ERR_EXTENSION_MIGRATION_FAILED: the staged package is missing")]);
     await expect(runConnectorMigrate(["accept", "m-1"], h.io)).rejects.toThrow(

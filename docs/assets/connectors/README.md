@@ -1,6 +1,6 @@
 # Connector logo provenance
 
-These SVGs back the connector grid in the README hero. Each is a single-color
+These SVGs backed the connector grid in the old README hero; no page shows it today. Each is a single-color
 24×24 mark that uses `fill="currentColor"` so GitHub renders it cleanly in both
 light and dark themes.
 

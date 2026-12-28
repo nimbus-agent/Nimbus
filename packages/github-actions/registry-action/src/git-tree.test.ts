@@ -13,6 +13,7 @@ import {
   listTreeEntries,
   REGISTRY_NOT_INITIALISED,
   readBlob,
+  remoteDefaultBranch,
 } from "./git-tree.ts";
 
 const GIT_CONFIG = [
@@ -380,5 +381,18 @@ describe("fetchRefs when git itself cannot run", () => {
   test("a failure with no git stderr is reported through the error's own message", () => {
     const missing = join(tmp, "no-such-directory");
     expect(() => fetchRefs(["main"], { cwd: missing })).toThrow(/git fetch main failed: .+/);
+  });
+});
+
+describe("remoteDefaultBranch", () => {
+  test("names the branch origin's HEAD points at, and refuses a detached HEAD", () => {
+    const { origin, clone } = originAndClone();
+    git(origin, "branch", "trunk", "main");
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/trunk");
+    expect(remoteDefaultBranch({ cwd: clone })).toBe("trunk");
+    git(origin, "update-ref", "--no-deref", "HEAD", git(origin, "rev-parse", "main").trim());
+    expect(() => remoteDefaultBranch({ cwd: clone })).toThrow(
+      /cannot tell origin's default branch/,
+    );
   });
 });

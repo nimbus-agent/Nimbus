@@ -46,6 +46,7 @@ type StandupReady = {
     kind: string;
     query: { sinceMs: number; nowMs: number };
     identity: { personId: string; source: string; personRowExists: boolean };
+    perSection: number;
   };
   synthesis: { attempted: boolean; reason?: string };
 };
@@ -109,6 +110,31 @@ describe("agents.standup — identity from [user], window from the handler", () 
     );
     const ready = await cap.ready;
     expect(ready.findings.query.nowMs - ready.findings.query.sinceMs).toBe(2 * HOUR_MS);
+  });
+
+  test("perSection reaches the brief; absent it is 50", async () => {
+    for (const [params, want] of [
+      [{ perSection: 10 }, 10],
+      [{}, 50],
+    ] as const) {
+      const cap = captureStandup();
+      await dispatchAgentsRpc("agents.standup", params, {
+        db: indexDb(),
+        notify: cap.notify,
+        configDir: configDirWith(ME_TOML),
+      });
+      expect((await cap.ready).findings.perSection).toBe(want);
+    }
+  });
+
+  test.each([0, 51, 1.5, "10", null])("refuses perSection %p", async (perSection) => {
+    const cap = captureStandup();
+    const refused = dispatchAgentsRpc(
+      "agents.standup",
+      { perSection },
+      { db: indexDb(), notify: cap.notify, configDir: configDirWith(ME_TOML) },
+    );
+    await expect(refused).rejects.toThrow("perSection must be an integer from 1 to 50");
   });
 
   test("a runner on the context reaches synthesis with this brief's findings", async () => {

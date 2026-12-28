@@ -173,6 +173,15 @@ describe("verifyAttestation over real bundles", () => {
     }
   });
 
+  test("a v0.2 bundle that carries a certificate chain keeps its build identity", () => {
+    const chained = structuredClone(npmBundle) as Json;
+    const material = chained["verificationMaterial"] as Json;
+    chained["mediaType"] = "application/vnd.dev.sigstore.bundle+json;version=0.2";
+    material["x509CertificateChain"] = { certificates: [material["certificate"]] };
+    delete material["certificate"];
+    expect(check(npm, { bundleBytes: bytes(chained) })).toEqual(check(npm));
+  });
+
   test("bad input and bad bundles have their own reasons", () => {
     const reason = (change: Partial<Sample>) => {
       const result = check(npm, change);

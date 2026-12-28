@@ -15,7 +15,7 @@ The Jenkins connector indexes build metadata into the local SQLite index and exp
 ## Authenticate
 
 ```bash
-nimbus connector auth jenkins
+nimbus connector auth jenkins --username <user> --token <api_token> --api-base https://ci.example.com
 ```
 
 Stored in the Vault as `jenkins.base_url`, `jenkins.username`, and `jenkins.api_token`. The MCP server uses HTTP Basic auth and fetches a CSRF crumb for write operations.
