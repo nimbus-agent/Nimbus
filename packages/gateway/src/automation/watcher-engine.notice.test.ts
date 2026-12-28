@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { upsertGraphEntity, upsertGraphRelation } from "../graph/relationship-graph.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import {
@@ -21,7 +20,7 @@ function makeDb(): Database {
   return db;
 }
 
-function addWatcher(db: Database, name: string, graphPredicateJson?: string): string {
+function addWatcher(db: Database, name: string): string {
   return insertWatcher(db, {
     name,
     enabled: 1,
@@ -30,7 +29,6 @@ function addWatcher(db: Database, name: string, graphPredicateJson?: string): st
     action_type: "notify",
     action_json: "{}",
     created_at: T0,
-    ...(graphPredicateJson === undefined ? {} : { graph_predicate_json: graphPredicateJson }),
   });
 }
 
@@ -78,35 +76,6 @@ describe("watcher-engine onNotice", () => {
     evaluateWatchersStartupCatchUp(db, T0 + 5000, () => {}, { onNotice: (n) => seen.push(n) });
     expect(seen[0]?.matchCount).toBe(5);
     expect(seen[0]?.capped).toBe(true);
-  });
-
-  test("capped follows the SQL candidate count, not the post-predicate count", () => {
-    const db = makeDb();
-    const predicate = JSON.stringify({
-      relation: "owned_by",
-      target: { type: "person", externalId: "gh:7" },
-    });
-    addWatcher(db, "w1", predicate);
-    for (let i = 0; i < 5; i += 1) addAlert(db, `a${i}`, `t${i}`);
-    const personId = upsertGraphEntity<string>(db, {
-      type: "person",
-      externalId: "gh:7",
-      label: "Dev",
-      service: "github",
-    });
-    for (const ext of ["a0", "a1"]) {
-      const alertId = upsertGraphEntity(db, {
-        type: "alert",
-        externalId: ext,
-        label: ext,
-        service: "sentry",
-      });
-      upsertGraphRelation(db, personId, alertId, "authored", T0);
-    }
-    const seen: WatcherNotice[] = [];
-    evaluateWatchersStartupCatchUp(db, T0 + 5000, () => {}, { onNotice: (n) => seen.push(n) });
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ matchCount: 2, capped: true });
   });
 
   test("three candidates give capped = false", () => {

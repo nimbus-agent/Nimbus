@@ -38,6 +38,16 @@ interface BufferedEnvelope {
   readonly kind: NotificationKind;
 }
 
+/** A notification's params as an envelope: anything that is not an object carries none of its fields. */
+function envelopeOf(params: unknown): BriefEnvelope {
+  return typeof params === "object" && params !== null ? params : {};
+}
+
+/** A wait in the unit a person reads: whole seconds as seconds, anything else exact in milliseconds. */
+function waitText(ms: number): string {
+  return ms >= 1000 && ms % 1000 === 0 ? `${String(ms / 1000)} s` : `${String(ms)} ms`;
+}
+
 /** Cap on notifications held for a not-yet-bound waiter, so a misbehaving gateway cannot grow memory. */
 const MAX_BUFFERED_PER_AGENT = 32;
 
@@ -88,7 +98,7 @@ export class AgentBriefRouter {
       done: false,
     };
     waiter.timer = setTimeout(() => {
-      this.finish(waiter, new Error(`Agent timed out after ${String(timeoutMs)} ms`));
+      this.finish(waiter, new Error(`Agent timed out after ${waitText(timeoutMs)}`));
     }, timeoutMs);
     this.waiters.add(waiter);
 
@@ -125,10 +135,10 @@ export class AgentBriefRouter {
     if (this.bound.has(agentName)) return;
     this.bound.add(agentName);
     this.source.onNotification(`${agentName}.briefReady`, (params: unknown) => {
-      this.route(agentName, params as BriefEnvelope, "briefReady");
+      this.route(agentName, envelopeOf(params), "briefReady");
     });
     this.source.onNotification(`${agentName}.briefError`, (params: unknown) => {
-      this.route(agentName, params as BriefEnvelope, "briefError");
+      this.route(agentName, envelopeOf(params), "briefError");
     });
   }
 

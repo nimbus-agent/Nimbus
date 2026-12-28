@@ -70,7 +70,9 @@ describe("Watchers — relation candidates", () => {
       "upstream_of",
       "downstream_of",
     ]);
-    expect(screen.getByText("Authored, opened, or posted by target")).toBeInTheDocument();
+    expect(
+      screen.getByText("Assigned to the target, or authored, opened, or posted by them"),
+    ).toBeInTheDocument();
 
     fireEvent.change(select, { target: { value: "upstream_of" } });
     expect(screen.getByText("Direct outgoing edge to target")).toBeInTheDocument();
@@ -157,13 +159,37 @@ describe("Watchers — live predicate validation", () => {
       vi.advanceTimersByTime(1);
     });
     expect(watcherValidateConditionMock).toHaveBeenCalledTimes(1);
-    expect(watcherValidateConditionMock).toHaveBeenCalledWith(
-      JSON.stringify({ relation: "owned_by", target: { type: "person", externalId: "u-2" } }),
-      30 * 24 * 60 * 60 * 1000,
-    );
+    expect(watcherValidateConditionMock).toHaveBeenCalledWith({
+      graphPredicateJson: JSON.stringify({
+        relation: "owned_by",
+        target: { type: "person", externalId: "u-2" },
+      }),
+      conditionType: "incident_opened",
+      sinceMs: Date.now() - 30 * 24 * 60 * 60 * 1000,
+    });
     const result = screen.getByTestId("validation-result");
     expect(result).toHaveTextContent("2 matching item(s) in the last 30 days");
     expect(result.className).toContain("text-green-700");
+  });
+
+  it("counts again for another condition", async () => {
+    vi.useFakeTimers();
+    watcherValidateConditionMock.mockResolvedValue({ matchCount: 2 });
+    await openDialog();
+    enableGraph();
+    fillTargets("person", "u-1");
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    watcherValidateConditionMock.mockResolvedValue({ matchCount: 0 });
+    fireEvent.change(screen.getByLabelText("Condition type"), { target: { value: "alert_fired" } });
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(watcherValidateConditionMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ conditionType: "alert_fired" }),
+    );
+    expect(screen.getByTestId("validation-result")).toHaveTextContent("0 matching item(s)");
   });
 
   it("clears the result when a target becomes whitespace-only, without re-validating", async () => {

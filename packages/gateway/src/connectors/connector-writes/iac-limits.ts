@@ -46,8 +46,8 @@ export const IAC_LIMITS = Object.freeze({
 
 /**
  * The RUNNER's child budget for each iac tool, by bare tool id (D2 task 5): the time `IacRunner`
- * gives the child before it sends SIGTERM and rejects the call with its own fixed text (an apply
- * that outlives its budget is reported as possibly partly changed). The generic 60 s race would
+ * gives the child before it rejects the call with its own fixed text (an apply that outlives its
+ * budget is reported as possibly partly changed) and starts to end the child. The generic 60 s race would
  * kill a plan or an apply long before it can finish. This is NOT the dispatcher's race: that is
  * {@link iacDispatchTimeoutMs}, which is strictly longer, so the runner always settles first and
  * its message is the one the caller gets.
@@ -83,15 +83,16 @@ export const IAC_TOOL_TIMEOUTS_MS: Readonly<Record<string, number>> = Object.fre
   k8s_pod_delete: 60_000,
 });
 
-/** After the budget, the SIGTERM-to-SIGKILL grace of a plan and the other short tools. */
+/** After the budget, how long a plan and the other short tools get to finish before SIGTERM. */
 export const IAC_ESCALATE_AFTER_MS = 3_000;
 /**
  * The same grace for a Terraform apply or destroy and a CloudFormation deploy: a minute to write
- * state and release the lock before they are killed hard (a killed apply leaves a partly-written
- * state). The worst case a timed-out call holds its run is its budget plus this grace.
+ * state and release the lock. SIGTERM comes after it, because it ends the sandbox and Terraform in it
+ * at once (a killed apply leaves a partly-written state). The worst case a timed-out call holds its
+ * run is its budget plus this grace and the seconds from SIGTERM to SIGKILL.
  */
 export const IAC_APPLY_ESCALATE_AFTER_MS = 60_000;
-/** A plan child that answered gets the escalation plus this long to be reaped before the plan fails. */
+/** A plan child that answered gets SIGTERM, SIGKILL and this long to be reaped before the plan fails. */
 export const IAC_EXIT_WAIT_MS = IAC_ESCALATE_AFTER_MS + 5_000;
 /** Slack on top of the runner's worst case for the spawn and grant preparation before its timer starts. */
 export const IAC_DISPATCH_MARGIN_MS = 30_000;

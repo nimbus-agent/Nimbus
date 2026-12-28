@@ -156,7 +156,6 @@ export async function runWhyCli(args: string[]): Promise<void> {
   }
   await runAgentCli({
     agentName: "why",
-    ipcMethod: "agents.why",
     callParams: whyParamsFor(parsed.ref, parsed.line),
     guard: isWhyBriefLike,
     json: parsed.json,

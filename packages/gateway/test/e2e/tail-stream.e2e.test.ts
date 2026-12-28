@@ -208,6 +208,8 @@ async function startTestGateway(tag: string): Promise<TestGateway> {
       const client = new TailTestClient();
       await client.connect(paths.socketPath);
       clients.push(client);
+      // A frame first, as every real client sends: the named pipe gives a silent one no session.
+      await client.raw("gateway.ping", {});
       return client;
     },
 
