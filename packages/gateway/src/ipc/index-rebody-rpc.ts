@@ -12,13 +12,14 @@ import {
 } from "./index-rebody-rpc/params.ts";
 import {
   computePendingByService,
+  computePendingByType,
   computePendingMetaByService,
   resolveTargetServices,
 } from "./index-rebody-rpc/pending.ts";
 
 export {
   cannotImproveAmong,
-  REBODY_IMPROVABLE_SERVICES,
+  REBODY_IMPROVABLE_TYPES,
   REBODY_META_TARGETS,
   type RebodyMetaTarget,
 } from "./index-rebody-rpc/eligibility.ts";
@@ -30,6 +31,7 @@ export {
 export {
   buildTargetServicesSql,
   computePendingByService,
+  computePendingByType,
   computePendingMetaByService,
   resolveTargetServices,
 } from "./index-rebody-rpc/pending.ts";
@@ -45,7 +47,7 @@ export {
  * configured below `full` depth (`metadata_only`/`summary`) is coerced at
  * `upsertIndexedItemForSync` to never claim completeness, by design, for as
  * long as that setting holds — even for a service in
- * `REBODY_IMPROVABLE_SERVICES` below. `computePendingByService` counts both
+ * `REBODY_IMPROVABLE_TYPES` below. `computePendingByService` counts both
  * causes together, so a `--dry-run` for such a service reports a nonzero
  * pending count that a real run cannot shrink: `forceSync` still pays for a
  * real re-sync over the network, and the depth chokepoint still discards the
@@ -83,7 +85,7 @@ export {
  *     to recover bodies for a subset of items.
  *
  * Cost is a separate axis from completeness — do not assume "bounded window"
- * implies "will complete". `REBODY_IMPROVABLE_SERVICES` below tracks
+ * implies "will complete". `REBODY_IMPROVABLE_TYPES` below tracks
  * completeness: as of 2026-08-04, Gmail and Outlook are both bounded-window
  * (cheap, same request cost as before — `format=full` and the Graph
  * `$select=...,body` addition are free relative to the existing
@@ -211,15 +213,17 @@ async function runRebody(
 ): Promise<Record<string, unknown>> {
   if (p.dryRun === true) {
     const pending = computePendingByService(ctx.db);
+    const pendingByType = computePendingByType(ctx.db);
     return {
       dryRun: true,
       pending,
       pendingMeta: computePendingMetaByService(ctx.db),
-      cannotImprove: cannotImproveAmong(pending),
+      cannotImprove: cannotImproveAmong(pendingByType),
     };
   }
 
   const pendingBefore = computePendingByService(ctx.db);
+  const pendingByTypeBefore = computePendingByType(ctx.db);
   const pendingMetaBefore = computePendingMetaByService(ctx.db);
   const targets = resolveTargetServices(p, ctx.db);
   let succeeded = 0;
@@ -254,7 +258,7 @@ async function runRebody(
     failed,
     failedServices,
     warnings,
-    cannotImprove: cannotImproveAmong(pendingBefore),
+    cannotImprove: cannotImproveAmong(pendingByTypeBefore),
     pendingBefore,
     pendingAfter,
     pendingMetaBefore,

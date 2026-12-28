@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { gitlabMrMetadata } from "../connectors/_lib/gitlab/events.ts";
 import {
   createMemoryIndexDb,
@@ -19,67 +21,65 @@ import {
   buildTargetServicesSql,
   cannotImproveAmong,
   computePendingByService,
+  computePendingByType,
   computePendingMetaByService,
   IndexRebodyRpcError,
   parseRebodyParams,
-  REBODY_IMPROVABLE_SERVICES,
+  REBODY_IMPROVABLE_TYPES,
   REBODY_META_TARGETS,
   resolveTargetServices,
 } from "./index-rebody-rpc.ts";
 import { seedComplete, seedIncomplete } from "./testing/index-rebody-rpc.test-helpers.ts";
+import {
+  GATEWAY_SRC_ROOT,
+  scanItemBodyWriters,
+} from "./testing/rebody-item-writers.test-helpers.ts";
 
-describe("REBODY_IMPROVABLE_SERVICES", () => {
-  test("membership verified against every item-writing code path for each service (see file-header comment)", () => {
-    // Every item-writing call site for each of these passes body: (the declared-full variant):
-    //   bitbucket-sync.ts:137, confluence-sync.ts:150, discord-sync.ts:164,
-    //   github-sync.ts:207+247 (pr AND issue), _lib/gmail/api.ts:168, jira-sync.ts:268,
-    //   linear-sync.ts:175, notion-sync.ts:245, obsidian-sync.ts:78, outlook-sync.ts:74,
-    //   slack-sync.ts:282, snyk-issue-mapping.ts:117, _lib/teams/api.ts:88, monday-sync/item-row.ts.
-    for (const service of [
-      "bitbucket",
-      "confluence",
-      "discord",
-      "github",
-      "gmail",
-      "jira",
-      "linear",
-      "monday",
-      "notion",
-      "obsidian",
-      "outlook",
-      "slack",
-      "snyk",
-      "teams",
-    ]) {
-      expect(REBODY_IMPROVABLE_SERVICES.has(service)).toBe(true);
-    }
+describe("REBODY_IMPROVABLE_TYPES", () => {
+  test("matches every declared-full body writer in packages/gateway/src (AST drift guard)", () => {
+    const { fullBodyTypes, previewOnlyTypes } = scanItemBodyWriters();
+    const missingFromList = [...fullBodyTypes]
+      .filter((t) => !REBODY_IMPROVABLE_TYPES.has(t))
+      .sort((a, b) => a.localeCompare(b));
+    const listedButNotFull = [...REBODY_IMPROVABLE_TYPES]
+      .filter((t) => !fullBodyTypes.has(t))
+      .sort((a, b) => a.localeCompare(b));
+    const listedAsPreviewOnly = [...REBODY_IMPROVABLE_TYPES]
+      .filter((t) => previewOnlyTypes.has(t))
+      .sort((a, b) => a.localeCompare(b));
+    expect(missingFromList).toEqual([]);
+    expect(listedButNotFull).toEqual([]);
+    expect(listedAsPreviewOnly).toEqual([]);
   });
 
-  test("notion and confluence can now be improved by rebody", () => {
-    expect(REBODY_IMPROVABLE_SERVICES.has("notion")).toBe(true);
-    expect(REBODY_IMPROVABLE_SERVICES.has("confluence")).toBe(true);
-    expect(cannotImproveAmong({ notion: 3, confluence: 2, zoom: 1 })).toEqual(["zoom"]);
-  });
-
-  test("gmail and outlook can now be improved by rebody", () => {
-    expect(REBODY_IMPROVABLE_SERVICES.has("gmail")).toBe(true);
-    expect(REBODY_IMPROVABLE_SERVICES.has("outlook")).toBe(true);
-    expect(cannotImproveAmong({ gmail: 2, outlook: 1, zoom: 1 })).toEqual(["zoom"]);
-  });
-
-  test("zoom and nimbus are mixed (some item types migrated, some not) and are deliberately excluded", () => {
-    // zoom:transcript passes body: but zoom:meeting passes bodyPreview: — mixed at the service
-    // granularity rebody operates at, so zoom is excluded (the safe direction).
-    expect(REBODY_IMPROVABLE_SERVICES.has("zoom")).toBe(false);
-    // service:"nimbus" web_clip/research_brief pass body: but glossary_term passes bodyPreview: —
-    // same mixed-service reasoning.
-    expect(REBODY_IMPROVABLE_SERVICES.has("nimbus")).toBe(false);
-  });
-
-  test("an unknown/never-seen service defaults to cannot-improve — the point of inverting the list", () => {
-    expect(REBODY_IMPROVABLE_SERVICES.has("some-brand-new-connector-nobody-has-heard-of")).toBe(
-      false,
+  test("AST drift guard catches a connector changed from body to bodyPreview without updating the list", () => {
+    const rel = "connectors/firehydrant-incident-mapping.ts";
+    const original = readFileSync(join(GATEWAY_SRC_ROOT, rel), "utf8");
+    const mutated = original.replace("body: bodyOf(incident),", "bodyPreview: bodyOf(incident),");
+    expect(mutated).not.toBe(original);
+    const { fullBodyTypes, previewOnlyTypes } = scanItemBodyWriters(GATEWAY_SRC_ROOT, {
+      [rel]: mutated,
+    });
+    expect(fullBodyTypes.has("firehydrant:response_incident")).toBe(false);
+    expect(previewOnlyTypes.has("firehydrant:response_incident")).toBe(true);
+    expect([...REBODY_IMPROVABLE_TYPES].filter((t) => !fullBodyTypes.has(t))).toContain(
+      "firehydrant:response_incident",
     );
+  });
+
+  test("outlook, jira, firehydrant, google_drive, zoom, and nimbus are classified per item type", () => {
+    expect(REBODY_IMPROVABLE_TYPES.has("outlook:email")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("outlook:event")).toBe(false);
+    expect(REBODY_IMPROVABLE_TYPES.has("jira:issue")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("jira:alert")).toBe(false);
+    expect(REBODY_IMPROVABLE_TYPES.has("firehydrant:response_incident")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("google_drive:doc")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("google_drive:file")).toBe(false);
+    expect(REBODY_IMPROVABLE_TYPES.has("zoom:transcript")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("zoom:meeting")).toBe(false);
+    expect(REBODY_IMPROVABLE_TYPES.has("nimbus:web_clip")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("nimbus:glossary_term")).toBe(false);
+    expect(REBODY_IMPROVABLE_TYPES.has("some-brand-new-connector:item")).toBe(false);
   });
 });
 
@@ -88,21 +88,47 @@ describe("cannotImproveAmong", () => {
     expect(cannotImproveAmong({})).toEqual([]);
   });
 
-  test("filters to cannot-improve services only, sorted", () => {
-    expect(cannotImproveAmong({ slack: 2, figma: 5, jira: 1, zoom: 3 })).toEqual(["figma", "zoom"]);
+  test("names whole services when no type is improvable, and service:type when only some are", () => {
+    expect(
+      cannotImproveAmong({
+        "slack:message": 2,
+        "figma:file": 3,
+        "figma:comment": 2,
+        "jira:issue": 1,
+        "jira:alert": 4,
+        "outlook:email": 1,
+        "outlook:event": 2,
+        "firehydrant:response_incident": 1,
+        "zoom:meeting": 3,
+      }),
+    ).toEqual(["figma", "jira:alert", "outlook:event", "zoom:meeting"]);
   });
 
-  test("a pending map with no cannot-improve services yields empty list", () => {
-    expect(cannotImproveAmong({ slack: 2, jira: 1 })).toEqual([]);
+  test("a pending map with only improvable types yields empty list", () => {
+    expect(
+      cannotImproveAmong({
+        "slack:message": 2,
+        "jira:issue": 1,
+        "firehydrant:response_incident": 1,
+      }),
+    ).toEqual([]);
   });
 
-  test("a service absent from REBODY_IMPROVABLE_SERVICES is reported as cannot-improve by default", () => {
-    // This is the behavior the inversion buys: an unrecognized service (never explicitly
-    // hardcoded as an exception) is still flagged, because it is simply absent from the
-    // inclusion list — no maintenance action was needed to catch it.
-    expect(cannotImproveAmong({ "totally-unknown-service": 4 })).toEqual([
+  test("a service absent from REBODY_IMPROVABLE_TYPES is reported by service name by default", () => {
+    expect(cannotImproveAmong({ "totally-unknown-service:item": 4 })).toEqual([
       "totally-unknown-service",
     ]);
+  });
+});
+
+describe("computePendingByType", () => {
+  test("groups incomplete rows by service:type, excluding complete rows", () => {
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    seedIncomplete(db, "outlook", "1", "email");
+    seedIncomplete(db, "outlook", "2", "event");
+    seedComplete(db, "outlook", "3", "email");
+    expect(computePendingByType(db)).toEqual({ "outlook:email": 1, "outlook:event": 1 });
   });
 });
 
