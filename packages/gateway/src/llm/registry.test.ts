@@ -253,9 +253,14 @@ describe("LlmRegistry.getRouterStatus", () => {
     const reg = new LlmRegistry({ config: DEFAULT_CONFIG, db: ROUTING_DB });
     reg.addRoute(makeProvider("ollama", { available: true }), DEFAULT_CONFIG.localModel);
     const status = await reg.getRouterStatus();
-    expect(status).toBeDefined();
-    // The exact shape lives in LlmRouter; just confirm the call doesn't throw
-    // and returns a defined value.
+    // The entries themselves are LlmRouter's to test; here only that its answer comes through.
+    expect(Object.keys(status).sort()).toEqual([
+      "agent_step",
+      "classification",
+      "reasoning",
+      "summarisation",
+    ]);
+    expect(status).toEqual(await reg.llmRouter.getStatus());
   });
 });
 

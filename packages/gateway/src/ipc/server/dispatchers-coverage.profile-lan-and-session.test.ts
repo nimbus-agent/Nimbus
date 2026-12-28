@@ -50,21 +50,18 @@ describe("tryDispatchProfileRpc — error remapping + miss", () => {
 // Data RPC — platform branches + catch
 // ---------------------------------------------------------------------------
 describe("tryDispatchDataRpc — platform detection branches", () => {
-  test("data.export proceeds (covers the platform detection branch that is active on CI)", async () => {
-    // On Linux CI: the else branch assigns rpcPlatform = "linux". On Windows: win32. On mac: darwin.
-    // We just need the code to execute — the existing tests only check the error path without
-    // localIndex. With localIndex present it goes through the toolExecutor branch.
+  test("data.export with a local index is routed, and refused without a passphrase", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const ctx = makeCtx({ localIndex });
-    let caught: unknown;
-    try {
-      await tryDispatchDataRpc(ctx, "data.export", { output: "/tmp/out.zip" }, "c1");
-    } catch (e) {
-      caught = e;
-    }
-    // Either a RpcMethodError (from DataRpcError) or a plain error is fine
-    expect(caught).toBeDefined();
+    const refused = await tryDispatchDataRpc(
+      ctx,
+      "data.export",
+      { output: "/tmp/out.zip" },
+      "c1",
+    ).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(RpcMethodError);
+    expect(refused).toMatchObject({ rpcCode: -32602, message: "Missing param: passphrase" });
   });
 });
 

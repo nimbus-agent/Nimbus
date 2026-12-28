@@ -170,9 +170,11 @@ describe("compareVersionQuality", () => {
     });
   });
   test("rise", () => {
-    const r = cmp(quality(71, 100), quality(92, 100));
-    expect(r.text).toBe("quality 71 → 92 (+21)");
-    if (r.state === "compared") expect(r.delta).toBe(21);
+    expect(cmp(quality(71, 100), quality(92, 100))).toMatchObject({
+      state: "compared",
+      delta: 21,
+      text: "quality 71 → 92 (+21)",
+    });
   });
   test("same score, same cases", () => {
     expect(cmp(quality(92, 100), quality(92, 100)).text).toBe("quality unchanged at 92/100");

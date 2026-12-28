@@ -190,6 +190,10 @@ describe("the Windows ledger keeps one entry per live profile (review item 1)", 
 
 describe("a child a previous gateway left (review item 7, boot sweep)", () => {
   const live = (): string => join(iacRoot, "live-children.json");
+  /** Waits for `check`, at most two seconds; the test's own expectation then says what is missing. */
+  const until = async (check: () => boolean): Promise<void> => {
+    for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(10);
+  };
 
   test("a recorded child that is still alive stops the sweep and locks its workdir", async () => {
     const removed: string[] = [];
@@ -274,15 +278,15 @@ describe("a child a previous gateway left (review item 7, boot sweep)", () => {
   test("a started child is recorded with its workdir and forgotten when it exits", async () => {
     rmSync(live(), { force: true });
     const { r, children } = runner("hang", { timeoutsMs: { iac_terraform_plan: 60_000 } });
-    (children as FakeChild[]).length = 0;
     const run = await openRun(r);
-    const spawned = r.execute("iac_terraform_plan", PLAN_INPUT);
-    spawned.catch(() => undefined);
-    await new Promise((res) => setTimeout(res, 30));
-    const child = children[0] as FakeChild & { pid?: number };
-    expect(child).toBeDefined();
-    // FakeChild has no pid: nothing is recorded for it
+    const spawned = r.execute("iac_terraform_plan", PLAN_INPUT).catch((e: unknown) => e);
+    await until(() => children.length > 0 && existsSync(live()));
+    const recorded = (): unknown => JSON.parse(readFileSync(live(), "utf8"));
+    const child = children[0] as FakeChild;
+    expect(recorded()).toEqual([{ pid: child.pid, workdir: work }]);
     child.exit(0);
+    expect(await spawned).toBeInstanceOf(Error);
+    expect(recorded()).toEqual([]);
     run.release();
   });
 });

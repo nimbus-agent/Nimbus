@@ -50,12 +50,16 @@ describe("dispatchIdentityRpc", () => {
     );
     expect(bind.kind).toBe("hit");
     expect(ctx.identityStore.activePeerIdsFor("u1")).toEqual(["peer:alice"]);
-    const list = await dispatchIdentityRpc("scim.listUsers", {}, ctx);
-    if (list.kind === "hit") expect((list.value as { users: unknown[] }).users).toHaveLength(1);
+    expect(await dispatchIdentityRpc("scim.listUsers", {}, ctx)).toMatchObject({
+      kind: "hit",
+      value: { users: [{ externalId: "u1", userName: "alice", email: "a@acme.com" }] },
+    });
   });
   test("identity.login returns a jobId (long-running)", async () => {
-    const out = await dispatchIdentityRpc("identity.login", {}, freshCtx());
-    if (out.kind === "hit") expect((out.value as { jobId: string }).jobId).toBe("login-1");
+    expect(await dispatchIdentityRpc("identity.login", {}, freshCtx())).toEqual({
+      kind: "hit",
+      value: { jobId: "login-1" },
+    });
   });
   test("unknown method is a miss", async () => {
     expect((await dispatchIdentityRpc("identity.bogus", {}, freshCtx())).kind).toBe("miss");
@@ -67,8 +71,10 @@ describe("dispatchIdentityRpc", () => {
     expect(out.kind).toBe("hit");
     if (out.kind === "hit") expect((out.value as { ok: boolean }).ok).toBe(true);
     // The session row is gone; status now reports loggedIn:false.
-    const status = await dispatchIdentityRpc("identity.status", {}, ctx);
-    if (status.kind === "hit") expect((status.value as { loggedIn: boolean }).loggedIn).toBe(false);
+    expect(await dispatchIdentityRpc("identity.status", {}, ctx)).toEqual({
+      kind: "hit",
+      value: { loggedIn: false },
+    });
   });
 
   test("identity.bind for an unknown email throws IdentityRpcError(-32602)", async () => {
@@ -95,15 +101,10 @@ describe("dispatchIdentityRpc", () => {
   test("identity.listBindings: known email → peers, unknown email → empty", async () => {
     const ctx = freshCtx();
     await dispatchIdentityRpc("identity.bind", { email: "a@acme.com", peerId: "peer:y" }, ctx);
-    const known = await dispatchIdentityRpc("identity.listBindings", { email: "a@acme.com" }, ctx);
-    if (known.kind === "hit")
-      expect((known.value as { peers: string[] }).peers).toEqual(["peer:y"]);
-    const unknown = await dispatchIdentityRpc(
-      "identity.listBindings",
-      { email: "ghost@acme.com" },
-      ctx,
-    );
-    if (unknown.kind === "hit") expect((unknown.value as { peers: string[] }).peers).toEqual([]);
+    const bindings = (email: string) =>
+      dispatchIdentityRpc("identity.listBindings", { email }, ctx);
+    expect(await bindings("a@acme.com")).toEqual({ kind: "hit", value: { peers: ["peer:y"] } });
+    expect(await bindings("ghost@acme.com")).toEqual({ kind: "hit", value: { peers: [] } });
   });
 
   test("scim.status reports the SCIM user count", async () => {

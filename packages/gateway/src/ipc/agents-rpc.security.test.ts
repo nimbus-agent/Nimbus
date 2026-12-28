@@ -106,9 +106,16 @@ describe("agents.security serves only the owner's cli and ui connections", () =>
 
   test("ui is served like cli", async () => {
     const db = freshDb();
-    const { seen, out } = call({}, db, undefined, "ui");
-    await out;
-    expect(await brief(seen)).toBeDefined();
+    projectOnlyFinding(db);
+    const answers: unknown[] = [];
+    for (const kind of ["cli", "ui"] as const) {
+      const { seen, out } = call({}, db, undefined, kind);
+      await out;
+      const { top, unattributed } = (await brief(seen)).findings;
+      answers.push({ top, unattributed });
+    }
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[1]).toMatchObject({ unattributed: { count: 1 } });
     db.close();
   });
 });
