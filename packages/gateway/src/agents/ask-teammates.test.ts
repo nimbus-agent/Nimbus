@@ -158,7 +158,7 @@ describe.each(["ghost", "conflicts"] as const)(
         titles: [],
         gaps: ["no teammate was asked: a sweep stays on this machine"],
       });
-      expect(bob.asked.length).toBe(askedBefore);
+      expect(bob.asked).toHaveLength(askedBefore);
     });
 
     test("a night job that names one file asks as the command does; one that sweeps does not", async () => {
@@ -180,7 +180,7 @@ describe.each(["ghost", "conflicts"] as const)(
         sweep: { kind: "symbols", maxSubjects: 1, pathPrefix: null },
       });
       expect(swept.status).toBe("done");
-      expect(bob.asked.length).toBe(askedBefore);
+      expect(bob.asked).toHaveLength(askedBefore);
       expect(await invoke(job)).toMatchObject({
         status: "done",
         briefMarkdown: expect.stringContaining("Fix the race in session.ts"),

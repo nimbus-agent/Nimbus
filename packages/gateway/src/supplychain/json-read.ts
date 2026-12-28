@@ -1,12 +1,11 @@
 /** Reading fields of a reply whose shape is not trusted. */
+
+import { isRecord } from "../util/json-object.ts";
 import { AnswerGap, GAPS } from "./gaps.ts";
 
 export type Json = Readonly<Record<string, unknown>>;
 
-export const isJson = (v: unknown): v is Json =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
-export const objects = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isJson) : []);
+export const objects = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isRecord) : []);
 
 /** The objects of a list an answer must have: without one it says nothing, which is not "none". */
 export function listed(v: unknown, from: string): Json[] {
@@ -23,6 +22,6 @@ export function text(v: unknown): string | null {
 
 export function field(v: unknown, ...path: readonly string[]): unknown {
   let at = v;
-  for (const key of path) at = isJson(at) ? at[key] : undefined;
+  for (const key of path) at = isRecord(at) ? at[key] : undefined;
   return at;
 }

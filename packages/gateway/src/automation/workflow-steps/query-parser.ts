@@ -1,6 +1,7 @@
 /** The closed form of a declared query, and the query row that carries one. */
 
-import { isPlainRecord, onlyKeys, parseLabel, refuse } from "../workflow-step-base.ts";
+import { isRecord } from "../../util/json-object.ts";
+import { onlyKeys, parseLabel, refuse } from "../workflow-step-base.ts";
 import type { DeclaredPredicate, DeclaredQuery, QueryWorkflowStep } from "./types.ts";
 
 /** A query limit is required and at most this many. */
@@ -24,7 +25,7 @@ function parseAgePredicate(raw: Record<string, unknown>, where: string): Declare
 }
 
 function parsePredicate(raw: unknown, where: string): DeclaredPredicate {
-  if (!isPlainRecord(raw)) refuse(`${where}: a predicate must be an object`);
+  if (!isRecord(raw)) refuse(`${where}: a predicate must be an object`);
   const keys = Object.keys(raw);
   if (typeof raw["olderThanDays"] === "number" || typeof raw["newerThanDays"] === "number") {
     return parseAgePredicate(raw, where);
@@ -68,7 +69,7 @@ export function isSelectableColumn(select: string): boolean {
 }
 
 export function parseDeclaredQuery(raw: unknown, where: string): DeclaredQuery {
-  if (!isPlainRecord(raw)) refuse(`${where}: query must be an object`);
+  if (!isRecord(raw)) refuse(`${where}: query must be an object`);
   onlyKeys(raw, ["service", "type", "where", "select", "distinct", "limit"], where);
   const service = raw["service"];
   const type = raw["type"];

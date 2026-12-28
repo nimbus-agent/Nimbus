@@ -8,6 +8,7 @@
 // bounds: AWS only, USD only (the report carries no currency), not yet verified against a live account.
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { isRecord } from "../util/json-object.ts";
 import type { CostLine } from "./cost-line.ts";
 
 export const CLOUDHEALTH_SOURCE = "cloudhealth";
@@ -26,9 +27,6 @@ export type CloudhealthParse =
       readonly lines: readonly CostLine[];
     }
   | { readonly ok: false; readonly reason: string };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 class Refused extends Error {}
 

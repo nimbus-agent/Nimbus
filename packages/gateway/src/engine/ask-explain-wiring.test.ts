@@ -286,10 +286,7 @@ describe("recorder wiring (spec §4.2)", () => {
     });
     const last = r.last();
     expect(last?.route).toBe("agent_tools");
-    // `fakeConversationalAgent`'s `stream` closure yields an empty `fullStream` and resolves
-    // `text` directly, so `runViaAgent`'s `!streamedAnyToken` fallback in `answerConversationally`
-    // does not apply here (that fallback lives in the LOCAL-router path, not the agent path) —
-    // what this pins is that the turn completes and is recorded, not a specific chunk count.
-    expect(chunks.length).toBeGreaterThanOrEqual(0);
+    // Only a turn that went through `agent.stream` sends a piece: `generate` sends none.
+    expect(chunks.join("")).toBe("agent reply");
   });
 });

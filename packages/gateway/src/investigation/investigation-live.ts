@@ -20,6 +20,7 @@ import type {
 } from "../incident/investigate-live-types.ts";
 import { oneLine } from "../incident/lanes/caps.ts";
 import type { MakeExecutor } from "../incident/remediation.ts";
+import { isRecord } from "../util/json-object.ts";
 
 /**
  * `nimbus incident investigate --live` (owner ruling 9, Phase 10 IC9a's open remainder; invariant I57 (a)
@@ -77,8 +78,6 @@ export type LiveInvestigator = {
   }): Promise<Investigation>;
 };
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const num = (v: unknown): number | null => {
   if (typeof v === "number" && Number.isFinite(v)) return v;

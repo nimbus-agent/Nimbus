@@ -3,6 +3,7 @@
 // canonical provider. Pure (D48). Fail closed: one row that does not match the documented shape leaves the whole
 // month unmapped. The sync handles the request's row limit (`FLEXERA_ROW_LIMIT`).
 
+import { isRecord } from "../util/json-object.ts";
 import type { CostLine } from "./cost-line.ts";
 import { canonicalProvider } from "./provider-alias.ts";
 
@@ -17,9 +18,6 @@ const DAY_PREFIX = /^(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?:$|T)/;
 export type FlexeraMap =
   | { readonly ok: true; readonly byProvider: ReadonlyMap<string, readonly CostLine[]> }
   | { readonly ok: false; readonly reason: string };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A required non-blank string, trimmed, or `undefined`. */
 function required(v: unknown): string | undefined {

@@ -1,6 +1,8 @@
 // packages/gateway/src/connectors/connector-writes/remote-content/notion.ts
 // Part of the remote-content detectors; see `../remote-content.ts` for the rules and the entry point.
 
+import { isRecord } from "../../../util/json-object.ts";
+
 // ---------------------------------------------------------------------------------------------
 // R8: Notion block and property JSON. `JSON.parse`, then an iterative walk with an explicit stack
 // over every array element and every own enumerable key (`Object.entries`, so a JSON `__proto__`
@@ -40,12 +42,8 @@ const NOTION_REFUSED_TYPES: ReadonlySet<string> = new Set([
   "link_mention",
 ]);
 
-function isPlainObject(v: unknown): v is Readonly<Record<string, unknown>> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function hasOwnUrl(v: unknown): boolean {
-  return isPlainObject(v) && Object.keys(v).some((k) => k.toLowerCase() === "url");
+  return isRecord(v) && Object.keys(v).some((k) => k.toLowerCase() === "url");
 }
 
 /** R8 (a)-(d) on one plain object's own keys. */
@@ -63,7 +61,7 @@ function notionObjectRefused(obj: Readonly<Record<string, unknown>>): boolean {
 /** The children to walk of an array or plain object node; `undefined` when the object is refused. */
 function notionChildrenOf(value: unknown): readonly unknown[] | undefined {
   if (Array.isArray(value)) return value;
-  if (!isPlainObject(value) || notionObjectRefused(value)) return undefined;
+  if (!isRecord(value) || notionObjectRefused(value)) return undefined;
   return Object.values(value);
 }
 
@@ -75,14 +73,14 @@ export function notionRemote(text: string, shape: "blocks" | "properties"): bool
   } catch {
     return true;
   }
-  if (shape === "blocks" ? !Array.isArray(root) : !isPlainObject(root)) return true;
+  if (shape === "blocks" ? !Array.isArray(root) : !isRecord(root)) return true;
   const stack: { readonly value: unknown; readonly depth: number }[] = [{ value: root, depth: 1 }];
   let nodes = 0;
   for (let top = stack.pop(); top !== undefined; top = stack.pop()) {
     nodes++;
     if (nodes > NOTION_SCAN_MAX_NODES) return true;
     const { value, depth } = top;
-    if (!Array.isArray(value) && !isPlainObject(value)) continue;
+    if (!Array.isArray(value) && !isRecord(value)) continue;
     const children = notionChildrenOf(value);
     if (children === undefined) return true;
     if (depth > NOTION_SCAN_MAX_DEPTH) return true;

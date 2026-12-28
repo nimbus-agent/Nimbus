@@ -1,2 +1,0 @@
-- **2026-12-28: holding Ctrl+C in `nimbus tui` no longer closes the app on a busy computer (`packages/cli/src/tui/constants.ts`; no schema, invariant or IPC change).**
-  What changed: after a Ctrl+C that stops the model, further ones are ignored while the key is held. A pause of 150 ms between two repeats already counted as letting go, so the next two repeats closed the app. It now takes half a second without a Ctrl+C.

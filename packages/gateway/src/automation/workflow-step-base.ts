@@ -5,10 +5,6 @@
 /** A strict-kind row (query / write / report) that broke a rule, or a malformed array. */
 export class WorkflowStepsError extends Error {}
 
-export function isPlainRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
 export function refuse(message: string): never {
   throw new WorkflowStepsError(message);
 }

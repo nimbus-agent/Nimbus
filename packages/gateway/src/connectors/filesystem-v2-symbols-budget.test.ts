@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { initGitRepo } from "../../test/helpers/git-repo.ts";
 import { rmDirWithRetry } from "../../test/helpers/rm-dir-with-retry.ts";
 import { resolveWhySubject } from "../agents/_lib/why-subject.ts";
 import {
@@ -125,7 +126,7 @@ describe("the per-run blame limit", () => {
   test("a sync gives its two git roots one limit between them", async () => {
     const roots = ["a", "b"].map((n) => {
       const path = tempRoot(five((i) => `def ${n}${String(i)}(): ...\n`));
-      expect(Bun.spawnSync(["git", "init", "-q", path]).exitCode).toBe(0);
+      initGitRepo(path);
       return {
         path,
         gitAware: false,

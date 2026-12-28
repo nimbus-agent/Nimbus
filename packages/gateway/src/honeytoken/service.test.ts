@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { git, initGitRepo } from "../../test/helpers/git-repo.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { dispatchHoneytokenRpc, type HoneytokenRpcDeps } from "../ipc/honeytoken-rpc.ts";
 import type { NotificationService } from "../platform/types.ts";
@@ -142,12 +143,10 @@ describe("plant", () => {
   });
 
   test("with the real git: refused for a tracked file, taken for an ignored one", async () => {
-    const git = (...args: string[]) =>
-      Bun.spawnSync(["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.test", ...args]);
-    if (git("init", "-q").exitCode !== 0) throw new Error("git is needed for this test");
+    initGitRepo(dir);
     writeFileSync(join(dir, ".gitignore"), ".env*\n");
     writeFileSync(join(dir, ".env.shared"), "A=1\n");
-    git("add", "-f", ".env.shared");
+    git(dir, "add", "-f", ".env.shared");
     const real = new HoneytokenService({ db, vault, dataDir });
     await expect(real.plant(join(dir, ".env.shared"), ["github"])).rejects.toThrow(
       "git does not ignore",

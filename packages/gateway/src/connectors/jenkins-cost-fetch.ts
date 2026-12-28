@@ -11,6 +11,7 @@
 // stored lines are kept); 429 penalises the shared `jenkins` limiter and retries; a 5xx or a body that is not the
 // documented shape retries (a body that is not a report must never clear a stored month).
 import type { SyncContext } from "../sync/types.ts";
+import { isRecord } from "../util/json-object.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
 import { costVendorRequest } from "./cost-vendor-request.ts";
 import { JENKINS_JOBS_API_TREE, type JenkinsApiJobNode } from "./jenkins-api-jobs.ts";
@@ -64,9 +65,6 @@ type Reply =
   | { kind: "not_found" }
   | { kind: "denied" }
   | Exclude<CostMonthOutcome, { kind: "ok" }>;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 async function request(c: JenkinsConn, url: string, host: string): Promise<Reply> {
   const reply = await costVendorRequest(c.ctx, "jenkins", () =>

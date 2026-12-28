@@ -1,6 +1,7 @@
 /** The steps that read GitHub for one listed repository. Each stores its rows, or throws a gap. */
 import { SLSA_PROVENANCE_V1, verifyAttestation } from "../sigstore/verify-attestation.ts";
 import { inOrder } from "../util/in-order.ts";
+import { isRecord } from "../util/json-object.ts";
 import {
   BUNDLE_MAX_BYTES,
   GITHUB_API,
@@ -11,7 +12,7 @@ import {
   type SupplyChainClient,
 } from "./fetch.ts";
 import { GAPS, StepGap } from "./gaps.ts";
-import { field, isJson, type Json, listed, objects, text } from "./json-read.ts";
+import { field, type Json, listed, objects, text } from "./json-read.ts";
 import { parsePackageUrl, withVersion } from "./package-url.ts";
 import type { SupplyChainStore } from "./store.ts";
 import type {
@@ -260,7 +261,7 @@ const NO_PROVENANCE: FileProvenance = {
 
 async function bundleOf(client: SupplyChainClient, entry: Json): Promise<Uint8Array> {
   const { bundle, bundle_url: address } = entry;
-  if (isJson(bundle)) return new TextEncoder().encode(JSON.stringify(bundle));
+  if (isRecord(bundle)) return new TextEncoder().encode(JSON.stringify(bundle));
   if (typeof address === "string") return client.githubBundle(address);
   throw new StepGap(GAPS.unreadable("GitHub"));
 }

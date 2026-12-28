@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { git, initGitRepo } from "../../test/helpers/git-repo.ts";
 import {
   parseRemoteUrl,
   type RemoteSpawn,
@@ -285,10 +286,6 @@ describe("remoteUrlOf never answers for an enclosing checkout", () => {
 
   describe("against real git", () => {
     let base = "";
-    const git = (cwd: string, ...args: string[]) => {
-      const r = Bun.spawnSync(["git", ...args], { cwd, windowsHide: true, stderr: "pipe" });
-      if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed`);
-    };
     beforeEach(() => {
       base = mkdtempSync(join(tmpdir(), "nimbus-remote-"));
     });
@@ -299,7 +296,7 @@ describe("remoteUrlOf never answers for an enclosing checkout", () => {
     test("an empty .git inside an outer repository with an origin: null, not the outer origin", async () => {
       const outer = join(base, "outer");
       mkdirSync(outer);
-      git(outer, "init", "-q");
+      initGitRepo(outer);
       git(outer, "remote", "add", "origin", "https://github.com/acme/outer.git");
       const inner = join(outer, "pkg", "inner");
       mkdirSync(join(inner, ".git"), { recursive: true });
@@ -315,7 +312,7 @@ describe("remoteUrlOf never answers for an enclosing checkout", () => {
     test("a worktree-style .git file still resolves to its own repository", async () => {
       const main = join(base, "main");
       mkdirSync(main);
-      git(main, "init", "-q");
+      initGitRepo(main);
       git(main, "remote", "add", "origin", "https://github.com/acme/main.git");
       const linked = join(base, "linked");
       mkdirSync(linked);

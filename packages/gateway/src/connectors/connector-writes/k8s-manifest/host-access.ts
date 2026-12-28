@@ -1,7 +1,8 @@
 // What the model may never apply: a manifest that reaches the node or binds cluster rights.
 
+import { isRecord } from "../../../util/json-object.ts";
 import { isDnsLabel, K8S_LIMITS, K8S_MODEL_REFUSALS } from "../k8s-limits.ts";
-import { isObj, loadDocuments, own, parseK8sManifest } from "./manifest-parse.ts";
+import { loadDocuments, own, parseK8sManifest } from "./manifest-parse.ts";
 import { manifestTextRefusal } from "./text-prescan.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -36,10 +37,10 @@ function entryHoldsHostAccess(key: string, value: unknown): boolean {
     case "procMount":
       return value !== "Default";
     case "capabilities":
-      return isObj(value) && Object.hasOwn(value, "add") && !isEmptyList(value["add"]);
+      return isRecord(value) && Object.hasOwn(value, "add") && !isEmptyList(value["add"]);
     case "seccompProfile":
     case "appArmorProfile":
-      return isObj(value) && Object.hasOwn(value, "type") && !isConfined(value["type"]);
+      return isRecord(value) && Object.hasOwn(value, "type") && !isConfined(value["type"]);
     case "seLinuxOptions":
       return !isBaselineSeLinux(value);
     default:
@@ -62,7 +63,7 @@ const BASELINE_SELINUX_TYPES: ReadonlySet<string> = new Set([
  * other key than `level`. Anything else (another type, a user or role, a non-mapping) is refused.
  */
 function isBaselineSeLinux(v: unknown): boolean {
-  if (!isObj(v)) return false;
+  if (!isRecord(v)) return false;
   for (const key of Object.keys(v)) {
     const value = v[key];
     if (key === "level") continue;
@@ -90,7 +91,7 @@ function isConfined(type: unknown): boolean {
 function holdsHostAccess(node: unknown, depth: number): boolean {
   if (depth > K8S_LIMITS.maxYamlDepth + 2) return true; // deeper than the parser allows: refuse
   if (Array.isArray(node)) return node.some((el) => holdsHostAccess(el, depth + 1));
-  if (!isObj(node)) return false;
+  if (!isRecord(node)) return false;
   for (const key of Object.keys(node)) {
     const value = node[key];
     if (entryHoldsHostAccess(key, value) || holdsHostAccess(value, depth + 1)) return true;
@@ -111,7 +112,7 @@ export function k8sModelRefusal(input: Readonly<Record<string, unknown>>): strin
   // full parse below would refuse them without naming the RBAC ruling.
   const docs = loadDocuments(manifest as string);
   if (docs === undefined) return K8S_MODEL_REFUSALS.unreadable;
-  const rbac = docs.some((d) => isObj(d) && RBAC_KINDS.has(String(own(d, "kind"))));
+  const rbac = docs.some((d) => isRecord(d) && RBAC_KINDS.has(String(own(d, "kind"))));
   if (rbac) return K8S_MODEL_REFUSALS.rbacKind;
   if (!isDnsLabel(namespace)) return K8S_MODEL_REFUSALS.unreadable;
   const parsed = parseK8sManifest(manifest, namespace);

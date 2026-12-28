@@ -1,4 +1,6 @@
 // packages/gateway/src/connectors/connector-writes/flags.ts
+
+import { isRecord } from "../../util/json-object.ts";
 import {
   beforeReplyJson,
   excerptHead,
@@ -17,10 +19,6 @@ import {
   withBefore,
   withPreview,
 } from "./types.ts";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** Compact JSON of any value for display; `undefined` when it cannot be encoded. */
 function jsonText(v: unknown): string | undefined {

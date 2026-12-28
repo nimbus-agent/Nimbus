@@ -136,7 +136,8 @@ describe("connector.writesEnable", () => {
   });
 
   test("it requires a toolExecutor", async () => {
-    await refusal(call("connector.writesEnable", { service: "github" }));
+    const msg = await refusal(call("connector.writesEnable", { service: "github" }));
+    expect(msg).toBe("connector.writesEnable requires a toolExecutor");
   });
 });
 

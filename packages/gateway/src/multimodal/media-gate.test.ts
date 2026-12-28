@@ -308,7 +308,8 @@ describe("understandArtifact — ordered refusals", () => {
         }),
       },
     );
-    if (res.ok) expect("framesSampled" in res.outcome).toBe(false);
+    // Strict: a count that is present but undefined fails too.
+    expect(res).toStrictEqual({ ok: true, outcome: { text: "t", model: "m", isLocal: true } });
   });
 
   test("the gate passes a bytes source straight through to the understander", async () => {

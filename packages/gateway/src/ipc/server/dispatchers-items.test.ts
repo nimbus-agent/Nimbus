@@ -116,8 +116,7 @@ describe("tryDispatchItemsRpc", () => {
       { url: "https://github.com/a/b/pull/1" },
       "c1",
     );
-    expect(out).not.toBe(phase4RpcSkipped);
-    expect(out).toBeDefined();
+    expect(out).toEqual({ found: false, reason: "not_indexed", service: null, fetchable: false });
   });
 
   test("resolveFetchable reaches the {url} answer", async () => {

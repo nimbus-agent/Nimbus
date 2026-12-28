@@ -1,3 +1,4 @@
+import { isRecord } from "../util/json-object.ts";
 import type { PushDelivery } from "./push-runner.ts";
 
 /** Coalesced ids the summary post lists; the rest stay reachable locally (design: 2026-10-02-oncall-push-chatops-design.md § 3). */
@@ -43,10 +44,6 @@ export type HeadlineBrief = {
     readonly finishedAtMs: number | null;
   } | null;
 };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 /**
  * The two fields the headline needs from a stored `OncallBrief` (the `briefReady` `findings`). There

@@ -236,7 +236,7 @@ export const CI_ONLY_GATES: readonly string[] = [
   "audit:cla-coverage", // needs network + gh (reads each public repo's cla.yml, contents:read); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
   "audit:review-coverage", // needs network + gh (reads each public repo's .coderabbit.yaml, contents:read); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
   "audit:pin-freshness", // needs network + gh (release + tag reads per pinned action); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
-  "audit:ci-latency", // needs network + gh (Actions API across 9 repos); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
+  "audit:ci-latency", // needs network + gh (Actions API across the org's active repos); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
   "audit:ci-latency:update-baseline", // explicit human action that rewrites the committed baseline; never a gate
   "audit:release-staleness", // needs network + gh (public reads across release + channel repos); runs DAILY in release-channel-drift.yml with --strict (moved out of the weekly org-drift-sweep 2026-08-09), never the local FAST tier
   "audit:actions-allowlist", // needs network + gh (reads each repo's Actions permissions); runs only in org-drift-sweep.yml with --strict, never the local FAST tier

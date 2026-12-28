@@ -4,6 +4,8 @@
 // `flags.ts` so that file stays under the `audit:file-size` limit. Spread into the one row table by
 // `index.ts`. As in `flags.ts`, the environment comes FIRST in each preview (target, summary and
 // field order): the same change in production and in staging must not look alike.
+
+import { isRecord } from "../../util/json-object.ts";
 import { beforeReplyJson, excerptHead, nonEmptyString, presentFields } from "./before-select.ts";
 import { switchChange } from "./flags.ts";
 import {
@@ -14,10 +16,6 @@ import {
   withBefore,
   withPreview,
 } from "./types.ts";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** A count from a `*NotShown` key: a positive finite number, else 0. */
 function notShown(v: unknown): number {

@@ -16,7 +16,9 @@
  *   - a thrown fetch contributes only its `name`, never its `message` -- Gemini puts the API key in
  *     the URL query string and a fetch failure message embeds the URL.
  */
+
 import { classifyHttpStatus, LlmProviderError, readJsonBody } from "../../../llm/provider-error.ts";
+import { asRecord } from "../../../util/json-object.ts";
 import type { RemoteVlmVendor } from "../../media-types.ts";
 import type { FetchLike } from "../ollama-vlm.ts";
 import type { VlmDescribeInput, VlmDescribeResult, VlmProvider } from "../vlm-types.ts";
@@ -42,12 +44,6 @@ export const DEFAULT_REMOTE_VLM_MODELS: Readonly<Record<RemoteVlmVendor, string>
 
 const ANTHROPIC_VERSION = "2023-06-01";
 const MAX_TOKENS = 1024;
-
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
 
 /** Walks a response shape with runtime guards at every hop -- external data is `unknown` (NN #7). */
 function firstString(value: unknown, path: readonly (string | number)[]): string | null {

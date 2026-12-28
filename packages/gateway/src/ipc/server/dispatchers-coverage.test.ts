@@ -23,7 +23,7 @@ import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { HitlRpcError } from "../hitl-rpc.ts";
 import { TeamVaultRpcError } from "../teamvault-rpc.ts";
-import type { ServerCtx } from "./context.ts";
+import { phase4RpcSkipped, type ServerCtx } from "./context.ts";
 import {
   tryDispatchAgentsRpc,
   tryDispatchAuditRpc,
@@ -103,19 +103,24 @@ describe("tryDispatchAgentsRpc — error remapping", () => {
     expect(caught).toBeInstanceOf(RpcMethodError);
   });
 
-  test("out.kind === 'hit' returns out.value (covers branch=0 on line 117)", async () => {
-    const db = trackedDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
-    // agents.list is a known method that should return a hit with a valid response
-    try {
-      const out = await tryDispatchAgentsRpc(ctx, "agents.list", {}, "test-client");
-      // If it succeeds, it should be an object
-      expect(out).toBeDefined();
-    } catch (e) {
-      // Some error is also fine (schema not set up for agents)
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+  test("a known agent answers with its session at once and broadcasts the brief for it", async () => {
+    const localIndex = new LocalIndex(trackedDb());
+    let told: (n: { method: string; params: Record<string, unknown> }) => void = () => {};
+    const brief = new Promise<{ method: string; params: Record<string, unknown> }>((resolve) => {
+      told = resolve;
+    });
+    const ctx: ServerCtx = {
+      ...makeCtx({ localIndex }),
+      broadcastNotification: (method, params) => told({ method, params }),
+    };
+    const out = (await tryDispatchAgentsRpc(ctx, "agents.glossary", {}, "test-client")) as {
+      sessionId: string;
+    };
+    expect(out.sessionId).toMatch(/^glossary_/);
+    expect(await brief).toMatchObject({
+      method: "glossary.briefReady",
+      params: { sessionId: out.sessionId },
+    });
   });
 });
 
@@ -175,23 +180,17 @@ describe("tryDispatchUpdaterRpc — UpdaterRpcError remapping", () => {
 // ---------------------------------------------------------------------------
 // Audit RPC — AuditRpcError remapping + final skip
 // ---------------------------------------------------------------------------
-describe("tryDispatchAuditRpc — miss path returns phase4RpcSkipped", () => {
-  test("dispatchAuditRpc miss (unknown method) returns phase4RpcSkipped from tryDispatchAuditRpc", async () => {
-    // audit.verify → dispatchAuditRpc. If somehow localIndex is undefined it throws; but with a
-    // localIndex present and a known method it should hit not miss — use the "hit" path.
-    // For the final `return phase4RpcSkipped` path in tryDispatchAuditRpc we need a method that
-    // matches the prefix check ("audit.verify"/"audit.exportAll") but dispatchAuditRpc returns miss.
-    // dispatchAuditRpc only handles audit.verify and audit.exportAll. Both are hard-coded to hit if they
-    // reach the inner dispatch.  The miss path (line 178) is only reachable if dispatchAuditRpc returns
-    // {kind:"miss"} for a method not in its list. Pragmatically, audit.verify always returns hit.
-    // The miss return is a D-candidate (defensively unreachable via the current dispatch table).
-    // We cover the AuditRpcError catch path:
+describe("tryDispatchAuditRpc — the methods it owns, and the rest", () => {
+  test("audit.verify checks the chain; another audit method is skipped", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const ctx = makeCtx({ localIndex });
-    // audit.verify with a valid index should succeed (covers the hit path, not the miss)
-    const out = await tryDispatchAuditRpc(ctx, "audit.verify", {}, "c1");
-    expect(out).toBeDefined();
+    expect(await tryDispatchAuditRpc(ctx, "audit.verify", {}, "c1")).toEqual({
+      ok: true,
+      verifiedRows: 0,
+      lastVerifiedId: 0,
+    });
+    expect(await tryDispatchAuditRpc(ctx, "audit.bogus", {}, "c1")).toBe(phase4RpcSkipped);
   });
 });
 
@@ -219,9 +218,7 @@ describe("tryDispatchFederationRpc — optional spread branches", () => {
       secretKey: new Uint8Array(64),
     };
     const ctx = fedCtx({ federationIdentity: fakeIdentity });
-    // federation.discover should still work
-    const out = await tryDispatchFederationRpc(ctx, "federation.discover", {});
-    expect(out).toBeDefined();
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
   });
 
   test("teamVault spread: with teamVault wired (covers branch=1 on line 232)", async () => {
@@ -232,15 +229,13 @@ describe("tryDispatchFederationRpc — optional spread branches", () => {
         isConnectorAllowed: () => true,
       },
     });
-    const out = await tryDispatchFederationRpc(ctx, "federation.discover", {});
-    expect(out).toBeDefined();
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
   });
 
   test("identityGuard spread: with store+issuer wired (covers branch=0 on line 233)", async () => {
     // identityStore + identityIssuer both present → identityGuard is spread in
     const ctx = fedCtx();
-    const out = await tryDispatchFederationRpc(ctx, "federation.discover", {});
-    expect(out).toBeDefined();
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
   });
 
   test("FederationRpcError catch: remaps to RpcMethodError (covers branch=1 on line 244)", async () => {
@@ -257,8 +252,7 @@ describe("tryDispatchFederationRpc — optional spread branches", () => {
 
   test("consentTimeoutSeconds spread: with federationConsentTimeoutSeconds set", async () => {
     const ctx = fedCtx({ federationConsentTimeoutSeconds: 60 });
-    const out = await tryDispatchFederationRpc(ctx, "federation.discover", {});
-    expect(out).toBeDefined();
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
   });
 });
 

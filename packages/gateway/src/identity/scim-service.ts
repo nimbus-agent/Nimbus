@@ -1,4 +1,6 @@
 // scim-service.ts
+
+import { asRecord } from "../util/json-object.ts";
 import type { IdentityStore } from "./identity-store.ts";
 import type { ScimUser } from "./types.ts";
 
@@ -11,20 +13,14 @@ export class ScimError extends Error {
   }
 }
 
-function rec(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 /** Non-PII allowlist (spec §6.1). Everything not named here is dropped before storage. */
 export function projectScimAttrs(resource: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (typeof resource["displayName"] === "string") out["displayName"] = resource["displayName"];
-  const name = rec(resource["name"]);
+  const name = asRecord(resource["name"]);
   if (name !== undefined && typeof name["formatted"] === "string")
     out["name"] = { formatted: name["formatted"] };
-  const meta = rec(resource["meta"]);
+  const meta = asRecord(resource["meta"]);
   if (meta !== undefined && typeof meta["lastModified"] === "string")
     out["meta"] = { lastModified: meta["lastModified"] };
   return out;
@@ -33,8 +29,8 @@ export function projectScimAttrs(resource: Record<string, unknown>): Record<stri
 function primaryEmail(resource: Record<string, unknown>): string | null {
   const emails = resource["emails"];
   if (!Array.isArray(emails)) return null;
-  const primary = emails.find((e) => rec(e)?.["primary"] === true) ?? emails[0];
-  const v = rec(primary)?.["value"];
+  const primary = emails.find((e) => asRecord(e)?.["primary"] === true) ?? emails[0];
+  const v = asRecord(primary)?.["value"];
   return typeof v === "string" ? v : null;
 }
 
@@ -71,12 +67,12 @@ function asActiveBool(v: unknown): boolean {
 
 /** Returns the `active` value a single replace/add PatchOp sets, or undefined if it sets none. */
 function patchOpActive(op: unknown): boolean | undefined {
-  const o = rec(op);
+  const o = asRecord(op);
   if (o === undefined) return undefined;
   const opName = typeof o["op"] === "string" ? o["op"].toLowerCase() : "";
   if (opName !== "replace" && opName !== "add") return undefined;
   if (o["path"] === "active") return asActiveBool(o["value"]);
-  const val = rec(o["value"]);
+  const val = asRecord(o["value"]);
   if (val !== undefined && "active" in val) return asActiveBool(val["active"]);
   return undefined;
 }
