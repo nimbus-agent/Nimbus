@@ -17,6 +17,7 @@ import { decodeCostSyncCursor, encodeCostSyncCursor } from "../finops/cost-sourc
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Provider } from "../sync/rate-limiter.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { isRecord } from "../util/json-object.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
 import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
@@ -45,9 +46,6 @@ export type AiCostSyncableOptions = {
   readonly now?: () => number;
   readonly fetch?: typeof fetchSameOriginOnly;
 };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 function isRateLimited(res: Response): boolean {
   return (

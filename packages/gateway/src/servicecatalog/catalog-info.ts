@@ -8,6 +8,7 @@
 // entry in `errors`, never a throw into the sync.
 
 import { CORE_SCHEMA, loadAll } from "js-yaml";
+import { isRecord } from "../util/json-object.ts";
 
 export type CatalogEntity = {
   readonly kind: string;
@@ -42,9 +43,6 @@ const KEPT_ANNOTATIONS: readonly string[] = [
   "grafana/dashboard-selector",
 ];
 
-type Obj = Record<string, unknown>;
-
-const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 
 const SLUG = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/;
@@ -106,7 +104,7 @@ function reposOf(annotations: Readonly<Record<string, string>>): string[] {
  * the catalog does not use), or an error.
  */
 export function entityOf(raw: unknown): EntityOutcome {
-  if (!isObj(raw)) return { kind: "error", error: "not an object" };
+  if (!isRecord(raw)) return { kind: "error", error: "not an object" };
   const doc = raw;
   const apiVersion = str(doc["apiVersion"]);
   const kind = str(doc["kind"]);
@@ -114,11 +112,11 @@ export function entityOf(raw: unknown): EntityOutcome {
     return { kind: "error", error: "not a Backstage entity" };
   }
   if (kind === null || !KINDS.has(kind)) return { kind: "ignored" };
-  const metadata = isObj(doc["metadata"]) ? doc["metadata"] : {};
+  const metadata = isRecord(doc["metadata"]) ? doc["metadata"] : {};
   const name = str(metadata["name"]);
   if (name === null) return { kind: "error", error: `${kind} without metadata.name` };
-  const spec = isObj(doc["spec"]) ? doc["spec"] : {};
-  const rawAnn = isObj(metadata["annotations"]) ? metadata["annotations"] : {};
+  const spec = isRecord(doc["spec"]) ? doc["spec"] : {};
+  const rawAnn = isRecord(metadata["annotations"]) ? metadata["annotations"] : {};
   const annotations: Record<string, string> = {};
   for (const key of KEPT_ANNOTATIONS) {
     const v = str(rawAnn[key]);
@@ -155,7 +153,7 @@ export function parseCatalogInfo(text: string): { entities: CatalogEntity[]; err
   }
   const entities: CatalogEntity[] = [];
   for (const doc of docs) {
-    if (!isObj(doc)) continue;
+    if (!isRecord(doc)) continue;
     const e = entityOf(doc);
     if (e.kind === "error") errors.push(`catalog-info: ${e.error}`);
     else if (e.kind === "entity") entities.push(e.entity);

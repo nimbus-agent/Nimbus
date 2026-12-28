@@ -10,11 +10,12 @@
 // The buckets of ALL a month's pages are mapped together, so rows of one day and grain on two pages are summed
 // (the `cost_line_grain` unique index). A malformed row, a bucket outside the month or after `lastDay` is
 // DROPPED and counted, never thrown.
+
+import { isRecord } from "../util/json-object.ts";
 import {
   type CostBucketVendor,
   type CostMapResult,
   costText,
-  isRecord,
   mapCostBuckets,
   nullableId,
 } from "./cost-bucket-map.ts";

@@ -8,12 +8,6 @@ export function summary(keys: readonly string[], metrics: Record<string, number>
   return { keys: [...keys].sort(codeUnitCompare), metrics: Object.freeze({ ...metrics }) };
 }
 
-export function rec(v: unknown): Record<string, unknown> | undefined {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 /**
  * Every value read through here is a COUNT — `rootsTotal`, `pending`, `mergedPrs`, and the nine
  * others — so the domain is the non-negative integers, and `Number.isFinite` alone let `-1` and

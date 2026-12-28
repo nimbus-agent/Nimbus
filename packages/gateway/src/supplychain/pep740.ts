@@ -3,14 +3,13 @@
  * different names; nothing is judged here, so a wrong part fails later, at the signature.
  */
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
+import { isRecord } from "../util/json-object.ts";
 
 /** The bundle's JSON, or undefined when `attestation` is not a version 1 object. */
 export function sigstoreBundleOf(attestation: unknown): string | undefined {
-  if (!isObject(attestation) || attestation["version"] !== 1) return undefined;
+  if (!isRecord(attestation) || attestation["version"] !== 1) return undefined;
   const { envelope, verification_material: material } = attestation;
-  if (!isObject(envelope) || !isObject(material)) return undefined;
+  if (!isRecord(envelope) || !isRecord(material)) return undefined;
   const { statement, signature } = envelope;
   const { certificate, transparency_entries: entries } = material;
   if (typeof statement !== "string" || typeof signature !== "string") return undefined;

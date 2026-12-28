@@ -1,6 +1,7 @@
 /** The `when` of a step: how it is parsed, and the rules a guard has to pass across the steps. */
 
-import { isPlainRecord, onlyKeys, refuse } from "../workflow-step-base.ts";
+import { isRecord } from "../../util/json-object.ts";
+import { onlyKeys, refuse } from "../workflow-step-base.ts";
 import type { GuardOp, WorkflowGuard, WorkflowStep } from "./types.ts";
 
 /** A `when` is one comparison or a list of at most this many (AND). */
@@ -20,7 +21,7 @@ export function parseGuard(raw: unknown, where: string): readonly WorkflowGuard[
   }
   return list.map((c, i) => {
     const at = `${where} when[${String(i)}]`;
-    if (!isPlainRecord(c)) {
+    if (!isRecord(c)) {
       refuse(`${at}: a comparison must be an object { count, <operator>: <integer> }`);
     }
     const ops = GUARD_OPS.filter((o) => Object.hasOwn(c, o));

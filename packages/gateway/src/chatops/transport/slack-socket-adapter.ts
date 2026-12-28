@@ -1,3 +1,4 @@
+import { asRecord } from "../../util/json-object.ts";
 import {
   SLACK_CONFIRM_BLOCK_ID,
   SLACK_CONFIRM_CALLBACK_ID,
@@ -104,12 +105,6 @@ export type SlackInteractive =
       readonly typed?: string;
     };
 
-function rec(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function nonEmptyString(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
@@ -121,11 +116,11 @@ function nonEmptyString(v: unknown): string | undefined {
  * passed on verbatim: nothing here trims, normalises or compares it (static D41).
  */
 export function parseSlackInteractive(frame: unknown): SlackInteractive | undefined {
-  const f = rec(frame);
+  const f = asRecord(frame);
   if (f?.["type"] !== "interactive") return undefined;
-  const payload = rec(f["payload"]);
+  const payload = asRecord(f["payload"]);
   if (payload === undefined) return undefined;
-  const userId = nonEmptyString(rec(payload["user"])?.["id"]);
+  const userId = nonEmptyString(asRecord(payload["user"])?.["id"]);
   if (userId === undefined) return undefined;
   if (payload["type"] === "block_actions") return parseBlockActions(payload, userId);
   if (payload["type"] === "view_submission") return parseViewSubmission(payload, userId);
@@ -138,7 +133,7 @@ function parseBlockActions(
   userId: string,
 ): SlackInteractive | undefined {
   const actions = payload["actions"];
-  const first = Array.isArray(actions) ? rec(actions[0]) : undefined;
+  const first = Array.isArray(actions) ? asRecord(actions[0]) : undefined;
   const requestId = nonEmptyString(first?.["value"]);
   if (requestId === undefined) return undefined;
   if (first?.["action_id"] === SLACK_CONFIRM_REJECT_ACTION) {
@@ -154,12 +149,14 @@ function parseViewSubmission(
   payload: Record<string, unknown>,
   userId: string,
 ): SlackInteractive | undefined {
-  const view = rec(payload["view"]);
+  const view = asRecord(payload["view"]);
   if (view?.["callback_id"] !== SLACK_CONFIRM_CALLBACK_ID) return undefined;
   const requestId = nonEmptyString(view["private_metadata"]);
   if (requestId === undefined) return undefined;
-  const values = rec(rec(view["state"])?.["values"]);
-  const input = rec(rec(values?.[SLACK_CONFIRM_BLOCK_ID])?.[SLACK_CONFIRM_INPUT_ACTION_ID]);
+  const values = asRecord(asRecord(view["state"])?.["values"]);
+  const input = asRecord(
+    asRecord(values?.[SLACK_CONFIRM_BLOCK_ID])?.[SLACK_CONFIRM_INPUT_ACTION_ID],
+  );
   if (input === undefined) return undefined;
   const value = input["value"];
   return {

@@ -44,6 +44,8 @@
  * exceeds {@link USER_MCP_SCHEMA_MAX_BYTES}, or whose root is not an object, falls back to
  * {@link PERMISSIVE_USER_MCP_INPUT_SCHEMA}. Nothing here throws.
  */
+
+import { isRecord } from "../util/json-object.ts";
 import { escapeEnvelopeClosers } from "./tool-output-envelope.ts";
 
 export const USER_MCP_SCHEMA_PROSE_MAX = 200;
@@ -111,10 +113,6 @@ const PROSE_KEYWORDS = ["title", "description"] as const;
 const COMBINATORS = ["anyOf", "oneOf", "allOf"] as const;
 
 class SchemaTooLarge extends Error {}
-
-function isPlainObject(v: unknown): v is JsonObject {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function isPrimitive(v: unknown): boolean {
   return v === null || ["string", "number", "boolean"].includes(typeof v);
@@ -196,7 +194,7 @@ function sanitiseProperties(
   depth: number,
   walk: Walk,
 ): SanitisedProperties | undefined {
-  if (!isPlainObject(raw)) return undefined;
+  if (!isRecord(raw)) return undefined;
   const properties: JsonObject = {};
   let droppedName = false;
   for (const [name, sub] of Object.entries(raw)) {
@@ -249,7 +247,7 @@ function copyArrayKeywords(raw: JsonObject, out: JsonObject, depth: number, walk
   if (Array.isArray(items)) {
     const tuple = sanitiseBranches(items, depth, walk);
     if (tuple !== undefined) copyTupleItems(raw, out, tuple, prefixItems, walk);
-  } else if (isPlainObject(items) || typeof items === "boolean") {
+  } else if (isRecord(items) || typeof items === "boolean") {
     out["items"] = sanitiseNode(items, depth + 1, walk);
   }
 }
@@ -287,7 +285,7 @@ function copyStructuralKeywords(raw: JsonObject, out: JsonObject, depth: number,
   if (droppedAcceptedKeys && additional !== true && additional !== undefined)
     out["additionalProperties"] = true;
   else if (typeof additional === "boolean") out["additionalProperties"] = additional;
-  else if (isPlainObject(additional))
+  else if (isRecord(additional))
     out["additionalProperties"] = sanitiseNode(additional, depth + 1, walk);
   else if (describesObject(out)) out["additionalProperties"] = true;
   for (const k of COMBINATORS) {
@@ -299,7 +297,7 @@ function copyStructuralKeywords(raw: JsonObject, out: JsonObject, depth: number,
 function sanitiseNode(raw: unknown, depth: number, walk: Walk): unknown {
   // A boolean subschema carries no text; keep it as the structure it is.
   if (typeof raw === "boolean") return raw;
-  if (!isPlainObject(raw) || depth > USER_MCP_SCHEMA_MAX_DEPTH) return {};
+  if (!isRecord(raw) || depth > USER_MCP_SCHEMA_MAX_DEPTH) return {};
   walk.nodes += 1;
   if (walk.nodes > USER_MCP_SCHEMA_MAX_NODES) throw new SchemaTooLarge();
   const out: JsonObject = {};
@@ -321,11 +319,11 @@ function rootDialect(raw: JsonObject): string {
  * {@link PERMISSIVE_USER_MCP_INPUT_SCHEMA} when the root is not an object or a bound is exceeded.
  */
 export function sanitiseUserMcpInputSchema(raw: unknown): Record<string, unknown> {
-  if (!isPlainObject(raw)) return { ...PERMISSIVE_USER_MCP_INPUT_SCHEMA };
+  if (!isRecord(raw)) return { ...PERMISSIVE_USER_MCP_INPUT_SCHEMA };
   try {
     const dialect = rootDialect(raw);
     const out = sanitiseNode(raw, 1, { nodes: 0, is2020: dialect.startsWith(JSON_SCHEMA_2020_12) });
-    if (!isPlainObject(out)) return { ...PERMISSIVE_USER_MCP_INPUT_SCHEMA };
+    if (!isRecord(out)) return { ...PERMISSIVE_USER_MCP_INPUT_SCHEMA };
     const rebuilt = { $schema: dialect, ...out };
     if (JSON.stringify(rebuilt).length > USER_MCP_SCHEMA_MAX_BYTES)
       return { ...PERMISSIVE_USER_MCP_INPUT_SCHEMA };

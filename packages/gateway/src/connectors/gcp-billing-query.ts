@@ -16,13 +16,13 @@
 // partial result.
 import { GCP_ROW_COLUMNS, type GcpRawRow } from "../finops/gcp-billing-lines.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { isRecord } from "../util/json-object.ts";
 import {
   BQ_BASE,
   type BqCall,
   type BqDeps,
   type BqFail,
   bqRequest,
-  isRecord,
   runBqQuery,
 } from "./_lib/bq-query.ts";
 

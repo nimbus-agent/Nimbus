@@ -5,6 +5,7 @@
 // `Message`, `Description`, `CauseMetadata.Code`, `Traces`, `References`, or any field this file
 // does not name) never reaches an item. Only `Status: "FAIL"` misconfigurations become items.
 import { createHash } from "node:crypto";
+import { isRecord } from "../../util/json-object.ts";
 
 export const TRIVY_ITEM_TYPE = "finding";
 export const TRIVY_TITLE_MAX = 200;
@@ -44,8 +45,6 @@ export type TrivyMapResult =
   | { readonly ok: false; readonly reason: string };
 
 type Obj = Record<string, unknown>;
-
-const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** An own field of `o` (never one from its prototype). */
 const field = (o: Obj, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
@@ -99,7 +98,7 @@ function common(
 }
 
 function vulnerability(ctx: ResultContext, v: unknown): TrivyFinding | null {
-  if (!isObj(v)) return null;
+  if (!isRecord(v)) return null;
   const id = str(field(v, "VulnerabilityID"));
   const pkg = str(field(v, "PkgName"));
   const installed = str(field(v, "InstalledVersion"));
@@ -126,12 +125,12 @@ function vulnerability(ctx: ResultContext, v: unknown): TrivyFinding | null {
 
 /** `undefined` for a misconfiguration that is not a FAIL (dropped, not malformed); null when malformed. */
 function misconfiguration(ctx: ResultContext, m: unknown): TrivyFinding | null | undefined {
-  if (!isObj(m)) return null;
+  if (!isRecord(m)) return null;
   if (field(m, "Status") !== "FAIL") return undefined;
   const id = str(field(m, "AVDID")) ?? str(field(m, "ID"));
   if (id === null) return null;
   const cause = field(m, "CauseMetadata");
-  const c: Obj = isObj(cause) ? cause : {};
+  const c: Obj = isRecord(cause) ? cause : {};
   const resource = str(field(c, "Resource"));
   const startLine = line(field(c, "StartLine"));
   return {
@@ -174,8 +173,8 @@ class Collector {
 }
 
 function mapResult(repo: TrivyRepoRef, r: unknown, out: Collector): void {
-  const target = isObj(r) ? str(field(r, "Target")) : null;
-  if (!isObj(r) || target === null) {
+  const target = isRecord(r) ? str(field(r, "Target")) : null;
+  if (!isRecord(r) || target === null) {
     out.skipped += 1;
     return;
   }
@@ -198,7 +197,7 @@ export function mapTrivyReport(
   repo: TrivyRepoRef,
   maxFindings = TRIVY_MAX_FINDINGS_PER_REPO,
 ): TrivyMapResult {
-  if (!isObj(report) || field(report, "SchemaVersion") !== SCHEMA_VERSION) {
+  if (!isRecord(report) || field(report, "SchemaVersion") !== SCHEMA_VERSION) {
     return { ok: false, reason: "the report is not a Trivy schema 2 JSON report" };
   }
   const results = field(report, "Results");

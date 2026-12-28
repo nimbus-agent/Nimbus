@@ -25,6 +25,7 @@ import type { Database } from "bun:sqlite";
 
 import { parseWorkflowSteps, workflowStepsSha256 } from "../automation/workflow-steps.ts";
 import type { WorkflowTrigger } from "../engine/types.ts";
+import { asRecord } from "../util/json-object.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import { hasLiveRuleFor } from "./standing-rule-store.ts";
 import {
@@ -85,12 +86,6 @@ type ParsedRow =
   | { readonly kind: "unreadable" }
   | { readonly kind: "foreign" }
   | { readonly kind: "ours"; readonly status: string; readonly answerSource: unknown };
-
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
 
 function parseJson(text: string): unknown {
   try {

@@ -9,6 +9,7 @@
 // CODE only, never its message (which can echo the SQL). The JWT is sent and never logged.
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
+import { isRecord } from "../../util/json-object.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
 import { penaliseForRetryAfter } from "../retry-after.ts";
 
@@ -55,9 +56,6 @@ export interface SnowflakeStatementArgs {
 
 type Rows = { kind: "ok"; rows: Record<string, string | null>[] };
 type Body = Record<string, unknown>;
-
-const isRecord = (v: unknown): v is Body =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 async function send(
   ctx: SyncContext,

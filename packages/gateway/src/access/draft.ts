@@ -24,7 +24,8 @@ import {
 } from "../engine/access-read.ts";
 import type { ActionResult, PlannedAction } from "../engine/types.ts";
 import { policyDocumentHash } from "../iam-policy/canonical.ts";
-import { field, isJson } from "../supplychain/json-read.ts";
+import { field } from "../supplychain/json-read.ts";
+import { isRecord } from "../util/json-object.ts";
 import {
   constantTimeStringEqual,
   sha256HexEqualConstantTime,
@@ -87,7 +88,7 @@ function readReply(result: unknown, paths: readonly string[]): Repository {
     throw new DraftRefusal("GitHub's answer about the listed files was not understood");
   }
   const files = paths.map((path) => {
-    const file: unknown = listed.find((f) => isJson(f) && f["path"] === path);
+    const file: unknown = listed.find((f) => isRecord(f) && f["path"] === path);
     const text = field(file, "content");
     if (field(file, "exists") === false) {
       throw new DraftRefusal(`${path} is not in the repository; correct files in nimbus.toml`);

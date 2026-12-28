@@ -4,6 +4,7 @@
 // read, not an unshowable one, so the owner is not told a working read produced bad output.
 import { beforeReplyJson } from "../connectors/connector-writes/before-select.ts";
 import { effectivePatterns, redactSecret } from "../security/secret-patterns.ts";
+import { isRecord } from "../util/json-object.ts";
 
 /** How much of a tool's error text reaches the gateway log. */
 const LOGGED_ERROR_CHARS = 300;
@@ -11,10 +12,6 @@ const LOGGED_ERROR_CHARS = 300;
 export type PrepareReply =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly refusal: "failed" | "unshowable" };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** The text of an MCP result's first `text` block (after any image or resource block), or `""`. */
 function firstText(reply: Record<string, unknown>): string {

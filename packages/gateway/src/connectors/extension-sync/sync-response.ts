@@ -1,6 +1,7 @@
 import { RAW_META_MAX_BYTES } from "../../index/constants.ts";
 import { itemPrimaryKey } from "../../index/item-key.ts";
 import type { BodyRow } from "../../index/item-store.ts";
+import { isRecord } from "../../util/json-object.ts";
 
 /** Gateway-local mirror of the sync v1 request (the gateway never imports `@nimbus-dev/sdk`). */
 export interface ExtensionSyncRequest {
@@ -38,10 +39,6 @@ export class ExtensionSyncResponseError extends Error {
     super(message);
     this.name = "ExtensionSyncResponseError";
   }
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 type ItemVerdict = { readonly row: BodyRow } | { readonly drop: "malformed" | "oversized" };
@@ -93,7 +90,7 @@ function buildRow(o: Record<string, unknown>, ctx: ParseSyncContext): ItemVerdic
     typeof modifiedAt !== "number" ||
     !Number.isSafeInteger(modifiedAt) ||
     modifiedAt < 0 ||
-    !isPlainObject(metadata) ||
+    !isRecord(metadata) ||
     url === BAD_URL ||
     canonicalUrl === BAD_URL ||
     bodyPart === null
@@ -152,7 +149,7 @@ function parseOk(raw: Record<string, unknown>, ctx: ParseSyncContext): ParsedSyn
   let malformed = 0;
   let oversized = 0;
   for (const item of items) {
-    if (!isPlainObject(item)) {
+    if (!isRecord(item)) {
       malformed += 1;
       continue;
     }
@@ -182,7 +179,7 @@ function parseOk(raw: Record<string, unknown>, ctx: ParseSyncContext): ParsedSyn
 }
 
 export function parseSyncResponse(raw: unknown, ctx: ParseSyncContext): ParsedSyncResponse {
-  if (!isPlainObject(raw)) {
+  if (!isRecord(raw)) {
     throw new ExtensionSyncResponseError("sync response: not an object");
   }
   switch (raw["status"]) {
