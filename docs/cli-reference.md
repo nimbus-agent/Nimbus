@@ -6792,6 +6792,17 @@ The command takes no arguments and prints the path of the snapshot it wrote. Sna
 
 ---
 
+### `nimbus db compact`
+
+Gives the empty space inside `nimbus.db` back to the disk. Nimbus reuses that space by itself, so this is only for getting disk space back, for example after you removed a large connector. Nothing in the index changes.
+
+```bash
+nimbus stop
+nimbus db compact
+```
+
+The Gateway must be stopped; the command refuses while one runs. It needs free disk space of about three times the used size of the database, and says how much when there is too little. A database of 2.5 GB took 21 seconds on a Windows computer with an SSD.
+
 ### `nimbus db restore <snapshot>`
 
 Restore the index from a snapshot. The Gateway must be stopped first — the command refuses to run while a live Gateway process is detected. `<snapshot>` is a `.db.gz` **path**, resolved relative to the current directory and not looked up inside the snapshots directory, so paste the path column from `nimbus db snapshots list`. The current `nimbus.db` and the files beside it are kept in `<dataDir>/backups/nimbus-pre-restore-<time>.db*`; delete them when you no longer need them. `--yes` is required to actually replace `nimbus.db`: without it the command prints the exact `--yes` invocation and exits `0` having changed nothing.

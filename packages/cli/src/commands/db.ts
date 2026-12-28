@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { runDbCompact } from "../lib/db-compact-spawn.ts";
 import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { restoreDbFromSnapshot } from "../lib/restore-db-from-snapshot.ts";
@@ -8,13 +9,14 @@ import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { type CliPlatformPaths, requireProfilePaths } from "../paths.ts";
 
 /**
- * The outside world `runDb` reaches that a test must be able to redirect. Only `restore` reads it:
+ * The outside world `runDb` reaches that a test must be able to redirect. `getPaths` is for `restore`:
  * that is the one subcommand that resolves the platform paths ITSELF — to overwrite `nimbus.db` —
  * rather than inside `withGatewayIpc`, so it is the one a test must never let resolve the real data
  * directory. The default is the real thing; production callers pass nothing.
  */
 export interface RunDbDeps {
   readonly getPaths: () => CliPlatformPaths;
+  readonly compact?: () => Promise<number>;
 }
 
 const defaultRunDbDeps: RunDbDeps = { getPaths: requireProfilePaths };
@@ -195,6 +197,13 @@ export async function runDb(args: string[], deps: RunDbDeps = defaultRunDbDeps):
     return;
   }
 
+  if (sub === "compact") {
+    if (tail.length > 0) throw new Error("Usage: nimbus db compact");
+    console.log("Compacting the database. This can take a few minutes on a large index.");
+    process.exitCode = await (deps.compact ?? runDbCompact)();
+    return;
+  }
+
   throw new Error(`Unknown db subcommand: ${sub}. Try: nimbus db help`);
 }
 
@@ -208,6 +217,7 @@ Usage:
   nimbus db snapshots list
   nimbus db snapshots prune --yes [--keep-last N]
   nimbus db backups list
+  nimbus db compact                          (requires Gateway stopped; gives empty space back to the disk)
   nimbus db restore <path-to.db.gz> [--yes]   (requires Gateway stopped; destructive)
 `);
 }
