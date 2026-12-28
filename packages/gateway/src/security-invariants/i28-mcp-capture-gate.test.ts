@@ -4,6 +4,7 @@ import {
   grepRepo,
   read,
   readDirFiles,
+  readSplitModule,
   readTauriBridge,
 } from "../../test/helpers/security-invariants.ts";
 
@@ -274,19 +275,18 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     const rpc = stripComments(await read("packages/gateway/src/ipc/capture-rpc.ts"));
     expect(rpc).not.toContain("createActionDestinationRefusal");
     expect(rpc).not.toContain("actDoorRefusal");
-    const runtime = stripComments(
-      await read("packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts"),
-    );
+    const door = "packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts";
+    const runtime = stripComments(await read(door));
     const helper = runtime.slice(runtime.indexOf("const approvedRefusal = ("));
     const helperBody = helper.slice(0, helper.indexOf("\n  };\n"));
     expect(helperBody).toContain(
       "return modelWriteRefusal(row.toolId, input, { chatops, kb: deps.tribalKbConfig() });",
     );
-    expect(runtime).not.toContain("actDoorRefusal");
-    const refusals = stripComments(
-      await read("packages/gateway/src/connectors/connector-writes/model-write-refusals.ts"),
-    );
-    expect(refusals).not.toContain("actDoorRefusal");
+    const checks = "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts";
+    for (const facade of [door, checks]) {
+      expect(stripComments(await readSplitModule(facade)), facade).not.toContain("actDoorRefusal");
+    }
+    const refusals = stripComments(await read(checks));
     const model = refusals.slice(refusals.indexOf("export function modelWriteRefusal("));
     const first = model.indexOf(
       "= messagingDestinationRefusal(toolId, input, { chatops: ctx.chatops });",
