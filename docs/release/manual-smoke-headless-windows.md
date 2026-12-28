@@ -4,7 +4,7 @@ Companion to [`manual-smoke-headless.md`](./manual-smoke-headless.md). The check
 
 Assumes the four connectors `google_drive`, `gmail`, `google_calendar`, and `github` are authenticated. HITL triggers in §1.3 and §2.8 use Gmail and GitHub. On a different connector mix, swap to whatever HITL-gated write tool you have available — the gating behavior is connector-agnostic.
 
-The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and gate the desktop app's publish for a release, not its headless binaries.
+The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and belong to the desktop app's smoke pass, not the headless one.
 
 ---
 
@@ -22,26 +22,25 @@ nimbus connector pause google_drive
 nimbus connector list
 # verify: google_drive shows non-healthy
 
-# 0.3 Note the canonical Windows log dir (hardcoded in paths.ts:33-37)
+# 0.3 Note the canonical Windows log dir (set in platform/paths.ts)
 $logDir = Join-Path $env:LOCALAPPDATA 'Nimbus\data\logs'
 Get-ChildItem $logDir
 
 # 0.4 [SKIP] No backup file is needed for the trimmed v0.1.0 smoke — the
 # Data panel import/export tests moved to manual-smoke-desktop.md.
 #
-# DO NOT run `nimbus data export` here today: it deadlocks waiting for HITL
-# consent because the CLI does not register a consent handler. (BUG-002 in
-# the v0.1.0 smoke run; verify it has been fixed in the build under test.)
+# `nimbus data export` asks for your approval at the terminal (the BUG-002
+# deadlock of the v0.1.0 smoke run is fixed).
 ```
 
-> **Note on `diag --json`:** the current build wraps JSON output with an ANSI banner header (`T  Nimbus`) and a `Done.` footer, which breaks `ConvertFrom-Json`. Banner-stripping idiom:
+> **Note on `diag --json`:** the output carries no banner or `Done.` footer, so it pipes into `ConvertFrom-Json` as is. Older builds wrapped it; for those, strip the banner like this:
 >
 > ```powershell
 > $raw  = (& nimbus diag --json) -join "`n"
 > $json = $raw.Substring($raw.IndexOf('{'), $raw.LastIndexOf('}') - $raw.IndexOf('{') + 1) | ConvertFrom-Json
 > ```
 >
-> Top-level keys: `gateway`, `connectorHealth`, `hitl`, `index`, `watchers`, `auditLogTail`. There is no `paths` key — use the hardcoded `$logDir` from §0.3.
+> Top-level keys include `gateway`, `connectorHealth`, `hitl`, `index`, `watchers`, `auditLogTail`. There is no `paths` key — use the hardcoded `$logDir` from §0.3.
 
 ---
 
@@ -81,7 +80,7 @@ Type:
 draft a gmail to my own address summarising what I did this week
 ```
 
-Verify: `--[ consent required ]--` banner appears mid-stream, prompt becomes `nimbus[hitl]>` with the `[a]pprove [r]eject [d]etails [q]uit` hint. Press `r` to reject. Outcome line `rejected all` flushes into static.
+Verify: `--[ consent required ]--` banner appears mid-stream, prompt becomes `nimbus[hitl]>` with the `[a]pprove [r]eject [d]etails [q]uit` hint. Press `r` to reject. Outcome line `✗ rejected <action>` flushes into static.
 
 If `gmail.draft.create` is not gated on your config, substitute and reject:
 
@@ -121,7 +120,7 @@ nimbus stop
 # in Terminal A: disconnect banner appears, input dimmed, '(stale)' on poll panes
 
 nimbus start
-# in Terminal A: 'Reconnected' fade, input re-enables
+# in Terminal A: the banner clears, input re-enables
 ```
 
 ### 1.6 Layout adaptation
@@ -141,7 +140,7 @@ summarize every commit, PR, and email I touched in the last 30 days
 
 While tokens stream:
 
-- Press Ctrl+C once. State flips to idle, `(canceled by user — LLM may continue in the background)` appended, `^C Press again within 2s to exit` hint visible ~1.5s.
+- Press Ctrl+C once. State flips to idle, `(canceled by user)` appended, `^C Press again within 2s to exit` hint visible ~1.5s.
 - Press Ctrl+C again within 2s. Clean exit.
 
 Relaunch `nimbus tui`, at idle press Ctrl+C once, hint visible. Ctrl+C again, exit.
@@ -249,7 +248,7 @@ VS Code Settings:
 
 ### 2.10 Output channel + logs
 
-`F1` → `Nimbus: Open Logs`. Verify the Nimbus output channel reveals. Toggle `nimbus.logLevel` between `info` and `debug` and verify verbosity changes on the next request.
+`F1` → `Nimbus: Show Logs`. Verify the Nimbus output channel reveals. Toggle `nimbus.logLevel` between `info` and `debug` and verify verbosity changes on the next request.
 
 ---
 
@@ -257,7 +256,7 @@ VS Code Settings:
 
 ```powershell
 # Restore paused connector
-nimbus connector unpause google_drive
+nimbus connector resume google_drive
 
 # Reset any settings toggled in VS Code (autoStartGateway, statusBarPollMs, askAgent, logLevel)
 ```

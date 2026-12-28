@@ -108,7 +108,7 @@ OAuth tokens and all secrets are stored in the OS-native keystore or, on Linux a
 | Platform | Backend |
 |---|---|
 | Windows | DPAPI (`CryptProtectData`) — key derived from user account; fails on other accounts and machines |
-| macOS | Keychain Services — locked on screen lock; requires app entitlement |
+| macOS | Keychain Services — an item in your default keychain, normally the login keychain, which unlocks when you log in; another program needs your permission to read it |
 | Linux | Secret Service API via `libsecret` — GNOME Keyring / KWallet integration |
 | Linux, only when you choose it | the sealed vault, one encrypted file (below) |
 
@@ -138,11 +138,11 @@ Swap, a hibernation image and a core dump can hold a decrypted credential, as wi
 
 On Windows, every `CryptProtectData` / `CryptUnprotectData` call passes a per-installation entropy value loaded (or generated on first use) from `<configDir>/vault/.entropy`. The entropy raises the bar for an attacker who already has access to the user's DPAPI master key (e.g. via a same-user malware foothold) — without the entropy, even a copied vault blob cannot be decrypted off-host.
 
-**Backup contract.** The `.entropy` file is bundled inside `nimbus data export` archives (passphrase-wrapped, alongside the credential manifest). Re-importing on the same or a fresh Windows machine restores it before any vault entry is decrypted. Deleting `.entropy` outside of an export round-trip is destructive — it invalidates every existing vault entry on that machine. The file is created with restrictive ACLs so it cannot be read by other users on a shared host.
+**Backup contract.** `nimbus data export` does not copy the `.entropy` file: it reads each credential and encrypts it again into the archive, and `nimbus data import` writes them into the Vault of the machine it runs on, which has its own entropy. Deleting `.entropy` is destructive — it invalidates every existing vault entry on that machine. The file is created with restrictive ACLs so it cannot be read by other users on a shared host.
 
 #### Data export / import (passphrase-wrapped portability)
 
-`nimbus data export` produces a `.tar.gz` archive that contains a re-encrypted credential manifest (Argon2id KDF + XChaCha20-Poly1305), an optional SQLite snapshot, and the Windows DPAPI entropy file when present. The wrapping passphrase is the only secret a user must remember; a 24-word BIP-39 recovery seed is also generated as a backup credential. Both are accepted by `nimbus data import`.
+`nimbus data export` produces a `.tar.gz` archive that contains a re-encrypted credential manifest (Argon2id KDF + AES-256-GCM) and an optional SQLite snapshot. The wrapping passphrase is the only secret a user must remember; a 24-word BIP-39 recovery seed is also generated as a backup credential. Both are accepted by `nimbus data import`.
 
 **KDF allowlist procedure.** The importer validates the manifest's KDF parameters against a hardcoded `ACCEPTED_KDF_PROFILES` allowlist before decryption. When tightening the KDF (e.g. raising Argon2id memory or iterations), the **new** profile must be added to the allowlist and shipped in a release **before** any client begins generating exports under it — otherwise older clients fail to import their own backups. Removing an old profile follows the same migration window: ship a release that accepts both, wait one release, then drop the old profile.
 
@@ -244,7 +244,7 @@ The bare result still flows through the planner path (`ConnectorDispatcher` → 
 
 The hard structural barrier is the **HITL consent gate** in `executor.ts`: every action type in `HITL_REQUIRED` requires explicit user approval before the connector executes, regardless of what the LLM or an injected tool result requests. A malicious tool result cannot remove an action type from `HITL_REQUIRED`.
 
-In addition to the textual labeling, MCP tool results are returned to the agent via the LLM-provider SDK's typed message channel (`tool_result` for Anthropic, `function_call_response` for OpenAI). The provider SDK structurally labels these as tool output — not as system instructions — which is the primary soft barrier against prompt injection. For the autonomous and standing-approval flows arriving in later phases, this soft read-surface barrier is backed by a second structural defense — the proposed taint barrier (see § Standing Approvals) — so attacker-influenceable content can never satisfy an auto-approve path.
+In addition to the textual labeling, MCP tool results are returned to the agent via the LLM-provider SDK's typed message channel (`tool_result` for Anthropic, `function_call_response` for OpenAI). The provider SDK structurally labels these as tool output — not as system instructions — which is the primary soft barrier against prompt injection. For standing approvals (shipped in Phase 10), this soft read-surface barrier is backed by a second structural defense — the taint barrier of `I55` (see § Standing Approvals): nothing an attacker writes supplies a value, picks the action or starts the run.
 
 ---
 
@@ -388,4 +388,4 @@ gh attestation verify nimbus-gateway-linux-x64 --owner nimbus-agent
 
 Nimbus depends on two signing keys: the **updater signing key** (Ed25519, gates auto-update) and the **release signing key** (GPG, signs the `SHA256SUMS.asc` integrity manifest). The full operational runbooks — rotation procedures, compromise response, the published GPG fingerprint, and the `v0.1.0` signing cut-line — live in [`release/signing-keys.md`](./release/signing-keys.md).
 
-Quick reference: release artifacts are integrity-protected by a GPG-signed `SHA256SUMS.asc`; Linux artifacts also carry GPG signatures, while macOS and Windows binaries carry no OS code signature yet (the manifest is the integrity boundary there — see [`install-macos-unsigned.md`](./install-macos-unsigned.md) / [`install-windows-unsigned.md`](./install-windows-unsigned.md)). Verify any download with the workflow in [`verify-release-integrity.md`](./verify-release-integrity.md). Auto-update binaries are gated on an Ed25519 signature over a canonical `{ version, target, sha256 }` envelope before any installer runs.
+Quick reference: release artifacts are integrity-protected by a GPG-signed `SHA256SUMS.asc`; Linux artifacts also carry GPG signatures, while macOS and Windows binaries carry no OS code signature yet (the manifest is the integrity boundary there — see [`install-macos-unsigned.md`](./install-macos-unsigned.md) / [`install-windows-unsigned.md`](./install-windows-unsigned.md)). Verify any download with the workflow in [`verify-release-integrity.md`](./verify-release-integrity.md). `nimbus update` checks an Ed25519 signature that binds the release tag to its `SHA256SUMS` before it runs the release's install script. The gateway's own updater installs nothing today.

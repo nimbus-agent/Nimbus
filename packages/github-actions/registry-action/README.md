@@ -2,7 +2,7 @@
 
 First-party GitHub Action run by a Nimbus extension registry repository (the repository
 `nimbus registry maintain init <dir> --github` creates), and by the Nimbus trust feed's repository
-(`nimbus trust maintain init <dir> --github`). One action, six modes:
+(`nimbus trust maintain init <dir> --github`). One action, several modes:
 
 - **`check`** — on a publish pull request: the reviewer aid. Admits the pull request's
   `statements/<statement id>.json` files (publisher-signed `key.rotate` / `key.revoke`) exactly as
@@ -133,7 +133,7 @@ signs the result into the index entry's `quality` (above).
 
 | Input | Required | Description |
 | --- | --- | --- |
-| `mode` | yes | `check`, `sign`, `score`, `score-package`, `trust-check` or `trust-sign`. Anything else fails. |
+| `mode` | yes | `check`, `sign`, `score`, `score-package`, `trust-check`, `trust-sign`, `liveness-check` or `liveness-sign`. Anything else fails. |
 | `default-branch` | no (`sign`, `score`, `trust-sign`) | The branch pull requests merge into. `init --github` writes it into the sign workflow. When empty, `sign` asks for `origin`'s `HEAD`, which is `gh-pages` if that branch was pushed first to an empty repository. |
 | `github-token` | no (`check`, `sign`) | The token `gh attestation verify` fetches a version's build provenance with — pass `${{ github.token }}`. Empty means provenance is not verified; nothing is refused either way. In `check`, mutually exclusive with `nimbus-gateway` (both set fails the check). |
 | `package` | `score-package` | The package to score: a `.tgz` file made by `nimbus extension pack`, relative to the workspace or absolute. A directory, or anything else, is refused. |
