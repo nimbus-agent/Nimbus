@@ -42,12 +42,13 @@ function filterProblem(d: WatcherDefinition, supportsAffectedService: boolean): 
   return undefined;
 }
 
+export const unsupportedConditionType = (conditionType: string): string =>
+  `Unsupported conditionType "${conditionType}" — the watcher engine cannot evaluate it`;
+
 /** Why the engine could not run this watcher as written, or `undefined` when it can. */
 export function watcherDefinitionProblem(d: WatcherDefinition): string | undefined {
   const kind = watcherConditionKind(d.conditionType);
-  if (kind === undefined) {
-    return `Unsupported conditionType "${d.conditionType}" — the watcher engine cannot evaluate it`;
-  }
+  if (kind === undefined) return unsupportedConditionType(d.conditionType);
   const problem = filterProblem(d, supportsAffectedServiceFilter(kind));
   if (problem !== undefined) return problem;
   if (d.graphPredicateJson !== null && d.graphPredicateJson !== "") {

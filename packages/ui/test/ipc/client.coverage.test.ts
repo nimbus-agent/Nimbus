@@ -336,12 +336,17 @@ describe("watcher.listCandidateRelations", () => {
 });
 
 describe("watcher.validateCondition", () => {
-  it("forwards the predicate JSON and window start", async () => {
+  it("forwards the predicate JSON, the condition and the start of the window", async () => {
     invokeMock.mockResolvedValueOnce({ matchCount: 4 });
-    const res = await createIpcClient().watcherValidateCondition('{"relation":"owns"}', 1234);
+    const params = {
+      graphPredicateJson: '{"relation":"owns"}',
+      conditionType: "incident_opened",
+      sinceMs: 1234,
+    };
+    const res = await createIpcClient().watcherValidateCondition(params);
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "watcher.validateCondition",
-      params: { graphPredicateJson: '{"relation":"owns"}', sinceMs: 1234 },
+      params,
     });
     expect(res).toEqual({ matchCount: 4 });
   });
