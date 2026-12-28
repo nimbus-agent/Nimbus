@@ -106,13 +106,15 @@ export function useRunControl(deps: Deps): RunControl {
     void told.finally(() => unconfirmedRef.current.delete(told));
   };
 
-  /** No further text is shown; the gateway stops the model that writes it. */
-  const stopModel = async (streamId: string): Promise<void> => {
+  /**
+   * No further text is shown; the gateway stops the model that writes it. `clears` is the count of
+   * the conversation the question was asked in.
+   */
+  const stopModel = async (streamId: string, clears: number): Promise<void> => {
     if (stoppedRef.current.has(streamId)) {
       return;
     }
     stoppedRef.current.add(streamId);
-    const { clears } = store.getState();
     try {
       await client.call("engine.cancelStream", { streamId });
     } catch (e) {
@@ -130,10 +132,10 @@ export function useRunControl(deps: Deps): RunControl {
 
   /** Stops the answer under way, or about to start, and declines open approvals. */
   const stopAll = (): void => {
-    const { activeStreamId, hitlQueue } = store.getState();
+    const { activeStreamId, clears, hitlQueue } = store.getState();
     store.dispatch({ type: "cancel" });
     if (activeStreamId !== null) {
-      track(stopModel(activeStreamId));
+      track(stopModel(activeStreamId, clears));
     }
     for (const request of hitlQueue) {
       track(answerConsent(request, false));
@@ -173,13 +175,14 @@ export function useRunControl(deps: Deps): RunControl {
   };
 
   const ask = async (runId: number, query: string): Promise<void> => {
+    const { clears } = store.getState();
     try {
       const res = await client.call<{ streamId: string }>("engine.askStream", {
         input: query,
         sessionId: sessionIdRef.current,
       });
       if (store.getState().runId !== runId) {
-        await stopModel(res.streamId);
+        await stopModel(res.streamId, clears);
         return;
       }
       store.dispatch({ type: "stream-started", runId, streamId: res.streamId, at: clock.now() });

@@ -308,6 +308,32 @@ describe("/clear", () => {
     expect(app.frame()).not.toContain("did not confirm");
     expect(app.frame()).not.toContain("too late");
   });
+
+  test.each([
+    ["with /clear in between", true],
+    ["without it", false],
+  ])("a question stopped before its reply, whose model cannot be stopped: %s", async (_, clear) => {
+    const asked = Promise.withResolvers<unknown>();
+    class LateReply extends StubIpcClient {
+      override call<T>(method: string, params?: unknown): Promise<T> {
+        return method === "engine.askStream"
+          ? (asked.promise as Promise<T>)
+          : super.call<T>(method, params);
+      }
+    }
+    const { stub, app, send } = await start((o) => new LateReply(o), {
+      results: RESULTS,
+      errors: { "engine.cancelStream": new Error("gone") },
+    });
+    await send("question");
+    app.type("\x03");
+    await flush();
+    if (clear) await send("/clear");
+    asked.resolve({ streamId: "s-late" });
+    await flush();
+    expect(stub.calls.map((c) => c.method)).toContain("engine.cancelStream");
+    expect(app.frame().includes("The model could not be stopped")).toBe(!clear);
+  });
 });
 
 describe("a gateway that goes away", () => {
