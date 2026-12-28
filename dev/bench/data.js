@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798466971044,
+  "lastUpdate": 1798468311041,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "240d0cde87322aa76988e36f48e3c9d43de10d92",
-          "message": "fix(scripts): a split folder's modules are importable only through their facade (#2115)\n\n## The hole\nThe 500-line campaign split big files into a thin facade `X.ts` plus a\nfolder `X/`. TypeScript has no cross-file private, so what was\nmodule-private in `X.ts` had to be exported from its new module, and any\nmodule can now import it and skip the checks the facade ran first.\nConfirmed on main:\n- `extensions/install-from-local/plan-install.ts` exports\n`installApprovedPlan`: calling it skips `requireInstallApproval` (the\nowner's consent) and `assertNotBlocked` (I48).\n- `ipc/http-write-routes/*.ts` export every route handler\n(`runDeploymentRoute`, `runScimRoute`, `runPolicyRoute`): they rely on\n`dispatchWriteRoute`'s `checkAuth` and rate limit (I13).\n\nNo module outside a facade imports into a split folder today, so this\nadds the guard before anyone does.\n\n## The rule\nA module inside a split folder may be imported only by (1) its facade,\n(2) modules in the same folder, (3) tests (`*.test.ts(x)`, anything\nunder a `test/` directory). Everyone else goes through the facade.\n\nPlacement: its own structure-audit gate, `bun run audit:split-privacy`\n(`scripts/structure-audit/check-split-folder-privacy.ts`), wired into\n`preflight-gates.ts` (fast tier) and `_structure.yml`. Not a numbered D\nrule: it is structural and ties to no single invariant, so no D-range\nceiling or `SECURITY-INVARIANTS.md` entry moves.\n\nPairs are derived: a folder `D/` with a sibling `D.ts` or `D.tsx`.\nExplicit table for non-sibling facades: `agents/negotiate.ts` with\n`agents/_lib/negotiate/`, and `check-nimbus-invariants.ts` with\n`scripts/structure-audit/invariants/`. 18 pairs now. A stale table row\nfails the gate.\n\nSpellings matched: relative `./x/y` and `../x/y`, with or without\nextension, `import`, side-effect `import \"...\"`, `export ... from`,\n`export *`, dynamic `import()`, `require()`, multi-line statements.\n`import type` and `export type ... from` are allowed (a type is erased\nand cannot execute, so it cannot skip a check). An inline `import { type\nX }` counts as a value import and is refused.\n\nExemptions, by exact folder path, each a derived pair that is not a\nsplit:\n- `packages/gateway/src/config`: a 114-file module folder beside an\nunrelated 110-line `config.ts`.\n- `packages/gateway/src/index`: the local-index module folder beside the\nexecutable entry `index.ts`.\n(`platform/host-activity/` was inspected and holds the rule, so it is\npoliced.)\n\n## Importers repointed\nNone: the real tree has 0 violations. The two open PRs (#2111, #2113)\nare left to their own agents. A private name no outside importer needed:\nnone.\n\n## Red-proofs\nA temporary file importing `installApprovedPlan` from\n`./install-from-local/plan-install.ts` and another importing\n`runDeploymentRoute` from `./http-write-routes/deployment.ts` both\nfailed the gate with 2 violations (exit 1); removed, 0.\n\n## Tests\n`check-split-folder-privacy.test.ts`: every spelling refused, type\nimports allowed, facade, sibling and test importers allowed, foreign\nimporter refused, explicit pair, exemption by exact path, stale table.\n`preflight:fast`, `typecheck`, `typecheck:tests`, `audit:file-size` and\n`audit:status-drift` pass.\n\n## Docs\nCLAUDE.md and GEMINI.md gain one bullet next to the file-size rule;\n`.claude/commands/nimbus-commands.md` lists the script. Roadmap,\narchitecture, docs/README and cli-reference are unchanged: no product\nbehaviour, IPC method or CLI command changed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T16:47:55Z",
-          "tree_id": "9594d78fcacc6e563db50dd49016b8ef87556684",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/240d0cde87322aa76988e36f48e3c9d43de10d92"
-        },
-        "date": 1795453324092,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.17023930000104,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.57636529999982,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 211.47503304999992,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bef42fc20a769734213e4f59203044b7935bf3e5",
+          "message": "ci: test Windows on main as two halves, and split without a timings table (#2797)\n\nCloses #2790.\n\n**What was wrong.** On a push to `main`, one machine ran the whole Windows suite. GitHub's `windows-2025` machines differ by a factor of two: the step took 14 minutes in one run and 24 in another, and in run 52289355085 both attempts ran into the 25-minute cap. No test failed; the same small test took 0.05 ms on the fast machine and 0.11 ms on the slow ones, with the same image and the same temp disk.\n\n**What changed.**\n\n- `unit-coverage` in `_test-suite.yml` runs Windows as `--shard=1/2` and `--shard=2/2` on two machines, like the pull request legs. macOS stays whole and Linux still only merges the coverage.\n- **No timings table any more.** `main` wrote per-file times, the `filter` job of every pull request restored and uploaded them in seven steps, and each shard had to read the same version, or a test file could have dropped out with every check green. Halving the writer would have needed a merge step on top. Without a table Bun deals the sorted file list out in turn: in a real run, gateway part 1 of 3 ran exactly the files at positions 0, 3, 6 and so on. By the last table that is as even as the cut by time: 47.7 and 49.8 minutes of file time on Windows, 26.3 and 26.8 on macOS.\n- `cross-platform-parity.test.ts` tries that rule on the Bun in use, holds the shard sets of the pull request legs and of `main` to the whole suite, and refuses a timings table.\n- **Codecov** got 17 to 18 files besides the reports, because the uploader adds every file whose name contains \"coverage\". macOS and Windows sent only such files. The step runs on Linux alone and sends the two merged reports.\n- The nightly flaky-test report reads the new names (`Unit + Coverage — windows-2025, 1/2`).\n\n**How it was checked.** A trial run of the changed workflow on a branch of its own ([run 52308243026](https://github.com/nimbus-agent/Nimbus/actions/runs/52308243026)):\n\n| | Tests | Whole job |\n|---|---|---|\n| `windows-2025, 1/2` | 32,058 in 2,514 files, 805 s | 15.3 min |\n| `windows-2025, 2/2` | 31,919 in 2,514 files, 548 s | 10.9 min |\n\nCompared with the tracked files, every test file ran in exactly one half. One test failed there, only because of the trial itself: it allows no second workflow file that calls the suite this way. The new tests fail on the old workflow.\n\n**Stated bounds.** macOS still runs whole on `main`: 17 to 18 minutes of the same 25. The organisation can run five macOS jobs at once, so a second one per push would slow every pull request.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T16:23:44+02:00",
+          "tree_id": "074b28104621b4cc1dff4c8a6b0db2596bd506c2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/bef42fc20a769734213e4f59203044b7935bf3e5"
+        },
+        "date": 1798468304252,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 250.98757430000333,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 249.36104135000022,
             "unit": "ms"
           }
         ]
