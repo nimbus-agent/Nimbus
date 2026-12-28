@@ -165,7 +165,9 @@ export function readCapped(path: string, maxBytes: number): Buffer {
 }
 
 const ROLLBACK = Symbol("dry-run rollback");
+/** Rounding allowed when a file's rows and its stored lines are added in a different order. */
 const EPSILON = 1e-6;
+const RELATIVE_EPSILON = 1e-9;
 
 function sumByCurrency(lines: readonly CostLine[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -257,7 +259,8 @@ function applyParsed(
     );
     const sums = sumByCurrency(lines);
     for (const [currency, total] of period.totals) {
-      if (Math.abs((sums.get(currency) ?? 0) - total) > EPSILON) {
+      const rounding = EPSILON + (period.magnitudes.get(currency) ?? 0) * RELATIVE_EPSILON;
+      if (Math.abs((sums.get(currency) ?? 0) - total) > rounding) {
         throw new CostImportError(
           `internal: ${periodKey} ${currency} lines do not sum to the file total`,
         );

@@ -72,7 +72,7 @@ export async function lookUpMondayAccount(
   const { data } = await mondayQuery(token, ME_QUERY, {}, { fetch: fetchImpl });
   const me = asRecord(data["me"]);
   const id = me?.["id"];
-  const userId = typeof id === "number" ? String(id) : typeof id === "string" ? id : "";
+  const userId = typeof id === "number" || typeof id === "string" ? String(id) : "";
   const slug = stringField(asRecord(me?.["account"]) ?? {}, "slug") ?? "";
   if (!/^\d+$/.test(userId) || !/^[a-z0-9-]+$/.test(slug)) return null;
   return { userId, baseUrl: `https://${slug}.monday.com` };
@@ -89,6 +89,12 @@ function reportFor(state: MondayCursor, config: NimbusMondayToml): MondayReport 
   };
 }
 
+/** The config lines that would name the columns a board is missing. */
+function columnFix(board: MondayReport["boardsWithoutColumns"][number]): string {
+  const keys = board.missing.map((role) => `${role} = "<column id>" or "none"`).join(", ");
+  return `[monday.boards."${board.id}"] ${keys}`;
+}
+
 /** For `connector.status`: today's calls, and the boards on which a column was not found. */
 export function mondayStatusDetail(
   cursor: string | null,
@@ -102,7 +108,7 @@ export function mondayStatusDetail(
     accountDailyLimit: budget.total,
     boardsWithoutColumns: (report?.boardsWithoutColumns ?? []).map((b) => ({
       ...b,
-      fix: `[monday.boards."${b.id}"] ${b.missing.map((role) => `${role} = "<column id>" or "none"`).join(", ")}`,
+      fix: columnFix(b),
     })),
   };
 }

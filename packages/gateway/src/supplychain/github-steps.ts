@@ -107,9 +107,26 @@ function changeOf(entry: Json): DependencyChange | undefined {
 const endpointOf = (url: URL): string =>
   url.pathname.replace(/^\/(?:repos\/[^/]+\/[^/]+|repositories\/\d+)(?=\/)/, "");
 
+const NEXT_RELATION = /^\s*;\s*rel="next"/;
+
+/**
+ * The address of the first `<address>; rel="next"` in a `Link` header. The header is split at each `>`,
+ * and an address begins after the first `<` of its part, so a header full of `<` is still read once.
+ */
+export function nextLinkAddress(link: string): string | undefined {
+  const parts = link.split(">");
+  for (let i = 0; i + 1 < parts.length; i += 1) {
+    const part = parts[i] ?? "";
+    const open = part.indexOf("<");
+    if (open === -1 || open === part.length - 1) continue;
+    if (NEXT_RELATION.test(parts[i + 1] ?? "")) return part.slice(open + 1);
+  }
+  return undefined;
+}
+
 /** The next page's path on the same API and the same endpoint, from a `Link` header. */
 function nextPage(link: string | null, path: string): string | undefined {
-  const address = /<([^>]+)>\s*;\s*rel="next"/.exec(link ?? "")?.[1];
+  const address = nextLinkAddress(link ?? "");
   const next = address === undefined ? null : URL.parse(address);
   const here = new URL(`${GITHUB_API}${path}`);
   if (next?.origin !== here.origin || endpointOf(next) !== endpointOf(here)) return undefined;

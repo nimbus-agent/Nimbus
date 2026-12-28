@@ -146,11 +146,29 @@ export function indexCountFor(
       : itemType === null && asksForEveryItemThere(scope.rest);
   const kinds = state === undefined ? [] : ["issue", "pr"];
   const types = itemType === null ? kinds : (TYPES_COUNTED[itemType] ?? [itemType]);
+  const total = countItems(db, types, scope?.services, state);
+  if (total === undefined) return undefined;
+  return {
+    itemType,
+    total,
+    ...(scope === undefined ? {} : { sources: scope.labels }),
+    ...(state === undefined ? {} : { state }),
+    ...(every ? { everyItemAsked: true as const } : {}),
+  };
+}
+
+/** The items of `types` (empty: of every type) within the sources and the state; `undefined`: unreadable. */
+function countItems(
+  db: Database,
+  types: readonly string[],
+  services: readonly string[] | undefined,
+  state: AskedState | undefined,
+): number | undefined {
   const conditions = [
     types.length === 0
       ? undefined
       : { sql: `type IN (${types.map(() => "?").join(", ")})`, params: types },
-    serviceCondition(scope?.services, "service"),
+    serviceCondition(services, "service"),
     state === undefined ? undefined : stateCondition(state),
   ].filter((c) => c !== undefined);
   const where =
@@ -159,13 +177,7 @@ export function indexCountFor(
     const row = db
       .query(`SELECT COUNT(*) AS n FROM item${where}`)
       .get(...conditions.flatMap((c) => [...c.params])) as { n: number } | null;
-    return {
-      itemType,
-      total: row?.n ?? 0,
-      ...(scope === undefined ? {} : { sources: scope.labels }),
-      ...(state === undefined ? {} : { state }),
-      ...(every ? { everyItemAsked: true as const } : {}),
-    };
+    return row?.n ?? 0;
   } catch {
     // A count that cannot be read is not a count that is zero. Saying nothing leaves the model's
     // answer unqualified, which is where this started — but asserting 0 would be worse: it is a
@@ -228,10 +240,11 @@ export function indexCountLine(count: IndexCount): string {
   // A word counted over several storage types is named by the word, with the types after it:
   // "3 indexed `commit` items" named one type for a total that only one of the three rows has.
   const stored = TYPES_COUNTED[count.itemType];
+  const storedNames = stored?.map((t) => `\`${t}\``).join(" or ");
   const what =
-    stored === undefined
+    storedNames === undefined
       ? `indexed \`${count.itemType}\` item${plural}`
-      : `indexed ${count.itemType}${plural} (items of type ${stored.map((t) => `\`${t}\``).join(" or ")})`;
+      : `indexed ${count.itemType}${plural} (items of type ${storedNames})`;
   return (
     `_Counted from the index: **${String(count.total)}** ${what}. ` +
     "This number is a direct query, not the model's estimate — any count in the text above it " +

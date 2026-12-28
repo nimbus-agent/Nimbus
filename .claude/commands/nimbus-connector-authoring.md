@@ -125,7 +125,7 @@ Adding a connector touches both repositories. The connector half is in nimbus-mc
 - `packages/gateway/src/connectors/connector-catalog.ts`
 - `packages/gateway/src/connectors/connector-secrets-manifest.ts`
 - `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, or the `*-manifests.ts` file of the connector's family beside it, and the enumerated list in `first-party-manifests.test.ts`.
-- Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it.
+- Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it. A connector with a slot of its own gets a key in `LAZY_MESH` (`keys.ts`) instead: the type check then asks how it starts (`credential-orchestration.ts`), and `mesh/listing-table.test.ts` which service it belongs to.
 - The docs page `packages/docs/src/content/docs/connectors/<id>.mdx`.
 - Sync/indexing (a `Syncable`) is an owner decision; raise it, do not build it unasked.
 

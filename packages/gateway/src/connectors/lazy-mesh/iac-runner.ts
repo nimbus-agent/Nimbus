@@ -378,9 +378,9 @@ export class IacRunner implements IacHost {
   }
 
   /**
-   * Gateway stop (the mesh's `disconnect`): refuse new work, ask every live child to finish
-   * (SIGTERM), give it `STOP_GRACE_MS` to write its state, kill it hard, wait for the process to
-   * be gone, then free every run whose children are gone. A child that will not die keeps its run
+   * Gateway stop (the mesh's `disconnect`): refuse new work, give every live child `STOP_GRACE_MS` to
+   * finish and write its state, end it (SIGTERM, then SIGKILL), wait for the process to be gone, then
+   * free every run whose children are gone. A child that will not die keeps its run
    * (and its directories): nothing is freed under a process that may still be writing. Never rejects.
    */
   async stop(): Promise<void> {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_MONDAY_CONFIG } from "../config/monday-toml.ts";
-import { mondayStatusDetail } from "./monday-sync.ts";
+import { lookUpMondayAccount, mondayStatusDetail } from "./monday-sync.ts";
 import {
   board,
   DAY_START,
@@ -271,7 +271,7 @@ describe("monday sync: first sync, marks and pages", () => {
     const h = mondayHarness(fake);
     await h.run(null);
     expect(h.ids()).toHaveLength(130);
-    expect(fake.calls.filter((c) => c.query.includes("next_items_page")).length).toBe(2);
+    expect(fake.calls.filter((c) => c.query.includes("next_items_page"))).toHaveLength(2);
   });
 
   test("a half-finished first sync waits for its next turn and then goes on", async () => {
@@ -327,5 +327,65 @@ describe("monday sync: first sync, marks and pages", () => {
     await h.run(null);
     expect(expired).toBe(true);
     expect(h.ids()).toHaveLength(30);
+  });
+});
+
+describe("monday sync: whose token it is", () => {
+  const who = (id: unknown) =>
+    lookUpMondayAccount("token", async () =>
+      Response.json({ data: { me: { id, account: { slug: "acme" } } } }),
+    );
+
+  test.each([42, "42"])("a numeric user id is taken as text or number (%p)", async (id) => {
+    expect(await who(id)).toEqual({ userId: "42", baseUrl: "https://acme.monday.com" });
+  });
+
+  test.each([undefined, null, true, "x", {}])("anything else names nobody (%p)", async (id) => {
+    expect(await who(id)).toBeNull();
+  });
+});
+
+describe("monday sync: statuses and values that are not the usual shape", () => {
+  const sync = async (values: Record<string, unknown>[], multiLevel = false) => {
+    const fake = new FakeMonday([
+      board("1", [item("10", RECENT, { values })], multiLevel ? { multiLevel } : {}),
+    ]);
+    const h = mondayHarness(fake);
+    await h.run(null);
+    return h.meta("10");
+  };
+
+  test.each([
+    [
+      "every child done",
+      [
+        { key: 1, count: 2 },
+        { key: 0, count: 0 },
+      ],
+      "done",
+      "Done",
+    ],
+    ["no child started", [{ key: 5, count: 3 }], "todo", "Not Started"],
+    ["no child counted", [{ key: 1, count: 0 }], "todo", undefined],
+    ["a label the board does not have", [{ key: 99, count: 1 }], "in_progress", undefined],
+  ])("a rollup with %s", async (_name, battery, category, status) => {
+    const meta = await sync([{ id: "status", battery_value: battery }], true);
+    expect(meta?.["status_category"]).toBe(category);
+    expect(meta?.["status"]).toBe(status);
+  });
+
+  test("a raw value that is not JSON: the status stands, dated by the column, and no due date", async () => {
+    const meta = await sync([
+      {
+        id: "status",
+        label: "Done",
+        is_done: true,
+        value: "{broken",
+        updated_at: "2026-11-30T10:00:00Z",
+      },
+      { id: "date4", value: "{broken" },
+    ]);
+    expect(meta?.["resolved_at_ms"]).toBe(Date.parse("2026-11-30T10:00:00Z"));
+    expect(meta?.["due_at_ms"]).toBeUndefined();
   });
 });

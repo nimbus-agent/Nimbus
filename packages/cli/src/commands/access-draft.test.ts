@@ -85,6 +85,21 @@ describe("nimbus access draft", () => {
     expect(s.said.err).toContain(message);
   });
 
+  test("with no io given it writes to the process's own streams", async () => {
+    const said: string[] = [];
+    const write = process.stderr.write;
+    process.stderr.write = ((chunk: string) => {
+      said.push(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      expect(await runAccessDraftCommand([])).toBe(2);
+    } finally {
+      process.stderr.write = write;
+    }
+    expect(said.join("")).toContain("a policy is needed");
+  });
+
   test("without a terminal the gateway is not called", async () => {
     const s = sink();
     expect(await runAccessDraftCommand(["deploy"], { sink: s.io, terminal: false })).toBe(2);

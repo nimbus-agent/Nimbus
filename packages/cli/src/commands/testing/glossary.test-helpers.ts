@@ -60,3 +60,12 @@ export function makeFakeIpcClient(
   };
   return { client: fake as unknown as IPCClient, calls, fire, fireClose, liveHandlers };
 }
+
+/** The `glossary.briefReady` payload that answers the call {@link makeFakeIpcClient} gave session `s1`. */
+export function previewReady(findings: unknown): {
+  sessionId: string;
+  brief: string;
+  findings: unknown;
+} {
+  return { sessionId: "s1", brief: "# Glossary", findings };
+}

@@ -56,7 +56,6 @@ export async function runIncidentSecurityCommand(args: readonly string[]): Promi
   const { json, params } = parseIncidentSecurityArgs(args);
   await runAgentCli({
     agentName: "securityIncident",
-    ipcMethod: "agents.securityIncident",
     callParams: params,
     guard: isSecurityIncidentBriefLike,
     json,

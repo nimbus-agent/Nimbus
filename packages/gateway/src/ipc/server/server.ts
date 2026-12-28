@@ -75,6 +75,7 @@ import {
   removeStaleUnixSocketIfPresent,
   startBunUnixListener,
   startWin32NetServer,
+  win32FaultText,
 } from "./socket-listeners.ts";
 import { rpcVaultOrMethodNotFound } from "./vault-dispatch.ts";
 
@@ -424,7 +425,7 @@ export function createIpcServer(
             event: `pipe_server_${fault.event}`,
             listenPath: options.listenPath,
             err: fault.error === undefined ? null : String(fault.error.stack ?? fault.error),
-            msg: `IPC named-pipe server ${fault.event} after listen — clients will see ENOENT`,
+            msg: win32FaultText(fault),
           })}\n`,
         );
       });

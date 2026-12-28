@@ -49,7 +49,8 @@ const WHY_NOT: Readonly<Record<PolicyVerdict, string>> = {
 function holdersOf({ holders }: AccessPolicyRow): string {
   if (holders.total === 0) return "nobody has it";
   const left = holders.total - holders.rows.length;
-  return `held by ${holders.rows.join(", ")}${left > 0 ? ` and ${String(left)} more` : ""}`;
+  const rest = left > 0 ? ` and ${String(left)} more` : "";
+  return `held by ${holders.rows.join(", ")}${rest}`;
 }
 
 function verdictOf(p: AccessPolicyRow, brief: AccessReviewBrief): string[] {
@@ -156,8 +157,9 @@ function summaryBlock(brief: AccessReviewBrief): string {
 export function renderAccessReview(brief: AccessReviewBrief, opts?: RenderOpts): string {
   const { target } = brief.query;
   const account = brief.account === null ? "" : ` ${brief.account}`;
+  const only = target === null ? "" : ` · ${target}`;
   return [
-    `# Unused access · AWS account${account}${target === null ? "" : ` · ${target}`}`,
+    `# Unused access · AWS account${account}${only}`,
     ...accessReviewDisclosures(brief).map((d) => d.line),
     summaryBlock(brief),
     ...accessReviewReservedBlocks(brief).map((b) => reserved(b.markdown, opts)),

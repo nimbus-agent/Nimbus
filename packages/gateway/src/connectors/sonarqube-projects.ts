@@ -33,6 +33,23 @@ interface ListWalk extends ProjectList {
   readonly pages: number;
 }
 
+/** One page of the project list, or an error that says why it could not be read. */
+async function readProjectPage(
+  get: (path: string) => Promise<FetchOutcome>,
+  organization: string,
+  page: number,
+) {
+  const params = new URLSearchParams({
+    qualifiers: "TRK",
+    ps: String(PAGE_SIZE),
+    p: String(page),
+  });
+  if (organization !== "") params.set("organization", organization);
+  const outcome = await get(`/api/components/search?${params.toString()}`);
+  if (outcome.kind !== "ok") throw requestFailed("sonarqube projects", outcome);
+  return outcome;
+}
+
 async function walkProjects(
   get: (path: string) => Promise<FetchOutcome>,
   organization: string,
@@ -44,16 +61,7 @@ async function walkProjects(
   let pages = 0;
   while (pages < MAX_PAGES) {
     pages += 1;
-    const params = new URLSearchParams({
-      qualifiers: "TRK",
-      ps: String(PAGE_SIZE),
-      p: String(pages),
-    });
-    if (organization !== "") params.set("organization", organization);
-    const outcome = await get(`/api/components/search?${params.toString()}`);
-    if (outcome.kind !== "ok") {
-      throw requestFailed("sonarqube projects", outcome);
-    }
+    const outcome = await readProjectPage(get, organization, pages);
     bytes += outcome.bytes;
     tally.page(outcome.parsed);
     const components = extractComponents(outcome.parsed);

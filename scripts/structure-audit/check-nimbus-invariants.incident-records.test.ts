@@ -145,6 +145,7 @@ describe("D46(d) - the incident record tables are written only by their store (P
   const PUSH_STORE = `${SRC}oncall-push/push-store.ts`;
   const LOCAL_INDEX = `${SRC}index/local-index.ts`;
   const DATA_DELETE = `${SRC}commands/data-delete.ts`;
+  const SERVICE_ERASURE = `${SRC}index/service-erasure.ts`;
   const GOOD: FileEntry[] = [
     file(
       STORE,
@@ -162,8 +163,7 @@ describe("D46(d) - the incident record tables are written only by their store (P
       PUSH_STORE,
       'export function deletePushedBriefsForErasure() { dbRun(db, "DELETE FROM pushed_brief WHERE a"); }\nexport function countPushedBriefsForErasure() {}\n',
     ),
-    file(LOCAL_INDEX, "eraseIncidentDataForService(this.db, id);\n"),
-    file(DATA_DELETE, "eraseIncidentDataForService(db, service);\n"),
+    file(SERVICE_ERASURE, "eraseIncidentDataForService(db, service);\n"),
     file(
       `${SRC}ipc/incident-rpc.ts`,
       'const q = "SELECT * FROM incident_record WHERE id = ?"; // INSERT INTO incident_record\n',
@@ -229,7 +229,7 @@ describe("D46(d) - the incident record tables are written only by their store (P
       ["markRecordChecked(db, id, 1);", [ASSEMBLE, ERASURE, RETENTION]],
       ["eraseIncidentRecordsForService(db, s);", [ASSEMBLE, ENGINE, LOCAL_INDEX, DATA_DELETE]],
       ["pruneIncidentRecords(db, 1);", [ASSEMBLE, ENGINE, RETENTION, LOCAL_INDEX]],
-      ["eraseIncidentDataForService(db, s);", [ASSEMBLE, ENGINE, RETENTION, STORE]],
+      ["eraseIncidentDataForService(db, s);", [ASSEMBLE, ENGINE, STORE, LOCAL_INDEX, DATA_DELETE]],
       ["pruneIncidentRecordsWithBriefs(db, 1);", [ASSEMBLE, ENGINE, LOCAL_INDEX, STORE]],
       ["deletePushedBriefsForErasure(db, e);", [ASSEMBLE, ENGINE, RETENTION, STORE, LOCAL_INDEX]],
       ["countPushedBriefsForErasure(db, e);", [ASSEMBLE, ENGINE, RETENTION, STORE, DATA_DELETE]],

@@ -296,11 +296,11 @@ describe("dispatchWriteRoute — extractService branches + checkServiceAllowlist
 // ── runDeploymentRoute — happy path + DeploymentRpcError branches ──────────────────────────────
 
 describe("dispatchWriteRoute — runDeploymentRoute branches", () => {
-  // line 408 FALSE arm: ctx.deployEnvironments IS defined → spread into dispatchDeploymentRpc opts
-  it("200 with deployEnvironments defined — hit arm returns annotation", async () => {
+  // line 408 FALSE arm: ctx.deployEnvironmentsFor IS defined → spread into dispatchDeploymentRpc opts
+  it("200 with deployEnvironmentsFor defined — hit arm returns annotation", async () => {
     const ctx = {
       ...deployContext(),
-      deployEnvironments: ["production", "staging"] as readonly string[],
+      deployEnvironmentsFor: () => ["production", "staging"],
       knownServices: () => ["payment-service"] as readonly string[],
     };
     const res = await dispatchWriteRoute(

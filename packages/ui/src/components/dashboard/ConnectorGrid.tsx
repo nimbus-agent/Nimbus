@@ -50,26 +50,27 @@ export function ConnectorGrid(): ReactNode {
   );
   useIpcSubscription<HealthChangedPayload>("connector://health-changed", onHealth);
 
-  if (connectors.length === 0) {
-    return (
-      <section aria-label="Connectors" className="text-[var(--color-fg-muted)] text-sm">
-        No connectors configured.{" "}
-        <Link to="/onboarding" className="underline">
-          Open onboarding
-        </Link>
-        .
-      </section>
-    );
-  }
+  // The gateway lists every connector it has, so "nothing set up" is rarely an empty list.
+  const noneSetUp = connectors.every((c) => c.health === "not_configured");
 
   return (
-    <section
-      aria-label="Connectors"
-      className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3"
-    >
-      {connectors.map((c) => (
-        <ConnectorTile key={c.name} status={c} highlighted={c.name === highlight} />
-      ))}
+    <section aria-label="Connectors" className="flex flex-col gap-3">
+      {noneSetUp && (
+        <p className="text-[var(--color-fg-muted)] text-sm">
+          No connectors configured.{" "}
+          <Link to="/onboarding" className="underline">
+            Open onboarding
+          </Link>
+          .
+        </p>
+      )}
+      {connectors.length > 0 && (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+          {connectors.map((c) => (
+            <ConnectorTile key={c.name} status={c} highlighted={c.name === highlight} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

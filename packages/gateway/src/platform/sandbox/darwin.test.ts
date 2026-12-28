@@ -40,7 +40,7 @@ describe("generateSbplProfile", () => {
   ];
 
   // The text only. Whether `sandbox-exec` accepts it, and what it does, is pinned in
-  // `sandbox-wrapper-spawn.test.ts`: this text being "right" is how a profile that could not start
+  // `sandbox-wrapper-spawn.darwin-ports.test.ts`: this text being "right" is how a profile that could not start
   // any child with a network shipped for five months.
   it("allows the port of a declared host, and names no host", () => {
     expect(networkRules(["api.github.com"])).toEqual([

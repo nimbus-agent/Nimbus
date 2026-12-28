@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createRpcFixture, type RpcFixture } from "../../../test/helpers/rpc-harness.ts";
+import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
 import { readRepoStates, supplyChainStore } from "../../supplychain/store.ts";
+import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
 import { handleConnectorRemove } from "./removal.ts";
 
@@ -13,21 +15,13 @@ afterEach(() => {
   fixture.cleanup();
 });
 
-/** Every connector whose usage or billing syncables live and die with it. */
-const COMPANIONS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["github", ["github_actions", "github_billing", "supply_chain"]],
-  ["gitlab", ["gitlab_billing"]],
-  ["bitbucket", ["bitbucket_billing"]],
-  ["jenkins", ["jenkins_billing"]],
-  ["aws", ["aws_billing", "aws_access"]],
-  ["azure", ["azure_billing"]],
-  ["gcp", ["gcp_billing", "bigquery_jobs"]],
-  ["snowflake", ["snowflake_usage"]],
-];
+/** Every connector whose usage or billing syncables live and die with it, and those syncables with it. */
+const COMPANIONS = CONNECTOR_SERVICE_IDS.map((id) => [id, withCompanions(id)] as const).filter(
+  ([, all]) => all.length > 1,
+);
 
 describe("removing a connector that has companion syncables", () => {
-  test.each(COMPANIONS)("%s takes its companions' schedule and items with it", async (id, more) => {
-    const all = [id, ...more];
+  test.each(COMPANIONS)("%s takes its companions' schedule and items with it", async (id, all) => {
     for (const service of all) {
       fixture.localIndex.ensureConnectorSchedulerRegistration(service, 60_000, 1_700_000_000_000);
       fixture.localIndex.upsert({

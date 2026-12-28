@@ -67,6 +67,7 @@ pub fn run() {
         .manage(approve_proposal::ApproveTurn::default())
         .manage(data_import::ImportPick::default())
         .manage(profile_switch::ProfileSwitch::default())
+        .manage(quick_query::HotkeyFailure::default())
         .manage(bench_marks::BenchMarks::from_process())
         .manage(desktop_update_run::DesktopUpdate::default())
         .manage(desktop_rollback_run::DesktopRollback::default())
@@ -80,6 +81,7 @@ pub fn run() {
             hitl_inbox::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
+            quick_query::hotkey_failure,
             hitl_popup::open_hitl_popup,
             hitl_popup::close_hitl_popup,
             desktop_update_run::desktop_update_status,
@@ -106,7 +108,6 @@ pub fn run() {
                 .plugin(app_log::plugin(cfg!(debug_assertions)))?;
             tray::init_tray(app.handle())?;
 
-            use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
                 Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
             };
@@ -126,7 +127,8 @@ pub fn run() {
                     })
             {
                 log::warn!("quick-query hotkey registration failed: {err}");
-                let _ = app.handle().emit("tray://hotkey-failed", err.to_string());
+                app.state::<quick_query::HotkeyFailure>()
+                    .record(err.to_string());
             }
 
             #[cfg(target_os = "macos")]

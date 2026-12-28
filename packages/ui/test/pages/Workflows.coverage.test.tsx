@@ -78,54 +78,61 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function fillPrompt(value = "Do it"): void {
+  fireEvent.change(screen.getByLabelText("Step 1 prompt"), { target: { value } });
+}
+
 describe("Workflows — edit dialog step parsing", () => {
   it.each([
     ["is not valid JSON", "{not json"],
     ["is an object, not an array", '{"tool":"x"}'],
-  ])("starts with a single empty step when steps_json %s", async (_label, stepsJson) => {
+    ["holds a row that is not an object", '[42,null,{"run":"a"}]'],
+  ])("cannot save when steps_json %s", async (_label, stepsJson) => {
     await renderWith([workflow({ steps_json: stepsJson })]);
     fireEvent.click(screen.getByRole("button", { name: "Edit workflow Deploy" }));
     expect(within(dialog()).getByRole("heading", { name: "Edit Workflow" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Step 1 tool")).toHaveValue("");
-    expect(screen.getByLabelText("Step 1 params")).toHaveValue("{}");
-    expect(screen.queryByLabelText("Step 2 tool")).toBeNull();
+    expect(within(dialog()).getByText(/steps .* cannot be read here/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Step 1 prompt")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add step" })).toBeNull();
+    expect(within(dialog()).getByRole("button", { name: "Save" })).toBeDisabled();
+    const form = dialog().querySelector("form");
+    if (form === null) throw new Error("the save dialog has no form");
+    await act(async () => {
+      fireEvent.submit(form);
+    });
+    expect(workflowSaveMock).not.toHaveBeenCalled();
   });
 
-  it("normalises non-object entries, non-string tools and missing params", async () => {
-    const steps = [42, null, { tool: 7 }, { tool: "github.tag", params: { ref: "main" } }];
+  it("shows a step that is not a prompt as its JSON, and drops nothing", async () => {
+    const steps = [{ tool: 7 }, { tool: "github.tag", params: { ref: "main" } }];
     await renderWith([workflow({ steps_json: JSON.stringify(steps) })]);
     fireEvent.click(screen.getByRole("button", { name: "Edit workflow Deploy" }));
 
-    const tools = [1, 2, 3, 4].map((n) => screen.getByLabelText(`Step ${n} tool`));
-    const params = [1, 2, 3, 4].map((n) => screen.getByLabelText(`Step ${n} params`));
-    expect(tools.map((t) => (t as HTMLInputElement).value)).toEqual(["", "", "", "github.tag"]);
-    expect(params.slice(0, 3).map((p) => (p as HTMLTextAreaElement).value)).toEqual([
-      "{}",
-      "{}",
-      "{}",
-    ]);
-    expect(params[3]).toHaveValue(JSON.stringify({ ref: "main" }, null, 2));
+    const shown = [1, 2].map((n) =>
+      JSON.parse((screen.getByLabelText(`Step ${n} (JSON)`) as HTMLTextAreaElement).value),
+    );
+    expect(shown).toEqual(steps);
     expect(screen.getByLabelText("Workflow name")).toHaveAttribute("readonly");
     expect(screen.getByLabelText("Workflow description")).toHaveValue("Deploys to prod");
   });
 
   it("removes exactly the chosen step and renumbers the ones after it", async () => {
-    const steps = [{ tool: "first.tool" }, { tool: "second.tool" }, { tool: "third.tool" }];
+    const steps = [{ run: "first" }, { run: "second" }, { run: "third" }];
     await renderWith([workflow({ steps_json: JSON.stringify(steps) })]);
     fireEvent.click(screen.getByRole("button", { name: "Edit workflow Deploy" }));
     expect(within(dialog()).getByText("Step 3")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove step 2" }));
-    expect(screen.getByLabelText("Step 1 tool")).toHaveValue("first.tool");
-    expect(screen.getByLabelText("Step 2 tool")).toHaveValue("third.tool");
-    expect(screen.queryByLabelText("Step 3 tool")).toBeNull();
+    expect(screen.getByLabelText("Step 1 prompt")).toHaveValue("first");
+    expect(screen.getByLabelText("Step 2 prompt")).toHaveValue("third");
+    expect(screen.queryByLabelText("Step 3 prompt")).toBeNull();
     expect(within(dialog()).getByText("Step 2")).toBeInTheDocument();
     expect(within(dialog()).queryByText("Step 3")).toBeNull();
   });
 });
 
 describe("Workflows — save dialog", () => {
-  it("saves unparseable params as an empty object and trims the description", async () => {
+  it("trims the name and the description", async () => {
     workflowSaveMock.mockResolvedValue({ id: "wf-new" });
     await renderWith([]);
     fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
@@ -135,31 +142,13 @@ describe("Workflows — save dialog", () => {
     fireEvent.change(screen.getByLabelText("Workflow description"), {
       target: { value: "  runs at 2am  " },
     });
-    fireEvent.change(screen.getByLabelText("Step 1 tool"), { target: { value: "notify.slack" } });
-    fireEvent.change(screen.getByLabelText("Step 1 params"), { target: { value: "{oops" } });
-    expect(screen.getByLabelText("Step 1 params")).toHaveValue("{oops");
+    fillPrompt("notify the team");
     await save();
 
     expect(workflowSaveMock).toHaveBeenCalledWith({
       name: "Nightly",
       description: "runs at 2am",
-      stepsJson: JSON.stringify([{ tool: "notify.slack", params: {} }]),
-    });
-  });
-
-  it("saves valid params as the parsed JSON object", async () => {
-    workflowSaveMock.mockResolvedValue({ id: "wf-new" });
-    await renderWith([]);
-    fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
-    fireEvent.change(screen.getByLabelText("Workflow name"), { target: { value: "Tag" } });
-    fireEvent.change(screen.getByLabelText("Step 1 tool"), { target: { value: "github.tag" } });
-    fireEvent.change(screen.getByLabelText("Step 1 params"), {
-      target: { value: '{"ref":"main"}' },
-    });
-    await save();
-    expect(workflowSaveMock).toHaveBeenCalledWith({
-      name: "Tag",
-      stepsJson: JSON.stringify([{ tool: "github.tag", params: { ref: "main" } }]),
+      stepsJson: JSON.stringify([{ run: "notify the team" }]),
     });
   });
 
@@ -179,6 +168,7 @@ describe("Workflows — save dialog", () => {
     await renderWith([]);
     fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
     fireEvent.change(screen.getByLabelText("Workflow name"), { target: { value: "N" } });
+    fillPrompt();
     const form = dialog().querySelector("form");
     if (form === null) throw new Error("the save dialog has no form");
     let notPrevented = true;
@@ -195,6 +185,7 @@ describe("Workflows — save dialog", () => {
     const before = listCalls();
     fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
     fireEvent.change(screen.getByLabelText("Workflow name"), { target: { value: "N" } });
+    fillPrompt();
     await save();
     expect(screen.queryByRole("dialog", { name: "Save workflow" })).toBeNull();
     await waitFor(() => expect(listCalls()).toBe(before + 1));
@@ -205,6 +196,7 @@ describe("Workflows — save dialog", () => {
     await renderWith([]);
     fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
     fireEvent.change(screen.getByLabelText("Workflow name"), { target: { value: "Dup" } });
+    fillPrompt();
     await save();
 
     expect(within(dialog()).getByText("name already taken")).toBeInTheDocument();
@@ -221,6 +213,7 @@ describe("Workflows — save dialog", () => {
     await renderWith([]);
     fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
     fireEvent.change(screen.getByLabelText("Workflow name"), { target: { value: "Dup" } });
+    fillPrompt();
     await save();
     expect(within(dialog()).getByText("E_LOCKED")).toBeInTheDocument();
 
@@ -247,6 +240,7 @@ describe("Workflows — save dialog", () => {
     await renderWith([]);
     fireEvent.click(screen.getByRole("button", { name: "New workflow" }));
     fireEvent.change(screen.getByLabelText("Workflow name"), { target: { value: "Slow" } });
+    fillPrompt();
     await save();
     expect(within(dialog()).getByRole("button", { name: "Saving…" })).toBeDisabled();
     await act(async () => {

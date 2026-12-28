@@ -10,11 +10,12 @@
  * existing `--out` is refused without a check-then-write gap and is never touched.
  */
 import { createHash } from "node:crypto";
-import { lstatSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PACKAGE_MANIFEST_FILE, packExtensionDir } from "@nimbus-dev/registry-format";
 import { MaintainError, parseArgs } from "../lib/maintain-shared.ts";
+import { rmDirWithRetry } from "../lib/rm-dir-with-retry.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { WriteFileError, writeFileExclusive } from "../lib/write-file-exclusive.ts";
 
@@ -74,7 +75,7 @@ async function packToBytes(dir: string): Promise<Uint8Array> {
   } catch (e) {
     throw new MaintainError(e instanceof Error ? e.message : String(e));
   } finally {
-    rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    rmDirWithRetry(work, { attempts: 3, delayMs: 100 });
   }
 }
 

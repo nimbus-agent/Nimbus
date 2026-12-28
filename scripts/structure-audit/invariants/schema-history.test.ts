@@ -19,7 +19,6 @@ const GOOD: FileEntry[] = [
   ),
   file(`${SRC}index/item-write-tracking.ts`, "recordSchemaObservation(db, obs, 1);\n"),
   file(`${SRC}index/item-store.ts`, "deleteSchemaHistoryForService(db, service);\n"),
-  file(`${SRC}commands/data-delete.ts`, "deleteSchemaHistoryForService(db, service);\n"),
   file(`${SRC}index/schema-history-retention.ts`, "pruneSchemaHistory(db, o);\n"),
   file(
     `${SRC}index/schema-diff.ts`,
@@ -78,8 +77,8 @@ describe("D24 - schema_history is written only by its store (schema V108)", () =
     ).toEqual([RULE]);
     expect(rules(withBad(`${SRC}ipc/x-rpc.ts`, "pruneSchemaHistory(db, o);\n"))).toEqual([RULE]);
     // each mutator is allowed in ITS files only
-    const swapped = [...GOOD.filter((f) => f.relPath !== `${SRC}commands/data-delete.ts`)];
-    swapped.push(file(`${SRC}commands/data-delete.ts`, "recordSchemaObservation(db, o, 1);\n"));
+    const swapped = [...GOOD.filter((f) => f.relPath !== `${SRC}index/item-store.ts`)];
+    swapped.push(file(`${SRC}index/item-store.ts`, "recordSchemaObservation(db, o, 1);\n"));
     expect(rules(swapped)).toEqual([RULE]);
   });
 

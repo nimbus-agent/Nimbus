@@ -112,8 +112,8 @@ export async function listOwnServerTools(
     );
     wrapMergedToolsWithRefcount(tools, new Map(Object.keys(tools).map((key) => [key, drain])));
     return { tools };
-  } catch (failed) {
-    return { failed };
+  } catch (e) {
+    return { failed: e };
   } finally {
     drain.drop();
   }

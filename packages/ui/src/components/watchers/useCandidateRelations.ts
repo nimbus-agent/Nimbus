@@ -7,7 +7,7 @@ import type { GraphPredicateFields } from "./graph-predicate";
 const FALLBACK_RELATIONS: readonly CandidateRelation[] = [
   {
     relation: "owned_by",
-    description: "Authored, opened, or posted by target",
+    description: "Assigned to the target, or authored, opened, or posted by them",
     underlyingRelationTypes: [],
   },
   {

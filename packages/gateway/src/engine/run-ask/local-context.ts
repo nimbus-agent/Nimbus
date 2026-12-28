@@ -336,6 +336,20 @@ async function runPrimarySearch(
   );
 }
 
+/** The repositories and state the question names, and the lists they ask for; none unless `current`. */
+function askedLists(
+  localIndex: LocalIndex,
+  query: string,
+  current: boolean,
+  services: readonly string[] | undefined,
+) {
+  const slugs = current ? repositorySlugs(query) : [];
+  const state = current ? askedState(query) : undefined;
+  const db = localIndex.getDatabase();
+  const want = { slugs, services, state, types: namedListTypes(query) };
+  return { slugs, state, ...listByState(db, want, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT) };
+}
+
 /**
  * `searched` (point-in-time turns): receives the facts of EVERY keyword search the build ran (primary, quoted,
  * fallback), pushed as each ran, so they survive a build that returns no context and a context whose items came
@@ -356,11 +370,7 @@ export async function buildLocalIndexedContext(
     const limit = resolveLocalContextItemLimit();
     // Listings read the CURRENT items with raw SQL: none on a point-in-time turn.
     const current = atMs === undefined;
-    const slugs = current ? repositorySlugs(query) : [];
-    const state = current ? askedState(query) : undefined;
-    const db = localIndex.getDatabase();
-    const want = { slugs, services, state, types: namedListTypes(query) };
-    const { asked, listings } = listByState(db, want, LOCAL_CONTEXT_TOTAL_PROBE_LIMIT);
+    const { slugs, state, asked, listings } = askedLists(localIndex, query, current, services);
     const hasList = listings.length > 0;
     // The SENTENCE is not a search term (F1). `ftsTitleMatchQuery` AND-joins every whitespace
     // token and keeps punctuation, so "what does egressRowToItem do?" contains `"do?"` — a

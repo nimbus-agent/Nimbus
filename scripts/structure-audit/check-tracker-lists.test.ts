@@ -35,7 +35,6 @@ const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: s
   },
   "panic/panic-rotation-table.ts": { lists: 1, why: "every connector's credential" },
   "people/linker.ts": { lists: 1, why: "person handles" },
-  "people/prune.ts": { lists: 1, why: "person handles" },
   "platform/assemble/http-sidecar-boot.ts": {
     lists: 2,
     why: "opening one item by its address, per connector host",

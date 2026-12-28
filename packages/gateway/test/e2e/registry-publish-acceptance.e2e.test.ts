@@ -28,218 +28,41 @@
 // The publisher id is unique per run: an install caches the publisher key in the Vault, which on
 // macOS/Linux is the machine-global keychain. The cached key is evicted afterwards. Embeddings are
 // skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1); nothing here needs the index.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import net from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { evictPublisherKey } from "../../src/extensions/publisher-keys.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
-import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
 import { rmDirWithRetry } from "../helpers/rm-dir-with-retry.ts";
-
-// --- TestIpcClient + until, as in registry-acceptance.e2e.test.ts ---
-
-type NotificationHandler = (params: Record<string, unknown>) => void;
-
-class TestIpcClient {
-  private sock: net.Socket | undefined;
-  private buffer = "";
-  private nextId = 1;
-  private readonly pending = new Map<number, (v: { result?: unknown; error?: unknown }) => void>();
-  private readonly notifyHandlers = new Map<string, NotificationHandler>();
-
-  private failAllPending(reason: string): void {
-    for (const [, cb] of this.pending) cb({ error: { message: reason } });
-    this.pending.clear();
-  }
-
-  async connect(socketPath: string): Promise<void> {
-    await new Promise<void>((resolveConn, reject) => {
-      const sock = net.createConnection(socketPath);
-      sock.on("connect", () => resolveConn());
-      sock.on("error", (e) => {
-        reject(e);
-        this.failAllPending(`socket error: ${e.message}`);
-      });
-      sock.on("close", () => this.failAllPending("socket closed"));
-      sock.on("data", (chunk) => {
-        this.buffer += chunk.toString("utf8");
-        let idx = this.buffer.indexOf("\n");
-        while (idx !== -1) {
-          const line = this.buffer.slice(0, idx).trim();
-          this.buffer = this.buffer.slice(idx + 1);
-          if (line !== "") this.onLine(line);
-          idx = this.buffer.indexOf("\n");
-        }
-      });
-      this.sock = sock;
-    });
-  }
-
-  onNotification(method: string, handler: NotificationHandler): void {
-    this.notifyHandlers.set(method, handler);
-  }
-
-  private onLine(line: string): void {
-    let msg: Record<string, unknown>;
-    try {
-      msg = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    const id = msg["id"];
-    if (typeof id !== "number") {
-      const method = msg["method"];
-      if (typeof method === "string") {
-        const handler = this.notifyHandlers.get(method);
-        if (handler !== undefined) {
-          handler((msg["params"] as Record<string, unknown> | undefined) ?? {});
-        }
-      }
-      return;
-    }
-    const cb = this.pending.get(id);
-    if (cb === undefined) return;
-    this.pending.delete(id);
-    cb(msg as { result?: unknown; error?: unknown });
-  }
-
-  call<T>(method: string, params: unknown): Promise<T> {
-    const id = this.nextId++;
-    return new Promise<T>((resolveCall, reject) => {
-      this.pending.set(id, (msg) => {
-        if (msg.error !== undefined) {
-          reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-          return;
-        }
-        resolveCall(msg.result as T);
-      });
-      this.sock?.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    });
-  }
-
-  clearNotificationHandlers(): void {
-    this.notifyHandlers.clear();
-  }
-
-  close(): void {
-    this.sock?.destroy();
-  }
-}
-
-async function until<T>(probe: () => T | undefined, what: string, ms = 30_000): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const v = probe();
-    if (v !== undefined) return v;
-    if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
-// --- end copied section ---
-
-const RUNNER = join(import.meta.dir, "_fixtures", "gateway-runner.ts");
-const REPO = resolve(import.meta.dir, "..", "..", "..", "..");
-const CLI_ENTRY = join(REPO, "packages", "cli", "src", "index.ts");
-const ACTION_MAIN = join(REPO, "packages", "github-actions", "registry-action", "src", "main.ts");
-const IS_CI = process.env["CI"] === "true";
-
-/** The commit identity the test's own git calls use; the isolated global config has none. */
-const GIT_IDENTITY = [
-  "-c",
-  "user.name=test",
-  "-c",
-  "user.email=test@example.invalid",
-  "-c",
-  "commit.gpgsign=false",
-  "-c",
-  "core.autocrlf=false",
-];
-
-/** Any 40-hex commit: a dev build has no embedded release commit for `init --github` to pin. */
-const ACTION_REF = "0123456789abcdef0123456789abcdef01234567";
-const REGISTRY_REPO = "nimbus-e2e/extensions";
-const REGISTRY_NAME = "e2e";
-const EXT_NAME = "echo_ext";
-const EXT_VERSION = "0.1.0";
+import {
+  canConfineNoNetwork,
+  IS_CI,
+  installDefaultHelper,
+} from "./_fixtures/confined-spawn.test-helpers.ts";
+import {
+  ACTION_REF,
+  bootPublishGateway,
+  createPublishWorkspace,
+  describeRun,
+  EXT_NAME,
+  EXT_VERSION,
+  linkBuildDependencies,
+  REGISTRY_NAME,
+  REGISTRY_REPO,
+  run,
+} from "./_fixtures/registry-publish-workspace.test-helpers.ts";
+import { TestIpcClient } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
 
 // The whole chain builds, packs, clones, signs and boots a gateway: each step can take seconds
 // on a dev machine and far longer on a CI runner, so every step gets a generous timeout.
 const STEP_TIMEOUT_MS = 180_000;
 
-/** The nearest `node_modules/<pkg>` at or above `from` (as extension-runtime.e2e.test.ts). */
-function installedPackageDir(pkg: string, from: string): string {
-  for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", ...pkg.split("/"));
-    if (existsSync(candidate)) return candidate;
-    if (dirname(dir) === dir) throw new Error(`${pkg} is not installed at or above ${from}`);
-  }
-}
-
-/** The helper CI (and `bun run build:sandbox-helper:win32`) builds in this checkout. */
-const WIN_BUILT_HELPER = join(
-  import.meta.dir,
-  "../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe",
-);
-
-/** Whether this platform's sandbox can confine a no-network policy here (as extension-runtime.e2e). */
-const sandboxAvailable = await (async () => {
-  const prior = process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  if (process.platform === "win32" && prior === undefined) {
-    process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_BUILT_HELPER;
-  }
-  try {
-    const runner = await createSandboxRunner();
-    return (
-      runner.canConfine({
-        id: "registry-publish-acceptance-probe",
-        permissions: { network: [], filesystem: { read: [], write: [] } },
-      }) === null
-    );
-  } catch {
-    return false;
-  } finally {
-    if (prior === undefined) delete process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  }
-})();
-
-/**
- * The extension is spawned through `wrapServerSpec`'s `__nimbus-sandbox` re-exec, whose env (I1)
- * never carries `NIMBUS_SANDBOX_HELPER_PATH`, so the wrapper resolves the helper next to
- * `process.execPath`. As in extension-runtime.e2e, the checkout's helper is copied there for this
- * file's lifetime only, and removed afterwards only if this file put it there.
- */
-function installDefaultHelper(): () => void {
-  if (process.platform !== "win32") return () => {};
-  const defaultHelper = join(dirname(process.execPath), "nimbus-sandbox-helper.exe");
-  if (existsSync(defaultHelper) || !existsSync(WIN_BUILT_HELPER)) return () => {};
-  copyFileSync(WIN_BUILT_HELPER, defaultHelper);
-  return () => {
-    try {
-      rmSync(defaultHelper, { force: true });
-    } catch {
-      /* best-effort -- a locked file here must not mask the test's real outcome */
-    }
-  };
-}
+const sandboxAvailable = await canConfineNoNetwork("registry-publish-acceptance-probe");
 
 /** A skip and a pass read the same in a CI summary; on CI an unconfinable sandbox fails by name. */
 describe.skipIf(sandboxAvailable || !IS_CI)(
@@ -256,187 +79,37 @@ describe.skipIf(sandboxAvailable || !IS_CI)(
   },
 );
 
-type Run = { code: number; stdout: string; stderr: string };
-
-async function run(
-  argv: string[],
-  cwd: string,
-  env: Record<string, string | undefined>,
-): Promise<Run> {
-  const proc = Bun.spawn(argv, {
-    cwd,
-    env,
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    windowsHide: true,
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
-}
-
-function describeRun(what: string, r: Run): string {
-  return `${what} exited ${String(r.code)}\n--- stdout ---\n${r.stdout}\n--- stderr ---\n${r.stderr}`;
-}
-
 describe("publish to run: scaffold → sign → publish → check → merge → sign → install → run", () => {
   const tmp = mkdtempSync(join(tmpdir(), "nimbus-pubacc-e2e-"));
   const publisherId = `e2e-pub-${randomUUID().slice(0, 8)}`;
   const extensionId = `${publisherId}/${EXT_NAME}`;
   const branch = `publish/${extensionId}/${EXT_VERSION}`;
 
-  // Every per-user directory the CLI resolves points inside `tmp` (as mcp-capture.e2e.test.ts),
-  // so no CLI subprocess can read the developer's config, data, keys or live gateway.
-  const user = {
-    roaming: join(tmp, "user", "roaming"),
-    local: join(tmp, "user", "local"),
-    home: join(tmp, "user", "home"),
-    xdgConfig: join(tmp, "user", "xdg-config"),
-    xdgData: join(tmp, "user", "xdg-data"),
-    run: join(tmp, "user", "run"),
-    tmp: join(tmp, "user", "tmp"),
-  };
-  const authorDir = join(tmp, "author");
-  const project = join(authorDir, EXT_NAME);
-  const publisherKey = join(tmp, "keys", "publisher-key");
-  const registryKey = join(tmp, "keys", "registry-key");
-  const registryDir = join(tmp, "registry");
-  const initSite = join(tmp, "registry-site");
-  const origin = join(tmp, "origin.git");
-  const originUrl = pathToFileURL(origin).href;
-  const publishClone = join(tmp, "publish-clone");
-  const sshLog = join(tmp, "fake-ssh.log");
-  const signWorkspace = join(tmp, "sign-workspace");
-  const servedSite = join(tmp, "served-site");
-
-  /** An empty global git config: no developer `insteadOf`, `sshCommand` or identity applies. */
-  const emptyGitConfig = join(tmp, "user", "empty-gitconfig");
-
-  /**
-   * `base` with every per-user directory pointed inside `tmp` and git's configuration isolated:
-   * no system or global config, and none of the environment variables that override a
-   * repository's own `core.sshCommand` or inject config (`GIT_SSH_COMMAND` and `GIT_SSH` take
-   * precedence over it; `GIT_CONFIG_*` can set anything). Every child that runs git gets this,
-   * so the clone's fake ssh is the only way its github-shaped origin can be reached.
-   */
-  function isolatedEnv(
-    base: Record<string, string | undefined>,
-    extra: Record<string, string> = {},
-  ): Record<string, string> {
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(base)) {
-      if (v !== undefined) env[k] = v;
-    }
-    for (const k of Object.keys(env)) {
-      if (/^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(k)) delete env[k];
-    }
-    for (const k of [
-      "NIMBUS_DEMO",
-      "NIMBUS_CONFIG_DIR",
-      "NIMBUS_GATEWAY_SOCKET",
-      "NIMBUS_PROFILE",
-      "NIMBUS_SCRIPT_CONSENT_SOURCE",
-      "GIT_SSH_COMMAND",
-      "GIT_SSH",
-      "GIT_SSH_VARIANT",
-      "GIT_CONFIG_PARAMETERS",
-      "GIT_CONFIG_COUNT",
-      "GIT_CONFIG",
-      "GIT_DIR",
-      "GIT_WORK_TREE",
-      // The rest of the repository-location variables a git hook running the tests can set.
-      "GIT_INDEX_FILE",
-      "GIT_OBJECT_DIRECTORY",
-      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-      "GIT_COMMON_DIR",
-      "GIT_NAMESPACE",
-      "GIT_PREFIX",
-      "GIT_CEILING_DIRECTORIES",
-    ]) {
-      delete env[k];
-    }
-    return {
-      ...env,
-      APPDATA: user.roaming,
-      LOCALAPPDATA: user.local,
-      HOME: user.home,
-      USERPROFILE: user.home,
-      XDG_CONFIG_HOME: user.xdgConfig,
-      XDG_DATA_HOME: user.xdgData,
-      XDG_RUNTIME_DIR: user.run,
-      TMPDIR: user.tmp,
-      TEMP: user.tmp,
-      TMP: user.tmp,
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_CONFIG_GLOBAL: emptyGitConfig,
-      ...extra,
-    };
-  }
-
-  /** The env every CLI subprocess gets; `base` lets a test seed the OUTER env it is built from. */
-  function cliEnv(
-    extra: Record<string, string> = {},
-    base: Record<string, string | undefined> = process.env,
-  ): Record<string, string> {
-    return isolatedEnv(base, extra);
-  }
-
-  /** The test's own git calls, under the same isolated config (identity passed explicitly). */
-  function git(cwd: string, ...args: string[]): string {
-    return execFileSync("git", [...GIT_IDENTITY, ...args], {
-      cwd,
-      env: isolatedEnv(process.env),
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    }).toString("utf8");
-  }
-
-  /** How many times the fake ssh has served a fetch so far. */
-  function uploadPackCount(): number {
-    if (!existsSync(sshLog)) return 0;
-    return readFileSync(sshLog, "utf8")
-      .split("\n")
-      .filter((l) => l.startsWith("git-upload-pack")).length;
-  }
-
-  /** The data dir the CLI resolves under `cliEnv()` (mirrors packages/cli/src/paths.ts). */
-  function cliDataDir(): string {
-    if (process.platform === "win32") return join(user.local, "Nimbus", "data");
-    if (process.platform === "darwin") {
-      return join(user.home, "Library", "Application Support", "Nimbus");
-    }
-    return join(user.xdgData, "nimbus");
-  }
-
-  function cli(
-    args: string[],
-    cwd: string,
-    extra?: Record<string, string>,
-    base?: Record<string, string | undefined>,
-  ): Promise<Run> {
-    return run(["bun", CLI_ENTRY, ...args], cwd, cliEnv(extra, base));
-  }
-
-  async function action(
-    mode: "check" | "sign",
-    workspace: string,
-    extra: Record<string, string>,
-  ): Promise<Run> {
-    return run(
-      ["bun", ACTION_MAIN],
-      workspace,
-      isolatedEnv(process.env, {
-        INPUT_MODE: mode,
-        GITHUB_WORKSPACE: workspace,
-        GITHUB_STEP_SUMMARY: join(tmp, `summary-${mode}.md`),
-        ...extra,
-      }),
-    );
-  }
+  const {
+    user,
+    authorDir,
+    project,
+    publisherKey,
+    registryKey,
+    registryDir,
+    initSite,
+    origin,
+    originUrl,
+    publishClone,
+    signWorkspace,
+    servedSite,
+    emptyGitConfig,
+    isolatedEnv,
+    cliEnv,
+    git,
+    uploadPackCount,
+    cliDataDir,
+    cli,
+    action,
+    writeFakeSsh,
+    writeTrapSsh,
+    posix,
+  } = createPublishWorkspace(tmp);
 
   beforeAll(() => {
     for (const d of Object.values(user)) mkdirSync(d, { recursive: true });
@@ -470,22 +143,7 @@ describe("publish to run: scaffold → sign → publish → check → merge → 
         publisher: { id: publisherId },
       });
 
-      // `bun install` would reach the npm registry; the two dependencies are linked from this
-      // checkout instead, for the BUILD only: the bundle carries them, and the published package
-      // never holds node_modules.
-      mkdirSync(join(project, "node_modules", "@modelcontextprotocol"), { recursive: true });
-      symlinkSync(
-        realpathSync(
-          installedPackageDir("@modelcontextprotocol/sdk", join(REPO, "packages", "cli")),
-        ),
-        join(project, "node_modules", "@modelcontextprotocol", "sdk"),
-        "junction",
-      );
-      symlinkSync(
-        realpathSync(installedPackageDir("zod", join(REPO, "packages", "cli"))),
-        join(project, "node_modules", "zod"),
-        "junction",
-      );
+      linkBuildDependencies(project);
       const build = await run(["bun", "run", "build"], project, cliEnv());
       expect(build.code, describeRun("bun run build", build)).toBe(0);
       expect(existsSync(join(project, "dist", "index.js"))).toBe(true);
@@ -568,34 +226,12 @@ describe("publish to run: scaffold → sign → publish → check → merge → 
       git(tmp, "clone", "-q", "--branch", "main", originUrl, publishClone);
       // The clone's origin is the GitHub repository the publish targets; the fake ssh serves it
       // from the local bare repository (see the module comment).
-      const fakeSsh = join(tmp, "fake-ssh.sh");
-      const posix = (p: string): string => p.replaceAll("\\", "/");
-      writeFileSync(
-        fakeSsh,
-        [
-          "#!/bin/sh",
-          "for last; do :; done",
-          `printf '%s\\n' "$last" >> '${posix(sshLog)}'`,
-          'case "$last" in',
-          `  git-upload-pack*) exec git upload-pack '${posix(origin)}' ;;`,
-          `  git-receive-pack*) exec git receive-pack '${posix(origin)}' ;;`,
-          "esac",
-          'echo "fake-ssh: unexpected remote command: $last" >&2',
-          "exit 1",
-          "",
-        ].join("\n"),
-      );
+      const fakeSsh = writeFakeSsh();
       git(publishClone, "config", "core.sshCommand", `sh '${posix(fakeSsh)}'`);
       git(publishClone, "config", "ssh.variant", "simple");
       git(publishClone, "remote", "set-url", "origin", `git@github.com:${REGISTRY_REPO}.git`);
 
-      // A trap ssh: records that it ran and fails, so nothing it is handed is ever contacted.
-      const trapSsh = join(tmp, "trap-ssh.sh");
-      const trapMarker = join(tmp, "trap-ssh.marker");
-      writeFileSync(
-        trapSsh,
-        ["#!/bin/sh", `printf 'ran\\n' >> '${posix(trapMarker)}'`, "exit 1", ""].join("\n"),
-      );
+      const { trapSsh, trapMarker } = writeTrapSsh();
       const trapCommand = `sh '${posix(trapSsh)}'`;
       // Positive control: an inherited GIT_SSH_COMMAND DOES beat the clone's core.sshCommand, so
       // "the marker stays absent" below is evidence of the scrub, not of an inert trap.
@@ -719,7 +355,6 @@ describe("publish to run: scaffold → sign → publish → check → merge → 
       sandboxDir: join(tmp, "gw", "sandbox"),
     };
     let proc: ReturnType<typeof Bun.spawn> | undefined;
-    let gatewayLog = "";
     let restoreHelper: () => void = () => {};
     let serviceId = "";
     const client = new TestIpcClient();
@@ -735,35 +370,7 @@ describe("publish to run: scaffold → sign → publish → check → merge → 
     beforeAll(async () => {
       restoreHelper = installDefaultHelper();
       for (const d of [paths.configDir, paths.dataDir]) mkdirSync(d, { recursive: true });
-      proc = Bun.spawn(["bun", RUNNER], {
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-        env: {
-          ...(process.env as Record<string, string>),
-          NIMBUS_E2E_PATHS_JSON: JSON.stringify(paths),
-          NIMBUS_SKIP_EMBEDDING_RUNTIME: "1",
-          NIMBUS_NOTIFICATIONS: "off",
-        },
-      });
-      const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
-        const decoder = new TextDecoder();
-        for await (const chunk of stream) gatewayLog += decoder.decode(chunk);
-      };
-      void collect(proc.stderr as ReadableStream<Uint8Array>);
-      void collect(proc.stdout as ReadableStream<Uint8Array>);
-      try {
-        await until(
-          () => (gatewayLog.includes("[gateway] ready (e2e)") ? true : undefined),
-          "gateway bind",
-          60_000,
-        );
-      } catch (e) {
-        throw new Error(
-          `${e instanceof Error ? e.message : String(e)}\n--- gateway output (tail) ---\n${gatewayLog.slice(-6000)}`,
-        );
-      }
+      proc = await bootPublishGateway(paths);
       // The CLI finds this gateway through its (isolated) data dir, never the developer's.
       mkdirSync(cliDataDir(), { recursive: true });
       writeFileSync(

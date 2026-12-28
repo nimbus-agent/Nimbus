@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, test } from "bun
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
+import { clientBesideAnotherCaller } from "../../test/helpers/two-caller-gateway.ts";
 
 const mod = await import("./expert.ts");
 const { parseExpertArgs, runExpertCli } = mod;
@@ -47,7 +48,7 @@ const {
   stderrChunks,
   install: installStreamCapture,
   restore: restoreStreams,
-} = createStreamCapture({ captureExit: true });
+} = createStreamCapture();
 
 afterAll(() => {
   restoreStreams();
@@ -78,7 +79,7 @@ describe("runExpertCli — dispatcher", () => {
 
   it("exits 1 when gateway is not running", async () => {
     setFixture({});
-    await expect(runExpertCli(["topic"])).rejects.toThrow("process.exit(1)");
+    await expect(runExpertCli(["topic"])).rejects.toMatchObject({ name: "CliExit", code: 1 });
     expect(stderrChunks.join("")).toContain("Gateway is not running");
   });
 
@@ -110,6 +111,18 @@ describe("runExpertCli — dispatcher", () => {
     await runExpertCli(["topic"]);
     expect(stdoutChunks.join("")).toContain("# Expert Brief");
     expect(stdoutChunks.join("")).toContain("located owners");
+  });
+
+  it("prints its own brief when another program's arrives first", async () => {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: clientBesideAnotherCaller("expert", {
+        theirs: { brief: "THEIR brief", findings: makeValidExpertBrief() },
+        mine: { brief: "MY brief", findings: makeValidExpertBrief() },
+      }),
+    });
+    await runExpertCli(["topic"]);
+    expect(stdoutChunks.join("")).toBe("MY brief\n");
   });
 
   it("--json prints the structured findings instead of the Markdown brief", async () => {
@@ -169,7 +182,7 @@ describe("runExpertCli — dispatcher", () => {
         },
       },
     });
-    await expect(runExpertCli(["topic"])).rejects.toThrow(/process\.exit/);
+    await expect(runExpertCli(["topic"])).rejects.toMatchObject({ name: "CliExit", code: 1 });
     expect(stderrChunks.join("")).toContain("No data indexed yet");
   });
 
@@ -217,7 +230,7 @@ describe("runExpertCli — dispatcher", () => {
           },
         },
       });
-      await expect(runExpertCli(["topic"])).rejects.toThrow(/process\.exit/);
+      await expect(runExpertCli(["topic"])).rejects.toMatchObject({ name: "CliExit", code: 1 });
       const err = stderrChunks.join("");
       expect(err).toContain("The demo index is empty — run nimbus demo to seed it.");
       expect(err).not.toContain("nimbus connector sync");
@@ -249,7 +262,7 @@ describe("runExpertCli — dispatcher", () => {
         },
       },
     });
-    await expect(runExpertCli(["topic"])).rejects.toThrow("process.exit(2)");
+    await expect(runExpertCli(["topic"])).rejects.toMatchObject({ name: "CliExit", code: 2 });
     expect(stderrChunks.join("")).toContain("Malformed");
   });
 
@@ -274,7 +287,7 @@ describe("runExpertCli — dispatcher", () => {
         },
       },
     });
-    await expect(runExpertCli(["topic"])).rejects.toThrow("process.exit(2)");
+    await expect(runExpertCli(["topic"])).rejects.toMatchObject({ name: "CliExit", code: 2 });
     expect(stderrChunks.join("")).toContain("synth failure");
   });
 

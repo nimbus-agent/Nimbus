@@ -83,6 +83,33 @@ describe("ConnectorGrid", () => {
     expect(screen.getByText(/No connectors configured/i)).toBeInTheDocument();
   });
 
+  it("offers onboarding above the tiles while no connector is set up", () => {
+    store.connectors = [
+      { name: "drive", health: "not_configured" },
+      { name: "github", health: "not_configured" },
+    ];
+    render(
+      <MemoryRouter>
+        <ConnectorGrid />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "Open onboarding" })).toBeInTheDocument();
+    expect(screen.getByText(/Google Drive/)).toBeInTheDocument();
+  });
+
+  it("drops the onboarding line once one connector is set up", () => {
+    store.connectors = [
+      { name: "drive", health: "not_configured" },
+      { name: "github", health: "unauthenticated" },
+    ];
+    render(
+      <MemoryRouter>
+        <ConnectorGrid />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/No connectors configured/i)).toBeNull();
+  });
+
   it("onHealth: CLEARS degradationReason (sets it to undefined) when the payload omits it", () => {
     // `patchConnector` merges via `{ ...x, ...patch }`, so omitting the key would leave a STALE
     // amber reason from a previous degraded state on the row after a recovery. The key must be

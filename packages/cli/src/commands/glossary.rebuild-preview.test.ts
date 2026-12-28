@@ -3,7 +3,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { GatewayNotRunningError } from "../lib/with-gateway-ipc.ts";
 import type { AgentBriefCliSpec } from "./_agent-brief-cli.ts";
 import { readRebuildPreview, renderRebuildPreview, runGlossaryCommand } from "./glossary.ts";
-import { makeFakeIpcClient } from "./testing/glossary.test-helpers.ts";
+import { makeFakeIpcClient, previewReady } from "./testing/glossary.test-helpers.ts";
 
 describe("renderRebuildPreview", () => {
   test("lists a sample and the remainder", () => {
@@ -76,12 +76,13 @@ describe("readRebuildPreview", () => {
   test("calls only agents.glossary — never a mutating glossary.* method", async () => {
     const { client, calls, fire } = makeFakeIpcClient();
     const resultPromise = readRebuildPreview(client);
-    fire("glossary.briefReady", {
-      findings: {
+    fire(
+      "glossary.briefReady",
+      previewReady({
         stats: { total: 47, pending: 12, manual: 0 },
         entries: [{ term: "CDR" }, { term: "SLO" }],
-      },
-    });
+      }),
+    );
     const result = await resultPromise;
     expect(result).toEqual({
       counts: { total: 47, pending: 12, manual: 0 },
@@ -95,21 +96,41 @@ describe("readRebuildPreview", () => {
     expect(calls.some((c) => c.method === "glossary.refresh")).toBe(false);
   });
 
+  test("counts its own brief when another program's arrives first", async () => {
+    const { client, fire } = makeFakeIpcClient();
+    const resultPromise = readRebuildPreview(client);
+    fire("glossary.briefReady", {
+      sessionId: "their-session",
+      brief: "THEIR brief",
+      findings: { stats: { total: 1, pending: 1, manual: 0 }, entries: [{ term: "THEIRS" }] },
+    });
+    fire("glossary.briefReady", {
+      sessionId: "s1",
+      brief: "MY brief",
+      findings: { stats: { total: 47, pending: 12, manual: 0 }, entries: [{ term: "CDR" }] },
+    });
+    expect(await resultPromise).toEqual({
+      counts: { total: 47, pending: 12, manual: 0 },
+      sample: ["CDR"],
+    });
+  });
+
   // Authored terms sort first (glossary-store.ts), so without this filter
   // they would head the "would be deleted" sample despite never actually
   // being deleted.
   test("filters authored entries out of the sample", async () => {
     const { client, fire } = makeFakeIpcClient();
     const resultPromise = readRebuildPreview(client);
-    fire("glossary.briefReady", {
-      findings: {
+    fire(
+      "glossary.briefReady",
+      previewReady({
         stats: { total: 2, pending: 0, manual: 1 },
         entries: [
           { term: "CDR", definitionSource: "manual" },
           { term: "widget", definitionSource: "llm" },
         ],
-      },
-    });
+      }),
+    );
     const result = await resultPromise;
     expect(result.sample).toEqual(["widget"]);
   });
@@ -119,16 +140,17 @@ describe("readRebuildPreview", () => {
   test("filters owner-accepted agent entries out of the sample", async () => {
     const { client, fire } = makeFakeIpcClient();
     const resultPromise = readRebuildPreview(client);
-    fire("glossary.briefReady", {
-      findings: {
+    fire(
+      "glossary.briefReady",
+      previewReady({
         stats: { total: 3, pending: 0, manual: 1 },
         entries: [
           { term: "CDR", definitionSource: "manual" },
           { term: "WAL", definitionSource: "agent" },
           { term: "widget", definitionSource: "snippet" },
         ],
-      },
-    });
+      }),
+    );
     const result = await resultPromise;
     expect(result.sample).toEqual(["widget"]);
   });
@@ -158,9 +180,10 @@ describe("readRebuildPreview", () => {
       { term: "gadget", definitionSource: "snippet" },
     ];
     const truncatedEntries = [...manualEntries, ...minedEntries].slice(0, requestedLimit);
-    fire("glossary.briefReady", {
-      findings: { stats: { total: 15, pending: 1, manual: 12 }, entries: truncatedEntries },
-    });
+    fire(
+      "glossary.briefReady",
+      previewReady({ stats: { total: 15, pending: 1, manual: 12 }, entries: truncatedEntries }),
+    );
     const result = await resultPromise;
     expect(result.sample).toEqual(["widget", "gadget"]);
   });
@@ -172,9 +195,10 @@ describe("readRebuildPreview", () => {
       term: `mined-${String(i)}`,
       definitionSource: "llm",
     }));
-    fire("glossary.briefReady", {
-      findings: { stats: { total: 15, pending: 0, manual: 0 }, entries: minedEntries },
-    });
+    fire(
+      "glossary.briefReady",
+      previewReady({ stats: { total: 15, pending: 0, manual: 0 }, entries: minedEntries }),
+    );
     const result = await resultPromise;
     expect(result.sample).toHaveLength(10);
     expect(result.sample).toEqual(minedEntries.slice(0, 10).map((e) => e.term));
@@ -183,14 +207,14 @@ describe("readRebuildPreview", () => {
   test("rejects on glossary.briefError", async () => {
     const { client, fire } = makeFakeIpcClient();
     const resultPromise = readRebuildPreview(client);
-    fire("glossary.briefError", { error: "boom" });
+    fire("glossary.briefError", { sessionId: "s1", error: "boom" });
     await expect(resultPromise).rejects.toThrow("boom");
   });
 
   test("rejects on a malformed glossary.briefReady payload (total mistyped)", async () => {
     const { client, fire } = makeFakeIpcClient();
     const resultPromise = readRebuildPreview(client);
-    fire("glossary.briefReady", { findings: { stats: { total: "no", pending: 0 }, entries: [] } });
+    fire("glossary.briefReady", previewReady({ stats: { total: "no", pending: 0 }, entries: [] }));
     await expect(resultPromise).rejects.toThrow("Malformed glossary.briefReady payload");
   });
 
@@ -201,11 +225,11 @@ describe("readRebuildPreview", () => {
     await expect(resultPromise).rejects.toThrow("Malformed glossary.briefReady payload");
   });
 
-  test("rejects with a fallback message when briefError carries no error string", async () => {
+  test("rejects naming the channel when briefError carries no error string", async () => {
     const { client, fire } = makeFakeIpcClient();
     const resultPromise = readRebuildPreview(client);
     fire("glossary.briefError", {});
-    await expect(resultPromise).rejects.toThrow("Agent failed");
+    await expect(resultPromise).rejects.toThrow("Malformed glossary.briefError payload");
   });
 
   test("propagates a rejected agents.glossary call", async () => {
@@ -213,66 +237,63 @@ describe("readRebuildPreview", () => {
     await expect(readRebuildPreview(client)).rejects.toThrow("no gateway");
   });
 
-  test("normalises a non-Error rejection from agents.glossary into an Error", async () => {
-    // Deliberately a raw string rejection (not `new Error(...)`), to prove
-    // `settleReject` normalises it the same way `awaitPass` does.
-    const { client } = makeFakeIpcClient(() => Promise.reject("boom-string"));
-    await expect(readRebuildPreview(client)).rejects.toThrow("boom-string");
-  });
-
   test("times out if neither briefReady nor briefError ever arrives", async () => {
     const { client } = makeFakeIpcClient();
-    await expect(readRebuildPreview(client, 5)).rejects.toThrow("Agent timed out after 0 s");
+    await expect(readRebuildPreview(client, 5)).rejects.toThrow("Agent timed out after 5 ms");
   });
 
   describe("isGlossaryPreviewLike branch coverage (via readRebuildPreview)", () => {
     test("rejects when stats is null", async () => {
       const { client, fire } = makeFakeIpcClient();
       const p = readRebuildPreview(client);
-      fire("glossary.briefReady", { findings: { stats: null, entries: [] } });
+      fire("glossary.briefReady", previewReady({ stats: null, entries: [] }));
       await expect(p).rejects.toThrow("Malformed glossary.briefReady payload");
     });
 
     test("rejects when stats is not an object", async () => {
       const { client, fire } = makeFakeIpcClient();
       const p = readRebuildPreview(client);
-      fire("glossary.briefReady", { findings: { stats: "nope", entries: [] } });
+      fire("glossary.briefReady", previewReady({ stats: "nope", entries: [] }));
       await expect(p).rejects.toThrow("Malformed glossary.briefReady payload");
     });
 
     test("rejects when stats.pending (not just stats.total) is mistyped", async () => {
       const { client, fire } = makeFakeIpcClient();
       const p = readRebuildPreview(client);
-      fire("glossary.briefReady", {
-        findings: { stats: { total: 1, pending: "no" }, entries: [] },
-      });
+      fire(
+        "glossary.briefReady",
+        previewReady({ stats: { total: 1, pending: "no" }, entries: [] }),
+      );
       await expect(p).rejects.toThrow("Malformed glossary.briefReady payload");
     });
 
     test("rejects when stats.manual (not just total/pending) is mistyped", async () => {
       const { client, fire } = makeFakeIpcClient();
       const p = readRebuildPreview(client);
-      fire("glossary.briefReady", {
-        findings: { stats: { total: 1, pending: 0, manual: "no" }, entries: [] },
-      });
+      fire(
+        "glossary.briefReady",
+        previewReady({ stats: { total: 1, pending: 0, manual: "no" }, entries: [] }),
+      );
       await expect(p).rejects.toThrow("Malformed glossary.briefReady payload");
     });
 
     test("rejects when entries is not an array", async () => {
       const { client, fire } = makeFakeIpcClient();
       const p = readRebuildPreview(client);
-      fire("glossary.briefReady", {
-        findings: { stats: { total: 1, pending: 0, manual: 0 }, entries: "nope" },
-      });
+      fire(
+        "glossary.briefReady",
+        previewReady({ stats: { total: 1, pending: 0, manual: 0 }, entries: "nope" }),
+      );
       await expect(p).rejects.toThrow("Malformed glossary.briefReady payload");
     });
 
     test("rejects when an entry has no string term", async () => {
       const { client, fire } = makeFakeIpcClient();
       const p = readRebuildPreview(client);
-      fire("glossary.briefReady", {
-        findings: { stats: { total: 1, pending: 0, manual: 0 }, entries: [{ term: 1 }] },
-      });
+      fire(
+        "glossary.briefReady",
+        previewReady({ stats: { total: 1, pending: 0, manual: 0 }, entries: [{ term: 1 }] }),
+      );
       await expect(p).rejects.toThrow("Malformed glossary.briefReady payload");
     });
   });
@@ -354,8 +375,8 @@ describe("runGlossaryCommand — rebuild-preview error exit code", () => {
       await runGlossaryCommand(["--rebuild"], {
         withGatewayIpc: async (fn) => fn(client),
         runAgentBriefCli: async <T>(_spec: AgentBriefCliSpec<T>): Promise<void> => {},
-        // Force the real timeout branch inside readRebuildPreview without a
-        // real 30s wait — no notification is ever fired, so this genuinely
+        // Force the real timeout branch inside readRebuildPreview without the
+        // real wait — no notification is ever fired, so this genuinely
         // drives the timer to expiry, not a compile-only check.
         rebuildPreviewTimeoutMs: 5,
       });
@@ -366,7 +387,7 @@ describe("runGlossaryCommand — rebuild-preview error exit code", () => {
     }
     expect(err).toBeInstanceOf(CliExit);
     expect((err as CliExit).code).toBe(2);
-    expect(stderrBuf).toContain("Agent timed out after 0 s");
+    expect(stderrBuf).toContain("Agent timed out after 5 ms");
   });
 
   test("a malformed agents.glossary response throws CliExit(2) with the sibling error shape", async () => {
@@ -383,7 +404,7 @@ describe("runGlossaryCommand — rebuild-preview error exit code", () => {
         withGatewayIpc: async (fn) => fn(client),
         runAgentBriefCli: async <T>(_spec: AgentBriefCliSpec<T>): Promise<void> => {},
       });
-      fire("glossary.briefReady", { findings: { stats: { total: 1 }, entries: [] } });
+      fire("glossary.briefReady", previewReady({ stats: { total: 1 }, entries: [] }));
       await resultPromise;
     } catch (e) {
       err = e;

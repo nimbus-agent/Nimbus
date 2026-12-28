@@ -209,7 +209,7 @@ describe("runGhostCli — dispatcher", () => {
     expect(agentCallParams).toEqual({ file: "src/auth.ts", namespaces: ["teamA"] });
   });
 
-  it("exits 2 with 'Agent failed' when briefError carries no error field", async () => {
+  it("exits 2 naming the channel when briefError carries no error field", async () => {
     const handlers = new Map<string, (params: unknown) => void>();
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
@@ -234,7 +234,7 @@ describe("runGhostCli — dispatcher", () => {
       name: "CliExit",
       code: 2,
     });
-    expect(stderrChunks.join("")).toContain("Agent failed");
+    expect(stderrChunks.join("")).toBe("Malformed ghost.briefError payload\n");
   });
 
   it("exits 2 when briefReady has a valid brief but findings fail the guard", async () => {
