@@ -18,8 +18,7 @@ import {
   resolveSecretToolExecutable,
   SECRET_TOOL_FALLBACK_PATH,
   type SecretToolCommand,
-  stdinSettled,
-  writeToStdin,
+  stdinTaken,
 } from "./linux.ts";
 
 /**
@@ -312,121 +311,87 @@ describe("extractNimbusVaultKeysFromSecretToolSearchOutput (blank keys)", () => 
   });
 });
 
-describe("stdinSettled", () => {
-  /** Whether `promise` has resolved, asked after every callback that is already due has run. */
-  async function hasResolved(promise: Promise<void>): Promise<boolean> {
-    let resolved = false;
-    void promise.then(() => {
-      resolved = true;
-    });
-    await new Promise((done) => setImmediate(done));
-    return resolved;
-  }
-
-  const NEVER = 2 ** 30;
-
-  test("the stream's close alone is not enough: the write's own callback is awaited too", async () => {
-    const child = new EventEmitter();
-    const stream = new Writable();
-    const written = Promise.withResolvers<void>();
-    const settled = stdinSettled(child, stream, written.promise, NEVER);
-
-    child.emit("close");
-    stream.emit("close");
-    expect(await hasResolved(settled)).toBe(false);
-    written.resolve();
-    expect(await hasResolved(settled)).toBe(true);
-  });
-
-  test("the write's callback alone is not enough: the stream's close is awaited too", async () => {
-    const stream = new Writable();
-    const settled = stdinSettled(new EventEmitter(), stream, Promise.resolve(), NEVER);
-
-    expect(await hasResolved(settled)).toBe(false);
-    stream.emit("close");
-    expect(await hasResolved(settled)).toBe(true);
-  });
-
-  test("a read, which writes nothing, waits for the stream's close only", async () => {
-    const stream = new Writable();
-    const settled = stdinSettled(new EventEmitter(), stream, undefined, NEVER);
-
-    stream.emit("close");
-    expect(await hasResolved(settled)).toBe(true);
-  });
-
-  test("a stream that never closes holds the call for the bound after the child's close, no longer", async () => {
-    const child = new EventEmitter();
-    const settled = stdinSettled(child, new Writable(), new Promise(() => {}), 1);
-
-    await Bun.sleep(20);
-    expect(await hasResolved(settled)).toBe(false); // the bound starts with the child's close
-    child.emit("close");
-    await settled;
-  });
-});
-
-describe("writeToStdin", () => {
+describe("stdinTaken", () => {
   type Written = (error?: Error | null) => void;
+  const NEVER = 2 ** 30;
+  const broken = (): Error => Object.assign(new Error("broken pipe"), { code: "EPIPE" });
 
-  /** Writes to a stream that handles its one chunk as `take` says, and waits for it to close. */
-  async function outcome(take: (stream: Writable, written: Written) => void) {
-    const stream = new Writable({
+  /** A stream that handles its one chunk as `take` says. */
+  const pipe = (take: (stream: Writable, written: Written) => void): Writable =>
+    new Writable({
       write(_chunk, _encoding, written) {
         take(this, written);
       },
     });
-    let events = 0;
-    stream.on("error", () => {
-      events += 1;
+
+  /** What `promise` has answered, asked after every callback that is already due has run. */
+  async function answerNow(promise: Promise<boolean>): Promise<boolean | "none yet"> {
+    let answer: boolean | "none yet" = "none yet";
+    void promise.then((taken) => {
+      answer = taken;
     });
-    const closed = new Promise<void>((done) => stream.once("close", () => done()));
-    const write = writeToStdin(stream, "v");
-    stream.end();
-    await Promise.all([write.done, closed]);
-    return { failed: write.failed(), events };
+    await new Promise((done) => setImmediate(done));
+    return answer;
   }
 
-  const broken = (): Error => Object.assign(new Error("broken pipe"), { code: "EPIPE" });
-
-  // What Bun does when the child has gone and the stream was destroyed before the write ended.
-  test("a failure only the write's callback gets counts", async () => {
-    const got = await outcome((stream, written) => {
-      stream.destroy();
-      setImmediate(() => written(broken()));
-    });
-    expect(got).toEqual({ failed: true, events: 0 });
+  test("a value the stream took whole is taken", async () => {
+    const stream = pipe((_stream, written) => written());
+    expect(await stdinTaken(new EventEmitter(), stream, "v", NEVER)).toBe(true);
   });
 
   test("a failure only the error event gets counts", async () => {
-    const got = await outcome((stream, written) => {
+    const stream = pipe((self, written) => {
       written();
-      stream.destroy(broken());
+      self.destroy(broken());
     });
-    expect(got).toEqual({ failed: true, events: 1 });
+    expect(await stdinTaken(new EventEmitter(), stream, "v", NEVER)).toBe(false);
   });
 
-  test("a value the stream took whole did not fail", async () => {
-    const got = await outcome((_stream, written) => written());
-    expect(got).toEqual({ failed: false, events: 0 });
+  // What Bun does when the child has gone and the stream was destroyed before the write ended.
+  test("a failure only the write's callback gets counts, however long after the stream's close", async () => {
+    let late: Written | undefined;
+    let events = 0;
+    const child = new EventEmitter();
+    const stream = pipe((self, written) => {
+      late = written;
+      self.destroy();
+    });
+    stream.on("error", () => {
+      events += 1;
+    });
+    const taken = stdinTaken(child, stream, "v", NEVER);
+    child.emit("close");
+    expect(await answerNow(taken)).toBe("none yet");
+    late?.(broken());
+    expect(await answerNow(taken)).toBe(false);
+    expect(events).toBe(0);
   });
 
-  test("done waits for the write's callback", async () => {
-    let written: Written | undefined;
+  test("the write's callback alone is not enough: the stream's close is awaited too", async () => {
     const stream = new Writable({
-      write(_chunk, _encoding, callback) {
-        written = callback;
-      },
+      autoDestroy: false,
+      write: (_chunk, _encoding, written) => written(),
     });
-    let done = false;
-    const write = writeToStdin(stream, "v");
-    void write.done.then(() => {
-      done = true;
-    });
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(done).toBe(false);
-    written?.();
-    await write.done;
-    expect(done).toBe(true);
+    const taken = stdinTaken(new EventEmitter(), stream, "v", NEVER);
+    expect(await answerNow(taken)).toBe("none yet");
+    stream.destroy(broken());
+    expect(await taken).toBe(false);
+  });
+
+  test("a read, which writes nothing, has nothing to lose: it waits for the close and an error is heard", async () => {
+    const stream = new Writable({ autoDestroy: false });
+    const taken = stdinTaken(new EventEmitter(), stream, undefined, NEVER);
+    expect(await answerNow(taken)).toBe("none yet");
+    stream.destroy(broken());
+    expect(await taken).toBe(true);
+  });
+
+  test("a stream that never closes holds the call for the bound after the child's close, no longer", async () => {
+    const child = new EventEmitter();
+    const taken = stdinTaken(child, new Writable({ write: () => {} }), "v", 1);
+    await Bun.sleep(20);
+    expect(await answerNow(taken)).toBe("none yet"); // the bound starts with the child's close
+    child.emit("close");
+    expect(await taken).toBe(true);
   });
 });

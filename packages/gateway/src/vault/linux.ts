@@ -67,43 +67,37 @@ export function extractNimbusVaultKeysFromSecretToolSearchOutput(
 }
 
 /**
- * Writes `value` to a child's stdin and listens for its failure in both places: Bun may destroy the stream of a child
- * that has gone before the write ended, and then only the write's callback gets the EPIPE. `done` settles with the
- * callback. The error is never kept: its message stays here.
+ * Writes `value` to a child's stdin, ends it, and tells whether the child took it whole. A read has no value, so it has
+ * nothing to lose, but its stream's error still needs a listener: unheard it would take the process down.
+ *
+ * Bun may destroy the stream of a child that has gone before the write ended, and then only the write's callback gets
+ * the EPIPE. So the answer waits for the callback and for the stream's close, or until `boundMs` after the child itself
+ * has closed, which does not wait for its stdin. The error is never kept: its message stays here.
  */
-export function writeToStdin(
+export async function stdinTaken(
+  child: EventEmitter,
   stream: Writable,
-  value: string,
-): { readonly done: Promise<void>; readonly failed: () => boolean } {
+  value: string | undefined,
+  boundMs = 1000,
+): Promise<boolean> {
   let failed = false;
   stream.on("error", () => {
     failed = true;
   });
-  const done = new Promise<void>((resolve) => {
-    stream.write(value, "utf8", (error) => {
-      if (error) failed = true;
-      resolve();
-    });
-  });
-  return { done, failed: () => failed };
-}
-
-/**
- * Resolves once a child's stdin has closed and `written` has settled, or `boundMs` after the child itself has closed,
- * whichever is first. A child's own `close` does not wait for its stdin, so without this the outcome of a failed write
- * could arrive too late to be seen.
- */
-export function stdinSettled(
-  child: EventEmitter,
-  stream: Writable,
-  written: Promise<void> | undefined,
-  boundMs = 1000,
-): Promise<void> {
   const closed = new Promise<void>((done) => stream.once("close", () => done()));
   const bound = new Promise<void>((done) => {
     child.once("close", () => setTimeout(done, boundMs).unref());
   });
-  return Promise.race([Promise.all([closed, written]).then(() => {}), bound]);
+  const written = new Promise<void>((done) => {
+    if (value === undefined) return done();
+    stream.write(value, "utf8", (error) => {
+      if (error) failed = true;
+      done();
+    });
+  });
+  stream.end();
+  await Promise.race([Promise.all([closed, written]), bound]);
+  return value === undefined || !failed;
 }
 
 function spawnSecretTool(
@@ -142,18 +136,13 @@ function spawnSecretTool(
     // A secret-tool that exits before reading all of its stdin makes the write fail (EPIPE). For a store that means
     // the value was not taken whole, even if the tool then exits 0, so the call is refused. A value that fits the pipe
     // buffer is accepted by the OS before the tool reads it: a tool that drops one is caught only by its exit code.
-    // A read writes nothing, so its stream's error means nothing, but unheard it would take the process down.
-    let write: ReturnType<typeof writeToStdin> | undefined;
-    if (options.stdin === undefined) inStream.on("error", () => {});
-    else write = writeToStdin(inStream, options.stdin);
-    const settled = stdinSettled(child as unknown as EventEmitter, inStream, write?.done);
+    const taken = stdinTaken(child as unknown as EventEmitter, inStream, options.stdin);
     (child as unknown as EventEmitter).on("close", (code: number | null) => {
-      void settled.then(() => {
-        if (write?.failed()) reject(new Error("Vault operation failed"));
-        else resolve({ code, stdout, stderr });
+      void taken.then((whole) => {
+        if (whole) resolve({ code, stdout, stderr });
+        else reject(new Error("Vault operation failed"));
       });
     });
-    inStream.end();
   });
 }
 
