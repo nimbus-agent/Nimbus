@@ -1,0 +1,243 @@
+import { describeUncheckedLink } from "./unchecked-link.ts";
+
+/**
+ * Takes the working links and pictures out of an answer, but for the links Nimbus itself supplied.
+ *
+ * The text of a mail or a ticket was written by somebody else, and the model repeats its links as if
+ * Nimbus recommended them. The rule holds inside code too: a terminal makes links there as well, and
+ * a backtick that is never closed is no code.
+ *
+ * Bounds: a bare `evil.example` and a mail address stay, because nothing tells them from `node.js` or
+ * from an address that was asked for. A link that is known is not a safe link.
+ */
+
+/** No more than this is held back while an answer streams; a longer link is broken, the rest is text. */
+const LINK_MAX_CHARS = 2_048;
+/** A run of letters longer than this is let go in parts. */
+const WORD_MAX_CHARS = 256;
+const WORD_PART_CHARS = 200;
+/** The longest separator after a scheme, `\:\/\/`. */
+const SEPARATOR_CHARS = 6;
+/** In an HTML attribute a numeric one needs no `;`. */
+const ENTITY = /&(?:#(?:x[0-9a-f]{1,8}|\d{1,8});?|[a-z0-9]{1,9};)/gi;
+const UNFINISHED_ENTITY = /&(?:#(?:x[0-9a-f]{0,8}|\d{0,8})?|[a-z0-9]{1,9})?$/i;
+
+/** Schemes that need no `//` (a browser reads `https:/host` as `https://host`). Every `letters://` counts as a link without being listed. */
+const BARE_SCHEMES = new Set(
+  "blob data facetime file ftp http https javascript mailto ms-settings sms tel vbscript view-source vscode".split(
+    " ",
+  ),
+);
+
+/** Tags that hide what follows them in a client that renders HTML. */
+const HIDING_TAG =
+  /^<(?:!|\?|\/?(?:details|iframe|noembed|noframes|noscript|script|style|template|textarea|title|xmp)\b)/i;
+const HIDING_TAG_MAX_CHARS = 12;
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  colon: ":",
+  sol: "/",
+  period: ".",
+  bsol: "\\",
+  commat: "@",
+  lpar: "(",
+  lsqb: "[",
+  excl: "!",
+  NewLine: "\n",
+  Tab: "\t",
+};
+
+/**
+ * Terminal control characters, direction marks and invisible characters, which can make a link, turn
+ * text round, or split a word that would otherwise be recognised.
+ */
+const DROPPED =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes.
+  /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
+const PLAIN = /^[^!\]<\\/A-Za-z0-9\n]+/;
+const WORD = /^[A-Za-z0-9][A-Za-z0-9+.-]*/;
+
+/** What one step took from the text and what it gives out; undefined: more text is needed. */
+type Step = { readonly take: number; readonly out: string } | undefined;
+
+/** A link's length: up to white space, a quote, a bracket, or a `)` that it did not open. */
+function linkLength(text: string): { length: number; ended: boolean } {
+  let depth = 0;
+  for (let i = 0; i < Math.min(text.length, LINK_MAX_CHARS); i++) {
+    const c = text.charAt(i);
+    if (c === "(") depth += 1;
+    if (c === ")") depth -= 1;
+    if (depth < 0 || /[\s<>"`|^{}[\]]/.test(c)) return { length: i, ended: true };
+  }
+  return {
+    length: Math.min(text.length, LINK_MAX_CHARS),
+    ended: text.length >= LINK_MAX_CHARS,
+  };
+}
+
+/**
+ * A browser reads `https&#58;//` as a link, so an encoded character is looked at as what it is. An
+ * encoded `&` stays: decoded, it could make a new entity out of what a client shows as plain text.
+ */
+function decodeEntity(entity: string): string {
+  const numeric = /^&#(?:x([0-9a-f]+)|(\d+));?$/i.exec(entity);
+  if (numeric === null) return NAMED_ENTITIES[entity.slice(1, -1)] ?? entity;
+  const code = numeric[1] === undefined ? Number(numeric[2]) : Number.parseInt(numeric[1], 16);
+  return code < 0x80 && code !== 0x26 ? String.fromCharCode(code) : entity;
+}
+
+function hrefOf(url: string): string | undefined {
+  return URL.canParse(url) ? new URL(url).href : undefined;
+}
+
+export class AnswerTextFilter {
+  /** The start of an encoded character whose end has not come. */
+  private entity = "";
+  private held = "";
+  private readonly known: ReadonlySet<string>;
+  /** The last character that is no space, and the last two of all: where a link may stand. */
+  private lastInk = "";
+  private lastTwo = "";
+  private line = "";
+  private inFence = false;
+
+  constructor(knownUrls: Iterable<string>) {
+    const known = new Set<string>();
+    for (const url of knownUrls) {
+      const href = hrefOf(url);
+      if (href !== undefined && /^https?:/.test(href)) known.add(href);
+    }
+    this.known = known;
+  }
+
+  /** The part of the answer that can be shown now. However the text is cut, the whole is the same. */
+  push(chunk: string): string {
+    this.take(this.entity + chunk, false);
+    return this.run(false);
+  }
+
+  /** The rest, when no more text comes. The filter can be used for another answer afterwards. */
+  end(): string {
+    this.take(this.entity, true);
+    const rest = this.run(true);
+    this.lastInk = "";
+    this.lastTwo = "";
+    this.line = "";
+    this.inFence = false;
+    return rest;
+  }
+
+  private take(text: string, final: boolean): void {
+    this.entity = final ? "" : (UNFINISHED_ENTITY.exec(text)?.[0] ?? "");
+    this.held += text
+      .slice(0, text.length - this.entity.length)
+      .replaceAll(ENTITY, decodeEntity)
+      .replaceAll(DROPPED, "");
+  }
+
+  private run(final: boolean): string {
+    let out = "";
+    while (this.held !== "") {
+      const step = this.step(this.held, final);
+      if (step === undefined) break;
+      this.note(this.held.slice(0, step.take));
+      this.held = this.held.slice(step.take);
+      out += step.out;
+    }
+    return out;
+  }
+
+  private note(taken: string): void {
+    const ink = taken.trimEnd();
+    if (ink !== "") this.lastInk = ink.slice(-1);
+    this.lastTwo = (this.lastTwo + taken).slice(-2);
+    if (taken === "\n") {
+      if (/^ {0,3}(?:`{3}|~{3})/.test(this.line)) this.inFence = !this.inFence;
+      this.line = "";
+    } else if (this.line.length < 8) {
+      this.line += taken;
+    }
+  }
+
+  private step(text: string, final: boolean): Step {
+    const plain = PLAIN.exec(text)?.[0];
+    if (plain !== undefined) return { take: plain.length, out: plain };
+    switch (text.charAt(0)) {
+      case "\n":
+        return { take: 1, out: "\n" };
+      case "!":
+        // A picture loads by itself; without the `!` it is a link, which the rule for links covers.
+        return this.pair(text, final, "[", "");
+      case "]":
+        // `[name]: target` is a definition, which a client does not show at all.
+        return this.pair(text, final, ":", "] ");
+      case "<":
+        return this.tag(text, final);
+      case "/":
+      case "\\":
+        return this.slashes(text, final);
+      default:
+        return this.word(text, final);
+    }
+  }
+
+  /** The first character, written as `out` when `next` follows it. */
+  private pair(text: string, final: boolean, next: string, out: string): Step {
+    if (text.length < 2 && !final) return undefined;
+    return { take: 1, out: text.charAt(1) === next ? out : text.charAt(0) };
+  }
+
+  private tag(text: string, final: boolean): Step {
+    if (this.inFence) return { take: 1, out: "<" };
+    const undecided = text.length < HIDING_TAG_MAX_CHARS && /^<\/?[a-z]*$/i.test(text);
+    if (undecided && !final) return undefined;
+    return { take: 1, out: HIDING_TAG.test(text) ? "&lt;" : "<" };
+  }
+
+  /** `//host` is a link only where a link's target stands; elsewhere it is a comment or a path. */
+  private slashes(text: string, final: boolean): Step {
+    const first = text.charAt(0);
+    if (!`("'=<`.includes(this.lastInk) || this.lastInk === "") return { take: 1, out: first };
+    if (text.length < 5 && !final && !/\s/.test(text)) return undefined;
+    const isTarget = /^(?:\\?[/\\]){2}[^\s/\\]/.test(text);
+    return isTarget ? this.link(text, final) : { take: 1, out: first };
+  }
+
+  private word(text: string, final: boolean): Step {
+    const word = WORD.exec(text)?.[0] ?? text.charAt(0);
+    if (word.length > WORD_MAX_CHARS) {
+      const part = word.slice(0, WORD_PART_CHARS);
+      return { take: part.length, out: part.replaceAll(/www\./gi, "www[.]") };
+    }
+    const after = text.slice(word.length);
+    if (after === "" && !final) return undefined;
+    if (/^www\../i.test(word)) return this.link(text, final);
+    if (!/^\\?:/.test(after) && after !== "\\") return { take: word.length, out: word };
+    const decided = final || after.length >= SEPARATOR_CHARS || /\s/.test(after);
+    if (!decided) return undefined;
+    const isLink =
+      /^\\?:(?:\\?\/){2}/.test(after) ||
+      (BARE_SCHEMES.has(word.toLowerCase()) && /^\\?:\S/.test(after));
+    return isLink ? this.link(text, final) : { take: word.length, out: word };
+  }
+
+  private link(text: string, final: boolean): Step {
+    const { length, ended } = linkLength(text);
+    if (!ended && !final) return undefined;
+    const raw = text.slice(0, length).replace(/[.,;:!?'*_~]+$/, "");
+    if (raw === "") return { take: 1, out: text.charAt(0) };
+    // Markdown reads `https\://` as `https://`.
+    const url = raw.replaceAll(/\\([!-/:-@[-`{-~])/g, "$1");
+    const href = hrefOf(url);
+    if (href !== undefined && this.known.has(href)) return { take: raw.length, out: url };
+    const note = describeUncheckedLink(url);
+    return { take: raw.length, out: this.lastTwo === "](" ? note : `(${note})` };
+  }
+}
+
+/** The filter over a text that is there as a whole. */
+export function filterAnswerText(text: string, knownUrls: Iterable<string>): string {
+  const filter = new AnswerTextFilter(knownUrls);
+  return filter.push(text) + filter.end();
+}
