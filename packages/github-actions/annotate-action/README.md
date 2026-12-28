@@ -28,7 +28,7 @@ The annotation surface is **opt-in and gated by a bearer token** stored in the N
    ```yaml
    - name: Record deployment in Nimbus
      if: always()
-     uses: nimbus-agent/annotate-action@v0.1.0
+     uses: nimbus-agent/Nimbus/packages/github-actions/annotate-action@v12.24.0
      with:
        service: payment-service
        environment: prod
@@ -42,7 +42,8 @@ The annotation surface is **opt-in and gated by a bearer token** stored in the N
 
 - **Self-hosted runner with the Nimbus Gateway running locally** (`http://localhost:7474` by default). Hosted runners (`ubuntu-latest`) are not supported in v0.1.0 — the Gateway is local-only.
 - A `[metrics.dora.<service-id>]` (or `[ci.service.<service-id>]`) block in `nimbus.toml` mapping the service id to its repos.
-- A `[deploy.environments]` entry containing the environment name being annotated.
+- `deploy_environments` in that block listing the environment, if it is not `prod` (the default);
+  DORA metrics count only listed environments.
 - `http_api.deployment_token` set in the Vault (see "Getting started" above).
 
 ## Inputs
@@ -50,7 +51,7 @@ The annotation surface is **opt-in and gated by a bearer token** stored in the N
 | Input | Required | Default | Notes |
 |---|---|---|---|
 | `service` | yes | — | Nimbus service id. Must match a configured `[metrics.dora.<id>]` or `[ci.service.<id>]` block. |
-| `environment` | yes | — | Deployment environment name. Must match an entry under `[deploy.environments]`. |
+| `environment` | yes | — | Deployment environment name. Counted only if listed in the block's `deploy_environments` (default `prod`). |
 | `status` | yes | — | One of `success`, `failure`, `cancelled`, `in_progress`. |
 | `token` | yes (secret) | — | Bearer token matching the Vault key `http_api.deployment_token`. Pass via GitHub Repository Secrets. |
 | `sha` | no | `${{ github.sha }}` | Git SHA being deployed. |
@@ -86,10 +87,10 @@ When the Gateway returns `503 write_surface_disabled`, its `hint` field is surfa
 
 ## Versioning
 
-This release uses **fully-pinned tags** (`v0.1.0`, `v0.1.1`, …). Users should reference specific versions while the Action is in v0.x:
+The Action has no repository or tags of its own: use it from this repository, pinned to a Nimbus release tag or commit:
 
 ```yaml
-uses: nimbus-agent/annotate-action@v0.1.0
+uses: nimbus-agent/Nimbus/packages/github-actions/annotate-action@v12.24.0
 ```
 
 A `v0` major-version moving tag is **intentionally not provided yet** — the Action's input contract may still evolve before v1.0.0.

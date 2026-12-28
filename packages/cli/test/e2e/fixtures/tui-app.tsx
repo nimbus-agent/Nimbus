@@ -8,10 +8,15 @@ const log = process.argv[2] ?? "";
 const note = (line: string): void => appendFileSync(log, `${line}\n`);
 const nothing = (): void => undefined;
 
+let asked = 0;
 const client = {
   call: async (method: string, params: unknown) => {
     note(`call ${method} ${JSON.stringify(params)}`);
-    return method === "engine.askStream" ? { streamId: "s1" } : { ok: true };
+    if (method !== "engine.askStream") {
+      return { ok: true };
+    }
+    asked += 1;
+    return { streamId: `s${String(asked)}` };
   },
   onNotification: nothing,
   offNotification: nothing,

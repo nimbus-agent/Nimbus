@@ -8,12 +8,13 @@ import { OAUTH_PROVIDERS } from "../auth/oauth-registry.ts";
 import { addApiToken, revokeClipToken } from "../clips/clip-token-store.ts";
 import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
 import { DelegationStore } from "../engine/delegation-store.ts";
+import { FEDERATION_IDENTITY_VAULT_KEY } from "../federation/federation-identity.ts";
 import { NamespaceStore } from "../federation/namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY } from "../policy/anchor-keypair.ts";
 import { PolicyStore } from "../policy/policy-store.ts";
 import { SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
-import { teamVaultKey } from "../teamvault/team-vault-keys.ts";
+import { TEAM_VAULT_PREFIX, teamVaultKey } from "../teamvault/team-vault-keys.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { toolCredentialKey } from "../toolgen/toolgen-credentials.ts";
 import { TOOLGEN_SIGNING_PRIVKEY, TOOLGEN_SIGNING_PUBKEY } from "../toolgen/toolgen-keypair.ts";
@@ -23,7 +24,7 @@ import {
   PANIC_HTTP_BEARER_KEYS,
   type PanicInventoryDeps,
 } from "./panic-inventory.ts";
-import { NO_CREDENTIAL, ROTATION_TABLE } from "./panic-rotation-table.ts";
+import { GENERIC_ROTATE_AT, NO_CREDENTIAL, ROTATION_TABLE } from "./panic-rotation-table.ts";
 import { PANIC_STEP_ORDER } from "./panic-types.ts";
 
 const SECRET = "s3cr3t-panic-seed-value-0xDEADBEEF";
@@ -306,6 +307,33 @@ describe("buildPanicInventory — rotation list", () => {
         rotateAt: ROTATION_TABLE["slack"]?.rotateAt,
       },
     ] as typeof inv.rotation);
+  });
+
+  test("a Team-Vault entry holding two services names both and claims neither one's page", async () => {
+    const f = fixture();
+    await f.vault.set(teamVaultKey("mixed", "slack.bot_token"), SECRET);
+    await f.vault.set(teamVaultKey("mixed", "github.pat"), SECRET);
+    // A key with no service part names no credential to rotate.
+    await f.vault.set(`${TEAM_VAULT_PREFIX}orphan`, SECRET);
+    const inv = await buildPanicInventory(f.deps);
+    expect(inv.rotation).toEqual([
+      {
+        source: "teamvault",
+        service: "mixed",
+        credential: "team secret (github, slack)",
+        rotateAt: GENERIC_ROTATE_AT,
+      },
+    ]);
+  });
+});
+
+describe("buildPanicInventory — this machine's identity", () => {
+  test("a stored identity of the wrong length gives no fingerprint and is left as it was", async () => {
+    const f = fixture();
+    const short = Buffer.from(new Uint8Array(16).fill(1)).toString("base64");
+    await f.vault.set(FEDERATION_IDENTITY_VAULT_KEY, short);
+    expect((await buildPanicInventory(f.deps)).selfFingerprint).toBeNull();
+    expect(await f.vault.get(FEDERATION_IDENTITY_VAULT_KEY)).toBe(short);
   });
 });
 

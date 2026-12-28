@@ -7,7 +7,7 @@ import { Aside } from "@astrojs/starlight/components";
 
 Every Nimbus release ships with a GPG-signed manifest (`SHA256SUMS.asc`).
 Verifying your download takes under a minute and guarantees the bytes you
-received are the bytes the maintainer signed.
+received are the bytes signed with the project's release key.
 
 ---
 
@@ -15,10 +15,10 @@ received are the bytes the maintainer signed.
 
 **Supply-chain integrity.** When you download a binary from GitHub, you are
 trusting the release pipeline that built it and the GitHub infrastructure that
-stored it. GPG verification adds an out-of-band guarantee: the maintainer
-signed the SHA-256 hash of each artefact with a private key that has never
-left their workstation. If _anyone_ — a compromised CI runner, a GitHub
-account takeover, or a network attacker — modified the binary after it was
+stored it. GPG verification adds a second check: the release workflow signs a
+manifest of SHA-256 hashes with a signing subkey held in GitHub Actions secrets,
+so it does not protect against a compromised release workflow. If anyone
+without that key modified the binary after it was
 signed, the signature check fails.
 
 **Detection.** To produce a valid `SHA256SUMS.asc` over a tampered binary, an
@@ -30,7 +30,8 @@ cryptographic boundary.
 
 ## The Nimbus signing fingerprint
 
-The project uses a single Ed25519 key for all v0.1.0+ releases. The full
+The project uses one Ed25519 primary key for all v0.1.0+ releases, and signs with its
+subkey. The full
 fingerprint in spaced 4-char groups (for visual cross-checking):
 
 ```
@@ -50,29 +51,29 @@ against **at least two** of the following before adding the key to your
 keyring:
 
 1. This page (nimbus-agent.dev/user-guide/verify-your-download/)
-2. The project `docs/SECURITY.md` in the GitHub repository
+2. [`docs/release/signing-keys.md`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/release/signing-keys.md) in the GitHub repository
 3. The ASCII-armoured key block at `docs/release/SIGNING-KEY.asc` in the repo
 4. The keyserver: [keys.openpgp.org — 5A20457CCD8B53FFAA945240886ADA6B487CAB6E](https://keys.openpgp.org/vks/v1/by-fingerprint/5A20457CCD8B53FFAA945240886ADA6B487CAB6E)
 </Aside>
 
 ---
 
-## One-shot verification using the bundled helper
+## One-shot verification using the helper script
 
-The release tarball includes `scripts/release/nimbus-verify.sh`
-(`nimbus-verify.ps1` on Windows). Pass `--version` to download and verify a
-specific release, or pass the path to a local artefact.
+Each release publishes `nimbus-verify.sh` (`nimbus-verify.ps1` on Windows).
+Download your artefacts first. `--version` fetches that release's manifest and
+signature, and the helper checks the listed files in the current folder.
 
 **Linux / macOS:**
 
 ```bash
-# Download the helper (it is also bundled in the release tarball)
+# Download the helper
 curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/nimbus-verify.sh \
   -o nimbus-verify.sh
 chmod +x nimbus-verify.sh
 
-# Verify the latest release artefacts
-./nimbus-verify.sh --version 0.2.0
+# Verify the files in this folder (use the version you downloaded)
+./nimbus-verify.sh --version 12.24.0
 ```
 
 **Windows (PowerShell 7):**
@@ -91,7 +92,7 @@ Invoke-WebRequest `
   -Uri "https://github.com/nimbus-agent/Nimbus/releases/latest/download/nimbus-verify.ps1" `
   -OutFile "nimbus-verify.ps1"
 
-.\nimbus-verify.ps1 -Version 0.2.0
+.\nimbus-verify.ps1 -Version 12.24.0
 ```
 
 The helper script:
@@ -101,7 +102,7 @@ The helper script:
 2. Downloads `SHA256SUMS` and `SHA256SUMS.asc` from the GitHub release.
 3. Runs `gpg --verify SHA256SUMS.asc SHA256SUMS`.
 4. Runs `sha256sum --check --ignore-missing SHA256SUMS` against the artefacts
-   in the current directory (or the ones matching `--version`).
+   in the current directory.
 
 If all checks pass, the script exits 0 and prints a green summary. Any
 failure causes a non-zero exit and an error message — **do not install** until
@@ -144,7 +145,7 @@ A successful run produces output in this shape (line order may vary):
 
 ```
 gpg: Signature made Mon 05 May 2026 00:00:00 UTC
-gpg:                using EDDSA key 5A20457CCD8B53FFAA945240886ADA6B487CAB6E
+gpg:                using EDDSA key C4F331E91827CF897C6C47EF156554654F4A0639
 gpg: Good signature from "Nimbus Agent Release Signing <release@nimbus-agent.dev>" [unknown]
 gpg: WARNING: This key is not certified with a trusted signature!
 gpg:          There is no indication that the signature belongs to the owner.
@@ -155,7 +156,7 @@ The `WARNING` about trusted signature is expected — it means the key is not
 in your personal trust web (which is fine for a project key). What matters is:
 
 - `Good signature` — the signature is cryptographically valid.
-- The fingerprint on the last line matches the value you cross-checked above.
+- The `Primary key fingerprint` matches the value you cross-checked above.
 
 If you see `BAD signature` or a different fingerprint, **stop and do not
 install**. Open a private security report instead (see the project
@@ -183,7 +184,7 @@ Any `FAILED` line means the file content does not match the signed hash —
 
 ## Linux per-artefact signatures
 
-In addition to the manifest, each Linux artefact ships with an individual GPG
+In addition to the manifest, the Linux packages and gateway binary have an individual GPG
 `.asc` sidecar. This lets you verify a single file without downloading
 `SHA256SUMS`:
 
@@ -234,14 +235,14 @@ updater key, before anything is replaced.
 
 v0.1.0+ releases ship **without** platform-native code-signing (no notarised
 macOS `.pkg`, no Authenticode-signed Windows installer). This is an explicit
-project decision deferred to a later point release — see `docs/SECURITY.md`
+project decision deferred to a later point release — see `docs/release/signing-keys.md`
 in the repository for the full rationale.
 
 The GPG-signed `SHA256SUMS.asc` manifest is the cross-platform integrity
 proof for all platforms. When you first run the Nimbus binary on macOS,
 Gatekeeper will show an "unverified developer" dialog. On Windows, SmartScreen
 may show an "unrecognised app" warning. Both are expected and are documented
-in the first-run setup guide.
+in [Install](/user-guide/install/).
 
 ---
 

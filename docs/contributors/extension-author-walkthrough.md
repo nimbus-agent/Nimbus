@@ -47,7 +47,7 @@ The tool copies into the configured extensions directory, records SHA-256 manife
 ## 4. Enable, list, verify
 
 - `nimbus extension list` — ids, versions, paths, enabled flag.
-- Startup verification compares on-disk bytes to stored hashes; manifest or entry hash mismatch logs at ERROR and sets `enabled = 0` (which would precede any spawn, once extensions are executed).
+- Startup verification compares on-disk bytes to stored hashes; manifest or entry hash mismatch logs at ERROR and sets `enabled = 0` (which precedes any spawn).
 
 ## 5. Test locally
 
@@ -63,7 +63,7 @@ nimbus extension sign .
 nimbus extension publish . --registry-repo <owner>/<repo>
 ```
 
-`sign` fills the manifest's `publisher.key` with the public half of your signing key (when `publisher.id` is set and no key is), then signs it; it refuses to re-key a manifest that already names a different key. `publish` packs the package file set (`nimbus.extension.json`, everything under `dist/` and `evals/`, top-level `README*`/`LICENSE*`), checks it against the registry's published state and opens a pull request that adds it to the registry repository. It needs `git` and, to open the pull request itself, a signed-in `gh`; otherwise it prints the commands to finish by hand. Re-sign after any change to the manifest, and bump `version` for each publish: a published `<id>@<version>` is never overwritten. See [`docs/cli-reference.md`](../cli-reference.md#nimbus-extension-publish-dir---registry-repo-ownerrepo---clone-path---channel-stablebeta---no-pr).
+`sign` fills the manifest's `publisher.key` with the public half of your signing key (when `publisher.id` is set and no key is), then signs it; it refuses to re-key a manifest that already names a different key. `publish` packs the package file set (`nimbus.extension.json`, everything under `dist/` and `evals/`, top-level `README*`/`LICENSE*`), checks it against the registry's published state and opens a pull request that adds it to the registry repository. It needs `git` and, to open the pull request itself, a signed-in `gh`; otherwise it prints the commands to finish by hand. Re-sign after any change to the manifest, and bump `version` for each publish: a published `<id>@<version>` is never overwritten. See [`docs/cli-reference.md`](../cli-reference.md#nimbus-extension-publish-dir---registry-repo-ownerrepo---clone-path---channel-stablebeta---statement-file---no-pr).
 
 A registry hosted on GitHub runs its own CI over your pull request: a **Registry check** job validates it for the reviewer, and after the merge a maintainer approves the **Registry sign** run in the registry's `registry-signing` environment, which signs your version into the published index (see [`docs/registry-hosting.md`](../registry-hosting.md)). A folder registry has no CI; its maintainer adds accepted packages with `nimbus registry maintain add`.
 

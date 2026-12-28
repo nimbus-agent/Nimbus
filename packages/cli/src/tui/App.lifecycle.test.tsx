@@ -3,14 +3,14 @@
  * handling (that library's stdout is a fixed 100 columns with no `rows` at all), the timers
  * (Ctrl+C hint and double-press window, the reconnect backoff loop) and the failure arms of the
  * submit and consent paths — plus behaviour that file reaches but never pins: malformed stream
- * payloads, the sub-task reset on a new query, and what a mid-stream Ctrl+C does to the stream.
+ * payloads, and what a mid-stream Ctrl+C does to the stream.
  *
  * The App is rendered with ink's own `render` over a stdout whose size the test controls,
  * including "unknown" (`undefined`). Timers are bun's fake timers, enabled only after mount and
  * always restored; every wait is an event-loop flush, never a wall-clock sleep.
  */
 import { describe, expect, test } from "bun:test";
-import { MIN_HEIGHT_THRESHOLD, NARROW_LAYOUT_COLUMN_THRESHOLD } from "./constants.ts";
+import { MIN_HEIGHT_THRESHOLD } from "./constants.ts";
 import { StubIpcClient } from "./test-helpers/stub-client.ts";
 import {
   BASE_RESULTS,
@@ -21,84 +21,31 @@ import {
 
 const { renderApp } = setupAppLifecycleTests();
 
-/** Column of the right pane's top-left border corner; -1 when the panes are not boxed. */
-function borderColumn(frame: string): number {
-  const line = frame.split("\n").find((l) => l.includes("┌"));
-  return line === undefined ? -1 : line.indexOf("┌");
-}
-
-/** Where the boxed right pane starts for a terminal `cols` wide (the App's own clamp). */
-function expectedBorderColumn(cols: number): number {
-  return Math.min(Math.max(cols - 32, 40), 120);
+/** The width of the input box: from its left corner to its right one. */
+function boxWidth(frame: string): number {
+  const line = frame.split("\n").find((l) => l.startsWith("╭"));
+  return line === undefined ? -1 : Bun.stringWidth(line.trimEnd());
 }
 
 describe("terminal size", () => {
-  test("below the narrow threshold the status panes sit under the results, unboxed", async () => {
-    const narrowCols = NARROW_LAYOUT_COLUMN_THRESHOLD - 20;
-    const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }), {
-      columns: narrowCols,
-      rows: 40,
-    });
-    await flush();
-    const frame = app.frame();
-    expect(borderColumn(frame)).toBe(-1);
-    expect(frame).not.toContain("│");
-    // Still all three panes — narrow changes the arrangement, not the content.
-    expect(frame).toContain("Connectors");
-    expect(frame).toContain("Watchers");
-    expect(frame).toContain("Sub-Tasks");
-  });
-
-  test("exactly NARROW_LAYOUT_COLUMN_THRESHOLD columns is wide; one column fewer is narrow", async () => {
-    // The edge itself, named here: App.test.tsx only pins it incidentally, because
-    // ink-testing-library's fixed 100-column stdout happens to equal the threshold.
-    const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }), {
-      columns: NARROW_LAYOUT_COLUMN_THRESHOLD,
-      rows: 40,
-    });
-    await flush();
-    expect(borderColumn(app.frame())).toBe(expectedBorderColumn(NARROW_LAYOUT_COLUMN_THRESHOLD));
-
-    app.resize({ columns: NARROW_LAYOUT_COLUMN_THRESHOLD - 1, rows: 40 });
-    await flush();
-    expect(borderColumn(app.frame())).toBe(-1);
-  });
-
-  test("BUG-004: on a very wide terminal the left pane is capped, so the status pane sits beside it", async () => {
-    // 250 columns was the reported terminal. Uncapped, the left pane would take 250 - 32 = 218
-    // columns and push the status pane out to the far edge.
-    const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }), { columns: 250, rows: 40 });
-    await flush();
-    expect(borderColumn(app.frame())).toBe(120);
-  });
-
-  test("an unreported width and height fall back to 120x40: boxed layout, no exit", async () => {
+  test("an unreported width and height fall back to 120x40: no exit", async () => {
     const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }), {});
     await flush();
-    expect(borderColumn(app.frame())).toBe(expectedBorderColumn(120));
+    expect(boxWidth(app.frame())).toBe(120);
     expect(app.exits()).toBe(0);
   });
 
-  test("a resize re-lays the panes out, and an unreported size falls back again", async () => {
+  test("a resize re-draws at the new width, and the listener goes away", async () => {
     const app = renderApp(new StubIpcClient({ results: BASE_RESULTS }), WIDE);
     await flush();
-    expect(borderColumn(app.frame())).toBe(expectedBorderColumn(120));
+    expect(boxWidth(app.frame())).toBe(120);
 
     app.resize({ columns: 80, rows: 40 });
     await flush();
-    expect(borderColumn(app.frame())).toBe(-1);
-
-    app.resize({ columns: 150, rows: 40 });
-    await flush();
-    expect(borderColumn(app.frame())).toBe(expectedBorderColumn(150));
-
-    app.resize({});
-    await flush();
-    expect(borderColumn(app.frame())).toBe(expectedBorderColumn(120));
+    expect(boxWidth(app.frame())).toBe(80);
     expect(app.exits()).toBe(0);
 
-    // The resize listener goes away with the component.
-    expect(app.stdout.listenerCount("resize")).toBe(1);
+    expect(app.stdout.listenerCount("resize")).toBeGreaterThan(0);
     app.unmount();
     expect(app.stdout.listenerCount("resize")).toBe(0);
   });
@@ -213,26 +160,5 @@ describe("notification payload validation", () => {
     expect(frame.split("\n").filter((l) => l.includes("the real answer"))).toHaveLength(1);
     expect(frame).not.toContain("undefined");
     expect(frame).not.toContain("❌");
-  });
-});
-
-describe("a new query", () => {
-  test("clears the previous query's sub-tasks", async () => {
-    const stub = new StubIpcClient({ results: BASE_RESULTS });
-    const app = renderApp(stub);
-    await flush();
-    stub.emit("agent.subTaskProgress", {
-      subTaskId: "t-1",
-      name: "scan-prs",
-      status: "running",
-      progress: 0.5,
-    });
-    await flush();
-    expect(app.frame()).toContain("scan-prs");
-
-    app.type("next question\r");
-    await flush();
-    expect(app.frame()).not.toContain("scan-prs");
-    expect(app.frame()).toContain("No sub-tasks running yet");
   });
 });

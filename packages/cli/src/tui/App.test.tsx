@@ -106,8 +106,8 @@ describe("App state machine", () => {
     stub.emit("engine.streamDone", { streamId: "s-test" });
     await settle();
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("response");
-    expect(frame).toContain("nimbus>");
+    expect(frame).toContain("● response");
+    expect(frame).toContain("│ >");
     teardown();
   });
 
@@ -126,7 +126,7 @@ describe("App state machine", () => {
     teardown();
   });
 
-  test("BUG-004: renders the keybind footer in idle mode", async () => {
+  test("BUG-004: the status line names the way out in idle mode", async () => {
     const stub = setupStub();
     const { lastFrame, teardown } = renderApp(stub);
     await settle();
@@ -134,12 +134,13 @@ describe("App state machine", () => {
     teardown();
   });
 
-  test("BUG-004: right pane is enclosed in a single-line box border", async () => {
+  test("there is no side panel: connectors and watchers are one status line", async () => {
     const stub = setupStub();
     const { lastFrame, teardown } = renderApp(stub);
     await settle();
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("│");
+    expect(frame).toContain("0 connectors ok · 0 need attention");
+    expect(frame).not.toContain("Sub-Tasks");
     teardown();
   });
 
@@ -188,7 +189,7 @@ describe("App state machine", () => {
     await settle();
     stdin.write("\x03");
     await settle();
-    expect(lastFrame() ?? "").toContain("Press again within 2s to exit");
+    expect(lastFrame() ?? "").toContain("Press Ctrl+C again to exit");
     teardown();
   });
 
@@ -205,7 +206,7 @@ describe("App state machine", () => {
     expect(frame).toContain("canceled by user");
     expect(frame).not.toContain("The model could not be stopped");
     expect(stub.calls.map((c) => c.method)).toContain("engine.cancelStream");
-    expect(frame).toContain("nimbus>");
+    expect(frame).toContain("│ >");
     teardown();
   });
 
@@ -231,17 +232,6 @@ describe("App state machine", () => {
     expect(exitCalls).toBe(1);
     ink.unmount();
     history.cleanup();
-  });
-
-  test("renders the right pane with three panes (connector, watcher, subtask)", async () => {
-    const stub = setupStub();
-    const { lastFrame, teardown } = renderApp(stub);
-    await settle();
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("Connectors");
-    expect(frame).toContain("Watchers");
-    expect(frame).toContain("Sub-Tasks");
-    teardown();
   });
 
   test("malformed engine.streamToken payload is ignored (type-guard returns false)", async () => {
