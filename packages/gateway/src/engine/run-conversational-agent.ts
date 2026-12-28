@@ -9,7 +9,8 @@ import type { LlmRouter } from "../llm/router.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { type EngineAgentName, localRouterSystemPrompt } from "./agent-choice.ts";
-import { drainPointInTimeFacts } from "./agent-request-context.ts";
+import { drainPointInTimeFacts, forgetShownItemUrls } from "./agent-request-context.ts";
+import { AnswerGuard } from "./answer-guard/answer-guard.ts";
 import { type ContextTruncation, contextTruncationLine } from "./context-truncation-disclosure.ts";
 import {
   buildPromptArg,
@@ -46,12 +47,16 @@ export type RunConversationalAgentParams = {
   agent?: Agent;
   llmRouter?: LlmRouter;
   input: string;
+  /** What the user wrote, when `input` holds more than that; the links in it stay links. */
+  userText?: string;
   stream: boolean;
   sendChunk: (text: string) => void;
   /** Aborted when the owner stops the answer: the model call ends and the turn throws `AskStoppedError`. */
   signal?: AbortSignal;
   priorTurns?: ReadonlyArray<{ role: "user" | "assistant" | "tool"; text: string }>;
   localContext?: string;
+  /** The links of the items in `localContext`. */
+  localContextUrls?: readonly string[];
   /**
    * The owner's recalled episodic memory (I61): a fixed UNTRUSTED preamble plus the summaries as an I11 tool-output
    * envelope, built by `memory/episodic-memory.ts`. Placed before the local context, never in session history.
@@ -147,35 +152,43 @@ async function runViaLocalRouter(
   llmRouter: LlmRouter,
   promptArg: PromptArg,
   p: RunConversationalAgentParams,
+  guard: AnswerGuard,
 ): Promise<{ reply: string; modelMeta?: LlmGenerateResult }> {
   const routerPrompt =
     typeof promptArg === "string"
       ? promptArg
       : promptArg.map((m) => `${m.role}: ${m.content}`).join("\n\n");
+  const shown = guard.stream(p.sendChunk);
   let streamedAnyToken = false;
   const onToken =
     p.stream === true
       ? (token: string): void => {
           if (token.length > 0) {
             streamedAnyToken = true;
-            p.sendChunk(token);
+            shown.push(token);
           }
         }
       : undefined;
-  const result = await llmRouter.generate({
+  const generated = llmRouter.generate({
     task: "agent_step",
     prompt: routerPrompt,
-    systemPrompt: localRouterSystemPrompt(p.agentName ?? "nimbus"),
+    systemPrompt: localRouterSystemPrompt(
+      p.agentName ?? "nimbus",
+      p.localContextUrls !== undefined,
+    ),
     maxTokens: 2048,
     temperature: 0.2,
     stream: p.stream,
     ...(onToken === undefined ? {} : { onToken }),
     ...(p.signal === undefined ? {} : { signal: p.signal }),
   });
+  const result = await generated.finally(shown.end);
   if (p.stream && !streamedAnyToken && result.text.length > 0) {
-    p.sendChunk(result.text);
+    shown.push(result.text);
+    shown.end();
   }
-  return { reply: result.text, modelMeta: result };
+  const reply = guard.text(result.text);
+  return { reply, modelMeta: { ...result, text: reply } };
 }
 
 /** Run the turn through the Mastra agent (streaming or one-shot). */
@@ -184,6 +197,7 @@ async function runViaAgent(
   promptArg: PromptArg,
   p: RunConversationalAgentParams,
   maxSteps: number,
+  guard: AnswerGuard,
 ): Promise<{ reply: string; stepBudgetExhausted?: StepBudgetExhausted }> {
   const options = {
     maxSteps,
@@ -195,17 +209,20 @@ async function runViaAgent(
     // missing field must mean "not exhausted", never a throw out of a turn that answered.
     const outRec = out as unknown as Record<string, unknown>;
     return withExhaustion(
-      out.text,
+      guard.text(out.text),
       detectStepBudgetExhaustion(outRec["finishReason"], outRec["steps"], maxSteps),
     );
   }
   const streamOut = await agent.stream(promptArg, options);
-  for await (const chunk of streamOut.fullStream) {
-    if (isTextDeltaChunk(chunk) && chunk.payload.text.length > 0) {
-      p.sendChunk(chunk.payload.text);
+  const shown = guard.stream(p.sendChunk);
+  try {
+    for await (const chunk of streamOut.fullStream) {
+      if (isTextDeltaChunk(chunk) && chunk.payload.text.length > 0) shown.push(chunk.payload.text);
     }
+  } finally {
+    shown.end();
   }
-  const reply = await streamOut.text;
+  const reply = guard.text(await streamOut.text);
   const streamRec = streamOut as unknown as Record<string, unknown>;
   // `@mastra/core` REJECTS any delayed promise still pending when the stream finishes. Today every
   // finish path that resolves `text` also resolves these two, but detection must never be what
@@ -268,10 +285,12 @@ async function runTurn(
   promptArg: PromptArg,
   maxSteps: number,
 ): Promise<ConversationalTurnResult> {
+  forgetShownItemUrls();
+  const guard = new AnswerGuard(p.userText ?? p.input, p.localContextUrls ?? []);
   const llmRouter = p.llmRouter;
   if (llmRouter !== undefined && shouldUseLocalRouter(p)) {
     try {
-      return { ...(await runViaLocalRouter(llmRouter, promptArg, p)), toolless: true };
+      return { ...(await runViaLocalRouter(llmRouter, promptArg, p, guard)), toolless: true };
     } catch (e) {
       throwIfAskStopped(p.signal);
       if (p.agent === undefined) {
@@ -286,7 +305,7 @@ async function runTurn(
       }
       conversationalLog.warn({ err: e }, "local LLM router failed; falling back to agent");
       return {
-        ...(await runViaAgent(p.agent, promptArg, p, maxSteps)),
+        ...(await runViaAgent(p.agent, promptArg, p, maxSteps, guard)),
         toolless: false,
         fallbackFromLocalRouter: { error: String(e) },
       };
@@ -295,7 +314,7 @@ async function runTurn(
   if (p.agent === undefined) {
     throw new Error("No conversational agent or local LLM router configured");
   }
-  return { ...(await runViaAgent(p.agent, promptArg, p, maxSteps)), toolless: false };
+  return { ...(await runViaAgent(p.agent, promptArg, p, maxSteps, guard)), toolless: false };
 }
 
 /**

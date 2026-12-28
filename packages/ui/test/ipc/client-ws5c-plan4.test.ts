@@ -63,7 +63,7 @@ describe("WS5-C Plan 4 IPC wrappers", () => {
     });
   });
 
-  it("auditExport returns the array verbatim", async () => {
+  it("auditExport puts the pages together", async () => {
     const rows = [
       {
         id: 1,
@@ -75,15 +75,23 @@ describe("WS5-C Plan 4 IPC wrappers", () => {
         prevHash: "0",
       },
     ];
-    invokeMock.mockResolvedValueOnce(rows);
+    invokeMock.mockResolvedValueOnce({ rows, nextAfterId: 1 });
+    invokeMock.mockResolvedValueOnce({ rows, nextAfterId: null });
     const result = await createIpcClient().auditExport();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", { method: "audit.export", params: {} });
-    expect(result).toEqual(rows);
+    for (const afterId of [0, 1]) {
+      expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
+        method: "audit.export",
+        params: { afterId },
+      });
+    }
+    expect(result).toEqual([...rows, ...rows]);
   });
 
-  it("auditExport throws if Gateway returns non-array", async () => {
-    invokeMock.mockResolvedValueOnce({ rows: [] });
-    await expect(createIpcClient().auditExport()).rejects.toThrow(/expected array/);
+  it("auditExport throws on anything but a page, and on a page that repeats", async () => {
+    invokeMock.mockResolvedValueOnce([]);
+    await expect(createIpcClient().auditExport()).rejects.toThrow(/expected a page/);
+    invokeMock.mockResolvedValueOnce({ rows: [], nextAfterId: 0 });
+    await expect(createIpcClient().auditExport()).rejects.toThrow(/does not go on/);
   });
 
   it("diagGetVersion returns the object verbatim", async () => {

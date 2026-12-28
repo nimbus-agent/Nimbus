@@ -68,6 +68,20 @@ describe("a held Ctrl+C", () => {
     }
   }
 
+  test("a pause of 400 ms between two repeats, as a busy computer makes, does not exit", async () => {
+    const { app, clock } = await start();
+    app.type("question\r");
+    await flush();
+    app.type("\x03");
+    clock.advance(500);
+    for (let held = 0; held < 3_000; held += 30) {
+      app.type("\x03");
+      clock.advance(held === 1_500 ? 400 : 30);
+    }
+    await flush();
+    expect(app.exits()).toBe(0);
+  });
+
   test("once it has been let go, two presses exit again", async () => {
     const { app, clock } = await start();
     app.type("question\r");

@@ -198,13 +198,20 @@ describe("runAuditExport", () => {
     const writeFile = async (p: string, data: string): Promise<void> => {
       writes.push({ path: p, data });
     };
-    const { client, calls } = createMockIpcClient([{}, [{ id: 1 }, { id: 2 }]]);
+    const { client, calls } = createMockIpcClient([
+      {},
+      { rows: [{ id: 1 }], nextAfterId: 1 },
+      { rows: [{ id: 2 }], nextAfterId: null },
+    ]);
     const outPath = fakePath("out.json");
     await runAuditExport(client, outPath, writeFile);
-    expect(calls[1]).toEqual({ method: "audit.exportAll", params: {} });
+    expect(calls.slice(1)).toEqual([
+      { method: "audit.exportAll", params: { afterId: 0 } },
+      { method: "audit.exportAll", params: { afterId: 1 } },
+    ]);
     expect(writes).toHaveLength(1);
     expect(writes[0]?.path).toBe(outPath);
-    expect(writes[0]?.data).toContain('"id": 1');
+    expect(JSON.parse(writes[0]?.data ?? "")).toEqual([{ id: 1 }, { id: 2 }]);
     expect(out.stdout).toContain(`wrote 2 audit rows to ${outPath}`);
   });
 });
@@ -285,7 +292,7 @@ describe("runAudit (dispatcher)", () => {
 
   it("dispatches 'export' with a valid --output path through withIpc", async () => {
     const writes: { path: string; data: string }[] = [];
-    const ipc = createMockIpcClient([{}, [{ id: 10 }]]);
+    const ipc = createMockIpcClient([{}, { rows: [{ id: 10 }], nextAfterId: null }]);
     const outPath = fakePath("export.json");
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
@@ -308,7 +315,7 @@ describe("runAudit (dispatcher)", () => {
     } finally {
       (Bun as { write: unknown }).write = origWrite;
     }
-    expect(ipc.calls[1]).toEqual({ method: "audit.exportAll", params: {} });
+    expect(ipc.calls[1]).toEqual({ method: "audit.exportAll", params: { afterId: 0 } });
     expect(writes[0]?.path).toBe(outPath);
     expect(out.stdout).toContain(`wrote 1 audit rows to ${outPath}`);
   });
@@ -419,7 +426,7 @@ describe("I63: nimbus audit declares the cli kind before its payload reads", () 
   });
 
   it("nimbus audit export declares cli before audit.exportAll", async () => {
-    const ipc = createMockIpcClient([{ kind: "cli" }, [{ id: 1 }]]);
+    const ipc = createMockIpcClient([{ kind: "cli" }, { rows: [{ id: 1 }], nextAfterId: null }]);
     const writes: string[] = [];
     const writeFile = async (p: string): Promise<void> => {
       writes.push(p);
@@ -427,7 +434,7 @@ describe("I63: nimbus audit declares the cli kind before its payload reads", () 
     await runAuditExport(ipc.client, fakePath("export.json"), writeFile);
     expect(ipc.calls).toEqual([
       { method: "session.declareKind", params: { kind: "cli" } },
-      { method: "audit.exportAll", params: {} },
+      { method: "audit.exportAll", params: { afterId: 0 } },
     ]);
     expect(writes).toEqual([fakePath("export.json")]);
   });
@@ -437,7 +444,7 @@ describe("I63: nimbus audit declares the cli kind before its payload reads", () 
     const list = createMockIpcClient([old, []]);
     await runAuditList(list.client, 5);
     expect(list.calls.map((c) => c.method)).toEqual(["session.declareKind", "audit.list"]);
-    const exp = createMockIpcClient([new Error("boom"), [{ id: 2 }]]);
+    const exp = createMockIpcClient([new Error("boom"), { rows: [{ id: 2 }], nextAfterId: null }]);
     await runAuditExport(exp.client, fakePath("x.json"), async () => {});
     expect(exp.calls.map((c) => c.method)).toEqual(["session.declareKind", "audit.exportAll"]);
     expect(out.stdout).toContain("wrote 1 audit rows");
