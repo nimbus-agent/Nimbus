@@ -73,7 +73,12 @@ export async function runAuditVerify(client: IPCClient, full: boolean): Promise<
     reason?: string;
   }>("audit.verify", { full });
   if (out.ok) {
-    console.log(`[ok]   chain integrity — ${String(out.verifiedRows)} rows verified`);
+    const rows = String(out.verifiedRows);
+    console.log(
+      full
+        ? `[ok]   chain integrity — all ${rows} rows verified`
+        : `[ok]   chain integrity — ${rows} rows added since the last check verified (older rows: --full)`,
+    );
     process.exitCode = 0;
   } else {
     console.log(
