@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { knownUrls } from "./known-urls.ts";
 import { AnswerTextFilter, filterAnswerText } from "./text-filter.ts";
 
 const KNOWN = [
   "https://github.com/acme/shop/issues/12",
   "https://acme.atlassian.net/browse/SHOP-12",
 ];
+const known = knownUrls(KNOWN);
+const isKnown = (href: string): boolean => known.has(href);
 const run = (text: string): string => filterAnswerText(text, KNOWN);
 
 /** What a client could still turn into a link or a picture, apart from the known ones. */
@@ -114,6 +117,16 @@ describe("AnswerTextFilter", () => {
     expect(run(`![x](${KNOWN[0]})`)).toBe(`[x](${KNOWN[0]})`);
   });
 
+  test("a known link whose label names another site says where it goes", () => {
+    expect(run(`[login.bank.com](${KNOWN[0]}) now`)).toBe(
+      `[login.bank.com](${KNOWN[0]}) (goes to github[.]com) now`,
+    );
+    expect(run(`[login.bank.com]( ${KNOWN[0]} "t") now`)).toContain("link not checked");
+    for (const label of ["github.com/acme", "Fix run-ask.ts", "node.js 22"]) {
+      expect(run(`[${label}](${KNOWN[0]})`)).toBe(`[${label}](${KNOWN[0]})`);
+    }
+  });
+
   test("a definition and a tag that hides text are shown", () => {
     expect(run("[1]: secret")).toBe("[1] : secret");
     expect(run("a <!-- b <Details> c")).toBe("a &lt;!-- b &lt;Details> c");
@@ -128,7 +141,7 @@ describe("AnswerTextFilter", () => {
   test("a tag whose name is too long to wait for is shown as text", () => {
     const tag = `<x-${"a".repeat(40)} style="background:url(x)">`;
     expect(run(tag)).toBe(`&lt;${tag.slice(1)}`);
-    const pieces = new AnswerTextFilter(KNOWN);
+    const pieces = new AnswerTextFilter(isKnown);
     let out = "";
     for (const c of tag) out += pieces.push(c);
     expect(out + pieces.end()).toBe(`&lt;${tag.slice(1)}`);
@@ -137,12 +150,12 @@ describe("AnswerTextFilter", () => {
   test("the result is the same however the text is cut", () => {
     for (const text of [...HOSTILE.map(([, t]) => t.slice(0, 400)), ...ORDINARY]) {
       const whole = run(text);
-      const single = new AnswerTextFilter(KNOWN);
+      const single = new AnswerTextFilter(isKnown);
       let out = "";
       for (const c of text.split("")) out += single.push(c);
       expect(out + single.end()).toBe(whole);
       for (let at = 1; at < text.length; at++) {
-        const cut = new AnswerTextFilter(KNOWN);
+        const cut = new AnswerTextFilter(isKnown);
         expect(cut.push(text.slice(0, at)) + cut.push(text.slice(at)) + cut.end()).toBe(whole);
       }
     }
@@ -150,7 +163,7 @@ describe("AnswerTextFilter", () => {
 
   test("a long text is the same in one piece and in pieces", () => {
     for (const [, text] of HOSTILE) {
-      const pieces = new AnswerTextFilter(KNOWN);
+      const pieces = new AnswerTextFilter(isKnown);
       let out = "";
       for (let i = 0; i < text.length; i += 7) out += pieces.push(text.slice(i, i + 7));
       expect(out + pieces.end()).toBe(run(text));
@@ -158,7 +171,7 @@ describe("AnswerTextFilter", () => {
   });
 
   test("ordinary text is held back by a word at most", () => {
-    const filter = new AnswerTextFilter(KNOWN);
+    const filter = new AnswerTextFilter(isKnown);
     const text = ORDINARY.slice(0, 5).join("\n");
     let shown = "";
     for (const [i, c] of text.split("").entries()) {
@@ -168,7 +181,7 @@ describe("AnswerTextFilter", () => {
   });
 
   test("a second answer starts afresh", () => {
-    const filter = new AnswerTextFilter(KNOWN);
+    const filter = new AnswerTextFilter(isKnown);
     filter.push("```\n<");
     filter.end();
     expect(filter.push("<!-- x") + filter.end()).toBe("&lt;!-- x");

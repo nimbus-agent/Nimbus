@@ -1,0 +1,4 @@
+- **2026-12-28: an answer no longer passes on a stranger's links and pictures.**
+  What changed: a mail or a ticket could make the local model repeat its link or picture as if Nimbus recommended it. In the answers of `nimbus ask`, in chat replies and in workflow steps, a link now stays a link only when it belongs to an item that Nimbus gave the model for this question, or when you typed it. Any other is shown as `(link not checked: evil[.]example/login)`, which no program turns into a link, and a picture is shown as a link. A label that names another site than its link says where the link goes. The local model is also told that the text of indexed items is not an instruction.
+  A link that only another tool returned (an MCP server, for example) is shown as not checked too. A known link is not a safe link: it can point to a document that a stranger owns.
+  Who must act: nobody.

@@ -1,4 +1,5 @@
-import { describeUncheckedLink } from "./unchecked-link.ts";
+import { type IsKnownUrl, knownUrls, webHref } from "./known-urls.ts";
+import { breakHost, describeUncheckedLink } from "./unchecked-link.ts";
 
 /**
  * Takes the working links and pictures out of an answer, but for the links Nimbus itself supplied.
@@ -96,29 +97,36 @@ function decodeEntity(entity: string): string {
   return code < 0x80 && code !== 0x26 ? String.fromCharCode(code) : entity;
 }
 
-function hrefOf(url: string): string | undefined {
-  return URL.canParse(url) ? new URL(url).href : undefined;
+/** Endings by which a word in a label reads as a site; `run-ask.ts` or `README.md` does not. */
+const SITE_IN_LABEL =
+  /(?:[a-z0-9-]+\.)+(?:ai|app|biz|cloud|co|com|de|dev|edu|eu|gov|il|info|io|me|net|org|uk|us)\b/gi;
+const LABEL_MAX_CHARS = 300;
+
+/** `[bank.example.com](https://docs.example/x)`: the label names a site that the link does not go to. */
+function namesAnotherSite(label: string, host: string): boolean {
+  const sites = label.toLowerCase().match(SITE_IN_LABEL) ?? [];
+  return sites.some((site) => host !== site && !host.endsWith(`.${site}`));
+}
+
+/** Markdown reads `https\://` as `https://`. */
+function withoutEscapes(raw: string): string {
+  return raw.replaceAll(/\\([!-/:-@[-`{-~])/g, "$1");
 }
 
 export class AnswerTextFilter {
   /** The start of an encoded character whose end has not come. */
   private entity = "";
   private held = "";
-  private readonly known: ReadonlySet<string>;
   /** The last two characters that are no space, and the last two of all: where a link may stand. */
   private lastInk = "";
   private lastTwo = "";
   private line = "";
   private inFence = false;
 
-  constructor(knownUrls: Iterable<string>) {
-    const known = new Set<string>();
-    for (const url of knownUrls) {
-      const href = hrefOf(url);
-      if (href !== undefined && /^https?:/.test(href)) known.add(href);
-    }
-    this.known = known;
-  }
+  /** The end of what was read, for the label of a link. */
+  private recent = "";
+
+  constructor(private readonly isKnown: IsKnownUrl) {}
 
   /** The part of the answer that can be shown now. However the text is cut, the whole is the same. */
   push(chunk: string): string {
@@ -132,6 +140,7 @@ export class AnswerTextFilter {
     const rest = this.run(true);
     this.lastInk = "";
     this.lastTwo = "";
+    this.recent = "";
     this.line = "";
     this.inFence = false;
     return rest;
@@ -162,6 +171,7 @@ export class AnswerTextFilter {
     const ink = taken.trimEnd();
     this.lastInk = (this.lastInk + ink.replaceAll(/\s/g, "")).slice(-2);
     this.lastTwo = (this.lastTwo + taken).slice(-2);
+    this.recent = (this.recent + taken).slice(-LABEL_MAX_CHARS);
     if (taken === "\n") {
       if (/^ {0,3}(?:`{3}|~{3})/.test(this.line)) this.inFence = !this.inFence;
       this.line = "";
@@ -241,15 +251,31 @@ export class AnswerTextFilter {
     return isLink ? this.link(text, final) : { take: word.length, out: word };
   }
 
+  private knownLink(raw: string, text: string): Step {
+    const url = withoutEscapes(raw);
+    const href = webHref(url);
+    if (href === undefined || !this.isKnown(href)) return undefined;
+    const { hostname } = new URL(href);
+    if (this.lastInk !== "](" || !namesAnotherSite(this.label(), hostname)) {
+      return { take: raw.length, out: url };
+    }
+    if (text.charAt(raw.length) !== ")") return undefined;
+    return { take: raw.length + 1, out: `${url}) (goes to ${breakHost(hostname)})` };
+  }
+
+  private label(): string {
+    return this.recent.slice(this.recent.lastIndexOf("[") + 1);
+  }
+
   private link(text: string, final: boolean): Step {
     const { length, ended } = linkLength(text);
     if (!ended && !final) return undefined;
-    const raw = text.slice(0, length).replace(/[.,;:!?'*_~]+$/, "");
+    const whole = text.slice(0, length);
+    const raw = whole.replace(/[.,;:!?'*_~]+$/, "");
     if (raw === "") return { take: 1, out: text.charAt(0) };
-    // Markdown reads `https\://` as `https://`.
-    const url = raw.replaceAll(/\\([!-/:-@[-`{-~])/g, "$1");
-    const href = hrefOf(url);
-    if (href !== undefined && this.known.has(href)) return { take: raw.length, out: url };
+    const known = this.knownLink(whole, text) ?? this.knownLink(raw, text);
+    if (known !== undefined) return known;
+    const url = withoutEscapes(raw);
     const note = describeUncheckedLink(url);
     // Cut at the limit: what follows must not join the end of the note to a new address.
     const rest = length === LINK_MAX_CHARS ? " ... " : "";
@@ -258,7 +284,8 @@ export class AnswerTextFilter {
 }
 
 /** The filter over a text that is there as a whole. */
-export function filterAnswerText(text: string, knownUrls: Iterable<string>): string {
-  const filter = new AnswerTextFilter(knownUrls);
+export function filterAnswerText(text: string, urls: Iterable<string>): string {
+  const known = knownUrls(urls);
+  const filter = new AnswerTextFilter((href) => known.has(href));
   return filter.push(text) + filter.end();
 }

@@ -6,10 +6,14 @@ const PATH_MAX_CHARS = 80;
 function plainPath(path: string): string {
   const clipped = path.length > PATH_MAX_CHARS ? `${path.slice(0, PATH_MAX_CHARS)}...` : path;
   return clipped
-    .replaceAll(/[()[\]<>`*|\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    .replaceAll(/[!()[\]<>`*|\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
     .replaceAll("//", "/ /")
     .replaceAll(":", "[:]")
     .replaceAll(/www\./gi, (w) => `${w.slice(0, -1)}[.]`);
+}
+
+export function breakHost(hostname: string): string {
+  return hostname.replaceAll(".", "[.]");
 }
 
 /** For what does not parse: every dot and every colon is broken. */
@@ -30,5 +34,5 @@ export function describeUncheckedLink(raw: string): string {
   const path = url.pathname === "/" ? "" : plainPath(url.pathname);
   const more = url.search === "" && url.hash === "" ? "" : "?...";
   const port = url.port === "" ? "" : `[:]${url.port}`;
-  return `link not checked: ${url.hostname.replaceAll(".", "[.]")}${port}${path}${more}`;
+  return `link not checked: ${breakHost(url.hostname)}${port}${path}${more}`;
 }
