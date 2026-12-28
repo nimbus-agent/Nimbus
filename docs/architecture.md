@@ -87,7 +87,7 @@ Starting in Phase 5, Nimbus also serves as a unified metadata layer for the data
 
 ## Cross-Platform Architecture
 
-Nimbus treats Windows 10+, macOS 13+, and Ubuntu 22.04+ as equally supported, first-class targets (Ubuntu 22.04 for source builds only: the pre-built Linux binaries need glibc ≥ 2.39, i.e. Ubuntu 24.04+ — see [`cross-platform.md`](./cross-platform.md)). Every PR runs a full gate on Ubuntu (`pr-quality`: typecheck, Biome, build, tests, Vitest; the Rust fmt/clippy leg runs only when `packages/ui/src-tauri/` changes), plus one macOS and one Windows leg (`pr-quality-cross-platform`) that run the same whole-repo `bun test` paths as the push matrix. Every push to `main`/`develop` runs the same suite on all three platforms in parallel. Optional PR desktop E2E (Tauri + Playwright) runs when the PR has the `ci:e2e-desktop` label **and** touches `packages/ui/`. Platform-specific code never leaks into business logic.
+Nimbus treats Windows 10+, macOS 13+, and Ubuntu 22.04+ as equally supported, first-class targets (Ubuntu 22.04 for source builds only: the pre-built Linux binaries need glibc ≥ 2.39, i.e. Ubuntu 24.04+ — see [`cross-platform.md`](./cross-platform.md)). Every PR runs a full gate on Ubuntu (`pr-quality`: typecheck, Biome, build, tests, Vitest; the Rust fmt/clippy leg runs only when `packages/ui/src-tauri/` changes), plus one macOS and one Windows leg (`pr-quality-cross-platform`) that run the same whole-repo `bun test` paths as the push matrix. Every push to `main`/`develop` runs the same suite on all three platforms in parallel. An optional PR desktop build check (`tauri build`, then the sidecars and the packaged CLI and gateway) runs when the PR has the `ci:e2e-desktop` label **and** touches `packages/ui/`. Platform-specific code never leaks into business logic.
 
 ### Platform Abstraction Layer (PAL)
 
@@ -5304,7 +5304,7 @@ Embedding storage is the dominant on-disk cost at scale: each item contributes o
 | **Integration** | `bun test` + real SQLite + subprocess | Connector sync handlers, index queries, extension loading and isolation, cross-platform path correctness. Each test: fresh temp dir + fresh DB. |
 | **E2E CLI** | `bun test` + Gateway subprocess + mock MCP servers | Full CLI command flows end-to-end. Mock MCP servers implement the wire protocol without making real cloud API calls. |
 | **UI Components** | Vitest + `@testing-library/react` | React components in the Tauri WebView. Vitest integrates with Vite's transform pipeline. `bun test` does not support jsdom and is not used here. |
-| **E2E Desktop** | Playwright + Tauri WebDriver | Full desktop flows on all three platforms. Runs on push to `main` after the matrix CI succeeds; optional on PRs via `ci:e2e-desktop` label. |
+| **E2E Desktop** | `bun test` on a built app | Every sidecar is in the bundle and the packaged CLI and gateway run, on all three platforms; no window is driven. Runs on a push to `main` that changed `packages/ui/` and nightly; optional on PRs via the `ci:e2e-desktop` label. |
 
 **Coverage gates:**
 
@@ -5337,9 +5337,9 @@ PRs that drop below threshold are blocked when checks are required.
 **CI breakdown:**
 
 - **PR (five parallel jobs, aggregated by `pr-quality-required`):** `pr-quality-ts` (ubuntu-24.04 — typecheck → Biome → build → unit + integration + e2e + coverage gates → Vitest UI, via reusable `_test-suite.yml`); `pr-quality-rust` (ubuntu-24.04 — Rust fmt/clippy/build for `packages/ui/src-tauri`, runs only when a file under `packages/ui/src-tauri/` changes); `pr-quality-cross-platform` (macos-15 + windows-2025, one leg per OS running the same whole-repo `bun test` command as the push matrix); `pr-quality-duplication` (jscpd token scan); `pr-quality-structure` (`_structure.yml`).
-- **PR opt-in:** E2E Desktop (Playwright + Tauri WebDriver) when the PR carries the `ci:e2e-desktop` label **and** a file under `packages/ui/` changed.
+- **PR opt-in:** the E2E Desktop build check when the PR carries the `ci:e2e-desktop` label **and** a file under `packages/ui/` changed.
 - **Push to `main`/`develop` (full 3-platform matrix):** `ci-ts` and `ci-rust` run the same suites on `ubuntu-24.04`, `macos-15`, `windows-2025` in parallel.
-- **Push to `main` only:** E2E Desktop on the full 3-platform matrix, after `ci-ts` and `ci-rust` succeed.
+- **Push to `main` changing `packages/ui/`, and nightly:** the E2E Desktop build check on the full 3-platform matrix, after `ci-rust` succeeds.
 - **Reusable workflows under `.github/workflows/`:** `_test-suite.yml` (unit + coverage + integration + e2e + UI, parameterized by runner), `_perf.yml` / `_perf-reference.yml` (B2 perf benches; `_perf.yml` benches Ubuntu only on a push to `main`, Ubuntu and Windows on a `perf`-labelled PR, and all three OSes nightly, so the macOS and Windows baselines come from the nightly runs; `scripts/perf/nightly-gate.ts` applies the PR rule to the nightly macOS run and opens an issue), `_release-only.yml` (lets the desktop upgrade smokes skip a release PR that only bumps versions), `_structure.yml` (boundaries + any-count + Nimbus invariants — wired into `ci.yml` as `pr-quality-structure` on PRs and `ci-structure` on pushes).
 
 **Security scans:** `bun audit` + `trivy` on every PR and nightly; `CodeQL` static analysis; Dependabot alerts (no update PRs: dependencies move in periodic manual bulk updates, see [`CONTRIBUTING.md` § Updating Dependencies](./CONTRIBUTING.md#updating-dependencies)). HIGH/CRITICAL findings block merges, except an npm advisory with no fix that holds an open, dated acceptance in `scripts/structure-audit/accepted-advisories.ts` (see [`security-hardening.md`](./security-hardening.md#accepting-an-advisory-that-has-no-fix)).
@@ -5535,7 +5535,7 @@ nimbus/
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yml              ← PR (ts + rust + cross-platform + duplication + structure)
-│   │   │                          + push (3-OS matrix) + E2E Desktop
+│   │   │                          + push (3-OS matrix) + the E2E Desktop build check
 │   │   ├── _test-suite.yml     ← reusable: unit + coverage gates + integration + e2e + UI
 │   │   ├── _perf.yml           ← reusable: B2 perf benches (matrix runners)
 │   │   ├── _perf-reference.yml ← reusable: reference-machine perf bench

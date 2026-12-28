@@ -1,0 +1,38 @@
+name: Cache cleanup
+
+# A closed pull request's caches can never be read again, but they keep their share of the
+# repository's 10 GB until they age out, and push older entries of `main` out before then.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  delete:
+    name: Delete the pull request's caches
+    # A fork's run gets a read-only token and could delete nothing.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Delete every cache of this pull request's merge ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          ids="$(gh cache list --repo "$REPO" --ref "refs/pull/$PR_NUMBER/merge" --limit 100 --json id --jq '.[].id')"
+          for id in $ids; do
+            # One that is already gone must not keep the rest.
+            gh cache delete "$id" --repo "$REPO" || echo "::warning::cache $id was not deleted"
+          done

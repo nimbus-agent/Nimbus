@@ -72,6 +72,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # See `unit-coverage`: the UI tests below run on Windows here.
+      - name: Windows — TEMP on the local disk + Defender exclusions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/setup-windows-temp.ps1
+
       - name: Setup Bun and install dependencies
         uses: ./.github/actions/setup-nimbus-ci
 
@@ -186,6 +192,15 @@ jobs:
 
       - name: Build all packages
         run: bun run build
+
+      # macOS/Windows only, and here because `unit-coverage` is the longest job there. On Linux the
+      # `rest` part of `unit-shards` runs it, and its coverage goes to Sonar and Codecov.
+      - name: UI unit coverage (WS5 Sub-project A)
+        if: runner.os != 'Linux'
+        working-directory: packages/ui
+        run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
+        env:
+          CI: "true"
 
   # ── Unit tests + UI + coverage + Sonar ─────────────────────────────────────
   # The longest single job. Produces the merged coverage/lcov.info that the
@@ -432,7 +447,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Unit + Coverage (${{ inputs.runner }}, ${{ matrix.id }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -592,15 +607,6 @@ jobs:
           key: test-timings-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
           enableCrossOsArchive: true
 
-      - name: UI unit coverage (WS5 Sub-project A)
-        # macOS/Windows only: on Linux the `rest` part of `unit-shards` runs it (and rewrites its SF
-        # paths for Sonar), and the coverage is fetched with the parts below.
-        if: runner.os != 'Linux'
-        working-directory: packages/ui
-        run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
-        env:
-          CI: "true"
-
       - name: Fetch the four parts' coverage (Linux)
         if: runner.os == 'Linux'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -693,10 +699,9 @@ jobs:
           # to an empty string here and never reached the action. Uploads
           # authenticate via OIDC (`id-token: write` is granted by the caller for
           # exactly this), so the input was inert. See Nimbus#782.
-          # (Deliberately not writing the `secrets.` form above: audit:consumed-by
-          # scans for it textually and would read this comment as a live use.)
           use_oidc: true
-          files: coverage/lcov.info,packages/ui/coverage/lcov.info
+          # The UI's file exists here only on Linux; elsewhere the static job runs its tests.
+          files: ${{ runner.os == 'Linux' && 'coverage/lcov.info,packages/ui/coverage/lcov.info' || 'coverage/lcov.info' }}
 
       - name: Disable SonarCloud Automatic Analysis (idempotent)
         # SonarCloud rejects CI analysis when Automatic Analysis is also enabled
@@ -830,7 +835,7 @@ jobs:
         # macOS/Windows: on Linux each `unit-shards` part reports its own.
         if: always() && runner.os != 'Linux'
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Unit + Coverage (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -944,7 +949,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Integration (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -1073,7 +1078,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: E2E Gateway (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -1171,7 +1176,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: E2E CLI (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit

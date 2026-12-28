@@ -1,5 +1,5 @@
 name: Setup Nimbus CI (Bun)
-description: Install Bun, restore ~/.bun/install/cache + node_modules, optionally verify bun.lock, then frozen install.
+description: Install Bun, restore node_modules (or else the download cache), optionally verify bun.lock, then frozen install.
 
 inputs:
   bun-version:
@@ -107,14 +107,6 @@ runs:
         echo "dir=$dir" >> "$GITHUB_OUTPUT"
         echo "Bun package download cache: $dir"
 
-    - name: Cache Bun package download cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ steps.bun-cache-dir.outputs.dir }}
-        key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-bun-
-
     # node_modules is cached separately from the download cache so a hit
     # skips the link/extract pass entirely. Keyed strictly on bun.lock so a
     # lockfile change always misses the cache (no restore-keys — partial
@@ -138,6 +130,7 @@ runs:
     # push missed anyway. Restoring ~1.3 GB of small files onto the runner's NTFS disk is not
     # cheaper than `bun install` linking from the warm download cache above.
     - name: Cache node_modules
+      id: node-modules
       if: runner.os != 'Windows'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -147,6 +140,17 @@ runs:
           packages/github-actions/*/node_modules
         key: ${{ runner.os }}-node-modules-${{ hashFiles('bun.lock') }}
 
+    # Not needed after an exact node_modules hit: `bun install` then finds every package in place
+    # and reads nothing from this cache. On Windows the step above is skipped, so this one runs.
+    - name: Cache Bun package download cache
+      if: steps.node-modules.outputs.cache-hit != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.bun-cache-dir.outputs.dir }}
+        key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-bun-
+
     - name: Install and verify dependencies
       shell: bash
       env:
@@ -155,7 +159,7 @@ runs:
       # On a node_modules cache hit, `bun install --frozen-lockfile` still
       # runs — it verifies the lockfile and the installed tree match, which
       # is the safety net for cache restores that lose Bun's internal
-      # symlinks. With both caches warm this is near-instant (~2-3 s).
+      # symlinks. After an exact node_modules hit this is near-instant (~2-3 s).
       # The install's duration is posted as a ::notice:: annotation so it can be read from the
       # check run without downloading the whole job log.
       run: |
