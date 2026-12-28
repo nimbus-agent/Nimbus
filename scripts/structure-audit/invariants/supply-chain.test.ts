@@ -9,7 +9,6 @@ const clean = [
     relPath: `${G}supplychain/fetch.ts`,
     contents: 'const h = "https://pypi.org"; deps.fetch(url, { redirect: "manual" });',
   },
-  { relPath: `${G}commands/data-delete.ts`, contents: erase },
   { relPath: `${G}index/item-store.ts`, contents: erase },
 ];
 const rulesWith = (path: string, contents: string): string[] =>
@@ -67,9 +66,6 @@ describe("D56 - the supply-chain evidence keeps its doors", () => {
         "supply-chain-host",
       ]);
     }
-    expect(checkSupplyChain([fetches]).map((v) => v.rule)).toEqual([
-      "supply-chain-erase",
-      "supply-chain-erase",
-    ]);
+    expect(checkSupplyChain([fetches]).map((v) => v.rule)).toEqual(["supply-chain-erase"]);
   });
 });

@@ -90,15 +90,20 @@ export function upsertBlameLines(
  */
 const BLAME_WRITING_SERVICES: ReadonlySet<string> = new Set(["blame", "filesystem"]);
 
+/** Whether an owner's delete of `service` erases the blame cache, and with it who owns which file. */
+export function writesBlameLines(service: string): boolean {
+  return BLAME_WRITING_SERVICES.has(service);
+}
+
 /** How many `git_blame_line` rows a delete of `service` erases (0 for any other service). */
 export function countBlameLinesForService(db: Database, service: string): number {
-  if (!BLAME_WRITING_SERVICES.has(service)) return 0;
+  if (!writesBlameLines(service)) return 0;
   return (db.query(`SELECT COUNT(*) AS c FROM git_blame_line`).get() as { c: number }).c;
 }
 
 /** Erases the blame cache for a delete of the blame or filesystem connector. */
 export function deleteBlameLinesForService(db: Database, service: string): void {
-  if (!BLAME_WRITING_SERVICES.has(service)) return;
+  if (!writesBlameLines(service)) return;
   dbRun(db, `DELETE FROM git_blame_line`, []);
 }
 

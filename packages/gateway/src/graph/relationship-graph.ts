@@ -282,20 +282,22 @@ export function upsertGraphRelation(
   );
 }
 
+const DELETE_CHUNK = 500;
+
+/** In chunks: a service can have more items than one statement may have parameters. */
 export function deleteGraphEntitiesForItemKeys(db: Database, itemPrimaryKeys: string[]): void {
-  if (itemPrimaryKeys.length === 0) {
-    return;
-  }
-  const placeholders = itemPrimaryKeys.map(() => "?").join(",");
   const types = [...ITEM_LINKED_ENTITY_TYPES];
   const typePlaceholders = types.map(() => "?").join(",");
-  dbRun(
-    db,
-    `DELETE FROM graph_entity
-     WHERE external_id IN (${placeholders})
-       AND type IN (${typePlaceholders})`,
-    [...itemPrimaryKeys, ...types],
-  );
+  for (let i = 0; i < itemPrimaryKeys.length; i += DELETE_CHUNK) {
+    const keys = itemPrimaryKeys.slice(i, i + DELETE_CHUNK);
+    dbRun(
+      db,
+      `DELETE FROM graph_entity
+       WHERE external_id IN (${keys.map(() => "?").join(",")})
+         AND type IN (${typePlaceholders})`,
+      [...keys, ...types],
+    );
+  }
 }
 
 function graphRelationDedupeKey(r: GraphRelationRow): string {

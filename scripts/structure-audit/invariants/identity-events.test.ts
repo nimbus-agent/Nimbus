@@ -5,20 +5,14 @@ import { checkIdentityEvents } from "./identity-events.ts";
 const G = "packages/gateway/src/";
 const erase =
   'import { e } from "../identity-events/store.ts"; eraseIdentityEventsForService(db, id);';
-const clean = [
-  { relPath: `${G}commands/data-delete.ts`, contents: erase },
-  { relPath: `${G}index/item-store.ts`, contents: erase },
-];
+const clean = [{ relPath: `${G}index/item-store.ts`, contents: erase }];
 const rulesWith = (path: string, contents: string): string[] =>
   checkIdentityEvents([...clean, { relPath: G + path, contents }]).map((v) => v.rule);
 
 describe("D59 - Okta's events stay in one table with few doors", () => {
   test("a clean tree has nothing to report, and an erasure that is gone is", () => {
     expect(checkIdentityEvents(clean)).toEqual([]);
-    expect(checkIdentityEvents([]).map((v) => v.rule)).toEqual([
-      "identity-event-erase",
-      "identity-event-erase",
-    ]);
+    expect(checkIdentityEvents([]).map((v) => v.rule)).toEqual(["identity-event-erase"]);
   });
 
   test.each([
