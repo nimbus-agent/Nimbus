@@ -2,7 +2,8 @@
 
 /**
  * audit:workflow-lint — every GitHub Actions workflow in this repo must be
- * structurally valid and contain only syntactically valid shell.
+ * structurally valid and contain only syntactically valid shell. Every job
+ * needs a time limit, and every app token names its permissions.
  *
  * WHY THIS EXISTS. A heredoc body inside a `run: |` block has to start at
  * column 0, and doing so TERMINATES the YAML block scalar — which makes the
@@ -55,14 +56,43 @@ export interface ColumnZeroEscape {
   readonly content: string;
 }
 
-export interface BashBody {
+/** A step a finding points at. */
+export interface StepRef {
   readonly job: string;
   readonly step: string;
+}
+
+export interface BashBody extends StepRef {
   readonly script: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+type Fields = Record<string, unknown>;
+
+function isRecord(value: unknown): value is Fields {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The workflow and its jobs. Nothing for a file that does not parse: `lintWorkflow` reports that itself. */
+function readWorkflow(text: string): { doc: Fields; jobs: [string, Fields][] } {
+  let doc: unknown;
+  try {
+    doc = loadYaml(text);
+  } catch {
+    doc = undefined;
+  }
+  if (!isRecord(doc)) return { doc: {}, jobs: [] };
+  const jobs = isRecord(doc["jobs"]) ? Object.entries(doc["jobs"]) : [];
+  return { doc, jobs: jobs.filter((entry): entry is [string, Fields] => isRecord(entry[1])) };
+}
+
+/** The steps of a job, each with the name a finding calls it by. */
+function stepsOf(job: Fields): { label: string; step: Fields }[] {
+  const steps: unknown[] = Array.isArray(job["steps"]) ? job["steps"] : [];
+  return steps.flatMap((step, i) => {
+    if (!isRecord(step)) return [];
+    const name = step["name"];
+    return [{ label: typeof name === "string" ? name : `step #${String(i + 1)}`, step }];
+  });
 }
 
 /**
@@ -111,38 +141,17 @@ function defaultShell(container: unknown): string | undefined {
 
 /** Every `run:` body that GitHub will execute with bash. */
 export function bashRunBodies(text: string): BashBody[] {
-  let doc: unknown;
-  try {
-    doc = loadYaml(text);
-  } catch {
-    return [];
-  }
-  if (!isRecord(doc)) return [];
+  const { doc, jobs } = readWorkflow(text);
   const workflowShell = defaultShell(doc);
-  const jobs = doc["jobs"];
-  if (!isRecord(jobs)) return [];
-
-  const bodies: BashBody[] = [];
-  for (const [jobName, jobRaw] of Object.entries(jobs)) {
-    if (!isRecord(jobRaw)) continue;
-    const jobShell = defaultShell(jobRaw) ?? workflowShell;
-    const steps = jobRaw["steps"];
-    if (!Array.isArray(steps)) continue;
-    for (const [i, stepRaw] of steps.entries()) {
-      if (!isRecord(stepRaw)) continue;
-      const script = stepRaw["run"];
-      if (typeof script !== "string") continue;
-      const shell = shellOf(stepRaw, jobShell);
-      if (shell !== "bash" && shell !== "sh") continue;
-      const name = stepRaw["name"];
-      bodies.push({
-        job: jobName,
-        step: typeof name === "string" ? name : `step #${String(i + 1)}`,
-        script,
-      });
-    }
-  }
-  return bodies;
+  return jobs.flatMap(([job, fields]) => {
+    const jobShell = defaultShell(fields) ?? workflowShell;
+    return stepsOf(fields).flatMap(({ label, step }) => {
+      const script = step["run"];
+      if (typeof script !== "string") return [];
+      const shell = shellOf(step, jobShell);
+      return shell === "bash" || shell === "sh" ? [{ job, step: label, script }] : [];
+    });
+  });
 }
 
 /**
@@ -162,24 +171,38 @@ export function bashRunBodies(text: string): BashBody[] {
  * on the jobs inside the called workflow.
  */
 export function jobsWithoutTimeout(text: string): string[] {
-  let doc: unknown;
-  try {
-    doc = loadYaml(text);
-  } catch {
-    // Unparsable YAML is already reported by `lintWorkflow`; do not pile on.
-    return [];
-  }
-  if (!isRecord(doc)) return [];
-  const jobs = doc["jobs"];
-  if (!isRecord(jobs)) return [];
+  return readWorkflow(text)
+    .jobs.filter(([, job]) => typeof job["uses"] !== "string")
+    .filter(([, job]) => job["timeout-minutes"] === undefined)
+    .map(([name]) => name);
+}
 
-  const out: string[] = [];
-  for (const [name, jobRaw] of Object.entries(jobs)) {
-    if (!isRecord(jobRaw)) continue;
-    if (typeof jobRaw["uses"] === "string") continue;
-    if (jobRaw["timeout-minutes"] === undefined) out.push(name);
-  }
-  return out;
+/** The one app that can only read (names of secrets, for the weekly health check): its token needs no narrowing. */
+const READ_ONLY_APP = /\bsecrets\.SECRET_AUDITOR_CLIENT_ID\b/;
+
+function mintsWithoutPermissions(step: Fields): boolean {
+  const uses = step["uses"];
+  if (typeof uses !== "string") return false;
+  if (!uses.startsWith("actions/create-github-app-token@")) return false;
+  const inputs = isRecord(step["with"]) ? step["with"] : {};
+  const app = inputs["client-id"];
+  if (typeof app === "string" && READ_ONLY_APP.test(app)) return false;
+  return !Object.keys(inputs).some((key) => key.startsWith("permission-"));
+}
+
+/**
+ * Steps that mint a GitHub App token without naming its permissions.
+ *
+ * WHY THIS IS A GATE. Without a `permission-*` input the token carries every permission of the app, and an app has what
+ * its most demanding workflow needs. Until 2026-12-28 `cla.yml` handed such a token to a third-party action, on a
+ * workflow that any outsider's pull request starts.
+ */
+export function appTokensWithoutPermissions(text: string): StepRef[] {
+  return readWorkflow(text).jobs.flatMap(([job, fields]) =>
+    stepsOf(fields)
+      .filter(({ step }) => mintsWithoutPermissions(step))
+      .map(({ label }) => ({ job, step: label })),
+  );
 }
 
 /**
@@ -217,6 +240,13 @@ export function lintWorkflow(
       `${file}: job "${job}" declares no \`timeout-minutes\`, so it inherits GitHub's ` +
         `360-minute default — a wedged step holds a runner slot for six hours instead of ` +
         `failing. Add a cap a few times the job's normal runtime.`,
+    );
+  }
+
+  for (const { job, step } of appTokensWithoutPermissions(text)) {
+    findings.push(
+      `${file}: step "${step}" in job "${job}" mints an app token without a \`permission-*\` input, so it ` +
+        `carries every permission of the app. Name the ones the job needs.`,
     );
   }
 

@@ -200,7 +200,8 @@ bun run audit:doc-refs                  # doc-ref drift (broken markdown links +
                                         # all of them but the dated record, and in the documentation site
 bun run audit:workflow-run-triggers      # workflow_run upstreams must be write-access-only (pwn-request premise)
 bun run audit:workflow-lint              # workflow YAML validity + column-0 heredoc escapes + `bash -n` on every
-                                         # bash body + every job with `steps:` declares `timeout-minutes`
+                                         # bash body + every job with `steps:` declares `timeout-minutes` + every
+                                         # app token names its permissions
 bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md, docs/cli-reference.md and docs/cli/ is
                                          # a registered command (docs/roadmap.md is deliberately not gated)
 bun run audit:status-drift               # doc status surfaces vs canonical I<N>/V<N>, plus three derived claims:
