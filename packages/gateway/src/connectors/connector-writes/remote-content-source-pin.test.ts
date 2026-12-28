@@ -251,10 +251,16 @@ function remoteContentInArgCounts(code: string): number[] {
 }
 
 describe("source pin: the door calls remoteContentIn with exactly two arguments", () => {
-  const src = stripComments(readFileSync(join(import.meta.dir, "model-write-refusals.ts"), "utf8"));
+  const modules = readdirSync(join(import.meta.dir, "model-write-refusals")).filter((f) =>
+    /(?<!\.test|\.test-helpers)\.ts$/.test(f),
+  );
+  const whole = ["model-write-refusals.ts", ...modules.map((f) => `model-write-refusals/${f}`)]
+    .map((f) => stripComments(readFileSync(join(import.meta.dir, f), "utf8")))
+    .join("\n");
 
-  test("model-write-refusals.ts calls it once, with two arguments", () => {
-    expect(remoteContentInArgCounts(src)).toEqual([2]);
+  test("model-write-refusals.ts and its modules call it once, with two arguments", () => {
+    expect(modules).toContain("remote-content-refusals.ts");
+    expect(remoteContentInArgCounts(whole)).toEqual([2]);
   });
 
   test("guard: the counter sees a third argument", () => {

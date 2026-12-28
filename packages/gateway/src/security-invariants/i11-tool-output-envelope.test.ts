@@ -233,10 +233,10 @@ describe("I11 — Tool-result envelope on the LLM-facing path", () => {
     );
     expect(rebuilt).toContain('"a"');
     expect(rebuilt).not.toContain("(a+)+");
-    const runtime = stripComments(
-      await read("packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts"),
+    const describeModule = stripComments(
+      await read("packages/gateway/src/connectors/connector-writes/agent-door-runtime/describe.ts"),
     );
-    expect(runtime).toMatch(/describeOwnerCodeTool\(parts\.serviceId,/);
-    expect(runtime).toMatch(/offeredInputJsonSchema\(entrySchema\)/);
+    expect(describeModule).toMatch(/describeOwnerCodeTool\(parts\.serviceId,/);
+    expect(describeModule).toMatch(/offeredInputJsonSchema\(entrySchema\)/);
   });
 });
