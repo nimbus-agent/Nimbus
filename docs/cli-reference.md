@@ -5097,7 +5097,7 @@ nimbus connector history github
 nimbus connector history github --limit 50
 ```
 
-Output is always JSON.
+Output is always JSON. Transitions older than 30 days are deleted once a day; the newest 500 of each connector, the most this command shows, are kept at any age.
 
 ---
 
