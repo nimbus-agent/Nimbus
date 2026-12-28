@@ -146,6 +146,46 @@ describe("idle teardown", () => {
     expect(slot?.idleTimer).toBeDefined();
   });
 
+  test("a second stop ends no earlier than the program that the first is stopping", async () => {
+    const stoppable = new LazyConnectorMesh(makePaths(), createMockVault());
+    mesh = stoppable;
+    const gone = Promise.withResolvers<void>();
+    addSlot(stoppable, LAZY_MESH.jira, { ...fakeClient(), disconnect: () => gone.promise });
+    const ended: string[] = [];
+    const stop = (name: string) =>
+      internals(stoppable)
+        .stopLazyClient(LAZY_MESH.jira)
+        .then(() => ended.push(name));
+
+    const first = stop("first");
+    await Bun.sleep(1); // The slot is out of the map now, and the program still runs.
+    const second = stop("second");
+    await Bun.sleep(1);
+    expect(ended).toEqual([]);
+    gone.resolve();
+    await Promise.all([first, second]);
+    expect(ended.toSorted()).toEqual(["first", "second"]);
+
+    // Nothing is left over: a later stop has nothing to wait for.
+    await stop("third");
+    expect(ended).toHaveLength(3);
+  });
+
+  test("a program started while the old one is stopping is stopped by the second stop", async () => {
+    mesh = new LazyConnectorMesh(makePaths(), createMockVault());
+    const gone = Promise.withResolvers<void>();
+    addSlot(mesh, LAZY_MESH.jira, { ...fakeClient(), disconnect: () => gone.promise });
+    const first = internals(mesh).stopLazyClient(LAZY_MESH.jira);
+    await Bun.sleep(1);
+    const newer = fakeClient();
+    addSlot(mesh, LAZY_MESH.jira, newer);
+    const second = internals(mesh).stopLazyClient(LAZY_MESH.jira);
+    await Bun.sleep(1);
+    expect(newer.disconnectCalls).toBe(1);
+    gone.resolve();
+    await Promise.all([first, second]);
+  });
+
   test("stopping a slot that holds no client removes it without bumping the tools epoch", async () => {
     mesh = new LazyConnectorMesh(makePaths(), createMockVault());
     addSlot(mesh, LAZY_MESH.discord, undefined);
