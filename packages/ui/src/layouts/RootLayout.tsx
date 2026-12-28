@@ -15,9 +15,9 @@ import { OncallBriefsProvider } from "../providers/OncallBriefsProvider";
 import { RolePacksProvider } from "../providers/RolePacksProvider";
 import { useNimbusStore } from "../store";
 
-/** The routes the tray may open (`tray://navigate`): the settings pages, by an exact path. */
+/** The routes the tray may open (`tray://navigate`): Approvals and the settings pages, by an exact path. */
 export function isTrayRoute(path: unknown): path is string {
-  return typeof path === "string" && /^\/settings(\/[a-z-]+)?$/.test(path);
+  return typeof path === "string" && /^\/(?:approvals|settings(?:\/[a-z-]+)?)$/.test(path);
 }
 
 export function RootLayout() {
@@ -58,7 +58,7 @@ export function RootLayout() {
   );
   useIpcSubscription<{ name: string }>("tray://open-connector", onTrayConnector);
 
-  // The tray's Settings and "Update to Nimbus X…" items. Only the settings pages are honoured.
+  // The tray's Approvals, Settings and "Update to Nimbus X…" items. No other page is honoured.
   const onTrayNavigate = useCallback(
     (path: string) => {
       if (isTrayRoute(path)) void navigate(path);

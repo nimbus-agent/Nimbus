@@ -277,7 +277,7 @@ describe("fetchMicrosoftGraphJson", () => {
       ctx,
       "access-token-123",
       null,
-      "https://graph.microsoft.com/v1.0/me/messages/delta",
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta",
       "Messages",
     );
 
@@ -289,7 +289,8 @@ describe("fetchMicrosoftGraphJson", () => {
   test("success: uses nextUrl when non-null and non-empty", async () => {
     const { ctx } = await createOAuthConnectorTestSetup("microsoft");
     let capturedUrl = "";
-    const nextUrl = "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=tok2";
+    const nextUrl =
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=tok2";
 
     globalThis.fetch = (async (input: FetchInput) => {
       capturedUrl = requestUrlString(input);
@@ -303,7 +304,7 @@ describe("fetchMicrosoftGraphJson", () => {
       ctx,
       "tok",
       nextUrl,
-      "https://graph.microsoft.com/v1.0/me/messages/delta",
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta",
       "Messages",
     );
 
@@ -313,7 +314,7 @@ describe("fetchMicrosoftGraphJson", () => {
   test("success: uses initialUrl when nextUrl is null", async () => {
     const { ctx } = await createOAuthConnectorTestSetup("microsoft");
     let capturedUrl = "";
-    const initialUrl = "https://graph.microsoft.com/v1.0/me/messages/delta";
+    const initialUrl = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta";
 
     globalThis.fetch = (async (input: FetchInput) => {
       capturedUrl = requestUrlString(input);
@@ -331,7 +332,7 @@ describe("fetchMicrosoftGraphJson", () => {
   test("success: uses initialUrl when nextUrl is empty string", async () => {
     const { ctx } = await createOAuthConnectorTestSetup("microsoft");
     let capturedUrl = "";
-    const initialUrl = "https://graph.microsoft.com/v1.0/me/messages/delta";
+    const initialUrl = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta";
 
     globalThis.fetch = (async (input: FetchInput) => {
       capturedUrl = requestUrlString(input);
@@ -362,7 +363,7 @@ describe("fetchMicrosoftGraphJson", () => {
         ctx,
         "bad-token",
         null,
-        "https://graph.microsoft.com/v1.0/me/messages/delta",
+        "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta",
         "Messages",
       ),
     ).rejects.toThrow("Messages sync failed: 401");
@@ -406,7 +407,7 @@ describe("fetchMicrosoftGraphJson", () => {
         ctx,
         "tok",
         null,
-        "https://graph.microsoft.com/v1.0/me/messages/delta",
+        "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta",
         "Messages",
       ),
     ).rejects.toThrow("Messages sync failed: invalid JSON");
@@ -431,7 +432,7 @@ describe("fetchMicrosoftGraphJson", () => {
       ctx,
       token,
       null,
-      "https://graph.microsoft.com/v1.0/me/messages/delta",
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta",
       "Messages",
     );
 

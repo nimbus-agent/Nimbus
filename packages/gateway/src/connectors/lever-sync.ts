@@ -3,7 +3,7 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { basicAuthHeader } from "./basic-auth.ts";
 import { mapLeverPostingToItem } from "./lever-posting-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "lever";
@@ -12,11 +12,7 @@ const BASE = "https://api.lever.co";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type LeverCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies LeverCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type LeverSyncableOptions = {
   ensureLeverMcpRunning: () => Promise<void>;

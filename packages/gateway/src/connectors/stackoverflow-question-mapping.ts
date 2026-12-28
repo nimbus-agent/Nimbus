@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -6,10 +7,6 @@ export interface StackOverflowMappingContext {
 }
 
 export type StackOverflowMappedRow = MappedRow<"stackoverflow", "question">;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 function stripHtml(raw: unknown): string {
   if (typeof raw !== "string") {

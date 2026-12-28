@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -8,18 +9,6 @@ export interface FigmaMappingContext {
 }
 
 export type FigmaMappedRow = MappedRow<"figma", "file">;
-
-/**
- * Figma file `last_modified` is an ISO-8601 string. Parse to epoch-milliseconds;
- * return null when unrecognizable.
- */
-function parseIsoMs(v: unknown): number | null {
-  if (typeof v !== "string" || v === "") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 function deriveTitle(name: string | null, key: string): string {
   return name !== null && name !== "" ? name : `Figma file ${key}`;

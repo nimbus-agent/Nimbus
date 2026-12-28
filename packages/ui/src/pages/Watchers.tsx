@@ -58,7 +58,7 @@ export function Watchers() {
           type="button"
           disabled={offline}
           onClick={() => setShowCreate(true)}
-          className="px-3 py-1 rounded bg-blue-600 text-white text-sm disabled:opacity-40"
+          className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] text-sm disabled:opacity-40"
         >
           New watcher
         </button>

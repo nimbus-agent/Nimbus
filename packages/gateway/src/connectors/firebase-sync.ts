@@ -15,7 +15,7 @@ import {
 } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type FirebaseMappedRow, mapFirebaseReleaseToItem } from "./firebase-release-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "firebase";
@@ -23,12 +23,7 @@ const CURSOR_PREFIX = "nimbus-firebase1:";
 const APP_DISTRIBUTION_API = "https://firebaseappdistribution.googleapis.com";
 const RELEASES_PAGE_SIZE = 50;
 
-type FirebaseCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  const cursor: FirebaseCursorV1 = { pass: 1 };
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, cursor);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /**
  * Token minter, injected so tests can supply a deterministic token without a

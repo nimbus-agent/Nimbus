@@ -233,13 +233,16 @@ describe("RootLayout", () => {
     expect(screen.getByText("child")).toBeTruthy();
   });
 
-  it("isTrayRoute accepts only the settings pages", () => {
+  it("isTrayRoute accepts only Approvals and the settings pages", () => {
     expect(isTrayRoute("/settings")).toBe(true);
     expect(isTrayRoute("/settings/updates")).toBe(true);
     // The tray Connectors submenu's "All connectors…" (src-tauri/src/tray.rs ALL_CONNECTORS_ROUTE).
     expect(isTrayRoute("/settings/connectors")).toBe(true);
+    expect(isTrayRoute("/approvals")).toBe(true);
     for (const bad of [
       "/",
+      "/approvals/x",
+      "/approvalsx",
       "/settings/../x",
       "/settings/updates/x",
       "//evil",

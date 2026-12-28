@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -6,19 +7,6 @@ export interface SalesforceMappingContext {
 }
 
 export type SalesforceMappedRow = MappedRow<"salesforce", "opportunity">;
-
-/**
- * Salesforce timestamps (`LastModifiedDate`, `CreatedDate`) are ISO-8601
- * strings (e.g. `2026-05-20T12:00:00.000+0000`). Parse to epoch-milliseconds;
- * return null when unrecognizable.
- */
-function parseIsoMs(v: unknown): number | null {
-  if (typeof v !== "string" || v === "") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 function boolField(row: Record<string, unknown>, key: string): boolean | null {
   const v = row[key];

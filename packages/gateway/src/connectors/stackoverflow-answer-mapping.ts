@@ -1,4 +1,5 @@
 import { plainTextFromHtml } from "../string/html-plain-text.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export interface StackOverflowAnswerMappingContext {
@@ -29,10 +30,6 @@ export interface StackOverflowAnswerMappedRow {
   readonly modifiedAt: number;
   readonly metadata: Record<string, unknown>;
   readonly syncedAt: number;
-}
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 }
 
 function nonEmpty(v: string | undefined): string | null {

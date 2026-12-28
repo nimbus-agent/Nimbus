@@ -91,6 +91,17 @@ export class MicrosoftGraphHttpError extends Error {
   }
 }
 
+/** ` (ErrorInvalidUrlQuery)`: the code of a Graph error body, or nothing for a body without one. */
+function graphErrorCode(body: string): string {
+  try {
+    const error = asUnknownObjectRecord(JSON.parse(body))?.["error"];
+    const code = asUnknownObjectRecord(error)?.["code"];
+    return typeof code === "string" && /^\w{1,60}$/.test(code) ? ` (${code})` : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function fetchMicrosoftGraphJson(
   ctx: SyncContext,
   token: string,
@@ -113,7 +124,7 @@ export async function fetchMicrosoftGraphJson(
   const bytes = Buffer.byteLength(text, "utf8");
   if (!res.ok) {
     throw new MicrosoftGraphHttpError(
-      `${errorLabel} sync failed: ${String(res.status)}`,
+      `${errorLabel} sync failed: ${String(res.status)}${graphErrorCode(text)}`,
       res.status,
     );
   }

@@ -29,7 +29,7 @@ export function WatcherRow({
     <>
       <tr>
         <td className="py-2 px-3 font-medium">{watcher.name}</td>
-        <td className="py-2 px-3 text-sm text-neutral-500">{watcher.condition_type}</td>
+        <td className="py-2 px-3 text-sm text-[var(--color-fg-muted)]">{watcher.condition_type}</td>
         <td className="py-2 px-3 text-sm" data-testid={`last-fired-${watcher.id}`}>
           {formatTimestamp(watcher.last_fired_at)}
         </td>
@@ -56,7 +56,7 @@ export function WatcherRow({
             aria-label={`Delete watcher ${watcher.name}`}
             disabled={disabled}
             onClick={() => onDelete(watcher)}
-            className="text-red-600 text-sm disabled:opacity-40"
+            className="text-[var(--color-danger-text)] text-sm disabled:opacity-40"
           >
             Delete
           </button>

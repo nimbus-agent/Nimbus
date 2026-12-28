@@ -169,7 +169,7 @@ describe("Watchers — live predicate validation", () => {
     });
     const result = screen.getByTestId("validation-result");
     expect(result).toHaveTextContent("2 matching item(s) in the last 30 days");
-    expect(result.className).toContain("text-green-700");
+    expect(result.className).toContain("text-[var(--color-ok)]");
   });
 
   it("counts again for another condition", async () => {
@@ -252,7 +252,7 @@ describe("Watchers — live predicate validation", () => {
     });
     const result = screen.getByTestId("validation-result");
     expect(result).toHaveTextContent("E_PREDICATE");
-    expect(result.className).toContain("text-red-600");
+    expect(result.className).toContain("text-[var(--color-danger-text)]");
   });
 });
 

@@ -8,9 +8,9 @@ import { BadgeAndNotes } from "./publisher";
 /** The signature chip: about the SIGNATURE only; none on a key conflict (it was never checked). */
 function SignatureChip({ status }: { readonly status: SignatureStatus | undefined }): ReactNode {
   if (status === "verified")
-    return <span className="text-xs text-green-700">signature verified</span>;
+    return <span className="text-xs text-[var(--color-ok)]">signature verified</span>;
   if (status === "signature_failed") {
-    return <span className="text-xs text-red-700">signature failed</span>;
+    return <span className="text-xs text-[var(--color-danger-text)]">signature failed</span>;
   }
   return null;
 }
@@ -34,7 +34,7 @@ function PermissionRow({
         ) : (
           <ul className="list-disc pl-4">
             {added.map((entry) => (
-              <li key={entry} className="text-amber-700">
+              <li key={entry} className="text-[var(--color-warning-text)]">
                 <code>{entry}</code>
               </li>
             ))}
@@ -47,7 +47,7 @@ function PermissionRow({
         ) : (
           <ul className="list-disc pl-4">
             {removed.map((entry) => (
-              <li key={entry} className="text-neutral-500">
+              <li key={entry} className="text-[var(--color-fg-muted)]">
                 <code>{entry}</code>
               </li>
             ))}
@@ -80,7 +80,9 @@ export function AutoUpdatePreview({
       <p className="text-sm">
         <strong>{payload.fromVersion ?? ""}</strong> → <strong>{payload.toVersion ?? ""}</strong>{" "}
         {payload.channel !== undefined && (
-          <span className="px-1.5 py-0.5 rounded bg-neutral-200 text-xs">{payload.channel}</span>
+          <span className="px-1.5 py-0.5 rounded bg-[var(--color-border)] text-xs">
+            {payload.channel}
+          </span>
         )}{" "}
         <SignatureChip status={payload.signature} />
       </p>
@@ -111,7 +113,7 @@ export function AutoUpdatePreview({
           <summary className="text-sm cursor-pointer">Changelog</summary>
           <pre
             data-testid="auto-update-changelog"
-            className="text-xs whitespace-pre-wrap bg-neutral-50 border rounded p-2 mt-1"
+            className="text-xs whitespace-pre-wrap bg-[var(--color-bg-subtle)] border rounded p-2 mt-1"
           >
             {payload.changelog}
           </pre>
@@ -120,7 +122,7 @@ export function AutoUpdatePreview({
       {wider && (
         <section
           data-testid="auto-update-permission-diff"
-          className="border rounded p-2 bg-amber-50 border-amber-300"
+          className="border rounded p-2 bg-[var(--color-warning-bg)] border-[var(--color-warning-border)]"
         >
           <h3 className="text-sm font-semibold mb-1">Permission changes</h3>
           <table className="w-full">

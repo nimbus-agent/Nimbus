@@ -3,7 +3,7 @@ import { isSafeCliArg } from "./_lib/cli-shell-sync.ts";
 import { runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
 import { runGcloudCommand } from "./_lib/gcloud-runner.ts";
 import { type GcpAuth, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapVertexAiModelToItem } from "./vertex-ai-model-mapping.ts";
 
 const SERVICE_ID = "vertex_ai";
@@ -16,11 +16,7 @@ const DEFAULT_REGION = "us-central1";
 // token-paginated stream), so a single forward pass emits up to MAX_MODELS.
 const MAX_MODELS = 500;
 
-type VertexAiCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies VertexAiCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /**
  * Mints nothing — `gcloud ai` is a native CLI that authenticates per `auth` through

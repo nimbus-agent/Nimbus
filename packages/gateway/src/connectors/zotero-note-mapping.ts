@@ -1,5 +1,5 @@
 import { collapseWhitespace } from "../string/html-plain-text.ts";
-import { namedTags } from "./_lib/field-helpers.ts";
+import { namedTags, parseIsoMs } from "./_lib/field-helpers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export interface ZoteroNoteMappingContext {
@@ -117,10 +117,6 @@ function decodeEntities(text: string): string {
       return isDecodableCodePoint(cp) ? String.fromCodePoint(cp) : m;
     },
   );
-}
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 }
 
 /** Plain text of a note's HTML body: tags removed first, entities decoded after, whitespace collapsed. */

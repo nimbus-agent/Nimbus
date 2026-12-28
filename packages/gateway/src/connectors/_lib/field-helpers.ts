@@ -61,6 +61,18 @@ export function pickStringArray(value: unknown): string[] {
 }
 
 /**
+ * A date text (ISO-8601, RFC 3339) as epoch milliseconds, or `null` when `value` is not a string or
+ * holds no readable date. A number is not a date text and yields `null`.
+ */
+export function parseIsoMs(value: unknown): number | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/**
  * `row[key]` truncated toward zero when it is a finite number, else `null`, so a
  * line number that arrives as `12.7` reads as `12`. A numeric STRING (`"12"`) is
  * not a number here and yields `null`.

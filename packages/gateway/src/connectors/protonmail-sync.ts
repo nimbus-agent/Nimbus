@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { parsePortSecret, runImapLikeSync } from "./_lib/imap-sync-core.ts";
 import type { ImapConnectionConfig, ImapMessageFetcher } from "./imap-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapProtonmailEmailToItem } from "./protonmail-email-mapping.ts";
 
 const SERVICE_ID = "protonmail";
@@ -13,11 +13,7 @@ const DEFAULT_IMAP_PORT = 1143;
 /** Single forward pass per cycle: index the most-recent N messages. */
 const MAX_MESSAGES = 200;
 
-type ProtonmailCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies ProtonmailCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type ProtonmailSyncableOptions = {
   ensureProtonmailMcpRunning: () => Promise<void>;

@@ -1,4 +1,4 @@
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -12,10 +12,6 @@ export type MetabaseMappedRow = MappedRow<"metabase", "dashboard", string>;
 
 export function dashboardUrl(baseUrl: string, id: number): string {
   return `${trimTrailingSlash(baseUrl)}/dashboard/${encodeURIComponent(String(id))}`;
-}
-
-export function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 }
 
 export function collectionIdKey(raw: unknown): string | null {

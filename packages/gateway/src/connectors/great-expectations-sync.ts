@@ -10,7 +10,7 @@ import {
   legacyClampedExternalId,
   mapGreatExpectationsResultToItem,
 } from "./great-expectations-result-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 // connectorFetch opt-out: indexes filesystem GX validation-result JSON
@@ -23,11 +23,7 @@ const MAX_FILES = 1000;
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const MAX_WALK_DEPTH = 12;
 
-type GxCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies GxCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type GreatExpectationsSyncableOptions = {
   ensureGreatExpectationsMcpRunning: () => Promise<void>;

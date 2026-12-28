@@ -8,7 +8,7 @@ import {
   runAwsCliPaginatedWalk,
 } from "./_lib/aws-cli.ts";
 import { mapCloudwatchLogGroupToItem } from "./cloudwatch-log-group-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export type { RunAwsCli };
@@ -23,11 +23,7 @@ const PAGE_SIZE = 50;
 // (stream METADATA — never stream events).
 const MAX_STREAMS_PER_GROUP = 50;
 
-type CloudwatchCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies CloudwatchCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type CloudwatchSyncableOptions = {
   ensureCloudwatchMcpRunning: () => Promise<void>;

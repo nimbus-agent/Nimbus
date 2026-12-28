@@ -67,7 +67,7 @@ export function GraphConditionBuilder({
           ))}
         </select>
         {candidateRelations.find((r) => r.relation === value.relation) && (
-          <span className="text-xs text-neutral-500">
+          <span className="text-xs text-[var(--color-fg-muted)]">
             {candidateRelations.find((r) => r.relation === value.relation)?.description}
           </span>
         )}
@@ -99,7 +99,9 @@ export function GraphConditionBuilder({
         <p
           data-testid="validation-result"
           className={
-            "error" in validationResult ? "text-red-600 text-xs" : "text-green-700 text-xs"
+            "error" in validationResult
+              ? "text-[var(--color-danger-text)] text-xs"
+              : "text-[var(--color-ok)] text-xs"
           }
         >
           {"error" in validationResult

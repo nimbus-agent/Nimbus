@@ -4,7 +4,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { type FlagChange, optionalRead, recordFlagChange } from "./flag-change.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { envKey, type SplitEnvState, splitEnvState } from "./split-env-state.ts";
 import { mapSplitToItem, type SplitRollout } from "./split-flag-mapping.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -26,11 +26,7 @@ export const SPLIT_MAX_WORKSPACES = 50;
  */
 export const SPLIT_MAX_ENVIRONMENTS = 10;
 
-type SplitCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies SplitCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type SplitSyncableOptions = {
   ensureSplitMcpRunning: () => Promise<void>;

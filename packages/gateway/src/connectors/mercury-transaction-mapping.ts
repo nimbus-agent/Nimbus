@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -15,10 +16,6 @@ export type MercuryTransactionMappedRow = MappedRow<"mercury", "transaction">;
 
 /** Ramp's `MEMO_MAX`: user-authored memo text is clipped before it is indexed. */
 const MEMO_MAX = 500;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 function nonEmptyString(row: Record<string, unknown>, key: string): string | null {
   const v = stringField(row, key);

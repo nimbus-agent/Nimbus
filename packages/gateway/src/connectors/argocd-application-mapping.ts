@@ -1,4 +1,4 @@
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -11,10 +11,6 @@ export type ArgocdMappedRow = MappedRow<"argocd", "application", string>;
 
 export function applicationUrl(baseUrl: string, name: string): string {
   return `${trimTrailingSlash(baseUrl)}/applications/${encodeURIComponent(name)}`;
-}
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
 }
 
 /** How many deployment-history entries an indexed application keeps (Argo CD itself retains 10 by default). */

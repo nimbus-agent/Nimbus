@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   namedTags,
+  parseIsoMs,
   pickEnum,
   pickIntField,
   pickStringArray,
@@ -139,4 +140,36 @@ describe("pickEnum", () => {
     expect(pickEnum<Level>(undefined, LEVELS)).toBeNull();
     expect(pickEnum<Level>(["HIGH"], LEVELS)).toBeNull();
   });
+});
+
+describe("parseIsoMs", () => {
+  const NOON = Date.UTC(2026, 4, 20, 12);
+
+  test.each([
+    ["2026-05-20T12:00:00Z", NOON],
+    ["2026-05-20T12:00:00.000Z", NOON],
+    ["2026-05-20T14:00:00+02:00", NOON],
+    // Salesforce writes the offset without a colon.
+    ["2026-05-20T12:00:00.000+0000", NOON],
+    // More digits than milliseconds need (RFC 3339, as Google writes it).
+    ["2026-05-20T12:00:00.000000000Z", NOON],
+    ["2026-05-20", Date.UTC(2026, 4, 20)],
+    ["1970-01-01T00:00:00Z", 0],
+  ])("reads %s", (text, ms) => {
+    expect(parseIsoMs(text)).toBe(ms);
+  });
+
+  test.each([[""], ["  "], ["not a date"], ["2026-13-45T00:00:00Z"]])(
+    "answers null for the unreadable text %j",
+    (text) => {
+      expect(parseIsoMs(text)).toBeNull();
+    },
+  );
+
+  test.each([[undefined], [null], [NOON], [true], [["2026-05-20"]], [new Date(NOON)]])(
+    "answers null for %p, which is not a text",
+    (value) => {
+      expect(parseIsoMs(value)).toBeNull();
+    },
+  );
 });

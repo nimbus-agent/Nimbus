@@ -2,7 +2,7 @@ import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapPrefectDeploymentToItem } from "./prefect-deployment-mapping.ts";
 import { syncPrefectRuns } from "./prefect-runs.ts";
 
@@ -11,11 +11,7 @@ const CURSOR_PREFIX = "nimbus-prefect1:";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type PrefectCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies PrefectCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type PrefectSyncableOptions = {
   ensurePrefectMcpRunning: () => Promise<void>;

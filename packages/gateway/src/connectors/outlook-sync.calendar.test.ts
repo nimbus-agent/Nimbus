@@ -12,7 +12,8 @@ import {
 import { deltaResponse, type FetchInput } from "./testing/outlook-sync.test-helpers.ts";
 
 describe("Outlook sync cursor: outl3 is read as mail-only", () => {
-  const MAIL_LINK = "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=mid";
+  const MAIL_LINK =
+    "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=mid";
   const outl = (prefix: string, payload: unknown): string =>
     `${prefix}${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
 
@@ -66,8 +67,10 @@ describe("Outlook sync cursor: outl3 is read as mail-only", () => {
 
 describe("Outlook sync with the calendar stream", () => {
   registerGlobalFetchRestore(afterEach);
-  const MAIL_LINK = "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=mid";
-  const MAIL_DELTA = "https://graph.microsoft.com/v1.0/me/messages/delta?$deltatoken=M";
+  const MAIL_LINK =
+    "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=mid";
+  const MAIL_DELTA =
+    "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=M";
   const CAL_DELTA = "https://graph.microsoft.com/v1.0/me/calendarView/delta?$deltatoken=C";
   const NOW = Date.UTC(2026, 10, 11, 12);
   const outl3 = (): string =>
@@ -116,7 +119,7 @@ describe("Outlook sync with the calendar stream", () => {
     });
     const r = await syncable.sync(ctx, null);
     expect(urls).toHaveLength(2);
-    expect(urls[0]).toContain("/me/messages/delta");
+    expect(urls[0]).toContain("/me/mailFolders/inbox/messages/delta");
     expect(urls[1]).toContain("/me/calendarView/delta");
     expect(r.itemsUpserted).toBe(2);
     expect(r.itemsDeleted).toBe(0);

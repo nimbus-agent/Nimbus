@@ -7,6 +7,7 @@ import {
   seriesKeyOf,
   utcDateString,
 } from "../finops/cost-item-contract.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { readCostKitRow } from "./cost-kit-row.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -173,14 +174,6 @@ function textOrNull(row: Record<string, unknown>, key: string): string | null {
   return v !== undefined && v !== "" ? v : null;
 }
 
-function isoMsOrNull(v: unknown): number | null {
-  if (typeof v !== "string") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
-}
-
 /**
  * One row of `vantage_recommendation_list` (the connectors' cost-kit recommendation) to an index row;
  * the id is Vantage's token, which the connector carries verbatim as `id`. Null when it has none.
@@ -202,7 +195,7 @@ export function mapVantageRecommendationToItem(
     0,
     TITLE_MAX,
   );
-  const createdAtMs = isoMsOrNull(row["createdAt"]);
+  const createdAtMs = parseIsoMs(row["createdAt"]);
   const resources = row["resourcesAffected"];
   const saving = asRecord(row["saving"]);
   const monthly = saving?.["period"] === "month" ? numberOrNumericString(saving["amount"]) : null;

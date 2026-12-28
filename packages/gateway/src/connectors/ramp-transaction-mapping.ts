@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -8,10 +9,6 @@ export interface RampMappingContext {
 export type RampMappedRow = MappedRow<"ramp", "transaction">;
 
 const MEMO_MAX = 500;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 export function cardHolderName(raw: unknown): string | null {
   const row = asRecord(raw);

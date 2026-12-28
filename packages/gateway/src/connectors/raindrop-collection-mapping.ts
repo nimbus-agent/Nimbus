@@ -24,6 +24,7 @@
  * user's collection tree through OpenAI on the next embed pass.
  */
 
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -35,10 +36,6 @@ export type RaindropCollectionMappedRow = MappedRow<"raindrop", "collection">;
 
 /** Namespace prefix that keeps `raindrop:collection/<id>` distinct from `raindrop:<bookmarkId>`. */
 export const RAINDROP_COLLECTION_EXTERNAL_ID_PREFIX = "collection/";
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 function boolOrNull(v: unknown): boolean | null {
   return typeof v === "boolean" ? v : null;

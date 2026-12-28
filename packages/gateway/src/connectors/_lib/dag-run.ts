@@ -42,10 +42,3 @@ export function failedTaskNames(names: Iterable<string>): { list: string[]; tota
 export function runDurationMs(startMs: number | null, endMs: number | null): number | null {
   return startMs !== null && endMs !== null && endMs >= startMs ? endMs - startMs : null;
 }
-
-/** Unix ms of an ISO-8601 string, or null. */
-export function isoMs(raw: unknown): number | null {
-  if (typeof raw !== "string" || raw === "") return null;
-  const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? null : ms;
-}

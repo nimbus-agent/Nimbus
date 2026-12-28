@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-
-import {
-  mapPrefectDeploymentToItem,
-  parseIsoMs,
-} from "../../../src/connectors/prefect-deployment-mapping.ts";
+import { mapPrefectDeploymentToItem } from "../../../src/connectors/prefect-deployment-mapping.ts";
 
 const NOW = 1_700_009_999_999;
 const API_URL = "https://api.prefect.cloud/api/accounts/a/workspaces/w";
@@ -182,19 +178,5 @@ describe("mapPrefectDeploymentToItem", () => {
     if (row === null) throw new Error("expected mapping to succeed");
     expect(row.title.endsWith("…")).toBe(true);
     expect(row.title).toHaveLength(201);
-  });
-});
-
-describe("parseIsoMs", () => {
-  test("parses an ISO string", () => {
-    expect(parseIsoMs("2026-05-31T12:00:00+00:00")).toBe(Date.parse("2026-05-31T12:00:00+00:00"));
-  });
-
-  test("returns null for non-strings, empty, and unparseable values", () => {
-    expect(parseIsoMs(undefined)).toBeNull();
-    expect(parseIsoMs(null)).toBeNull();
-    expect(parseIsoMs(123)).toBeNull();
-    expect(parseIsoMs("")).toBeNull();
-    expect(parseIsoMs("not a date")).toBeNull();
   });
 });

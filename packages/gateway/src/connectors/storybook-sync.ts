@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapStorybookStoryToItem, parseStorybookIndex } from "./storybook-story-mapping.ts";
 
 // Local-only filesystem connector: indexes the Storybook manifest (index.json /
@@ -13,11 +13,7 @@ const MAX_FILE_BYTES = 16 * 1024 * 1024;
 // Candidate manifest filenames, in preference order (v7 first, then legacy v6).
 const MANIFEST_NAMES = ["index.json", "stories.json"] as const;
 
-type StorybookCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies StorybookCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type StorybookSyncableOptions = {
   ensureStorybookMcpRunning: () => Promise<void>;

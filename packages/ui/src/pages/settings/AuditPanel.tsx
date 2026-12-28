@@ -114,7 +114,7 @@ export function AuditPanel() {
       {runIdFilter !== null && rows.length === 0 && (
         <p
           data-testid="audit-runid-banner"
-          className="text-sm text-amber-600 bg-amber-50 dark:bg-amber-900/20 rounded p-3 my-2"
+          className="text-sm text-[var(--color-warning-text)] bg-[var(--color-warning-bg)] rounded p-3 my-2"
         >
           No audit entries found for run <code>{runIdFilter}</code>. It may have been pruned from
           the operational run history; the audit log row survives if it was ever created.

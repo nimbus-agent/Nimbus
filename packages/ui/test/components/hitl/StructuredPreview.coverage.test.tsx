@@ -151,7 +151,9 @@ describe("StructuredPreview — auto-update payload coercion", () => {
         action="extension.autoUpdate"
       />,
     );
-    expect(screen.getByText("signature failed").className).toContain("text-red-700");
+    expect(screen.getByText("signature failed").className).toContain(
+      "text-[var(--color-danger-text)]",
+    );
     unmount();
 
     const conflict = render(
@@ -167,7 +169,7 @@ describe("StructuredPreview — auto-update payload coercion", () => {
     conflict.unmount();
 
     render(<StructuredPreview details={autoUpdateDetails()} action="extension.autoUpdate" />);
-    expect(screen.getByText("signature verified").className).toContain("text-green-700");
+    expect(screen.getByText("signature verified").className).toContain("text-[var(--color-ok)]");
   });
 
   it("drops a status outside the known vocabulary, and never says 'publisher: …'", () => {
@@ -230,7 +232,7 @@ describe("StructuredPreview — auto-update payload coercion", () => {
     const cells = row.querySelectorAll("td");
     expect(cells).toHaveLength(3);
     expect(cells[1]?.textContent).toBe("/home/me/out");
-    expect(cells[1]?.querySelector("li")?.className).toContain("text-amber-700");
+    expect(cells[1]?.querySelector("li")?.className).toContain("text-[var(--color-warning-text)]");
     expect(cells[2]?.textContent).toBe("—");
     // Axes that changed in neither direction are not rendered at all.
     const diff = screen.getByTestId("auto-update-permission-diff");
@@ -254,7 +256,9 @@ describe("StructuredPreview — auto-update payload coercion", () => {
     const networkCells = rowFor("network").querySelectorAll("td");
     expect(networkCells[1]?.textContent).toBe("api.new.com");
     expect(networkCells[2]?.textContent).toBe("api.old.com");
-    expect(networkCells[2]?.querySelector("li")?.className).toContain("text-neutral-500");
+    expect(networkCells[2]?.querySelector("li")?.className).toContain(
+      "text-[var(--color-fg-muted)]",
+    );
 
     const readCells = rowFor("filesystem.read").querySelectorAll("td");
     expect(readCells[1]?.textContent).toBe("—");

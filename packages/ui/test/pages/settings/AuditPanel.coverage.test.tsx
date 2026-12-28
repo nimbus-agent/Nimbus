@@ -190,12 +190,14 @@ describe("AuditPanel — row rendering", () => {
   it("colours each outcome distinctly", async () => {
     await renderWithRows(3);
     expect(screen.getByText("approved", { selector: "span" }).className).toContain(
-      "text-green-600",
+      "text-[var(--color-ok)]",
     );
-    expect(screen.getByText("rejected", { selector: "span" }).className).toContain("text-red-500");
+    expect(screen.getByText("rejected", { selector: "span" }).className).toContain(
+      "text-[var(--color-danger-text)]",
+    );
     const auto = screen.getByText("not_required", { selector: "span" }).className;
-    expect(auto).not.toContain("text-green-600");
-    expect(auto).not.toContain("text-red-500");
+    expect(auto).not.toContain("text-[var(--color-ok)]");
+    expect(auto).not.toContain("text-[var(--color-danger-text)]");
   });
 
   it("falls back to zero for outcomes the summary does not carry", async () => {

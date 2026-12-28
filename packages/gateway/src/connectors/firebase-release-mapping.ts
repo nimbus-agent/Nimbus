@@ -1,16 +1,8 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 export type FirebaseMappedRow = MappedRow<"firebase", "release">;
-
-/** Parse an ISO-8601 timestamp to epoch-ms; null on absent/garbled input. */
-function parseIsoMs(value: unknown): number | null {
-  if (typeof value !== "string" || value === "") {
-    return null;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 function releaseTitle(
   displayVersion: string | undefined,

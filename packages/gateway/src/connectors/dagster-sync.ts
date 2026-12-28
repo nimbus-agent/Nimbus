@@ -5,7 +5,7 @@ import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { type DagsterFlatJob, mapDagsterJobToItem } from "./dagster-job-mapping.ts";
 import { syncDagsterRuns } from "./dagster-runs.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "dagster";
@@ -15,11 +15,7 @@ const CURSOR_PREFIX = "nimbus-dagster1:";
 // defensive bound on a pathologically large catalog — mirrors sibling page caps.
 const MAX_JOBS = 2000;
 
-type DagsterCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies DagsterCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 const JOBS_QUERY = `
 query NimbusJobs {

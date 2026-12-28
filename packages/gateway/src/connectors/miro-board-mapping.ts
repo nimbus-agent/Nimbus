@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -6,18 +7,6 @@ export interface MiroMappingContext {
 }
 
 export type MiroMappedRow = MappedRow<"miro", "board">;
-
-/**
- * Miro board timestamps (`createdAt`, `modifiedAt`) are ISO-8601 strings. Parse
- * to epoch-milliseconds; return null when unrecognizable.
- */
-function parseIsoMs(v: unknown): number | null {
-  if (typeof v !== "string" || v === "") {
-    return null;
-  }
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 function deriveTitle(name: string | null, id: string): string {
   return name !== null && name !== "" ? name : `Miro board ${id}`;

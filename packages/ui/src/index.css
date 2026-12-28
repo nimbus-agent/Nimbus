@@ -44,6 +44,21 @@ body,
   color-scheme: dark;
 }
 
+/* Without this a bare `border` takes the text colour: a near-white line round every field. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+  /* The edge of a field has to be seen before it is used. */
+  input,
+  select,
+  textarea {
+    border-color: var(--color-fg-muted);
+  }
+}
+
 /* A <dialog> does not inherit the body's colour: the browser's own style sets it to CanvasText,
    which drew every Nimbus dialog's text black on the dark panel. */
 dialog {

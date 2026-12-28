@@ -16,6 +16,8 @@ The canonical per-connector credential keys live in `CONNECTOR_VAULT_SECRET_KEYS
 
 **Outlook and `Mail.ReadWrite` (2026-11-05).** `nimbus connector auth outlook` now also requests `Mail.ReadWrite`, which the Outlook draft-create write (`outlook_draft_create`, connectors 0.4.0) needs. An existing Outlook connection keeps working unchanged: a token refresh asks for no new scope, and the connector simply does not register the draft tool while the scope is missing. Run `nimbus connector auth outlook` again only if you want draft create. An enterprise (work or school) tenant may require an administrator to consent to `Mail.ReadWrite` before that re-authorisation succeeds.
 
+**What Outlook and Teams read.** Outlook indexes the mail in the inbox and the calendar. Microsoft reports mail changes per folder, so sent mail and mail in other folders is not indexed, and a mail that you move out of the inbox leaves the index. Teams needs a work or school account: Microsoft does not offer it to personal accounts (outlook.com, hotmail). When Microsoft gives a sign-in none of the permissions a connector needs, `nimbus connector auth` says so, saves nothing and keeps an earlier sign-in.
+
 ```bash
 # Cloud storage / mail / calendar (OAuth PKCE — opens browser)
 nimbus connector auth google_drive

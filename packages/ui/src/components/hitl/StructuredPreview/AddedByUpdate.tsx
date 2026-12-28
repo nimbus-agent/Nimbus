@@ -17,7 +17,7 @@ function addedPublisherText(
 
 function AddedPackageItem({ p }: { readonly p: AddedPackageView }): ReactNode {
   if (p.unreadable) {
-    return <span className="text-red-700">unreadable package entry</span>;
+    return <span className="text-[var(--color-danger-text)]">unreadable package entry</span>;
   }
   return (
     <>
@@ -28,10 +28,10 @@ function AddedPackageItem({ p }: { readonly p: AddedPackageView }): ReactNode {
       {addedPublisherText(p.publisher, p.publisherBadge !== undefined)}
       {p.starterPack && " — starter pack (no code to run)"}
       {p.publisherBadge !== undefined && (
-        <div className="text-xs text-green-700">{p.publisherBadge}</div>
+        <div className="text-xs text-[var(--color-ok)]">{p.publisherBadge}</div>
       )}
       {p.publisherChangeNote !== undefined && (
-        <div className="text-xs text-amber-700">{p.publisherChangeNote}</div>
+        <div className="text-xs text-[var(--color-warning-text)]">{p.publisherChangeNote}</div>
       )}
       <div className="text-xs">{permissionsText(p.permissions)}</div>
     </>
@@ -58,7 +58,7 @@ export function AddedByUpdate({ payload }: { readonly payload: AutoUpdatePayload
       {added.length > 0 && (
         <section
           data-testid="auto-update-added-packages"
-          className="border rounded p-2 bg-amber-50 border-amber-300"
+          className="border rounded p-2 bg-[var(--color-warning-bg)] border-[var(--color-warning-border)]"
         >
           <h3 className="text-sm font-semibold mb-1">This update adds {added.length} package(s)</h3>
           <ul className="list-disc pl-4 text-sm">

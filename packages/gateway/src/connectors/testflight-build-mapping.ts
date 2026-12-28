@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -8,15 +9,6 @@ export interface TestflightBuildMappingContext {
   /** Human-readable app name (from `GET /v1/apps`), when known. */
   readonly appName: string | undefined;
   readonly syncedAt: number;
-}
-
-/** Parse an ISO-8601 timestamp to epoch-ms; null on absent/garbled input. */
-function parseIsoMs(value: unknown): number | null {
-  if (typeof value !== "string" || value === "") {
-    return null;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : null;
 }
 
 function boolField(r: Record<string, unknown>, key: string): boolean | null {

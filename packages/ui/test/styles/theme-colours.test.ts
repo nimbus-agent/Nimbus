@@ -32,6 +32,18 @@ describe("theme colours (found in the v12.7.0 Windows smoke: the Backup dialog w
     expect(css).toMatch(/dialog\s*\{[^}]*color:\s*var\(--color-fg\)/);
   });
 
+  // Windows in light mode drew light text on a white panel: `dark:` follows the system, the app does not.
+  test("no component uses a colour made for a light page, or one that follows the system", () => {
+    const light =
+      /\bdark:[a-z]|\bbg-white(?!\/| rounded-full)|\b(?:text|border)-[a-z]+-\d{2,3}\b|\bbg-[a-z]+-(?:50|100|200|300)\b/g;
+    const found = sourceFiles(SRC).flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(light)].map(
+        (m) => `${m[0]} in ${file.slice(SRC.length + 1)}`,
+      ),
+    );
+    expect(found).toEqual([]);
+  });
+
   test("the page declares a dark colour scheme, so inputs and placeholders are light on dark", () => {
     expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*dark/);
   });

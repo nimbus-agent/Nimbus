@@ -2,7 +2,7 @@ import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapIntercomConversationToItem } from "./intercom-conversation-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "intercom";
@@ -11,11 +11,7 @@ const BASE = "https://api.intercom.io";
 const PAGE_SIZE = 150;
 const MAX_PAGES = 20;
 
-type IntercomCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies IntercomCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type IntercomSyncableOptions = {
   ensureIntercomMcpRunning: () => Promise<void>;

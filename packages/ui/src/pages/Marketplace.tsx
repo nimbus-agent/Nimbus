@@ -21,7 +21,7 @@ function ExtensionRow({ ext, disabled, onToggle, onRemove }: Readonly<ExtensionR
         {ext.orphaned === true && (
           <span
             data-testid="orphaned-marker"
-            className="ml-2 inline-block px-1.5 py-0.5 rounded text-xs bg-amber-100 text-amber-700 font-sans"
+            className="ml-2 inline-block px-1.5 py-0.5 rounded text-xs bg-[var(--color-warning-bg)] text-[var(--color-warning-text)] font-sans"
           >
             installed only as a dependency; nothing needs it now
           </span>
@@ -31,7 +31,7 @@ function ExtensionRow({ ext, disabled, onToggle, onRemove }: Readonly<ExtensionR
       <td className="py-2 px-3">
         <span
           data-testid="sandbox-badge"
-          className="inline-block px-1.5 py-0.5 rounded text-xs bg-blue-100 text-blue-700"
+          className="inline-block px-1.5 py-0.5 rounded text-xs bg-[var(--color-accent-bg)] text-[var(--color-accent)]"
         >
           Process isolation
         </span>
@@ -51,7 +51,7 @@ function ExtensionRow({ ext, disabled, onToggle, onRemove }: Readonly<ExtensionR
           aria-label={`Remove extension ${ext.id}`}
           disabled={disabled}
           onClick={() => onRemove(ext)}
-          className="text-red-600 text-sm disabled:opacity-40"
+          className="text-[var(--color-danger-text)] text-sm disabled:opacity-40"
         >
           Remove
         </button>
@@ -113,14 +113,17 @@ export function Marketplace() {
     <div className="p-6 flex flex-col gap-4">
       {orphanNotice !== null && (
         <div className="flex items-start gap-2">
-          <output data-testid="orphan-notice" className="block text-sm text-amber-700">
+          <output
+            data-testid="orphan-notice"
+            className="block text-sm text-[var(--color-warning-text)]"
+          >
             {orphanNotice}
           </output>
           <button
             type="button"
             aria-label="Dismiss notice"
             onClick={() => setOrphanNotice(null)}
-            className="text-sm text-neutral-500"
+            className="text-sm text-[var(--color-fg-muted)]"
           >
             Dismiss
           </button>
@@ -134,15 +137,15 @@ export function Marketplace() {
         </p>
       </div>
 
-      {isLoading && <p className="text-neutral-500 text-sm">Loading…</p>}
-      {error && <p className="text-red-600 text-sm">{error}</p>}
+      {isLoading && <p className="text-[var(--color-fg-muted)] text-sm">Loading…</p>}
+      {error && <p className="text-[var(--color-danger-text)] text-sm">{error}</p>}
 
       <PendingUpdates offline={offline} />
 
       {data && (
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b text-sm text-neutral-500">
+            <tr className="border-b text-sm text-[var(--color-fg-muted)]">
               <th className="py-2 px-3">ID</th>
               <th className="py-2 px-3">Version</th>
               <th className="py-2 px-3">Sandbox</th>
