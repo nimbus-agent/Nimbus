@@ -326,6 +326,9 @@ export async function bootPublishGateway(
       60_000,
     );
   } catch (e) {
+    // The caller holds no handle yet, so its clean-up cannot stop this process.
+    proc.kill();
+    await proc.exited.catch(() => {});
     throw new Error(
       `${e instanceof Error ? e.message : String(e)}\n--- gateway output (tail) ---\n${gatewayLog.slice(-6000)}`,
     );
