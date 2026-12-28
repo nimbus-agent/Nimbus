@@ -27,7 +27,8 @@ export function deltaResponse(messages: unknown[]): Response {
   return new Response(
     JSON.stringify({
       value: messages,
-      "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/messages/delta?token=end",
+      "@odata.deltaLink":
+        "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?token=end",
     }),
     { status: 200 },
   );

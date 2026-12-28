@@ -1,0 +1,4 @@
+- **2026-12-28: Outlook syncs again, and a Microsoft sign-in without the needed permission says so.**
+  What changed: Nimbus asked Microsoft for the mail changes of the whole mailbox, which Microsoft offers per folder only, so every Outlook sync ended with "Outlook sync failed: 400", the calendar included. It now reads the inbox. Sent mail and other folders are not indexed yet, and a mail that you move out of the inbox leaves the index. An error of a Microsoft connector now also names Microsoft's own code.
+  A sign-in to Teams with a personal account ended well and then stayed at "not configured". Now `nimbus connector auth` says that Microsoft gave no permission, saves nothing and keeps an earlier sign-in. Teams needs a work or school account.
+  Who must act: nobody. Outlook starts to sync by itself after the update.

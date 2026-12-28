@@ -24,7 +24,10 @@ describe("Outlook sync cursor codec", () => {
       { v: 2, mail: { nextUrl: null } },
       {
         v: 2,
-        mail: { nextUrl: "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=a" },
+        mail: {
+          nextUrl:
+            "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=a",
+        },
       },
       {
         v: 2,
@@ -77,7 +80,8 @@ describe("createOutlookSyncable", () => {
                 },
               },
             ],
-            "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/messages/delta?token=z",
+            "@odata.deltaLink":
+              "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?token=z",
           }),
           { status: 200 },
         );
@@ -116,8 +120,10 @@ describe("createOutlookSyncable", () => {
 
     await syncable.sync(ctx, null);
 
-    // Should have hit the initial /me/messages/delta URL
-    expect(capturedUrls.some((u) => u.includes("/me/messages/delta?$top="))).toBe(true);
+    // Should have hit the initial /me/mailFolders/inbox/messages/delta URL
+    expect(capturedUrls.some((u) => u.includes("/me/mailFolders/inbox/messages/delta?$top="))).toBe(
+      true,
+    );
   });
 
   // ── L93: empty-string cursor → treated same as null (no decode) ──────────
@@ -137,14 +143,17 @@ describe("createOutlookSyncable", () => {
 
     await syncable.sync(ctx, "");
 
-    expect(capturedUrls.some((u) => u.includes("/me/messages/delta?$top="))).toBe(true);
+    expect(capturedUrls.some((u) => u.includes("/me/mailFolders/inbox/messages/delta?$top="))).toBe(
+      true,
+    );
   });
 
   // ── L95: valid cursor with a nextUrl → uses that URL as the page URL ─────
   test("valid cursor uses stored nextUrl for continuation", async () => {
     const { ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
-    const nextUrl = "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=continuation123";
+    const nextUrl =
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=continuation123";
     const cursor = encodeOutlookSyncCursor({ v: 2, mail: { nextUrl } });
 
     const capturedUrls: string[] = [];
@@ -179,7 +188,9 @@ describe("createOutlookSyncable", () => {
     await syncable.sync(ctx, badCursor);
 
     // Should fall back to the initial ?$top= URL, not the bad cursor
-    expect(capturedUrls.some((u) => u.includes("/me/messages/delta?$top="))).toBe(true);
+    expect(capturedUrls.some((u) => u.includes("/me/mailFolders/inbox/messages/delta?$top="))).toBe(
+      true,
+    );
   });
 
   // ── L106: empty value array → 0 upserted ─────────────────────────────────
@@ -211,7 +222,8 @@ describe("createOutlookSyncable", () => {
         // No value key at all
         return new Response(
           JSON.stringify({
-            "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/messages/delta?token=end",
+            "@odata.deltaLink":
+              "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?token=end",
           }),
           { status: 200 },
         );
@@ -288,7 +300,8 @@ describe("createOutlookSyncable", () => {
   test("returns hasMore=true and stores nextLink cursor when nextLink present", async () => {
     const { ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
-    const nextLink = "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=page2";
+    const nextLink =
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=page2";
 
     globalThis.fetch = withEmptyCalendar((async (input: FetchInput) => {
       const url = requestUrlString(input);
@@ -328,7 +341,9 @@ describe("createOutlookSyncable", () => {
     await syncable.sync(ctx, cursor);
 
     // null nextUrl means no continuation, should use the default initial URL
-    expect(capturedUrls.some((u) => u.includes("/me/messages/delta?$top="))).toBe(true);
+    expect(capturedUrls.some((u) => u.includes("/me/mailFolders/inbox/messages/delta?$top="))).toBe(
+      true,
+    );
   });
 
   test("a pre-upgrade outl1 cursor is ignored and the initial delta URL is used", async () => {
@@ -338,7 +353,10 @@ describe("createOutlookSyncable", () => {
     // under the bumped "nimbus-outl2:" CURSOR_PREFIX and fall through to the
     // initial (i.e. $select-bearing) request URL.
     const oldPrefixCursor = `nimbus-outl1:${Buffer.from(
-      JSON.stringify({ v: 1, nextUrl: "https://graph.microsoft.com/v1.0/me/messages/delta?x=1" }),
+      JSON.stringify({
+        v: 1,
+        nextUrl: "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?x=1",
+      }),
     ).toString("base64url")}`;
 
     let seenUrl = "";
@@ -353,7 +371,7 @@ describe("createOutlookSyncable", () => {
 
     await syncable.sync(ctx, oldPrefixCursor);
 
-    expect(seenUrl).toContain("/me/messages/delta");
+    expect(seenUrl).toContain("/me/mailFolders/inbox/messages/delta");
     expect(decodeURIComponent(seenUrl)).toContain("body");
   });
 
@@ -363,7 +381,10 @@ describe("createOutlookSyncable", () => {
     // A stored delta link keeps the projection that minted it, so an outl2 link would never
     // return `isRead`: the prefix bump makes the mailbox re-list once through the initial URL.
     const outl2Cursor = `nimbus-outl2:${Buffer.from(
-      JSON.stringify({ v: 1, nextUrl: "https://graph.microsoft.com/v1.0/me/messages/delta?x=1" }),
+      JSON.stringify({
+        v: 1,
+        nextUrl: "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?x=1",
+      }),
     ).toString("base64url")}`;
     expect(decodeOutlookSyncCursor(outl2Cursor)).toBeUndefined();
 

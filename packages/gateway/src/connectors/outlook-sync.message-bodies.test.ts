@@ -277,7 +277,7 @@ describe("createOutlookSyncable", () => {
     const { ctx } = await createOAuthConnectorTestSetup("microsoft", "outlook");
     const syncable = createOutlookSyncable({ ensureMicrosoftMcpRunning: async () => {} });
     const storedNextLink =
-      "https://graph.microsoft.com/v1.0/me/messages/delta?$skiptoken=continuePage";
+      "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$skiptoken=continuePage";
     const cursor = encodeOutlookSyncCursor({ v: 2, mail: { nextUrl: storedNextLink } });
 
     let seenUrl = "";
