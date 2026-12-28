@@ -4437,7 +4437,7 @@ const streamReq: JSONRPCRequest = {
 
 // Audit & Integrity (Phase 4 WS3)
 // audit.verify(params: { full?, since? }) -> { ok: true, checkedCount, errors: [] }
-// audit.exportAll() -> Array<AuditEntry & { rowHash, prevHash }>  (a bare array, not an object: up to 10,000 rows with their chain; the same read as audit.export)
+// audit.exportAll({ afterId }) -> { rows: Array<AuditEntry & { rowHash, prevHash }>, nextAfterId: number | null }  (one page, oldest first, at most 1,000 rows and about 512 KB; afterId 0 to begin; the same read as audit.export. Without afterId: a bare array of the whole log, refused above 10,000 rows)
 // audit.consentHistory(params?: { cursor?: { id }, limit? 1..100, sinceMs?, untilMs?, decision? 'approved'|'rejected'|'standing_approved' }) -> { decisions: { auditId, actionType, decision, answerSource, timestamp }[], hasMore, nextCursor: { id } | null }
 //   (Phase 8.5. Metadata only; decided rows, newest first. Answers only cli, ui or editor, -32000 ERR_AUDIT_FORBIDDEN_CLIENT otherwise, an undeclared connection included (I63).)
 //   (audit.list, audit.export, audit.exportAll and audit.toolCalls: the same error for a declared non-owner kind; an undeclared connection included, since step 2 on 2026-12-06.)
