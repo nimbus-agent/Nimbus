@@ -218,5 +218,5 @@ Flow: `nimbus scaffold extension <name> [--publisher <id>]` (a publishable templ
 5. **New IPC method:** `checkLanMethodAllowed` is a denylist — add RCE-class / owner-approval methods to `ipc/lan-rpc.ts`; keep them off `ALLOWED_METHODS` in `packages/ui/src-tauri/src/gateway_bridge.rs` and add a Rust assertion (see `nimbus-ipc`, `nimbus-tauri-allowlist`); wire the outer routing match, not just the handler.
 6. **New run-grant field or check:** extend `readVerifiedExtensionForSpawn` AND `approveExtensionRun` through the one env builder `buildExtensionRunGrantEnv` — two copies drift into `ERR_EXTENSION_RUN_CHANGED` on every spawn.
 7. **Schema change:** see `nimbus-db-migrations`; keep `extension_run_grant` confined (D33(b)).
-8. **Docs:** `docs/sandbox.md` (operator behaviour, platform asymmetry, stated bounds), `docs/SECURITY-INVARIANTS.md`, `docs/cli-reference.md` (refusal codes per command), `docs/architecture.md`, `docs/CHANGELOG.md`.
+8. **Docs:** `docs/sandbox.md` (operator behaviour, platform asymmetry, stated bounds), `docs/SECURITY-INVARIANTS.md`, `docs/cli/extensions.md` (refusal codes per command), `docs/architecture.md`, `docs/CHANGELOG.md`.
 9. **Before pushing:** build the sandbox helper, run the sandbox tests alone (no concurrent preflight), then `bun run preflight:fast` and `bun run audit:doc-refs`.

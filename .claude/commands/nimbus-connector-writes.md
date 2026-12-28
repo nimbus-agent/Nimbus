@@ -122,7 +122,7 @@ Used by the incident engine's remediation (see `nimbus-incident-engine`).
 6. Reversibility entry if it can be undone; otherwise declare irreversible with a reason.
 7. Never offered? add to `MODEL_NEVER_OFFERED_REASONS` (the model door; also closes standing rules, I55) or `AGENT_DOOR_NEVER_OFFERED_REASONS` (the outside-agent door only, as for the four security triage rows: the model door and an owner's standing rule still reach them). Federation never sees it (`isConnectorWriteOrPrepareToolId`, `federation/invoke-gate.ts`).
 8. Tests: `rows.test.ts`, `manifest.sync.test.ts`, the family template test, `confirm-rows.test.ts`, `packages/gateway/src/security-invariants/i53-model-write-door.test.ts` (+ `i54-bound-write.test.ts` for bound).
-9. Docs in the same PR: `docs/cli-reference.md` (§ connector writes), `docs/SECURITY-INVARIANTS.md` counts, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md`; agent-door effect: `nimbus-mcp-sink`.
+9. Docs in the same PR: `docs/cli/connector-writes.md`, `docs/SECURITY-INVARIANTS.md` counts, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md`; agent-door effect: `nimbus-mcp-sink`.
 
 **Security incident writes (Phase 12 Wave 3).** `connector-writes/security-response.ts`: Okta suspend/unsuspend (Wave 4) and FireHydrant resolve/close (Wave 3). All four are never offered, which also closes workflow steps and standing rules, so a row like that needs an owner door of its own: here `security.respond` (`nimbus security respond`). For a budget create or the CloudHealth anomaly feedback it is `cost.ownerWrite` (`nimbus cost budget create`, `nimbus cost anomaly answer`): a new vendor's create joins `BUDGET_CREATE_TYPES` in `ipc/cost-owner-write-rpc.ts`, or its census test fails.
 

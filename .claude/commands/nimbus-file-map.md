@@ -416,7 +416,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 | File | Purpose |
 |---|---|
 | `scripts/structure-audit/lib.ts` | Shared B3 helpers — `REPO_ROOT`, `stripComments`, `countAnyInSource`, `iterateSourceFiles` |
-| `scripts/structure-audit/check-doc-references.ts` | Doc-ref drift audit (broken `[text](path)` and backtick path refs) over CLAUDE/GEMINI + all of `docs/` + the skills; `DOCS_EXCLUDED_PREFIXES` names the few docs that are out and why |
+| `scripts/structure-audit/check-doc-references.ts` | Doc-ref drift audit (broken `[text](path)`, `#section` links and backtick path refs; link reading in `doc-links.ts`, headings in `doc-sections.ts`) over CLAUDE/GEMINI + all of `docs/` + the skills; `DOCS_EXCLUDED_PREFIXES` names the few docs that are out and why |
 | `scripts/structure-audit/check-nimbus-invariants.ts` | Static-time complement to `security-invariants/` (I1 + vault-key allowlist + static rules D10–D59 — derive the range from the file, it has read low three times) |
 | `scripts/structure-audit/check-openapi-drift.ts` | OpenAPI drift detector — `v1.yaml` vs `HTTP_ROUTES` |
 | `docs/structure-audit/baseline.md` | Phase 1 baseline reference; per-dimension state + Phase 2 thresholds |

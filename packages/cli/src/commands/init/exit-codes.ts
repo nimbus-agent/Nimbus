@@ -8,7 +8,7 @@ import type { InitOutcome } from "./types.ts";
  * indistinguishable from "indexed, nothing to suggest yet" (0).
  *
  * Kept in step with the `Exit codes:` block in HELP_LINES and the
- * `nimbus init` section of docs/cli-reference.md.
+ * `nimbus init` section of docs/cli/getting-started.md.
  */
 export const INIT_EXIT = {
   /** Indexed. A `nimbus why` target may or may not have been found. */

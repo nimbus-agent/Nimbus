@@ -231,9 +231,9 @@ steps:
   });
 });
 
-describe("the script format in docs/cli-reference.md", () => {
+describe("the script format in docs/cli/asking.md", () => {
   it("every example under `nimbus run` parses into run steps", () => {
-    const doc = readFileSync(join(import.meta.dir, "../../../../docs/cli-reference.md"), "utf8");
+    const doc = readFileSync(join(import.meta.dir, "../../../../docs/cli/asking.md"), "utf8");
     const start = doc.indexOf("**Script format:**");
     const section = doc.slice(start, doc.indexOf("\n---", start));
     const blocks = [...section.matchAll(/```yaml\r?\n([\s\S]*?)```/g)].map((m) => m[1] ?? "");

@@ -40,7 +40,7 @@ Every post, listing and landing page leads with this and nothing else. The conne
 ## Pre-empt: the telemetry question
 
 Nimbus ships an **opt-in, aggregate-only** telemetry collector that defaults to
-`[telemetry] enabled = false`. `docs/cli-reference.md` documents a default
+`[telemetry] enabled = false`. `docs/cli/configuration.md` documents a default
 endpoint (`https://telemetry.nimbus-agent.dev/v1/ingest`), so a reader who
 greps for URLs will find one and may assume it is live.
 

@@ -48,7 +48,7 @@ export type DecisionRefresher = {
  * run; a pass already awaiting `provider.generate` runs to completion, and there is no timeout
  * beneath it. A hung local model therefore pins the scheduler `running` for the life of the
  * process, and every later `run()` throws `ERR_DECISIONS_PASS_RUNNING` until the gateway
- * restarts — which is the documented recovery (`docs/cli-reference.md`, `nimbus decisions`).
+ * restarts — which is the documented recovery (`docs/cli/decisions.md`, `nimbus decisions`).
  *
  * The scheduler's `AbortSignal` does NOT fix that, which is why this module discards it: the
  * abort has nowhere to go, because `LlmGenerateOptions` carries no `signal` field. The fix is

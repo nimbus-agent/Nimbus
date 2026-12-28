@@ -65,7 +65,7 @@ export {
  * the CLI the way it is for a real agent conversation. It is a single budget of
  * `max_tools_per_session` live generated tools shared by every `nimbus tool create` this gateway
  * process ever serves, gateway-process-lifetime rather than per-invocation. See
- * `docs/cli-reference.md`'s "What `max_tools_per_session` actually bounds from the CLI" note.
+ * `docs/cli/tool.md`'s "What `max_tools_per_session` actually bounds from the CLI" note.
  */
 export const CLI_TOOLGEN_SESSION_ID = "cli";
 

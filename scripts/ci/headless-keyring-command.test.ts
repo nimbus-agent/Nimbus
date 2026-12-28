@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dir, "..", "..");
 const read = (p: string): string => readFileSync(join(root, p), "utf8");
+const cliPages = readdirSync(join(root, "docs/cli")).map((f) => `docs/cli/${f}`);
 
 /** Read as text: importing the gateway module would pull the whole gateway into the scripts type check. */
 function commandIn(p: string): string {
@@ -19,7 +20,7 @@ describe("the headless keyring command", () => {
     expect(cliCommand).toBe(gatewayCommand);
   });
 
-  test.each(["packages/docs/src/content/docs/user-guide/install.mdx", "docs/cli-reference.md"])(
+  test.each(["packages/docs/src/content/docs/user-guide/install.mdx", "docs/cli/gateway.md"])(
     "is the one %s gives",
     (doc) => {
       expect(read(doc)).toContain(gatewayCommand);
@@ -31,6 +32,7 @@ describe("the headless keyring command", () => {
   test("never wraps nimbus start in a session that ends with it", () => {
     for (const p of [
       "packages/docs/src/content/docs/user-guide/install.mdx",
+      ...cliPages,
       "docs/cli-reference.md",
       "docs/README.md",
       "packages/cli/src/commands/doctor-core/vault-report.ts",

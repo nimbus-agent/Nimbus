@@ -86,7 +86,8 @@ describe("auditWriteRouteSurface", () => {
   const ALLOW = "packages/gateway/src/ipc/http-write-routes/allowlist.ts";
   const docs = (text: string) => ({
     "docs/SECURITY-INVARIANTS.md": text,
-    "docs/cli-reference.md": `**Write endpoints**\n${text}\nAll read endpoints`,
+    "docs/cli/gateway.md": `**Write endpoints**\n${text}\nAll read endpoints`,
+    "docs/cli/ci-cd.md": "",
     ".claude/commands/nimbus-http-write-surface.md": text,
     ".claude/commands/nimbus-federation-identity.md": "",
   });

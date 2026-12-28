@@ -38,7 +38,7 @@ export const SPELLED: Readonly<Record<number, string>> = {
  * I13 — the HTTP write surface, enumerated in two docs and hand-maintained in both.
  *
  * `docs/SECURITY-INVARIANTS.md` said "twelve entries" and stated the test contract as
- * `WRITE_ROUTE_ALLOWLIST.length === 12`; `docs/cli-reference.md` said "one of the twelve routes"
+ * `WRITE_ROUTE_ALLOWLIST.length === 12`; the CLI reference said "one of the twelve routes"
  * and printed a table headed "the complete WRITE_ROUTE_ALLOWLIST" listing 12 of them. The code and
  * its enforcement test had said 14 since `POST /v1/agents/{agent}` and `POST /v1/items/fetch`
  * landed. Nothing read the two sides against each other, which is the only reason a doc can call
@@ -59,7 +59,8 @@ export const SPELLED: Readonly<Record<number, string>> = {
  */
 const WRITE_SURFACE_DOCS: readonly { readonly rel: string; readonly enumerates: boolean }[] = [
   { rel: "docs/SECURITY-INVARIANTS.md", enumerates: true },
-  { rel: "docs/cli-reference.md", enumerates: true },
+  { rel: "docs/cli/gateway.md", enumerates: true },
+  { rel: "docs/cli/ci-cd.md", enumerates: false },
   { rel: ".claude/commands/nimbus-http-write-surface.md", enumerates: true },
   { rel: ".claude/commands/nimbus-federation-identity.md", enumerates: false },
 ];
@@ -142,7 +143,7 @@ export function auditWriteRouteSurface(repoRoot: string): string[] {
       }
     }
     // Every route must be named in the section that CLAIMS to enumerate them all — not merely
-    // somewhere in the file. `cli-reference.md` heads a table "the complete WRITE_ROUTE_ALLOWLIST"
+    // somewhere in the file. `cli/gateway.md` heads a table "the complete WRITE_ROUTE_ALLOWLIST"
     // and also mentions individual routes elsewhere (the token-scope table names
     // `POST /v1/items/fetch`), so a document-wide `includes` reports clean while the "complete"
     // table is missing an entry — which is exactly the state it was in.
@@ -159,10 +160,10 @@ export function auditWriteRouteSurface(repoRoot: string): string[] {
 /**
  * The slice of a doc that claims to list every write route.
  *
- * For `cli-reference.md` that is the table under the "**Write endpoints**" heading, up to the
+ * For `cli/gateway.md` that is the table under the "**Write endpoints**" heading, up to the
  * paragraph that follows it. For `nimbus-http-write-surface.md` it is the transcribed
  * `Object.freeze([…])` block — narrowing matters there for the same reason it does in
- * `cli-reference.md`: that skill also carries a per-route auth table, so a document-wide
+ * `cli/gateway.md`: that skill also carries a per-route auth table, so a document-wide
  * `includes` finds `POST /v1/agents/{agent}` in the table and reports the transcribed constant
  * complete while it is two entries short. Measured: with whole-file scope, deleting both new
  * routes from the code block left this gate green.
@@ -175,7 +176,7 @@ function enumerationScope(rel: string, text: string): string {
     const m = /WRITE_ROUTE_ALLOWLIST[^=]*=\s*Object\.freeze\(\[([\s\S]*?)\]\s*\)/.exec(text);
     return m?.[1] ?? text;
   }
-  if (!rel.endsWith("cli-reference.md")) return text;
+  if (!rel.endsWith("cli/gateway.md")) return text;
   const start = text.indexOf("**Write endpoints**");
   if (start === -1) return text;
   const end = text.indexOf("\nAll read endpoints", start);

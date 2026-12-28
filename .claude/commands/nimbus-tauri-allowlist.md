@@ -80,7 +80,7 @@ When the desktop UI needs a new IPC method:
 - [ ] Bump the constant in `allowlist_exact_size` (`gateway_bridge_tests.rs`) to the new total.
 - [ ] If the method can take longer than 30 s and emits progress notifications, also add it to `NO_TIMEOUT_METHODS` and bump `no_timeout_methods_exact_size`. Confirm a partner cancellation method exists.
 - [ ] Run `cargo test` from `packages/ui/src-tauri/`. All allowlist tests must be green.
-- [ ] Add the method to the [`docs/cli-reference.md`](../../docs/cli-reference.md) IPC section if it is also CLI-callable.
+- [ ] If a CLI command calls the method too, describe the command on its page under `docs/cli/` ([the index](../../docs/cli-reference.md) names the page).
 - [ ] Update [`docs/SECURITY-INVARIANTS.md`](../../docs/SECURITY-INVARIANTS.md) §I7 if the wiring shape changed (it usually does not for a routine add).
 - [ ] Update the "Currently N entries" line in this skill so that AI assistants do not propose stale numbers.
 

@@ -174,7 +174,7 @@ When adding a new CI provider (e.g. `azure-pipelines`):
 - [ ] Add the new metric key to `DoraMetricsResult.metrics` (`metrics/dora/types.ts`) and `computeDoraMetrics`.
 - [ ] Update the CLI pretty-print renderer in `metrics.ts` to show the new card.
 - [ ] Update [`packages/gateway/openapi/v1.yaml`](../../packages/gateway/openapi/v1.yaml) — the `DoraEnvelope` schema. **Failing to do this fails `bun run audit:openapi-drift`** (CI gate from T4 PR 1).
-- [ ] Update [`docs/cli-reference.md`](../../docs/cli-reference.md) §"CI/CD".
+- [ ] Update [`docs/cli/ci-cd.md`](../../docs/cli/ci-cd.md).
 - [ ] Add a unit test covering the new metric in `dora.test.ts`; coverage gate is `bun run test:coverage:metrics` (≥80%).
 
 ## Adding a New Preflight Check — Checklist
@@ -216,5 +216,5 @@ All three are part of `bun run test:ci`. A new calculator without a correspondin
 - `nimbus-ipc` skill — for the RPC handler conventions (`metrics.*`, `deploy.*`, `deployment.*`)
 - `nimbus-commands` skill — for the CLI invocation, vault key, and coverage-gate names
 - `nimbus-architecture` skill — for the unified `item` table model and the V28 `deployment_items` shadow
-- [`docs/cli-reference.md`](../../docs/cli-reference.md) §"CI/CD" — user-facing CLI documentation
+- [`docs/cli/ci-cd.md`](../../docs/cli/ci-cd.md) — user-facing CLI documentation
 - [`docs/SECURITY.md`](../../docs/SECURITY.md) §"IPC Surface" — boundary description for the HTTP write surface
