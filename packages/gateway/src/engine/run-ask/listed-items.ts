@@ -115,6 +115,9 @@ const URL_PATH = `substr(${AFTER_SCHEME}, instr(${AFTER_SCHEME}, '/'))`;
 /** What follows the repository in the address of an issue or a pull request, on each forge. */
 const ITEM_TABS = ["issues", "pull", "pull-requests", "-"] as const;
 
+/** One `LIKE` on the address's path for each of {@link ITEM_TABS}. */
+const IN_A_TAB = ITEM_TABS.map(() => String.raw`${URL_PATH} LIKE ? ESCAPE '\'`).join(" OR ");
+
 /** The newest issues and pull requests of one repository, on any forge (or those in `services`). */
 export function itemsOfRepository(
   db: Database,
@@ -140,7 +143,7 @@ export function itemsOfRepository(
       {
         // The address too, with any host: a gateway serves one GitHub, github.com or an Enterprise Server. Its whole
         // path, or `acme/shop` would take the items of `org/acme/shop` and of `acme/shop/sub`.
-        sql: String.raw`(lower(external_id) LIKE ? ESCAPE '\' OR lower(external_id) LIKE ? ESCAPE '\' OR ${ITEM_TABS.map(() => String.raw`${URL_PATH} LIKE ? ESCAPE '\'`).join(" OR ")})`,
+        sql: String.raw`(lower(external_id) LIKE ? ESCAPE '\' OR lower(external_id) LIKE ? ESCAPE '\' OR ${IN_A_TAB})`,
         params: [`${name}#%`, `${name}!%`, ...ITEM_TABS.map((tab) => `/${name}/${tab}/%`)],
       },
       state === undefined || by.orUnknown !== true

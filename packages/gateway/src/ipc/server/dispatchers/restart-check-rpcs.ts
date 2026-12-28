@@ -26,14 +26,15 @@ const APPROVAL_BROKERS: readonly { pendingIds(): readonly string[] }[] = [
   toolgenSaveConsent,
 ];
 
-export async function tryDispatchRestartCheckRpc(
+export function tryDispatchRestartCheckRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
   clientId: string,
 ): Promise<unknown> {
-  if (method !== "gateway.restartCheck") return phase4RpcSkipped;
-  return handleRestartCheck(params, {
+  if (method !== "gateway.restartCheck") return Promise.resolve(phase4RpcSkipped);
+  // `Promise.try`: a refusal is a rejection, as from every other dispatcher.
+  return Promise.try(handleRestartCheck, params, {
     callerKind: ctx.getClientKind(clientId),
     isRootLoaded: (path) => isRootLoaded(ctx.options.syncScheduler, path),
     pendingApprovals: () =>

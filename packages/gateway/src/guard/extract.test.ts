@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { extractIdentifiers, extractNameFields, extractTextRuns, overlaps } from "./extract.ts";
+import {
+  extractIdentifiers,
+  extractNameFields,
+  extractTextRuns,
+  NAME_WORD_RE,
+  overlaps,
+  PHONE_RUN_RE,
+} from "./extract.ts";
 
 const ofKind = (text: string, kind: string) =>
   extractIdentifiers(text).filter((c) => c.kind === kind);
@@ -251,6 +258,48 @@ describe("extractTextRuns", () => {
   });
 });
 
+describe("the phone and name patterns, built from named parts", () => {
+  const found = (re: RegExp, text: string): string[] => [...text.matchAll(re)].map((m) => m[0]);
+
+  test("they are, character for character, the patterns written whole", () => {
+    expect(PHONE_RUN_RE.source).toBe(/(?:\(?\+|\()?\d+(?:(?:[ .-]?\(|\)[ .-]?|[ .-])\d+)*/.source);
+    expect(PHONE_RUN_RE.flags).toBe("g");
+    expect(NAME_WORD_RE.source).toBe(
+      /\p{Lu}[\p{L}\p{M}]*(?:(?:['\u2019](?![sS](?![\p{L}\p{M}]|['\u2019\u2011\u2013-][\p{L}\p{M}]))|[-\u2011\u2013])[\p{L}\p{M}]+)*/u
+        .source,
+    );
+    expect(NAME_WORD_RE.flags).toBe("gu");
+  });
+
+  test.each([
+    ["(+1)415", ["(+1)415"]],
+    ["(1) 2", ["(1) 2"]],
+    ["+1(2)-3.4 5", ["+1(2)-3.4 5"]],
+    ["1 (2", ["1 (2"]],
+    ["1--2", ["1", "2"]],
+    ["1  2", ["1", "2"]],
+    ["1) (2", ["1", "(2"]],
+    ["++1", ["+1"]],
+    ["(+)1", ["1"]],
+  ])("digit runs of %j", (text, runs) => {
+    expect(found(PHONE_RUN_RE, text)).toEqual(runs);
+  });
+
+  test.each([
+    ["O'Brien", ["O'Brien"]],
+    ["Doe's", ["Doe"]],
+    ["DOE\u2019S", ["DOE", "S"]],
+    ["Smith's-Jones", ["Smith's-Jones"]],
+    ["Doe's- x", ["Doe"]],
+    ["Anne-", ["Anne"]],
+    ["Anne--Marie", ["Anne", "Marie"]],
+    ["Al'sen", ["Al'sen"]],
+    ["jane", []],
+  ])("name words of %j", (text, words) => {
+    expect(found(NAME_WORD_RE, text)).toEqual(words);
+  });
+});
+
 describe("extractIdentifiers on hostile input", () => {
   test("emails match what the original pattern matched, on adversarial strings", () => {
     const old = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -277,6 +326,7 @@ describe("extractIdentifiers on hostile input", () => {
       "1 ".repeat(25_000),
       "Ab-".repeat(17_000),
       "(1)-".repeat(12_000),
+      "A's-".repeat(12_000),
       "!".repeat(50_000),
     ];
     const t0 = performance.now();

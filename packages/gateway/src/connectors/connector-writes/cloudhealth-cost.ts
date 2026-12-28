@@ -81,7 +81,8 @@ function feedbackText(reply: unknown): string {
   return answers
     .map((a) => {
       const at = stringAt(a, ["createdAt"]);
-      return `${stringAt(a, ["feedback"]) ?? "(unknown)"}${at === undefined ? "" : ` (${at})`}`;
+      const when = at === undefined ? "" : ` (${at})`;
+      return `${stringAt(a, ["feedback"]) ?? "(unknown)"}${when}`;
     })
     .join(", ");
 }

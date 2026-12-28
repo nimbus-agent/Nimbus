@@ -39,7 +39,9 @@ export function unseenEvents(
     const id = numberField(ev, "id");
     if (id !== undefined && seen?.has(id) === true) return [];
     const ms = Date.parse(stringField(ev, "created_at") ?? "");
-    if (!(ms <= throughMs)) return [ev];
+    // False also when either time cannot be read, and when nothing was read yet: then it is kept.
+    const notNewer = ms <= throughMs;
+    if (!notNewer) return [ev];
     // Older than the newest one read. Without an id, or a record of the ids, it may have been read before.
     return id !== undefined && seen !== undefined && ms > throughMs - LATE_EVENT_MS ? [ev] : [];
   });
