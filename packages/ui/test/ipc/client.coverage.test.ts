@@ -274,6 +274,12 @@ describe("connectorSetConfig — partial patches", () => {
   });
 });
 
+const CONDITION = {
+  graphPredicateJson: '{"relation":"owns"}',
+  conditionType: "incident_opened",
+  sinceMs: 1234,
+};
+
 // Every object-returning wrapper guards with `typeof res !== "object" || res === null`.
 // Both arms are exercised: a string trips the first operand, `null` the second.
 type ObjectWrapperCase = readonly [string, (c: NimbusIpcClient) => Promise<unknown>, string];
@@ -294,12 +300,7 @@ const OBJECT_WRAPPERS: readonly ObjectWrapperCase[] = [
   ],
   [
     "watcher.validateCondition",
-    (c) =>
-      c.watcherValidateCondition({
-        graphPredicateJson: "{}",
-        conditionType: "incident_opened",
-        sinceMs: 0,
-      }),
+    (c) => c.watcherValidateCondition(CONDITION),
     "watcher.validateCondition: expected object",
   ],
   ["extension.list", (c) => c.extensionList(), "extension.list: expected object"],
@@ -343,15 +344,10 @@ describe("watcher.listCandidateRelations", () => {
 describe("watcher.validateCondition", () => {
   it("forwards the predicate JSON, the condition and the start of the window", async () => {
     invokeMock.mockResolvedValueOnce({ matchCount: 4 });
-    const params = {
-      graphPredicateJson: '{"relation":"owns"}',
-      conditionType: "incident_opened",
-      sinceMs: 1234,
-    };
-    const res = await createIpcClient().watcherValidateCondition(params);
+    const res = await createIpcClient().watcherValidateCondition(CONDITION);
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "watcher.validateCondition",
-      params,
+      params: CONDITION,
     });
     expect(res).toEqual({ matchCount: 4 });
   });
