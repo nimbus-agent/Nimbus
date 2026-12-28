@@ -206,9 +206,10 @@ describe("runWorkflowExport and runWorkflowImport (I59)", () => {
   });
 
   it("import says so when there is no such file, and sends nothing", async () => {
+    const file = join(tmp(), "no-such-bundle.json");
     const ipc = createMockIpcClient([]);
-    await expect(runWorkflowImport(ipc.client, ["no-such-bundle.json"])).rejects.toThrow(
-      "There is no workflow file at no-such-bundle.json.",
+    await expect(runWorkflowImport(ipc.client, [file])).rejects.toThrow(
+      `There is no workflow file at ${file}.`,
     );
     expect(ipc.calls).toEqual([]);
   });
