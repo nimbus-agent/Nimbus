@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798495572312,
+  "lastUpdate": 1798498718059,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f3c4caeecadffe2fe0891417470910d8c49ab705",
-          "message": "chore: release main (#2139)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.13.0</summary>\n\n##\n[11.13.0](https://github.com/nimbus-agent/Nimbus/compare/v11.12.0...v11.13.0)\n(2026-11-24)\n\n\n### Features\n\n* **gateway:** nimbus incident investigate --live, a gated and ledgered\nlive Sentry read\n([#2137](https://github.com/nimbus-agent/Nimbus/issues/2137))\n([be4df0e](https://github.com/nimbus-agent/Nimbus/commit/be4df0e84c2dc8ba85498af9454a5b598f7f47da))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-24T17:11:20+02:00",
-          "tree_id": "3370ec58f55ec56f4b1974806f15054ca4a0e815",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f3c4caeecadffe2fe0891417470910d8c49ab705"
-        },
-        "date": 1795533591867,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 207.15020849999928,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 204.80490635000098,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 317.0786989000015,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "606a7e1a859d37a1d92dd67126441734d61db8f8",
+          "message": "fix: five small fixes from testing 12.25.0 (#2823)\n\nFive small bugs found while testing 12.25.0.\n\n- **A taken port.** When another program held the LAN port, the gateway stopped with \"Ensure all OS dependencies are available. Cause: Failed to listen at 127.0.0.1\" below a block of minified code. The error now names the port and the setting that chose it. The same for the HTTP API and the metrics server.\n- **`nimbus doctor`** printed a warning for each of more than 100 connectors that nobody set up. It now counts them in one line.\n- **`nimbus db repair`** said \"Repaired\" and left an item whose search vector was missing. The backfill passes over an item that has any chunk, so the repair now removes all chunks of such an item, and the next gateway start embeds it again.\n- **`nimbus db compact`** printed \"Compacting the database\" also when it then refused. The gateway's executable says it now, once nothing stands in the way. `nimbus help` also lists `audit verify` and `audit export`.\n- **\"Status in the index\"** under an answer names five items at most and said nothing about the rest. It now ends with \"and 1 more\".\n\n**Tests:** each fix has one. The port test takes a real port. 2,909 tests of the touched parts and `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n  * Port-conflict errors now identify the affected port and configuration setting.\n  * Database repair now clears items with missing search vectors so they can be indexed again.\n* **Improvements**\n  * Connector health reports summarize unconfigured connectors instead of listing each one.\n  * Answers that show five matching items now indicate when additional matches exist.\n  * Database compaction progress messaging is shown when compaction starts in the gateway.\n* **Documentation**\n  * Help now lists audit verification and export commands.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+          "timestamp": "2026-12-28T22:51:38Z",
+          "tree_id": "1989d9be543236591b02ced6af3aa4a8b02e4260",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/606a7e1a859d37a1d92dd67126441734d61db8f8"
+        },
+        "date": 1798498713268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 205.10666924999788,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.85098054999906,
             "unit": "ms"
           }
         ]
