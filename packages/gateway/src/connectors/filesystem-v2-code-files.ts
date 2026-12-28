@@ -88,13 +88,19 @@ function entriesToWalk(dir: string, depth: number, walk: CodeWalkStatus): Dirent
 }
 
 /** Whether `exclude` names the entry itself or any folder between it and the root. */
-function isExcludedEntry(
+export function isExcludedEntry(
   root: string,
   full: string,
   name: string,
   exclude: readonly string[],
 ): boolean {
   return exclude.includes(name) || isExcluded(relative(root, full), exclude);
+}
+
+/** Lists the file, or records that the limit left one out. */
+function addCodeFile(found: string[], full: string, maxFiles: number, walk: CodeWalkStatus): void {
+  if (found.length >= maxFiles) walk.capped = true;
+  else found.push(full);
 }
 
 function walkCodeFilesRecursive(
@@ -110,7 +116,7 @@ function walkCodeFilesRecursive(
     return;
   }
   for (const ent of entriesToWalk(dir, depth, walk)) {
-    if (walk.capped === true) {
+    if (walk.capped) {
       return;
     }
     const name = String(ent.name);
@@ -122,8 +128,7 @@ function walkCodeFilesRecursive(
       if (isThirdPartyCodeDirName(name)) continue;
       walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1, walk);
     } else if (ent.isFile() && isSymbolFile(name)) {
-      if (found.length >= maxFiles) walk.capped = true;
-      else found.push(full);
+      addCodeFile(found, full, maxFiles, walk);
     }
   }
 }

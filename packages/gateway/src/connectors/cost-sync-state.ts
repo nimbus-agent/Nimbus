@@ -26,12 +26,15 @@ export function idleCostSync(t0: number, prefix: string, next: CostSyncCursor): 
   return syncPassCursorSuccess(t0, 0, encodeCostSyncCursor(prefix, next), 0);
 }
 
+/** The cursor of a source that has read nothing yet. Only ever written out, never changed. */
+const NOTHING_SYNCED: CostSyncCursor = { gaps: {}, synced: {}, pending: {} };
+
 /** A run that read nothing and keeps the stored cursor whole (an empty one on the first run). */
 export function unreadCostSync(
   t0: number,
   prefix: string,
   cursor: string | null,
-  empty: CostSyncCursor = { gaps: {}, synced: {}, pending: {} },
+  empty: CostSyncCursor = NOTHING_SYNCED,
 ): SyncResult {
   return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(prefix, empty), 0);
 }

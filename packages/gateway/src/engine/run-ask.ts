@@ -37,7 +37,11 @@ import { GatewayAgentUnavailableError } from "./gateway-agent-error.ts";
 import { createOwnerOnlyAsk } from "./owner-only-approval.ts";
 import { planFromIntent } from "./planner.ts";
 import type { ClassifiedIntent } from "./router.ts";
-import { classifierExplain, classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
+import {
+  classifierExplain,
+  classifyIntentForAskWithLocalFallback,
+  offeredIntent,
+} from "./run-ask/classify.ts";
 import {
   conversationalAgentParams,
   noteConversationalOutcome,
@@ -725,11 +729,7 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   const { classifierRoute } = classification;
   throwIfAskStopped(p.signal);
   partial.classifier = classifierExplain(classification);
-  // File names are private: a turn not offered the search takes a file question the unknown way.
-  const classified: ClassifiedIntent =
-    classification.classified.intent === "file_search" && p.offerFileSearch !== true
-      ? { ...classification.classified, intent: "unknown" }
-      : classification.classified;
+  const classified = offeredIntent(classification.classified, p.offerFileSearch);
 
   const shouldUseConversational =
     shouldAnswerFromLocalIndexedContext(p) ||

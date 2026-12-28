@@ -50,6 +50,21 @@ describe("the indicators in a text", () => {
   });
 });
 
+test.each<[string, string]>([
+  ["http://evil.example/x.,;:!?", "http://evil.example/x"],
+  ["http://evil.example/a.b!c?d=1:2", "http://evil.example/a.b!c?d=1:2"],
+  ["http://evil.example/x?!...", "http://evil.example/x"],
+  ["http://evil.example/x-_/", "http://evil.example/x-_/"],
+])("only the marks at the end of a link are the sentence's: %s", (text, wanted) => {
+  expect(found(text)).toEqual([`url ${wanted}`]);
+});
+
+test("a link with a long run of marks inside it is read without backtracking", () => {
+  const start = performance.now();
+  indicatorsIn(`http://evil.example/${".".repeat(200_000)}x`);
+  expect(performance.now() - start).toBeLessThan(5000);
+});
+
 test("e-mail addresses are found in any case", () => {
   expect([...emailsIn("Dana.K@Acme.example, 'o'brien@acme.example' and x@y")]).toEqual([
     "dana.k@acme.example",

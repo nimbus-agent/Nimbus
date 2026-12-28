@@ -96,6 +96,13 @@ function cleaningOpen(cursor: GhaCursor): string[] {
   return Object.keys(cursor.clean).filter((full) => typeof cursor.clean[full] === "object");
 }
 
+/** Rows go only on what GitHub said in the last hour: an older route could be out of date. */
+function saidOwnThisHour(run: GhaRun, cursor: GhaCursor, full: string): boolean {
+  const route = cursor.routes[full.toLowerCase()];
+  if (route?.known !== true || route.route !== "own") return false;
+  return run.now - route.at < ASK_AGAIN_MS;
+}
+
 /** One repository until it is done or the time is up. Returns how many rows went. */
 async function cleanRepo(
   run: GhaRun,
@@ -147,10 +154,7 @@ export async function removeOthersRuns(
       cursor.clean[full] = "kept";
       continue;
     }
-    // GitHub must say it again now: a route from an earlier hour could be out of date.
-    const route = cursor.routes[full.toLowerCase()];
-    if (route?.known !== true || route.route !== "own") continue;
-    if (run.now - route.at >= ASK_AGAIN_MS) continue;
+    if (!saidOwnThisHour(run, cursor, full)) continue;
     if (performance.now() >= deadline) {
       active.add(full);
       continue;

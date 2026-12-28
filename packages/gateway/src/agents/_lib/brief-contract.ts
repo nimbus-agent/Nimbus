@@ -101,16 +101,43 @@ function whyRequiredPhrases(brief: Extract<SynthInput, { kind: "why" }>): readon
 }
 
 /**
+ * The oncall arm of `requiredPhrases`. Every oncall disclosure is interleaved PREAMBLE prose the model
+ * is asked to rewrite — the sync-freshness line above all, which qualifies WHICH INCIDENT was selected
+ * rather than a count. Its three standing substrate notes live in the reserved `## Gaps` section instead
+ * and need no anchor. Built from the SAME function and the SAME predicates the renderer calls, so the
+ * guard can neither require a sentence the brief never rendered nor miss one it did.
+ */
+function oncallRequiredPhrases(
+  brief: Extract<SynthInput, { kind: "oncall" }>,
+): readonly Disclosure[] {
+  return oncallDisclosures({
+    syncAgeMs: brief.syncFreshness.ageMs,
+    syncUnknown: brief.syncFreshness.reason !== null,
+    hasDeployment: brief.deployment !== null,
+    otherActiveCount: brief.otherActiveIncidents.length,
+    assigneeScoped: brief.selection === "auto_assigned",
+    truncatedCount: brief.truncatedCount,
+  });
+}
+
+/** The decisions arm of `requiredPhrases`: the renderer says it only when an agent read an entry. */
+function decisionsRequiredPhrases(
+  brief: Extract<SynthInput, { kind: "decisions" }>,
+): readonly Disclosure[] {
+  return brief.entries.some((e) => e.extractionSource === "agent")
+    ? [decisionsAgentDisclosure()]
+    : [];
+}
+
+/**
  * The disclosures a rewrite of `brief` must not drop.
  *
  * Every entry is built by `brief-disclosures.ts` from the SAME constant the renderer emits,
  * and under the SAME predicate — the guard cannot require a phrase the brief never rendered
  * (which would reject every synthesis), and cannot miss one it did.
  *
- * The two kinds that have contractual strings delegate to a helper above. Keeping the arms
- * inline pushed this function to a cognitive complexity of 26 (Sonar S3776, limit 15); the
- * split is mechanical and the exhaustive kind list below is deliberately NOT folded into a
- * default, for the reason stated there.
+ * A kind with more than a one-line rule has a helper above. The exhaustive kind list below is
+ * deliberately NOT folded into a default, for the reason stated there.
  */
 export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   if (brief.kind === "negotiate") return negotiateRequiredPhrases(brief);
@@ -124,22 +151,7 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   // Every standup disclosure is interleaved PREAMBLE prose the model is asked to rewrite; its
   // two standing notes live in the reserved `## Gaps` section instead and need no anchor.
   if (brief.kind === "standup") return standupDisclosures(brief);
-  // Every oncall disclosure is interleaved PREAMBLE prose the model is asked to rewrite — the
-  // sync-freshness line above all, which qualifies WHICH INCIDENT was selected rather than a
-  // count. Its three standing substrate notes live in the reserved `## Gaps` section instead
-  // and need no anchor. Built from the SAME function and the SAME predicates the renderer
-  // calls, so the guard can neither require a sentence the brief never rendered nor miss one
-  // it did.
-  if (brief.kind === "oncall") {
-    return oncallDisclosures({
-      syncAgeMs: brief.syncFreshness.ageMs,
-      syncUnknown: brief.syncFreshness.reason !== null,
-      hasDeployment: brief.deployment !== null,
-      otherActiveCount: brief.otherActiveIncidents.length,
-      assigneeScoped: brief.selection === "auto_assigned",
-      truncatedCount: brief.truncatedCount,
-    });
-  }
+  if (brief.kind === "oncall") return oncallRequiredPhrases(brief);
   // Phase 8 S6: lanes that could not be computed, DORA gaps, unmeasured change halves and unsynced
   // flag providers, from the same builder the renderer calls.
   if (brief.kind === "excellence") return excellenceDisclosures(brief);
@@ -157,40 +169,36 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
       { scope: { kind: "preamble" }, line: "", anchors: depsUpdateHeadLines(brief) },
     ];
   }
-  if (brief.kind === "decisions") {
-    return brief.entries.some((e) => e.extractionSource === "agent")
-      ? [decisionsAgentDisclosure()]
-      : [];
-  }
+  if (brief.kind === "decisions") return decisionsRequiredPhrases(brief);
   // Every other brief kind returns [] until its contractual strings are added.
   // Listed explicitly so a seventeenth kind is a COMPILE error, not a silent [].
-  if (
-    brief.kind === "expert" ||
-    brief.kind === "impact" ||
-    brief.kind === "catchup" ||
-    brief.kind === "ghost" ||
-    brief.kind === "conflict" ||
-    brief.kind === "janitor" ||
-    brief.kind === "preflight" ||
-    brief.kind === "ownership" ||
-    brief.kind === "huddle" ||
-    brief.kind === "premortem" ||
+  switch (brief.kind) {
+    case "expert":
+    case "impact":
+    case "catchup":
+    case "ghost":
+    case "conflict":
+    case "janitor":
+    case "preflight":
+    case "ownership":
+    case "huddle":
+    case "premortem":
     // The briefing is never handed to a model (OR-10-8); its disclosures are reserved blocks.
-    brief.kind === "briefing" ||
+    case "briefing":
     // Nor is an incident record (OR-10-8, I57 (a)); its disclosures are reserved blocks.
-    brief.kind === "incident" ||
+    case "incident":
     // The Data Incident Brief is the same record, rendered with no model for a data trigger.
-    brief.kind === "incident_data" ||
+    case "incident_data":
     // The investigation's disclosures (actions, leads, gaps, freshness) are all reserved blocks (IC9a).
-    brief.kind === "incident_investigation" ||
+    case "incident_investigation":
     // The update text is one reserved block (IC9b); a rewrite cannot reword it.
-    brief.kind === "incident_update" ||
+    case "incident_update":
     // The post-mortem draft's disclosures are all reserved blocks (IC7a); a rewrite cannot drop them.
-    brief.kind === "incident_postmortem"
-  ) {
-    return [];
+    case "incident_postmortem":
+      return [];
+    default:
+      return assertNeverBrief(brief);
   }
-  return assertNeverBrief(brief);
 }
 
 /**

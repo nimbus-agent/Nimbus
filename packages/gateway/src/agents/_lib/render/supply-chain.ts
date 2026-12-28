@@ -36,7 +36,8 @@ function notKnown(part: SupplyChainPart, what: string): string {
 
 function advisoryText(row: ChangeRow): string {
   if (row.advisories.length === 0) return "";
-  return `; **known to be vulnerable**: ${row.advisories.map((a) => `${a.id} (${a.severity})`).join(", ")}`;
+  const named = row.advisories.map((a) => `${a.id} (${a.severity})`);
+  return `; **known to be vulnerable**: ${named.join(", ")}`;
 }
 
 function changeLine(row: ChangeRow): string {
@@ -132,7 +133,8 @@ function provenanceOf(part: SupplyChainPart, registries: boolean): string[] {
   const { changedWithout } = part.packages;
   const states = part.packages.provenance.map(({ ecosystem, counts }) => {
     const said = STATE_ORDER.filter((s) => (counts[s] ?? 0) > 0);
-    return `- ${ecosystem}: ${said.map((s) => `${String(counts[s])} ${STATE_NAMES[s]}`).join(", ")}`;
+    const tallies = said.map((s) => `${String(counts[s])} ${STATE_NAMES[s]}`);
+    return `- ${ecosystem}: ${tallies.join(", ")}`;
   });
   return [
     ...suspects,
@@ -263,8 +265,10 @@ function summaryBlock(brief: SupplyChainBrief): string {
 
 export function renderSupplyChain(brief: SupplyChainBrief, opts?: RenderOpts): string {
   const { repos, file } = brief.query;
+  const named = repos.join(", ");
+  const subject = file === null ? named : `${file} of ${named}`;
   return [
-    `# Supply chain · ${file === null ? repos.join(", ") : `${file} of ${repos.join(", ")}`}`,
+    `# Supply chain · ${subject}`,
     ...supplyChainDisclosures(brief).map((d) => d.line),
     summaryBlock(brief),
     ...supplyChainReservedBlocks(brief).map((b) => reserved(b.markdown, opts)),

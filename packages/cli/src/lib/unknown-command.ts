@@ -50,7 +50,8 @@ export function unknownCommandText(typed: string, known: readonly string[]): str
   const near = nearCommands(typed, known);
   const lines = [`Unknown command: ${typed}`];
   if (near.length > 0) {
-    lines.push(`Did you mean: ${near.map((n) => `nimbus ${n}`).join(", ")}?`);
+    const commands = near.map((n) => `nimbus ${n}`).join(", ");
+    lines.push(`Did you mean: ${commands}?`);
   }
   lines.push("Run `nimbus help` for the list of commands.");
   return lines.join("\n");

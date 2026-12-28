@@ -49,6 +49,16 @@ export type ClassifyForAskResult = {
   readonly classifierSkipReason?: string;
 };
 
+/** File names are private: a turn not offered the search takes a file question the unknown way. */
+export function offeredIntent(
+  classified: ClassifiedIntent,
+  offerFileSearch: boolean | undefined,
+): ClassifiedIntent {
+  return classified.intent === "file_search" && offerFileSearch !== true
+    ? { ...classified, intent: "unknown" }
+    : classified;
+}
+
 /** What `nimbus explain last` records about one classification. */
 export function classifierExplain(
   result: ClassifyForAskResult,

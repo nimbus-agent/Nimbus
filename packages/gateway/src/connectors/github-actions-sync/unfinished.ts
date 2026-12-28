@@ -137,6 +137,42 @@ function putOff(run: GhaRun, memory: UnfinishedMemory, externalId: string): void
   memory.waiting.set(externalId, { askedAt: run.now, until, failures });
 }
 
+/** Left to the removal, or in a repository that is paused. */
+function isHeldBack(
+  run: GhaRun,
+  memory: UnfinishedMemory,
+  leaveOut: ReadonlySet<string>,
+  due: DueRun,
+): boolean {
+  return leaveOut.has(due.full) || run.now < (memory.paused.get(due.full.toLowerCase()) ?? 0);
+}
+
+/** Counts a run that was settled; it is waited for no more. */
+function noteSettled(
+  memory: UnfinishedMemory,
+  done: { upserted: number; deleted: number },
+  externalId: string,
+  outcome: "written" | "gone",
+): void {
+  memory.waiting.delete(externalId);
+  if (outcome === "written") done.upserted += 1;
+  else done.deleted += 1;
+}
+
+/** Puts the run off, and pauses a repository in which too many of this pass were not answered. */
+function noteUnanswered(
+  run: GhaRun,
+  memory: UnfinishedMemory,
+  failures: Map<string, number>,
+  due: DueRun,
+): void {
+  putOff(run, memory, due.row.externalId);
+  const key = due.full.toLowerCase();
+  const n = (failures.get(key) ?? 0) + 1;
+  failures.set(key, n);
+  if (n >= FAILURES_PER_REPO) memory.paused.set(key, run.now + HOUR_MS);
+}
+
 /**
  * Asks again for stored runs that had not ended. A list only shows the newest runs, so one that ends
  * after it has left the list would stay "running" for ever. `leaveOut`: repositories whose stored runs
@@ -153,23 +189,16 @@ export async function refreshUnfinishedRuns(
   const pass: Pass = { asked: 0, readable: new Map() };
   const failures = new Map<string, number>();
   for (const due of await dueRuns(run, memory)) {
-    const key = due.full.toLowerCase();
     if (pass.asked >= REQUESTS_PER_PASS) break;
-    if (leaveOut.has(due.full)) continue;
-    if (run.now < (memory.paused.get(key) ?? 0)) continue;
+    if (isHeldBack(run, memory, leaveOut, due)) continue;
     const outcome = await askFor(run, pass, due);
     // Told to slow down: that says nothing about this run.
     if (run.limited || outcome === "later") break;
-    if (outcome !== "unanswered") {
-      memory.waiting.delete(due.row.externalId);
-      if (outcome === "written") done.upserted += 1;
-      else done.deleted += 1;
+    if (outcome === "unanswered") {
+      noteUnanswered(run, memory, failures, due);
       continue;
     }
-    putOff(run, memory, due.row.externalId);
-    const n = (failures.get(key) ?? 0) + 1;
-    failures.set(key, n);
-    if (n >= FAILURES_PER_REPO) memory.paused.set(key, run.now + HOUR_MS);
+    noteSettled(memory, done, due.row.externalId, outcome);
   }
   return done;
 }
