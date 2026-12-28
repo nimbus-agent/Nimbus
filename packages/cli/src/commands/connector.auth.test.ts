@@ -310,6 +310,13 @@ describe("runConnector auth — the scopes the reply names", () => {
     expect(out.stdout).not.toContain("no OAuth scopes");
   });
 
+  it("says what a monday.com token may do, for which there are no scopes", async () => {
+    const mock = createMockIpcClient([{ ok: true, serviceId: "monday", scopesGranted: [] }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runConnector(["auth", "monday", "--token", "k"]);
+    expect(out.stdout).toContain("A personal token can do everything its user can.");
+  });
+
   it("prints no empty list for an OAuth service without scopes", async () => {
     const reply = { ok: true, serviceId: "notion", scopesGranted: [], verified: "verified" };
     const mock = createMockIpcClient([reply]);
