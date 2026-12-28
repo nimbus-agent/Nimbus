@@ -35,6 +35,7 @@ function preflightFixture(opts: {
   event?: "preflight.briefReady" | "preflight.briefError";
   payload?: unknown;
   onParams?: (p: unknown) => void;
+  answerAfterMs?: number;
 }): void {
   const handlers = new Map<string, (params: unknown) => void>();
   setFixture({
@@ -44,7 +45,10 @@ function preflightFixture(opts: {
         if (method === "agents.preflight") {
           opts.onParams?.(params);
           if (opts.event !== undefined) {
-            setTimeout(() => handlers.get(opts.event as string)?.(opts.payload), 0);
+            setTimeout(
+              () => handlers.get(opts.event as string)?.(opts.payload),
+              opts.answerAfterMs ?? 0,
+            );
           }
           return { sessionId: "s" };
         }
@@ -93,6 +97,23 @@ describe("runPreflightCli — run mode", () => {
     await runPreflightCli(["HEAD", "--namespace", "n"]);
     expect(stdoutChunks.join("")).toContain("# Preflight");
     expect(process.exitCode).toBe(0);
+  });
+
+  it("waits longer than the usual limit of a brief: a person must approve each run first", async () => {
+    const envBefore = process.env["NIMBUS_BRIEF_TIMEOUT_MS"];
+    process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = "10";
+    preflightFixture({
+      event: "preflight.briefReady",
+      payload: { sessionId: "s", brief: "# Preflight", findings: makeValidPreflightBrief() },
+      answerAfterMs: 60,
+    });
+    try {
+      await runPreflightCli(["HEAD", "--namespace", "n"]);
+    } finally {
+      if (envBefore === undefined) delete process.env["NIMBUS_BRIEF_TIMEOUT_MS"];
+      else process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = envBefore;
+    }
+    expect(stdoutChunks.join("")).toContain("# Preflight");
   });
 
   it("sets exit code 1 when a downstream failed", async () => {
@@ -170,13 +191,13 @@ describe("runPreflightCli — run mode", () => {
     expect(stderrChunks.join("")).toContain("downstream unreachable");
   });
 
-  it("exits 2 with a generic message when briefError payload is not an object", async () => {
+  it("exits 2 naming the channel when the briefError payload is not an object", async () => {
     preflightFixture({ event: "preflight.briefError", payload: 42 });
     await expect(runPreflightCli(["HEAD", "--namespace", "n"])).rejects.toMatchObject({
       name: "CliExit",
       code: 2,
     });
-    expect(stderrChunks.join("")).toContain("Agent failed");
+    expect(stderrChunks.join("")).toBe("Malformed preflight.briefError payload\n");
   });
 
   it("exits 2 when the briefReady payload is not an object", async () => {

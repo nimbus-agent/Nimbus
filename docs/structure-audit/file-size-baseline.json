@@ -2,24 +2,12 @@
   "$comment": "Files at or over 500 lines when the file-size gate landed. Counts only go down: run `bun run audit:file-size --update` after a split. See scripts/structure-audit/check-file-size.ts.",
   "limit": 500,
   "files": {
-    "packages/gateway/src/agents/_lib/briefing-build.test.ts": 639,
-    "packages/gateway/src/agents/standup.test.ts": 608,
     "packages/gateway/src/computer-use/cu-gate.ts": 937,
-    "packages/gateway/src/connectors/connector-writes/agent-door-runtime.test.ts": 1323,
-    "packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts": 960,
-    "packages/gateway/src/connectors/connector-writes/agent-door-runtime.user-mcp.test.ts": 947,
-    "packages/gateway/src/connectors/connector-writes/d1-golden.test-helpers.ts": 501,
-    "packages/gateway/src/connectors/connector-writes/model-write-refusals.test.ts": 948,
-    "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts": 814,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 886,
-    "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/engine/executor.ts": 1868,
     "packages/gateway/src/engine/run-ask.ts": 772,
-    "packages/gateway/src/fleet/fleet-digest-extractors.test.ts": 988,
     "packages/gateway/src/ipc/connector-rpc-handlers/auth.test.ts": 1153,
     "packages/gateway/src/platform/assemble.ts": 1898,
-    "packages/gateway/test/e2e/user-mcp.e2e.test.ts": 1021,
-    "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": 1995,
-    "packages/gateway/test/unit/connectors/slack-sync.test.ts": 901
+    "packages/gateway/test/e2e/user-mcp.e2e.test.ts": 1021
   }
 }

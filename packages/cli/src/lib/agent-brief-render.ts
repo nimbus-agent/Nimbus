@@ -1,79 +1,10 @@
-import { envGet } from "../env.ts";
-import {
-  AgentBriefRouter,
-  type BriefNotificationSource,
-  type PendingBrief,
-} from "./agent-brief-router.ts";
 import { CliExit } from "./cli-exit.ts";
 
-// Re-exported so callers (agent-cli-dispatcher.ts) can import the return type of
-// `awaitAgentBrief` from this module instead of reaching into the router directly.
-export type { PendingBrief };
-
-/**
- * Default wall-clock a CLI caller waits for an agent brief.
- *
- * This is a CLIENT-side cap and it silently bounds the gateway's own
- * `[agents] synthesis_timeout_ms`: whichever is smaller wins, and the caller
- * only ever sees the client's error. At the previous 30_000 a gateway
- * configured for 90_000 could never deliver, so any local model slow enough to
- * need more than 30s was unusable for briefs through the CLI — a 14B-class
- * model renders `catchup` in ~41s. Raised so the local-first default path works
- * out of the box; lower it via NIMBUS_BRIEF_TIMEOUT_MS if you would rather fail
- * fast than wait.
- */
-const DEFAULT_TIMEOUT_MS = 120_000;
-
-/**
- * Resolve the brief timeout, honouring NIMBUS_BRIEF_TIMEOUT_MS.
- *
- * Read per call, never cached: tests and callers set the variable after this
- * module is imported. A non-positive or unparseable value falls back to the
- * default rather than throwing — a malformed override should not make every
- * brief unrunnable.
- */
-export function resolveBriefTimeoutMs(): number {
-  const raw = envGet("NIMBUS_BRIEF_TIMEOUT_MS");
-  if (raw === undefined || raw === "") return DEFAULT_TIMEOUT_MS;
-  // Number(), not parseInt(): parseInt stops at the first non-digit, so "40ms"
-  // becomes 40 and "1.5" becomes 1 — a 1ms timeout that fails every brief
-  // instantly, which is strictly worse than ignoring the override.
-  const n = Number(raw);
-  if (!Number.isSafeInteger(n) || n <= 0) return DEFAULT_TIMEOUT_MS;
-  return n;
-}
-
-/** One router per client, so listeners are registered once per agent name per connection. */
-const routers = new WeakMap<object, AgentBriefRouter>();
-
-function routerFor(client: BriefNotificationSource): AgentBriefRouter {
-  // No cast: an interface with a method member is assignable to `object`.
-  const existing = routers.get(client);
-  if (existing !== undefined) return existing;
-  const created = new AgentBriefRouter(client);
-  routers.set(client, created);
-  return created;
-}
-
-/**
- * Start awaiting an agent brief. The caller MUST call `bindSession` with the sessionId returned
- * by the `agents.*` call — notifications are broadcast to every session, so without it a
- * concurrent caller's brief can be mistaken for this one.
- */
-export function awaitAgentBrief<T>(
-  client: BriefNotificationSource,
-  agentName: string,
-  guard: (x: unknown) => x is T,
-  timeoutMs: number = resolveBriefTimeoutMs(),
-): PendingBrief<T> {
-  return routerFor(client).expect(agentName, guard, timeoutMs);
-}
-
-/** Shared with `expert.ts`, which renders the same gap outside this dispatcher. */
-export const EMPTY_INDEX_HINT =
+/** What a brief with nothing to report on says instead. */
+const EMPTY_INDEX_HINT =
   "No data indexed yet — run `nimbus init` in a git repository, or `nimbus connector sync <service>`, first.\n";
 /** In the demo, the index is seeded by `nimbus demo`, not by connecting a service. */
-export const DEMO_EMPTY_INDEX_HINT = "The demo index is empty — run nimbus demo to seed it.\n";
+const DEMO_EMPTY_INDEX_HINT = "The demo index is empty — run nimbus demo to seed it.\n";
 
 /**
  * A backticked `nimbus <cmd>` that does not already target the demo. `nimbus demo …` is left

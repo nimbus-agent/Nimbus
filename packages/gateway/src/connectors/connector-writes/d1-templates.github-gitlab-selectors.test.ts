@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { D1_SHA } from "./d1-golden.test-helpers.ts";
+import { D1_SHA } from "./d1-inputs.test-helpers.ts";
 import {
   GH_PR,
   GL_MR,

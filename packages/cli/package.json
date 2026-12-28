@@ -17,9 +17,9 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
-    "@nimbus-dev/client": "^0.24.0",
+    "@nimbus-dev/client": "^0.34.1",
     "@nimbus-dev/registry-format": "workspace:*",
-    "@nimbus-dev/sdk": "^3.0.0",
+    "@nimbus-dev/sdk": "^4.2.0",
     "ink": "^8.0.0",
     "pino": "^10.4.0",
     "react": "^19.3.1",

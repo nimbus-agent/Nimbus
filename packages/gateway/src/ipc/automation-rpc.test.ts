@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { upsertGraphEntity, upsertGraphRelation } from "../graph/relationship-graph.ts";
+import { upsertIndexedItemForSync } from "../index/item-store.ts";
+import { resolvePersonForSync } from "../people/linker.ts";
 import { AutomationRpcError, dispatchAutomationRpc } from "./automation-rpc.ts";
 import { seededDb } from "./testing/index-db.test-helpers.ts";
 
@@ -59,7 +61,7 @@ describe("watcher.validateCondition", () => {
     });
     const prId = upsertGraphEntity(db, {
       type: "pr",
-      externalId: "pr-1",
+      externalId: "i1",
       label: "feature",
       service: "github",
     });
@@ -79,6 +81,40 @@ describe("watcher.validateCondition", () => {
     expect(out.kind).toBe("hit");
     if (out.kind !== "hit") return;
     expect((out.value as { matchCount: number }).matchCount).toBe(1);
+  });
+
+  test("counts only what the named condition looks at, and refuses one it does not know", async () => {
+    const db = seededDb();
+    const at = 1_700_000_000_000;
+    for (const [externalId, type] of [
+      ["INC-1", "incident"],
+      ["INC-2", "incident"],
+      ["CFR-1", "error_issue"],
+    ] as const) {
+      const email = "dana@example.com";
+      const metadata = { assignee_emails: [email], assignedTo: { type: "user", email } };
+      const row = { service: "pagerduty", type, externalId, title: externalId, metadata };
+      upsertIndexedItemForSync({ db, depth: "full" }, { ...row, modifiedAt: at, syncedAt: at });
+    }
+    const dana = resolvePersonForSync(db, { canonicalEmail: "dana@example.com" });
+    const target = { type: "person", externalId: dana };
+    const count = async (conditionType?: string) => {
+      const params = {
+        graphPredicateJson: JSON.stringify({ relation: "owned_by", target }),
+        sinceMs: 0,
+        ...(conditionType === undefined ? {} : { conditionType }),
+      };
+      const out = await dispatchAutomationRpc({ method: "watcher.validateCondition", params, db });
+      return out.kind === "hit" ? out.value : out;
+    };
+
+    expect(await count("incident_opened")).toEqual({ matchCount: 2 });
+    expect(await count("alert_fired")).toEqual({ matchCount: 0 });
+    // An older desktop app does not say for which condition it asks.
+    expect(await count()).toEqual({ matchCount: 3 });
+    await expect(count("no_such_condition")).rejects.toThrow(
+      'Unsupported conditionType "no_such_condition"',
+    );
   });
 
   test("rejects malformed graphPredicateJson with RPC error -32602", async () => {
@@ -107,7 +143,7 @@ describe("watcher.validateCondition", () => {
     });
     const prId = upsertGraphEntity(db, {
       type: "pr",
-      externalId: "pr-1",
+      externalId: "i1",
       label: "SECRET_TOKEN_xyz",
       service: "github",
     });

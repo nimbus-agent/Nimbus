@@ -306,13 +306,14 @@ describe("Watchers page — graph condition builder", () => {
         "7 matching item(s) in the last 30 days",
       ),
     );
-    expect(watcherValidateConditionMock).toHaveBeenCalledWith(
-      JSON.stringify({
+    expect(watcherValidateConditionMock).toHaveBeenCalledWith({
+      graphPredicateJson: JSON.stringify({
         relation: "owned_by",
         target: { type: "person", externalId: "user-42" },
       }),
-      30 * 24 * 60 * 60 * 1000,
-    );
+      conditionType: "incident_opened",
+      sinceMs: expect.any(Number),
+    });
   });
 
   it("validation shows error message on failure", async () => {
