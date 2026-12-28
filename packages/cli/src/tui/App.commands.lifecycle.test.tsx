@@ -194,7 +194,7 @@ describe("/standup", () => {
     stub.emit("standup.briefError", null);
     stub.emit("standup.briefError", { sessionId: "standup-1" });
     await flush();
-    expect(app.frame()).toContain("❌ The standup failed");
+    expect(app.frame()).toContain("❌ Malformed standup.briefError payload");
   });
 
   test("Ctrl+C stops waiting; the brief that comes later is dropped", async () => {
