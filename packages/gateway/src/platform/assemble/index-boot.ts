@@ -33,6 +33,7 @@ import {
   embedQueryDualOutcome,
 } from "../../embedding/embedding-readiness.ts";
 import type { EmbeddingRuntime as ConcreteEmbeddingRuntime } from "../../embedding/embedding-runtime.ts";
+import { dropSymbolsWithoutItemOnce } from "../../graph/item-nodes.ts";
 import {
   LocalIndex,
   type LocalIndexOptions,
@@ -90,14 +91,20 @@ export function runSecurityFindingsBackfill(
   }
 }
 
-/** Discord messages dated by their sync get their own date. A failure waits for the next start. */
-function correctDiscordDates(db: Database, logger?: Pick<Logger, "error">): void {
-  try {
-    correctDiscordMessageDates(db);
-  } catch (err) {
-    logger?.error(
-      `Discord message dates were not corrected: ${err instanceof Error ? err.message : String(err)}`,
-    );
+/** What earlier versions stored wrong, and what to log when correcting it fails. */
+const CORRECTIONS: readonly (readonly [failed: string, correct: (db: Database) => unknown])[] = [
+  ["Discord message dates were not corrected", correctDiscordMessageDates],
+  ["functions gone from the code were not dropped from the graph", dropSymbolsWithoutItemOnce],
+];
+
+/** A correction that fails waits for the next start. */
+function correctOlderRows(db: Database, logger?: Pick<Logger, "error">): void {
+  for (const [failed, correct] of CORRECTIONS) {
+    try {
+      correct(db);
+    } catch (err) {
+      logger?.error(`${failed}: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 }
 
@@ -166,7 +173,7 @@ export function openGatewaySqlite(
     throw err;
   }
   runSecurityFindingsBackfill(db, logger);
-  correctDiscordDates(db, logger);
+  correctOlderRows(db, logger);
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());
