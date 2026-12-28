@@ -370,7 +370,7 @@ describe("oncall", () => {
 });
 
 describe("standup", () => {
-  /** Mirrors `standup.test.ts`'s own `insertItem` — same rationale as `oncall`'s above: that file
+  /** Mirrors `insertItem` of `testing/standup.test-helpers.ts` — same rationale as `oncall`'s above: that file
    * hand-inserts directly into `item` rather than through a connector-sync fixture. Keeps the
    * `meta` parameter the original carries (needed to seed `selectMergedPrs`'s `$.merged_at` /
    * `selectTicketsOpened`'s `$.created_at_ms` event fields), even though the one populated-lane

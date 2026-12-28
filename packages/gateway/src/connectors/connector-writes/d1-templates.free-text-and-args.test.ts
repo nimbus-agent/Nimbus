@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FULL_INPUT, MIN_INPUT } from "./d1-golden.test-helpers.ts";
+import { FULL_INPUT, MIN_INPUT } from "./d1-inputs.test-helpers.ts";
 import { modelWriteRefusal } from "./model-write-refusals.ts";
 import {
   OFFERED,
