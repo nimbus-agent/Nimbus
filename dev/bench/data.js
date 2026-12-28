@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798430983913,
+  "lastUpdate": 1798435306150,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "40aa01056f348d881b559447306fa925af09d677",
-          "message": "feat(gateway): the remediation approval prompt shows the blast radius, and the listing prints each undo command (Phase 17 one-tap rollback) (#2077)\n\nPhase 17 row \"One-tap rollback (blast-radius preview inline) + undo the\ncopilot's own action\", the part that was still missing after IC5a/IC5b.\n\n## What was missing\n\nIC5a/IC5b already derive a rollback proposal with a blast radius and run\nit through the remediation executor, and `nimbus incident undo <act_id>`\nalready reverses a reversible action once. But the blast radius was only\nin the `nimbus incident remediate <id>` listing, not in the executor's\napproval prompt, so `nimbus oncall pushed <id> --remediate` approved a\nrollback with no blast radius on screen at all.\n\n## What this changes\n\n- **The blast radius is in the executor's own prompt** on every door\nthat reaches the remediation executor (`incident remediate --pick`,\n`oncall pushed --remediate`, `incident undo`), right after the\nreversibility line:\n  ```\n  Proposed by: the incident engine\n  Reversibility: reversible - nimbus incident undo can reverse it\n  Blast radius: service payments, environment prod\n  Depends on it: checkout\n  ```\nOther forms: `Depends on it: nothing declared (depends_on)`, a truncated\nlist, an unbound record's `unknown` line, `not recorded`, and for an\nundo `Blast radius (as recorded when the action ran): ...`.\n- **It is display data that the gateway sets** (`engineProposal.blast`).\nOnly `incident/remediation.ts` `buildRemediationAction` builds an engine\nproposal (static D46(c), unchanged). It takes the blast radius from the\nderivation that just proved the proposal is still offered, or from the\nstored evidence for an undo.\n- **No provider text reaches the prompt this way.** A name reaches the\nprompt only if it is a plain configuration id (`BLAST_NAME_RE`,\n`^[A-Za-z0-9._:/@+-]{1,128}$`, at most 20 dependents). Otherwise the\nprompt says `not shown - a name in it is not a plain configuration id;\ncheck depends_on before approving`, never silence and never \"not\nrecorded\". `assertEngineProposal` refuses any other shape before any\naudit row.\n- **No gate decision reads it.** It changes no tool, input, credential,\nconfirm text or approval.\n- **The undo command is printed for you.** `nimbus incident remediate\n<id>` now prints the exact `nimbus incident undo <act_id>` beside each\nof that record's actions that can still be undone.\n\n## What is deliberately not built (stated in the docs)\n\n- **No undo without an id.** Antigravity review round 1 found three\nproblems with it: `updated_at_ms` moves on an undo retry and on the\nstale sweep, so \"the latest\" is unstable; it would skip an irreversible\nlatest action and reverse an older one instead; and it crosses records.\nA stable executed-at time needs a migration, so this stays open on the\nroadmap row with the reason.\n- **No one-keystroke Wave 4 rollback.** The Argo CD rollback and its\ninverse are Wave 4 and keep their typed confirmation (D41).\n- **The blast radius is the declared `depends_on` graph only**, not live\ntraffic.\n\nNo migration, IPC method, allowlist change, new invariant or static-rule\nnumber. I57 (b)'s text is extended in `docs/SECURITY-INVARIANTS.md`,\nwith a new enforcement pin (3b) in `security-invariants.test.ts`.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- 7,562 tests passed across\n`packages/gateway/src/{engine,incident,runbook}`,\n`ipc/incident-rpc.test.ts` and `packages/cli/src/commands`.\n- Red-proof: removing the blast wiring fails 4 remediation tests.\n- Antigravity reviewed the spec and code in 2 rounds (round 1: changes\nrequested, which led to the reduced scope above; round 2: only spec\nwording and missing tests, now addressed).\n\n## Docs\n\nUpdated in this PR: `docs/SECURITY-INVARIANTS.md` (I57 (b)),\n`docs/architecture.md`, `docs/cli-reference.md` and `docs/roadmap.md`\n(the row stays open with a progress note).\n\nThe shared status docs are batched for the round's last PR (owner rule).\nTheir proposed text is in the handoff file: CLAUDE.md/GEMINI.md, top of\nCHANGELOG, docs/README.md.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Remediation approval prompts now show the affected service,\nenvironment, and dependent services when available, including when the\nlist is truncated. They indicate when blast-radius details are missing\nor unverified.\n  * Undo prompts show the blast radius recorded when the action ran.\n* Remediation history now includes an undo command with the action ID\nfor actions that can still be undone.\n* **Documentation**\n* Updated incident command references and product documentation to\ndescribe blast-radius details and undo commands.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-22T16:32:16Z",
-          "tree_id": "22190cdf93cd951879a06378b3694f73155da6e2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/40aa01056f348d881b559447306fa925af09d677"
-        },
-        "date": 1795365684023,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 170.01887719999687,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 172.4333159499998,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.2280244999998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e810b74f603c111e62c81eaeabef9a9e9c863b5f",
+          "message": "test: split the long gateway IPC tests (#2733)\n\nFive gateway IPC test files were between 501 and 2,074 lines long. They are now seventeen files of at most 423 lines, one subject per file, and the five leave the list of files that may be over 500 lines.\n\n| Before | After |\n| --- | --- |\n| `ipc/automation-rpc.test.ts` (2,074 lines) | watchers, workflows, and four files for extensions: reading, lifecycle, requirements, install |\n| `ipc/server/dispatchers-coverage.test.ts` (1,399) | model and team, index and delivery, profile/LAN/session, automation and diagnostics |\n| `ipc/server/dispatchers-chain.test.ts` (1,001) | the core chain, the approval brokers, decisions/clip/migration |\n| `ipc/security-rpc.test.ts` (517) | the scan, its parameters |\n| `ipc/server/dispatchers-rethrow-and-miss.test.ts` (501) | the rethrow arm, the unserved verb |\n\n**No test changed.** The same 262 tests run with the same 523 assertions and the same names, none skipped. A comparison of the old and new files, token by token, finds every old statement in exactly one new file, except the setup that now comes from helpers that already existed: the database list and its clean-up in three of the files, and one `makeCtx`. The new files also pass in one process without isolation, in both file orders.\n\n`seededDb`, which the clip tests had too, now has one copy in `ipc/testing/index-db.test-helpers.ts`, so two clip test files change one import.\n\nReferences to the old names are updated in `docs/SECURITY-INVARIANTS.md`, three comments and `package.json`. There, `test:coverage:security` names the files by prefix, so it now runs `security-rpc.coverage.test.ts` as well.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T07:11:06+02:00",
+          "tree_id": "0a2569591d78f04ff9609b5d0e519f2cdfde7b87",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e810b74f603c111e62c81eaeabef9a9e9c863b5f"
+        },
+        "date": 1798435299360,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 290.6023970500013,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 290.9715854500042,
             "unit": "ms"
           }
         ]
