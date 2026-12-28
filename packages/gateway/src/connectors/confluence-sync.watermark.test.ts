@@ -143,8 +143,12 @@ describeWithFetchRestore("confluence-sync", () => {
 
     const sync = createConfluenceSyncable({ ensureConfluenceMcpRunning: async () => {} });
     await sync.sync(ctx, cursor);
-    // CQL should reference lastModified > "<watermark>" (incremental branch)
-    expect(fetchedUrl).toContain("lastModified+%3E");
+    // Minutes before now, never a written date-time: that would be read in the account's time zone.
+    const cql = new URL(fetchedUrl).searchParams.get("cql") ?? "";
+    const minutes = Number(/lastModified >= now\("-(\d+)m"\)/.exec(cql)?.[1]);
+    const since = (Date.now() - Date.parse("2026-04-01T12:00:00.000Z")) / 60_000;
+    expect(minutes).toBeGreaterThanOrEqual(Math.floor(since));
+    expect(minutes).toBeLessThan(since + 15);
   });
 
   // -------------------------------------------------------------------------
