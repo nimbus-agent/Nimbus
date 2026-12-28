@@ -58,6 +58,35 @@ describe("EmbeddingWorkerCore", () => {
     ]);
   });
 
+  it("is idle only when set up, past its first pass, and with no item or query under way", async () => {
+    const steps: (() => void)[] = [];
+    const wait = () => new Promise<void>((done) => steps.push(done));
+    const db = makeDb();
+    db.run(
+      "INSERT INTO item (id, service, type, title) VALUES ('idle-1', 'github', 'issue', 'one')",
+    );
+    const core = new EmbeddingWorkerCore({
+      sendToMain: () => {},
+      setup: async () => ({
+        db,
+        pipeline: makePipeline({ backfillAll: wait, embedItem: wait }),
+      }),
+    });
+    expect(core.isIdle()).toBe(false);
+    core.handleMessage(INIT_MSG);
+    await Bun.sleep(0);
+    expect(core.isIdle()).toBe(false);
+    steps.shift()?.();
+    await core.idle();
+    expect(core.isIdle()).toBe(true);
+    core.handleMessage({ type: "embed_item", itemId: "idle-1" });
+    expect(core.isIdle()).toBe(false);
+    await Bun.sleep(0);
+    steps.shift()?.();
+    await core.idle();
+    expect(core.isIdle()).toBe(true);
+  });
+
   it("init where setup throws posts init_error and stays not-ready", async () => {
     const posts: unknown[] = [];
     const setup: EmbeddingWorkerSetup = async () => {
