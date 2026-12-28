@@ -19,7 +19,7 @@ import {
  *
  * `browserProfileDir === ""` is the config default meaning "use `<configDir>/computer-use/profile`"
  * (spec § 9). Resolving THAT default needs `configDir`, which is not part of `CuGateDeps` — so
- * `platform/assemble.ts`, the wiring layer that already holds `configDir`, fills it in before
+ * `platform/assemble/computer-use-boot.ts`, the wiring layer that holds `configDir`, fills it in before
  * `CuGateDeps` is built, exactly as it must for every other `[computer_use]` value.
  *
  * An empty string is passed through rather than guessed at, and that is now load-bearing rather

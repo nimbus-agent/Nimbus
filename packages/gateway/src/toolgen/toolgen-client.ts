@@ -361,7 +361,7 @@ export function wireToolProtocol(
  * carries `NIMBUS_SANDBOX_POLICY_JSON` — asserted directly in `toolgen-client.test.ts`.
  *
  * `onExit`, when supplied, fires once the child has actually exited — for ANY reason, including a
- * crash, not only a graceful `close()`. The wiring caller (`platform/assemble.ts`) uses it to call
+ * crash, not only a graceful `close()`. The wiring caller (`platform/assemble/toolgen-boot.ts`) uses it to call
  * `ToolgenRegistry.markTerminated`, so a dead tool stops being offered to the model and stops
  * counting against the session's tool budget (`forSession`/`countForSession`) the moment it is
  * actually dead, rather than only when something later happens to notice. Firing it after an

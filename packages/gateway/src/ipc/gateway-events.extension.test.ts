@@ -37,8 +37,8 @@ function stubAutoUpdateDeps(): AutoUpdateRpcDeps {
 
 describe("extension.stateChanged", () => {
   test("covers the five RUNTIME mutations, not the boot verification pass", () => {
-    // `verifyExtensionsBestEffort` runs ONCE at boot (`assemble.ts:3309`), before anyone is
-    // tailing, so a signature-disable is not a streamable event — `nimbus extension list`/`info`
+    // `verifyExtensionsBestEffort` runs ONCE at boot (`platform/assemble/extension-boot.ts`), before
+    // anyone is tailing, so a signature-disable is not a streamable event — `nimbus extension list`/`info`
     // already surface it. Only owner-initiated IPC mutations happen while someone is watching.
     const actions: ExtensionStateChangedPayload["action"][] = [
       "install",

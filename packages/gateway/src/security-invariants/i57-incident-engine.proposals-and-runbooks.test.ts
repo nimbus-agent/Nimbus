@@ -3,6 +3,7 @@ import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import {
   ownerGatesOf,
   read,
+  readAssembleFamily,
   readDirConcat,
   readTauriBridge,
 } from "../../test/helpers/security-invariants.ts";
@@ -213,10 +214,16 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
       expect(push, forbidden).not.toContain(forbidden);
     }
     // The one wiring site hands the push the listing and nothing else.
-    const asm = await read("packages/gateway/src/platform/assemble.ts");
-    expect(asm).toContain(
+    const boot = await read("packages/gateway/src/platform/assemble/incident-boot.ts");
+    expect(boot).toContain(
       "oncallPush.bindTopProposal((recordId) => remediation.topProposal(recordId));",
     );
+    const binders = Object.entries(await readAssembleFamily()).filter(([, text]) =>
+      text.includes("bindTopProposal("),
+    );
+    expect(binders.map(([rel]) => rel)).toEqual([
+      "packages/gateway/src/platform/assemble/incident-boot.ts",
+    ]);
     // `topProposal` lists (derive, store, revive) and picks; it builds no action and builds no executor.
     const rem = await read("packages/gateway/src/incident/remediation.ts");
     const start = rem.indexOf("function topProposal(");
@@ -301,10 +308,11 @@ describe("I57 (c) - a runbook parameter interpolates only typed record fields, a
     expect(run).not.toContain("buildAgentWriteExecutor");
     expect(run.split("executor.execute(action)").length - 1).toBe(1);
     expect(run).toContain("const incident = mintIncidentLink(db, recordId);");
-    const asm = await read("packages/gateway/src/platform/assemble.ts");
-    const at = asm.indexOf("const runbooks = createRunbooks({");
-    expect(asm.slice(at, at + 500)).toContain("makeExecutor: incidentExecutor,");
-    expect(asm).toContain("return incidentExecutorFactory(o);");
+    const boot = await read("packages/gateway/src/platform/assemble/incident-boot.ts");
+    const at = boot.indexOf("const runbooks = createRunbooks({");
+    expect(at).toBeGreaterThan(-1);
+    expect(boot.slice(at, at + 500)).toContain("makeExecutor: incidentExecutor,");
+    expect(boot).toContain("return incidentExecutorFactory(o);");
     // Nothing the model, an outside agent or a workflow reaches imports the runbook module.
     for (const rel of [
       "packages/gateway/src/engine/connector-write-agent-tools.ts",

@@ -165,7 +165,7 @@ function rpcCtx(
     // as `gateDeps` above, now that `ToolgenRpcCtx` carries it (Task 4).
     invokeDeps: undefined as unknown as ToolgenRpcCtx["invokeDeps"],
     saveDeps: deps,
-    // The REAL production closures, bound exactly as `platform/assemble.ts` binds them.
+    // The REAL production closures, bound exactly as `platform/assemble/toolgen-boot.ts` binds them.
     removeScript: (toolId) => removeToolScript(configDir, toolId),
     removeSavedDir: (toolId) => removeSavedTool(configDir, toolId),
     revokeCredentialsForTool: (toolId) => deleteCredentialsForTool(vault, toolId),
@@ -173,7 +173,7 @@ function rpcCtx(
 }
 
 /** A second gateway boot over the same durable state: fresh handle, fresh registry, the two real
- * boot passes in the order `platform/assemble.ts` runs them. */
+ * boot passes in the order `platform/assemble/toolgen-boot.ts` runs them. */
 async function rebootAndLoad(
   configDir: string,
   vault: NimbusVault,

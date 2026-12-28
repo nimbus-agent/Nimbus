@@ -155,8 +155,8 @@ export function buildSaveDeps(gw: GatewayHandle, configDir: string): ToolgenSave
   };
 }
 
-/** The production shape of `platform/assemble.ts`'s `toolgenInvokeDeps.spawn`, reproduced against
- * this harness's test doubles rather than the real Vault/broker. */
+/** The production shape of `platform/assemble/toolgen-boot.ts`'s `toolgenInvokeDeps.spawn`, reproduced
+ * against this harness's test doubles rather than the real Vault/broker. */
 function buildInvokeSpawn(
   gw: GatewayHandle,
   configDir: string,

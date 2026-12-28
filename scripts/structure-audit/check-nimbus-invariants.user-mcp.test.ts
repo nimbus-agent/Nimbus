@@ -21,7 +21,7 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
     file(`${SRC}engine/executor.ts`, "if (action.userMcpCall !== undefined) {}"),
     file(`${SRC}engine/user-mcp-call-block.ts`, "export const x = (a) => a.userMcpCall;"),
     file(`${SRC}connectors/lazy-mesh/mesh/user-mcp-layer.ts`, "listUserMcpToolDefinitions(id) {}"),
-    file(`${SRC}platform/assemble.ts`, "mesh.listUserMcpToolDefinitions(id);"),
+    file(`${SRC}platform/assemble/capture-door-boot.ts`, "mesh.listUserMcpToolDefinitions(id);"),
     file(`${SRC}ipc/connector-rpc.ts`, "mesh.listUserMcpToolDefinitions(id);"),
     file(
       `${SRC}connectors/connector-writes/door-approval-store.ts`,
@@ -191,6 +191,7 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
     `${SRC}connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts`,
     `${SRC}ipc/capture-rpc.ts`,
     `${SRC}engine/run-ask.ts`,
+    `${SRC}platform/assemble.ts`,
   ])("(h) the stripped user-MCP lister named in %s is refused", (path) => {
     expect(
       checkUserMcpDoorReach(add(path, "m.listUserMcpToolDefinitions(id);")).map((v) => v.rule),
@@ -205,6 +206,7 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
     `${SRC}connectors/connector-writes/agent-door-describe.ts`,
     `${SRC}connectors/connector-writes/agent-door-runtime.ts`,
     `${SRC}connectors/connector-writes/agent-door-runtime/constants.ts`,
+    `${SRC}platform/assemble.ts`,
   ])("(h) the injected user-MCP lister named in %s is refused", (path) => {
     expect(
       checkUserMcpDoorReach(add(path, "await deps.listUserMcpDefinitions?.(id);")).map(
@@ -221,7 +223,7 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
     `${SRC}ipc/connector-rpc-handlers/agent-writes-user-mcp.ts`,
     `${SRC}ipc/connector-rpc-handlers/model-writes.ts`,
     `${SRC}ipc/connector-rpc.ts`,
-    `${SRC}platform/assemble.ts`,
+    `${SRC}platform/assemble/capture-door-boot.ts`,
   ])("(h) the injected user-MCP lister may be named in %s", (path) => {
     expect(checkUserMcpDoorReach(add(path, "await deps.listUserMcpDefinitions?.(id);"))).toEqual(
       [],

@@ -111,7 +111,7 @@ const D26_LANE_CONSTRUCTORS: readonly { name: string; allowed: readonly string[]
     name: "openBrowserLane",
     allowed: [
       "packages/gateway/src/computer-use/cu-lanes/browser.ts", // the definition
-      "packages/gateway/src/platform/assemble.ts", // the sole production wiring site
+      "packages/gateway/src/platform/assemble/computer-use-boot.ts", // the sole production wiring site
     ],
   },
   {
@@ -126,7 +126,7 @@ const D26_LANE_CONSTRUCTORS: readonly { name: string; allowed: readonly string[]
     name: "openTerminalLane",
     allowed: [
       "packages/gateway/src/computer-use/cu-lanes/terminal.ts", // the definition
-      "packages/gateway/src/platform/assemble.ts", // the sole production wiring site
+      "packages/gateway/src/platform/assemble/computer-use-boot.ts", // the sole production wiring site
     ],
   },
 ];

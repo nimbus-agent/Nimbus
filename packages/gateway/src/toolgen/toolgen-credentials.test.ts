@@ -267,7 +267,7 @@ describe("deleteCredentialsForTool", () => {
   // rejection left every REMAINING bearer token in the keychain under a tool id that had just
   // been revoked: the exact leak this function exists to close, reintroduced by a transient
   // error. Same guarantee, and the same rationale, as the `revokeCredentials` closure in
-  // `platform/assemble.ts`. Reverting the per-key try/catch reproduces it: "b" and "c" survive.
+  // `platform/assemble/toolgen-credential-wiring.ts`. Reverting the per-key try/catch reproduces it: "b" and "c" survive.
   test("one key's delete REJECTING does not strand the keys after it", async () => {
     const base = memoryVault();
     const attempted: string[] = [];

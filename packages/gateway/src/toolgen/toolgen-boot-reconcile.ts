@@ -230,7 +230,7 @@ export async function reconcileSavedTools(
 
 /**
  * Boot-time wrapper around `reconcileSavedTools`: mirrors `sweepToolgenCredentialsOrWarn` /
- * `reconcileOrphanedCuSessionsOrWarn` in `platform/assemble.ts` — a reconciliation failure (a
+ * `reconcileOrphanedCuSessionsOrWarn` in `platform/assemble/boot-misc.ts` — a reconciliation failure (a
  * database error, an unreadable `saved/` root) must NOT abort gateway startup. This is bookkeeping:
  * nothing downstream depends on this pass having completed for a specific tool this boot, and a
  * tool simply keeps whatever `disabled_reason` it already had in the database until the next
