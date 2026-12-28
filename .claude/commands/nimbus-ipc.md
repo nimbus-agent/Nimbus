@@ -156,7 +156,7 @@ Health states: `healthy` \| `not_configured` \| `degraded` \| `error` \| `rate_l
 | `watcher.pause` / `watcher.resume` | request | Disable / re-enable a watcher by `id` |
 | `watcher.listHistory` | request | Past fire events for a watcher (`{ watcherId, limit }`) |
 | `watcher.listCandidateRelations` | request | Graph relation types a watcher condition can name |
-| `watcher.validateCondition` | request | Check a condition before saving it |
+| `watcher.validateCondition` | request | Check a graph predicate before saving it, and count the items since `sinceMs` that satisfy it; with `conditionType`, only the items that condition looks at |
 
 There is no `watcher.update` handler (the LAN `WRITE_METHODS` set still names one). A firing is
 broadcast as `watcher.fired` on the `gateway.event` envelope.

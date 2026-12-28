@@ -2242,7 +2242,8 @@ firing on every qualifying event, and these limits are known:
 #### Graph-aware watcher example (Phase 4 §2)
 
 A watcher can additionally reference the relationship graph to narrow when it
-fires. For example, "alert any PagerDuty incident *owned by me*":
+fires. For example, "tell me about PagerDuty incidents *assigned to me*" (`externalId` is the person's id
+in the index, as `nimbus people search` prints it):
 
 ```json
 {
@@ -2250,16 +2251,23 @@ fires. For example, "alert any PagerDuty incident *owned by me*":
   "condition_json": { "filter": { "service": "pagerduty" } },
   "graph_predicate_json": {
     "relation": "owned_by",
-    "target": { "type": "person", "externalId": "gh:42" }
+    "target": { "type": "person", "externalId": "3fa2c1d0-…" }
   }
 }
 ```
 
 Logical relation kinds map to concrete `graph_relation.type` edges:
 
-- `owned_by`      → `authored` | `opened` | `posted`
+- `owned_by`      → person → item via `assigned` | `authored` | `opened` | `posted`
 - `upstream_of`   → item → target via `belongs_to` / `targets` / `in_repo` / `defined_in` / `depends_on`
 - `downstream_of` → target → item via the same set (direction reversed)
+
+**Only `owned_by` on `incident_opened` can match today.** Of the three watched item types only an incident has a
+person (`assigned`, below), and none has an edge of the second set. The descriptions `watcher.listCandidateRelations`
+returns, which the desktop form shows, say so. The predicate is applied to every item that arrived, before the
+limit of five a fire holds, and a person is looked up through `people/person-store.ts` `currentPersonId`, so a
+predicate that names a person who was merged into another still works (since 2026-12-28; before, the item was
+looked up by its id at the service, so no predicate could match).
 
 The feature is gated by `[automation].graph_conditions = true` in `nimbus.toml`
 (default enabled for v0.1.0).
@@ -2274,9 +2282,8 @@ own incoming side (`clearIncomingRelationsOfType`) so a re-sync or re-open never
 leaves a stale edge; a service-type actor (auto-ack/auto-resolve) attributes to
 nobody without counting as a loss. `resolves` is read by `nimbus catchup`,
 `nimbus expert`'s `subIncidentResolved` lane, and `nimbus negotiate`'s incidents
-lane. `assigned` is read by that lane and, with `resolves`, by `nimbus standup` and `nimbus oncall`. **Not** wired
-into the `owned_by` / `upstream_of` / `downstream_of` watcher `graph_predicate_json`
-kinds above — a watcher cannot filter on either edge yet.
+lane. `assigned` is read by that lane, by the watcher relation `owned_by` above and, with
+`resolves`, by `nimbus standup` and `nimbus oncall`. A watcher cannot filter on `resolves`.
 
 Beside it, `syncErrorIssueGraph` emits `person --assigned--> error_issue` from a
 Sentry error issue's stored `metadata.assignedTo` actor (a `type: "user"` actor with
