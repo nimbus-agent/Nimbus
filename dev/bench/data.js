@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798468751763,
+  "lastUpdate": 1798470557765,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5e076dbfbda4436094b259242346273d21d0e2a8",
-          "message": "refactor(gateway): split engine/executor.ts, moving the prompt display and audit shaping to executor/ (no behaviour change) (#2117)\n\n## Why\n\nOwner's 500-line ruling (2026-11-23). `engine/executor.ts` is the HITL\nconsent gate (non-negotiable 2), so this split moves only what is not a\ncheck: the consent-prompt display and redaction code, the audit-shaping\nhelpers and three small type predicates. The gate stays whole.\n\n## Layout\n\n| File | Lines | Holds |\n| --- | --- | --- |\n| `engine/executor.ts` | 1957 (was 2460) | `HITL_REQUIRED_BACKING` and\nits frozen view, the `ToolExecutor` class with every ordered phase\n(gate, execute, approval, prepare, preflight, bound dispatch,\nbefore-state, confirm, standing-rule wiring, the egress append before\ndispatch, the drift check), the gate records, reasons, scopes,\n`auditPayload`, `isOwnerOnlyActionType`; re-exports the moved public\nnames |\n| `engine/executor/consent-display.ts` | 401 |\n`redactPayloadForConsentDisplay`, `consentDisplayPayload`,\n`formatConsentPrompt` and the prompt-line builders |\n| `engine/executor/audit-shape.ts` | 110 | `auditedAction` with its\nprojection helpers, `boundValuesDigest` |\n| `engine/executor/action-types.ts` | 31 | `isUserMcpActionType`,\n`isStandingRuleActionType`, `usesPromptText` |\n\n`executor.ts` stays over 500 lines and its baseline entry is lowered\nfrom 2460 to 1957 by `audit:file-size --update`. This is the allowed\nexception: the class alone is about 1000 lines and is one ordered\nsequence of phases, and the frozen set (about 255 lines) must stay\nmodule-private beside it.\n\n## What stayed, on purpose\n\n`HITL_REQUIRED_BACKING` is not exported and is read by nothing outside\n`executor.ts`. Not moved, because each one decides something:\n`gateRefusal`, `ownerOutcome`, `refuseGate`, `withPrepared`,\n`gateResultOf`, `isOwnerOnlyActionType`, `requiredByPolicy`, every phase\nmethod, `auditExtrasOf` and `auditPayload`. The gate still reads\n`HITL_REQUIRED.has(action.type)` and `isUserMcpActionType(action.type)`\nat the same call sites.\n\n## New exports (none was exported before from these modules)\n\nEvery binding is a pure function of its arguments: no write, no\napproval, no audit append, no handle. None sets `hitlStatus`.\n`audit:split-privacy` makes `engine/executor/` importable only by\n`executor.ts`, its siblings and tests.\n\n- `action-types.ts`: `isUserMcpActionType`, `isStandingRuleActionType`,\n`usesPromptText` (were exported from `executor.ts`; still are, by\nre-export).\n- `consent-display.ts`: `redactPayloadForConsentDisplay`,\n`consentDisplayPayload`, `formatConsentPrompt` (were exported from\n`executor.ts`; re-exported). New cross-module only: `hasPlanText`,\n`omitPlanText` (string tests and key omission, used by\n`audit-shape.ts`).\n- `audit-shape.ts`: `auditedAction` and `boundValuesDigest` (private on\nmain; they return a value and write nothing, and a caller outside\n`executor.ts` cannot reach them).\n\nThe exported key list of `executor.ts` is identical before and after\n(checked on this commit and on main).\n\n## Static rules and pins repointed (each red-proved)\n\nRules that name `executor.ts` and whose text stayed there need no change\n(D22 dispatch, D39(e), D40, D41, D42, D44(c) to (e), D46(c) and (e), the\nI2 to I4 pins, i15, i22, i53, i54, i55, i58, i59, i60): the\n`connectors.dispatch` call, the phases, `requestApproval` calls,\n`standingRuleStep`, the frozen set and its literals all stay.\n\nRepoints, with the executor entry REPLACED because the text left the\nfile:\n- D49(c) `proposer:` property: `executor.ts` replaced by\n`executor/audit-shape.ts`. Red-proof: a `proposer:` property added to\n`executor.ts` fails D49(c).\n- D44(a) `WorkflowProvenance` and `fieldSources`: `executor.ts` replaced\nby `executor/audit-shape.ts`. Red-proof: the type named in `executor.ts`\nfails D44(a) and the `workflow-provenance.sync.test.ts` readers test;\n`fieldSources` in `consent-display.ts` fails D44(a).\n- `workflow-provenance.sync.test.ts` readers, `i28` labelSource list\n(both lists), `i29` AD4 projection pin, `i42` display pin, `i57`\nrunbook, blast and proposer pins: read the module that now holds the\ntext. Red-proofs: deleting `labelSource: proposer.labelSource,` from\n`audit-shape.ts` fails i29; deleting the user-MCP display branch fails\ni42; deleting `...blastPromptLines(action.engineProposal),`, `\"Proposed\nby: the incident engine\",` or the runbook line fails i57.\n\nAdded one exact path (the text stays in `executor.ts` too, so this is\nthe only widening, by one file each and not a glob):\n- D49(g) `userMcpCall`: `executor/audit-shape.ts` and\n`executor/consent-display.ts`. Red-proof: the name in `action-types.ts`\nfails.\n- D34(c) `\"extension.migrate\"` literal: `executor/consent-display.ts`.\nRed-proof: the literal in `action-types.ts` fails.\n- D50 `\"workflow.import\"` literal and D51 `\"tool.model.invoke\"` literal:\n`executor/action-types.ts` (the `usesPromptText` predicate). Red-proof:\neither literal in `audit-shape.ts` (or `workflow.import` in\n`consent-display.ts`) fails D50 or D51.\n\nBefore these edits the checker reported exactly these six rules on the\nnew files and nothing else.\n\n## Docs\n\n`docs/SECURITY-INVARIANTS.md` (I42, I47, I59, I60 wiring lines; D34,\nD44, D49(c) and (g), D50 prose; the display paragraph and the\nlabel-source paragraph) and four source comments that cited `executor.ts\nSENSITIVE_PAYLOAD_KEY` or `formatConsentPrompt` now name the module that\nholds them. CLAUDE.md, GEMINI.md, the skills, roadmap and architecture\nneed no change: they point at `executor.ts` for the gate, the frozen set\nand the phases, all still true there. No release note: an internal\nrefactor.\n\n## Proof\n\n- `bun run typecheck`, `typecheck:tests` (0 new), `audit:split-privacy`,\n`audit:file-size`, `audit:status-drift`, `audit:doc-refs`,\n`check-nimbus-invariants.ts` (0 errors) and `preflight:fast` pass.\n- Whole `packages/gateway` plus `scripts` run, JUnit before (main at\n240d0cde8) against after: 41,382 cases each; after the fixes above the\nonly differences are four known load-sensitive timeouts that failed\nbefore and pass now. No case went from pass to fail.\n- Coverage (Istanbul, engine, security-invariants and the executor\nimporters): `executor.ts` 401 of 401 lines, 384 of 385 branches;\n`consent-display.ts` 124 of 124 lines, 142 of 143 branches;\n`audit-shape.ts` 29 of 29 and 19 of 19; `action-types.ts` 3 of 3 and 6\nof 6. No new tests were needed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Reorganized consent prompts, action-type checks, and audit projections\ninto dedicated components while preserving existing public behavior.\n* Audit records now omit sensitive prompt and content fields, and\ninclude a digest for bound values.\n* **Documentation**\n* Updated security and structure references to match the reorganized\ncomponents.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T18:16:56Z",
-          "tree_id": "adefcc2ae365304951b4312d20dc82f9ef83732b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5e076dbfbda4436094b259242346273d21d0e2a8"
-        },
-        "date": 1795458398243,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.08466750000053,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 176.46858034999732,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.04240890000509,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f0fda5e147273cf88e40fc644a0d72a7525563d",
+          "message": "refactor(engine): the approval set and the ask turn's types get their own files (#2799)\n\nTwo files of the engine get shorter. Nothing changes for a user, and nothing changes in what needs approval.\n\n| File | Before | After | What moved, and where |\n| --- | --- | --- | --- |\n| `engine/executor.ts` | 1,868 | 1,522 | the set of action types that need approval (I2) and `isOwnerOnlyActionType` (I20), to `engine/executor/hitl-required.ts` (357 lines) |\n| `engine/run-ask.ts` | 772 | 576 | the ten types an ask turn and its executors are built from, to `engine/run-ask/param-types.ts` (225 lines, declarations only) |\n\nBoth files still export every name they exported before. The moved text is word for word the old text and in the old order, except for one message: the error for an attempt to add to the set now names the new file.\n\n**Checks follow the code.**\n\n- The static rules D21, D34, D43, D50 and D51 allow the approval set's words in the new file and no longer in `executor.ts`; each has a new test case for that.\n- I2's test demands that the new file exports exactly those two names, that no other production file names the set behind it, and that `executor.ts` hands out the same object.\n- Seven checks say that something is absent from `executor.ts` or `run-ask.ts`, or stands there only once (I3, I17, I29, I42 twice, I54, I55). After a move such a check can look at the wrong file and pass for any code; I17's would have. They now read the file together with its modules.\n- The new file is pinned at 100 % coverage like `executor.ts`, is in the mutation run, and has a line in `CODEOWNERS`.\n\n**How it was checked.** All tests under `engine/` and `security-invariants/` pass (3,376), as do the static rules, the document checks and the type checks. A script compared old and new line by line; apart from the message, only imports, exports and the two file headers differ.\n\nThis is part 6 of the split of long files. Part 7 is `platform/assemble.ts`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T16:59:15+02:00",
+          "tree_id": "ff81a77cba16370452228349a663d08eb548faa0",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7f0fda5e147273cf88e40fc644a0d72a7525563d"
+        },
+        "date": 1798470552721,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.16491254999855,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 211.74411459999754,
             "unit": "ms"
           }
         ]
