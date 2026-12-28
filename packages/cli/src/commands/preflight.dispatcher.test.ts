@@ -170,13 +170,13 @@ describe("runPreflightCli — run mode", () => {
     expect(stderrChunks.join("")).toContain("downstream unreachable");
   });
 
-  it("exits 2 with a generic message when briefError payload is not an object", async () => {
+  it("exits 2 naming the channel when the briefError payload is not an object", async () => {
     preflightFixture({ event: "preflight.briefError", payload: 42 });
     await expect(runPreflightCli(["HEAD", "--namespace", "n"])).rejects.toMatchObject({
       name: "CliExit",
       code: 2,
     });
-    expect(stderrChunks.join("")).toContain("Agent failed");
+    expect(stderrChunks.join("")).toBe("Malformed preflight.briefError payload\n");
   });
 
   it("exits 2 when the briefReady payload is not an object", async () => {

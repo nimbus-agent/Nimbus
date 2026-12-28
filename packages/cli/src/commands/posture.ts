@@ -86,7 +86,6 @@ export async function runPostureCli(args: readonly string[]): Promise<void> {
   const { json, params } = parsePostureArgs(args);
   await runAgentCli({
     agentName: "posture",
-    ipcMethod: "agents.posture",
     callParams: params,
     guard: isPostureBriefLike,
     json,

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
+import { clientBesideAnotherCaller } from "../../test/helpers/two-caller-gateway.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 
 const mod = await import("./_agent-brief-cli.ts");
@@ -210,6 +211,41 @@ describe("runAgentBriefCli — what it prints", () => {
     });
     await runAgentBriefCli(spec);
     expect(out.stdoutChunks.join("")).toBe("Next: `nimbus --demo connector sync jira`\n");
+  });
+});
+
+describe("runAgentBriefCli — another program's brief arrives first", () => {
+  beforeEach(() => {
+    out.stdoutChunks.length = 0;
+    out.stderrChunks.length = 0;
+    out.install();
+  });
+  afterEach(() => {
+    out.restore();
+    clearFixture();
+  });
+
+  const theirs = { brief: "THEIR brief", findings: { who: "them" } };
+  const mine = { brief: "MY brief", findings: { who: "me" } };
+
+  it("prints the brief of its own call", async () => {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: clientBesideAnotherCaller("premortem", { theirs, mine }),
+    });
+    await runAgentBriefCli(spec);
+    expect(out.stdoutChunks.join("")).toBe("MY brief\n");
+  });
+
+  it("--json prints, and onResult reads, the findings of its own call", async () => {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: clientBesideAnotherCaller("premortem", { theirs, mine }),
+    });
+    const read: unknown[] = [];
+    await runAgentBriefCli({ ...spec, json: true, onResult: (f) => read.push(f) });
+    expect(JSON.parse(out.stdoutChunks.join(""))).toEqual({ who: "me" });
+    expect(read).toEqual([{ who: "me" }]);
   });
 });
 
