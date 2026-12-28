@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798490492514,
+  "lastUpdate": 1798492176255,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "206daba76301af28713338a80bedb9d1b35a9f1d",
-          "message": "fix(gateway): show a plan's moves in the Terraform apply preview (#2136)\n\n## What\n\nThe Terraform apply consent preview (`iac-plan-preview.ts`, the\n`iac_terraform_apply` row, I54) skipped every `no-op` resource change,\nso a move (`previous_address` on a `resource_changes` entry, which\nTerraform's jsonplan emits as a `no-op` when the object only moves) was\nnever shown to the owner who types the confirm text. #2132 closed the\nsame gap for the refresh-only drift block; this applies the same rule to\na normal plan.\n\n- A move-only object: `[moved in the state] <from> -> <to> (<type>,\n<provider>)`.\n- A changed object that also moved ends with `(moved from <from>)`.\n- A non-string `previous_address` (on a no-op or a change) refuses the\nplan as unshowable; `previous_address == address` is not a move.\n- Moves are counted: `counts.move`, `, Moves: N` in the header and `, N\nmoves` in the footer, each only when N > 0 (a plan with no moves renders\nbyte-identically, so goldens are unchanged). `changeCount` is unchanged\n(the refresh-only gate keeps working).\n- Moves count toward the 500-change cap and the byte budget: a plan too\nlarge to show is refused, never cut.\n- The previous address goes through `escapeOneLine`.\n- Shared pure helpers moved to the new sibling `iac-plan-attrs.ts`\n(`iac-plan-preview.ts` 496 -> 430 lines; not a split folder, so\n`audit:split-privacy` is unaffected). `escapeOneLine` is still exported\nfrom the preview module.\n- Tests: `iac-plan-preview-moves.test.ts` (6 tests); red-proved by\nreverting the preview (all fail, plus the two `counts` assertions that\ngained `move: 0`).\n- Docs: `docs/cli-reference.md` and `docs/architecture.md` describe the\npreview line. I54 in SECURITY-INVARIANTS.md does not describe plan\nlines, so unchanged.\n\nVerified: `typecheck`, `typecheck:tests`, touched tests,\n`security-invariants`, `check-nimbus-invariants`, `audit:file-size`\n(baseline lowered by one stale entry that was already shrunk on main),\n`audit:split-privacy`, `preflight:fast`.\n\n## For the batch-docs PR\n\n- CLAUDE.md / GEMINI.md: under the D2 IaC text, the apply preview now\nalso shows a plan's moves (`[moved in the state] <from> -> <to>`,\n`(moved from <from>)`, `Moves: N` in the counts and footer when\npresent); stated bound: a non-string `previous_address` refuses the\nplan.\n- CHANGELOG: `fix(gateway)` Terraform apply preview shows moves (I54).\n- roadmap: none.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T12:12:55Z",
-          "tree_id": "a8bc9fb089812664fc1766ea882317663874bd01",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/206daba76301af28713338a80bedb9d1b35a9f1d"
-        },
-        "date": 1795522861866,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.8157049499994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.06688380000088,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 208.9815813999936,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2c8dfed2434e6d667d784adb1641a6c9f0d7e33b",
+          "message": "ci(cla): the action gets a narrow token, and only bots need no signature (#2820)\n\n## Summary\n\nAny outsider's pull request starts the workflow that asks for the contributor agreement (CLA), with our secrets.\n\n- **A narrower token.** The CLA action uses the app's token only to read and write the signatures file in `.github`. It got a token with every permission of the app, for this repository as well. It now gets `contents: write` for `.github` and nothing else.\n- **Only bots are exempt.** The action matches an entry with a star anywhere in a login, so `bot*` also exempted people such as \"talbot\" or \"robot\". `*[bot]` covers every bot of ours, and no person's login can hold brackets.\n- **A rule instead of a memory.** `audit:workflow-lint` now refuses a step that mints an app token without naming its permissions, in any workflow. `cla.yml` was the only real case among 15 such steps. One exception is written down: the auditor app, which can only read (I looked its permissions up).\n- **The template.** `docs/cla/cla.yml`, which a new repository copies, still lacked two older repairs of the live workflow. It is level again and a test holds the two equal. `docs/cla/README.md` says how to set up a new repository and no longer speaks of six repositories.\n\n**Why this is safe:** the seven other repositories already run with the narrow token. After each merge a `recheck` comment ran the new version from `main` with success, and create-nimbus-connector wrote a real signature with it on 10 August. In the action's source at the pinned commit, the token is used in `src/persistence/persistence.ts` only.\n\nThe workflow runs from `main`, so this pull request is still checked by the old version.\n\n**Stated bound:** the lint reads this repository's workflows only.\n\n**Who must act:** nobody.\n\n## Tests\n\n- New: `scripts/ci/cla-access.test.ts` (the token, the list of exempt accounts checked with the action's own matching rule, the template) and six cases for the lint. They failed before the change.\n- Ten planted faults. One slipped through a weak test; I repaired the test and it is caught now.\n- The lint finds the same 36 workflows and 340 shell bodies as before the refactoring.\n- `preflight:fast`, `typecheck:tests` and 3,482 tests of the scripts and documents pass on Windows.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T23:00:45+02:00",
+          "tree_id": "822829d63118baac450b7528177b519ba7484dd6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2c8dfed2434e6d667d784adb1641a6c9f0d7e33b"
+        },
+        "date": 1798492168269,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 250.62603644999945,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.35719705000446,
             "unit": "ms"
           }
         ]
