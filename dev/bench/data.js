@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798485587629,
+  "lastUpdate": 1798485931929,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0e16d475616b954ec467f34d61cd2c42ce72ef26",
-          "message": "feat(ui): the desktop's read-only Infrastructure page for the latest IaC drift findings (#2123)\n\n## What and why\nPhase 10 IaC drift D2 stated \"no desktop view\". This adds one: a\nread-only `/infrastructure` page listing the latest drift finding per\napproved Terraform directory (`drift`, `clean`, `failed`, `busy`;\ncounts, the planned-change count and escaped attribute NAMES, never a\nvalue).\n\n## Design\n- `iac.driftLatest` joins the Tauri allowlist (I7, 140 -> 141, inserted\nalphabetically). `iac.driftCheck` (runs the plan child) stays CLI-only\nand off the renderer.\n- Gateway: `iac.driftLatest` now answers a connection that declared\n`cli` or `ui`; `driftCheck` stays `cli`-only (`runnerOf` takes the\nallowed kinds and a refusal string; new `IAC_DRIFT_OWNER_ONLY`). Every\nother kind is still refused before the runner lookup.\n- The `iac` namespace stays LAN-forbidden (I5, whole-namespace entry\nunchanged).\n- Page: one `useIpcQuery(\"iac.driftLatest\")` every 60 s, gateway text\nonly through `safeText` (invisible and bidi characters shown as\n`\\u{XXXX}`), no HTML, no link, nothing that starts a check; the check is\nshown as a terminal command. Sidebar entry \"Infrastructure\".\n- File-size rule honoured: the Rust bridge file gained 0 net lines (new\nRust test folded into `allowlist_incident_reads_only`, comment\ntightened); the new wire types live in `ipc/iac-types.ts`.\n\n## Stated bounds\nNo desktop trigger for a check (terminal only); `ui` is client-declared\non the local socket; the page is only as fresh as the last check; no\nhistory, one finding per directory.\n\n## Security notes\nI7 (allowlist, by-name pins in `i05`, `i07`, `i46`, `i54` tests and the\nRust test updated for 141), I5 (LAN unchanged), I41 (demo gateway still\nhas no runner). No egress, HITL, migration or new invariant.\n\n## Tests\nGateway unit and dispatcher tests (ui reads latest, ui refused check,\nother kinds refused both); `bun test\npackages/gateway/src/security-invariants` 684 pass; vitest\n`Infrastructure.test.tsx` (4) and the Sidebar test; `cargo test\nallowlist` 44 pass; `typecheck`, `typecheck:tests`, `audit:file-size`,\n`audit:split-privacy`, `audit:doc-refs`, `audit:status-drift`,\n`check-nimbus-invariants`, `preflight:fast` pass.\n\n## For the batch-docs PR\n- Roadmap: in the Phase 10 IaC drift row, replace \"no desktop view\"\nwith: \"2026-11-23: a read-only Infrastructure page lists the latest\nfinding per workdir (`iac.driftLatest` joined the Tauri allowlist, 140\n-> 141; `driftCheck` stays CLI-only).\"\n- CHANGELOG draft: `**2026-11-23: the desktop Infrastructure page (Phase\n10 IaC drift; no migration, invariant or static rule; Tauri allowlist\n140 -> 141).** The desktop lists the latest Terraform drift finding per\napproved directory, from \\`iac.driftLatest\\`, which now answers \\`cli\\`\nand \\`ui\\` connections. \\`iac.driftCheck\\` stays CLI-only; the \\`iac\\`\nnamespace stays LAN-forbidden. Stated bounds: no check from the desktop;\n\\`ui\\` is client-declared; freshness is the last check.`\n- CLAUDE.md/GEMINI.md: append to the IaC drift D2 sentence: \"A read-only\ndesktop Infrastructure page shows the latest finding per workdir\n(2026-11-23; `iac.driftLatest` is renderer-callable, Tauri allowlist 140\n-> 141; `iac.driftCheck` is not).\" and change \"Tauri allowlist\" counts\naccordingly.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T09:39:05Z",
-          "tree_id": "0b5f50737870f76e0e8ed904be4116837f36ad26",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0e16d475616b954ec467f34d61cd2c42ce72ef26"
-        },
-        "date": 1795513588748,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.8480948000044,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 184.23632170000093,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 227.77257665000215,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9b02a37d72d82fe5a5b842ccb6eb42b0b3f2bb7b",
+          "message": "test: checks that could not fail now can (#2806)\n\nA test that accepts \"an answer or an error\", that checks `toBeDefined()` on a value which always exists, or that looks at a result only `if` it came out right, passes whatever the code does. I looked for such places in all 54,600 tests of this repository with three small scans (one of them asks the type checker) and repaired the real ones: about 65 checks in 38 files. The repairs are test code only.\n\n**What was wrong, and is right now**\n\n- The dispatcher tests name the real answer or the exact refusal. Four of them asked for methods that do not exist (`agents.list`, `telemetry.show`, `db.tables`, `voice.nonexistent`) and took \"not my method\" for an answer.\n- `engine-ask-stream.test.ts` called its own handler and never the server. It now asks a real server over the real transport: refused without a handler, otherwise the chunks in order and then the end.\n- Cancelling a security scan is checked for the connection that started it and for another one.\n- An infrastructure child is really on record while it runs and gone when it ends. The old comment said the fake child has no process id, which is no longer true.\n- Whether a user's MCP server may write is asked of the assembled mesh, with and without a sandbox runner. Before, the test only checked that a mesh exists.\n- Ten checks that something is \"at least 0\" could never fail. They now expect the value itself, or are gone.\n\n**One git helper.** Sixteen copies of a small git helper in twelve gateway test files are now `test/helpers/git-repo.ts`. Nearly all of them read the git settings of the computer they ran on, and seven did not notice when git failed. The shared one reads no such settings, fails with git's own words, asks nothing and opens no window.\n\n**Six SonarCloud findings on `main`.** Two are in product code and change nothing it does: a pattern in `asked-file.ts` is written with `String.raw` (compared: the same pattern), and `index-retention-sidecars.ts` calls `push` once instead of twice. Four are length checks in tests, which now print the list when they fail.\n\n**How it was checked.** For the repaired checks 53 faults were planted in the code under test, one at a time: the new tests catch every one. For 47 of them the old tests were run on the same fault: they missed 33. All changed test files pass, and so does the type check of the tests.\n\n**Left on purpose.** Checks that a reported duration is at least 0 (they still show that a number is there), checks whose earlier line already forces the case, and loops over fixed lists.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T21:18:37+02:00",
+          "tree_id": "e22718e4c7d78a039b673cb30f1c21e11b16ea19",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9b02a37d72d82fe5a5b842ccb6eb42b0b3f2bb7b"
+        },
+        "date": 1798485925890,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 197.66292109999887,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 198.00057944999608,
             "unit": "ms"
           }
         ]
