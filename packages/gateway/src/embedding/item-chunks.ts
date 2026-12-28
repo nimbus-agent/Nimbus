@@ -74,7 +74,7 @@ function isUnchanged(
   const row = db
     .query("SELECT id, service, type, title, body_preview FROM item WHERE id = ?")
     .get(item.id) as IndexedItem | null;
-  if (row === null || row.service !== item.service || row.type !== item.type) return false;
+  if (row?.service !== item.service || row.type !== item.type) return false;
   const now = itemPieces(row, options);
   return now.length === pieces.length && now.every((piece, i) => piece === pieces[i]);
 }
