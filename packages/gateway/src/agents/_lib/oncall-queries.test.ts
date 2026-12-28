@@ -4,8 +4,6 @@ import {
   readPagerdutySyncFreshness,
   selectActiveAssignedIncidents,
   selectActiveIncidentsForPagerdutyServices,
-  selectChangeForDeployment,
-  selectCiRunForDeployment,
   selectIncidentById,
   selectLastDeploymentBefore,
   selectNewestIncident,
@@ -290,53 +288,6 @@ describe("selectPriorIncidents", () => {
 });
 
 describe("guard branches that a happy-path test never reaches", () => {
-  test("selectChangeForDeployment: an empty sha or no PR services matches nothing", () => {
-    const d = db();
-    expect(selectChangeForDeployment(d, "", ["github"])).toBeNull();
-    // No configured repos means no PR service columns to scope by — the unbound-service case.
-    expect(selectChangeForDeployment(d, "abc123", [])).toBeNull();
-  });
-
-  test("selectChangeForDeployment: a matched PR with malformed metadata is null, not partial", () => {
-    const d = db();
-    insertItem(d, {
-      id: "pr-bad",
-      type: "pr",
-      service: "github",
-      meta: { merge_commit_sha: "s1" },
-    });
-    // `json_extract` matched, so SQL returned the row; the TypeScript re-read must still guard.
-    d.run(`UPDATE item SET metadata = '[1,2]' WHERE id = 'pr-bad'`);
-    expect(selectChangeForDeployment(d, "s1", ["github"])).toBeNull();
-  });
-
-  test("selectChangeForDeployment: absent diffstat fields read as null, never zero", () => {
-    // `+0 −0 across 0 files` is a legitimate value for an empty-commit deploy, so "not recorded"
-    // and "zero" must stay distinguishable all the way to the renderer.
-    const d = db();
-    insertItem(d, {
-      id: "pr-nostat",
-      type: "pr",
-      service: "github",
-      meta: { merge_commit_sha: "s2", merged: true },
-    });
-    const got = selectChangeForDeployment(d, "s2", ["github"]);
-    expect(got?.additions).toBeNull();
-    expect(got?.deletions).toBeNull();
-    expect(got?.changedFiles).toBeNull();
-    expect(got?.mergedAtMs).toBeNull();
-  });
-
-  test("selectCiRunForDeployment: an empty external id yields null", () => {
-    expect(selectCiRunForDeployment(db(), "")).toBeNull();
-  });
-
-  test("selectCiRunForDeployment: a run with no metadata has a null conclusion, not a throw", () => {
-    const d = db();
-    insertItem(d, { id: "run-nometa", type: "ci_run", service: "github_actions" });
-    expect(selectCiRunForDeployment(d, "run-nometa")?.conclusion).toBeNull();
-  });
-
   test("selectLastDeploymentBefore: no configured environments matches nothing", () => {
     // An empty `IN ()` is a SQL error in most engines and an accident in the rest; the honest
     // answer for a service with no environments configured is "none".

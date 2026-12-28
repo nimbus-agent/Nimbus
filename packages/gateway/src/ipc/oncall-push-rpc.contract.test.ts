@@ -120,7 +120,7 @@ test("the UI fixture has the shape the real oncall.pushedList / pushedGet return
   // The REAL `oncall.briefPushed` notification, captured off the gateway's own broadcast seam.
   const captured: { method: string; params: Record<string, unknown> }[] = [];
   setGatewayEventBroadcast((method, params) => captured.push({ method, params }));
-  const fired = await fireDemoPage(db, rt, nowMs);
+  const fired = await fireDemoPage(db, rt, configDir, nowMs);
   setGatewayEventBroadcast(undefined);
   const pushedEvent = captured.find(
     (c) => (c.params as { kind?: unknown }).kind === "oncall.briefPushed",

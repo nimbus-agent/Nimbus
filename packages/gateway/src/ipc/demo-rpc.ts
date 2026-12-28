@@ -83,7 +83,7 @@ async function handleFirePage(params: unknown, ctx: DemoRpcContext): Promise<unk
       "ERR_DEMO_PUSH_UNAVAILABLE: the on-call push runtime is not wired",
     );
   }
-  return fireDemoPage(ctx.db, ctx.oncallPush, (ctx.now ?? Date.now)());
+  return fireDemoPage(ctx.db, ctx.oncallPush, ctx.configDir, (ctx.now ?? Date.now)());
 }
 
 /**

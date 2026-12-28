@@ -185,7 +185,7 @@ nimbus deploy annotate \
 | `--finished-at <ms>` | Deploy end time, unix milliseconds (optional) |
 | `--provider <name>` | One of `github-actions`, `gitlab`, `jenkins`, `circleci`, `bitbucket`, `other` (default: `other`) |
 | `--workflow-url <url>` | Optional pointer to the CI run URL |
-| `--run-id <id>` | CI run identifier |
+| `--run-id <id>` | The CI run's id: `GITHUB_RUN_ID` on GitHub Actions, `CI_PIPELINE_ID` on GitLab, the pipeline number on CircleCI. [`nimbus oncall`](./on-call.md#nimbus-oncall) and the incident records find the deployment's CI run by it |
 | `--job-id <id>` | CI job identifier within the run |
 | `--json` | Machine-readable JSON output |
 

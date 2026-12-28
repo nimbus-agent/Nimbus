@@ -1,5 +1,5 @@
 // Phase 7 (the Cost Pack): the change context `nimbus cost why` shows beside a cost comparison - per service, the
-// deploys in the range (those near the spike day first), the pull request each deploy shipped (joined by sha) and
+// deploys in the range (those near the spike day first), the pull request each deploy shipped and
 // the service's owners.
 //
 // It lives here and not in `finops/` because static rule D48 keeps `finops/` free of `agents/` and of deploy,
@@ -17,6 +17,7 @@ import {
 } from "../../metrics/dora-config.ts";
 import { findServiceEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
+import { selectChangeForDeployment } from "./deployment-links.ts";
 
 const DAY_MS = 86_400_000;
 export const COST_WHY_MAX_DEPLOYS = 10;
@@ -87,6 +88,7 @@ export interface CostChangeContextInput {
 }
 
 type DeployRow = {
+  id: string;
   sha: string;
   environment: string;
   started_at_ms: number;
@@ -115,23 +117,22 @@ function splitExternalId(externalId: string): { repo: string | null; number: num
   return { repo: m[1], number: Number(m[2]) };
 }
 
-function selectPr(db: Database, sha: string, prServices: readonly string[]): CostChangePr | null {
-  if (sha === "" || prServices.length === 0) return null;
-  const placeholders = prServices.map(() => "?").join(",");
+function selectPr(
+  db: Database,
+  deploy: Pick<DeployRow, "id" | "sha">,
+  prServices: readonly string[],
+): CostChangePr | null {
+  const linked = selectChangeForDeployment(db, deploy, prServices);
+  if (linked === null) return null;
   const row = db
     .query(
       `SELECT i.title AS title, i.url AS url, i.external_id AS external_id, i.metadata AS metadata,
               p.display_name AS display_name
          FROM item i
          LEFT JOIN person p ON p.id = i.author_id
-        WHERE i.type = 'pr'
-          AND i.service IN (${placeholders})
-          AND json_valid(i.metadata)
-          AND json_extract(i.metadata, '$.merge_commit_sha') = ?
-        ORDER BY i.id ASC
-        LIMIT 1`,
+        WHERE i.id = ?`,
     )
-    .get(...prServices, sha) as PrRow | null;
+    .get(linked.change.id) as PrRow | null;
   if (row === null) return null;
   const meta = parseJsonObject(row.metadata) ?? {};
   const fallback = splitExternalId(row.external_id);
@@ -148,7 +149,7 @@ function selectPr(db: Database, sha: string, prServices: readonly string[]): Cos
 function selectDeploys(db: Database, serviceId: string, fromMs: number, toMs: number): DeployRow[] {
   return db
     .query(
-      `SELECT d.sha AS sha, d.environment AS environment, d.started_at_ms AS started_at_ms,
+      `SELECT d.id AS id, d.sha AS sha, d.environment AS environment, d.started_at_ms AS started_at_ms,
               d.finished_at_ms AS finished_at_ms, d.conclusion AS conclusion, d.workflow_url AS workflow_url,
               COALESCE(d.ci_run_external_id,
                 CASE WHEN json_valid(i.metadata) THEN json_extract(i.metadata, '$.run_id') END) AS run_id
@@ -267,15 +268,7 @@ function contextFor(
       gaps: [`service ${serviceId} is not configured ([ci.service.${serviceId}])`],
     };
   }
-  const gaps: string[] = [];
   const prServices = distinctPrServiceColumns(cfg.repos);
-  if (cfg.repos.length === 0)
-    gaps.push(`service ${serviceId} has no repo configured, so no pull request is joined`);
-  if (cfg.repos.some((r) => r.provider !== "github")) {
-    gaps.push(
-      `service ${serviceId}: a deploy is matched to its pull request by merge commit, which only the GitHub connector records`,
-    );
-  }
   const rows = selectDeploys(db, serviceId, input.fromMs, input.toMs)
     .map((r) => ({ r, ms: deployMsOf(r), near: isNearSpike(deployMsOf(r), input.spikeDayMs) }))
     .sort(
@@ -291,8 +284,16 @@ function contextFor(
     url: r.workflow_url,
     runId: r.run_id === null ? null : String(r.run_id),
     nearSpike: near,
-    pr: selectPr(db, r.sha, prServices),
+    pr: selectPr(db, r, prServices),
   }));
+  const gaps: string[] = [];
+  if (cfg.repos.length === 0 && deploys.every((d) => d.pr === null))
+    gaps.push(`service ${serviceId} has no repo configured, so no pull request is joined`);
+  if (cfg.repos.some((r) => r.provider !== "github")) {
+    gaps.push(
+      `service ${serviceId}: a deploy is matched to its pull request by merge commit, which only the GitHub connector records`,
+    );
+  }
   const flagPart = flagContext(db, cfg, input);
   gaps.push(...flagPart.gaps);
   const entity = findServiceEntity(db, serviceId);

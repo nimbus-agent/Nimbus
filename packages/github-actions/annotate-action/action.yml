@@ -15,7 +15,7 @@ inputs:
     description: "Nimbus service id (matches [metrics.dora.<id>] or [ci.service.<id>] in nimbus.toml)."
     required: true
   environment:
-    description: "Deployment environment name (e.g. 'prod', 'staging'). Must match one configured under [deploy.environments]."
+    description: "Deployment environment name (e.g. 'prod', 'staging'). The DORA metrics count it only when the service's block lists it in deploy_environments (default: prod)."
     required: true
   status:
     description: "Deployment conclusion — one of: success | failure | cancelled | in_progress."
@@ -36,11 +36,11 @@ inputs:
     required: false
     default: ""
   run-id:
-    description: "CI provider's run id (string)."
+    description: "CI provider's run id, e.g. github.run_id. Links the deployment to its CI run and becomes part of the deployment's id."
     required: false
     default: ""
   job-id:
-    description: "CI provider's job id within the run."
+    description: "Tells apart the deployments of one run. A later report with the same run-id and job-id replaces the earlier one."
     required: false
     default: ""
   started-at:

@@ -2,11 +2,14 @@ import type { Database } from "bun:sqlite";
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import { distinctPrServiceColumns, type ServiceConfig } from "../metrics/dora-config.ts";
+import {
+  selectChangeForDeployment,
+  selectCiRunForDeployment,
+  whyNoCiRun,
+} from "./_lib/deployment-links.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import {
   readPagerdutySyncFreshness,
-  selectChangeForDeployment,
-  selectCiRunForDeployment,
   selectLastDeploymentBefore,
   selectPriorIncidents,
   selectServiceMessages,
@@ -20,7 +23,13 @@ import type {
 } from "./_lib/oncall-types.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 import { resolveBinding } from "./oncall/binding.ts";
-import { noOpenTimeGap, noShiftDataGap, runtimeGaps, substrateGaps } from "./oncall/gaps.ts";
+import {
+  noCiRunGap,
+  noOpenTimeGap,
+  noShiftDataGap,
+  runtimeGaps,
+  substrateGaps,
+} from "./oncall/gaps.ts";
 import { onCallNowFor } from "./oncall/on-call-now.ts";
 import { type SelectIncidentOpts, selectIncident } from "./oncall/select-incident.ts";
 
@@ -108,10 +117,11 @@ export function buildOncallBrief(args: BuildOncallArgs): OncallBrief {
   const change =
     deployment === null || cfg === null
       ? null
-      : selectChangeForDeployment(args.db, deployment.sha, distinctPrServiceColumns(cfg.repos));
+      : (selectChangeForDeployment(args.db, deployment, distinctPrServiceColumns(cfg.repos))
+          ?.change ?? null);
 
   const ciRun =
-    deployment === null ? null : selectCiRunForDeployment(args.db, deployment.ciRunExternalId);
+    deployment === null ? null : (selectCiRunForDeployment(args.db, deployment)?.ciRun ?? null);
 
   // Keyed on the NIMBUS service name rather than the PagerDuty id: an engineer types "checkout"
   // in Slack, never "PXXXXXX". With no binding there is no name to search for and the lane is
@@ -146,6 +156,9 @@ export function buildOncallBrief(args: BuildOncallArgs): OncallBrief {
       hasDeployment: deployment !== null,
       hasChange: change !== null,
     }),
+    ...(deployment === null || ciRun !== null
+      ? []
+      : [noCiRunGap(whyNoCiRun(args.db, deployment), deployment.provider)]),
     ...(onCallNow?.status === "no_data" ? [noShiftDataGap()] : []),
     ...(anchorMs === null ? [noOpenTimeGap()] : []),
   ];

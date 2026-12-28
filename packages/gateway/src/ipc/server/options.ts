@@ -120,7 +120,7 @@ export type CreateIpcServerOptions = {
   onClientConnected?: (clientId: string) => void;
   /**
    * Called when a connection goes away. The computer-use brokers settle that connection's open prompts
-   * as denials at once (I35, OR-MCU-2), so a closed terminal never holds a session's action queue
+   * at once, as not answered (I35, OR-MCU-2), so a closed terminal never holds a session's action queue
    * until the prompt's deadline.
    */
   onClientDisconnected?: (clientId: string) => void;

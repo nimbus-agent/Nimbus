@@ -1,6 +1,8 @@
 import type { GapNote } from "@nimbus-dev/sdk";
 
+import { CI_BY_PROVIDER } from "../../graph/deployment-edges.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import type { NoCiRunReason } from "../_lib/deployment-links.ts";
 import type { OncallServiceBinding } from "../_lib/oncall-types.ts";
 
 /**
@@ -118,6 +120,42 @@ export function runtimeGaps(args: {
   }
 
   return out;
+}
+
+/** Why the CI section is empty although a deployment was found. */
+export function noCiRunGap(reason: NoCiRunReason, provider: string): GapNote {
+  switch (reason) {
+    case "not_reported":
+      return {
+        category: "missing_relation_emit",
+        detail:
+          "The deployment below was reported without its CI run id, so its CI result is unknown. " +
+          "That does not mean that no CI ran.",
+        remediation:
+          "Report deployments with their run id: `--run-id` on `nimbus deploy annotate`, `run-id` " +
+          "in the GitHub action. When one run deploys two services or environments, give each a " +
+          "job id as well, or the later report replaces the earlier one.",
+      };
+    case "unsupported_provider":
+      return {
+        category: "missing_relation_emit",
+        detail:
+          `A run of \`${provider}\` cannot be matched to a deployment, so the CI result of the ` +
+          "deployment below is unknown. Only runs of GitHub Actions, GitLab and CircleCI can.",
+        remediation: "No action available today.",
+      };
+    case "not_indexed":
+      return {
+        category: "missing_connector",
+        detail:
+          "The CI run that the deployment below was reported with is not in the index, or it ran " +
+          "for another commit.",
+        remediation:
+          `Check that the \`${CI_BY_PROVIDER[provider]?.service ?? provider}\` connector has synced ` +
+          "since the deployment: `nimbus connector status`. If it has, `nimbus index regraph` links " +
+          "the two again.",
+      };
+  }
 }
 
 /** No schedule was ever synced, which is not the same as nobody being on call. */
