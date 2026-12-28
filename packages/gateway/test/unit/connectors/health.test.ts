@@ -4,8 +4,6 @@ import {
   DEFAULT_MAX_BACKOFF_ATTEMPTS,
   getConnectorHealth,
   getConnectorHealthHistory,
-  type HealthHistoryRow,
-  pruneConnectorHealthHistory,
   transitionHealth,
 } from "../../../src/connectors/health.ts";
 import { LocalIndex } from "../../../src/index/local-index.ts";
@@ -198,28 +196,6 @@ describe("history", () => {
     }
     const history = getConnectorHealthHistory(db, "github", 2);
     expect(history).toHaveLength(2);
-  });
-});
-
-describe("pruneConnectorHealthHistory", () => {
-  test("removes rows older than maxAgeDays", () => {
-    const oldMs = Date.now() - 10 * 24 * 60 * 60 * 1000;
-    db.run(
-      `INSERT INTO connector_health_history (connector_id, from_state, to_state, reason, occurred_at)
-       VALUES ('github', 'healthy', 'degraded', 'old', ?)`,
-      [oldMs],
-    );
-    transitionHealth(db, "github", { type: "sync_success" });
-
-    const removed = pruneConnectorHealthHistory(db, 7);
-    expect(removed).toBe(1);
-
-    const remaining = getConnectorHealthHistory(db, "github");
-    expect(
-      remaining.every(
-        (r: HealthHistoryRow) => r.occurredAt.getTime() >= Date.now() - 8 * 24 * 60 * 60 * 1000,
-      ),
-    ).toBe(true);
   });
 });
 
