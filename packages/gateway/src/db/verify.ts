@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { countSessionVectors } from "./session-vectors.ts";
 import { dbRun } from "./write.ts";
 
 const VEC_DIM_TABLES = [
@@ -113,18 +114,23 @@ function collectVecProblems(db: Database, uv: number): { problems: string[]; che
       "SELECT COUNT(*) AS c FROM embedding_chunk WHERE dims = ?",
       dims,
     );
-    if (vecCount !== chunkCount) {
-      const diff = vecCount - chunkCount;
+    // Saved conversations keep their vectors in the 384 table too.
+    const sessions = dims === 384 ? countSessionVectors(db) : { own: 0, lost: 0 };
+    if (sessions.lost > 0) {
+      problems.push(`${String(sessions.lost)} conversation entries have no vector of their own`);
+    }
+    if (vecCount !== chunkCount + sessions.own) {
+      const diff = vecCount - chunkCount - sessions.own;
       const sign = diff > 0 ? "+" : "";
       problems.push(
-        `${String(vecCount)} ${table} rows, ${String(chunkCount)} ${String(dims)}-dim embedding_chunk rows (${sign}${String(diff)})`,
+        `${String(vecCount)} ${table} rows, ${String(chunkCount)} ${String(dims)}-dim embedding_chunk rows${sessions.own > 0 ? `, ${String(sessions.own)} conversation entries` : ""} (${sign}${String(diff)})`,
       );
     }
   }
   return { problems, checked };
 }
 
-/** Per-dimension: the vec0 table row count must equal the embedding_chunk rows of that dimension. */
+/** Per-dimension: every vec0 row belongs to one embedding_chunk row or one saved conversation entry. */
 function checkVecRowidAlignment(db: Database): VerifyFinding {
   const label = "vec_rowid_mismatch";
   if (!tableExists(db, "embedding_chunk")) {
