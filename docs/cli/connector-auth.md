@@ -4,7 +4,7 @@ Connect a service with your browser or a token, or let Nimbus find the credentia
 
 ## `nimbus connector auth <service>`
 
-Authenticate a service and store credentials in the OS keystore. Never stores credentials to disk or logs.
+Authenticate a service and store credentials in the OS keystore. Never stores credentials to disk or logs. `nimbus connector auth <service> --help` prints what the service needs: the steps to create the OAuth app for a sign-in in your browser, or the flags and environment variables.
 
 A successful sign-in also starts again the connectors that were waiting for that credential: one that stopped after repeated failures, is backing off, lost its sign-in or was never set up (a paused one stays paused, and a rate limit still in force is waited out). The command names them in a `Syncing again: <services>` line. `nimbus vault set` of a connector's key does the same once you approve the write, without the line; a key of `aws`, for example, also restarts Athena and the AWS cost connector.
 
@@ -30,7 +30,7 @@ nimbus connector auth teams
 # Source control / project tracking / knowledge
 nimbus connector auth github         # PAT prompt — stored in OS keystore; --api-base <url> = one GitHub Enterprise Server (below)
 nimbus connector auth gitlab         # PAT; --api-base <url> = a self-hosted instance, https only (http only to localhost, 127.0.0.1 or ::1)
-nimbus connector auth bitbucket      # username + app password
+nimbus connector auth bitbucket      # --username <Atlassian email> --token <Atlassian API token>; app passwords stopped working on 2026-07-28
 nimbus connector auth linear         # API key
 nimbus connector auth monday         # personal API token (--token, or env NIMBUS_MONDAY_API_TOKEN); see below
 nimbus connector auth jira           # API token + email + base URL; --cloud-id <uuid> (or env NIMBUS_JIRA_CLOUD_ID; vault key jira.cloud_id) = the Atlassian cloud id the alert tools need (optional on *.atlassian.net, found at https://<site>.atlassian.net/_edge/tenant_info; required for Data Center or a proxied site); re-running auth without the flag keeps a stored id while the site URL is unchanged, and deletes it when the site changes (a stored id belongs to its site), or on `connector remove jira`. A set `NIMBUS_JIRA_CLOUD_ID` counts as a given id, so unset it when you change sites without a new one; re-auth always needs the API token, e-mail and base URL again (flags or their env vars), since the CLI does not reuse the stored ones; every successful Jira auth restarts the Jira connector

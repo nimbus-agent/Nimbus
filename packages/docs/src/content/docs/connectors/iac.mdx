@@ -1,9 +1,9 @@
 ---
-title: Infrastructure as Code (Terraform / OpenTofu / Pulumi)
+title: Infrastructure as Code (Terraform / Pulumi / CloudFormation)
 description: Run terraform / pulumi / cloudformation plans and applies in a working directory. Opt-in.
 ---
 
-The IaC connector exposes a small set of CLI-driven tools for `terraform`, OpenTofu, Pulumi, and AWS CloudFormation against a caller-supplied working directory. Reads (`plan`, `preview`) are no-HITL; every state-mutating tool (`apply`, `destroy`, `up`, `deploy`) is HITL-gated. Opt-in.
+The IaC connector exposes a small set of CLI-driven tools for `terraform`, Pulumi, and AWS CloudFormation against a caller-supplied working directory. Reads (`plan`, `preview`) are no-HITL; every state-mutating tool (`apply`, `destroy`, `up`, `deploy`) is HITL-gated. Opt-in.
 
 ---
 
@@ -49,7 +49,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 
 ## Platform notes
 
-- Requires the relevant CLI on `PATH`: **`terraform`** (or **`tofu`**) for terraform tools, **`pulumi`** for pulumi tools, **`aws`** for `cloudformation_deploy`.
+- Requires the relevant CLI on `PATH`: **`terraform`** for the terraform tools (OpenTofu's `tofu` command is never called), **`pulumi`** for the pulumi tools, **`aws`** for the CloudFormation tools.
 - Terraform and Pulumi operations take a `workingDirectory` argument; CloudFormation operations name a stack.
 
 ## See also

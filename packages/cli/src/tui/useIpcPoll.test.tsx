@@ -96,6 +96,7 @@ describe("useIpcPoll", () => {
     );
     await waitFor(() => stub.calls.length >= 3);
     unmount();
+    expect(new Set(stub.calls.map((c) => c.method))).toEqual(new Set(["test.method"]));
   });
 
   test("paused when mode is 'disconnected'", async () => {
@@ -127,7 +128,8 @@ describe("useIpcPoll", () => {
         <ErrorHarness />
       </IpcContext.Provider>,
     );
-    await waitFor(() => lastFrame() === "error");
+    await waitFor(() => lastFrame() !== "no-error");
+    expect(lastFrame()).toBe("error");
     unmount();
   });
 
