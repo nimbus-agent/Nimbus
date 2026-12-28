@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -130,7 +130,9 @@ async function startApply(graceMs: number) {
   writeFileSync(planFile, PLAN);
   const realSetTimeout = globalThis.setTimeout;
   const budget: { end?: () => void } = {};
-  const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+  // Restored when the test is over (`afterEach`), not before: the runner holds on to the function it
+  // was given here, and a restored spy does nothing at all.
+  spyOn(globalThis, "setTimeout").mockImplementation(((
     fn: () => void,
     ms?: number,
     ...rest: unknown[]
@@ -143,7 +145,6 @@ async function startApply(graceMs: number) {
     (error: unknown) => ({ error: String(error) }),
   );
   const began = await until(() => existsSync(join(work, "began")), 60_000);
-  timers.mockRestore();
   if (!began) throw new Error(`the apply did not start: ${JSON.stringify(await applied)}`);
   if (budget.end === undefined) throw new Error("the runner set no budget timer");
   return { run, applied, free, endBudget: budget.end };
@@ -155,6 +156,9 @@ describe.skipIf(!RUN)("an apply that outlives its budget", () => {
     for (const dir of [work, bin]) mkdirSync(dir, { recursive: true });
     writeFileSync(terraform, STAND_IN, { mode: 0o755 });
     process.env["PATH"] = `${bin}${delimiter}${oldPath ?? ""}`;
+  });
+  afterEach(() => {
+    mock.restore();
   });
 
   it("the sandbox can start here", () => {
