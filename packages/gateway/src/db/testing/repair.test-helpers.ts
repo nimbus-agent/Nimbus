@@ -54,6 +54,9 @@ export function buildMinimalDb(): Database {
     -- item_fts as a NON-fts5 table so the integrity-check INSERT throws
     -- (used by the fts5_consistency fail path; recreated per-test as needed)
 
+    -- item: repairVecOrphans clears only the chunks of items that exist
+    CREATE TABLE IF NOT EXISTS item (id TEXT PRIMARY KEY);
+
     -- vec_items_384 as a PLAIN table (no sqlite-vec extension required)
     CREATE TABLE IF NOT EXISTS vec_items_384 (
       rowid INTEGER PRIMARY KEY

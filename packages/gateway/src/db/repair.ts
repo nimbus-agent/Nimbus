@@ -22,11 +22,13 @@ export type RepairReport = {
 
 /**
  * An item with a chunk whose vector is gone is not found by meaning, and the backfill passes over it
- * because it has a chunk. Without any chunk the backfill of the next start embeds it again.
+ * because it has a chunk. Without any chunk the backfill of the next start embeds it again. A chunk
+ * whose item is gone is not touched: that is a broken foreign key, which has its own repair.
  */
 function dropChunksWithoutVector(db: Database, table: string, dims: number): number {
   const items = `SELECT item_id FROM embedding_chunk
-    WHERE dims = ? AND (vec_rowid IS NULL OR vec_rowid NOT IN (SELECT rowid FROM ${table}))`;
+    WHERE dims = ? AND (vec_rowid IS NULL OR vec_rowid NOT IN (SELECT rowid FROM ${table}))
+      AND item_id IN (SELECT id FROM item)`;
   const row = db.query(`SELECT COUNT(DISTINCT item_id) AS c FROM (${items})`).get(dims) as {
     c: number;
   };

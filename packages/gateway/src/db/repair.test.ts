@@ -127,6 +127,7 @@ describe("repairIndex — vec_rowid_mismatch triggers repairVecOrphans", () => {
         [item, index, vec],
       );
     };
+    db.run("INSERT INTO item (id) VALUES ('whole'), ('half')");
     db.run("INSERT INTO vec_items_384 (rowid) VALUES (1), (2)");
     chunk("whole", 0, 1);
     chunk("half", 0, 2);
