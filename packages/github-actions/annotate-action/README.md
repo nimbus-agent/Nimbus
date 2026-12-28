@@ -1,6 +1,6 @@
 # nimbus-agent/annotate-action
 
-First-party GitHub Action that records a deployment in the local Nimbus index by POSTing to the Gateway's write surface at `POST /v1/deployments`. The annotation becomes the authoritative source for the **deployment frequency**, **lead time** and **change failure rate** DORA metrics and links the workflow run to the service / environment / SHA tuple.
+First-party GitHub Action that records a deployment in the local Nimbus index by POSTing to the Gateway's write surface at `POST /v1/deployments`. The annotation becomes the authoritative source for the **deployment frequency**, **lead time** and **change failure rate** DORA metrics and, when you pass `run-id`, links the workflow run to the service / environment / SHA tuple.
 
 ## Getting started
 
@@ -34,9 +34,13 @@ The annotation surface is **opt-in and gated by a bearer token** stored in the N
        environment: prod
        status: ${{ job.status }}
        token: ${{ secrets.NIMBUS_DEPLOYMENT_TOKEN }}
+       run-id: ${{ github.run_id }}
+       job-id: payment-service-prod
    ```
 
    `${{ job.status }}` resolves to `success`, `failure`, or `cancelled`, which is exactly the shape `status` expects.
+
+   With `run-id`, `nimbus oncall` and the incident record show the CI run behind a deployment. The two ids also become the deployment's own id: a report with the same pair replaces the earlier one. So give each service and environment that one run deploys its own `job-id`; any text that stays the same does. Running the workflow again keeps the run id, so its report replaces the first one unless you put `${{ github.run_attempt }}` into `job-id`.
 
 ## Requirements
 
@@ -57,8 +61,8 @@ The annotation surface is **opt-in and gated by a bearer token** stored in the N
 | `sha` | no | `${{ github.sha }}` | Git SHA being deployed. |
 | `target-ref` | no | `${{ github.ref }}` | Git ref being deployed. |
 | `workflow-url` | no | `""` | Direct link to the workflow run. |
-| `run-id` | no | `""` | CI run id. |
-| `job-id` | no | `""` | CI job id within the run. |
+| `run-id` | no | `""` | CI run id, `${{ github.run_id }}`. Without it nothing links the deployment to its CI run. |
+| `job-id` | no | `""` | Tells apart the deployments of one run (see "Getting started", step 3). |
 | `started-at` | no | `Date.now()` at Action runtime | Unix-ms timestamp when the deploy started. |
 | `finished-at` | no | `""` | Unix-ms timestamp when the deploy finished. Omit while still in progress. |
 | `gateway-url` | no | `http://localhost:7474` | Base URL of the Gateway. |

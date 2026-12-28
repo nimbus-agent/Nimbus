@@ -80,7 +80,7 @@ test("a pushed headline to a namespace with two notify channels appends two rows
   rt.settleChatopsPoster((text) =>
     dispatcher.send({ kind: "namespaceNotify", namespace: NS }, text),
   );
-  const fired = await fireDemoPage(db, rt, nowMs);
+  const fired = await fireDemoPage(db, rt, configDir, nowMs);
 
   expect(rowsAtPost).toEqual([1, 2]); // the row for each post existed before that post ran
   const chat = listEgress(db, { limit: 50 }).filter((r) => r.sourceType === "chatops");
@@ -114,7 +114,7 @@ test("an append failure posts NOTHING and records failed", async () => {
   rt.settleChatopsPoster((text) =>
     dispatcher.send({ kind: "namespaceNotify", namespace: NS }, text),
   );
-  const fired = await fireDemoPage(db, rt, nowMs);
+  const fired = await fireDemoPage(db, rt, configDir, nowMs);
   expect(posts).toBe(0);
   const o = rt.store.get(fired.incidentId)?.delivery["chatops"];
   expect(o?.outcome).toBe("failed");

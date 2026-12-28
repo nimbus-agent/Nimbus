@@ -8,13 +8,17 @@ import {
   DEFAULT_NIMBUS_OWNERSHIP_TOML,
   loadNimbusDecisionsFromConfigDir,
   loadNimbusGlossaryFromConfigDir,
+  loadNimbusServiceConfigsFromConfigDir,
 } from "../config/nimbus-toml.ts";
 import { dbRun } from "../db/write.ts";
 import { runDecisionPass } from "../decisions/decision-extract.ts";
 import { annotateDeployment, validateDeploymentSha } from "../deployment/annotate.ts";
+import { graphAnnotatedDeployment } from "../deployment/graph-annotated.ts";
 import { runGlossaryPass } from "../glossary/glossary-extract.ts";
+import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
+import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import type { PushRunSummary } from "../oncall-push/push-runner.ts";
 import type { OncallPushRuntime } from "../oncall-push/push-runtime.ts";
 import { runOwnershipPass } from "../ownership/ownership-pass.ts";
@@ -53,8 +57,9 @@ import { seedDemoDebt } from "./seed-debt.ts";
  * truncate-and-reseed.
  *
  * Every write goes through the SAME production write APIs a real sync would use
- * — `upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment`,
- * `runOwnershipPass`, `runGlossaryPass`, `runDecisionPass` — so the graph edges,
+ * — `upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment` and
+ * `graphAnnotatedDeployment`, `runOwnershipPass`, `runGlossaryPass`, `runDecisionPass`, with the
+ * service bindings of the demo's own `nimbus.toml` — so the graph edges,
  * blame rollups, deployment/DORA rows and glossary/decision extractions the demo
  * ships with come from the SAME populators a real connector sync would drive,
  * not from hand-crafted rows that could silently drift from what those
@@ -196,27 +201,37 @@ function insertPeople(db: Database, people: readonly DemoPerson[]): void {
   }
 }
 
+/** Which service an item belongs to, by the bindings the demo's own `nimbus.toml` holds. */
+function serviceResolver(configDir: string): ResolveServiceId {
+  return buildServiceIdentityResolver(loadNimbusServiceConfigsFromConfigDir(configDir));
+}
+
 function writeItems(
   db: Database,
   people: readonly DemoPerson[],
   items: readonly DemoItem[],
   at: At,
   syncedAt: number,
+  resolveServiceId: ResolveServiceId,
 ): void {
   for (const i of items) {
-    upsertIndexedItem(db, {
-      service: i.service,
-      type: i.type,
-      externalId: i.externalId,
-      title: i.title,
-      body: i.body,
-      modifiedAt: at(i.offsetMs),
-      syncedAt,
-      authorId:
-        i.authorKey === undefined ? null : personIdFor(findPerson(people, i.authorKey).email),
-      url: i.url ?? null,
-      metadata: i.metadata?.(at) ?? {},
-    });
+    upsertIndexedItem(
+      db,
+      {
+        service: i.service,
+        type: i.type,
+        externalId: i.externalId,
+        title: i.title,
+        body: i.body,
+        modifiedAt: at(i.offsetMs),
+        syncedAt,
+        authorId:
+          i.authorKey === undefined ? null : personIdFor(findPerson(people, i.authorKey).email),
+        url: i.url ?? null,
+        metadata: i.metadata?.(at) ?? {},
+      },
+      resolveServiceId,
+    );
   }
 }
 
@@ -248,9 +263,10 @@ function writeDeployments(
   deployments: readonly DemoDeployment[],
   at: At,
   nowMs: number,
+  resolveServiceId: ResolveServiceId,
 ): void {
   for (const d of deployments) {
-    annotateDeployment(
+    const { external_id } = annotateDeployment(
       db,
       {
         service: d.serviceId,
@@ -265,6 +281,7 @@ function writeDeployments(
       },
       nowMs,
     );
+    graphAnnotatedDeployment(db, `deployment:${external_id}`, resolveServiceId);
   }
 }
 
@@ -381,17 +398,20 @@ export async function seedDemoCorpus(
 
   insertPeople(db, corpus.people);
 
-  writeItems(db, corpus.people, corpus.issues, at, opts.nowMs);
+  const resolver = serviceResolver(opts.configDir);
+  const write = (items: readonly DemoItem[]): void =>
+    writeItems(db, corpus.people, items, at, opts.nowMs, resolver);
+  write(corpus.issues);
   writeCommitItems(db, corpus.people, corpus.commits, repoRoot, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.pullRequests, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.reviews, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.ciRuns, at, opts.nowMs);
+  write(corpus.pullRequests);
+  write(corpus.reviews);
+  write(corpus.ciRuns);
 
-  writeDeployments(db, corpus.deployments, at, opts.nowMs);
+  writeDeployments(db, corpus.deployments, at, opts.nowMs, resolver);
 
-  writeItems(db, corpus.people, corpus.incidents, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.oncallShifts, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.messages, at, opts.nowMs);
+  write(corpus.incidents);
+  write(corpus.oncallShifts);
+  write(corpus.messages);
 
   const blameLines = writeBlame(db, repoRoot, blame);
   seedDemoCost(db, demoRoot, opts.nowMs);
@@ -479,11 +499,13 @@ export type FireDemoPageResult = { readonly incidentId: string; readonly push: P
 export async function fireDemoPage(
   db: Database,
   runtime: OncallPushRuntime,
+  configDir: string,
   nowMs: number,
 ): Promise<FireDemoPageResult> {
   const corpus = buildAcmeCorpus();
+  const resolver = serviceResolver(configDir);
   const at: At = (offsetMs) => nowMs + offsetMs;
-  writeItems(db, corpus.people, [PAGING_INCIDENT], at, nowMs);
+  writeItems(db, corpus.people, [PAGING_INCIDENT], at, nowMs, resolver);
   dbRun(
     db,
     "INSERT INTO sync_state (connector_id, last_sync_at) VALUES (?, ?) ON CONFLICT(connector_id) DO UPDATE SET last_sync_at = excluded.last_sync_at",
@@ -492,6 +514,6 @@ export async function fireDemoPage(
   const push = await runtime.run("pagerduty");
   // Never before the page, even under an injected clock that runs ahead of the wall clock.
   const after = Math.max(Date.now(), nowMs);
-  writeItems(db, corpus.people, PAGE_FOLLOW_UPS, (o) => after + o, after);
+  writeItems(db, corpus.people, PAGE_FOLLOW_UPS, (o) => after + o, after, resolver);
   return { incidentId: itemPrimaryKey(PAGING_INCIDENT.service, PAGING_INCIDENT.externalId), push };
 }

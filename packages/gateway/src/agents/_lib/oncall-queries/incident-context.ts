@@ -1,15 +1,9 @@
-/** What surrounds an incident: the deployment before it, its change and CI run, messages and priors. */
+/** What surrounds an incident: the deployment before it, messages and earlier incidents. */
 
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../../../util/code-unit-compare.ts";
 import { finiteNumberField, metadataRecord, nonEmptyStringField } from "../item-metadata.ts";
-import type {
-  OncallChange,
-  OncallCiRun,
-  OncallDeployment,
-  OncallMessage,
-  OncallPriorIncident,
-} from "../oncall-types.ts";
+import type { OncallDeployment, OncallMessage, OncallPriorIncident } from "../oncall-types.ts";
 import {
   INCIDENT_COLUMNS,
   isActiveIncidentStatus,
@@ -94,86 +88,6 @@ export function selectLastDeploymentBefore(
     conclusion: row.conclusion,
     workflowUrl: row.workflow_url,
     ciRunExternalId: row.ci_run_external_id,
-  };
-}
-
-/**
- * The pull request merged into a deployed SHA.
- *
- * The join is `pr.metadata.merge_commit_sha = <deployed sha>` — the one `metrics/dora.ts`'s
- * `prLeadTime` already ships, reused rather than re-derived so the two cannot disagree about
- * which change a deploy carried.
- *
- * `merge_commit_sha` is written by `github-sync.ts` ALONE, so this is structurally empty on
- * GitLab and Bitbucket and its emptiness says nothing about whether a change shipped. The caller
- * discloses that as a `missing_connector` gap of its own; it is a different hole from the
- * missing merge TIMES that `nimbus stats` reports as `incomplete_merge_data`.
- */
-export function selectChangeForDeployment(
-  db: Database,
-  sha: string,
-  prServices: readonly string[],
-): OncallChange | null {
-  if (sha === "" || prServices.length === 0) return null;
-  const placeholders = prServices.map(() => "?").join(",");
-  const raw = db
-    .query(
-      `SELECT ${INCIDENT_COLUMNS}
-         FROM item i
-        WHERE i.type = 'pr'
-          AND i.service IN (${placeholders})
-          AND json_valid(i.metadata)
-          AND json_extract(i.metadata, '$.merge_commit_sha') = ?
-        ORDER BY i.id ASC
-        LIMIT 1`,
-    )
-    .get(...prServices, sha) as RawItemRow | null;
-
-  if (raw === null) return null;
-  const meta = metadataRecord(raw.metadata);
-  if (meta === null) return null;
-  return {
-    id: raw.id,
-    title: raw.title,
-    url: raw.url,
-    service: raw.service,
-    mergedAtMs: finiteNumberField(meta, "merged_at"),
-    additions: finiteNumberField(meta, "additions"),
-    deletions: finiteNumberField(meta, "deletions"),
-    changedFiles: finiteNumberField(meta, "changed_files"),
-  };
-}
-
-/**
- * The CI run behind a deployment, by the external id `deployment_items` recorded for it.
- *
- * A `null` external id returns `null` rather than running an unscoped query — the column is
- * nullable and a deploy annotated through `POST /v1/deployments` legitimately has none.
- */
-export function selectCiRunForDeployment(
-  db: Database,
-  ciRunExternalId: string | null,
-): OncallCiRun | null {
-  if (ciRunExternalId === null || ciRunExternalId === "") return null;
-  const raw = db
-    .query(
-      `SELECT ${INCIDENT_COLUMNS}
-         FROM item i
-        WHERE i.type = 'ci_run' AND (i.external_id = ? OR i.id = ?)
-        ORDER BY i.modified_at DESC, i.id ASC
-        LIMIT 1`,
-    )
-    .get(ciRunExternalId, ciRunExternalId) as RawItemRow | null;
-
-  if (raw === null) return null;
-  const meta = metadataRecord(raw.metadata);
-  return {
-    id: raw.id,
-    title: raw.title,
-    url: raw.url,
-    service: raw.service,
-    conclusion: meta === null ? null : nonEmptyStringField(meta, "conclusion"),
-    atMs: raw.modified_at,
   };
 }
 

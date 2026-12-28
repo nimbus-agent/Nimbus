@@ -2,7 +2,7 @@
 
 import { buildPrMetadata } from "../../../connectors/pr-meta.ts";
 import { DAY, type DemoDeployment, type DemoItem, HOUR, MINUTE } from "../types.ts";
-import { incident, message, PR_URL } from "./items.ts";
+import { deployRun, incident, message, PR_URL } from "./items.ts";
 import { SHA_412 } from "./repository.ts";
 
 /**
@@ -82,6 +82,8 @@ export const STORY_DEPLOY: DemoDeployment = {
   status: "success",
   runId: "7412",
 };
+
+export const STORY_CI_RUNS: readonly DemoItem[] = [deployRun("acme/payments", STORY_DEPLOY)];
 
 /**
  * The storyline's paging incident. NOT part of the seeded corpus: `fireDemoPage` writes it with

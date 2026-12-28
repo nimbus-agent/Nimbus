@@ -1,9 +1,8 @@
 /** The deterministic history behind the storyline, so the other briefs have real content. */
 
-import { buildCiRunMetadata } from "../../../connectors/ci-run-meta.ts";
 import { buildPrMetadata } from "../../../connectors/pr-meta.ts";
 import { DAY, type DemoDeployment, type DemoItem, HOUR, MINUTE } from "../types.ts";
-import { incident, PR_URL, sha } from "./items.ts";
+import { deployRun, incident, PR_URL, sha } from "./items.ts";
 import { SERVICES } from "./org.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -100,40 +99,15 @@ export function background(): {
         metadata: () => ({ repo: svc.repo, pr_number: n, state: "APPROVED" }),
       });
       const failed = svc.id === "payment-service" && k === 2;
-      ciRuns.push({
-        service: "github_actions",
-        type: "ci_run",
-        externalId: `${svc.repo}#run-${runId}`,
-        title: "Deploy production",
-        body: failed ? "failure" : "success",
-        offsetMs: offsetMs + 2 * HOUR,
-        metadata: () =>
-          buildCiRunMetadata(
-            {
-              workflowName: "Deploy production",
-              runId,
-              event: "push",
-              headSha: mergeSha,
-              headBranch: "main",
-              status: "completed",
-            },
-            {
-              conclusion: failed ? "failure" : "success",
-              conclusionRaw: failed ? "failure" : "success",
-              branch: "main",
-              repo: svc.repo,
-              workflowName: "Deploy production",
-              headSha: mergeSha,
-            },
-          ),
-      });
-      deployments.push({
+      const deploy: DemoDeployment = {
         serviceId: svc.id,
         sha: mergeSha,
         offsetMs: offsetMs + 2 * HOUR,
         status: failed ? "failure" : "success",
         runId,
-      });
+      };
+      ciRuns.push(deployRun(svc.repo, deploy));
+      deployments.push(deploy);
       if (failed) {
         incidents.push(
           incident(

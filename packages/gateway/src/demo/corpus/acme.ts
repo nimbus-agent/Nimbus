@@ -6,6 +6,7 @@ import { PEOPLE, SERVICES } from "./acme/org.ts";
 import { SAM_TODAY_ISSUES, SAM_TODAY_PRS, SAM_TODAY_REVIEWS } from "./acme/persona-today.ts";
 import { COMMITS, FILES } from "./acme/repository.ts";
 import {
+  STORY_CI_RUNS,
   STORY_DEPLOY,
   STORY_INCIDENTS,
   STORY_ISSUES,
@@ -82,7 +83,7 @@ export function buildAcmeCorpus(): DemoCorpus {
     issues: [...STORY_ISSUES, ...SAM_TODAY_ISSUES],
     pullRequests: [...bg.prs, ...STORY_PRS, ...SAM_TODAY_PRS],
     reviews: [...bg.reviews, ...STORY_REVIEWS, ...SAM_TODAY_REVIEWS],
-    ciRuns: bg.ciRuns,
+    ciRuns: [...bg.ciRuns, ...STORY_CI_RUNS],
     deployments: [...bg.deployments, STORY_DEPLOY],
     incidents: [...bg.incidents, ...STORY_INCIDENTS],
     oncallShifts: ONCALL_SHIFTS,

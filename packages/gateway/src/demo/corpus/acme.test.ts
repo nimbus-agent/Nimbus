@@ -115,6 +115,17 @@ describe("acme corpus hygiene", () => {
     expect((deploy?.offsetMs ?? 0) < page.offsetMs).toBe(true);
   });
 
+  test("every deployment has the CI run it names, for the same commit and with the same result", () => {
+    const at = (o: number): number => 1_000 + o;
+    const runs = new Map(
+      corpus.ciRuns.map((r) => [/#run-(\d+)$/.exec(r.externalId)?.[1], r.metadata?.(at)]),
+    );
+    expect(corpus.deployments.length).toBeGreaterThan(1);
+    for (const d of corpus.deployments) {
+      expect(runs.get(d.runId)).toMatchObject({ head_sha: d.sha, conclusion: d.status });
+    }
+  });
+
   test("every pull request and review carries its own number", () => {
     const at = (o: number): number => 1_000 + o;
     const numberIn = (externalId: string): number => Number(/#(\d+)/.exec(externalId)?.[1]);

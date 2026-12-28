@@ -39,7 +39,7 @@ Adding a new metric or check means writing a read-only calculator and wiring it;
 | **Preflight** | [`packages/gateway/src/preflight/preflight.ts`](../../packages/gateway/src/preflight/preflight.ts) | Reads the index (`computeDeployPreflight(db, cfg, ...)`): counts active P1 incidents, failing CI on target ref, open PR conflicts. Returns `DeployPreflightResult` envelope |
 | **Deploy-risk advisor** | [`packages/gateway/src/preflight/deploy-risk.ts`](../../packages/gateway/src/preflight/deploy-risk.ts), [`config/preflight-risk-toml.ts`](../../packages/gateway/src/config/preflight-risk-toml.ts) | Phase 17. OPTIONAL `risk` member of the envelope: four factors (`system_state`, `change_velocity`, `oncall_coverage`, `time_of_week`), each `{ id, level, evidence, known }`; level = max of the KNOWN factors, `unknown` when none (never `low`); scoring in ONE table `RISK_SCORING`. Advisory: changes `verdict` only under `[preflight.risk] fail_at`. Reuses `deploymentFrequency`, `queryOncallNow`, `buildServiceIdentityResolver`; never write a second reader |
 | **Deployment annotation** | [`packages/gateway/src/deployment/annotate.ts`](../../packages/gateway/src/deployment/annotate.ts) | Pure validator + index upsert (one `item` row + one `deployment_items` shadow row + one audit entry) |
-| | [`packages/gateway/src/deployment/external-id.ts`](../../packages/gateway/src/deployment/external-id.ts) | Stable `external_id` derivation: `<provider>:<sha>:<env>` |
+| | [`packages/gateway/src/deployment/external-id.ts`](../../packages/gateway/src/deployment/external-id.ts) | Stable `external_id` derivation: `<provider>:run-<run>:job-<job>`, without a job id `<provider>:run-<run>`, without a run id `<service>:<env>:<sha>` |
 | | [`packages/gateway/src/deployment/types.ts`](../../packages/gateway/src/deployment/types.ts) | Shared `DeploymentAnnotateInput` / `DeploymentAnnotateResult` types |
 | **RPC** | [`packages/gateway/src/ipc/metrics-rpc.ts`](../../packages/gateway/src/ipc/metrics-rpc.ts) | `metrics.dora` + `metrics.stats` handlers |
 | | [`packages/gateway/src/ipc/preflight-rpc.ts`](../../packages/gateway/src/ipc/preflight-rpc.ts) | `deploy.preflight` handler |
@@ -145,13 +145,13 @@ arrive at an already-published Action as `ok`.
 
 ## Deployment Annotation
 
-`annotateDeployment` validates the input, derives the `external_id` (`<provider>:<sha>:<env>`), and writes three rows in one transaction via `dbRun` (invariant I14):
+`annotateDeployment` validates the input, derives the `external_id` (from the run and job ids; `<service>:<env>:<sha>` when no run id was sent, so two services deployed by one run need a job id each), and writes three rows in one transaction via `dbRun` (invariant I14):
 
 1. An `item` row with `type = 'deployment'`, `external_id` from the helper, `metadata` JSON containing `nimbus_service_id`, ref, status, durations, workflow URL.
 2. A `deployment_items` shadow row (V28) with structured columns for fast DORA queries.
 3. One audit entry — `actionType = 'deployment.annotated'`, `hitlStatus = 'not_required'`.
 
-Since Phase 10 IC2 the annotated deployment also reaches the relationship graph at annotation time (`deployment/graph-annotated.ts` calls `syncGraphFromIndexedItem`), so its `deployed` / `built_by` edges exist without a re-graph.
+Since Phase 10 IC2 the annotated deployment also reaches the relationship graph at annotation time (`deployment/graph-annotated.ts` calls `syncGraphFromIndexedItem`), so its `deployed` / `built_by` edges exist without a re-graph. Read what a deployment shipped and what built it only through `agents/_lib/deployment-links.ts`: `deployment_items.ci_run_external_id` is always NULL, and a deployment may carry a short sha.
 
 The conflict resolution is `ON CONFLICT(service, external_id) DO UPDATE` so retries are idempotent. The `is_new` flag in the response tells the caller whether the row was created or updated.
 

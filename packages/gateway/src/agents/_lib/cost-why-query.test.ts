@@ -1,6 +1,11 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
+import {
+  resolverFor,
+  SHA,
+  writeDeployment,
+  writeMergedPr,
+} from "../../incident/__fixtures__/index-writers.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../../metrics/dora-config.ts";
@@ -171,6 +176,16 @@ describe("selectCostChangeContext", () => {
     expect(ctx?.owners.map((o) => o.label)).toEqual(["Dana Diaz", "Sam Lee", "Ari Kim"]);
     expect(ctx?.deploysTruncated).toBe(0);
     expect(ctx?.gaps).toEqual([]);
+  });
+
+  test("a deploy reported with a short commit id finds its pull request", () => {
+    const cfg = SERVICES.get("payment-service") as ServiceConfig;
+    writeMergedPr(db, resolverFor(cfg), { repo: "acme/payments", number: 412, mergedAtMs: SPIKE });
+    writeDeployment(db, resolverFor(cfg), { startedAtMs: SPIKE + HOUR, sha: SHA.slice(0, 7) });
+    const [ctx] = selectCostChangeContext(db, { ...baseInput, serviceIds: ["payment-service"] });
+    expect(ctx?.deploys.map((d) => [d.sha, d.runId, d.pr?.number])).toEqual([
+      [SHA.slice(0, 7), "7412", 412],
+    ]);
   });
 
   test("an unconfigured service runs no query and names the gap", () => {

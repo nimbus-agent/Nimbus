@@ -6,6 +6,8 @@ import { loadNimbusServiceConfigsFromConfigDir } from "../config/nimbus-toml.ts"
 import { PAGERDUTY_INCIDENT_META_VERSION } from "../connectors/pagerduty-attribution.ts";
 import { buildPrMetadata } from "../connectors/pr-meta.ts";
 import { annotateDeployment } from "../deployment/annotate.ts";
+import { graphAnnotatedDeployment } from "../deployment/graph-annotated.ts";
+import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import {
   upsertGraphEntity,
   upsertGraphEntityNamespaced,
@@ -14,6 +16,7 @@ import {
 import { assembleOne } from "../incident/assemble.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
+import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { fileExternalId } from "../ownership/ownership-pass.ts";
 import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "../people/person-id.ts";
 import { recordPrChangedFiles } from "../prfiles/pr-changed-file-store.ts";
@@ -75,6 +78,7 @@ function writeEpisode(
   ep: DebtEpisode,
   at: At,
   nowMs: number,
+  resolveServiceId: ResolveServiceId,
 ): void {
   const author = personOf(people, ep.authorKey);
   const sha = debtSha(ep.pr);
@@ -120,7 +124,7 @@ function writeEpisode(
     ),
   });
   const deployAt = mergedAt + DEBT_DEPLOY_AFTER_MERGE_MS;
-  annotateDeployment(
+  const { external_id } = annotateDeployment(
     db,
     {
       service: SERVICE_ID,
@@ -135,32 +139,37 @@ function writeEpisode(
     },
     nowMs,
   );
+  graphAnnotatedDeployment(db, `deployment:${external_id}`, resolveServiceId);
   const openedAt = deployAt + DEBT_INCIDENT_AFTER_DEPLOY_MS;
   const resolver = personOf(people, ep.resolverKey);
-  upsertIndexedItem(db, {
-    service: "pagerduty",
-    type: "incident",
-    externalId: ep.incidentId,
-    title: ep.incidentTitle,
-    body: "resolved",
-    modifiedAt: openedAt,
-    syncedAt: nowMs,
-    authorId: null,
-    url: null,
-    metadata: {
-      incidentId: ep.incidentId,
-      status: "resolved",
-      severity: "P2",
-      urgency: "high",
-      opened_at_ms: openedAt,
-      pagerduty_service_id: PAGERDUTY_SERVICE_ID,
-      assignee_emails: [resolver.email.toLowerCase()],
-      resolved_by_email: resolver.email.toLowerCase(),
-      resolved_at_ms: openedAt + ep.resolveAfterMs,
-      unattributed_actors: [],
-      meta_v: PAGERDUTY_INCIDENT_META_VERSION,
+  upsertIndexedItem(
+    db,
+    {
+      service: "pagerduty",
+      type: "incident",
+      externalId: ep.incidentId,
+      title: ep.incidentTitle,
+      body: "resolved",
+      modifiedAt: openedAt,
+      syncedAt: nowMs,
+      authorId: null,
+      url: null,
+      metadata: {
+        incidentId: ep.incidentId,
+        status: "resolved",
+        severity: "P2",
+        urgency: "high",
+        opened_at_ms: openedAt,
+        pagerduty_service_id: PAGERDUTY_SERVICE_ID,
+        assignee_emails: [resolver.email.toLowerCase()],
+        resolved_by_email: resolver.email.toLowerCase(),
+        resolved_at_ms: openedAt + ep.resolveAfterMs,
+        unattributed_actors: [],
+        meta_v: PAGERDUTY_INCIDENT_META_VERSION,
+      },
     },
-  });
+    resolveServiceId,
+  );
 }
 
 function writeStoryFiles(
@@ -286,18 +295,19 @@ export async function seedDemoDebt(
   opts: { readonly configDir: string; readonly nowMs: number; readonly spawn?: SpawnFn },
 ): Promise<DebtSeedResult> {
   const at: At = (offsetMs) => opts.nowMs + offsetMs;
+  const configs = loadNimbusServiceConfigsFromConfigDir(opts.configDir);
+  const resolver = buildServiceIdentityResolver(configs);
   let blameLines = 0;
   let episodes = 0;
   for (const story of DEBT_STORIES) {
     for (const ep of story.episodes) {
-      writeEpisode(db, corpus.people, repoRoot, ep, at, opts.nowMs);
+      writeEpisode(db, corpus.people, repoRoot, ep, at, opts.nowMs, resolver);
       episodes += 1;
     }
     blameLines += writeStoryFiles(db, corpus.people, repoRoot, story, at, opts.nowMs);
   }
   writeGraph(db, repoRoot);
 
-  const configs = loadNimbusServiceConfigsFromConfigDir(opts.configDir);
   // The engine's own assembly; the seed test pins that each record's change lane names its pull request.
   for (const story of DEBT_STORIES) {
     for (const ep of story.episodes) {

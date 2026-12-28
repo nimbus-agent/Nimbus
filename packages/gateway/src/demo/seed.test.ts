@@ -154,12 +154,22 @@ describe("seedDemoCorpus", () => {
     expect(rt.isEnabled()).toBe(true); // writeDemoConfig enabled it
     expect(rt.store.enabledAt()).toBe(nowMs + 5_000); // boot reconcile, before the page
 
-    const r = await fireDemoPage(db, rt, nowMs + 10_000);
+    const r = await fireDemoPage(db, rt, configDir, nowMs + 10_000);
     expect(r.incidentId).toBe("pagerduty:PDEMO412");
     expect(r.push).toMatchObject({ selected: 1, ok: 1, failed: 0 });
     const brief = rt.store.get("pagerduty:PDEMO412");
     expect(brief?.briefMarkdown).toContain("payment-service");
     expect(brief?.briefMarkdown).toContain("412");
+    // The demo links its data as a real gateway does, so the brief finds what the deploy shipped, what
+    // built it and what happened on the service before.
+    for (const linked of [
+      "the graph also links this deployment to the alert",
+      "(rule: graph:deployed+merged_as)",
+      "CI run: Deploy production, success",
+      "payment-service: charge latency p99 above 4s",
+    ]) {
+      expect(brief?.briefMarkdown).toContain(linked);
+    }
     // The chatter is written AFTER the brief was assembled, so the pushed brief cannot quote it…
     expect(brief?.briefMarkdown).not.toContain("Looking now");
     // …but it is in the index for any later `nimbus oncall --incident`.
@@ -167,7 +177,7 @@ describe("seedDemoCorpus", () => {
       count(db, "SELECT COUNT(*) AS n FROM item WHERE body_preview LIKE '%Looking now%'"),
     ).toBe(1);
     // Idempotent: firing again pushes nothing new.
-    expect((await fireDemoPage(db, rt, nowMs + 20_000)).push.selected).toBe(0);
+    expect((await fireDemoPage(db, rt, configDir, nowMs + 20_000)).push.selected).toBe(0);
     // The demo gateway serves the same record through incident.get (IC3), to an owner surface.
     const got = (await dispatchIncidentRpc(
       "incident.get",
@@ -198,7 +208,7 @@ describe("seedDemoCorpus", () => {
       logger: { error: () => {} },
       now: () => nowMs,
     });
-    await fireDemoPage(db, rt, nowMs);
+    await fireDemoPage(db, rt, configDir, nowMs);
     expect(rt.store.get("pagerduty:PDEMO412")?.delivery["toast"]).toMatchObject({
       outcome: "skipped",
       reason: NO_NOTIFIER_REASON,
@@ -239,7 +249,7 @@ describe("seedDemoCorpus", () => {
       logger: { error: () => {} },
       now: () => nowMs,
     });
-    await fireDemoPage(db, rt, nowMs);
+    await fireDemoPage(db, rt, configDir, nowMs);
     const assigned = count(
       db,
       `SELECT COUNT(*) AS n FROM graph_relation r
