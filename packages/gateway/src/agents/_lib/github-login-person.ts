@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { GITHUB_CURSOR_PREFIX } from "../../connectors/_lib/github/ids.ts";
 import { decodeNimbusJsonCursorObject } from "../../connectors/nimbus-json-cursor.ts";
-import { findPersonByGithubLogin } from "../../people/person-store.ts";
+import { findPersonByAccount } from "../../people/person-store.ts";
 import { loadSchedulerState } from "../../sync/scheduler-store.ts";
 
 /**
@@ -18,7 +18,7 @@ export function githubLoginPersonId(db: Database): string | null {
     const cursor = loadSchedulerState(db, "github")?.cursor ?? null;
     const login = decodeNimbusJsonCursorObject(cursor, GITHUB_CURSOR_PREFIX)?.["login"];
     if (typeof login !== "string" || login === "") return null;
-    return findPersonByGithubLogin(db, login)?.id ?? null;
+    return findPersonByAccount(db, "githubLogin", login)?.id ?? null;
   } catch {
     return null;
   }

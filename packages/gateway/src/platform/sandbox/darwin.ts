@@ -9,6 +9,7 @@ import {
   declaredWriteDirs,
   declaredWriteFiles,
 } from "./canonical-path.ts";
+import { endGroupWithChild } from "./process-group.ts";
 import { declaredNetworkPorts, type SandboxPolicy } from "./sandbox-policy.ts";
 import type { SandboxRunner, SandboxSpawnOptions } from "./sandbox-runner.ts";
 
@@ -265,9 +266,16 @@ export function createDarwinSandboxRunner(): SandboxRunner {
         // while granting `cwd` above would reintroduce the mismatch this whole change removes.
         cwd,
         stdio: opts.stdio,
+        // Leader of its own process group: nothing on macOS ends what a child started, so that is
+        // done through the group.
+        detached: true,
       });
-      child.once("exit", () => {
-        rmSync(sandboxDir, { recursive: true, force: true });
+      endGroupWithChild(child, () => {
+        try {
+          rmSync(sandboxDir, { recursive: true, force: true });
+        } catch {
+          // A process of the group was still writing as it was killed; the folder is only scratch.
+        }
       });
       return child;
     },

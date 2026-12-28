@@ -101,3 +101,44 @@ describe("a person met again under what they were first known by", () => {
     });
   });
 });
+
+describe("one account is one person", () => {
+  test.each(HANDLES)("%s: whoever had only the account joins the one with its address", (field) => {
+    const d = db();
+    const byMail = resolvePersonForSync(d, { canonicalEmail: "ada@example.com" }) ?? "";
+    const byAccount = resolvePersonForSync(d, { [field]: "ada" }) ?? "";
+    expect(byAccount).not.toBe(byMail);
+    expect(resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "ada@example.com" })).toBe(
+      byMail,
+    );
+    expect(getPersonById(d, byAccount)).toBeNull();
+    expect(resolvePersonForSync(d, { [field]: "ada" })).toBe(byMail);
+  });
+
+  test.each(HANDLES)(
+    "%s: two who both have the account, as older versions left them, join",
+    (field) => {
+      const d = db();
+      const byMail = resolvePersonForSync(d, { canonicalEmail: "ada@example.com" }) ?? "";
+      const byAccount = resolvePersonForSync(d, { [field]: "ada" }) ?? "";
+      const old = resolvePersonForSync(d, { [field]: "x", canonicalEmail: "a@old.example" }) ?? "";
+      for (const id of [byMail, old]) updatePersonHandles(d, id, { [field]: "ada" });
+      resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "ada@example.com" });
+      expect(getPersonById(d, byAccount)).toBeNull();
+      expect(getPersonById(d, old)?.[field]).toBeNull();
+      expect(getPersonById(d, byMail)?.[field]).toBe("ada");
+    },
+  );
+
+  test.each(HANDLES)("%s: whoever has another address stays, and gives the account up", (field) => {
+    const d = db();
+    const before = resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "a@old.example" });
+    const after = resolvePersonForSync(d, { canonicalEmail: "a@new.example" }) ?? "";
+    resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "a@new.example" });
+    expect(resolvePersonForSync(d, { [field]: "ada" })).toBe(after);
+    expect(getPersonById(d, before ?? "")).toMatchObject({
+      canonicalEmail: "a@old.example",
+      [field]: null,
+    });
+  });
+});

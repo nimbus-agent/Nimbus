@@ -1,7 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/chatops-destination.ts
-// How the model door's ChatOps refusal reads a destination (moved verbatim out of
-// `model-write-refusals.ts`, its only user): the canonical form ChatOps keys a channel by, and the
-// Slack and Teams id shapes that tell an id from a name.
+// How the model door's ChatOps refusal (`model-write-refusals/destination-refusals.ts`, its only user)
+// reads a destination: the canonical form ChatOps keys a channel by, and the Slack and Teams id shapes
+// that tell an id from a name.
 import { foldAndStrip } from "./text-normalise.ts";
 
 /**

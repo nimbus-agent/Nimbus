@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test";
 
 import { deleteItemByPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
+import { itemNodeId } from "./item-nodes.ts";
 import {
   deleteGraphRelation,
   graphRelationExists,
   isItemLinkedGraphType,
-  resolveItemGraphEntityId,
   traverseGraph,
   upsertGraphRelation,
 } from "./relationship-graph.ts";
@@ -119,7 +119,7 @@ describe("relationship graph (v7)", () => {
 });
 
 describe("item entity resolution and exact edge delete", () => {
-  test("resolveItemGraphEntityId finds a graphed item, not a capture or unknown id", () => {
+  test("itemNodeId finds a graphed item, not a capture or unknown id", () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     const now = Date.now();
@@ -136,9 +136,9 @@ describe("item entity resolution and exact edge delete", () => {
     const expected = (
       db.query("SELECT id FROM graph_entity WHERE type = 'pr'").get() as { id: string }
     ).id;
-    expect(resolveItemGraphEntityId(db, "github:acme/app#1")).toBe(expected);
-    expect(resolveItemGraphEntityId(db, "nimbus:capture:xyz")).toBeUndefined();
-    expect(resolveItemGraphEntityId(db, "nope")).toBeUndefined();
+    expect(itemNodeId(db, "github:acme/app#1")).toBe(expected);
+    expect(itemNodeId(db, "nimbus:capture:xyz")).toBeUndefined();
+    expect(itemNodeId(db, "nope")).toBeUndefined();
   });
 
   test("deleteGraphRelation removes exactly one (from, to, type) edge", () => {
@@ -157,8 +157,8 @@ describe("item entity resolution and exact edge delete", () => {
         metadata: { repo: "acme/app" },
       });
     }
-    const a = resolveItemGraphEntityId(db, "github:acme/app#1") as string;
-    const b = resolveItemGraphEntityId(db, "github:acme/app#2") as string;
+    const a = itemNodeId(db, "github:acme/app#1") as string;
+    const b = itemNodeId(db, "github:acme/app#2") as string;
     upsertGraphRelation(db, a, b, "captured_fixes", now);
     upsertGraphRelation(db, a, b, "captured_relates_to", now);
     expect(deleteGraphRelation(db, a, b, "captured_fixes")).toBe(true);

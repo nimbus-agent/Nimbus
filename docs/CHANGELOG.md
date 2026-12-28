@@ -5,8 +5,8 @@ Reverse-chronological log of dated deliveries. This file is the **single source*
 Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` § Shipped](./roadmap.md#shipped); this file tracks the Phase 5 (Extended Surface) delivery cadence and later releases.
 
 > **Design docs named below are file names, not links.** Every delivered plan, spec and design review
-> under `docs/superpowers/` was pruned from `HEAD` on 2026-09-11 once the work had shipped, the same
-> way `plans/` was pruned once before on 2026-05-28. The durable design content moved into
+> under `docs/superpowers/` was pruned from `HEAD` on 2026-09-11, and the later ones on 2026-12-28, once
+> the work had shipped, the same way `plans/` was pruned once before on 2026-05-28. The durable design content moved into
 > [`architecture.md`](./architecture.md) (subsystem design and the decisions behind it),
 > [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md) (invariant rationale and anti-patterns),
 > [`cli-reference.md`](./cli-reference.md) (every command, flag and config key) and

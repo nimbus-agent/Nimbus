@@ -281,7 +281,7 @@ describe("mergePeople — edge cases", () => {
       discordUserId: "old-discord",
       // Both inputs were unlinked; a canonical email is what links the survivor.
       linked: true,
-      metadata: {},
+      metadata: { formerIds: ["p-b"] },
     });
     db.close();
   });

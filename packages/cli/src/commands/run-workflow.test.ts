@@ -280,6 +280,32 @@ describe("runWorkflowFromFile (dispatcher)", () => {
     expect(runParams["agent"]).toBe("research");
   });
 
+  for (const [status, code] of [
+    ["error", 1],
+    ["cancelled", 1],
+    ["blocked_on_approval", 1],
+    ["done", 0],
+    ["preview", 0],
+  ] as const) {
+    it(`a run that ends as "${status}" exits ${String(code)}`, async () => {
+      const file = join(tmpDir, "wf.json");
+      writeFileSync(file, JSON.stringify({ name: "exit-code", steps: [{ kind: "noop" }] }));
+      const ipc = createDeclaringMockIpcClient([{ ok: true }, { runId: 7, status }]);
+      setFixture({
+        gatewayState: { socketPath: FAKE_SOCKET_PATH, pid: 42 },
+        ipcClient: {
+          call: ipc.client.call,
+          connect: ipc.client.connect,
+          disconnect: ipc.client.disconnect,
+          onNotification: ipc.client.onNotification,
+        },
+      });
+      await runWorkflowFromFile([file]);
+      expect(process.exitCode).toBe(code);
+      expect(out.stdout).toContain(`"status": "${status}"`);
+    });
+  }
+
   it("disconnects client even when the impl throws", async () => {
     const file = join(tmpDir, "wf.json");
     writeFileSync(

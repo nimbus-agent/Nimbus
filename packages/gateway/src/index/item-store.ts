@@ -5,7 +5,7 @@ import { dbRun, dbTransaction } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
-import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
+import { deleteNodesOfItems } from "../graph/item-nodes.ts";
 import {
   deleteGuardRowsForItems,
   deleteItemGuardRows,
@@ -368,7 +368,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
   // row, or the graph entities of an item that still exists.
   dbTransaction(db, () => {
     if (row !== null) {
-      deleteGraphEntitiesForItemKeys(db, [row.id]);
+      deleteNodesOfItems(db, [row.id]);
       deleteSecurityFindingsForItems(db, [row.id]);
       deleteDepsWatchMarkersForItems(db, [row.id]);
       deleteItemGuardRows(db, row.id);
@@ -393,7 +393,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
   // The graph entities go in the same transaction, so a failure leaves the items and their entities together.
   dbTransaction(db, () => {
     if (keys.length > 0) {
-      deleteGraphEntitiesForItemKeys(
+      deleteNodesOfItems(
         db,
         keys.map((k) => k.id),
       );

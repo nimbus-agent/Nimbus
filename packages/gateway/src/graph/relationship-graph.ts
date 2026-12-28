@@ -282,24 +282,6 @@ export function upsertGraphRelation(
   );
 }
 
-const DELETE_CHUNK = 500;
-
-/** In chunks: a service can have more items than one statement may have parameters. */
-export function deleteGraphEntitiesForItemKeys(db: Database, itemPrimaryKeys: string[]): void {
-  const types = [...ITEM_LINKED_ENTITY_TYPES];
-  const typePlaceholders = types.map(() => "?").join(",");
-  for (let i = 0; i < itemPrimaryKeys.length; i += DELETE_CHUNK) {
-    const keys = itemPrimaryKeys.slice(i, i + DELETE_CHUNK);
-    dbRun(
-      db,
-      `DELETE FROM graph_entity
-       WHERE external_id IN (${keys.map(() => "?").join(",")})
-         AND type IN (${typePlaceholders})`,
-      [...keys, ...types],
-    );
-  }
-}
-
 function graphRelationDedupeKey(r: GraphRelationRow): string {
   return `${r.from_id}|${r.type}|${r.to_id}`;
 }
@@ -451,17 +433,6 @@ export function traverseGraph(
     entities,
     relations: relationsOut,
   };
-}
-
-/** The graph entity an indexed item is linked to, or undefined when the populator never graphed it. */
-export function resolveItemGraphEntityId(db: Database, itemId: string): string | undefined {
-  const placeholders = ITEM_LINKED_ENTITY_TYPES.map(() => "?").join(", ");
-  const r = db
-    .query(
-      `SELECT id FROM graph_entity WHERE external_id = ? AND type IN (${placeholders}) ORDER BY type LIMIT 1`,
-    )
-    .get(itemId, ...ITEM_LINKED_ENTITY_TYPES) as { id: string } | null;
-  return r?.id;
 }
 
 export function graphRelationExists(

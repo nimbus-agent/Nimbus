@@ -21,7 +21,7 @@ export type SelectIncidentOpts = {
   /** Explicit Nimbus service name — the `--service` path, and the only EXTERNAL-safe shape. */
   readonly serviceId?: string;
   readonly serviceConfigs: readonly ServiceConfig[];
-  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
+  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. It comes before every other clue. */
   readonly mePersonIdOverride?: string;
   /** Injected in tests so no `git` subprocess runs; production passes nothing. */
   readonly runGit?: GitRunner;

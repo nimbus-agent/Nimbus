@@ -3,7 +3,7 @@ import { createBeforeStateRunner } from "../../../engine/before-state.ts";
 import { serviceOf } from "../../../engine/service-of.ts";
 import type { PlannedAction } from "../../../engine/types.ts";
 import { mcpClientToolKey } from "../../lazy-mesh/tool-map.ts";
-import { D1_SHA } from "../d1-golden.test-helpers.ts";
+import { D1_SHA } from "../d1-inputs.test-helpers.ts";
 import { CONNECTOR_WRITE_ROWS } from "../index.ts";
 import { buildConnectorWritePreviewFrom, renderConnectorWritePreviewLines } from "../preview.ts";
 import type { ConnectorWriteRow } from "../types.ts";

@@ -45,14 +45,12 @@ export const watcherMethods: Pick<
       throw new Error("watcher.listCandidateRelations: expected object");
     return res as WatcherCandidateRelationsResult;
   },
-  async watcherValidateCondition(
-    graphPredicateJson: string,
-    sinceMs: number,
-  ): Promise<WatcherValidateConditionResult> {
-    const res = await this.call<unknown>("watcher.validateCondition", {
-      graphPredicateJson,
-      sinceMs,
-    });
+  async watcherValidateCondition(params: {
+    graphPredicateJson: string;
+    conditionType: string;
+    sinceMs: number;
+  }): Promise<WatcherValidateConditionResult> {
+    const res = await this.call<unknown>("watcher.validateCondition", params);
     if (typeof res !== "object" || res === null)
       throw new Error("watcher.validateCondition: expected object");
     return res as WatcherValidateConditionResult;

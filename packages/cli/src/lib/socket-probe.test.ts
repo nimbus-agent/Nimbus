@@ -196,3 +196,26 @@ describe("rawSocketClient when the folder check itself fails after connecting", 
     }
   });
 });
+
+describe("rawSocketClient and a folder that is not private", () => {
+  // The check is injected, so the refusal is held on Windows too.
+  for (const unsafeAt of ["before", "after"] as const) {
+    test(`a listener judged unsafe ${unsafeAt} the dial does not count as the gateway`, async () => {
+      const path = freshSocketPath();
+      const server = await listenOn(path);
+      const asked: string[] = [];
+      const check = (_p: string, _os: NodeJS.Platform, when: "before" | "after" = "before") => {
+        asked.push(when);
+        return when === unsafeAt;
+      };
+      try {
+        expect(
+          await probeSocketReachable(rawSocketClient(path, process.platform, check), 2000),
+        ).toBe(false);
+        expect(asked).toEqual(unsafeAt === "before" ? ["before"] : ["before", "after"]);
+      } finally {
+        await closeServer(server);
+      }
+    });
+  }
+});

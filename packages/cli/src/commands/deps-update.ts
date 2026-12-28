@@ -95,7 +95,6 @@ export async function runDepsUpdateCli(args: readonly string[]): Promise<void> {
   const parsed = parseDepsUpdateArgs(args);
   await runAgentCli({
     agentName: "depsUpdate",
-    ipcMethod: "agents.depsUpdate",
     callParams: depsUpdateParams(parsed),
     guard: isDepsUpdateBriefLike,
     json: parsed.json,
