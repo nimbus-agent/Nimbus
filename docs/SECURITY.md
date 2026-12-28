@@ -200,7 +200,7 @@ When an extension's hash check fails (`verifyExtensionsBestEffort` at startup) o
 
 ### IPC Surface
 
-Clients reach the Gateway over a local domain socket (Unix) or named pipe (Windows), created with owner-only permissions on Unix (`chmod 0600`). On Windows the pipe has the system's default access list, which lets other accounts of the same computer open it for reading. By default no TCP port is open; the LAN server and the HTTP API below are opt-in.
+Clients reach the Gateway over a local domain socket (Unix) or named pipe (Windows), created with owner-only permissions (`chmod 0600` on Unix; on Windows an access list that names only the gateway's own account). On Windows the rule is set right after the listen, and until it has settled a connection that has sent nothing receives nothing. By default no TCP port is open; the LAN server and the HTTP API below are opt-in.
 
 The optional LAN server (off unless `[federation] enabled = true`) and the auto-updater (`nimbus update`) are guarded by the structural defenses listed in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md): the LAN method allowlist (`I5`), the loopback bind default (`I6`), and updater signature and version checks.
 
