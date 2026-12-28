@@ -3,15 +3,18 @@ import { type RemoteContentFormat, remoteContentIn } from "./remote-content.ts";
 import { expectAllowed, expectRefused, LF } from "./testing/remote-content.test-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
-// Linear time (adversarial review). Each input is run at N and 2N; the best of three runs at 2N
-// must stay under 4x the best at N (with a 10 ms floor, so timer noise on a fast machine cannot
-// fail it). That RATIO is the quadratic detector: a quadratic scan doubles to ~4x and a
-// catastrophic regex does not finish at all. The absolute bound is a loose 3 s (final review item
-// 6), only a backstop, because CI runners are slow and contended.
+// Linear time (adversarial review). Each input is run at N/2, N and 2N, and the best times are
+// compared (see `growsLinearly`). That RATIO is the quadratic detector: a quadratic scan of four
+// times the input costs 16x, and a catastrophic regex does not finish at all. The absolute bound
+// is a loose 3 s (final review item 6; 6 s where coverage is counted), only a backstop, because CI
+// runners are slow and contended.
 // ---------------------------------------------------------------------------------------------
 
+/** Set when this run counts coverage, which makes a scan about ten times as slow. */
+const COUNTS_COVERAGE = (globalThis as { __coverage__?: unknown }).__coverage__ !== undefined;
+
 /** The absolute backstop for one scan of the largest input (the ratio is the real check). */
-const ABSOLUTE_BOUND_MS = 3000;
+const ABSOLUTE_BOUND_MS = COUNTS_COVERAGE ? 6000 : 3000;
 
 /** Generous: only the asserted bounds decide; a slow runner must not trip the default 5 s. */
 const TIMING_TEST_TIMEOUT_MS = 30_000;
@@ -31,22 +34,11 @@ function timeMs(run: () => void): number {
   return performance.now() - t0;
 }
 
-/**
- * The best of five runs of each input, the three inputs INTERLEAVED round-robin, so a burst of
- * runner contention slows every size alike instead of only the one being timed.
- */
-function interleavedBestMs(runs: readonly (() => void)[]): number[] {
-  const best = runs.map(() => Number.POSITIVE_INFINITY);
-  for (let round = 0; round < 5; round++) {
-    runs.forEach((run, i) => {
-      best[i] = Math.min(best[i] ?? Number.POSITIVE_INFINITY, timeMs(run));
-    });
-  }
-  return best;
+interface BestTimes {
+  quarter: number;
+  small: number;
+  large: number;
 }
-
-/** Up to three measurements: a quadratic scanner fails every one, timer noise does not repeat. */
-const LINEAR_ATTEMPTS = 3;
 
 /**
  * N/2, N and 2N: 2N must stay under 4x N (the stated check), and 2N under 8x N/2. The second is
@@ -54,30 +46,43 @@ const LINEAR_ATTEMPTS = 3;
  * where the first compares 2x against 4x and a quadratic term diluted by linear work can slip
  * under it. Floors of 10 ms keep timer noise on a fast machine from failing either.
  */
+function growsLinearly({ quarter, small, large }: BestTimes): boolean {
+  return (
+    large < ABSOLUTE_BOUND_MS &&
+    large < 4 * Math.max(small, 10) &&
+    large < 8 * Math.max(quarter, 10)
+  );
+}
+
+/** One round can be all noise, so the first verdict comes after two. */
+const MIN_ROUNDS = 2;
+const MAX_ROUNDS = 15;
+/** Then a slow scan is reported with its times, instead of being cut off by the test's own limit. */
+const MEASURING_LIMIT_MS = 20_000;
+
+/**
+ * Each round times the three sizes one after another, so a burst of runner contention slows every
+ * size alike instead of only the one being timed, and the best time of each size is kept:
+ * contention only ever adds time. A linear scan is told as soon as the times say so, mostly after
+ * the second round. A quadratic one is over the bounds in every round.
+ */
 function expectLinear(format: RemoteContentFormat, build: (n: number) => string, n: number): void {
-  const quarter = build(Math.floor(n / 2));
-  const small = build(n);
-  const large = build(2 * n);
-  let last = { tQuarter: 0, tSmall: 0, tLarge: 0 };
-  for (let attempt = 0; attempt < LINEAR_ATTEMPTS; attempt++) {
-    const [tQuarter = 0, tSmall = 0, tLarge = 0] = interleavedBestMs([
-      () => remoteContentIn(format, quarter),
-      () => remoteContentIn(format, small),
-      () => remoteContentIn(format, large),
-    ]);
-    last = { tQuarter, tSmall, tLarge };
-    if (
-      tLarge < ABSOLUTE_BOUND_MS &&
-      tLarge < 4 * Math.max(tSmall, 10) &&
-      tLarge < 8 * Math.max(tQuarter, 10)
-    ) {
-      return;
+  const inputs = { quarter: build(Math.floor(n / 2)), small: build(n), large: build(2 * n) };
+  const best: BestTimes = { quarter: Infinity, small: Infinity, large: Infinity };
+  const stopAt = performance.now() + MEASURING_LIMIT_MS;
+  for (let round = 1; round <= MAX_ROUNDS && performance.now() < stopAt; round++) {
+    for (const size of ["quarter", "small", "large"] as const) {
+      best[size] = Math.min(
+        best[size],
+        timeMs(() => remoteContentIn(format, inputs[size])),
+      );
     }
+    if (round >= MIN_ROUNDS && growsLinearly(best)) return;
   }
-  // Every attempt failed: report the last one through the same three assertions.
-  expect(last.tLarge).toBeLessThan(ABSOLUTE_BOUND_MS);
-  expect(last.tLarge).toBeLessThan(4 * Math.max(last.tSmall, 10));
-  expect(last.tLarge).toBeLessThan(8 * Math.max(last.tQuarter, 10));
+  // Reported through the same three assertions.
+  expect(best.large).toBeLessThan(ABSOLUTE_BOUND_MS);
+  expect(best.large).toBeLessThan(4 * Math.max(best.small, 10));
+  expect(best.large).toBeLessThan(8 * Math.max(best.quarter, 10));
 }
 
 describe("linear time on adversarial input", () => {
@@ -179,20 +184,19 @@ describe("linear time on adversarial input", () => {
     TIMING_TEST_TIMEOUT_MS,
   );
 
-  test(
-    "Drive: many open `url(` arguments are each read once (final review item 3)",
-    () => {
-      // An attribute and a <style> element whose `url(#a ` arguments never close in time.
-      const attr = (n: number): string => `<rect fill="${"url(#a ".repeat(n)})"/>`;
-      const style = (n: number): string => `<style>p{fill:${"url(#a ".repeat(n)})}</style>`;
-      expectLinear("drive-markup", attr, 60_000);
-      expectLinear("drive-markup", style, 60_000);
-      expect(remoteContentIn("drive-markup", attr(3), { tripwire: false })).toBe(true);
-      expect(remoteContentIn("drive-markup", style(3), { tripwire: false })).toBe(true);
-      // Many closed fragment references stay allowed, and linear.
-      const closed = (n: number): string => `<rect fill="${"url(#a) ".repeat(n)}"/>`;
-      expect(remoteContentIn("drive-markup", closed(3))).toBe(false);
-      expectLinear("drive-markup", closed, 60_000);
+  // Each `url(` argument is read once (final review item 3).
+  const DRIVE_URL_GROWTH: readonly (readonly [string, (n: number) => string, boolean])[] = [
+    ["an attribute's never close", (n) => `<rect fill="${"url(#a ".repeat(n)})"/>`, true],
+    ["a <style>'s never close", (n) => `<style>p{fill:${"url(#a ".repeat(n)})}</style>`, true],
+    // Many closed fragment references stay allowed, and linear.
+    ["all are closed fragments", (n) => `<rect fill="${"url(#a) ".repeat(n)}"/>`, false],
+  ];
+  test.each(DRIVE_URL_GROWTH)(
+    "Drive, many `url(` arguments: %s",
+    (_label, build, refused) => {
+      // A refusal is the parser's own, without the tripwire; what is allowed passes both.
+      expect(remoteContentIn("drive-markup", build(3), { tripwire: !refused })).toBe(refused);
+      expectLinear("drive-markup", build, 60_000);
     },
     TIMING_TEST_TIMEOUT_MS,
   );
@@ -231,7 +235,8 @@ describe("B3w: linear time (3 s cap, 2N under 4x N, 2N under 8x N/2)", () => {
 
   // One test per builder: each measures three sizes, and a slow runner must not sum them all
   // into one timeout. Each N makes a 2N input of about 300,000 characters (final B3w review,
-  // item 3: the local tLarge stays near or under 10% of the 3 s bound; measured 1-150 ms).
+  // item 3: at 2N a local run stays under 10% of the 3 s bound; a CI runner that also records
+  // coverage takes about ten times as long).
   const FENCE = "\x60\x60\x60";
   const FORGE_ALLOWED_GROWTH: readonly (readonly [string, (n: number) => string, number])[] = [
     ["prose", (n) => `text [l](https://h) \x60code\x60 Vec<T>${LF}`.repeat(n), 4_500],
@@ -250,7 +255,8 @@ describe("B3w: linear time (3 s cap, 2N under 4x N, 2N under 8x N/2)", () => {
       (n) => `${`${FENCE}mermaid${LF}A-->B${LF}${FENCE}${LF}`.repeat(n)}[x](https://h)`,
       6_000,
     ],
-    // Every fence unclosed and no URL: each opener must not rescan to the end.
+    // Every fence unclosed and no URL: each opener must not rescan to the end. The slowest of
+    // these; at half the size a cheap rescan stays under the bounds.
     ["every fence unclosed, no URL", (n) => `${FENCE}mermaid${LF}`.repeat(n), 14_000],
   ];
   const FORGE_REFUSED_GROWTH: readonly (readonly [string, (n: number) => string, number])[] = [

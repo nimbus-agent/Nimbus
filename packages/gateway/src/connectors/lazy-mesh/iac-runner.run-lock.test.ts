@@ -200,7 +200,9 @@ describe("the dispatcher's race stays above the runner's budget (D2 whole-branch
       budgetsMs: { iac_terraform_apply: 40 },
       escalateAfterMs: 20,
       exitWaitMs: 20,
-      marginMs: 40,
+      // For the work before the runner's own timer starts, as in production (30 s there). Only a
+      // runner that never answers waits it out, so it costs no time here.
+      marginMs: 5_000,
     };
     const { r } = runner("hang-ignore-term", {
       timeoutsMs: timing.budgetsMs,
