@@ -7,13 +7,7 @@
  */
 
 import { isRecord, runGh } from "../structure-audit/_gh-audit.ts";
-import {
-  AUDITED_REPOS,
-  MAX_JOB_PAGES,
-  MAX_RUNS_PER_WORKFLOW,
-  RUN_LIST_PAGE,
-  SAMPLE_EVENT,
-} from "./constants.ts";
+import { MAX_JOB_PAGES, MAX_RUNS_PER_WORKFLOW, RUN_LIST_PAGE, SAMPLE_EVENT } from "./constants.ts";
 import type { JobObservation } from "./types.ts";
 
 const MS_PER_MIN = 60_000;
@@ -208,7 +202,7 @@ export function collectRepo(repo: string): CollectResult {
   return { observations: out, attempted, readFailures, sawNonZeroDagWait };
 }
 
-export function collectAll(repos: readonly string[] = AUDITED_REPOS): CollectResult {
+export function collectAll(repos: readonly string[]): CollectResult {
   const merged: CollectResult = {
     observations: [],
     attempted: 0,
