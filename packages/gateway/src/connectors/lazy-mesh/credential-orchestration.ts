@@ -107,8 +107,12 @@ const SLOT_STARTS = {
   pagerduty: startPagerduty,
   kubernetes: ifConfigured("kubernetes", "ensureKubernetesMcp"),
   // These two check for themselves: the vault folders, and the secrets of each service in the bundle.
-  obsidian: async (ctx, spawners) => void (await spawners.ensureObsidianMcp(ctx)),
-  phase3Bundle: async (ctx, spawners) => void (await spawners.ensurePhase3BundleMcp(ctx)),
+  obsidian: async (ctx, spawners) => {
+    await spawners.ensureObsidianMcp(ctx);
+  },
+  phase3Bundle: async (ctx, spawners) => {
+    await spawners.ensurePhase3BundleMcp(ctx);
+  },
 } satisfies Readonly<Record<keyof typeof LAZY_MESH, SlotStart>>;
 
 export async function ensureCredentialConnectorsRunning(
