@@ -332,9 +332,6 @@
     "packages/gateway/test/unit/connectors/lazy-mesh/connector-spawns.test.ts": {
       "TS4111": 4
     },
-    "packages/gateway/test/unit/connectors/lazy-mesh/credential-orchestration.test-helpers.ts": {
-      "TS2739": 1
-    },
     "packages/gateway/test/unit/connectors/localdb-query-mapping.test.ts": {
       "TS4111": 3
     },

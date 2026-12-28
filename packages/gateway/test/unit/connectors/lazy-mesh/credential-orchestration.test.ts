@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { CONNECTOR_SERVICE_IDS } from "../../../../src/connectors/connector-catalog.ts";
+import { CONNECTOR_VAULT_SECRET_KEYS } from "../../../../src/connectors/connector-secrets-manifest.ts";
+import { perServiceOAuthVaultKey } from "../../../../src/connectors/connector-vault.ts";
+import { LAZY_MESH } from "../../../../src/connectors/lazy-mesh/keys.ts";
 import {
   makeCtx,
   setupCredentialOrchestrationTests,
@@ -32,6 +36,21 @@ describe("ensureCredentialConnectorsRunning — empty vault", () => {
     for (const name of credGated) {
       expect(spawnCalls).not.toContain(name);
     }
+  });
+});
+
+describe("ensureCredentialConnectorsRunning — every credential stored", () => {
+  it("starts every slot, each with a spawner of its own", async () => {
+    const { ctx, vault } = makeCtx();
+    for (const service of CONNECTOR_SERVICE_IDS) {
+      const keys = [...CONNECTOR_VAULT_SECRET_KEYS[service], perServiceOAuthVaultKey(service)];
+      for (const key of keys) {
+        if (key !== undefined) await vault.set(key, "1");
+      }
+    }
+    await runOrchestration(ctx);
+    expect(new Set(spawnCalls).size).toBe(Object.keys(LAZY_MESH).length);
+    expect(spawnCalls).toHaveLength(Object.keys(LAZY_MESH).length);
   });
 });
 
