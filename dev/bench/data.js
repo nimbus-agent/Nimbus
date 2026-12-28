@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798465427814,
+  "lastUpdate": 1798465853021,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c0248d591c56423c5defe1b8f015b32c5d1d4a7b",
-          "message": "test(gateway): real tests for platform/assemble LLM, HTTP sidecar, fleet, tribal and status modules (#2110)\n\n## Summary\n\nBehavioural tests for seven `platform/assemble/` modules that were moved\nout of `assemble.ts` with its coverage exemption. Tests only, no source\nchange. The exemptions are removed in a follow-up PR once the three\nsibling PRs land.\n\nCoverage is from the merged Istanbul lcov of the full CI-style run\n(`audit:coverage-floor:build-lcov`), before and after. Floor is 85% line\nand 80% branch.\n\n| Module | Lines before | Lines after | Branches before | Branches after\n|\n| --- | --- | --- | --- | --- |\n| llm-registry | 97.7 | 100.0 | 93.0 | 95.3 |\n| llm-vendors | 88.6 | 100.0 | 88.0 | 100.0 |\n| http-sidecar-boot | 36.2 | 98.6 | 46.9 | 100.0 |\n| http-sidecar | 100.0 | 100.0 | 60.5 | 97.7 |\n| fleet-boot | 88.5 | 94.2 | 81.8 | 81.8 |\n| tribal-boot | 5.2 | 100.0 | 18.6 | 90.7 |\n| status-readers | 8.3 | 100.0 | 0.0 | 100.0 |\n\n## Test files\n\n- `status-readers.test.ts`: every reader against a real migrated index\n(peers, connector health, audit counts, hitl, identity grace, sync\nfreshness).\n- `http-sidecar.test.ts`: port parsing and real loopback servers started\nfrom the env variables.\n- `http-sidecar-boot.test.ts`: briefs, agents, resolve-fetchable and the\nhttp origin exception.\n- `http-sidecar-fetch.test.ts`: the targeted-fetch closure end to end\nover a real egress ledger.\n- `llm-vendors.test.ts`, `llm-registry.test.ts`: vendor resolution,\nadapters, dropped entries and Vault key reads. The existing\nroute-collision integration test still covers the rest.\n- `fleet-boot.test.ts`: the live `fleet.*` context.\n`assembleFleetRuntime` stays covered by `assemble-fleet.test.ts`; the\nI38 pins are untouched.\n- `tribal-boot.test.ts`, `tribal-boot-recall.test.ts`: the KB config,\nin-chat capture, drafting from indexed threads and bot self-filtering.\n\nNo `mock.module`; fakes are passed through the existing parameters. Each\nfile was checked by reverting a source line and watching it fail.\n\n## Notes\n\n- All modules reach the floor, with no seam needed. `fleet-boot` branch\ncoverage is unchanged at 81.8%, above the floor.\n- In `tribal-boot`, a source thread with malformed JSON metadata makes\nthe SQL channel filter raise before the JS fallback can run, so that\nfallback is unreachable; I did not change it.\n- The 16 gateway and 1 cli failures in the full run also occur on main\nand are not from these files.\n- CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README and\ncli-reference need no change: tests only.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T16:15:38Z",
-          "tree_id": "b7c331647f06981fb23d2fcdd6fd7b1b605b4df2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c0248d591c56423c5defe1b8f015b32c5d1d4a7b"
-        },
-        "date": 1795451185434,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 179.31054444999808,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.87582179999626,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 241.19137414999932,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "14565e004e0c4042559e24ad14f02de944339da2",
+          "message": "refactor: clear the SonarCloud findings left on main (#2794)\n\nSonarCloud listed five open findings on `main`. Four are fixed here, without changing what the code does; the fifth is accepted on the board.\n\n- `ipc/server/socket-listeners.ts`: the Windows pipe's owner rule is an optional parameter, with the default taken where it is used, instead of a default built in the parameter list.\n- `connectors/lazy-mesh/credential-orchestration.ts`: two arrow functions that wrote `void (await …)` await in a body.\n- `packages/ui/src/pages/Workflows.tsx`: `findLast` instead of a filter and an index.\n- `platform/sandbox/linux-forwarder/start-probe.ts` (`typescript:S1313`): accepted by the owner, as on 2026-11-10. The start probe needs a public address so that the forwarder's address rule lets it pass, and it never dials it. `docs/structure-audit/sonarqube-rule-tuning.md` records it.\n\n**Checked:** `preflight:fast`, `typecheck:tests`, and the tests of the three files.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T15:43:23+02:00",
+          "tree_id": "9eff2dacc3df75659fc8c4d10be0f3b7bb0726d2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/14565e004e0c4042559e24ad14f02de944339da2"
+        },
+        "date": 1798465848107,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.3885395500005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.1615085499976,
             "unit": "ms"
           }
         ]
