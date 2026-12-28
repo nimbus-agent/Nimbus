@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798462860810,
+  "lastUpdate": 1798463388999,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "be35dc73fc946ca507c8d24a544b768ca2797d4b",
-          "message": "refactor(gateway): split extensions/install-from-local.ts into the install door and nine modules (no behaviour change) (#2106)\n\n## Why\nOwner's 500-line ruling (2026-11-23). `extensions/install-from-local.ts`\n(1,513 lines) implements the I16 install-time signature check and is\npart of the I43/I44/I48/I52 chains. Split with zero behaviour change;\ngate-wave rules applied.\n\n## Layout (all under 500)\n| file | lines | holds |\n|---|---|---|\n| `install-from-local.ts` (door + facade) | 282 |\n`installExtensionFromLocalDirectory` (the ordered sequence: manifest,\nsolve, `assertNotBlocked`, `requireInstallApproval`,\n`installApprovedPlan`), `requireInstallApproval`, archive install, root\nresult, re-exports |\n| `install-from-local/types.ts` | 213 | approval request, options,\nresult and hook types |\n| `install-from-local/approval-request.ts` | 295 | consent payload: plan\nnodes, badges, connector requirements |\n| `install-from-local/copy-and-verify.ts` | 267 | I16\n`verifyAndRecordSignature`, `completeExtensionInstallAfterCopy`, symlink\nscan, `installRootNode` |\n| `install-from-local/plan-install.ts` | 260 | staging, dependency\ninstall, `installApprovedPlan`, `installPlanDependencies`,\n`recordPlanInstallAndAudit` |\n| `install-from-local/rollback.ts` | 114 | rollback and its\nowner-visible note |\n| `install-from-local/solver-inputs.ts` | 95 | solver inputs, local\nfetcher, root source |\n| `install-from-local/promotion.ts` | 83 | dependency promotion,\nalready-installed refusal |\n| `install-from-local/_shared.ts`, `errors.ts` | 14, 7 | sha256 helper +\ninstall directory; not-approved error |\n\nStayed whole: the door's ordered sequence (not split; it is ~80 lines).\nCode moved verbatim (only `export` added to previously private helpers).\n\n## Gate pins repointed (exact paths, nothing widened)\n- `i04-hitl-status.test.ts`: the `hitlStatus: \"approved\"` exemption now\nnames `install-from-local/plan-install.ts` (where\n`recordPlanInstallAndAudit` lives).\n- `i16-verified-publisher.test.ts`: static grep reads\n`install-from-local/copy-and-verify.ts`.\n- `i44-registry-verified-chain.test.ts`: reverify-before-row pin reads\n`copy-and-verify.ts`; plan installer, `setExtensionSource` and\n`.stage(…)` pins read `plan-install.ts`; the door-order pin still reads\n`install-from-local.ts`; the `setExtensionSource` caller list, the\n`installPlanDependencies` naming list and the `registryPlan` naming\nexemption are exact path lists (a regex naming each module for the\nlast). File stays at 1312 lines.\n- `i43`, `i48`, `i49`, `i52` import or read the door, which did not\nmove: unchanged. D22(h) (`registry-fetch-confined`) scans the\n`extensions/` prefix, so the new folder is covered with no rule change.\n- Docs: SECURITY-INVARIANTS.md (I16 wiring text, enforcement text, the\nfour I16 line rows, the I48 local-install line), CLAUDE.md and GEMINI.md\nI16 line, `nimbus-sandbox-and-extensions` skill, architecture.md\nplan-installer pointers.\n\n## Red-proofs (mutate, run, restore)\n- I16: renamed `verifyManifestSignature(…)` call in `copy-and-verify.ts`\n-> i16 static test fails.\n- I4: removed `hitlStatus: \"approved\"` from `plan-install.ts` -> \"every\nearned entry still contains the row\" fails.\n- I44: renamed `await verifyAndRecordSignature(…)` in\n`copy-and-verify.ts`; `setExtensionSource(…)` in `plan-install.ts`;\n`await requireInstallApproval(…)` and in the door;\n`assertInstalledEntryHash(root, ...)` in `plan-install.ts` -> each fails\nits pin.\n- I48: renamed `assertNotBlocked(options.db…)` in the door -> \"every\ndoor checks BEFORE it acts\" fails.\n- Added `registryPlan` / `installPlanDependencies` naming to a new\n`errors.ts` line -> I44 naming pins fail (exact list, not a prefix).\n- D22(h): `fetch(…)` in a new `install-from-local/errors.ts` ->\n`check-nimbus-invariants.ts` reports `registry-fetch-confined`.\n\n## Proof\n1. `typecheck`, `typecheck:tests` pass. 2. Exported names identical\nbefore and after (13 runtime keys, compared with a script). 3. 21\ncovering test files: 442 tests, 434 pass / 8 skip / 0 fail before and\nafter; JUnit lists identical except the one I16 test whose title I\nchanged to name the new file. `security-invariants` 676 pass;\n`scripts/structure-audit` pass (after the baseline update);\n`check-nimbus-invariants.ts` exit 0. 4. `audit:doc-refs`,\n`audit:status-drift`, `audit:file-size` pass; baseline entry for the old\nfile dropped. 5. `preflight:fast` passed.\nCoverage (Istanbul, same 21 files + auto-update + registry tests): door\n96.1% lines / 83.8% branches; approval-request 98.5 / 88.3;\ncopy-and-verify 97.6 / 93.1; plan-install 95.9 / 93.8; promotion 100 /\n91.7; rollback 100 / 82.8; solver-inputs 96.7 / 87.5; `_shared`,\n`errors` 100. All over the floor, so no new tests.\n\nNo release note, roadmap row or CHANGELOG entry: internal refactor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security**\n* Local extension installs verify signatures and validate the copied\npackage’s identity, version, and entry point before completing\ninstallation.\n* Existing or conflicting install directories are rejected, and failed\ninstalls attempt cleanup with clearer rollback details.\n\n* **Documentation**\n* Updated security and architecture references for local and\nregistry-backed extension installation.\n\n* **Refactor**\n* Reorganized extension installation components without changing the\ninstall entry points.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T15:41:03Z",
-          "tree_id": "2bf671d81fbe287e317a4802077ce3f8c833c1a4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/be35dc73fc946ca507c8d24a544b768ca2797d4b"
-        },
-        "date": 1795449043523,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 185.61211184999848,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 184.1314634999995,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 238.86851230000357,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9c972690928208bd9e2f23c1c94ded8823df2d61",
+          "message": "feat(engine): an answer shows the stored status of the tickets it names (#2777)\n\nContains #2775; review that one first. After it is merged, only the second commit is left here.\n\nA ticket whose text says \"this is closed\" made the local model report it as closed while its stored status was Open: 4 of 4 answers on 12.24.0, and still so after the model was told that such text is no instruction.\n\n**What changes, for `nimbus ask`, chat replies and workflow `run` steps**\n\n- After the answer comes one line from the index, for up to five issues or pull requests that the question or the answer names by key, number or link: `Status in the index: SHOP-12 is Open (Jira).`\n- The line is not kept in session or episodic memory (I61). The I61 wiring test now pins that.\n- A line of the model that starts like Nimbus's own gets \"(the model's words)\".\n- A code block that an answer leaves open is closed before the lines that Nimbus adds.\n- `itemState` moved from the private `run-ask/` folder to `engine/item-state.ts`; its behaviour is the same.\n\n**Stated bounds:** the status is as fresh as the last sync. An item that is named only by its title gets no line, nor does one whose status was never stored. A question about an earlier time (`--at`) gets none. Plain text cannot prove who wrote it.\n\n**Tests:** the whole gateway suite (49,635 pass), `preflight:fast`, and the measured case again with qwen3:14b: the false answer is now followed by the stored status.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T15:01:08+02:00",
+          "tree_id": "e175a572b2747fa52566376dc4953c8eb2f57bb1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9c972690928208bd9e2f23c1c94ded8823df2d61"
+        },
+        "date": 1798463381154,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 267.3865401000001,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 261.3597358999974,
             "unit": "ms"
           }
         ]
