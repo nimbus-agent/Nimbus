@@ -25,13 +25,25 @@ describe("db.getMeta — { value: string | null } (diagnostics-rpc.ts rpcDbGetMe
 describe("diag.snapshot — index.totalItems + connectorHealth[] (diagnostics-rpc.ts rpcDiagSnapshot)", () => {
   const snap = {
     gateway: { version: "12.7.0", uptimeMs: 5 },
-    connectorHealth: [{ serviceId: "github" }, { serviceId: "slack" }],
+    connectorHealth: [
+      { connectorId: "github", state: "healthy" as const },
+      { connectorId: "slack", state: "unauthenticated" as const },
+    ],
     index: { totalItems: 81, indexSizeBytes: 10 },
   };
 
   it("derives the item and connector counts", () => {
     expect(diagItemCount(snap)).toBe(81);
     expect(diagConnectorCount(snap)).toBe(2);
+  });
+
+  it("does not count a connector nobody set up", () => {
+    const connectorHealth = [
+      { connectorId: "github", state: "healthy" as const },
+      { connectorId: "jira", state: "not_configured" as const },
+      { connectorId: "slack", state: "paused" as const },
+    ];
+    expect(diagConnectorCount({ connectorHealth })).toBe(2);
   });
 
   it("is zero for a null or partial snapshot", () => {

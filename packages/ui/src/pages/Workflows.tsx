@@ -1,201 +1,17 @@
 import { Fragment, useState } from "react";
-import { FormDialog } from "../components/chrome/FormDialog";
 import { ListTable } from "../components/chrome/ListTable";
 import { RunWithParamsDialog } from "../components/workflows/RunWithParamsDialog";
+import { SaveWorkflowDialog } from "../components/workflows/SaveWorkflowDialog";
 import { WorkflowRunHistoryDrawer } from "../components/workflows/WorkflowRunHistoryDrawer";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import { createIpcClient } from "../ipc/client";
-import type { WorkflowListResult, WorkflowSummary } from "../ipc/types";
+import type { WorkflowListResult, WorkflowRunResult, WorkflowSummary } from "../ipc/types";
 import { useNimbusStore } from "../store";
 
-interface StepDraft {
-  id: string;
-  tool: string;
-  paramsJson: string;
-}
-
-let stepIdCounter = 0;
-function newStepId(): string {
-  stepIdCounter += 1;
-  return `step-${String(stepIdCounter)}`;
-}
-
-function emptyStep(): StepDraft {
-  return { id: newStepId(), tool: "", paramsJson: "{}" };
-}
-
-function stepsFromJson(json: string): StepDraft[] {
-  try {
-    const arr = JSON.parse(json);
-    if (!Array.isArray(arr) || arr.length === 0) return [emptyStep()];
-    return arr.map((s: unknown) => {
-      if (typeof s !== "object" || s === null) return emptyStep();
-      const step = s as { tool?: unknown; params?: unknown };
-      return {
-        id: newStepId(),
-        tool: typeof step.tool === "string" ? step.tool : "",
-        paramsJson: step.params === undefined ? "{}" : JSON.stringify(step.params, null, 2),
-      };
-    });
-  } catch {
-    return [emptyStep()];
-  }
-}
-
-function stepsToJson(steps: StepDraft[]): string {
-  return JSON.stringify(
-    steps.map((s) => {
-      let params: unknown = {};
-      try {
-        params = JSON.parse(s.paramsJson);
-      } catch {
-        params = {};
-      }
-      return { tool: s.tool, params };
-    }),
-  );
-}
-
-interface StepListEditorProps {
-  readonly steps: StepDraft[];
-  readonly onChange: (steps: StepDraft[]) => void;
-}
-
-function StepListEditor({ steps, onChange }: StepListEditorProps) {
-  function update(index: number, patch: Partial<StepDraft>) {
-    onChange(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)));
-  }
-
-  function remove(index: number) {
-    const next = steps.filter((_, i) => i !== index);
-    onChange(next.length > 0 ? next : [emptyStep()]);
-  }
-
-  function add() {
-    onChange([...steps, emptyStep()]);
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {steps.map((step, index) => (
-        <div
-          key={step.id}
-          className="border rounded p-3 flex flex-col gap-2 bg-neutral-50 dark:bg-neutral-900"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-neutral-500">Step {index + 1}</span>
-            <button
-              type="button"
-              aria-label={`Remove step ${index + 1}`}
-              onClick={() => remove(index)}
-              className="text-red-500 text-xs"
-            >
-              Remove
-            </button>
-          </div>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Tool</span>
-            <input
-              aria-label={`Step ${index + 1} tool`}
-              placeholder="e.g. github.searchPRs"
-              className="border rounded px-2 py-1 font-mono text-sm"
-              value={step.tool}
-              onChange={(e) => update(index, { tool: e.target.value })}
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm">
-            <span>Params (JSON)</span>
-            <textarea
-              aria-label={`Step ${index + 1} params`}
-              className="border rounded px-2 py-1 font-mono text-xs"
-              rows={3}
-              value={step.paramsJson}
-              onChange={(e) => update(index, { paramsJson: e.target.value })}
-            />
-          </label>
-        </div>
-      ))}
-
-      <button type="button" onClick={add} className="self-start px-3 py-1 rounded border text-sm">
-        Add step
-      </button>
-    </div>
-  );
-}
-
-interface SaveDialogProps {
-  initial?: WorkflowSummary;
-  onClose: () => void;
-  onSaved: () => void;
-}
-
-function SaveWorkflowDialog({ initial, onClose, onSaved }: Readonly<SaveDialogProps>) {
-  const [name, setName] = useState(initial?.name ?? "");
-  const [description, setDescription] = useState(initial?.description ?? "");
-  const [steps, setSteps] = useState<StepDraft[]>(() => stepsFromJson(initial?.steps_json ?? "[]"));
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleSubmit(e: React.SyntheticEvent) {
-    e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-    try {
-      const trimmedDesc = description.trim();
-      await createIpcClient().workflowSave({
-        name: name.trim(),
-        stepsJson: stepsToJson(steps),
-        ...(trimmedDesc ? { description: trimmedDesc } : {}),
-      });
-      onSaved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <FormDialog
-      label="Save workflow"
-      title={initial ? "Edit Workflow" : "New Workflow"}
-      widthClass="max-w-lg"
-      error={error}
-      submitDisabled={submitting || name.trim() === ""}
-      submitText={submitting ? "Saving…" : "Save"}
-      onSubmit={handleSubmit}
-      onClose={onClose}
-    >
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Name</span>
-        <input
-          aria-label="Workflow name"
-          className="border rounded px-2 py-1"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          readOnly={!!initial}
-        />
-      </label>
-
-      <label className="flex flex-col gap-1 text-sm">
-        <span>Description (optional)</span>
-        <input
-          aria-label="Workflow description"
-          className="border rounded px-2 py-1"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-      </label>
-
-      <div className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Steps</span>
-        <StepListEditor steps={steps} onChange={setSteps} />
-      </div>
-    </FormDialog>
-  );
+/** Why a run that answered did not succeed: its last failed step is the one that stopped it. */
+function failedRunReason(result: WorkflowRunResult): string {
+  const failed = result.stepResults?.filter((s) => s.status === "error").at(-1);
+  return failed?.error ?? "no reason was given";
 }
 
 interface WorkflowRowProps {
@@ -288,12 +104,25 @@ export function Workflows() {
   const [actionInFlight, setActionInFlight] = useState<string | null>(null);
   const [openHistoryForName, setOpenHistoryForName] = useState<string | null>(null);
   const [paramsDialogFor, setParamsDialogFor] = useState<WorkflowSummary | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  function reportFailure(action: "Run" | "Delete", name: string, reason: unknown) {
+    const text = reason instanceof Error ? reason.message : String(reason);
+    setFailure(`${action} of ${name} failed: ${text}`);
+  }
+
+  function reportRun(name: string, result: WorkflowRunResult) {
+    if (result.status === "error") reportFailure("Run", name, failedRunReason(result));
+  }
 
   async function handleRun(w: WorkflowSummary) {
     if (actionInFlight) return;
+    setFailure(null);
     setActionInFlight(w.name);
     try {
-      await createIpcClient().workflowRun({ name: w.name, dryRun });
+      reportRun(w.name, await createIpcClient().workflowRun({ name: w.name, dryRun }));
+    } catch (err) {
+      reportFailure("Run", w.name, err);
     } finally {
       setActionInFlight(null);
     }
@@ -301,13 +130,31 @@ export function Workflows() {
 
   async function handleDelete(w: WorkflowSummary) {
     if (!globalThis.confirm(`Delete workflow "${w.name}"?`)) return;
+    setFailure(null);
     setActionInFlight(w.name);
     try {
       await createIpcClient().workflowDelete(w.name);
       refetch();
+    } catch (err) {
+      reportFailure("Delete", w.name, err);
     } finally {
       setActionInFlight(null);
     }
+  }
+
+  function openSave(target: WorkflowSummary | "new") {
+    setFailure(null);
+    setShowSave(target);
+  }
+
+  function toggleHistory(name: string) {
+    setFailure(null);
+    setOpenHistoryForName(openHistoryForName === name ? null : name);
+  }
+
+  function openParamsDialog(w: WorkflowSummary) {
+    setFailure(null);
+    setParamsDialogFor(w);
   }
 
   return (
@@ -327,13 +174,19 @@ export function Workflows() {
           <button
             type="button"
             disabled={offline}
-            onClick={() => setShowSave("new")}
+            onClick={() => openSave("new")}
             className="px-3 py-1 rounded bg-blue-600 text-white text-sm disabled:opacity-40"
           >
             New workflow
           </button>
         </div>
       </div>
+
+      {failure !== null && (
+        <p role="alert" className="text-red-600 text-sm">
+          {failure}
+        </p>
+      )}
 
       <ListTable
         isLoading={isLoading}
@@ -346,12 +199,10 @@ export function Workflows() {
               dryRun={dryRun}
               disabled={offline || actionInFlight !== null}
               onRun={handleRun}
-              onEdit={(wf) => setShowSave(wf)}
+              onEdit={openSave}
               onDelete={handleDelete}
-              onToggleHistory={(name) =>
-                setOpenHistoryForName(openHistoryForName === name ? null : name)
-              }
-              onRunWithParams={(wf) => setParamsDialogFor(wf)}
+              onToggleHistory={toggleHistory}
+              onRunWithParams={openParamsDialog}
             />
             {openHistoryForName === w.name && (
               <WorkflowRunHistoryDrawer
@@ -367,6 +218,7 @@ export function Workflows() {
       {showSave !== null && (
         <SaveWorkflowDialog
           {...(showSave === "new" ? {} : { initial: showSave })}
+          takenNames={data?.workflows.map((w) => w.name) ?? []}
           onClose={() => setShowSave(null)}
           onSaved={() => {
             setShowSave(null);
@@ -380,7 +232,10 @@ export function Workflows() {
           workflowName={paramsDialogFor.name}
           dryRun={dryRun}
           onClose={() => setParamsDialogFor(null)}
-          onRan={() => setParamsDialogFor(null)}
+          onRan={(result) => {
+            setParamsDialogFor(null);
+            reportRun(paramsDialogFor.name, result);
+          }}
         />
       )}
     </div>
