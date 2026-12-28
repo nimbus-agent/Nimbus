@@ -44,3 +44,16 @@ test("a sync on another connector's credential may read it, and goes with that c
     expect({ id, goes }).toEqual({ id, goes: !INDEPENDENT.includes(id) });
   }
 });
+
+test("a connector takes nothing with it that has a credential of its own", () => {
+  const companions = CONNECTOR_SERVICE_IDS.flatMap((id) =>
+    withCompanions(id)
+      .filter((service) => service !== id)
+      .map((service) => ({ service, owner: id })),
+  );
+  expect(companions.length).toBeGreaterThan(10);
+  for (const { service, owner } of companions) {
+    const borrowsFrom = credentialsReusedFrom(service as ConnectorServiceId);
+    expect({ service, owner: borrowsFrom }).toEqual({ service, owner });
+  }
+});
