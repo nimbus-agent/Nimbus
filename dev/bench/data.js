@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798470557765,
+  "lastUpdate": 1798472474730,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "baa3d080ed83fa96ced3cd327f92a0b92ffda5b7",
-          "message": "feat(cli): nimbus agent uninstall and the A6 verification helper (#2121)\n\n## What\n\nPhase 28 agent-kits remainder, CLI only.\n\n- `nimbus agent uninstall <claude-code|codex|cursor|vscode> [--scope\nuser|project] [--dry-run] [--yes]`, the exact mirror of install. It\nplans over the same files install would plan (same link checks, scope\nrules, `--scope` defaults), prints every file with a diff, copies each\nchanged file to `<file>.nimbus-bak-<UTC time>`, and takes a typed `yes`.\n`--yes` and `--dry-run` behave as for install; with no terminal and no\n`--yes` it refuses.\n- `scripts/agent-kits/verify-kit.ts`, the owner's helper for acceptance\nA6: `plan <kit>` prints the procedure order with the fixed prompt,\n`check installed|drifted|clean|removed <kit>` runs `nimbus agent status\n--json` and says PASS/FAIL, `row <kit> ...` prints the matrix row. It\nruns no agent and writes nothing. A6 is NOT closed by this PR.\n\n## Design decisions\n\n- Removes ONLY what a kit wrote: an owned block (only while its body\nstill matches its marker hash), the `nimbus` server entry when its args\nare the kit's own, the kit's hook handler (a group that also holds the\nowner's handlers keeps them) and the kit's deny rules.\n- A drifted (hand-edited) block is REFUSED for the whole command, with\nthe file named and nothing changed. Alternatives were skip-with-warning\n(leaves a half-removed kit) and delete-anyway (loses the owner's lines).\nRefuse is the one that keeps \"nothing changed\" simple; the owner deletes\nthe block, or reinstalls to restore and then uninstalls.\n- Install did not record whether the owner had written a deny rule\nfirst, so a rule byte-equal to one of the kit's is removed. Stated\nbound.\n- A foreign `nimbus` server entry or Codex `[mcp_servers.nimbus]` table\noutside the block is left (with a note for JSON).\n- Deletion: `apply.ts` gains `FileEdit.remove`, used only for the\nNimbus-named files (`rules/nimbus.rules`, `.cursor/rules/nimbus.mdc`)\nthat hold nothing else afterwards, after their backup. Every other file\nis kept, even when left empty or `{}`. Without this, a left-over empty\n`nimbus.mdc` would make a later install refuse (\"Nimbus did not write\nit\").\n- Claude Code at user scope: the server is the owner's command, so\nuninstall prints `claude mcp remove --scope user nimbus`; Nimbus runs no\nvendor CLI.\n- No gateway, IPC, LAN, Tauri, egress or HITL surface touched; no\nmigration; no new invariant or static rule. The steer table and\n`scripts/agent-kits/*.test.ts` are unchanged and green.\n\n## Stated bounds\n\n- A6 stays open: the matrix still reads `not yet run`.\n- Uninstall against the real Claude Code and Codex files is exercised\nonly by in-memory tests (and now step 6 of the owner's procedure).\n- A block edited by hand blocks the uninstall of that kit until the\nowner acts.\n- Line-scan limits of install's Codex conflict check carry over.\n\n## Tests\n\n- `packages/cli/src/agent-kits/removal.test.ts`,\n`packages/cli/src/commands/agent-uninstall.test.ts`,\n`scripts/agent-kits/verify-kit.test.ts` (new); 241 + 26 agent-kit tests\npass; round-trip install/uninstall for every kit and scope, status not\ninstalled after, owner content preserved, edited block refused, delete\nfailures, reinstall after uninstall.\n- typecheck, typecheck:tests, security-invariants (683),\n`check-nimbus-invariants`, file-size, split-privacy, doc-refs,\nstatus-drift, `preflight:fast`: green. `audit:platform-test-gaps`: every\ntest in the diff runs on win32. Istanbul coverage was not measured\nlocally (CI-Linux authoritative).\n\n## For the batch-docs PR\n\nRoadmap row (Phase 28 AD7b follow-up): \"`nimbus agent uninstall`\nshipped; A6 (two kits verified against the real agents) still open: the\nowner's manual run, with `scripts/agent-kits/verify-kit.ts` as the\nhelper.\"\n\nCHANGELOG draft:\n- feat(cli): `nimbus agent uninstall <kit>` removes what `nimbus agent\ninstall` wrote (an unedited block, the kit's own JSON keys), with a\ndiff, a backup per file and a typed `yes`; a hand-edited block is\nrefused. `scripts/agent-kits/verify-kit.ts` helps the owner run\nacceptance A6.\n\nCLAUDE.md / GEMINI.md sentence (after the AD7b summary): \"`nimbus agent\nuninstall <kit> [--scope user|project] [--dry-run] [--yes]` (2026-11-23)\nmirrors install: it removes only an owned block whose hash still\nmatches, the kit's own JSON keys and a Nimbus-named file that held\nnothing else, shows every diff, backs up each file and takes a typed\n`yes`; a hand-edited block is refused.\n`scripts/agent-kits/verify-kit.ts` is the owner's A6 helper; A6 is still\nnot closed.\"\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T19:49:44Z",
-          "tree_id": "bdc45ca76faae4091d9201e79eb692eb3ad4b5bf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/baa3d080ed83fa96ced3cd327f92a0b92ffda5b7"
-        },
-        "date": 1795463991353,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.12123239999946,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.16538860000037,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 211.74411459999754,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e898ecccf9d17785085ce3dd4b672aada45caf8b",
+          "message": "docs: the command reference is one page per group of commands (#2800)\n\n`docs/cli-reference.md` had about 8,800 lines on one page. It is now an index of about 250 lines, and the descriptions stand on 33 pages in `docs/cli/`, one for each group of commands and none longer than 500 lines.\n\n**What a reader gets.**\n\n- The index holds what every command shares (global flags, the `--json` contract, exit codes, environment variables), a table of the pages with a sentence about each, and a table that leads to every command by name.\n- The descriptions moved word for word. What changed in them: heading levels, links, and about twenty phrases such as \"see above\" that spoke of text now on another page.\n- Links in the documents, the skills and the documentation site lead to the new pages.\n\n**New checks.**\n\n- `audit:doc-refs` now checks the `#section` of a link too, in every document except the dated record, and the documentation site's links to files of this repository. Until now a link to a section that no longer exists passed.\n- `cli-pages.test.ts` holds the pages and the index together: every command has a heading on a page, the index leads to it, and no page is over 500 lines.\n\n**How it was checked.** A script did the move and a second one compared old and new line by line: every old line is on exactly one page, apart from the changed phrases, which I read one by one. 509 links resolve. Nine mistakes put in on purpose (a missing heading, a page missing from the index, broken links) were each reported by the right check.\n\nOne gateway test checks that every setting shown in the documents exists. It read `docs/*.md` only and would have missed the moved pages; it now reads everything below `docs/` and finds 48 examples, all of them known settings.\n\n**Stated bound.** A link from outside to a section of the old page (`cli-reference.md#nimbus-ask`) opens the index at its top, because GitHub cannot forward a section address to another file. `cli-reference.md#environment-variables`, which released programs print, still works.\n\n**Who must act.** Nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T17:32:09+02:00",
+          "tree_id": "437a15f44f4517178b66fab22791bd380b985bc2",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e898ecccf9d17785085ce3dd4b672aada45caf8b"
+        },
+        "date": 1798472466837,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 288.68063350000045,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 286.19467804999294,
             "unit": "ms"
           }
         ]
