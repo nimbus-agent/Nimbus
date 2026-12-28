@@ -23,6 +23,15 @@ import { tryDispatchPhase4Rpc, tryDispatchSecurityTriageRpc } from "./dispatcher
 import { RpcMethodError } from "./rpc-error.ts";
 
 const REPO = join(import.meta.dir, "..", "..", "..", "..", "..");
+
+/** Every source file of the MCP server, so that a tool in a new file is read too. */
+function mcpServerSources(): string[] {
+  const dir = join(REPO, "packages", "cli", "src", "mcp");
+  return [...new Bun.Glob("**/*.ts").scanSync(dir)]
+    .filter((f) => !/\.test(-helpers)?\.ts$/.test(f))
+    .map((f) => join(dir, f));
+}
+
 const dbs: Database[] = [];
 afterEach(() => {
   for (const d of dbs.splice(0)) d.close();
@@ -188,15 +197,14 @@ describe("security.triage on every other surface", () => {
   });
 
   test("absent from the HTTP routes (I13) and the MCP server", () => {
+    const mcp = mcpServerSources();
+    expect(mcp).toContain(join(REPO, "packages", "cli", "src", "mcp", "adapter.ts"));
     const files = [
       join(REPO, "packages", "gateway", "src", "ipc", "http-routes.ts"),
       join(REPO, "packages", "gateway", "src", "ipc", "http-route-auth.ts"),
       join(REPO, "packages", "gateway", "src", "ipc", "http-write-routes", "allowlist.ts"),
       join(REPO, "packages", "cli", "src", "commands", "mcp-server.ts"),
-      join(REPO, "packages", "cli", "src", "mcp", "agent-tools.ts"),
-      join(REPO, "packages", "cli", "src", "mcp", "capture-tools.ts"),
-      join(REPO, "packages", "cli", "src", "mcp", "tool-runtime.ts"),
-      join(REPO, "packages", "cli", "src", "mcp", "client-surface.ts"),
+      ...mcp,
     ];
     for (const f of files) {
       const text = readFileSync(f, "utf8");
