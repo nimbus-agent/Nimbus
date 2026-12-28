@@ -11,7 +11,7 @@ import {
   removeStaleUnixSocketIfPresent,
 } from "../ipc/server/socket-listeners.ts";
 import { registerListener } from "../locality/listener-registry.ts";
-import { createPlatformFoldersForCurrentOs, openPlatformProfile } from "./paths.ts";
+import { openPlatformProfile, type PlatformFolders } from "./paths.ts";
 import { explainStartFailure } from "./start-failure.ts";
 
 function listen(server: Server, path: string): Promise<void> {
@@ -65,11 +65,14 @@ export function describeCompaction({ before, after, searchIndexRebuilt }: Compac
 
 /**
  * The `__nimbus-db-compact` role of the gateway executable, run by `nimbus db compact`: the CLI does not
- * open the database for writing itself.
+ * open the database for writing itself. Resolves with the exit code.
  */
-export async function runDbCompactRole(): Promise<void> {
+export async function runDbCompactRole(
+  folders: PlatformFolders,
+  say: (stream: "stdout" | "stderr", line: string) => void,
+): Promise<number> {
   try {
-    const paths = openPlatformProfile(createPlatformFoldersForCurrentOs());
+    const paths = openPlatformProfile(folders);
     const dbPath = join(paths.dataDir, "nimbus.db");
     if (!existsSync(dbPath)) throw new Error(`There is no database yet (${dbPath}).`);
     const report = await whileNoGatewayRuns(paths.socketPath, () => {
@@ -78,9 +81,10 @@ export async function runDbCompactRole(): Promise<void> {
     }).catch((err: unknown) => {
       throw explainStartFailure(err, paths);
     });
-    process.stdout.write(`${describeCompaction(report)}\n`);
+    say("stdout", describeCompaction(report));
+    return 0;
   } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-    process.exitCode = 1;
+    say("stderr", err instanceof Error ? err.message : String(err));
+    return 1;
   }
 }
