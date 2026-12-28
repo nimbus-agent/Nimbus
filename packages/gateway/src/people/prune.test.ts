@@ -5,6 +5,7 @@ import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { eraseServiceRows } from "../index/service-erasure.ts";
 import { resolvePersonForSync } from "./linker.ts";
 import { getPersonById, updatePersonHandles } from "./person-store.ts";
+import { prunePeopleAfterServiceRemoval } from "./prune.ts";
 
 /** The account by which each service's sync names people. */
 const ACCOUNT_OF_SERVICE = [
@@ -85,5 +86,26 @@ describe("the accounts of someone who stays when a service goes", () => {
     indexItemOf(d, "gmail", "email", ada);
     eraseServiceRows(d, "confluence");
     expect(getPersonById(d, ada)).toMatchObject({ jiraAccountId: null, displayName: "Ada" });
+  });
+});
+
+describe("the people who go with a service", () => {
+  test("whoever no item names goes, and an item without an author holds nobody", () => {
+    const d = db();
+    const ada = adaWithEveryAccount(d);
+    const nobody = resolvePersonForSync(d, { githubLogin: "gone" }) ?? "";
+    indexItemOf(d, "outlook", "email", null);
+    prunePeopleAfterServiceRemoval(d, "github");
+    expect(getPersonById(d, nobody)).toBeNull();
+    expect(getPersonById(d, ada)).not.toBeNull();
+  });
+
+  test("a service nothing is known about still takes whoever no item names", () => {
+    const d = db();
+    const ada = adaWithEveryAccount(d);
+    const nobody = resolvePersonForSync(d, { githubLogin: "gone" }) ?? "";
+    prunePeopleAfterServiceRemoval(d, "made-up-service");
+    expect(getPersonById(d, nobody)).toBeNull();
+    expect(accountsLeft(d, ada)).toEqual(ACCOUNTS);
   });
 });
