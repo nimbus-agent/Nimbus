@@ -113,6 +113,7 @@ import { createCliFileLogger } from "./lib/cli-logger.ts";
 import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
 import { demoBannerLine, readDemoSeedMarker } from "./lib/demo-banner.ts";
 import { applyDemoFlag } from "./lib/demo-flag.ts";
+import { loggedCommand, withoutValues } from "./lib/logged-command.ts";
 import { unknownCommandText } from "./lib/unknown-command.ts";
 import { type CliBasePaths, cliOwnPaths, getCliBasePaths } from "./paths.ts";
 import { NIMBUS_VERSION } from "./version.ts";
@@ -305,7 +306,7 @@ async function main(): Promise<void> {
   }
   if (!shouldSuppressBanner) intro("Nimbus");
   const { logger } = await createCliFileLogger(own);
-  logger.info({ event: "cli.invoke", argv: process.argv }, "invoke");
+  logger.info({ event: "cli.invoke", ...loggedCommand(rawArgv, isKnownCommand) }, "invoke");
 
   try {
     if (rawArgv.length === 0 && isInteractiveShell) {
@@ -323,15 +324,16 @@ async function main(): Promise<void> {
       logger.info({ event: "cli.exit", exitCode: cls.code }, "command exited");
       return;
     }
+    const forLog = (text: string): string => withoutValues(text, rawArgv);
     logger.error(
       {
         event: "cli.error",
         err:
           e instanceof Error
-            ? { type: e.name, message: e.message, stack: e.stack }
-            : { message: String(e) },
+            ? { type: e.name, message: forLog(e.message), stack: forLog(e.stack ?? "") }
+            : { message: forLog(String(e)) },
       },
-      cls.message,
+      forLog(cls.message),
     );
     console.error(cls.message);
     process.exitCode = 1;
