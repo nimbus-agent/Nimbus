@@ -38,6 +38,7 @@ import { shareConsent } from "../../share/share-consent-broker.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import {
   drainPending,
+  getReceivedShare,
   insertPendingForward,
   insertReceivedShare,
   markDelivered,
@@ -358,9 +359,10 @@ export async function bootFederationIntoIpcOpts(
   ipcOpts.federationForwardShareDeps = {
     now: () => Date.now(),
     label: os.hostname(),
+    // Our own shares and the ones we received live in different tables; both can be forwarded.
     loadShare: (h) => {
-      const r = getShareRecord(db, h);
-      return r === undefined ? undefined : shareFileFromRecord(r);
+      const own = getShareRecord(db, h);
+      return own === undefined ? getReceivedShare(db, h) : shareFileFromRecord(own);
     },
     shareKeypair: () => ensureShareKeypair(vault),
     // SAME owner consent broker as createShare (D21 extension: second outbound-share chokepoint).

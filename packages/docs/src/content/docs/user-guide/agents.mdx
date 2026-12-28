@@ -498,8 +498,8 @@ explaining the empty sweep rather than an empty brief that looks broken. See
 
 ### `nimbus ghost <file>`
 
-Ranks teammates by their expertise on a file across paired peers, surfacing
-their recent PRs, issues, and commits touching it — so you know who to ask
+Lists the paired teammates whose recent pull requests, issues, incidents or
+commits name a file, the one with the most to say first — so you know who to ask
 before you start. **No message is ever sent**; this is a suggestion surface.
 
 ```bash
@@ -508,31 +508,41 @@ nimbus ghost src/auth/session.ts --namespace project:zurich
 nimbus ghost src/auth/session.ts --json
 ```
 
-Omit `--namespace` for an ambient sweep across every paired peer.
+Without `--namespace` it asks in every namespace a teammate has answered in
+before, so the first question after pairing has to name one. Your teammates are
+asked for their recent items, without a word about the file. Only the gateways
+of those whose items name it are then sent that name, never its path, to say how
+much they know about it.
+
+An item counts when its title or the start of its text has the file's whole
+name, and any folders written in front of it are the file's own. In a whole path
+from another machine, those are the folders at its end. A pull request that
+changes the file without naming it is not found.
 
 **Notification:** `ghost.briefReady`.
 
 ### `nimbus conflicts <file>`
 
-Warns of work-in-progress collisions *before* you edit a file — teammates with
-an open PR, an assigned ticket, a recent commit, or an open branch touching the
-same path.
+Shows what teammates have been doing with a file *before* you edit it: their
+recent pull requests, tickets and commits that name it.
 
 ```bash
 nimbus conflicts src/auth/session.ts
 nimbus conflicts src/auth/session.ts --namespace project:zurich
 ```
 
-Output is ordered by recency, with a gap note for any peer that was
-unreachable.
+The newest comes first, with a gap note for any peer that was unreachable. A
+teammate's answer does not say whether a pull request is still open or whose
+ticket it is, so look at the item before you rely on it. What counts is the same
+as for `nimbus ghost`; your teammates do not learn which file you mean.
 
 **Notification:** `conflicts.briefReady`.
 
 ### `nimbus huddle`
 
-A team-scoped morning briefing: each teammate's recently merged PRs, closed
-tickets, and resolved incidents from across paired peers — a status summary
-nobody had to write.
+A team-scoped morning briefing: each teammate's pull requests, tickets and
+incidents that changed in the window, from across paired peers — a status
+summary nobody had to write.
 
 ```bash
 nimbus huddle

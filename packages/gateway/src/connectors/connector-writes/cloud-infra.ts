@@ -111,10 +111,11 @@ export const CLOUD_INFRA_ROWS: readonly ConnectorWriteRow[] = [
   ec2Row("aws_ec2_instance_start", "aws.ec2.instance.start", "start"),
   // The Azure and Cloud Run rows below have a preview and a confirm text but NO before reader, so
   // they are not offered to the model: their natural reads (`azure_app_service_list`,
-  // `azure_aks_node_pool_get`, `gcp_cloud_run_service_list`) are `az` / `gcloud` reads, which the
-  // code-execution class excludes from `isReadOnlyToolId` (a model-supplied value would reach a
-  // `.cmd` wrapper's argv on Windows BEFORE the owner approves), so the before-read dispatcher
-  // refuses them. Widening that is a security decision left to the owner (see the D1 report).
+  // `azure_aks_node_pool_get`, `gcp_cloud_run_service_list`) are in the code-execution class, which
+  // `isReadOnlyToolId` excludes, so the before-read dispatcher refuses them. The Cloud Run read hands
+  // a model-supplied value to `gcloud`, a `.cmd` wrapper on Windows, BEFORE the owner approves; the
+  // two Azure reads did so with `az` until connectors 0.39.1 and stay in the class. Widening that is
+  // a security decision left to the owner (see the D1 report).
   meshConfirmRow(
     "azure_app_service_restart",
     "azure.app_service.restart",

@@ -167,12 +167,28 @@ describe("fanOutExpertise", () => {
       pubkey[0] === 1 ? { rank: "high" } : { rank: "none" };
     const out = await fanOutExpertise(
       { index, selfIdentity: SELF, sendOverWire: send, store: new KnownNamespaceStore(db) },
-      { query: "auth.ts", purpose: "ghost" },
+      { query: "auth.ts", purpose: "ghost", peerIds: ["peer:aa", "peer:bb"] },
     );
     expect(out.perPeer).toEqual([
       { peerId: "peer:aa", displayName: "Alice", rank: "high" },
       { peerId: "peer:bb", displayName: "Bob", rank: "none" },
     ]);
+  });
+
+  it("asks only the peers it is given", async () => {
+    const db = freshDb();
+    const index = seedTwoPeers(db);
+    const asked: (number | undefined)[] = [];
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) => {
+      asked.push(pubkey[0]);
+      return { rank: "high" };
+    };
+    const out = await fanOutExpertise(
+      { index, selfIdentity: SELF, sendOverWire: send, store: new KnownNamespaceStore(db) },
+      { query: "auth.ts", purpose: "ghost", peerIds: ["peer:bb"] },
+    );
+    expect(out.perPeer).toEqual([{ peerId: "peer:bb", displayName: "Bob", rank: "high" }]);
+    expect(asked).toEqual([2]);
   });
 
   it("defaults a missing rank to 'none' and maps a thrown error to a gap", async () => {
@@ -184,7 +200,7 @@ describe("fanOutExpertise", () => {
     };
     const out = await fanOutExpertise(
       { index, selfIdentity: SELF, sendOverWire: send, store: new KnownNamespaceStore(db) },
-      { query: "auth.ts", purpose: "ghost" },
+      { query: "auth.ts", purpose: "ghost", peerIds: ["peer:aa", "peer:bb"] },
     );
     expect(out.perPeer).toEqual([{ peerId: "peer:aa", displayName: "Alice", rank: "none" }]);
     expect(out.gaps).toHaveLength(1);
@@ -196,7 +212,7 @@ describe("fanOutExpertise", () => {
     const idx = new LocalIndex(db);
     const out = await fanOutExpertise(
       { index: idx, selfIdentity: SELF, store: new KnownNamespaceStore(db) },
-      { query: "x", purpose: "ghost" },
+      { query: "x", purpose: "ghost", peerIds: ["peer:aa"] },
     );
     expect(out.perPeer).toEqual([]);
   });
@@ -211,7 +227,7 @@ describe("fanOutExpertise", () => {
     };
     const out = await fanOutExpertise(
       { index, selfIdentity: SELF, sendOverWire: send, store: new KnownNamespaceStore(db) },
-      { query: "auth.ts", purpose: "ghost" },
+      { query: "auth.ts", purpose: "ghost", peerIds: ["peer:aa", "peer:bb"] },
     );
     // Both peers resolve to perPeer entries (error envelope → rank "none", not a gap, not a throw).
     expect(out.gaps).toHaveLength(0);

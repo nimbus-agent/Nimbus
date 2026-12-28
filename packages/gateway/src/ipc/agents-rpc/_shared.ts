@@ -36,6 +36,8 @@ export type AgentsRpcContext = {
   sendOverWire?: typeof sendFederatedOverWire;
   /** Who is calling. Server-derived; absent in unit tests and non-socket callers. */
   caller?: { clientId: string; kind: ClientKind };
+  /** One subject of a night sweep. A sweep stays on this machine: a file question then asks no teammate. */
+  sweep?: boolean;
   /**
    * Telemetry `agent_invocation_latency_p50_ms`/`_p95_ms`: when present, `dispatchAgentsRpc`
    * records the time from a RECOGNISED dispatch to that brief's first `briefReady`/`briefError`

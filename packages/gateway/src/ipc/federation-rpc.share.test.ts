@@ -132,6 +132,32 @@ test("federation.shareForward fails with ERR_UNKNOWN_RECIPIENT when resolvePeerP
   ).rejects.toThrow(/ERR_UNKNOWN_RECIPIENT/);
 });
 
+test("federation.shareForward names a share that is not stored here, and never asks the owner", async () => {
+  let asked = false;
+  const deps: ForwardShareDeps = {
+    now: () => 1,
+    label: "test-gateway",
+    loadShare: () => undefined,
+    shareKeypair: async () => ({ privkeyB64: "", pubkeyB64: "" }),
+    requestApproval: async () => {
+      asked = true;
+      return true;
+    },
+    lookupPeer: () => undefined,
+    deliver: async () => {},
+    queuePending: () => {},
+    recordAudit: () => {},
+  };
+  await expect(
+    dispatchFederationRpc(
+      "federation.shareForward",
+      { contentHash: "h404", recipient: "peer:bob" },
+      makeFederationCtx({ forwardShareDeps: deps, resolvePeerPubkey: () => "BOBPUB" }),
+    ),
+  ).rejects.toThrow("ERR_UNKNOWN_SHARE: no share h404 is stored on this machine");
+  expect(asked).toBe(false);
+});
+
 test("federation.shareReceive stores inbound inert share", async () => {
   let received = false;
   const testCtx = makeFederationCtx({

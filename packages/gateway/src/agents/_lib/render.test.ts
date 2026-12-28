@@ -333,7 +333,7 @@ describe("renderConflict", () => {
     };
     const md = renderConflict(brief);
     expect(md).toContain("# Conflicts: src/auth.ts");
-    expect(md).toContain("**Alice** — open pr: WIP: refactor auth (`github`)");
+    expect(md).toContain("**Alice** — pull request: WIP: refactor auth (`github`)");
     expect(md).not.toContain("## Gaps");
     expect(md).toContain("_generated in 0.6 s_");
   });
@@ -356,7 +356,7 @@ describe("renderConflict", () => {
         },
       ],
     };
-    expect(renderConflict(withNullWho)).toContain("**peer:zz** — recent commit: hotfix (`gitlab`)");
+    expect(renderConflict(withNullWho)).toContain("**peer:zz** — commit: hotfix (`gitlab`)");
 
     const empty: ConflictBrief = {
       ...CONFLICT_BASE,

@@ -1,22 +1,23 @@
-import { fanOutQuery } from "../federation/peer-fanout.ts";
+import { mentionsFile, resolveAskedFile } from "./_lib/asked-file.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import {
+  askTeammates,
   buildFanoutDeps,
   type FederatedAgentContext,
-  pushFederationReachGaps,
+  type FileQuestion,
+  spacesToAsk,
 } from "./_lib/fanout-deps.ts";
 import type { ConflictBrief, ConflictFinding, ConflictType, GapNote } from "./_lib/findings.ts";
-import { mentionsToken, resolveMatchToken } from "./_lib/match-token.ts";
 
-const CONFLICT_TYPES = ["pr", "issue", "commit"] as const;
+const CONFLICT_TYPES = ["pr", "issue", "git_commit"] as const;
 
-export type ConflictInput = { file: string; namespaces: string[] };
+export type ConflictInput = FileQuestion;
 
 export type ConflictContext = FederatedAgentContext;
 
 function classify(itemType: string): ConflictType {
   if (itemType === "issue") return "assigned_ticket";
-  if (itemType === "commit") return "recent_commit";
+  if (itemType === "git_commit") return "recent_commit";
   // pr (and any default) -> open_pr. "open_branch" is intentionally NOT in CONFLICT_TYPES
   // (branch items aren't indexed yet); add a case here if it's ever added to the query.
   return "open_pr";
@@ -28,38 +29,28 @@ export async function runConflicts(
 ): Promise<ConflictBrief> {
   const start = performance.now();
   const gaps: GapNote[] = [];
-  const resolved = resolveMatchToken(ctx.db, input.file);
-
-  pushFederationReachGaps(gaps, {
-    namespaceCount: input.namespaces.length,
-    peerCount: ctx.index.listLanPeers().length,
-  });
-
-  const deps = buildFanoutDeps(ctx);
-
-  const collisions: ConflictFinding[] = [];
-  const queryResults = await Promise.all(
-    input.namespaces.map((ns) =>
-      fanOutQuery(deps, { namespace: ns, purpose: "conflicts", types: [...CONFLICT_TYPES] }),
-    ),
+  const file = resolveAskedFile(ctx.db, input.file);
+  const spaces = spacesToAsk(input, ctx, gaps);
+  const shared = await askTeammates(
+    buildFanoutDeps(ctx),
+    spaces,
+    { purpose: "conflicts", types: CONFLICT_TYPES },
+    gaps,
   );
-  for (const q of queryResults) {
-    gaps.push(...q.gaps);
-    for (const peer of q.perPeer) {
-      for (const it of peer.items) {
-        if (!mentionsToken(it, resolved.token)) continue;
-        collisions.push({
-          peerId: peer.peerId,
-          who: peer.displayName,
-          service: it.service,
-          collisionType: classify(it.type),
-          title: it.title,
-          snippet: it.snippet,
-          modifiedAt: it.modifiedAt,
-        });
-      }
-    }
-  }
+
+  const collisions: ConflictFinding[] = shared.flatMap((peer) =>
+    peer.items
+      .filter((it) => mentionsFile(it, file))
+      .map((it) => ({
+        peerId: peer.peerId,
+        who: peer.displayName,
+        service: it.service,
+        collisionType: classify(it.type),
+        title: it.title,
+        snippet: it.snippet,
+        modifiedAt: it.modifiedAt,
+      })),
+  );
   collisions.sort((a, b) => b.modifiedAt - a.modifiedAt);
 
   return {
@@ -69,7 +60,7 @@ export async function runConflicts(
     latencyMs: Math.round(performance.now() - start),
     gaps,
     query: { file: input.file },
-    startEntityId: resolved.entityId,
+    startEntityId: file.entityId,
     collisions,
   };
 }

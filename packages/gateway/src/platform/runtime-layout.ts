@@ -16,6 +16,7 @@ export const ROLE_SENTINELS = {
   handshake: "__nimbus-handshake",
   pdf: "__nimbus-pdf-extract",
   vaultSetup: "__nimbus-vault-setup",
+  dbCompact: "__nimbus-db-compact",
   consoleHolder: "__nimbus-console-holder",
 } as const;
 

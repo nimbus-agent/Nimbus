@@ -6,18 +6,18 @@ import {
   type SearchRankedResult,
   type SearchRetrieval,
 } from "../../index/search-retrieval.ts";
+import { type GivenItem, givenContextItem } from "../answer-guard/given-items.ts";
 import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-explain-types.ts";
 import { askedState, isInState, withoutStateWords } from "../asked-state.ts";
 import { stripInternalRankField } from "../context-fairness.ts";
 import type { ContextTruncation } from "../context-truncation-disclosure.ts";
 import { namedListTypes } from "../index-count-question.ts";
+import { cleanContextText, itemState } from "../item-state.ts";
 import { fallbackSearchTerms, questionSearchTerms } from "../question-search-terms.ts";
 import { wrapToolOutput } from "../tool-output-envelope.ts";
 import { type DiscardedTailEntry, summarizeDiscardedTail } from "./candidate-pool.ts";
 import {
-  cleanContextText,
   clipContextText,
-  itemState,
   LOCAL_CONTEXT_PREVIEW_MAX_CHARS,
   type LocalContextItem,
 } from "./context-item.ts";
@@ -119,6 +119,8 @@ function formatContextItem(
 
 export interface LocalIndexedContext {
   readonly text: string;
+  /** The items in `text`, for the checks on the answer (`answer-guard/`). */
+  readonly given: readonly GivenItem[];
   readonly truncation: ContextTruncation;
   readonly explain: {
     readonly searchTerms: string;
@@ -433,6 +435,7 @@ export async function buildLocalIndexedContext(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(shown),
       )}`,
+      given: shown.map(givenContextItem),
       truncation: truncationOf(
         g,
         kind,

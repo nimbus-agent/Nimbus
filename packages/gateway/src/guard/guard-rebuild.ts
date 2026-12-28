@@ -16,8 +16,12 @@ import type { OwnDomains } from "./own-domains.ts";
 import { noteGuardRebuildReleased } from "./stale-repair.ts";
 
 const DEFAULT_BATCH = 500;
-/** Longest one batch transaction runs before it commits through the last item and yields. */
-export const GUARD_REBUILD_SLICE_MS = 250;
+/**
+ * Longest one batch transaction runs before it commits through the last item and yields. A request takes several
+ * turns of the event loop, so it waits for several slices: at 250 ms that was 1.4 s, at 50 ms it is 0.3 s, and the
+ * rebuild takes about a tenth longer (measured 2026-12-28).
+ */
+export const GUARD_REBUILD_SLICE_MS = 50;
 
 export interface RebuildOptions {
   batchSize?: number | undefined;

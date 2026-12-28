@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { wholeAuditLog } from "../audit/audit-export.ts";
 import { buildManifest } from "../db/backup-manifest.ts";
 import { encryptVaultManifestWithKey } from "../db/data-vault-crypto.ts";
 import { writeEncryptedIndexSnapshot } from "../db/index-snapshot.ts";
@@ -98,7 +99,7 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
     const profilesPath = join(stage, "profiles.json");
     writeFileSync(profilesPath, "[]");
     const auditPath = join(stage, "audit-chain.json");
-    writeFileSync(auditPath, JSON.stringify(input.index.listAuditWithChain(10_000)));
+    writeFileSync(auditPath, JSON.stringify(wholeAuditLog(input.index)));
 
     const files: Record<string, string> = {
       "vault-manifest.json.enc": vaultPath,

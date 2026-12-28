@@ -70,6 +70,14 @@ describe("runShare / runVerifyShare -- a parsed command goes out over the gatewa
     expect(process.exitCode).toBe(0);
   });
 
+  test("an --expires that cannot be read is refused and nothing is sent", async () => {
+    gatewayAnswering({ status: "ok", contentHash: "h9" });
+    await runShare(["create", "s-1", "--expires", "7days"]);
+    expect(out.stderr).toContain('Invalid duration "7days"');
+    expect(calls).toEqual([]);
+    expect(process.exitCode).toBe(1);
+  });
+
   test("runVerifyShare sends a URL input through untouched and prints the signature verdict", async () => {
     gatewayAnswering({
       ok: true,

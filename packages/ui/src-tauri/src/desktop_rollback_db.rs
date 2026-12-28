@@ -47,7 +47,7 @@ fn backup_path(data_dir: &Path, name: &str) -> Result<PathBuf, String> {
         Ok(true) => Ok(path),
         Ok(false) => Err("it is not a plain file".into()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            Err("it has been removed (backups older than 30 days are pruned)".into())
+            Err("it has been removed from the backups folder".into())
         }
         Err(e) => Err(format!("it cannot be read: {e}")),
     }

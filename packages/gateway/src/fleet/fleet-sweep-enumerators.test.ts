@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveMatchToken } from "../agents/_lib/match-token.ts";
+import { resolveAskedFile } from "../agents/_lib/asked-file.ts";
 import { mergeLayerDocs, parseLayerDoc } from "../config/layered-merge.ts";
 import { computeTermStats, markConsolidated, upsertCandidate } from "../glossary/glossary-store.ts";
 import { normalizeTerm } from "../glossary/term-normalize.ts";
@@ -150,16 +150,17 @@ describe("enumerateSymbols", () => {
     });
   }
 
-  test("emits each DISTINCT label; the agent's exact-label lookup resolves it", () => {
+  test("emits each DISTINCT label; the agents read it as the symbol's file", () => {
     symbol("filesystem:sym:1", "parseConfig", "src/config.ts", "function");
     symbol("filesystem:sym:2", "Widget", "src/ui/widget.ts", "class");
     const out = enumerateSymbols(db, "file", null);
     expect(out.emptyReason).toBeNull();
-    for (const s of out.subjects) {
-      const token = resolveMatchToken(db, s.params["file"] ?? "");
-      expect(token.entityId).not.toBeNull();
-      expect(token.token).toBe(s.params["file"] ?? "");
-    }
+    const files = out.subjects.map((s) => resolveAskedFile(db, s.params["file"] ?? ""));
+    expect(files).toMatchObject([
+      { name: "widget.ts", folders: ["ui", "src"] },
+      { name: "config.ts", folders: ["src"] },
+    ]);
+    for (const f of files) expect(f.entityId).not.toBeNull();
   });
 
   test("a label collision (same name + file, different kind) is ONE subject — stated bound", () => {

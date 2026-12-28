@@ -98,6 +98,17 @@ export function listReceivedShares(db: Database, opts: { limit?: number }): Shar
   return rows.map(toRow);
 }
 
+/** A share this gateway received, by its content hash. A queued forward of our own is not one. */
+export function getReceivedShare(db: Database, contentHash: string): ShareFile | undefined {
+  const row = db
+    .query(
+      `SELECT * FROM share_inbox
+       WHERE recipient_pubkey = ? AND content_hash = ? AND direction = 'received'`,
+    )
+    .get(RECEIVED_SELF, contentHash) as RawRow | null;
+  return row === null ? undefined : toRow(row).share;
+}
+
 /** All still-pending forwards queued for a recipient pubkey (status 'pending'). */
 export function drainPending(db: Database, recipientPubkey: string): ShareInboxRow[] {
   const rows = db

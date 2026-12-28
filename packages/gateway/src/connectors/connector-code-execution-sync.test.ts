@@ -17,7 +17,7 @@
  * reached by reflection, are outside the scan (see the helper's module comment).
  */
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
@@ -108,7 +108,7 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
   },
   azure: {
     reads: [...AZURE_REST_READS],
-    why: "its original reads invoke `az`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses; a caller value reaches it (azure_app_service_list, unguarded subscriptionId/resourceGroup), so those are refused as code execution. Connectors 0.29.0 cost reads (reviewed 2026-12-21): the five ARM REST reads below send their values as an encoded URL path (`encodedPath`, each segment `encodeURIComponent`-encoded after a per-value schema) and a JSON body to management.azure.com over HTTPS; the only process the cost tools start is `az account get-access-token` with a fixed argv and no caller value (`arm.ts` `defaultAzToken`), checked by the test `the Azure cost reads never put a caller value into an argv`",
+    why: "its two original reads (azure_app_service_list, azure_aks_node_pool_get) ran `az`, a `.cmd` wrapper on Windows whose argv cmd.exe re-parses, until connectors 0.39.1; they call the ARM REST API since, and stay refused as code execution until the owner rules otherwise. Connectors 0.29.0 cost reads (reviewed 2026-12-21): the five ARM REST reads below send their values as an encoded URL path (`encodedPath`, each segment `encodeURIComponent`-encoded after a per-value schema) and a JSON body to management.azure.com over HTTPS; the only process the connector can start is `az account get-access-token` with a fixed argv and no caller value (`arm.ts` `defaultAzToken`), checked by the test `the azure REST reads never put a caller value into an argv`",
   },
   bigquery: {
     reads: ["bigquery_get", "bigquery_list", "bigquery_search"],
@@ -148,7 +148,7 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
   },
 };
 
-/** The connectors whose reads invoke an `az` / `gcloud` `.cmd` wrapper and are refused on Windows. */
+/** The connectors whose reads invoke a `gcloud` `.cmd` wrapper (or did `az`) and are refused. */
 const CMD_WRAPPER_CONNECTORS = ["azure", "cloud-logging", "gcp", "vertex-ai"] as const;
 
 /** The key a session lists a connector's tools under: its directory, `-` → `_`. */
@@ -255,36 +255,30 @@ describe("I26 code-execution sync guard — the installed connectors package", (
   // A connector's REST reads are exempt from the refusal only while no code of theirs starts a
   // process with a value. The scanned modules build and send the REST calls and never import the
   // process helpers; the one process they can cause is the token request, whose argv is all literals.
+  // So: every file of the connector but the token module, and gcp's original tools, which run `gcloud`.
   const REST_READ_MODULES: readonly {
     id: string;
-    modules: readonly string[];
+    cliModules: readonly string[];
     tokenModule: string;
     tokenWord: string;
   }[] = [
-    {
-      id: "azure",
-      modules: ["cost-tools.ts", "advisor.ts", "budgets.ts", "cost-query.ts", "arm-paths.ts"],
-      tokenModule: "arm.ts",
-      tokenWord: '"get-access-token"',
-    },
+    { id: "azure", cliModules: [], tokenModule: "arm.ts", tokenWord: '"get-access-token"' },
     {
       id: "gcp",
-      modules: [
-        "cost-tools.ts",
-        "billing-export.ts",
-        "budgets.ts",
-        "recommender.ts",
-        "gcp-paths.ts",
-      ],
+      cliModules: ["tools.ts"],
       tokenModule: "google-api.ts",
       tokenWord: '"config-helper"',
     },
   ];
-  for (const { id, modules, tokenModule, tokenWord } of REST_READ_MODULES) {
+  for (const { id, cliModules, tokenModule, tokenWord } of REST_READ_MODULES) {
     test(`the ${id} REST reads never put a caller value into an argv`, () => {
       expect(Object.keys(REST_READS)).toContain(id);
       const dir = join(installedConnectorsPackageRoot(), "connectors", id, "src");
       const read = (f: string) => stripComments(readFileSync(join(dir, f), "utf8"));
+      const modules = readdirSync(dir, { recursive: true, encoding: "utf8" })
+        .map((f) => f.replaceAll("\\", "/"))
+        .filter((f) => f.endsWith(".ts") && f !== tokenModule && !cliModules.includes(f));
+      expect(modules).toContain("cost-tools.ts");
       for (const f of modules) {
         expect(read(f), f).not.toMatch(
           /run-cli-json|runCli|azJson|gcloudJson|Bun\.spawn|child_process|spawn\(/,

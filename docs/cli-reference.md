@@ -340,7 +340,7 @@ nimbus start --no-wizard        # Skip first-run onboarding hints
 
 The Gateway starts in the background and listens on the platform-native IPC socket. On first start it prints next-step hints (connect a service, run `nimbus doctor`) unless `--no-wizard` is passed or the index already contains items.
 
-The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console.
+The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console. The Gateway deletes its own daily files and those of the CLI (`cli-YYYY-MM-DD.log`) after 30 days.
 
 If the index was written by a newer Nimbus (its `PRAGMA user_version` is above this build's schema), the Gateway refuses to open it and exits, and `nimbus start` exits `1` with the refusal (`ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…`) as its last output line. The index gets no schema, data or journal-mode change; install the newer Nimbus (or a newer one still) to open it.
 
@@ -381,6 +381,8 @@ nimbus status --drift           # Include IaC drift hints alongside status
 nimbus status --json            # One JSON object; `--verbose` / `--drift` add keys to it
 nimbus status --json | jq -r '.version'
 ```
+
+It also shows the size of the database, how much of it is empty when that is 100 MB or more, and any old database that a restore put aside in the backups folder. Above 2 GB, or with less than 2 GB free on the disk, it names `nimbus db compact` when that would help.
 
 `nimbus status` reads exactly three flags — `--verbose`, `--drift`, and `--json`. Any other dash-argument is silently ignored.
 
@@ -2217,7 +2219,7 @@ nimbus explain last --json
 
 ### `nimbus ghost`
 
-Surface ambient teammate context for a file by querying paired peers' expertise across the federation mesh. Returns a ranked list of teammates with recent PRs, issues, and commits touching the file — helping you identify who to consult before starting work. No message is ever sent automatically; this is a read-only suggestion surface.
+Who among your paired teammates knows this file: those whose recent pull requests, issues, incidents or commits name it, the one with the most to say first, so you know who to ask before you start. No message is ever sent; this is a read-only suggestion surface.
 
 ```bash
 nimbus ghost src/auth/session.ts
@@ -2229,18 +2231,20 @@ nimbus ghost src/auth/session.ts --namespace project:zurich
 
 | Flag | Description |
 |---|---|
-| `--namespace <n>` | Restrict the peer sweep to a single published namespace (default: ambient sweep across all paired peers) |
+| `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** ranked list of teammates with their file-relevant evidence (recent PR titles, commit messages, issue assignments), confidence scores, and any gap notes (e.g. "peer offline", "no matching namespace").
+**What counts:** a teammate's gateway shares the title and the first 280 characters of its newest 50 items per namespace. An item counts when they hold the file's whole name, in capital or small letters, and any folders written in front of it are the file's own. For `src/auth/session.ts`, both `session.ts` and `auth/session.ts` count; `billing/session.ts` and `session.tsx` do not. A whole path from another machine or a server (`/home/bob/acme/src/auth/session.ts`) counts when it ends in all of the file's folders, since the folder above them may have another name there; a file at the top has no such folder, so for `README.md` the path has to hold the indexed folder's own name or be a link to the file's page at a code host. A name without a dot is compared as written, and one in small letters, such as `build`, counts only behind its folder (`scripts/build`). A pull request that changes the file without naming it is not found.
 
-**Read-only:** never triggers HITL, never sends a message, never makes a live API call. Fan-out goes only to consented, paired peers via the existing federated query gate (I17).
+**Output (Markdown):** the teammates, each with a rank (how much their index says about the name; `low` when it gives no rank) and up to five titles, the newest first, and a gap note for each teammate who could not be asked or refused. Commits are left out, and a gap note counts them, when no code indexed on this machine has the file: they may be about code that is gone.
+
+**Read-only:** never triggers HITL, never sends a message, never makes a live API call. Paired teammates are asked for their recent items in a namespace, without a word about the file, and their own consent gate (I17) decides what to share. Only the teammates whose items name the file are then sent that name, never its path, to rank it; their gateway answers with the rank alone and does not ask them. Two kinds of question ask no teammate at all, and the brief says so: a file named by its page on a code host, as a browser does (I36), and a [night sweep](#sweep-jobs-sweep-max_subjects-path_prefix).
 
 ---
 
 ### `nimbus conflicts`
 
-Warn of work-in-progress collisions before editing a file — surfaces teammates who have an open PR, assigned ticket, recent commit, or open branch touching the same file across the federation mesh.
+Before you edit a file: the recent pull requests, tickets and commits of your paired teammates that name it, so you can see whether somebody is already working on it. What counts is the same as for [`nimbus ghost`](#nimbus-ghost).
 
 ```bash
 nimbus conflicts src/auth/session.ts
@@ -2252,12 +2256,14 @@ nimbus conflicts src/auth/session.ts --namespace project:zurich
 
 | Flag | Description |
 |---|---|
-| `--namespace <n>` | Restrict the peer sweep to a single published namespace (default: ambient sweep across all paired peers) |
+| `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** list of detected WIP collisions per teammate (open PR url / ticket / branch / recent commit), ordered by recency; gap notes if a peer is unreachable.
+**Output (Markdown):** one line per pull request, ticket or commit, the newest first; gap notes if a peer is unreachable. A teammate's answer does not say whether a pull request is still open or whose ticket it is, so look at the item itself before you rely on it. That holds for `--json` too, where `collisionType` keeps its names (`open_pr`, `assigned_ticket`, `recent_commit`). Branches are not indexed, so none are listed.
 
-**Read-only:** never triggers HITL, never makes a live API call.
+**Read-only:** never triggers HITL, never makes a live API call. Paired teammates are asked for their recent items in a namespace; nothing tells them which file you mean.
+
+**Asked by something else than the command line:** `ghost`, `conflicts` and `huddle` ask in the same namespaces when an assistant (the MCP tools `getPeerContext`, `findConflicts` and `getTeamHuddle`), the HTTP API, a chat channel or a night job asks, and a chat channel then shows the teammates' titles to everyone in it.
 
 ---
 
@@ -2277,10 +2283,10 @@ nimbus huddle --namespace project:zurich --json
 | Flag | Description |
 |---|---|
 | `--since <ms>` | Lookback window in milliseconds (default: 86400000 = 24 h) |
-| `--namespace <n>` | Restrict the peer sweep to a single published namespace (default: ambient sweep across all paired peers) |
+| `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** one section per teammate, each listing recent merged PRs, closed tickets, and resolved incidents with one-line context; gap notes if a peer is unreachable.
+**Output (Markdown):** one section per teammate, each listing the pull requests, tickets and incidents that changed in the window, open or closed; gap notes if a peer is unreachable.
 
 **Read-only:** never triggers HITL, never makes a live API call.
 
@@ -2583,7 +2589,7 @@ than restated.
 `assessImpact`, `findConflicts`, `findDecisions`, `getGlossary`, `findOwners`,
 `checkResourceUsage`, `getPeerContext`, `getTeamHuddle`. Each starts an `agents.*` run and returns the markdown
 brief plus its typed findings once the matching `briefReady` notification arrives; the
-wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerContext`,
+wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `findConflicts`, `getPeerContext`,
 `getTeamHuddle` and `checkResourceUsage` reach paired peers across the federation mesh, not just this machine.
 
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
@@ -4324,11 +4330,10 @@ a parameter. **Refused, never clamped or silently dropped, naming the job and th
 | `symbols` | distinct code-symbol labels from the filesystem symbol graph | `ghost`, `conflicts` | yes |
 | `terms` | consolidated glossary terms | `glossary` | no |
 
-`ownership` accepts both `paths` and `services`; a job picks one. `ghost`/`conflicts` sweep
-`symbols` rather than file paths, since their match parameter takes an exact symbol-label lookup
-before a fuzzy basename match, and a path sweep would hand every same-named file the identical
-fuzzy token; a same-named function/type in one file, or the same file indexed under two roots,
-share one label and enumerate as ONE subject (a stated bound — see
+`ownership` accepts both `paths` and `services`; a job picks one. A `symbols` sweep of `ghost` or
+`conflicts` is accepted but reports nothing: a sweep stays local, and both speak only of teammates.
+Give such a job one `file` instead, and a `namespace` to ask in that one only. A same-named function/type in one file, or the
+same file indexed under two roots, share one label and enumerate as ONE subject (a stated bound — see
 [`architecture.md` § Spine S2 Subsystems](./architecture.md#spine-s2-subsystems)). `janitor`
 cannot be swept: its subject is free text probed for mentions, and the index holds no resource
 inventory to enumerate one from.
@@ -5779,7 +5784,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); results never include raw item bodies.
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it.
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"
@@ -6184,52 +6189,112 @@ nimbus tribal capture tq_ab12cd34ef56 --target notion
 
 ## Sharing
 
-Publish a redacted, signed, verifiable copy of an agent session — Phase 6 Slice 8, behind invariant `I27`. An outbound share leaves the machine **only** through the share gate: default + caller-supplied redaction is applied, the LOCAL owner approves the exact redacted preview via the `share.publish` HITL action, the body is signed with the Vault-only `share.signing.privkey`, and the share record is persisted to the `share_records` table (schema V41/V42). A denied or timed-out approval emits nothing (fail-closed). The write/owner-action subcommands (`create`, `prune`, `approve`/`reject`) are local/CLI-only — forbidden over the LAN wire so a remote peer can never trigger or approve an outbound publish; only the read-only verify/list/pubkey surfaces are LAN- and Tauri-reachable.
+Hand a colleague a redacted, signed copy of a session. A share leaves the machine only through the share gate (invariant `I27`): known secrets, e-mail addresses, Slack mentions, card numbers, IP addresses and internal host names are redacted, you approve the exact redacted preview (`share.publish`), the copy is signed with a key from the Vault, and a record of it is stored on this machine. A denied approval, or one nobody answers, sends nothing. Another Nimbus on the network can only hand you a share: it cannot list, read, create, approve, forward or prune the ones here. Every `nimbus share` command declares its connection as the CLI, since only the owner's surfaces may start or answer a share. A share you receive is only listed: it is never merged into the index and never run by itself.
 
 ### `nimbus share create <session-id>`
 
-Publish a redacted, signed copy of a session. By default the share is written to a local file; choose a sink with the flags below. The command asks for the `share.publish` approval in its own terminal: it shows where the share goes, what was redacted and the redacted preview (cut at 2,000 characters), and only an explicit yes approves. It prints the resulting content hash on success. Run without a terminal, it prints `approve it with: nimbus share approve <id>` and waits, so you can answer from another terminal within the 120 s window.
+```text
+nimbus share create <session-id> [--out <file> | --http | --to-peer <peerId>] [--as-recipe] [--redact <text>]... [--expires <dur>]
+```
+
+Makes a redacted, signed copy of a session and sends it where you say. The command asks for the approval in its own terminal: it shows where the share goes, what was redacted and the redacted preview (cut at 2,000 characters), and only an explicit yes approves. Run without a terminal, it prints `approve it with: nimbus share approve <id>` and waits, so you can answer from another terminal within the 120 s window. A session with nothing in it is refused before you are asked.
 
 | Flag | Effect |
 | --- | --- |
-| `--out <file>` | Write the signed share bundle to `<file>`, relative to the directory you run the command in (default sink is a file). |
-| `--http` | POST the bundle to the config-pinned `[share.http_sink]` (SSRF-safe; the only host `--http` may target). |
-| `--to-peer <id>` | Send the bundle to a paired federation peer. |
-| `--as-recipe` | Share a declarative recipe (DAG of params) instead of the raw transcript. |
-| `--redact <pattern>` | Add a redaction pattern (repeatable); applied on top of the default redaction set. |
-| `--expires <dur>` | Expiry as `30s` / `15m` / `12h` / `7d`; omit for no expiry. |
+| `--out <file>` | Write the share to `<file>`, relative to the directory you run the command in. A recipe, or a name that ends in `.yaml` or `.yml`, is written as YAML, anything else as JSON. |
+| `--http` | Send it to the address in `[share.http_sink]`, the only one `--http` can reach. |
+| `--to-peer <peerId>` | Send it to a paired teammate's gateway. |
+| `--as-recipe` | Share the session's tool calls with their parameters, in order, instead of the conversation. |
+| `--redact <text>` | Redact this exact text as well (repeatable). |
+| `--expires <dur>` | The share counts as expired after this time: `30s`, `15m`, `12h`, `7d`, `2w`. Without it, never. A value that cannot be read is refused. |
 
 ```bash
-nimbus share create sess_ab12cd34 --out ./my-session.share
-nimbus share create sess_ab12cd34 --as-recipe --redact "internal-host" --expires 7d
+nimbus share create sess_ab12cd34 --out ./my-session.json
+nimbus share create sess_ab12cd34 --as-recipe --redact "Project Zurich" --expires 7d
 ```
 
-Precedence when multiple sinks are given: `--out` (file) > `--http` > `--to-peer` > default file.
+It prints `Shared: <content hash>`. Without `--out`, `--http` or `--to-peer`, no file is written and nothing is sent: the share is stored on this machine, ready for `nimbus share forward`. When more than one is given, `--out` wins over `--http`, and `--http` over `--to-peer`.
+
+A share that did not arrive is an error, and the command exits with 1. When the peer is not paired or cannot be reached, it prints `Not delivered: <content hash>` and how to send the stored share again. With `--http`, an answer other than a 2xx is reported with its status; a redirect counts as one, because the share goes to the address you set and to no other.
+
+`--http` needs that address in `nimbus.toml`; the token stays in the Vault, and an address inside your own network is refused:
+
+```toml
+[share.http_sink]
+url = "https://hooks.example.com/share"
+auth_header_name = "authorization"   # optional
+auth_vault_key = "share.sink.token"  # optional: the name of the Vault key, never the value
+```
 
 ### `nimbus share list [--all]`
 
-List persisted share records (content hash, kind, creation time). `--all` includes expired records. With none, it prints `No shares.`.
+List your shares, newest first and at most 100: content hash, kind and creation time. Expired ones are left out unless you add `--all`. With none, it prints `No shares.`.
 
 ```bash
 nimbus share list
+nimbus share list --all
 ```
 
 ### `nimbus share prune`
 
-Delete expired `share_records` rows and report how many were removed. Local-only.
+Delete the records of all expired shares and print how many there were.
 
 ```bash
 nimbus share prune
 ```
 
-### `nimbus share pubkey` · `nimbus share approve|reject <request-id>` · `nimbus verify-share <file|url>`
+### `nimbus share pubkey`
 
-`pubkey` prints this gateway's share-signing public key (so recipients can verify). `approve`/`reject` answer a pending `share.publish` approval prompt by request id (the LOCAL-owner action — never answerable over LAN); `share create` and `share forward` answer their own, so these are for a share raised without a terminal. Every `nimbus share` command declares its connection as the CLI, since only the owner's surfaces may start or answer a share. `nimbus verify-share` checks a received share file or URL: it reports whether the signature is valid, whether the content hash matches, and whether the share has expired.
+Print this gateway's share-signing public key (Ed25519, base64), so people who receive a share can check that it is yours.
 
 ```bash
 nimbus share pubkey
-nimbus verify-share ./received.share
 ```
+
+### `nimbus share approve <request-id>` / `nimbus share reject <request-id>`
+
+Answer a waiting `share.publish` approval. `share create` and `share forward` answer their own, so these are for a share raised without a terminal; the command that raised it prints the id.
+
+```bash
+nimbus share approve req_abc123
+nimbus share reject req_abc123
+```
+
+### `nimbus share forward <contentHash> --to-peer <peerId>`
+
+Send a stored share, your own or one you received, on to a teammate's gateway, after your `share.publish` approval. The copy inside and its first signature stay byte for byte the same; a gateway that did not write the share adds its own signed hop.
+
+```bash
+nimbus share forward 5f0c…e21a --to-peer peer:0123456789abcdef
+```
+
+It prints `delivered <contentHash>` when the peer took it. When no address is known for the recipient (a gateway that paired with yours but not yours with it, or one you name by its base64 public key before pairing), it prints `queued <contentHash>`, and the share is sent when you run `nimbus team pair` with that gateway. Nothing is queued for a paired gateway that is switched off: the command fails, and you run it again. A content hash that is not stored here and a peer id that is not paired are refused before you are asked.
+
+### `nimbus share inbox [--all]`
+
+List the shares other gateways sent you, newest first: who wrote it and how many hops away, the content hash and the kind. Without `--all`, the newest 200. With none, it prints `No received shares.`.
+
+```text
+forwarded from alice, 2 hops away  5f0c…e21a  transcript
+from bob (direct)                  9b7d…04c3  recipe
+```
+
+### `nimbus verify-share <file|url> [--replay] [--allow-unsigned]`
+
+Check a share file or address: is the signature valid, does the content match its hash, and has it expired.
+
+```bash
+nimbus verify-share ./share.json
+nimbus verify-share https://example.com/share.json --replay
+```
+
+It prints `signature: VALID` or `INVALID`, with `(expired)` after an expired one, and exits with 1 when a check fails.
+
+With `--replay`, it also runs the session's reading steps again on your own connectors, and prints one line per step and a summary. A step is `match` (it works, as recorded), `diverged` (it had failed and works now), `error` (it fails now) or `missing-connector` (you do not have that service). Only success and failure are compared, never the answers.
+
+**Replay refuses a share it cannot verify.** A share file is untrusted input: replay runs the tool calls it names against your live, signed-in connectors. So if the signature, the content hash or the expiry check fails, `--replay` stops before any request and exits with 1. `--allow-unsigned` overrides that, and should be used only for a share you made yourself.
+
+Three more limits, all reported. Only tools whose id ends in a known reading verb are run; anything else, and any tool of an MCP server you added yourself, is `skipped-non-read`. A step whose parameters do not have the shape of a tool call is `skipped-invalid-params`. At most 256 steps run per replay; the rest is counted as "further step(s) were NOT executed".
 
 ---
 
@@ -6774,7 +6839,7 @@ nimbus db repair --yes --json
 
 **`--json` shape.** The structured repair report: `{ outcomes: [{ action, status: "applied" | "skipped" | "error", detail? }], repairedAt: string }`, where `action` is one of `vec_orphan_delete` / `fts5_rebuild` / `orphaned_sync_tokens_delete` / `foreign_key_cascade_delete` and `repairedAt` is an ISO timestamp. The pre-rendered human report is dropped, not embedded.
 
-**Repair actions:** Delete orphaned vec rows + re-queue resync, FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
+**Repair actions:** Delete vec rows that belong to no item and no saved conversation + re-queue resync, detach conversation entries that had lost their vector (their text stays, but they are not found by meaning any more), FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
 
 ---
 
@@ -6789,6 +6854,17 @@ nimbus db snapshot
 The command takes no arguments and prints the path of the snapshot it wrote. Snapshots are stored under `<dataDir>/snapshots/`, named `nimbus-<epoch-ms>.db.gz`. (`<dataDir>/backups/` is a different directory — it holds the automatic pre-migration backups listed by `nimbus db backups list`.)
 
 ---
+
+### `nimbus db compact`
+
+Gives the empty space inside `nimbus.db` back to the disk. Nimbus reuses that space by itself, so this is only for getting disk space back, for example after you removed a large connector. Nothing in the index changes.
+
+```bash
+nimbus stop
+nimbus db compact
+```
+
+The Gateway must be stopped; the command refuses while one runs. It needs free disk space of about three times the used size of the database, and says how much when there is too little. A database of 2.5 GB took 21 seconds on a Windows computer with an SSD.
 
 ### `nimbus db restore <snapshot>`
 
@@ -8371,7 +8447,7 @@ A break indicates either tampering or unsynchronized writes. A break is a hard f
 
 ### `nimbus audit export`
 
-Export the full audit log as a JSON array. Suitable for backup, compliance handoff, or external SIEM ingestion.
+Export the full audit log, however long, as a JSON array, oldest row first. Suitable for backup, compliance handoff, or external SIEM ingestion.
 
 ```bash
 nimbus audit export --output ./audit-2026-04-30.json
@@ -8547,123 +8623,6 @@ nimbus update --yes                 # Same, without the prompt (any other direct
 
 ---
 
-## Share & Virality
-
-Export, verify, and forward signed session snapshots and recipe DAGs. All outbound shares leave the machine through the share-gate (`share.create` / `share.publish` HITL action, invariant `I27`). Forwarding re-routes an existing share to a federation peer; the inner body and origin signature are never altered (the forwarder appends its own hop signature). Inbound shares are viewable artifacts only — never auto-merged or auto-executed (invariant spec §9.4).
-
-### `nimbus share create <session-id> [--out <file>] [--http] [--to-peer <peerId>] [--expires <dur>] [--redact <field>]... [--as-recipe]`
-
-Create and emit a signed share for a session. Requires your HITL approval before the share leaves the machine. The HITL preview shows the exact redacted content that will be exported.
-
-```bash
-nimbus share create sess_abc123 --out ./share.json
-nimbus share create sess_abc123 --http
-nimbus share create sess_abc123 --to-peer peer_xyz --expires 7d
-nimbus share create sess_abc123 --as-recipe --out ./recipe.json
-```
-
-**Flags:**
-
-| Flag | Description |
-|---|---|
-| `--out <file>` | Write the share to a local file |
-| `--http` | Emit to the configured HTTP sink |
-| `--to-peer <peerId>` | Send directly to a paired federation peer |
-| `--expires <dur>` | Expiry duration: `30s`, `5m`, `2h`, `7d`, etc. |
-| `--redact <field>` | Redact a field from the share body (repeatable) |
-| `--as-recipe` | Emit a declarative V42 recipe DAG instead of a transcript |
-
----
-
-### `nimbus share list [--all]`
-
-List share records in the local store. Without `--all`, expired shares are excluded. With none, it prints `No shares.`.
-
-```bash
-nimbus share list
-nimbus share list --all
-```
-
----
-
-### `nimbus share prune`
-
-Delete all expired share records from the local store.
-
-```bash
-nimbus share prune
-```
-
----
-
-### `nimbus share pubkey`
-
-Print this gateway's Ed25519 share-signing public key (base64). Recipients can use this to verify the origin signature on shares you send.
-
-```bash
-nimbus share pubkey
-```
-
----
-
-### `nimbus share approve <request-id>` / `nimbus share reject <request-id>`
-
-Respond to a pending HITL share-approval request. The `request-id` is printed when a share is created and shown in the TUI consent panel.
-
-```bash
-nimbus share approve req_abc123
-nimbus share reject req_abc123
-```
-
----
-
-### `nimbus share forward <contentHash> --to-peer <peerId>`
-
-Forward an already-emitted share (identified by its content hash) to a federation peer. Requires your HITL `share.publish` approval before the forwarded envelope leaves the machine. The inner body and origin signature are byte-identical across all hops; the forwarder appends only its own hop signature. `federation.shareForward` is local-only and cannot be triggered over LAN by a remote peer (invariant global-constraints §8).
-
-```bash
-nimbus share forward sha256:abc123 --to-peer peer_xyz456
-```
-
-Prints `delivered <contentHash>` when the peer accepted immediately, or `queued <contentHash>` when the peer is offline and the share will be retried.
-
----
-
-### `nimbus share inbox [--all]`
-
-List inbound forwarded shares received from federation peers. Each row shows a provenance attribution chip, the content hash, and the share kind. Without `--all`, only unread/unacknowledged shares are shown.
-
-```bash
-nimbus share inbox
-nimbus share inbox --all
-```
-
-**Example output:**
-
-```text
-forwarded from alice, 2 hops away  sha256:abc123  transcript
-from bob (direct)                  sha256:def456  recipe
-```
-
----
-
-### `nimbus verify-share <file|url> [--replay] [--allow-unsigned]`
-
-Verify the Ed25519 signature and content hash of a share file or URL. With `--replay`, re-execute the session steps against the current local index and compare results.
-
-```bash
-nimbus verify-share ./share.json
-nimbus verify-share https://example.com/share.json --replay
-```
-
-Prints `signature: VALID` or `INVALID`, plus expiry status. With `--replay`, also prints a per-step divergence report and a summary.
-
-**Replay refuses an unverifiable share.** A share file is untrusted input: replay executes the tool calls it names against your live, credentialed connectors. So if the signature, content hash or expiry check fails, `--replay` aborts before any outbound call and exits non-zero. `--allow-unsigned` overrides that, and should be used only for a share you produced yourself.
-
-Two further limits apply to replay, both reported rather than silent: only tools whose id ends in a recognised read verb are executed (anything else is reported `skipped-non-read`), and no more than 256 steps run per replay — any excess is printed as "further step(s) were NOT executed".
-
----
-
 ## LAN Remote Access
 
 Encrypted, relay-free remote access between machines on the same network. Disabled by default. The LAN server starts with `[federation] enabled = true` in `nimbus.toml`; `[lan]` sets its address, port and pairing limits.
@@ -8676,7 +8635,7 @@ Traffic between two gateways is E2E encrypted in a Noise `IK` session (X25519, A
 
 A gateway that cannot open a peer's first message, or does not know the sender, closes without a reply (no oracle); the caller then reports "no reply: the peer may have been re-paired or reset (run `nimbus team pair` again), or it runs a version from before LAN forward secrecy ... (upgrade that peer to the same release or newer)". A connection that does not finish its handshake within 10 seconds is closed.
 
-A set of exfiltration- and management-class methods is forbidden over LAN regardless of peer grants (`FORBIDDEN_OVER_LAN` in `packages/gateway/src/ipc/lan-rpc.ts`, invariant I5) — forbidden namespaces include (but are not limited to) `vault.*`, `updater.*`, `lan.*`, `profile.*`, `audit.*`, `data.*`, `security.*`, `chatops.*`, `tribal.*`, `team.*`, `teamvault.*`, `hitl.*`, `identity.*`, and `scim.*`, plus the full-method forbids `connector.addMcp`, the `extension.*` management methods, `index.reembed` / `index.reembedCancel`, the federation management/asker methods (`federation.discover` / `pair` / `peers` / `namespace.*` / `consentRespond` / `ask*`), and the share owner-action chokepoints `share.create` / `share.prune` / `share.approvalRespond` (the I27 outbound-publish gate). The read-only share methods (`share.verify` / `list` / `get` / `pubkey`) and the answering methods `federation.query` / `federation.expertise` / `federation.invoke` (gated by I17 / I19) stay admitted.
+A set of exfiltration- and management-class methods is forbidden over LAN regardless of peer grants (`FORBIDDEN_OVER_LAN` in `packages/gateway/src/ipc/lan-rpc.ts`, invariant I5) — forbidden namespaces include (but are not limited to) `vault.*`, `updater.*`, `lan.*`, `profile.*`, `audit.*`, `data.*`, `security.*`, `chatops.*`, `tribal.*`, `team.*`, `teamvault.*`, `hitl.*`, `identity.*`, and `scim.*`, plus the full-method forbids `connector.addMcp`, the `extension.*` management methods, `index.reembed` / `index.reembedCancel`, the federation management/asker methods (`federation.discover` / `pair` / `peers` / `namespace.*` / `consentRespond` / `ask*`), and the share owner-action chokepoints `share.create` / `share.prune` / `share.approvalRespond` (the I27 outbound-publish gate). The answering methods `federation.query` / `federation.expertise` / `federation.invoke` (gated by I17 / I19) stay admitted. The read-only share methods (`share.verify` / `list` / `get` / `pubkey`) are not on the list either, but a paired machine cannot call them: the LAN server answers `federation.*` methods only.
 
 ### `nimbus lan status`
 

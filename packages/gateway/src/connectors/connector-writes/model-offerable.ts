@@ -1,9 +1,13 @@
 // packages/gateway/src/connectors/connector-writes/model-offerable.ts
 import type { ConnectorWriteRow } from "./types.ts";
 
-/** The reason of the four cloud rows whose only before-state readers are CLI reads (OR-97-1). */
+/** The reason of the two Google Cloud rows whose only before-state readers are CLI reads (OR-97-1). */
 const CLI_READ_ONLY =
-  "the only readers are `az` / `gcloud` reads, which are code-execution class (OR-D1-1), and a Wave 4 model write needs a before-state: a stated exclusion at the Phase 9.7 close (OR-97-1)";
+  "the only readers are `gcloud` reads, which are code-execution class (OR-D1-1), and a Wave 4 model write needs a before-state: a stated exclusion at the Phase 9.7 close (OR-97-1)";
+
+/** The reason of the two Azure rows: the same ruling, whose readers no longer run `az` (0.39.1). */
+const AZURE_READ_REFUSED =
+  "the only readers ran `az` when they were put in the code-execution class (OR-D1-1), and a Wave 4 model write needs a before-state: a stated exclusion at the Phase 9.7 close (OR-97-1), which holds although they call Azure's API since connectors 0.39.1";
 
 /** The reason of the three AWS cost creates (owner ruling, connectors 0.28.0). */
 const AWS_COST_CREATE =
@@ -70,8 +74,8 @@ export const MODEL_NEVER_OFFERED_REASONS: Readonly<Record<string, string>> = Obj
     "only the gateway's own cleanup of a change set it created may discard one",
   iac_terraform_init:
     "an init fetches and runs remote provider and module code into the working directory, so which code is trusted there stays the owner's call (connectors 0.21.0 ruling)",
-  azure_app_service_restart: CLI_READ_ONLY,
-  azure_aks_node_pool_scale: CLI_READ_ONLY,
+  azure_app_service_restart: AZURE_READ_REFUSED,
+  azure_aks_node_pool_scale: AZURE_READ_REFUSED,
   gcp_cloud_run_deploy: CLI_READ_ONLY,
   gcp_gke_workload_restart: CLI_READ_ONLY,
   k8s_pod_delete: "a pod delete stays an owner action (destroy-class, OR-D2-2 spirit; OR-97-1)",

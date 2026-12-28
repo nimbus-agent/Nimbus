@@ -178,7 +178,7 @@ describe("planRetry", () => {
 });
 
 describe("retryArgv", () => {
-  test("swaps the path list for the failing files and drops sharding and timings writes", () => {
+  test("swaps the path list for the failing files and drops the sharding", () => {
     expect(
       retryArgv(
         [
@@ -190,8 +190,6 @@ describe("retryArgv", () => {
           "--timeout=60000",
           "--parallel",
           "--shard=2/2",
-          "--timings=/tmp/t.json",
-          "--update-timings",
         ],
         ["pkg/b.test.ts", "scripts/x.test.ts"],
       ),

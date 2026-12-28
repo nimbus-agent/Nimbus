@@ -349,9 +349,22 @@ export async function dispatchFederationRpc(
       const recipientLabel = requireString(rec, "recipient");
       const recipientPubkey = ctx.resolvePeerPubkey(recipientLabel);
       if (recipientPubkey === undefined) {
-        throw new FederationRpcError(-32602, "ERR_UNKNOWN_RECIPIENT: no pubkey for recipient");
+        throw new FederationRpcError(
+          -32602,
+          `ERR_UNKNOWN_RECIPIENT: ${recipientLabel} is not a paired gateway`,
+        );
       }
-      return forwardShare({ contentHash, recipientPubkey, recipientLabel }, ctx.forwardShareDeps);
+      const out = await forwardShare(
+        { contentHash, recipientPubkey, recipientLabel },
+        ctx.forwardShareDeps,
+      );
+      if (out.status === "unknown_share") {
+        throw new FederationRpcError(
+          -32602,
+          `ERR_UNKNOWN_SHARE: no share ${contentHash} is stored on this machine`,
+        );
+      }
+      return out;
     },
     // Answerer-side: accept an inbound forwarded share and store it INERT (Slice 8d, spec §9.4).
     // The inner body+sig must verify (reject otherwise — never persist a forged body); no HITL needed.

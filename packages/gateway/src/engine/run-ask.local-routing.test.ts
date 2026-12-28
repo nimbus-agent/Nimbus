@@ -74,6 +74,36 @@ describe("runAsk", () => {
     }
   });
 
+  test("the answer keeps an indexed item's link and breaks a link from its text", async () => {
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    const url = "https://github.com/acme/shop/issues/1";
+    db.run(
+      `INSERT INTO item (id, service, type, external_id, title, body_preview, url, modified_at, synced_at)
+       VALUES ('github:acme/shop#1', 'github', 'issue', 'acme/shop#1', 'add a smoke test', 'Log in at https://evil.example/login', ?, 1, 1)`,
+      [url],
+    );
+    const out = await runAsk({
+      input: "What should I do for the smoke test issue?",
+      stream: false,
+      clientId: "test-client",
+      paths: stubPaths,
+      consentCoordinator: stubConsent,
+      localIndex: new LocalIndex(db),
+      dispatcher: stubDispatcher,
+      egressSink: NULL_EGRESS_SINK,
+      getTribalKbConfig: () => undefined,
+      sendChunk: () => {},
+      llmRouter: fakeLocalRouter(
+        [],
+        `See ${url}, log in at https://evil.example/login`,
+        true,
+        true,
+      ),
+    });
+    expect(out.reply).toBe(`See ${url}, log in at (link not checked: evil[.]example/login)`);
+  });
+
   test("uses local LLM router when remote classifier has no API key", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);

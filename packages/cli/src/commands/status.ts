@@ -8,6 +8,7 @@ import {
   readHoneytokenNotice,
 } from "../lib/honeytoken-notice.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { storageLines } from "../lib/storage-lines.ts";
 import { getCliBasePaths } from "../paths.ts";
 
 type ConnectorHealthRow = {
@@ -304,6 +305,14 @@ async function runStatusJson(
   printJson(payload);
 }
 
+function printSnapshot(snap: DiagSnapshot, verbose: boolean): void {
+  printPrFileCoverage(indexMetricsOf(snap)?.prFileCoverage);
+  for (const line of storageLines(snap.index)) console.log(line);
+  if (!verbose) return;
+  printVerboseIndexMetrics(snap);
+  printVerboseConnectorHealth(snap);
+}
+
 export async function runStatusImpl(
   client: IPCClient,
   state: GatewayState,
@@ -326,13 +335,7 @@ export async function runStatusImpl(
     printAgentLimits(ping.agentLimits);
     printEmbeddingBackfill(ping.embeddingBackfill);
     const snap = await fetchDiagSnapshot(client, verbose);
-    if (snap !== null) {
-      printPrFileCoverage(indexMetricsOf(snap)?.prFileCoverage);
-      if (verbose) {
-        printVerboseIndexMetrics(snap);
-        printVerboseConnectorHealth(snap);
-      }
-    }
+    if (snap !== null) printSnapshot(snap, verbose);
     for (const notice of await readFolderNotices(client)) console.log(notice.line);
     if (wantDrift && ping.drift !== undefined && Array.isArray(ping.drift.lines)) {
       printDriftHints(ping.drift.lines);

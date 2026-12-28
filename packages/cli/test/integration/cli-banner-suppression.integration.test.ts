@@ -1,5 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { platformEnv } from "../helpers/isolate-platform-env.ts";
+
+const root = mkdtempSync(join(tmpdir(), "nimbus-cli-env-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const cliEntry = fileURLToPath(new URL("../../src/index.ts", import.meta.url));
 
@@ -15,7 +23,7 @@ async function spawnCli(
     cmd: [process.execPath, "run", cliEntry, ...args],
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...platformEnv(root), ...env },
   });
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
