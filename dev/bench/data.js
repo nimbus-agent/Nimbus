@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798457668184,
+  "lastUpdate": 1798458415286,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "882a5afe98efc618c69bb3eb55b75244a4ebb101",
-          "message": "refactor(gateway): split platform/assemble.ts into per-phase boot modules (no behaviour change) (#2098)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines and a file already\nover 500 never grows. `platform/assemble.ts` was 5,603 lines, the\ngateway's composition root. This is wave 2 of the campaign, with zero\nbehaviour change.\n\n## Layout\n`assemble.ts` keeps `assemblePlatformServices` and re-exports every name\nit exported before (`appendBootMarkerOrWarn`, `assembleFleetRuntime`,\n`bootChatopsAgentInvoker`, `buildLlmRegistryFromToml`,\n`createUnimplementedNotifications`, `fleetRpcCtxFor`, `httpOriginFor`,\n`resolveAgentVendor`, `resolveEnabledVendors`, `settle*Chatops`,\n`tribalKbConfigOf`, and the types), so no importer changed. The 18 boot\nhelper modules moved verbatim to `platform/assemble/`:\n\n| module | lines |\n| --- | --- |\n| assemble.ts (root, see below) | 1,999 |\n| scheduler-mesh | 480 |\n| federation-boot | 407 |\n| llm-registry | 394 |\n| http-sidecar-boot | 316 |\n| chatops-boot | 301 |\n| fleet-boot | 299 |\n| tribal-boot | 241 |\n| index-boot | 238 |\n| boot-misc | 204 |\n| policy-identity-boot | 176 |\n| llm-vendors | 159 |\n| team-credentials | 146 |\n| updater-boot | 114 |\n| http-sidecar | 108 |\n| status-readers | 88 |\n| scheduler-mesh-opts | 88 |\n| extension-observation | 57 |\n| stubs | 52 |\n\nThe only non-verbatim edit: `createSchedulerWithMesh`'s inline\nreturn-type literal became the named interface `SchedulerWithMesh` (in\n`scheduler-mesh-opts.ts`) to bring that module under 500; a type-only\nchange.\n\n## What stays over 500 (and why)\n`assemble.ts` is still 1,999 lines (baseline lowered from 5,603):\n`assemblePlatformServices` alone is about 1,710 lines and is one ordered\nwiring sequence (security wiring,\nI2/I15/I22/I28/I29/I41/I43/I53/I58...). I did not split it into phases:\nthe brief says prefer a provably equivalent PR, and moving pieces of it\nwould change evaluation order or closure capture. A follow-up could\ncarve phases out under an explicit review of order.\n\n## Proof\n1. `bun run typecheck` and `typecheck:tests` pass (469 known baselined,\n0 new).\n2. Public surface: `Object.keys(await import(assemble.ts))` is identical\nbefore and after (13 names); a line-multiset diff of all code (imports\nand export keywords normalised) shows the only differences are the\n`SchedulerWithMesh` type move.\n3. JUnit before/after over 67 files (the 67 tests that read or import\n`assemble`, plus the whole `security-invariants` dir): 2,688 testcases\nbefore, 2,699 after; every (file, classname, name, status) is identical\nexcept 2 test titles that name a path (repointed) and 11 new tests\n(`security-invariants/assemble-family.test.ts`). The 8 failures are the\nsame 8 in both runs (3 `test/integration/toolgen` files fail on the\nclean base here too).\n4. Path pins: about 25 tests read `assemble.ts` as text. Each is\nrepointed to the module that now holds the text; \"exactly one\"/\"nowhere\nelse\" counts that used to be over one file now count over the family\n(new `assemble-family.test.ts`, helper `readAssembleFamily`).\nSpot-checked red-by-deletion: removing `obsidianWriteGrantEnabled`,\n`syncScheduler.start();`, the federation `identityGuard` late-bind, and\n`postWatcherNoticePinned` each fails its pin. Static rule D17(c)/(d)\nallow-lists gained the three `assemble/` modules that hold the watcher\nwiring. Docs and skills that named a moved function\n(SECURITY-INVARIANTS.md, architecture.md, schema-reference.md, two\nskills, file-map) now point at the module.\n5. `bun run preflight:fast` passes; `audit:file-size` passes (baseline:\nassemble.ts 5603 -> 1999, i22 679 -> 674).\n\n## Coverage\n`assemble.ts` was already a coverage-floor and Sonar exclusion (boot\norchestrator). The new `platform/assemble/` modules are that same code,\nso the exemption moved with them (`dirPrefix` in\n`scripts/coverage-floor/exclusions.ts` and `sonar.coverage.exclusions`);\nit is not a new exemption. I did not measure per-module lcov or add\nmodule tests in this PR; the modules are exercised by\n`assemble.test.ts`, the boot tests and the invariant pins. If the owner\nprefers to lift the exemption module by module, that is a follow-up.\n\nNo release note, roadmap row or CHANGELOG entry: an internal refactor\nneeds none.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Reorganized gateway startup and service integrations while preserving\nthe existing assembly entry point.\n  * No new end-user functionality is described in this change.\n* **Documentation**\n* Updated architecture, security, and schema references to reflect the\ncurrent implementation structure.\n* **Tests**\n* Updated and expanded checks to cover startup wiring and security\ninvariants across the reorganized components.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T13:00:35Z",
-          "tree_id": "f0406936479147c418caf5653c1e3cf7fb055280",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/882a5afe98efc618c69bb3eb55b75244a4ebb101"
-        },
-        "date": 1795439692521,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.97992410000134,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.33331935000314,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 300.09085904999813,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "332c65166e05e095cbb48f8e890f9b470bea7208",
+          "message": "refactor(gateway): split the two write doors into modules by concern (#2786)\n\n## Summary\n\nThe two files that decide whether a model or an outside agent may write through a connector were 960 and 814 lines. Each is now a short file that shows the order of the decisions, and a folder that holds what each decision looks for. No behaviour, message, tool name or schema changes. Part 5 of the plan to bring every file under 500 lines.\n\n| File | Before | Now | Moved to its folder |\n| --- | --- | --- | --- |\n| `connector-writes/agent-door-runtime.ts` | 960 | 316: the verdict, the refusal, the check of a definition | `describe.ts` (what an agent is told), `user-mcp-definition.ts` (the check of a user server's tool), `types.ts`, `constants.ts`, `definition-outcome.ts` |\n| `connector-writes/model-write-refusals.ts` | 814 | 226: the fixed texts and the order of the checks | `destination-refusals.ts`, `text-scan-refusals.ts`, `remote-content-refusals.ts`, `own-lookup.ts` |\n| their three test files | 1,323, 947, 948 | ten files, the longest 443 | shared set-up in `testing/` |\n\n## How it was checked\n\n- A script compared the old files with the new ones: every statement, and every function inside `createAgentDoor`, stands token for token in exactly one new file. New are only the imports and re-exports, two factory functions with their return values, two interfaces and file headers. The factories are given the door's own `deps` object, so a fact is still read at the moment of the call.\n- The tests: 195 before and after, with the same names and the same 1,597 assertions.\n- Five security tests (I10, I11, I28, I53 and the remote-content source pin) and the static rule D49(h) read these files by name. They now follow the code: a test for the order of the checks reads the short file, a test that something is absent or occurs once reads the short file and its folder together. The rule lists the three modules one by one. Nine deliberate breaks, one at a time (a plain `===` on a definition hash, the unescaped description, a retired name, two checks swapped, a second scan call, and others), are each caught.\n- 5,048 tests under `connector-writes`, 1,403 tests of the capture, approval and security suites, the static rules, `typecheck` and `preflight:fast` pass.\n\nTwo former exports that nothing imported (`AGENT_DENIED_CLASSES`, `UserMcpPolicyContext`) are no longer re-exported. Comments and documents that said where a function lives are corrected; two of them (the calendar and the null-field check) were already out of date.\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T13:38:39+02:00",
+          "tree_id": "a129b6e8ddedbdf3887fade646d8e734cfa6633d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/332c65166e05e095cbb48f8e890f9b470bea7208"
+        },
+        "date": 1798458407920,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 234.12079540000377,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 237.5886408499977,
             "unit": "ms"
           }
         ]
