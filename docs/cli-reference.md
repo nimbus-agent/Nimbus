@@ -1214,7 +1214,7 @@ nimbus standup --json
 
 **Slack activity is summarised by THREAD as well as by message** (`N messages across M threads`), because eleven replies in one thread is one conversation rather than eleven items of work. Only Slack messages are counted; Discord messages are not.
 
-**Each section lists its newest 10 entries** and says how many more there are (`_and 25 more_`); `--all` lists up to 50, and so does `--json`. When something was left out, a line on stderr says so, so it is not pasted with the text. Other callers of `agents.standup` set the number with `perSection` (1 to 50, default 50).
+**Each section lists its newest 10 entries** and says how many more there are (`_and 25 more_`); `--all` lists up to 50, and so does `--json`. When the default of 10 left something out, a line on stderr names `--all`, so it is not pasted with the text; `--all` and `--json` print no such line. Other callers of `agents.standup` set the number with `perSection` (1 to 50, default 50).
 
 **`## Reviews given` lists pull requests**, each once, with the number of your reviews and the time of the newest. GitHub stores every reply in a review as a review of its own, so one pull request can have many. The single reviews are in `reviews` of `--json`. `counts` (visible via `--json`) always carries the true pre-cap total per lane, so the truncation is recoverable.
 
