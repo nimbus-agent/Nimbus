@@ -6,6 +6,7 @@ import type { CuLane } from "../config/nimbus-toml.ts";
 import { MAX_PARAMS_JSON_BYTES } from "../db/tool-call-log.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
 import type { ToolgenModelAsk } from "../toolgen/toolgen-model-door.ts";
+import type { GivenItem } from "./answer-guard/given-items.ts";
 import type { CollectedToolCall } from "./ask-explain-types.ts";
 import type { ToolExecutor } from "./executor.ts";
 
@@ -77,6 +78,11 @@ export type AgentRequestContext = {
    * the deterministic disclosure after the model has finished. Created lazily, like `explainToolCalls`.
    */
   pointInTimeFacts?: PointInTimeFacts[];
+  /**
+   * The items this turn's index tools gave the model, for the checks on its answer (`answer-guard/`).
+   * Emptied when a turn starts, because a workflow's steps share one store.
+   */
+  givenItems?: GivenItem[];
   /** Present ONLY on an `engine.askStream` turn; read through {@link askStreamIdFor}. */
   askStream?: AskStreamRun;
 };
@@ -146,6 +152,19 @@ export function drainPointInTimeFacts(): PointInTimeFacts[] {
   const list = store.pointInTimeFacts ?? [];
   delete store.pointInTimeFacts;
   return list;
+}
+
+export function recordGivenItems(items: readonly GivenItem[]): void {
+  const store = agentRequestContext.getStore();
+  if (store !== undefined) store.givenItems = [...(store.givenItems ?? []), ...items];
+}
+
+export function givenItems(): readonly GivenItem[] {
+  return agentRequestContext.getStore()?.givenItems ?? [];
+}
+
+export function forgetGivenItems(): void {
+  delete agentRequestContext.getStore()?.givenItems;
 }
 
 /**

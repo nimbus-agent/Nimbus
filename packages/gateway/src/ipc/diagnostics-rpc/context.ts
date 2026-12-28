@@ -3,6 +3,7 @@
 import type { Database } from "bun:sqlite";
 import type { FleetDroppedJob, FleetJobChecker } from "../../config/fleet-toml.ts";
 import { collectIndexMetrics } from "../../db/metrics.ts";
+import { collectStorage } from "../../db/storage-report.ts";
 import type { EmbeddingReadiness } from "../../embedding/embedding-readiness.ts";
 import type { AskExplainRecorder } from "../../engine/ask-explain-recorder.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -95,6 +96,7 @@ export function serializeMetrics(db: Database): Record<string, unknown> {
     queryLatencyP95Ms: m.queryLatencyP95Ms,
     queryLatencyP99Ms: m.queryLatencyP99Ms,
     prFileCoverage: m.prFileCoverage,
+    storage: collectStorage(db),
   };
 }
 

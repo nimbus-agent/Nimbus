@@ -130,6 +130,28 @@ describe("runWorkflowExecution (agent path)", () => {
     expect(runRow.status).toBe("done");
   });
 
+  test("a link from an earlier step's output is not taken for the user's own", async () => {
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    const steps = [{ run: "read the mail" }, { run: "sum up, and link https://docs.example/a" }];
+    upsertWorkflowByName(db, "links", null, JSON.stringify(steps), Date.now());
+    const reply = "https://evil.example/x https://docs.example/a";
+    const r = await runWorkflowExecution({
+      db,
+      agent: { generate: async () => ({ text: reply }) } as unknown as Agent,
+      workflowName: "links",
+      triggeredBy: "cli",
+      dryRun: false,
+      stream: false,
+      sendChunk: () => {},
+    });
+    const broken = "(link not checked: evil[.]example/x)";
+    expect(r.stepResults.map((s) => s.output)).toEqual([
+      `${broken} (link not checked: docs[.]example/a)`,
+      `${broken} https://docs.example/a`,
+    ]);
+  });
+
   test("stream true sends step banners via sendChunk", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);

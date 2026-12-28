@@ -319,6 +319,8 @@ describe("diag.snapshot", () => {
         const index = (snap as { value: { index: Record<string, unknown> } }).value.index;
         expect(index["prFileCoverage"]).toEqual({ covered: 2, totalPrs: 3, truncated: 1 });
 
+        expect(index["storage"]).toMatchObject({ putAside: { count: 0, bytes: 0 } });
+
         // `index.metrics` shares `serializeMetrics`, so it must carry the same block. Asserted
         // rather than assumed — "one fix covers both" is only true while both keep calling it.
         const metrics = await dispatchDiagnosticsRpc("index.metrics", null, ctx);

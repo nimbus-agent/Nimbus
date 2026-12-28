@@ -30,14 +30,14 @@ async function systemPromptFor(agentName?: "nimbus" | "devops" | "research"): Pr
 
 describe("the local router answers as the chosen agent", () => {
   test("devops gets its own system prompt", async () => {
-    expect(await systemPromptFor("devops")).toBe(localRouterSystemPrompt("devops"));
+    expect(await systemPromptFor("devops")).toBe(localRouterSystemPrompt("devops", false));
   });
 
   test("research gets its own system prompt", async () => {
-    expect(await systemPromptFor("research")).toBe(localRouterSystemPrompt("research"));
+    expect(await systemPromptFor("research")).toBe(localRouterSystemPrompt("research", false));
   });
 
   test("with no agent named, the prompt is the default one, as before", async () => {
-    expect(await systemPromptFor()).toBe(localRouterSystemPrompt("nimbus"));
+    expect(await systemPromptFor()).toBe(localRouterSystemPrompt("nimbus", false));
   });
 });

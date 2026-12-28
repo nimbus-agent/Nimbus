@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { detachLostSessionVectors, hasSessionMemory } from "./session-vectors.ts";
 import { verifyIndex } from "./verify.ts";
 import { dbRun, dbTransaction, escapeIdentifier } from "./write.ts";
 
@@ -23,6 +24,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
   const action: RepairAction = "vec_orphan_delete";
   try {
     let total = 0;
+    let detached = 0;
     // Each vec table allocates its own rowids, so a row is referenced only by a chunk of the SAME
     // dimension: a 384 chunk's vec_rowid says nothing about vec_items_1536.
     for (const [table, dims] of [
@@ -35,12 +37,16 @@ function repairVecOrphans(db: Database): RepairOutcome {
       if (exists === null) {
         continue;
       }
+      const sessions =
+        dims === 384 && hasSessionMemory(db)
+          ? "AND v.rowid NOT IN (SELECT vec_rowid FROM session_memory WHERE vec_rowid IS NOT NULL)"
+          : "";
       const orphans = db
         .query(
           `SELECT v.rowid FROM ${table} v
            WHERE v.rowid NOT IN (
              SELECT vec_rowid FROM embedding_chunk WHERE vec_rowid IS NOT NULL AND dims = ?
-           )`,
+           ) ${sessions}`,
         )
         .all(dims) as Array<{ rowid: number }>;
       const ids = orphans.map((r) => r.rowid);
@@ -57,19 +63,22 @@ function repairVecOrphans(db: Database): RepairOutcome {
           );
         }
       });
+      if (dims === 384) detached = detachLostSessionVectors(db);
     }
 
-    if (total === 0) {
+    if (total === 0 && detached === 0) {
       return { action, status: "skipped", detail: "no orphaned vec rows" };
     }
 
-    dbRun(db, `UPDATE scheduler_state SET cursor = NULL`);
-
-    return {
-      action,
-      status: "applied",
-      detail: `deleted ${String(total)} orphaned vec row(s); reset all sync cursors`,
-    };
+    const done: string[] = [];
+    if (total > 0) {
+      dbRun(db, `UPDATE scheduler_state SET cursor = NULL`);
+      done.push(`deleted ${String(total)} orphaned vec row(s); reset all sync cursors`);
+    }
+    if (detached > 0) {
+      done.push(`detached ${String(detached)} conversation entries that had lost their vector`);
+    }
+    return { action, status: "applied", detail: done.join("; ") };
   } catch (err) {
     return {
       action,

@@ -1026,6 +1026,8 @@ nimbus workflow save weekly-cleanup --file ./weekly-cleanup.yml
 
 **Hybrid mode (T6 PR 3, 2026-05-15):** with `[embedding].provider = "hybrid"`, items whose `(service, type)` pair appears in `embedding/routing.ts:PROSE_HEAVY_TYPES` route to OpenAI `text-embedding-3-small` (1536-dim, written to `vec_items_1536`); everything else stays on local MiniLM-L6-v2 (384-dim, `vec_items_384`). Query-side dual search uses `search/dual-search.ts:vectorSearchChunksDual` to merge KNN results across both tables. The `provider = "openai"` value is now a 1536-dim everywhere mode — the prior 384-dim semantics are gone. Selective backfill between models is the responsibility of `nimbus index reembed` (IPC `index.reembed`).
 
+**Space of the local vectors:** sqlite-vec fills only its newest block of 1,024 slots and frees a block only when it is empty, while a search reads every block. An item whose text did not change is not embedded again, a changed one keeps its vector rows, and once a day the idle embedding worker moves the vectors of mostly empty blocks together (`embedding/vec-compaction.ts`; `vec_items_384` only). The database file does not shrink by it.
+
 ```typescript
 const results = await memoryLayer.hybridSearch({
   query: "project proposal for the Zurich office",
@@ -4426,7 +4428,7 @@ const streamReq: JSONRPCRequest = {
 
 // Audit & Integrity (Phase 4 WS3)
 // audit.verify(params: { full?, since? }) -> { ok: true, checkedCount, errors: [] }
-// audit.exportAll() -> Array<AuditEntry & { rowHash, prevHash }>  (a bare array, not an object: up to 10,000 rows with their chain; the same read as audit.export)
+// audit.exportAll({ afterId }) -> { rows: Array<AuditEntry & { rowHash, prevHash }>, nextAfterId: number | null }  (one page, oldest first, at most 1,000 rows and about 512 KB; afterId 0 to begin; the same read as audit.export. Without afterId: a bare array of the whole log, refused above 10,000 rows)
 // audit.consentHistory(params?: { cursor?: { id }, limit? 1..100, sinceMs?, untilMs?, decision? 'approved'|'rejected'|'standing_approved' }) -> { decisions: { auditId, actionType, decision, answerSource, timestamp }[], hasMore, nextCursor: { id } | null }
 //   (Phase 8.5. Metadata only; decided rows, newest first. Answers only cli, ui or editor, -32000 ERR_AUDIT_FORBIDDEN_CLIENT otherwise, an undeclared connection included (I63).)
 //   (audit.list, audit.export, audit.exportAll and audit.toolCalls: the same error for a declared non-owner kind; an undeclared connection included, since step 2 on 2026-12-06.)

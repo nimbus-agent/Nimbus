@@ -103,6 +103,13 @@ function writeStateAtomically(path: string, state: Record<string, unknown>): voi
   }
 }
 
+/** The backup that a rollback of the desktop app would restore. Throws when the record is unreadable. */
+export function rollbackBackup(runtimeDir: string): string | null {
+  const migration = readState(join(runtimeDir, UPDATE_STATE_FILE))?.["migration"];
+  const name = isRecord(migration) ? migration["backup"] : null;
+  return typeof name === "string" ? name : null;
+}
+
 export function recordDesktopMigration(
   input: RecordDesktopMigrationInput,
 ): RecordDesktopMigrationResult {
