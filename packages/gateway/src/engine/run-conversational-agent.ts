@@ -392,15 +392,15 @@ function appendDeterministicDisclosures<
   return { ...res, reply: `${res.reply}${text}` };
 }
 
-/** The stored status after the answer; none on a point-in-time turn, whose question is about another time. */
-function withStatusLine<T extends { reply: string }>(
+/** The answer with what Nimbus itself says about its items (`AnswerGuard.notes`). */
+function withItemNotes<T extends { reply: string }>(
   res: T,
   p: RunConversationalAgentParams,
   guard: AnswerGuard,
 ): T {
-  const line = p.pointInTime === undefined ? guard.statusLine(res.reply) : undefined;
-  if (line === undefined) return res;
-  const text = `${closingFence(res.reply)}\n\n${line}`;
+  const notes = guard.notes(res.reply, p.pointInTime !== undefined);
+  if (notes.length === 0) return res;
+  const text = `${closingFence(res.reply)}\n\n${notes.join("\n\n")}`;
   if (p.stream) p.sendChunk(text);
   return { ...res, reply: `${res.reply}${text}` };
 }
@@ -471,7 +471,7 @@ ${personaPrompt}`;
     // The agent's stream may simply end when it is aborted; a stopped turn has no answer to return.
     throwIfAskStopped(p.signal);
     const disclosed = appendDeterministicDisclosures(turn, p);
-    const res = { ...withStatusLine(disclosed, p, guard), storedReply: disclosed.reply };
+    const res = { ...withItemNotes(disclosed, p, guard), storedReply: disclosed.reply };
     if (res.stepBudgetExhausted !== undefined) {
       notifyGasLimitSafely(p, res.stepBudgetExhausted);
     }

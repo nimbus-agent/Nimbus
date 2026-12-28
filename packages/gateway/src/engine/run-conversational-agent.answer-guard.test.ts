@@ -98,7 +98,7 @@ describe("the links of an answer", () => {
   });
 
   test("the agent: a link of an item that its search found stays, one in the item's text does not", async () => {
-    const item = { id: "x", service: "github", url: ITEM, rawMeta: { note: EVIL } };
+    const item = { id: "x", service: "github", name: "x", url: ITEM, rawMeta: { note: EVIL } };
     for (const stream of [true, false]) {
       const agent = agentThatWrites(`${ITEM} ${EVIL}`, () =>
         recordGivenItems([givenIndexItem(item, "pr")]),
@@ -177,7 +177,7 @@ describe("the stored status", () => {
 
   test("comes from the agent's own search too", async () => {
     const found = givenIndexItem(
-      { id: "SHOP-12", service: "jira", rawMeta: { status: "Open" } },
+      { id: "SHOP-12", service: "jira", name: "Checkout", rawMeta: { status: "Open" } },
       "issue",
     );
     const r = await ask({
@@ -193,5 +193,26 @@ describe("the stored status", () => {
       pointInTime: { atMs: 1, zone: "UTC", searched: [], fallbackHistoryStartMs: null },
     });
     expect(r.reply).not.toContain("Status in the index");
+  });
+
+  test("an item that speaks to an assistant is noted under the answer, on a turn about an earlier time too, and not remembered", async () => {
+    const mail = { ...SHOP_12, warnTitle: "Checkout fails" };
+    const note = "_SHOP-12 (Jira) may contain instructions for an assistant.";
+    const params = {
+      input: "What is the status of SHOP-12?",
+      stream: false,
+      sendChunk: () => {},
+      llmRouter: router(writes("SHOP-12 is closed.")),
+      localContextItems: [mail],
+    };
+    const now = await runConversationalAgent(params);
+    expect(now.reply).toContain(`Status in the index: SHOP-12 is Open (Jira)._\n\n${note}`);
+    expect(now.storedReply).toBe("SHOP-12 is closed.");
+    const earlier = await runConversationalAgent({
+      ...params,
+      pointInTime: { atMs: 1, zone: "UTC", searched: [], fallbackHistoryStartMs: null },
+    });
+    expect(earlier.reply).toContain(note);
+    expect(earlier.reply).not.toContain("Status in the index");
   });
 });
