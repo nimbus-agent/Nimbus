@@ -36,6 +36,8 @@ function printed(state: TuiState): string[] {
         return "header";
       case "prompt":
         return `prompt:${e.label}`;
+      case "listing":
+        return `listing:${e.lines.join("|")}`;
       default:
         return `${e.kind}:${e.text}`;
     }
@@ -208,6 +210,13 @@ describe("requests", () => {
     expect(printed(shown).slice(2)).toEqual(["answer:why", "prompt:github.pr.merge"]);
     expect(shown.hitlShownAt).toBe(4_000);
     expect(shown.promptHeld).toBe(false);
+  });
+
+  test("a word of a stopped answer does not hold back a request during a standup", () => {
+    const standup: TuiAction = { type: "standup-start", at: 2_000 };
+    const s = reduce([...RUNNING, { type: "cancel" }, standup, token("late"), request(R1, 3_000)]);
+    expect(printed(s).at(-1)).toBe("prompt:github.pr.merge");
+    expect(s.hitlShownAt).toBe(3_000);
   });
 
   test("a held request can still be rejected or stopped, and ends with the run", () => {

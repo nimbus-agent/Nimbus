@@ -127,15 +127,20 @@ async function dbCmdRestore(tail: string[], getPaths: () => CliPlatformPaths): P
   }
   if (!yes) {
     console.log(
-      "Restoring overwrites nimbus.db. Stop the Gateway, then run:\n" +
+      "Restoring replaces nimbus.db. Stop the Gateway, then run:\n" +
         `  nimbus db restore ${snap} --yes`,
     );
     return;
   }
   const dbPath = join(paths.dataDir, "nimbus.db");
   mkdirSync(paths.dataDir, { recursive: true });
-  restoreDbFromSnapshot(snap, dbPath);
+  const previous = restoreDbFromSnapshot(snap, dbPath);
   console.log(`Restored database from ${snap}`);
+  if (previous !== undefined) {
+    console.log(
+      `The previous database is kept as ${previous}. Delete it when you no longer need it.`,
+    );
+  }
 }
 
 export async function runDb(args: string[], deps: RunDbDeps = defaultRunDbDeps): Promise<void> {

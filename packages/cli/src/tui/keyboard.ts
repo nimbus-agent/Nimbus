@@ -6,6 +6,13 @@ import { displayText } from "../lib/display-text.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import type { Clock } from "./clock.ts";
 import {
+  type Command,
+  commandWord,
+  findCommand,
+  LOCAL_COMMANDS,
+  menuItems,
+} from "./commands-menu.ts";
+import {
   APPROVE_AFTER_KEY_MS,
   APPROVE_AFTER_SHOWN_MS,
   ESC_WAIT_MS,
@@ -19,7 +26,7 @@ import type { TuiStore } from "./tui-store.ts";
 import { type RunControl, type ScreenShot, screenShot } from "./use-run-control.ts";
 
 /** Why Enter did nothing. */
-export type InputNotice = "wait" | "gone" | null;
+export type InputNotice = "wait" | "gone" | "unknown" | null;
 
 interface Deps {
   readonly store: TuiStore;
@@ -56,6 +63,8 @@ export class Keyboard {
   notice: InputNotice = null;
   /** The request whose approving key came too soon. */
   tooSoon: string | null = null;
+  /** The chosen row of the command menu. */
+  selected = 0;
 
   private parser = initialParserState;
   private history: string[] = [];
@@ -193,13 +202,21 @@ export class Keyboard {
   }
 
   private edit(action: EditorAction): void {
+    const { text } = this.editor;
     this.editor = editorReducer(this.editor, action);
+    if (this.editor.text !== text) {
+      this.selected = 0;
+    }
   }
 
   private editKey(event: Exclude<KeyEvent, { type: "paste" }>): void {
     this.notice = null;
     if (event.type === "char") {
       this.edit({ type: "insert", text: stripTerminalText(event.text) });
+      return;
+    }
+    const items = menuItems(this.editor.text);
+    if (items.length > 0 && this.menuKey(event.key, items)) {
       return;
     }
     const edit = EDITS[event.key];
@@ -212,6 +229,25 @@ export class Keyboard {
     } else if (event.key === "enter") {
       this.send();
     }
+  }
+
+  /** Up and Down choose, Tab and Enter complete; Enter on a full name is left to run it. */
+  private menuKey(name: KeyName, items: readonly Command[]): boolean {
+    if (name === "up" || name === "down") {
+      const step = name === "up" ? items.length - 1 : 1;
+      this.selected = (this.selected + step) % items.length;
+      return true;
+    }
+    const word = commandWord(this.editor.text);
+    const full = word !== null && findCommand(word) !== undefined;
+    if (name !== "tab" && (name !== "enter" || full)) {
+      return false;
+    }
+    const chosen = items[this.selected];
+    if (chosen !== undefined && !full) {
+      this.edit({ type: "set", text: `/${chosen.name}` });
+    }
+    return true;
   }
 
   private older(): void {
@@ -241,6 +277,11 @@ export class Keyboard {
     if (query === "") {
       return;
     }
+    const word = commandWord(query);
+    if (word !== null) {
+      this.command(word);
+      return;
+    }
     const state = this.deps.store.getState();
     if (runUnderWay(state)) {
       this.notice = "wait";
@@ -250,6 +291,23 @@ export class Keyboard {
       this.remember(query);
       this.editor = emptyEditor;
       this.historyAt = null;
+    }
+  }
+
+  /** A command that runs empties the box and is not history; a refused one stays. */
+  private command(word: string): void {
+    const command = findCommand(word);
+    const state = this.deps.store.getState();
+    if (command === undefined) {
+      this.notice = "unknown";
+    } else if (command.name !== "exit" && runUnderWay(state)) {
+      this.notice = "wait";
+    } else if (state.mode === "disconnected" && !LOCAL_COMMANDS.has(command.name)) {
+      this.notice = "gone";
+    } else {
+      this.editor = emptyEditor;
+      this.historyAt = null;
+      this.deps.control().command(command.name);
     }
   }
 

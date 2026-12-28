@@ -91,10 +91,17 @@ export async function runTui(args: string[]): Promise<void> {
     void cleanup();
   });
 
+  /** For `/clear`. What is above the screen stays: it may be the user's own shell history. */
+  const clearScreen = (): void => {
+    ink?.clear();
+    process.stdout.write("\x1b[2J\x1b[H");
+  };
+
   ink = renderTui(
     <IpcContext.Provider value={{ client, logger }}>
       <App
         historyPath={historyPath}
+        clearScreen={clearScreen}
         onExit={() => {
           exitWith(0);
         }}

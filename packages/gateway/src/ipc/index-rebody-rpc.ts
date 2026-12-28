@@ -65,7 +65,7 @@ export {
  *     through to the initial `$select`-ed list request in
  *     `connectors/outlook-sync.ts`; Jira via a cold-start `updated >= -Nd`
  *     JQL floor — see `jiraJqlFromCursor` in `connectors/jira-sync.ts`, where
- *     `decodeCursor(null)` yields `hasFloor = false`; Confluence via the same
+ *     `decodeCursor(null)` gives no floor; Confluence via the same
  *     shape — a cold-start CQL floor, `type = page AND lastModified >=
  *     now("-30d")`, built in `createConfluenceSyncable` in
  *     `connectors/confluence-sync.ts` from its own `initialSyncDepthDays =

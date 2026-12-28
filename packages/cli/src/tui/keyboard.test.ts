@@ -37,6 +37,7 @@ function setup() {
       told.push(`submit ${query}`);
       return true;
     },
+    command: (name) => told.push(`command ${name}`),
     ctrlC: () => told.push("ctrl-c"),
     escape: (shot) => {
       shots.push(shot);
@@ -343,5 +344,74 @@ describe("the approval keys", () => {
     type("a second\x1b[201~");
     expect(keys.editor.text).toBe("first a second");
     expect(told).toEqual([]);
+  });
+});
+
+describe("commands", () => {
+  test("a command line runs, empties the box and is not history", async () => {
+    const { keys, type, told } = setup();
+    type("  /help \r");
+    expect(told).toEqual(["command help"]);
+    expect(keys.editor.text).toBe("");
+    type("question\r");
+    const deadline = Date.now() + 2_000;
+    while ((await readHistory(historyPath)).length === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(await readHistory(historyPath)).toEqual(["question"]);
+    await keys.loadHistory();
+    type("\x1b[A");
+    expect(keys.editor.text).toBe("question");
+  });
+
+  test("a path or a command with words after it is a question", () => {
+    const { type, told } = setup();
+    type("/etc/hosts\r");
+    type("/help me\r");
+    expect(told).toEqual(["submit /etc/hosts", "submit /help me"]);
+  });
+
+  test("an unknown command is not sent, and stays in the box", () => {
+    const { keys, type, told } = setup();
+    type("/nope\r");
+    expect(told).toEqual([]);
+    expect(keys.notice).toBe("unknown");
+    expect(keys.editor.text).toBe("/nope");
+  });
+
+  test("Up and Down choose in the menu, Tab and Enter complete, Enter then runs", () => {
+    const { keys, type, told } = setup();
+    type("/");
+    type("\x1b[B");
+    type("\t");
+    expect(keys.editor.text).toBe("/connectors");
+    type("\x15/w\r");
+    expect(keys.editor.text).toBe("/watchers");
+    expect(told).toEqual([]);
+    type("\r");
+    expect(told).toEqual(["command watchers"]);
+    type("/\x1b[A\r");
+    expect(keys.editor.text).toBe("/exit");
+  });
+
+  test("while an answer runs only /exit runs", () => {
+    const { keys, type, told, store } = setup();
+    running(store);
+    type("/help\r");
+    expect(keys.notice).toBe("wait");
+    expect(keys.editor.text).toBe("/help");
+    type("\x15/exit\r");
+    expect(told).toEqual(["command exit"]);
+  });
+
+  test("with the gateway gone, only the local commands run", () => {
+    const { keys, type, told, store } = setup();
+    store.dispatch({ type: "disconnect" });
+    for (const name of ["connectors", "watchers", "standup"]) {
+      type(`\x15/${name}\r`);
+      expect(keys.notice).toBe("gone");
+    }
+    type("\x15/help\r/clear\r/exit\r");
+    expect(told).toEqual(["command help", "command clear", "command exit"]);
   });
 });

@@ -424,7 +424,7 @@ Ask the agent a natural-language question or give it a task. The agent answers f
 
 If `[llm].prefer_local = true` and a local provider is available, `nimbus ask` routes open-ended conversational answers through the local model. With Ollama, set `[llm].local_model` to any pulled model name; if no remote classifier API key is configured, Nimbus falls back to local indexed-context answering instead of failing before the local model can run.
 
-**Finding files by name.** "Find files named report" lists the files under your folders (`[[filesystem.roots]]` and `nimbus index add`) whose names match, newest first. No indexing, connector or account is needed. `*` and `?` are wildcards; without either, the name must contain the text. Case is ignored, and a pattern with a `/` is matched against the path below the folder. The folder's `exclude` names are skipped and links below a folder are not followed. A folder named in the question must be inside one of yours. A search stops at 100 files, 200,000 entries, 5 seconds or 40 levels, and says so. Only folder listings are read, never a file's contents. Nimbus writes the list itself: no found name is sent to a model, and the turn is not saved in the session or in memory. The question itself does go to the model that reads its intent. When nothing is found, one line says so and the answer from the index follows. Only this command (and `nimbus repl`) offers the search; the desktop app, editors, ChatOps and outside agents do not. Nimbus does not move or rename files.
+**Finding files by name.** "Find files named report" lists the files under your folders (`[[filesystem.roots]]` and `nimbus index add`) whose names match, newest first. No indexing, connector or account is needed. `*` and `?` are wildcards; without either, the name must contain the text. Case is ignored, and a pattern with a `/` is matched against the path below the folder. The folder's `exclude` names are skipped and links below a folder are not followed. A folder named in the question must be inside one of yours. A search stops at 100 files, 200,000 entries, 5 seconds or 40 levels, and says so. Only folder listings are read, never a file's contents. Nimbus writes the list itself: no found name is sent to a model, and the turn is not saved in the session or in memory. The question itself does go to the model that reads its intent. A question about mails, issues, notes or what a document says is not a file search. When nothing is found, or no folder is set up, one line says so and the answer from the index follows. Only this command (and `nimbus repl`) offers the search; the desktop app, editors, ChatOps and outside agents do not. Nimbus does not move or rename files.
 
 **Commits and dependencies.** The indexed context is found by the question's words. A question that names commits ("when was the last commit?") or dependencies ("which npm packages does this repository depend on?") also gets the newest indexed commits (of local repositories; a forge's commits are not indexed as items) or indexed dependencies, in at most half the context, each commit with its date. An author's name is added only when the answer cannot leave the machine (every model route for the turn is local and no remote agent can take over); an email address never is. Not on an `--at` turn.
 
@@ -4674,9 +4674,9 @@ nimbus tui
 - A header: the gateway's version, the model for questions and where it runs. It names only what it was told.
 - The conversation. A finished block of an answer (a paragraph, a closed code block) is printed once and formatted: headings, lists, code, quotes, `**bold**`, `*italic*` and links, with the address shown. Tables and anything else are shown as written. After each answer a dim line gives the model, `on this computer` or `remote`, and the seconds.
 - The running part of the answer. Only its last rows are drawn, so the screen never jumps; `… N lines above` stands for the rest, which appears when its block is complete.
-- A working line (`Thinking…` or `Answering…`, with the seconds) while a question runs.
+- A working line (`Thinking…` or `Answering…`, with the seconds) while a question or a `/standup` runs.
 - The input box, or the approval box while a request is open.
-- A status line: how to leave on the left; on the right `N connectors ok · M need attention`, and `K watchers fired` for watchers that fired in the last 15 minutes. It says `checking connectors…`, `connector status unavailable` or `watchers unavailable` instead of a count it does not have, and `(stale)` when the counts are old. It is left out when the terminal is too narrow.
+- A status line: `/ for commands` on the left (or, after `Ctrl+C`, how to leave); on the right `N connectors ok · M need attention`, and `K watchers fired` for watchers that fired in the last 15 minutes. It says `checking connectors…`, `connector status unavailable` or `watchers unavailable` instead of a count it does not have, and `(stale)` when the counts are old. It is left out when the terminal is too narrow.
 
 **The input box:**
 
@@ -4685,10 +4685,24 @@ nimbus tui
 - A paste keeps its line breaks and never sends or approves anything. The box shows at most six lines of it. When a paste stops halfway for 2 s, keys are read as its text until its end arrives or you press `Ctrl+C`; the box says so.
 - You can type the next question while an answer runs; `Enter` then waits for the answer to end.
 
+**Commands.** A line that is only `/` and small letters is a command; `/etc/hosts` or `/help me` is a question. Typing `/` lists the commands above the box, filtered as you type: `Up` / `Down` choose, `Tab` or `Enter` completes, `Enter` on a full name runs it. An unknown one says `Unknown command /x. Type / to see them.` and is not sent to the model. Commands are not kept in the history.
+
+| Command | What it does |
+| --- | --- |
+| `/help` | keys and commands |
+| `/connectors` | the configured connectors, problems first |
+| `/watchers` | each watcher and its last fire |
+| `/standup` | your standup of the last 24 hours (`agents.standup`, as [`nimbus standup`](#nimbus-standup) shows it) |
+| `/clear` | a new conversation (a new session id); the screen is cleared, what scrolled above it stays |
+| `/exit` | leaves, as `Ctrl+C` twice does |
+
+While an answer or a standup runs only `/exit` runs; `Enter` on another says to wait. With the gateway gone only `/help`, `/clear` and `/exit` run.
+
 **Stopping and leaving:**
 
 - `Ctrl+C` while a question runs or a request is open stops it, declines what is open and prints `(canceled by user)`. That press does not count toward leaving, and a held key cannot close the app.
 - `Esc` stops the answer in the same way.
+- A stopped `/standup` is no longer waited for. The gateway cannot be told to stop it, so it may finish in the background.
 - With nothing running, `Ctrl+C` twice within 2 s exits.
 
 **Approvals:** the gateway's whole prompt is printed to the conversation, and a box under it offers `Approve (a)` and `Reject (r)`, with **Reject selected**. `a`, `r`, or `Up`/`Down` and `Enter` answer; `Esc` rejects this one request and the run goes on; `Ctrl+C` stops everything. So that a key meant for something else cannot approve, an approving key counts only once the box has been on screen for 1 s and no other key was pressed in the last 500 ms (the box says `Read the action first`). Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the box takes single keys only: use `nimbus ask` for it.
@@ -4710,7 +4724,7 @@ Fallback path prints exactly one reason (first match wins) to stderr before hand
 
 **Gateway-offline behavior:**
 
-- A line above the input box: `⚠ Gateway disconnected — reconnecting…`
+- A line above the input box, as soon as the connection closes: `⚠ Gateway disconnected — reconnecting…`. The text of an answer under way is kept.
 - The status line keeps the last counts, marked `(stale)`.
 - Typing still works and `Enter` keeps the text; one `Ctrl+C` exits.
 - Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats).
@@ -5083,7 +5097,7 @@ nimbus connector history github
 nimbus connector history github --limit 50
 ```
 
-Output is always JSON.
+Output is always JSON. Transitions older than 30 days are deleted once a day; the newest 500 of each connector, the most this command shows, are kept at any age.
 
 ---
 
@@ -5323,7 +5337,7 @@ The CLI asks for confirmation before it sends `connector.remove`. Declining the 
 
 ### `nimbus connector reindex <name>`
 
-Re-ingest a connector's data at a chosen depth. Useful after changing data-minimization policy, recovering from a corrupted partial sync, or applying a new schema version. The Gateway preserves Vault credentials; only index rows are rewritten.
+Set how much text a connector stores, and take away stored text that is above it. It fetches nothing. The Gateway preserves Vault credentials; only index rows are rewritten.
 
 ```bash
 nimbus connector reindex github
@@ -5342,7 +5356,7 @@ nimbus connector reindex confluence --depth full
 
 `metadata_only` is the default **only for `nimbus connector reindex` when `--depth` is omitted** (the CLI passes `metadata_only` explicitly in that case, and the reindex persists it). It is not the depth a connector starts at: a connector that has never had its depth explicitly set — a fresh install's first sync — resolves to `full`, since `sync_state` rows are always written with `depth = 'full'` (`connectors/health/rows.ts` `upsertHealthRow`) and a missing `sync_state.depth` row also resolves to `full`. Running `reindex` without `--depth` therefore *lowers* a connector's depth from its `full` starting point — pass `--depth full` explicitly to reindex without changing it.
 
-Output reports the resolved mode and the number of items affected. The depth is persisted as the connector's default and is enforced on **every** subsequent sync, not only at `reindex` time — every connector's item-writing code path is routed through a shared depth chokepoint (`upsertIndexedItemForSync`) that coerces the row to the configured depth before it is written, so a `metadata_only` or `summary` connector never accumulates full bodies between explicit reindexes.
+Output reports the resolved mode, the number of items affected and what later syncs do. A name that is no configured connector loses its stored text, and no depth is saved for it. A sync that is running keeps the depth it started with, so run the command again when it is done. Up to 12.24.0 the depth was not saved and `summary` did nothing. The depth is persisted as the connector's default and is enforced on **every** subsequent sync, not only at `reindex` time — every connector's item-writing code path is routed through a shared depth chokepoint (`upsertIndexedItemForSync`) that coerces the row to the configured depth before it is written, so a `metadata_only` or `summary` connector never accumulates full bodies between explicit reindexes.
 
 **Deepening is not retroactive.** Lowering the depth rewrites existing rows immediately (bodies are stripped or clamped in place), but **raising** it does not bring back text that was never stored: `--depth full` on a connector that has been running at `summary` or `metadata_only` reports `0` items affected and switches the setting for future syncs only. The Gateway has no copy of the discarded bodies to restore from — they have to be fetched again. To recover them, either force a fresh sync (`nimbus connector sync <name> --full`, which re-fetches from scratch rather than resuming the stored cursor) or run `nimbus index rebody --service <name>` for the connectors that support it. This asymmetry has always been in the code; it becomes visible for the first time now that depth is actually enforced between reindexes.
 
@@ -5733,7 +5747,7 @@ Discover reachable peer Gateways via mDNS (with a manual fallback). Read-only. T
 nimbus team discover
 ```
 
-### `nimbus team pair <host> <code>`
+### `nimbus team pair <host>[:<port>] <code>`
 
 Pair with a peer Gateway using a one-time, out-of-band pairing code: the 20-character code `nimbus lan open` printed on the host. The code keys the pairing handshake and is never sent, so a network observer or a man in the middle cannot read it or pair in your place; tell it to the other owner over a channel an attacker does not read (aloud, in person). Both gateways must be upgraded to this version: the client never falls back to the old plaintext pairing frame, so a host that stays silent (wrong or expired code, or an old version) gives `no reply`. A code that is not exactly 20 base58 characters is refused before any connection, and the paired peer starts on the v2 (forward-secret) wire.
 
@@ -6780,7 +6794,7 @@ The command takes no arguments and prints the path of the snapshot it wrote. Sna
 
 ### `nimbus db restore <snapshot>`
 
-Restore the index from a snapshot. The Gateway must be stopped first — the command refuses to run while a live Gateway process is detected. `<snapshot>` is a `.db.gz` **path**, resolved relative to the current directory and not looked up inside the snapshots directory, so paste the path column from `nimbus db snapshots list`. `--yes` is required to actually overwrite `nimbus.db`: without it the command prints the exact `--yes` invocation and exits `0` having changed nothing.
+Restore the index from a snapshot. The Gateway must be stopped first — the command refuses to run while a live Gateway process is detected. `<snapshot>` is a `.db.gz` **path**, resolved relative to the current directory and not looked up inside the snapshots directory, so paste the path column from `nimbus db snapshots list`. The current `nimbus.db` and the files beside it are kept in `<dataDir>/backups/nimbus-pre-restore-<time>.db*`; delete them when you no longer need them. `--yes` is required to actually replace `nimbus.db`: without it the command prints the exact `--yes` invocation and exits `0` having changed nothing.
 
 ```bash
 nimbus stop
@@ -8349,7 +8363,7 @@ nimbus audit verify              # Verify chain since the last successful checkp
 nimbus audit verify --full       # Verify the entire chain from row 1
 ```
 
-`--full` is the only flag `audit verify` reads; there is no `--since` / row-id start.
+Without `--full`, a row changed after an earlier check is not looked at again, and the output says so. `--full` is the only flag `audit verify` reads; there is no `--since` / row-id start.
 
 **Exit codes:** `0` = chain intact, `1` = break detected (output names the first broken row id and the reason — e.g. `prev_hash mismatch`, `row_hash mismatch`, `missing predecessor`).
 

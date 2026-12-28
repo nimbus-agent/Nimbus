@@ -151,7 +151,9 @@ describe("runAuditVerify", () => {
     await runAuditVerify(client, false);
     expect(calls[0]).toEqual({ method: "audit.verify", params: { full: false } });
     expect(out.stdout).toContain("[ok]");
-    expect(out.stdout).toContain("42 rows verified");
+    expect(out.stdout).toContain(
+      "42 rows added since the last check verified (older rows: --full)",
+    );
     expect(process.exitCode).toBe(0);
   });
 
@@ -159,6 +161,7 @@ describe("runAuditVerify", () => {
     const { client, calls } = createMockIpcClient([{ ok: true, verifiedRows: 0 }]);
     await runAuditVerify(client, true);
     expect(calls[0]).toEqual({ method: "audit.verify", params: { full: true } });
+    expect(out.stdout).toContain("all 0 rows verified");
   });
 
   it("prints chain break and sets exit code 1 when ok is false", async () => {
