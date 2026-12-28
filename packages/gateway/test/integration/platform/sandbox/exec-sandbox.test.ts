@@ -198,4 +198,23 @@ describe.skipIf(!READY && !IS_CI)("exec gate against a real sandbox", () => {
     expect(out.status).toBe("ran");
     expect(out.result?.stdout).toContain("hello from the sandbox");
   }, 60_000);
+
+  it("a run ends with its script, and so does a process the script left behind", async () => {
+    // The left-behind process holds the run's output open and would write a file after five seconds.
+    const late = join(work, "late.txt");
+    const leftBehind = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(late)}, "x"), 5000)`;
+    const out = await execReal(
+      `require("node:child_process")
+         .spawn(process.execPath, ["-e", ${JSON.stringify(leftBehind)}], { stdio: ["ignore", "inherit", "inherit"] })
+         .unref();
+       console.log("the script is done");
+       process.exit(0);`,
+    );
+    const ended = Date.now();
+    expect(out.result?.stdout).toContain("the script is done");
+    expect(out.result).toMatchObject({ exitCode: 0, terminationReason: "exited" });
+    expect(existsSync(late)).toBe(false);
+    await Bun.sleep(Math.max(0, ended + 6_000 - Date.now()));
+    expect(existsSync(late)).toBe(false);
+  }, 60_000);
 });
