@@ -104,7 +104,9 @@ function readSddl(handle: bigint): string {
 export function restrictPipeToOwnerWin32(pipe: string): void {
   const { advapi32, kernel32 } = win();
   const name = wide(pipe);
-  // One more server instance of the pipe: a full pipe cannot block it, and it starts no session.
+  // One more server instance of the pipe: a full pipe cannot block it, and it starts no session. While it is open a
+  // client can land on it, when all of the server's own waiting instances are taken (four, as measured). That client is
+  // cut off when the handle closes, and has to connect again.
   const handle = BigInt(
     kernel32.CreateNamedPipeW(
       ptr(name),
