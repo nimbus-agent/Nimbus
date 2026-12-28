@@ -422,3 +422,22 @@ describe("the leases an earlier gateway left", () => {
     expect(recorded().map((l) => l.leaseId)).toEqual([`${PATH}/b`]);
   });
 });
+
+describe("a stop and a run too long", () => {
+  test("a run longer than any session can last is not asked for", async () => {
+    const long = { ...CALL, budgetMs: 13 * 3_600_000 };
+    expect(await make().mint(long, "x").catch(text)).toBe(IAC_RUNNER_REFUSALS.jitTooLong);
+    expect(ran).toEqual([]);
+    expect(rows()).toEqual([]);
+  });
+
+  test("a stop after a failed revocation leaves no second try", async () => {
+    const jit = make(both(FAILED));
+    const got = await jit.mint(CALL, "x");
+    stopping.abort();
+    got.release();
+    await jit.settle(1000);
+    expect(ran.filter((r) => r.argv[1] === "lease")).toHaveLength(1);
+    expect(recorded()).toHaveLength(1);
+  });
+});

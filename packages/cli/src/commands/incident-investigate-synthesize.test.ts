@@ -118,6 +118,27 @@ describe("nimbus incident investigate --synthesize", () => {
     expect(dropped.out.join("")).toContain("rewrite was not used (contract_violation)");
   });
 
+  test.each([
+    [{ attempted: false, reason: "nothing_to_rewrite" }, "no model was called"],
+    [{ attempted: true, used: false, reason: "unchanged" }, "so nothing was rewritten"],
+  ])(
+    "a model that changed nothing is never credited with a rewrite: %j",
+    async (synthesis, said) => {
+      const h = harness({
+        "incident.investigateSynthesize": { markdown: "# Investigation: x\n", synthesis },
+      });
+      await runIncidentWith(
+        h.ipc,
+        { verb: "investigate", json: false, id: REC, synthesize: true },
+        h.sink,
+        0,
+      );
+      expect(h.out.join("")).toContain(said);
+      expect(h.out.join("")).toContain("this is the deterministic investigation.");
+      expect(h.out.join("")).not.toContain("Prose sections rewritten");
+    },
+  );
+
   test("--json prints the reply as is", async () => {
     const reply = {
       markdown: "m",

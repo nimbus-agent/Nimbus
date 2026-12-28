@@ -3,7 +3,7 @@ title: GitLab
 description: Index GitLab merge requests, issues, and CI pipelines. Works against gitlab.com or self-hosted.
 ---
 
-The GitLab connector indexes merge requests, issues, and CI pipeline runs into the local SQLite index and exposes a wide read surface across projects, MRs, issues, pipelines, and job traces, plus three HITL-gated write tools.
+The GitLab connector indexes merge requests, issues, and CI pipeline runs into the local SQLite index and exposes a wide read surface across projects, MRs, issues, pipelines, and job traces, plus HITL-gated write tools.
 
 ---
 
@@ -17,7 +17,7 @@ The GitLab connector indexes merge requests, issues, and CI pipeline runs into t
 ## Authenticate
 
 ```bash
-nimbus connector auth gitlab
+nimbus connector auth gitlab --token <pat>
 ```
 
 Stored in the Vault as `gitlab.pat` (and optionally `gitlab.api_base` for self-hosted instances) and injected at spawn as `GITLAB_PAT` / `GITLAB_API_BASE_URL`. The MCP server uses the `PRIVATE-TOKEN` header.
@@ -26,6 +26,7 @@ Stored in the Vault as `gitlab.pat` (and optionally `gitlab.api_base` for self-h
 
 | Tool | Purpose |
 |---|---|
+| `gitlab_files_get` | Read files at a branch, tag or commit. |
 | `gitlab_issue_get` | Get a single issue by IID. |
 | `gitlab_issue_list` | List issues for a project. |
 | `gitlab_job_log_tail` | Download job trace text, optionally keeping only the last N characters. |
@@ -46,6 +47,16 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | `gitlab_issue_assignees_remove` | Remove the named assignees (usernames) from an issue in one atomic call; `projectPath` must be the full path. Offered to the model at wave 2. |
 | `gitlab_issue_labels_remove` | Remove the named labels from an issue; never deletes a label from the project. Offered to the model at wave 2. |
 | `gitlab_issue_update` | Edit an issue's title or description; a description line that starts with a quick action is refused. Offered to the model at wave 2. |
+| `gitlab_branch_create` | Create a branch. |
+| `gitlab_commit_create` | Commit whole text files to a branch as one commit, never forced. |
+| `gitlab_issue_create` | Create an issue. |
+| `gitlab_issue_note_create` | Comment on an issue. |
+| `gitlab_issue_labels_add` | Add labels to an issue; removes none. |
+| `gitlab_issue_assignees_add` | Add assignees to an issue; removes nobody. |
+| `gitlab_issue_state_set` | Close or reopen an issue. |
+| `gitlab_mr_create` | Open a merge request. |
+| `gitlab_mr_update` | Edit a merge request's title, description or target branch. |
+| `gitlab_mr_note_create` | Comment on a merge request. |
 | `gitlab_mr_merge` | Merge a merge request. |
 | `gitlab_pipeline_cancel` | Cancel a pipeline. |
 | `gitlab_pipeline_retry` | Retry failed jobs in a pipeline. |

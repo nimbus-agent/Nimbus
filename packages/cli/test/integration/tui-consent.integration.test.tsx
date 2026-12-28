@@ -15,6 +15,7 @@ import { MockVault } from "../../../gateway/src/vault/mock.ts";
 // The implementation, not its facade: CLI tests mock the facade process-wide, and CI runs `--no-isolate`.
 import { ProvingIpcClient } from "../../src/lib/ipc-proof/proving-ipc-client-impl.ts";
 import { App } from "../../src/tui/App.tsx";
+import { systemClock } from "../../src/tui/clock.ts";
 import { IpcContext } from "../../src/tui/ipc-context.ts";
 import { silentLogger } from "../../src/tui/testing/context.ts";
 
@@ -49,7 +50,7 @@ test.each([
   ["a", true],
   ["r", false],
 ] as const)(
-  "'%s' on the banner reaches the gateway as approved=%p",
+  "'%s' in the approval box reaches the gateway as approved=%p",
   async (key, approved) => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-tui-consent-"));
     cleanups.push(() => rmSync(root, { recursive: true, force: true }));
@@ -80,24 +81,29 @@ test.each([
     await client.connect();
     cleanups.push(() => client.disconnect());
 
+    // An approving key counts only once the box has been on screen for a while: the clock jumps there.
+    let ahead = 0;
+    const clock = { ...systemClock, now: () => systemClock.now() + ahead };
     const ink = render(
       <IpcContext.Provider value={{ client, logger: silentLogger }}>
-        <App historyPath={join(root, "history.json")} onExit={() => undefined} />
+        <App historyPath={join(root, "history.json")} onExit={() => undefined} clock={clock} />
       </IpcContext.Provider>,
     );
     cleanups.push(() => ink.unmount());
     const frame = (): string => ink.lastFrame() ?? "";
 
-    await until("the first frame", () => frame().includes("nimbus>"));
+    await until("the first frame", () => frame().includes("> "));
     ink.stdin.write("merge it\r");
-    await until("the banner", () => frame().includes("Merge PR 7?"));
+    await until("the box", () => frame().includes("Approve (a)"));
+    expect(frame()).toContain("Merge PR 7?");
+    ahead = 2_000;
     ink.stdin.write(key);
     await until("the gateway's answer", () => answer !== undefined);
     expect(answer).toEqual({ approved, answerSource: "human" });
     await until("the outcome line", () =>
       frame().includes(`${approved ? "✓ approved" : "✗ rejected"} github.pr.merge`),
     );
-    expect(frame()).not.toContain("consent required");
+    expect(frame()).not.toContain("Approve (a)");
   },
   30_000,
 );

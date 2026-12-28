@@ -3,7 +3,7 @@ title: Gmail
 description: Index Gmail messages and threads, and send/draft mail through HITL-gated write tools.
 ---
 
-The Gmail connector indexes message headers **and message bodies** into the local SQLite index and exposes read tools for labels, messages, and threads, plus three HITL-gated write tools for drafting and sending mail.
+The Gmail connector indexes message headers **and message bodies** into the local SQLite index and exposes read tools for labels, messages, and threads, plus HITL-gated write tools for drafting, sending and archiving mail.
 
 ---
 
@@ -62,6 +62,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | `gmail_draft_create` | Create a Gmail draft. |
 | `gmail_draft_send` | Send an existing Gmail draft by id. |
 | `gmail_message_send` | Send a new Gmail message (not a draft). |
+| `gmail_thread_archive` | Archive a thread: remove it from the inbox, deleting nothing. Offered only with the `gmail.modify` scope (an older connection runs `nimbus connector auth gmail` again). |
 
 ## See also
 

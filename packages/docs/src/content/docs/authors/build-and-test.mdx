@@ -44,10 +44,9 @@ package, records its hashes and a digest of every file, and enables it. **Instal
 runs nothing.** To try a change, run `nimbus extension remove acme/my_ext` and
 install again from the path: installing an id that is already installed is
 refused whatever its version. Removal also purges every index item the
-extension synced and every credential its approval granted, so develop against
-a scratch profile: `nimbus --demo` runs a command against an isolated demo root
-with its own config, data and an in-memory vault, and never touches your real
-install. (`nimbus extension rehash` adopts a changed tree
+extension synced and every credential its approval granted, so expect to lose both each
+time. The demo root (`nimbus --demo`) is no way around this: it refuses extension
+installs. (`nimbus extension rehash` adopts a changed tree
 only when the manifest and entry file still match their install-time hashes.)
 
 ## Approve it to run

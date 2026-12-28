@@ -1,33 +1,25 @@
 /**
  * dispatchers-rethrow-and-miss.test.ts
  *
- * The two arms of every `tryDispatchXRpc` wrapper that `dispatchers-error-remap.test.ts` (the
- * domain-error remap) does not reach:
+ * The RETHROW arm of the `tryDispatchXRpc` wrappers, which `dispatchers-error-remap.test.ts` (the
+ * domain-error remap) does not reach, and the remaps that file leaves out.
+ * `dispatchers-rethrow-and-miss.unserved-verb.test.ts` holds the MISS arm.
  *
- *  1. THE RETHROW. `catch (e) { if (e instanceof XRpcError) throw new RpcMethodError(...); throw e; }`
- *     — an error that is NOT the subsystem's own must surface as itself. Remapping an internal
- *     fault (a dead database, a broken refresher) to the subsystem's invalid-params code would tell
- *     the caller they sent bad params when the gateway is the one that is broken. Each case asserts
- *     IDENTITY (`toBe(boom)`), so a remap — which would build a new `RpcMethodError` — fails it.
- *
- *  2. THE MISS. A method inside the namespace that the inner handler map does not serve returns
- *     the wrapper's skip sentinel (or, for the namespaces that own their prefix outright, a
- *     -32601), and must do so WITHOUT touching the subsystem. Where that dependency is
- *     observable — the prune approval, the glossary refresher's status, the config dir a
- *     filesystem write would land in — the case also proves it was never used; for the rest
- *     (a database handle a miss never queries) the sentinel's IDENTITY is the whole claim.
+ * `catch (e) { if (e instanceof XRpcError) throw new RpcMethodError(...); throw e; }`
+ * — an error that is NOT the subsystem's own must surface as itself. Remapping an internal
+ * fault (a dead database, a broken refresher) to the subsystem's invalid-params code would tell
+ * the caller they sent bad params when the gateway is the one that is broken. Each case asserts
+ * IDENTITY (`toBe(boom)`), so a remap — which would build a new `RpcMethodError` — fails it.
  *
  * Rules: no `mock.module`; no `any`; fakes are typed through `unknown`; real SQLite where a real
  * index is needed.
  */
 
 import type { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { planNothing } from "../../../test/helpers/empty-update-plan.ts";
-import { openSeededInMemoryDb } from "../../../test/helpers/migrated-db-seed.ts";
 import { ProfileManager } from "../../config/profiles.ts";
 import { appendEgressEntry } from "../../egress/egress-ledger.ts";
 import { AutoUpdateCache } from "../../extensions/auto-update-cache.ts";
@@ -35,86 +27,34 @@ import type { AvailableUpdate } from "../../extensions/auto-update-types.ts";
 import { InMemoryDiscoveryProvider } from "../../federation/discovery.ts";
 import { PeerPairing } from "../../federation/peer-pairing.ts";
 import type { GlossaryRefresher } from "../../glossary/glossary-refresh.ts";
-import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
+import type { LocalIndex } from "../../index/local-index.ts";
 import { createMockVault } from "../../vault/mock.ts";
-import { ConsentCoordinatorImpl } from "../consent.ts";
 import type { EgressRpcCtx } from "../egress-rpc.ts";
-import { createStreamRegistry } from "../engine-ask-stream.ts";
-import {
-  connectorRpcSkipped,
-  metricsRpcSkipped,
-  peopleRpcSkipped,
-  phase4RpcSkipped,
-  preflightRpcSkipped,
-  type ServerCtx,
-} from "./context.ts";
+import type { ServerCtx } from "./context.ts";
 import {
   tryDispatchAgentsRpc,
   tryDispatchAutomationRpc,
   tryDispatchCatalogRpc,
-  tryDispatchConnectorRpc,
   tryDispatchDemoRpc,
   tryDispatchEgressRpc,
   tryDispatchFederationRpc,
   tryDispatchFilesystemRpc,
   tryDispatchGlossaryRpc,
-  tryDispatchHitlRpc,
   tryDispatchLocalityRpc,
   tryDispatchMetricsRpc,
-  tryDispatchPeopleRpc,
   tryDispatchPhase4Rpc,
   tryDispatchPreflightRpc,
   tryDispatchProfileRpc,
   tryDispatchReindexRpc,
   tryDispatchSecurityRpc,
-  tryDispatchTeamVaultRpc,
   tryDispatchTourRpc,
 } from "./dispatchers.ts";
 import type { CreateIpcServerOptions } from "./options.ts";
 import { RpcMethodError } from "./rpc-error.ts";
+import { makeCtx, thrownBy } from "./testing/dispatchers-rethrow-and-miss.test-helpers.ts";
+import { setupDispatchersWiringTests } from "./testing/dispatchers-wiring.test-helpers.ts";
 
-const openDbs: Database[] = [];
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  for (const db of openDbs.splice(0)) db.close();
-  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-function freshIndex(): LocalIndex {
-  const db = openSeededInMemoryDb(CURRENT_SCHEMA_VERSION);
-  openDbs.push(db);
-  return new LocalIndex(db);
-}
-
-function tempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-function makeCtx(overrides: Partial<CreateIpcServerOptions> = {}): ServerCtx {
-  return {
-    options: { listenPath: "", vault: createMockVault(), version: "test", ...overrides },
-    consentImpl: new ConsentCoordinatorImpl(() => undefined),
-    startedAtMs: Date.now(),
-    streamRegistry: createStreamRegistry(),
-    broadcastNotification: () => {},
-    getAgentInvokeHandler: () => undefined,
-    getWorkflowRunHandler: () => undefined,
-    getClientKind: () => "cli",
-  };
-}
-
-/** Whatever a dispatch threw or rejected with; a dispatch that returns fails the test. */
-async function thrownBy(run: () => unknown): Promise<unknown> {
-  try {
-    await run();
-  } catch (e) {
-    return e;
-  }
-  throw new Error("expected the dispatch to throw");
-}
+const { freshIndex, tempDir } = setupDispatchersWiringTests();
 
 /**
  * A LocalIndex whose database is gone. Every wrapper below reads `getDatabase()` (or `rawDb`)
@@ -390,112 +330,5 @@ describe("a subsystem's own error keeps its code through the wrapper", () => {
     expect(thrown).toBeInstanceOf(RpcMethodError);
     expect((thrown as RpcMethodError).rpcCode).toBe(-32602);
     expect((thrown as RpcMethodError).message).toBe("egress: limit must be a non-negative integer");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 2. A verb the handler map does not serve is declined without touching the subsystem
-// ---------------------------------------------------------------------------
-
-describe("an unserved verb inside a namespace is declined, not answered", () => {
-  test("teamvault.* and hitl.* fall through to the skip sentinel", async () => {
-    const ctx = makeCtx({ localIndex: freshIndex() });
-    expect(await tryDispatchTeamVaultRpc(ctx, "teamvault.notAVerb", {}, "c1")).toBe(
-      phase4RpcSkipped,
-    );
-    expect(await tryDispatchHitlRpc(ctx, "hitl.notAVerb", {})).toBe(phase4RpcSkipped);
-  });
-
-  test("metrics.* and deploy.* fall through to their OWN sentinels", async () => {
-    const ctx = makeCtx({ localIndex: freshIndex(), configDir: tempDir("disp-miss-md-") });
-    // Distinct unique symbols, so a group function can never confuse one for phase4RpcSkipped.
-    expect(await tryDispatchMetricsRpc(ctx, "metrics.notAVerb", {})).toBe(metricsRpcSkipped);
-    expect(await tryDispatchPreflightRpc(ctx, "deploy.notAVerb", {})).toBe(preflightRpcSkipped);
-  });
-
-  test("demo.* on a demo-rooted gateway declines an unknown verb", async () => {
-    const ctx = makeCtx({
-      demo: true,
-      localIndex: freshIndex(),
-      configDir: tempDir("disp-miss-dc-"),
-      dataDir: tempDir("disp-miss-dd-"),
-    });
-    expect(await tryDispatchDemoRpc(ctx, "demo.notAVerb", {})).toBe(phase4RpcSkipped);
-  });
-
-  test("filesystem.* declines an unknown verb and writes no registered-roots file", async () => {
-    const configDir = tempDir("disp-miss-fs-");
-    const out = await tryDispatchFilesystemRpc(makeCtx({ configDir }), "filesystem.notAVerb", {
-      path: configDir,
-    });
-    expect(out).toBe(phase4RpcSkipped);
-    // The config dir starts empty (mkdtemp); a miss that wrote anything there would show up here.
-    expect(readdirSync(configDir)).toEqual([]);
-  });
-
-  test("egress.* declines an unknown verb without asking for prune approval", async () => {
-    const index = freshIndex();
-    let approvals = 0;
-    const egressRpcCtx: EgressRpcCtx = {
-      db: index.getDatabase(),
-      vault: createMockVault(),
-      now: () => 1,
-      requestPruneApproval: async () => {
-        approvals++;
-        return true;
-      },
-    };
-    expect(await tryDispatchEgressRpc(makeCtx({ egressRpcCtx }), "egress.notAVerb", {}, "c1")).toBe(
-      phase4RpcSkipped,
-    );
-    expect(approvals).toBe(0);
-  });
-
-  test("glossary.* declines an unknown verb without reading the refresher's status", async () => {
-    let statusReads = 0;
-    const refresher = {
-      trigger: () => {},
-      runNow: () => Promise.reject(new Error("must not be reached")),
-      status: () => {
-        statusReads++;
-        return "idle";
-      },
-      stop: () => {},
-    } as unknown as GlossaryRefresher;
-    expect(
-      await tryDispatchGlossaryRpc(
-        makeCtx({ glossaryRefresher: refresher }),
-        "glossary.notAVerb",
-        {},
-      ),
-    ).toBe(phase4RpcSkipped);
-    expect(statusReads).toBe(0);
-  });
-
-  test("people.* and connector.* fall through to their own sentinels", async () => {
-    const ctx = makeCtx({ localIndex: freshIndex() });
-    expect(tryDispatchPeopleRpc(ctx, "people.notAVerb", {})).toBe(peopleRpcSkipped);
-    expect(await tryDispatchConnectorRpc(ctx, "connector.notAVerb", {}, "c1")).toBe(
-      connectorRpcSkipped,
-    );
-  });
-
-  test("watcher.* / workflow.* / extension.* own their prefix: an unknown verb is -32601", async () => {
-    // Unlike the sentinel namespaces above, `dispatchExtensionAutomationRpc` is the LAST stop for
-    // these prefixes — `server.ts` returns its value directly — so a miss must be the method-not-
-    // found error itself, naming the method the caller sent.
-    // All three prefixes, not one: each is its own `startsWith` clause in the routing condition, so
-    // dropping any ONE of them sends that namespace's misses to `automationRpcSkipped` instead.
-    const ctx = makeCtx({ localIndex: freshIndex() });
-    const session = {} as Parameters<typeof tryDispatchAutomationRpc>[2];
-    for (const method of ["watcher.notAVerb", "workflow.notAVerb", "extension.notAVerb"]) {
-      const thrown = await thrownBy(() => tryDispatchAutomationRpc(ctx, "c1", session, method, {}));
-      expect(thrown).toBeInstanceOf(RpcMethodError);
-      expect({ method, code: (thrown as RpcMethodError).rpcCode }).toEqual({
-        method,
-        code: -32601,
-      });
-      expect((thrown as RpcMethodError).message).toBe(`Method not found: ${method}`);
-    }
   });
 });

@@ -1,4 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import {
+  inverse,
+  SUBSCRIPTION,
+  subscriptionItem,
+  subscriptions,
+  TOPIC,
+} from "../testing/aws-cost-fixtures.ts";
 import { AWS_COST_REVERSIBILITY, thresholdInputs } from "./aws-cost-reversibility.ts";
 
 const leaf = (value: unknown, match: readonly string[] = ["GREATER_THAN_OR_EQUAL"]) => ({
@@ -64,5 +71,33 @@ describe("cost-allocation tags", () => {
     for (const statuses of ["none", "null", "7", "{}", '{"team":"Paused"}']) {
       expect(invert(id, input, { statuses }), statuses).toBeUndefined();
     }
+  });
+});
+
+describe("subscribers the tool cannot write back", () => {
+  const id = "aws_cost_anomaly_subscription_update";
+  const input = { subscriptionArn: SUBSCRIPTION, emails: ["new@example.com"] };
+  const email = { address: "a@example.com", type: "EMAIL" };
+  const topic = { address: TOPIC, type: "SNS" };
+  const undo = (subscribers: unknown) =>
+    inverse(id, input, subscriptions(subscriptionItem({ subscribers })));
+
+  test("only emails, or only one topic, come back", () => {
+    const second = { address: "b@example.com", type: "EMAIL" };
+    expect(undo([email, second])).toEqual({
+      subscriptionArn: SUBSCRIPTION,
+      emails: ["a@example.com", "b@example.com"],
+    });
+    expect(undo([topic])).toEqual({ subscriptionArn: SUBSCRIPTION, snsTopicArn: TOPIC });
+  });
+
+  test.each([
+    ["an email and a topic", [email, topic]],
+    ["two topics", [topic, { address: `${TOPIC}-2`, type: "SNS" }]],
+    ["another kind beside an email", [email, { address: "x", type: "SMS" }]],
+    ["an email with no address", [email, { type: "EMAIL" }]],
+    ["none", []],
+  ])("%s: no undo, rather than one that drops a subscriber", (_name, subscribers) => {
+    expect(undo(subscribers)).toBeUndefined();
   });
 });

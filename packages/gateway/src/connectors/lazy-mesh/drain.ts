@@ -3,6 +3,9 @@ export class LazyDrainTracker {
   private resolveDrained: (() => void) | undefined;
   private drained: Promise<void> | undefined;
 
+  /** `onDrained` runs when the last call in progress ends, after whoever waits for that was told. */
+  constructor(private readonly onDrained?: () => void) {}
+
   bump(): void {
     this.inFlight += 1;
     this.drained ??= new Promise<void>((r) => {
@@ -16,6 +19,7 @@ export class LazyDrainTracker {
       this.resolveDrained();
       this.drained = undefined;
       this.resolveDrained = undefined;
+      this.onDrained?.();
     }
   }
 
