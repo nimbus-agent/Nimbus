@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798423768496,
+  "lastUpdate": 1798427612676,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4296aa26de2d977e5faa4ea4d7750900ef89ab57",
-          "message": "docs: record the slices that shipped on 2026-11-18 (drift, marketplace, offline provenance, model toolgen and computer-use) (#2075)\n\nThe batch-final docs PR for the parallel streams that shipped on\n2026-11-18. Each slice PR deferred the shared status docs to this one,\nunder the owner's batch rule.\n\nSlices recorded:\n\n- #2063 and #2068: IaC drift D1 and D2, `nimbus iac drift` (OR-DRIFT-1\nto OR-DRIFT-3).\n- #2064 and #2065: the desktop Marketplace tile (Tauri allowlist 137 →\n140) and the `/extensions/` docs catalog.\n- #2066 and #2073: offline provenance re-verification, slices 1 and 2\n(V105; OR-PROV-1 to OR-PROV-5).\n- #2067: model access to saved generated tools (I60, D51).\n- #2069: model-driven computer-use (I35 amended, D26(d); OR-MCU-1 and\nOR-MCU-2).\n- #2071: the stale picomatch accepted-advisory row deleted.\n\nWhat changed:\n\n- **CLAUDE.md and GEMINI.md:** one dated status sentence per slice. The\nI54 bullet gains the drift-check clause (D42(i)). The \"narrower than\ntheir names\" sentence no longer says the model cannot invoke a generated\ntool or drive a computer-use session; it now states the bounds instead.\n- **docs/CHANGELOG.md:** seven entries at the top.\n- **docs/README.md:** one new paragraph, and a correction to the S2\nsentence that said a generated tool is reachable only from the CLI.\n- **docs/roadmap.md:** these rows are ticked, each with its stated\nlimits:\n  - *Model access to generated tools and to computer-use*\n- *Marketplace page and desktop tile*, in both places, together with the\n*Manifest browser* row it absorbed\n  - *Offline provenance re-verification* was already ticked by #2073\n\nBoth drift rows stay open with their progress notes. The \"Last updated\"\nline now has a 2026-11-18 entry.\n\nCounts checked by `audit:status-drift`: schema V105, I1–I60, D10–D51.\n\nThe merge from main took #2073's V105 and I51 text.\n`audit:status-drift`, `audit:doc-refs`, `lint:markdown` and `bun run\npreflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-18T19:32:26Z",
-          "tree_id": "b8d4ead93c1c6d15c5fae4ceb3895233e7be438b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4296aa26de2d977e5faa4ea4d7750900ef89ab57"
-        },
-        "date": 1795030970400,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 165.91734974999943,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 167.03724529999744,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 243.15449669998708,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0135868690724e81170f113573989214f6001178",
+          "message": "fix(ui): say that an approved action is still running (#2725)\n\nOn the Approvals page of the desktop app, approving a second proposal\nwhile the first action still ran was refused with \"Another approval is\nopen. Finish that one first.\", though no window was open. The app allows\none approval at a time and holds the turn until the action has finished,\nnot only until the owner has answered. When another proposal was\nselected, the result of the first was lost.\n\n- The page names the approval that is not finished, also after another\nproposal or page was opened, and then shows how it ended.\n- While one is under way, the Approve button of every other proposal is\noff. Decline stays on.\n- The shell now tells the two cases apart: `ERR_APPROVE_BUSY` while its\ndialogs are open, `ERR_APPROVE_RUNNING` once the approval has been sent.\n\nThe rule itself does not change: one approval at a time, the same\ndialogs, the same pause after a cancelled one (I7, I28). The page still\nsends only the proposal's id.\n\nThe state sits in `ApprovalsProvider`, above the page. Reloading the\nwindow forgets it; the shell's answer is then what the owner sees.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* The Approvals page now shows whether an approval is still in progress\nand displays its outcome when it finishes, including when you select a\ndifferent proposal.\n\n* **Bug Fixes**\n* Prevented starting another approval while a previous one is still\nrunning. The Approve button remains unavailable until the active action\nfinishes.\n* When an approval is already underway, the page now explains that you\ncan respond to any open confirmation or wait for completion.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T03:05:42Z",
+          "tree_id": "c1270fc1ba7e8ba161ba3f6dbdb094f74d16d5de",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0135868690724e81170f113573989214f6001178"
+        },
+        "date": 1798427605653,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 226.6192420500036,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 223.46171699999758,
             "unit": "ms"
           }
         ]
