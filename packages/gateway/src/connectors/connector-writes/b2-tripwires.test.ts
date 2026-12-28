@@ -1,6 +1,4 @@
-// B2 tripwires (plan R6): every offerable GitHub/GitLab text and label field is scanned. Moved out
-// of `model-write-refusals.test.ts` (whose size is locked by `audit:file-size`), unchanged except
-// for the connectors 0.19.0 rows.
+// B2 tripwires (plan R6): every offerable GitHub/GitLab text and label field is scanned.
 import { describe, expect, test } from "bun:test";
 
 import { serviceOf } from "../../engine/service-of.ts";

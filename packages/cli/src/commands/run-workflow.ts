@@ -7,6 +7,7 @@ import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handle
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { parseWorkflowFileContent, readWorkflowFile } from "../lib/workflow-parse.ts";
 import { getCliBasePaths } from "../paths.ts";
+import { runDidNotFinish } from "./workflow-format.ts";
 import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
 export type RunWorkflowOptions = {
@@ -59,6 +60,8 @@ export async function runWorkflowFromFileWithClient(
     workflowRunPayload(parsed.name, opts.dryRun, opts.agent),
   );
   console.log(`\n${JSON.stringify(out, undefined, 2)}`);
+  // As `nimbus workflow run`: a script must not take a run that did not finish for a success.
+  if (runDidNotFinish(out)) process.exitCode = 1;
 }
 
 export async function runWorkflowFromFile(args: string[]): Promise<void> {

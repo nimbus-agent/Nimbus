@@ -167,6 +167,24 @@ describe("runTest dispatcher", () => {
     expect(out.stdout).toContain("Extension contract OK");
   });
 
+  it("accepts a connector manifest that declares its networks and folders", async () => {
+    const manifest = {
+      id: "com.test.extension",
+      displayName: "test ext",
+      version: "0.1.0",
+      description: "Manifest with the permissions object the gateway enforces",
+      author: "tester",
+      entrypoint: "dist/index.js",
+      runtime: "bun" as const,
+      permissions: { network: ["api.example.com"], filesystem: { read: [], write: [] } },
+      hitlRequired: [],
+      minNimbusVersion: "0.1.0",
+    };
+    writeFileSync(join(tmpDir, MANIFEST), JSON.stringify(manifest), "utf8");
+    await runTest([tmpDir]);
+    expect(out.stdout).toContain("Extension contract OK");
+  });
+
   // Regression: `runContractTests` is async and rejects on a violation, but it was called without
   // `await` — so a manifest that breaks the contract still printed "Extension contract OK." and
   // the violation surfaced only as an unhandled rejection after the command had "passed".

@@ -6,7 +6,7 @@ import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import type { WatcherFiredPayload } from "../ipc/gateway-events.ts";
 import {
   type GraphPredicate,
-  itemMatchesGraphPredicate,
+  graphPredicateMatcher,
   parseGraphPredicate,
 } from "./graph-predicate.ts";
 import { type WatcherConditionKind, watcherConditionKind } from "./watcher-condition-kinds.ts";
@@ -20,10 +20,7 @@ import {
   type WatcherRow,
 } from "./watcher-store.ts";
 
-/**
- * The most candidate rows the item query selects for one watcher. The SQL `LIMIT` and the `capped`
- * flag of a `WatcherNotice` both read this one constant (a compile-time number, never user input).
- */
+/** The most items one fire holds: the newest that arrived. */
 export const WATCHER_CANDIDATE_LIMIT = 5;
 
 /**
@@ -36,8 +33,8 @@ export const WATCHER_MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
  * What the engine tells a notice consumer about a fire, and nothing else: counts and ids, never an
  * item title, service, summary or condition body. `name` is the watcher's own name, display text
  * only (whoever creates a watcher chooses it, so it must never be used to decide anything).
- * `capped` means ONLY that the SQL candidate query hit `WATCHER_CANDIDATE_LIMIT`, so `matchCount`
- * is then a lower bound.
+ * `capped` means ONLY that the fire holds `WATCHER_CANDIDATE_LIMIT` items, so `matchCount` is then a
+ * lower bound.
  */
 export type WatcherNotice = {
   readonly watcherId: string;
@@ -285,6 +282,7 @@ function evaluateOneWatcher(
     return "skipped";
   }
   const { service, affectedService, affectedServiceEntityType } = scope;
+  const predicateJson = (graphEnabled ? w.graph_predicate_json : null) ?? "";
 
   // CROSS JOIN fixes the order: from what arrived to the items, never over all items of the type.
   const rows = db
@@ -302,7 +300,7 @@ function evaluateOneWatcher(
          ${kind.extraSql}
          ${affectedService === undefined ? "" : AFFECTED_SERVICE_EXISTS_SQL}
        ORDER BY arrived.seq DESC
-       LIMIT ${String(WATCHER_CANDIDATE_LIMIT)}`,
+       LIMIT ?`,
     )
     .all(
       kind.itemType,
@@ -317,6 +315,8 @@ function evaluateOneWatcher(
       ...(affectedService === undefined
         ? []
         : [affectedServiceEntityType as string, affectedService]),
+      // -1 is no limit: a graph predicate looks at each item below, and its own can be behind any number of others.
+      predicateJson === "" ? WATCHER_CANDIDATE_LIMIT : -1,
     ) as Array<{
     id: string;
     title: string;
@@ -331,8 +331,8 @@ function evaluateOneWatcher(
   }
 
   let predicate: GraphPredicate | null = null;
-  if (graphEnabled && w.graph_predicate_json !== null && w.graph_predicate_json !== "") {
-    const parsed = parseGraphPredicate(w.graph_predicate_json);
+  if (predicateJson !== "") {
+    const parsed = parseGraphPredicate(predicateJson);
     if (!parsed.ok) {
       process.stderr.write(
         `[watcher-engine] watcher ${w.id} (${w.name}): graph_predicate_json parse failed — ${parsed.error}\n`,
@@ -342,30 +342,20 @@ function evaluateOneWatcher(
     predicate = parsed.predicate;
   }
 
-  const pred = predicate;
-  const filtered =
-    pred === null
-      ? rows
-      : rows.filter((r) =>
-          itemMatchesGraphPredicate({
-            db,
-            itemEntityType: r.type,
-            itemExternalId: r.external_id,
-            predicate: pred,
-          }),
-        );
+  const matching = predicate === null ? rows : rows.filter(graphPredicateMatcher(db, predicate));
+  const items = matching.slice(0, WATCHER_CANDIDATE_LIMIT);
 
-  const first = filtered[0];
+  const first = items[0];
   if (first === undefined) {
     return "no_match";
   }
   const summary = `${first.service}: ${first.title}`;
-  const snapshot = JSON.stringify({ matches: filtered, condition: w.condition_json });
+  const snapshot = JSON.stringify({ matches: items, condition: w.condition_json });
   return {
     summary,
     snapshot,
-    matchCount: filtered.length,
-    capped: rows.length >= WATCHER_CANDIDATE_LIMIT,
-    items: filtered,
+    matchCount: items.length,
+    capped: items.length >= WATCHER_CANDIDATE_LIMIT,
+    items,
   };
 }

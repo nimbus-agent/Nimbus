@@ -102,7 +102,7 @@ async function execReal(
 ): Promise<{
   status: string;
   code?: string;
-  result?: { exitCode: number | null; stdout: string; terminationReason: string };
+  result?: { exitCode: number | null; stdout: string; stderr: string; terminationReason: string };
 }> {
   const runner = await createSandboxRunner();
   return runExecution(
@@ -197,5 +197,29 @@ describe.skipIf(!READY && !IS_CI)("exec gate against a real sandbox", () => {
     const out = await execReal(`console.log("hello from the sandbox");`);
     expect(out.status).toBe("ran");
     expect(out.result?.stdout).toContain("hello from the sandbox");
+  }, 60_000);
+
+  it("a run ends with its script, and so does a process the script left behind", async () => {
+    // The left-behind process holds the run's output open and would write a file after five seconds.
+    // It inherits its input too: "ignore" opens NUL, which some Windows versions refuse a sandboxed
+    // process (docs/sandbox.md, "The null device").
+    const late = join(work, "late.txt");
+    const leftBehind = `setTimeout(() => require("node:fs").writeFileSync(process.argv[1], "x"), 5000)`;
+    const argv = JSON.stringify(["-e", leftBehind, late]);
+    const out = await execReal(
+      `require("node:child_process").spawn(process.execPath, ${argv}, { stdio: "inherit" }).unref();
+       console.log("the script is done");
+       process.exit(0);`,
+    );
+    const ended = Date.now();
+    expect(out.result).toMatchObject({
+      exitCode: 0,
+      stdout: "the script is done\n",
+      stderr: "",
+      terminationReason: "exited",
+    });
+    expect(existsSync(late)).toBe(false);
+    await Bun.sleep(Math.max(0, ended + 6_000 - Date.now()));
+    expect(existsSync(late)).toBe(false);
   }, 60_000);
 });

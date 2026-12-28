@@ -7,7 +7,6 @@
 // this table, never from the input) and echoes no value. `messagingDestinationRefusal`
 // (`model-write-refusals.ts`, which re-exports the two public functions) runs it before the
 // calendar checks, so a null iCloud field reports this text rather than the iCloud text refusal.
-// Moved out of `model-write-refusals.ts` unchanged, since that file's size is locked.
 
 /** The fixed refusal for a present-but-null optional field `key` (a schema key, never a value). */
 export function nullOptionalFieldRefusal(key: string): string {

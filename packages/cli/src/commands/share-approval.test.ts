@@ -3,6 +3,7 @@
 // must show it, in its own terminal, and answer it.
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import { runShareOverClient, type ShareCreateArgs } from "./share.ts";
 import {
   renderShareApproval,
@@ -10,6 +11,7 @@ import {
   runShareForwardInteractive,
   type ShareInteractiveClient,
   type ShareInteractiveDeps,
+  shareInteractiveDeps,
 } from "./share-approval.ts";
 
 const REQ = {
@@ -307,5 +309,80 @@ describe("review 2026-12-22", () => {
       "  Redacted: email, phone",
     ]);
     expect(r.text).not.toContain("\t");
+  });
+});
+
+describe("when the answer does not get through", () => {
+  const approvalLost = (h: Harness, onAttempt: () => void): ShareInteractiveDeps => ({
+    ...h.deps,
+    runWithClient: (fn) =>
+      h.deps.runWithClient((c) =>
+        fn({
+          onNotification: (m, handler) => c.onNotification(m, handler),
+          call: async (m, p) => {
+            if (m === "share.approvalRespond") {
+              onAttempt();
+              throw new Error("IPC connection closed");
+            }
+            return c.call(m, p);
+          },
+        }),
+      ),
+  });
+
+  test("a lost answer is not retried and the gateway's verdict is what is reported", async () => {
+    const h = harness({ requests: [REQ], answers: [true], result: { status: "timeout" } });
+    let attempts = 0;
+    await runShareCreateInteractive(
+      approvalLost(h, () => {
+        attempts++;
+      }),
+      CREATE,
+    );
+    expect(attempts).toBe(1);
+    expect(h.out.join("")).toBe("Share timeout\n");
+    expect(h.exit).toEqual([1]);
+  });
+
+  test("a prompt that fails sends no answer at all", async () => {
+    const h = harness({ requests: [REQ], result: { status: "timeout" } });
+    await runShareCreateInteractive(
+      {
+        ...h.deps,
+        ask: async () => {
+          throw new Error("stdin closed");
+        },
+      },
+      CREATE,
+    );
+    expect(responds(h)).toEqual([]);
+    expect(h.out.join("")).toBe("Share timeout\n");
+  });
+});
+
+describe("share forward outcomes", () => {
+  test("a forward the owner did not approve is never called delivered", async () => {
+    const h = harness({ requests: [], result: { status: "rejected", delivered: true } });
+    await runShareForwardInteractive(h.deps, "h1", "peer:bob");
+    expect(h.out.join("")).toBe("rejected h1 (owner did not approve the forward)\n");
+  });
+
+  test("an unpaired recipient is reported as queued", async () => {
+    const h = harness({ requests: [], result: { status: "ok", delivered: false } });
+    await runShareForwardInteractive(h.deps, "h1", "peer:bob");
+    expect(h.out.join("")).toStartWith("queued h1 ");
+  });
+});
+
+describe("shareInteractiveDeps.isTty", () => {
+  test("a redirected stdout means no prompt, though stdin is a terminal", () => {
+    const restore = forceOwnerTty(true);
+    try {
+      expect(shareInteractiveDeps.isTty()).toBe(true);
+      Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
+      expect(shareInteractiveDeps.isTty()).toBe(false);
+    } finally {
+      restore();
+    }
   });
 });

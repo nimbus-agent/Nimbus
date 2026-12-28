@@ -134,6 +134,15 @@ describe("the wrapper's observation", () => {
     expectRunFiles(dir);
   }, 70_000);
 
+  // A stop's default action skips the `exit` listeners, so a handler must be in place before there
+  // is a child to stop for.
+  test("the stop signals have their handlers before the child is spawned", async () => {
+    const dir = tempRoot();
+    const { wrapper, ready } = startWrapper(dir, "exit");
+    expect(await waitForExit(wrapper, 30_000)).toBe(0);
+    expect(readFileSync(`${ready}.signals`, "utf8")).toBe("SIGTERM,SIGINT,SIGHUP");
+  }, 70_000);
+
   test("a runner that marks the spawn observed makes the file say so", async () => {
     const dir = tempRoot();
     const { wrapper } = startWrapper(dir, "exit", true);

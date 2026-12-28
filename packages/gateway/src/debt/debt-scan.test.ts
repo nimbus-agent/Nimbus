@@ -400,3 +400,45 @@ describe("scanDebt", () => {
     expect(r.symbols.map((s) => s.name)).toEqual(["named"]);
   });
 });
+
+describe("scanDebt: what the answer names and in what order", () => {
+  test("repositories with no local checkout: five are named, sorted, and the rest are counted", async () => {
+    const d = db();
+    let pr = 0;
+    for (const n of ["g", "c", "f", "a", "e", "b", "d"]) {
+      pr += 1;
+      incident(d, { pr, repo: `other/${n}`, files: ["x.ts"] });
+    }
+    const r = await scanDebt(d, INPUT, ROOTS, gitOf(history()));
+    const detail = r.gaps.find((g) => g.category === "repo_not_local")?.detail ?? "";
+    expect(detail).toStartWith("7 repositories named by incident evidence are not tracked");
+    expect(detail).toMatch(/other\/a, .*other\/b, .*other\/c, .*other\/d, .*other\/e, \.\.\./);
+    expect(detail).not.toContain("other/f");
+  });
+
+  test("equal incident counts: untouched beyond the history read, then oldest, then by name", async () => {
+    const d = db();
+    // "b" sits in the file that sorts first, so only the comparison by name puts "a" before it.
+    seedGraph(d, {
+      files: { "aaa.ts": ["b"], "zzz.ts": ["a"], "older.ts": ["z"], "unseen.ts": ["y"] },
+    });
+    const files = ["aaa.ts", "zzz.ts", "older.ts", "unseen.ts"];
+    incident(d, { pr: 1, files });
+    incident(d, { pr: 2, files });
+    const touch = { "aaa.ts": OLD, "zzz.ts": OLD, "older.ts": OLD - DAY };
+    const capped = history({ touch, tracked: new Set(files), complete: false });
+    const r = await scanDebt(d, INPUT, ROOTS, gitOf(capped));
+    expect(r.symbols.map((s) => s.name)).toEqual(["y", "z", "a", "b"]);
+  });
+
+  test("a capped history with no commit date judges nothing", async () => {
+    const d = db();
+    seedGraph(d, { files: { "a.ts": ["a1"] } });
+    incident(d, { pr: 1, files: ["a.ts"] });
+    incident(d, { pr: 2, files: ["a.ts"] });
+    const none = history({ tracked: new Set(["a.ts"]), complete: false, oldestCommitMs: null });
+    const r = await scanDebt(d, INPUT, ROOTS, gitOf(none));
+    expect(r.symbols).toEqual([]);
+    expect(r.gaps.map((g) => g.category)).toContain("history_truncated");
+  });
+});

@@ -1,11 +1,14 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { upsertGraphEntity, upsertGraphRelation } from "../graph/relationship-graph.ts";
+import { upsertIndexedItemForSync } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
+import { resolvePersonForSync } from "../people/linker.ts";
 import {
   countItemsMatchingGraphPredicate,
   GRAPH_RELATION_KINDS,
-  itemMatchesGraphPredicate,
+  type GraphPredicate,
+  graphPredicateMatcher,
   listCandidateGraphRelations,
   parseGraphPredicate,
 } from "./graph-predicate.ts";
@@ -146,225 +149,107 @@ function seededDb(): Database {
   return db;
 }
 
-function seedPersonAndPr(db: Database): { personId: string; prId: string } {
-  return {
-    personId: upsertGraphEntity<string>(db, {
-      type: "person",
-      externalId: "gh:42",
-      label: "Dev",
-      service: "github",
-    }),
-    prId: upsertGraphEntity(db, {
-      type: "pr",
-      externalId: "pr-1",
-      label: "Fix bug",
-      service: "github",
-    }),
-  };
+const T0 = 1_700_000_000_000;
+
+/** Whether `relation` holds between the item and the target once `edge` runs from the one to the other. */
+function holds(
+  relation: GraphPredicate["relation"],
+  edge: { type: string; from: "item" | "target" },
+): boolean {
+  const db = seededDb();
+  const item = upsertGraphEntity<string>(db, {
+    type: "incident",
+    externalId: "pagerduty:INC-1",
+    label: "INC-1",
+    service: "pagerduty",
+  });
+  const target = upsertGraphEntity<string>(db, {
+    type: "person",
+    externalId: "p-1",
+    label: "Dana",
+    service: "pagerduty",
+  });
+  const [from, to] = edge.from === "item" ? [item, target] : [target, item];
+  upsertGraphRelation(db, from, to, edge.type, T0);
+  const matches = graphPredicateMatcher(db, {
+    relation,
+    target: { type: "person", externalId: "p-1" },
+  });
+  return matches({ id: "pagerduty:INC-1", type: "incident" });
 }
 
-describe("itemMatchesGraphPredicate", () => {
-  test("owned_by matches when person authored the item", () => {
-    const db = seededDb();
-    const now = 1_700_000_000_000;
-    const { personId, prId } = seedPersonAndPr(db);
-    upsertGraphRelation(db, personId, prId, "authored", now);
-
-    const matched = itemMatchesGraphPredicate({
-      db,
-      itemEntityType: "pr",
-      itemExternalId: "pr-1",
-      predicate: {
-        relation: "owned_by",
-        target: { type: "person", externalId: "gh:42" },
-      },
-    });
-    expect(matched).toBe(true);
+describe("graphPredicateMatcher", () => {
+  test.each(["assigned", "authored", "opened", "posted"])("owned_by: a person %s it", (type) => {
+    expect(holds("owned_by", { type, from: "target" })).toBe(true);
+    expect(holds("owned_by", { type, from: "item" })).toBe(false);
   });
 
-  test("owned_by rejects when relation type is not an ownership type", () => {
-    const db = seededDb();
-    const now = 1_700_000_000_000;
-    const { personId, prId } = seedPersonAndPr(db);
-    upsertGraphRelation(db, personId, prId, "reviewed", now);
-
-    const matched = itemMatchesGraphPredicate({
-      db,
-      itemEntityType: "pr",
-      itemExternalId: "pr-1",
-      predicate: {
-        relation: "owned_by",
-        target: { type: "person", externalId: "gh:42" },
-      },
-    });
-    expect(matched).toBe(false);
+  test("owned_by: reviewing or resolving something does not make it theirs", () => {
+    expect(holds("owned_by", { type: "reviewed", from: "target" })).toBe(false);
+    expect(holds("owned_by", { type: "resolves", from: "target" })).toBe(false);
   });
 
-  test("upstream_of matches an item → target outgoing edge", () => {
-    const db = seededDb();
-    const now = 1_700_000_000_000;
-    const prId = upsertGraphEntity(db, {
-      type: "pr",
-      externalId: "pr-2",
-      label: "PR",
-      service: "github",
-    });
-    const repoId = upsertGraphEntity<string>(db, {
-      type: "repo",
-      externalId: "github:acme/svc",
-      label: "acme/svc",
-      service: "github",
-    });
-    upsertGraphRelation(db, prId, repoId, "targets", now);
-
-    const matched = itemMatchesGraphPredicate({
-      db,
-      itemEntityType: "pr",
-      itemExternalId: "pr-2",
-      predicate: {
-        relation: "upstream_of",
-        target: { type: "repo", externalId: "github:acme/svc" },
-      },
-    });
-    expect(matched).toBe(true);
-    expect(
-      itemMatchesGraphPredicate({
-        db,
-        itemEntityType: "pr",
-        itemExternalId: "pr-2",
-        predicate: {
-          relation: "downstream_of",
-          target: { type: "repo", externalId: "github:acme/svc" },
-        },
-      }),
-    ).toBe(false);
+  test("upstream_of and downstream_of read the same edges in opposite directions", () => {
+    const type = "belongs_to";
+    expect(holds("upstream_of", { type, from: "item" })).toBe(true);
+    expect(holds("upstream_of", { type, from: "target" })).toBe(false);
+    expect(holds("downstream_of", { type, from: "target" })).toBe(true);
+    expect(holds("downstream_of", { type, from: "item" })).toBe(false);
   });
 
-  test("downstream_of matches a target → item edge", () => {
-    const db = seededDb();
-    const now = 1_700_000_000_000;
-    const wsId = upsertGraphEntity<string>(db, {
-      type: "workspace",
-      externalId: "filesystem:/repo",
-      label: "/repo",
-      service: "filesystem",
-    });
-    const depId = upsertGraphEntity(db, {
-      type: "package",
-      externalId: "npm:left-pad@1.0.0",
-      label: "left-pad@1.0.0",
-      service: "filesystem",
-    });
-    upsertGraphRelation(db, wsId, depId, "depends_on", now);
-
-    const matched = itemMatchesGraphPredicate({
-      db,
-      itemEntityType: "package",
-      itemExternalId: "npm:left-pad@1.0.0",
-      predicate: {
-        relation: "downstream_of",
-        target: { type: "workspace", externalId: "filesystem:/repo" },
-      },
-    });
-    expect(matched).toBe(true);
-  });
-
-  test("returns false when item entity is missing from the graph", () => {
-    const db = seededDb();
-    const matched = itemMatchesGraphPredicate({
-      db,
-      itemEntityType: "pr",
-      itemExternalId: "does-not-exist",
-      predicate: {
-        relation: "owned_by",
-        target: { type: "person", externalId: "gh:42" },
-      },
-    });
-    expect(matched).toBe(false);
+  test("an item the graph does not know matches nothing", () => {
+    const target = { type: "person", externalId: "p-1" };
+    const matches = graphPredicateMatcher(seededDb(), { relation: "owned_by", target });
+    expect(matches({ id: "pagerduty:none", type: "incident" })).toBe(false);
   });
 });
 
 describe("countItemsMatchingGraphPredicate", () => {
-  test("returns zero when no items match", () => {
+  /** Dana's: two incidents and a pull request, one incident older than T0. Lee's: one incident. */
+  function indexWithWork(): { db: Database; predicate: GraphPredicate } {
     const db = seededDb();
-    const n = countItemsMatchingGraphPredicate({
-      db,
-      sinceMs: 0,
-      predicate: {
-        relation: "owned_by",
-        target: { type: "person", externalId: "gh:unknown" },
-      },
-    });
-    expect(n).toBe(0);
-  });
-
-  test("respects custom maxScan override", () => {
-    const db = seededDb();
-    const t0 = 1_700_000_000_000;
-
-    for (let i = 0; i < 3; i++) {
-      db.run(
-        `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
-         VALUES (?, 'github', 'pr', ?, ?, ?, ?)`,
-        [`scan-${i}`, `scan-pr-${i}`, `PR ${i}`, t0 + i + 1, t0 + i + 1],
+    const dana = resolvePersonForSync(db, { canonicalEmail: "dana@example.com" });
+    if (dana === null) throw new Error("no person");
+    const sync = (row: { type: string; externalId: string; at: number; assignee?: string }) =>
+      upsertIndexedItemForSync(
+        { db, depth: "full" },
+        {
+          service: row.type === "pr" ? "github" : "pagerduty",
+          type: row.type,
+          externalId: row.externalId,
+          title: row.externalId,
+          modifiedAt: row.at,
+          syncedAt: row.at,
+          ...(row.type === "pr" ? { authorId: dana } : {}),
+          metadata: { assignee_emails: row.assignee === undefined ? [] : [row.assignee] },
+        },
       );
-    }
-
-    const n = countItemsMatchingGraphPredicate({
+    sync({ type: "incident", externalId: "old", at: T0 - 1, assignee: "dana@example.com" });
+    sync({ type: "incident", externalId: "new", at: T0 + 1, assignee: "dana@example.com" });
+    sync({ type: "incident", externalId: "other", at: T0 + 2, assignee: "lee@example.com" });
+    sync({ type: "pr", externalId: "acme/web#1", at: T0 + 3 });
+    return {
       db,
-      sinceMs: t0,
-      maxScan: 1,
-      predicate: {
-        relation: "owned_by",
-        target: { type: "person", externalId: "gh:scan-none" },
-      },
-    });
-    expect(n).toBe(0);
+      predicate: { relation: "owned_by", target: { type: "person", externalId: dana } },
+    };
+  }
+
+  test("counts what changed after the given time", () => {
+    const work = indexWithWork();
+    expect(countItemsMatchingGraphPredicate({ ...work, sinceMs: 0 })).toBe(3);
+    expect(countItemsMatchingGraphPredicate({ ...work, sinceMs: T0 })).toBe(2);
+    expect(countItemsMatchingGraphPredicate({ ...work, sinceMs: T0 + 3 })).toBe(0);
   });
 
-  test("counts only items within the time window that match", () => {
-    const db = seededDb();
-    const t0 = 1_700_000_000_000;
+  test("counts only the asked type of item", () => {
+    const work = { ...indexWithWork(), sinceMs: T0 };
+    expect(countItemsMatchingGraphPredicate({ ...work, itemType: "incident" })).toBe(1);
+    expect(countItemsMatchingGraphPredicate({ ...work, itemType: "alert" })).toBe(0);
+  });
 
-    db.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
-       VALUES ('i1', 'github', 'pr', 'pr-old', 'old', ?, ?)`,
-      [t0 - 10_000, t0 - 10_000],
-    );
-    db.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
-       VALUES ('i2', 'github', 'pr', 'pr-new', 'new', ?, ?)`,
-      [t0 + 10_000, t0 + 10_000],
-    );
-    const personId = upsertGraphEntity<string>(db, {
-      type: "person",
-      externalId: "gh:7",
-      label: "Dev",
-      service: "github",
-    });
-    const oldPrId = upsertGraphEntity(db, {
-      type: "pr",
-      externalId: "pr-old",
-      label: "old",
-      service: "github",
-    });
-    const newPrId = upsertGraphEntity(db, {
-      type: "pr",
-      externalId: "pr-new",
-      label: "new",
-      service: "github",
-    });
-    upsertGraphRelation(db, personId, oldPrId, "authored", t0);
-    upsertGraphRelation(db, personId, newPrId, "authored", t0);
-
-    const n = countItemsMatchingGraphPredicate({
-      db,
-      sinceMs: t0,
-      predicate: {
-        relation: "owned_by",
-        target: { type: "person", externalId: "gh:7" },
-      },
-    });
-    expect(n).toBe(1);
+  test("looks at the newest `maxScan` items only", () => {
+    const work = { ...indexWithWork(), sinceMs: 0 };
+    expect(countItemsMatchingGraphPredicate({ ...work, maxScan: 2 })).toBe(1);
+    expect(countItemsMatchingGraphPredicate({ ...work, maxScan: 2, itemType: "incident" })).toBe(1);
   });
 });

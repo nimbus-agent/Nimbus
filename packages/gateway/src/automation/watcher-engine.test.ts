@@ -1,6 +1,5 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { upsertGraphEntity, upsertGraphRelation } from "../graph/relationship-graph.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import type { WatcherFiredPayload } from "../ipc/gateway-events.ts";
 import {
@@ -311,88 +310,5 @@ describe("watcher-engine", () => {
       { graphConditionsEnabled: true },
     );
     expect(calls).toBe(0);
-  });
-
-  test("graph predicate filters alert matches — no match suppresses notify", () => {
-    const db = makeDb();
-    const t0 = 4_000_000_000_000;
-    insertGraphPredicateWatcher(
-      db,
-      "graph-filtered",
-      JSON.stringify({ relation: "owned_by", target: { type: "person", externalId: "gh:absent" } }),
-      t0,
-    );
-    insertSentryAlert(db, "a1", "cpu", t0);
-    let calls = 0;
-    evaluateWatchersAfterSync(
-      db,
-      "sentry",
-      t0 + 2000,
-      () => {
-        calls += 1;
-      },
-      { graphConditionsEnabled: true },
-    );
-    expect(calls).toBe(0);
-  });
-
-  test("graph predicate filters alert matches — matching edge fires notify", () => {
-    const db = makeDb();
-    const t0 = 4_100_000_000_000;
-    insertGraphPredicateWatcher(
-      db,
-      "graph-matched",
-      JSON.stringify({ relation: "owned_by", target: { type: "person", externalId: "gh:7" } }),
-      t0,
-    );
-    insertSentryAlert(db, "a2", "oom", t0);
-    const personId = upsertGraphEntity<string>(db, {
-      type: "person",
-      externalId: "gh:7",
-      label: "Dev",
-      service: "github",
-    });
-    const alertId = upsertGraphEntity(db, {
-      type: "alert",
-      externalId: "a2",
-      label: "oom",
-      service: "sentry",
-    });
-    upsertGraphRelation(db, personId, alertId, "authored", t0);
-
-    let calls = 0;
-    evaluateWatchersAfterSync(
-      db,
-      "sentry",
-      t0 + 2000,
-      () => {
-        calls += 1;
-      },
-      { graphConditionsEnabled: true },
-    );
-    expect(calls).toBe(1);
-  });
-
-  test("graph predicate is ignored when graphConditionsEnabled = false", () => {
-    const db = makeDb();
-    const t0 = 4_200_000_000_000;
-    insertGraphPredicateWatcher(
-      db,
-      "graph-disabled",
-      JSON.stringify({ relation: "owned_by", target: { type: "person", externalId: "gh:absent" } }),
-      t0,
-    );
-    insertSentryAlert(db, "a3", "disk", t0);
-    let calls = 0;
-    evaluateWatchersAfterSync(
-      db,
-      "sentry",
-      t0 + 2000,
-      () => {
-        calls += 1;
-      },
-      { graphConditionsEnabled: false },
-    );
-    expect(calls).toBe(1);
   });
 });
