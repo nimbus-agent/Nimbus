@@ -247,7 +247,7 @@ describe("remote-content (B3w): the installed connectors send each new body as t
       ),
     ).toBe(true);
     for (const id of ["gitlab_issue_note_create", "gitlab_mr_note_create"]) {
-      expect(sends(registration(id, "gitlab"), 'jsonBody("POST", { body: parsed.body })'), id).toBe(
+      expect(sends(registration(id, "gitlab"), 'jsonInit("POST", { body: parsed.body })'), id).toBe(
         true,
       );
     }

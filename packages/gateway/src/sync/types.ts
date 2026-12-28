@@ -340,7 +340,6 @@ export function syncNoopResult(cursor: string | null, t0: number): SyncResult {
 export interface SyncSchedulerConfig {
   maxConcurrentSyncs: number;
   catchUpOnRestart: boolean;
-  retentionDays: number;
 }
 
 export interface SyncStatus {
