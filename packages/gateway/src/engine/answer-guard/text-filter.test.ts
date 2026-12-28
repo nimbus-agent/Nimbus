@@ -122,6 +122,9 @@ describe("AnswerTextFilter", () => {
       `[login.bank.com](${KNOWN[0]}) (goes to github[.]com) now`,
     );
     expect(run(`[login.bank.com]( ${KNOWN[0]} "t") now`)).toContain("link not checked");
+    for (const label of ["bank.com-login", "bank.com-", "bank.com.x", "at bank.com.", "BANK.COM"]) {
+      expect(run(`[${label}](${KNOWN[0]})`)).toContain("(goes to github[.]com)");
+    }
     for (const label of ["github.com/acme", "Fix run-ask.ts", "node.js 22"]) {
       expect(run(`[${label}](${KNOWN[0]})`)).toBe(`[${label}](${KNOWN[0]})`);
     }

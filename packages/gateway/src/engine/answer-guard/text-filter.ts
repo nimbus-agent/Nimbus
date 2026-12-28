@@ -112,14 +112,25 @@ const SITE_ENDINGS = new Set(
 );
 const LABEL_MAX_CHARS = 300;
 
+/** The site that a reader sees in a word: `bank.com` in `bank.com-login` and in `bank.com.x` too. */
+function siteIn(word: string): string[] {
+  const parts = word.split(".");
+  for (let i = parts.length - 1; i > 0; i -= 1) {
+    const ending = parts[i]?.split("-", 1)[0] ?? "";
+    if (parts[i - 1] !== "" && SITE_ENDINGS.has(ending)) {
+      return [[...parts.slice(0, i), ending].join(".")];
+    }
+  }
+  return [];
+}
+
 /** `[bank.example.com](https://docs.example/x)`: the label names a site that the link does not go to. */
 function namesAnotherSite(label: string, host: string): boolean {
-  return label
+  const sites = label
     .toLowerCase()
     .split(/[^a-z0-9.-]/)
-    .map((word) => trimEndOf(word, "."))
-    .filter((word) => word.includes(".") && SITE_ENDINGS.has(word.split(".").at(-1) ?? ""))
-    .some((site) => host !== site && !host.endsWith(`.${site}`));
+    .flatMap(siteIn);
+  return sites.some((site) => host !== site && !host.endsWith(`.${site}`));
 }
 
 /** Markdown reads `https\://` as `https://`. */
