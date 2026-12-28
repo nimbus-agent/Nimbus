@@ -39,6 +39,20 @@ const ALLOWED_LICENSES: ReadonlySet<string> = new Set([
   "Artistic-2.0",
 ]);
 
+const LIBVIPS_VERSION = "1.3.4";
+const LIBVIPS_PLATFORMS = [
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm",
+  "linux-arm64",
+  "linux-ppc64",
+  "linux-riscv64",
+  "linux-s390x",
+  "linux-x64",
+  "linuxmusl-arm64",
+  "linuxmusl-x64",
+];
+
 const PACKAGE_OVERRIDES: ReadonlySet<string> = new Set([
   // sharp's prebuilt libvips native binaries are LGPL-3.0, dynamically linked
   // (not statically compiled into our AGPL code) — the standard, already-accepted
@@ -48,12 +62,11 @@ const PACKAGE_OVERRIDES: ReadonlySet<string> = new Set([
   // exception rests on and it is unchanged by a patch bump: sharp still loads
   // libvips over runtime FFI, so LGPL §4d is satisfied the same way it was at 1.3.2.
   //
-  // These two entries are LINUX-ONLY, and that is a trap worth stating: they do
-  // not install on Windows or macOS, so `audit:js-licenses` passes locally on
-  // those platforms whatever this list says. A sharp bump must be checked on
-  // Linux (CI, or `verify:docker`) — a green local run proves nothing here.
-  "@img/sharp-libvips-linux-x64@1.3.4",
-  "@img/sharp-libvips-linuxmusl-x64@1.3.4",
+  // Cover all ten macOS and Linux libvips packages pinned in bun.lock, regardless
+  // of which platform the audit runs on. The lockfile test checks the pins even
+  // for packages that are not installed locally. Windows bundles libvips inside
+  // sharp's platform package and needs no separate override.
+  ...LIBVIPS_PLATFORMS.map((platform) => `@img/sharp-libvips-${platform}@${LIBVIPS_VERSION}`),
   "flatbuffers@1.12.0",
   // Our own first-party connectors, extracted to nimbus-agent/nimbus-mcp-servers and consumed
   // from npm. AGPL-3.0-only is flagged by default for a good reason — an AGPL dependency imposes
@@ -94,7 +107,7 @@ function parseLicenseField(field: LicenseField): string[] {
   return [];
 }
 
-function isAllowed(licenses: string[], name: string, version: string): boolean {
+export function isAllowed(licenses: string[], name: string, version: string): boolean {
   if (licenses.length === 0) return false;
   if (PACKAGE_OVERRIDES.has(`${name}@${version}`) || PACKAGE_OVERRIDES.has(name)) return true;
   return licenses.some((l) => ALLOWED_LICENSES.has(l));
@@ -247,4 +260,4 @@ async function run(): Promise<void> {
   process.exit(1);
 }
 
-await run();
+if (import.meta.main) await run();

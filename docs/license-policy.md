@@ -62,7 +62,7 @@ Each override must:
 
 **The source is authoritative** — `PACKAGE_OVERRIDES` in [`check-js-licenses.ts`](../scripts/structure-audit/check-js-licenses.ts) is the canonical list; the inline comment on each entry records the manual-review outcome. Reproduced here as a navigation aid (point-in-time, expected to drift):
 
-- `@img/sharp-libvips-{linux-x64,linuxmusl-x64}@1.3.4` — libvips C library shipped as native binary; LGPL-3.0-or-later. Accepted alongside `sharp` itself (dual-licensed Apache-2.0 OR LGPL, passes via Apache). The exception is intentionally narrow — LGPL-3.0-or-later is **not** in the global allowlist, so a stray pure-LGPL dep elsewhere still trips the gate. LGPL §4d compliance is satisfied by sharp's runtime FFI loading of libvips (dynamic-linking model).
+- `@img/sharp-libvips-{darwin-arm64,darwin-x64,linux-arm,linux-arm64,linux-ppc64,linux-riscv64,linux-s390x,linux-x64,linuxmusl-arm64,linuxmusl-x64}@1.3.4` — libvips C library shipped as native binary; LGPL-3.0-or-later. Accepted alongside `sharp` itself (dual-licensed Apache-2.0 OR LGPL, passes via Apache). The exception is intentionally narrow — LGPL-3.0-or-later is **not** in the global allowlist, so a stray pure-LGPL dep elsewhere still trips the gate. LGPL §4d compliance is satisfied by sharp's runtime FFI loading of libvips (dynamic-linking model). These are the ten macOS and Linux packages in the lockfile; Windows bundles libvips in its sharp platform package.
 - `flatbuffers@1.12.0` — Apache-2.0 per LICENSE.txt; non-SPDX `license` field is the only reason for the override.
 - `@nimbus-dev/connectors` — our own first-party MCP connectors, extracted to
   [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) and consumed
