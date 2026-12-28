@@ -7,7 +7,6 @@ import {
   MICROSOFT_OAUTH_CLIENT_ID_HELP,
   NOTION_OAUTH_ENV_HELP,
   printConnectorAuthHelpPointer,
-  printConnectorAuthPatOnlyHelp,
   SLACK_OAUTH_CLIENT_ID_HELP,
 } from "./connector-oauth-env-help.ts";
 
@@ -56,33 +55,5 @@ describe("printConnectorAuthHelpPointer", () => {
     expect(out.stdout).toContain("nimbus connector auth slack --help");
     expect(out.stdout).toContain("nimbus connector auth notion --help");
     expect(out.stdout).toContain("Usage: nimbus connector auth");
-  });
-});
-
-describe("printConnectorAuthPatOnlyHelp", () => {
-  beforeEach(() => {
-    out.reset();
-  });
-  afterEach(() => {
-    out.reset();
-  });
-
-  it("prints the PAT-only fallback message naming the requested service", () => {
-    printConnectorAuthPatOnlyHelp("github");
-    expect(out.stdout).toContain('No OAuth environment-variable help for "github"');
-    expect(out.stdout).toContain("nimbus connector help");
-  });
-
-  it("points at the command that prints the Vault keys, not only at `connector help` (#1531)", () => {
-    // `connector help` does not list the token/API-key connectors that have no auth flow, so the
-    // old pointer was a dead end for them.
-    printConnectorAuthPatOnlyHelp("stripe");
-    expect(out.stdout).toContain("nimbus connector auth stripe");
-    expect(out.stdout).toContain("nimbus vault set");
-  });
-
-  it("handles an empty service name gracefully", () => {
-    printConnectorAuthPatOnlyHelp("");
-    expect(out.stdout).toContain('No OAuth environment-variable help for ""');
   });
 });

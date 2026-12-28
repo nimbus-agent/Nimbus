@@ -1,40 +1,10 @@
-import {
-  GOOGLE_OAUTH_CLIENT_ID_HELP,
-  MICROSOFT_OAUTH_CLIENT_ID_HELP,
-  NOTION_OAUTH_ENV_HELP,
-  printConnectorAuthHelpPointer,
-  printConnectorAuthPatOnlyHelp,
-  SLACK_OAUTH_CLIENT_ID_HELP,
-} from "../../lib/connector-oauth-env-help.ts";
+import { printConnectorAuthHelpPointer } from "../../lib/connector-oauth-env-help.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { applyConnectorAuthParamsForService } from "./auth-appliers.ts";
 import type { ConnectorAuthParams } from "./auth-env.ts";
 import { parseFlags } from "./flags.ts";
 import { withIpc } from "./shared.ts";
-
-function printConnectorAuthServiceHelp(normalized: string): void {
-  switch (normalized) {
-    case "google_drive":
-    case "gmail":
-    case "google_meet":
-    case "google_calendar":
-      console.log(GOOGLE_OAUTH_CLIENT_ID_HELP);
-      return;
-    case "onedrive":
-    case "outlook":
-    case "teams":
-      console.log(MICROSOFT_OAUTH_CLIENT_ID_HELP);
-      return;
-    case "slack":
-      console.log(SLACK_OAUTH_CLIENT_ID_HELP);
-      return;
-    case "notion":
-      console.log(NOTION_OAUTH_ENV_HELP);
-      return;
-    default:
-      printConnectorAuthPatOnlyHelp(normalized);
-  }
-}
+import { signInHelp } from "./sign-in-help.ts";
 
 /**
  * A timed-out `connector.auth` does NOT mean nothing was stored.
@@ -88,7 +58,7 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
       return;
     }
     const normalizedHelp = service.trim().toLowerCase().replaceAll("-", "_");
-    printConnectorAuthServiceHelp(normalizedHelp);
+    console.log(signInHelp(normalizedHelp));
     return;
   }
 

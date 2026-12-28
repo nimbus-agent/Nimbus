@@ -152,6 +152,11 @@ const FLAG_ACTIONS: Readonly<Record<string, FlagAction>> = {
   "--private-key-file": makeTrimmedAssign("--private-key-file", "snowflakePrivateKeyFile"),
 };
 
+/** The flags of a sign-in; `nimbus connector help` names each. The three others belong to help and to `sync`. */
+export const SIGN_IN_FLAGS: readonly string[] = Object.keys(FLAG_ACTIONS).filter(
+  (flag) => flag.startsWith("--") && !["--help", "--full", "--force"].includes(flag),
+);
+
 export function parseFlags(args: string[]): ConnectorFlags {
   const out: ConnectorFlags = { rest: [] };
   const q = [...args];

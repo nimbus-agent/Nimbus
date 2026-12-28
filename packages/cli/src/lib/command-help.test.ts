@@ -88,6 +88,27 @@ describe("shouldInterceptHelp", () => {
   it("intercepts every other position and every unlisted command", () => {
     expect(shouldInterceptHelp("connector", ["list", "--help"])).toBe(true);
     expect(shouldInterceptHelp("connector", ["-h"])).toBe(true);
+  });
+
+  it("leaves the help of one sign-in to `connector auth`, in the forms where nothing else can happen", () => {
+    for (const args of [
+      ["auth", "--help"],
+      ["auth", "-h"],
+      ["auth", "google_drive", "--help"],
+      ["auth", "gcp", "-h"],
+      ["auth", "--help", "slack"],
+    ]) {
+      expect(shouldInterceptHelp("connector", args), args.join(" ")).toBe(false);
+    }
+    // `--token` would take `--help` as its value, and the sign-in would run.
+    for (const args of [
+      ["auth", "github", "--token", "--help"],
+      ["auth", "github", "extra", "--help"],
+      ["remove", "github", "--help"],
+    ]) {
+      expect(shouldInterceptHelp("connector", args), args.join(" ")).toBe(true);
+    }
+    expect(shouldInterceptHelp("vault", ["auth", "github", "--help"])).toBe(true);
     expect(shouldInterceptHelp("index", ["--help"])).toBe(true);
     expect(shouldInterceptHelp("index", ["add", "/p", "-h"])).toBe(true);
   });
@@ -150,6 +171,18 @@ describe("nimbus <command> --help (spawned CLI)", () => {
       expect(r.out, label).toMatch(/nimbus /);
     }
   }, 120_000);
+
+  it("`connector auth <service> --help` prints the setup steps of that service", () => {
+    for (const [service, step] of [
+      ["google_drive", "Google Cloud Console"],
+      ["gcp", "--gcp-credentials-json"],
+    ] as const) {
+      const r = runCli(root, ["connector", "auth", service, "--help"]);
+      expect(r.code, r.err).toBe(0);
+      expect(r.out).toContain(step);
+      expect(r.err).not.toContain("Gateway is not running");
+    }
+  }, 60_000);
 
   it("a mutating command given --help changes nothing (index add / index remove)", () => {
     const rootsFile = join(root, "config", "registered-roots.json");

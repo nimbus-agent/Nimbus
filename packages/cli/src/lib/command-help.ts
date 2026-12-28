@@ -103,9 +103,19 @@ const OWN_LEADING_HELP: ReadonlySet<string> = new Set([
   "telemetry",
 ]);
 
+/**
+ * `nimbus connector auth [service] --help` belongs to its handler, which prints the setup steps of that service and
+ * nothing else. Only with no other flag: `--token --help` would be read as a token, and the sign-in would run.
+ */
+function isSignInHelp(command: string, args: readonly string[]): boolean {
+  const words = args.filter((a) => a !== "--help" && a !== "-h");
+  const plain = words.length <= 2 && words.every((w) => !w.startsWith("-"));
+  return command === "connector" && words[0] === "auth" && plain;
+}
+
 /** True when the dispatcher should print the usage itself instead of running `command`. */
 export function shouldInterceptHelp(command: string, args: readonly string[]): boolean {
-  if (!isHelpRequest(args)) return false;
+  if (!isHelpRequest(args) || isSignInHelp(command, args)) return false;
   const leading = args[0] === "--help";
   return !(leading && OWN_LEADING_HELP.has(command));
 }

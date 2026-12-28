@@ -16,7 +16,7 @@ These flags are accepted by most commands, which silently ignore any dash-argume
 
 | Flag | Description |
 |---|---|
-| `--help`, `-h` | Print the command's usage and exit `0`, without contacting the Gateway and without doing anything: `nimbus <command> [subcommand] [args] --help` never connects, never writes (`nimbus index add <path> --help` registers nothing). One check in the CLI dispatcher covers every command and subcommand. A few commands with a longer usage of their own (`config`, `connector`, `db`, `query`, …) print that text for a leading `--help`. |
+| `--help`, `-h` | Print the command's usage and exit `0`, without contacting the Gateway and without doing anything: `nimbus <command> [subcommand] [args] --help` never connects, never writes (`nimbus index add <path> --help` registers nothing). One check in the CLI dispatcher covers every command and subcommand. A few commands with a longer usage of their own (`config`, `connector`, `db`, `query`, …) print that text for a leading `--help`, and `nimbus connector auth <service> --help` prints what that service needs for a sign-in. |
 | `--version`, `-v` | Print Nimbus version and exit |
 | `NO_COLOR` (env var, not a flag) | Disable ANSI colour output. There is no `--no-color` flag. |
 | `--json` | Machine-readable JSON output — **per-command**, not global. Only the commands whose Options table or examples list it change their output; anywhere else it is silently ignored (top level, `--json` only suppresses the interactive banner). |

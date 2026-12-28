@@ -38,7 +38,7 @@ import type { ConnectorFlags } from "./flags.ts";
 
 type ConnectorPatAuthParamApplier = (p: ConnectorAuthParams, f: ConnectorFlags) => void;
 
-const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier> = {
+const CONNECTOR_AUTH_PARAM_APPLIERS = {
   linear: (p, f) => applyLinearConnectorAuth(p, f.token),
   monday: (p, f) => applyMondayConnectorAuth(p, f.token),
   github: (p, f) => applyGithubConnectorAuth(p, f.token, f.apiBase),
@@ -159,15 +159,21 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   jira: (p, f) => applyJiraConnectorAuth(p, f.token, f.username, f.apiBase, f.cloudId),
   confluence: (p, f) => applyConfluenceConnectorAuth(p, f.token, f.username, f.apiBase),
   jenkins: (p, f) => applyJenkinsConnectorAuth(p, f.token, f.username, f.apiBase),
-};
+} satisfies Record<string, ConnectorPatAuthParamApplier>;
+
+/** A service whose sign-in has flags of its own; each has an entry in `sign-in-help.ts`. */
+export type FlagSignInService = keyof typeof CONNECTOR_AUTH_PARAM_APPLIERS;
+
+export function hasSignInFlags(service: string): service is FlagSignInService {
+  return Object.hasOwn(CONNECTOR_AUTH_PARAM_APPLIERS, service);
+}
 
 export function applyConnectorAuthParamsForService(
   normalized: string,
   params: ConnectorAuthParams,
   f: ConnectorFlags,
 ): void {
-  const applier = CONNECTOR_AUTH_PARAM_APPLIERS[normalized];
-  if (applier !== undefined) {
-    applier(params, f);
+  if (hasSignInFlags(normalized)) {
+    CONNECTOR_AUTH_PARAM_APPLIERS[normalized](params, f);
   }
 }
