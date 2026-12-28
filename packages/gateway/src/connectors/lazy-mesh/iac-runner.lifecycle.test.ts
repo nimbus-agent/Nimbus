@@ -2,13 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  APPLY_ESCALATE_AFTER_MS,
-  callChildTool,
-  escalationGraceMs,
-  iacChildFromProcess,
-} from "./iac-runner.ts";
-import { FakeChild, setupIacRunnerTests } from "./testing/iac-runner.test-helpers.ts";
+import { APPLY_ESCALATE_AFTER_MS, escalationGraceMs, iacChildFromProcess } from "./iac-runner.ts";
+import { type FakeChild, setupIacRunnerTests } from "./testing/iac-runner.test-helpers.ts";
 
 const { root, work, iacRoot, runner, openRun, PLAN_INPUT } = setupIacRunnerTests();
 
@@ -58,7 +53,7 @@ describe("a plan is settled only after its child has exited (review item 2)", ()
 });
 
 describe("lifecycle (review item 7)", () => {
-  test("the SIGKILL grace is a minute for apply, destroy and deploy and three seconds for the rest", () => {
+  test("the grace to finish in is a minute for apply, destroy and deploy and three seconds for the rest", () => {
     for (const t of ["iac_terraform_apply", "iac_terraform_destroy", "iac_cloudformation_deploy"]) {
       expect(escalationGraceMs(t)).toBe(APPLY_ESCALATE_AFTER_MS);
     }
@@ -70,30 +65,6 @@ describe("lifecycle (review item 7)", () => {
     ]) {
       expect(escalationGraceMs(t)).toBe(3_000);
     }
-  });
-
-  test("callChildTool arms the SIGKILL escalation with the grace it is given", async () => {
-    const delays: number[] = [];
-    const c = new FakeChild({ command: "x", args: [], env: {} }, "hang-ignore-term", {});
-    const call = callChildTool(
-      c,
-      "t",
-      {},
-      10,
-      "late",
-      {
-        set: ((fn: () => void, ms?: number) => {
-          delays.push(ms ?? 0);
-          return setTimeout(fn, ms === 60_000 ? 1_000_000 : ms);
-        }) as typeof setTimeout,
-        clear: clearTimeout,
-      },
-      60_000,
-    );
-    await expect(call.result).rejects.toThrow("late");
-    expect(delays).toContain(60_000);
-    c.exit(null);
-    await call.exited;
   });
 
   test("an error event on a running process is not an exit; a failed spawn is", async () => {
@@ -122,6 +93,7 @@ describe("lifecycle (review item 7)", () => {
     const { r, children } = runner("hang-ignore-term", {
       timeoutsMs: { iac_terraform_plan: 60_000 },
       stopGraceMs: 40,
+      stopKillWaitMs: 40,
       removeTree: (p) => {
         removed.push(p);
       },
@@ -134,6 +106,7 @@ describe("lifecycle (review item 7)", () => {
     removed.length = 0;
     await r.stop();
     const child = children[0] as FakeChild;
+    expect(child.inputClosed).toBe(true);
     expect(child.kills.slice(0, 2)).toEqual([false, true]);
     expect(child.exited).toBe(true);
     await new Promise((res) => setTimeout(res, 30));

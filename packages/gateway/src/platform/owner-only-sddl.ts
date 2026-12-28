@@ -40,3 +40,8 @@ export function isOwnerOnlySddl(sddl: string, sid: string): boolean {
   const self = `(?:${sddlTrusteeForms(sid).map(escapeRegExp).join("|")})`;
   return new RegExp(String.raw`^O:${self}D:P(?:AI)?\(A;;(?:FA|0x1f01ff);;;${self}\)$`).test(sddl);
 }
+
+/** The owner in SDDL text, in the form Windows prints it (a SID or a two-letter alias). */
+export function ownerInSddl(sddl: string): string | undefined {
+  return /^O:(S-1-[\d-]+|[A-Z]{2})(?=[GDS]:)/.exec(sddl)?.[1];
+}

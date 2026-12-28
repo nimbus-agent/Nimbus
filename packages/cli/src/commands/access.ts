@@ -53,7 +53,6 @@ export async function runAccessCli(
   const { target, json } = parseAccessArgs(args);
   await runAgentCli({
     agentName: "accessReview",
-    ipcMethod: "agents.accessReview",
     callParams: target === undefined ? {} : { target },
     guard: isAccessReviewBriefLike,
     json,

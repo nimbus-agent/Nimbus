@@ -336,8 +336,8 @@ export class LocalIndex {
     return this.db;
   }
 
-  listAuditWithChain(limit: number): Array<AuditEntry & { rowHash: string; prevHash: string }> {
-    return audit.listAuditWithChain(this.db, limit);
+  listAuditWithChain(limit: number, afterId = 0): ReturnType<typeof audit.listAuditWithChain> {
+    return audit.listAuditWithChain(this.db, limit, afterId);
   }
 
   getAuditVerifiedThroughId(): number {

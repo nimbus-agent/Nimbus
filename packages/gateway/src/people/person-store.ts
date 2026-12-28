@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun, dbTransaction } from "../db/write.ts";
-import type { PersonRecord } from "./person-types.ts";
+import { dbRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
+import type { AccountField, PersonRecord } from "./person-types.ts";
 
 export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
@@ -75,111 +75,63 @@ export function findPersonByCanonicalEmail(db: Database, email: string): PersonR
   return rowToRecord(row);
 }
 
-export function findPersonByGithubLogin(db: Database, login: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE github_login = ?").get(login) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/** The column each account of a person is stored in. */
+export const ACCOUNT_COLUMNS: Readonly<Record<AccountField, string>> = {
+  githubLogin: "github_login",
+  gitlabLogin: "gitlab_login",
+  slackHandle: "slack_handle",
+  linearMemberId: "linear_member_id",
+  jiraAccountId: "jira_account_id",
+  notionUserId: "notion_user_id",
+  bitbucketUuid: "bitbucket_uuid",
+  microsoftUserId: "microsoft_user_id",
+  discordUserId: "discord_user_id",
+  mondayUserId: "monday_user_id",
+};
+
+/** Everyone the account is stored with. One person, but an index that older versions filled can hold more. */
+export function peopleWithAccount(
+  db: Database,
+  field: AccountField,
+  account: string,
+): PersonRecord[] {
+  const rows = db
+    .query(`SELECT * FROM person WHERE ${escapeIdentifier(ACCOUNT_COLUMNS[field])} = ?`)
+    .all(account) as PersonRow[];
+  return rows.map(rowToRecord);
 }
 
-export function findPersonByGitlabLogin(db: Database, login: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE gitlab_login = ?").get(login) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+export function findPersonByAccount(
+  db: Database,
+  field: AccountField,
+  account: string,
+): PersonRecord | null {
+  return peopleWithAccount(db, field, account)[0] ?? null;
 }
 
-export function findPersonBySlackHandle(db: Database, handle: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE slack_handle = ?").get(handle) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/** The ids of the people who turned out to be this one. */
+function formerIdsOf(person: PersonRecord): string[] {
+  const { formerIds: ids } = person.metadata ?? {};
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
 }
 
-export function findPersonByLinearMemberId(db: Database, memberId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE linear_member_id = ?").get(memberId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/** `gone` turned out to be `kept`: keeps the ids they had with `kept`, for `currentPersonId`. */
+export function rememberFormerIds(db: Database, kept: PersonRecord, gone: PersonRecord): void {
+  const formerIds = [...new Set([...formerIdsOf(kept), gone.id, ...formerIdsOf(gone)])];
+  dbRun(db, "UPDATE person SET metadata = ? WHERE id = ?", [
+    JSON.stringify({ ...gone.metadata, ...kept.metadata, formerIds }),
+    kept.id,
+  ]);
 }
 
-export function findPersonByMondayUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE monday_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  return row === null || row === undefined ? null : rowToRecord(row);
-}
-
-export function findPersonByJiraAccountId(db: Database, accountId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE jira_account_id = ?").get(accountId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByNotionUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE notion_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByBitbucketUuid(db: Database, uuid: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE bitbucket_uuid = ?").get(uuid) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByMicrosoftUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE microsoft_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByDiscordUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE discord_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/**
+ * Whom an id that was written down stands for now: a sync can find out that two people are one, and only one of the
+ * two ids stays. An id nobody has or had is returned as it is.
+ */
+export function currentPersonId(db: Database, id: string): string {
+  if (getPersonById(db, id) !== null) return id;
+  const rows = db.query("SELECT * FROM person WHERE instr(metadata, ?) > 0").all(id) as PersonRow[];
+  return rows.map(rowToRecord).find((person) => formerIdsOf(person).includes(id))?.id ?? id;
 }
 
 export function insertPerson(

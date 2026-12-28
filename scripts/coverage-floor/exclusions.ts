@@ -13,6 +13,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // The IPC proof key file's Windows owner-only create/verify (advapi32/kernel32 via bun:ffi);
   // its pure SDDL check is `platform/owner-only-sddl.ts`, which is NOT exempt.
   { kind: "exact", path: "packages/gateway/src/platform/win32-owner-only-file.ts" },
+  // The named pipe's owner-only rule, and the descriptor calls both files share.
+  { kind: "exact", path: "packages/gateway/src/platform/win32-owner-only-pipe.ts" },
+  { kind: "exact", path: "packages/gateway/src/platform/win32-security-descriptor.ts" },
 
   // ── Platform-gated — OS-specific; a single CI-Linux runner takes one branch per OS ──
   // The rationale is literal: each file below reaches a foreign OS's syscalls/binaries (bwrap,

@@ -340,7 +340,7 @@ nimbus start --no-wizard        # Skip first-run onboarding hints
 
 The Gateway starts in the background and listens on the platform-native IPC socket. On first start it prints next-step hints (connect a service, run `nimbus doctor`) unless `--no-wizard` is passed or the index already contains items.
 
-The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console.
+The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console. The Gateway deletes its own daily files and those of the CLI (`cli-YYYY-MM-DD.log`) after 30 days.
 
 If the index was written by a newer Nimbus (its `PRAGMA user_version` is above this build's schema), the Gateway refuses to open it and exits, and `nimbus start` exits `1` with the refusal (`ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…`) as its last output line. The index gets no schema, data or journal-mode change; install the newer Nimbus (or a newer one still) to open it.
 
@@ -499,7 +499,7 @@ Fast structured search over the local index. Answers always come from the SQLite
 ```bash
 nimbus search "quarterly review documents"
 nimbus search "payment-service incident" --service slack --limit 50
-nimbus search "design doc" --service google_drive --type pdf
+nimbus search "design doc" --service google_drive --type file
 nimbus search "flaky test" --keyword-only            # BM25 only, no vector ranking
 nimbus search "rate limiter" --pretty --limit 5      # readable cards instead of JSON
 ```
@@ -616,26 +616,24 @@ nimbus run ./deploy.yml --no-ttv          # Preview first, abort if any step is 
 **Script format:**
 
 ```yaml
-name: weekly-cleanup
+name: weekly-review
 steps:
-  - Find all PDF files in Google Drive not opened in 90 days
-  - Summarize them by project folder
-  - Move the ones from the Zurich project to /Archive/2025
-  - Send me an email with the summary
+  - List the pull requests that have waited more than a week for a review
+  - Group them by repository, and say who each one waits for
 ```
 
 Optional per-step metadata:
 
 ```yaml
 steps:
-  - prompt: Move files older than 90 days to archive
-    label: archive-old-files
+  - prompt: Summarize the incidents of the last 7 days
+    label: week-in-incidents
     continue-on-error: false
 ```
 
-A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow export` writes). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
+A prompt step only reads and writes text: it has no tool that changes anything, so a script that must change something names a `write` step. A prompt step is a plain line, or a mapping whose prompt is under `run` or `prompt` (the same thing; `run` is the name the gateway stores and `nimbus workflow export` writes). `continue-on-error`, `continueOnError` and `continue_on_error` are one setting. The CLI checks every prompt step before anything is saved and refuses the file, naming the step, when a step has no prompt (`Workflow file: step 2 has no prompt. …`), has both `run` and `prompt`, sets continue-on-error twice, or is neither a line nor a mapping. A line with a colon in it (`- Find: all files`) is a mapping in YAML, so put it in quotes. The deterministic step kinds (`query`, `write`, `report`) are described under `nimbus workflow save` below; they are passed on as written and the gateway checks them.
 
-Scripts with only read-only steps run without a TTY (safe for CI). Scripts with HITL-required steps require an interactive terminal.
+Scripts with only read-only steps run without a TTY (safe for CI). Scripts with HITL-required steps require an interactive terminal. The exit code is 1 when the run failed, was cancelled or stopped to wait for an approval, and 0 when it finished or was a preview.
 
 ---
 
@@ -1470,7 +1468,7 @@ nimbus cost import --remove focus:0123456789abcdef
 
 **What a file needs.** The columns `BilledCost`, `BillingCurrency`, `ChargePeriodStart` and `ServiceName` (a file without one is refused, naming it). Read when present: `BillingAccountId`, `BillingPeriodStart`, `ChargeCategory`, `EffectiveCost`, `ProviderName` (or `ServiceProviderName`), `RegionId`, `ResourceId`, `ResourceName`, `ServiceCategory`, `SkuId`, `SubAccountId`, `SubAccountName`, `Tags` (a JSON object; at most 50 tags of at most 128 characters are kept, and every dropped tag is a warning). A UTF-8 BOM, CRLF line ends and quoted fields with commas or line breaks are accepted; the file must be valid UTF-8 and at most 512 MiB. Parquet is not read (CSV only).
 
-**How lines are stored.** One line per day (the UTC day of `ChargePeriodStart`), billing account, billing period, sub-account, service, region, resource (or SKU), charge category, currency and tag set; hourly rows of one grain are summed, and amounts in two currencies are never one line. Nothing is folded into an "other" bucket. A row with a non-numeric cost, a bad date or an unknown `ChargeCategory` is skipped and listed with its CSV record number (the header is record 1; at most 20 listed, the count is exact).
+**How lines are stored.** One line per day (the UTC day of `ChargePeriodStart`), billing account, billing period, sub-account, service, region, resource (or SKU), charge category, currency and tag set; hourly rows of one grain are summed, and amounts in two currencies are never one line. Nothing is folded into an "other" bucket. A row with a non-numeric cost, a bad charge date or an unknown `ChargeCategory` is skipped and listed with its CSV record number (the header is record 1; at most 20 listed, the count is exact). A `BillingPeriodStart` that is not a date is a warning, and the month of the charge day is used.
 
 **Re-imports.** A FOCUS export is cumulative per billing period, so for each (provider, billing account, billing period) an import REPLACES every stored line on exactly the days the file contains and keeps the other days: a month-to-date file that grew from day 19 to day 20 leaves exactly 20 days. The import id is the file's content hash, and every accepted import is recorded in a local import ledger: importing a file that is already in it writes nothing and is reported `already imported` (status `unchanged`), so replaying an older export never overwrites a later restatement of the same days while that export stays in the ledger. `--remove` deletes an import's lines and its ledger entry; importing that file again afterwards is a new import and replaces the days it covers. A refusal caused by storage or I/O is retried by the `[cost.focus] dir` watcher on its next pass; a file the importer refused is retried only when its bytes change. A directory import that re-applies an already accepted file (a replay, so the newest export stands) is all or nothing: if any file in it is refused, none of it is applied, the other files say `not applied`, and the stored lines stay as they were. To apply such a file again, remove it first with `--remove <importId>`. The report gives per-file totals per currency, which equal the sum of the stored lines. The ledger keeps an entry when the retention prune (`[finops] retain_days`) deletes its lines, so a replay of a pruned export stays a no-op; `nimbus data delete` and `connector remove` delete a source's entries with its lines.
 
@@ -5781,7 +5779,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); results never include raw item bodies.
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it.
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"
@@ -6776,7 +6774,7 @@ nimbus db repair --yes --json
 
 **`--json` shape.** The structured repair report: `{ outcomes: [{ action, status: "applied" | "skipped" | "error", detail? }], repairedAt: string }`, where `action` is one of `vec_orphan_delete` / `fts5_rebuild` / `orphaned_sync_tokens_delete` / `foreign_key_cascade_delete` and `repairedAt` is an ISO timestamp. The pre-rendered human report is dropped, not embedded.
 
-**Repair actions:** Delete orphaned vec rows + re-queue resync, FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
+**Repair actions:** Delete vec rows that belong to no item and no saved conversation + re-queue resync, detach conversation entries that had lost their vector (their text stays, but they are not found by meaning any more), FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
 
 ---
 
@@ -6791,6 +6789,17 @@ nimbus db snapshot
 The command takes no arguments and prints the path of the snapshot it wrote. Snapshots are stored under `<dataDir>/snapshots/`, named `nimbus-<epoch-ms>.db.gz`. (`<dataDir>/backups/` is a different directory — it holds the automatic pre-migration backups listed by `nimbus db backups list`.)
 
 ---
+
+### `nimbus db compact`
+
+Gives the empty space inside `nimbus.db` back to the disk. Nimbus reuses that space by itself, so this is only for getting disk space back, for example after you removed a large connector. Nothing in the index changes.
+
+```bash
+nimbus stop
+nimbus db compact
+```
+
+The Gateway must be stopped; the command refuses while one runs. It needs free disk space of about three times the used size of the database, and says how much when there is too little. A database of 2.5 GB took 21 seconds on a Windows computer with an SSD.
 
 ### `nimbus db restore <snapshot>`
 
@@ -8373,7 +8382,7 @@ A break indicates either tampering or unsynchronized writes. A break is a hard f
 
 ### `nimbus audit export`
 
-Export the full audit log as a JSON array. Suitable for backup, compliance handoff, or external SIEM ingestion.
+Export the full audit log, however long, as a JSON array, oldest row first. Suitable for backup, compliance handoff, or external SIEM ingestion.
 
 ```bash
 nimbus audit export --output ./audit-2026-04-30.json
@@ -8437,7 +8446,7 @@ With neither flag the command asks for the passphrase once at a terminal (input 
 
 ### `nimbus data delete --service <name>`
 
-Service-scoped GDPR deletion. Removes all index rows, embeddings, audit log entries, and Vault credentials associated with the named connector. Irreversible.
+Service-scoped GDPR deletion. Removes the service's items with their embeddings and history, the people no other service knows, the graph nodes that only this service led to, its sync position and its Vault credentials. It erases the one service it names: after `--service github` the workflow runs stay until `--service github_actions` is given too. The connector stays registered; its next sync starts from the beginning. The audit log keeps its entries, and what was derived from the items (glossary, decisions, session memory), shares, snapshots and backups stay too. Irreversible.
 
 ```bash
 nimbus data delete --service slack --dry-run     # Preview only — no changes
@@ -8449,12 +8458,12 @@ nimbus data delete --service slack --yes         # Execute — required for non-
 | Flag | Description |
 |---|---|
 | `--service <name>` | Connector to purge (`github`, `slack`, `google_drive`, …) |
-| `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, for `blame` and `filesystem` the blame lines, vault entry count) and exit |
+| `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, for `blame` and `filesystem` the blame lines, the records of people no other service knows, vault entry count) and exit |
 | `--yes` | Required to execute the deletion (the CLI is non-interactive) |
 
-The preflight is always printed — even with `--yes` — so the deletion blast radius is recorded in the audit log before the destructive write.
+The preflight is always printed, even with `--yes`. The audit log records the approval of the deletion and the service's name, not the counts.
 
-`git_blame_line` rows carry no service (a repository can be blamed by the `blame` connector, the filesystem roots and `nimbus why`), so deleting `blame` or `filesystem` erases the whole blame cache; the next sync rebuilds it.
+`git_blame_line` rows carry no service (a repository can be blamed by the `blame` connector, the filesystem roots and `nimbus why`), so deleting `blame` or `filesystem` erases the whole blame cache and who owns which file, which was worked out from it; the next sync rebuilds both.
 
 ---
 
@@ -8668,7 +8677,7 @@ Two further limits apply to replay, both reported rather than silent: only tools
 
 ## LAN Remote Access
 
-Encrypted, relay-free remote access between machines on the same network. Disabled by default (`[lan] enabled = false` in `nimbus.toml`). Enable via `nimbus config set lan.enabled true`.
+Encrypted, relay-free remote access between machines on the same network. Disabled by default. The LAN server starts with `[federation] enabled = true` in `nimbus.toml`; `[lan]` sets its address, port and pairing limits.
 
 Traffic between two gateways is E2E encrypted in a Noise `IK` session (X25519, AES-256-GCM, SHA-256) with an ephemeral key from both sides, so a later theft of either pairing key does not open a recorded session and a recorded request cannot be replayed (invariant I56). Since LAN forward secrecy slice FS3 this is the ONLY wire: the old NaCl-box wire (static key, no forward secrecy, no replay protection) was removed, along with its `[lan] min_protocol` setting.
 
@@ -8722,7 +8731,7 @@ nimbus lan peers
 
 ### `nimbus lan grant <peerId>`
 
-Allow a peer to call write and HITL-gated methods. Read-only by default after pairing.
+Record a write flag for the peer. It unlocks nothing today: a paired peer can call only the federation answering methods.
 
 ```bash
 nimbus lan grant abc123
@@ -8732,7 +8741,7 @@ nimbus lan grant abc123
 
 ### `nimbus lan revoke <peerId>`
 
-Remove a peer's write grant. They remain paired but are restricted to read-only methods.
+Clear the peer's write flag. They remain paired.
 
 ```bash
 nimbus lan revoke abc123

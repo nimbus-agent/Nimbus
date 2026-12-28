@@ -40,8 +40,8 @@ export type StandupCounts = {
  * the reader should trust an empty section. `"git"` means the local `git config user.email`
  * matched an indexed person — strong; `"github"` that the GitHub connector's signed-in account did. `"os"` means the OS username matched a GitHub login, which
  * is a heuristic that can land on a colleague with the same handle. `"override"` means
- * `[user] me_person_id` was taken verbatim and was never checked against the `person` table at
- * all (`self-person.ts` short-circuits on it), so it can name nobody.
+ * `[user] me_person_id` was taken as written, or as the person that one was joined to since; it can
+ * name nobody.
  *
  * `"unresolved"` is deliberately NOT reachable here: `emitStandupBrief` refuses before building
  * a brief, because every lane would return nothing and an empty standup is a false claim about

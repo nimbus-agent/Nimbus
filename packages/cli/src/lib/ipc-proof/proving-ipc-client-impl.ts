@@ -17,7 +17,12 @@ import { join } from "node:path";
 // Straight from the transport package, not `../../ipc-client/index.ts`: CLI unit tests mock that
 // module (and the `proving-ipc-client.ts` facade) process-wide, and a subclass captures its base
 // when it is defined.
-import { IPCClient, type IPCClientOptions, isJsonRpcError } from "@nimbus-dev/client";
+import {
+  type CallOptions,
+  IPCClient,
+  type IPCClientOptions,
+  isJsonRpcError,
+} from "@nimbus-dev/client";
 import { type CliBasePaths, getCliBasePaths } from "../../paths.ts";
 import {
   computeProof,
@@ -130,7 +135,7 @@ export class ProvingIpcClient extends IPCClient {
     await this.kindDeclared;
   }
 
-  override async call<T>(method: string, params?: unknown): Promise<T> {
+  override async call<T>(method: string, params?: unknown, opts?: CallOptions): Promise<T> {
     // A command that still declares `cli` itself (`declareCliClientKind`) gets the gateway's answer to the connect's
     // declaration (a result, or an error such as "Method not found"): the gateway keeps the first declaration, so
     // a second frame would only cost a round trip. When the connect's declaration got no answer (a timeout, a
@@ -148,7 +153,7 @@ export class ProvingIpcClient extends IPCClient {
       // (Event-loop ordering makes this unreachable today; the check keeps the guarantee local.)
       if (this.proofGeneration !== this.transportGeneration) throw connectionLost();
     }
-    return super.call<T>(method, params);
+    return super.call<T>(method, params, opts);
   }
 
   override async disconnect(): Promise<void> {

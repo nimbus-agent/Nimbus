@@ -12,6 +12,29 @@ import {
 } from "./testing/run-ask-setup.test-helpers.ts";
 
 describe("runAsk", () => {
+  test("a question that names the source finds an item whose text does not", async () => {
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    db.run(
+      "INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at) VALUES ('github:acme/shop#issue-88', 'github', 'issue', 'acme/shop#issue-88', 'Slow search page', 1, 1)",
+    );
+    const prompts: string[] = [];
+    await runAsk({
+      input: "What is the GitHub issue about the slow search page?",
+      stream: false,
+      clientId: "test-client",
+      paths: stubPaths,
+      consentCoordinator: stubConsent,
+      localIndex: new LocalIndex(db),
+      dispatcher: stubDispatcher,
+      egressSink: NULL_EGRESS_SINK,
+      getTribalKbConfig: () => undefined,
+      sendChunk: () => {},
+      llmRouter: fakeLocalRouter(prompts, "ok", true, true),
+    });
+    expect(prompts.at(-1)).toContain("Slow search page");
+  });
+
   test("buildLocalIndexedContext returns undefined when query is empty (line 335 true branch)", async () => {
     // When input has only whitespace, buildLocalIndexedContext skips search and returns undefined.
     // We drive this via the local LLM path: a non-blank input that has content but whose

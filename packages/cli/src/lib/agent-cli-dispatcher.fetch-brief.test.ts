@@ -312,7 +312,6 @@ describe("the brief settles while the agents.* call is still in flight", () => {
       await expect(
         runAgentCli({
           agentName: "x",
-          ipcMethod: "agents.x",
           callParams: {},
           guard: isAnyBrief,
           json: false,

@@ -99,7 +99,9 @@ const D49_USER_MCP_LISTER_ALLOWED: readonly string[] = [
 // checks, never before) is covered by the behavioural tests, not by this scan.
 const D49_USER_MCP_INJECTED_LISTER_RE = /\blistUserMcpDefinitions\b/g;
 const D49_USER_MCP_INJECTED_LISTER_ALLOWED: readonly string[] = [
-  `${D49_SRC}connectors/connector-writes/agent-door-runtime.ts`,
+  `${D49_SRC}connectors/connector-writes/agent-door-runtime/describe.ts`,
+  `${D49_SRC}connectors/connector-writes/agent-door-runtime/types.ts`,
+  `${D49_SRC}connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts`,
   `${D49_SRC}ipc/connector-rpc-handlers/agent-writes.ts`,
   `${D49_SRC}ipc/connector-rpc-handlers/agent-writes-user-mcp.ts`,
   `${D49_SRC}ipc/connector-rpc-handlers/model-writes.ts`,

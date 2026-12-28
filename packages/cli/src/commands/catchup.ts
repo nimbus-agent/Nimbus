@@ -52,7 +52,6 @@ export async function runCatchupCli(args: string[]): Promise<void> {
   if (parsed.service !== undefined) callParams.service = parsed.service;
   await runAgentCli({
     agentName: "catchup",
-    ipcMethod: "agents.catchup",
     callParams,
     guard: isCatchupBrief,
     json: parsed.json,
