@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798466607100,
+  "lastUpdate": 1798466971044,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f8cd5e333f63019353e5f1afe960713f3b722a2c",
-          "message": "refactor(gateway): split computer-use/cu-gate.ts around the two ordered gates (no behaviour change) (#2111)\n\n## Why\nOwner's 500-line ruling (2026-11-23): files stay under 500 lines and a\nfile over 500 never grows. `computer-use/cu-gate.ts` implements\ninvariant I35 and was 1,857 lines. This is a pure move: zero behaviour\nchange.\n\n## Layout\n| file | lines | holds |\n| --- | --- | --- |\n| `cu-gate.ts` | 939 | `openSession` and its pre-consent phases,\n`closeSession`, `runAction` and `runActionExclusive`,\n`approveThisAction`, both lane arms (so BOTH `performActuation` calls),\n`liveSessionLane`; re-exports the old public names |\n| `cu-gate/types.ts` | 173 | `CuGateError`, request and result types,\n`CuRunDeps`, the seam groups, `CuGateDeps` |\n| `cu-gate/kinds.ts` | 57 | action kinds, the per-lane kind table,\n`isCuActionKind` |\n| `cu-gate/live-sessions.ts` | 246 | the live-session map,\n`finalizeSession`, session audit and row sync, eviction |\n| `cu-gate/prepare-lane.ts` | 195 | per-lane launch-policy build and\nassertion, run before consent |\n| `cu-gate/action-audit.ts` | 252 | action audit row, outcome to\nHITL-status mapping, the single-`finally` audit record |\n| `cu-gate/browser-input.ts` | 78 | browser action input and target\ndescription |\n| `cu-gate/gate-helpers.test.ts` | 78 | tests for the gaps the split\nexposed |\n\n## What stayed whole, and why\n`openSession` and `runAction` are I35's ordered sequences, so they stay\nin `cu-gate.ts` with their named phases and both lane arms beside them\n(CLAUDE.md, \"A branch-count metric over a GATE\"). The single `finally`\nrecord (`ActionAuditState`) and `approveThisAction` (the one \"approve,\nthen re-check liveness\" function) were not separated or duplicated.\n`cu-gate.ts` is 939 lines: the allowed exception, baseline set to the\nexact count. `performActuation` is still called only from `cu-gate.ts`\n(2 call sites).\n\n## Pins and rules\n- Static D26(a) and D26(d)(c) name `cu-gate.ts` and are unchanged: it\nstill holds every `performActuation` call and the `liveSessionLane`\ndefinition. Red-proved: a `performActuation` call planted in\n`cu-gate/browser-input.ts` fails D26(a) and the I35 count test;\n`liveSessionLane` planted in `cu-gate/live-sessions.ts` fails D26(d).\n- `i35-computer-use-envelope.test.ts` (kept at 530 lines): the\n`CuRunDeps` slice now reads `cu-gate/types.ts`; the `buildLaunchPolicy`\nand `assertLaunchable` pins read `cu-gate/prepare-lane.ts`; the\n`browserLanePolicy` and `canConfine` negatives now cover the gate AND\nevery `cu-gate/` module. Red-proofs, each reverted: `openLane` added to\n`CuRunDeps` fails; `assertLaunchable` pair changed in `prepare-lane.ts`\nfails; `buildLaunchPolicy` call changed there fails; `canConfine` added\nto `live-sessions.ts` fails; `const line = appended.line` renamed in\n`cu-gate.ts` fails; `ctx.openDeps.requestApproval` swapped for\n`ctx.deps` fails; a `launch: prepared.launch` hand-off changed fails.\n- Docs: `docs/SECURITY-INVARIANTS.md` (I35 wiring site and\nenforcement-test text) and the `nimbus-file-map` skill now name the\n`cu-gate/` modules. CLAUDE.md and GEMINI.md still state a true claim and\nare unchanged.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass.\n2. Public surface: `Object.keys` of old and new `cu-gate.ts` identical\n(CuGateError, closeSession, isCuActionKind, liveSessionLane,\nopenSession, runAction); all type exports kept, importers typecheck.\n3. 613 tests across 27 files before and after: JUnit (name, status)\nlists identical (only line numbers in the I35 file moved); I35 plus\nstructure-audit plus security-invariants: 2,484 pass, 0 fail;\ncheck-nimbus-invariants exit 0.\n4. `audit:doc-refs`, `audit:status-drift`, `audit:file-size`,\n`preflight:fast` pass.\n5. Coverage (Istanbul preloads): cu-gate.ts 203/204 lines, 114/114\nbranches; action-audit 23/23, 39/39; browser-input 17/17, 28/30; kinds\n6/6; live-sessions 23/23; prepare-lane 43/43; types 2/2. Before the new\ntest file action-audit was 18/23 and browser-input 14/17 lines, so\n`gate-helpers.test.ts` was added.\n\nInternal refactor: no release note, roadmap row or CHANGELOG entry.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Reorganized computer-use session and action handling while preserving\nthe existing workflow.\n* **Tests**\n* Expanded checks for action outcomes, browser inputs, session\ndecisions, and launch-policy handling.\n* **Documentation**\n* Updated computer-use security and architecture documentation to\nreflect the current workflow and checks.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T16:38:21Z",
-          "tree_id": "2a77cd27f92487b136095bdf8ad98215d7f68dfb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f8cd5e333f63019353e5f1afe960713f3b722a2c"
-        },
-        "date": 1795452467615,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.5160755499992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.71212839999936,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 235.5243731499955,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "af74d5145a13825a6f455096b2b3f454846355ce",
+          "message": "feat(connectors): connectors 0.39.4: Azure tools act as the saved app, command-line tools start on every Windows version (#2793)\n\nNimbus carries connectors 0.39.4 instead of 0.39.0. Two of the four fixes in between change what a user sees, and one of them asks someone to act.\n\n**Azure: the App Service and AKS tools act as the app you saved**\n\nThey ran the `az` command, and `az` does not read the app that Nimbus stores. So they failed, or acted as whoever had run `az login`, with that person's rights. They call Azure's API now, as the saved app, like the cost tools.\n\n*Who must act:* whoever used these four tools through their own `az login` gives the saved app a role: Reader to list, Website Contributor to restart, Azure Kubernetes Service Contributor Role to scale. The documentation page has the full table.\n\n**Windows Server 2025: command-line tools start again**\n\nThere, a program inside the sandbox may not open `NUL`, so no connector that works through a command-line tool (AWS, Google Cloud, Kubernetes, infrastructure and others) could start it. The new test `connector-cli-start.sandbox.test.ts` runs the connectors' own start helper in the real sandbox on Windows, macOS and Linux.\n\nAlso in 0.39.1 to 0.39.4: an Obsidian error no longer shows where the vault is on disk, and a monday.com value that is not text is shown as JSON.\n\n**Security**\n\n- No refusal is loosened. The two Azure reads stay refused to teammates and to share files, and the restart and the scale stay out of the model's reach (owner ruling OR-97-1). Their stated reason was the `az` command, which is gone, so the texts now say why the refusal stays.\n- The guard that proves the Azure connector never puts a caller's value into a command line read five files. It now reads every file but the sign-in. It fails on 0.39.0 and passes on 0.39.4.\n- The Azure connector's sandbox no longer gets to read `/opt/az` on Linux: nothing it runs needs it.\n- `audit:connector-hosts` asked for a new reading of the connector. I read it: the same two hosts, both declared.\n\n**Also here**\n\n- Tests that pin the connectors' source text follow three helpers that were renamed (`jsonBody` to the shared `jsonInit`, `stringList` to `strings`). I compared old and new: they send the same. GitHub and GitLab now share one request helper, so it has a pin of its own.\n- The sync scheduler had a `retentionDays` setting that nothing read. It is gone.\n- The documentation site showed a workflow step that \"sends a Slack message\". A plain step only reads and writes text, so it could never send anything. The page now shows a `write` step instead. The Outlook page lists `outlook_draft_create`.\n\n**Checked here (Windows):** `preflight:fast`; the tests of the connector writes, the sandbox lists, sharing, federation and every test that reads the connectors package; the new sandbox test. **Not checked:** the restart and the scale against a real Azure subscription, and the vendors' own command-line tools inside the sandbox.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T15:57:06+02:00",
+          "tree_id": "63a853695fa186cbf828f6ada2baf98d017f6e3e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/af74d5145a13825a6f455096b2b3f454846355ce"
+        },
+        "date": 1798466965231,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 213.82756974999901,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 211.47503304999992,
             "unit": "ms"
           }
         ]
