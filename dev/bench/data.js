@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798437954933,
+  "lastUpdate": 1798438416067,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0f1ad1c798085f90a99239114c35c926410c5e45",
-          "message": "test(gateway): move the shared security-invariants test helpers to test/helpers (split prep) (#2083)\n\n## What\n\nStep 0 of splitting `packages/gateway/src/security-invariants.test.ts`\n(about 17.8k lines) into one file per invariant. This PR moves ONLY the\nshared top-level helpers into\n`packages/gateway/test/helpers/security-invariants.ts`. No test moves,\nno assertion changes.\n\nMoved (each was used by more than one describe block): `reachRunner`,\n`baseInvariantWriteCtx`, `fakeVault`, `SRC_ROOT`, `REPO_ROOT`, `read`,\n`readDirConcat`, `readDirFiles`, `grepRepo`, and the mid-file fixtures\n`WriteUnderTest`, `confirmableInput`, `censusPrepareReply`,\n`censusCapabilities`, `writesUnderTest`, `freshEgressDb` (with its lazy\nmigrated-template cache, still one instance per process) and\n`egressRows`.\n\nDeliberately left in the test file: `AGENT_PROPOSER` (used only by I20),\n`productionTsUnder`, `signTrustStatementDyn`, `moduleSpecifiers`\n(single-block helpers).\n\nThe helper lives under `test/`, not `src/`, because `readDirFiles` and\n`grepRepo` scan `packages/gateway/src` and skip only `*.test.ts`. A\nhelper in `src/` would be scanned as production code. Every scan root is\nunder `packages/gateway/src` or other `src` trees, so none of them sees\nthe new file.\n\n`REPO_ROOT` is now `resolve(import.meta.dir, \"../../../..\")` from the\nhelper and `SRC_ROOT` is `REPO_ROOT/packages/gateway/src`, equal to the\nold values. The in-block `import.meta.dir` uses (chatops, tribal,\ntrust-blocks, trust-keys, connector-writes, agent-tools) now use\n`SRC_ROOT`, which is identical to the old value. Unused imports were\nremoved from the test file.\n\n## Evidence\n\n- JUnit before and after (sorted describe path, test name, status):\nidentical. 665 tests, 665 pass, 0 skipped, 0 failed on both sides; 4758\n`expect()` calls on both.\n- `expect(` occurrences: test file 2572 before and 2572 after; helper 0.\n- `bun run typecheck`, `bun run typecheck:tests` (no new baseline\nerrors) and `bun run preflight:fast` pass, including\n`audit:import-meta-dir` and the structure audits.\n\n## Docs\n\nNo doc describes where these helpers live. The five core status docs\n(CLAUDE.md and GEMINI.md status paragraph, roadmap, architecture,\ndocs/README, cli-reference) need no change for a test-only refactor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Consolidated shared helpers for security-invariant tests and\nstandardized how they locate and inspect source files.\n* Added reusable test support for connector-write scenarios and\negress-ledger checks.\n  * No changes to production behavior or user-facing functionality.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-22T22:04:55+02:00",
-          "tree_id": "1a09d6d3acb13e02a163b692a11c5890beef41ef",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0f1ad1c798085f90a99239114c35c926410c5e45"
-        },
-        "date": 1795378578137,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 270.99718614999654,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 269.67064419999804,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 296.7901229999952,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c228974ae36c451e31697c97c60da954c17e4a3c",
+          "message": "feat(cli): nimbus tui in one column, with readable answers and safer approvals (#2727)\n\n## Problem\n\n`nimbus tui` split the terminal into bordered boxes: connectors,\nwatchers, sub-tasks and results side by side. The answer got the\nsmallest part, its Markdown was printed raw, and text could not be\nscrolled back.\n\n## Change\n\nOne column, the way terminal chat programs look today:\n\n- A header with the version and the model, and whether the model runs on\nthis computer.\n- The conversation is printed once and stays in the terminal's own\nscrollback. Answers show headings, lists, bold, code and links.\n- A working line with the seconds, an input box, and one status line\nwith the connectors that are fine and those that need attention.\n- An approval shows the full prompt in the conversation and a small box\nwith Approve and Reject. Reject is preselected. An approving key counts\nonly when the box has been on screen for a second, no other key was\npressed just before, and it came alone, so typing or a paste can't\napprove anything. Esc rejects.\n- Pasted text with line breaks stays text and is not sent.\n- Holding Ctrl+C stops the answer and no longer exits the app.\n- A model error that arrives together with the reply to the question is\nnow shown. The app stayed at \"Answering\" before.\n\nThe keys `q` and `d` in the approval box are gone.\n\nOnly the CLI changes: no IPC method, gateway code or dependency. The\nslash commands come in a second pull request.\n\nTested with 249 tests, one group of them in a real pseudo terminal (one\nCtrl+C, a held one, a paste with a line break, a lone Esc, two presses\nto exit).\n\n## Who must act\n\nNobody.\n\nCloses #2708\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* The CLI TUI now uses a single-column layout with formatted\nconversation responses, a multiline input box, and a compact status\nline.\n* Approval prompts offer clear approve and reject choices. Approval is\naccepted only after the prompt has been visible briefly and input has\nbeen idle.\n* Keyboard controls, pasted input, terminal resizing, and gateway\ndisconnect and reconnect behavior have been updated.\n* **Documentation**\n* CLI guides and smoke-test checklists now reflect the updated interface\nand controls.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T05:57:06Z",
+          "tree_id": "b923118e82ac52f53c03d14da9fbbfad0c0decbf",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c228974ae36c451e31697c97c60da954c17e4a3c"
+        },
+        "date": 1798438411458,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.0496272000013,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 210.16010955000274,
             "unit": "ms"
           }
         ]
