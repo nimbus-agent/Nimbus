@@ -170,6 +170,17 @@ describe("AnswerTextFilter", () => {
     }
   });
 
+  test("a long text made to be slow is not", () => {
+    const rows = [`https://evil.example/${".".repeat(2_000)}x `, `[${"a.".repeat(150)}](`, "&#x"];
+    for (const row of rows) {
+      const text = row.repeat(Math.ceil(200_000 / row.length));
+      const start = performance.now();
+      run(text);
+      // Milliseconds when linear; the slow kind takes minutes.
+      expect(performance.now() - start).toBeLessThan(10_000);
+    }
+  });
+
   test("ordinary text is held back by a word at most", () => {
     const filter = new AnswerTextFilter(isKnown);
     const text = ORDINARY.slice(0, 5).join("\n");

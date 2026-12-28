@@ -1,4 +1,4 @@
-import { type IsKnownUrl, knownUrls, webHref } from "./known-urls.ts";
+import { type IsKnownUrl, knownUrls, trimEndOf, webHref } from "./known-urls.ts";
 import { breakHost, describeUncheckedLink } from "./unchecked-link.ts";
 
 /**
@@ -21,7 +21,8 @@ const WORD_PART_CHARS = 200;
 const SEPARATOR_CHARS = 6;
 /** In an HTML attribute a numeric one needs no `;`. */
 const ENTITY = /&(?:#(?:x[0-9a-f]{1,8}|\d{1,8});?|[a-z0-9]{1,9};)/gi;
-const UNFINISHED_ENTITY = /&(?:#(?:x[0-9a-f]{0,8}|\d{0,8})?|[a-z0-9]{1,9})?$/i;
+/** The longest one that can still go on, `&#x` and eight digits. */
+const UNFINISHED_ENTITY_CHARS = 11;
 
 /** Schemes that need no `//` (a browser reads `https:/host` as `https://host`). Every `letters://` counts as a link without being listed. */
 const BARE_SCHEMES = new Set(
@@ -94,18 +95,31 @@ function decodeEntity(entity: string): string {
   const numeric = /^&#(?:x([0-9a-f]+)|(\d+));?$/i.exec(entity);
   if (numeric === null) return NAMED_ENTITIES[entity.slice(1, -1)] ?? entity;
   const code = numeric[1] === undefined ? Number(numeric[2]) : Number.parseInt(numeric[1], 16);
-  return code < 0x80 && code !== 0x26 ? String.fromCharCode(code) : entity;
+  return code < 0x80 && code !== 0x26 ? String.fromCodePoint(code) : entity;
+}
+
+/** The start of an encoded character at the end of the text, when more of it may come. */
+function unfinishedEntity(text: string): string {
+  const at = text.lastIndexOf("&");
+  if (at === -1 || text.length - at > UNFINISHED_ENTITY_CHARS) return "";
+  const tail = text.slice(at);
+  return /^&(?:#x?[0-9a-f]*|[a-z0-9]*)$/i.test(tail) ? tail : "";
 }
 
 /** Endings by which a word in a label reads as a site; `run-ask.ts` or `README.md` does not. */
-const SITE_IN_LABEL =
-  /(?:[a-z0-9-]+\.)+(?:ai|app|biz|cloud|co|com|de|dev|edu|eu|gov|il|info|io|me|net|org|uk|us)\b/gi;
+const SITE_ENDINGS = new Set(
+  "ai app biz cloud co com de dev edu eu gov il info io me net org uk us".split(" "),
+);
 const LABEL_MAX_CHARS = 300;
 
 /** `[bank.example.com](https://docs.example/x)`: the label names a site that the link does not go to. */
 function namesAnotherSite(label: string, host: string): boolean {
-  const sites = label.toLowerCase().match(SITE_IN_LABEL) ?? [];
-  return sites.some((site) => host !== site && !host.endsWith(`.${site}`));
+  return label
+    .toLowerCase()
+    .split(/[^a-z0-9.-]/)
+    .map((word) => trimEndOf(word, "."))
+    .filter((word) => word.includes(".") && SITE_ENDINGS.has(word.split(".").at(-1) ?? ""))
+    .some((site) => host !== site && !host.endsWith(`.${site}`));
 }
 
 /** Markdown reads `https\://` as `https://`. */
@@ -147,7 +161,7 @@ export class AnswerTextFilter {
   }
 
   private take(text: string, final: boolean): void {
-    this.entity = final ? "" : (UNFINISHED_ENTITY.exec(text)?.[0] ?? "");
+    this.entity = final ? "" : unfinishedEntity(text);
     this.held += text
       .slice(0, text.length - this.entity.length)
       .replaceAll(ENTITY, decodeEntity)
@@ -271,7 +285,7 @@ export class AnswerTextFilter {
     const { length, ended } = linkLength(text);
     if (!ended && !final) return undefined;
     const whole = text.slice(0, length);
-    const raw = whole.replace(/[.,;:!?'*_~]+$/, "");
+    const raw = trimEndOf(whole, ".,;:!?'*_~");
     if (raw === "") return { take: 1, out: text.charAt(0) };
     const known = this.knownLink(whole, text) ?? this.knownLink(raw, text);
     if (known !== undefined) return known;
@@ -279,7 +293,8 @@ export class AnswerTextFilter {
     const note = describeUncheckedLink(url);
     // Cut at the limit: what follows must not join the end of the note to a new address.
     const rest = length === LINK_MAX_CHARS ? " ... " : "";
-    return { take: raw.length, out: `${this.lastTwo === "](" ? note : `(${note})`}${rest}` };
+    const shown = this.lastTwo === "](" ? note : `(${note})`;
+    return { take: raw.length, out: shown + rest };
   }
 }
 

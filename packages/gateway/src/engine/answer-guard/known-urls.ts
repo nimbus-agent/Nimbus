@@ -18,8 +18,15 @@ export function knownUrls(urls: Iterable<string>): ReadonlySet<string> {
   return known;
 }
 
+/** Without the characters of `ends` at its end. A loop: `/[...]+$/` is slow on a long row of them. */
+export function trimEndOf(text: string, ends: string): string {
+  let end = text.length;
+  while (end > 0 && ends.includes(text.charAt(end - 1))) end -= 1;
+  return text.slice(0, end);
+}
+
 /** The web addresses in the user's own text, each also without the punctuation that ends a sentence. */
 export function urlsIn(text: string): string[] {
   const found = text.match(/https?:\/\/[^\s<>"`|^{}[\]]+/gi) ?? [];
-  return found.flatMap((url) => [url, url.replace(/[).,;:!?'*_~]+$/, "")]);
+  return found.flatMap((url) => [url, trimEndOf(url, ").,;:!?'*_~")]);
 }

@@ -6,7 +6,7 @@ const PATH_MAX_CHARS = 80;
 function plainPath(path: string): string {
   const clipped = path.length > PATH_MAX_CHARS ? `${path.slice(0, PATH_MAX_CHARS)}...` : path;
   return clipped
-    .replaceAll(/[!()[\]<>`*|\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    .replaceAll(/[!()[\]<>`*|\\]/g, (c) => `%${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}`)
     .replaceAll("//", "/ /")
     .replaceAll(":", "[:]")
     .replaceAll(/www\./gi, (w) => `${w.slice(0, -1)}[.]`);
