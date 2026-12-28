@@ -1,0 +1,4 @@
+- **2026-12-28: Jira and Confluence syncs no longer depend on the account's time zone (`packages/gateway/src/connectors/jira-sync/search.ts`, `connectors/confluence-sync.ts`; no schema, invariant or IPC change).**
+  What changed: each sync after the first asked for what changed since a date and time written in UTC, but such a time carries no zone and may be read in the account's own. West of UTC the search would then start hours too late and skip changes made in between. Both now ask for what changed in the last N minutes, which means the same everywhere, and drop what is older than the last sync.
+  Stated bounds: found by reading the code and tested against a fake Jira; not observed on a real account west of UTC.
+  Who must act: owners whose Jira or Confluence account is set west of UTC can run `nimbus connector sync jira --full` (or `confluence`) once; it fetches the last 30 days again.
