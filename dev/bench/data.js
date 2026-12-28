@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798435306150,
+  "lastUpdate": 1798436612763,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "96bc6a590677cea94205c0017ed0da64d6797a74",
-          "message": "feat(gateway): remediation dry run, read the target and predict the outcome without running it (Phase 17) (#2079)\n\nPhase 17's \"Confidence + evidence + dry-run remediation\" row. IC5a\nalready shipped the confidence, the evidence and the blast radius; this\nadds the dry run.\n\n## What it does\n\n`nimbus incident remediate <id> --pick N --dry-run [--json]` (IPC\n`incident.dryRun { id, proposalId }`) runs ONLY the proposal's row's\nbefore-state reads:\n- **What runs:** `ToolExecutor.readBeforeOnly`, on a remediation\nexecutor built for that one call (`dryRun: true`). A real run's executor\nnever carries the flag, and a test pins that.\n- **The reads:** each one is gated, audited, I29-ledgered and\nincident-linked, and refused rather than prompted when policy would need\napproval.\n- **The write:** never gated, never prompted for, never dispatched.\nNothing is claimed and nothing is written to `incident_proposal`.\n- **The reply:** the reader's display fields, plus a prediction from\n`connectors/connector-writes/dry-run-predict.ts` (`would_change`,\n`no_change`, `uncertain` or `none`), computed from the captured machine\nvalues. Those values are never returned.\n\n| Tool | Prediction |\n| --- | --- |\n| LaunchDarkly toggle, Flagsmith set | the `on` / `enabled` value before\nand after; a Flagsmith call that also sets a value is `uncertain` |\n| EC2 stop / start | `running` to `stopping` (or `stopped` to\n`pending`); a settled state is no change; anything else is uncertain |\n| ECS update | the task definition before and after |\n| Argo CD rollback | from the current history id to the target's\nrevision. **The capture gained `autoSync` and the retained\n`historyIds`**, so auto-sync on, or a target no longer retained, reads\n`uncertain` (Argo would refuse it) |\n| PagerDuty / JSM ack and close | the current state only, no prediction\n(their readers have no captures) |\n\nThe rest of the change:\n- **Advisory mode** refuses the dry run first, like `remediate`.\n- **Error codes:** a running proposal is `ERR_PROPOSAL_BUSY`; expired\nand stale ones get their usual codes.\n- **The listing** says, per proposal, whether `--dry-run` predicts,\nshows the state only, or reads nothing.\n- **Exit codes:** the CLI exits `1` when the read was refused or\nunavailable.\n- **Every label** says `Predicted from a live read; the provider was not\nasked to simulate the change.`\n\n## Security\n\n- **I57 (b):** its text gains the dry-run paragraph and stated bounds,\nand enforcement #5 now covers the dry run. A new test, 9, pins that\nadvisory comes first, that nothing is claimed or executed, and that\nthere is exactly one `dryRun: true` caller.\n- **Static D46(c):** it gains the clause `remediation-dry-run-confined`:\n- a `.readBeforeOnly(…)` call appears only in `incident/remediation.ts`;\n- the method's own body in `engine/executor.ts` holds no\n`gateWithin(…)`, `approvalPhase(…)`, `dispatchBoundPhase(…)`,\n`.execute(…)` or `connectors.dispatch(…)`;\n  - a missing body is itself a violation.\n- **Not changed:** no migration, no new invariant number, no HITL type.\n- **Allowlist:** `incident.dryRun` is pinned NOT renderer-callable in\n`gateway_bridge.rs`. It is LAN-forbidden through the `incident`\nnamespace and owner-kind only.\n- **The prediction table** lives in `connectors/connector-writes/`\nbecause it names write tool ids (static D20).\n\n## Stated bounds\n\n- **No provider simulation:** this is a prediction from a live read. No\ninstalled connector (0.15.0) exposes a dry-run tool for any proposable\nwrite, so an Argo CD rollback `dryRun` and an EC2 `DryRun` each need a\nconnectors release with a read-classified tool. The roadmap row stays\nopen for that remainder.\n- **Point in time:** the read is a moment, and the real `remediate`\nreads again before its prompt.\n- **The listing step:** `incident.dryRun` writes nothing. The CLI\nresolves `--pick` from a listing first, which stores newly derived\nproposals like any listing, since the dry run names a stored id. With\n`revive: false` it reopens nothing and renews no TTL.\n\n## Review\n\n- **Spec:** Antigravity round 1 requested changes (9 findings). All are\nresolved: 7 as suggested, and 2 differently with stated reasons (the\nrule stays under I57 (b)'s D46(c); the listing kind is computed in\n`remediation.ts`, not `proposals.ts`).\n- **Code:** round 2 is reviewing.\n- **CodeRabbit:** four threads, all fixed:\n- `incident.proposals` takes an optional `revive: false` that only\nnarrows, and `--dry-run` sends it, so a dry run reopens no proposal and\nrenews no TTL;\n- Argo CD `automated: { enabled: false }` reads as auto-sync off in the\ncapture and in the before-state display;\n  - the D46(c) dry-run scan ignores string contents;\n- the cli-reference example says the read and the prediction are\nconditional.\n- **CI fixes:** `readBeforeOnly` gets a before-state refusal as a value\nthrough a shared non-throwing helper, so `gate()` stays the one consumer\nof `BeforeStateRefusedError`, as the B2a pin requires. The Tauri\nlockfile bumps `url` to 2.5.9 for RUSTSEC-2026-0592, which went red\nrepo-wide on 2026-11-22.\n- **Parallel stream:** R1 (#2077) owns proposal-shape changes. This PR\ntouches `proposals.ts` only in its `DRY_RUN_LINE` constant text.\n\n## Docs\n\n`docs/SECURITY-INVARIANTS.md`, `docs/architecture.md`,\n`docs/cli-reference.md`, `docs/roadmap.md` (a progress note), and the\n`nimbus-ipc` skill are updated. The hot shared docs (the\nCLAUDE.md/GEMINI.md status paragraph, the top of the CHANGELOG,\ndocs/README.md) are batched into this round's last PR (owner rule);\ntheir text is in the handoff notes.\n\n## Verification\n\n- **Local:** `bun scripts/preflight.ts --fast --no-bail` PASSED. Touched\nsuites: 598 + 33 (I57) + 865 (static) tests, all passing.\n- **Not run locally:** branch coverage. `bunfig` disables collection, so\nCI's Linux floor is the check.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCk6NpLauKU2yYCwva\n\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `--dry-run` to incident remediation. Select a proposal with\n`--pick` to read its current state and, where supported, predict the\noutcome without running the proposed action. Dry runs work without a\nterminal and support JSON output.\n* Proposal listings indicate whether an outcome can be predicted, only\ncurrent state can be shown, or no read is available. Predictions cover\nsupported feature-flag and infrastructure changes; Argo CD rollback\npredictions account for auto-sync and retained history, and may be\nuncertain.\n* Dry runs do not revive proposals, renew their time to live, or change\nproposal state. Refused or unavailable reads return a nonzero exit\nstatus.\n* **Documentation**\n* Updated CLI, security, and architecture documentation with dry-run\nbehavior and limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-22T17:59:19Z",
-          "tree_id": "0c0f0a01c7a3c7d4229111704f3071d661dd6190",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/96bc6a590677cea94205c0017ed0da64d6797a74"
-        },
-        "date": 1795370790563,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.14723219999942,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.15487495000016,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 290.9715854500042,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5fecd59ef41fb2ee2b8805f1faa8138c77b0c7d5",
+          "message": "docs: bring the guides, security page and skills in line with the code (#2716)\n\nText only. Each corrected statement was checked against the code on `main`, most of them by two independent readers.\n\n## Public promises that changed\n\nThese say less than before, because the code does less:\n\n- **Telemetry (FAQ).** It said telemetry carries no identifiers. It carries a random installation id, the version, the platform and the names of connectors and enabled extensions. It is still off by default.\n- **What is stored (FAQ, README, SECURITY).** It said that only metadata is stored. By default the index also holds item text, up to 16,384 characters per item.\n- **Approvals (HITL guide).** It said \"always, with no exceptions\". Standing approval rules, which the owner writes, are an exception.\n- **Signing key (Verify your download).** It said the key never left the maintainer's workstation. CI signs with a subkey kept in GitHub Actions secrets.\n- **`docs/SECURITY.md`:** the cipher of `nimbus data export`, what happens to the `.entropy` file, the macOS Keychain row, and what is signed for an update.\n\n## Other corrections\n\n- **Sample sessions.** `docs/README.md` and `docs/examples.md` showed three sessions that no gateway ever produced. The README now shows real output of `nimbus demo`, shortened. The sample workflow used actions a step cannot do; the new one is accepted by `nimbus run --dry-run`.\n- **Connector pages.** Sign-in commands now carry the options they need (without them the command fails), and the tables list the tools that were missing. Outlook and Teams come later.\n- **User guides.** Removed controls that do not exist, among them a Chat panel and batch approvals. Fixed commands, table names, default values and limits.\n- **`docs/roadmap.md`.** Open phases shown as next and shipped rows shown as planned. Dated records, rulings and acceptance criteria keep their text.\n- **`docs/SECURITY-INVARIANTS.md` and the skills.** Paths, test names, function names and counts. No rule promises more or less than before; counts that nothing checks are gone.\n- **`docs/ci-secrets.md` and the release pages.** Where each secret lives and who reads it, and the permissions of the release bot.\n- **Known gaps are named.** The metric `nimbus_peer_reachable` is always `0` today (#2734), and `iac_pulumi_preview` fails when it is started by the gateway.\n- **The CI template for extension authors** uses Bun 1.4, the version the gateway ships.\n\n`docs/architecture.md`, `docs/cli-reference.md`, `docs/schema-reference.md` and a few more need corrections too. They come later, because other open pull requests are changing them.\n\n## How it was checked\n\n`bun run preflight:fast`, the tests in `scripts/structure-audit`, the document audits and the documentation site build pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T07:36:41+02:00",
+          "tree_id": "4acd23aa05cafe2fca1e1fc22ff7c52fe4526532",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5fecd59ef41fb2ee2b8805f1faa8138c77b0c7d5"
+        },
+        "date": 1798436607999,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 200.7219482000004,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 198.79230115000354,
             "unit": "ms"
           }
         ]
