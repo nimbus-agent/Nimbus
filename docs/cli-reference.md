@@ -4,7 +4,7 @@ Complete reference for all `nimbus` commands. For installation see [`README.md`]
 
 **Three ways to use Nimbus interactively:**
 
-- [`nimbus tui`](#nimbus-tui) — rich Ink terminal UI (5 panes, streaming result, inline mid-stream HITL, live connector + watcher + sub-task panes). Auto-falls back to the REPL on unsuitable terminals.
+- [`nimbus tui`](#nimbus-tui) — Ink terminal UI in one column: formatted answers as they stream, an approval box, one status line. Auto-falls back to the REPL on unsuitable terminals.
 - [`nimbus repl`](#nimbus-repl) — line-based readline loop for scripts, SSH, CI, and other headless environments. `nimbus` with no arguments on an interactive shell is an alias.
 - `nimbus <command>` — one-shot commands documented below (`ask`, `search`, `query`, `run`, `status`, `doctor`, `diag`, …).
 
@@ -488,7 +488,7 @@ answer; with none configured it reports the same missing-LLM guidance.
 nimbus                          # Opens interactive session
 ```
 
-For a richer interactive experience — live connector health, sub-task progress bars, inline mid-stream HITL consent — use [`nimbus tui`](#nimbus-tui) instead.
+For a richer interactive experience — formatted answers, an approval box, connector health in a status line — use [`nimbus tui`](#nimbus-tui) instead.
 
 ---
 
@@ -896,7 +896,7 @@ nimbus decisions --json
 | `--explain` | Print the four confidence terms (`cue_strength`, `corroboration`, `source_authority`, `completeness`) and the matched cue text for every decision. |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 | `--refresh` | Run an on-demand pass now, then print the (possibly updated) brief. Fails with `ERR_DECISIONS_PASS_RUNNING` if a pass is already in flight. |
-| `--rebuild` | Clear the decision store — **including every `vetoed` row** — reset the watermark and the `[sources]` catch-up cursors, and re-mine from scratch. Without `--yes`, prints a warning and exits without touching anything: a veto is a judgement already spent, and a rebuild re-asks the model about every previously rejected candidate. |
+| `--rebuild` | Clear the decision store — **including every `vetoed` row** — reset the pass's place and the `[sources]` catch-up cursors, and re-mine from scratch. Without `--yes`, prints a warning and exits without touching anything: a veto is a judgement already spent, and a rebuild re-asks the model about every previously rejected candidate. |
 | `--yes` | Required alongside `--rebuild` to actually run the destructive rebuild. |
 
 `--refresh` and `--rebuild` cannot be combined. A pass can take several minutes (bounded by `max_llm_calls_per_pass` sequential local-model calls); on completion, a one-line summary is written to **stderr** (never stdout, so `--json`'s stdout stays JSON-only): counts of extracted/upgraded/no-model rows. If discovery stopped on its internal batch bound with source items still unscanned, that same line says so explicitly and re-running resumes from where it stopped — a pass never silently reports success over a partial scan. Unlike `nimbus glossary`, a decisions pass reports no mid-pass progress — there is no `decisions.passProgress` notification.
@@ -1009,7 +1009,7 @@ nimbus pre-review https://gitlab.com/acme/app/-/merge_requests/7 --json
 
 The thirteenth built-in agent: a risk brief for a Jira epic, a Linear project or a monday.com parent item, built from similar past ones of the same tracker already in the local index. Four sequential lanes — resolve the epic to its affected services, build an IDF-weighted service-overlap cohort of closed epics touching those services, compute five structural risks over that cohort (cycle-time overrun, size overrun, review drag, incident coupling, abandonment), and read recurring blocker themes mined by the background pass (schema **V53**). It then proposes — but never arms — one paused `incident_opened` watcher per affected service that resolves to a configured deployment-service id.
 
-**Trackers are never blended.** A Jira epic is compared only with closed Jira epics, and a Linear project (indexed as `linear:project` items by the Linear sync, archived included, listed at most every 30 minutes) only with closed Linear projects; cohort rates never mix them. **Narrower within Jira:** `--service` overrides aside, affected-service derivation walks `parent_key`-linked children, which `jira-sync.ts` only populates for **team-managed** projects — a company-managed epic resolves to zero derived services. **For a Linear project** the children are the issues carrying its `project_id`, and an issue reaches a service only through a pull request whose title or opening text names the issue identifier (for example `ENG-123`) and that was indexed AFTER the issue (`nimbus index regraph` re-links earlier ones); issues older than the 30-day first-sync window are not indexed unless widened with `nimbus index rebody --service linear --since <days>`; cycle time runs from the project's creation, not its start date. Theme mining reaches a Linear project only if it was updated after the theme pass's single watermark, so a brief may say "Up to N closed Linear project(s) may not have been mined for themes" (an upper bound: a project mined with no theme looks the same), and `--refresh` does not reach those. Any other tracker prefix (e.g. `asana:`) is reported as an unsupported-tracker gap, not silently ignored. **For a monday.com parent item** (`monday:<item id>`) the children are its subitems, and one reaches a service only through a pull request that names its address (title or first 512 characters); only the latest five comments are indexed. A reference that is not indexed, or has no indexed subitem, is an error.
+**Trackers are never blended.** A Jira epic is compared only with closed Jira epics, and a Linear project (indexed as `linear:project` items by the Linear sync, archived included, listed at most every 30 minutes) only with closed Linear projects; cohort rates never mix them. **Narrower within Jira:** `--service` overrides aside, affected-service derivation walks `parent_key`-linked children, which `jira-sync.ts` only populates for **team-managed** projects — a company-managed epic resolves to zero derived services. **For a Linear project** the children are the issues carrying its `project_id`, and an issue reaches a service only through a pull request whose title or opening text names the issue identifier (for example `ENG-123`) and that was indexed AFTER the issue (`nimbus index regraph` re-links earlier ones); issues older than the 30-day first-sync window are not indexed unless widened with `nimbus index rebody --service linear --since <days>`; cycle time runs from the project's creation, not its start date. Theme mining reaches a Linear project only if it was indexed after the last theme pass, so a brief may say "Up to N closed Linear project(s) may not have been mined for themes" (an upper bound: a project mined with no theme looks the same), and `--refresh` does not reach those. Any other tracker prefix (e.g. `asana:`) is reported as an unsupported-tracker gap, not silently ignored. **For a monday.com parent item** (`monday:<item id>`) the children are its subitems, and one reaches a service only through a pull request that names its address (title or first 512 characters); only the latest five comments are indexed. A reference that is not indexed, or has no indexed subitem, is an error.
 
 ```text
 Usage: nimbus pre-mortem <epic-ref> [--service <name>]... [--json] [--refresh] [--repropose]
@@ -1175,6 +1175,7 @@ The sixteenth built-in agent: your own activity over a window, assembled entirel
 ```bash
 nimbus standup
 nimbus standup --since 3d
+nimbus standup --all
 nimbus standup --format slack
 nimbus standup --json
 ```
@@ -1184,6 +1185,7 @@ nimbus standup --json
 | Flag | Description |
 |---|---|
 | `--since <duration>` | Lookback window (default: `24h`); accepts `<n>h` / `<n>d`, etc. Capped at **90 days** by `agents.standup` — a longer window parses locally and is then refused by the gateway. |
+| `--all` | List up to 50 entries per section instead of the newest 10. |
 | `--format <markdown\|slack\|plain>` | A text transform over the brief's own Markdown (default `markdown`) — never a re-render from the typed findings, so a synthesized rewrite's prose survives the transform. |
 | `--json` | Print the typed findings instead of the brief. |
 
@@ -1212,7 +1214,9 @@ nimbus standup --json
 
 **Slack activity is summarised by THREAD as well as by message** (`N messages across M threads`), because eleven replies in one thread is one conversation rather than eleven items of work. Only Slack messages are counted; Discord messages are not.
 
-**Entry lists are capped at 50 per lane**, so a chatty day is not handed wholesale to the synthesis model. `counts` (visible via `--json`) always carries the true pre-cap total per lane, so the truncation is recoverable.
+**Each section lists its newest 10 entries** and says how many more there are (`_and 25 more_`); `--all` lists up to 50, and so does `--json`. When the default of 10 left something out, a line on stderr names `--all`, so it is not pasted with the text; `--all` and `--json` print no such line. Other callers of `agents.standup` set the number with `perSection` (1 to 50, default 50).
+
+**`## Reviews given` lists pull requests**, each once, with the number of your reviews and the time of the newest. GitHub stores every reply in a review as a review of its own, so one pull request can have many. The single reviews are in `reviews` of `--json`. `counts` (visible via `--json`) always carries the true pre-cap total per lane, so the truncation is recoverable.
 
 **Read-only:** never triggers HITL, never makes a live connector API call. Not reachable over the local HTTP API, nor as an MCP tool, nor from ChatOps — `agents.standup` is served on the local IPC socket and is on the Tauri `ALLOWED_METHODS` allowlist (I7, since the role-packs desktop change), where the caller is the local owner. Unlike `nimbus changelog`'s exclusion, the external exclusion is not a sequencing decision: this brief is owner-scoped by construction, so an external caller cannot ask about *itself* and would instead receive the gateway owner's day. An external surface for it needs a way to establish who is asking first. It **is** eligible for `nimbus fleet`, which is a different principal — owner-configured in advance, running in-process, and about its own owner.
 
@@ -4659,29 +4663,35 @@ Only `false` carries meaning, matching `nimbus exec`'s and `nimbus fleet`'s lock
 
 ### `nimbus tui`
 
-Launch the rich Ink terminal UI for interactive sessions.
+Launch the Ink terminal UI for interactive sessions.
 
 ```bash
 nimbus tui
 ```
 
-**Panes** (Option-1 "classic split" layout):
+**The screen** is one column, read from top to bottom:
 
-- **Query input** (top bar) — type a query; `Enter` submits.
-- **Result stream** (main area) — tokens render live; scrollback preserved via Ink `<Static>` so prior output never re-renders.
-- **Connector health** (right column) — polls `connector.listStatus` every 30 s; renders `●` / `◐` / `○` glyphs for `ok` / `degraded` / `down`.
-- **Watchers** (right column) — polls `watcher.list` every 30 s; shows N active, M firing, plus up to 5 firing watcher names (truncates beyond with `…N more`).
-- **Sub-tasks** (right column) — event-driven via `agent.subTaskProgress`; renders a progress bar + status glyph per sub-task, truncated beyond 8 rows with `…N more (M total)`. Clears when a new query is submitted. **Today this pane stays empty:** nothing in the gateway emits `agent.subTaskProgress`.
+- A header: the gateway's version, the model for questions and where it runs. It names only what it was told.
+- The conversation. A finished block of an answer (a paragraph, a closed code block) is printed once and formatted: headings, lists, code, quotes, `**bold**`, `*italic*` and links, with the address shown. Tables and anything else are shown as written. After each answer a dim line gives the model, `on this computer` or `remote`, and the seconds.
+- The running part of the answer. Only its last rows are drawn, so the screen never jumps; `… N lines above` stands for the rest, which appears when its block is complete.
+- A working line (`Thinking…` or `Answering…`, with the seconds) while a question runs.
+- The input box, or the approval box while a request is open.
+- A status line: how to leave on the left; on the right `N connectors ok · M need attention`, and `K watchers fired` for watchers that fired in the last 15 minutes. It says `checking connectors…`, `connector status unavailable` or `watchers unavailable` instead of a count it does not have, and `(stale)` when the counts are old. It is left out when the terminal is too narrow.
 
-**Interaction:**
+**The input box:**
 
-- `Up` / `Down` cycles history from `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
-- `Ctrl+C` once during a stream → stops the model and prints `(canceled by user)`; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
-- **Mid-stream HITL** — when a running action needs approval, a `──[ consent required ]──` banner shows the gateway's whole prompt inline, and the prompt switches to `nimbus[hitl]>` with single-keystroke capture. Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the banner takes single keys only: use `nimbus ask` for it.
-  - `a` — approve current action
-  - `r` — reject current action
-  - `d` — show details (no-op; the whole prompt is already shown)
-  - `q` — stop the model, reject all remaining actions and exit
+- `Enter` sends. `Up` / `Down` walks the history in `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
+- `Left`, `Right`, `Home`, `End`, `Ctrl+A`, `Ctrl+E`, `Ctrl+U`, `Ctrl+W`, `Backspace` and `Delete` edit the line.
+- A paste keeps its line breaks and never sends or approves anything. The box shows at most six lines of it. When a paste stops halfway for 2 s, keys are read as its text until its end arrives or you press `Ctrl+C`; the box says so.
+- You can type the next question while an answer runs; `Enter` then waits for the answer to end.
+
+**Stopping and leaving:**
+
+- `Ctrl+C` while a question runs or a request is open stops it, declines what is open and prints `(canceled by user)`. That press does not count toward leaving, and a held key cannot close the app.
+- `Esc` stops the answer in the same way.
+- With nothing running, `Ctrl+C` twice within 2 s exits.
+
+**Approvals:** the gateway's whole prompt is printed to the conversation, and a box under it offers `Approve (a)` and `Reject (r)`, with **Reject selected**. `a`, `r`, or `Up`/`Down` and `Enter` answer; `Esc` rejects this one request and the run goes on; `Ctrl+C` stops everything. So that a key meant for something else cannot approve, an approving key counts only once the box has been on screen for 1 s and no other key was pressed in the last 500 ms (the box says `Read the action first`). Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the box takes single keys only: use `nimbus ask` for it.
 
 **Automatic fallback** (invokes `nimbus repl` instead, no Ink render) when any of these hold:
 
@@ -4693,19 +4703,19 @@ nimbus tui
 
 Fallback path prints exactly one reason (first match wins) to stderr before handing off to the REPL.
 
-**Responsive layout:**
+**Terminal size:**
 
-- Below 100 columns: collapses to a single-column layout with a compact status bar replacing the right column.
-- Below 20 rows at any time: Ink unmounts cleanly with a one-line notice; relaunch after resizing.
+- The boxes follow the width. Text already printed is not wrapped again when the terminal is resized.
+- Below 20 rows at any time the app stops what is running and exits with code 0; relaunch after resizing.
 
 **Gateway-offline behavior:**
 
-- Top banner: `⚠ Gateway disconnected — reconnecting…`
-- Poll panes show last-known data with a `(stale)` marker.
-- Input dimmed and disabled; `Ctrl+C` still exits.
-- Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats). Input re-enables on reconnect; `✓ Reconnected` fade confirms recovery.
+- A line above the input box: `⚠ Gateway disconnected — reconnecting…`
+- The status line keeps the last counts, marked `(stale)`.
+- Typing still works and `Enter` keeps the text; one `Ctrl+C` exits.
+- Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats).
 
-**Cancel note:** `Ctrl+C` ends the answer where it is (the text already shown stays) and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An approval that is open for that answer is declined. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
+**Cancel note:** a stop ends the answer where it is (the text already shown stays) and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An approval that is open for that answer is declined. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
 
 ---
 
@@ -5055,7 +5065,7 @@ nimbus connector resume github
 
 ### `nimbus connector set-interval <name> <duration>`
 
-Override the sync interval for a connector. A sync that is overdue when the gateway starts runs after its interval or five minutes, whichever is shorter. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
+Override the sync interval for a connector. A sync that is overdue when the gateway starts runs after its interval or five minutes, whichever is shorter. The shortest interval is one minute; a shorter one is refused. A change made during a sync, like a pause or a resume, stays when the sync ends. The duration is unit-suffixed (`ms`, `s`, `m`, `h`) — a bare number is rejected with `Invalid duration "300" (use e.g. 5m, 1h, 30s)`.
 
 ```bash
 nimbus connector set-interval github 5m
@@ -5305,7 +5315,7 @@ The CLI asks for confirmation before it sends `connector.remove`. Declining the 
 
 **A Wave 4 (infra or production) connector write is the exception to every non-interactive answer.** Its consent request carries a confirm text (`<service>/<verb> <target>`, for example `github/merge acme/api#42`); the CLI prints the prompt, then asks `Type exactly <text> to approve`, and approves only on that text typed exactly (compared exactly as typed: no trimming, case matters; an empty answer or Ctrl-C declines). `--yes` and `--script-consent-source` (and `NIMBUS_SCRIPT_CONSENT_SOURCE`) cannot type it: both DENY the request and print `[consent] this action needs a typed confirmation, which --yes and scripted consent cannot give; denied. Run it interactively.` on stderr; a scripted decision line is not consumed by it and the script file takes no `typed` field.If the Gateway rejects the removal anyway (for example an org policy that forbids it), the command exits non-zero with the rejection reason and removes nothing.
 
-**Google and Microsoft connectors can share a sign-in.** Removing one signs out only that connector, and it stays signed out after a Gateway restart; `nimbus connector auth <name>` brings it back. The provider's other connectors stay signed in. A Google connector that used the shared key (`google.oauth`) gets its own copy, and the shared key is deleted. Microsoft's shared key (`microsoft.oauth`) stays while another Microsoft connector is signed in, because they all use it; each one's own key says whether it is connected. Removing the last one deletes every key of that provider.
+**Google and Microsoft connectors can share a sign-in.** Removing one signs out only that connector, and it stays signed out after a Gateway restart; `nimbus connector auth <name>` brings it back. The provider's other connectors stay signed in. A Google connector that used the shared key (`google.oauth`) gets its own copy, and the shared key is deleted. Each Microsoft connector signs in for itself: `nimbus connector auth <name>` saves its token under its own key and leaves the others' alone. A shared key (`microsoft.oauth`) from an earlier version still serves the connectors its token covers, and no sign-in writes it. A removal keeps it while a kept connector can use it; otherwise it puts a kept connector's own token in its place, or deletes the key when there is none. Removing the last one deletes every key of that provider.
 
 **An extension-backed id is refused.** When the id is one an approved extension syncs under — its `ext_` id, or the legacy connector id it is bound to (for example `readwise` once a Readwise extension is bound to it) — the Gateway refuses with `ERR_CONNECTOR_IS_EXTENSION` (JSON-RPC `-32602`), naming `nimbus extension remove <extension-id>`, and removes nothing. That command is the one removal path for such a connector: it also stops the extension and withdraws its approval, which `connector remove` would leave running. `nimbus connector pause`, `resume` and `sync` still work for the id.
 
@@ -5468,6 +5478,14 @@ nimbus config set llm.local_model       llama3.1
 nimbus config set llm.prefer_local      true
 ```
 
+When no setting has that name, the value is still written, the exit code is `0`, and a line on stderr says so, with the nearest known name when there is one:
+
+```text
+Written, but [llm] has no setting "local_modle"; did you mean "local_model"?
+```
+
+The check uses the CLI's own list of settings, so it needs no running Gateway.
+
 Cloud vendors are **not** configured this way — they need a whole `[llm.remote.<vendor>]` table plus a Vault key, so use `nimbus config edit` and `nimbus vault set`. See [Configuration File](#configuration-file) below.
 
 ---
@@ -5515,7 +5533,18 @@ The notes list `pack "<id>" skipped: <reason>` for each pack layer the gateway s
 
 ### `nimbus config validate`
 
-Validate each existing user layer (`nimbus.toml` and the active profile's file) against the schema. Exits `0` on success, `1` on error. A file without a root `schema_version` key is valid and gets no warning: nothing reads that key, and the files `nimbus init` and `nimbus config set` write do not carry it.
+Check each existing user layer (`nimbus.toml` and the active profile's file). Exits `0` on success, `1` on error. A file that cannot be read is an error.
+
+A table or key that nothing reads is a warning, not an error, and does not change the exit code. It may be a misspelling, or come from a newer Nimbus. Each warning names the file, the table and the key, never a value, with the nearest known name when there is one:
+
+```text
+warning: nimbus.toml: [llm] has no setting "local_modle"; did you mean "local_model"?
+warning: nimbus.toml: there is no section [lm]; did you mean [llm]?
+```
+
+A line that starts with `[` and is not a section header is reported too, because the lines under it are not read. At most 20 warnings are shown, then a count of the rest. `nimbus doctor` prints the same warnings as `[warn] Config:` lines; they do not change its exit code. Pack and team files are not checked, and a wrong value of a known key is not reported.
+
+`schema_version` and `profile_name` above the first table get no warning: Nimbus writes them itself.
 
 ```bash
 nimbus config validate
@@ -5567,10 +5596,10 @@ provider = "local"              # local | openai
 
 [telemetry]
 enabled = false
-endpoint = "https://telemetry.nimbus-agent.dev/v1/collect"
+endpoint = "https://telemetry.nimbus-agent.dev/v1/ingest"
 
-[filesystem]
-# roots = ["/home/user/projects", "/home/user/documents"]
+# [[filesystem.roots]]           # one block for each folder to index
+# path = "/home/user/projects"
 
 [updater]
 # enabled = true
@@ -7878,6 +7907,8 @@ nimbus watch list                # All watchers + enabled state + last-fired tim
 nimbus watch pause <watcher-id>  # Stop firing without deleting
 nimbus watch resume <watcher-id> # Re-enable a paused watcher
 ```
+
+An id that no watcher has is an error (exit `1`).
 
 Output is JSON in all forms, and `--json` is accepted: pass it in scripts, because the next major version prints text without it. Each row carries its full `id`, which is the key `[watcher.chatops]` needs.
 

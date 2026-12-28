@@ -137,27 +137,22 @@ test("a term key with FTS-hostile characters degrades to zero, never throws", ()
   expect(() => computeTermStats(own.db, 'we"ird^(term)', sourceTypesFor("glossary"))).not.toThrow();
 });
 
-test("pass state defaults to a zero watermark and round-trips", () => {
-  expect(readPassState(own.db).watermarkMs).toBe(0);
-  expect(readPassState(own.db).watermarkId).toBe("");
+test("pass state defaults to a zero place and round-trips", () => {
+  expect(readPassState(own.db).arrivalSeq).toBe(0);
   writePassState(own.db, {
-    watermarkMs: 42,
-    watermarkId: "slack:m1",
+    arrivalSeq: 42,
     lastPassAt: 99,
     lastPassNew: 2,
     scannedItems: 7,
   });
-  expect(readPassState(own.db).watermarkMs).toBe(42);
-  expect(readPassState(own.db).watermarkId).toBe("slack:m1");
+  expect(readPassState(own.db).arrivalSeq).toBe(42);
   writePassState(own.db, {
-    watermarkMs: 50,
-    watermarkId: "slack:m9",
+    arrivalSeq: 50,
     lastPassAt: 100,
     lastPassNew: 1,
     scannedItems: 8,
   });
-  expect(readPassState(own.db).watermarkMs).toBe(50);
-  expect(readPassState(own.db).watermarkId).toBe("slack:m9");
+  expect(readPassState(own.db).arrivalSeq).toBe(50);
 });
 
 test("listAllKeys and clearGlossary", () => {
@@ -166,7 +161,7 @@ test("listAllKeys and clearGlossary", () => {
   expect(listAllKeys(own.db).sort()).toEqual(["a", "b"]);
   clearGlossary(own.db);
   expect(listAllKeys(own.db)).toEqual([]);
-  expect(readPassState(own.db).watermarkMs).toBe(0);
+  expect(readPassState(own.db).arrivalSeq).toBe(0);
 });
 
 test("computeTermStats with an empty source set is zero and never builds IN ()", () => {

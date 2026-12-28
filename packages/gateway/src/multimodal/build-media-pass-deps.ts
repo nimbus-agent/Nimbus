@@ -143,7 +143,7 @@ async function cloudBearerFor(
       return await getValidGoogleAccessToken(vault, service);
     }
     if (service === "onedrive") {
-      return await getValidMicrosoftAccessToken(vault);
+      return await getValidMicrosoftAccessToken(vault, service);
     }
   } catch {
     return null;

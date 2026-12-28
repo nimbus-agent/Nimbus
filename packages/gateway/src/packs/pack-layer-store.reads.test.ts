@@ -72,7 +72,40 @@ describe("read: why a listed pack is skipped", () => {
   });
 });
 
+describe("read never throws", () => {
+  test("a job check that blows up applies no pack and leaks no path", () => {
+    createPackLayerStore({ configDir: dir, onChange: () => null }).setPackLayer(
+      "default",
+      "pm",
+      CONF,
+    );
+    const store = createPackLayerStore({
+      configDir: dir,
+      onChange: () => null,
+      checkJobs: () => {
+        throw new Error(`job check failed reading ${join(base(), "pm.toml")}`);
+      },
+    });
+    writeFileSync(
+      join(base(), "pm.toml"),
+      '[[fleet.job]]\nname = "nightly"\nschedule = "0 2 * * *"\nkind = "agent"\nagent = "standup"\n',
+    );
+    const r = store.read("default");
+    expect(r.layers).toEqual([]);
+    expect(r.listError).toContain("job check failed");
+    expect(r.listError).not.toContain(dir);
+  });
+});
+
 describe("removePackLayer", () => {
+  test("a layer that cannot be deleted is reported, and the pack is already off the list", () => {
+    const store = createPackLayerStore({ configDir: dir, onChange: () => null });
+    mkdirSync(join(base(), "stuck.toml"), { recursive: true });
+    writeFileSync(join(base(), "active.json"), JSON.stringify({ version: 1, packs: ["stuck"] }));
+    expect(() => store.removePackLayer("default", "stuck")).toThrow();
+    expect(store.read("default")).toEqual({ layers: [], skipped: [] });
+  });
+
   test("a pack that was never installed removes nothing and reports no snapshot", () => {
     const store = createPackLayerStore({ configDir: dir, onChange: () => 9 });
     expect(store.removePackLayer("default", "ghost")).toMatchObject({

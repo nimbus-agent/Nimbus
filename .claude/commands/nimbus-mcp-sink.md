@@ -156,7 +156,8 @@ and `agentOffered` holds: the owner enabled the service to the row's wave and ap
 agents by name, the listed definition hashes to the stored value, policy allows `mcp_action` and
 `connector_write_model_access`, and the row is offered to the model (never a row in `MODEL_NEVER_OFFERED_TOOL_IDS`
 (`connectors/connector-writes/model-offerable.ts`): the seven mail sends, the Bitbucket merge, the owner-only iac rows, the
-four `az`/`gcloud`-read cloud rows, the pod delete) and not the Slack DM row. Anything else is `denied` with a fixed `agent_*`
+four `az`/`gcloud`-read cloud rows, the pod delete, the cost creates, the CloudHealth anomaly
+feedback, the Okta and FireHydrant writes), not the Slack DM row and not a security triage row. Anything else is `denied` with a fixed `agent_*`
 class (`agent_not_enabled`, `agent_wave`, `agent_not_approved`, `agent_policy`, `agent_no_scope`,
 `agent_never_offered`, `agent_not_offerable`, `agent_unroutable`) or `unknown` (a HITL type no row
 routes to, such as `extension.run`, `standing.rule.create` or `email.draft.create`). A `mcp_*` type is
@@ -186,20 +187,21 @@ connector allowlist. The act door's configured-ness comes from
   `capture.status` (any local client), `capture.submit`, `capture.state`, `capture.mine` and
   `capture.describe` (`mcp` only; `capture.state` answers only for ids the asking connection
   submitted, `capture.mine` lists its own, `capture.describe` returns the door's types and, for
-  approved types named by the caller, the model door's description and schema; AD3a-2b), `captures.list|get|accept|reject|revoke|purge` (owner kinds `cli`/`ui`/`unknown`; `http`,
+  approved types named by the caller, the model door's description and schema; AD3a-2b), `captures.list|get|accept|reject|revoke|purge` (owner kinds `cli`/`ui`/`unknown`; `editor` only lists and reads, I63; `http`,
   `chatops`, `fleet`, `push` refused). Both namespaces LAN-forbidden; no HTTP route; only
   `captures.list`/`captures.get` on the Tauri allowlist
   (`packages/ui/src-tauri/src/gateway_bridge.rs`).
 - **AD4 proof** (Phase 28): the executor's audit row of an accepted action names `{door, captureId, label, labelSource}` and its egress row `agent:<captureId>`. The owner reads them with `nimbus prove --by-proposer` (`audit.proveByProposer`, which compares the two ledgers capture by capture) and `nimbus audit --door agent` (`audit.listByDoor`, a filtered listing of `audit_log` that compares nothing), both `cli`/`ui` only; labels are the client's own claim.
 - **Approvals IPC** (Phase 28 AD2, `ipc/approvals-rpc.ts`, routed by `tryDispatchApprovalsRpc`):
-  `approvals.list|get|approve|decline` for a connection that DECLARED `cli` or `ui`
-  (`APPROVER_BY_KIND`; `unknown` is refused here although `captures.*` serves it). `approve` reaches the
+  `approvals.approve|decline` for a connection that DECLARED `cli` or `ui`
+  (`APPROVER_BY_KIND`; `list`/`get` also serve `editor`, `APPROVAL_READ_BY_KIND`; `unknown` is refused here although `captures.*` serves it). `approve` reaches the
   act door only through `acceptCapture` (so `acceptAction` keeps its one caller, D32(e)) around the
   connection's own consent channel, which `buildActDeps` wraps in `humanOnlyConsent` (`ipc/consent.ts`) when asked for `humanOnly` (the option also sets `ActDeps.humanOnly`; `approvals-rpc.ts` wraps nothing): an answer whose
   `answerSource` is not `human` becomes a decline. The reply is `{ id, state, outcomeRef?, errorCode?, reason? }`;
   `reason` appears only on `rejected`, escaped, and is never stored (V69 allows no code on a rejected row).
   Static D32(b)/(c) allow exactly two RPC modules, `ipc/capture-rpc.ts` and `ipc/approvals-rpc.ts`.
-  `approvals` is in the LAN denylist; not on the Tauri allowlist; no HTTP route.
+  `approvals` is in the LAN denylist; no HTTP route; the Tauri allowlist has `approvals.list|get|decline`,
+  and the desktop approves only through the shell's `approve_proposal` command.
   A connection holds at most `min(3, action_max_pending)` proposed actions; a queued action raises a
   count-only toast (`mcp-sink/capture-toast.ts`); ids come from `mcp-sink/capture-id.ts` (128 bits).
 - **CLI** (`packages/cli/src/commands/approvals.ts`): `nimbus approvals [list] [--json]`, `show <id>`,
@@ -226,6 +228,7 @@ connector allowlist. The act door's configured-ness comes from
 | `max_pending` | 100 | 1..10000 |
 | `action_ttl_hours` | 24 | 1..168 |
 | `action_max_pending` | 10 | 1..100 |
+| `approve_in` | `anywhere` | `anywhere`, `desktop` (only the app approves an action) |
 
 Out-of-range values and unknown kinds refuse at load (capability reason `config_error`); nothing
 is clamped.
@@ -261,7 +264,7 @@ is clamped.
 
 | Rule | Confines |
 |---|---|
-| (a) | the `capture` table identifier → `capture-store.ts`, `index/capture-v67-sql.ts`, `index/capture-action-v69-sql.ts` |
+| (a) | the `capture` table identifier → `capture-store.ts`, `index/capture-v67-sql.ts`, `index/capture-action-v69-sql.ts`, `index/agent-door-v97-sql.ts` |
 | (b) | `submitCapture`/`acceptCapture`/`rejectCapture`/`revokeCapture`/`purgeCapture` → `ipc/capture-rpc.ts` + `ipc/approvals-rpc.ts` + `capture-gate.ts` + `capture-gate/owner-verbs.ts` (revoke and purge) |
 | (c) | value-import / re-export / dynamic import of `capture-gate.ts` → only `ipc/capture-rpc.ts` (`import type` allowed) |
 | (d) | the four agent-row writers → their definitions + `capture-native.ts`; `writeCaptureNative`/`revokeCaptureNative` → `capture-native.ts` + `capture-gate.ts` + `capture-gate/owner-verbs.ts` |

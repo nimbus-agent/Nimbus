@@ -79,7 +79,7 @@ mock.module("@mastra/mcp", () => ({
  *
  * A stored credential that is PRESENT but cannot produce an access token is the F11 case, and
  * it has two shapes: the payload does not parse (a `GOOGLE_OAUTH_PARSE_ERRORS` message) or the
- * provider refuses the refresh token (any other message). `classifyGoogleCredentialFailure`
+ * provider refuses the refresh token (any other message). `classifyCredentialFailure`
  * splits on exactly that, so both are injectable here rather than fixed.
  */
 const googleTokenFailure = new Map<string, unknown>();
@@ -1125,7 +1125,7 @@ describe("ensureGoogleDriveMcp — a dead credential is isolated to its own serv
   });
 
   test("a refused refresh classifies differently from an unreadable payload", async () => {
-    // The other branch of `classifyGoogleCredentialFailure`. Both branches must stay reachable
+    // The other branch of `classifyCredentialFailure`. Both branches must stay reachable
     // and stay distinguishable — and neither may carry the provider's own words.
     const db = healthDb();
     const { ctx, vault } = makeCtx({ healthDb: db });

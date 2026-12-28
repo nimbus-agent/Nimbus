@@ -198,8 +198,7 @@ test("reports how many definitions are raw snippets", async () => {
   // snippet-ratio note (buildGaps returns early on lastPassAt === null), so a
   // completed pass must be on record for this test to reach that logic.
   writePassState(db, {
-    watermarkMs: 900,
-    watermarkId: "rpo",
+    arrivalSeq: 900,
     lastPassAt: 1000,
     lastPassNew: 3,
     scannedItems: 3,
@@ -214,8 +213,7 @@ test("reports how many definitions are raw snippets", async () => {
 test("omits the snippet note when every definition came from a model", async () => {
   seed("slo", { definitionSource: "llm" });
   writePassState(db, {
-    watermarkMs: 900,
-    watermarkId: "slo",
+    arrivalSeq: 900,
     lastPassAt: 1000,
     lastPassNew: 1,
     scannedItems: 1,
@@ -277,8 +275,7 @@ describe("reads under an excluding mapping", () => {
 
   function passRan(): void {
     writePassState(db, {
-      watermarkMs: 900,
-      watermarkId: "x",
+      arrivalSeq: 900,
       lastPassAt: 1000,
       lastPassNew: 1,
       scannedItems: 1,

@@ -1,12 +1,8 @@
 import { anyGoogleOAuthVaultPresent } from "../../auth/google-access-token.ts";
 import { readBitbucketVaultCredential } from "../bitbucket-credential.ts";
 import type { ConnectorServiceId } from "../connector-catalog.ts";
-import {
-  type ConnectorSecretKeyOf,
-  readConnectorSecret,
-  type SharedOAuthProvider,
-  sharedOAuthKey,
-} from "../connector-vault.ts";
+import { type ConnectorSecretKeyOf, readConnectorSecret } from "../connector-vault.ts";
+import { isMicrosoftSignedIn } from "../oauth-service-sign-in.ts";
 import * as defaultSpawners from "./connector-spawns.ts";
 import { isServiceCredentialConfigured } from "./service-credential.ts";
 import type { MeshSpawnContext } from "./slot.ts";
@@ -58,14 +54,14 @@ async function ensureIfConnectorSecretSet<S extends ConnectorServiceId>(
   }
 }
 
-async function ensureIfProviderOAuthSet(
+async function ensureIfMicrosoftSignedIn(
   ctx: MeshSpawnContext,
-  provider: SharedOAuthProvider,
-  run: () => Promise<void>,
+  spawners: CredentialSpawners,
 ): Promise<void> {
-  const v = await ctx.vault.get(sharedOAuthKey(provider));
-  if (v !== null && v !== "") {
-    await run();
+  const ids = ["onedrive", "outlook", "teams"] as const;
+  const signedIn = await Promise.all(ids.map((id) => isMicrosoftSignedIn(ctx.vault, id)));
+  if (signedIn.includes(true)) {
+    await spawners.ensureMicrosoftBundleMcp(ctx);
   }
 }
 
@@ -168,7 +164,7 @@ export async function ensureCredentialConnectorsRunning(
   spawners: CredentialSpawners = defaultSpawners,
 ): Promise<void> {
   await ensureIfGoogleOAuthPresent(ctx, spawners);
-  await ensureIfProviderOAuthSet(ctx, "microsoft", () => spawners.ensureMicrosoftBundleMcp(ctx));
+  await ensureIfMicrosoftSignedIn(ctx, spawners);
   await ensureIfServiceConfigured(ctx, "github", () => spawners.ensureGithubMcp(ctx));
   await ensureIfServiceConfigured(ctx, "gitlab", () => spawners.ensureGitlabMcp(ctx));
   await ensureBitbucketIfVaultCreds(ctx, spawners);

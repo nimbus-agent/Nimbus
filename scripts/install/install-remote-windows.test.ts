@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
   ASSET_NAME,
-  cleanupUserPathContaining,
   createZip,
   makePayload,
   PWSH_TEST_TIMEOUT_MS,
@@ -97,11 +96,14 @@ test.skipIf(skip)(
 
     const server = serveFakeRelease(zipBytes, sums);
     try {
-      const { stdout, stderr, exitCode } = await runInstallPs1(["-FromRelease", "2.2.0", "-Yes"], {
-        ...process.env,
-        LOCALAPPDATA: localAppData,
-        NIMBUS_INSTALL_BASE_URL: `http://127.0.0.1:${server.port}`,
-      });
+      const { stdout, stderr, exitCode, userPath } = await runInstallPs1(
+        ["-FromRelease", "2.2.0", "-Yes"],
+        {
+          ...process.env,
+          LOCALAPPDATA: localAppData,
+          NIMBUS_INSTALL_BASE_URL: `http://127.0.0.1:${server.port}`,
+        },
+      );
       // `not.toContain("Cannot locate")` + exit 0 + the file existing are all
       // also satisfiable by LOCAL mode if binaries happen to sit beside the
       // real scripts/install/windows/install.ps1 in this repo (they don't, but
@@ -113,10 +115,50 @@ test.skipIf(skip)(
       expect(exitCode).toBe(0);
       const installed = join(localAppData, "Programs", "Nimbus", "bin", "nimbus.exe");
       expect(await Bun.file(installed).exists()).toBe(true);
+      if (process.platform === "win32") {
+        expect(userPath).toBe(join(localAppData, "Programs", "Nimbus", "bin"));
+        // The PATH of the person who runs this test stays as it was.
+        const real = Bun.spawnSync(["reg", "query", "HKCU\\Environment", "/v", "Path"]);
+        expect(real.stdout.toString()).not.toContain(localAppData);
+      }
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
+    }
+  },
+  PWSH_TEST_TIMEOUT_MS,
+);
+
+test.skipIf(skip || process.platform !== "win32")(
+  "install.ps1 refuses beside the desktop app, before it downloads or changes anything",
+  async () => {
+    const localAppData = await mkdtemp(join(tmpdir(), "nimbus-ps1-desktop-"));
+    let requests = 0;
+    const server = Bun.serve({
+      port: 0,
+      fetch() {
+        requests += 1;
+        return new Response("not found", { status: 404 });
+      },
+    });
+    try {
+      const { stderr, exitCode, userPath } = await runInstallPs1(
+        ["-FromRelease", "2.2.0", "-Yes"],
+        {
+          ...process.env,
+          LOCALAPPDATA: localAppData,
+          NIMBUS_INSTALL_BASE_URL: `http://127.0.0.1:${server.port}`,
+        },
+        { desktopApp: true },
+      );
+      expect(stderr).toContain("The Nimbus desktop app is installed");
+      expect(exitCode).toBe(1);
+      expect(requests).toBe(0);
+      expect(userPath).toBe("");
+      expect(existsSync(join(localAppData, "Programs"))).toBe(false);
+    } finally {
+      server.stop(true);
+      await rm(localAppData, { recursive: true, force: true });
     }
   },
   PWSH_TEST_TIMEOUT_MS,
@@ -149,7 +191,6 @@ test.skipIf(skip)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },
@@ -198,7 +239,6 @@ test.skipIf(skip)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },
@@ -246,7 +286,6 @@ test.skipIf(skip)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },
@@ -290,7 +329,6 @@ test.skipIf(skip)(
       expect(await Bun.file(installed).exists()).toBe(true);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },
@@ -336,7 +374,6 @@ test.skipIf(skip)(
       expect(await Bun.file(installed).exists()).toBe(false);
     } finally {
       server.stop(true);
-      await cleanupUserPathContaining(localAppData);
       await rm(work, { recursive: true, force: true });
     }
   },

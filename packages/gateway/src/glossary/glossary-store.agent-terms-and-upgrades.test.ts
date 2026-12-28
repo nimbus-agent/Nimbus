@@ -157,15 +157,14 @@ describe("agent terms (capture sink)", () => {
     upsertAgentTerm(own.db, agent("cap_1"));
     seedCandidate("other", 1);
     writePassState(own.db, {
-      watermarkMs: 50,
-      watermarkId: "x",
+      arrivalSeq: 50,
       lastPassAt: 1,
       lastPassNew: 0,
       scannedItems: 1,
     });
     clearGlossary(own.db);
     expect(listAllKeys(own.db)).toEqual(["wal"]);
-    expect(readPassState(own.db).watermarkMs).toBe(0);
+    expect(readPassState(own.db).arrivalSeq).toBe(0);
     expect(own.db.query("SELECT COUNT(*) AS n FROM glossary_pass_state").get()).toEqual({ n: 0 });
   });
 });

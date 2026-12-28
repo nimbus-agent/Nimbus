@@ -190,3 +190,29 @@ describe("bot-PR pass: failed detail fetches are retried", () => {
     expect(fetched).toBe(true);
   });
 });
+
+describe("bot-PR pass: what it cannot use", () => {
+  test("an unreadable watched list keeps the stored state and sends no request", async () => {
+    const { run, ctx, logs } = harness(["a/a"]);
+    ctx.githubWatchedRepos = () => {
+      throw new Error("database is locked");
+    };
+    expect(await run(PREV)).toEqual(PREV);
+    expect(gh.seen).toEqual([]);
+    expect(logs.filter((l) => l.level === "warn")).toHaveLength(1);
+  });
+
+  test("a hit that is not a pull request, or names no number, is not stored", async () => {
+    const { run, db } = harness(["a/a"]);
+    route(() =>
+      search([
+        botHit("a/a", 1, { pull_request: undefined }),
+        botHit("a/a", 2, { number: undefined }),
+        botHit("a/a", 3, { repository_url: undefined }),
+        botHit("a/a", 4, { state: "closed" }),
+      ]),
+    );
+    await run(null);
+    expect(db.query("SELECT id FROM item ORDER BY id").all()).toEqual([{ id: "github:a/a#4" }]);
+  });
+});

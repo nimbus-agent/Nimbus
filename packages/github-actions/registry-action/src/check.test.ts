@@ -336,6 +336,31 @@ describe("maintainer requests in a pull request (trust layer PR 4a)", () => {
     expect(fixture.summaries[0]).toContain("acme/echo");
   });
 
+  test("the reviewer is told which key a revocation blocks, and why", async () => {
+    const keyFingerprint = "ab".repeat(16);
+    openPr((ws) =>
+      writeRequest(ws, "revoke-acme", {
+        kind: "key.revoke",
+        publisherId: "acme",
+        keyFingerprint,
+        reason: "key leaked",
+      }),
+    );
+    await run();
+    expect(fixture.summaries[0]).toContain(
+      `revoke publisher \`acme\`'s key \`${keyFingerprint}\` — \`key leaked\``,
+    );
+  });
+
+  test("a takedown of named versions lists those versions, not every one", async () => {
+    openPr((ws) => writeRequest(ws, "takedown-two", { ...takedown, versions: ["1.0.0", "1.0.1"] }));
+    await run();
+    expect(fixture.summaries[0]).toContain(
+      "take down `acme/echo` (publisher `acme`), `1.0.0`, `1.0.1` — `malware`",
+    );
+    expect(fixture.summaries[0]).not.toContain("every version");
+  });
+
   test("an invalid request fails the check", async () => {
     openPr((ws) => writeRequest(ws, "bad", { kind: "key.revoke" }));
     await expect(run()).rejects.toThrow(/trust-requests\/bad\.json/);

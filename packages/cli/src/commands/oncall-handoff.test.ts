@@ -194,3 +194,30 @@ describe("renderHandoff", () => {
     expect(text).toContain("No indexed shift covers now.");
   });
 });
+
+describe("renderHandoff says what it does not know", () => {
+  test("a record source that is connected but never synced is not called disconnected", () => {
+    const text = renderHandoff(
+      result({
+        records: records({
+          freshness: [
+            { service: "sentry", connected: true, lastSyncMs: null },
+            { service: "bigeye", connected: false, lastSyncMs: null },
+          ],
+        }),
+      }) as never,
+    );
+    expect(text).toContain("- Sentry last synced: never recorded\n");
+    expect(text).toContain("- Bigeye last synced: not connected\n");
+  });
+
+  test("a record with no open time and an unknown smouldering reason says both, cleaned", () => {
+    const odd = ref({ openedAtMs: null, service: null, reason: "new\u001b_reason" });
+    const text = renderHandoff(
+      result({ records: records({ smouldering: { items: [odd], total: 1 } }) }) as never,
+    );
+    expect(text).toContain(
+      "- PagerDuty: Checkout 500s [inc_0123456789abcdef] opened time unknown (p1, open, new_reason)",
+    );
+  });
+});

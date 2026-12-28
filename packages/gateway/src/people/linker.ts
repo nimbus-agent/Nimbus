@@ -220,12 +220,12 @@ export function mergePeople(db: Database, personIdA: string, personIdB: string):
   const a = getPersonById(db, personIdA);
   const b = getPersonById(db, personIdB);
   if (a === null || b === null) {
-    throw new Error("mergePeople: unknown person id");
+    throw new Error(`unknown person id "${a === null ? personIdA : personIdB}"`);
   }
   const emailA = a.canonicalEmail;
   const emailB = b.canonicalEmail;
   if (emailA !== null && emailB !== null && emailA !== emailB) {
-    throw new Error("mergePeople: conflicting canonical emails");
+    throw new Error("the two people have conflicting canonical emails");
   }
   const mergedEmail = emailA ?? emailB;
   const linked = mergedEmail === null ? a.linked || b.linked : true;

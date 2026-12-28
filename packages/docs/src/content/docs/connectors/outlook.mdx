@@ -31,6 +31,8 @@ nimbus connector auth outlook
 
 OAuth (Microsoft Graph). The Gateway resolves a short-lived access token via the Microsoft OAuth flow and injects it into the connector spawn as `MICROSOFT_OAUTH_ACCESS_TOKEN`. The granted scope set is also injected as `MICROSOFT_OAUTH_SCOPES` (space-separated) and gates which tools register at startup.
 
+Outlook has its own sign-in (`nimbus connector auth outlook`), with its own permissions. Signing in to another Microsoft connector does not change it.
+
 ## Read tools (no HITL)
 
 | Tool | Purpose |

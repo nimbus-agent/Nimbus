@@ -205,6 +205,19 @@ export class LayeredConfig {
   }
 
   /**
+   * The text of the base and profile files as the current snapshot read them, low to high; a file
+   * that is absent or cannot be read is left out. Raw text, so never send it to a client.
+   */
+  userLayerTexts(): readonly { readonly layer: LayerRef; readonly text: string }[] {
+    this.snapshot();
+    const reads = this.cached?.reads ?? [];
+    return this.userLayerRefs().flatMap((layer, i) => {
+      const text = reads[i]?.text;
+      return typeof text === "string" ? [{ layer, text }] : [];
+    });
+  }
+
+  /**
    * The source's read for the pinned profile, with its arrays copied so a source that mutates
    * them cannot alter the cached read; a throwing source becomes a list error with no packs.
    */

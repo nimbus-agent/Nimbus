@@ -2,13 +2,15 @@ import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { StandupRow } from "../standup-queries.ts";
 import type { SelfPersonSource } from "./self-person.ts";
+import type { ReviewedPr } from "./standup-reviews.ts";
 
 /**
  * How many entries the WINDOW held, per lane — COMPLETE, never the number listed.
  *
- * The entry lists on `StandupBrief` are capped at `STANDUP_CATEGORY_CAP`; these counts are not.
+ * The entry lists on `StandupBrief` are capped at `StandupBrief.perSection`; these counts are not.
  * A window holding 61 Slack messages reports `messages: 61` beside a 50-entry list, and the
- * per-lane truncation is recoverable as `counts.messages - messages.length`.
+ * per-lane truncation is recoverable as `counts.messages - messages.length`. The text lists reviewed
+ * pull requests, so what it leaves out of that lane is `counts.reviewedPrs - reviewedPrs.length`.
  *
  * The ambiguity is invisible and is worth stating, because it shipped once on `changelog`: an
  * earlier version of that brief set each count to the POST-cap length, so the same window
@@ -24,6 +26,8 @@ export type StandupCounts = {
   readonly prsActive: number;
   readonly prsMerged: number;
   readonly reviews: number;
+  /** Pull requests those reviews belong to. */
+  readonly reviewedPrs: number;
   readonly ticketsOpened: number;
   readonly incidents: number;
   readonly messages: number;
@@ -93,6 +97,8 @@ export type StandupBrief = {
   readonly prsActive: readonly StandupRow[];
   readonly prsMerged: readonly StandupRow[];
   readonly reviews: readonly StandupRow[];
+  /** `reviews` by pull request, grouped before the cap; this is what the text lists. */
+  readonly reviewedPrs: readonly ReviewedPr[];
   readonly ticketsOpened: readonly StandupRow[];
   readonly incidents: readonly StandupRow[];
   readonly messages: readonly StandupRow[];
@@ -115,6 +121,8 @@ export type StandupBrief = {
   readonly approximateCount: number;
   /** Merged PRs of mine on a forge that writes no `merged_at`, so invisible to this brief. */
   readonly nonGithubMergedPrs: number;
-  /** Per-lane entries dropped by the display cap, for the truncation disclosure. */
+  /** How many entries a section lists at most. */
+  readonly perSection: number;
+  /** The sum of every "and N more" in the text, for the truncation disclosure. */
   readonly truncatedCount: number;
 };
