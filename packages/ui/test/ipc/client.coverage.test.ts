@@ -294,7 +294,12 @@ const OBJECT_WRAPPERS: readonly ObjectWrapperCase[] = [
   ],
   [
     "watcher.validateCondition",
-    (c) => c.watcherValidateCondition("{}", 0),
+    (c) =>
+      c.watcherValidateCondition({
+        graphPredicateJson: "{}",
+        conditionType: "incident_opened",
+        sinceMs: 0,
+      }),
     "watcher.validateCondition: expected object",
   ],
   ["extension.list", (c) => c.extensionList(), "extension.list: expected object"],
