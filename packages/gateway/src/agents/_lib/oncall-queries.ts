@@ -1,6 +1,4 @@
 export {
-  selectChangeForDeployment,
-  selectCiRunForDeployment,
   selectLastDeploymentBefore,
   selectPriorIncidents,
   selectServiceMessages,

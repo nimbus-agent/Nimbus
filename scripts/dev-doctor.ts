@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { bunVersionOk, MIN_BUN_VERSION } from "../packages/cli/src/commands/doctor-bun-check.ts";
 import { REPO_ROOT } from "./lib/root.ts";
 
 const isLinux = process.platform === "linux";
@@ -24,11 +25,10 @@ function log(status: Status, message: string): void {
 
 async function checkBun(): Promise<void> {
   const version = Bun.version;
-  const [major, minor] = version.split(".").map(Number);
-  if (major !== undefined && (major > 1 || (major === 1 && minor !== undefined && minor >= 2))) {
-    log("OK", `Bun version: ${version} (>= 1.2 required)`);
+  if (bunVersionOk(version)) {
+    log("OK", `Bun version: ${version} (>= ${MIN_BUN_VERSION} required)`);
   } else {
-    log("ERROR", `Bun version: ${version} (< 1.2 is not supported)`);
+    log("ERROR", `Bun version: ${version} (< ${MIN_BUN_VERSION} is not supported)`);
   }
 }
 

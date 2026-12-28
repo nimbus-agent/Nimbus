@@ -14,7 +14,6 @@ import { dispatchIncidentRpc } from "../ipc/incident-rpc.ts";
 import { DEBT_STORIES } from "./corpus/acme-debt.ts";
 import { DAY } from "./corpus/types.ts";
 import { seedDemoCorpus } from "./seed.ts";
-import { personOf } from "./seed-debt.ts";
 import {
   fileAsOf,
   noConfigFile,
@@ -22,6 +21,7 @@ import {
   replayOrder,
   writeGitHistory,
 } from "./seed-debt-git.ts";
+import { findPerson } from "./seed-rows.ts";
 
 let dbs: Database[] = [];
 let roots: string[] = [];
@@ -191,5 +191,5 @@ describe("writeGitHistory", () => {
 });
 
 test("a story naming a person the corpus lacks is refused", () => {
-  expect(() => personOf([], "nobody")).toThrow('unknown person key "nobody"');
+  expect(() => findPerson([], "nobody")).toThrow('unknown person key "nobody"');
 });

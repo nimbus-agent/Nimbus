@@ -455,18 +455,20 @@ describe("what a record cites and reports", () => {
     expect(JSON.parse(getById(d, r.recordId)?.cited_services ?? "[]")).toContain("pagerduty");
   });
 
-  test("freshness lists the providers of the change evidence that is shown, not only github", async () => {
+  test("freshness lists the connectors behind the change evidence, not the deployment's provider", async () => {
     const d = db();
     const item = seedFull(d);
+    d.run("DELETE FROM item WHERE type = 'ci_run'");
     const r = await assemble(d, item);
     const rec = stored(d, r.recordId);
-    const listed = rec.freshness.rows.map((s) => s.service);
-    for (const s of [
-      rec.change.deployment?.provider,
-      rec.change.pr?.service,
-      rec.change.ci?.service,
-    ]) {
-      if (s !== undefined) expect(listed).toContain(s);
-    }
+    expect(rec.change.deployment?.provider).toBe("github-actions");
+    expect(rec.change.ci).toBeNull();
+    // `github_actions` is the connector whose runs the lane reads; `github-actions` is no connector at all.
+    expect(rec.freshness.rows.map((s) => s.service)).toEqual([
+      "github",
+      "github_actions",
+      "pagerduty",
+      "slack",
+    ]);
   });
 });

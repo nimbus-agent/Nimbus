@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { cfg, PD_SVC } from "../testing/oncall.test-helpers.ts";
-import { runtimeGaps } from "./gaps.ts";
+import { noCiRunGap, runtimeGaps } from "./gaps.ts";
 
 const REPO = { provider: "github" as const, providerId: "acme/checkout" };
 const BOUND = { nimbusServiceId: "checkout", pagerdutyServiceId: PD_SVC };
@@ -57,5 +57,29 @@ describe("runtimeGaps names one cause for the empty sections", () => {
     const [gap, ...rest] = runtimeGaps({ ...args, hasDeployment: true });
     expect(gap?.detail).toStartWith("No pull request could be matched");
     expect(rest).toEqual([]);
+  });
+});
+
+describe("noCiRunGap says why the CI section is empty", () => {
+  test("a deployment reported without its run id: how to report it", () => {
+    const gap = noCiRunGap("not_reported", "github-actions");
+    expect(gap.detail).toContain("without its CI run id");
+    expect(gap.detail).toContain("does not mean that no CI ran");
+    expect(gap.remediation).toContain("`--run-id`");
+  });
+
+  test("a CI service whose runs cannot be matched is named", () => {
+    const gap = noCiRunGap("unsupported_provider", "jenkins");
+    expect(gap.detail).toStartWith("A run of `jenkins` cannot be matched to a deployment");
+  });
+
+  test("a run that is not in the index: the connector to look at", () => {
+    const gap = noCiRunGap("not_indexed", "github-actions");
+    expect(gap.category).toBe("missing_connector");
+    expect(gap.detail).toContain("is not in the index");
+    expect(gap.remediation).toContain("the `github_actions` connector");
+    expect(gap.remediation).toContain("`nimbus connector status`");
+    // A stored run id of a CI service that is not in the table: its own name is the best there is.
+    expect(noCiRunGap("not_indexed", "jenkins").remediation).toContain("the `jenkins` connector");
   });
 });

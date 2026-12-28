@@ -60,12 +60,13 @@ export function writeDeployment(
     readonly sha?: string;
     readonly runId?: string | null;
     readonly environment?: string;
+    readonly provider?: DeploymentAnnotateInput["provider"];
   } = {},
 ): string {
   const runId = over.runId === null ? undefined : (over.runId ?? "7412");
   const input: DeploymentAnnotateInput = {
     service: over.service ?? "payment-service",
-    provider: "github-actions",
+    provider: over.provider ?? "github-actions",
     environment: over.environment ?? "prod",
     sha: over.sha ?? SHA,
     ref: "main",

@@ -1,6 +1,11 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
+import {
+  resolverFor,
+  SHA,
+  writeDeployment,
+  writeMergedPr,
+} from "../../incident/__fixtures__/index-writers.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { NO_INCIDENT_BINDINGS, type ServiceConfig } from "../../metrics/dora-config.ts";
@@ -173,6 +178,16 @@ describe("selectCostChangeContext", () => {
     expect(ctx?.gaps).toEqual([]);
   });
 
+  test("a deploy reported with a short commit id finds its pull request", () => {
+    const cfg = SERVICES.get("payment-service") as ServiceConfig;
+    writeMergedPr(db, resolverFor(cfg), { repo: "acme/payments", number: 412, mergedAtMs: SPIKE });
+    writeDeployment(db, resolverFor(cfg), { startedAtMs: SPIKE + HOUR, sha: SHA.slice(0, 7) });
+    const [ctx] = selectCostChangeContext(db, { ...baseInput, serviceIds: ["payment-service"] });
+    expect(ctx?.deploys.map((d) => [d.sha, d.runId, d.pr?.number])).toEqual([
+      [SHA.slice(0, 7), "7412", 412],
+    ]);
+  });
+
   test("an unconfigured service runs no query and names the gap", () => {
     deploy("d1", "ghost-service", "sha-1", SPIKE, SPIKE + HOUR);
     const [ctx] = selectCostChangeContext(db, { ...baseInput, serviceIds: ["ghost-service"] });
@@ -197,6 +212,15 @@ describe("selectCostChangeContext", () => {
       "service norepo-service has no repo configured, so no pull request is joined",
       "service norepo-service has no ownership entry (nimbus owners --refresh derives one for a bound repo root)",
     ]);
+  });
+
+  test("a service without a repo joins the pull request that the graph links, and then has no gap", () => {
+    const linked = resolverFor(SERVICES.get("payment-service") as ServiceConfig);
+    writeMergedPr(db, linked, { repo: "acme/payments", number: 412, mergedAtMs: SPIKE });
+    writeDeployment(db, linked, { service: "norepo-service", startedAtMs: SPIKE + HOUR });
+    const [ctx] = selectCostChangeContext(db, { ...baseInput, serviceIds: ["norepo-service"] });
+    expect(ctx?.deploys.map((d) => d.pr?.number)).toEqual([412]);
+    expect(ctx?.gaps.join(" ")).not.toContain("no repo configured");
   });
 
   test("the deploy cap keeps near-spike deploys and counts the rest", () => {

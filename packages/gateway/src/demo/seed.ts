@@ -11,15 +11,12 @@ import {
 } from "../config/nimbus-toml.ts";
 import { dbRun } from "../db/write.ts";
 import { runDecisionPass } from "../decisions/decision-extract.ts";
-import { annotateDeployment, validateDeploymentSha } from "../deployment/annotate.ts";
+import { validateDeploymentSha } from "../deployment/annotate.ts";
 import { runGlossaryPass } from "../glossary/glossary-extract.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
-import { upsertIndexedItem } from "../index/item-store.ts";
 import type { PushRunSummary } from "../oncall-push/push-runner.ts";
 import type { OncallPushRuntime } from "../oncall-push/push-runtime.ts";
 import { runOwnershipPass } from "../ownership/ownership-pass.ts";
-import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "../people/person-id.ts";
-import { insertPerson } from "../people/person-store.ts";
 import { type BlameRow, upsertBlameLines } from "../security/blame-store.ts";
 import { BUILTIN_SOURCE_MAPPING } from "../sources/source-mapping.ts";
 
@@ -29,17 +26,18 @@ import {
   PAGE_FOLLOW_UPS,
   PAGING_INCIDENT,
 } from "./corpus/acme.ts";
-import type {
-  At,
-  DemoCommit,
-  DemoCorpus,
-  DemoDeployment,
-  DemoItem,
-  DemoPerson,
-} from "./corpus/types.ts";
-import { MINUTE } from "./corpus/types.ts";
+import type { At, DemoCorpus, DemoItem } from "./corpus/types.ts";
 import { DEMO_COST_TOML, seedDemoCost } from "./seed-cost.ts";
 import { seedDemoDebt } from "./seed-debt.ts";
+import {
+  findPerson,
+  insertPeople,
+  personIdFor,
+  serviceResolver,
+  writeCommitItems,
+  writeDeployments,
+  writeItems,
+} from "./seed-rows.ts";
 
 /**
  * The demo seeder.
@@ -53,8 +51,9 @@ import { seedDemoDebt } from "./seed-debt.ts";
  * truncate-and-reseed.
  *
  * Every write goes through the SAME production write APIs a real sync would use
- * — `upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment`,
- * `runOwnershipPass`, `runGlossaryPass`, `runDecisionPass` — so the graph edges,
+ * — `upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment` and
+ * `graphAnnotatedDeployment`, `runOwnershipPass`, `runGlossaryPass`, `runDecisionPass`, with the
+ * service bindings of the demo's own `nimbus.toml` — so the graph edges,
  * blame rollups, deployment/DORA rows and glossary/decision extractions the demo
  * ships with come from the SAME populators a real connector sync would drive,
  * not from hand-crafted rows that could silently drift from what those
@@ -166,108 +165,6 @@ function writeDemoConfig(
   writeFileSync(join(configDir, "nimbus.toml"), toml);
 }
 
-function personIdFor(email: string): string {
-  return uuidV5(`email:${email.toLowerCase()}`, NIMBUS_PERSON_NAMESPACE_UUID);
-}
-
-function findPerson(people: readonly DemoPerson[], key: string): DemoPerson {
-  const p = people.find((x) => x.key === key);
-  if (p === undefined) {
-    throw new Error(`demo seed: unknown person key "${key}"`);
-  }
-  return p;
-}
-
-function insertPeople(db: Database, people: readonly DemoPerson[]): void {
-  for (const p of people) {
-    insertPerson(db, {
-      id: personIdFor(p.email),
-      displayName: p.displayName,
-      canonicalEmail: p.email.toLowerCase(),
-      githubLogin: p.githubLogin,
-      gitlabLogin: null,
-      slackHandle: p.slackHandle,
-      linearMemberId: null,
-      jiraAccountId: null,
-      notionUserId: null,
-      linked: true,
-      metadata: {},
-    });
-  }
-}
-
-function writeItems(
-  db: Database,
-  people: readonly DemoPerson[],
-  items: readonly DemoItem[],
-  at: At,
-  syncedAt: number,
-): void {
-  for (const i of items) {
-    upsertIndexedItem(db, {
-      service: i.service,
-      type: i.type,
-      externalId: i.externalId,
-      title: i.title,
-      body: i.body,
-      modifiedAt: at(i.offsetMs),
-      syncedAt,
-      authorId:
-        i.authorKey === undefined ? null : personIdFor(findPerson(people, i.authorKey).email),
-      url: i.url ?? null,
-      metadata: i.metadata?.(at) ?? {},
-    });
-  }
-}
-
-function writeCommitItems(
-  db: Database,
-  people: readonly DemoPerson[],
-  commits: readonly DemoCommit[],
-  repoRoot: string,
-  at: At,
-  syncedAt: number,
-): void {
-  for (const c of commits) {
-    upsertIndexedItem(db, {
-      service: "filesystem",
-      type: "git_commit",
-      externalId: `${c.sha}_r1`,
-      title: c.subject,
-      bodyPreview: c.sha,
-      modifiedAt: at(c.offsetMs),
-      syncedAt,
-      authorId: personIdFor(findPerson(people, c.authorKey).email),
-      metadata: { repoRoot, sha: c.sha, subject: c.subject },
-    });
-  }
-}
-
-function writeDeployments(
-  db: Database,
-  deployments: readonly DemoDeployment[],
-  at: At,
-  nowMs: number,
-): void {
-  for (const d of deployments) {
-    annotateDeployment(
-      db,
-      {
-        service: d.serviceId,
-        provider: "github-actions",
-        environment: "prod",
-        sha: d.sha,
-        ref: "main",
-        status: d.status,
-        started_at_ms: at(d.offsetMs),
-        finished_at_ms: at(d.offsetMs) + 3 * MINUTE,
-        run_id: d.runId,
-      },
-      nowMs,
-    );
-  }
-}
-
 /** One file's blame, fully resolved before any write. */
 interface BlamePlan {
   readonly path: string;
@@ -372,7 +269,7 @@ export async function seedDemoCorpus(
   const workspace = join(demoRoot, "workspace", "acme-payments");
   writeWorkspaceFiles(workspace, corpus.files);
 
-  const meId = personIdFor(findPerson(corpus.people, corpus.meKey).email);
+  const meId = personIdFor(findPerson(corpus.people, corpus.meKey));
   writeDemoConfig(opts.configDir, corpus, workspace, meId);
   const repoRoot = loadNimbusFilesystemRootsFromConfigDir(opts.configDir)[0]?.path;
   if (repoRoot === undefined) {
@@ -381,17 +278,20 @@ export async function seedDemoCorpus(
 
   insertPeople(db, corpus.people);
 
-  writeItems(db, corpus.people, corpus.issues, at, opts.nowMs);
+  const resolver = serviceResolver(opts.configDir);
+  const write = (items: readonly DemoItem[]): void =>
+    writeItems(db, corpus.people, items, at, opts.nowMs, resolver);
+  write(corpus.issues);
   writeCommitItems(db, corpus.people, corpus.commits, repoRoot, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.pullRequests, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.reviews, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.ciRuns, at, opts.nowMs);
+  write(corpus.pullRequests);
+  write(corpus.reviews);
+  write(corpus.ciRuns);
 
-  writeDeployments(db, corpus.deployments, at, opts.nowMs);
+  writeDeployments(db, corpus.deployments, at, opts.nowMs, resolver);
 
-  writeItems(db, corpus.people, corpus.incidents, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.oncallShifts, at, opts.nowMs);
-  writeItems(db, corpus.people, corpus.messages, at, opts.nowMs);
+  write(corpus.incidents);
+  write(corpus.oncallShifts);
+  write(corpus.messages);
 
   const blameLines = writeBlame(db, repoRoot, blame);
   seedDemoCost(db, demoRoot, opts.nowMs);
@@ -479,11 +379,13 @@ export type FireDemoPageResult = { readonly incidentId: string; readonly push: P
 export async function fireDemoPage(
   db: Database,
   runtime: OncallPushRuntime,
+  configDir: string,
   nowMs: number,
 ): Promise<FireDemoPageResult> {
   const corpus = buildAcmeCorpus();
+  const resolver = serviceResolver(configDir);
   const at: At = (offsetMs) => nowMs + offsetMs;
-  writeItems(db, corpus.people, [PAGING_INCIDENT], at, nowMs);
+  writeItems(db, corpus.people, [PAGING_INCIDENT], at, nowMs, resolver);
   dbRun(
     db,
     "INSERT INTO sync_state (connector_id, last_sync_at) VALUES (?, ?) ON CONFLICT(connector_id) DO UPDATE SET last_sync_at = excluded.last_sync_at",
@@ -492,6 +394,6 @@ export async function fireDemoPage(
   const push = await runtime.run("pagerduty");
   // Never before the page, even under an injected clock that runs ahead of the wall clock.
   const after = Math.max(Date.now(), nowMs);
-  writeItems(db, corpus.people, PAGE_FOLLOW_UPS, (o) => after + o, after);
+  writeItems(db, corpus.people, PAGE_FOLLOW_UPS, (o) => after + o, after, resolver);
   return { incidentId: itemPrimaryKey(PAGING_INCIDENT.service, PAGING_INCIDENT.externalId), push };
 }

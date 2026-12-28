@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  selectChangeForDeployment,
-  selectCiRunForDeployment,
-  selectLastDeploymentBefore,
-  selectServiceMessages,
-} from "./oncall-queries.ts";
+import { selectLastDeploymentBefore, selectServiceMessages } from "./oncall-queries.ts";
 import {
   DAY,
   db,
@@ -39,65 +34,6 @@ describe("selectLastDeploymentBefore", () => {
 
   test("returns null when nothing precedes the incident", () => {
     expect(selectLastDeploymentBefore(db(), "checkout", ["prod"], NOW)).toBeNull();
-  });
-});
-
-describe("selectChangeForDeployment", () => {
-  test("matches the PR whose merge_commit_sha is the deployed sha", () => {
-    const d = db();
-    insertItem(d, {
-      id: "pr-42",
-      type: "pr",
-      service: "github",
-      title: "Fix checkout timeout",
-      meta: {
-        merged: true,
-        merged_at: NOW - 4 * HOUR,
-        merge_commit_sha: "abc123",
-        additions: 12,
-        deletions: 3,
-        changed_files: 2,
-      },
-    });
-    const got = selectChangeForDeployment(d, "abc123", ["github"]);
-    expect(got?.id).toBe("pr-42");
-    expect(got?.additions).toBe(12);
-    expect(got?.changedFiles).toBe(2);
-  });
-
-  test("a PR on a forge that writes no merge_commit_sha cannot be matched", () => {
-    const d = db();
-    insertItem(d, {
-      id: "mr-7",
-      type: "pr",
-      service: "gitlab",
-      meta: { merged: true, state: "merged" },
-    });
-    expect(selectChangeForDeployment(d, "abc123", ["gitlab"])).toBeNull();
-  });
-
-  test("returns null when the sha matches nothing", () => {
-    expect(selectChangeForDeployment(db(), "nosuchsha", ["github"])).toBeNull();
-  });
-});
-
-describe("selectCiRunForDeployment", () => {
-  test("resolves the ci_run item by its external id", () => {
-    const d = db();
-    insertItem(d, {
-      id: "run-9",
-      type: "ci_run",
-      service: "github_actions",
-      title: "Deploy prod",
-      meta: { conclusion: "failure" },
-    });
-    const got = selectCiRunForDeployment(d, "run-9");
-    expect(got?.id).toBe("run-9");
-    expect(got?.conclusion).toBe("failure");
-  });
-
-  test("a null external id yields null rather than an unscoped query", () => {
-    expect(selectCiRunForDeployment(db(), null)).toBeNull();
   });
 });
 

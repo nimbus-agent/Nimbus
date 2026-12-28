@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { loadNimbusServiceConfigsFromConfigDir } from "../config/nimbus-toml.ts";
 import { PAGERDUTY_INCIDENT_META_VERSION } from "../connectors/pagerduty-attribution.ts";
 import { buildPrMetadata } from "../connectors/pr-meta.ts";
-import { annotateDeployment } from "../deployment/annotate.ts";
+import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import {
   upsertGraphEntity,
   upsertGraphEntityNamespaced,
@@ -14,8 +14,8 @@ import {
 import { assembleOne } from "../incident/assemble.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
+import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { fileExternalId } from "../ownership/ownership-pass.ts";
-import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "../people/person-id.ts";
 import { recordPrChangedFiles } from "../prfiles/pr-changed-file-store.ts";
 import { upsertBlameLines } from "../security/blame-store.ts";
 import {
@@ -27,14 +27,16 @@ import {
   debtSha,
   episodeOfLine,
 } from "./corpus/acme-debt.ts";
-import type { At, DemoCorpus, DemoPerson } from "./corpus/types.ts";
-import { DAY, MINUTE } from "./corpus/types.ts";
+import { deployRun } from "./corpus/deploy-run.ts";
+import type { At, DemoCorpus, DemoDeployment, DemoPerson } from "./corpus/types.ts";
+import { DAY } from "./corpus/types.ts";
 import {
   type ReplayCommit,
   type ReplayFile,
   type SpawnFn,
   writeGitHistory,
 } from "./seed-debt-git.ts";
+import { findPerson, personIdFor, writeDeployments, writeItems } from "./seed-rows.ts";
 
 /**
  * Gives `incident.debt` something to list on the demo (the storyline is in `corpus/acme-debt.ts`). Runs LAST in
@@ -50,23 +52,13 @@ const SERVICE_ID = "payment-service";
 const PAGERDUTY_SERVICE_ID = "PPAYDEMO";
 
 export type DebtSeedResult = {
-  /** Items written directly: commits, pull requests and incidents. */
+  /** Items written directly: commits, pull requests, CI runs and incidents. */
   readonly items: number;
   readonly deployments: number;
   readonly blameLines: number;
   /** Whether the workspace is now a git repository (false when git is missing or failed). */
   readonly gitHistory: boolean;
 };
-
-export function personOf(people: readonly DemoPerson[], key: string): DemoPerson {
-  const p = people.find((x) => x.key === key);
-  if (p === undefined) throw new Error(`demo seed: unknown person key "${key}"`);
-  return p;
-}
-
-function personIdOf(p: DemoPerson): string {
-  return uuidV5(`email:${p.email.toLowerCase()}`, NIMBUS_PERSON_NAMESPACE_UUID);
-}
 
 function writeEpisode(
   db: Database,
@@ -75,8 +67,9 @@ function writeEpisode(
   ep: DebtEpisode,
   at: At,
   nowMs: number,
+  resolveServiceId: ResolveServiceId,
 ): void {
-  const author = personOf(people, ep.authorKey);
+  const author = findPerson(people, ep.authorKey);
   const sha = debtSha(ep.pr);
   const mergedAt = at(ep.offsetMs);
   upsertIndexedItem(db, {
@@ -87,7 +80,7 @@ function writeEpisode(
     bodyPreview: sha,
     modifiedAt: mergedAt,
     syncedAt: nowMs,
-    authorId: personIdOf(author),
+    authorId: personIdFor(author),
     metadata: { repoRoot, sha, subject: ep.subject },
   });
   upsertIndexedItem(db, {
@@ -98,7 +91,7 @@ function writeEpisode(
     body: `${ep.subject}.`,
     modifiedAt: mergedAt,
     syncedAt: nowMs,
-    authorId: personIdOf(author),
+    authorId: personIdFor(author),
     url: `https://github.example/${REPO}/pull/${String(ep.pr)}`,
     metadata: buildPrMetadata(
       {
@@ -119,48 +112,45 @@ function writeEpisode(
       },
     ),
   });
-  const deployAt = mergedAt + DEBT_DEPLOY_AFTER_MERGE_MS;
-  annotateDeployment(
+  const deploy: DemoDeployment = {
+    serviceId: SERVICE_ID,
+    sha,
+    offsetMs: ep.offsetMs + DEBT_DEPLOY_AFTER_MERGE_MS,
+    status: "success",
+    runId: `9${String(ep.pr)}`,
+  };
+  writeItems(db, people, [deployRun(REPO, deploy)], at, nowMs, resolveServiceId);
+  writeDeployments(db, [deploy], at, nowMs, resolveServiceId);
+  const openedAt = at(deploy.offsetMs) + DEBT_INCIDENT_AFTER_DEPLOY_MS;
+  const resolver = findPerson(people, ep.resolverKey);
+  upsertIndexedItem(
     db,
     {
-      service: SERVICE_ID,
-      provider: "github-actions",
-      environment: "prod",
-      sha,
-      ref: "main",
-      status: "success",
-      started_at_ms: deployAt,
-      finished_at_ms: deployAt + 3 * MINUTE,
-      run_id: `9${String(ep.pr)}`,
+      service: "pagerduty",
+      type: "incident",
+      externalId: ep.incidentId,
+      title: ep.incidentTitle,
+      body: "resolved",
+      modifiedAt: openedAt,
+      syncedAt: nowMs,
+      authorId: null,
+      url: null,
+      metadata: {
+        incidentId: ep.incidentId,
+        status: "resolved",
+        severity: "P2",
+        urgency: "high",
+        opened_at_ms: openedAt,
+        pagerduty_service_id: PAGERDUTY_SERVICE_ID,
+        assignee_emails: [resolver.email.toLowerCase()],
+        resolved_by_email: resolver.email.toLowerCase(),
+        resolved_at_ms: openedAt + ep.resolveAfterMs,
+        unattributed_actors: [],
+        meta_v: PAGERDUTY_INCIDENT_META_VERSION,
+      },
     },
-    nowMs,
+    resolveServiceId,
   );
-  const openedAt = deployAt + DEBT_INCIDENT_AFTER_DEPLOY_MS;
-  const resolver = personOf(people, ep.resolverKey);
-  upsertIndexedItem(db, {
-    service: "pagerduty",
-    type: "incident",
-    externalId: ep.incidentId,
-    title: ep.incidentTitle,
-    body: "resolved",
-    modifiedAt: openedAt,
-    syncedAt: nowMs,
-    authorId: null,
-    url: null,
-    metadata: {
-      incidentId: ep.incidentId,
-      status: "resolved",
-      severity: "P2",
-      urgency: "high",
-      opened_at_ms: openedAt,
-      pagerduty_service_id: PAGERDUTY_SERVICE_ID,
-      assignee_emails: [resolver.email.toLowerCase()],
-      resolved_by_email: resolver.email.toLowerCase(),
-      resolved_at_ms: openedAt + ep.resolveAfterMs,
-      unattributed_actors: [],
-      meta_v: PAGERDUTY_INCIDENT_META_VERSION,
-    },
-  });
 }
 
 function writeStoryFiles(
@@ -186,7 +176,7 @@ function writeStoryFiles(
   }
   const rows = story.lines.map((_, i) => {
     const ep = episodeOfLine(story, i + 1);
-    const author = personOf(people, ep.authorKey);
+    const author = findPerson(people, ep.authorKey);
     return {
       lineNo: i + 1,
       commitSha: debtSha(ep.pr),
@@ -245,7 +235,7 @@ function replayInputs(
   at: At,
 ): { commits: ReplayCommit[]; files: ReplayFile[] } {
   const commits: ReplayCommit[] = corpus.commits.map((c) => {
-    const p = personOf(corpus.people, c.authorKey);
+    const p = findPerson(corpus.people, c.authorKey);
     return {
       id: c.sha,
       subject: c.subject,
@@ -261,7 +251,7 @@ function replayInputs(
   }));
   for (const story of DEBT_STORIES) {
     for (const ep of story.episodes) {
-      const p = personOf(corpus.people, ep.authorKey);
+      const p = findPerson(corpus.people, ep.authorKey);
       commits.push({
         id: debtSha(ep.pr),
         subject: ep.subject,
@@ -286,18 +276,19 @@ export async function seedDemoDebt(
   opts: { readonly configDir: string; readonly nowMs: number; readonly spawn?: SpawnFn },
 ): Promise<DebtSeedResult> {
   const at: At = (offsetMs) => opts.nowMs + offsetMs;
+  const configs = loadNimbusServiceConfigsFromConfigDir(opts.configDir);
+  const resolver = buildServiceIdentityResolver(configs);
   let blameLines = 0;
   let episodes = 0;
   for (const story of DEBT_STORIES) {
     for (const ep of story.episodes) {
-      writeEpisode(db, corpus.people, repoRoot, ep, at, opts.nowMs);
+      writeEpisode(db, corpus.people, repoRoot, ep, at, opts.nowMs, resolver);
       episodes += 1;
     }
     blameLines += writeStoryFiles(db, corpus.people, repoRoot, story, at, opts.nowMs);
   }
   writeGraph(db, repoRoot);
 
-  const configs = loadNimbusServiceConfigsFromConfigDir(opts.configDir);
   // The engine's own assembly; the seed test pins that each record's change lane names its pull request.
   for (const story of DEBT_STORIES) {
     for (const ep of story.episodes) {
@@ -318,7 +309,7 @@ export async function seedDemoDebt(
     opts.spawn,
   );
   return {
-    items: episodes * 3,
+    items: episodes * 4,
     deployments: episodes,
     blameLines,
     gitHistory,

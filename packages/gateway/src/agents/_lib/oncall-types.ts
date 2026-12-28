@@ -98,11 +98,8 @@ export type OncallDeployment = {
 };
 
 /**
- * The pull request merged into {@link OncallDeployment}, matched on merge SHA.
- *
- * The join is `pr.metadata.merge_commit_sha = deployment_items.sha`, which is exactly the one
- * `metrics/dora.ts`'s `prLeadTime` already ships — reused rather than re-derived so `oncall` and
- * `nimbus metrics dora` cannot disagree about which change a deploy carried.
+ * The pull request merged into {@link OncallDeployment}: the one merged as the commit it shipped
+ * (`deployment-links.ts`, which the incident record and `nimbus cost why` use too).
  *
  * **`merge_commit_sha` is written by `github-sync.ts` alone.** Neither `gitlab-sync.ts` nor
  * `bitbucket-sync.ts` populates it, so on those forges this lane is structurally empty and its
@@ -129,7 +126,7 @@ export type OncallChange = {
   readonly changedFiles: number | null;
 };
 
-/** The CI run behind {@link OncallDeployment}, resolved through `ci_run_external_id`. */
+/** The CI run that built {@link OncallDeployment} (`deployment-links.ts`). */
 export type OncallCiRun = {
   readonly id: string;
   readonly title: string;

@@ -41,28 +41,30 @@ afterAll(() => {
 const MISSING_BINARY = "nimbus-doctor-no-such-binary-c03a";
 
 describe("Bun version gate", () => {
-  it("accepts 1.2 and later, refuses older, and passes a version it cannot parse", () => {
-    expect(bunVersionOk("1.2.0")).toBe(true);
+  it("accepts 1.4 and later, refuses older, and passes a version it cannot parse", () => {
+    expect(bunVersionOk("1.4.0")).toBe(true);
     expect(bunVersionOk("1.10.3")).toBe(true);
     expect(bunVersionOk("2.0.0")).toBe(true);
-    expect(bunVersionOk("1.1.9")).toBe(false);
+    expect(bunVersionOk("1.2.0")).toBe(false);
     expect(bunVersionOk("0.9.0")).toBe(false);
     expect(bunVersionOk("canary")).toBe(true);
   });
 
-  it("prints a [fail] line naming the minimum and returns 2 on an old Bun", () => {
+  it("reports the documented minimum and returns 2 on an old Bun", async () => {
     out.reset();
-    expect(doctorPrintBunCheck("1.1.0")).toBe(2);
+    expect(doctorPrintBunCheck("1.3.14")).toBe(2);
+    const guide = await Bun.file(join(import.meta.dir, "../../../../docs/CONTRIBUTING.md")).text();
+    const minimum = /Requires Bun v(\d+\.\d+)\+/.exec(guide)?.[1];
     expect(out.stdout).toBe(
-      "Runtime: Bun 1.1.0\n[fail] Nimbus expects Bun >= 1.2 (see repository README).\n",
+      `Runtime: Bun 1.3.14\n[fail] Nimbus expects Bun >= ${minimum} (see repository README).\n`,
     );
   });
 
   it("prints [ok] and returns 0 on a current Bun", () => {
     out.reset();
     expect(doctorPrintBunCheck("1.1.0", "/opt/nimbus/nimbus")).toBe(0); // a release: no check
-    expect(doctorPrintBunCheck("1.3.14")).toBe(0);
-    expect(out.stdout).toBe("Runtime: Bun 1.3.14\n[ok] Bun version meets minimum.\n");
+    expect(doctorPrintBunCheck("1.4.0")).toBe(0);
+    expect(out.stdout).toBe("Runtime: Bun 1.4.0\n[ok] Bun version meets minimum.\n");
   });
 });
 
