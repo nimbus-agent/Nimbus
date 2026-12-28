@@ -138,6 +138,18 @@ describe("doctorPrintProfile (role packs)", () => {
     expect(out.stdout).toBe("");
   });
 
+  it("says that a marker which is no profile name stops the next start", () => {
+    const exit = doctorPrintProfile({
+      runningProfile: "work",
+      markerProfile: "bad\u001b[31m name!",
+      layers: [],
+    });
+    expect(exit).toBe(1);
+    expect(out.stdout).toContain("will not start with it. Run: nimbus profile switch default");
+    expect(out.stdout).not.toContain("restart to apply");
+    expect(out.stdout).not.toContain("\u001b");
+  });
+
   it("warns when the marker and the running profile differ", () => {
     const exit = doctorPrintProfile({
       runningProfile: "default",
