@@ -3,7 +3,8 @@
 import { basename } from "node:path";
 
 const MIN_BUN_MAJOR = 1;
-const MIN_BUN_MINOR = 2;
+const MIN_BUN_MINOR = 4;
+export const MIN_BUN_VERSION = `${String(MIN_BUN_MAJOR)}.${String(MIN_BUN_MINOR)}`;
 
 /**
  * Whether `version` meets the minimum. A version string this cannot parse passes rather than
@@ -31,8 +32,6 @@ export function doctorPrintBunCheck(
     console.log("[ok] Bun version meets minimum.");
     return 0;
   }
-  console.log(
-    `[fail] Nimbus expects Bun >= ${String(MIN_BUN_MAJOR)}.${String(MIN_BUN_MINOR)} (see repository README).`,
-  );
+  console.log(`[fail] Nimbus expects Bun >= ${MIN_BUN_VERSION} (see repository README).`);
   return 2;
 }
