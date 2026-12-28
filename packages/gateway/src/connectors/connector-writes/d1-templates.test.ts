@@ -23,7 +23,8 @@ import {
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
 import { renderConfirmText } from "./confirm.ts";
-import { FULL_INPUT, GOLDEN_FULL, GOLDEN_MIN, MIN_INPUT } from "./d1-golden.test-helpers.ts";
+import { GOLDEN_FULL, GOLDEN_MIN } from "./d1-golden.test-helpers.ts";
+import { FULL_INPUT, MIN_INPUT } from "./d1-inputs.test-helpers.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { isModelOfferableRow, MODEL_NEVER_OFFERED_TOOL_IDS } from "./model-offerable.ts";
 import {

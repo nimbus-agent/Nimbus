@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { runTool } from "../lib/run-git.ts";
+import { type RunTool, runTool } from "../lib/run-git.ts";
 import {
   chunkAdded,
   PIECE_OVERLAP_CHARS,
@@ -229,4 +229,58 @@ describe("readStagedAdditions on real git", () => {
     },
     GIT_TIMEOUT_MS,
   );
+});
+
+describe("readStagedAdditions when git fails part way", () => {
+  const DIFF = "diff --git a/a.txt b/a.txt\n+++ b/a.txt\n@@ -0,0 +1 @@\n+jane@example.com\n";
+
+  /** git that answers every call, except the one `failing` names. */
+  function fakeGit(failing?: "--numstat" | "-U0" | "--name-only", names = "a.txt\0"): RunTool {
+    return async (_cmd, args) => {
+      const answer = (stdout: string, code = 0) => ({
+        code,
+        stdout,
+        stdoutBytes: new TextEncoder().encode(stdout),
+        stderr: code === 0 ? "" : "fatal: broken",
+      });
+      if (args.includes("--absolute-git-dir")) return answer("/r/.git\n");
+      if (args.includes("MERGE_HEAD")) return answer("", 1);
+      if (failing !== undefined && args.includes(failing)) return answer("", 128);
+      if (args.includes("--numstat")) return answer("1\t0\ta.txt\0");
+      if (args.includes("--name-only")) return answer(names);
+      return answer(DIFF);
+    };
+  }
+
+  test("any failed git diff is an error, never an empty or partial list of lines", async () => {
+    expect(await readStagedAdditions(fakeGit(), "/r")).toMatchObject({
+      ok: true,
+      added: [{ file: "a.txt", line: 1, text: "jane@example.com" }],
+    });
+    for (const failing of ["--numstat", "-U0", "--name-only"] as const) {
+      expect(await readStagedAdditions(fakeGit(failing), "/r"), failing).toEqual({
+        ok: false,
+        message: "git diff failed: fatal: broken",
+      });
+    }
+  });
+
+  test("a diff that names a file git does not list is an error", async () => {
+    expect(await readStagedAdditions(fakeGit(undefined, "other.txt\0"), "/r")).toEqual({
+      ok: false,
+      message: 'the diff names a file git does not list: "a.txt"',
+    });
+  });
+
+  test("a file git calls binary stays in the diff when its blob cannot be read", async () => {
+    const seen: string[][] = [];
+    const git: RunTool = async (cmd, args, opts) => {
+      seen.push(args);
+      const r = await fakeGit()(cmd, args, opts);
+      return args.includes("--numstat") ? { ...r, stdout: "-\t-\ta.txt\0" } : r;
+    };
+    const read = await readStagedAdditions(git, "/r", async () => undefined);
+    expect(read).toMatchObject({ ok: true, added: [{ file: "a.txt" }] });
+    expect(seen.flat().filter((a) => a.startsWith(":(top,exclude"))).toEqual([]);
+  });
 });

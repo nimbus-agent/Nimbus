@@ -53,7 +53,7 @@ export async function connectorAuthSentry(
   if (token === "" || org === "") {
     throw new ConnectorRpcError(
       -32602,
-      "Sentry requires auth token and org slug (connector.auth sentry --token … --org …)",
+      "Sentry requires auth token and org slug (connector.auth sentry --token … --sentry-org …)",
     );
   }
   await writeConnectorSecret(vault, "sentry", "auth_token", token);

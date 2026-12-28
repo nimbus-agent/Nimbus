@@ -7,7 +7,7 @@ import {
   upsertCandidate,
   upsertManualTerm,
 } from "../glossary/glossary-store.ts";
-import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
+import { deleteNodesOfItems } from "../graph/item-nodes.ts";
 import { deleteItemByPrimaryKey } from "../index/item-store.ts";
 import { sourceTypesFor } from "../sources/source-kinds.ts";
 import { resolveCaptureCapability } from "./capture-capability.ts";
@@ -169,7 +169,7 @@ describe("accept", () => {
       kind: "link",
       payload: { fromItemId: a, toItemId: b, relation: "fixes" },
     });
-    deleteGraphEntitiesForItemKeys(fixture.db, [String(a)]);
+    deleteNodesOfItems(fixture.db, [String(a)]);
     expect(codeOf(() => acceptCapture(fixture.deps, OWNER, id))).toBe(
       "ERR_CAPTURE_LINK_UNRESOLVED",
     );

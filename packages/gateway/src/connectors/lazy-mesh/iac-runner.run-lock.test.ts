@@ -21,30 +21,30 @@ describe("the run lock lives until the child is dead (review finding)", () => {
     expect((await r.preflight("iac_terraform_apply", { workingDirectory: work })).ok).toBe(true);
   });
 
-  test("an overrunning plan is killed at its budget and the lock stays until the child has exited", async () => {
-    const { r, children } = runner("hang-ignore-term", { timeoutsMs: { iac_terraform_plan: 30 } });
+  /** The child finishes by itself, and what waits for its exit has run. */
+  async function finish(child: FakeChild | undefined): Promise<void> {
+    child?.exit(0);
+    await new Promise((res) => setTimeout(res, 20));
+  }
+
+  test("an overrunning plan is reported at its budget, and the lock stays until the child has exited", async () => {
+    const { r, children } = runner("hang-ignore-term", {
+      timeoutsMs: { iac_terraform_plan: 30 },
+      escalateAfterMs: 60_000,
+    });
     const run = await openRun(r);
     await expect(r.execute("iac_terraform_plan", PLAN_INPUT)).rejects.toThrow("time limit");
     // The gate's finally runs now (the dispatcher raced the same budget): release is called.
     run.release();
-    const child = children[0] as FakeChild;
-    expect(child.kills[0]).toBe(false); // SIGTERM first
-    expect(child.exited).toBe(false); // it ignored it
+    expect(children[0]?.inputClosed).toBe(true);
     // Still locked: the child is alive.
     expect((await r.preflight("iac_terraform_apply", { workingDirectory: work })).ok).toBe(false);
-    // ...until the escalation kills it.
-    await new Promise((res) => setTimeout(res, 3_300));
-    expect(child.kills).toEqual([false, true]);
-    expect(child.exited).toBe(true);
-    await new Promise((res) => setTimeout(res, 20));
+    await finish(children[0]);
     expect((await r.preflight("iac_terraform_apply", { workingDirectory: work })).ok).toBe(true);
-  }, 10_000);
+  });
 
-  test("an overrunning apply says the infrastructure may be partly changed, and holds the lock the same way", async () => {
-    const { r, children } = runner("hang-ignore-term", {
-      timeoutsMs: { iac_terraform_apply: 30 },
-      escalateAfterMs: 3_000,
-    });
+  test("an overrunning apply says the infrastructure may be partly changed, and has a minute to finish", async () => {
+    const { r, children } = runner("hang-ignore-term", { timeoutsMs: { iac_terraform_apply: 30 } });
     const run = await openRun(r);
     const approved = join(iacRoot, "approved", "c".repeat(32), "d".repeat(32));
     mkdirSync(approved, { recursive: true });
@@ -58,17 +58,32 @@ describe("the run lock lives until the child is dead (review finding)", () => {
       }),
     ).rejects.toThrow("may be partly changed");
     run.release();
-    expect(children[0]?.exited).toBe(false);
     expect((await r.preflight("iac_terraform_apply", { workingDirectory: work })).ok).toBe(false);
-    await new Promise((res) => setTimeout(res, 3_300));
-    await new Promise((res) => setTimeout(res, 20));
+    await finish(children[0]);
+    // It was never signalled: SIGTERM ends the sandbox, and the apply in it, at once.
+    expect(children[0]?.kills).toEqual([]);
     expect((await r.preflight("iac_terraform_apply", { workingDirectory: work })).ok).toBe(true);
-  }, 10_000);
+  });
+
+  test("a child still there when its grace is over is ended, and the run is freed", async () => {
+    const { r, children } = runner("hang", {
+      timeoutsMs: { iac_terraform_plan: 30 },
+      escalateAfterMs: 20,
+    });
+    const run = await openRun(r);
+    await expect(r.execute("iac_terraform_plan", PLAN_INPUT)).rejects.toThrow("time limit");
+    run.release();
+    for (let i = 0; i < 200 && children[0]?.exited === false; i += 1) await Bun.sleep(10);
+    expect(children[0]?.kills).toEqual([false]);
+    await finish(children[0]);
+    expect((await r.preflight("iac_terraform_apply", { workingDirectory: work })).ok).toBe(true);
+  });
 
   test("the run's staging and approved directories are removed when the run is freed, not before", async () => {
     const removed: string[] = [];
-    const { r } = runner("hang-ignore-term", {
+    const { r, children } = runner("hang-ignore-term", {
       timeoutsMs: { iac_terraform_plan: 20 },
+      escalateAfterMs: 60_000,
       removeTree: (p) => {
         removed.push(p);
       },
@@ -79,10 +94,9 @@ describe("the run lock lives until the child is dead (review finding)", () => {
     const runDirs = (): string[] =>
       removed.filter((p) => p.includes("staging") && p !== join(iacRoot, "staging"));
     expect(runDirs()).toEqual([]);
-    await new Promise((res) => setTimeout(res, 3_300));
-    await new Promise((res) => setTimeout(res, 20));
+    await finish(children[0]);
     expect(runDirs()).toHaveLength(1);
-  }, 10_000);
+  });
 
   test("a child that exits before it answers rejects the call and still frees the run", async () => {
     const { r } = runner("exit-early");

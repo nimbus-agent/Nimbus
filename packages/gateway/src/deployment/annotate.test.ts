@@ -98,7 +98,8 @@ describe("annotateDeployment — stored row", () => {
     const staging = { ...base, environment: "staging" };
     expect(annotateDeployment(db, staging, NOW).dora_eligible).toBe(false);
     expect(
-      annotateDeployment(db, staging, NOW, { deployEnvironments: ["staging"] }).dora_eligible,
+      annotateDeployment(db, staging, NOW, { deployEnvironmentsFor: () => ["staging"] })
+        .dora_eligible,
     ).toBe(true);
   });
 });

@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useModal } from "../../hooks/useModal";
 import { createIpcClient } from "../../ipc/client";
+import type { WorkflowRunResult } from "../../ipc/types";
 
 interface RunWithParamsDialogProps {
   readonly workflowName: string;
   readonly dryRun: boolean;
   readonly onClose: () => void;
-  readonly onRan: () => void;
+  readonly onRan: (result: WorkflowRunResult) => void;
 }
 
 export function RunWithParamsDialog({
@@ -35,12 +36,12 @@ export function RunWithParamsDialog({
     }
     setSubmitting(true);
     try {
-      await createIpcClient().workflowRun({
+      const result = await createIpcClient().workflowRun({
         name: workflowName,
         dryRun,
         paramsOverride: parsed,
       });
-      onRan();
+      onRan(result);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

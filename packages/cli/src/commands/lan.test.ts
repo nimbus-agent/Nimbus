@@ -70,14 +70,23 @@ describe("runLan — dispatcher", () => {
 
   it("status → lan.getStatus + 3-line output", async () => {
     const mock = createMockIpcClient([
-      { enabled: true, pairingOpen: false, listenAddr: "127.0.0.1:7475" },
+      { enabled: true, pairingOpen: false, listenAddr: { host: "127.0.0.1", port: 7475 } },
     ]);
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
     await runLan(["status"]);
     expect(mock.calls[0]?.method).toBe("lan.getStatus");
     expect(out.stdout).toContain("LAN enabled:  true");
     expect(out.stdout).toContain("Pairing open: false");
-    expect(out.stdout).toContain("127.0.0.1:7475");
+    expect(out.stdout).toContain("Listen addr:  127.0.0.1:7475");
+  });
+
+  it("status puts an IPv6 listening address in brackets", async () => {
+    const mock = createMockIpcClient([
+      { enabled: true, pairingOpen: false, listenAddr: { host: "::1", port: 7475 } },
+    ]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runLan(["status"]);
+    expect(out.stdout).toContain("Listen addr:  [::1]:7475");
   });
 
   it("status prints '(none)' when listenAddr is null", async () => {
@@ -92,7 +101,7 @@ describe("runLan — dispatcher", () => {
       {
         enabled: true,
         pairingOpen: false,
-        listenAddr: "127.0.0.1:7475",
+        listenAddr: { host: "127.0.0.1", port: 7475 },
         peers: [
           { peerId: "peer:aaaa", direction: "inbound", protoVersion: 2 },
           { peerId: "peer:bbbb", direction: "outbound", protoVersion: 1 },

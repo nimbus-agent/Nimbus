@@ -23,6 +23,12 @@ const SCOPE_ORDER = { runtime: 0, unknown: 1, development: 2 } as const;
 const byScope = (a: { scope: ChangedRow["scope"] }, b: { scope: ChangedRow["scope"] }): number =>
   SCOPE_ORDER[a.scope] - SCOPE_ORDER[b.scope];
 
+/** Out and in of one package is a change of version. */
+function kindOf(added: readonly ChangedRow[], removed: readonly ChangedRow[]): ChangeKind {
+  if (removed.length === 0) return "added";
+  return added.length === 0 ? "removed" : "changed";
+}
+
 function groupOf(rows: readonly ChangedRow[]): ChangeGroup[] {
   const [first] = rows;
   if (first === undefined) return [];
@@ -30,7 +36,7 @@ function groupOf(rows: readonly ChangedRow[]): ChangeGroup[] {
   const removed = rows.filter((r) => r.change === "removed");
   const before = advisoriesOf(removed);
   const advisories = [...advisoriesOf(added).values()].filter((a) => !before.has(a.id));
-  const kind = removed.length === 0 ? "added" : added.length === 0 ? "removed" : "changed";
+  const kind = kindOf(added, removed);
   const [{ scope } = first] = (added.length === 0 ? removed : added).toSorted(byScope);
   return [{ kind, first, scope, added, removed, advisories }];
 }

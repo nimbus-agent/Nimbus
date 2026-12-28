@@ -58,7 +58,7 @@ nimbus tui
 $log = Join-Path $env:LOCALAPPDATA "Nimbus\data\logs\cli-$(Get-Date -Format yyyy-MM-dd).log"
 Select-String 'cli.invoke' $log | Select-Object -Last 1
 Select-String '\x1b\[' $log
-# first should match a row with argv=["nimbus","tui"]
+# first should match a row with "command":"tui" (values of a command line are never logged)
 # second should return zero hits (no raw ANSI in the log file)
 ```
 

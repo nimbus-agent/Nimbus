@@ -47,6 +47,10 @@ path = "~/Documents"
 
 (\`nimbus index add\` takes git repositories only.)`;
 
+/** The one line before the index's answer when no folder is set up: the question may be about anything. */
+const NO_FOLDERS_LINE =
+  "No folder is set up for file search (add a [[filesystem.roots]] block to nimbus.toml), so this answer comes from the index.";
+
 const LIMIT_LINES: Readonly<Record<NameSearchLimit, string>> = {
   results: "The search stopped at 100 files; there are more. Use a narrower pattern.",
   entries: "The search stopped after reading 200,000 entries; some folders were not searched.",
@@ -151,8 +155,8 @@ function runSearch(
 }
 
 /**
- * One search turn. `fallback` is the answer from the index, given after the one "nothing found" line
- * so an ordinary question taken for a file search is still answered; it is absent when no model can
+ * One search turn. `fallback` is the answer from the index, given after the one "nothing found" or "no
+ * folder" line so an ordinary question taken for a file search is still answered; it is absent when no model can
  * answer or the index is empty, and the line is then the whole answer.
  */
 export async function answerFileSearch(
@@ -173,10 +177,10 @@ export async function answerFileSearch(
   throwIfAskStopped(p.signal);
   const found = outcome.kind === "searched" ? outcome.files.length : 0;
   partial.route = { kind: "plan_dispatch", plan: `file search: ${String(found)} found` };
-  const answer = answerText(pattern, outcome);
-  if (found > 0 || outcome.kind !== "searched" || fallback === undefined) {
-    return codeReply(p, answer);
+  if (found > 0 || outcome.kind === "outside" || fallback === undefined) {
+    return codeReply(p, answerText(pattern, outcome));
   }
+  const answer = outcome.kind === "no_roots" ? NO_FOLDERS_LINE : answerText(pattern, outcome);
   sendIfStreaming(p, `${answer}\n\n`);
   const rest = await fallback();
   return { ...rest, reply: `${answer}\n\n${rest.reply}` };

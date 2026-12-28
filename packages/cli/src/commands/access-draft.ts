@@ -112,16 +112,25 @@ export async function runAccessDraftWith(
   }
 }
 
-/** The exit code: 2 for a usage error or no terminal. */
-export async function runAccessDraftCommand(
-  args: readonly string[],
-  io: { readonly sink: Sink; readonly terminal: boolean } = {
+interface AccessDraftIo {
+  readonly sink: Sink;
+  readonly terminal: boolean;
+}
+
+function liveIo(): AccessDraftIo {
+  return {
     sink: {
       out: (s) => process.stdout.write(s),
       err: (s) => process.stderr.write(s),
     },
     terminal: process.stdin.isTTY === true && process.stdout.isTTY === true,
-  },
+  };
+}
+
+/** The exit code: 2 for a usage error or no terminal. */
+export async function runAccessDraftCommand(
+  args: readonly string[],
+  io: AccessDraftIo = liveIo(),
 ): Promise<number> {
   const parsed = parseAccessDraftArgs(args);
   if ("error" in parsed) {

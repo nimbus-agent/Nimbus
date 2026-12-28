@@ -224,6 +224,15 @@ resolves names, so it can look up any name.
 fix.** From 2026-05-16 the profile carried a rule `sandbox-exec` rejects
 (`unbound variable: host`, exit 65), and the only test read the generated text.
 
+**What a child started ends with it.** macOS has neither bwrap's pid namespace nor a
+job object, so the runner makes each child the leader of its own process group. It
+ends the whole group when the child exits, and when the process that started the
+child (the sandbox wrapper, or the gateway) does. Two kinds of process can still
+outlive that: one that started a session of its own, and every child of a wrapper or
+gateway that had no chance to end them. That is one that crashed, was killed with
+SIGKILL, or got a signal it does not handle: for a gateway run in a terminal, the
+hang-up when that terminal closes.
+
 There is no fallback if a future macOS version drops `sandbox-exec`; an
 `EndpointSecurity` client is a deferred follow-up.
 
@@ -269,6 +278,17 @@ Startup probes the helper (`--check-caps`); if it is missing or fails,
 the runner **refuses to spawn unconfined** and the extension does not
 start — the same fail-closed posture the pre-implementation stub had,
 now conditional on a measured fact instead of permanent.
+
+#### The null device {#windows-null-device}
+
+On some Windows versions a process inside an AppContainer may not open `NUL`.
+Measured 2026-12-28 in the real sandbox: refused with access denied on Windows
+Server 2025 (10.0.26100), allowed on Windows 11 (10.0.26300). A handle to it that
+is inherited works on both, so the empty input Nimbus gives a sandboxed child is
+fine. What fails is code in the sandbox that opens it: `stdio: "ignore"` in Node
+and Bun, `Bun.spawn` without a `stdin` option (its default is "ignore"), or
+`> nul` in a batch file. Start a process from sandboxed code with a pipe that is
+closed at once, or let it inherit.
 
 #### Consoles {#windows-consoles}
 
@@ -482,11 +502,11 @@ on Linux and macOS the role passes the SIGTERM on to the wrapper at once and SIG
 1.5 s later at most, so the whole escalation ends inside the client's window (on Windows the
 client's SIGTERM ends the role without running that handler; see below). When the role's stdin ends with no signal
 after it (the gateway died), it waits 5 s, then SIGTERMs the wrapper, then SIGKILLs it after 2 more.
-Either way an extension that ignores stdin EOF is left to the sandbox wrapper, which does not kill
-its own child on a signal: on Linux bwrap's `--die-with-parent` ends it with the wrapper. On macOS
-(`sandbox-exec` has no equivalent) it can outlive the wrapper. On Windows the client's SIGTERM is
-`TerminateProcess` on the role, which runs no handler, and the helper's job object is not ended
-with the wrapper, so it can outlive both.
+Either way an extension that ignores stdin EOF ends with the sandbox wrapper, and so does what it
+started: on Linux through bwrap's `--die-with-parent`, on macOS through its process group (the two
+exceptions are under [macOS](#macos)). On Windows the client's SIGTERM is `TerminateProcess` on the
+role, which runs no handler, but each process of the chain holds the next one in a job object that
+ends it. `sandbox-wrapper-stop.test.ts` stops a real child and its own child on all three.
 
 ## Per-policy working directories {#per-policy-cwd}
 
@@ -616,10 +636,12 @@ detected.
 
 ## Pre-T2 extensions
 
-Extensions installed before this PR don't have a `permissions` object
-in their manifest. They are **hard-disabled** at registry-load with a
-clear message; the install record is retained so the user can
-`nimbus extension remove <id>` and install it again to opt into the new schema.
+An extension from before the sandbox lists its `permissions` in the
+manifest as an array of names instead of as an object. It is
+**hard-disabled** when the gateway starts, with a message in the log, and
+stays in the list of installed extensions. To use it again, run
+`nimbus extension remove <id>` and install a version whose manifest
+declares `permissions` as an object.
 
 To list affected extensions:
 

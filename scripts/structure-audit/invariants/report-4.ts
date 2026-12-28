@@ -22,6 +22,7 @@ import { checkProfilePaths } from "./profile-paths.ts";
 import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
 import { checkSealedVaultConfinement } from "./sealed-vault.ts";
+import { checkServiceErasure } from "./service-erasure.ts";
 import {
   checkFlatUpsertGraphEntityCoOwnedTypes,
   checkListenerRegistryConfinement,
@@ -240,6 +241,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D59 Okta's events stored, read or indexed outside their one table and its doors (rule ${e.rule}); I73 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkServiceErasure(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D24 a service's rows are erased outside the one list (rule ${e.rule}) - connector remove and data delete both go through eraseServiceRows (index/service-erasure.ts), and only it deletes a service's items: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

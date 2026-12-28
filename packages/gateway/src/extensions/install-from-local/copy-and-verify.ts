@@ -191,6 +191,15 @@ async function completeExtensionInstallAfterCopy(options: {
 const NOT_INSTALLED: ReadonlySet<string> = new Set(["node_modules", ".git"]);
 const NOTHING: ReadonlySet<string> = new Set();
 
+/** What `dir` holds; nothing when it cannot be read. */
+function entriesOf(dir: string): Dirent[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
 function scanForSymlinks(root: string, skip: ReadonlySet<string>): void {
   // The root too, not only what is under it: a source the owner approved that is swapped for a link
   // before the copy would otherwise be followed (`cpSync` dereferences). `extension.install` passes
@@ -199,16 +208,8 @@ function scanForSymlinks(root: string, skip: ReadonlySet<string>): void {
     throw new Error(`extension source is a symlink: ${root}`);
   }
   const stack = [root];
-  while (stack.length > 0) {
-    const dir = stack.pop();
-    if (dir === undefined) continue;
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const ent of entries) {
+  for (let dir = stack.pop(); dir !== undefined; dir = stack.pop()) {
+    for (const ent of entriesOf(dir)) {
       if (dir === root && skip.has(ent.name)) continue;
       const full = join(dir, ent.name);
       const st = lstatSync(full);

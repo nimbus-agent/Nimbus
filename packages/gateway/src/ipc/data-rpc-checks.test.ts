@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
+import { resolvePersonForSync } from "../people/linker.ts";
 import { upsertBlameLines } from "../security/blame-store.ts";
 import { dispatchDataRpc } from "./data-rpc.ts";
 
@@ -26,6 +27,19 @@ describe("data.getDeletePreflight blame lines", () => {
     expect(await count("filesystem")).toBe(2);
     expect(await count("github")).toBe(0);
   });
+});
+
+test("data.getDeletePreflight counts the people only that service led to", async () => {
+  const idx = newIndex();
+  resolvePersonForSync(idx.rawDb, { githubLogin: "sam", displayName: "Sam" });
+  const ctx: Parameters<typeof dispatchDataRpc>[2] = {
+    index: idx,
+    vault: memVault(),
+    platform: "linux",
+    nimbusVersion: "0.0.0-test",
+  };
+  const r = await dispatchDataRpc("data.getDeletePreflight", { service: "github" }, ctx);
+  expect(r).toMatchObject({ kind: "hit", value: { itemCount: 0, peopleCount: 1 } });
 });
 
 // v12.7.3 smoke pass: a relative `output` was written inside the gateway's working folder.

@@ -1,4 +1,4 @@
-import { failBriefsForClient } from "./agent-tools.ts";
+import { failBriefsForClient } from "../lib/agent-brief-request.ts";
 import { type IpcCallable, supportsClose } from "./client-surface.ts";
 import { ConnectDeadlineError, MCP_CONNECT_TIMEOUT_MS, withDeadline } from "./connect-deadline.ts";
 import { GatewayUnavailableError, isDisconnectError } from "./errors.ts";

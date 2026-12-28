@@ -6,7 +6,7 @@ import type { SchemaColumn, SchemaObservation } from "./schema-history-source.ts
 /**
  * The ONLY module with a write verb on `schema_history` (Phase 10, schema V108, static D24 rule
  * `schema-history-confined`). Callers: `index/item-write-tracking.ts` (every upsert of a tracked warehouse
- * item), the two owner-erasure paths (`deleteAllItemsForService`, `runDataDelete`) and the retention tick.
+ * item), an owner erasure (`deleteAllItemsForService`) and the retention tick.
  *
  * Rows are written only when an observation CHANGES what the latest row for the table says, so a sync every
  * ten minutes over an unchanged table costs one indexed read and no write. An incomplete observation is a row

@@ -12,8 +12,7 @@ import {
  * The ONLY module with a write verb on `item_history` (Phase 10 IC1, schema V94, static D46(b)).
  *
  * Callers: `upsertIndexedItem` (read-before, then record), `deleteItemByPrimaryKey` (`__deleted`),
- * `deleteAllItemsForService` / `runDataDelete` (an owner erasure removes the service's rows) and the
- * retention tick (batched prune). Nothing here imports `item-store.ts`; it imports this module.
+ * `deleteAllItemsForService` (an owner erasure removes the service's rows) and the retention tick (batched prune). Nothing here imports `item-store.ts`; it imports this module.
  *
  * Cost bound: an untracked `(service, type)` pays one `Map.get` and no statement; a tracked upsert pays one
  * primary-key read, at most two `JSON.parse` and at most one INSERT per tracked key.

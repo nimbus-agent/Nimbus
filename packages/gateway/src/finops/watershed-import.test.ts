@@ -215,3 +215,33 @@ describe("importWatershedExport (Phase 8 S5a-3)", () => {
     );
   });
 });
+
+describe("importWatershedExport: refused directories and files", () => {
+  const refusal = (dir: string): string => {
+    try {
+      importWatershedExport(db, dir, { basis: "location" });
+    } catch (e) {
+      if (e instanceof WatershedImportError) return e.message;
+      throw e;
+    }
+    throw new Error("expected a refusal");
+  };
+
+  test("a file instead of a directory, and a directory named .csv", () => {
+    const file = join(root, "footprint.csv");
+    writeFileSync(file, FP_HEAD);
+    expect(refusal(file)).toBe("give the unzipped export's directory, not a file");
+    const dir = exportDir("e", standard([fpRow("k1", 1)], [cloudRow("k1")]));
+    mkdirSync(join(dir, "x.csv"));
+    expect(refusal(dir)).toContain("x.csv is not a plain file");
+  });
+
+  test("a matched file that is not UTF-8 is named", () => {
+    const dir = exportDir("e", standard([], [cloudRow("k1")]));
+    writeFileSync(
+      join(dir, "a.csv"),
+      Buffer.concat([Buffer.from(`${FP_HEAD}\n`), Buffer.from([0xff, 0xfe])]),
+    );
+    expect(refusal(dir)).toBe("the a.csv file is not valid UTF-8");
+  });
+});

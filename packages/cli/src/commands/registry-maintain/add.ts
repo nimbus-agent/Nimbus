@@ -9,7 +9,6 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -37,6 +36,7 @@ import {
   parseArgs,
 } from "../../lib/maintain-shared.ts";
 import { buildPublishCandidate, DEFAULT_REGISTRY_CONFIG } from "../../lib/publish-candidate.ts";
+import { rmDirWithRetry } from "../../lib/rm-dir-with-retry.ts";
 import { admitAllStatements, readStatementArgs } from "../../lib/statement-files.ts";
 import { stripControlChars } from "../../lib/strip-control-chars.ts";
 import { keyPathOf, loadOwnedIndex, resign } from "./owned-index.ts";
@@ -219,6 +219,6 @@ export async function maintainAdd(args: string[], io: MaintainIo): Promise<void>
       `added ${v.id}@${v.version} (${channel})${statements.join(",")}${scoreSummary(decision)}; sequence ${String(next.sequence)}\n`,
     );
   } finally {
-    rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    rmDirWithRetry(work, { attempts: 3, delayMs: 100 });
   }
 }

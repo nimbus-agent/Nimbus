@@ -55,7 +55,7 @@
 #   6. scripts/install/windows/signature-verdict.test.ts
 #      — pins the REAL, PUBLIC Nimbus release-signing GPG fingerprints: the
 #        published primary (`5A20457C…`) and its signing subkey (`C4F331E9…`),
-#        both already public in docs/SECURITY.md, scripts/release/nimbus-verify.sh,
+#        both already public in docs/release/SIGNING-KEY.asc, scripts/release/nimbus-verify.sh,
 #        and the installers themselves. The test's whole point is proving
 #        Resolve-SignatureVerdict matches the PRIMARY fingerprint — the LAST
 #        VALIDSIG field — and never the subkey at field 3, which was the

@@ -115,6 +115,15 @@ describe("runTeamFederationRpc", () => {
     });
   });
 
+  it("pair sends the port when the address has one", async () => {
+    const { client, calls } = fakeClient();
+    await runTeamFederationRpc(client, { kind: "pair", host: "h.test", port: 7700, code: "CODE" });
+    expect(calls[0]).toEqual({
+      method: "federation.pair",
+      params: { host: "h.test", port: 7700, code: "CODE" },
+    });
+  });
+
   it("consent (matched) submits federation.consentRespond and leaves exitCode 0", async () => {
     const { client, calls } = fakeClient({ matched: true });
     await runTeamFederationRpc(client, { kind: "consent", requestId: "r1", approved: true });

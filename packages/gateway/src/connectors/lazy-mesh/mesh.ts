@@ -248,42 +248,15 @@ export class LazyConnectorMesh extends MeshExtensions {
   private async collectBuiltInToolMaps(): Promise<
     ReadonlyArray<{ map: LazyMeshToolMap; name: string }>
   > {
-    const list = async (mesh: string): Promise<LazyMeshToolMap> =>
-      listLazyMeshClientTools(this.getLazyClient(mesh));
     // A slot spawns on its first listing; on Windows a grant must not race the boot revoke of stale
     // data-directory ACEs on the same DACL (see `dataDirRevokeGate`).
     await this.dataDirRevokeGate;
-    return [
-      { map: await list(LAZY_MESH.googleBundle), name: "google-bundle" },
-      { map: await list(LAZY_MESH.microsoftBundle), name: "microsoft-bundle" },
-      { map: await list(LAZY_MESH.github), name: "github" },
-      { map: await list(LAZY_MESH.gitlab), name: "gitlab" },
-      { map: await list(LAZY_MESH.bitbucket), name: "bitbucket" },
-      { map: await list(LAZY_MESH.slack), name: "slack" },
-      { map: await list(LAZY_MESH.linear), name: "linear" },
-      { map: await list(LAZY_MESH.jira), name: "jira" },
-      { map: await list(LAZY_MESH.monday), name: "monday" },
-      { map: await list(LAZY_MESH.notion), name: "notion" },
-      { map: await list(LAZY_MESH.mendeley), name: "mendeley" },
-      { map: await list(LAZY_MESH.workday), name: "workday" },
-      { map: await list(LAZY_MESH.apple), name: "apple" },
-      // Spawned by `ensureCredentialConnectorsRunning` from the configured roots; listed here so the
-      // dispatcher (and so the act door) can resolve its tools. Behind the same gate as the rest.
-      { map: await list(LAZY_MESH.obsidian), name: "obsidian" },
-      { map: await list(LAZY_MESH.confluence), name: "confluence" },
-      { map: await list(LAZY_MESH.discord), name: "discord" },
-      { map: await list(LAZY_MESH.jenkins), name: "jenkins" },
-      { map: await list(LAZY_MESH.circleci), name: "circleci" },
-      { map: await list(LAZY_MESH.pagerduty), name: "pagerduty" },
-      { map: await list(LAZY_MESH.kubernetes), name: "kubernetes" },
-      { map: await list(LAZY_MESH.zoom), name: "zoom" },
-      { map: await list(LAZY_MESH.hubspot), name: "hubspot" },
-      { map: await list(LAZY_MESH.miro), name: "miro" },
-      { map: await list(LAZY_MESH.canva), name: "canva" },
-      { map: await list(LAZY_MESH.figma), name: "figma" },
-      { map: await list(LAZY_MESH.salesforce), name: "salesforce" },
-      { map: await list(LAZY_MESH.phase3Bundle), name: "phase3-bundle" },
-    ];
+    const maps: Array<{ map: LazyMeshToolMap; name: string }> = [];
+    for (const slot of Object.values(LAZY_MESH)) {
+      const map = await listLazyMeshClientTools(this.getLazyClient(slot));
+      maps.push({ map, name: slot.slice("mesh:".length) });
+    }
+    return maps;
   }
 
   private collectUserMcpToolMap(): Promise<LazyMeshToolMap> {

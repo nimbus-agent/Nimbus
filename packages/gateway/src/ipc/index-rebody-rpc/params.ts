@@ -91,9 +91,8 @@ export function parseRebodyParams(params: unknown): RebodyParams {
   const sinceDays = readOptionalPositiveInt(rec, "sinceDays");
   if (sinceDays !== undefined) {
     out.sinceDays = sinceDays;
-    // A floor before the epoch cannot be rendered as a valid JQL date literal
-    // (`jqlFloorFromMs` would emit a negative year and Jira would reject the
-    // query with an opaque 400). Reject it here with a legible message instead.
+    // No connector can search from before the epoch. Reject it here with a legible
+    // message instead of a service's own error.
     if (Date.now() - sinceDays * 86_400_000 < 0) {
       throw new IndexRebodyRpcError(
         -32602,

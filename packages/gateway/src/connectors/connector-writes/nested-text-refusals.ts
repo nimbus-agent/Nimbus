@@ -1,9 +1,9 @@
 // packages/gateway/src/connectors/connector-writes/nested-text-refusals.ts
 // Free text one level down: a row whose input carries a LIST of objects, each with its own text
 // field (`@nimbus-dev/connectors` 0.19.0: `github_pr_review_create` `comments[].body`, the inline
-// review comments). `model-write-refusals.ts` scans each such text with the same detector as the
-// row's top-level text (broadcast mentions, remote content), so an inline comment is held to the
-// rule its review body is. Kept out of that file, whose size is locked by `audit:file-size`.
+// review comments). The scans in `model-write-refusals/` read each such text with the same detector as
+// the row's top-level text (broadcast mentions, remote content), so an inline comment is held to the
+// rule its review body is.
 
 /** One nested text field: the list key, and the text key of each entry. */
 interface NestedTextKey {

@@ -297,6 +297,19 @@ describe("ProvingIpcClient", () => {
     expect(reads).toBe(0);
   });
 
+  test("a call's own timeout reaches the transport", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, {
+      clientKind: null,
+      requestTimeoutMs: 1_500,
+    });
+    clients.push(client);
+    await client.connect();
+    // The one method this fake never answers, sent as any other call.
+    await expect(client.call("session.prove", {}, { timeoutMs: 50 })).rejects.toThrow(/\b50\s?ms/);
+  });
+
   test("a request timeout shorter than the proof's still reads as no answer", async () => {
     const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
     fakes.push(fake);

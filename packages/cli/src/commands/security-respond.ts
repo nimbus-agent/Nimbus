@@ -32,9 +32,14 @@ export interface RespondArgs {
   readonly json: boolean;
 }
 
-/** The parsed command, or `{ error }` for a usage error. */
-export function parseRespondArgs(argv: readonly string[]): RespondArgs | { error: string } {
-  if (argv.some(isConsentShortcut)) return { error: RESPOND_YES_REFUSAL };
+interface RespondWords {
+  readonly words: readonly string[];
+  readonly login: string | undefined;
+  readonly json: boolean;
+}
+
+/** Separates the options from the positional words; the first bad option is the error. */
+function readRespondWords(argv: readonly string[]): RespondWords | { error: string } {
   const words: string[] = [];
   let login: string | undefined;
   let json = false;
@@ -53,6 +58,15 @@ export function parseRespondArgs(argv: readonly string[]): RespondArgs | { error
       words.push(a);
     }
   }
+  return { words, login, json };
+}
+
+/** The parsed command, or `{ error }` for a usage error. */
+export function parseRespondArgs(argv: readonly string[]): RespondArgs | { error: string } {
+  if (argv.some(isConsentShortcut)) return { error: RESPOND_YES_REFUSAL };
+  const read = readRespondWords(argv);
+  if ("error" in read) return read;
+  const { words, login, json } = read;
   const [change, target, extra] = words;
   if (change === undefined || target === undefined) {
     return { error: "a change and its target are required" };

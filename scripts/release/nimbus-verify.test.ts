@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,6 +26,12 @@ function resolveBin(candidates: readonly string[]): string {
   return candidates[0] ?? "";
 }
 const BASH_BIN = IS_WIN ? "bash" : "/bin/bash";
+// A bare "bash" on Windows can be the WSL launcher.
+const GIT_BASH = IS_WIN
+  ? resolveBin([
+      join(process.env["ProgramFiles"] ?? "C:\\Program Files", "Git", "usr", "bin", "bash.exe"),
+    ])
+  : BASH_BIN;
 const GPG_BIN = IS_WIN
   ? "gpg"
   : resolveBin(["/usr/bin/gpg", "/opt/homebrew/bin/gpg", "/usr/local/bin/gpg"]);
@@ -82,6 +96,8 @@ beforeEach(() => {
   gnupghome = join(work, "gnupg");
   cwd = join(work, "cwd");
   mkdirSync(cwd, { recursive: true });
+  // Every test that needs a signed manifest is a shellTest, which Windows skips.
+  if (IS_WIN) return;
 
   const genRes = spawnSync(BASH_BIN, [GEN_KEY, gnupghome], { encoding: "utf8" });
   if (genRes.status !== 0) {
@@ -124,6 +140,96 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(work, { recursive: true, force: true });
 });
+
+// Stands in for gpg and curl, so a run that gets past the argument check is seen
+// and touches nothing. These tests need no key, so they also run on Windows.
+function runWithStubbedTools(args: string[]) {
+  const stubs = join(work, "stubs");
+  const folder = join(work, "empty");
+  mkdirSync(stubs);
+  mkdirSync(folder);
+  for (const tool of ["gpg", "curl"]) {
+    writeFileSync(join(stubs, tool), `#!/bin/sh\necho ${tool} >> "\${0%/*}/calls"\n`, {
+      mode: 0o755,
+    });
+  }
+  const r = spawnSync(
+    GIT_BASH,
+    [
+      "-c",
+      'PATH="$(cd "$1" && pwd):/usr/bin:/bin:$PATH"; export PATH; shift; exec "$BASH" "$@"',
+      "_",
+      toUnix(stubs),
+      VERIFY_SH,
+      ...args,
+    ],
+    { cwd: folder, encoding: "utf8" },
+  );
+  return {
+    status: r.status,
+    stderr: r.stderr,
+    toolsCalled: existsSync(join(stubs, "calls")),
+    filesWritten: readdirSync(folder),
+  };
+}
+
+test.each([
+  [["/elsewhere/nimbus-headless-windows-x64.msi"]],
+  [["--version", "9.9.9", "nimbus_1.0.0_amd64.deb"]],
+])("a file name ends with 2 before anything is fetched or checked: %j", (args) => {
+  const r = runWithStubbedTools(args);
+  expect(r.stderr).toContain(
+    `nimbus-verify takes no file name: it checks every release file in the current folder. Change to the folder that holds ${args.at(-1)} and run it again.`,
+  );
+  expect(r.status).toBe(2);
+  expect(r.toolsCalled).toBe(false);
+  expect(r.filesWritten).toEqual([]);
+});
+
+// The documents a script sends people to for the fingerprint. The walkthrough and
+// the key-rotation background are named for other reasons.
+const NOT_A_FINGERPRINT_SOURCE = [
+  "docs/verify-release-integrity.md",
+  "docs/release/v0.1.0-prerequisites.md",
+];
+
+/** The v4 fingerprint of the first packet (the primary key) of an armored public key. */
+function primaryFingerprintOfArmored(armored: string): string {
+  const base64 = armored
+    .split(/\r?\n/)
+    .filter((line) => /^[A-Za-z0-9+/]+={0,2}$/.test(line))
+    .join("");
+  const bytes = Buffer.from(base64, "base64");
+  const lengthBytes = bytes[0] === 0x99 ? 2 : 1;
+  const length = bytes.readUIntBE(1, lengthBytes);
+  const body = bytes.subarray(1 + lengthBytes, 1 + lengthBytes + length);
+  const header = Buffer.from([0x99, length >> 8, length & 0xff]);
+  return createHash("sha1").update(header).update(body).digest("hex").toUpperCase();
+}
+
+test.each(["nimbus-verify.sh", "nimbus-verify.ps1"])(
+  "every document %s names for the comparison has its trusted fingerprint",
+  (script) => {
+    const source = readFileSync(join(REPO_ROOT, "scripts", "release", script), "utf8");
+    const trusted = /"([0-9A-F]{40})"/.exec(source)?.[1] ?? "";
+    expect(trusted).toHaveLength(40);
+    const named = new Set(source.match(/[\w./-]*(?:\.md|SIGNING-KEY\.asc)\b/g));
+    for (const path of NOT_A_FINGERPRINT_SOURCE) named.delete(path);
+    expect([...named].sort()).toEqual([
+      "docs/README.md",
+      "docs/release/SIGNING-KEY.asc",
+      "docs/release/signing-keys.md",
+    ]);
+    for (const path of named) {
+      const text = readFileSync(join(REPO_ROOT, path), "utf8");
+      if (path.endsWith(".asc")) {
+        expect(primaryFingerprintOfArmored(text)).toBe(trusted);
+      } else {
+        expect(text.replace(/\s/g, "")).toContain(trusted);
+      }
+    }
+  },
+);
 
 shellTest("exits 0 for valid chain with --no-fetch", () => {
   const r = run(["--no-fetch"]);

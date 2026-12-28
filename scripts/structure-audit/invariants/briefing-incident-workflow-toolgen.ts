@@ -92,7 +92,7 @@ export function checkIncidentConfinement(files: readonly FileEntry[]): Violation
 // (b) Rule `workflow-import-entry-confined`: `importWorkflowBundle` is named only by
 //     `automation/workflow-import.ts` and `ipc/workflow-import-rpc.ts`; the literals "workflow.import" and
 //     "workflow.export" only by the executor, the import module, the RPC module,
-//     `connectors/proposable-actions.ts`, `ipc/lan-rpc.ts` and `ipc/server/demo-gate.ts`.
+//     `ipc/lan-rpc.ts` and `ipc/server/demo-gate.ts`.
 // (c) Rule `workflow-import-upsert-confined`: `upsertWorkflowByName` is called only by its definition
 //     (`automation/workflow-store.ts`), the `workflow.save` handler (`ipc/automation-rpc/workflow.ts`) and
 //     `automation/workflow-import.ts`, so nothing else (an agent door, a template path) becomes a second way
@@ -183,7 +183,6 @@ const D50_LITERAL_ALLOWED: readonly string[] = [
   `${D50_SRC}engine/executor.ts`,
   D50_IMPORT,
   D50_RPC,
-  `${D50_SRC}connectors/proposable-actions.ts`,
   `${D50_SRC}ipc/lan-rpc.ts`,
   `${D50_SRC}ipc/server/demo-gate.ts`,
 ];

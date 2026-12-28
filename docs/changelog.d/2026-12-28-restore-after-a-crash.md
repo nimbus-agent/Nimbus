@@ -1,0 +1,3 @@
+- **2026-12-28: `nimbus db restore` restores the snapshot also after a crash (`packages/cli/src/lib/restore-db-from-snapshot.ts`; no schema, invariant or IPC change).**
+  What changed: a gateway that stops hard leaves `nimbus.db-wal` beside the database. The command replaced only `nimbus.db`, so SQLite played the old changes back into the restored file, and the command still said "Restored". It now moves the current database and the files beside it to `backups/nimbus-pre-restore-<time>.db*` first, says where they are, puts them back when a step fails, and refuses a file that holds no database.
+  Who must act: nobody. The kept copy uses as much disk space as the old database until it is deleted.

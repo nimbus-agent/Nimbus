@@ -137,7 +137,8 @@ export class IacAwsCredentials {
   /** The stored region, else the one approved region when there is exactly one. */
   private async region(): Promise<string> {
     const { region } = await awsCredentialFacts(this.deps.vault);
+    if (region !== "") return region;
     const approved = this.deps.grants().regions;
-    return region !== "" ? region : approved.length === 1 ? (approved[0] ?? "") : "";
+    return approved.length === 1 ? (approved[0] ?? "") : "";
   }
 }

@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { LocalIndex } from "../index/local-index.ts";
 import { resolvePersonForSync } from "./linker.ts";
-import { findPersonByMondayUserId, getPersonById } from "./person-store.ts";
+import { findPersonByAccount, getPersonById } from "./person-store.ts";
 import { prunePeopleAfterServiceRemoval } from "./prune.ts";
 
 function db(): Database {
@@ -21,7 +21,7 @@ describe("monday.com people", () => {
     });
     expect(linked).toBe(byMail);
     expect(resolvePersonForSync(d, { mondayUserId: "77" })).toBe(byMail);
-    expect(findPersonByMondayUserId(d, "77")?.id).toBe(byMail ?? "");
+    expect(findPersonByAccount(d, "mondayUserId", "77")?.id).toBe(byMail ?? "");
     expect(getPersonById(d, byMail ?? "")?.mondayUserId).toBe("77");
 
     // Still the author of another service's item, so the person stays and only the id goes.
@@ -31,7 +31,7 @@ describe("monday.com people", () => {
       [byMail],
     );
     prunePeopleAfterServiceRemoval(d, "monday");
-    expect(findPersonByMondayUserId(d, "77")).toBeNull();
+    expect(findPersonByAccount(d, "mondayUserId", "77")).toBeNull();
     expect(getPersonById(d, byMail ?? "")?.canonicalEmail).toBe("dana@example.com");
   });
 
@@ -48,7 +48,7 @@ describe("monday.com people", () => {
     const hints = { canonicalEmail: "dana@example.com", mondayUserId: "77" };
     expect(resolvePersonForSync(d, hints)).toBe(byMail);
     expect(getPersonById(d, byId ?? "")).toBeNull();
-    expect(findPersonByMondayUserId(d, "77")?.id).toBe(byMail ?? "");
+    expect(findPersonByAccount(d, "mondayUserId", "77")?.id).toBe(byMail ?? "");
     expect(d.query("SELECT author_id FROM item WHERE id = 'monday:1'").get()).toEqual({
       author_id: byMail,
     });
@@ -59,7 +59,7 @@ describe("monday.com people", () => {
     const old = resolvePersonForSync(d, { canonicalEmail: "old@example.com", mondayUserId: "77" });
     const next = resolvePersonForSync(d, { canonicalEmail: "new@example.com" });
     resolvePersonForSync(d, { canonicalEmail: "new@example.com", mondayUserId: "77" });
-    expect(findPersonByMondayUserId(d, "77")?.id).toBe(next ?? "");
+    expect(findPersonByAccount(d, "mondayUserId", "77")?.id).toBe(next ?? "");
     expect(getPersonById(d, old ?? "")).toMatchObject({
       canonicalEmail: "old@example.com",
       mondayUserId: null,

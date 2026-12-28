@@ -217,8 +217,7 @@ describe("rebody eligibility by metadata version", () => {
   });
 
   test("a sinceDays window reaching before 1970 is refused with a legible message", () => {
-    // `jqlFloorFromMs` would emit a negative year and Jira would answer with an
-    // opaque 400; reject it here instead.
+    // Refused here, not by the service with an error of its own.
     expect(() => parseRebodyParams({ sinceDays: 40_000 })).toThrow(/before 1970/);
   });
 

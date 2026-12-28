@@ -61,7 +61,13 @@ export const watcherPauseMock = vi.fn<(id: string) => Promise<unknown>>();
 export const watcherResumeMock = vi.fn<(id: string) => Promise<unknown>>();
 export const watcherListCandidateRelationsMock = vi.fn<() => Promise<unknown>>();
 export const watcherValidateConditionMock =
-  vi.fn<(graphPredicateJson: string, sinceMs: number) => Promise<unknown>>();
+  vi.fn<
+    (params: {
+      graphPredicateJson: string;
+      conditionType: string;
+      sinceMs: number;
+    }) => Promise<unknown>
+  >();
 export const watcherListHistoryMock =
   vi.fn<(watcherId: string, limit: number) => Promise<unknown>>();
 export const extensionListMock = vi.fn<() => Promise<unknown>>();

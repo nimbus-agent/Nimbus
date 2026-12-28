@@ -40,6 +40,25 @@ describe("identity restore line and the ChatOps restart (stated bound)", () => {
   });
 });
 
+describe("the LAN restore line", () => {
+  test("says that the listener stays off only when it really stopped", async () => {
+    const stays = "it stays off until this gateway process ends";
+    const stopped = fixture();
+    await seed(stopped);
+    expect((await run(stopped)).r.restore.join("\n")).toContain(stays);
+
+    const stuck = fixture();
+    await seed(stuck);
+    stuck.lan.fail = true;
+    const { r } = await run(stuck);
+    expect(r.steps.find((s) => s.step === "lan_stop")).toMatchObject({
+      outcome: "failed",
+      error: "LAN listener: stop refused",
+    });
+    expect(r.restore.join("\n")).not.toContain(stays);
+  });
+});
+
 describe("the clip pairing window (I30)", () => {
   test("a window open when panic runs is shut by http_bearers: a later confirm mints nothing", async () => {
     const f = fixture();

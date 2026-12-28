@@ -244,7 +244,7 @@ export class IacVaultJit {
       }, ms);
     });
     while (this.underWay.size > 0 && !late) {
-      await Promise.race([Promise.allSettled([...this.underWay]), limit]);
+      await Promise.race([Promise.allSettled(this.underWay), limit]);
     }
     clearTimeout(timer);
   }

@@ -180,6 +180,23 @@ function reportNoLlmGuidanceOrRethrow(e: unknown, json: boolean): void {
 }
 
 /**
+ * What is left to print once the reply is in: the newline a stream that stopped mid-line lacks, or,
+ * for an unstreamed turn without `--json`, the reply itself.
+ */
+function printRestOfReply(
+  result: AskResult,
+  turn: { streamed: boolean; json: boolean; lastStreamedChar: string | undefined },
+): void {
+  const { streamed, json, lastStreamedChar } = turn;
+  if (streamed && lastStreamedChar !== undefined && lastStreamedChar !== "\n") {
+    process.stdout.write("\n");
+  }
+  if (!json && !streamed && typeof result.reply === "string" && result.reply.length > 0) {
+    process.stdout.write(`\n${result.reply}\n`);
+  }
+}
+
+/**
  * With `--json`, stdout holds exactly one object whatever happens: the reply, printed only once nothing
  * can fail any more, or `{ error }` with exit code 1. The flag is read from the raw arguments because
  * parsing them can be what fails.
@@ -256,21 +273,11 @@ async function askTurn(args: string[]): Promise<AskResult | undefined> {
       process.exitCode = 1;
       return;
     }
-    if (
-      invokeParams["stream"] === true &&
-      lastStreamedChar !== undefined &&
-      lastStreamedChar !== "\n"
-    ) {
-      process.stdout.write("\n");
-    }
-    if (
-      !json &&
-      invokeParams["stream"] !== true &&
-      typeof result.reply === "string" &&
-      result.reply.length > 0
-    ) {
-      process.stdout.write(`\n${result.reply}\n`);
-    }
+    printRestOfReply(result, {
+      streamed: invokeParams["stream"] === true,
+      json,
+      lastStreamedChar,
+    });
     const agentNote = unknownAgentNote(result);
     if (agentNote !== undefined) process.stderr.write(agentNote);
     if (parsed.sessionId !== undefined) {

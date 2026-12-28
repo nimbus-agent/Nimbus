@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { resolvePersonForSync } from "./linker.ts";
 import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "./person-id.ts";
-import { getPersonById } from "./person-store.ts";
+import { getPersonById, updatePersonHandles } from "./person-store.ts";
 import type { PersonSyncHints } from "./person-types.ts";
 
 /** Each account handle, the namespace its person id is derived under, in precedence order. */
@@ -17,6 +17,7 @@ const HANDLES = [
   ["bitbucketUuid", "bitbucket"],
   ["microsoftUserId", "microsoft"],
   ["discordUserId", "discord"],
+  ["mondayUserId", "monday"],
 ] as const;
 
 const dbs: Database[] = [];
@@ -57,5 +58,87 @@ describe("a person known only by an account handle", () => {
       expect(person?.displayName).toBe("Ada");
       expect(person?.[second], second).toBeNull();
     }
+  });
+});
+
+describe("a person met again under what they were first known by", () => {
+  test.each(HANDLES)("%s, taken off them meanwhile, is put back", (field) => {
+    const d = db();
+    const ada = resolvePersonForSync(d, { [field]: "ada" }) ?? "";
+    resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "ada@example.com" });
+    updatePersonHandles(d, ada, { [field]: null });
+    expect(resolvePersonForSync(d, { [field]: "ada", displayName: "a.d.a." })).toBe(ada);
+    expect(getPersonById(d, ada)).toMatchObject({
+      [field]: "ada",
+      canonicalEmail: "ada@example.com",
+      displayName: "ada",
+      linked: true,
+    });
+  });
+
+  test("a login they have changed since leads to them, and the new one stays", () => {
+    const d = db();
+    const canonicalEmail = "ada@example.com";
+    const ada = resolvePersonForSync(d, { githubLogin: "ada" }) ?? "";
+    resolvePersonForSync(d, { githubLogin: "ada", canonicalEmail });
+    resolvePersonForSync(d, { githubLogin: "ada-l", canonicalEmail });
+    expect(resolvePersonForSync(d, { githubLogin: "ada" })).toBe(ada);
+    expect(getPersonById(d, ada)?.githubLogin).toBe("ada-l");
+  });
+
+  test("an address they have changed since leads to them, and the new one stays", () => {
+    const d = db();
+    const ada =
+      resolvePersonForSync(d, { githubLogin: "ada", canonicalEmail: "a@old.example" }) ?? "";
+    resolvePersonForSync(d, { githubLogin: "ada", canonicalEmail: "a@new.example" });
+    expect(resolvePersonForSync(d, { canonicalEmail: "a@old.example", slackHandle: "U1" })).toBe(
+      ada,
+    );
+    expect(getPersonById(d, ada)).toMatchObject({
+      canonicalEmail: "a@new.example",
+      githubLogin: "ada",
+      slackHandle: "U1",
+    });
+  });
+});
+
+describe("one account is one person", () => {
+  test.each(HANDLES)("%s: whoever had only the account joins the one with its address", (field) => {
+    const d = db();
+    const byMail = resolvePersonForSync(d, { canonicalEmail: "ada@example.com" }) ?? "";
+    const byAccount = resolvePersonForSync(d, { [field]: "ada" }) ?? "";
+    expect(byAccount).not.toBe(byMail);
+    expect(resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "ada@example.com" })).toBe(
+      byMail,
+    );
+    expect(getPersonById(d, byAccount)).toBeNull();
+    expect(resolvePersonForSync(d, { [field]: "ada" })).toBe(byMail);
+  });
+
+  test.each(HANDLES)(
+    "%s: two who both have the account, as older versions left them, join",
+    (field) => {
+      const d = db();
+      const byMail = resolvePersonForSync(d, { canonicalEmail: "ada@example.com" }) ?? "";
+      const byAccount = resolvePersonForSync(d, { [field]: "ada" }) ?? "";
+      const old = resolvePersonForSync(d, { [field]: "x", canonicalEmail: "a@old.example" }) ?? "";
+      for (const id of [byMail, old]) updatePersonHandles(d, id, { [field]: "ada" });
+      resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "ada@example.com" });
+      expect(getPersonById(d, byAccount)).toBeNull();
+      expect(getPersonById(d, old)?.[field]).toBeNull();
+      expect(getPersonById(d, byMail)?.[field]).toBe("ada");
+    },
+  );
+
+  test.each(HANDLES)("%s: whoever has another address stays, and gives the account up", (field) => {
+    const d = db();
+    const before = resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "a@old.example" });
+    const after = resolvePersonForSync(d, { canonicalEmail: "a@new.example" }) ?? "";
+    resolvePersonForSync(d, { [field]: "ada", canonicalEmail: "a@new.example" });
+    expect(resolvePersonForSync(d, { [field]: "ada" })).toBe(after);
+    expect(getPersonById(d, before ?? "")).toMatchObject({
+      canonicalEmail: "a@old.example",
+      [field]: null,
+    });
   });
 });

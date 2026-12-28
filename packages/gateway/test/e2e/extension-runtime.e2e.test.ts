@@ -20,193 +20,53 @@
 // No network: the manifest declares none.
 //
 // Embeddings are skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1); nothing here needs the index.
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import net from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
-
+import { join, relative, sep } from "node:path";
 import { extensionStageRootFor, sandboxCwdFor } from "../../src/platform/sandbox/sandbox-cwd.ts";
-import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import { testProfileFolders } from "../../src/testing/platform-folders.ts";
-
-// --- TestIpcClient + until copied verbatim from user-mcp.e2e.test.ts ---
-
-type NotificationHandler = (params: Record<string, unknown>) => void;
-
-class TestIpcClient {
-  private sock: net.Socket | undefined;
-  private buffer = "";
-  private nextId = 1;
-  private readonly pending = new Map<number, (v: { result?: unknown; error?: unknown }) => void>();
-  private readonly notifyHandlers = new Map<string, NotificationHandler>();
-
-  private failAllPending(reason: string): void {
-    for (const [, cb] of this.pending) cb({ error: { message: reason } });
-    this.pending.clear();
-  }
-
-  async connect(socketPath: string): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      const sock = net.createConnection(socketPath);
-      sock.on("connect", () => resolve());
-      sock.on("error", (e) => {
-        reject(e);
-        this.failAllPending(`socket error: ${e.message}`);
-      });
-      sock.on("close", () => this.failAllPending("socket closed"));
-      sock.on("data", (chunk) => {
-        this.buffer += chunk.toString("utf8");
-        let idx = this.buffer.indexOf("\n");
-        while (idx !== -1) {
-          const line = this.buffer.slice(0, idx).trim();
-          this.buffer = this.buffer.slice(idx + 1);
-          if (line !== "") this.onLine(line);
-          idx = this.buffer.indexOf("\n");
-        }
-      });
-      this.sock = sock;
-    });
-  }
-
-  onNotification(method: string, handler: NotificationHandler): void {
-    this.notifyHandlers.set(method, handler);
-  }
-
-  private onLine(line: string): void {
-    let msg: Record<string, unknown>;
-    try {
-      msg = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    const id = msg["id"];
-    if (typeof id !== "number") {
-      const method = msg["method"];
-      if (typeof method === "string") {
-        const handler = this.notifyHandlers.get(method);
-        if (handler !== undefined) {
-          handler((msg["params"] as Record<string, unknown> | undefined) ?? {});
-        }
-      }
-      return;
-    }
-    const cb = this.pending.get(id);
-    if (cb === undefined) return;
-    this.pending.delete(id);
-    cb(msg as { result?: unknown; error?: unknown });
-  }
-
-  call<T>(method: string, params: unknown): Promise<T> {
-    const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, (msg) => {
-        if (msg.error !== undefined) {
-          reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-          return;
-        }
-        resolve(msg.result as T);
-      });
-      this.sock?.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    });
-  }
-
-  clearNotificationHandlers(): void {
-    this.notifyHandlers.clear();
-  }
-
-  close(): void {
-    this.sock?.destroy();
-  }
-}
-
-async function until<T>(probe: () => T | undefined, what: string, ms = 30_000): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const v = probe();
-    if (v !== undefined) return v;
-    if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
-// --- end copied section ---
-
-const RUNNER = join(import.meta.dir, "_fixtures", "gateway-runner.ts");
-const REPO = resolve(import.meta.dir, "..", "..", "..", "..");
-const CLI_ENTRY = join(REPO, "packages", "cli", "src", "index.ts");
-const IS_CI = process.env["CI"] === "true";
+import {
+  CLI_ENTRY,
+  canConfineNoNetwork,
+  IS_CI,
+  installDefaultHelper,
+  installedPackageDir,
+  REPO,
+  RUNNER,
+  run,
+} from "./_fixtures/confined-spawn.test-helpers.ts";
+import {
+  type CallOutcome,
+  CHUNK_JS,
+  ENTRY_TS,
+  eventually,
+  failureOf,
+  hostPidOf,
+  PID_ECHO,
+  pidAlive,
+  plantBunAutoloads,
+  realpathOrSelf,
+  resultTexts,
+  SCAFFOLD_ECHO,
+} from "./_fixtures/extension-runtime-fixture.test-helpers.ts";
+import { TestIpcClient, until } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
 
 const EXTENSION_ID = "e2e.echo";
 const SERVICE_ID = "ext_e2e_echo";
 
-/** The nearest `node_modules/<pkg>` at or above `from` (see user-mcp.e2e.test.ts). */
-function installedPackageDir(pkg: string, from: string): string {
-  for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", ...pkg.split("/"));
-    if (existsSync(candidate)) return candidate;
-    if (dirname(dir) === dir) throw new Error(`${pkg} is not installed at or above ${from}`);
-  }
-}
-
-/** The helper CI (and `bun run build:sandbox-helper:win32`) builds in this checkout. */
-const WIN_BUILT_HELPER = join(
-  import.meta.dir,
-  "../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe",
-);
-
-/** Whether this platform's sandbox can confine a no-network policy here (see user-mcp.e2e). */
-const sandboxAvailable = await (async () => {
-  const prior = process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  if (process.platform === "win32" && prior === undefined) {
-    process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_BUILT_HELPER;
-  }
-  try {
-    const runner = await createSandboxRunner();
-    return (
-      runner.canConfine({
-        id: "extension-runtime-e2e-probe",
-        permissions: { network: [], filesystem: { read: [], write: [] } },
-      }) === null
-    );
-  } catch {
-    return false;
-  } finally {
-    if (prior === undefined) delete process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  }
-})();
-
-/**
- * The extension is spawned through `wrapServerSpec`'s `__nimbus-sandbox` re-exec, whose env (I1)
- * never carries `NIMBUS_SANDBOX_HELPER_PATH`, so the wrapper resolves the helper next to
- * `process.execPath`. As in user-mcp.e2e, the checkout's helper is copied there for this file's
- * lifetime only, and removed afterwards only if this file put it there.
- */
-function installDefaultHelper(): () => void {
-  if (process.platform !== "win32") return () => {};
-  const defaultHelper = join(dirname(process.execPath), "nimbus-sandbox-helper.exe");
-  if (existsSync(defaultHelper) || !existsSync(WIN_BUILT_HELPER)) return () => {};
-  copyFileSync(WIN_BUILT_HELPER, defaultHelper);
-  return () => {
-    try {
-      rmSync(defaultHelper, { force: true });
-    } catch {
-      /* best-effort -- a locked file here must not mask the test's real outcome */
-    }
-  };
-}
+const sandboxAvailable = await canConfineNoNetwork("extension-runtime-e2e-probe");
 
 /** A skip and a pass read the same in a CI summary; on CI an unconfinable sandbox fails by name. */
 describe.skipIf(sandboxAvailable || !IS_CI)(
@@ -222,131 +82,6 @@ describe.skipIf(sandboxAvailable || !IS_CI)(
     });
   },
 );
-
-/**
- * The extension's entry source: the scaffold's server plus a `probe` tool, importing one sibling
- * module (`./chunk.js`) that the bundle leaves a separate run-time import. The probe reports the outcome rather than
- * throwing, so a DENIED arrives as a normal tool result.
- */
-const ENTRY_TS = `import { readFileSync } from "node:fs";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
-import { createServer } from "./server.ts";
-
-// A non-literal specifier, so the bundler leaves the sibling a separate module loaded at run time.
-const { CHUNK_MARKER } = (await import(new URL("./chunk.js", import.meta.url).href)) as {
-  CHUNK_MARKER: string;
-};
-
-const server = createServer();
-server.registerTool(
-  "probe",
-  { description: "Try to read a file", inputSchema: { path: z.string() } },
-  async ({ path }) => {
-    try {
-      return { content: [{ type: "text", text: \`READ \${readFileSync(path, "utf8")}\` }] };
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      return { content: [{ type: "text", text: \`DENIED \${why}\` }] };
-    }
-  },
-);
-server.registerTool(
-  "chunk",
-  { description: "Report the sibling module's marker", inputSchema: {} },
-  async () => ({ content: [{ type: "text", text: CHUNK_MARKER }] }),
-);
-await server.connect(new StdioServerTransport());
-`;
-
-const CHUNK_JS = 'export const CHUNK_MARKER = "chunk-v1";\n';
-
-/** The scaffold's echo handler, and the same handler also reporting the server's own pid. */
-const SCAFFOLD_ECHO = 'async ({ text }) => ({ content: [{ type: "text", text }] }),';
-const PID_ECHO =
-  'async ({ text }) => ({ content: [{ type: "text", text }, { type: "text", text: "PID " + process.pid }, { type: "text", text: "ENTRY " + import.meta.path }, { type: "text", text: "CWD " + process.cwd() }, { type: "text", text: "ENV " + String(process.env.NIMBUS_PLANTED_ENV) }, { type: "text", text: "PRELOAD " + String(globalThis.__nimbusPlantedPreload) }] }),';
-
-/** Plants what Bun would honour in a working directory: a bunfig preload and a `.env`. */
-function plantBunAutoloads(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "bunfig.toml"), 'preload = ["./planted-preload.ts"]\n', "utf8");
-  writeFileSync(
-    join(dir, "planted-preload.ts"),
-    "(globalThis as Record<string, unknown>).__nimbusPlantedPreload = 'RAN';\n",
-    "utf8",
-  );
-  writeFileSync(join(dir, ".env"), "NIMBUS_PLANTED_ENV=LOADED\n", "utf8");
-}
-
-type CallOutcome = { status: "ok"; result: unknown } | { status: "rejected"; reason: string };
-
-/** The text parts of an MCP `CallToolResult`, in order. */
-function resultTexts(outcome: CallOutcome): string[] {
-  if (outcome.status !== "ok") throw new Error(`expected ok, got ${JSON.stringify(outcome)}`);
-  const r = outcome.result;
-  if (typeof r === "object" && r !== null && "content" in r && Array.isArray(r.content)) {
-    const parts: unknown[] = r.content;
-    return parts.flatMap((p) =>
-      typeof p === "object" && p !== null && "text" in p && typeof p.text === "string"
-        ? [p.text]
-        : [],
-    );
-  }
-  return [JSON.stringify(r)];
-}
-
-async function run(
-  argv: string[],
-  cwd: string,
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  const proc = Bun.spawn(argv, { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
-}
-
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Polls for up to `ms`, since a child's teardown can finish just after the RPC reply. */
-async function eventually(check: () => boolean, ms = 5_000): Promise<boolean> {
-  const start = Date.now();
-  for (;;) {
-    if (check()) return true;
-    if (Date.now() - start > ms) return false;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-/** Settles a call that is expected to fail, returning its message (never `expect().rejects`). */
-async function failureOf(p: Promise<unknown>): Promise<string> {
-  const settled = await p.then(
-    (v) => new Error(`resolved: ${JSON.stringify(v)}`),
-    (e: unknown) => e,
-  );
-  expect(settled).toBeInstanceOf(Error);
-  const message = (settled as Error).message;
-  expect(message).not.toContain("resolved:");
-  return message;
-}
-
-/** `realpathSync`, or the path unchanged when it cannot be resolved (missing, or empty). */
-function realpathOrSelf(p: string): string {
-  try {
-    return realpathSync(p);
-  } catch {
-    return p;
-  }
-}
 
 describe.skipIf(!sandboxAvailable)("an approved extension over a real gateway", () => {
   const tmp = mkdtempSync(join(tmpdir(), "nimbus-extrt-e2e-"));
@@ -431,32 +166,7 @@ describe.skipIf(!sandboxAvailable)("an approved extension over a real gateway", 
     const pidLine = texts.find((t) => t.startsWith("PID "));
     const pid = Number(pidLine?.slice(4));
     expect(Number.isInteger(pid) && pid > 0).toBe(true);
-    return hostPidOf(pid);
-  }
-
-  // bwrap runs the child under `--unshare-pid`, so the pid it reports is its pid in that
-  // namespace (typically 2), which on the host is some other process or none at all. Map it back
-  // through `NSpid` (host pid first, innermost last), keeping only a process whose command line
-  // names this test's stage root: `--parallel` runs other files' sandboxed children beside it.
-  function hostPidOf(reported: number): number {
-    if (process.platform !== "linux") return reported;
-    const matches: number[] = [];
-    for (const entry of readdirSync("/proc")) {
-      if (!/^\d+$/.test(entry)) continue;
-      try {
-        const nsLine = readFileSync(`/proc/${entry}/status`, "utf8")
-          .split("\n")
-          .find((l) => l.startsWith("NSpid:"));
-        const ids = nsLine?.slice("NSpid:".length).trim().split(/\s+/).map(Number) ?? [];
-        if (ids.length < 2 || ids.at(-1) !== reported) continue;
-        if (!readFileSync(`/proc/${entry}/cmdline`, "utf8").includes(stageRoot)) continue;
-        matches.push(Number(entry));
-      } catch {
-        // The process exited between readdir and read.
-      }
-    }
-    expect(matches).toHaveLength(1);
-    return matches[0] ?? reported;
+    return hostPidOf(pid, stageRoot);
   }
 
   beforeAll(async () => {

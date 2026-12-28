@@ -36,7 +36,6 @@ describe("runAgentCli", () => {
     await expect(
       runAgentCli({
         agentName: "x",
-        ipcMethod: "agents.x",
         callParams: {},
         guard: isAnyBrief,
         json: false,
@@ -61,7 +60,6 @@ describe("runAgentCli", () => {
     await expect(
       runAgentCli({
         agentName: "x",
-        ipcMethod: "agents.x",
         callParams: {},
         guard: isAnyBrief,
         json: false,
@@ -90,7 +88,6 @@ describe("runAgentCli", () => {
     await expect(
       runAgentCli({
         agentName: "x",
-        ipcMethod: "agents.x",
         callParams: {},
         guard: isAnyBrief,
         json: false,
@@ -119,7 +116,6 @@ describe("runAgentCli", () => {
     await expect(
       runAgentCli({
         agentName: "x",
-        ipcMethod: "agents.x",
         callParams: {},
         guard: isAnyBrief,
         json: false,
@@ -155,7 +151,6 @@ describe("runAgentCli", () => {
     await expect(
       runAgentCli({
         agentName: "x",
-        ipcMethod: "agents.x",
         callParams: {},
         guard: isAnyBrief,
         json: false,
