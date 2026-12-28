@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798486555134,
+  "lastUpdate": 1798487949808,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5a58b187d8807d8602195cede6badca74c4c7903",
-          "message": "feat(gateway): nimbus incident update --synthesize has the model write one lead paragraph above the unchanged update facts (#2134)\n\nIncident engine, Phase 10 \"Live incident scribe + comms\": a\nmodel-written update draft. Owner ruling OR-S4-SCRIBE (2026-11-24).\n**Builds on #2126** (the `incident_investigation` kind and its synthesis\npath): until #2126 merges this diff also contains that commit; the\nchange here is the last commit only.\n\n## What\n- `nimbus incident update <id> --synthesize` (draft mode only; IPC\n`incident.updateSynthesize { id, audience?, version? }`) asks the model\nfor ONE short lead paragraph above the deterministic update. The\nunattended scribe stays model-free (OR-10-8): this is the owner's own\nrequest and posts nothing.\n- A new brief kind, `incident_update` (the 23rd).\n`update-synthesis/update-lead.ts` carries `renderIncidentUpdate`'s text\n(facts and the `Drafted by Nimbus ... Not checked with the provider.`\nfooter) as the brief and offers it to the existing `synthesize()`. **`##\nUpdate text` (that text, verbatim) and `## Gaps` are RESERVED (I31)**:\nwithheld from the model, rebuilt from the brief by `reservedBlocksFor`\nand re-attached; anything the model writes under them is stripped. What\nthe model sees is the same facts under `## Known so far`, inside the I11\nenvelope (`agents.incident_update`), and it is asked for `## Lead`.\n- The returned text is the model's `## Lead` (one paragraph, run through\nthe update renderer's own `chatSafe`: no `<`, `*`, `_`, `` ` `` or `~`,\ncontrol and format characters removed, 600 characters at most) followed\nby the deterministic update **byte for byte**. It is never parsed out of\nthe model's output. With no usable model, a failed or discarded rewrite,\nor no lead, it is the plain update.\n- CLI: `--synthesize` is a draft-only flag (a send or `--queued` refuses\nit, so the text the owner approves is the text they hold). A stderr line\nsays the first paragraph is the model's and which model, or why this is\nthe deterministic update.\n- The post is unchanged: `--send ... --from <file>` only, behind the\nowner's typed approval and the B1 refusals (broadcast mention, remote\ncontent) on the final text.\n\n## Invariants\n- OR-10-8 / I57 (a): nothing under `incident/**` reaches a model; the\nIC9b confinement pin still holds for `incident-update/**` (no model\nimport, no network), so the new code lives in `update-synthesis/` and\n`ipc/update-synthesis-rpc.ts`. The scribe is untouched.\n- I31: registry and all-kinds coverage table total over the kind; I11\nenvelope; I29 via the existing ledgered provider.\n- LAN: the `incident` namespace is forbidden whole, pinned for the new\nmethod. Tauri: not on the allowlist. No migration, invariant, HITL type,\negress class or static rule number.\n\n## Stated bounds\n- The lead is the model's reading of provider text (titles, timeline\nlines) it was shown. A prompt-injected title can steer the lead; the\nfacts below it cannot change, `chatSafe` removes chat control sequences\nfrom the lead, and the owner reads the lead before sending.\n- The posted text carries no marker that a model wrote the first\nparagraph; the check is the owner's reading of the CLI note. (Adding a\nmarker would change the posted text; say if you want one.)\n- The model sees the facts twice in the fallback render (`Known so far`\nand the reserved block); only the former is ever sent to it.\n\n## Tests\n- `update-lead.test.ts`: I31 reserved blocks, a model that rewrites the\nreserved block is overridden, the lead section parsing and sanitising\n(`<!here>`, `<@U1>`, emphasis marks, the cap), the no-model and\nfailing-model fallbacks, and that the returned text is lead plus the\nplain update byte for byte.\n- `update-synthesis-rpc.test.ts`: the owner-kind gate before any query\nor model build, off the LAN, parameter checks, reserved text intact when\nthe model invents facts.\n- `incident-update-synthesize.test.ts` (CLI): parsing (draft only), the\nmethod called, the notes, and that a send never calls the synthesize\nmethod.\n- All-kinds coverage and registry-total tests include the kind.\n\n## For the batch-docs PR\n- **roadmap.md**, \"Live incident scribe + comms\": \"a model-written\ndraft\" is done: \"*(2026-11-24, OR-S4-SCRIBE)* `nimbus incident update\n<id> --synthesize` asks the model for one lead paragraph above the\nunchanged, reserved facts and disclosure footer (the 23rd brief kind,\n`incident_update`); owner-requested only, the scribe stays model-free,\nand the post is still the human-approved `--send`.\"\n- **CHANGELOG draft:** `feat(gateway): nimbus incident update\n--synthesize has the model write one lead paragraph above the unchanged\nupdate facts (23rd brief kind)`.\n- **CLAUDE.md / GEMINI.md sentence:** \"Phase 10 update --synthesize ✅\n2026-11-24 (no migration, invariant, HITL type or allowlist change; I31\nand I11 extended; OR-S4-SCRIBE): `nimbus incident update <id>\n--synthesize` returns the model's one-paragraph lead followed by the\ndeterministic update verbatim (the 23rd brief kind, `incident_update`,\nwhose update text is reserved); owner-requested only, nothing is posted\nby it, and the unattended scribe stays model-free.\"\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Incident update drafts can now include an optional AI-generated lead\nparagraph with `--synthesize`.\n* The deterministic update text and gaps are preserved. If synthesis is\nunavailable or the lead cannot be used, the draft remains unchanged.\n* Synthesis is limited to draft mode and cannot be combined with sending\nor queued updates. Draft output also reports whether a lead was used.\n* **Documentation**\n* Updated CLI, architecture, security, and command guidance to explain\nthe option and its safeguards.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T11:07:39Z",
-          "tree_id": "8f076545d37dd07dc969713684131d261b32df4d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5a58b187d8807d8602195cede6badca74c4c7903"
-        },
-        "date": 1795518945931,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.33763384999912,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.6980374500039,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 289.68213200000173,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b361b4e2b66289439a21821c9f3362548f6a673d",
+          "message": "refactor(gateway): one function for an error's text, one for string order (#2813)\n\nTwo small functions that many files of the gateway had copied.\n\n- **The text of an error** (`errorText`, new in `util/error-text.ts`): the message of an `Error`, any other thrown value as text. 25 files had their own copy, under eight names.\n- **The order of strings** (`codeUnitCompare`, `util/code-unit-compare.ts`): its comment said it exists \"so the comparison lives in exactly one place\". 24 more copies had grown beside it, in several spellings of the same rule.\n\n**What the gateway does stays the same.** One copy differed for two equal strings: the one in `engine/executor/audit-shape.ts` answered 1 instead of 0. It sorts the keys of an object, which are never equal, so the digest of a bound write's values (`boundValuesSha256`) stays as it was.\n\nThe comment on the atomic writer in `config/toml-section-writer.ts` stood above another function. It is above the writer now.\n\n**Left on purpose:** about 230 places that write the same expression for an error's text inside a larger statement, and ten sort callbacks written in place.\n\n**Tested:** the pre-push gates and the type check of the tests; 7,254 tests that belong to the changed files of this pull request and its two sisters (the check for an object; the connectors' date reader). No changed file falls below the coverage floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T21:51:56+02:00",
+          "tree_id": "bada68b7f29c4dd7dca6718c1c28779fe9c1c826",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b361b4e2b66289439a21821c9f3362548f6a673d"
+        },
+        "date": 1798487943826,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.85132169999997,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.16377305000532,
             "unit": "ms"
           }
         ]
