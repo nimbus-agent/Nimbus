@@ -113,7 +113,7 @@ describe("DeleteServiceDialog — preflight + typed confirmation", () => {
         syncTokensToDelete: 0,
         vaultEntriesToDelete: 0,
         vaultKeys: [],
-        peopleUnlinked: 0,
+        peopleToDelete: 0,
       },
       deleted: true,
     });
@@ -139,7 +139,7 @@ describe("DeleteServiceDialog — preflight + typed confirmation", () => {
         syncTokensToDelete: 0,
         vaultEntriesToDelete: 0,
         vaultKeys: [],
-        peopleUnlinked: 0,
+        peopleToDelete: 0,
       },
       deleted: true,
     });

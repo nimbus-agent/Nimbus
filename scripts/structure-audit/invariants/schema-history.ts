@@ -7,8 +7,8 @@ import type { FileEntry, Violation } from "./_shared.ts";
 // Rule `schema-history-confined`. A WRITE verb on `schema_history` may appear only in the store
 // (`index/schema-history.ts`) and the V108 DDL file. The store's three mutators are named only where they
 // belong: `recordSchemaObservation` in the store and `index/item-write-tracking.ts` (the upsert's
-// transaction); `deleteSchemaHistoryForService` in the store, `index/item-store.ts`
-// (`deleteAllItemsForService`) and `commands/data-delete.ts` (the two owner erasures);
+// transaction); `deleteSchemaHistoryForService` in the store and `index/item-store.ts`
+// (`deleteAllItemsForService`, which both owner erasures reach, rule `service-erasure`);
 // `pruneSchemaHistory` in the store and `index/schema-history-retention.ts`. Reads are unrestricted (the
 // incident lane reads the table through `index/schema-diff.ts`), so no syncable, agent, RPC or other store
 // can write a history row around the completeness rule, or erase one.
@@ -29,7 +29,7 @@ const NAME_RULES: ReadonlyArray<{ re: RegExp; allowed: readonly string[] }> = [
   { re: /\brecordSchemaObservation\b/g, allowed: [STORE, `${SRC}index/item-write-tracking.ts`] },
   {
     re: /\bdeleteSchemaHistoryForService\b/g,
-    allowed: [STORE, `${SRC}index/item-store.ts`, `${SRC}commands/data-delete.ts`],
+    allowed: [STORE, `${SRC}index/item-store.ts`],
   },
   {
     re: /\bpruneSchemaHistory\b/g,

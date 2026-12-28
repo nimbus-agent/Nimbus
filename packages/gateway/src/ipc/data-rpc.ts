@@ -8,6 +8,7 @@ import { collectIndexMetrics } from "../db/metrics.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { countPeopleOfServiceOnly } from "../people/prune.ts";
 import { countBlameLinesForService } from "../security/blame-store.ts";
 import type { KdfParams } from "../util/argon2-kdf.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -185,6 +186,8 @@ export type DeletePreflightResult = {
   vaultKeyCount: number;
   /** `git_blame_line` rows a delete erases (only `blame` and `filesystem`; absent without an index). */
   blameLineCount?: number;
+  /** The people no other service knows (absent without an index). */
+  peopleCount?: number;
 };
 
 function handleGetExportPreflight(ctx: DataRpcContext): ExportPreflightResult {
@@ -236,7 +239,8 @@ function handleGetDeletePreflight(params: unknown, ctx: DataRpcContext): DeleteP
   const vaultKeyCount = serviceId === null ? 0 : CONNECTOR_VAULT_SECRET_KEYS[serviceId].length;
   // The blame cache goes with `blame` and `filesystem` (the 12.7.3 dialog said "0 items" for 73k lines).
   const blameLineCount = countBlameLinesForService(db, service);
-  return { service, itemCount, embeddingCount, vaultKeyCount, blameLineCount };
+  const peopleCount = countPeopleOfServiceOnly(db, service);
+  return { service, itemCount, embeddingCount, vaultKeyCount, blameLineCount, peopleCount };
 }
 
 export async function dispatchDataRpc(

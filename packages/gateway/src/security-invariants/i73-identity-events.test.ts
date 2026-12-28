@@ -116,7 +116,6 @@ test("I73, the static half: the real files pass, and a second reader of the tabl
     "identity-events/store.ts",
     "connectors/okta-sync.ts",
     "connectors/okta-events.ts",
-    "commands/data-delete.ts",
     "index/item-store.ts",
     "index/identity-event-v124-sql.ts",
     "agents/_lib/security-incident-ref.ts",
