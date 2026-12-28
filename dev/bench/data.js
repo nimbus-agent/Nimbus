@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798454044708,
+  "lastUpdate": 1798455151264,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "73d6b90d6deecf6f350ed26602eb4c52fab39fce",
-          "message": "refactor(gateway): split ipc/automation-rpc.ts into per-family modules (no behaviour change) (#2096)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines, and a file\nalready over 500 never grows. `ipc/automation-rpc.ts` was 1,653 lines.\nThis splits it with zero behaviour change.\n\n## Layout\n`ipc/automation-rpc.ts` stays as the facade (103 lines): it composes the\nhandler tables, builds the per-call context and re-exports the old\npublic names, so no importer changes. Modules under\n`ipc/automation-rpc/`:\n\n| module | lines | holds |\n| --- | --- | --- |\n| `shared.ts` | 139 | `AutomationRpcError`, `Hit`, `AutomationCtx`, the\nhandle/gate/eval types, param helpers, `continuityTableOf`,\n`stopExtensionBestEffort` |\n| `watcher.ts` | 134 | `watcher.*` |\n| `workflow.ts` | 145 | `workflow.*` (list `source` is owner-kind only,\n`refuseSuppliedClientKind`, save/unschedule client-kind checks) |\n| `extension-read.ts` | 474 |\n`extension.list/info/audit/verifyProvenance` |\n| `extension-install.ts` | 316 | `extension.install/rehash/eval` |\n| `extension-run.ts` | 258 |\n`extension.approveRun/revokeRun/credentialSet/credentialStatus` (I52\npath) |\n| `extension-lifecycle.ts` | 220 |\n`extension.enable/disable/remove/update/checkForUpdates` |\n\nEvery handler body and every ordered check (client-kind, owner gate,\nvalidation, approval) was moved verbatim with its comments; no check was\nextracted into a helper. Nothing is left over 500 lines.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (469\nbaselined, 0 new).\n2. Public surface: `Object.keys(await import(...))` is\n`AutomationRpcError, dispatchAutomationRpc, orphanedDependenciesOrNone`\nbefore and after; the four exported types are re-exported and every\nimporter typechecks.\n3. Tests: 21 files that import or pin the module, 1,157 test cases; the\nJUnit (classname, name, status) lists before and after are identical, 0\nskipped.\n4. Pins repointed: `migration-boot.test.ts` (reads `extension-run.ts`,\n`shared.ts` and the facade), `i51-liveness-evidence.test.ts`\n(`extension-read.ts`), `rpc-params.wiring.test.ts` (its derived importer\nlist maps the folder to the one `automation-rpc` row), D50 rules\n`workflow-import-upsert-confined` and `workflow-import-rule-isolation`\n(`workflow.ts`) and their test fixture, docs (SECURITY-INVARIANTS.md,\narchitecture.md, CLAUDE.md and GEMINI.md I52, the sandbox skill) and two\nsource comments.\n5. `bun run preflight:fast` passes, including `audit:doc-refs`, the\nstatic invariants and `audit:file-size` (baseline entry for the old file\nremoved).\n\n## Coverage\nMeasured with the CI Istanbul preloads. Every new module is over the\nfloor (lines/branches): extension-install 97/92, extension-lifecycle\n99/94, extension-read 97/95, extension-run 98/95, shared 93/80, watcher\n100/100, facade 100/97. `workflow.ts` was 71/73 (the imported-source\nbranch of `workflow.list` had no test), so this adds\n`automation-rpc.workflow-source.test.ts` (113 lines): now 91/86.\n\nNo release note, roadmap row or CHANGELOG entry: an internal refactor\nneeds none.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T11:34:31Z",
-          "tree_id": "a8c851aa35daf0af1b18e4230ae34c3be9f2cea1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/73d6b90d6deecf6f350ed26602eb4c52fab39fce"
-        },
-        "date": 1795434342777,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.1575169500009,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.45279594999957,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 293.0157645999989,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9430b2295f7ee84c5369b200adfa4ec9c5d90ba8",
+          "message": "fix(deps): use SDK 4.2 and client 0.34 (#2704)\n\nMoves the gateway, the CLI and the registry-format package to `@nimbus-dev/sdk` 4.2.0 (from 3.0.0), and the CLI to `@nimbus-dev/client` 0.34.1 (from 0.24.0). The client no longer brings its own copy of the SDK. The bundled connectors still use SDK 2.3.0.\n\nWhat a user can notice:\n\n- `nimbus test` accepts a connector manifest whose `permissions` name networks and folders. Before, it wanted a plain list and refused the form the gateway itself uses. A new test covers it; it fails with SDK 3.0.0.\n- Signing an extension's manifest keeps working on Bun 1.5, which refuses the way the older SDK imported the key.\n\nThe breaking changes of SDK 4 and of the client's 0.26 and 0.32 are types of briefs and incident records that Nimbus does not use, so no code had to change for them. The CLI's own client class now passes on a call's own timeout, which client 0.34 added; no command uses it yet, and it would have been dropped without a word. The registry action's bundle is rebuilt, because the SDK is part of it.\n\nChecked with the full gateway, CLI and script test suites on Windows. Six tests hit their time limit because the computer was busy, and passed when run alone. The Windows installer tests also failed there, for a reason that has nothing to do with this change and that #2703 has removed since: they read the real registry of the computer, where the desktop app is installed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T12:43:54+02:00",
+          "tree_id": "b653d954965feb0790b6c59ed9bce912437e346d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9430b2295f7ee84c5369b200adfa4ec9c5d90ba8"
+        },
+        "date": 1798455144598,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 252.10428674999983,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 248.86897445000577,
             "unit": "ms"
           }
         ]
