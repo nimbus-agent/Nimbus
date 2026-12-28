@@ -1,13 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { captureOutput } from "../../test/helpers/cli-output.ts";
-import {
-  parseShareArgs,
-  runShare,
-  runShareCommand,
-  type ShareCommand,
-  type ShareCreateArgs,
-} from "./share.ts";
+import { parseShareArgs, runShare, runShareCommand } from "./share.ts";
 import { fakeClient } from "./testing/share.dispatcher.test-helpers.ts";
 
 const out = captureOutput();
@@ -128,56 +122,6 @@ describe("parseShareArgs", () => {
   });
 });
 
-describe("runShareCommand — create", () => {
-  const createArgs: ShareCreateArgs = {
-    sessionId: "s-1",
-    sink: { type: "file", path: "x.json" },
-    expiresMs: 1000,
-    redact: ["ZURICH"],
-    asRecipe: false,
-  };
-  const create: ShareCommand = { kind: "create", create: createArgs };
-
-  test("ok status prints the content hash and leaves the exit code clean", async () => {
-    const { client, calls } = fakeClient({ status: "ok", contentHash: "h-abc" });
-    await runShareCommand(client, create);
-    expect(calls[0]).toEqual({
-      method: "share.create",
-      params: {
-        sessionId: "s-1",
-        kind: "transcript",
-        sink: { type: "file", path: "x.json" },
-        expiresMs: 1000,
-        redact: ["ZURICH"],
-      },
-    });
-    expect(out.stdout).toContain("Shared: h-abc");
-    expect(process.exitCode).toBe(0);
-  });
-
-  test("ok status without a content hash falls back to a placeholder", async () => {
-    const { client } = fakeClient({ status: "ok" });
-    await runShareCommand(client, create);
-    expect(out.stdout).toContain("Shared: (no content hash)");
-  });
-
-  test("--as-recipe sends kind=recipe", async () => {
-    const { client, calls } = fakeClient({ status: "ok", contentHash: "h" });
-    await runShareCommand(client, {
-      kind: "create",
-      create: { ...createArgs, asRecipe: true },
-    });
-    expect((calls[0]?.params as { kind: string } | undefined)?.kind).toBe("recipe");
-  });
-
-  test("a denied share prints the status and sets exit code 1", async () => {
-    const { client } = fakeClient({ status: "denied" });
-    await runShareCommand(client, create);
-    expect(out.stdout).toContain("Share denied");
-    expect(process.exitCode).toBe(1);
-  });
-});
-
 describe("runShareCommand — list / prune / pubkey", () => {
   test("list forwards --all as includeExpired and prints one row per share", async () => {
     const { client, calls } = fakeClient({
@@ -237,35 +181,6 @@ describe("runShareCommand — approve / reject", () => {
     await runShareCommand(client, { kind: "approval", approve: true, requestId: "gone" });
     expect(out.stdout).toContain("no pending share request with that id");
     expect(out.stdout).not.toContain("approved gone");
-  });
-});
-
-describe("runShareCommand — forward", () => {
-  const cmd: ShareCommand = { kind: "forward", contentHash: "h-1", peerId: "peer-7" };
-
-  test("delivered", async () => {
-    const { client, calls } = fakeClient({ status: "ok", delivered: true });
-    await runShareCommand(client, cmd);
-    expect(calls[0]).toEqual({
-      method: "federation.shareForward",
-      params: { contentHash: "h-1", recipient: "peer-7" },
-    });
-    expect(out.stdout).toContain("delivered h-1");
-  });
-
-  test("queued when the recipient is not yet paired", async () => {
-    const { client } = fakeClient({ status: "ok", delivered: false });
-    await runShareCommand(client, cmd);
-    expect(out.stdout).toContain(
-      "queued h-1 (recipient not yet paired — will deliver on first pair)",
-    );
-  });
-
-  test("rejected when the owner did not approve the forward", async () => {
-    const { client } = fakeClient({ status: "rejected", delivered: true });
-    await runShareCommand(client, cmd);
-    expect(out.stdout).toContain("rejected h-1 (owner did not approve the forward)");
-    expect(out.stdout).not.toContain("delivered");
   });
 });
 

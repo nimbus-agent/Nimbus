@@ -207,13 +207,23 @@ export async function runShareCreateInteractive(
         expiresMs: a.expiresMs,
         redact: a.redact,
       }),
-  )) as { status: string; contentHash?: string };
-  if (r.status === "ok") {
-    deps.sink.out(`Shared: ${r.contentHash ?? "(no content hash)"}\n`);
-  } else {
+  )) as { status: string; contentHash?: string; delivered?: boolean };
+  if (r.status !== "ok") {
     deps.sink.out(`Share ${r.status}\n`);
     deps.setExitCode(1);
+    return;
   }
+  const hash = r.contentHash ?? "(no content hash)";
+  if (sink.type === "peer" && r.delivered !== true) {
+    // The share is signed and stored by then, so the owner can send it again without a new one.
+    deps.sink.out(`Not delivered: ${hash}\n`);
+    deps.sink.err(
+      `${sink.peerId} is not paired or could not be reached. The share is stored on this machine; send it again with: nimbus share forward ${hash} --to-peer ${sink.peerId}\n`,
+    );
+    deps.setExitCode(1);
+    return;
+  }
+  deps.sink.out(`Shared: ${hash}\n`);
 }
 
 /** `nimbus share forward`, answering the approval for its own share. */
