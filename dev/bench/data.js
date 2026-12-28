@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798462363576,
+  "lastUpdate": 1798462860810,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8561b9b0c5bec41de30d1ed51666b2bfc3e5558f",
-          "message": "refactor(gateway): split ipc/http-write-routes.ts into the gate and route-family modules (no behaviour change) (#2104)\n\n## Why\nOwner's 500-line ruling (2026-11-23): `ipc/http-write-routes.ts` (I13)\nwas 1,698 lines. Pure move, zero behaviour change. No release note,\nroadmap row or CHANGELOG entry: internal refactor.\n\n## Layout\n- `ipc/http-write-routes.ts` (258): the gate. `dispatchWriteRoute` with\nits ordered steps (route match, auth, rate limit, body cap, then\nhandler) plus `resolveRoute`, `checkAuth`, `checkRateLimit`,\n`parseBody`, all left whole in one file; facade re-exports of\n`WRITE_ROUTE_ALLOWLIST`, `ROUTE_ITEMS_FETCH`, the surface types,\n`tokenFingerprint`.\n- `http-write-routes/allowlist.ts` (70): `ROUTE_*` literals +\n`WRITE_ROUTE_ALLOWLIST`.\n- `constants.ts` (115), `types.ts` (151), `responses.ts` (99),\n`resolvers.ts` (294): per-route resolvers.\n- Handlers: `deployment.ts` (98), `scim.ts` (66), `policy.ts` (63),\n`teams-events.ts` (45), `clips.ts` (102), `bearer-auth.ts` (64),\n`agents.ts` (108), `items-fetch.ts` (77), `briefs.ts` (291).\nNo checks were moved out of the ordered sequence; handlers and helpers\nonly. Nothing over 500.\n\n## Pins and rules repointed (exact paths, none widened)\n- `scripts/structure-audit/check-status-drift.ts` (+ its test) now read\n`http-write-routes/allowlist.ts`, which holds both the allow-list and\nthe `ROUTE_*` literals; still derives the same 14 routes. Red-proof:\nremoving `ROUTE_ITEMS_FETCH,` from the list makes `audit:status-drift`\nFAIL.\n- `i13-http-write-routes.test.ts`'s `dispatchWriteRoute` import pin\nreads `http-server.ts` and is untouched (facade keeps the export).\nRed-proof: the count assertion fails (1 fail) with that entry removed;\nreplacing `checkRateLimit(...)` in the dispatcher with a stub makes 7\nwrite-route tests fail.\n- Docs: SECURITY-INVARIANTS.md (I13 wiring, comment-location lines, I30\nwired-at, line table), nimbus-http-write-surface / nimbus-file-map /\nnimbus-security-invariants skills, CLAUDE.md + GEMINI.md I13 line,\nCODEOWNERS (new folder owned like the file).\n\n## Proof\ntypecheck pass; public export names unchanged (facade); tests covering\nthe file: 251 pass / 0 fail before and after (11 files);\n`check-nimbus-invariants` exit 0; `audit:doc-refs`,\n`audit:status-drift`, `audit:file-size` (baseline entry dropped) and\n`preflight:fast` pass. Moved code diffed as a line multiset against the\noriginal: only imports, formatting wraps and one added comment differ.\nIstanbul on a 7-file subset: every new module is at 100% lines except\ndeployment (91), policy (94); branches all >= 88%.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Existing HTTP write operations remain available; authentication,\nvalidation, and rate-limit behavior are maintained.\n* **Documentation**\n* Updated security and route guidance to reflect the current\norganization of HTTP write operations.\n* **User Impact**\n  * No user-facing behavior changes are described in this release.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T15:23:22Z",
-          "tree_id": "26bbfbfda1c2aeb4f6be8266fa9c3209332e9b38",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8561b9b0c5bec41de30d1ed51666b2bfc3e5558f"
-        },
-        "date": 1795448031780,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.43321649999888,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.88475645000253,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 224.7855308000002,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e34add513292c4efccf5bfab9be535f547223f8",
+          "message": "feat(cli): status shows the database size, and upgrade backups are kept to three (#2783)\n\nContains #2782 (`nimbus db compact`); after that is merged, only the last commit is left here. Parts 4 and 5 of the storage plan (B124).\n\n**Upgrade backups.** Each is a full copy of the index; on the owner's computer seven take 570 MB.\n\n- After an upgrade Nimbus keeps the newest 3, and none older than 30 days.\n- It never deletes the one that `update-state.json` names, because a rollback of the desktop app restores it. When that record cannot be read, nothing is deleted.\n- Only `pre-migration-*.db.gz` files are touched. Until now any `.db.gz` older than 30 days in that folder was deleted, also one that the owner had put there.\n\n**`nimbus status`** gets a line such as `Database: 1.2 GB, 398 MB of it empty`. Above 2 GB, or with less than 2 GB free on the disk, a second line names `nimbus db compact`, but only when at least 100 MB would come back. Databases that a restore put aside are counted; Nimbus does not delete those. `diag.snapshot` and `index.metrics` carry the figures as `storage`.\n\n**For the owner to decide:** 3 backups and the 2 GB limit are proposals, one constant each.\n\n**Tests:** the touched suites (1,806 pass) and `preflight:fast`. In the desktop app only the text for a missing backup changed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T14:52:38+02:00",
+          "tree_id": "9e75d9dc55de937d387ef30f06eafa55273f62ff",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/4e34add513292c4efccf5bfab9be535f547223f8"
+        },
+        "date": 1798462853016,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 241.81503735000098,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 238.86851230000357,
             "unit": "ms"
           }
         ]
