@@ -62,6 +62,8 @@ const KNOWN_BLIND_SPOTS: readonly string[] = [
     "`finiteNumberField`, `nonEmptyStringField`, `stringArrayField`, …), dotted reads (`meta.k`) " +
     'and reads on another receiver name (e.g. `stringField(row.metadata, "merge_commit_sha")`) ' +
     "are not in `reads` at all, so a dead key read that way is invisible to this census.",
+  "Item types named in code count as reads only in a list called `...TYPES` or given as `types: [...]`, " +
+    "outside the writers, and only when at least half of its words are types some writer stores.",
   "Annotation spans are computed over comment- and string-stripped code, but regex literals are " +
     "not stripped: a regex literal containing `//` or an unbalanced `(` inside an annotated " +
     "statement can end or extend that annotation's span at the wrong place.",

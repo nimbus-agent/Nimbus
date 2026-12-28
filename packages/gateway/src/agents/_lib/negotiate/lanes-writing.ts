@@ -11,7 +11,8 @@ import { evidenceRefsFor, NEGOTIATE_EVIDENCE_LIMIT, notExcluded } from "./eviden
 
 const PERSONAL_DOCS_CONFIG_KEY = "[negotiate] personal_sources";
 
-const DOC_TYPES = ["page", "document"] as const;
+// `doc` is a Google Doc. A Drive or OneDrive `file` may be anything, so it is not counted as writing.
+const DOC_TYPES = ["page", "doc"] as const;
 const NOTE_TYPES = ["obsidian_note"] as const;
 const MESSAGE_TYPES = ["message"] as const;
 
@@ -26,12 +27,13 @@ const MESSAGE_TYPES = ["message"] as const;
  * - `obsidian`: an unambiguously personal, local notes vault.
  * - `notion`: commonly a personal workspace, and named explicitly in the brief's own
  *   `[negotiate]` example.
+ * - `google_drive`: the Drive of whichever Google account is connected, as often a private one.
  *
  * A future connector belongs here only if its content is similarly personal by default.
  * Everything else — Confluence, Slack, Teams, Discord, … — is a work artifact and stays
  * always in scope; it is never gated by `personal_sources`.
  */
-const PERSONAL_CAPABLE_SERVICES = ["obsidian", "notion"] as const;
+const PERSONAL_CAPABLE_SERVICES = ["obsidian", "notion", "google_drive"] as const;
 
 function countAuthoredByType(
   db: Database,
@@ -112,7 +114,7 @@ function countAuthoredForServices(
  * gate PER SERVICE (spec § 3.3, see `PERSONAL_CAPABLE_SERVICES`): every service outside
  * `PERSONAL_CAPABLE_SERVICES` always contributes (work artifacts); a service inside it
  * contributes only when the caller has named it in `personalSources`. Used for both
- * `docs` (Confluence always, Notion opt-in) and `notes` (Obsidian opt-in only — no
+ * `docs` (Confluence always, Notion and Google Docs opt-in) and `notes` (Obsidian opt-in only — no
  * non-personal-capable service emits `obsidian_note`, so this collapses to the prior
  * "notes is zero unless configured" behaviour).
  */

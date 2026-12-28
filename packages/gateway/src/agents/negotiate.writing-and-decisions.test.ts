@@ -220,6 +220,35 @@ test("Notion pages are counted in docs once notion is named in [negotiate] perso
   db.close();
 });
 
+// A Google account is as often a private one as a workplace's, so its documents need the same consent.
+test("Google Docs are counted in docs, and cited, only once google_drive is named", async () => {
+  const db = freshDb();
+  db.run("INSERT INTO person (id, display_name) VALUES (?, ?)", ["person:me", "Me"]);
+  const now = Date.now();
+  upsertIndexedItem(db, {
+    service: "google_drive",
+    type: "doc",
+    externalId: "g1",
+    title: "Quarterly plan",
+    bodyPreview: "",
+    modifiedAt: now,
+    syncedAt: now,
+    authorId: "person:me",
+    metadata: {},
+  });
+  const me = { mePersonIdOverride: "person:me" };
+
+  const without = await runNegotiate(me, ctxFor(db));
+  expect(without.writing?.docs).toBe(0);
+  expect(without.writing?.evidence.refs).toEqual([]);
+
+  const named = await runNegotiate(me, ctxFor(db, ["google_drive"]));
+  expect(named.writing?.docs).toBe(1);
+  expect(named.writing?.evidence.refs.map((ref) => ref.title)).toEqual(["Quarterly plan"]);
+  expect(named.sources.personalDocsRecognised).toEqual(["google_drive"]);
+  db.close();
+});
+
 // Confluence is a work wiki and is never gated. Under-counting a real work artifact is the
 // failure direction this whole agent exists to avoid, so it gets its own explicit
 // assertion rather than being folded into the combined "writing counts work artifacts"
