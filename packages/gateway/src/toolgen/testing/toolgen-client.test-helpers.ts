@@ -45,3 +45,57 @@ export function unreachableBroker(): ToolgenBroker {
     },
   });
 }
+
+export interface FakeSubprocess {
+  readonly sub: unknown;
+  readonly signals: unknown[];
+  readonly stdinLines: string[];
+}
+
+/**
+ * A stand-in for a `Bun.spawn` subprocess with piped stdin/stdout: every complete stdin line is
+ * handed to `answer`, whose return value (if any) is written back on stdout as one JSON line.
+ * `kill` ends the process.
+ */
+export function fakeSubprocess(answer: (msg: Record<string, unknown>) => unknown): FakeSubprocess {
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const stdout = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  let markExited: (code: number) => void = () => {};
+  const exited = new Promise<number>((resolve) => {
+    markExited = resolve;
+  });
+  const signals: unknown[] = [];
+  const stdinLines: string[] = [];
+  let partial = "";
+  const stdin = {
+    write: (s: string): number => {
+      partial += s;
+      for (let nl = partial.indexOf("\n"); nl >= 0; nl = partial.indexOf("\n")) {
+        const line = partial.slice(0, nl);
+        partial = partial.slice(nl + 1);
+        stdinLines.push(line);
+        const reply = answer(JSON.parse(line) as Record<string, unknown>);
+        if (reply !== undefined) {
+          controller?.enqueue(new TextEncoder().encode(`${JSON.stringify(reply)}\n`));
+        }
+      }
+      return s.length;
+    },
+    flush: (): void => {},
+  };
+  const sub = {
+    stdin,
+    stdout,
+    exited,
+    kill: (signal?: unknown) => {
+      signals.push(signal);
+      markExited(143);
+      controller?.close();
+    },
+  };
+  return { sub, signals, stdinLines };
+}

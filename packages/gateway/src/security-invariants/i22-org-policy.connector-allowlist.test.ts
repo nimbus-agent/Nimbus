@@ -137,8 +137,8 @@ describe("I22 — org policy applied only from a signature-verified bundle, mono
 
     // 4. That context leaves assembly as `PlatformServices.connectorWriteDeps`, unchanged: the
     //    services literal carries the binding itself, and `assemblePlatformServices` names it only
-    //    at its destructuring, the ChatOps boot (pinned by (j)) and that literal, with no widened
-    //    copy and no later reassignment. The gateway then wraps its executor's dispatcher in the
+    //    at its destructuring, the capture door, the ChatOps boot (pinned by (j)) and that literal,
+    //    with no widened copy and no later reassignment. The gateway then wraps its executor's dispatcher in the
     //    write transport with exactly it.
     const assembly = asm.body(src, "export async function assemblePlatformServices(");
     expect(assembly).toContain("return services;");
@@ -147,14 +147,24 @@ describe("I22 — org policy applied only from a signature-verified bundle, mono
     expect(assembly.slice(servicesAt, assembly.indexOf("\n  };", servicesAt))).toMatch(
       /\n\s*connectorWriteDeps,\n/,
     );
-    // The destructuring from `buildTeamCredentialContexts`, the ChatOps boot (see (j)), the
-    // services literal, the I28 act door's dispatcher inside the `captureRpcCtx.act` wiring, and —
-    // the fifth — that wiring's typed-preview credential READ (`previewCredentialResolver`, which reads
-    // `.credentialFor(s).credential` and adds the GitHub Enterprise Server instance, no copy of the context), both pinned exactly just below: five.
-    expect(assembly.match(/\bconnectorWriteDeps\b/g)).toHaveLength(5);
-    const captureAt = assembly.indexOf("ipcOpts.captureRpcCtx = {");
+    // The destructuring from `buildTeamCredentialContexts`, the capture door's boot, the ChatOps boot
+    // (see (j)) and the services literal: four.
+    expect(assembly.match(/\bconnectorWriteDeps\b/g)).toHaveLength(4);
+    const handedAt = assembly.indexOf("const captureDoor = createCaptureDoor({");
+    expect(handedAt).toBeGreaterThan(-1);
+    expect(assembly.slice(handedAt, assembly.indexOf("\n  });", handedAt))).toMatch(
+      /\n\s*connectorWriteDeps,/,
+    );
+    // In that module: the parameter, its destructuring, the I28 act door's dispatcher inside the
+    // `captureRpcCtx.act` wiring, and that wiring's typed-preview credential READ
+    // (`previewCredentialResolver`, which reads `.credentialFor(s).credential` and adds the GitHub
+    // Enterprise Server instance, no copy of the context), both pinned exactly just below: four.
+    const doorSrc = await asm.code("assemble/capture-door-boot.ts");
+    expect(doorSrc.match(/\bconnectorWriteDeps\b/g)).toHaveLength(4);
+    expect(doorSrc).toContain("readonly connectorWriteDeps: ConnectorWriteContext;");
+    const captureAt = doorSrc.indexOf("ipcOpts.captureRpcCtx = {");
     expect(captureAt).toBeGreaterThan(-1);
-    const captureCtx = assembly.slice(captureAt, assembly.indexOf("\n  };", captureAt));
+    const captureCtx = doorSrc.slice(captureAt, doorSrc.indexOf("\n      };", captureAt));
     const actAt = captureCtx.indexOf("act: {");
     expect(actAt).toBeGreaterThan(-1);
     expect(captureCtx.slice(actAt)).toMatch(

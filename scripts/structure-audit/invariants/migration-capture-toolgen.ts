@@ -21,9 +21,9 @@ import { checkTableConfinement, sqlTableReferenceRe } from "./vlm-media-capture-
 //     (`engine/executor/hitl-required.ts`, which is what gates it) and the prompt's display copy
 //     (`engine/executor/consent-display.ts`); `createMigrationEngine` only by the
 //     engine and `platform/migration-boot.ts`, the one production constructor; and the
-//     `migrationEngine` option that carries the built instance only by `platform/assemble.ts` (which
-//     sets it), `ipc/server/options.ts` (which types it) and `ipc/server/dispatchers/migration-rpcs.ts` (which hands
-//     it to `ipc/migration-rpc.ts`).
+//     `migrationEngine` option that carries the built instance only by `platform/assemble/extension-boot.ts`
+//     (which builds and sets it), `ipc/server/options.ts` (which types it) and
+//     `ipc/server/dispatchers/migration-rpcs.ts` (which hands it to `ipc/migration-rpc.ts`).
 // Comments are stripped first; identifiers are matched as words after string literals are stripped
 // too (so an aliased import is caught), the literal on comment-stripped source. Test files and
 // anything outside packages/gateway/src/ are not scanned. STATED BOUND, as D33(c): a dynamically
@@ -62,7 +62,7 @@ const D34_IDENTIFIER_SCANS: ReadonlyArray<
     "migration-consent-raisers",
     /\bmigrationEngine\b/g,
     [
-      "packages/gateway/src/platform/assemble.ts",
+      "packages/gateway/src/platform/assemble/extension-boot.ts",
       "packages/gateway/src/ipc/server/options.ts",
       "packages/gateway/src/ipc/server/dispatchers/migration-rpcs.ts",
     ],
@@ -280,8 +280,8 @@ export function checkAgentProvenanceWriters(files: readonly FileEntry[]): Violat
 //     covered. (f) No non-test `mcp-sink/` file imports, re-exports or dynamically imports
 //     `engine/executor.ts` or anything under `connectors/` — TYPE imports included: execution,
 //     classification and configured-ness reach the sink only as injected functions, built in
-//     ipc/capture-rpc.ts and platform/assemble.ts. `engine/service-of.ts` is a pure string helper and
-//     stays allowed. The import shape is D32(c)'s: the span between the keyword and `from` may not
+//     ipc/capture-rpc.ts and platform/assemble/capture-door-boot.ts. `engine/service-of.ts` is a pure
+//     string helper and stays allowed. The import shape is D32(c)'s: the span between the keyword and `from` may not
 //     cross another `import`/`export` keyword or a completed `from "…"` clause, so in semicolon-free
 //     code an allowed import cannot swallow a forbidden one after it; the last alternative takes both
 //     a dynamic `import("…")` and a side-effect `import "…"`. Separate passes catch `require("…")`

@@ -208,14 +208,14 @@ describe("I53 — a first-party connector write reaches the model only through t
       .filter((f) => /\bbeforeStateRows\b/.test(stripComments(f.contents)))
       .map((f) => f.rel.split("\\").join("/"));
     // Phase 28 AD1: `ipc/capture-rpc.ts` passes the act door's wiring field through to
-    // `buildAgentWriteExecutor`. PRODUCTION never sets it: the wiring site, `platform/assemble.ts`,
-    // does not name it, so the rows are always the write table.
+    // `buildAgentWriteExecutor`. PRODUCTION never sets it: the wiring site,
+    // `platform/assemble/capture-door-boot.ts`, does not name it, so the rows are always the write table.
     expect([...naming].sort()).toEqual([
       "engine/run-ask.ts",
       "engine/run-ask/param-types.ts",
       "ipc/capture-rpc.ts",
     ]);
-    expect(naming).not.toContain("platform/assemble.ts");
+    expect(naming).not.toContain("platform/assemble/capture-door-boot.ts");
   });
 
   test("the ask executor carries no before-state runner; extras and the write table end the constructor", async () => {

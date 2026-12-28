@@ -103,8 +103,10 @@ describe("Phase 28 AD3a-1 - the agent door's approval list (the owner's enable, 
 });
 
 describe("I58 - an outside agent proposes only what the owner approved for agents by name, re-derived at submit, at approval and after the owner's answer", () => {
-  test("the wiring: assemble builds the agent door over the live policy, injects its verdict, refusal, definition check and accepted types into the capture gate and its definition check into the act wiring, and binds the mesh listing after the mesh exists", async () => {
-    const a = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
+  test("the wiring: the capture door's boot builds the agent door over the live policy, injects its verdict, refusal, definition check and accepted types into the capture gate and its definition check into the act wiring", async () => {
+    const a = stripComments(
+      await read("packages/gateway/src/platform/assemble/capture-door-boot.ts"),
+    );
     for (const needle of [
       "const agentDoor = createAgentDoor({",
       "classifyAction: agentDoor.verdict,",
@@ -123,17 +125,39 @@ describe("I58 - an outside agent proposes only what the owner approved for agent
     const holder = a.indexOf("const agentDoorMesh");
     const door = a.indexOf("const agentDoor = createAgentDoor({");
     const gate = a.indexOf("const captureGate: CaptureGateDeps = {");
-    const mesh = a.indexOf("} = await createSchedulerWithMesh({");
-    const bind = a.indexOf("agentDoorMesh.current = connectorMesh;");
     expect(holder).toBeGreaterThan(0);
     expect(door).toBeGreaterThan(holder);
     expect(gate).toBeGreaterThan(door);
-    expect(mesh).toBeGreaterThan(gate);
-    expect(bind).toBeGreaterThan(mesh);
+    // Bound in one place, by the method the gateway's start calls once the mesh exists.
+    expect(a.match(/agentDoorMesh\.current = /g)).toHaveLength(1);
+    expect(a).toMatch(
+      /bindMesh: \(connectorMesh\) => \{\s*agentDoorMesh\.current = connectorMesh;\s*\},/,
+    );
     // The earlier table is gone (static D49(a)).
     expect(a).not.toMatch(
       /classifyActionType|ACTION_PROPOSABILITY|PROPOSABLE_WRITE_TOOLS|createActionDestinationRefusal/,
     );
+  });
+
+  test("the wiring: assemble builds the capture door before the mesh and binds the mesh to it right after", async () => {
+    const a = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
+    const built = a.indexOf("const captureDoor = createCaptureDoor({");
+    const mesh = a.indexOf("} = await createSchedulerWithMesh({");
+    const bind = a.indexOf("captureDoor.bindMesh(connectorMesh);");
+    const wired = a.indexOf("captureDoor.wireIpc(ipcOpts, { connectorMesh, policyHitl });");
+    const server = a.indexOf("const ipc = createIpcServer(ipcOpts);");
+    const told = a.indexOf("captureDoor.bindIpc(ipc);");
+    expect(built).toBeGreaterThan(0);
+    expect([mesh, bind, wired, server, told].sort((x, y) => x - y)).toEqual([
+      mesh,
+      bind,
+      wired,
+      server,
+      told,
+    ]);
+    expect(mesh).toBeGreaterThan(built);
+    // Nothing starts between the mesh and its binding.
+    expect(a.slice(a.indexOf("\n  });", mesh), bind).trim()).toBe("});");
   });
 
   test("the order of the three check points on the real files (static D49(e))", async () => {

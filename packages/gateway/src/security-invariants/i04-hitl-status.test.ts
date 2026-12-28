@@ -122,7 +122,8 @@ describe("I4 — an unanswered prompt is a recorded refusal, never a person's an
     expect(bound).toContain("OWNER_PROMPT_TIMEOUT_MS = 120_000");
     const assemble = await read("packages/gateway/src/platform/assemble.ts");
     expect(assemble).toContain("execConsent.requestVerdict(input, OWNER_PROMPT_TIMEOUT_MS)");
-    expect(assemble).toContain("const ttlMs = OWNER_PROMPT_TIMEOUT_MS;");
+    const computerUse = await read("packages/gateway/src/platform/assemble/computer-use-boot.ts");
+    expect(computerUse).toContain("const ttlMs = OWNER_PROMPT_TIMEOUT_MS;");
     // Assert the CALL that records it, not the bare string: a type member or a comment naming
     // "no_answer" would satisfy a plain `toContain`.
     expect(await read("packages/gateway/src/exec/exec-gate.ts")).toMatch(
@@ -138,7 +139,8 @@ describe("I4 — an unanswered prompt is a recorded refusal, never a person's an
       /audit\(deps, toolId, "no_answer", /,
     );
     // The production bindings take the verdict API, so a timeout cannot collapse to `false`.
-    expect(assemble).toContain("toolgenConsent.requestVerdict(input, ttlMs)");
-    expect(assemble).toContain("toolgenSaveConsent.requestVerdict(input, ttlMs)");
+    const toolgen = await read("packages/gateway/src/platform/assemble/toolgen-boot.ts");
+    expect(toolgen).toContain("toolgenConsent.requestVerdict(input, ttlMs)");
+    expect(toolgen).toContain("toolgenSaveConsent.requestVerdict(input, ttlMs)");
   });
 });

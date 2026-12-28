@@ -77,7 +77,7 @@ export interface CaptureRpcCtx {
   /**
    * `capture.describe` (AD3a-2b): the describer (`createAgentDoor(...).describe`) and the limiter
    * that bounds describe attempts on a window of their own. Absent → the method refuses
-   * ERR_CAPTURE_DISABLED. Built once in platform/assemble.ts.
+   * ERR_CAPTURE_DISABLED. Built once in platform/assemble/capture-door-boot.ts.
    */
   readonly describe?: {
     readonly limiter: CaptureAttemptLimiter;
@@ -87,8 +87,8 @@ export interface CaptureRpcCtx {
 
 /**
  * What the act door executes WITH (spec § 3): the dispatcher runAsk and ChatOps use, the real egress
- * sink (I29) and the policy overlay (I22). Built once in platform/assemble.ts; the executor itself
- * is built per accept, around the ACCEPTING session's consent channel.
+ * sink (I29) and the policy overlay (I22). Built once in platform/assemble/capture-door-boot.ts; the
+ * executor itself is built per accept, around the ACCEPTING session's consent channel.
  */
 export interface CaptureActWiring {
   readonly dispatcher: ConnectorDispatcher;

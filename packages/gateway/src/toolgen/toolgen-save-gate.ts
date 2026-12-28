@@ -197,8 +197,8 @@ function buildApprovalInput(artifact: GeneratedToolArtifact): ToolgenSaveApprova
  * because `invokeSavedTool` gates on registry membership.
  *
  * Registering here rather than teaching the invoke gate to fall back to `getSavedTool(db, ...)` is
- * deliberate: the broker's `approvedHostsFor`/`credentialHostsFor` (`platform/assemble.ts`) resolve
- * through the REGISTRY, so a DB-only fallback would spawn a tool with an empty approved-host list
+ * deliberate: the broker's `approvedHostsFor`/`credentialHostsFor` (`platform/assemble/toolgen-boot.ts`)
+ * resolve through the REGISTRY, so a DB-only fallback would spawn a tool with an empty approved-host list
  * and refuse every brokered fetch it makes — crippled, silently, rather than refused.
  *
  * The one field that is not identical to what a later boot will hold is `artifact.manifest`: this

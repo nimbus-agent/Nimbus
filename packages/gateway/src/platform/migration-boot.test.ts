@@ -54,19 +54,27 @@ describe("ruling B1: the built-in registry and continuity table are injected, ne
 
   test("assemble resolves ONE composition and threads it to every binding consumer", () => {
     // Comments stripped, so prose naming a constant cannot satisfy (or trip) a pin.
-    const src = readFileSync(join(import.meta.dir, "assemble.ts"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const code = (...rel: string[]): string =>
+      readFileSync(join(import.meta.dir, ...rel), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const src = code("assemble.ts");
     expect(src.match(/resolveMigrationComposition\(/g)).toHaveLength(1);
     expect(src).toMatch(/const migration = resolveMigrationComposition\(composition\);/);
     // The registry fetch, the registrar, the spawn verifier, the credential resolver, the purge
-    // and the engine all read the same `migration` value.
-    expect(src).toMatch(/builtin: migration\.builtin,/);
-    expect(src).toMatch(/table: migration\.continuityTable,/);
+    // and the engine all read the same `migration` value: three here, and three in the extension boot,
+    // which is handed that value and resolves none of its own.
     expect(src).toMatch(/continuityTable: migration\.continuityTable,/);
     expect(src).toMatch(/createExtensionCredentialsResolver\(db, migration\.continuityTable\)/);
     expect(src).toMatch(/table: migration\.continuityTable \}/);
-    expect(src).toMatch(/composition: migration,/);
+    const handedAt = src.indexOf("const extensionBoot = await bootExtensions({");
+    expect(handedAt).toBeGreaterThan(-1);
+    expect(src.slice(handedAt, src.indexOf("\n  });", handedAt))).toMatch(/\n\s*migration,\n/);
+    const extensions = code("assemble", "extension-boot.ts");
+    expect(extensions).not.toContain("resolveMigrationComposition");
+    expect(extensions).toMatch(/builtin: migration\.builtin,/);
+    expect(extensions).toMatch(/table: migration\.continuityTable,/);
+    expect(extensions).toMatch(/composition: migration,/);
     // Nothing in assemble names the baked constants directly, so no consumer can bypass it.
     expect(src).not.toMatch(/\bCONTINUITY_TABLE\b/);
     expect(src).not.toMatch(/\bBUILTIN_REGISTRY\b/);
@@ -75,9 +83,7 @@ describe("ruling B1: the built-in registry and continuity table are injected, ne
     for (const f of readdirSync(helperDir).filter(
       (n) => n.endsWith(".ts") && !n.endsWith(".test.ts"),
     )) {
-      const helper = readFileSync(join(helperDir, f), "utf8")
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/(^|[^:])\/\/.*$/gm, "$1");
+      const helper = code("assemble", f);
       expect(helper, f).not.toMatch(/\bCONTINUITY_TABLE\b/);
       expect(helper, f).not.toMatch(/\bBUILTIN_REGISTRY\b/);
     }

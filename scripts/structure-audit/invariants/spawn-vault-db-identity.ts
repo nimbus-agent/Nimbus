@@ -45,7 +45,7 @@ export const PLATFORM_VAULT_KEYS = [
   "http_api.deployment_token",
   "http_api.web_clipper_tokens",
   // Slice 2b cloud vendors, read per call by the four `llm/*-provider.ts` adapters and by
-  // `platform/assemble.ts`'s vendor resolution. NEVER read from the environment: an env var must
+  // `platform/assemble/llm-vendors.ts`'s vendor resolution. NEVER read from the environment: an env var must
   // not be able to satisfy a vendor nobody opted into, which is the hole the per-vendor
   // `[llm.remote.<vendor>] enabled` flag exists to close.
   //

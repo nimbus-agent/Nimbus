@@ -8,7 +8,7 @@ description: >
   `<service>:<type>` source-type SSoTs, the V45/V46 `glossary_term` +
   `glossary_pass_state` and V47 `decision_record` + `decision_evidence` +
   `decision_pass_state` tables, the single-flight debounced post-connector-sync seam
-  in `platform/assemble.ts`, the `ERR_*_PASS_RUNNING` contract, the local-LLM
+  in `platform/assemble/scheduler-mesh.ts`, the `ERR_*_PASS_RUNNING` contract, the local-LLM
   adapters and their snippet fallback, and the honesty rules the briefs enforce
   (a reachable confidence scale, per-brief truncation counts, veto durability). Use when
   touching either directory, adding a source item type to a pass, changing scoring /
@@ -147,7 +147,7 @@ Columns are copied by name, not position. See `nimbus-db-migrations`.
 
 ## The trigger seam — debounced, single-flight, shared
 
-Both refreshers are constructed in `platform/assemble.ts` and fired from one place:
+Both refreshers are constructed in `platform/assemble/scheduler-mesh.ts` and fired from one place:
 
 ```typescript
 onConnectorSyncSuccess: (serviceId, result, durationMs) => {

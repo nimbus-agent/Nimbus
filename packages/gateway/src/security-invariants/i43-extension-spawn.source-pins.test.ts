@@ -2,7 +2,12 @@ import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  asm,
+  read,
+  readAssembleFamily,
+  readDirFiles,
+} from "../../test/helpers/security-invariants.ts";
 import { HITL_REQUIRED } from "../engine/executor.ts";
 
 describe("I43 — an installed extension's code runs only through the verified spawn path", () => {
@@ -312,13 +317,18 @@ describe("I43 — an installed extension's code runs only through the verified s
   });
 
   test("assemble: no extension spawns until the boot verification pass ends; the gate resolves in its finally", async () => {
-    const src = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    expect(src).toMatch(
+    const boot = await asm.code("assemble/extension-boot.ts");
+    expect(boot).toMatch(
       /try\s*\{\s*await verifyExtensionsBestEffort\([^;]*\);\s*\}\s*finally\s*\{\s*extensionSpawnGate\.resolve\(\);\s*\}/,
     );
-    // Resolved nowhere else, and the mesh is handed the gate's promise.
-    expect(src.match(/extensionSpawnGate\.resolve\(/g) ?? []).toHaveLength(1);
+    // Resolved nowhere else in the assembly; the mesh is handed the gate's promise, the boot module the gate.
+    const family = Object.values(await readAssembleFamily()).map((text) => stripComments(text));
+    expect(family.join("\n").match(/extensionSpawnGate\.resolve\(/g) ?? []).toHaveLength(1);
+    const src = await asm.code("assemble.ts");
     expect(src).toContain("extensionSpawnGate: extensionSpawnGate.promise,");
+    const bootAt = src.indexOf("const extensionBoot = await bootExtensions({");
+    expect(bootAt).toBeGreaterThan(src.indexOf("extensionSpawnGate: extensionSpawnGate.promise,"));
+    expect(src.slice(bootAt, src.indexOf("\n  });", bootAt))).toMatch(/\n\s*extensionSpawnGate,\n/);
   });
 
   test("assemble: createSchedulerWithMesh receives the runtime switch computed by isExtensionRuntimeEnabled", async () => {

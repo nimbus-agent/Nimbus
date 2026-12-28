@@ -33,7 +33,10 @@ describe("D34 — the connector migration's table, grant entry point and consent
           'import { approveMigratedExtensionRun } from "../approve-run.ts";\nexport const EXTENSION_MIGRATE_ACTION_TYPE = "extension.migrate";\nexport function migrationConsentViaGate() {}\nexport function createMigrationEngine() {}',
         ),
         file(RPC, "engine.accept(id, migrationConsentViaGate(gate));"),
-        file("packages/gateway/src/platform/assemble.ts", "ipcOpts.migrationEngine = engine;"),
+        file(
+          "packages/gateway/src/platform/assemble/extension-boot.ts",
+          "const migrationEngine = createMigrationEngineForBoot({});",
+        ),
         file("packages/gateway/src/ipc/server/options.ts", "migrationEngine?: MigrationEngine;"),
         file(
           "packages/gateway/src/ipc/server/dispatchers/migration-rpcs.ts",
@@ -87,6 +90,13 @@ describe("D34 — the connector migration's table, grant entry point and consent
     expect(v).toHaveLength(1);
     expect(v[0]?.rule).toBe(rule);
     expect(v[0]?.line).toBe(1);
+  });
+
+  test("the engine option is set by the extension boot, not by the gateway's start itself", () => {
+    const v = checkMigrationConfinement([
+      file("packages/gateway/src/platform/assemble.ts", "ipcOpts.migrationEngine = engine;"),
+    ]);
+    expect(v.map((x) => x.rule)).toEqual(["migration-consent-raisers"]);
   });
 
   test("the literal sits in the HITL frozen set, not in the executor's facade", () => {

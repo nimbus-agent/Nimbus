@@ -155,8 +155,8 @@ export async function deleteToolCredential(
  * in the keychain permanently — precisely the kind of leak this function exists to close.
  *
  * **EVERY key is attempted even when one delete rejects**, mirroring the `revokeCredentials`
- * closure in `platform/assemble.ts` and for the identical reason stated there: `vault.delete` can
- * reject for a cause that has nothing to do with the key it was handed (a locked keychain, a
+ * closure in `platform/assemble/toolgen-credential-wiring.ts` and for the identical reason stated
+ * there: `vault.delete` can reject for a cause that has nothing to do with the key it was handed (a locked keychain, a
  * libsecret error, a DPAPI failure), and an abort on the first such rejection leaves every
  * REMAINING `toolgen.<toolId>.<hostSlug>` bearer token in the OS keychain under a tool id that has
  * just been revoked — the exact leak this function exists to close, reintroduced by a transient

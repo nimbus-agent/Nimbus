@@ -240,7 +240,7 @@ describe("D51 - the model's door to saved generated tools stays confined (I60)",
     file(`${SRC}toolgen/toolgen-agent-tools.ts`, "export function buildGeneratedTools() {}"),
     file(`${SRC}toolgen/toolgen-invoke-gate.ts`, "export function invokeSavedTool() {}"),
     file(`${SRC}ipc/toolgen-rpc.ts`, "invokeSavedTool();"),
-    file(`${SRC}platform/assemble.ts`, "invokeSavedTool(); pinReadVerified();"),
+    file(`${SRC}platform/assemble/toolgen-boot.ts`, "invokeSavedTool(); pinReadVerified();"),
     file(`${SRC}engine/agent.ts`, "buildModelGeneratedTools(); getAgentRequestToolgenModelAsk();"),
     file(
       `${SRC}engine/agent-request-context.ts`,
@@ -268,6 +268,14 @@ describe("D51 - the model's door to saved generated tools stays confined (I60)",
     expect(rules([...GOOD, file(`${SRC}ipc/other.ts`, body)])).toContain(
       "toolgen-model-door-confined",
     );
+  });
+
+  test("(c), (d) the door's binding sits in the tool generation boot, not in the gateway's start itself", () => {
+    for (const body of ["invokeSavedTool();", "pinReadVerified();"]) {
+      expect(rules([...GOOD, file(`${SRC}platform/assemble.ts`, body)]), body).toEqual([
+        "toolgen-model-door-confined",
+      ]);
+    }
   });
 
   test("(f) the type sits in the HITL frozen set, not in the executor's facade", () => {

@@ -266,11 +266,13 @@ export function checkWorkflowImportConfinement(files: readonly FileEntry[]): Vio
 // (b) the request slot `computerUse` only by `engine/agent-request-context.ts` (its declaration) and
 //     `engine/run-ask.ts` (the one setter, on the owner's non-demo `cli` turn), and its reader
 //     `getAgentRequestComputerUse` only by the context module and `engine/agent.ts`;
-// (c) `liveSessionLane` only by `computer-use/cu-gate.ts` and `platform/assemble.ts` (the resolver);
+// (c) `liveSessionLane` only by `computer-use/cu-gate.ts` and `platform/assemble/computer-use-boot.ts` (the
+//     resolver);
 // (d) `COMPUTER_USE_OFFER_BY_KIND` only by `ipc/server/inline-handlers.ts`, so no other entry decides
 //     which callers may bind a session;
-// (e) `requestFor` (the unicast prompt) only by `computer-use/cu-unicast-broker.ts` and
-//     `platform/assemble.ts`, so no other module raises a computer-use prompt to a connection.
+// (e) `requestFor` and `requestVerdictFor` (the unicast prompt, answered as a yes or no and as a verdict)
+//     only by `computer-use/cu-unicast-broker.ts` and `platform/assemble/computer-use-boot.ts`, so no
+//     other module raises a computer-use prompt to a connection.
 // Test files are not scanned. Stated bounds: a text scan, so a dynamically composed name evades it, and
 // a second use inside an allow-listed file is exempt whole-file; the behavioural tests (I35) are
 // authoritative. Tied to I35.
@@ -290,15 +292,21 @@ const D26D_RULES: readonly { readonly re: RegExp; readonly allowed: readonly str
   },
   {
     re: /\bliveSessionLane\b/g,
-    allowed: [`${D26D_SRC}computer-use/cu-gate.ts`, `${D26D_SRC}platform/assemble.ts`],
+    allowed: [
+      `${D26D_SRC}computer-use/cu-gate.ts`,
+      `${D26D_SRC}platform/assemble/computer-use-boot.ts`,
+    ],
   },
   {
     re: /\bCOMPUTER_USE_OFFER_BY_KIND\b/g,
     allowed: [`${D26D_SRC}ipc/server/inline-handlers.ts`],
   },
   {
-    re: /\brequestFor\b/g,
-    allowed: [`${D26D_SRC}computer-use/cu-unicast-broker.ts`, `${D26D_SRC}platform/assemble.ts`],
+    re: /\brequest(?:Verdict)?For\b/g,
+    allowed: [
+      `${D26D_SRC}computer-use/cu-unicast-broker.ts`,
+      `${D26D_SRC}platform/assemble/computer-use-boot.ts`,
+    ],
   },
 ];
 
@@ -333,8 +341,8 @@ export function checkComputerUseBindingConfinement(files: readonly FileEntry[]):
 // (b) `buildGeneratedTools` only by `toolgen/toolgen-agent-tools.ts` and the door, so a tool built
 //     from an unfiltered list cannot reach the model past the door's offer and call checks;
 // (c) `invokeSavedTool` only by `toolgen/toolgen-invoke-gate.ts`, `ipc/toolgen-rpc.ts` (the owner's
-//     `nimbus tool run`) and `platform/assemble.ts` (the door's pinned binding);
-// (d) `pinReadVerified` only by the door and `platform/assemble.ts`;
+//     `nimbus tool run`) and `platform/assemble/toolgen-boot.ts` (the door's pinned binding);
+// (d) `pinReadVerified` only by the door and `platform/assemble/toolgen-boot.ts`;
 // (e) the request slot `toolgenModelAsk` only by `engine/agent-request-context.ts` (its declaration)
 //     and `engine/run-ask.ts` (the one setter, on the owner's non-demo `cli`/`ui` turn), and its
 //     reader `getAgentRequestToolgenModelAsk` only by the context module, `engine/agent.ts` and the door;
@@ -345,7 +353,7 @@ export function checkComputerUseBindingConfinement(files: readonly FileEntry[]):
 // `i60-saved-tool-owner-turn.test.ts` (I60) are authoritative. Tied to I60.
 const D51_SRC = "packages/gateway/src/";
 const D51_DOOR = `${D51_SRC}toolgen/toolgen-model-door.ts`;
-const D51_ASSEMBLE = `${D51_SRC}platform/assemble.ts`;
+const D51_BOOT = `${D51_SRC}platform/assemble/toolgen-boot.ts`;
 const D51_CONTEXT = `${D51_SRC}engine/agent-request-context.ts`;
 const D51_RULES: readonly { readonly re: RegExp; readonly allowed: readonly string[] }[] = [
   { re: /\bbuildModelGeneratedTools\b/g, allowed: [D51_DOOR, `${D51_SRC}engine/agent.ts`] },
@@ -355,13 +363,9 @@ const D51_RULES: readonly { readonly re: RegExp; readonly allowed: readonly stri
   },
   {
     re: /\binvokeSavedTool\b/g,
-    allowed: [
-      `${D51_SRC}toolgen/toolgen-invoke-gate.ts`,
-      `${D51_SRC}ipc/toolgen-rpc.ts`,
-      D51_ASSEMBLE,
-    ],
+    allowed: [`${D51_SRC}toolgen/toolgen-invoke-gate.ts`, `${D51_SRC}ipc/toolgen-rpc.ts`, D51_BOOT],
   },
-  { re: /\bpinReadVerified\b/g, allowed: [D51_DOOR, D51_ASSEMBLE] },
+  { re: /\bpinReadVerified\b/g, allowed: [D51_DOOR, D51_BOOT] },
   { re: /\btoolgenModelAsk\b/g, allowed: [D51_CONTEXT, `${D51_SRC}engine/run-ask.ts`] },
   {
     re: /\bgetAgentRequestToolgenModelAsk\b/g,

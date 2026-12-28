@@ -68,8 +68,8 @@ export class ToolgenRegistry {
    * (ephemeral only) and `forSession` (session-filtered, and returns the whole envelope union
    * rather than just the artifact): a per-request broker check has no session of its own and does
    * not care which collection currently holds the tool, only what the OWNER signed for it
-   * (`toolgen-broker.ts`'s `approvedHostsFor`/`credentialHostsFor`, wired in `platform/assemble.ts`
-   * — a live request from a spawned SAVED tool must resolve its approved/credential hosts exactly
+   * (`toolgen-broker.ts`'s `approvedHostsFor`/`credentialHostsFor`, wired in
+   * `platform/assemble/toolgen-boot.ts` — a live request from a spawned SAVED tool must resolve its approved/credential hosts exactly
    * as reliably as a live ephemeral one does, or every such request is silently refused as though
    * no host were ever approved). `get()` stays ephemeral-only on purpose — see its own docstring —
    * this is the union view a caller that must not care which collection wins should use instead.
@@ -128,7 +128,7 @@ export class ToolgenRegistry {
    * set (spec § 7.2 — a saved tool is reachable from every session, not just the one that created
    * it). The saved half is appended, never merged by `toolId`, so an ephemeral and a saved tool
    * sharing an id (a resave while the original session is still live) both appear rather than one
-   * silently shadowing the other — a real possibility today's assemble.ts wiring does not create,
+   * silently shadowing the other — a real possibility today's wiring (`toolgen-boot.ts`) does not create,
    * but not one this method should have to assume away.
    */
   forSession(sessionId: string): Array<ToolgenEnvelope | SavedToolEnvelope> {

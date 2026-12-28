@@ -5,11 +5,11 @@
 // missing" defect `explain-last.e2e.test.ts` guards against cannot occur for this namespace. What
 // nothing below this layer exercises is CLI-shaped-request -> real IPC socket -> the real
 // `invokeSavedTool` gate -> a real confined spawn -> the real result crossing back, all through
-// production wiring (`platform/assemble.ts`'s `toolgenInvokeDeps`), not an injected `spawn` closure
+// production wiring (`platform/assemble/toolgen-boot.ts`'s `toolgenInvokeDeps`), not an injected `spawn` closure
 // the way both `toolgen-invoke-gate.test.ts` and the sibling integration test use.
 //
 // A saved tool is only ever loaded into a gateway's registry at BOOT (`loadSavedToolsIntoRegistry`,
-// called once from `platform/assemble.ts`) -- saving a tool in a live session does not make it
+// called once from `platform/assemble/toolgen-boot.ts`) -- saving a tool in a live session does not make it
 // invocable in that same process (`registerSaved` has exactly one production caller, and it is not
 // `saveGeneratedTool`). So a fixture tool cannot be created+saved over this file's own IPC
 // connection and then invoked over it; it has to exist on disk (and in `generated_tool`) BEFORE the
@@ -20,7 +20,7 @@
 // crosses its real socket.
 //
 // The fixture tool's body deliberately never calls `nimbusFetch`: the production `ToolgenBroker`
-// wired in `platform/assemble.ts` performs REAL DNS resolution and a REAL `fetch()` with no test
+// wired in `platform/assemble/toolgen-boot.ts` performs REAL DNS resolution and a REAL `fetch()` with no test
 // hook (`toolgen-network-denied.test.ts` and the sibling integration suite reach the broker
 // in-process specifically to substitute a stub server, which is not available to a real subprocess
 // here). A tool whose body only computes over its own input never reaches the broker at all, so

@@ -246,7 +246,7 @@ export function setupToolgenSavedSpawnTests() {
   }
 
   /**
-   * Wired like `platform/assemble.ts` wires the real broker (`findArtifact`, covering BOTH the
+   * Wired like `platform/assemble/toolgen-boot.ts` wires the real broker (`findArtifact`, covering BOTH the
    * ephemeral and the saved collection -- see `toolgen-registry.ts`'s docstring on why `get()` alone
    * is not enough for a request from a spawned SAVED tool), except for the network hop itself, which
    * redirects to the local stub server instead of the real internet.

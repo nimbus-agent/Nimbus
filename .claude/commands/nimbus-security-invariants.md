@@ -41,7 +41,7 @@ The Phase 4 internal audit found three defenses (`extensionProcessEnv`, `checkLa
 
 ## Extension Integrity Invariants
 
-Manifest SHA-256 is verified **once, at Gateway startup**, via `verifyExtensionsBestEffort` (wired from `platform/assemble.ts`). It hashes every enabled extension and compares against the stored `manifest_hash`/`entry_hash`, hard-disabling any mismatch. For `publisher` extensions it also runs the Ed25519 signature pass (`I16`).
+Manifest SHA-256 is verified **once, at Gateway startup**, via `verifyExtensionsBestEffort` (wired from `platform/assemble/extension-boot.ts`). It hashes every enabled extension and compares against the stored `manifest_hash`/`entry_hash`, hard-disabling any mismatch. For `publisher` extensions it also runs the Ed25519 signature pass (`I16`).
 
 When a connector is later spawned, the verified manifest is reduced to a `SandboxPolicy` (`policyFromManifest`) and serialized into the `NIMBUS_SANDBOX_POLICY_JSON` env var by `wrapServerSpec()` (see `I15` below) — for a first-party connector there is no separate re-verification step immediately before spawn. An installed EXTENSION is different (`I43`): it runs only under a run grant, and `extensions/verified-extension.ts`'s `readVerifiedExtensionForSpawn` re-verifies it immediately before EVERY spawn (strict hashes via `verifyOneExtensionStrict`, the tree digest against row and grant, I16, entry containment, re-resolved grants).
 

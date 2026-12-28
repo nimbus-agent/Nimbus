@@ -190,8 +190,8 @@ describe("D26 — computer-use actuation confinement", () => {
           `export async function openBrowserLane(opts) {}`,
         ),
         file(
-          "packages/gateway/src/platform/assemble.ts",
-          `import { openBrowserLane } from "../computer-use/cu-lanes/browser.ts";`,
+          "packages/gateway/src/platform/assemble/computer-use-boot.ts",
+          `import { openBrowserLane } from "../../computer-use/cu-lanes/browser.ts";`,
         ),
       ]),
     ).toEqual([]);
@@ -221,11 +221,20 @@ describe("D26 — computer-use actuation confinement", () => {
           `export async function openTerminalLane(opts) {}`,
         ),
         file(
-          "packages/gateway/src/platform/assemble.ts",
-          `import { openTerminalLane } from "../computer-use/cu-lanes/terminal.ts";`,
+          "packages/gateway/src/platform/assemble/computer-use-boot.ts",
+          `import { openTerminalLane } from "../../computer-use/cu-lanes/terminal.ts";`,
         ),
       ]),
     ).toEqual([]);
+  });
+
+  test("D26(c) refuses the gateway's start itself: only its computer-use module wires a lane", () => {
+    for (const name of ["openBrowserLane", "openTerminalLane"]) {
+      const v = checkDriverImportConfinement([
+        file("packages/gateway/src/platform/assemble.ts", `const open = ${name};`),
+      ]);
+      expect(v.map((x) => x.rule)).toEqual(["D26-lane-constructor"]);
+    }
   });
 
   test("D26(c) does NOT let one lane's allow-list cover the other", () => {
@@ -390,9 +399,12 @@ describe("D26(d) - the model's computer-use binding stays confined (I35, OR-MCU-
     ),
     file(`${SRC}engine/run-ask.ts`, "store.computerUse = binding;"),
     file(`${SRC}computer-use/cu-gate.ts`, "export function liveSessionLane() {}"),
-    file(`${SRC}platform/assemble.ts`, "liveSessionLane(); cuActionConsent.requestFor();"),
+    file(
+      `${SRC}platform/assemble/computer-use-boot.ts`,
+      "liveSessionLane(); cuActionConsent.requestVerdictFor();",
+    ),
     file(`${SRC}ipc/server/inline-handlers.ts`, "export const COMPUTER_USE_OFFER_BY_KIND = {};"),
-    file(`${SRC}computer-use/cu-unicast-broker.ts`, "requestFor() {}"),
+    file(`${SRC}computer-use/cu-unicast-broker.ts`, "requestFor() {} requestVerdictFor() {}"),
   ];
   const rules = (files: FileEntry[]): string[] =>
     checkComputerUseBindingConfinement(files).map((v) => v.rule);
@@ -408,10 +420,13 @@ describe("D26(d) - the model's computer-use binding stays confined (I35, OR-MCU-
     "liveSessionLane();",
     "COMPUTER_USE_OFFER_BY_KIND.cli;",
     "broker.requestFor();",
+    "broker.requestVerdictFor();",
   ])("%s is refused outside its sites", (body) => {
-    expect(rules([...GOOD, file(`${SRC}ipc/other.ts`, body)])).toContain(
-      "computer-use-binding-confined",
-    );
+    for (const site of ["ipc/other.ts", "platform/assemble.ts"]) {
+      expect(rules([...GOOD, file(`${SRC}${site}`, body)]), site).toEqual([
+        "computer-use-binding-confined",
+      ]);
+    }
   });
 
   test("a comment, a string and a test file are not uses", () => {

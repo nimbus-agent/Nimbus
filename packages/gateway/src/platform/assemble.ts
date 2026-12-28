@@ -14,72 +14,38 @@ export { createUnimplementedNotifications } from "./assemble/stubs.ts";
 export { tribalKbConfigOf } from "./assemble/tribal-boot.ts";
 
 import { randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import os from "node:os";
-import { dirname, join } from "node:path";
 import type { Logger } from "pino";
 import { resolveSelfPerson } from "../agents/_lib/self-person.ts";
 import { createBriefingRuntime } from "../briefing/briefing-runtime.ts";
 import type { ChatopsBoot } from "../chatops/chatops-boot.ts";
 import type { ChatMessage, ReplyTarget } from "../chatops/types.ts";
 import { PairingWindowController } from "../clips/pairing-window.ts";
-import { cuActionConsent, cuEnvelopeConsent } from "../computer-use/cu-consent-broker.ts";
-import { type CuGateDeps, type CuRunDeps, liveSessionLane } from "../computer-use/cu-gate.ts";
-import { openBrowserLane } from "../computer-use/cu-lanes/browser.ts";
-import {
-  assertBrowserLaunchPolicy,
-  buildChromiumLaunchPolicy,
-} from "../computer-use/cu-lanes/browser-launch.ts";
-import { resolveChromiumPath } from "../computer-use/cu-lanes/chromium-path.ts";
-import { openTerminalLane } from "../computer-use/cu-lanes/terminal.ts";
-import {
-  assertTerminalLaunchable,
-  buildTerminalLaunchPolicy,
-} from "../computer-use/cu-lanes/terminal-launch.ts";
-import {
-  type CuShell,
-  DEFAULT_SHELL_ID,
-  resolveShellById,
-} from "../computer-use/cu-lanes/terminal-shells.ts";
-import { startCuSnapshotRetention } from "../computer-use/cu-snapshot-retention.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../config/filesystem-toml.ts";
-import { loadNimbusIncidentPredictFromConfigDir } from "../config/incident-predict-toml.ts";
-import { loadNimbusIncidentFromConfigDir } from "../config/incident-toml.ts";
 import { initLayeredConfig } from "../config/layered-config.ts";
 import {
   loadNimbusAuditFromConfigDir,
   loadNimbusBriefsFromConfigDir,
   loadNimbusChatopsFromConfigDir,
   loadNimbusCodeExecutionFromConfigDir,
-  loadNimbusComputerUseFromConfigDir,
   loadNimbusConnectorsFromConfigDir,
   loadNimbusExtensionsRuntimeFromConfigDir,
   loadNimbusFederationFromConfigDir,
   loadNimbusIdentityFromConfigDir,
   loadNimbusLlmFromConfigDir,
-  loadNimbusServiceConfigsFromConfigDir,
   loadNimbusShareHttpSink,
-  loadNimbusToolGenerationFromConfigDir,
   loadNimbusTribalFromConfigDir,
   loadNimbusUserFromConfigDir,
-  type NimbusComputerUseToml,
   nimbusTribalConfigUnreadable,
 } from "../config/nimbus-toml.ts";
 import { resolvePersona } from "../config/persona.ts";
 import { ProfileManager } from "../config/profiles.ts";
-import { loadDependsOnMap, loadServiceBindings } from "../config/service-configs.ts";
 import { loadNimbusSessionFromConfigDir } from "../config/session-toml.ts";
-import { createConnectorWriteDispatcher } from "../connectors/connector-write-dispatch.ts";
-import { createAgentDoor } from "../connectors/connector-writes/agent-door-runtime.ts";
-import { previewCredentialResolver } from "../connectors/connector-writes/preview-credential.ts";
 import { createExtensionCredentialsResolver } from "../connectors/extension-sync/extension-identity.ts";
-import { createConnectorDispatcher, meshDispatcherClient } from "../connectors/index.ts";
-import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { restoreUnreadableMicrosoftKeys } from "../connectors/oauth-service-sign-in.ts";
 import { createProposableServiceConfigured } from "../connectors/proposable-service-configured.ts";
 import { resumeRemovalsAndRetire } from "../connectors/retire-connectors.ts";
-import { isUserMcpModelAccessEnabled } from "../connectors/user-mcp-model-capability.ts";
 import { getUserMcpConnector } from "../connectors/user-mcp-store.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import { readToolCallLog } from "../db/tool-call-log.ts";
@@ -89,120 +55,50 @@ import {
 } from "../db/tool-call-log-retention.ts";
 import { createDecisionLlm } from "../decisions/decision-llm-adapter.ts";
 import { THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
-import { makeEgressSink } from "../egress/egress-ledger.ts";
 import type { EmbeddingReadiness } from "../embedding/embedding-readiness.ts";
 import { readAgentLimitEnv, resolveAgentLimits, setAgentLimits } from "../engine/agent-limits.ts";
-import type { ComputerUseBinding } from "../engine/agent-request-context.ts";
 import { AskExplainRecorder } from "../engine/ask-explain-recorder.ts";
 import type { ExecutorPolicyDep } from "../engine/executor.ts";
 import { execConsent } from "../exec/exec-consent-broker.ts";
 import { resolveRuntimeById } from "../exec/exec-runtimes.ts";
-import { userMcpNetworkNote } from "../extensions/extension-reach.ts";
-import type { RegistryFetchDeps } from "../extensions/registry/registry-fetch.ts";
-import {
-  buildExtensionRunGrantEnv,
-  isExtensionRuntimeEnabled,
-} from "../extensions/run-grant-env.ts";
-import { createTrustBlockEnforcer } from "../extensions/trust/trust-block-enforcer.ts";
-import { prepareTrustAtBoot, startTrustFeedForBoot } from "../extensions/trust/trust-feed-boot.ts";
-import { freshenTrustFeed } from "../extensions/trust/trust-freshen.ts";
-import { verifyExtensionsBestEffort } from "../extensions/verify-extensions.ts";
+import { isExtensionRuntimeEnabled } from "../extensions/run-grant-env.ts";
 import { checkFleetJob } from "../fleet/fleet-job-check.ts";
 import { createGlossaryLlm } from "../glossary/glossary-llm-adapter.ts";
 import { bootOutboundChecks } from "../honeytoken/honeytoken-boot.ts";
 import type { IacDriftRunner } from "../iac-drift/drift-runner.ts";
 import type { buildIdentityBoot } from "../identity/identity-boot.ts";
-import { startIncidentRetention } from "../incident/incident-retention.ts";
-import { startPredictScheduler } from "../incident/predict-pass.ts";
-import { createRemediation, type MakeExecutor } from "../incident/remediation.ts";
 import { readUnreadChatThreads } from "../index/chat-unread-query.ts";
-import { gitAwareRootPaths, loadRegisteredRoots } from "../index/registered-roots-store.ts";
-import { createLiveInvestigator } from "../investigation/investigation-live.ts";
 import type { EgressRpcCtx } from "../ipc/egress-rpc.ts";
 import { emitGatewayEvent } from "../ipc/gateway-events.ts";
 import { createIpcServer } from "../ipc/index.ts";
-import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
-import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
-import { newCaptureId } from "../mcp-sink/capture-id.ts";
-import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { createPackLayerStore, packSkipLogLines } from "../packs/pack-layer-store.ts";
 import { ensureAnchorKeypair } from "../policy/anchor-keypair.ts";
 import { startGdprPurgeRetry } from "../policy/gdpr-purge-retry-sidecar.ts";
 import { type AuthorResult, authorPolicy } from "../policy/policy-author.ts";
 import { isHitlRequiredByPolicy } from "../policy/quorum-override.ts";
-import { createRunbooks } from "../runbook/runbook-run.ts";
 import { shareConsent } from "../share/share-consent-broker.ts";
 import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import { unboundSyncCapabilities } from "../sync/sync-capabilities.ts";
 import type { SyncRuntimeContext } from "../sync/types.ts";
 import { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
-import { reconcileSavedToolsOrWarn } from "../toolgen/toolgen-boot-reconcile.ts";
-import { ToolgenBroker } from "../toolgen/toolgen-broker.ts";
-import { spawnGeneratedTool } from "../toolgen/toolgen-client.ts";
-import { assertToolConfinement } from "../toolgen/toolgen-confinement.ts";
-import { toolgenConsent, toolgenSaveConsent } from "../toolgen/toolgen-consent-broker.ts";
-import { sweepToolgenCredentialsOrWarn } from "../toolgen/toolgen-credential-sweep.ts";
-import { deleteCredentialsForTool, readToolCredential } from "../toolgen/toolgen-credentials.ts";
-import { createDraftToolClosure } from "../toolgen/toolgen-draft.ts";
-import {
-  createToolgenDraftLlm,
-  createToolgenDraftRouteProbe,
-} from "../toolgen/toolgen-draft-llm.ts";
-import type { ToolgenGateDeps } from "../toolgen/toolgen-gate.ts";
-import { createEndpointFinder } from "../toolgen/toolgen-grounding.ts";
-import { invokeSavedTool, type ToolgenInvokeDeps } from "../toolgen/toolgen-invoke-gate.ts";
-import { TOOLGEN_SIGNING_PUBKEY } from "../toolgen/toolgen-keypair.ts";
-import {
-  pinReadVerified,
-  type ToolgenModelDoorSource,
-  type ToolgenModelPin,
-} from "../toolgen/toolgen-model-door.ts";
-import { ToolgenRegistry } from "../toolgen/toolgen-registry.ts";
-import type { ToolgenSaveDeps } from "../toolgen/toolgen-save-gate.ts";
-import { getSavedTool } from "../toolgen/toolgen-saved-repo.ts";
-import {
-  loadSavedToolsIntoRegistry,
-  savedToolSpawnPolicy,
-  spawnSavedTool,
-} from "../toolgen/toolgen-saved-spawn.ts";
-import {
-  readVerifiedSavedTool,
-  removeSavedTool,
-  rewriteSavedToolScript,
-  savedToolDir,
-} from "../toolgen/toolgen-saved-store.ts";
-import {
-  removeToolScript,
-  toolScriptDir,
-  writeToolScript,
-} from "../toolgen/toolgen-script-store.ts";
-import {
-  CLI_TOOLGEN_SESSION_ID,
-  ERR_TOOLGEN_MODEL_ACCESS_WITHDRAWN,
-  ERR_TOOLGEN_NOT_SAVED,
-  ERR_TOOLGEN_PUBKEY_UNAVAILABLE,
-  ToolgenError,
-} from "../toolgen/toolgen-types.ts";
 import type { TribalBoot } from "../tribal/tribal-boot.ts";
 import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
 import { createAccessDraftSlot } from "./access-draft-slot.ts";
-import { captureQueueHooks } from "./assemble/approvals-changed-wiring.ts";
 import {
   appendBootMarkerOrWarn,
   assignIfPresent,
   bootCaptureStore,
-  loadDependsOnMapOrEmpty,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
   pushSchedulerMeshStops,
-  reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./assemble/boot-misc.ts";
 import { runSidecarStops, startPolicyGatedBackgroundWork } from "./assemble/boot-tail.ts";
+import { createCaptureDoor } from "./assemble/capture-door-boot.ts";
 import {
   bindChatopsLocalConsent,
   bootChatopsAgentInvoker,
@@ -211,7 +107,9 @@ import {
   settleWatcherChatops,
 } from "./assemble/chatops-boot.ts";
 import { bootClipPdf } from "./assemble/clip-pdf-boot.ts";
+import { bootComputerUse } from "./assemble/computer-use-boot.ts";
 import { attachEpisodicMemory } from "./assemble/episodic-boot.ts";
+import { bootExtensions } from "./assemble/extension-boot.ts";
 import { startExtensionObservation } from "./assemble/extension-observation.ts";
 import {
   asBroadcastParams,
@@ -232,6 +130,7 @@ import {
   bootBriefsIntoHttpSidecar,
   wireTargetedFetch,
 } from "./assemble/http-sidecar-boot.ts";
+import { bootIncident, startIncidentSidecars } from "./assemble/incident-boot.ts";
 import {
   createLocalIndexWithEmbeddingRuntime,
   ensureGithubCircleCiSchedulerCompanions,
@@ -252,12 +151,8 @@ import { bindShareConsentSend, shareApprovalDeps } from "./assemble/share-consen
 import { buildStatusReaders } from "./assemble/status-readers.ts";
 import { createStubAutostart, createUnimplementedNotifications } from "./assemble/stubs.ts";
 import { buildTeamCredentialContexts } from "./assemble/team-credentials.ts";
-import {
-  createBindToolCredentials,
-  createRevokeToolCredentials,
-} from "./assemble/toolgen-credential-wiring.ts";
+import { bootToolgen } from "./assemble/toolgen-boot.ts";
 import { bootTribalKnowledge, tribalKbConfigOf } from "./assemble/tribal-boot.ts";
-import { autoUpdateIpcOpts, maybeStartAutoUpdateRuntime } from "./assemble/updater-boot.ts";
 import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./assemble/vault-recovery-boot.ts";
 import { openUrlInDefaultBrowser } from "./browser.ts";
 import { bootPolicyFor } from "./demo-boot.ts";
@@ -268,23 +163,15 @@ import { createGatewayPinoLogger } from "./gateway-log-file.ts";
 import { createHostActivity } from "./host-activity.ts";
 import {
   type AssembleCompositionOptions,
-  createMigrationEngineForBoot,
   resolveMigrationComposition,
   resolveTrustComposition,
-  startMigrationBootEvaluation,
 } from "./migration-boot.ts";
 import {
   createNotificationsRuntime,
-  showIgnoringFailure,
   showWithOutcome,
 } from "./notifications/notifications-runtime.ts";
 import type { PlatformPaths } from "./paths.ts";
-import {
-  createExtensionSyncRegistrarForBoot,
-  purgeExtensionIndexData,
-} from "./register-extension-sync.ts";
-import { isProductionRuntime } from "./runtime-layout.ts";
-import { sandboxCwdFor } from "./sandbox/sandbox-cwd.ts";
+import { purgeExtensionIndexData } from "./register-extension-sync.ts";
 import { createSandboxRunner } from "./sandbox/sandbox-runner.ts";
 import { reapAppContainersAtBoot, revokeLegacyDataDirGrantsAtBoot } from "./sandbox/win32-reap.ts";
 import { createSecurityTriageExecutorSlot } from "./security-triage-executor-slot.ts";
@@ -456,11 +343,6 @@ export async function assemblePlatformServices(
   // MCP capture sink (I28). Config at boot; org policy LIVE per call (I22) — an absent/undefined
   // policy result fails closed inside resolveCaptureCapability.
   const { mcpSinkLoad, captureStore } = bootCaptureStore(db, paths.configDir, syncLogger);
-  // The `user_mcp_model_access` policy capability (I42) can change at runtime, so it is read LIVE
-  // per call, never snapshotted at boot.
-  const actClassifyCtx = {
-    userMcpModelAccessAllowed: (): boolean => isUserMcpModelAccessEnabled(policyGate.enforced()),
-  };
   // Obsidian's server spawns from the boot-time `[[filesystem.roots]]` (createSchedulerWithMesh), so
   // the act door reads them at boot too rather than answering obsidian configured vacuously.
   const obsidianCanSpawn = loadNimbusFilesystemRootsFromConfigDir(paths.configDir).length > 0;
@@ -474,53 +356,21 @@ export async function assemblePlatformServices(
   // other uses writes the `[tribal]` section.
   const tribalCfg = loadNimbusTribalFromConfigDir(paths.configDir);
   const tribalUnreadable = nimbusTribalConfigUnreadable(paths.configDir);
-  // The agent door (invariant I58): what an outside agent may propose is decided per door, by the
-  // owner's approval by name, and re-derived at submit, at approval and after the owner's answer.
-  // It is built BEFORE the mesh exists, so the listing it hashes is late-bound (the
-  // `identityBootRefHolder` pattern): until the mesh is bound there is NO listing and no `approved`
-  // proposal is accepted (fail closed).
-  const agentDoorMesh: {
-    current:
-      | Pick<LazyConnectorMesh, "listFirstPartyServerTools" | "listUserMcpToolDefinitions">
-      | undefined;
-  } = {
-    current: undefined,
-  };
-  const agentDoor = createAgentDoor({
+  // The agent door (I58) and the capture gate (I28), over the values loaded above. Built BEFORE the
+  // mesh exists, so its listing is bound below: until then no `approved` proposal is accepted.
+  const captureDoor = createCaptureDoor({
     db,
-    enforcedPolicy: () => policyGate.enforced(),
-    listServerTools: async (service) => agentDoorMesh.current?.listFirstPartyServerTools(service),
-    // A registered user-MCP server's STRIPPED definitions (AD5a); may start that one server.
-    listUserMcpDefinitions: async (serviceId) =>
-      agentDoorMesh.current?.listUserMcpToolDefinitions(serviceId),
-    // The owner's prompt names the reach when the OS cannot limit it host by host (as the registration prompt does).
-    userMcpNetworkNote: (netHosts) => userMcpNetworkNote(sandboxRunner, netHosts),
-    tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
-    userMcpPolicy: actClassifyCtx,
+    policyGate,
+    sandboxRunner,
+    tribalCfg,
+    tribalUnreadable,
     isServiceConfigured,
-    now: () => Date.now(),
+    notifications,
+    captureStore,
+    mcpSinkLoad,
+    scheduleItemEmbedding,
+    connectorWriteDeps,
   });
-  const queueHooks = captureQueueHooks((t, b) => void showIgnoringFailure(notifications, t, b));
-  const captureGate: CaptureGateDeps = {
-    db,
-    store: captureStore,
-    capability: () => resolveCaptureCapability(mcpSinkLoad, policyGate.enforced()),
-    limiter: new CaptureAttemptLimiter(),
-    refusals: new CaptureRefusalCounter(),
-    newId: newCaptureId,
-    now: () => Date.now(),
-    ...queueHooks.hooks,
-    classifyAction: agentDoor.verdict,
-    isServiceConfigured,
-    listProposableActionTypes: agentDoor.acceptedTypes,
-    // The refusal follows the verdict's basis: the model door's check, over the LIVE policy and
-    // the `[tribal]` KB config.
-    actionDestinationRefusal: agentDoor.refusal,
-    verifyActionDefinition: agentDoor.verifyDefinition,
-    ...(scheduleItemEmbedding === undefined
-      ? {}
-      : { scheduleEmbedding: (id: string) => scheduleItemEmbedding(id) }),
-  };
 
   // Timeline correlation (deployment <-> incident, `correlates_with`): binds an item's
   // PagerDuty/repo metadata to a nimbus service id via the [metrics.dora.<id>] / [ci.service.<id>]
@@ -590,32 +440,8 @@ export async function assemblePlatformServices(
   // Item and schema history (IC1, V108) and orchestration run rows: the daily index retention passes.
   startIndexRetentionSidecars({ db, paths, sidecarStops });
 
-  // Incident record retention (IC3): `[incident] retention_days`, re-read per tick; a pruned record takes its pushed briefs.
-  const incidentRetention = startIncidentRetention(db, {
-    retentionDays: () => loadNimbusIncidentFromConfigDir(paths.configDir).retentionDays,
-    onError: (err) => syncLogger.warn({ err }, "incident record retention pass failed"),
-  });
-  sidecarStops.push(() => incidentRetention.stop());
-
-  // Incident predictions (Phase 10 IC8, I57 (a), D-IC-5): the expectation radar and the index anomaly baseline,
-  // every 15 minutes and once at boot. Reads the local index and writes only its own findings; its only outward
-  // effects are a counts-only toast (none on a demo gateway, I41) and the `incident.finding` event.
-  const incidentPredict = startPredictScheduler({
-    db,
-    config: () => loadNimbusIncidentPredictFromConfigDir(paths.configDir),
-    serviceConfigs: () => loadNimbusServiceConfigsFromConfigDir(paths.configDir),
-    nowMs: Date.now,
-    ...(paths.demo === true
-      ? {}
-      : {
-          notify: (title: string, body: string) => {
-            void showIgnoringFailure(notifications, title, body);
-          },
-        }),
-    emit: (p) => emitGatewayEvent("incident.finding", { ...p }),
-    onError: (err) => syncLogger.warn({ err }, "incident predict pass failed"),
-  });
-  sidecarStops.push(() => incidentPredict.stop());
+  // Incident record retention (IC3) and predictions (IC8).
+  startIncidentSidecars({ db, paths, notifications, syncLogger, sidecarStops });
 
   // GDPR purge-retry (Task 25): each cycle retries the pending `federation.purge` requests in the
   // gdpr_purge ledger and closes a finished job with a signed completion record + audit entry. The
@@ -699,7 +525,7 @@ export async function assemblePlatformServices(
     continuityTable: migration.continuityTable,
     extensionObservationDir,
   });
-  agentDoorMesh.current = connectorMesh;
+  captureDoor.bindMesh(connectorMesh);
   pushSchedulerMeshStops(sidecarStops, {
     glossaryRefresher,
     decisionsRefresher,
@@ -710,119 +536,24 @@ export async function assemblePlatformServices(
     syncShutdowns,
   });
 
-  // Trust layer (I48): when a statement newly blocks an installed extension, stop its client and
-  // notify the owner once. Every recording path reaches this hook: the boot snapshot below, and the
-  // registry fetches and trust feed through the shared `registryFetch` deps.
-  const trustEnforcer = createTrustBlockEnforcer({
-    db,
-    stop: (id) => connectorMesh.stopExtensionClient(id),
-    notify: (title, body) => showIgnoringFailure(notifications, title, body),
-    logger: syncLogger,
-  });
-  const onTrustRecorded = (ids: readonly string[]): void => void trustEnforcer.onRecorded(ids);
-  // Record each installed extension's verifying key and apply the baked trust snapshot BEFORE the
-  // gate opens. Never throws, so the gate below still always resolves.
-  await prepareTrustAtBoot({
-    db,
-    vault,
-    logger: syncLogger,
-    onTrustRecorded,
-    trustFeed: trustComposition.feed,
-    snapshot: trustComposition.snapshot,
-  });
-  try {
-    await verifyExtensionsBestEffort(
-      db,
-      syncLogger,
-      connectorMesh,
-      { vault },
-      undefined,
-      paths.extensionsDir,
-    );
-  } finally {
-    extensionSpawnGate.resolve();
-  }
-
-  // The extension sync host (connector-unbundling pilot, spec § 8.3). Built only AFTER the boot
-  // verification pass, so nothing it registers is something that pass just hard-disabled, and only
-  // when the runtime is on and the scheduler can run (not demo-rooted, I41). Registration goes
-  // through the same I22 policy filter as every other mesh-backed syncable.
-  const extensionSyncRegistrar = createExtensionSyncRegistrarForBoot(
-    { runtimeEnabled: extensionRuntimeEnabled, syncEnabled: bootPolicyFor(paths).syncScheduler },
-    {
-      db,
-      vault,
-      scheduler: {
-        register: (c, i) => policyFilteredRegistrar.register(c, i),
-        unregister: (id) => syncScheduler.unregister(id),
-        pause: (id, reason) => syncScheduler.pause(id, reason),
-        resume: (id) => syncScheduler.resume(id),
-        syncableFor: (id) => syncScheduler.syncableFor(id),
-      },
-      mesh: connectorMesh,
-      sandbox: sandboxRunner,
-      runtimeReadPaths: () => resolveRuntimeById("bun").requiredReadPaths(),
-      table: migration.continuityTable,
-      logger: syncLogger,
-    },
-  );
-  extensionSyncRegistrar.registerAllFromDatabase();
-
-  // Extension registries: ONE air-gap switch (the LLM router's `enforce_air_gap`), read per call from
-  // the router's boot-resolved config; it does not track a later config or policy change. The SAME
-  // object reaches the `registry.*` methods, the auto-update daemon and the migration engine.
-  const registryFetch: Omit<RegistryFetchDeps, "db"> = {
-    fetchFn: (url, init) => fetch(url, init),
-    enforceAirGap: () => llmRegistry.llmRouter.enforcesAirGap(),
-    now: Date.now,
-    // The compiled release binary counts as production even with NODE_ENV unset (it always is).
-    production: isProductionRuntime(),
-    // The SAME built-in the migration engine gets (ruling B1): the baked built-in registry, unless a
-    // test runner passed a fixture to this function. No env var, config key or IPC param sets it.
-    builtin: migration.builtin,
-    onTrustRecorded,
-  };
-
-  // The connector migration engine (connector-unbundling spec § 7.2): built after the extension boot
-  // gate and the sync registrar it registers through, and handed the SAME continuity table and
-  // built-in registry as the registrar, the spawn verifier and the registry fetch above. Boot
-  // evaluation is skipped when demo-rooted (I41), never awaited, and never fatal.
-  const migrationEngine = createMigrationEngineForBoot({
-    db,
-    vault,
-    dataDir: paths.dataDir,
-    extensionsDir: paths.extensionsDir,
-    registryFetch,
-    composition: migration,
-    // The SAME builder `extension.approveRun` and the spawn verifier use.
-    env: buildExtensionRunGrantEnv(connectorMesh.userMcpProtectedRoots(), paths.extensionsDir),
-    runtimeEnabled: extensionRuntimeEnabled,
-    sandbox: sandboxRunner,
-    extensionSync: extensionSyncRegistrar,
-    scheduler: syncScheduler,
-    logger: syncLogger,
-  });
-  void startMigrationBootEvaluation(migrationEngine, paths.demo === true, syncLogger);
-  // The Nimbus trust feed (trust layer), on the same fetch deps as the registries; nothing is
-  // fetched when this build has no feed configured, and a demo-rooted gateway gets no handle (I41).
-  const trustFeed = startTrustFeedForBoot({
-    db,
-    configDir: paths.configDir,
-    demoRooted: paths.demo === true,
-    registryFetch,
-    logger: syncLogger,
-    sidecarStops,
-    trustFeed: trustComposition.feed,
-  });
-  const autoUpdateRuntime = maybeStartAutoUpdateRuntime({
+  // The trust layer (I48), the boot verification pass that opens the spawn gate, the extension sync
+  // host, the registry fetch, the migration engine and the auto-update daemon.
+  const extensionBoot = await bootExtensions({
     db,
     vault,
     paths,
-    connectorMesh,
+    syncLogger,
+    notifications,
     sidecarStops,
-    registryFetch,
-    onUpdateApplied: (id) => extensionSyncRegistrar.refresh(id),
-    freshenTrust: () => freshenTrustFeed(trustFeed, db, Date.now()),
+    sandboxRunner,
+    llmRegistry,
+    connectorMesh,
+    syncScheduler,
+    policyFilteredRegistrar,
+    extensionRuntimeEnabled,
+    extensionSpawnGate,
+    migration,
+    trustComposition,
   });
 
   rt?.startBackgroundJobs();
@@ -848,19 +579,14 @@ export async function assemblePlatformServices(
     extensionsDir: paths.extensionsDir,
     extensionsRuntimeEnabled: extensionRuntimeEnabled,
     extensionSync: {
-      refresh: (id) => extensionSyncRegistrar.refresh(id),
-      syncServiceIdFor: (id) => extensionSyncRegistrar.syncServiceIdFor(id),
-      unregister: (id) => extensionSyncRegistrar.unregister(id),
+      ...extensionBoot.sync,
       // Always wired, runtime on or off: items an extension synced earlier go with it either way.
       purgeBeforeRemove: (id) =>
         purgeExtensionIndexData({ db, vault, localIndex, table: migration.continuityTable }, id),
     },
-    migrationEngine,
     // The SAME table the registrar, the spawn verifier and the credential resolver get (C7):
     // `extension.approveRun`, `extension.credentialSet` and `connector.remove` bind through it.
     continuityTable: migration.continuityTable,
-    registryFetch,
-    ...(trustFeed === undefined ? {} : { trustFeed }),
     packLayerStore,
     openUrl: openUrlInDefaultBrowser,
     syncScheduler,
@@ -869,7 +595,7 @@ export async function assemblePlatformServices(
     sandboxDir: paths.sandboxDir,
     llmRegistry,
     panicLatch: createGatewayPanicLatch(),
-    ...autoUpdateIpcOpts(autoUpdateRuntime, paths.configDir, registryFetch.enforceAirGap()),
+    ...extensionBoot.ipcOptions(),
   };
   assignIfPresent(ipcOpts, "sessionMemoryStore", sessionMemoryStore);
   // Readiness is ALWAYS wired, even when there is no runtime at all: a client must be able to
@@ -1097,14 +823,6 @@ export async function assemblePlatformServices(
     identityBoot,
   });
 
-  // Share & Virality (Phase 6 Slice 8, Task 10). The dependency seam behind the share.* IPC
-  // namespace. requestApproval routes to the owner consent broker (I27) — fail-closed on
-  // timeout/deny: a denied/expired approval persists + signs NOTHING. The broker's setBroadcast is
-  // bound UNCONDITIONALLY below (after the IPC server exists), so the owner is prompted even with
-  // federation off. The sink config is the config-pinned [share.http_sink] (the only host --http may
-  // target; the bearer token is Vault-only). collectSession pre-resolves turns from the
-  // session-memory store + tool calls (with their SECRET-redacted input params, V42) from
-  // tool_call_log. The share-gate applies the full PII redaction set on top before any share leaves the machine.
   // I33 (S2 slice 1): the sandboxed code-execution surface. DEFAULT OFF -- `enabled` is read from
   // `[code_execution]`, and `runExecution` refuses before consent when it is false, so wiring the
   // ctx unconditionally does not enable anything. The org-policy half is read LAZILY through
@@ -1127,149 +845,22 @@ export async function assemblePlatformServices(
     },
   };
 
-  // I35 (S2 slice 2): the computer-use surface. DEFAULT OFF — `enabled` and `allowed_lanes` are
-  // read from `[computer_use]`, and the gate refuses before consent when either is empty, so wiring
-  // the ctx unconditionally enables nothing. The org-policy half is read LAZILY through
-  // `policyGate.enforced()` rather than snapshotted, so a policy installed after boot tightens the
-  // next session rather than the next restart.
-  //
-  // `resolveBrowserPath`/`buildLaunchPolicy`/`assertLaunchable`/`openLane` are the four `CuGateDeps`
-  // seams the browser driver owns, and THIS IS THE ONLY FILE THAT SUPPLIES THEM (static rule
-  // D26(c) confines `openBrowserLane` to this file plus its own definition, the same shape D22(f)
-  // uses for `wrapLedgeredEmbedder`). Injecting them rather than importing the driver into
-  // `cu-gate.ts` is what keeps the gate testable with no browser installed and clear of the
-  // D26(b) driver-capability confinement.
-  //
-  // `[computer_use] browser_profile_dir` defaults to the EMPTY string, meaning "use
-  // `<configDir>/computer-use/profile`" (spec § 9). That default is resolved HERE, at the one layer
-  // that knows `configDir`, and never inside the gate: `assertBrowserLaunchPolicy` refuses an empty
-  // or relative profile directory outright, because Chromium with no `--user-data-dir` runs against
-  // the OWNER'S REAL PROFILE — their cookies, sessions and history. An unresolved default must fail
-  // the launch assertion, not fall back to something plausible.
-  const computerUseCfg = loadNimbusComputerUseFromConfigDir(paths.configDir);
-  const cuBrowserProfileDir =
-    computerUseCfg.browserProfileDir === ""
-      ? join(paths.configDir, "computer-use", "profile")
-      : computerUseCfg.browserProfileDir;
-  const cuConfig: NimbusComputerUseToml = {
-    ...computerUseCfg,
-    browserProfileDir: cuBrowserProfileDir,
-  };
-
-  // Reconcile `cu_session` rows orphaned by a previous gateway process, BEFORE any session of this
-  // one can be opened (see `cu-boot-reconcile.ts`): the durable table survives a restart and the
-  // gate's in-memory `liveSessions` map does not, so without this they disagree permanently — a
-  // session shows open forever, `sessionClose` answers `not_found`, and the CLI's watch loop never
-  // exits. Best-effort, matching `appendBootMarkerOrWarn`: a bookkeeping failure must not abort
-  // gateway startup, and staying silent about it is what would make it a bug rather than an event.
-  reconcileOrphanedCuSessionsOrWarn(db, syncLogger);
-
-  // I35 (OR-MCU-2): the gate deps are built PER CONNECTION, so the envelope prompt goes to the
-  // connection that OPENS a session, and every action prompt of that session to the same connection
-  // (the gate reads it from the session's open-time deps), and to no other. A fresh object per call
-  // keeps the `enforced` getter live (a spread would snapshot it).
-  const cuGateDepsFor = (clientId: string): CuGateDeps => ({
-    config: cuConfig,
-    get enforced() {
-      return policyGate.enforced();
-    },
+  // I35 (S2 slice 2): computer use, off by default. Everything it wires is in `assemble/computer-use-boot.ts`.
+  const computerUseBoot = bootComputerUse({
     db,
-    now: () => Date.now(),
-    newId: () => randomUUID(),
-    lanes: {
-      browser: {
-        resolveBrowserPath: resolveChromiumPath,
-        buildLaunchPolicy: buildChromiumLaunchPolicy,
-        assertLaunchable: assertBrowserLaunchPolicy,
-        openLane: (opts) => openBrowserLane(opts),
-      },
-      // THE ONLY PRODUCTION SITE that may name `openTerminalLane` (static rule D26(c)). Injecting
-      // it rather than importing the driver into `cu-gate.ts` is what keeps the gate testable with
-      // no shell present and clear of the driver-capability confinement.
-      terminal: {
-        defaultShellId: DEFAULT_SHELL_ID,
-        resolveShellPath: (shellId) => {
-          let shell: CuShell;
-          try {
-            shell = resolveShellById(shellId);
-          } catch {
-            // `CuShellError("ERR_CU_UNKNOWN_SHELL")`, converted to a STATUS rather than allowed
-            // to propagate: this seam's contract is to report what it found, and a throw crossing
-            // into the gate would be flattened to `ERR_CU_FAILED` by its outer catch.
-            return { status: "unknown_shell" };
-          }
-          const shellPath = shell.detect();
-          return shellPath === null
-            ? { status: "not_installed" }
-            : { status: "ok", shellPath, argv: shell.argv(), envOverlay: shell.envOverlay() };
-        },
-        buildLaunchPolicy: ({ sessionId, shellId, shellPath, cwd }) =>
-          buildTerminalLaunchPolicy({
-            sessionId,
-            shell: resolveShellById(shellId),
-            shellPath,
-            cwd,
-          }),
-        // Reuses the runner constructed at the top of this function rather than probing again:
-        // `createSandboxRunner` synchronously spawns the Windows helper with `--check-caps`
-        // (creating and deleting a throwaway AppContainer profile), and a second call pays that
-        // cost for an answer that cannot differ within one process.
-        assertLaunchable: assertTerminalLaunchable(sandboxRunner),
-        openLane: (opts) => openTerminalLane(opts),
-      },
-    },
-    // `CuGateDeps.requestApproval` takes the UNION of the two approval-input shapes; routed on
-    // the `promptKind` DISCRIMINANT. This used to probe `"seq" in input` — a structural property
-    // standing in for a tagged union, sound only because `seq` happened to exist on one shape and
-    // not the other. Adding a `seq` to the envelope input would have silently routed every
-    // session-open prompt to the ACTION broker, whose renderer draws a different prompt entirely:
-    // the owner would be asked to approve "a browser action" while the origin lists and budgets
-    // they were actually granting went unshown. `switch` on a literal makes a third prompt kind a
-    // compile error here instead.
-    requestApproval: (input) => {
-      const ttlMs = OWNER_PROMPT_TIMEOUT_MS;
-      switch (input.promptKind) {
-        case "envelope":
-          return cuEnvelopeConsent.requestVerdictFor(clientId, input, ttlMs);
-        case "action":
-          return cuActionConsent.requestVerdictFor(clientId, input, ttlMs);
-        default: {
-          const exhaustive: never = input;
-          throw new Error(`unrecognised computer-use approval kind: ${String(exhaustive)}`);
-        }
-      }
-    },
+    paths,
+    policyGate,
+    sandboxRunner,
+    syncLogger,
+    ipcOpts,
+    sidecarStops,
   });
-  ipcOpts.computerRpcCtx = {
-    envelopeConsent: cuEnvelopeConsent,
-    actionConsent: cuActionConsent,
-    gateDepsFor: cuGateDepsFor,
-  };
-  // A connection that goes away settles its own computer-use prompts as denials at once (OR-MCU-2).
+  // A connection that goes away settles its open prompts at once: its share requests as denied (I27), its
+  // computer-use prompts as not answered (OR-MCU-2).
   const shareApproval = shareApprovalDeps(shareConsent, OWNER_PROMPT_TIMEOUT_MS);
   ipcOpts.onClientDisconnected = (clientId) => {
-    shareApproval.onClientDisconnected(clientId); // I27: and its share requests too
-    cuEnvelopeConsent.onClientDisconnect(clientId);
-    cuActionConsent.onClientDisconnect(clientId);
-  };
-  // I35 (OR-MCU-1): the model may drive only a session the owner opened and THIS process holds
-  // open. Its RUN deps carry no lane spawner (the tool layer never gets `CuGateDeps`), and every
-  // action prompt still goes to the connection that opened the session (OR-MCU-2), never to the
-  // ask turn; the turn's own channel answers nothing.
-  const computerUseFor = (sessionId: string): ComputerUseBinding | undefined => {
-    if (!cuConfig.enabled) return undefined;
-    const lane = liveSessionLane(sessionId);
-    if (lane === undefined) return undefined;
-    const runDeps: CuRunDeps = {
-      config: cuConfig,
-      get enforced() {
-        return policyGate.enforced();
-      },
-      db,
-      // Never asked: `runAction` prompts through the session's open-time channel.
-      requestApproval: async () => false,
-    };
-    return { session: { sessionId, lane }, gateDeps: runDeps };
+    shareApproval.onClientDisconnected(clientId);
+    computerUseBoot.onClientDisconnected(clientId);
   };
 
   // Multimodal I/O (S2). Only the org-policy accessor: the local `[multimodal] enabled` switch and
@@ -1282,19 +873,17 @@ export async function assemblePlatformServices(
     },
   };
 
-  // Snapshot retention (Task 15, spec § 8.4): the same daily-cadence sidecar shape as
-  // `startToolCallLogRetention` above, driven by `[computer_use] snapshot_retention_days`. NULLs
-  // `dom_before`/`dom_after` on `cu_action` rows past the window; the row itself and its
-  // `audit_log` decision are permanent. Deliberately NOT routed through `egress.prune` (I29) —
-  // `cu_action` is not the egress ledger and gets its own, unchained prune.
-  const cuSnapshotRetention = startCuSnapshotRetention(db, {
-    retentionDays: computerUseCfg.snapshotRetentionDays,
-  });
-  sidecarStops.push(() => cuSnapshotRetention.stop());
-
   // FinOps sidecars (FO2 retention, OR-FO-5; the cost anomaly notice, off unless `[finops] notify`). Static rule D48.
   startFinopsSidecars({ db, paths, notifications, logger: syncLogger, sidecarStops });
 
+  // Share & Virality (Phase 6 Slice 8, Task 10). The dependency seam behind the share.* IPC
+  // namespace. requestApproval routes to the owner consent broker (I27) — fail-closed on
+  // timeout/deny: a denied/expired approval persists + signs NOTHING. The broker's prompt is
+  // bound UNCONDITIONALLY below (after the IPC server exists), so the owner is prompted even with
+  // federation off. The sink config is the config-pinned [share.http_sink] (the only host --http may
+  // target; the bearer token is Vault-only). collectSession pre-resolves turns from the
+  // session-memory store + tool calls (with their SECRET-redacted input params, V42) from
+  // tool_call_log. The share-gate applies the full PII redaction set on top before any share leaves the machine.
   const shareHttpSink = loadNimbusShareHttpSink(paths.configDir);
   ipcOpts.shareRpcCtx = {
     db,
@@ -1380,13 +969,6 @@ export async function assemblePlatformServices(
     logger: syncLogger,
   });
   ipcOpts.briefingRpcCtx = { runtime: briefing };
-  // Incident records (IC3): cli/ui connections only, LAN-forbidden (I5), not Tauri-exposed (I7). The remediation's
-  // executor factory (IC5a) is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
-  let incidentExecutorFactory: MakeExecutor | undefined;
-  const incidentExecutor: MakeExecutor = (o) => {
-    if (incidentExecutorFactory === undefined) throw new Error("no remediation executor");
-    return incidentExecutorFactory(o);
-  };
   // Phase 12 slice 5: the security triage executor, late-bound the same way by `gateway-main.ts` (never in a demo).
   const securityTriage = createSecurityTriageExecutorSlot();
   ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
@@ -1394,379 +976,37 @@ export async function assemblePlatformServices(
   ipcOpts.depsRead = depsRead;
   const accessDraft = createAccessDraftSlot(); // I72 (f): `access.draft`, bound the same way
   ipcOpts.accessDraft = accessDraft;
-  const remediation = createRemediation({
+  // Incident records (IC3), remediation (IC5a), runbooks (IC6) and the live read: `gateway-main.ts` binds their
+  // executor factory, never in a demo (I41), and until then all of them refuse.
+  const { bindIncidentExecutor } = bootIncident({
     db,
-    makeExecutor: incidentExecutor,
-    ready: () => incidentExecutorFactory !== undefined,
-    bindingsFor: (service) => loadServiceBindings(paths.configDir, service),
-    // A malformed block degrades to an empty blast radius here (the listing must still work).
-    dependsOn: () => loadDependsOnMapOrEmpty(paths.configDir),
+    paths,
+    ipcOpts,
+    incidentEngine,
+    oncallPush,
   });
-  // IC6: the owner's runbooks (the TOML files under `<configDir>/runbooks`), run one step at a time on the SAME executor
-  // factory as remediation (human-only consent on the asking connection, no delegation, no standing rule).
-  const runbooks = createRunbooks({
-    db,
-    makeExecutor: incidentExecutor,
-    ready: () => incidentExecutorFactory !== undefined,
-    configDir: () => paths.configDir,
-    bindingsFor: (service) => loadServiceBindings(paths.configDir, service),
-  });
-  ipcOpts.investigationLive = createLiveInvestigator({ db, makeExecutor: incidentExecutor });
-  // IC5b (approve-from-push): the push carries its record's top proposal, read through the owner listing only.
-  oncallPush.bindTopProposal((recordId) => remediation.topProposal(recordId));
-  ipcOpts.incidentRpcCtx = {
-    db,
-    engine: incidentEngine,
-    // A malformed block THROWS (not an empty map): the cascade then reads as unavailable.
-    dependsOn: () => loadDependsOnMap(paths.configDir),
-    // IC9a: `incident.investigate` reads a service's declared `sentry_projects`; a malformed block reads as unreadable.
-    serviceConfigs: () => loadNimbusServiceConfigsFromConfigDir(paths.configDir),
-    remediation,
-    runbooks,
-    // `incident.debt` (IC7b): the same git-aware roots the ownership pass binds (`[[filesystem.roots]]` plus
-    // the CLI-registered ones), re-read per call; git runs only from `debt/`.
-    debt: {
-      roots: () =>
-        gitAwareRootPaths(
-          loadNimbusFilesystemRootsFromConfigDir(paths.configDir),
-          loadRegisteredRoots(paths.configDir),
-        ).map((path) => ({ path, gitAware: true })),
-    },
-  };
   // pre-S3 item E: notifications.status / notifications.test (CLI-only; LAN-forbidden, not Tauri).
   ipcOpts.notificationsRpcCtx = { runtime: notificationsRuntime };
   // IaC drift D2 (OR-DRIFT-1): iac.driftCheck / iac.driftLatest (CLI only; LAN-forbidden, not Tauri). The runner is
   // bound by `gateway-main.ts`; until then, and on a demo gateway (I41), both refuse.
   let iacDriftRunner: IacDriftRunner | undefined;
   ipcOpts.iacDriftRpcCtx = { runner: () => iacDriftRunner };
-  // MCP capture sink (I28): capture.* / captures.* (LAN-forbidden by namespace, not Tauri, no HTTP).
-  // I28 act door: the SAME dispatcher composition runAsk (gateway-main.ts) and ChatOps use, the real
-  // egress sink (I29) and the process's policy overlay (I22). Default off twice ([mcp_sink] kinds +
-  // mcp_action); wiring it unconditionally enables nothing.
-  ipcOpts.captureRpcCtx = {
-    gate: captureGate,
-    act: {
-      dispatcher: createConnectorWriteDispatcher(
-        createConnectorDispatcher(meshDispatcherClient(connectorMesh)),
-        connectorWriteDeps,
-      ),
-      egressSink: makeEgressSink(db),
-      audit: { recordAudit: (e) => appendAuditEntry(db, e) },
-      policyHitl,
-      // The typed preview's `Credential:` line reads the same pin the write itself uses (as runAsk).
-      previewCredentialFor: previewCredentialResolver(connectorWriteDeps, connectorMesh),
-      // Phase 28 AD1: the before-state guards read the tribal KB destinations, from the same
-      // accessor as `platform.tribalKbConfig` (the model door's) and the act door's destination refusal.
-      getTribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
-      agentDoor: {
-        listServerTools: (service) => connectorMesh.listFirstPartyServerTools(service),
-        verifyDefinition: agentDoor.verifyDefinition,
-        userMcpCallFacts: agentDoor.userMcpCallFacts,
-      },
-    },
-    // `capture.describe` (AD3a-2b): the SAME door the gate checks submits with, and a limiter of its
-    // own, so describes and submits cannot starve each other.
-    describe: { limiter: new CaptureAttemptLimiter(), actions: agentDoor.describe },
-  };
+  // The MCP capture sink (I28): `capture.*` / `captures.*`, with the act door's dispatcher over the mesh.
+  captureDoor.wireIpc(ipcOpts, { connectorMesh, policyHitl });
 
-  // I39 (S2 runtime tool generation): the sandboxed, owner-approved, session-ephemeral tool
-  // registration surface. DEFAULT OFF -- `enabled` is read from `[tool_generation]`, and
-  // `createGeneratedTool` refuses before consent when it is false, so wiring the ctx
-  // unconditionally does not enable anything. The org-policy half is read LAZILY through
-  // `policyGate.enforced()` rather than snapshotted here, so a policy installed after boot
-  // tightens the next registration rather than the next restart -- the same shape as execRpcCtx
-  // and computerRpcCtx above.
-  //
-  // Boot-time sweep (Task 5): a generated tool is ephemeral by construction, and its Vault
-  // credential must be too. Run this BEFORE `toolgenRegistry` below is populated by anything, so
-  // it only ever cleans up what a PREVIOUS process left behind -- a crash between approval and
-  // registration, a kill signal that skipped the shutdown drain in `gateway-main.ts` entirely, or
-  // (belt-and-suspenders) a `toolgen.revoke`/shutdown sweep that itself failed partway. Nothing in
-  // this process could have written a `toolgen.`-prefixed credential yet at this point, so there
-  // is no live credential this can race.
-  //
-  // `...OrWarn`, not the bare sweep: `createPlatformServices()` is awaited unguarded at
-  // `gateway-main.ts`'s call site, so an unguarded Vault I/O failure here (a locked/temporarily
-  // inaccessible OS keychain) would abort the ENTIRE gateway boot over a bookkeeping pass --
-  // matching `appendBootMarkerOrWarn`/`reconcileOrphanedCuSessionsOrWarn` above.
-  await sweepToolgenCredentialsOrWarn(vault, syncLogger);
-
-  // Boot reconciliation for SAVED (persisted) generated tools (spec § 7.1, Task 8): re-verify every
-  // `generated_tool` row against the Vault's current signing pubkey, repairing/re-enabling what
-  // still verifies and disabling what does not, then sweep any `saved/<toolId>` directory with no
-  // row. Run AFTER the credential sweep above (so a stale credential is gone before anything reads
-  // saved-tool state) and BEFORE `toolgenRegistry` below is populated by anything -- this pass never
-  // spawns a child process and never registers a tool itself, it only updates the database and the
-  // `saved/` directory a later load reads from.
-  //
-  // `...OrWarn`, matching `sweepToolgenCredentialsOrWarn` immediately above: a database or
-  // filesystem failure here must not abort gateway boot over a health-check pass.
-  //
-  // Loaded HERE rather than at `toolgenRegistry` below, because both boot passes now read it: the
-  // `[tool_generation] enabled` kill switch and the org-policy lock-off have to reach the DURABLE
-  // half (reconcile + load), not only creation and saving, or turning the capability off leaves
-  // every already-approved saved tool loading and model-visible in every future session.
-  const toolGenerationCfg = loadNimbusToolGenerationFromConfigDir(paths.configDir);
-  await reconcileSavedToolsOrWarn({
+  // I39/I40/I60: runtime tool generation, off by default. Its boot sweeps run here, before anything can
+  // register a tool.
+  const toolgenBoot = await bootToolgen({
     db,
-    configDir: paths.configDir,
     vault,
-    logger: syncLogger,
-    config: toolGenerationCfg,
-    // An EAGER snapshot of `policyGate.enforced()`, deliberately NOT the lazy getter
-    // `toolgenGateDeps`/`toolgenSaveDeps` use below: both boot passes run synchronously right here,
-    // so "at the moment of the pass" and "at the moment of construction" are the same instant, and
-    // a getter would imply a re-read that never happens. `isToolgenCapabilityEnabled` fails CLOSED if
-    // this is ever `undefined`, so a policy layer that could not resolve disables the durable half
-    // rather than defaulting it on.
-    enforced: policyGate.enforced(),
+    paths,
+    policyGate,
+    sandboxRunner,
+    syncLogger,
+    llmRegistry,
+    localIndex,
+    ipcOpts,
   });
-
-  // `toolgenRegistry` is the ONE registry instance shared by three places: the gate (counts a
-  // session's budget and registers a live tool), the broker's `approvedHostsFor` AND
-  // `credentialHostsFor` (both read back the same artifact the owner approved -- fail-closed
-  // `?? []` for an unknown/revoked toolId), and `PlatformServices.toolgenRegistry`, which
-  // `gateway-main.ts`'s shutdown drains.
-  const toolgenRegistry = new ToolgenRegistry();
-
-  // Populate the registry's SAVED collection (Task 9, spec § 7.2) so a persisted tool is visible
-  // to every session, not only demonstrable in a unit test that calls `registerSaved` by hand.
-  // This RE-VERIFIES every row against the Vault's CURRENT pubkey rather than trusting
-  // `reconcileSavedToolsOrWarn`'s cached `disabled_reason` column -- see
-  // `loadSavedToolsIntoRegistry`'s docstring for why a health-report cache is never an authority a
-  // loader may rely on. It is still not the security GATE: `spawnSavedTool` (invoked wherever a
-  // saved tool is actually called) verifies a THIRD time before anything runs, and re-checks the
-  // reconstructed manifest against the signed shape besides -- this load only decides what the
-  // model and `nimbus tool list` are OFFERED.
-  //
-  // Wrapped, not `...OrWarn`-style delegated: a Vault or filesystem failure here must not abort
-  // gateway boot over saved-tool visibility, matching the credential sweep and reconciliation pass immediately above.
-  try {
-    await loadSavedToolsIntoRegistry(
-      {
-        db,
-        configDir: paths.configDir,
-        vault,
-        runtime: resolveRuntimeById("bun"),
-        // The same kill switch the reconcile pass above reads, for the same reason: this load is
-        // what makes a saved tool visible to `forSession` and therefore OFFERED to the model.
-        config: toolGenerationCfg,
-        enforced: policyGate.enforced(),
-      },
-      toolgenRegistry,
-    );
-  } catch (err) {
-    syncLogger.warn(
-      { err },
-      "toolgen: could not load saved tools into the registry this boot; they remain saved but " +
-        "are not visible until the next successful boot",
-    );
-  }
-
-  const toolgenBroker = new ToolgenBroker({
-    db,
-    now: () => Date.now(),
-    maxRequestsPerTool: toolGenerationCfg.maxRequestsPerTool,
-    requestTimeoutMs: toolGenerationCfg.requestTimeoutMs,
-    resolveHost: async (host) => (await lookup(host, { all: true })).map((r) => r.address),
-    readCredential: (toolId, host) => readToolCredential(vault, toolId, host),
-    // The artifact the owner approved IS the source of truth for this list -- an unknown or
-    // revoked toolId gets NO approved hosts (the `?? []`), so every request from it is refused
-    // and ledgered `blocked` rather than falling back to some other notion of "approved".
-    // `findArtifact`, not `get`: a request may come from a SPAWNED SAVED tool (Task 12's
-    // `spawnSavedTool`), which lives in the registry's saved collection, not its ephemeral one --
-    // `get`'s `?? []` would refuse every host for such a tool regardless of what was approved.
-    approvedHostsFor: (toolId) => toolgenRegistry.findArtifact(toolId)?.approvedHosts ?? [],
-    // Mirrors `approvedHostsFor` immediately above: the SAME signed artifact (ephemeral or saved),
-    // the same fail-closed `?? []` for an unknown/revoked toolId, so an unregistered tool is
-    // refused for both reasons at once rather than being treated as "no credential was ever promised".
-    credentialHostsFor: (toolId) => toolgenRegistry.findArtifact(toolId)?.credentialHosts ?? [],
-    // A bare pass-through, deliberately -- `redirect: "error"` is set by `toolgen-broker.ts`
-    // itself on the `init` it builds, not here, so the guarantee travels with the broker's checks
-    // rather than living in this one wiring site (see `ToolgenBroker.handleFetch`'s docstring).
-    doFetch: (url, init) => fetch(url, init),
-  });
-  const toolgenGateDeps: ToolgenGateDeps = {
-    db,
-    config: toolGenerationCfg,
-    get enforced() {
-      return policyGate.enforced();
-    },
-    registry: toolgenRegistry,
-    // `subject` is resolved by the GATE (Task 9's normalised host list + credential-host subset)
-    // and passed straight through -- it cannot be computed here: this closure is built ONCE at
-    // boot, while approved hosts and their credential subset are per-request, and at draft time
-    // nothing has been written to the Vault yet (`bindCredentials` runs AFTER drafting), so
-    // probing the Vault from this closure would report nothing even if a boot-time closure could
-    // see the request. `generate`/`hasDraftRoute`/`findEndpoints` are the only deps
-    // `draftGeneratedTool` needs; all three are cheap, stateless wrappers over services already in
-    // scope here.
-    //
-    // Built via `createDraftToolClosure` (`toolgen-draft.ts`), not an inline arrow, so the e2e test
-    // (`test/integration/toolgen/toolgen-draft-e2e.test.ts`) drives this EXACT composition over its
-    // own fake `generate`/`findEndpoints` rather than a test-authored copy of the shape -- reverting
-    // this call, or how it is built, changes what that test exercises too.
-    draftTool: createDraftToolClosure({
-      generate: createToolgenDraftLlm(llmRegistry.llmRouter, toolGenerationCfg.drafting),
-      // Shares ONE mode/locality decision with `generate` above (`resolveDraftProvider`), and is
-      // what lets `draftGeneratedTool` refuse `drafting = "off"` BEFORE `findEndpoints` embeds the
-      // description — which is an outbound request whenever `[embedding]` names a remote vendor.
-      hasDraftRoute: createToolgenDraftRouteProbe(
-        llmRegistry.llmRouter,
-        toolGenerationCfg.drafting,
-      ),
-      findEndpoints: createEndpointFinder(localIndex),
-    }),
-    assertConfinement: (manifest) => {
-      // The probe spawns through the runner directly (not sandbox-wrapper.ts), so its own per-policy
-      // directory must exist before the spawn: canonical-path.ts falls back to the input spelling
-      // for a missing path.
-      const probeCwd = sandboxCwdFor(paths.sandboxDir, "toolgen-probe");
-      mkdirSync(probeCwd, { recursive: true });
-      return assertToolConfinement({ runner: sandboxRunner, manifest, cwd: probeCwd });
-    },
-    scriptDir: (toolId) => toolScriptDir(paths.configDir, toolId),
-    writeScript: (toolId, source) => writeToolScript(paths.configDir, toolId, source),
-    // cwd is the script's OWN directory: the manifest grants read only to `scriptDir(toolId)` plus
-    // the runtime's own read paths, so spawning from anywhere else grants nothing extra and only
-    // adds a directory the sandbox does not know about.
-    // The exit callback is what makes `forSession`/`countForSession`'s "live tools only" claim
-    // real: without it, nothing ever observes a generated tool's child dying, so a crashed tool
-    // stays listed, stays model-visible and permanently burns a `maxToolsPerSession` slot.
-    spawn: (envelope) =>
-      spawnGeneratedTool(envelope, toolgenBroker, dirname(envelope.scriptPath), () =>
-        toolgenRegistry.markTerminated(envelope.artifact.toolId),
-      ),
-    requestApproval: (input, ttlMs) => toolgenConsent.requestVerdict(input, ttlMs),
-    // The sequential per-host write loop and the every-host-attempted revoke live in
-    // `assemble/toolgen-credential-wiring.ts`, beside the guarantees their docstrings state.
-    bindCredentials: createBindToolCredentials(vault),
-    revokeCredentials: createRevokeToolCredentials(vault),
-    now: () => Date.now(),
-    newId: () => randomUUID(),
-  };
-  // Task 10's persistence surface. Shares `db` and `toolgenRegistry` with `toolgenGateDeps` above
-  // (a saved tool a session just created must be visible to a same-process `toolgen.save` call
-  // without a second lookup path) but owns its OWN approval broker (`toolgenSaveConsent`, never
-  // `toolgenConsent`) -- see `ToolgenRpcCtx.saveConsent`'s docstring for why reusing the create
-  // broker here would silently defeat the standing-approval distinction I40 exists to draw.
-  const toolgenSaveDeps: ToolgenSaveDeps = {
-    db,
-    configDir: paths.configDir,
-    config: toolGenerationCfg,
-    get enforced() {
-      return policyGate.enforced();
-    },
-    registry: toolgenRegistry,
-    vault,
-    requestApproval: (input, ttlMs) => toolgenSaveConsent.requestVerdict(input, ttlMs),
-    now: () => Date.now(),
-  };
-
-  // Task 4's `toolgen.invoke` deps: everything `invokeSavedTool` (`toolgen-invoke-gate.ts`,
-  // Tasks 1-3) needs to spawn, call and audit a SAVED tool. The owner's `nimbus tool run` uses them
-  // as they are; the model's door (`toolgenModelDoor` below, I60) uses them with a pinned spawn,
-  // only after a person approved the call.
-  //
-  // Resolved once, matching `loadSavedToolsIntoRegistry`'s own read of the same runtime above.
-  const runtimeReadPaths = resolveRuntimeById("bun").requiredReadPaths();
-  // One spawn path for both callers: `nimbus tool run` (no pin) and the model's door (pinned to the
-  // artifact digest the owner approved, I60), so the two can never diverge in what they verify.
-  const spawnSaved = async (toolId: string, pin?: ToolgenModelPin) => {
-    const pubkeyB64 = await vault.get(TOOLGEN_SIGNING_PUBKEY);
-    if (pubkeyB64 === null) {
-      throw new ToolgenError(ERR_TOOLGEN_PUBKEY_UNAVAILABLE, "toolgen signing pubkey unavailable");
-    }
-    const row = getSavedTool(db, toolId);
-    if (row === null) {
-      throw new ToolgenError(ERR_TOOLGEN_NOT_SAVED, `tool "${toolId}" is not saved`);
-    }
-    return spawnSavedTool(toolId, {
-      configDir: paths.configDir,
-      pubkeyB64,
-      sessionId: CLI_TOOLGEN_SESSION_ID,
-      row: { approvedAt: row.approvedAt },
-      runtime: { requiredReadPaths: () => runtimeReadPaths },
-      readVerifiedSavedTool:
-        pin === undefined
-          ? readVerifiedSavedTool
-          : pinReadVerified(readVerifiedSavedTool, pin.expectedDigest),
-      savedToolDir,
-      rewriteSavedToolScript,
-      spawn: (envelope) => {
-        // A model call re-checks its offer at the last moment before the child starts (I60), after
-        // every wait above: a lock-off or an opt-out set meanwhile refuses the spawn.
-        if (pin !== undefined && !pin.stillAllowed()) {
-          throw new ToolgenError(
-            ERR_TOOLGEN_MODEL_ACCESS_WITHDRAWN,
-            `model access to "${toolId}" was withdrawn before it started`,
-          );
-        }
-        return spawnGeneratedTool(envelope, toolgenBroker, dirname(envelope.scriptPath));
-      },
-    });
-  };
-
-  const toolgenInvokeDeps: ToolgenInvokeDeps = {
-    config: toolGenerationCfg,
-    // A GETTER, not a snapshot: org policy is re-resolved per call, so a policy tightened after
-    // boot takes effect on the next invocation rather than at the next restart -- the same shape
-    // as `toolgenGateDeps`/`toolgenSaveDeps` above.
-    get enforced() {
-      return policyGate.enforced();
-    },
-    registry: toolgenRegistry,
-    spawn: (toolId) => spawnSaved(toolId),
-    audit: (entry) => appendAuditEntry(db, entry),
-    // Refusal-path disambiguation only -- see `ToolgenInvokeDeps.disabledReasonFor`. The row is a
-    // health-report CACHE (I40), never an authority: it is read here to explain a refusal the
-    // registry already decided, and can never make a tool invocable.
-    disabledReasonFor: (toolId) => getSavedTool(db, toolId)?.disabledReason ?? null,
-    // Asked before spawning, over the exact policy `spawnSavedTool` builds, so an unconfinable
-    // sandbox is recorded as a refusal rather than as a run that failed. See the dep's docstring.
-    confinementUnavailable: (toolId) =>
-      sandboxRunner.canConfine(
-        savedToolSpawnPolicy(toolId, savedToolDir(paths.configDir, toolId), runtimeReadPaths),
-      ),
-    now: () => Date.now(),
-  };
-
-  // The model's door to the owner's saved generated tools (S4, I60): every switch, the opt-in list
-  // and the policy read live per listing and per call; `invoke` is reached only after a person's
-  // approval of the call (`toolgen/toolgen-model-door.ts`), and its spawn is pinned to the artifact
-  // digest that approval showed.
-  const toolgenModelDoor: ToolgenModelDoorSource = {
-    config: () => loadNimbusToolGenerationFromConfigDir(paths.configDir),
-    enforced: () => policyGate.enforced(),
-    // A governed install whose policy did not verify offers nothing: its `enforced()` is only the baseline.
-    policyUnverified: () => policyGate.governanceIntended() && !policyGate.status().signatureValid,
-    registry: toolgenRegistry,
-    savedDigest: (toolId) => getSavedTool(db, toolId)?.artifactDigest ?? null,
-    invoke: (toolId, input, pin) =>
-      invokeSavedTool(
-        { toolId, input, sessionId: CLI_TOOLGEN_SESSION_ID, approvalAuditId: pin.approvalAuditId },
-        { ...toolgenInvokeDeps, spawn: (id) => spawnSaved(id, pin) },
-      ),
-    warn: (msg) => syncLogger.warn({ capability: "toolgen_model_access" }, msg),
-  };
-
-  ipcOpts.toolgenRpcCtx = {
-    consent: toolgenConsent,
-    gateDeps: toolgenGateDeps,
-    saveDeps: toolgenSaveDeps,
-    saveConsent: toolgenSaveConsent,
-    invokeDeps: toolgenInvokeDeps,
-    removeScript: (toolId) => removeToolScript(paths.configDir, toolId),
-    // The DURABLE half of `toolgen.revoke`: `saved/<toolId>` -- body, artifact and signature. The
-    // matching `generated_tool` row is dropped by the handler itself, which already holds `db`.
-    // Without this pair, a revoked SAVED tool came straight back at the next boot and the standing
-    // approval the save prompt promised was revocable had no withdrawal path at all.
-    removeSavedDir: (toolId) => removeSavedTool(paths.configDir, toolId),
-    // Deletes every `toolgen.<toolId>.*` Vault key by prefix -- excluding the signing keypair's own
-    // `toolgen.signing.` prefix -- closing the leak where a revoked tool's per-host credential
-    // outlived both the tool and the gateway.
-    revokeCredentialsForTool: (toolId) => deleteCredentialsForTool(vault, toolId),
-  };
 
   ipcOpts.honeytokens = outboundChecks.honeytokens;
   ipcOpts.glossaryRefresher = glossaryRefresher;
@@ -1790,7 +1030,7 @@ export async function assemblePlatformServices(
   }
 
   const ipc = createIpcServer(ipcOpts);
-  queueHooks.bindIpc(ipc);
+  captureDoor.bindIpc(ipc);
 
   // I27 (Slice 8): the share-publish approval prompt reaches the connection that raised it (a forward:
   // `cli` connections); they answer through share.approvalRespond. UNCONDITIONAL (NOT federation-gated)
@@ -1805,30 +1045,11 @@ export async function assemblePlatformServices(
   // bug). The gate is still fail-closed either way: no answer means no spawn.
   execConsent.setBroadcast((method, params) => ipc.broadcast(method, asBroadcastParams(params)));
 
-  // I39 (S2 runtime tool generation): the tool-registration approval prompt reaches the local
-  // owner via the same broadcast channel; they answer through toolgen.approvalRespond.
-  // UNCONDITIONAL for the same reason as share/exec above.
-  toolgenConsent.setBroadcast((method, params) => ipc.broadcast(method, asBroadcastParams(params)));
+  // I39/I40: the tool-registration and the tool-save prompt, for the same reason UNCONDITIONAL.
+  toolgenBoot.bindIpc(ipc);
 
-  // I40 (S2 toolgen persistence): the SEPARATE tool-SAVE approval prompt reaches the local owner
-  // via the same broadcast channel; they answer through toolgen.saveApprovalRespond. Without this
-  // binding `toolgenSaveConsent.request(...)` broadcasts to nobody and every `toolgen.save` call
-  // times out and is denied -- identical failure mode to the missing bindings share/exec/toolgen
-  // above already call out, on a SEPARATE broker instance from `toolgenConsent` immediately above.
-  toolgenSaveConsent.setBroadcast((method, params) =>
-    ipc.broadcast(method, asBroadcastParams(params)),
-  );
-
-  // I35 (S2 slice 2): the computer-use approval prompts (session-open envelope + per-action) reach
-  // the local owner via the same broadcast channel; they answer through computer.approvalRespond.
-  // UNCONDITIONAL for the same reason as share/exec above.
-  // OR-MCU-2: UNICAST to the asking connection only, never a broadcast.
-  cuEnvelopeConsent.setUnicast((clientId, method, params) =>
-    ipc.notify(clientId, method, asBroadcastParams(params)),
-  );
-  cuActionConsent.setUnicast((clientId, method, params) =>
-    ipc.notify(clientId, method, asBroadcastParams(params)),
-  );
+  // I35 (OR-MCU-2): the computer-use prompts, UNICAST to the asking connection only, never a broadcast.
+  computerUseBoot.bindIpc(ipc);
 
   bindFederationBroadcasts(ipc, federationBooted);
   // Bind the live broadcast so identity.loginProgress/Done/Error reach subscribers (see identity-boot.ts).
@@ -1861,9 +1082,9 @@ export async function assemblePlatformServices(
     openUrl: openUrlInDefaultBrowser,
     sandboxRunner,
     hostActivity,
-    toolgenRegistry,
-    toolgenModelDoor,
-    computerUseFor,
+    toolgenRegistry: toolgenBoot.toolgenRegistry,
+    toolgenModelDoor: toolgenBoot.toolgenModelDoor,
+    computerUseFor: computerUseBoot.computerUseFor,
     llmRegistry,
     connectorWriteDeps,
     embeddingReadiness,
@@ -1871,9 +1092,7 @@ export async function assemblePlatformServices(
     agentLatencyRecorder,
     oncallPush,
     incidentEngine,
-    bindIncidentExecutor: (make: MakeExecutor): void => {
-      incidentExecutorFactory = make;
-    },
+    bindIncidentExecutor,
     bindSecurityTriageExecutor: securityTriage.bind,
     securityTriageExecutor: securityTriage.make,
     depsRead,

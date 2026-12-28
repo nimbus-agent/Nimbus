@@ -36,16 +36,16 @@ import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
  * `createGeneratedTool` gate, the real sandbox (`SandboxRunner` + `assertToolConfinement`), and the
  * real broker (`ToolgenBroker.handleFetch`) with no mocks below the gate, and Case 1's `draftTool`
  * is built through `createDraftToolClosure` (`toolgen-draft.ts`) — the SAME factory
- * `platform/assemble.ts` calls to build its own `draftTool`, over a fake `generate`/`findEndpoints`
+ * `platform/assemble/toolgen-boot.ts` calls to build its own `draftTool`, over a fake `generate`/`findEndpoints`
  * rather than a test-authored copy of the composition's shape.
  *
- * **Stated bound, precisely:** this file does NOT import or exercise `assemble.ts` itself, and its
+ * **Stated bound, precisely:** this file does NOT import or exercise `toolgen-boot.ts` itself, and its
  * `bindCredentials`/`revokeCredentials` are test-authored no-op stubs, not the
- * `writeToolCredential`/`deleteToolCredential`-backed ones `assemble.ts` wires (this suite never
- * supplies a credential, so there is nothing for them to do). Reverting `assemble.ts`'s
- * `bindCredentials`/`revokeCredentials` bodies would NOT change either test's outcome. What IS
+ * `writeToolCredential`/`deleteToolCredential`-backed ones `toolgen-boot.ts` wires (this suite never
+ * supplies a credential, so there is nothing for them to do). Reverting the
+ * `bindCredentials`/`revokeCredentials` bodies of `toolgen-credential-wiring.ts` would NOT change either test's outcome. What IS
  * proven, and reverting WOULD change: (a) `createDraftToolClosure(deps)` — the exact composition
- * `assemble.ts`'s `draftTool` is built from — produces a working, callable tool when driven by the
+ * `toolgen-boot.ts`'s `draftTool` is built from — produces a working, callable tool when driven by the
  * real gate/sandbox/broker (Case 1), and (b) the composition pattern the whole gate is built
  * around holds even when a `draftTool` bypasses the drafting ladder outright (Case 2). Only the
  * outermost network hop is swapped for a local stand-in, the same seam `toolgen-broker.test.ts`
@@ -153,7 +153,7 @@ async function spawnConfined(
 }
 
 /**
- * A broker wired the same way `platform/assemble.ts` wires the real one, except for the two
+ * A broker wired the same way `platform/assemble/toolgen-boot.ts` wires the real one, except for the two
  * network-hop seams `toolgen-broker.test.ts` itself uses: `resolveHost` answers a public-looking
  * address for the one approved host (so the broker's own loopback/RFC1918 address check — which
  * refuses a resolved loopback address EVEN FOR AN APPROVED HOST — has something to pass), and
@@ -251,7 +251,7 @@ describe("toolgen drafting end to end", () => {
     const h = await buildHarness("happy");
     let handle: GeneratedToolHandle | undefined;
 
-    // `createDraftToolClosure` is the SAME factory `assemble.ts` calls to build its own
+    // `createDraftToolClosure` is the SAME factory `toolgen-boot.ts` calls to build its own
     // `draftTool` (see its docstring there) — this drives that literal function over a fake
     // `generate` (standing in for `createToolgenDraftLlm`'s router-backed one) and a fake
     // `findEndpoints` (standing in for `createEndpointFinder`'s index-backed one), not a

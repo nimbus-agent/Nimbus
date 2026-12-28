@@ -3,6 +3,7 @@ import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { read, readDirConcat, readDirFiles } from "../../test/helpers/security-invariants.ts";
 
 const COMPUTE_DISPATCHERS = "packages/gateway/src/ipc/server/dispatchers/tribal-compute-rpcs.ts";
+const COMPUTER_USE_BOOT = "packages/gateway/src/platform/assemble/computer-use-boot.ts";
 
 describe("I35 — computer-use actuation only inside an approved envelope", () => {
   test("performActuation is called only from cu-gate.ts (and defined ONCE in cu-actuate.ts)", async () => {
@@ -91,7 +92,7 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
         .filter((f) => new RegExp(String.raw`\b${symbol}\b`).test(stripComments(f.contents)))
         .map((f) => `packages/gateway/src/${f.rel}`)
         .sort();
-      expect(namers).toEqual([definition, "packages/gateway/src/platform/assemble.ts"].sort());
+      expect(namers).toEqual([definition, COMPUTER_USE_BOOT].sort());
     },
   );
 
@@ -213,14 +214,22 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     const dispatchers = stripComments(await read(COMPUTE_DISPATCHERS));
     expect(dispatchers).toContain("dispatchComputerRpc(method, params, rpc, clientId)");
 
+    const boot = stripComments(await read(COMPUTER_USE_BOOT));
+    expect(boot).toContain("cuEnvelopeConsent.requestVerdictFor(clientId, input, ttlMs)");
+    expect(boot).toContain("cuActionConsent.requestVerdictFor(clientId, input, ttlMs)");
+    expect(boot).toContain("cuEnvelopeConsent.setUnicast(");
+    expect(boot).toContain("cuActionConsent.setUnicast(");
+    expect(boot).not.toMatch(/cu(?:Envelope|Action)Consent\.setBroadcast\(/);
+    expect(boot).toContain("cuEnvelopeConsent.onClientDisconnect(clientId)");
+    expect(boot).toContain("cuActionConsent.onClientDisconnect(clientId)");
+    // The gateway's start hands on both events: a connection that went away, and the server that exists.
     const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    expect(assemble).toContain("cuEnvelopeConsent.requestVerdictFor(clientId, input, ttlMs)");
-    expect(assemble).toContain("cuActionConsent.requestVerdictFor(clientId, input, ttlMs)");
-    expect(assemble).toContain("cuEnvelopeConsent.setUnicast(");
-    expect(assemble).toContain("cuActionConsent.setUnicast(");
-    expect(assemble).not.toMatch(/cu(?:Envelope|Action)Consent\.setBroadcast\(/);
-    expect(assemble).toContain("cuEnvelopeConsent.onClientDisconnect(clientId)");
-    expect(assemble).toContain("cuActionConsent.onClientDisconnect(clientId)");
+    expect(assemble).toMatch(
+      /ipcOpts\.onClientDisconnected = \(clientId\) => \{[^}]*computerUseBoot\.onClientDisconnected\(clientId\);\s*\};/,
+    );
+    const server = assemble.indexOf("const ipc = createIpcServer(ipcOpts);");
+    expect(server).toBeGreaterThan(0);
+    expect(assemble.indexOf("computerUseBoot.bindIpc(ipc);")).toBeGreaterThan(server);
   });
 
   test("I35 (OR-MCU-1): only a cli caller may bind a session; runAsk binds only on a non-demo turn the platform resolves; the agent offers it per request", async () => {
@@ -256,8 +265,8 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     const agentModules = stripComments(await readDirConcat("packages/gateway/src/engine/agent"));
     expect(agentModules).not.toBe("");
     expect(`${agent}\n${agentModules}`).not.toMatch(/deps\.computerUse/);
-    const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    const resolver = assemble.slice(assemble.indexOf("const computerUseFor = ("));
+    const boot = stripComments(await read(COMPUTER_USE_BOOT));
+    const resolver = boot.slice(boot.indexOf("const computerUseFor = ("));
     const r = resolver.slice(0, resolver.indexOf("\n  };\n"));
     expect(r).toContain("if (!cuConfig.enabled) return undefined;");
     expect(r).toContain("liveSessionLane(sessionId)");
