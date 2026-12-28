@@ -20,6 +20,8 @@ const client = {
   },
   onNotification: nothing,
   offNotification: nothing,
+  onClose: nothing,
+  offClose: nothing,
   connect: () => Promise.resolve(),
   disconnect: () => Promise.resolve(),
 };
@@ -33,6 +35,10 @@ const ink = renderTui(
   <IpcContext.Provider value={{ client, logger } as unknown as IpcContextValue}>
     <App
       historyPath={`${log}.history.json`}
+      clearScreen={() => {
+        ink.clear();
+        process.stdout.write("\x1b[2J\x1b[H");
+      }}
       onExit={() => {
         note("exit");
         ink.unmount();

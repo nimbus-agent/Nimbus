@@ -2,6 +2,7 @@
 
 export type KeyName =
   | "enter"
+  | "tab"
   | "escape"
   | "ctrl-c"
   | "ctrl-a"
@@ -45,6 +46,7 @@ const CONTROL_KEYS: Readonly<Record<string, KeyName>> = {
   "\x03": "ctrl-c",
   "\x05": "ctrl-e",
   "\x08": "backspace",
+  "\t": "tab",
   "\x15": "ctrl-u",
   "\x17": "ctrl-w",
   "\x7f": "backspace",

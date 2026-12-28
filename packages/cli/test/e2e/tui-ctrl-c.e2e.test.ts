@@ -45,7 +45,7 @@ test("Ctrl+C stops the model, a held one keeps the app open, two when idle exit"
   const asked = (input: string): Promise<void> =>
     until(`${input} was not sent`, () => calls().includes(`engine.askStream {"input":"${input}"`));
   try {
-    await until("no input line", () => screen.includes("Ctrl+C twice to exit"));
+    await until("no input line", () => screen.includes("/ for commands"));
     child.terminal?.write("hi");
     child.terminal?.write("\r");
     await asked("hi");
@@ -74,6 +74,16 @@ test("Ctrl+C stops the model, a held one keeps the app open, two when idle exit"
 
     child.terminal?.write("\x1b");
     await stopped("s3");
+
+    // `/clear` erases the screen, and the header and the box are drawn again under it.
+    const before = screen.length;
+    child.terminal?.write("/clear\r");
+    const redrawn = (): string => screen.slice(screen.indexOf("\x1b[2J", before));
+    await until("the screen was not erased and drawn again", () => {
+      const erased = screen.indexOf("\x1b[2J", before) >= 0;
+      return erased && redrawn().includes("Nimbus") && redrawn().includes("/ for commands");
+    });
+    expect(redrawn()).not.toContain("canceled by user");
 
     // Longer than the time in which a Ctrl+C after a stop is ignored. Two at once: on a slow
     // machine a first press alone may be more than two seconds before the second.

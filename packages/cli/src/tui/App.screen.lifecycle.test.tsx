@@ -71,7 +71,7 @@ describe("the order on screen", () => {
       "  • #2685 Sonar",
       "qwen3:14b · on this computer · 14s",
       "╭",
-      "Ctrl+C twice to exit",
+      "/ for commands",
     ].map((part) => frame.indexOf(part));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -230,7 +230,7 @@ describe("the status line", () => {
 
   test("leaves the right part out when both do not fit", async () => {
     const { app } = await start(NAMED, { columns: 40, rows: 30 });
-    expect(app.frame()).toContain("Ctrl+C twice to exit");
+    expect(app.frame()).toContain("/ for commands");
     expect(app.frame()).not.toContain("connectors ok");
   });
 });

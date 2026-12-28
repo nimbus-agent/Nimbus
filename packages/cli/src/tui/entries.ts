@@ -21,6 +21,7 @@ export type TuiEntry =
       readonly first: boolean;
     }
   | { readonly kind: "meta"; readonly text: string }
+  | { readonly kind: "listing"; readonly lines: readonly string[] }
   | { readonly kind: "error"; readonly text: string }
   | { readonly kind: "prompt"; readonly label: string; readonly text: string }
   | { readonly kind: "outcome"; readonly text: string };

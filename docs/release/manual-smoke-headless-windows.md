@@ -88,6 +88,8 @@ If `gmail.draft.create` is not gated on your config, substitute and reject:
 open a github issue titled "smoke-test" in <your-test-repo>
 ```
 
+Also in the TUI: type `/` (the commands are listed), run `/connectors`, `/watchers`, `/standup` and `/clear` (the screen is erased and the header and box come back), then an unknown command (it is not sent).
+
 Quit the TUI (Ctrl+C twice) before the next subsection.
 
 ### 1.4 Unsuitable-terminal fallback
@@ -117,7 +119,7 @@ nimbus tui
 
 # Terminal B (within 30s)
 nimbus stop
-# in Terminal A: ask a question: disconnect line, the input still takes text, '(stale)' in the status line
+# in Terminal A: the disconnect line appears at once, the input still takes text, '(stale)' in the status line
 
 nimbus start
 # in Terminal A: the line goes away and a question can be sent

@@ -136,7 +136,12 @@ export function restoreOwnProperty(
 export function setupAppLifecycleTests() {
   const cleanups: Array<() => void> = [];
 
-  function renderApp(client: StubIpcClient, size: TerminalSize = WIDE, clock?: Clock): RenderedApp {
+  function renderApp(
+    client: StubIpcClient,
+    size: TerminalSize = WIDE,
+    clock?: Clock,
+    clearScreen?: () => void,
+  ): RenderedApp {
     const history = makeHistoryPath("nimbus-tui-lifecycle-");
     const stdout = new SizedStdout(size);
     const stdin = new KeyboardStdin();
@@ -151,6 +156,7 @@ export function setupAppLifecycleTests() {
             exitCount += 1;
           }}
           {...(clock === undefined ? {} : { clock })}
+          {...(clearScreen === undefined ? {} : { clearScreen })}
         />
       </IpcContext.Provider>,
       {

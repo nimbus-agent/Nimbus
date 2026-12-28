@@ -78,7 +78,7 @@ Each variant prints the fallback notice and enters the REPL; terminal is left sa
 
 Launch `nimbus tui` in one terminal; `nimbus stop` in another.
 
-- [ ] Disconnect line appears on the next question.
+- [ ] The disconnect line appears at once, also in the middle of an answer; the text so far stays.
 - [ ] Typing works and `Enter` keeps the text.
 - [ ] The status line shows `(stale)`.
 - [ ] After `nimbus start`: the line goes away and a question can be sent.
@@ -125,6 +125,14 @@ Launch `nimbus tui` again. Paste a 5-paragraph prompt (~2 KB with newlines) into
 - [ ] Yellow lines (disconnect, approvals, stop hint) render readably.
 - [ ] `dimColor` text is still distinguishable from normal text.
 - [ ] If readability is degraded, file a follow-up — do **not** block release.
+
+### 1.11 Commands
+
+- [ ] Typing `/` lists the commands above the box; `Tab` completes; an unknown command is not sent.
+- [ ] `/connectors` and `/watchers` match `nimbus connector list` and `nimbus watcher list`.
+- [ ] `/standup` prints a brief (or says how to set who you are).
+- [ ] `/clear` erases the screen and shows the header and the box; what was above stays in the scrollback.
+- [ ] `/exit` leaves with a sane terminal.
 
 ---
 
