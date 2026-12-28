@@ -131,6 +131,7 @@ export class EmbeddingWorkerCore {
   // rather than orphaning the current db/pipeline and starting an overlapping backfill.
   private initStarted = false;
   private embedChain: Promise<void> = Promise.resolve();
+  private queuedItems = 0;
   // Tracks each piece of detached init/embed_texts work (which run concurrently,
   // exactly as the pre-extraction worker's `void (async () => …)()` did) so that
   // `idle()` can await all of it in tests without serializing it.
@@ -184,6 +185,7 @@ export class EmbeddingWorkerCore {
       const itemId = msg.itemId;
       const conn = this.db;
       const pipeline = this.pipeline;
+      this.queuedItems += 1;
       this.embedChain = this.embedChain
         .then(async () => {
           const row = conn
@@ -202,9 +204,17 @@ export class EmbeddingWorkerCore {
            * keeps draining. DO NOT add logging here — that would be a behavior
            * change (spec §5).
            */
+        })
+        .finally(() => {
+          this.queuedItems -= 1;
         });
     }
     // Unknown message types fall through with no effect.
+  }
+
+  /** Whether the worker is set up and has nothing to do: no first pass, no query, no item to embed. */
+  isIdle(): boolean {
+    return this.ready && this.inFlight.size === 0 && this.queuedItems === 0;
   }
 
   /**

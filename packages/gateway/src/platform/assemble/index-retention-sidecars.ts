@@ -4,6 +4,7 @@ import { loadNimbusOrchestrationFromConfigDir } from "../../config/orchestration
 import { startSyncLogRetention } from "../../db/sync-log-retention.ts";
 import { startItemHistoryRetention } from "../../index/item-history-retention.ts";
 import { startOrchestrationRunRetention } from "../../index/orchestration-run-retention.ts";
+import { startLogFileRetention } from "../log-file-retention.ts";
 import type { PlatformPaths } from "../paths.ts";
 
 /**
@@ -15,6 +16,7 @@ import type { PlatformPaths } from "../paths.ts";
  *     (`[orchestration] run_retention_days`; the DAG, job and deployment rows are never touched);
  *   - the two sync logs, `sync_telemetry` and `connector_health_history`: a fixed 30 days, no setting, and the
  *     newest rows of every connector are kept at any age (`db/sync-log-retention.ts`).
+ * The daily log files of the gateway and the CLI go after 30 days too (`log-file-retention.ts`).
  */
 export function startIndexRetentionSidecars(args: {
   readonly db: Database;
@@ -35,4 +37,5 @@ export function startIndexRetentionSidecars(args: {
   sidecarStops.push(() => runs.stop());
   const syncLogs = startSyncLogRetention(db);
   sidecarStops.push(() => syncLogs.stop());
+  sidecarStops.push(startLogFileRetention(paths.logDir));
 }

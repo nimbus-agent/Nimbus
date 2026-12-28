@@ -34,6 +34,7 @@ export abstract class MeshCore {
    * restarted since its tools were listed" from "something else moved".
    */
   protected readonly slotGenerations = new Map<string, number>();
+  private readonly stopping = new Map<string, Promise<void>>();
   protected abstract readonly extensionSlots: ExtensionSlots;
 
   constructor(args: MeshCtorArgs) {
@@ -111,7 +112,24 @@ export abstract class MeshCore {
     }, this.inactivityMs);
   }
 
+  /**
+   * Stops the program of slot `key`; settles when it is gone. A second stop also waits for one that is
+   * under way: that one has cleared the slot, so alone the second would return while the program still runs,
+   * and its caller may delete the program's folder.
+   */
   protected async stopLazyClient(key: string): Promise<void> {
+    const earlier = this.stopping.get(key);
+    // Called at once, not after `earlier`: it forgets the extension's record synchronously (I43).
+    const all = Promise.all([earlier, this.stopSlot(key)]).then(() => undefined);
+    this.stopping.set(key, all);
+    try {
+      await all;
+    } finally {
+      if (this.stopping.get(key) === all) this.stopping.delete(key);
+    }
+  }
+
+  private async stopSlot(key: string): Promise<void> {
     this.clearLazyIdle(key);
     const slot = this.lazySlots.get(key);
     if (slot === undefined) {

@@ -5,6 +5,7 @@ import {
   type ProposerProof,
   proveByProposer,
 } from "../audit/agent-door-proof.ts";
+import { auditExportPage, countAuditRows } from "../audit/audit-export.ts";
 import {
   CONSENT_HISTORY_PAGE_MAX,
   type ConsentDecisionStatus,
@@ -47,6 +48,10 @@ function ensureIndex(ctx: AuditRpcContext): LocalIndex {
     throw new AuditRpcError(-32603, "audit RPC unavailable: LocalIndex not configured");
   }
   return ctx.index;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isNonNegativeInteger(value: unknown): value is number {
@@ -179,10 +184,32 @@ function handleAuditList(params: unknown, ctx: AuditRpcContext): unknown {
   return ctx.index.listAudit(limit);
 }
 
-/** `audit.export` and `audit.exportAll`: up to 10,000 rows with their chain. `method` names the caller. */
-function handleAuditExport(method: string, ctx: AuditRpcContext): unknown {
+/** The most rows a call without `afterId` answers. */
+const EXPORT_WITHOUT_PAGES_MAX = 10_000;
+
+/**
+ * `audit.export` and `audit.exportAll`: the rows with their chain, oldest first. `method` names the caller.
+ * With `afterId` (0 to begin) one page and where the next one starts. Without it a bare array of the whole
+ * log, or an error when the log is longer than that: never a part of it that looks like all.
+ */
+function handleAuditExport(method: string, params: unknown, ctx: AuditRpcContext): unknown {
   requireAuditOwnerReader(ctx, method);
-  return ensureIndex(ctx).listAuditWithChain(10_000);
+  const idx = ensureIndex(ctx);
+  const afterId = isPlainObject(params) ? params["afterId"] : undefined;
+  if (afterId === undefined) {
+    const rows = countAuditRows(idx.rawDb);
+    if (rows > EXPORT_WITHOUT_PAGES_MAX) {
+      throw new AuditRpcError(
+        -32602,
+        `${method}: the log has ${String(rows)} rows, too many for one reply; ask for pages with afterId, 0 to begin`,
+      );
+    }
+    return idx.listAuditWithChain(EXPORT_WITHOUT_PAGES_MAX);
+  }
+  if (!isNonNegativeInteger(afterId)) {
+    throw new AuditRpcError(-32602, `${method}: afterId must be a non-negative integer`);
+  }
+  return auditExportPage(idx, afterId);
 }
 
 function handleAuditGetSummary(_p: unknown, ctx: AuditRpcContext): unknown {
@@ -439,8 +466,8 @@ export async function dispatchAuditRpc(
   return dispatchByMethod<AuditRpcContext>(method, params, ctx, {
     "audit.verify": handleAuditVerify,
     "audit.list": handleAuditList,
-    "audit.exportAll": (_p, c) => handleAuditExport("audit.exportAll", c),
-    "audit.export": (_p, c) => handleAuditExport("audit.export", c),
+    "audit.exportAll": (p, c) => handleAuditExport("audit.exportAll", p, c),
+    "audit.export": (p, c) => handleAuditExport("audit.export", p, c),
     "audit.getSummary": handleAuditGetSummary,
     "audit.toolCalls": handleAuditToolCalls,
     "audit.proveByProposer": handleProveByProposer,

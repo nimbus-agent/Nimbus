@@ -46,14 +46,15 @@ export function isAllowedMetaKey(key: string): boolean {
 export function listAuditWithChain(
   db: Database,
   limit: number,
+  afterId = 0,
 ): Array<AuditEntry & { rowHash: string; prevHash: string }> {
   const capped = Math.min(10_000, Math.max(1, Math.floor(limit)));
   const rows = db
     .query(
       `SELECT id, action_type, hitl_status, action_json, timestamp, row_hash, prev_hash
-       FROM audit_log ORDER BY id ASC LIMIT ?`,
+       FROM audit_log WHERE id > ? ORDER BY id ASC LIMIT ?`,
     )
-    .all(capped) as Array<AuditLogRow & { row_hash: string; prev_hash: string }>;
+    .all(afterId, capped) as Array<AuditLogRow & { row_hash: string; prev_hash: string }>;
   return rows.map((r) => ({
     ...auditEntryFromRow(r),
     rowHash: r.row_hash,

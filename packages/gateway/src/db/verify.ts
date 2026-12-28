@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { countSessionVectors } from "./session-vectors.ts";
 import { dbRun } from "./write.ts";
 
 const VEC_DIM_TABLES = [
@@ -94,6 +95,27 @@ function missingVecTableIsProblem(db: Database, uv: number, sinceVersion: number
   );
 }
 
+/** Every vector of a table must belong to one chunk or to one saved conversation entry. */
+function vecCountProblems(db: Database, table: string, dims: number): string[] {
+  const problems: string[] = [];
+  const vectors = scalarCount(db, `SELECT COUNT(*) AS c FROM ${table}`);
+  const chunks = scalarCount(db, "SELECT COUNT(*) AS c FROM embedding_chunk WHERE dims = ?", dims);
+  // Saved conversations keep their vectors in the 384 table too.
+  const sessions = dims === 384 ? countSessionVectors(db) : { own: 0, lost: 0 };
+  if (sessions.lost > 0) {
+    problems.push(`${String(sessions.lost)} conversation entries have no vector of their own`);
+  }
+  const diff = vectors - chunks - sessions.own;
+  if (diff !== 0) {
+    const entries = sessions.own > 0 ? `, ${String(sessions.own)} conversation entries` : "";
+    const difference = diff > 0 ? `+${String(diff)}` : String(diff);
+    problems.push(
+      `${String(vectors)} ${table} rows, ${String(chunks)} ${String(dims)}-dim embedding_chunk rows${entries} (${difference})`,
+    );
+  }
+  return problems;
+}
+
 function collectVecProblems(db: Database, uv: number): { problems: string[]; checked: number } {
   const problems: string[] = [];
   let checked = 0;
@@ -107,24 +129,12 @@ function collectVecProblems(db: Database, uv: number): { problems: string[]; che
       continue;
     }
     checked += 1;
-    const vecCount = scalarCount(db, `SELECT COUNT(*) AS c FROM ${table}`);
-    const chunkCount = scalarCount(
-      db,
-      "SELECT COUNT(*) AS c FROM embedding_chunk WHERE dims = ?",
-      dims,
-    );
-    if (vecCount !== chunkCount) {
-      const diff = vecCount - chunkCount;
-      const sign = diff > 0 ? "+" : "";
-      problems.push(
-        `${String(vecCount)} ${table} rows, ${String(chunkCount)} ${String(dims)}-dim embedding_chunk rows (${sign}${String(diff)})`,
-      );
-    }
+    problems.push(...vecCountProblems(db, table, dims));
   }
   return { problems, checked };
 }
 
-/** Per-dimension: the vec0 table row count must equal the embedding_chunk rows of that dimension. */
+/** Per-dimension: every vec0 row belongs to one embedding_chunk row or one saved conversation entry. */
 function checkVecRowidAlignment(db: Database): VerifyFinding {
   const label = "vec_rowid_mismatch";
   if (!tableExists(db, "embedding_chunk")) {

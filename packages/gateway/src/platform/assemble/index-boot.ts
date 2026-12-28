@@ -49,7 +49,7 @@ import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { backfillSecurityFindings } from "../../security/findings/finding-backfill.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
-import { recordDesktopMigration } from "../../updater/desktop-migration-record.ts";
+import { recordDesktopMigration, rollbackBackup } from "../../updater/desktop-migration-record.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
 import type { HostActivity } from "../host-activity.ts";
@@ -155,6 +155,7 @@ export function openGatewaySqlite(
     LocalIndex.ensureSchema(db, {
       backupDir: join(dataDir, "backups"),
       dbPath,
+      neededBackup: () => rollbackBackup(runtimeDir),
       // Phase 9 slice 4c-2: after a desktop update, tell the app which backup undoes this
       // version's schema change. Throws (and so migrates nothing) when it cannot be recorded.
       beforeFirstStep: ({ fromVersion, backupPath }) => {
