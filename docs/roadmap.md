@@ -1115,7 +1115,7 @@ These two primitives are the **foundation** every cross-colleague feature stands
 #### Shared Infrastructure
 
 - [x] **Nimbus-to-Nimbus federation** — two Gateways share a scoped index namespace over E2E-encrypted channel (NaCl box); no relay server; each side controls which `item` types and services it exposes; revocable per peer
-- [x] **Cross-user conflict detection** — use the federated index to detect "Work-in-Progress collisions" (e.g., Alice editing `auth.ts` while Bob is assigned to the related Jira ticket); notifies the user before starting changes ✅ (Slice 6a: 2026-06-11 — `agents.conflicts` / `nimbus conflicts`)
+- [x] **Cross-user conflict detection** — use the federated index to detect "Work-in-Progress collisions" (e.g., Alice editing `auth.ts` while Bob is assigned to the related Jira ticket); notifies the user before starting changes ✅ (Slice 6a: 2026-06-11 — `agents.conflicts` / `nimbus conflicts`). Stated bound (2026-12-28): it lists the teammates' recent pull requests, tickets and commits that name the file; an answer carries neither a pull request's state nor a ticket's assignee, so the brief claims neither
 - [x] **Team Vault** — shared credential store; one Gateway acts as trust anchor; role-based read/write access to named vault entries; credentials never leave the LAN ✅ (Slice 2: 2026-06-07)
 - [x] **Shared index namespaces** — user publishes a named namespace (e.g. `project:zurich`) as a filtered slice of their index; teammates subscribe over the federation channel; changes propagate on next sync cycle
 - [x] **LAN discovery** — Gateways advertise each other via mDNS; `nimbus team discover` lists available peers; pairing requires explicit mutual approval
@@ -1479,7 +1479,8 @@ multimodal row, and *User MCP servers that actually run*, which shipped inside t
   file the identical fuzzy token — and **a symbol's label is not unique per symbol**, a second
   review-found correction to an earlier draft: the enumerator takes DISTINCT labels, collapsing a
   same-named function/type or a same-named file under two roots to ONE subject, which the agent's
-  own exact-match lookup then resolves to one colliding entity. `nimbus fleet digest` groups every
+  own exact-match lookup then resolves to one colliding entity. (Corrected 2026-12-28: such a sweep
+  reports nothing, since both speak only of teammates and a sweep asks none.) `nimbus fleet digest` groups every
   sweep job into one section — a coverage line, moved subjects in full, and unchanged /
   first-observation / not-summarizable / agent-changed counts — disclosing rather than preventing
   the case where a rotation longer than retention cannot report movement. `nimbus fleet list` /

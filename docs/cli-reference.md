@@ -2217,7 +2217,7 @@ nimbus explain last --json
 
 ### `nimbus ghost`
 
-Surface ambient teammate context for a file by querying paired peers' expertise across the federation mesh. Returns a ranked list of teammates with recent PRs, issues, and commits touching the file — helping you identify who to consult before starting work. No message is ever sent automatically; this is a read-only suggestion surface.
+Who among your paired teammates knows this file: those whose recent pull requests, issues, incidents or commits name it, the one with the most to say first, so you know who to ask before you start. No message is ever sent; this is a read-only suggestion surface.
 
 ```bash
 nimbus ghost src/auth/session.ts
@@ -2229,18 +2229,20 @@ nimbus ghost src/auth/session.ts --namespace project:zurich
 
 | Flag | Description |
 |---|---|
-| `--namespace <n>` | Restrict the peer sweep to a single published namespace (default: ambient sweep across all paired peers) |
+| `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** ranked list of teammates with their file-relevant evidence (recent PR titles, commit messages, issue assignments), confidence scores, and any gap notes (e.g. "peer offline", "no matching namespace").
+**What counts:** a teammate's gateway shares the title and the first 280 characters of its newest 50 items per namespace. An item counts when they hold the file's whole name, and a path written in front of the name leads to the same file: `web/src/auth/session.ts` counts for `src/auth/session.ts`; `src/billing/session.ts` and `session.tsx` do not. A pull request that changes the file without naming it is not found.
 
-**Read-only:** never triggers HITL, never sends a message, never makes a live API call. Fan-out goes only to consented, paired peers via the existing federated query gate (I17).
+**Output (Markdown):** the teammates, each with a rank (how much their index says about the name) and up to five titles, the newest first, and a gap note for each teammate who could not be asked or refused. Commits are left out, and a gap note counts them, when no code indexed on this machine has the file: they may be about code that is gone.
+
+**Read-only:** never triggers HITL, never sends a message, never makes a live API call. The question goes only to paired teammates, whose own consent gate (I17) decides what to share, and it carries the file's name, never its path. Two kinds of question ask no teammate at all, and the brief says so: a file named by its page on a code host, as a browser does (I36), and a [night sweep](#sweep-jobs-sweep-max_subjects-path_prefix).
 
 ---
 
 ### `nimbus conflicts`
 
-Warn of work-in-progress collisions before editing a file — surfaces teammates who have an open PR, assigned ticket, recent commit, or open branch touching the same file across the federation mesh.
+Before you edit a file: the recent pull requests, tickets and commits of your paired teammates that name it, so you can see whether somebody is already working on it. What counts, and who is asked, is the same as for [`nimbus ghost`](#nimbus-ghost).
 
 ```bash
 nimbus conflicts src/auth/session.ts
@@ -2252,10 +2254,10 @@ nimbus conflicts src/auth/session.ts --namespace project:zurich
 
 | Flag | Description |
 |---|---|
-| `--namespace <n>` | Restrict the peer sweep to a single published namespace (default: ambient sweep across all paired peers) |
+| `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** list of detected WIP collisions per teammate (open PR url / ticket / branch / recent commit), ordered by recency; gap notes if a peer is unreachable.
+**Output (Markdown):** one line per pull request, ticket or commit, the newest first; gap notes if a peer is unreachable. A teammate's answer does not say whether a pull request is still open or whose ticket it is, so look at the item itself before you rely on it. That holds for `--json` too, where `collisionType` keeps its names (`open_pr`, `assigned_ticket`, `recent_commit`). Branches are not indexed, so none are listed.
 
 **Read-only:** never triggers HITL, never makes a live API call.
 
@@ -2277,10 +2279,10 @@ nimbus huddle --namespace project:zurich --json
 | Flag | Description |
 |---|---|
 | `--since <ms>` | Lookback window in milliseconds (default: 86400000 = 24 h) |
-| `--namespace <n>` | Restrict the peer sweep to a single published namespace (default: ambient sweep across all paired peers) |
+| `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** one section per teammate, each listing recent merged PRs, closed tickets, and resolved incidents with one-line context; gap notes if a peer is unreachable.
+**Output (Markdown):** one section per teammate, each listing the pull requests, tickets and incidents that changed in the window, open or closed; gap notes if a peer is unreachable.
 
 **Read-only:** never triggers HITL, never makes a live API call.
 
@@ -2583,7 +2585,7 @@ than restated.
 `assessImpact`, `findConflicts`, `findDecisions`, `getGlossary`, `findOwners`,
 `checkResourceUsage`, `getPeerContext`, `getTeamHuddle`. Each starts an `agents.*` run and returns the markdown
 brief plus its typed findings once the matching `briefReady` notification arrives; the
-wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerContext`,
+wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `findConflicts`, `getPeerContext`,
 `getTeamHuddle` and `checkResourceUsage` reach paired peers across the federation mesh, not just this machine.
 
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
@@ -4324,11 +4326,10 @@ a parameter. **Refused, never clamped or silently dropped, naming the job and th
 | `symbols` | distinct code-symbol labels from the filesystem symbol graph | `ghost`, `conflicts` | yes |
 | `terms` | consolidated glossary terms | `glossary` | no |
 
-`ownership` accepts both `paths` and `services`; a job picks one. `ghost`/`conflicts` sweep
-`symbols` rather than file paths, since their match parameter takes an exact symbol-label lookup
-before a fuzzy basename match, and a path sweep would hand every same-named file the identical
-fuzzy token; a same-named function/type in one file, or the same file indexed under two roots,
-share one label and enumerate as ONE subject (a stated bound — see
+`ownership` accepts both `paths` and `services`; a job picks one. A `symbols` sweep of `ghost` or
+`conflicts` is accepted but reports nothing: a sweep stays local, and both speak only of teammates.
+Give such a job one `file` and a `namespace` instead. A same-named function/type in one file, or the
+same file indexed under two roots, share one label and enumerate as ONE subject (a stated bound — see
 [`architecture.md` § Spine S2 Subsystems](./architecture.md#spine-s2-subsystems)). `janitor`
 cannot be swept: its subject is free text probed for mentions, and the index holds no resource
 inventory to enumerate one from.

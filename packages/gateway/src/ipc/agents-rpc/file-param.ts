@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { FileQuestion } from "../../agents/_lib/fanout-deps.ts";
 import { resolveFileByRemote } from "../../index/resolve-file-by-remote.ts";
 import { AgentsRpcError } from "./_shared.ts";
 import { MAX_FILE_LEN, MIN_FILE_LEN } from "./limits.ts";
@@ -23,7 +24,9 @@ export function parseNamespaces(p: { namespace?: unknown; namespaces?: unknown }
   return out;
 }
 
-type FileParam = { file: string; namespaces: string[] };
+/** Why a file named by its forge coordinate is answered without asking anyone, as the brief states it (I36). */
+const FORGE_STAYS_LOCAL =
+  "no teammate was asked: a file named by its page on a code host is answered on this machine only";
 
 /**
  * A file subject, from either shape a caller can name one in.
@@ -34,7 +37,7 @@ type FileParam = { file: string; namespaces: string[] };
  * `resolveFileByRemote` before any agent sees it. The five agents therefore keep taking a
  * local path and are unchanged.
  */
-export function requireFileParam(db: Database, params: unknown): FileParam {
+export function requireFileParam(db: Database, params: unknown): FileQuestion {
   if (params === null || typeof params !== "object" || Array.isArray(params)) {
     throw new AgentsRpcError(-32602, "requires { file: string } or { service, repo, refAndPath }");
   }
@@ -52,11 +55,11 @@ export function requireFileParam(db: Database, params: unknown): FileParam {
   if (p.refAndPath !== undefined || p.repo !== undefined || p.service !== undefined) {
     // The forge shape is LOCAL-ONLY, and refuses rather than ignores.
     //
-    // `ghost` and `conflicts` fan out to federation peers whenever `namespaces` is
-    // non-empty. This shape exists for the browser — a client reachable over HTTP under
-    // the `agents` scope — so admitting namespaces would let any holder of that token
-    // turn a question about one file into peer network calls. Reading them from the
-    // original params and passing them through, as this did, was exactly that hole.
+    // `ghost` and `conflicts` ask paired teammates, in every known space when none is named.
+    // This shape exists for the browser — a client reachable over HTTP under the `agents`
+    // scope — so without this any holder of that token could turn a question about one file
+    // into peer network calls. Naming a space is refused here, and `localOnly` below keeps
+    // the agents from choosing spaces themselves.
     //
     // REFUSED, not silently emptied: a caller who asked for fan-out and received a local
     // answer would believe they had searched the federation. The local `{ file }` shape
@@ -83,7 +86,7 @@ export function requireFileParam(db: Database, params: unknown): FileParam {
       // unactionable from the page, "that path is not indexed" is neither.
       throw new AgentsRpcError(-32602, `${resolved.reason}: \`${repo}\` — no file to answer about`);
     }
-    return { file: resolved.path, namespaces };
+    return { file: resolved.path, namespaces, localOnly: FORGE_STAYS_LOCAL };
   }
 
   if (typeof p.file !== "string") {

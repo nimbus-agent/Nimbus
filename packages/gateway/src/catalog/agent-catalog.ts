@@ -263,7 +263,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.ghost": entry({
     displayName: "Ghost",
     description:
-      "Paired teammates with recent pull requests, issues, incidents or commits touching a file, across the federation.",
+      "Paired teammates whose recent pull requests, issues, incidents or commits name a file, across the federation.",
     category: "people",
     roles: ["engineer"],
     params: FILE_SUBJECT,
@@ -272,7 +272,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.conflicts": entry({
     displayName: "Conflicts",
     description:
-      "Paired teammates with an open pull request, assigned ticket or recent commit touching a file you plan to edit.",
+      "Paired teammates whose recent pull requests, tickets or commits name a file you plan to edit.",
     category: "code",
     roles: ["engineer"],
     params: FILE_SUBJECT,

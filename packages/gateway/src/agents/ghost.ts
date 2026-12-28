@@ -1,21 +1,19 @@
-import {
-  fanOutExpertise,
-  fanOutQuery,
-  type PeerExpertiseResult,
-} from "../federation/peer-fanout.ts";
-import type { ExpertiseRank, FederatedItem } from "../federation/types.ts";
+import { fanOutExpertise } from "../federation/peer-fanout.ts";
+import type { ExpertiseRank } from "../federation/types.ts";
+import { mentionsFile, resolveAskedFile } from "./_lib/asked-file.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import {
+  askTeammates,
   buildFanoutDeps,
   type FederatedAgentContext,
-  pushFederationReachGaps,
+  type FileQuestion,
+  spacesToAsk,
 } from "./_lib/fanout-deps.ts";
 import type { GapNote, GhostBrief, GhostFinding } from "./_lib/findings.ts";
-import { mentionsToken, resolveMatchToken, symbolExistsLocally } from "./_lib/match-token.ts";
 
-const GHOST_TYPES = ["pr", "issue", "incident", "commit"] as const;
+const GHOST_TYPES = ["pr", "issue", "incident", "git_commit"] as const;
 
-export type GhostInput = { file: string; namespaces: string[] };
+export type GhostInput = FileQuestion;
 
 export type GhostContext = FederatedAgentContext;
 
@@ -30,60 +28,50 @@ function rankWeight(rank: ExpertiseRank): number {
 export async function runGhost(input: GhostInput, ctx: GhostContext): Promise<GhostBrief> {
   const start = performance.now();
   const gaps: GapNote[] = [];
-  const resolved = resolveMatchToken(ctx.db, input.file);
-
-  pushFederationReachGaps(gaps, {
-    namespaceCount: input.namespaces.length,
-    peerCount: ctx.index.listLanPeers().length,
-  });
-
+  const file = resolveAskedFile(ctx.db, input.file);
+  const spaces = spacesToAsk(input, ctx, gaps);
   const deps = buildFanoutDeps(ctx);
 
-  const exp = await fanOutExpertise(deps, { query: resolved.token, purpose: "ghost" });
-  gaps.push(...exp.gaps);
-  const rankByPeer = new Map<string, PeerExpertiseResult>();
-  for (const r of exp.perPeer) rankByPeer.set(r.peerId, r);
+  const findings: GhostFinding[] = [];
+  let commitsLeftOut = 0;
+  // The rank goes to every paired teammate whatever the space, so with no space to ask in it is not asked for either.
+  if (spaces.length > 0) {
+    const expertise = await fanOutExpertise(deps, { query: file.name, purpose: "ghost" });
+    gaps.push(...expertise.gaps);
+    const shared = await askTeammates(deps, spaces, { purpose: "ghost", types: GHOST_TYPES }, gaps);
+    const itemsOf = new Map(shared.map((peer) => [peer.peerId, peer.items]));
 
-  const ctxByPeer = new Map<string, FederatedItem[]>();
-  const queryResults = await Promise.all(
-    input.namespaces.map((ns) =>
-      fanOutQuery(deps, { namespace: ns, purpose: "ghost", types: [...GHOST_TYPES] }),
-    ),
-  );
-  for (const q of queryResults) {
-    gaps.push(...q.gaps);
-    for (const peer of q.perPeer) {
-      const matched = peer.items.filter((it) => mentionsToken(it, resolved.token));
-      if (matched.length === 0) continue;
-      const acc = ctxByPeer.get(peer.peerId) ?? [];
-      acc.push(...matched);
-      ctxByPeer.set(peer.peerId, acc);
+    for (const { peerId, displayName, rank } of expertise.perPeer) {
+      if (rank === "none") continue;
+      const named = (itemsOf.get(peerId) ?? []).filter((it) => mentionsFile(it, file));
+      // A commit is about lines, and these may be gone when no code here has the file. A pull request, an issue or an
+      // incident is worth reading all the same.
+      const context =
+        file.entityId === null ? named.filter((it) => it.type !== "git_commit") : named;
+      commitsLeftOut += named.length - context.length;
+      if (context.length === 0) continue;
+      findings.push({
+        peerId,
+        expert: displayName,
+        rank,
+        context: context
+          .toSorted((a, b) => b.modifiedAt - a.modifiedAt)
+          .map(({ title, snippet, service, modifiedAt }) => ({
+            title,
+            snippet,
+            service,
+            modifiedAt,
+          })),
+        suggestedContact: `Ask ${displayName ?? peerId} (${rank} relevance)`,
+      });
     }
   }
-
-  const symbolExists = symbolExistsLocally(ctx.db, resolved.token);
-  const findings: GhostFinding[] = [];
-  for (const [peerId, rankRes] of rankByPeer) {
-    if (rankRes.rank === "none") continue;
-    const context = (ctxByPeer.get(peerId) ?? [])
-      // When the referenced symbol no longer exists locally, drop commit context (a fix against
-      // since-rewritten code is noise); PRs/issues/incidents retain discussion value, so keep them.
-      .filter((it) => symbolExists || it.type !== "commit")
-      .sort((a, b) => b.modifiedAt - a.modifiedAt)
-      .map((it) => ({
-        title: it.title,
-        snippet: it.snippet,
-        service: it.service,
-        modifiedAt: it.modifiedAt,
-      }));
-    if (context.length === 0) continue;
-    const who = rankRes.displayName ?? peerId;
-    findings.push({
-      peerId,
-      expert: rankRes.displayName,
-      rank: rankRes.rank,
-      context,
-      suggestedContact: `Ask ${who} (${rankRes.rank} relevance)`,
+  if (commitsLeftOut > 0) {
+    gaps.push({
+      category: "missing_connector",
+      detail:
+        `teammates' commits left out: ${String(commitsLeftOut)}. No code indexed on this machine has ` +
+        `${file.name}, so they may be about code that is gone (\`code_index = true\` on its folder brings them in)`,
     });
   }
   findings.sort((a, b) => rankWeight(b.rank) - rankWeight(a.rank));
@@ -95,7 +83,7 @@ export async function runGhost(input: GhostInput, ctx: GhostContext): Promise<Gh
     latencyMs: Math.round(performance.now() - start),
     gaps,
     query: { file: input.file },
-    startEntityId: resolved.entityId,
+    startEntityId: file.entityId,
     findings,
   };
 }

@@ -11,7 +11,11 @@ import { createFleetRemoteBudget } from "../fleet-synthesis-router.ts";
 type FleetInvokerTestDispatch = (
   method: string,
   params: unknown,
-  ctx: { notify: (m: string, p: unknown) => void; caller?: { clientId: string; kind: string } },
+  ctx: {
+    notify: (m: string, p: unknown) => void;
+    caller?: { clientId: string; kind: string };
+    sweep?: boolean;
+  },
 ) => Promise<unknown>;
 
 export function deps(dispatch: FleetInvokerTestDispatch): FleetInvokerDeps {

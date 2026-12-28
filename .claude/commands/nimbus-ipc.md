@@ -306,7 +306,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.impact` | request | Reverse-dependency blast radius across five categories |
 | `agents.catchup` | request | Personalized retrospective digest weighted by your involvement |
 | `agents.ghost` | request | Slice 6a — teammate file-expertise across paired peers (`federation.expertise` fan-out) |
-| `agents.conflicts` | request | Slice 6a — WIP collisions (open PR / ticket / branch / recent commit) before editing a file |
+| `agents.conflicts` | request | Slice 6a — teammates' recent PRs, tickets and commits that name a file, before editing it |
 | `agents.huddle` | request | Slice 6a — team-scoped morning briefing across paired peers |
 | `briefing.latest` / `list` / `get` / `status` | request | Phase 10 MB5 — the morning briefing runs the gateway stored. Renderer-callable (I7); the whole `briefing` namespace is LAN-forbidden (I5); served on a demo gateway. |
 | `incident.timeline` | request | Phase 10 IC4 — one record version's timeline (`{ id, version? }`), events with their clock. Same owner-kind rule, LAN-forbidden by the `incident` namespace entry and renderer-callable since IC10a (Tauri allowlist 132 -> 135 with `incident.list` and `incident.get`; the renderer declares kind `ui`). `incident.get` also answers a live `cascade`; `incident.list { cascade: true }` also answers `groups`. |
