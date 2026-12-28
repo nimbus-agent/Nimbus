@@ -12,6 +12,7 @@ import {
 import { forwardDeps, recordInstall, reverseDeps } from "../extensions/dependency-store.ts";
 import { newestPrevVersion, prevVersionDir } from "../extensions/version-store.ts";
 import { dispatchAutomationRpc, orphanedDependenciesOrNone } from "./automation-rpc.ts";
+import { setGatewayEventBroadcast } from "./gateway-events.ts";
 import { seedExtensionRow } from "./testing/automation-rpc.test-helpers.ts";
 import { seededDb } from "./testing/index-db.test-helpers.ts";
 
@@ -31,6 +32,36 @@ describe("extension.enable / disable / remove", () => {
       db,
     });
     expect((out as { value: { ok: boolean } }).value.ok).toBe(true);
+  });
+
+  test.each([
+    ["enable", true],
+    ["disable", true],
+    ["remove", true],
+    ["enable", false],
+    ["disable", false],
+    ["remove", false],
+  ])("extension.%s is announced (installed: %p)", async (action, installed) => {
+    const id = "com.example.a";
+    const db = seededDb();
+    if (installed) seedExtensionRow(db, id, "/definitely/not/a/real/path");
+    const announced: unknown[] = [];
+    setGatewayEventBroadcast((method, params) => announced.push({ method, ...params }));
+    try {
+      const run = dispatchAutomationRpc({ method: `extension.${action}`, params: { id }, db });
+      // The other two answer `ok: false` for an extension that is not there.
+      if (action === "remove" && !installed) await expect(run).rejects.toThrow("not found");
+      else await run;
+    } finally {
+      setGatewayEventBroadcast(undefined);
+    }
+    expect(announced).toMatchObject([
+      {
+        method: "gateway.event",
+        kind: "extension.stateChanged",
+        payload: { extensionId: id, action, ok: installed },
+      },
+    ]);
   });
 
   test("enable returns ok:false for missing extension", async () => {
