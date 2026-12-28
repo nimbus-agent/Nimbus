@@ -75,8 +75,8 @@ function routerFor(client: BriefNotificationSource): AgentBriefRouter {
  *
  * The gateway answers `agents.*` with a sessionId at once and sends the brief later, most of them to
  * EVERY connection. So the wait is bound to that sessionId: a brief another program asked for is
- * never taken for this one. A caller that listened for `<agent>.briefReady` by itself would take the
- * first to arrive (`agent-brief-request.test.ts` refuses a second listener).
+ * never taken for this one. A caller that listened for `<agent>.briefReady` by itself could take the
+ * first to arrive, so `agent-brief-request.test.ts` refuses a new listener.
  *
  * Rejects with the gateway's own error, on a malformed brief, on the timeout, and as soon as the
  * connection closes: a brief can no longer arrive then.

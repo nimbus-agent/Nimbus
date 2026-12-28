@@ -320,13 +320,15 @@ describe("the wait for a brief has one definition", () => {
     return out;
   }
 
-  it("only the router listens for a brief", async () => {
+  it("only the router and the terminal app listen for a brief", async () => {
     const LISTENS = /onNotification\(\s*[^,]*\.brief(?:Ready|Error)\b/;
     // The shapes the three commands had, so a pattern that matches nothing cannot pass.
     expect('client.onNotification("expert.briefReady", (p) => {').toMatch(LISTENS);
     expect("client.onNotification(`ghost.briefError`, (p) => {").toMatch(LISTENS);
     const listeners = (await cliSources()).filter((f) => LISTENS.test(f.src)).map((f) => f.rel);
-    expect(listeners).toEqual(["lib/agent-brief-router.ts"]);
+    // The terminal app's `/standup` has a wait of its own. It is safe: it takes only the brief of its
+    // own session id (`App.commands.lifecycle.test.tsx` sends it someone else's first).
+    expect(listeners.sort()).toEqual(["lib/agent-brief-router.ts", "tui/use-standup.ts"]);
   });
 
   it("no CLI command declares its own 30-second brief timeout", async () => {
