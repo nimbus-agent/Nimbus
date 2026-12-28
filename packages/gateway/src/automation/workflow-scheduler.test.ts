@@ -425,3 +425,20 @@ describe("lifecycle", () => {
     expect(started).toBe(1);
   });
 });
+
+describe("skip history", () => {
+  test("a skip for another reason is a run of its own, so the first reason is not rewritten", async () => {
+    const wf = schedule("w", T0 - MIN);
+    const h = harness();
+    h.lock.tryAcquire(wf.id);
+    await h.scheduler.tick();
+    h.lock.release(wf.id);
+    db.run("UPDATE workflow SET steps_json = 'not json' WHERE id = ?", [wf.id]);
+    h.clock.now = T0 + 10 * MIN;
+    await h.scheduler.tick();
+    expect(skips("w").map((s) => s.error_msg)).toEqual([
+      "skipped: already running",
+      "skipped: refused: the workflow no longer parses",
+    ]);
+  });
+});

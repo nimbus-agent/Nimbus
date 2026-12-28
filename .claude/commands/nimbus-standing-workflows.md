@@ -44,14 +44,14 @@ Rule = ONE write step of ONE workflow at one content hash, expiry 1–90 days (3
 are the LOCAL owner's approval on a `cli` connection through an executor with no delegation, honoured only for `answerSource: "human"`
 (`--yes`, scripts and old clients are refused). Pause, revoke and dismiss narrow and need no approval. Store: `standing/standing-rule-store.ts`
 (V88; the only file naming the tables, D44(b)); RPC `ipc/standing-rpc.ts` (whole `standing` namespace off the LAN; renderer allowlist names
-`standing.list|show|fires|pause|revoke|suggestions|dismissSuggestion` only). `[standing]` config: `config/standing-toml.ts` (`standing_approvals` lockoff; absent = off).
+`standing.list|show|fires|pause|revoke|suggestions|dismissSuggestion` only). `[standing] suggest_after`: `config/standing-toml.ts`. The `standing_approvals` lockoff is org policy (`[policy.capabilities.ai_v2]`, `standing/standing-rule-capability.ts`; unreadable policy = off).
 
 `standingRuleStep` runs once in `approvalPhase`, after the confirm phase and BEFORE a delegate or the owner is asked, in nine named steps
 (policy; `owner_workflow` provenance with no `origin`; every row of the type wave 2 or 3 and not bound/typed-confirm/refused/never-offered;
 payload exactly the row's tool and input; every field a constant or declared-query id; a live rule for that workflow id, hash, step, tool, in window;
 scope and constants equal; the shared door refusals `modelWriteRefusal` on the actual input; `claimFire`: one conditional UPDATE plus the fire insert in
 ONE transaction). A hit is recorded `standing_approved` in the audit row and the egress row (both carry rule and fire ids, appended BEFORE dispatch);
-`nimbus audit standing [<rule>]` lists fires. The executor's 8th constructor parameter `ToolExecutorExtras = { beforeState?, standingRules? }`;
+`nimbus audit standing [<rule>]` lists fires. The executor's 8th constructor parameter `ToolExecutorExtras` carries `beforeState` and `standingRules` (among others);
 only the two workflow write executors supply `standingRules` (D44(e)). A failed append after a claim dispatches nothing and the claim stays consumed.
 A rule may cover a guarded write only when every comparison is false at count zero (`guardRequiresPresence`: rule creation, resume, learning).
 

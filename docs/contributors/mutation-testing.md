@@ -25,8 +25,8 @@ connection **fails locally** (observed on Windows: `Failed to connect to Bun
 inspector: WebSocket connection failed`). The command runner is reliable
 cross-platform; the trade-off is no per-test coverage, so it reruns the whole
 scoped command per mutant (kept fast by a tight test scope). The bun-runner is
-still installed — if a future Bun/runner release fixes the Inspector connection,
-switch `testRunner` back to `"bun"` + `coverageAnalysis: "perTest"`.
+not installed — if a future Bun/runner release fixes the Inspector connection,
+add it and set `testRunner` to `"bun"` + `coverageAnalysis: "perTest"`.
 
 `inPlace: true` instruments the real source files and restores them from a backup
 under `.stryker-tmp/`. If a run is killed mid-restore, `git restore` recovers.
@@ -50,7 +50,7 @@ mutation testing doing its job on a 100%-line/branch-covered file.
 
 **`engine/executor.ts` → 35.21% is *command-scope-limited*, not a statement that
 executor's tests are weak.** The command runner cannot do per-test coverage, so it
-runs one fixed test command per mutant. That command runs only
+runs one fixed test command per mutant. For executor.ts that command runs only
 `executor-delegation.test.ts` + `executor-flagship.test.ts` (the two files the
 flagship added to pin executor.ts to 100% line+branch). executor.ts's *behavioural*
 suite actually spans ~8 files (also `hitl-obsidian`, several `ipc/*-rpc`, and

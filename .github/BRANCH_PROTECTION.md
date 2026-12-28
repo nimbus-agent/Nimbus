@@ -71,7 +71,7 @@ The `General` ruleset (id `14784377`) requires the following 10 checks to pass b
 
 | Required check | Source workflow | Notes |
 |---|---|---|
-| `PR quality — required gates` | `ci.yml` | The aggregator: an `if: always()` job that `needs:` every PR-quality job (TS/Bun suite, Rust/Tauri, the macOS + Windows cross-platform legs, duplication, ONNX clean room, structure audit, release safety) and fails unless each one succeeded or was legitimately skipped |
+| `PR quality — required gates` | `ci.yml` | The aggregator: an `if: always()` job that `needs:` every PR-quality job (TS/Bun suite, Rust/Tauri, desktop staging, the macOS + Windows cross-platform legs, duplication, ONNX clean room, structure audit, release safety) and fails unless each one succeeded or was legitimately skipped |
 | `Dependency audit` | `security.yml` | `bun audit`, then `audit:advisories`, then `audit:js-licenses` |
 | `Trivy vulnerability scan` | `security.yml` | filesystem scan + SARIF upload |
 | `Gitleaks secret scan` | `security.yml` | committed-secret detection |
@@ -113,5 +113,5 @@ See [`docs/SECURITY.md`](../docs/SECURITY.md) for other Scorecard items (fuzzing
 
 ## Why both PR quality and CI matrix?
 
-- **PR quality** (single Ubuntu runner) gives fast feedback on every PR.
+- **PR quality** (Ubuntu, plus macOS and Windows test legs) gives fast feedback on every PR.
 - **CI matrix** (Ubuntu, macOS, Windows) runs on **push** after merge to prove cross-platform behavior before release and for `e2e-desktop` gating on `main`.

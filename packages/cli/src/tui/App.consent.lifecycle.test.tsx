@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
-
+import { APPROVE_AFTER_SHOWN_MS } from "./constants.ts";
 import { StubIpcClient } from "./test-helpers/stub-client.ts";
 import {
   BASE_RESULTS,
   flush,
   setupAppLifecycleTests,
+  WIDE,
 } from "./testing/App.lifecycle.test-helpers.tsx";
+import { FakeClock } from "./testing/fake-clock.ts";
 
 const { renderApp } = setupAppLifecycleTests();
 
@@ -22,33 +24,42 @@ function answers(stub: StubIpcClient): unknown[] {
 
 async function start(errors: Record<string, Error> = {}) {
   const stub = new StubIpcClient({ results: BASE_RESULTS, errors });
-  const app = renderApp(stub);
+  const clock = new FakeClock();
+  const app = renderApp(stub, WIDE, clock);
   await flush();
-  return { stub, app };
+  /** The box has been read: an approving key counts now. */
+  const read = async (): Promise<void> => {
+    await flush();
+    clock.advance(APPROVE_AFTER_SHOWN_MS);
+  };
+  return { stub, app, clock, read };
 }
 
 describe("a gateway consent.request", () => {
-  test("shows the whole prompt and switches to single-key input", async () => {
+  test("prints the whole prompt and puts a two-choice box under it, Reject selected", async () => {
     const { stub, app } = await start();
     stub.emit("consent.request", MERGE);
     await flush();
     const frame = app.frame();
-    expect(frame).toContain("consent required");
+    expect(frame).toContain("● Approval needed: github.pr.merge");
     expect(frame).toContain("Type: github.pr.merge");
     expect(frame).toContain("PR: acme/api#7");
-    expect(frame).toContain("(1 of 1 pending)");
-    expect(frame).toContain("nimbus[hitl]>");
+    expect(frame).toContain("1 of 1");
+    expect(frame).toContain("❯ Reject  (r)");
+    expect(frame.indexOf("PR: acme/api#7")).toBeLessThan(frame.indexOf("Approve (a)"));
     app.type("d");
+    app.type("q");
     await flush();
     expect(answers(stub)).toEqual([]);
+    expect(app.exits()).toBe(0);
   });
 
   test("'a' approves and 'r' rejects, each request answered on its own", async () => {
-    const { stub, app } = await start();
+    const { stub, app, read } = await start();
     stub.emit("consent.request", MERGE);
     stub.emit("consent.request", POST);
-    await flush();
-    expect(app.frame()).toContain("(1 of 2 pending)");
+    await read();
+    expect(app.frame()).toContain("1 of 2");
     app.type("a");
     await flush();
     expect(app.frame()).toContain("Post to #x?");
@@ -59,44 +70,49 @@ describe("a gateway consent.request", () => {
       { requestId: "r-2", approved: false, answerSource: "human" },
     ]);
     const frame = app.frame();
-    expect(frame).toContain("✓ approved github.pr.merge");
+    expect(frame.indexOf("✓ approved github.pr.merge")).toBeGreaterThan(-1);
+    expect(frame.indexOf("✓ approved github.pr.merge")).toBeLessThan(frame.indexOf("Post to #x?"));
     expect(frame).toContain("✗ rejected slack.message.post");
-    expect(frame).not.toContain("consent required");
+    expect(frame).not.toContain("Approve (a)");
   });
 
-  test("two keys in one chunk answer only the request that was on screen", async () => {
-    const { stub, app } = await start();
+  test("two approving keys in one chunk approve neither request", async () => {
+    const { stub, app, read } = await start();
     stub.emit("consent.request", MERGE);
     stub.emit("consent.request", POST);
-    await flush();
+    await read();
     app.type("aa");
     await flush();
-    expect(answers(stub)).toEqual([{ requestId: "r-1", approved: true, answerSource: "human" }]);
-    expect(app.frame()).toContain("Post to #x?");
+    expect(answers(stub)).toEqual([]);
+    expect(app.frame()).toContain("Read the action first");
   });
 
-  test("'q' rejects everything and exits, even when the replies fail", async () => {
+  test("Ctrl+C rejects everything, even when the replies fail, and prints one prompt", async () => {
     const { stub, app } = await start({ "consent.respond": new Error("gateway went away") });
     stub.emit("consent.request", MERGE);
     stub.emit("consent.request", POST);
     await flush();
-    app.type("q");
+    app.type("\x03");
     await flush();
-    expect(app.exits()).toBe(1);
     expect(answers(stub)).toEqual([
       { requestId: "r-1", approved: false, answerSource: "human" },
       { requestId: "r-2", approved: false, answerSource: "human" },
     ]);
+    const frame = app.frame();
+    expect(frame).toContain("✗ rejected slack.message.post");
+    expect(frame).not.toContain("Post to #x?");
+    expect(app.exits()).toBe(0);
   });
 
-  test("an approval the gateway did not confirm is an error, never '✓ approved'", async () => {
-    const { stub, app } = await start({ "consent.respond": new Error("gateway went away") });
+  test("an approval the gateway did not confirm is followed by an error", async () => {
+    const { stub, app, read } = await start({ "consent.respond": new Error("gateway went away") });
     stub.emit("consent.request", MERGE);
-    await flush();
+    await read();
     app.type("a");
     await flush();
     expect(app.frame()).toContain("did not confirm your answer for github.pr.merge");
-    expect(app.frame()).not.toContain("✓ approved");
+    const frame = app.frame();
+    expect(frame.indexOf("✓ approved")).toBeLessThan(frame.indexOf("did not confirm"));
     expect(app.logs.filter((l) => l.fields["event"] === "tui.consent.error")).toHaveLength(1);
   });
 
@@ -106,7 +122,7 @@ describe("a gateway consent.request", () => {
     await flush();
     expect(answers(stub)).toEqual([{ requestId: "r-1", approved: false, answerSource: "auto" }]);
     expect(app.frame()).toContain("needs a typed confirmation");
-    expect(app.frame()).not.toContain("consent required");
+    expect(app.frame()).not.toContain("Approve (a)");
   });
 
   test("the prompt's terminal control text is dropped", async () => {
@@ -123,7 +139,7 @@ describe("a gateway consent.request", () => {
       stub.emit("consent.request", bad);
     }
     await flush();
-    expect(app.frame()).not.toContain("consent required");
+    expect(app.frame()).not.toContain("Approve (a)");
     stub.emit("consent.request", { requestId: "r-1" });
     await flush();
     expect(app.frame()).toContain("Approve action?");
@@ -136,12 +152,12 @@ describe("a gateway consent.request", () => {
     stub.emit("engine.streamToken", { streamId: "s-test", text: "not merged" });
     stub.emit("consent.request", MERGE);
     await flush();
-    expect(app.frame()).toContain("consent required");
+    expect(app.frame()).toContain("Approve (a)");
     stub.emit("engine.streamDone", { streamId: "s-test" });
     await flush();
     const frame = app.frame();
-    expect(frame).not.toContain("consent required");
+    expect(frame).not.toContain("Approve (a)");
     expect(frame.split("\n").filter((l) => l.includes("not merged"))).toHaveLength(1);
-    expect(frame).toContain("nimbus>");
+    expect(frame).toContain("│ >");
   });
 });

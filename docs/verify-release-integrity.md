@@ -11,7 +11,7 @@ user's trust root
   └─ project GPG public key fingerprint          ← published in four places:
      ├─ keys.openpgp.org (keyserver)
      ├─ keyserver.ubuntu.com (keyserver)
-     ├─ docs/SECURITY.md (in the repo)
+     ├─ docs/release/signing-keys.md (in the repo)
      └─ docs/release/SIGNING-KEY.asc (in the repo, ASCII-armored)
           └─ SHA256SUMS.asc  (detached GPG signature)
                └─ SHA256SUMS  (text manifest: one line per artifact)
@@ -68,7 +68,7 @@ If you don't trust the helper script, run the same checks yourself:
 ### 1. Import the public key
 
 ```bash
-# By fingerprint — fill in the value from docs/SECURITY.md
+# By fingerprint — fill in the value from docs/release/signing-keys.md
 gpg --keyserver keys.openpgp.org --recv-keys 5A20457CCD8B53FFAA945240886ADA6B487CAB6E
 # or from the repo's committed key body:
 gpg --import docs/release/SIGNING-KEY.asc
@@ -80,7 +80,7 @@ gpg --import docs/release/SIGNING-KEY.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
 
-Look for `Good signature from "Nimbus Release Signing <releases@...>"` and `Primary key fingerprint:` lines. **The fingerprint must match `docs/SECURITY.md`, `docs/README.md`, [`docs/release/SIGNING-KEY.asc`](./release/SIGNING-KEY.asc), and keys.openpgp.org — all four.**
+Look for `Good signature from "Nimbus Agent Release Signing <release@nimbus-agent.dev>"` and `Primary key fingerprint:` lines. **The fingerprint must match `docs/release/signing-keys.md`, `docs/README.md`, [`docs/release/SIGNING-KEY.asc`](./release/SIGNING-KEY.asc), and keys.openpgp.org — all four.**
 
 ### 3. Verify artifact hashes
 
@@ -111,7 +111,7 @@ Get-Content SHA256SUMS | ForEach-Object {
 
 ## What `SHA256SUMS` Covers (and Doesn't)
 
-**Covered:** every user-facing release artifact — raw Gateway + CLI binaries (Linux / macOS x64 + arm64 / Windows), the macOS `.tar.gz` archives, the Windows `.zip`, the Linux `.deb`, `.AppImage`, and tarball, the CycloneDX SBOM, and the `nimbus-verify` scripts themselves.
+**Covered:** every headless release artifact (the desktop app's files have their own `SHA256SUMS-desktop`) — raw Gateway + CLI binaries (Linux / macOS x64 + arm64 / Windows), the macOS `.tar.gz` archives, the Windows `.zip`, the Linux `.deb`, `.AppImage`, and tarball, the CycloneDX SBOM, and the `nimbus-verify` scripts themselves.
 
 **Not covered:** `latest.json` — the updater manifest. It carries its own **Ed25519 signature** that the Gateway verifies internally before applying an auto-update. End users don't hand-verify `latest.json`; it's a machine-consumed file. This separation matches user mental models (one manifest for "I'm downloading the app", a different signature flow for "the app is updating itself").
 
@@ -137,13 +137,13 @@ Option A is faster on repeated runs. Option B has no system-level dependencies b
 Rotating the project signing key takes two releases:
 
 1. **`vN.N.N+1`** — signed by the **old** key. Contains updated `nimbus-verify.{sh,ps1}` whose `TRUSTED_FINGERPRINTS` array lists **both** the old and new fingerprint. Users who upgrade via `vN.N.N+1` pick up the new fingerprint.
-2. **`vN.N.N+2`** — signed by the **new** key. `TRUSTED_FINGERPRINTS` drops the old fingerprint. Publish a key revocation on `keys.openpgp.org` for the old key. Update `docs/SECURITY.md`, `docs/README.md`, and `docs/release/SIGNING-KEY.asc`.
+2. **`vN.N.N+2`** — signed by the **new** key. `TRUSTED_FINGERPRINTS` drops the old fingerprint. Publish a key revocation on `keys.openpgp.org` for the old key. Update `docs/release/signing-keys.md`, `docs/README.md`, and `docs/release/SIGNING-KEY.asc`.
 
-Users who skip straight from `vN.N.N` to `vN.N.N+2` must manually update their keyring via `docs/SECURITY.md`'s recv-keys instructions. This is accepted as an edge case; users who update regularly never notice the transition.
+Users who skip straight from `vN.N.N` to `vN.N.N+2` must manually update their keyring via `docs/release/signing-keys.md`'s recv-keys instructions. This is accepted as an edge case; users who update regularly never notice the transition.
 
 ## Related Files
 
-- [`docs/SECURITY.md`](SECURITY.md) — project GPG fingerprint + vulnerability reporting
+- [`docs/SECURITY.md`](SECURITY.md) — vulnerability reporting
 - [`docs/release/SIGNING-KEY.asc`](release/SIGNING-KEY.asc) — ASCII-armored public key body
 - [`docs/install-macos-unsigned.md`](install-macos-unsigned.md) — macOS Gatekeeper bypass
 - [`docs/install-windows-unsigned.md`](install-windows-unsigned.md) — Windows SmartScreen bypass

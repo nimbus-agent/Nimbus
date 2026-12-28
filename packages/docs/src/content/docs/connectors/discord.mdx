@@ -3,7 +3,7 @@ title: Discord
 description: Index Discord channel messages from a bot you control. Opt-in — disabled by default.
 ---
 
-The Discord connector indexes channel messages from servers your bot is a member of into the local SQLite index. Read-only by design. Discord is an **opt-in** connector — the Gateway sync stays a no-op until you explicitly flip the vault switch.
+The Discord connector indexes channel messages from servers your bot is a member of into the local SQLite index. Its one write, posting a message as the bot, needs your approval. Discord is an **opt-in** connector — the Gateway sync stays a no-op until you explicitly flip the vault switch.
 
 ---
 
@@ -35,7 +35,9 @@ Stored in the Vault as `discord.bot_token` and `discord.enabled` (must equal `"1
 
 ## Write tools (HITL-gated)
 
-_No write tools — this connector is read-only._
+| Tool | Purpose |
+|---|---|
+| `discord_message_post` | Post a message to a channel as the bot. Only user mentions notify anyone. |
 
 ## What is read, and what is not
 

@@ -8,7 +8,7 @@ Operational runbooks for the two signing keys Nimbus depends on: the **updater s
 
 ## Updater Signing Key Lifecycle
 
-Nimbus auto-updates are gated on an **Ed25519 signature over a canonical JSON envelope** of `{ version, target, sha256 }` (see `packages/gateway/src/updater/signature-verifier.ts:verifyManifestEnvelope`). The verifier reconstructs this envelope from the manifest's claimed fields before checking the signature, so an attacker who replays a legitimate signed binary into a fresh manifest cannot mismatch the version/target without invalidating the signature. A legacy bare-SHA mode is retained for the migration window of one release; once the next signed manifest ships, the fallback is removed.
+Nimbus auto-updates are gated on an **Ed25519 signature**. The verifier accepts one over a canonical JSON envelope of `{ version, target, sha256 }` (see `packages/gateway/src/updater/signature-verifier.ts:verifyManifestEnvelope`) or over the binary's SHA-256 alone, and releases today are signed the second way (`scripts/sign-ed25519.ts`). An envelope signature binds the version and target; the SHA-256 one does not, so a legitimately signed binary replayed into a fresh manifest under another version still verifies. Removing the SHA-256 path needs releases to sign the envelope first.
 
 Update binaries are downloaded only over HTTPS (with an `http://127.0.0.1` test escape that is disabled in production). The download is hard-capped at 500 MiB (`MAX_DOWNLOAD_BYTES`) — any Content-Length above the cap is rejected before the body is read, and a streaming accumulator aborts mid-download if the running total exceeds the cap. Every `applyUpdate` attempt that passes the installer check records its phases (`system.update.start` / `system.update.verified` / `system.update.installed` / `system.update.failed`) as BLAKE3-chained `audit_log` rows via `recordUpdateEvent` (wired in production by `updater/update-audit.ts`), so `nimbus audit verify` shows install history. No platform installer ships yet, so today every apply is refused with `ERR_UPDATER_INSTALL_UNSUPPORTED` before any download — and writes no row, since nothing was attempted.
 
@@ -32,20 +32,20 @@ Plan a rotation at least once every 12 months, and immediately on any of these t
    ```
 
    The script prints the new public key (base64 + hex) to stdout and writes the new private key to a freshly-created temp file under `<tmpdir>/nimbus-updater-key-*/updater-private.b64` (mode `0600`).
-3. **Update the embedded public key** in `packages/gateway/src/updater/public-key.ts` (and the test override `NIMBUS_DEV_UPDATER_PUBLIC_KEY` if used) using the printed base64 value. Land via PR.
-4. **Cut a transitional release** that ships *both* the old and new public key as trusted (the updater accepts either signature). This release must be signed with the **old** key.
+3. **Update the embedded public key** in `packages/gateway/src/updater/public-key.ts` and `packages/cli/src/update/release-signature.ts` (and the test override `NIMBUS_DEV_UPDATER_PUBLIC_KEY` if used) using the printed base64 value. Land via PR.
+4. **Cut a transitional release** that ships the new public key, signed with the **old** key (the updater trusts one key, so installs move to the new key by taking this release).
 5. **Rotate the secret**: upload the temp-file private key to repository secret `UPDATER_SIGNING_KEY` (`gh secret set UPDATER_SIGNING_KEY < <path>`), then shred and delete the temp file immediately.
-6. **Cut a second release** signed with the new key. Verify clients on N-1, N, and N+1 all auto-update successfully.
-7. **Remove the old public key** from `public-key.ts` in the next release. Document the rotation in this file's change history.
+6. **Cut a second release** signed with the new key. Verify clients on N update successfully; a client older than N cannot verify it and must be updated by hand.
+7. **Check that the old key is gone** from `public-key.ts` (step 3 replaced it). Document the rotation in this file's change history.
 
 ### Compromise response
 
 If the active signing key is suspected to be compromised:
 
-1. **Disable auto-update server-side** by setting the `latest.json` manifest's `version` to a pinned safe value and the `forcedUpdate` flag to `false`.
+1. **Disable auto-update server-side** by setting the `latest.json` manifest's `version` to a pinned safe value.
 2. Generate a new keypair and ship a transitional release within 24 hours. Notify users via the GitHub Security advisory channel.
-3. Revoke the leaked key by removing it from `public-key.ts` in the immediate follow-up release.
-4. Audit the GitHub Actions workflow run logs for the period the key was active — look for any step that read `UPDATER_SIGNING_KEY` outside `scripts/sign-ed25519.ts`.
+3. Revoke the leaked key: the release of step 2 replaces it in `public-key.ts`, which holds one key.
+4. Audit the GitHub Actions workflow run logs for the period the key was active — look for any step that read `UPDATER_SIGNING_KEY` outside `scripts/sign-ed25519.ts` and `scripts/release/sign-sha256sums.ts`.
 
 **Long-term mitigation:** the project is tracking migration to **sigstore/cosign with GitHub OIDC** for keyless updater signing, eliminating the long-lived secret entirely. Tracked as Phase 5+ release-infra hardening.
 

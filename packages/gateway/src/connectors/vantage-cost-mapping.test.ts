@@ -19,7 +19,11 @@ import {
   mapRawVantageCostRow,
   mapRawVantageRecommendation,
 } from "./testing/cost-kit-test-helpers.ts";
-import { costAllocationItem, mapVantageCostRow } from "./vantage-cost-mapping.ts";
+import {
+  costAllocationItem,
+  mapVantageCostRow,
+  mapVantageRecommendationToItem,
+} from "./vantage-cost-mapping.ts";
 
 const DOC_ROW = {
   accrued_at: "2023-06-05",
@@ -357,5 +361,24 @@ describe("mapVantageCostRow re-checks the connector's row", () => {
     const p = mapVantageCostRow({ ...SHAPED, groups: [{ name: "tag:team", value: null }] }, ctx);
     expect(p?.dimensionKind).toBe("tag");
     expect(p?.dimensionValue).toBe("__untagged__");
+  });
+});
+
+describe("mapVantageRecommendationToItem: a saving is monthly only when Vantage says so", () => {
+  const savingsOf = (saving: unknown) =>
+    mapVantageRecommendationToItem({ id: "r", saving }, { syncedAt: 1 })?.metadata[
+      "estimatedMonthlySavings"
+    ];
+
+  test("a yearly or unperiodised amount is not reported as a monthly saving", () => {
+    expect(savingsOf({ amount: 1200, period: "year" })).toBeNull();
+    expect(savingsOf({ amount: 1200 })).toBeNull();
+  });
+
+  test("a decimal string is read; other spellings of a number are not", () => {
+    expect(savingsOf({ amount: " 12.50 ", period: "month" })).toBe(12.5);
+    for (const amount of ["0x10", "Infinity", "1e999", "1.2.3", "", "12 USD", Number.NaN]) {
+      expect(savingsOf({ amount, period: "month" }), String(amount)).toBeNull();
+    }
   });
 });
