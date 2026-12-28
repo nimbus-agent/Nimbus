@@ -13,11 +13,11 @@ import {
   upsertAgentTerm,
 } from "../glossary/glossary-store.ts";
 import { scoreTerm } from "../glossary/term-scoring.ts";
+import { itemNodeId } from "../graph/item-nodes.ts";
 import {
   CAPTURED_RELATION_TYPES,
   deleteGraphRelation,
   graphRelationExists,
-  resolveItemGraphEntityId,
   upsertGraphRelation,
 } from "../graph/relationship-graph.ts";
 import { clampBody } from "../index/body-caps.ts";
@@ -43,14 +43,14 @@ export function resolveLinkEndpoints(
   fromItemId: string,
   toItemId: string,
 ): LinkEndpoints {
-  const fromEntityId = resolveItemGraphEntityId(db, fromItemId);
+  const fromEntityId = itemNodeId(db, fromItemId);
   if (fromEntityId === undefined) {
     throw new CaptureError(
       "ERR_CAPTURE_LINK_UNRESOLVED",
       `${fromItemId} is not in the relationship graph, so it cannot be linked`,
     );
   }
-  const toEntityId = resolveItemGraphEntityId(db, toItemId);
+  const toEntityId = itemNodeId(db, toItemId);
   if (toEntityId === undefined) {
     throw new CaptureError(
       "ERR_CAPTURE_LINK_UNRESOLVED",

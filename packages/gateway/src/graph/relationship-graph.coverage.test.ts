@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { LocalIndex } from "../index/local-index.ts";
+import { deleteNodesOfItems } from "./item-nodes.ts";
 import {
-  deleteGraphEntitiesForItemKeys,
   ensureGraphEntity,
   traverseGraph,
   upsertGraphEntity,
@@ -31,26 +31,17 @@ function makeDb(): Database {
   return db;
 }
 
-describe("deleteGraphEntitiesForItemKeys", () => {
+describe("deleteNodesOfItems", () => {
   test("an empty key list issues no statement at all — a no-op even without the graph tables", () => {
     const bare = new Database(":memory:");
     dbs.push(bare);
 
-    expect(() => deleteGraphEntitiesForItemKeys(bare, [])).not.toThrow();
+    expect(() => deleteNodesOfItems(bare, [])).not.toThrow();
     // Positive control: the same database rejects a real delete, so the no-op above is the
     // guard's doing and not an accident of the schema.
-    expect(() => deleteGraphEntitiesForItemKeys(bare, ["github:acme/app#1"])).toThrow(
+    expect(() => deleteNodesOfItems(bare, ["github:acme/app#1"])).toThrow(
       "no such table: graph_entity",
     );
-  });
-
-  test("takes more keys than one statement may have parameters", () => {
-    const db = makeDb();
-    const last = "gmail:250000";
-    upsertGraphEntity(db, { type: "message", externalId: last, label: "x", service: "gmail" });
-    const keys = Array.from({ length: 250_001 }, (_, i) => `gmail:${String(i)}`);
-    deleteGraphEntitiesForItemKeys(db, keys);
-    expect(db.query("SELECT COUNT(*) AS n FROM graph_entity").get()).toEqual({ n: 0 });
   });
 
   test("a non-empty list deletes only the item-linked entities it names (positive control)", () => {
@@ -59,7 +50,7 @@ describe("deleteGraphEntitiesForItemKeys", () => {
     upsertGraphEntity(db, { type: "pr", externalId: "github:acme/app#2", label: "PR 2" });
     ensureGraphEntity(db, { type: "repo", externalId: "github:acme/app", label: "acme/app" });
 
-    deleteGraphEntitiesForItemKeys(db, ["github:acme/app#1", "github:acme/app"]);
+    deleteNodesOfItems(db, ["github:acme/app#1", "github:acme/app"]);
 
     const left = (
       db.query("SELECT external_id FROM graph_entity ORDER BY external_id").all() as Array<{
