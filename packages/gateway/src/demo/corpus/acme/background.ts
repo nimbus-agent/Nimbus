@@ -10,7 +10,9 @@ import { SERVICES } from "./org.ts";
 // Background (deterministic)
 // ---------------------------------------------------------------------------------------------
 
-const BACKGROUND_TITLES: readonly string[] = [
+type NonEmpty = readonly [string, ...string[]];
+
+const BACKGROUND_TITLES: NonEmpty = [
   "Add idempotency key to refund endpoint",
   "Tighten PSP timeout budget for tokenization",
   "Batch ledger writes per settlement window",
@@ -24,16 +26,10 @@ const BACKGROUND_TITLES: readonly string[] = [
   "Guard against negative settlement amounts",
   "Log PSP decline codes without card data",
 ];
-const AUTHOR_ROTATION: readonly string[] = [
-  "dana",
-  "lee",
-  "priya",
-  "marco",
-  "yuki",
-  "omar",
-  "ines",
-  "sam",
-];
+const AUTHOR_ROTATION: NonEmpty = ["dana", "lee", "priya", "marco", "yuki", "omar", "ines", "sam"];
+
+/** Entry `i` of a list, starting again at its end. */
+const inTurn = (list: NonEmpty, i: number): string => list[i % list.length] ?? list[0];
 
 const FIRST_PR = 301;
 const PRS_PER_SERVICE = 12;
@@ -55,9 +51,9 @@ export function background(): {
       // One constant for each pull request: its metadata is built after this loop has ended.
       const n = FIRST_PR + si * PRS_PER_SERVICE + k;
       const offsetMs = -(k * 5 + si + 1) * DAY;
-      const authorKey = AUTHOR_ROTATION[(k + si) % AUTHOR_ROTATION.length] ?? "dana";
-      const reviewerKey = AUTHOR_ROTATION[(k + si + 3) % AUTHOR_ROTATION.length] ?? "lee";
-      const title = BACKGROUND_TITLES[(k + si * 4) % BACKGROUND_TITLES.length] ?? "Maintenance";
+      const authorKey = inTurn(AUTHOR_ROTATION, k + si);
+      const reviewerKey = inTurn(AUTHOR_ROTATION, k + si + 3);
+      const title = inTurn(BACKGROUND_TITLES, k + si * 4);
       const mergeSha = sha(`${svc.repo}#${String(n)}`);
       const runId = String(8000 + n);
       prs.push({
