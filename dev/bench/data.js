@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798460754383,
+  "lastUpdate": 1798461265280,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "58823ba7fdcafd2e4eae20236a2c135137305d4b",
-          "message": "refactor(cli): split commands/connector.ts into per-subcommand modules (no behaviour change) (#2100)\n\n## Why\nOwner's 500-line ruling (2026-11-23): files stay under 500 lines.\n`packages/cli/src/commands/connector.ts` was 1,476 lines. This is a pure\nmove with zero behaviour change.\n\n## Layout (`packages/cli/src/commands/connector/`)\n- `connector.ts` (79, was 1476): `runConnector` dispatcher, the only\nexport, unchanged\n- `shared.ts` 108: `withIpc`, time and padding formatters, sync status\ntypes\n- `flags.ts` 158: `ConnectorFlags`, `parseFlags`\n- `auth-env.ts` 83: env and PAT helpers, `ConnectorAuthParams`\n- `auth-appliers-cloud.ts` 117 (aws, azure, gcp, iac, kubernetes),\n`auth-appliers-observability.ts` 82 (grafana, sentry, newrelic,\ndatadog), `auth-appliers-vcs.ts` 243 (linear, github, gitlab, bitbucket,\njira, confluence, jenkins, circleci, pagerduty, discord)\n- `auth-appliers.ts` 138: the applier table\n- `auth.ts` 158: `runConnectorAuth`, per-service help\n- `list.ts` 195: list, pause/resume/status, set-interval, sync, history\n- `remove.ts` 108: remove, reindex\n- `help.ts` 75\n\nAll modules are under 500 lines. Nothing exceeds it.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass.\n2. Public surface: `connector.ts` still exports only `runConnector`;\nimporters (`commands/index.ts`, `extension/install.ts`) are unchanged.\n3. Tests: 387 tests in the 11 connector-related files (plus\n`with-gateway-ipc.test.ts`), JUnit (classname, name, status) lists\nidentical before and after (387 vs 387). No test mocks `connector.ts`;\nthe `mock.module` calls in `test/helpers/cli-mocks.ts` target\n`@clack/prompts`, `gateway-process.ts` and `ipc-client/index.ts` by\nmodule, so they apply to the new importers.\n4. Path pins: no static rule or test reads `connector.ts` as text. Two\ncomments in `gateway/src/extensions/connector-requirements*.ts` and one\nroadmap row pointed at the old file and now name the modules. Baseline\nentry for `connector.ts` removed (`audit:file-size` passes).\n5. `bun run preflight:fast` passes.\n\n## Coverage\nMeasured with the Istanbul preloads (`istanbul-register.ts`,\n`report-coverage.ts`, `merge-coverage.ts`), not Bun's reporter. Every\nnew module is at or above 97% lines. The dispatcher (`connector.ts`) was\n84.2% lines because the `tools`, `call` and `migrate` arms had no test,\nso a new `connector.dispatch.test.ts` (59 lines) covers them:\n`connector.ts` now 100% lines and branches. No module has a\n`process.platform` branch.\n\nNo release note, roadmap row or CHANGELOG entry: internal refactor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n  * Updated the health-history roadmap reference.\n\n* **Refactor**\n* Reorganized connector command handling while preserving existing CLI\noperations and authentication options.\n\n* **Tests**\n* Added coverage for connector tools, calls, and migration listing,\nincluding their output.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T13:41:31Z",
-          "tree_id": "2e617afe8091f5be7d8892eb88f9e348277c7d0d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/58823ba7fdcafd2e4eae20236a2c135137305d4b"
-        },
-        "date": 1795442303869,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 214.23470540000088,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 209.97922115000512,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 210.18704874999895,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9835379aac80b024788466bfd7f3172d8cb08e78",
+          "message": "fix(db): repair keeps the search vectors of saved conversations (#2770)\n\nSaved conversations and indexed items keep their search vectors in one table, `vec_items_384`.\n\n- `nimbus db verify` counted only the items' vectors, so it reported a mismatch to everyone with saved conversations.\n- `nimbus db repair` then deleted the conversations' vectors as orphans.\n- Row numbers can be given out again. An entry that lost its vector could then point at an item's, and deleting the conversation deleted the item's vector through the existing trigger.\n\nBoth commands now know the conversations. Entries that already lost their vector are reported and detached: their text stays, they are not found by meaning any more, and deleting them deletes nothing else. Lost vectors do not come back.\n\n**Who must act:** whoever has run `nimbus db repair` should run it once more.\n\nTests use the real migrations and sqlite-vec. The database tests, the type check and `preflight:fast` pass locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T14:22:15+02:00",
+          "tree_id": "9d095c3772bfa0d70ffdb4d19102a35f8044cf55",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9835379aac80b024788466bfd7f3172d8cb08e78"
+        },
+        "date": 1798461257128,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 275.59973400000126,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 273.94040950000124,
             "unit": "ms"
           }
         ]
