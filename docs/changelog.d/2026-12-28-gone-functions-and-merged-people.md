@@ -9,6 +9,7 @@
   nothing.
   One account is one person, for every service: somebody first known by an account alone, such as a Jira user, is
   joined to the person with the address as soon as an item names both. Only monday.com did this; elsewhere the two
-  stayed apart, each with a part of the work.
+  stayed apart, each with a part of the work. If `[user] me_person_id` in `nimbus.toml` names the one who was joined,
+  it now leads to the one who stayed.
   Who must act: nobody. People who are in the index twice are joined by the next item that names both, or with
   `nimbus people link`.

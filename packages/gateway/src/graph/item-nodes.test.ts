@@ -48,6 +48,16 @@ const labels = (d: Database, type: string): string[] =>
     }[]
   ).map((r) => r.label);
 
+const relations = (d: Database): string[] =>
+  (
+    d
+      .query(
+        `SELECT f.label || ' ' || r.type || ' ' || t.label AS line FROM graph_relation r
+           JOIN graph_entity f ON f.id = r.from_id JOIN graph_entity t ON t.id = r.to_id ORDER BY line`,
+      )
+      .all() as { line: string }[]
+  ).map((r) => r.line);
+
 /** The ownership pass's part of a file: the directory that holds it. */
 function putInDirectory(d: Database, file: string): void {
   const node = { service: "ownership:/shop", writer: "ownership", metadata: {} } as const;
@@ -76,7 +86,10 @@ describe("a function that is gone from the code", () => {
     deleteItemByPrimaryKey(d, gone);
     expect(symbolExistsLocally(d, "applyCoupon")).toBe(false);
     expect(labels(d, "symbol")).toEqual(["total — src/cart.ts"]);
-    expect(labels(d, "source_file")).toEqual(["src/cart.ts"]);
+    expect(relations(d)).toEqual([
+      "src/cart.ts in_repo /shop",
+      "total — src/cart.ts defined_in src/cart.ts",
+    ]);
   });
 
   test("takes its file with it when it was the last one there", () => {

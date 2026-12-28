@@ -3,11 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../index/local-index.ts";
 import { mergePeople, resolvePersonForSync } from "./linker.ts";
-import {
-  findPersonByBitbucketUuid,
-  findPersonByGithubLogin,
-  getPersonById,
-} from "./person-store.ts";
+import { findPersonByAccount, getPersonById } from "./person-store.ts";
 
 function openDb(): Database {
   const db = new Database(":memory:");
@@ -39,7 +35,7 @@ describe("resolvePersonForSync", () => {
     const a = resolvePersonForSync(db, { bitbucketUuid: uuid, displayName: "BB" });
     const b = resolvePersonForSync(db, { bitbucketUuid: uuid, displayName: "BB2" });
     expect(a).toBe(b);
-    expect(findPersonByBitbucketUuid(db, uuid)?.id ?? null).toBe(a);
+    expect(findPersonByAccount(db, "bitbucketUuid", uuid)?.id ?? null).toBe(a);
   });
 
   test("Microsoft user id creates handle row", () => {
@@ -74,7 +70,7 @@ describe("resolvePersonForSync", () => {
       githubLogin: "ghu",
     });
     expect(again).toBe(personId);
-    expect(findPersonByGithubLogin(db, "ghu")?.id).toBe(personId);
+    expect(findPersonByAccount(db, "githubLogin", "ghu")?.id).toBe(personId);
   });
 });
 
