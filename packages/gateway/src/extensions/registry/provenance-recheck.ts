@@ -14,6 +14,7 @@ import {
   readProvenanceBundleRef,
   type VersionProvenance,
 } from "@nimbus-dev/registry-format";
+import { isRecord } from "../../util/json-object.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import {
   type ProvenanceRecheck,
@@ -34,9 +35,6 @@ export interface RecheckSubject {
   readonly versionEntry: unknown;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 /**
  * The re-check result, and the bundle text when it was fetched and matched the signed index (so the
  * installed copy can keep it), or `undefined` when there is nothing to re-check (no provenance, or a
@@ -50,7 +48,7 @@ export async function readProvenanceRecheck(
   const ref = readProvenanceBundleRef(subject.versionEntry, subject.id, subject.version);
   if (ref === undefined) return undefined;
   const entry = subject.versionEntry;
-  const packageSha256 = isObject(entry) ? entry["packageSha256"] : undefined;
+  const packageSha256 = isRecord(entry) ? entry["packageSha256"] : undefined;
   if (typeof packageSha256 !== "string") return undefined;
   let bytes: Uint8Array;
   try {

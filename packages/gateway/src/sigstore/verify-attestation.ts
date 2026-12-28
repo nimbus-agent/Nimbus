@@ -15,6 +15,7 @@ import { TrustedRoot } from "@sigstore/protobuf-specs";
 import { toSignedEntity, toTrustMaterial, Verifier, type VerifierOptions } from "@sigstore/verify";
 import { BAKED_SIGSTORE_TRUSTED_ROOTS } from "../extensions/registry/sigstore-trusted-roots.ts";
 import { isRepositoryName } from "../supplychain/repository-name.ts";
+import { isRecord } from "../util/json-object.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 
 export type SigstoreInstance = "public-good" | "github";
@@ -88,9 +89,6 @@ export function bakedRootPolicies(): RootPolicy[] {
   return bakedPolicies;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 /** A Fulcio extension's string value, or `undefined` when absent or not a DER UTF8String. */
 function fulcioString(cert: X509Certificate, oid: string): string | undefined {
   const ext = cert.extension(oid);
@@ -137,7 +135,7 @@ function inTotoStatement(bundle: SigstoreBundle): Record<string, unknown> | unde
   if (env.payloadType !== IN_TOTO_PAYLOAD_TYPE) return undefined;
   try {
     const statement: unknown = JSON.parse(Buffer.from(env.payload).toString("utf8"));
-    return isObject(statement) ? statement : undefined;
+    return isRecord(statement) ? statement : undefined;
   } catch {
     return undefined;
   }
@@ -213,8 +211,8 @@ export function namesSubject(statement: Record<string, unknown>, digest: Subject
   return (
     Array.isArray(subjects) &&
     subjects.some((s: unknown) => {
-      const digests = isObject(s) ? s["digest"] : undefined;
-      const value = isObject(digests) ? digests[digest.alg] : undefined;
+      const digests = isRecord(s) ? s["digest"] : undefined;
+      const value = isRecord(digests) ? digests[digest.alg] : undefined;
       return typeof value === "string" && constantTimeStringEqual(value.toLowerCase(), wanted);
     })
   );
@@ -251,9 +249,9 @@ const unverified = (reason: AttestationReason): AttestationResult => ({
 
 function builderId(statement: Record<string, unknown>): unknown {
   const predicate = statement["predicate"];
-  const run = isObject(predicate) ? predicate["runDetails"] : undefined;
-  const builder = isObject(run) ? run["builder"] : undefined;
-  return isObject(builder) ? builder["id"] : undefined;
+  const run = isRecord(predicate) ? predicate["runDetails"] : undefined;
+  const builder = isRecord(run) ? run["builder"] : undefined;
+  return isRecord(builder) ? builder["id"] : undefined;
 }
 
 /**

@@ -7,6 +7,7 @@
 // partial result. Every query sets `maximumBytesBilled`, so a scan past the caller's cap fails and bills nothing.
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
+import { isRecord } from "../../util/json-object.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
 import { penaliseForRetryAfter } from "../retry-after.ts";
 import type { fetchSameOriginOnly } from "../same-origin-fetch.ts";
@@ -46,9 +47,6 @@ export interface BqCall {
 }
 
 export type BqReply = { readonly kind: "json"; readonly body: Record<string, unknown> } | BqFail;
-
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 function errorReasons(body: unknown): { reasons: string[]; message: string } {
   const e = isRecord(body) && isRecord(body["error"]) ? body["error"] : {};

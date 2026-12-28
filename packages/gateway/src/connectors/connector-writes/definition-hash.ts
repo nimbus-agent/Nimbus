@@ -16,10 +16,7 @@ import { createHash } from "node:crypto";
 
 import { readListedJsonSchema } from "../../engine/user-mcp-agent-tools.ts";
 import { canonicalJson } from "../../util/canonical-json.ts";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
+import { isRecord } from "../../util/json-object.ts";
 
 /**
  * Lower-case hex SHA-256 of the canonical JSON of `{ toolId, description, inputSchema }`, or

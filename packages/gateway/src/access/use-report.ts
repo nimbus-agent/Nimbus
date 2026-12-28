@@ -1,5 +1,6 @@
 /** One use report of IAM: asked for, waited for, and read to its last page or not at all. */
-import { field, isJson, type Json } from "../supplychain/json-read.ts";
+import { field, type Json } from "../supplychain/json-read.ts";
+import { isRecord } from "../util/json-object.ts";
 import { type AwsIam, AwsReadError } from "./aws-iam.ts";
 import type { UseRow } from "./types.ts";
 
@@ -27,7 +28,7 @@ function time(from: Json, key: string): number | null {
 
 function objectsOf(from: Json, key: string): readonly Json[] {
   const v = from[key] ?? [];
-  if (!Array.isArray(v) || !v.every(isJson)) throw unreadable();
+  if (!Array.isArray(v) || !v.every(isRecord)) throw unreadable();
   return v;
 }
 

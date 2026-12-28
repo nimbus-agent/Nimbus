@@ -1,4 +1,5 @@
 import { wrapToolOutput } from "../engine/tool-output-envelope.ts";
+import { asRecord } from "../util/json-object.ts";
 import type { DiscoveredEpic } from "./theme-discover.ts";
 import { normalizeThemeLabel } from "./theme-identity.ts";
 
@@ -35,12 +36,6 @@ const INSTRUCTIONS = [
   "- `sources` must contain only ids present in the input. Never invent an id.",
   "- The label must be grounded in the text. Never invent facts not present.",
 ].join("\n");
-
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
 
 /**
  * Every reason a model-returned entry is dropped, in one place.

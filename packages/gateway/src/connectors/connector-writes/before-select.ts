@@ -2,11 +2,9 @@
 // Helpers for a write row's before-reader `select` (spec § 5.4): turn the read tool's reply into
 // JSON, and read one identity field from it. Imported BY the group files, so it imports nothing
 // from the row table or the read/write classifiers.
-import { extractMcpToolText, MCP_TOOL_RESULT_MAX_BYTES } from "../_lib/mcp-tool-result.ts";
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
+import { isRecord } from "../../util/json-object.ts";
+import { extractMcpToolText, MCP_TOOL_RESULT_MAX_BYTES } from "../_lib/mcp-tool-result.ts";
 
 /**
  * The read's reply as JSON. A value with a `content` property is an MCP `CallToolResult` (what

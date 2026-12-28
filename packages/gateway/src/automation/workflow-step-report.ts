@@ -33,8 +33,9 @@ import {
   CostTemplateError,
   parseCostTemplate,
 } from "../finops/cost-template.ts";
+import { isRecord } from "../util/json-object.ts";
 import { isValidTimeZone } from "./cron.ts";
-import { isPlainRecord, onlyKeys, parseLabel, refuse } from "./workflow-step-base.ts";
+import { onlyKeys, parseLabel, refuse } from "./workflow-step-base.ts";
 import type { WorkflowStep } from "./workflow-steps.ts";
 
 /** The report a `report` step renders, embedded in the workflow. */
@@ -83,7 +84,7 @@ function checked<T>(where: string, f: () => T): T {
 }
 
 function parseEmbedded(raw: unknown, where: string): EmbeddedReport {
-  if (!isPlainRecord(raw)) refuse(`${where}: report must be an object`);
+  if (!isRecord(raw)) refuse(`${where}: report must be an object`);
   onlyKeys(raw, REPORT_KEYS, `${where} report`);
   const name = raw["name"];
   if (!isCostReportName(name)) {

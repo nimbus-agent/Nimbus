@@ -25,6 +25,7 @@
  */
 import { isValidTimeZone, machineTimeZone, scheduleRefusal } from "../automation/cron.ts";
 import { COST_SET_VALUE_RE } from "../finops/cost-rules.ts";
+import { isRecord } from "../util/json-object.ts";
 
 export const COST_MAX_REPORTS = 50;
 export const COST_MAX_REPORT_CHANNELS = 200;
@@ -118,10 +119,6 @@ function only(t: Record<string, unknown>, allowed: readonly string[], what: stri
   }
 }
 
-function isTable(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
 function optionalString(t: Record<string, unknown>, key: string, what: string): string | null {
   const v = t[key];
   if (v === undefined) return null;
@@ -135,7 +132,7 @@ function optionalString(t: Record<string, unknown>, key: string, what: string): 
 
 export function readScope(v: unknown, what: string): CostReportScope {
   const keys = COST_REPORT_SCOPE_KEYS.join(", ");
-  if (!isTable(v) || Object.keys(v).length === 0) {
+  if (!isRecord(v) || Object.keys(v).length === 0) {
     throw new CostReportConfigError(`${what}: scope must name at least one of ${keys}`);
   }
   const out: CostReportScope = {};
@@ -232,7 +229,7 @@ function readAddresses(v: unknown, what: string): readonly string[] {
 
 function readTeamsTarget(v: unknown, what: string): { team: string; channel: string } {
   const ok = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 256;
-  if (!isTable(v) || !ok(v["team"]) || !ok(v["channel"]) || Object.keys(v).length !== 2) {
+  if (!isRecord(v) || !ok(v["team"]) || !ok(v["channel"]) || Object.keys(v).length !== 2) {
     throw new CostReportConfigError(`${what}: to must be { team, channel } for teams`);
   }
   return { team: v["team"], channel: v["channel"] };

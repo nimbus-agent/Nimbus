@@ -16,6 +16,7 @@
 // `duration` or `timestamp` that is not a finite non-negative number (`bad_duration`), or an end day outside the
 // month or after `lastDay` (`outside_month`). A repeated (job, number) is counted once.
 
+import { isRecord } from "../util/json-object.ts";
 import { priceTimedLines, type TimedLine } from "./ci-minute-lines.ts";
 import { type CostLine, setTag } from "./cost-line.ts";
 import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
@@ -43,9 +44,6 @@ export interface JenkinsBuildLinesResult {
   readonly builds: number;
   readonly dropped: Readonly<Record<JenkinsBuildDropReason, number>>;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const finiteNonNegative = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0;

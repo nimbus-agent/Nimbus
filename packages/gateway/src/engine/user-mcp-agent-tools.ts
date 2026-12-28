@@ -31,6 +31,7 @@ import { createTool } from "@mastra/core/tools";
 
 import type { LazyMeshToolMap } from "../connectors/lazy-mesh/tool-map.ts";
 import { EXTENSION_SERVICE_ID_PATTERN } from "../extensions/extension-service-id.ts";
+import { isRecord } from "../util/json-object.ts";
 import type { ToolExecutor } from "./executor.ts";
 import { wrapToolDescription } from "./tool-output-envelope.ts";
 import {
@@ -145,10 +146,10 @@ export function offeredInputSchema(
 }
 
 function withoutProperties(json: unknown, omit: readonly string[]): unknown {
-  if (!isPlainObject(json)) return json;
+  if (!isRecord(json)) return json;
   const out: Record<string, unknown> = { ...json };
   const props = out["properties"];
-  if (isPlainObject(props)) {
+  if (isRecord(props)) {
     out["properties"] = Object.fromEntries(
       Object.entries(props).filter(([k]) => !omit.includes(k)),
     );
@@ -163,10 +164,6 @@ function withoutProperties(json: unknown, omit: readonly string[]): unknown {
 }
 
 const NON_OBJECT_INPUT_REFUSAL = "input must be an object";
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 type Wrap = <T>(service: string, tool: string, def: T) => T;
 type OfferedBy = Map<string, { serviceId: string; tool: string }>;
@@ -255,7 +252,7 @@ function buildOfferedTool(
       // name can hide part of it from the prompt. `requestedBy` marks the call as the
       // model's in that prompt; dispatch hands the tool `payload.input` only
       // (`extractToolInput`), so it never reaches the server.
-      if (!isPlainObject(input)) return { refused: NON_OBJECT_INPUT_REFUSAL };
+      if (!isRecord(input)) return { refused: NON_OBJECT_INPUT_REFUSAL };
       const result = await ex.execute({
         type: actionType,
         payload: { mcpToolId, input, requestedBy: "model" },

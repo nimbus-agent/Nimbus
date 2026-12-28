@@ -1,9 +1,6 @@
-export function asRecord(v: unknown): Record<string, unknown> | undefined {
-  if (v === null || typeof v !== "object" || Array.isArray(v)) {
-    return undefined;
-  }
-  return v as Record<string, unknown>;
-}
+import { asRecord } from "../util/json-object.ts";
+
+export { asRecord };
 
 export function stringField(r: Record<string, unknown>, key: string): string | undefined {
   const v = r[key];

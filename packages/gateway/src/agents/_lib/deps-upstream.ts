@@ -22,6 +22,7 @@ import { mcpClientToolKey } from "../../connectors/lazy-mesh/tool-map.ts";
 import { DEPS_READ_ACTION_TYPE, DEPS_READ_TOOL_ID } from "../../engine/deps-read.ts";
 import type { ActionResult, PlannedAction } from "../../engine/types.ts";
 import { isValidRepoId } from "../../servicecatalog/repo-file-fetch.ts";
+import { isRecord } from "../../util/json-object.ts";
 import { DEPS_UPSTREAM_MAX_CALLS } from "./deps-types.ts";
 import { hardenedPlain, hardenedTitleLink, stripLineStructureChars } from "./render.ts";
 
@@ -258,8 +259,6 @@ function failureCode(e: unknown): DepsUpstreamGapCode {
   return "failed";
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
 function parseReply(

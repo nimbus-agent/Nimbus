@@ -2,7 +2,8 @@
 
 import { connectorWriteRowByToolId } from "../../connectors/connector-write-registry.ts";
 import { MODEL_NEVER_OFFERED_TOOL_IDS } from "../../connectors/connector-writes/model-offerable.ts";
-import { isPlainRecord, onlyKeys, parseLabel, refuse } from "../workflow-step-base.ts";
+import { isRecord } from "../../util/json-object.ts";
+import { onlyKeys, parseLabel, refuse } from "../workflow-step-base.ts";
 import { parseReportValue } from "../workflow-step-report.ts";
 import { parseGuard } from "./guard-parser.ts";
 import type { JsonValue, WorkflowStep, WriteValue, WriteWorkflowStep } from "./types.ts";
@@ -21,7 +22,7 @@ function checkJsonConst(v: unknown, depth: number, where: string): JsonValue {
   }
   if (depth >= MAX_JSON_DEPTH) refuse(`${where}: a constant is nested too deeply`);
   if (Array.isArray(v)) return v.map((x) => checkJsonConst(x, depth + 1, where));
-  if (isPlainRecord(v)) {
+  if (isRecord(v)) {
     const out: Record<string, JsonValue> = {};
     for (const [k, x] of Object.entries(v)) {
       if (FORBIDDEN_KEYS.has(k)) refuse(`${where}: a constant may not hold the key "${k}"`);
@@ -33,7 +34,7 @@ function checkJsonConst(v: unknown, depth: number, where: string): JsonValue {
 }
 
 function parseWriteValue(field: string, raw: unknown, where: string): WriteValue {
-  if (!isPlainRecord(raw)) {
+  if (!isRecord(raw)) {
     refuse(
       `${where}: input.${field} must be { "const": ... } or { "from": <query label>, "column": ... }`,
     );
@@ -68,7 +69,7 @@ export function parseWriteRow(rec: Record<string, unknown>, index: number): Writ
     refuse(`${where}: tool must be a connector write tool id`);
   refuseIneligibleWrite(tool, where);
   const rawInput = rec["input"];
-  if (!isPlainRecord(rawInput)) refuse(`${where}: input must be an object`);
+  if (!isRecord(rawInput)) refuse(`${where}: input must be an object`);
   const fields = Object.keys(rawInput);
   if (fields.length > MAX_INPUT_FIELDS) {
     refuse(`${where}: input has more than ${String(MAX_INPUT_FIELDS)} fields`);

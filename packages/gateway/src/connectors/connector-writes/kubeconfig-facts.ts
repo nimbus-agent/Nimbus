@@ -16,6 +16,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { delimiter, isAbsolute } from "node:path";
 import { CORE_SCHEMA, load } from "js-yaml";
+import { isRecord } from "../../util/json-object.ts";
 import { K8S_PREFLIGHT_REFUSALS } from "./k8s-limits.ts";
 import { isPlainContext } from "./k8s-manifest.ts";
 
@@ -93,10 +94,6 @@ export type KubeBuild =
 
 type Obj = Record<string, unknown>;
 
-function isObj(v: unknown): v is Obj {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function own(o: Obj, key: string): unknown {
   return Object.hasOwn(o, key) ? o[key] : undefined;
 }
@@ -163,7 +160,7 @@ function parseConfig(fs: KubeFs, path: string): Obj {
   } catch {
     return refuse(KUBECONFIG_REFUSALS.unreadable);
   }
-  if (!isObj(doc)) return refuse(KUBECONFIG_REFUSALS.unreadable);
+  if (!isRecord(doc)) return refuse(KUBECONFIG_REFUSALS.unreadable);
   return doc;
 }
 
@@ -174,9 +171,9 @@ function entriesNamed(doc: Obj, listKey: string, bodyKey: string, name: string):
   if (!Array.isArray(list)) return refuse(KUBECONFIG_REFUSALS.unreadable);
   const out: Obj[] = [];
   for (const entry of list as unknown[]) {
-    if (!isObj(entry) || own(entry, "name") !== name) continue;
+    if (!isRecord(entry) || own(entry, "name") !== name) continue;
     const body = own(entry, bodyKey);
-    out.push(isObj(body) ? body : {});
+    out.push(isRecord(body) ? body : {});
   }
   return out;
 }

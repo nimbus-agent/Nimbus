@@ -30,6 +30,7 @@ import {
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { isRecord } from "../util/json-object.ts";
 import {
   type CostMonthOutcome,
   costMonthsToFetch,
@@ -70,9 +71,6 @@ export type GitlabCostSyncableOptions = {
   readonly fetch?: GitlabFetch;
   readonly maxJobPages?: number;
 };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** One usage node as `{ projectId, projectFullPath, minutes }`, or null when it is not the documented shape. */
 function usageOf(

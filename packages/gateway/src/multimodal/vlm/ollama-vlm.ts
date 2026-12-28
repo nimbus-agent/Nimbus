@@ -18,7 +18,9 @@
  * vision, this reports UNAVAILABLE, which the gate turns into a `no_local_model` refusal (spec
  * § 3.4 step 4) rather than a guess.
  */
+
 import { isLoopbackBaseUrl } from "../../llm/base-url-locality.ts";
+import { asRecord } from "../../util/json-object.ts";
 import { DEFAULT_VLM_BASE_URL, DEFAULT_VLM_MODEL } from "../multimodal-config.ts";
 import type { VlmDescribeInput, VlmDescribeResult, VlmProvider } from "./vlm-types.ts";
 
@@ -43,18 +45,6 @@ export interface OllamaVlmOptions {
 
 /** A caption on a cold model can take a while; this bounds a HANG, not slowness. */
 const DEFAULT_VLM_TIMEOUT_MS = 5 * 60 * 1000;
-
-/**
- * Narrows `unknown` down to a plain record via a runtime guard, then narrows the type alongside
- * it — the cast below is reached only once `typeof === "object"`, non-null, non-array has been
- * checked, so it restates what the guard already proved rather than asserting over raw external
- * data (Non-Negotiable #7).
- */
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 
 function hasVisionCapability(payload: unknown): boolean {
   const root = asRecord(payload);

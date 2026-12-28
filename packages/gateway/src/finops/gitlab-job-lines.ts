@@ -11,6 +11,7 @@
 // A job is DROPPED and counted, never thrown: no runner (it never ran, or the token cannot see the runner), not
 // finished, a duration that is not a finite non-negative number, or a day outside the month or after `lastDay`.
 
+import { isRecord } from "../util/json-object.ts";
 import { priceTimedLines, type TimedLine, zonedDay } from "./ci-minute-lines.ts";
 import { type CostLine, setTag } from "./cost-line.ts";
 import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
@@ -38,8 +39,6 @@ export interface GitlabJobLinesResult {
   readonly dropped: Readonly<Record<GitlabJobDropReason, number>>;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const MAX_TEXT = 255;
 const text = (v: unknown): string | null =>
   typeof v === "string" && v.length > 0 && v.length <= MAX_TEXT ? v : null;
