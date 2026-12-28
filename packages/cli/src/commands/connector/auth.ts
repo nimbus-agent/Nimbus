@@ -116,7 +116,10 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
   // finishes the flow after the client gives up, so a sign-in completed past the deadline still
   // stores a credential while the user has been told it timed out. The CLI's report and the
   // vault's state then disagree with no way to tell which happened.
-  const res = await authCallWithTimeoutGuidance(params, service);
+  printSignInResult(await authCallWithTimeoutGuidance(params, service));
+}
+
+function printSignInResult(res: AuthReply): void {
   // Report only what was actually checked. "Signed in" claimed more than the
   // command ever verified — for the connectors with no probe it would keep
   // claiming it.
