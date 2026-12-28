@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798468311041,
+  "lastUpdate": 1798468751763,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0274b7af97105d8314d188b2715481b59681e420",
-          "message": "refactor(gateway): split engine/run-ask.ts into context, explain and turn helpers (no behaviour change) (#2116)\n\n## Why\n\nOwner ruling 2026-11-23: files stay under 500 lines and a file already\nover 500 never grows. `engine/run-ask.ts` was 1,840 lines. This is the\ngate-file variant of the split: pure refactor, zero behaviour change, no\nrelease note, roadmap row or CHANGELOG entry (an internal refactor needs\nnone).\n\n## Layout\n\n| File | Lines | Holds |\n| --- | --- | --- |\n| `engine/run-ask.ts` | 885 | `RunAskParams`, every executor builder and\nprivate maker, the offer/withdraw/bind steps, `answerConversationally`,\nplan dispatch, `runAskInner`, `runAsk` |\n| `engine/run-ask/local-context.ts` | 354 | indexed-context assembly for\nthe model |\n| `engine/run-ask/explain.ts` | 270 | explain-record types and shaping |\n| `engine/run-ask/classify.ts` | 102 | intent classification with the\nlocal fallback |\n| `engine/run-ask/candidate-pool.ts` | 118 | candidate pool and\ndiscarded tail |\n| `engine/run-ask/empty-index.ts` | 91 | empty-index guidance and item\ncount |\n| `engine/run-ask/turn-helpers.ts` | 59 | result summary, session\nhistory read and write |\n| `engine/run-ask/context-item.ts` | 26 | context item type and text\nhelpers |\n| `engine/run-ask/result.ts`, `log.ts` | 7, 6 | result type, logger |\n\n## What stayed whole, and why\n\n`run-ask.ts` stays at 885 lines and is listed in the file-size baseline\nat that exact count. It holds the whole of what decides an offer or a\nrefusal: `newWorkflowWriteExecutor` (the only `standingRules:` and the\nonly `unattended:`, static D44(d) and (e)), `newDoorExecutor`,\n`buildOwnerPushExecutor`, `buildRemediationExecutor`,\n`buildIacDriftExecutor`, the offer, withdraw and computer-use binding\nsteps (I53, I60, I35), and `runAsk` itself. The private makers are not\nexported. Nothing moved is a check of an ordered gate sequence.\n\n## Pins and rules\n\nNo test pin and no static rule was repointed or widened: every text they\nread still lives in `run-ask.ts`. `check-nimbus-invariants.ts` exits 0\nand `audit:split-privacy` reports 0 violations, so `engine/run-ask/` is\nimportable only by `run-ask.ts`, its siblings and tests. Two doc\ncomments that named `run-ask.ts` for moved code now name the new path.\n\n## New exports (none existed on main except the three kept)\n\nAll are pure shaping, reads or a log. `persistConversationTurn` and\n`recordExplainSafely` write, but only session memory and the explain\nrecord, behind the folder privacy gate; neither is a gate step.\n`run-ask.ts` still exports every name it did before\n(`resolveLocalContextItemLimit` and the `RunAskResult` type through\nre-exports).\n\n## Proof\n\n1. `typecheck` and `typecheck:tests` pass.\n2. Public surface identical (re-exports).\n3. 331 test files: before 6152 pass, 3 fail; after 6154 pass, 1 fail.\nThe three before-failures are D46 static-tree tests that pass after; the\none after-failure is the file-size baseline test, fixed by the baseline\ncommit.\n4. `audit:file-size`, `audit:status-drift`, `audit:doc-refs`,\n`audit:split-privacy`, `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Ask requests now receive demo-specific guidance when the index is\nempty.\n* When local handling is preferred, certain classifier availability or\ncredential issues can fall back to an unknown intent instead of stopping\nthe request.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T17:52:04Z",
-          "tree_id": "fe1459a769125db7c6ccacc6ff65accdec970e06",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0274b7af97105d8314d188b2715481b59681e420"
-        },
-        "date": 1795456984355,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 260.90227825000255,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 259.52745389999325,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 249.36104135000022,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cc87a731ab6afcb4a40d8aba496ce0f2b03bd1bc",
+          "message": "fix(agents): nimbus ghost and nimbus conflicts find teammates' work on a file again (#2796)\n\n`nimbus ghost <file>` (who knows this file) and `nimbus conflicts <file>` (who is working on it) came back empty for every file whose code is indexed.\n\n**What was wrong.**\n\n- Once code was indexed, both looked for the graph's label of a function in the file, `openSession — src/auth/session.ts`. No pull request or commit contains that text. The tests used files that were not indexed, so they stayed green.\n- They asked for item type `commit`; the index only ever stores `git_commit`.\n- Without `--namespace` they asked nobody, although the documentation promised every known namespace. The MCP tools `findConflicts` and `getPeerContext` cannot name one, so they never found anything.\n- `ghost` sent the file's path, with a function's name, to every paired teammate. It did so even for a file named by its page on a code host, against invariant I36, and in a night sweep, where the answers were then thrown away.\n- The outbound record marked only `ghost` and `huddle` as asking teammates, not `conflicts`, `janitor` and `preflight`.\n\n**What changed.**\n\n- An item counts when its title or the start of its text has the file's whole name, and any folders written in front of it are the file's own (`agents/_lib/asked-file.ts`).\n- Teammates are asked for their recent items without a word about the file. `ghost` then sends the name, never the path, only to those whose items already hold it.\n- A question that names no namespace asks in every one a teammate has answered in before, as `huddle` does. A forge page or a sweep asks nobody, and the brief says so.\n- The three federated reports share one way to ask (`agents/_lib/fanout-deps.ts`); an item or a refusal that comes back for two namespaces counts once.\n- The Markdown says \"pull request\" and \"ticket\" instead of \"open pr\" and \"assigned ticket\", because a teammate's answer says neither. The JSON names are unchanged; `startEntityId` is now the file's node.\n- The outbound record marks all five reports `mcp+federation`.\n\n**Who notices.** Every way to ask without a namespace now reaches teammates: the command line, an assistant, the HTTP API, a chat channel (which shows teammates' titles to everyone in it, as `huddle` did) and a night job with one `file`. A teammate without standing consent sees a prompt. The description of the MCP tool `findConflicts` says so.\n\n**How it was checked.** The tests seed the index through the writers a real sync uses, with a paired teammate behind the real wire format, and fail on the old code. I36's test used to pass for any code, because nobody was paired; it now pairs somebody and records what leaves. 28 deliberate mistakes put into the new code were each caught by a test. Two real gateways on two machines have not been tried (#2764).\n\n**Stated bounds.** A pull request that changes the file without naming it in its title or first 280 characters is not found. A path that begins with another folder than the indexed one (`packages/api/src/auth/session.ts`, asked in `web`) counts as another file. The changelog entry names the smaller ones.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T16:31:33+02:00",
+          "tree_id": "9f7a7c8e71a09c67d94a060effa7ed33407174ac",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cc87a731ab6afcb4a40d8aba496ce0f2b03bd1bc"
+        },
+        "date": 1798468746255,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 205.1229646499991,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.04240890000509,
             "unit": "ms"
           }
         ]
