@@ -25,7 +25,8 @@ export function storageLines(index: unknown): string[] {
   if (!isBytes(total) || !isBytes(empty)) return [];
 
   const worthIt = empty >= WORTH_COMPACTING_BYTES;
-  const lines = [`Database: ${size(total)}${worthIt ? `, ${size(empty)} of it empty` : ""}`];
+  const emptyPart = worthIt ? `, ${size(empty)} of it empty` : "";
+  const lines = [`Database: ${size(total)}${emptyPart}`];
   const low = isBytes(diskFree) && diskFree < LOW_DISK_BYTES;
   if (low) lines.push(`  Only ${size(diskFree)} is free on its disk.`);
   if (worthIt && (low || total > LARGE_BYTES)) {
