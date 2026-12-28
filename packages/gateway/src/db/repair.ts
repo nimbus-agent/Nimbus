@@ -27,7 +27,7 @@ export type RepairReport = {
  */
 function dropChunksWithoutVector(db: Database, table: string, dims: number): number {
   const items = `SELECT item_id FROM embedding_chunk
-    WHERE dims = ? AND (vec_rowid IS NULL OR vec_rowid NOT IN (SELECT rowid FROM ${table}))
+    WHERE dims = ? AND (vec_rowid IS NULL OR vec_rowid NOT IN (SELECT rowid FROM ${escapeIdentifier(table)}))
       AND item_id IN (SELECT id FROM item)`;
   const row = db.query(`SELECT COUNT(DISTINCT item_id) AS c FROM (${items})`).get(dims) as {
     c: number;

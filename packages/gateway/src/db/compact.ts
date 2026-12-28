@@ -85,9 +85,10 @@ function repairSearchIndex(db: Database): boolean {
   }
 }
 
-function vacuum(db: Database, dbPath: string): void {
+/** Runs `work`; a lock that another program holds is a refusal. */
+function unlessLocked(dbPath: string, work: () => void): void {
   try {
-    dbRun(db, "VACUUM");
+    work();
   } catch (err) {
     if (!isDatabaseLocked(err)) throw err;
     throw new CompactRefusedError(
@@ -108,9 +109,13 @@ export function compactDatabase(dbPath: string, deps: CompactDeps): CompactRepor
     // On disk, not in memory as the gateway's own connections: this is a copy of the whole database.
     dbRun(db, "PRAGMA temp_store = FILE");
     refuseWithoutSpace(db, dbPath, deps);
+    unlessLocked(dbPath, () => {
+      dbRun(db, "BEGIN IMMEDIATE");
+      dbRun(db, "ROLLBACK");
+    });
     deps.onStart?.();
     const before = sizeOnDisk(dbPath);
-    vacuum(db, dbPath);
+    unlessLocked(dbPath, () => dbRun(db, "VACUUM"));
     const searchIndexRebuilt = repairSearchIndex(db);
     const checkpoint = db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy: number };
     if (checkpoint.busy !== 0) {
