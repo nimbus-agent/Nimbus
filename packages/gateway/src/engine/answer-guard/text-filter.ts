@@ -98,6 +98,12 @@ function decodeEntity(entity: string): string {
   return code < 0x80 && code !== 0x26 ? String.fromCodePoint(code) : entity;
 }
 
+/** Whether a scheme and what follows it start a link; `seen` is `after` as a browser reads it. */
+function startsLink(scheme: string, after: string, seen: string): boolean {
+  if (/^\\?:(?:\\?\/){2}/.test(after)) return true;
+  return BARE_SCHEMES.has(scheme) && /^\\?:\S/.test(seen);
+}
+
 /** The start of an encoded character at the end of the text, when more of it may come. */
 function unfinishedEntity(text: string): string {
   const at = text.lastIndexOf("&");
@@ -276,9 +282,9 @@ export class AnswerTextFilter {
     const seen = SPLIT_SCHEMES.has(scheme) ? after.replaceAll(/[\t\n]/g, "") : after;
     const decided = final || seen.length >= SEPARATOR_CHARS || /\s/.test(seen);
     if (!decided) return undefined;
-    const isLink =
-      /^\\?:(?:\\?\/){2}/.test(after) || (BARE_SCHEMES.has(scheme) && /^\\?:\S/.test(seen));
-    return isLink ? this.link(text, final) : { take: word.length, out: word };
+    return startsLink(scheme, after, seen)
+      ? this.link(text, final)
+      : { take: word.length, out: word };
   }
 
   private knownLink(raw: string, text: string): Step {

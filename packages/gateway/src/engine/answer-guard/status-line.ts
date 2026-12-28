@@ -75,9 +75,11 @@ export function statusLine(
 /** What closes a code block that the answer left open, so that the lines after it are no code. */
 export function closingFence(answer: string): string {
   let open: string | undefined;
-  for (const [, fence = "", rest = ""] of answer.matchAll(/^ {0,3}(`{3,}|~{3,})(.*)$/gm)) {
+  for (const line of answer.split("\n")) {
+    const [start = "", fence = ""] = /^ {0,3}(`{3,}|~{3,})/.exec(line) ?? [];
+    if (fence === "") continue;
     if (open === undefined) open = fence;
-    else if (fence.startsWith(open) && rest.trim() === "") open = undefined;
+    else if (fence.startsWith(open) && line.slice(start.length).trim() === "") open = undefined;
   }
   return open === undefined ? "" : `\n${open}`;
 }
