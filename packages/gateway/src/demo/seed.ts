@@ -8,22 +8,15 @@ import {
   DEFAULT_NIMBUS_OWNERSHIP_TOML,
   loadNimbusDecisionsFromConfigDir,
   loadNimbusGlossaryFromConfigDir,
-  loadNimbusServiceConfigsFromConfigDir,
 } from "../config/nimbus-toml.ts";
 import { dbRun } from "../db/write.ts";
 import { runDecisionPass } from "../decisions/decision-extract.ts";
-import { annotateDeployment, validateDeploymentSha } from "../deployment/annotate.ts";
-import { graphAnnotatedDeployment } from "../deployment/graph-annotated.ts";
+import { validateDeploymentSha } from "../deployment/annotate.ts";
 import { runGlossaryPass } from "../glossary/glossary-extract.ts";
-import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
-import { upsertIndexedItem } from "../index/item-store.ts";
-import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import type { PushRunSummary } from "../oncall-push/push-runner.ts";
 import type { OncallPushRuntime } from "../oncall-push/push-runtime.ts";
 import { runOwnershipPass } from "../ownership/ownership-pass.ts";
-import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "../people/person-id.ts";
-import { insertPerson } from "../people/person-store.ts";
 import { type BlameRow, upsertBlameLines } from "../security/blame-store.ts";
 import { BUILTIN_SOURCE_MAPPING } from "../sources/source-mapping.ts";
 
@@ -33,17 +26,18 @@ import {
   PAGE_FOLLOW_UPS,
   PAGING_INCIDENT,
 } from "./corpus/acme.ts";
-import type {
-  At,
-  DemoCommit,
-  DemoCorpus,
-  DemoDeployment,
-  DemoItem,
-  DemoPerson,
-} from "./corpus/types.ts";
-import { MINUTE } from "./corpus/types.ts";
+import type { At, DemoCorpus, DemoItem } from "./corpus/types.ts";
 import { DEMO_COST_TOML, seedDemoCost } from "./seed-cost.ts";
 import { seedDemoDebt } from "./seed-debt.ts";
+import {
+  findPerson,
+  insertPeople,
+  personIdFor,
+  serviceResolver,
+  writeCommitItems,
+  writeDeployments,
+  writeItems,
+} from "./seed-rows.ts";
 
 /**
  * The demo seeder.
@@ -171,120 +165,6 @@ function writeDemoConfig(
   writeFileSync(join(configDir, "nimbus.toml"), toml);
 }
 
-function personIdFor(email: string): string {
-  return uuidV5(`email:${email.toLowerCase()}`, NIMBUS_PERSON_NAMESPACE_UUID);
-}
-
-function findPerson(people: readonly DemoPerson[], key: string): DemoPerson {
-  const p = people.find((x) => x.key === key);
-  if (p === undefined) {
-    throw new Error(`demo seed: unknown person key "${key}"`);
-  }
-  return p;
-}
-
-function insertPeople(db: Database, people: readonly DemoPerson[]): void {
-  for (const p of people) {
-    insertPerson(db, {
-      id: personIdFor(p.email),
-      displayName: p.displayName,
-      canonicalEmail: p.email.toLowerCase(),
-      githubLogin: p.githubLogin,
-      gitlabLogin: null,
-      slackHandle: p.slackHandle,
-      linearMemberId: null,
-      jiraAccountId: null,
-      notionUserId: null,
-      linked: true,
-      metadata: {},
-    });
-  }
-}
-
-/** Which service an item belongs to, by the bindings the demo's own `nimbus.toml` holds. */
-function serviceResolver(configDir: string): ResolveServiceId {
-  return buildServiceIdentityResolver(loadNimbusServiceConfigsFromConfigDir(configDir));
-}
-
-function writeItems(
-  db: Database,
-  people: readonly DemoPerson[],
-  items: readonly DemoItem[],
-  at: At,
-  syncedAt: number,
-  resolveServiceId: ResolveServiceId,
-): void {
-  for (const i of items) {
-    upsertIndexedItem(
-      db,
-      {
-        service: i.service,
-        type: i.type,
-        externalId: i.externalId,
-        title: i.title,
-        body: i.body,
-        modifiedAt: at(i.offsetMs),
-        syncedAt,
-        authorId:
-          i.authorKey === undefined ? null : personIdFor(findPerson(people, i.authorKey).email),
-        url: i.url ?? null,
-        metadata: i.metadata?.(at) ?? {},
-      },
-      resolveServiceId,
-    );
-  }
-}
-
-function writeCommitItems(
-  db: Database,
-  people: readonly DemoPerson[],
-  commits: readonly DemoCommit[],
-  repoRoot: string,
-  at: At,
-  syncedAt: number,
-): void {
-  for (const c of commits) {
-    upsertIndexedItem(db, {
-      service: "filesystem",
-      type: "git_commit",
-      externalId: `${c.sha}_r1`,
-      title: c.subject,
-      bodyPreview: c.sha,
-      modifiedAt: at(c.offsetMs),
-      syncedAt,
-      authorId: personIdFor(findPerson(people, c.authorKey).email),
-      metadata: { repoRoot, sha: c.sha, subject: c.subject },
-    });
-  }
-}
-
-function writeDeployments(
-  db: Database,
-  deployments: readonly DemoDeployment[],
-  at: At,
-  nowMs: number,
-  resolveServiceId: ResolveServiceId,
-): void {
-  for (const d of deployments) {
-    const { external_id } = annotateDeployment(
-      db,
-      {
-        service: d.serviceId,
-        provider: "github-actions",
-        environment: "prod",
-        sha: d.sha,
-        ref: "main",
-        status: d.status,
-        started_at_ms: at(d.offsetMs),
-        finished_at_ms: at(d.offsetMs) + 3 * MINUTE,
-        run_id: d.runId,
-      },
-      nowMs,
-    );
-    graphAnnotatedDeployment(db, `deployment:${external_id}`, resolveServiceId);
-  }
-}
-
 /** One file's blame, fully resolved before any write. */
 interface BlamePlan {
   readonly path: string;
@@ -389,7 +269,7 @@ export async function seedDemoCorpus(
   const workspace = join(demoRoot, "workspace", "acme-payments");
   writeWorkspaceFiles(workspace, corpus.files);
 
-  const meId = personIdFor(findPerson(corpus.people, corpus.meKey).email);
+  const meId = personIdFor(findPerson(corpus.people, corpus.meKey));
   writeDemoConfig(opts.configDir, corpus, workspace, meId);
   const repoRoot = loadNimbusFilesystemRootsFromConfigDir(opts.configDir)[0]?.path;
   if (repoRoot === undefined) {

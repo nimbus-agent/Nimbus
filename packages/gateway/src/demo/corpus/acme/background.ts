@@ -1,8 +1,9 @@
 /** The deterministic history behind the storyline, so the other briefs have real content. */
 
 import { buildPrMetadata } from "../../../connectors/pr-meta.ts";
+import { deployRun } from "../deploy-run.ts";
 import { DAY, type DemoDeployment, type DemoItem, HOUR, MINUTE } from "../types.ts";
-import { deployRun, incident, PR_URL, sha } from "./items.ts";
+import { incident, PR_URL, sha } from "./items.ts";
 import { SERVICES } from "./org.ts";
 
 // ---------------------------------------------------------------------------------------------

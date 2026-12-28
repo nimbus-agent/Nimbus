@@ -214,6 +214,15 @@ describe("selectCostChangeContext", () => {
     ]);
   });
 
+  test("a service without a repo joins the pull request that the graph links, and then has no gap", () => {
+    const linked = resolverFor(SERVICES.get("payment-service") as ServiceConfig);
+    writeMergedPr(db, linked, { repo: "acme/payments", number: 412, mergedAtMs: SPIKE });
+    writeDeployment(db, linked, { service: "norepo-service", startedAtMs: SPIKE + HOUR });
+    const [ctx] = selectCostChangeContext(db, { ...baseInput, serviceIds: ["norepo-service"] });
+    expect(ctx?.deploys.map((d) => d.pr?.number)).toEqual([412]);
+    expect(ctx?.gaps.join(" ")).not.toContain("no repo configured");
+  });
+
   test("the deploy cap keeps near-spike deploys and counts the rest", () => {
     for (let i = 0; i < 6; i++)
       deploy(`far-${String(i)}`, "payment-service", `f${String(i)}`, FROM + i * HOUR, null);

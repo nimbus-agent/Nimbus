@@ -107,7 +107,7 @@ nimbus run ./incident-response.yml
 
 ```text
 $ nimbus demo
-Seeded the synthetic "Acme" org: 8 people, 144 items.
+Seeded the synthetic "Acme" org: 8 people, 148 items.
 A page just fired: P1 on payment-service. Its brief was assembled before anyone asked.
 
 ── [1/4] On-call triage ────────────────────────────────
@@ -119,12 +119,12 @@ $ nimbus --demo oncall pushed
 …
 - Change candidate, the last deployment before the alert: Deploy payment-service → prod (4ec7667) - 11 min before, prod, success, commit `4ec76675c08d` (timing only, not a proven cause; rule: last_deployment_before_open)
 …
-- Pull request: [Cap PSP retry backoff at 8s (PAY-231)](https://github.example/acme/payments/pull/412), merged 2026-12-28 13:23 UTC (+18 -6, 2 files) (rule: graph:deployed+merged_as)
+- Pull request: [Cap PSP retry backoff at 8s (PAY-231)](https://github.example/acme/payments/pull/412), merged 2026-12-28 13:30 UTC (+18 -6, 2 files) (rule: graph:deployed+merged_as)
 - CI run: Deploy production, success (rule: graph:built_by)
 …
-- payment-service: charge latency p99 above 4s - pagerduty, opened 2026-12-07 16:23 UTC, closed 2026-12-07 17:58 UTC (provider) (rule: same_service_prior)
+- payment-service: charge latency p99 above 4s - pagerduty, opened 2026-12-07 16:30 UTC, closed 2026-12-07 18:05 UTC (provider) (rule: same_service_prior)
 …
-- On call: Sam Rivera (you) on payment-service primary until 2026-12-28 22:23 UTC
+- On call: Sam Rivera (you) on payment-service primary until 2026-12-28 22:30 UTC
 …
 Run it: `nimbus --demo oncall pushed pagerduty:PDEMO412 --remediate`. You approve the exact action at your terminal; this push approves nothing.
 

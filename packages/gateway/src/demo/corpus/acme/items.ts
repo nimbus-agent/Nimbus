@@ -1,9 +1,8 @@
-/** The shapes several parts of the Acme corpus build items with: a commit id, a PR link, a CI run, an incident and a chat message. */
+/** The shapes several parts of the Acme corpus build items with: a commit id, a PR link, an incident and a chat message. */
 
 import { createHash } from "node:crypto";
-import { buildCiRunMetadata } from "../../../connectors/ci-run-meta.ts";
 import { PAGERDUTY_INCIDENT_META_VERSION } from "../../../connectors/pagerduty-attribution.ts";
-import type { DemoDeployment, DemoItem } from "../types.ts";
+import type { DemoItem } from "../types.ts";
 import { emailOf } from "./org.ts";
 
 /**
@@ -16,35 +15,6 @@ export function sha(label: string): string {
 
 export const PR_URL = (repo: string, n: number): string =>
   `https://github.example/${repo}/pull/${String(n)}`;
-
-/** The "Deploy production" run behind a deployment: the same run id, commit and time. */
-export const deployRun = (repo: string, deploy: DemoDeployment): DemoItem => ({
-  service: "github_actions",
-  type: "ci_run",
-  externalId: `${repo}#run-${deploy.runId}`,
-  title: "Deploy production",
-  body: deploy.status,
-  offsetMs: deploy.offsetMs,
-  metadata: () =>
-    buildCiRunMetadata(
-      {
-        workflowName: "Deploy production",
-        runId: deploy.runId,
-        event: "push",
-        headSha: deploy.sha,
-        headBranch: "main",
-        status: "completed",
-      },
-      {
-        conclusion: deploy.status,
-        conclusionRaw: deploy.status,
-        branch: "main",
-        repo,
-        workflowName: "Deploy production",
-        headSha: deploy.sha,
-      },
-    ),
-});
 
 export const incident = (
   externalId: string,

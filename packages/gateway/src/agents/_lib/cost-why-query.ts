@@ -268,15 +268,7 @@ function contextFor(
       gaps: [`service ${serviceId} is not configured ([ci.service.${serviceId}])`],
     };
   }
-  const gaps: string[] = [];
   const prServices = distinctPrServiceColumns(cfg.repos);
-  if (cfg.repos.length === 0)
-    gaps.push(`service ${serviceId} has no repo configured, so no pull request is joined`);
-  if (cfg.repos.some((r) => r.provider !== "github")) {
-    gaps.push(
-      `service ${serviceId}: a deploy is matched to its pull request by merge commit, which only the GitHub connector records`,
-    );
-  }
   const rows = selectDeploys(db, serviceId, input.fromMs, input.toMs)
     .map((r) => ({ r, ms: deployMsOf(r), near: isNearSpike(deployMsOf(r), input.spikeDayMs) }))
     .sort(
@@ -294,6 +286,14 @@ function contextFor(
     nearSpike: near,
     pr: selectPr(db, r, prServices),
   }));
+  const gaps: string[] = [];
+  if (cfg.repos.length === 0 && deploys.every((d) => d.pr === null))
+    gaps.push(`service ${serviceId} has no repo configured, so no pull request is joined`);
+  if (cfg.repos.some((r) => r.provider !== "github")) {
+    gaps.push(
+      `service ${serviceId}: a deploy is matched to its pull request by merge commit, which only the GitHub connector records`,
+    );
+  }
   const flagPart = flagContext(db, cfg, input);
   gaps.push(...flagPart.gaps);
   const entity = findServiceEntity(db, serviceId);

@@ -1,8 +1,9 @@
 /** The one connected storyline the tour tells: the ticket, the PR, the deploy, the page and what follows it. */
 
 import { buildPrMetadata } from "../../../connectors/pr-meta.ts";
+import { deployRun } from "../deploy-run.ts";
 import { DAY, type DemoDeployment, type DemoItem, HOUR, MINUTE } from "../types.ts";
-import { deployRun, incident, message, PR_URL } from "./items.ts";
+import { incident, message, PR_URL } from "./items.ts";
 import { SHA_412 } from "./repository.ts";
 
 /**

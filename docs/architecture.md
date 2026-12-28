@@ -222,9 +222,10 @@ earlier) that every tour brief reaches from a different angle, plus enough backg
 non-tour agents. Two rules keep it inert data rather than a rehearsal for a real leak: every
 timestamp in the corpus is an **offset** from the seed's `nowMs`, never an absolute epoch number, so
 the whole org always looks like it happened relative to today; and every email, URL, and domain ends
-in `.example` (RFC 2606). `demo/seed.ts`'s `seedDemoCorpus` writes the corpus through the **same
-production write APIs a real connector sync would use** — `upsertIndexedItem`, `insertPerson`,
-`upsertBlameLines`, `annotateDeployment`, plus a live run of the `runOwnershipPass` /
+in `.example` (RFC 2606). `demo/seed.ts`'s `seedDemoCorpus` writes the corpus (its rows through
+`demo/seed-rows.ts`) through the **same production write APIs a real connector sync would use** —
+`upsertIndexedItem`, `insertPerson`, `upsertBlameLines`, `annotateDeployment` with
+`graphAnnotatedDeployment`, plus a live run of the `runOwnershipPass` /
 `runGlossaryPass` / `runDecisionPass` extraction passes — rather than hand-crafted rows, so the
 graph edges, blame rollups, deployment/DORA rows, and glossary/decision extractions the demo ships
 with come from the same populators a real sync would drive, not a copy that could silently drift
@@ -4950,7 +4951,7 @@ const streamReq: JSONRPCRequest = {
 //   broker mints its own `randomUUID()`, so at most one of the two calls can ever match. (The
 //   REQUESTING side uses a DIFFERENT mechanism, not this one: `platform/assemble/computer-use-boot.ts`'s
 //   `CuGateDeps.requestApproval` switches on the `promptKind` literal discriminant to pick which
-//   broker's `.request()` the GATE calls when IT issues a prompt. That was a `"seq" in input`
+//   broker's `requestVerdictFor()` the GATE calls when IT issues a prompt. That was a `"seq" in input`
 //   structural probe until 2026-08-31 — sound only because `seq` happened to exist on one shape
 //   and not the other, and a `seq` added to the envelope input would have silently routed every
 //   session-open prompt to the ACTION broker, whose renderer draws a different prompt entirely.)
