@@ -21,11 +21,23 @@ export interface ProposalDetail extends Proposal {
   readonly inputLines: readonly string[];
 }
 
+/** The last approval started here. */
+export interface LastApproval {
+  readonly id: string;
+  readonly actionType: string;
+  /** How it ended; `null` while its dialogs are open or its action runs. */
+  readonly ended: string | null;
+}
+
 export interface ApprovalsState {
   /** `null` until a usable list came. */
   readonly proposals: readonly Proposal[] | null;
   readonly error: string | null;
   refetch: () => void;
+  /** Kept above the page, so that its end is seen after another proposal or page was opened. */
+  readonly last: LastApproval | null;
+  /** Asks the shell to approve; does nothing while an earlier approval has not ended. */
+  approve: (p: Pick<Proposal, "id" | "actionType">) => Promise<void>;
 }
 
 /** The one list the sidebar's count and the page share (`ApprovalsProvider`). */
