@@ -263,9 +263,14 @@ describe("disk-full propagation through migrated stores", () => {
     }
   });
 
-  test("embedding: embedItem (via dbStmtRun on insertVec/insertChunk) throws when disk is full", async () => {
+  test("embedding: embedItem throws DiskFullError when disk is full", async () => {
     const { db, cleanup, cap } = makeTinyDb();
     try {
+      // An item that is not stored is not embedded, so it is there before the disk is full.
+      db.run(
+        `INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, synced_at)
+         VALUES ('item:test', 'test', 'doc', 'test', 'test-title', 'test-body', 1, 1)`,
+      );
       cap();
       const fakeEmbedder = {
         model: "test-model",
@@ -284,7 +289,7 @@ describe("disk-full propagation through migrated stores", () => {
           title: "test-title",
           body_preview: "test-body",
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow(DiskFullError);
     } finally {
       cleanup();
     }

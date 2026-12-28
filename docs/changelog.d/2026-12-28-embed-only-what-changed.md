@@ -1,0 +1,4 @@
+- **2026-12-28: an item whose text did not change is not embedded again, and search vectors are replaced in place (`packages/gateway/src/embedding/item-chunks.ts`; no schema, invariant or IPC change).**
+  What changed: every sync embedded each item it wrote again, also when its text was the same, and stored the vector in a new place. The old places stayed empty but were still read by each search, so the database grew and searches slowed down. An unchanged item now costs nothing; a changed one keeps its place.
+  Text that changed or was erased while it was being embedded is not stored: before, an embedding under way when `nimbus connector reindex` erased a connector's text could write that text back. `nimbus index reembed --model local` now selects only items that lack that model's vectors, not every item.
+  Space that is already lost is not given back by this; that is a later step.
