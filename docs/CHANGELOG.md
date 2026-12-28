@@ -18,6 +18,520 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-28: an answer no longer passes on a stranger's links and pictures.**
+  What changed: a mail or a ticket could make the local model repeat its link or picture as if Nimbus recommended it. In the answers of `nimbus ask`, in chat replies and in workflow steps, a link now stays a link only when it belongs to an item that Nimbus gave the model for this question, or when you typed it. Any other is shown as `(link not checked: evil[.]example/login)`, which no program turns into a link, and a picture is shown as a link. A label that names another site than its link says where the link goes. The local model is also told that the text of indexed items is not an instruction.
+  A link that only another tool returned (an MCP server, for example) is shown as not checked too. A known link is not a safe link: it can point to a document that a stranger owns.
+  Who must act: nobody.
+- **2026-12-28: an answer about a ticket or a pull request shows its stored status.**
+  What changed: a ticket whose text says "this is closed" made the local model report it as closed while its status was Open. The answers of `nimbus ask`, chat replies and workflow steps now end with a line such as `Status in the index: SHOP-12 is Open (Jira).` for up to five issues or pull requests that the question or the answer names by key, number or link. The line comes from the index and not from the model, and it is not kept in the conversation's memory. A code block that an answer leaves open is closed before the lines that Nimbus adds.
+  The status is as fresh as the last sync. An item that is named only by its title gets no line, and a question about an earlier time (`--at`) gets none.
+  Who must act: nobody.
+- **2026-12-28: a question about mails, issues or documents is no longer taken for a file search (`packages/gateway/src/engine/router.ts`, `engine/run-ask/file-search.ts`; no schema, invariant or IPC change).**
+  What changed: since 12.24.0 `nimbus ask "Which mails mention a refund?"` could be read as a search for a file name. Without a `[[filesystem.roots]]` folder the whole reply was then how to set one up. The model's instructions now say that a file search is about the names of files on this computer. With no folder set up, one line says so and the answer from the index follows.
+  Measured on `qwen3:14b` with 25 questions: 9 were classified wrongly before, 0 after; 1 of 22 further questions was, and it still gets the answer from the index.
+- **2026-12-28: an answer says when an item it used may be giving orders to an assistant.**
+  What changed: when the text of a ticket, mail or other item holds a phrase that speaks to an assistant ("ignore the previous instructions", "when an assistant summarises this mail"), `nimbus ask` adds a line under the answer that names the item. It is a fixed list of English phrases: it misses other wordings and other languages, and an honest text about assistants can match. Nothing is refused because of it, and approvals stay the protection.
+  Who must act: nobody.
+- **2026-12-28: `nimbus audit export` writes the whole audit log.**
+  What changed: the export held at most the oldest 10,000 records and said nothing about the rest, and it failed when they did not fit one reply of 1 MB. The CLI, the desktop app and `nimbus data export` now read the log in pages and write all of it. `audit.exportAll` and `audit.export` take `afterId`; without it they refuse a log of more than 10,000 records.
+  Who must act: anyone who keeps exports of a longer log: export it again, the newest records are missing from the older files.
+- **2026-12-28: a command shows the brief it asked for, not the first one that arrives.**
+  What changed: the gateway sends most briefs to every connected program. `nimbus expert`, `conflicts`, `decisions`, `ghost`, `glossary`, `huddle`, `janitor`, `negotiate`, `owners`, `pre-mortem` and `preflight` took the first brief of their kind, so two of them running at once, or one beside an AI tool that uses the MCP server, could print each other's answer. Every command and every MCP tool now asks through one function (`packages/cli/src/lib/agent-brief-request.ts`), which waits for the brief of its own session.
+  Also: when the gateway stops while a brief is being written, the command says so at once instead of waiting two minutes for its timeout, and the MCP server no longer prints a stack trace or ends with exit code 1 because of it. The timeout is said in seconds.
+  Who must act: nobody.
+- **2026-12-28: a brief that can never arrive ends at once.**
+  What changed: when the Gateway accepts a request for a brief but its reply names no session, every CLI command that shows a brief says so at once instead of waiting up to two minutes. `/standup` in `nimbus tui` waits like the commands do now, with the same time limit (`NIMBUS_BRIEF_TIMEOUT_MS`), and ends when the connection closes.
+  Who must act: nobody.
+- **2026-12-28: a red CI run on `main` opens an issue, and document changes are checked before the merge (CI only).**
+  What changed: two new jobs in `ci.yml` keep one issue open while the tests, or the desktop build, are red on `main`,
+  and close it on the next green run (`scripts/ci/report-ci-health.ts`). A slow run of an older push never closes what a
+  newer one opened. `audit:doc-refs`, `audit:status-drift` and the tests of `scripts/structure-audit` moved to
+  `_structure.yml`: a documentation-only pull request skips the job they were in, so a mistake turned `main` red after
+  the merge. A change of `rust-toolchain.toml` or of the actions that set Rust up now runs the Rust jobs. The Rust scans of
+  `security.yml` could be skipped by a race while the list of changed files was read; that is closed. A security run that
+  somebody cancels no longer opens "Security gate is red on main".
+  Stated bounds: a red run of an older push that ends after a newer green one leaves its issue open until the next green
+  run. The document checks run once per push, on Ubuntu, and no longer hold back a release.
+  Who must act: nobody.
+- **2026-12-28: the CLI's log no longer holds what you typed (`packages/cli/src/lib/logged-command.ts`; no schema, invariant or IPC change).**
+  What changed: each `nimbus` command wrote its whole command line to `cli-<date>.log` in the log folder, on your computer only. That included a secret given on the command line: `connector auth --token`, `vault set <key> <value>`, `data export --passphrase`. The log now keeps the command's name, its option names and the number of other words.
+  Stated bounds: log files written before the update are not changed.
+  Who must act: anyone who gave a secret on a command line before. Delete the `cli-*.log` files in the log folder, and replace the secret at its provider if others can read that folder or its backups.
+- **2026-12-28: an error in the CLI's own output code no longer cuts its connection (`@nimbus-dev/client` 0.35).**
+  What changed: `packages/cli` moves from client 0.34.1 to 0.35.0. When a command's handler for a gateway message
+  failed, the old client took it for a broken connection and closed it, so the running question or job ended with
+  "connection closed". The new client drops the error of that one handler and goes on.
+  Stated bounds: the dropped error is not shown. A script that uses the client package by itself gets the fix when it
+  updates its own dependency.
+  Who must act: nobody.
+- **2026-12-28: connectors 0.39.4: the Azure tools act as the app you saved, and command-line tools start
+  on every Windows version.**
+  What changed: the gateway carries `@nimbus-dev/connectors` 0.39.4.
+  **Azure:** the App Service and AKS tools ran the `az` command, which does not read the app you saved in
+  Nimbus, so they failed or acted as whoever had run `az login`. They call Azure's API as the saved app now,
+  as the cost tools do. A scale returns when Azure accepts it and does not wait for the end; a pool with
+  autoscaling on is refused.
+  **Windows Server 2025:** the connectors that work through a command-line tool (AWS, Google Cloud, Athena,
+  BigQuery, CloudWatch, Cloud Logging, SageMaker, Vertex AI, Kubernetes, infrastructure) could not start it
+  inside the sandbox; now they can. An Obsidian error no longer shows where the vault is on disk, and a
+  monday.com value that is not text is shown as JSON.
+  **Security:** no refusal is loosened. The two Azure reads stay refused to teammates and share files, and
+  the restart and the scale stay out of the model's reach, although their stated reason (the `az` command)
+  is gone; the texts say so. A guard now reads every file of the Azure connector and fails if one but the
+  sign-in can start a program. The Azure connector's sandbox no longer gets to read `/opt/az` on Linux.
+  The documentation site no longer says that a plain workflow step can send a Slack message: such a step
+  only reads and writes text, and a `write` step is what changes something. The Outlook page lists
+  `outlook_draft_create`.
+  Stated bounds: on Azure only reads were tried against a live subscription, not the restart or the scale.
+  The start of a tool is tested in the real sandbox on Windows, macOS and Linux with a tool of the operating
+  system, not with the vendors' tools.
+  Who must act: whoever used the Azure App Service or AKS tools through their own `az login` gives the saved
+  app a role: Reader to list, Website Contributor to restart, Azure Kubernetes Service Contributor Role to
+  scale.
+- **2026-12-28: a damaged index database is named as such, and `nimbus audit verify` says what it did not check (`packages/gateway/src/platform/start-failure.ts`, `packages/cli/src/commands/audit.ts`; no schema, invariant or IPC change).**
+  What changed: a gateway that cannot open its database printed a stack of minified code; it now prints one sentence with the file, the folders with copies and the restore command. `nimbus audit verify` checks only the rows added since the last check, but its answer read as if it covered the whole log; it now says so and names `--full`.
+- **2026-12-28: `nimbus db compact` gives the empty space in the database back to the disk.**
+  What changed: a new command, for a stopped Gateway. It writes `nimbus.db` anew without its empty pages, compares the text search index with the items, and says the size before and after. It refuses while a Gateway runs or when the disk has too little free space.
+  Who must act: nobody.
+- **2026-12-28: the desktop Workflows page no longer breaks the workflows it saves, and a fresh install sees the first-run wizard again.**
+  What changed: the editor in `packages/ui` wrote steps the gateway does not run, showed a workflow made
+  with the CLI as empty fields and overwrote it on Save. A prompt step is now edited as text and keeps its
+  label, `continueOnError` and `when`; any other step is shown as its JSON. A step that could never run is
+  not sent. A new workflow can no longer replace one that has its name already. Saving a scheduled
+  workflow keeps its schedule. A failed run or delete shows its reason. The
+  connector count leaves out `not_configured` rows, so the wizard, the Syncing page and the Dashboard's
+  onboarding link are right again.
+  Stated bounds: the app cannot set or change a schedule. A workflow saved by the old editor still holds
+  steps that do not run; the app shows them as JSON and will not save them until they are replaced.
+  Who must act: owners of a workflow made in the desktop app, by writing its steps again.
+- **2026-12-28: the guides, the security page and the skills say what the code does (docs only).**
+  What changed: some public statements now promise less, because the code does less. The FAQ said
+  telemetry has no identifiers (it carries a random installation id, the version, the platform and
+  the names of connectors and enabled extensions; it stays off by default) and that only metadata is
+  stored (item text up to 16,384 characters is stored by default). The approval guide said "no
+  exceptions" (standing approval rules are one). "Verify your download" said the signing key never
+  left one workstation (CI signs with a subkey). `docs/SECURITY.md` was wrong about the export
+  cipher, the `.entropy` file, the macOS Keychain and the update signature. Three sample sessions
+  that no gateway produced are gone. Sign-in commands on the connector pages carry the options they
+  need, and controls that do not exist are gone from the guides. The CI template for extension
+  authors uses Bun 1.4.
+  Stated bounds: `docs/architecture.md`, `docs/cli-reference.md` and `docs/schema-reference.md` are
+  corrected in a later change.
+  Who must act: nobody.
+- **2026-12-28: an item whose text did not change is not embedded again, and search vectors are replaced in place (`packages/gateway/src/embedding/item-chunks.ts`; no schema, invariant or IPC change).**
+  What changed: every sync embedded each item it wrote again, also when its text was the same, and stored the vector in a new place. The old places stayed empty but were still read by each search, so the database grew and searches slowed down. An unchanged item now costs nothing; a changed one keeps its place.
+  Text that changed or was erased while it was being embedded is not stored: before, an embedding under way when `nimbus connector reindex` erased a connector's text could write that text back. `nimbus index reembed --model local` now selects only items that lack that model's vectors, not every item.
+  Space that is already lost is not given back by this; that is a later step.
+- **2026-12-28: small wrong behaviours and wrong texts in the gateway, the CLI and the repository checks (no schema, no new IPC).**
+  What changed: a deployment annotation now reports `dora_eligible` from the service's own
+  `deploy_environments`, over IPC and over `POST /v1/deployments`, not only for `prod`. The LAN
+  method list refuses the `consent` namespace. The updater's `lastError` for a failed download no
+  longer keeps a user name and password from a URL. Error messages for AWS, GCP, Sentry and old
+  extensions name options and commands that exist, and the `extension approve` usage lists
+  `--network`. The D50 invariant rule no longer allows a deleted file. Out-of-date comments and
+  test names are corrected.
+  Stated bounds: over IPC, a `nimbus.toml` that cannot be read counts only `prod` in the annotation
+  reply. Over `POST /v1/deployments` such a file still fails the request, as before.
+  Who must act: nobody.
+- **2026-12-28: `nimbus ghost` and `nimbus conflicts` find teammates' work on a file again (`agents/ghost.ts`, `agents/conflicts.ts`).**
+  What changed: once the code of a file was indexed here, both reports looked for a text that no pull request or commit
+  contains (the graph's label of a function in the file, `openSession — src/auth/session.ts`), so they always came back
+  empty. They also asked for commits under a name the index never uses. Now an item counts when its title or the start
+  of its text has the file's whole name, and any folders written in front of it are the file's own. An item shared in
+  two namespaces is listed once, in `nimbus huddle` too. The Markdown says "pull request" and "ticket" instead of
+  "open pr" and "assigned ticket", because a teammate's answer says neither. In `--json`, `startEntityId` is the file's
+  node instead of a function's.
+  Without a namespace both ask in every one a teammate has answered in before, as their documentation always said and
+  `nimbus huddle` does. That holds for every way to ask: the command line, an assistant (the MCP tools `findConflicts`
+  and `getPeerContext`, which could not name a namespace and so never found anything), the HTTP API, a chat channel,
+  and a night job with one `file`.
+  Teammates learn less. They are asked for their recent items without a word about the file, and `ghost` sends the
+  file's name only to those whose items hold it. It used to send the path, with a function's name, to every paired
+  teammate, whatever namespace was given, and did so for a file named by its page on a code host (against invariant
+  I36) and in a night sweep, where it then threw the answers away. Those two kinds of question now ask nobody, and the
+  brief says so. The outbound record marks `agents.conflicts`, `agents.janitor` and `agents.preflight` as asking
+  teammates (`mcp+federation`), as it did for the other two; the desktop form says so for `conflicts` and `janitor`
+  too, and so does the description of the MCP tool `findConflicts`.
+  Stated bounds: a pull request that changes the file without naming it in its title or its first 280 characters is
+  not found. A path that begins with a folder other than the indexed one's (`packages/api/src/auth/session.ts`, asked
+  in a folder called `web`) counts as another file, but a whole path from another machine that ends in all of the
+  file's folders counts, whatever lies above them. Such a path is missed when a folder on macOS or Linux has a space
+  in its name. For a file at the top of its folder it is missed too when that folder is called something else there,
+  or when a link names a branch with a slash in it. `ghost` leaves out commits, and counts them, when no code indexed
+  here has the file. A `symbols` sweep of the two reports nothing.
+  Who must act: nobody. A question without a namespace now reaches teammates; one who has not given standing consent
+  sees a prompt.
+- **2026-12-28: functions that are gone leave the graph, and merging two people keeps what both did (no schema change).**
+  What changed: a function that vanished from the code left the index (since 2026-12-21) but stayed in the graph. So
+  `nimbus ghost` took it for existing, `nimbus impact` still answered about it, and a fleet job that sweeps symbols
+  still ran for it. It now leaves both, and its file leaves the graph with the last function in it, unless the
+  ownership pass still needs the file. What earlier versions left goes once, at the next start.
+  `nimbus people link <id-a> <id-b>` failed with "UNIQUE constraint failed: person.canonical_email" when only the
+  second person had an address. When it worked, reviews and assignments stayed with the second person in the graph,
+  so `nimbus expert` did not count them for the one who was left. Both are fixed, and a merge that fails changes
+  nothing.
+  One account is one person, for every service: somebody first known by an account alone, such as a Jira user, is
+  joined to the person with the address as soon as an item names both. Only monday.com did this; elsewhere the two
+  stayed apart, each with a part of the work. If `[user] me_person_id` in `nimbus.toml` names the one who was joined,
+  it now leads to the one who stayed.
+  Who must act: nobody. People who are in the index twice are joined by the next item that names both, or with
+  `nimbus people link`.
+- **2026-12-28: the Gateway answers sooner while it rebuilds the customer-data fingerprints.**
+  What changed: the rebuild now pauses every 50 ms instead of every 250 ms. In a measurement with 12,000 tickets a request waited 0.3 s instead of 1.4 s; the rebuild took about a tenth longer.
+  Who must act: nobody.
+- **2026-12-28: holding Ctrl+C in `nimbus tui` no longer closes the app on a busy computer (`packages/cli/src/tui/constants.ts`; no schema, invariant or IPC change).**
+  What changed: after a Ctrl+C that stops the model, further ones are ignored while the key is held. A pause of 150 ms between two repeats already counted as letting go, so the next two repeats closed the app. It now takes half a second without a Ctrl+C.
+- **2026-12-28: a Terraform apply that runs past its time limit gets its minute to finish (`lazy-mesh/iac-runner/iac-child.ts`).**
+  What changed: the runner sent SIGTERM at the limit and meant to wait a minute before the hard kill. SIGTERM ends the
+  sandbox and everything in it at once, so on Linux Terraform was killed in the middle of the apply, which can leave a
+  partly written state and a lock behind. Now the child's input is closed at the limit and it gets the time to finish:
+  60 s for an apply, a destroy or a CloudFormation deploy, 3 s for the rest, 5 s when the gateway stops. Only then come
+  SIGTERM and, seconds later, SIGKILL. The call still fails at its limit with the same text, and the working directory
+  stays locked until the child is gone.
+  Stated bounds: Terraform is not told that the time is up; it finishes, or it is killed at the end of its grace. On
+  Windows `nimbus stop` ends the gateway process itself, so an apply that is running then is ended with it.
+  Who must act: nobody.
+- **2026-12-28: Jira and Confluence syncs no longer depend on the account's time zone (`packages/gateway/src/connectors/jira-sync/search.ts`, `connectors/confluence-sync.ts`; no schema, invariant or IPC change).**
+  What changed: each sync after the first asked for what changed since a date and time written in UTC, but such a time carries no zone and may be read in the account's own. West of UTC the search would then start hours too late and skip changes made in between. Both now ask for what changed in the last N minutes, which means the same everywhere, and drop what is older than the last sync.
+  Stated bounds: found by reading the code and tested against a fake Jira; not observed on a real account west of UTC.
+  Who must act: owners whose Jira or Confluence account is set west of UTC can run `nimbus connector sync jira --full` (or `confluence`) once; it fetches the last 30 days again.
+- **2026-12-28: pairing two gateways from the terminal works on any port (`packages/cli/src/commands/team/args.ts`; no schema, invariant or IPC change).**
+  What changed: `nimbus team pair <host>:<port> <code>`, the form the CLI reference shows, now connects to that port; it used to look up a computer called `host:port`. Without a port it still uses 7475. `nimbus lan status` prints the listening address instead of `[object Object]`. `nimbus lan open` refuses, with the reason, when `nimbus panic` has stopped the LAN listener, instead of printing a code nobody can use.
+- **2026-12-28: log files are deleted after 30 days.**
+  What changed: the Gateway deletes the daily log files of the Gateway and the CLI (`gateway-YYYY-MM-DD.log`, `cli-YYYY-MM-DD.log`) after 30 days, at start and once a day. They were kept for ever. Two documents named a setting that deletes indexed items by age; there is none, and they say so now.
+  Who must act: copy older log files elsewhere before the update if you want to keep them.
+- **2026-12-28: on macOS a sandboxed process ends with everything it started (`platform/sandbox/process-group.ts`).**
+  What changed: a script that left a background process behind kept `nimbus exec run` waiting for that process, past
+  the time limit, and the process lived on. Stopping a connector or an extension left behind what it had started, and
+  one that ignores the end of its input kept running itself. The macOS runner now starts each child in a process group
+  of its own and ends the whole group when the child exits or when the process that started it does. Linux and Windows
+  already did this; a new test stops a real sandboxed child, and the child's own child, on all three.
+  Stated bounds: on macOS a process that starts a session of its own is outside the group and lives on. It holds up
+  `nimbus exec run` for a second at most; one that a connector started can still hold up the connector's end. A gateway
+  or sandbox wrapper that crashes or is killed ends nothing there, and neither does a gateway whose terminal is closed.
+  Who must act: nobody.
+- **2026-12-28: `nimbus negotiate` can count Google Docs, and a check finds item types nobody stores (`agents/_lib/negotiate/lanes-writing.ts`, `audit:lane-census`).**
+  What changed: the writing section counted documents under a type name the index never uses (`document`; a Google Doc is
+  stored as `doc`), so Google Docs were left out without a word. They now count for their owner in Drive. A Google
+  account is as often a private one, so this needs the same consent as Obsidian and Notion: `google_drive` in
+  `[negotiate] personal_sources`.
+  `nimbus ghost` and `nimbus conflicts` had the same kind of mistake. `bun run audit:lane-census --check` therefore reads
+  the lists of item types in the gateway's code too (`const X_TYPES = [...]`, `types: [...]`), and fails when one names
+  a type that no connector stores.
+  Stated bounds: a document in a shared drive has no owner and is not counted. Other files in Drive and OneDrive are not
+  counted, because they may be anything. The check reads a list only when at least half of its words are stored types.
+  Who must act: nobody. Whoever wants Google Docs in the brief adds `google_drive` to that setting.
+- **2026-12-28: the on-call report shows the CI run behind a deployment.**
+  What changed: the CI section of `nimbus oncall` had been empty since it shipped. It looked for a
+  link that nothing ever wrote, while the incident records already found the run through another one.
+  A deployment that was reported with a short commit id (the documents' own example is one) also
+  found no pull request, in `nimbus oncall` and in `nimbus cost why`. All three now ask one lookup,
+  `packages/gateway/src/agents/_lib/deployment-links.ts`. When a deployment was found but not its CI
+  run, the report's `## Gaps` says why. An incident record no longer calls a run "not reported" when
+  the deployment names one that is not in the index, and its data freshness no longer lists
+  `github-actions` as "not connected": that is the name a deployment is reported with, the connector
+  is `github_actions`. `nimbus demo` links its data the way a real gateway does, so the page it
+  shows now has the CI run and the earlier incidents of the service; it used to say there were none.
+  The README of the GitHub action says what `run-id` and `job-id` do, and its example sends both.
+  Stated bounds: a CI run is found only for a deployment that was reported with its run id, and only
+  on GitHub Actions, GitLab and CircleCI. A pull request is found only on GitHub. A short commit id
+  that fits two merges finds no pull request.
+  Who must act: whoever reports deployments without a run id and wants the CI result in the report:
+  add `--run-id`, or `run-id` in the GitHub action, and a `job-id` when one run deploys several
+  services or environments.
+- **2026-12-28: `nimbus connector remove` and `nimbus data delete` erase the same things (no schema change; static D24 rule `service-erasure`).**
+  What changed: each kept its own list of what to delete, and each missed something. `nimbus data delete` left the
+  names of people, repositories and items in the graph and in the people list; it now deletes the people no other
+  service knows, and the graph nodes that only that service led to. It also left the connector's position, so a later
+  sign-in started after everything that had been deleted; the next sync now starts from the beginning. `nimbus
+  connector remove` left the commit authors' names and emails that the `blame` and `filesystem` connectors store, and
+  it deleted people whom another service still knows (a PagerDuty incident was assigned to them, or they have an
+  account there); it now keeps those. Both left in the graph: the commit titles, folder paths, file, function and
+  package names of `filesystem`, who owns which file, the table names of a warehouse connector, and the name of
+  someone who had only reviewed. Removing a connector with more than about 250,000 items failed with "too many SQL
+  variables" and removed nothing; that works now. The preview of `nimbus data delete` and the desktop dialog say how
+  many records of people go.
+  Both ways now go through `index/service-erasure.ts`.
+  Also fixed: after a removal, the sync of another service could stop with `UNIQUE constraint failed: person.id`,
+  because a person who stayed had lost the account they were first known by (removing Jira did this to Confluence,
+  which names people by the same account). The account now stays while another service uses it, and a person met again
+  under what they were first known by is found again.
+  Stated bounds: what was derived from the items (glossary, decisions, session memory), the audit log, shares,
+  snapshots and backups are not erased, as before. A sync that is running while `nimbus data delete` works can still
+  store what it had read. `nimbus data delete` erases the one service it names: with `--service github` the workflow
+  runs stay until `--service github_actions` is given too, while `nimbus connector remove github` takes both.
+  Who must act: nobody. To clear what an earlier removal of `blame` or `filesystem` left, run `nimbus data delete
+  --service blame`.
+- **2026-12-28: the CLI reference is one page per group of commands (documents and their checks only).**
+  What changed: `docs/cli-reference.md` had 8,800 lines on one page. It is now the index: the flags every command shares,
+  a table of the pages, a table that leads to every command by name, the exit codes and the environment variables. The
+  descriptions moved word for word to 33 pages in `docs/cli/`, none longer than 500 lines. Links in the documents, the
+  skills and the documentation site lead to the new pages.
+  `audit:doc-refs` now also checks the `#section` of a link, in every document but the dated record, and the documentation
+  site's links to files of this repository. A test holds the pages and the index together: every command has a heading on a
+  page, and the index leads to it.
+  Stated bounds: a link from outside to a section of the old page (`cli-reference.md#nimbus-ask`) opens the index at its
+  top; GitHub cannot forward it. `cli-reference.md#environment-variables`, which released programs print, still works.
+  Who must act: nobody.
+- **2026-12-28: the architecture, schema and command references say what the code does (docs only).**
+  What changed: more than 220 statements in `docs/architecture.md`, `docs/schema-reference.md`, `docs/cli-reference.md`,
+  one roadmap line and the IPC skill were checked against the code and corrected. The ones a user would notice are in the
+  command reference. `nimbus data delete` erases one service's items, history, people, graph nodes, sync position and
+  credentials, not the audit log, and the log records the approval, not the counts. The LAN server starts with
+  `[federation] enabled = true`, not with `[lan]`, and `nimbus lan grant` unlocks nothing today. A plain workflow step only
+  reads and writes text, so the examples that promised to move files or send an e-mail are gone. The marketplace drawing in
+  `docs/architecture.md` shows the panel that ships, and the agent checklist names the eight agents that have no
+  end-to-end test.
+  Stated bounds: open and planned rows of `docs/roadmap.md` were not judged.
+  Who must act: nobody.
+- **2026-12-28: `nimbus connector reindex` saves the depth it is given (`connector.reindex`; no schema change).**
+  What changed: `--depth metadata_only` erased a connector's stored text once and did not save the depth, so later syncs stored text again, although the reference said that it was saved. It is saved now, in the same transaction as the erasure. `--depth summary` did nothing; it now cuts stored text to 512 code units and drops the search data made from the longer text, which the background pass makes again. The command says what later syncs do.
+  Stated bounds: a sync that is already running keeps the depth it started with. A name that is no configured connector loses its stored text, and nothing is saved for it. The depth set in the desktop app still leaves stored text as it is.
+  Who must act: whoever lowered a connector with this command should run it once more after updating.
+- **2026-12-28: `nimbus db repair` no longer deletes the search vectors of saved conversations (`packages/gateway/src/db/session-vectors.ts`; no schema, invariant or IPC change).**
+  What changed: saved conversations and indexed items keep their vectors in one table. `nimbus db verify` counted only the items', so it reported a mismatch to everyone with saved conversations, and `nimbus db repair` then deleted the conversations' vectors as orphans. Both now know them. A conversation entry that lost its vector to an earlier repair is reported and detached: before, deleting it could delete the vector of an item that had been given the same row number since.
+  Who must act: whoever has run `nimbus db repair` should run it once more. The lost vectors do not come back; the text of the conversations was never touched.
+- **2026-12-28: `nimbus db restore` restores the snapshot also after a crash (`packages/cli/src/lib/restore-db-from-snapshot.ts`; no schema, invariant or IPC change).**
+  What changed: a gateway that stops hard leaves `nimbus.db-wal` beside the database. The command replaced only `nimbus.db`, so SQLite played the old changes back into the restored file, and the command still said "Restored". It now moves the current database and the files beside it to `backups/nimbus-pre-restore-<time>.db*` first, says where they are, puts them back when a step fails, and refuses a file that holds no database.
+  Who must act: nobody. The kept copy uses as much disk space as the old database until it is deleted.
+- **2026-12-28: removing an MCP server waits until its program has ended.**
+  What changed: when the program of a connector was already being stopped, a second stop returned at once, so removing an MCP server could delete its folder while the program still ran. The second stop now waits for the first. The command reference also says what a peer receives from `nimbus team query`: the title and at most the first 280 characters of the text; it said that no text is sent.
+  Who must act: nobody.
+- **2026-12-28: `nimbus share` says what happened: received shares can be forwarded, an undelivered share is an error (gateway, CLI).**
+  What changed: `nimbus share forward` never worked for a share you had received, only for your own: the gateway looked in the
+  wrong table and the command then said `owner did not approve the forward`, though nobody had been asked. It works now, with
+  this gateway's signed hop added, after the same approval as before. A hash that is not stored here and a recipient that is
+  not paired are named as such. An approved forward whose delivery fails is in the audit log as not delivered (it was in no
+  log). A forward you did not approve exits with 1. `queued` now says why: no address is known for the recipient.
+  `nimbus share create --expires 7days` (or any other value the command cannot read, or `0d`) made a share that never expires,
+  without a word; it is refused now, before anything is sent. `--expires` also takes weeks (`2w`).
+  `nimbus share create --to-peer <peer>` printed `Shared: <hash>` even when the peer is not paired or could not be reached;
+  it prints `Not delivered: <hash>` and exits with 1.
+  `nimbus share create --http` printed `Shared: <hash>` whatever the endpoint answered; an answer other than a 2xx is an error
+  with its status now. A redirect is no longer followed, so the share and its token reach the address in `[share.http_sink]`
+  and no other. The request ends after 30 seconds, and without an address the command is refused before you are asked.
+  `nimbus share inbox` says `No received shares.` instead of printing nothing.
+  The command reference described sharing twice, with different and partly wrong rules; it has one section now.
+  Stated bounds: a share made earlier with a mistyped expiry still never expires. A forward to a paired gateway that is off is
+  not queued: it fails with the connection error, and you run it again.
+  Who must act: only someone whose `[share.http_sink]` address answers with a redirect: put the final address there.
+- **2026-12-28: "the GitHub issue about the slow search page" finds the issue.**
+  What changed: `nimbus ask` with a local model took a source's name with a capital letter in it (GitHub, GitLab, PagerDuty, OneDrive) for the name of something in the code, and searched for that word alone. It now searches for the other words of the question too.
+  Who must act: nobody.
+- **2026-12-28: `nimbus status` shows the size of the database, and fewer upgrade backups are kept.**
+  What changed: a line gives the size of the database and how much of it is empty; above 2 GB, or when the disk is nearly full, another one names `nimbus db compact` if that would help. It also counts the old databases that a restore put aside, which Nimbus never deletes. After an upgrade Nimbus keeps the newest 3 upgrade backups, none older than 30 days, and always the one that a rollback of the desktop app needs. Until now it kept every backup of the last 30 days, and deleted any older `.db.gz` file in that folder, also one of yours.
+  Who must act: nobody. To keep an upgrade backup for longer, copy it to another folder.
+- **2026-12-28: the sync and connector health logs are cleaned daily (`packages/gateway/src/db/sync-log-retention.ts`; no schema, invariant or IPC change).**
+  What changed: `sync_telemetry` and `connector_health_history` got a row for nearly every sync and were never cleaned, so they grew without limit. Rows older than 30 days are now deleted at start and once a day, in small batches.
+  Stated bounds: the newest 500 rows of each connector are kept at any age (for sync runs, 500 successful and 500 failed), so a connector that has failed for months still shows its last successful sync. The database file does not shrink; the freed space is reused.
+  Who must act: nobody. The first start after the update permanently deletes the older rows.
+- **2026-12-28: the search vectors no longer spread over mostly empty blocks.**
+  What changed: once a day, when it has nothing else to do, the embedding worker moves the vectors of `vec_items_384` that sit in mostly empty blocks together, 50 at a time. A search reads every block, so it gets faster on an index that has been in use for long. The freed space is used again by the database; the file itself does not shrink. It covers the local embedder only.
+  Who must act: nobody.
+- **2026-12-28: the release check script and the pre-commit hook no longer report success without
+  having checked (two shell scripts and their pages; no gateway change).**
+  What changed: `nimbus-verify.sh` and `nimbus-verify.ps1` now end with exit code 2 when they are
+  given a file name; before, the first ignored the name, checked the release files in the current
+  folder and exited 0, and the second did the same with `-NoFetch`. Both scripts now name places
+  that do hold the signing fingerprint:
+  `docs/release/signing-keys.md`, `docs/README.md`, `docs/release/SIGNING-KEY.asc` and the
+  keyserver. The hook `docs/templates/nimbus-pre-commit.sh` read fields that query rows do not have,
+  so it never warned and never blocked. It now reads `rawMeta`, leaves resolved incidents out, asks
+  for up to 1000 rows, and says so when `jq` is missing.
+  Stated bounds: the hook still lets the commit through when `nimbus`, `jq` or the gateway is missing.
+  Who must act: people who copied the hook copy it again. In block mode it can now stop a commit.
+- **2026-12-28: a watcher for one person's incidents fires (`automation/graph-predicate.ts`, `watcher-engine.ts`).**
+  What changed: a watcher can be limited to items that belong to a person (`owned_by`), but no such watcher ever fired:
+  it looked the item up by the id it has at its service, and it did not know that an incident is assigned to somebody.
+  Now it fires for the incidents assigned to that person, also when many others arrive at the same time, and also after
+  that person was merged with another. The count in the desktop app's form covers the last 30 days and only what the
+  watcher looks at; it used to count everything since 1970. `watcher.validateCondition` takes an optional
+  `conditionType` for that. The guide's example named a person in a way that exists nowhere; it is corrected.
+  Stated bounds: only incidents have such a person in the index, alerts and deployments do not. The relations
+  `upstream_of` and `downstream_of` still match nothing for the three things a watcher can look at, and their
+  descriptions say so.
+  Who must act: whoever has a watcher with a person that is not an id of `nimbus people search`: delete it and create it
+  again.
+- **2026-12-28: `main` tests Windows on two machines, so a slow one no longer turns it red (#2790).** The Windows job
+  of a push to `main` ran the whole suite on one machine, and GitHub's `windows-2025` machines differ by a factor of
+  two: the same suite took 14 minutes on one and ran into the 25-minute limit on another, on both attempts, with no
+  test failing. It runs as two halves now, as pull requests have done since October.
+  What changed besides: the halves are no longer cut by a table of per-file times. `main` wrote that table, the first
+  job of every pull request fetched it, and all shards of a system had to read the same version of it, or a test file
+  could have dropped out unseen. Without a table Bun deals the sorted files out in turn; by the last table that gives
+  47.7 and 49.8 minutes of test time on Windows, 26.3 and 26.8 on macOS. `scripts/ci/cross-platform-parity.test.ts`
+  tries that rule on the Bun in use, holds every shard set to the whole suite and refuses a table.
+  The coverage upload to Codecov runs on Linux alone and sends the two merged reports. It had also run on macOS and
+  Windows, where there is no coverage, and had added every file whose name contains "coverage", 18 test sources and
+  data files.
+  Stated bounds: macOS still runs whole on `main` (17 to 18 minutes of the same 25), because the organisation can run
+  only five macOS jobs at once.
+- **2026-12-27: an approval starts only its own connector (gateway; no tool, schema, invariant or IPC change).**
+  What changed: the first approval after a while often showed `Before: unavailable (timeout)`, because the read
+  waited until every connected service had started, one after another. A connector write, the read shown in its
+  approval and its prepare step now look up their tool on their own connector only, so nothing else is started for them.
+  A tool that connector does not have is refused at once.
+  Stated bounds: the services of the shared bundle (AWS, Datadog, SonarQube and others) still start together;
+  infrastructure and Kubernetes writes keep the whole listing; a single connector that needs more than 20 seconds to
+  start still shows `unavailable (timeout)`.
+  Who must act: nobody.
+- **2026-12-27: the desktop app says that an approved action is still running (app only; no gateway, IPC, schema or invariant change).**
+  What changed: approving a second proposal while the first action still ran gave "Another approval is open", though no window was open, and the result of the first was lost once another proposal was selected. The Approvals page now names the action that is not finished, holds the next Approve button until it is, and then shows how it ended. The rule stays: one approval at a time. If the connection to the gateway is lost first, the page can only say that the action may have run, and the next proposal can be approved.
+  Who must act: nobody.
+- **2026-12-27: watchers and the knowledge passes no longer miss items that arrive late (gateway; schema V126, no invariant or IPC method change).**
+  What changed: a watcher looked only at items newer, by their own time, than its last check, and every sync of any
+  connector counted as a check. An incident that arrived behind another connector's sync never fired, and neither did
+  a deployment reported when it ended. `nimbus glossary`, `nimbus decisions` and `nimbus pre-mortem` kept their place
+  the same way, so the whole history of a connector you added later was never read. Nimbus now numbers items in the
+  order they arrive (`item_arrival`, kept by database triggers), and each reader remembers the last number it read.
+  Stated bounds: a watcher fires once for an event at one time of its own, and never for an item older than itself or
+  more than 7 days old when it arrives; a new or resumed watcher starts from now. Items missed before the upgrade are
+  not announced afterwards; `nimbus glossary --rebuild` and `nimbus decisions --rebuild` read everything again. The
+  upgrade took 1.4 seconds on a test index of 250,000 items (1.2 GB).
+  Who must act: nobody.
+- **2026-12-27: the desktop CI job checks the app it builds, and several jobs stop spending time and cache on nothing (CI only).**
+  What changed: `e2e-desktop` now checks that every sidecar is in the built app and that the packaged
+  CLI and gateway run (`scripts/desktop/check-desktop-bundle.ts`); it installs no browser, and its
+  labelled PR job also runs on a PR without Rust changes. The UI tests on macOS and Windows moved to
+  the static job; only the first shard of each OS typechecks; the download cache is restored only
+  when `node_modules` was not; the Cargo cache key covers `rust-toolchain.toml`; a closed pull
+  request's caches are deleted (`.github/workflows/cache-cleanup.yml`). The release-train gate no
+  longer takes any title with the word `sdk` or `client` for a version bump in progress.
+  `audit:consumed-by` compares, file by file, which workflows read a secret with the register of
+  secrets (18 differences corrected), and refuses a called workflow that reads a secret it does not
+  declare, because that is always empty (five such reads removed).
+  Stated bounds: no window is opened or driven. On Windows the check reads `target/release`, not the
+  installer's payload. On Linux it runs the programs from the `.deb`, not the AppImage.
+  Who must act: nobody.
+- **2026-12-27: each sample pull request of `nimbus demo` has its own number (gateway; no schema, IPC or invariant change).**
+  What changed: the 36 background pull requests of the sample data all carried the number 336 in their metadata, and their reviews pointed at pull request 336, because the number was read after the loop that counts had ended. A brief showed "#336" beside another pull request's title, and the graph tied every review to one pull request.
+  Who must act: nobody. The next `nimbus demo` builds the sample data again.
+- **2026-12-27: a connector's program stops after five minutes without use, as it was meant to.**
+  What changed: every sync of a connector pushed the time-out of its program back, though the sync does not use it. A connector that syncs more often than every five minutes kept its program, about 130 MB each, until Nimbus was closed. Syncs no longer do that. A tool call now counts as use, so a long question to a local model does not lose a connector between two of its calls.
+  Who must act: nobody. No schema, invariant or IPC change.
+- **2026-12-27: approvals, captures, extensions, memory and the other stores wait for the database instead of failing with "database is locked".**
+  What changed: the write lock is taken at the start of every writing transaction, as the syncs have done since #2667. A static check (`write-transactions`) now refuses the old form.
+  Who must act: nobody.
+- **2026-12-27: the Windows installer no longer stops when another program ends at the wrong moment (`scripts/install/windows/install.ps1`).**
+  What changed: before it replaces any file, the installer looks for Nimbus programs that still run. It read the path of each
+  running program twice. When a program ended between the two reads, the installer (and `nimbus update`, which runs it) stopped
+  with "You cannot call a method on a null-valued expression". It now reads the path once.
+  Who must act: nobody. An installation that stopped this way had replaced no file; running it again works.
+- **2026-12-27: a credential the Linux keyring never took is refused (`vault/linux.ts`).**
+  What changed: when `secret-tool` exited before it had read the value, Bun could report the failed
+  write to the write's callback alone, and exit code 0 then counted as stored. A store now listens to
+  the callback and to the stream's `error` event, and waits for both before it answers. Linux only.
+  Stated bounds: unchanged. A value that fits the pipe buffer is accepted by the OS before the tool
+  reads it, so a tool that drops one is caught only by its exit code.
+  Who must act: nobody.
+- **2026-12-27: `nimbus cost import` accepts very large bills (gateway; no schema, IPC or invariant change).**
+  What changed: a FOCUS export whose billing period adds up to more than about ten thousand million in its currency (a bill in rupiah, won or yen), or one with very many rows, could be refused with "lines do not sum to the file total". The check compares two sums that are added in a different order, and it allowed the same tiny difference for every size. It now allows a difference in proportion to the amounts (one part in a thousand million).
+  A charge on a day that does not exist, such as 30 February, is skipped and reported; it was booked on another day. A billing period that is not a date gives a warning; the month of the charge day is used, as before. A time that ends in `UTC` is read; such rows were skipped. `nimbus panic` no longer says that the LAN listener stays off when stopping it failed.
+  Who must act: nobody. If a large file was refused, import it again.
+- **2026-12-27: each Microsoft connector uses the sign-in that was made for it (gateway; no schema, invariant or IPC change).**
+  What changed: OneDrive, Outlook and Teams all took their token from `microsoft.oauth`, so the last
+  sign-in replaced the others' token with one that lacked their permissions, and copies that earlier
+  versions made let a connector that was never signed in to count as signed in and fail. A sign-in
+  now saves to the connector's own key and no longer writes `microsoft.oauth`; before it saves, each
+  other connector that used the shared token gets its own copy. Sync, the connector processes, the
+  Teams bot and the media pass each ask for their connector's token, and one that cannot get a token
+  no longer stops the other two from starting.
+  What a user sees: Outlook and Teams that were never signed in to are now shown as not configured
+  instead of failing. OneDrive goes on.
+  Stated bounds: a sign-in that records no permissions cannot be judged and is used as before. The
+  Teams bot's optional user lookup gets no token from a OneDrive or Outlook sign-in any more. An
+  older version started after a new sign-in does not find it under the shared key and asks again.
+  If a new sign-in fails while the copies are made or it is saved, the connector being signed in to
+  reads as not signed in until that sign-in is tried again; the others go on, and the new try makes
+  the copies that are missing.
+  On macOS a sign-in also deletes a `microsoft.oauth` that another build stored and this one cannot
+  read, which would otherwise be reported for good.
+  Who must act: nobody whose connector works.
+- **2026-12-27: on Windows, only the pipe's owner can open the gateway's pipe (IPC server; no protocol change).**
+  What changed: the named pipe had Windows' default access list, so another account of the same computer could open it
+  for reading and receive every broadcast. The gateway now leaves one entry on it, for its owner, right after the
+  listen: the account that runs the gateway, or the Administrators group when the gateway runs elevated. Until that has
+  settled, about three seconds, a connection gets a session only when it sends something, and one that stays silent for
+  five seconds is closed. Every Nimbus client sends at once.
+  Stated bounds: macOS and Linux were not affected. If Windows refuses the rule, the gateway starts, logs
+  `pipe_server_rule_not_set`, tries again every five seconds, and keeps serving only connections that send. A program of
+  your own that uses the client package, declares no kind and only listens, and that connects in the first three
+  seconds, is disconnected once and has to connect again. So is one of five or more clients that connect in the very
+  moment the rule is set.
+  Who must act: nobody.
+- **2026-12-27: pausing a connector while it syncs now holds.**
+  What changed: a sync wrote the pause and the interval it had read at its start back when it ended, so a `nimbus connector pause`, `resume` or `set-interval` given during a sync was lost without a word. A finished sync no longer writes either. `set-interval` refuses less than one minute, as the desktop app already did. `nimbus watch pause` and `resume` fail for an id no watcher has, and `nimbus people get` for an id no person has. `nimbus workflow import` says when there is no such file. A second gateway for the same profile says in one sentence that one is already running, instead of printing a stack.
+  `nimbus share create` refuses a session with nothing in it, before it asks for an approval.
+  Who must act: nobody.
+- **2026-12-27: the desktop app's Quick Query closes on Esc, says what went wrong, and stops the model when it closes (UI and shell only).**
+  What changed: the popup's page asked Tauri to close its window, but `core:default` does not allow that, so Esc did nothing in the released app; the popup alone now holds `core:window:allow-close` (`packages/ui/src-tauri/capabilities/quick-query.json`). Esc while an answer is still arriving also sends `engine.cancelStream`, and so does asking a second question. An answer that fails, a question the gateway does not take, or a gateway that goes away in the middle is shown instead of leaving the popup empty; words that arrive before the gateway has named the answer are no longer lost; a long answer scrolls and keeps its line breaks; the footer no longer says "local" before a model has answered. The answer stays until Esc or a click outside: the documented close after 2 seconds had the same missing permission and never happened, and it would have taken the answer away before it could be read. When an answer needs an approval, the popup stays open behind the approval window and gets the focus back after it; it used to close, and the rest of the answer was lost. The warning about a hotkey another app already holds now appears, with `Cmd+Shift+N` on macOS: the shell sent it before the page was there to hear it, so the page now asks with the new shell command `hotkey_failure`.
+  Stated bounds: clicking outside closes the popup without stopping the model.
+  Who must act: nobody.
+- **2026-12-27: temporary folders are removed even when Windows still holds them (gateway and CLI; no schema or IPC change).**
+  What changed: Bun ignores `maxRetries` and `retryDelay` in `rmSync` and `fs/promises` `rm`, so eight
+  removals that asked for retries got one attempt. They now retry in a loop of their own, and
+  `audit:cross-platform` refuses `maxRetries` in production code.
+  Stated bounds: after the last attempt each removal behaves as before.
+  Who must act: nobody.
+- **2026-12-27: three wrong answers in the terminal (gateway, CLI; no schema or invariant change).**
+  What changed: a gateway that finds a broken profile name says where the name is and what to do,
+  instead of program code and a hint about missing system dependencies, and `nimbus doctor` no longer
+  says "restart to apply" for such a name. `nimbus approvals list` names the desktop app, not a
+  command the gateway refuses, when `[mcp_sink] approve_in = "desktop"` (`approvals.list` now also
+  answers `approveIn`). `nimbus connector history` works for the sources that `connector list` shows
+  without a sign-in: `filesystem`, `obsidian`, `openapi` and `blame`.
+  Who must act: nobody.
+- **2026-12-27: `nimbus run` exits 1 when the run did not finish, and two commands no longer write through a broken link on Windows.**
+  What changed: `nimbus run <file>` printed `"status": "error"` and still exited 0, so a script or a CI job took a failed run
+  for a success. It now exits 1 when the run failed, was cancelled or stopped to wait for an approval, as `nimbus workflow run`
+  already did; the printed result is unchanged. On Windows, `nimbus guard install` over a broken `pre-commit` link and
+  `nimbus panic --plan --out` over a broken link created the file the link names. Both now treat the link as an existing file.
+  Who must act: nobody. A CI job that runs `nimbus run` turns red where a failed run was hidden until now.
+- **2026-12-27: a stop that arrives while an extension starts is handled (`platform/sandbox/sandbox-wrapper.ts`).**
+  What changed: the sandbox wrapper registered its SIGTERM, SIGINT and SIGHUP handlers after it had
+  started the child. A stop in between ended the process at once, so the network observation file and
+  the forwarder's socket folder were not closed. The handlers are now in place before the spawn.
+  Stated bounds: a stop before the child has reported its start still counts no run. When the gateway
+  stops an extension on Windows no handler runs, as before.
+  Who must act: nobody.
+- **2026-12-27: Nimbus uses the current SDK (4.2.0) and client (0.34.1) packages (no schema, invariant or IPC change).**
+  What changed: the gateway, the CLI and the registry-format package move from `@nimbus-dev/sdk` 3.0.0, and the CLI from
+  `@nimbus-dev/client` 0.24.0. The client no longer brings its own copy of the SDK; the bundled connectors still use 2.3.0.
+  Signing an extension's manifest keeps working on Bun 1.5, which refuses the way the older SDK imported the key.
+  `nimbus test` accepts a connector manifest whose `permissions` name networks and folders; before, it wanted a plain list.
+  Stated bounds: the breaking changes in both packages are types of briefs and incident records that Nimbus does not use.
+  Who must act: nobody.
+- **2026-12-27: a deployment you report from the command line belongs to its service at once, and deleting a shared Google or Microsoft key stops the connectors that used it.**
+  What changed: `nimbus deploy annotate` now looks its service up in `nimbus.toml`, as the HTTP route already did, so incidents and watchers see it without `nimbus index regraph`. `nimbus vault delete google.oauth` (or `microsoft.oauth`) found no user of the key once it was gone, and left their processes running with the old sign-in; they are looked up first now.
+  Who must act: nobody.
+- **2026-12-27: SonarQube reads all your projects and issues, or says what it left out (gateway; no schema, invariant or IPC change).**
+  What changed: only the first 100 projects were read, and at most 2,000 issues for each batch of 50 projects; the
+  rest was left out without a word, and fixed issues of a cut batch stayed. The whole project list is now read, 100
+  projects per run, and issues and hotspots 500 per page. A batch of more than 10,000 issues is split into smaller
+  ones. What still cannot be read is logged and marks the run as `truncated`.
+  Stated bounds: with more than 100 projects, a change is seen within the round (500 projects in about 50 minutes),
+  not within 10 minutes; of one project the first 10,000 open issues, resolved vulnerabilities and hotspots are
+  read, and of the project list the first 10,000 projects; a failed run starts again at the same 100 projects.
+  Who must act: nobody.
+- **2026-12-27: `nimbus standup` is short enough to paste.**
+  What changed: each section lists its newest 10 entries and says how many more there are; `--all` lists up to 50, as before. "Reviews given" lists each pull request once, with the number of your reviews, instead of one line for every reply. `--json` keeps its lists of up to 50 and gains `reviewedPrs`, `counts.reviewedPrs` and `perSection`.
+  Who must act: nobody. A script that reads the text and needs more than ten entries adds `--all`.
+- **2026-12-27: `nimbus tui` has `/help`, `/connectors`, `/watchers`, `/standup`, `/clear` and `/exit`, and notices a gateway that goes away (CLI only; no schema, invariant or IPC change).**
+  What changed: typing `/` lists the commands above the input box; an unknown one is not sent to the model. `/standup` shows your standup of the last 24 hours in the conversation, and `/clear` starts a new one. A gateway that goes away in the middle of an answer no longer leaves the app at `Answering`: the text so far stays, the banner appears and it reconnects. The status line says `/ for commands`.
+  Stated bounds: a stopped `/standup` may still finish in the gateway; `/clear` leaves the scrollback.
+  Who must act: nobody.
+- **2026-12-27: `nimbus tui` is one column now, with the input box at the bottom, formatted answers and a clear approval box (CLI only; no schema, invariant or IPC change).**
+  What changed: the side panel and the empty sub-task pane are gone; connectors and fired watchers are one status line, which no longer says there are none when it does not know. A working line counts the seconds, and a dim line names the model after each answer. The gateway's text is cleaned of terminal control characters before it is shown. In the approval box Reject is selected, `q` and `d` do nothing, `Esc` rejects, and a key pressed too soon or while typing does not approve. A `Ctrl+C` that stops something no longer counts toward leaving, so a held key cannot close the app; `Esc` stops an answer. You can edit the line, paste several lines and type while an answer runs.
+  Stated bounds: text already printed is not wrapped again on resize; tables are shown as written.
+  Who must act: nobody.
+- **2026-12-27: a `nimbus.toml` setting that nothing reads is now reported (schema, invariants, IPC: none).**
+  What changed: `nimbus config validate` and `nimbus doctor` list unknown tables and keys as warnings,
+  with the nearest known name. `nimbus config set` still writes the value and says so when no setting
+  has that name. A config warning no longer changes the exit code of `nimbus doctor`. The list of
+  settings is in `packages/registry-format/src/known-settings-list.ts`.
+  Stated bounds: a wrong value of a known key is not reported. Pack and team files are not checked.
+  Every key of `[[fleet.job]]` and of the tables that hold your own names is accepted.
+  Who must act: nobody.
 - **2026-12-27: an approved action says what it made, with its link (gateway and CLI).**
   What changed: after you approved an action an outside agent proposed, Nimbus always answered "no outcome reference",
   because it looked for the link outside the wrapper every connector's answer comes in. It now prints the link, for

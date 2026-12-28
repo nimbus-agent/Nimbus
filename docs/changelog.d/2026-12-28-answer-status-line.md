@@ -1,4 +1,0 @@
-- **2026-12-28: an answer about a ticket or a pull request shows its stored status.**
-  What changed: a ticket whose text says "this is closed" made the local model report it as closed while its status was Open. The answers of `nimbus ask`, chat replies and workflow steps now end with a line such as `Status in the index: SHOP-12 is Open (Jira).` for up to five issues or pull requests that the question or the answer names by key, number or link. The line comes from the index and not from the model, and it is not kept in the conversation's memory. A code block that an answer leaves open is closed before the lines that Nimbus adds.
-  The status is as fresh as the last sync. An item that is named only by its title gets no line, and a question about an earlier time (`--at`) gets none.
-  Who must act: nobody.
