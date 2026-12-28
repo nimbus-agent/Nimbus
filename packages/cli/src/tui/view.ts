@@ -19,6 +19,9 @@ export function statusLeft(state: TuiState, hint: StopHint): string {
 }
 
 function inputNotice(state: TuiState, keys: Keyboard): string | null {
+  if (keys.latePaste) {
+    return "The paste has not ended, so keys are text; Ctrl+C ends it";
+  }
   if (keys.notice === "wait" && runUnderWay(state)) {
     return "Wait for the answer, or press Ctrl+C to stop it";
   }

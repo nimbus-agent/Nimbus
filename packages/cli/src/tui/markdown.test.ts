@@ -22,6 +22,28 @@ describe("renderMarkdown", () => {
     ]);
   });
 
+  test("code closes at as many backticks as it opened with", () => {
+    const lines = renderMarkdown("a ``x`y`` b `` `z` `` c ``d` e", null);
+    expect(plain(lines)).toEqual(["a x`y b `z` c ``d` e"]);
+    expect(styled(lines)).toEqual([
+      { text: "x`y", code: true },
+      { text: "`z`", code: true },
+    ]);
+  });
+
+  test("a marker inside code does not end bold or italic", () => {
+    expect(renderMarkdown("**Use `a**b` now** *`*` x*", null)).toEqual([
+      [
+        { text: "Use ", bold: true },
+        { text: "a**b", bold: true, code: true },
+        { text: " now", bold: true },
+        { text: " " },
+        { text: "*", italic: true, code: true },
+        { text: " x", italic: true },
+      ],
+    ]);
+  });
+
   test("a marker without its partner stays as text", () => {
     for (const text of [
       "2 * 3 * 4",
@@ -61,6 +83,23 @@ describe("renderMarkdown", () => {
     const esc = String.fromCharCode(0x1b);
     const override = String.fromCharCode(0x202e);
     expect(plain(renderMarkdown(`a${esc}[2Jb${override}c\r`, null))).toEqual(["a[2Jbc"]);
+  });
+
+  test("a very long line of brackets before a link is read once", () => {
+    const searched: string[] = [];
+    const { indexOf } = String.prototype;
+    String.prototype.indexOf = function (this: string, wanted: string, from?: number): number {
+      if (this.length > 20_000) searched.push(wanted);
+      return indexOf.call(this, wanted, from);
+    };
+    let lines: Line[] = [];
+    try {
+      lines = renderMarkdown(`${"[".repeat(20_000)}x](https://x.test) [y](z)`, null);
+    } finally {
+      String.prototype.indexOf = indexOf;
+    }
+    expect(plain(lines)[0]?.endsWith("[x (https://x.test) y (z)")).toBe(true);
+    expect(searched.length).toBeLessThan(20);
   });
 
   test("a very long line with markers that never close is read once", () => {

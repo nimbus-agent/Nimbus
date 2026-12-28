@@ -31,6 +31,17 @@ export function closesFence(line: string, fence: string): boolean {
   );
 }
 
+const MARKER_ONLY = /^ {0,3}(?:`+|~+)$/u;
+
+/** Where a last line that can still become a fence line starts; the end of the text if it cannot. */
+export function unfinishedFence(text: string, openFence: string | null): number {
+  const start = text.lastIndexOf("\n") + 1;
+  const line = text.slice(start);
+  const fence = start === 0 ? openFence : fenceAfter(text.slice(0, start - 1), openFence);
+  const opens = fence === null && fenceOpening(line) !== null;
+  return opens || MARKER_ONLY.test(line) ? start : text.length;
+}
+
 /** The fence open after `line`, given the one open before it. */
 function fenceAfterLine(line: string, openFence: string | null): string | null {
   if (openFence === null) {

@@ -34,6 +34,16 @@ function after(text: string, cursor: number): number {
   return found === undefined ? text.length : found.index + found.segment.length;
 }
 
+/**
+ * An edit can join what stands on both sides of the cursor into one character. The cursor then goes
+ * after it.
+ */
+function settle(text: string, cursor: number): Editor {
+  const inside = segmenter.segment(text).containing(cursor);
+  const whole = inside === undefined || inside.index === cursor;
+  return { text, cursor: whole ? cursor : inside.index + inside.segment.length };
+}
+
 /** Home, End and Ctrl+U work on the line the cursor is in. */
 function lineStart(text: string, cursor: number): number {
   return cursor === 0 ? 0 : text.lastIndexOf("\n", cursor - 1) + 1;
@@ -54,17 +64,17 @@ function wordStart(text: string, cursor: number): number {
 }
 
 function cut(editor: Editor, from: number, to: number): Editor {
-  return { text: editor.text.slice(0, from) + editor.text.slice(to), cursor: from };
+  return settle(editor.text.slice(0, from) + editor.text.slice(to), from);
 }
 
 export function editorReducer(editor: Editor, action: EditorAction): Editor {
   const { text, cursor } = editor;
   switch (action.type) {
     case "insert":
-      return {
-        text: text.slice(0, cursor) + action.text + text.slice(cursor),
-        cursor: cursor + action.text.length,
-      };
+      return settle(
+        text.slice(0, cursor) + action.text + text.slice(cursor),
+        cursor + action.text.length,
+      );
     case "set":
       return { text: action.text, cursor: action.text.length };
     case "left":

@@ -30,6 +30,14 @@ describe("editorReducer", () => {
     expect(run("a", { type: "right" }, { type: "delete" })).toEqual({ text: "a", cursor: 1 });
   });
 
+  test("the cursor goes after a character that an edit joined", () => {
+    const [c, u, s] = ["\u{1F1E8}", "\u{1F1FA}", "\u{1F1F8}"];
+    const joined = run(`${u}${s}`, { type: "home" }, c);
+    expect(joined).toEqual({ text: `${c}${u}${s}`, cursor: 4 });
+    expect(run(`${c} ${u}`, left, backspace)).toEqual({ text: `${c}${u}`, cursor: 4 });
+    expect(run("e", { type: "home" }, "\u0301")).toEqual({ text: "\u0301e", cursor: 1 });
+  });
+
   test("inserts at the cursor", () => {
     expect(run("ac", left, "b")).toEqual({ text: "abc", cursor: 2 });
   });

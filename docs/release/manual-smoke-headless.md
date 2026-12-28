@@ -61,7 +61,7 @@ Submit a query that triggers consent — e.g. `send a summary of my week to slac
 
 - [ ] The whole prompt is printed, with a box under it: `Approve (a)`, `Reject (r)` selected.
 - [ ] `a` pressed at once does not approve (`Read the action first`); after a second it does.
-- [ ] `Esc` rejects this one request and the run goes on.
+- [ ] Ask again, so that a new request opens: `Esc` rejects this one request and the run goes on.
 - [ ] An outcome line (`✓ approved …` / `✗ rejected …`) is printed for each request.
 
 ### 1.4 Unsuitable-terminal fallback
@@ -79,18 +79,21 @@ Each variant prints the fallback notice and enters the REPL; terminal is left sa
 Launch `nimbus tui` in one terminal; `nimbus stop` in another.
 
 - [ ] Disconnect line appears on the next question.
-- [ ] Typing works, `Enter` keeps the text, one Ctrl+C exits.
+- [ ] Typing works and `Enter` keeps the text.
 - [ ] The status line shows `(stale)`.
 - [ ] After `nimbus start`: the line goes away and a question can be sent.
+- [ ] `nimbus stop` again, and ask a question: one Ctrl+C exits.
 
 ### 1.6 Terminal size
+
+Launch `nimbus tui` again.
 
 - [ ] Resize narrower and wider → the boxes follow; the status line drops its right part when it does not fit.
 - [ ] Resize below 20 rows → Ink unmounts; exit code 0; terminal cursor + colors restored.
 
 ### 1.7 Cancel semantics
 
-Submit a long query; when tokens start arriving:
+Make the terminal at least 20 rows high and launch `nimbus tui` again. Submit a long query for each of the first three checks, and wait until tokens arrive:
 
 - [ ] Single Ctrl+C → `(canceled by user)`; `Stopped. Press Ctrl+C twice to exit` in the status line.
 - [ ] A held Ctrl+C during an answer does not close the app.
@@ -99,7 +102,7 @@ Submit a long query; when tokens start arriving:
 
 ### 1.8 Signal handling (Linux + macOS only)
 
-Look up the PID, then in another terminal:
+Launch `nimbus tui` again and look up its PID, then in another terminal:
 
 - [x] `kill -INT <pid>` → terminal restored, exit code 130.
 - [x] Relaunch; `kill -TERM <pid>` → terminal restored, exit code 143.
@@ -109,7 +112,7 @@ Look up the PID, then in another terminal:
 
 ### 1.9 Paste safety
 
-Paste a 5-paragraph prompt (~2 KB with newlines) into the input box.
+Launch `nimbus tui` again. Paste a 5-paragraph prompt (~2 KB with newlines) into the input box.
 
 - [ ] The paste is not sent; the box shows at most six lines around the cursor.
 - [ ] Pressing Enter sends the full text, and the conversation shows all of it.

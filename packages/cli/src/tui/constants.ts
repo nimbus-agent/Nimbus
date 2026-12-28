@@ -24,7 +24,10 @@ export const RECONNECT_BACKOFF_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as con
 /** A lone Esc is the key only when no further byte came: a key sequence can arrive in two parts. */
 export const ESC_WAIT_MS = 50;
 
-/** A paste without an end mark ends after this long without bytes, so Ctrl+C is never lost. */
+/**
+ * A paste is given up after this long without bytes, so Ctrl+C is never lost. What comes after that
+ * is still text until the end mark, or a Ctrl+C.
+ */
 export const PASTE_WAIT_MS = 2_000;
 
 /** A key that approves counts only when the box has been on screen this long… */

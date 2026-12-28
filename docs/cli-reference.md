@@ -4672,13 +4672,13 @@ nimbus tui
 - The running part of the answer. Only its last rows are drawn, so the screen never jumps; `… N lines above` stands for the rest, which appears when its block is complete.
 - A working line (`Thinking…` or `Answering…`, with the seconds) while a question runs.
 - The input box, or the approval box while a request is open.
-- A status line: how to leave on the left; on the right `N connectors ok · M need attention`, and `K watchers fired` for watchers that fired in the last 15 minutes. It says `checking connectors…` or `connector status unavailable` instead of a count it does not have, and `(stale)` when the counts are old. It is left out when the terminal is too narrow.
+- A status line: how to leave on the left; on the right `N connectors ok · M need attention`, and `K watchers fired` for watchers that fired in the last 15 minutes. It says `checking connectors…`, `connector status unavailable` or `watchers unavailable` instead of a count it does not have, and `(stale)` when the counts are old. It is left out when the terminal is too narrow.
 
 **The input box:**
 
 - `Enter` sends. `Up` / `Down` walks the history in `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
 - `Left`, `Right`, `Home`, `End`, `Ctrl+A`, `Ctrl+E`, `Ctrl+U`, `Ctrl+W`, `Backspace` and `Delete` edit the line.
-- A paste keeps its line breaks and never sends or approves anything. The box shows at most six lines of it.
+- A paste keeps its line breaks and never sends or approves anything. The box shows at most six lines of it. When a paste stops halfway for 2 s, keys are read as its text until its end arrives or you press `Ctrl+C`; the box says so.
 - You can type the next question while an answer runs; `Enter` then waits for the answer to end.
 
 **Stopping and leaving:**

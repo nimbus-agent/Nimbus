@@ -75,9 +75,16 @@ function connectorText(rows: readonly ConnectorRow[]): string {
 
 type Poll = Pick<IpcPollState<unknown>, "data" | "error" | "stale">;
 
+/** Nothing while the first answer is on its way or when none fired; that they are unknown is said. */
 function watcherPart(watchers: Poll, now: number): string {
+  if (watchers.data === undefined && watchers.error === null) {
+    return "";
+  }
   const rows = parseWatchers(watchers.data);
-  const fired = rows === null ? 0 : recentlyFired(rows, now).length;
+  if (rows === null) {
+    return " · watchers unavailable";
+  }
+  const fired = recentlyFired(rows, now).length;
   if (fired === 0) {
     return "";
   }
