@@ -453,3 +453,16 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     }
   });
 });
+
+describe("I5 — consent over LAN", () => {
+  test("consent.respond is refused over LAN by a WHOLE-namespace `consent` entry", async () => {
+    const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
+    expect(src).toMatch(/^\s*"consent",/m);
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      expect(() =>
+        checkLanMethodAllowed("consent.respond", { peerId: "peer:x", writeAllowed }),
+      ).toThrow(/ERR_METHOD_NOT_ALLOWED/);
+    }
+  });
+});

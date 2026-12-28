@@ -3,7 +3,7 @@ import type { ApiScope } from "../../clips/api-scopes.ts";
 import { ingestClip, validateClipInput } from "../../clips/clip-ingest.ts";
 import { addApiToken, generateClipToken, verifyApiToken } from "../../clips/clip-token-store.ts";
 import type { PdfClipRequest } from "../../clips/pdf/clip-pdf-service.ts";
-import { graphDeploymentSeam } from "../../deployment/graph-annotated.ts";
+import { deployEnvironmentsSeam, graphDeploymentSeam } from "../../deployment/graph-annotated.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import type { HttpWriteRateLimiter } from "../http-rate-limit.ts";
@@ -170,6 +170,7 @@ export async function resolveWriteRouteDeps(
     nowMs: opts.nowMs ?? ((): number => Date.now()),
     knownServices: resolveKnownServices(opts),
     graphDeployment: graphDeploymentSeam(writeDb, () => loadServiceConfigs(opts)),
+    deployEnvironmentsFor: deployEnvironmentsSeam(() => loadServiceConfigs(opts)),
     ...(scim === undefined ? {} : { scim }),
     ...(policy === undefined ? {} : { policy }),
     ...(messaging === undefined ? {} : { messaging }),

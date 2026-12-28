@@ -111,7 +111,6 @@ export function setupDeployRiskTests() {
         finished_at_ms: startedAtMs,
       },
       NOW,
-      { deployEnvironments: ["prod"] },
     );
   }
 

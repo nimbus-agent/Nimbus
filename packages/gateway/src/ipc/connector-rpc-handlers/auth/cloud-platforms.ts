@@ -21,7 +21,7 @@ async function persistAwsAccessKeyPair(
   if (reg === "" && prof === "") {
     throw new ConnectorRpcError(
       -32602,
-      "AWS key pair requires a default region or profile (connector.auth aws --region … or --profile …)",
+      "AWS key pair requires a default region or profile (connector.auth aws --aws-region … or --aws-profile …)",
     );
   }
   await writeConnectorSecret(vault, "aws", "access_key_id", ak);
@@ -128,7 +128,7 @@ export async function connectorAuthGcp(
   if (path === "") {
     throw new ConnectorRpcError(
       -32602,
-      "GCP requires a service account JSON key path (connector.auth gcp --credentials-json <path>)",
+      "GCP requires a service account JSON key path (connector.auth gcp --gcp-credentials-json <path>)",
     );
   }
   await writeConnectorSecret(vault, "gcp", "credentials_json_path", path);
