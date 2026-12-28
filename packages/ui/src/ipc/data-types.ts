@@ -13,6 +13,8 @@ export interface DeletePreflightResult {
   readonly vaultKeyCount: number;
   /** `git_blame_line` rows, for `blame` and `filesystem` only (absent from older gateways). */
   readonly blameLineCount?: number;
+  /** The people known only through this service, who go with it (absent from older gateways). */
+  readonly peopleCount?: number;
 }
 
 export interface DataExportResult {
@@ -52,7 +54,7 @@ export interface DataDeletePreflight {
   readonly syncTokensToDelete: number;
   readonly vaultEntriesToDelete: number;
   readonly vaultKeys: readonly string[];
-  readonly peopleUnlinked: number;
+  readonly peopleToDelete?: number;
 }
 
 export interface DataDeleteResult {

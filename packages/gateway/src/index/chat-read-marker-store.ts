@@ -5,8 +5,8 @@ import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
 /**
  * Chat read markers (V92, Phase 10 MB4). The ONLY writer of `chat_read_marker` (static D24 rule
  * `chat-read-marker-confined`); a syncable reaches it through the `setChatReadMarkers` capability,
- * which binds the service. The removal paths (`LocalIndex.removeConnectorIndexData`,
- * `commands/data-delete.ts`) call `deleteChatReadMarkersForService`. Reads are unrestricted.
+ * which binds the service. An owner erasure (`index/service-erasure.ts`) calls
+ * `deleteChatReadMarkersForService`. Reads are unrestricted.
  */
 export const CHAT_READ_MARKER_SERVICES = ["slack"] as const;
 export type ChatReadMarkerService = (typeof CHAT_READ_MARKER_SERVICES)[number];

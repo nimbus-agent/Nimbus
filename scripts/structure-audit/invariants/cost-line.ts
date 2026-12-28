@@ -13,8 +13,8 @@ import type { FileEntry, Violation } from "./_shared.ts";
 // `replaceCostLinesForMonth` capability that binds the source to the syncable's service);
 // `deleteCostImport` and `recordCostImport` in the store and the import (and, with `replaceCostLines`, Phase 8
 // S5a-3's `finops/watershed-import.ts`, the owner's Watershed export import); `deleteCostLinesBySource` in
-// the store, `index/item-store.ts` (`deleteAllItemsForService`, which `connector remove` reaches through
-// `LocalIndex.removeConnectorIndexData`) and `commands/data-delete.ts` (the two owner erasures);
+// the store and `index/item-store.ts` (`deleteAllItemsForService`, which both owner erasures reach, rule
+// `service-erasure`);
 // `pruneCostLinesBefore` in the store and `finops/cost-retention.ts`. Reads are unrestricted, so
 // no syncable, agent, RPC or other store can write a line around the import's reconciliation, or erase one.
 //
@@ -44,7 +44,7 @@ const NAME_RULES: ReadonlyArray<{ re: RegExp; allowed: readonly string[] }> = [
   { re: /\brecordCostImport\b/g, allowed: [STORE, IMPORT, WATERSHED] },
   {
     re: /\bdeleteCostLinesBySource\b/g,
-    allowed: [STORE, `${SRC}index/item-store.ts`, `${SRC}commands/data-delete.ts`],
+    allowed: [STORE, `${SRC}index/item-store.ts`],
   },
   { re: /\bpruneCostLinesBefore\b/g, allowed: [STORE, `${SRC}finops/cost-retention.ts`] },
   // Phase 8 S5a-2: the month's spend reaches only Climatiq's calculator, through its bound capability.
