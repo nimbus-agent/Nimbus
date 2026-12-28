@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798485931929,
+  "lastUpdate": 1798486555134,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "12f8e8727f4e680e53adbc1e558056809fcacf22",
-          "message": "feat(gateway): a PagerDuty incident of a service that declares data_models renders the Data Incident Brief (#2133)\n\nFollow-up to #2124 (the Data Incident Brief), settling the question that\nPR left open. Owner ruling OR-S4-DATA (2026-11-24, option 1).\n\n## What\nA PagerDuty incident whose bound `[ci.service.<id>]` declares\n`data_models` counts as a data incident and renders the Data Incident\nBrief. PagerDuty incidents carry no tag the index keeps, so the owner's\nown configuration is the tag: no connector data, no new config key.\n- `pagerdutyDataLane` (`incident/lanes/data.ts`) takes the indexed\n`data_model` graph entities whose key one of the service's globs matches\n(`matchesDataModelGlob`, at most 500 scanned, in key order) and builds\nthe same lane a Monte Carlo or Bigeye trigger gets (lineage, jobs by\nname, merged changes, the substrate gaps). `incident/assemble.ts` calls\nit for a non-Monte-Carlo, non-Bigeye trigger; a record with a data lane\nis stored as `incident_data`, as before.\n- Only PagerDuty: an unbound incident, a bound service with no\n`data_models`, a JSM alert and a Sentry issue keep the general brief. A\nbound service whose globs match no indexed model is still the data\nbrief, and says `No monitored table.` plus the gap that none was\nmatched, rather than hiding that the service is declared a data service.\n\n## Invariants\nI57 (a) unchanged: still local-index reads only, no model or network;\nthe lane is deterministic. No migration, no new invariant, HITL type,\negress class, IPC method or allowlist change.\n\n## Stated bounds\n- A glob can match models of unrelated incidents on the same service;\nthe lane is the service's data models, not the models this particular\nalert concerns (PagerDuty does not say). The brief's \"Monitored models\"\nheading therefore lists models of the SERVICE; the text is the same as\nfor a Monte Carlo item, so a reader should treat it as scope, not\ndiagnosis.\n- Only the first 500 indexed models (by key) are scanned.\n- A record assembled before this change keeps its stored Markdown until\nit next changes.\n\n## Tests\n`assemble-pd-data.test.ts`, from the real PagerDuty and JSM writers: a\nbound incident with `data_models` renders the data brief with only the\nmatching models; no match is still the data brief with no monitored\ntable; a bound service without `data_models`, an unbound incident and a\nJSM alert do not.\n\n## For the batch-docs PR\n- **roadmap.md**, \"Automatic incident assembly\": the *Still open* clause\n\"a PagerDuty event tagged `data` is not treated as a data trigger\"\nbecomes done: \"*(2026-11-24, OR-S4-DATA)* a PagerDuty incident whose\nbound service declares `data_models` is a data incident and renders the\nData Incident Brief.\"\n- **CHANGELOG draft:** `feat(gateway): a PagerDuty incident of a service\nthat declares data_models renders the Data Incident Brief`.\n- **CLAUDE.md / GEMINI.md:** append to the Data Incident Brief sentence:\n\"a PagerDuty incident whose bound `[ci.service.<id>]` declares\n`data_models` is a data incident too (OR-S4-DATA, 2026-11-24); it takes\nthe service's indexed models by glob.\"\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T09:54:17Z",
-          "tree_id": "fd0baf691467f4db779ed232311483cf5cc9b76f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/12f8e8727f4e680e53adbc1e558056809fcacf22"
-        },
-        "date": 1795514502968,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 192.2346971499992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.90519120000027,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 198.00057944999608,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1e8bde34d76091f371e289bc53022b2cfe930709",
+          "message": "refactor(gateway): one check for \"is this an object\" (#2811)\n\n52 files of the gateway each had their own copy of the same line: an object, not `null`, not an array. They now use `isRecord` from `util/json-object.ts`. Nine more files had their own copy of `asRecord`, the same check that answers the object or `undefined`; it now stands beside `isRecord`.\n\n**What the gateway does stays the same.** A removed function and the shared one differ only in names, line breaks and the order of the first two comparisons. A script compared the parsed code to find them; it did not search text.\n\n**Why `asRecord` moved.** It was in `connectors/unknown-record.ts`, and static rule D48 does not let cost code import from `connectors/`. The neutral folder `util/` has no such limit. The old file hands the function on, so its 273 importers stay as they are.\n\n**Left on purpose**\n- `isActiveDoc` (`packs/pack-layer-store.ts`): the same comparison, but a guard for another type.\n- `mcp-sink/outcome-ref.ts`: this file must stay free of imports (D32(f)).\n- Six checks that also look at the prototype. That is another rule.\n\n**Tested:** the pre-push gates and the type check of the tests; 7,254 tests that belong to the changed files of this pull request and its two sisters (the text of an error and the order of strings; the connectors' date reader). No changed file falls below the coverage floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T21:26:15+02:00",
+          "tree_id": "368fefc31a2fe534d30cecad9081ec3584d15e20",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1e8bde34d76091f371e289bc53022b2cfe930709"
+        },
+        "date": 1798486546650,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 288.4430824000039,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 289.68213200000173,
             "unit": "ms"
           }
         ]
