@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798443412603,
+  "lastUpdate": 1798445678951,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "580ab6fe27bb8da23fac96bb5de19d1f75b1ae16",
-          "message": "fix: clear the SonarCloud reliability issues on main (#2086)\n\nThe scanner ran out of memory from 2026-11-18 until #2082, so 34\nreliability issues reached main unscored and the main gate is ERROR\n(new_reliability_rating D). Each is fixed in code, behaviour-preserving:\n\n- S2871: trust-maintain's readdirSync().sort() takes compareCodeUnits,\n  the same UTF-16 order the default sort gave.\n- S8786: the heading, title and list-item regexes in postmortem-convert,\n  the e-mail regex in oncall-now-tool and the trailing-dot regex in\n  commit-limits (I54's path check) become linear loops; each is pinned\n  by an exhaustive differential test against the former regex.\n- S9383/S4822: server.stop() and FileSink writes are explicitly ignored\n  (void, or Promise.try(...).catch in the try/catch sites); the ffmpeg\n  exit promise gets its rejection handler.\n- S7758: codePointAt/fromCodePoint (equal for every comparison made;\n  zotero's surrogate check reads a pair as a code point above U+FFFF).\n- S7503, S7737, S2310, S6772: no-await async dropped (dispatchByMethod\n  is async, so a throw still rejects), a frozen NO_TTY default, a while\n  loop in statuspage's parser, and an explicit JSX text child.\n\nNo file of 500 lines or more grew.\n\nRules addressed: S2871 (1), S8786 (5), S9383/S4822 (9), S7758 (9), S7503\n(6), S7737 (2), S2310 (1), S6772 (1) = 34. Nothing was marked false\npositive and no rule was excluded.\n\nVerification: `bun run preflight:fast` passed; gateway, cli and ui\ntypecheck clean; `bun test` over every touched gateway/cli area (2,292\npass, 0 fail); the Incidents page vitest (17 pass). Each new\ndifferential test was red-proved by mutating the new loop.\n\nCore docs (CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README,\ncli-reference): unchanged, since no behaviour, command or invariant\nchanged.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved handling of Unicode text when truncating titles, reading\nincident and commit details, and processing labels.\n* Improved reliability when stopping local services and reporting audio\nrecording failures.\n* Strengthened handling of long or unusual text in on-call redaction and\npostmortem formatting, while preserving supported formats.\n* Improved consistency when parsing command-line options and ordering\nimported files.\n* **Tests**\n  * Added coverage for text parsing, redaction, and long-input handling.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T06:48:53Z",
-          "tree_id": "8b1fb92970a1fe80ddf99644ee8d994fe72d8948",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/580ab6fe27bb8da23fac96bb5de19d1f75b1ae16"
-        },
-        "date": 1795417042377,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 204.4408363500006,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 204.73028345000202,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 229.30542935000122,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e62c3078dd5595ef4d329a24ba012e60b2998e1c",
+          "message": "test: the linear-time checks stop once the growth is clear (#2747)\n\nTests only. Nothing changes for a user.\n\n`Drive: many open url( arguments are each read once` failed on #2727 by running into its 30 s limit, and \"every fence unclosed, no URL\" took 26.6 s in the same way. The cause is #2703. It added a full garbage collection before every timed scan, because this check had failed on macOS. That about doubled the time of these tests on the Linux runners: the Drive test went from 5–11 s to 17–30 s.\n\n- **A check stops as soon as the growth is clear.** It always timed 15 scans. Now it looks after two rounds of the three sizes and goes on, up to 15 rounds, only while the times are not clear. The collection before each scan stays, and so does the growth bound. The best time of each size is now kept over all rounds; before, each attempt began again.\n- **A slow scan is reported with its times.** It used to be cut off by the test's own limit, which says nothing about the scan. Measuring now ends after 20 s.\n- **Each Drive input has its own test**, so each has its own limit.\n- **The 3 s backstop is 6 s where coverage is counted.** Counting makes a scan about ten times as slow, and the largest scan of the slowest input came near 3 s on a slow run.\n- **A second test that failed because the runner was slow:** \"a hung apply reaches the caller with the runner's own text\" (`iac-runner.run-lock.test.ts`) gave the work before the runner's own timer 40 ms; production gives it 30 s. It has 5 s now. The test does not get slower, because only a runner that never answers waits it out.\n\nOn the Linux runners the linear-time tests took 75 to 244 s together in ten earlier runs, and 62 and 75 s in two runs with this change. The slowest one took 11 to 30 s, and 5 and 6.5 s now. On my computer (Windows) the file takes 9 s instead of 25 s.\n\n## How it was checked\n\nWith the scanner slowed down on purpose, the old and the new check gave the same verdict each time: both turn red when every `url(` also reads on to the end (three strengths; the weakest makes the largest scan about nine times as slow), and both miss the same weak one, a closer that is searched from the start each time. Two slower fence scans that search again for every unclosed opener turn the unclosed-fence test red too. An earlier version of this change had halved that input, and then the cheaper of the two passed, so the input has its old size again.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T10:04:37+02:00",
+          "tree_id": "418aa2bd1f5c1ef89b041e946f9ff8bdca4b3554",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e62c3078dd5595ef4d329a24ba012e60b2998e1c"
+        },
+        "date": 1798445670730,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 290.33345375000096,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 291.221743149995,
             "unit": "ms"
           }
         ]
