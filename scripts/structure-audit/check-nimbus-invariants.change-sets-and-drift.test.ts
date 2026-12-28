@@ -184,6 +184,17 @@ describe("D43 — the unused change set is discarded only by the executor's own 
     expect(rules([...GOOD, file(OTHER, "// iac_cloudformation_changeset_discard")])).toEqual([]);
   });
 
+  test("(c) the action type is spelled in the HITL frozen set; the executor uses the constant", () => {
+    const literal = '  "iac.cloudformation.changeset.discard",';
+    const frozenSet = "packages/gateway/src/engine/executor/hitl-required.ts";
+    expect(rules([...GOOD, file(frozenSet, literal)])).toEqual([]);
+    expect(rules([...GOOD, file(frozenSet, "IAC_DISCARD.actionType;")])).toEqual([
+      "discard-name-confined",
+    ]);
+    expect(rules(swap(`${EXECUTOR_GOOD}${literal}\n`))).toEqual(["discard-name-confined"]);
+    expect(rules(swap(`${EXECUTOR_GOOD}IAC_DISCARD.actionType;\n`))).toEqual([]);
+  });
+
   test("(b) FAILS when the discard is reachable after a dispatch (dispatched set after it)", () => {
     const late = EXECUTOR_GOOD.replace(
       "      dispatched = true;\n      return await this.connectors.dispatch(x);",

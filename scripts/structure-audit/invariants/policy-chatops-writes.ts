@@ -411,13 +411,13 @@ export function checkConnectorWriteConfinement(files: readonly FileEntry[]): Vio
 }
 
 // D21 (I27): the outbound-share HITL action-type literal `share.publish` may be NAMED only in the
-// executor (the HITL frozen-set membership, I2) and the share-gate (the sole gateway-side gating
+// executor's HITL frozen set (I2) and the share-gate (the sole gateway-side gating
 // site). The share signing private-key Vault-key literal `share.signing.privkey` may be NAMED only
 // in share-keypair.ts (its single home). Any other reference would let a caller register or gate a
 // share publish out of band — bypassing the local owner's HITL gate (I27) — or compose the signing
 // key outside the keypair module (a Vault-keyspace leak, Non-Negotiable #3). Test files are exempt.
 const D21_PUBLISH_ALLOWED = [
-  "packages/gateway/src/engine/executor.ts",
+  "packages/gateway/src/engine/executor/hitl-required.ts",
   "packages/gateway/src/share/share-gate.ts",
   "packages/gateway/src/share/share-forward.ts", // I27 second emit chokepoint (re-forward HITL)
 ];

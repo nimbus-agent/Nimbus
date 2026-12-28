@@ -44,7 +44,8 @@ describe("I55 SA4 — a scheduled run is unattended: a rule or a block, never a 
 
   test("the unattended builder takes no client and no consent coordinator, and uses a channel that denies", async () => {
     const src = stripComments(await read("packages/gateway/src/engine/run-ask.ts"));
-    expect(src).toMatch(
+    const params = await read("packages/gateway/src/engine/run-ask/param-types.ts");
+    expect(stripComments(params)).toMatch(
       /export type UnattendedWorkflowWriteExecutorParams = Omit<\s*WorkflowWriteExecutorParams,\s*"clientId" \| "consentCoordinator"\s*>/,
     );
     const at = src.indexOf("export function buildUnattendedWorkflowWriteExecutor(");

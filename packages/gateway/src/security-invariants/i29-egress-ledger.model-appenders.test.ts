@@ -7,7 +7,12 @@ import {
   checkEmbeddingConstructorConfinement,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { REPO_ROOT, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  REPO_ROOT,
+  read,
+  readDirFiles,
+  readSplitModule,
+} from "../../test/helpers/security-invariants.ts";
 import { makeEgressSink, NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
 import { egressHead } from "../egress/egress-verify.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
@@ -30,16 +35,18 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // `RunAskParams.egressSink` is now a required field, consumed directly (`p.egressSink`) — the
     // file no longer imports `makeEgressSink`/`NULL_EGRESS_SINK` as VALUES (only `EgressSink` as a
     // type) or constructs a sink itself, so it cannot silently manufacture a no-op fallback.
-    const src = await read("packages/gateway/src/engine/run-ask.ts");
-    expect(src).toContain("egressSink: EgressSink;");
-    expect(src).not.toContain("egressSink?: EgressSink");
-    expect(src).toContain("p.egressSink");
+    // The field is declared in `run-ask/param-types.ts`; the absences are read over every module.
+    const params = await read("packages/gateway/src/engine/run-ask/param-types.ts");
+    const whole = await readSplitModule("packages/gateway/src/engine/run-ask.ts");
+    expect(params).toContain("egressSink: EgressSink;");
+    expect(whole).not.toContain("egressSink?: EgressSink");
+    expect(await read("packages/gateway/src/engine/run-ask.ts")).toContain("p.egressSink");
     // Neither NULL_EGRESS_SINK nor makeEgressSink is imported as a VALUE from egress-ledger.ts —
     // only the EgressSink TYPE is imported — so the file has nothing to build a fallback sink from.
     // (Matched against the import line specifically: both names legitimately appear in doc-comment
     // prose above, e.g. "a caller ... must pass `NULL_EGRESS_SINK` explicitly".)
-    expect(src).not.toMatch(
-      /import\s*\{[^}]*(NULL_EGRESS_SINK|makeEgressSink)[^}]*\}\s*from\s*"\.\.\/egress\/egress-ledger\.ts"/,
+    expect(whole).not.toMatch(
+      /import\s*\{[^}]*(NULL_EGRESS_SINK|makeEgressSink)[^}]*\}\s*from\s*"(?:\.\.\/)+egress\/egress-ledger\.ts"/,
     );
   });
 

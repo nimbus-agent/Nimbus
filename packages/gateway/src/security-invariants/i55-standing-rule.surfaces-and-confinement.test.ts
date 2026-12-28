@@ -4,7 +4,12 @@ import {
   RULE_ANCHORS,
 } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles, readTauriBridge } from "../../test/helpers/security-invariants.ts";
+import {
+  read,
+  readDirFiles,
+  readSplitModule,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
 import { NOW as i55Now } from "../connectors/connector-writes/standing-fixtures.test-helpers.ts";
 import { baseScenario as i55BaseScenario } from "../connectors/connector-writes/standing-scenarios.test-helpers.ts";
@@ -46,7 +51,8 @@ describe("I55 — a standing rule approves a write only inside approvalPhase, fo
     const at = askSrc.indexOf("function newWorkflowWriteExecutor(");
     const body = askSrc.slice(at, askSrc.indexOf("\n}\n", at));
     expect(body).toMatch(/standingRules:\s*createStandingRuleDeps\(/);
-    expect(askSrc.match(/standingRules\s*:/g) ?? []).toHaveLength(1);
+    const askWhole = stripComments(await readSplitModule("packages/gateway/src/engine/run-ask.ts"));
+    expect(askWhole.match(/standingRules\s*\??:/g) ?? []).toHaveLength(1);
     // The model door's and the ask turn's executors have none.
     const door = askSrc.slice(
       askSrc.indexOf("export function buildModelWriteExecutor("),
@@ -103,7 +109,10 @@ describe("I55 — a standing rule approves a write only inside approvalPhase, fo
     const src = stripComments(await read("packages/gateway/src/engine/executor.ts"));
     // The delegation fallback is the one owner-only predicate, which names both standing types.
     expect(src).toMatch(/isOwnerOnlyActionType\(action\.type\)/);
-    expect(src).toMatch(/function isOwnerOnlyActionType[\s\S]*?isStandingRuleActionType\(type\)/);
+    const predicate = await read("packages/gateway/src/engine/executor/hitl-required.ts");
+    expect(stripComments(predicate)).toMatch(
+      /function isOwnerOnlyActionType[\s\S]*?isStandingRuleActionType\(type\)/,
+    );
   });
 
   test("a standing.create answered by --yes (auto), a script or an old client (unknown) is refused; only a human counts", async () => {

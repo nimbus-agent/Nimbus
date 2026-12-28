@@ -8,7 +8,8 @@ the preflight-gate manifest.
 ## Running it
 
 - `bun run mutation` — mutate the configured security core
-  (`engine/executor.ts` and `engine/tool-output-envelope.ts`).
+  (`engine/executor.ts`, its HITL set `engine/executor/hitl-required.ts` and
+  `engine/tool-output-envelope.ts`).
 - `bun run mutation:diff` — mutate only the `packages/gateway/src/*.ts` files
   changed vs the base ref (`origin/main`, falling back to local `main`). An empty
   diff exits cleanly without running Stryker.
@@ -39,6 +40,9 @@ First run, security core:
 |---|---|---|---|
 | `engine/tool-output-envelope.ts` | **100.00%** | 14 | 0 |
 | `engine/executor.ts` | 35.21% (scope-limited — see below) | 75 | 138 |
+
+This run is older than `engine/executor/hitl-required.ts`: the HITL set was still part of
+`engine/executor.ts`, and its mutants count in that row.
 
 **`tool-output-envelope.ts` → 100%.** The first run surfaced 3 survivors in
 `escapeAttr`: a mutant replacing the entity with `""` (dropping `&`/`<`/`>` rather

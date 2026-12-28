@@ -247,7 +247,7 @@ describe("D51 - the model's door to saved generated tools stays confined (I60)",
       "toolgenModelAsk?: X; export function getAgentRequestToolgenModelAsk() {}",
     ),
     file(`${SRC}engine/run-ask.ts`, "store.toolgenModelAsk = x;"),
-    file(`${SRC}engine/executor.ts`, 'const s = new Set(["tool.model.invoke"]);'),
+    file(`${SRC}engine/executor/hitl-required.ts`, 'const s = new Set(["tool.model.invoke"]);'),
   ];
   const rules = (files: FileEntry[]): string[] =>
     checkToolgenModelDoorConfinement(files).map((v) => v.rule);
@@ -268,6 +268,11 @@ describe("D51 - the model's door to saved generated tools stays confined (I60)",
     expect(rules([...GOOD, file(`${SRC}ipc/other.ts`, body)])).toContain(
       "toolgen-model-door-confined",
     );
+  });
+
+  test("(f) the type sits in the HITL frozen set, not in the executor's facade", () => {
+    const facade = file(`${SRC}engine/executor.ts`, 'const s = new Set(["tool.model.invoke"]);');
+    expect(rules([...GOOD, facade])).toEqual(["toolgen-model-door-confined"]);
   });
 
   test("the type inside a longer string (a diagnostic) is not the type", () => {

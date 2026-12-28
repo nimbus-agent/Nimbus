@@ -2,8 +2,8 @@
 // variant of the no-LLM error, and the latency record. Moved out of `run-ask.ts` unchanged (Phase 12 slice 5
 // offsets that baselined file); `run-ask.ts` is the caller.
 import { GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
-import type { RunAskParams } from "../run-ask.ts";
 import { runAskLog } from "./log.ts";
+import type { RunAskParams } from "./param-types.ts";
 
 /**
  * Whether this turn runs on a demo-rooted gateway (I41). DERIVED from the required `paths` — never a second flag a
