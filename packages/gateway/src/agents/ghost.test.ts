@@ -1,11 +1,11 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
-import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import type { SendFederatedOverWireOptions } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { emitGhostBrief, runGhost } from "./ghost.ts";
+import { syncSymbol } from "./testing/teammate.test-helpers.ts";
 
 /**
  * Polls `predicate()` until it returns true or the deadline passes.
@@ -26,18 +26,10 @@ async function waitForNotify(
 
 const SELF: BoxKeypair = { publicKey: new Uint8Array(32), secretKey: new Uint8Array(32) };
 
-function freshDb(): Database {
-  const db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, 38);
-  return db;
-}
-
 describe("runGhost", () => {
-  it("ranks contacts by expertise and pulls matching context, suppressing dead symbols", async () => {
-    const db = freshDb();
-    db.run(
-      "INSERT INTO graph_entity (id, type, label, external_id) VALUES ('e1','symbol','src/auth.ts','x')",
-    );
+  it("ranks contacts by expertise and pulls matching context", async () => {
+    const db = openMigratedMemoryDb();
+    syncSymbol(db, "src/auth.ts", "signIn");
     const index = new LocalIndex(db);
     index.addLanPeer({
       peerId: "peer:aa",
@@ -94,7 +86,7 @@ describe("runGhost", () => {
   });
 
   it("emits a gap when there are no paired peers", async () => {
-    const db = freshDb();
+    const db = openMigratedMemoryDb();
     const index = new LocalIndex(db);
     const brief = await runGhost(
       { file: "auth.ts", namespaces: ["ns"] },
@@ -113,9 +105,8 @@ describe("runGhost", () => {
     db.close();
   });
 
-  it("suppresses commit context when the symbol no longer exists locally", async () => {
-    const db = freshDb();
-    // NOTE: do NOT insert a graph_entity for the token, so symbolExistsLocally is false.
+  it("leaves out a commit when no code indexed here has the file", async () => {
+    const db = openMigratedMemoryDb();
     const index = new LocalIndex(db);
     index.addLanPeer({
       peerId: "peer:aa",
@@ -134,7 +125,7 @@ describe("runGhost", () => {
             {
               id: "c1",
               service: "github",
-              type: "commit",
+              type: "git_commit",
               title: "old commit gone.ts",
               snippet: "",
               modifiedAt: 5,
@@ -163,18 +154,16 @@ describe("runGhost", () => {
         notify: () => {},
       },
     );
-    // commit dropped (symbol absent), PR kept -> one finding, context has only the PR.
+    // The commit is dropped and the PR kept: one finding, whose context has only the PR.
     expect(brief.findings).toHaveLength(1);
     expect(brief.findings[0]?.rank).toBe("medium");
     expect(brief.findings[0]?.context.map((c) => c.title)).toEqual(["PR about gone.ts"]);
     db.close();
   });
 
-  it("excludes peers whose expertise rank is none", async () => {
-    const db = freshDb();
-    db.run(
-      "INSERT INTO graph_entity (id, type, label, external_id) VALUES ('e1','symbol','src/auth.ts','x')",
-    );
+  it("counts a teammate as low when their gateway gives no rank, since their items name the file", async () => {
+    const db = openMigratedMemoryDb();
+    syncSymbol(db, "src/auth.ts", "signIn");
     const index = new LocalIndex(db);
     index.addLanPeer({
       peerId: "peer:bb",
@@ -214,15 +203,13 @@ describe("runGhost", () => {
         notify: () => {},
       },
     );
-    expect(brief.findings).toHaveLength(0);
+    expect(brief.findings.map((f) => [f.expert, f.rank])).toEqual([["Bob", "low"]]);
     db.close();
   });
 
   it("sorts findings by expertise weight (high before low) and drops non-matching items", async () => {
-    const db = freshDb();
-    db.run(
-      "INSERT INTO graph_entity (id, type, label, external_id) VALUES ('e1','symbol','src/auth.ts','x')",
-    );
+    const db = openMigratedMemoryDb();
+    syncSymbol(db, "src/auth.ts", "signIn");
     const index = new LocalIndex(db);
     index.addLanPeer({
       peerId: "peer:aa",
@@ -305,10 +292,8 @@ describe("runGhost", () => {
   });
 
   it("drops a ranked peer that returned no matching context, and uses peerId when the displayName is null", async () => {
-    const db = freshDb();
-    db.run(
-      "INSERT INTO graph_entity (id, type, label, external_id) VALUES ('e1','symbol','src/auth.ts','x')",
-    );
+    const db = openMigratedMemoryDb();
+    syncSymbol(db, "src/auth.ts", "signIn");
     const index = new LocalIndex(db);
     // peer:aa is ranked but every item misses the token => skipped (br: matched.length === 0 +
     // context.length === 0). peer:bb has a null displayName but a matching item => suggestedContact
@@ -384,7 +369,7 @@ describe("runGhost", () => {
   });
 
   it("emitGhostBrief threads an injected synthesis runner into the brief pipeline", async () => {
-    const db = freshDb();
+    const db = openMigratedMemoryDb();
     const index = new LocalIndex(db);
     const events: Array<{ method: string; params: unknown }> = [];
     let runnerCalls = 0;
@@ -426,7 +411,7 @@ describe("runGhost", () => {
   });
 
   it("emitGhostBrief notifies ghost.briefReady with the brief", async () => {
-    const db = freshDb();
+    const db = openMigratedMemoryDb();
     const index = new LocalIndex(db);
     const events: Array<{ method: string; params: unknown }> = [];
     const res = await emitGhostBrief(

@@ -169,7 +169,7 @@ describe("hasRequiredParams", () => {
 
 describe("constants", () => {
   it("names the federated agents and the since presets", () => {
-    expect([...FEDERATED_AGENTS].sort()).toEqual(["ghost", "huddle"]);
+    expect([...FEDERATED_AGENTS].sort()).toEqual(["conflicts", "ghost", "huddle", "janitor"]);
     expect(SINCE_PRESETS.map((s) => s.label)).toEqual([
       "Default",
       "24 hours",

@@ -22,8 +22,8 @@ const MAX_SERVICE_LEN = 64;
 
 /**
  * How long to wait for a brief. The default is 60 s, no shorter, because the federation-touching
- * agents (`getPeerContext`, `getTeamHuddle`, `checkResourceUsage`) wait on paired peers, not just the
- * local index.
+ * agents (`findConflicts`, `getPeerContext`, `getTeamHuddle`, `checkResourceUsage`) wait on paired
+ * peers, not just the local index.
  *
  * Configurable by environment because MCP clients impose their own transport timeouts and those
  * differ per editor: an operator whose client gives up sooner wants this lower, so the tool returns
@@ -138,7 +138,7 @@ const DEFS: readonly AgentToolDef[] = [
     tool: "findConflicts",
     agent: "conflicts",
     description:
-      "Warn of work-in-progress collisions before editing a file — teammates with an open PR or assigned ticket touching the same code.",
+      "Warn of work-in-progress collisions before editing a file — paired teammates' recent pull requests, tickets and commits that name it, whether or not they are still open. Reaches the network beyond this machine.",
     schema: { file: z.string() },
     build: (a) => ({ file: str(a, "file") }),
   },

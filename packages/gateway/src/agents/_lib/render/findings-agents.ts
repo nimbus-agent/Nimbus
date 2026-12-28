@@ -2,6 +2,7 @@ import type {
   CatchupBrief,
   ConflictBrief,
   ConflictFinding,
+  ConflictType,
   ExpertBrief,
   ExpertFinding,
   GhostBrief,
@@ -118,10 +119,19 @@ export function renderGhost(brief: GhostBrief, opts?: RenderOpts): string {
   return assembleBrief(header, [body], brief, opts);
 }
 
+/**
+ * What a collision is called. A teammate's answer says neither whether a pull request is still open nor whose ticket
+ * it is, so these words claim less than the type's own names.
+ */
+const COLLISION_WORDS: Readonly<Record<ConflictType, string>> = Object.freeze({
+  open_pr: "pull request",
+  assigned_ticket: "ticket",
+  recent_commit: "commit",
+  open_branch: "branch",
+});
+
 function renderConflictFinding(f: ConflictFinding): string {
-  return `- **${f.who ?? f.peerId}** — ${f.collisionType.replaceAll("_", " ")}: ${f.title} (\`${
-    f.service
-  }\`)`;
+  return `- **${f.who ?? f.peerId}** — ${COLLISION_WORDS[f.collisionType]}: ${f.title} (\`${f.service}\`)`;
 }
 
 export function renderConflict(brief: ConflictBrief, opts?: RenderOpts): string {

@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { symbolExistsLocally } from "../agents/_lib/match-token.ts";
 import { deleteItemByPrimaryKey, upsertIndexedItemForSync } from "../index/item-store.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { eraseOwnershipGraph } from "../ownership/ownership-erasure.ts";
@@ -82,9 +81,8 @@ describe("a function that is gone from the code", () => {
     const d = db();
     indexFunction(d, "src/cart.ts", "total");
     const gone = indexFunction(d, "src/cart.ts", "applyCoupon");
-    expect(symbolExistsLocally(d, "applyCoupon")).toBe(true);
+    expect(labels(d, "symbol")).toEqual(["applyCoupon — src/cart.ts", "total — src/cart.ts"]);
     deleteItemByPrimaryKey(d, gone);
-    expect(symbolExistsLocally(d, "applyCoupon")).toBe(false);
     expect(labels(d, "symbol")).toEqual(["total — src/cart.ts"]);
     expect(relations(d)).toEqual([
       "src/cart.ts in_repo /shop",

@@ -36,9 +36,9 @@ export const FLEET_SWEEP_SUPPORT = Object.freeze({
     accepts: Object.freeze({ services: "service" }),
     reason: null,
   }),
-  // `file` resolves through `resolveMatchToken` — an exact symbol-LABEL match first, then a fuzzy
-  // basename LIKE. A path sweep would hand every `index.ts` the same fuzzy token; the symbol's full
-  // label takes the exact arm. Labels collide across kind/root (a stated bound, spec § 10).
+  // `file` takes a symbol's LABEL as the file the symbol is in. Labels collide across kind/root (a
+  // stated bound, spec § 10). A sweep of these two is accepted but reports nothing: both speak only
+  // of teammates, and a sweep asks none (`sweep` in `fleet-invoker.ts`).
   "agents.ghost": Object.freeze({ accepts: Object.freeze({ symbols: "file" }), reason: null }),
   "agents.conflicts": Object.freeze({ accepts: Object.freeze({ symbols: "file" }), reason: null }),
   "agents.glossary": Object.freeze({ accepts: Object.freeze({ terms: "term" }), reason: null }),

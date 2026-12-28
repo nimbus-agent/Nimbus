@@ -9,8 +9,8 @@ const CONCURRENCY = 4;
 // ── Runs, legs and check runs ─────────────────────────────────────────────────────────────────
 
 const PR_LEG = /^PR quality — Cross-platform \(([^(){}]+)\)$/;
-/** The push legs; the Linux one never retries, so it is not read. */
-const PUSH_LEG = /(?:^|\/ )Unit \+ Coverage — ((?:macos|windows)-[\w.-]+)$/;
+/** The push legs, `windows-2025, 1/2` or `macos-15`; the Linux one never retries, so it is not read. */
+const PUSH_LEG = /(?:^|\/ )Unit \+ Coverage — ((?:macos|windows)-[\w.-]+(?:, \d+\/\d+)?)$/;
 
 /** The leg a check run is, by its name — or `undefined` when it is not a retrying test leg. */
 export function legLabel(checkRunName: string): string | undefined {
@@ -43,7 +43,7 @@ async function mapConcurrent<T, R>(
 export interface LegResult extends LegRetry {
   /** The job page. */
   readonly url: string;
-  /** `windows-2025, 2/2`, `macos-15`, `windows-2025 (push)`, … */
+  /** `windows-2025, 2/2`, `macos-15`, `windows-2025, 1/2 (push)`, … */
   readonly leg: string;
   readonly event: string;
   readonly runCreatedAt: string;

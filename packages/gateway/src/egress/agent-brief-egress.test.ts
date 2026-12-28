@@ -1,8 +1,11 @@
 // packages/gateway/src/egress/agent-brief-egress.test.ts
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { EXTERNAL_AGENT_NAMES } from "../ipc/agents-rpc.ts";
 import { recordAgentBriefEgress } from "./agent-brief-egress.ts";
 import { verifyEgressChain } from "./egress-verify.ts";
 
@@ -93,6 +96,37 @@ test("federation-touching agents record a distinguishable destination", () => {
     }>
   ).map((r) => r.destination);
   expect(dests).toEqual(["mcp+federation", "mcp+federation", "mcp"]);
+  db.close();
+});
+
+test("every agent that asks paired teammates is recorded as one that does, and no other agent is", () => {
+  // Read from the handlers, so that an agent which starts to ask teammates cannot be missed here.
+  const folder = join(import.meta.dir, "..", "ipc", "agents-rpc");
+  const asking = readdirSync(folder)
+    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+    .flatMap((name) => [
+      ...readFileSync(join(folder, name), "utf8").matchAll(
+        /federatedAgentBase\(ctx, newSessionId\("(\w+)"\)\)/g,
+      ),
+    ])
+    .map((match) => match[1] ?? "");
+  expect(asking.toSorted()).toEqual(["conflicts", "ghost", "huddle", "janitor", "preflight"]);
+
+  const db = ledgerDb();
+  const agents = [...new Set([...EXTERNAL_AGENT_NAMES, ...asking])].toSorted();
+  for (const agent of agents) {
+    recordAgentBriefEgress(db, {
+      sourceType: "mcp",
+      method: `agents.${agent}`,
+      params: {},
+      clientId: "c1",
+      now: 1,
+    });
+  }
+  const marked = db
+    .query(`SELECT method FROM egress_ledger WHERE destination = 'mcp+federation' ORDER BY id`)
+    .all() as { method: string }[];
+  expect(marked.map((row) => row.method)).toEqual(asking.toSorted().map((a) => `agents.${a}`));
   db.close();
 });
 

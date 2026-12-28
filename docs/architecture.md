@@ -2336,8 +2336,8 @@ All built-in agents follow the pattern above. The IPC dispatcher lives in `packa
 | 5 (T3 PR 1) | `expert` | `nimbus expert <topic-or-file>` | `agents.expert` | ✅ Shipped 2026-05-09 — ranks people with the most context on a file or topic from indexed PR authorship, review participation, and incident involvement |
 | 5 (T3 PR 2) | `impact` | `nimbus impact <file-or-PR-url>` | `agents.impact` | ✅ Shipped 2026-05-09 — reverse-dependency blast radius across services, pipelines, dashboards, and on-call rotations |
 | 5 (T3 PR 3) | `catchup` | `nimbus catchup --since <duration>` | `agents.catchup` | ✅ Shipped 2026-05-10 — personalised retrospective digest weighted by the user's historical involvement; three-tier self-person resolver |
-| 6a | `ghost` | `nimbus ghost <file> [--namespace <n>]` | `agents.ghost` | ✅ Shipped 2026-06-11 — ranks teammates by file expertise across paired peers (federated `federation.expertise` fan-out), surfaces matching PRs/issues/commits; emits `ghost.briefReady`; read-only, no message sent |
-| 6a | `conflicts` | `nimbus conflicts <file> [--namespace <n>]` | `agents.conflicts` | ✅ Shipped 2026-06-11 — warns of work-in-progress collisions (open PR / assigned ticket / recent commit / open branch) before editing a file; emits `conflicts.briefReady`; read-only |
+| 6a | `ghost` | `nimbus ghost <file> [--namespace <n>]` | `agents.ghost` | ✅ Shipped 2026-06-11 — surfaces paired teammates' PRs, issues, incidents and commits that name the file, and ranks those teammates (`federation.expertise`, asked only of them); emits `ghost.briefReady`; read-only, no message sent |
+| 6a | `conflicts` | `nimbus conflicts <file> [--namespace <n>]` | `agents.conflicts` | ✅ Shipped 2026-06-11 — warns of work-in-progress collisions (teammates' recent pull requests, tickets and commits that name the file) before editing it; emits `conflicts.briefReady`; read-only |
 | 6a | `huddle` | `nimbus huddle [--since <ms>] [--namespace <n>]` | `agents.huddle` | ✅ Shipped 2026-06-11 — team-scoped morning briefing aggregating each teammate's recent PRs, tickets, and incidents across paired peers; emits `huddle.briefReady`; read-only |
 | 6b | `janitor` | `nimbus janitor <resource-ref> [--idle-days N] [--cleanup <action.type>] [--allow-gaps] [--json]` | `agents.janitor` | ✅ Shipped 2026-06-12 — flags idle cloud resources from the federated action-request surface and proposes a HITL-gated cleanup action; read-only until the owner approves |
 | 6b | `preflight` | `nimbus preflight <ref> --namespace <ns> [--strict] [--json]` | `agents.preflight` | ✅ Shipped 2026-06-12 — blast-radius preflight over a peer namespace before a change lands (`nimbus preflight approve <request-id>` responds to a federated request); read-only |
@@ -2831,18 +2831,15 @@ Passing the ABSOLUTE `path.join(root, rel)` lets `resolveOwnershipPath` resolve 
 one root even when two roots contain the same relative path, and the root node (`rel = ""`)
 reaches its `matchRootItself` arm.
 
-**Why `symbols`, not `paths`, for `ghost`/`conflicts`.** Their `file` parameter goes through
-`agents/_lib/match-token.ts`'s `resolveMatchToken`: an exact `graph_entity` symbol-label match,
-then a fuzzy basename `LIKE '%<basename>%'`. A path sweep would hand every `index.ts` the same
-fuzzy token and produce hundreds of briefs about whichever symbol matched first; passing the full
-label takes the exact-match arm instead. **Labels are not unique per symbol** — a second
-review-found correction to an earlier draft, which had assumed they were: the symbol's external id
-includes its `kind` and `root` (`sym:<root>:<file>:<name>:<kind>`), but the label does not, so a
-function and a type of the same name in the same file — or the same file indexed under two roots —
-share one label. The enumerator takes DISTINCT labels, so each collision is ONE subject, and the
-agent resolves it to one of the colliding entities (`LIMIT 1`). This is stated as a bound (below),
-not fixed: changing what the agent's `file` parameter can express is an agent change, not an
-enumeration one.
+**A `symbols` sweep of `ghost`/`conflicts` reports nothing.** Both speak only of teammates, and a
+sweep stays local: `fleet/fleet-invoker.ts` marks each subject of a sweep (`sweep`), the handlers turn
+that into a question that asks nobody, and the brief says so in its gaps. Their `file` parameter takes
+a path or a symbol's label (`agents/_lib/asked-file.ts` reads the label as the file the symbol is in).
+**Labels are not unique per symbol** — a review-found correction to an earlier draft, which had assumed
+they were: the symbol's external id includes its `kind` and `root`
+(`sym:<root>:<file>:<name>:<kind>`), but the label does not, so a function and a type of the same name
+in the same file — or the same file indexed under two roots — share one label. The enumerator takes
+DISTINCT labels, so each collision is ONE subject. This is stated as a bound (below), not fixed.
 
 **Not enumerable, with the reason recorded in the map rather than a `Set` exclusion:** `why` (needs
 a line; a file-level sweep is not what it briefs), `expert` (a free-text topic has no corpus to
