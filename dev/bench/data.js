@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798484297833,
+  "lastUpdate": 1798484937930,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "973c19e12f4cb357ac28f7105cf2e4231c8bbe6c",
-          "message": "feat(gateway): nimbus incident investigate --synthesize rewrites an investigation's prose with the model, keeping actions, leads, gaps and freshness verbatim (#2126)\n\nIncident engine, Phase 10 \"Deep automated investigation\"\n(`--synthesize`). Stream C3 of 3. **Based on C2 (#2124)**: it adds the\n22nd brief kind beside C2's 21st, and both touch the brief-kind\nregistry. Merge C2 first, or merge this into C2's branch; the diff here\nis only the C3 commit.\n\n## What\n- `nimbus incident investigate <id> --synthesize` (IPC\n`incident.investigateSynthesize { id }`) offers the FINISHED\ninvestigation to the existing `synthesize()` and returns `{ recordId,\nversion, markdown, synthesis }`. The investigation itself is unchanged:\nbuilt from the local index only, no model, no live call\n(`incident/investigate.ts` untouched).\n- A new brief kind, `incident_investigation` (the 22nd). The model\nrewrites the summary, the Sentry issues, the data-quality context and\nthe other open records. Four sections are RESERVED (I31): `## What\nNimbus did` (who decided what), `## Leads` (candidates with their\ntiming, never a cause), `## Gaps` and `## Data freshness`. They are held\nback from the model, rebuilt from the brief by `reservedBlocksFor`, and\nre-attached verbatim; a rewrite that invents or edits one is stripped or\ndiscarded (a test feeds a model that invents a cause under `## Leads`).\n- Follows the post-mortem's `--synthesize` pattern exactly: attended,\nowner kinds only, the existing ledgered runner\n(`agents.incident_investigation`), the code in\n`investigation/investigation-synthesis.ts` OUTSIDE `incident/**` (static\nD46(a): no runner under `incident/`), fallback to the deterministic\nbrief with the discarded-synthesis footer on any failure, and with no\nusable model the reply is the plain investigation and\n`synthesis.attempted` is `false`.\n- CLI: `--synthesize` on `investigate` only (a second flag, or on\nanother verb, is a usage error); a line under the text says whether the\nmodel was used and by which model, or why this is the deterministic\ninvestigation; the request gets the long (batch) timeout.\n- `synthesize.ts` (a file-size baseline file) shrank 527 to 448: its\nfooters moved unchanged to `synthesis-footers.ts`, so the new arm does\nnot grow it.\n\n## Invariants\n- I57 (a) / D46(a): nothing under `incident/**` reaches a model; the\nrunner meets the investigation only in `investigation/` and the RPC.\n- I31: `RESERVED_HEADINGS_BY_KIND` and the all-kinds coverage table are\ntotal over the new kind (compile-time), and the I31 dispatch scraper\nsees the new `brief.kind === \"incident_investigation\"` arm. I11: the\nmodel's input is enveloped as `agents.incident_investigation`. I29: the\nmodel call is ledgered by the existing provider decorator.\n- LAN: the `incident` namespace is forbidden as a whole; pinned for the\nnew method. Tauri: not on the allowlist (`ALLOWED_METHODS` unchanged).\nNo migration (schema stays V105 on this branch; V106 is #2122), no new\ninvariant, HITL type, egress class or static rule number.\n\n## Stopped on an owner question: \"a model-written scribe draft\"\nTwo parts of this row are not settled by it, and I built neither.\n1. **The scribe is unattended and OR-10-8 says no model runs\nunattended.** `[incident.scribe]` queues a draft per new record version\non a timer. A model there would send record content (titles, timeline\ntext from providers) to a model with nobody present. Options: (a) **keep\nthe scribe model-free and add an owner-requested `nimbus incident update\n<id> --synthesize`** (recommended; it is the same pattern as this PR and\nthe post-mortem); (b) a new opt-in `[incident.scribe] synthesize =\ntrue`, which is a new ruling about unattended model use and should be\nlocal-model-only in the style of I38 if allowed at all.\n2. **An update draft is plain chat text, not a section brief.** The I31\nmachinery protects named sections, but `renderIncidentUpdate` produces a\nshort text with disclosure lines inside it (\"timing only, not a proven\ncause\", \"Drafted by Nimbus from the local index ... Not checked with the\nprovider.\"). Recommendation for (a): a new brief kind `incident_update`\nwhose factual block and footer are reserved and re-attached verbatim,\nwith the model writing only a short lead paragraph; the result is posted\nonly through the existing HITL-gated `--send`. Because model words would\nthen be posted to a channel under the owner's name (an injection path\nfrom provider text into a channel), this deserves an explicit ruling\nrather than my choosing it.\nI did not touch `incident-update/**` or the scribe.\n\n## Stated bounds\n- The model sees provider text (Sentry titles, the trigger title) inside\nthe I11 envelope, as the post-mortem draft does. Reply quality is the\nmodel's.\n- The deterministic fallback is the same bytes as `renderInvestigation`\nplus a footer (a test pins the equality), so `--synthesize` can only add\nprose to what the index already says. (When the brief has no gaps, the\ndeterministic render keeps an empty `## Gaps` heading as the plain\nrender does; a synthesized brief reserves `## Gaps` only with content,\nso it omits it then.)\n- The investigation is still index-only: the spec's live fan-out\n(Datadog, Grafana, New Relic, CloudWatch) and any AgentCoordinator use\nremain unbuilt.\n\n## Tests\n- `investigation-rpc.test.ts`: owner-kind gate before any read or model\nbuild, off the LAN, parameter checks, deterministic reply with no model,\na model's rewrite with a hostile `## Leads` stripped, a failing model\nfalling back with the footer, an unknown id.\n- `incident-investigation-render.test.ts`: byte equality with the plain\nrender, `omitReserved`, reserved blocks and order, the gap mirror,\n`synthesize` with no runner.\n- `incident-investigate-synthesize.test.ts` (CLI): parsing, the method\ncalled, the note.\n- The registry-total and all-kinds coverage tables now include the kind.\n\n## For the batch-docs PR\n- **roadmap.md**, rows \"Deep automated investigation\" and \"Live incident\nscribe + comms\": in the first, replace \"Still open: the live\nmulti-backend fan-out (logs, metrics, traces, dashboard snapshots) and\n`--synthesize`.\" with \"*Progress (2026-11-23):* `--synthesize` is built\n(owner-requested, I31/I11, the 22nd brief kind). Still open: the live\nmulti-backend fan-out (logs, metrics, traces, dashboard snapshots).\" In\nthe second, keep \"a model-written draft\" open and add: \"(owner question:\nthe scribe is unattended and OR-10-8 forbids a model there; recommended\n`nimbus incident update --synthesize`, owner-requested, with a reserved\nfacts block)\".\n- **CHANGELOG draft:** `feat(gateway): nimbus incident investigate\n--synthesize rewrites an investigation's prose with the model, keeping\nactions, leads, gaps and freshness verbatim (22nd brief kind)`.\n- **CLAUDE.md / GEMINI.md sentence:** \"Phase 10 investigate --synthesize\n✅ 2026-11-23 (no migration, invariant, HITL type or allowlist change;\nI31, I11 and I57 (a) extended): `nimbus incident investigate <id>\n--synthesize` offers the finished, index-only investigation to the model\non the owner's command only, as the 22nd brief kind\n`incident_investigation` whose actions, leads, gaps and freshness are\nreserved and re-attached verbatim; the scribe and every unattended path\nstay model-free (a model-written update draft is an open owner\nquestion).\"\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Run an incident investigation with `--synthesize` to optionally\nrewrite selected prose using a model. Actions, leads, gaps, and data\nfreshness details remain unchanged.\n* Investigations remain deterministic by default. If synthesis is\nunavailable or its rewrite cannot be used, the deterministic result is\nreturned with a status note. Successful rewrites identify the model\nused.\n  * Synthesis is available only through an owner-run command.\n* **Documentation**\n* Updated the incident command and IPC references with the new option,\naccess limits, and response formats.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T09:20:46Z",
-          "tree_id": "846260ae213808a44771cdcdc8cfed3070ff001a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/973c19e12f4cb357ac28f7105cf2e4231c8bbe6c"
-        },
-        "date": 1795512499116,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 186.97707654999866,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 186.6303404500024,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 300.2360939000006,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75cf745507270f2e22c75e953085982f5738dfe2",
+          "message": "chore(nix): nimbus 12.25.0 (#2808)\n\nThe Nix flake now fetches v12.25.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-28T18:53:18Z",
+          "tree_id": "57260c95fef4e1108c41ce6769bf17f50d298c48",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/75cf745507270f2e22c75e953085982f5738dfe2"
+        },
+        "date": 1798484930741,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 297.1298638000015,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 297.3717507999987,
             "unit": "ms"
           }
         ]
