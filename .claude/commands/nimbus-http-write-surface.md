@@ -125,7 +125,7 @@ When a new POST/PUT/DELETE genuinely needs to live on the HTTP API (not the IPC 
 - [ ] The route must use the existing `ctx.writeDb` — never call `new Database(path, { readonly: false })` from a route handler.
 - [ ] Set both per-route bounds explicitly on the resolver's `ResolvedRoute`: `maxBodyBytes` (use `MAX_BODY_BYTES_DEFAULT` — 8 KiB — unless the payload genuinely can't fit, and raise only with documented justification) and `maxRequestsPerWindow` (use `MAX_REQUESTS_PER_WINDOW_DEFAULT` — 60/min). They are required fields, so a new route can't silently inherit someone else's bounds; a raised cap must come with a tightened rate limit.
 - [ ] Verify the bearer-auth + rate-limit + audit-on-rejection pattern still wraps the new route — `dispatchWriteRoute` does this by construction, but a handler that throws after auth must still surface a `recordRejection` call.
-- [ ] Update [`docs/cli-reference.md`](../../docs/cli-reference.md) §"CI/CD" (or a new section) and [`docs/SECURITY.md`](../../docs/SECURITY.md) §"IPC Surface" if the boundary description changes.
+- [ ] Update the table **Write endpoints** in [`docs/cli/gateway.md`](../../docs/cli/gateway.md) (`audit:status-drift` compares it with the code) and [`docs/SECURITY.md`](../../docs/SECURITY.md) §"IPC Surface" if the boundary description changes.
 - [ ] Update the `WRITE_ROUTE_ALLOWLIST` entry list in this skill and in [`docs/SECURITY-INVARIANTS.md`](../../docs/SECURITY-INVARIANTS.md) §I13.
 
 ## Removing or Renaming a Route

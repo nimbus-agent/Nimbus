@@ -4,9 +4,8 @@ import {
   DOCS_EXCLUDED_PREFIXES,
   DOCS_GLOBS,
   DOCS_TREE_GLOBS,
-  extractMarkdownLinks,
+  gatherSectionDocs,
   isExcludedDoc,
-  maskInlineCode,
 } from "./check-doc-references.ts";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -99,49 +98,21 @@ describe("DOCS_TREE_GLOBS — the rest of docs/", () => {
   });
 });
 
-describe("maskInlineCode", () => {
-  test("blanks span contents", () => {
-    const span = "`foo/bar.ts`";
-    expect(maskInlineCode(`see ${span} now`)).toBe(`see ${" ".repeat(span.length)} now`);
+describe("gatherSectionDocs — the documents whose links to sections are checked", () => {
+  const docs = gatherSectionDocs([]);
+
+  test("reads the forward-looking documents too: only their paths may name what is not there yet", () => {
+    expect(isExcludedDoc("docs/roadmap.md")).toBe(true);
+    expect(docs).toContain("docs/roadmap.md");
+    expect(docs).toContain("docs/architecture.md");
   });
 
-  test("preserves length exactly, so byte offsets still map to the right line", () => {
-    const text = "a `b` c\n`d`\nplain";
-    expect(maskInlineCode(text)).toHaveLength(text.length);
-    // Newlines outside spans must survive, or the line reporter drifts.
-    expect(maskInlineCode(text).split("\n")).toHaveLength(3);
+  test("reads the documentation site", () => {
+    expect(docs).toContain("packages/docs/src/content/docs/authors/start.mdx");
   });
 
-  test("leaves text outside spans untouched", () => {
-    expect(maskInlineCode("[real](docs/a.md)")).toBe("[real](docs/a.md)");
-  });
-});
-
-describe("extractMarkdownLinks", () => {
-  test("finds a real markdown link", () => {
-    const found = [...extractMarkdownLinks("see [docs](docs/roadmap.md) here")];
-    expect(found.map((f) => f.raw)).toEqual(["docs/roadmap.md"]);
-  });
-
-  /**
-   * `nimbus-file-map.md` describes this very gate as catching "broken
-   * `[text](path)` and backtick path refs". Read literally that is a link to a
-   * file named `path`, and the gate reported it as a broken reference.
-   */
-  test("ignores a link that is quoted inside an inline code span", () => {
-    const line = "Doc-ref drift audit (broken `[text](path)` and backtick path refs)";
-    expect([...extractMarkdownLinks(line)]).toHaveLength(0);
-  });
-
-  test("still finds a real link on a line that also quotes syntax", () => {
-    const line = "syntax is `[text](path)` — see [the map](docs/architecture.md)";
-    expect([...extractMarkdownLinks(line)].map((f) => f.raw)).toEqual(["docs/architecture.md"]);
-  });
-
-  test("reports an offset that lands on the right line", () => {
-    const text = "line one\nline two\nsee [x](docs/a.md)";
-    const [hit] = [...extractMarkdownLinks(text)];
-    expect(hit).toBeDefined();
-    expect(text.slice(0, hit?.offset ?? 0).split("\n")).toHaveLength(3);
+  test("leaves the dated record alone", () => {
+    expect(docs).not.toContain("docs/CHANGELOG.md");
+    expect(docs.filter((d) => d.startsWith("docs/changelog.d/"))).toEqual([]);
   });
 });

@@ -884,7 +884,7 @@ mesh dispatcher, the tribal KB capture (`tribal/tribal-write-gate.ts` sets a bar
 `connectors/registry.ts` looked up verbatim in the mesh's `<server>_<tool>`-keyed map, so an
 owner-approved capture failed with "Tool not found"). The federated invoke path itself executes only
 the namespaced key, so `nimbus team vault grant` / `nimbus team invoke` must name the
-`<server>_<tool>` key (`stripe_stripe_search`, not `stripe_search`); `docs/cli-reference.md` now says
+`<server>_<tool>` key (`stripe_stripe_search`, not `stripe_search`); `docs/cli/team.md` now says
 so, in place of an example that could never run. Matching both forms keeps I26 correct whichever
 way the lookup is fixed.
 

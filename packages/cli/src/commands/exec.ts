@@ -24,7 +24,7 @@ import {
  * prompt nobody answered. 126/127 are the shell's "not executable" / "not found" and mislead scripts.
  *
  * The collision with a script that exits 1 or 2 itself cannot be designed away; stderr carries the
- * unambiguous reason in every control case, and `docs/cli-reference.md` says so.
+ * unambiguous reason in every control case, and `docs/cli/execution.md` says so.
  *
  * `noAnswer` is the same code as `denied` but a different stderr line and a different audit row
  * ("no answer", never "denied by owner").

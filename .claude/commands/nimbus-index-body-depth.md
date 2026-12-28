@@ -238,4 +238,4 @@ retried automatically; it is re-examined only on a later edit or a rebody.
 - `nimbus-db-migrations` — authoring the migration (V48/V49 shape)
 - `nimbus-embedding-routing` — `PROSE_HEAVY_TYPES` in its other role (384 vs 1536 dim routing)
 - `nimbus-connector-authoring` — the sync handler contract
-- `docs/cli-reference.md` § `nimbus connector reindex` — the user-facing depth contract
+- `docs/cli/connectors.md` § `nimbus connector reindex` — the user-facing depth contract

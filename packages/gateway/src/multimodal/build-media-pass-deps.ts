@@ -205,7 +205,7 @@ function buildCloudBytesDeps(input: BuildMediaPassDepsInput): MediaCloudDeps {
  * override is `BuildMediaPassDepsInput.maxBytes`, which nothing in production supplies, so this
  * constant IS the cap on a shipped install. Named here rather than left implicit because
  * `over_byte_cap` skips point at it, and a user told to "raise the cap" needs to know there is no
- * knob to raise (see `docs/cli-reference.md`'s `nimbus media understand` section).
+ * knob to raise (see `docs/cli/media.md`'s `nimbus media understand` section).
  */
 const DEFAULT_MAX_MEDIA_BYTES = 250 * 1024 * 1024;
 

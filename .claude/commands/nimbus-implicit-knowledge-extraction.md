@@ -303,4 +303,4 @@ previews the delete count and requires `--yes`.
 - `nimbus-db-migrations` — authoring V45/V46/V47-shaped migrations
 - `nimbus-index-body-depth` — why a source is truncated or invisible
 - `nimbus-ipc` — the `glossary.*` / `decisions.*` write-class namespaces (LAN-forbidden, not Tauri-exposed)
-- `docs/cli-reference.md` § `nimbus glossary` / `nimbus decisions` — the user-facing contract
+- `docs/cli/decisions.md` (`nimbus glossary`, `nimbus decisions`) — the user-facing contract

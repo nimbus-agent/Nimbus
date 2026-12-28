@@ -303,7 +303,7 @@ describe("runGlossaryCommand — rebuild-preview error exit code", () => {
   test("a GatewayNotRunningError from withGatewayIpc throws CliExit(1), not 2", async () => {
     // Pins the other half of the split this task's e2e regression test caught:
     // a gateway-not-running precondition failure must exit 1 (matching every
-    // other command's "gateway not running" code, `docs/cli-reference.md`),
+    // other command's "gateway not running" code, `docs/cli/decisions.md`),
     // while the tests below pin that a genuine agent-call failure (timeout /
     // malformed payload) still exits 2. Without both sides pinned, a later
     // "simplification" collapsing the two exit codes back into one would only

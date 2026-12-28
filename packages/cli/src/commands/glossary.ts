@@ -380,7 +380,7 @@ async function printRebuildPreview(deps: GlossaryCommandDeps): Promise<void> {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     // A gateway-not-running precondition failure gets the same exit code
     // every other command uses for it (`_agent-brief-cli.ts`'s own
-    // `readGatewayState` check, documented in `docs/cli-reference.md` as
+    // `readGatewayState` check, documented in `docs/cli/decisions.md` as
     // `1 = gateway not running`) — regardless of which flag reached this
     // preview path. A timeout or a malformed `agents.glossary` response is
     // a genuine agent-call failure, not a precondition failure, so it keeps

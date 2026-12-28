@@ -993,7 +993,8 @@ nimbus/
 │   ├── SECURITY-INVARIANTS.md# I1–I73 rationale + anti-patterns
 │   ├── roadmap.md            # acceptance-criteria-driven roadmap
 │   ├── CHANGELOG.md          # dated delivery log (canonical)
-│   ├── cli-reference.md      # full CLI + nimbus.toml reference
+│   ├── cli-reference.md      # index of the CLI + nimbus.toml reference
+│   ├── cli/                  # its pages, one per group of commands
 │   ├── CONTRIBUTING.md       # contributor workflow and constraints
 │   ├── CODE_OF_CONDUCT.md    # community standards
 │   ├── release/              # release runbooks + manual smoke checklist

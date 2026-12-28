@@ -70,7 +70,7 @@ describe("renderChangelog", () => {
   // Regression: `Math.round(span / 86_400_000)` rendered every sub-day window as "last 0d" —
   // a window the lanes did not query, printed one line above the unconditional "Counts and
   // entries below cover only this window" disclosure. `--since 24h` is a documented example in
-  // `cli-reference.md`, so this is a shape real callers ask for.
+  // `cli/briefs.md`, so this is a shape real callers ask for.
   test("a sub-day window states its own unit rather than rounding to 0d", () => {
     const sixHours = renderChangelog(
       brief({ query: { sinceMs: NOW - 6 * 3_600_000, nowMs: NOW, service: null } }),

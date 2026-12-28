@@ -196,11 +196,12 @@ bun run audit:doc-refs                  # doc-ref drift (broken markdown links +
                                         # CLAUDE/GEMINI, all of docs/ and .claude/{commands,agents}/*.md.
                                         # Excluded, each with a reason in the script: docs/CHANGELOG.md,
                                         # docs/changelog.d/, docs/roadmap.md, docs/ci-secrets.md,
-                                        # docs/structure-audit/baseline.md
+                                        # docs/structure-audit/baseline.md. Links to a `#section` are checked in
+                                        # all of them but the dated record, and in the documentation site
 bun run audit:workflow-run-triggers      # workflow_run upstreams must be write-access-only (pwn-request premise)
 bun run audit:workflow-lint              # workflow YAML validity + column-0 heredoc escapes + `bash -n` on every
                                          # bash body + every job with `steps:` declares `timeout-minutes`
-bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md AND docs/cli-reference.md is
+bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md, docs/cli-reference.md and docs/cli/ is
                                          # a registered command (docs/roadmap.md is deliberately not gated)
 bun run audit:status-drift               # doc status surfaces vs canonical I<N>/V<N>, plus three derived claims:
                                          # the I13 write-route surface (incl. the two skills), I7 allowlist size,
@@ -738,7 +739,7 @@ When all three checks pass, include the package's published age and maintainer i
 
 `nimbus agent hook claude-code` is the pure `PreToolUse` hook the Claude Code kit installs (no gateway, fails open).
 
-## S4 CLI surface (Phase 10, 17, 28; full syntax in `docs/cli-reference.md`)
+## S4 CLI surface (Phase 10, 17, 28; full syntax on the pages that `docs/cli-reference.md` lists)
 
 ```bash
 nimbus approvals [show <id> | <id>]       # outside-agent proposals queue; approve one in a single owner step (AD2)

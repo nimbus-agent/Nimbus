@@ -188,7 +188,7 @@ Elsewhere (a change there is a PR in that repo):
 - **File size:** a new file under `packages/` or `scripts/` must be under 500 lines, and a file in `docs/structure-audit/file-size-baseline.json` never grows (`bun run audit:file-size`; `--update` only lowers). Split by phase or subsystem.
 - **A split folder's modules are private to its facade** (`bun run audit:split-privacy`): repoint imports to `X.ts`, not `X/…`.
 - **Cross-platform:** `path.join()` / `os.tmpdir()`, never hardcoded separators (`bun run audit:cross-platform`, escape hatch `// cross-platform-ok`).
-- **Docs are gated:** `audit:doc-refs` resolves every path cited in `docs/` and `.claude/commands/`; `audit:status-drift` checks invariant/schema ceilings, the I13 route list, `ALLOWED_METHODS` and the LAN-admitted set against code. When a count changes, re-derive the _list_, not just the number. Every workflow job needs `timeout-minutes` (`audit:workflow-lint`).
+- **Docs are gated:** `audit:doc-refs` resolves every path cited in `docs/` and `.claude/commands/`, and every link to a `#section`; `audit:status-drift` checks invariant/schema ceilings, the I13 route list, `ALLOWED_METHODS` and the LAN-admitted set against code. When a count changes, re-derive the _list_, not just the number. Every workflow job needs `timeout-minutes` (`audit:workflow-lint`).
 - **Complexity on a security gate measures the security surface.** Sonar `S3776` hits gates (e.g. I35's `cu-gate.ts`) because each ordered check is a branch. Refactor by PHASE into named steps called in sequence so the order stays readable at the call site; never hide one check in a helper; keep one mutable state record for a `finally` that must write exactly once; keep one function for a check both arms need. Fix Sonar findings rather than suppress them (`docs/structure-audit/sonarqube-rule-tuning.md` records the exceptions).
 
 Full command catalogue: `nimbus-commands` skill. File locations: `nimbus-file-map` skill.
@@ -201,7 +201,7 @@ Full command catalogue: `nimbus-commands` skill. File locations: `nimbus-file-ma
 - [`docs/roadmap.md`](./docs/roadmap.md) — phases, acceptance criteria, owner rulings, stated bounds.
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — the dated log of every shipped slice.
 - [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) — I1–I73 rationale + anti-patterns.
-- [`docs/cli-reference.md`](./docs/cli-reference.md) — full CLI subcommand reference.
+- [`docs/cli-reference.md`](./docs/cli-reference.md) — every CLI command: the index, with one page per group of commands in `docs/cli/`.
 
 ---
 

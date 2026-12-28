@@ -7,9 +7,9 @@ import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { runPeople } from "./people.ts";
 import { runQuery } from "./query.ts";
 
-// The three commands exactly as the docs give them — `docs/cli-reference.md` (§ `nimbus query` →
-// "Negation predicates" and § `nimbus people list`). The design spec that also carried these three
-// invocations verbatim was deleted once the work shipped, so `cli-reference.md` is now the single
+// The three commands exactly as the docs give them — `docs/cli/asking.md` (§ `nimbus query` →
+// "Negation predicates") and `docs/cli/people.md` (§ `nimbus people list`). The design spec that also carried these three
+// invocations verbatim was deleted once the work shipped, so those two pages are now the single
 // documented source this pin covers. If a doc example stops parsing, this file fails —
 // which is the point. Keep the arrays below and the doc examples identical; a doc example that
 // drifts out of this list is unpinned again.

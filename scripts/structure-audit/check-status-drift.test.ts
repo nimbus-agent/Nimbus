@@ -125,7 +125,8 @@ function withWriteRoutes(overrides: Record<string, string> = {}): Record<string,
     "docs/SECURITY-INVARIANTS.md":
       "**Current ceiling:** invariants I1–I27.\n\n## I27 — the share gate\n\n" +
       "The `WRITE_ROUTE_ALLOWLIST` carries `POST /v1/a` and `POST /v1/b`.\n",
-    "docs/cli-reference.md": "**Write endpoints**\n`POST /v1/a` `POST /v1/b`\nAll read endpoints\n",
+    "docs/cli/gateway.md": "**Write endpoints**\n`POST /v1/a` `POST /v1/b`\nAll read endpoints\n",
+    "docs/cli/ci-cd.md": "One of the two routes on `WRITE_ROUTE_ALLOWLIST`.\n",
     ".claude/commands/nimbus-http-write-surface.md": enumerated,
     ".claude/commands/nimbus-federation-identity.md":
       "SCIM is 1 of 2 routes on the `WRITE_ROUTE_ALLOWLIST`.\n",

@@ -91,7 +91,7 @@ never creates, widens or approves anything; `nimbus approve add --from-suggestio
 3. Any new executor that approves by rule must be built only in `newWorkflowWriteExecutor` (D44(e)); never pass `standingRules:` elsewhere.
 4. A new `answerSource` or client kind consumer must treat the value as client-reported on the local socket.
 5. New table or column: `nimbus-db-migrations`; writer confined with a D44 clause and a red fixture; `standing` stays LAN-forbidden.
-6. Update `docs/SECURITY-INVARIANTS.md` I55, `docs/cli-reference.md`, `docs/schema-reference.md`, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md` in the same PR.
+6. Update `docs/SECURITY-INVARIANTS.md` I55, `docs/cli/workflows.md`, `docs/cli/coding-agents.md`, `docs/schema-reference.md`, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md` in the same PR.
 
 ## Pitfalls
 

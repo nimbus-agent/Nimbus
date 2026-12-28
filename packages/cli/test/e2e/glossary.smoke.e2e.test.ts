@@ -61,7 +61,7 @@ describe("nimbus glossary e2e (no-Gateway smoke)", () => {
     // path (`withGatewayIpc` -> `readRebuildPreview`), which throws
     // `GatewayNotRunningError`. `runGlossaryCommand`'s catch branches on
     // `instanceof GatewayNotRunningError` and exits 1 — the same code every
-    // other command uses for "gateway not running" (`docs/cli-reference.md`:
+    // other command uses for "gateway not running" (`docs/cli/decisions.md`:
     // "1 = gateway not running"), not the 2 reserved for a genuine agent-call
     // failure (timeout / malformed payload). Asserting the EXACT code, not
     // just `not.toBe(0)`, is deliberate: `not.toBe(0)` would also pass against
