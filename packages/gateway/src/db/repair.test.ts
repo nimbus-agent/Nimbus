@@ -119,6 +119,27 @@ describe("repairIndex — vec_rowid_mismatch triggers repairVecOrphans", () => {
     expect(report.outcomes[0]?.detail).toContain("1 orphaned vec row(s)");
   });
 
+  test("an item with a lost vector loses all its chunks, so that it is embedded again", () => {
+    const chunk = (item: string, index: number, vec: number): void => {
+      db.run(
+        `INSERT INTO embedding_chunk (item_id, chunk_index, chunk_text, vec_rowid, model, dims, embedded_at)
+         VALUES (?, ?, 'text', ?, 'm', 384, 1)`,
+        [item, index, vec],
+      );
+    };
+    db.run("INSERT INTO vec_items_384 (rowid) VALUES (1), (2)");
+    chunk("whole", 0, 1);
+    chunk("half", 0, 2);
+    chunk("half", 1, 77);
+
+    const outcome = repairIndex(db, 0).outcomes[0];
+
+    expect(outcome).toMatchObject({ action: "vec_orphan_delete", status: "applied" });
+    expect(outcome?.detail).toContain("cleared 1 item(s) that had lost their vector");
+    expect(db.query("SELECT DISTINCT item_id FROM embedding_chunk").values()).toEqual([["whole"]]);
+    expect(repairIndex(db, 0).outcomes).toEqual([]);
+  });
+
   test("when all vec rows match embedding_chunk — no mismatch — repairVecOrphans skipped path (line 32)", () => {
     // Insert matching pair: vec rowid 5, embedding_chunk.vec_rowid 5
     db.run(`INSERT INTO vec_items_384 (rowid) VALUES (5)`);

@@ -19,7 +19,8 @@ describe("runDb compact", () => {
       throw new Error("not needed");
     };
     await runDb(["compact"], { getPaths, compact: async () => 1 });
-    expect(out.stdout).toContain("Compacting the database");
+    // The gateway says that it starts, once it knows that it can.
+    expect(out.stdout).toBe("");
     expect(process.exitCode).toBe(1);
     await runDb(["compact"], { getPaths, compact: async () => 0 });
     expect(process.exitCode).toBe(0);

@@ -24,6 +24,8 @@ export interface CompactDeps {
   /** Where SQLite builds the copy. */
   readonly tempDir: string;
   readonly busyTimeoutMs?: number;
+  /** Called once nothing stands in the way, before the long part. */
+  readonly onStart?: () => void;
 }
 
 export interface CompactReport {
@@ -106,6 +108,7 @@ export function compactDatabase(dbPath: string, deps: CompactDeps): CompactRepor
     // On disk, not in memory as the gateway's own connections: this is a copy of the whole database.
     dbRun(db, "PRAGMA temp_store = FILE");
     refuseWithoutSpace(db, dbPath, deps);
+    deps.onStart?.();
     const before = sizeOnDisk(dbPath);
     vacuum(db, dbPath);
     const searchIndexRebuilt = repairSearchIndex(db);

@@ -1,11 +1,13 @@
 import { join } from "node:path";
+import { PortInUseError } from "./port-in-use.ts";
 
 /** SQLite's own words for a file it cannot read as a database, or can read only in part. */
 const DAMAGED = /file is not a database|database disk image is malformed/;
 
 /**
- * What a failed start is reported as. Two causes have a plain sentence instead of a stack: the index
- * database is damaged, and a gateway of this profile already runs, so its socket cannot be bound.
+ * What a failed start is reported as. Three causes have a plain sentence instead of a stack: the index
+ * database is damaged, a port is taken, and a gateway of this profile already runs, so its socket
+ * cannot be bound.
  * Everything else is returned as it came.
  */
 export function explainStartFailure(
@@ -13,6 +15,7 @@ export function explainStartFailure(
   { socketPath, dataDir }: { readonly socketPath: string; readonly dataDir: string },
 ): unknown {
   if (!(err instanceof Error)) return err;
+  if (err instanceof PortInUseError) return err.message;
   const damaged = DAMAGED.exec(err.message);
   if (damaged !== null) {
     return [

@@ -20,11 +20,26 @@ export type RepairReport = {
   repairedAt: string;
 };
 
+/**
+ * An item with a chunk whose vector is gone is not found by meaning, and the backfill passes over it
+ * because it has a chunk. Without any chunk the backfill of the next start embeds it again.
+ */
+function dropChunksWithoutVector(db: Database, table: string, dims: number): number {
+  const items = `SELECT item_id FROM embedding_chunk
+    WHERE dims = ? AND (vec_rowid IS NULL OR vec_rowid NOT IN (SELECT rowid FROM ${table}))`;
+  const row = db.query(`SELECT COUNT(DISTINCT item_id) AS c FROM (${items})`).get(dims) as {
+    c: number;
+  };
+  if (row.c > 0) dbRun(db, `DELETE FROM embedding_chunk WHERE item_id IN (${items})`, [dims]);
+  return row.c;
+}
+
 function repairVecOrphans(db: Database): RepairOutcome {
   const action: RepairAction = "vec_orphan_delete";
   try {
     let total = 0;
     let detached = 0;
+    let toEmbed = 0;
     // Each vec table allocates its own rowids, so a row is referenced only by a chunk of the SAME
     // dimension: a 384 chunk's vec_rowid says nothing about vec_items_1536.
     for (const [table, dims] of [
@@ -37,6 +52,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
       if (exists === null) {
         continue;
       }
+      toEmbed += dropChunksWithoutVector(db, table, dims);
       const sessions =
         dims === 384 && hasSessionMemory(db)
           ? "AND v.rowid NOT IN (SELECT vec_rowid FROM session_memory WHERE vec_rowid IS NOT NULL)"
@@ -66,7 +82,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
       if (dims === 384) detached = detachLostSessionVectors(db);
     }
 
-    if (total === 0 && detached === 0) {
+    if (total === 0 && detached === 0 && toEmbed === 0) {
       return { action, status: "skipped", detail: "no orphaned vec rows" };
     }
 
@@ -77,6 +93,11 @@ function repairVecOrphans(db: Database): RepairOutcome {
     }
     if (detached > 0) {
       done.push(`detached ${String(detached)} conversation entries that had lost their vector`);
+    }
+    if (toEmbed > 0) {
+      done.push(
+        `cleared ${String(toEmbed)} item(s) that had lost their vector; the next gateway start embeds them again`,
+      );
     }
     return { action, status: "applied", detail: done.join("; ") };
   } catch (err) {

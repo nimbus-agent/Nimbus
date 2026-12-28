@@ -147,7 +147,6 @@ async function dbCmdRestore(tail: string[], getPaths: () => CliPlatformPaths): P
 
 async function dbCmdCompact(tail: string[], compact: RunDbDeps["compact"]): Promise<void> {
   if (tail.length > 0) throw new Error("Usage: nimbus db compact");
-  console.log("Compacting the database. This can take a few minutes on a large index.");
   process.exitCode = await (compact?.() ?? runDbCompact(DB_COMPACT_SPAWN));
 }
 

@@ -63,18 +63,20 @@ export function statusLine(
   answer: string,
 ): string | undefined {
   const text = `${question}\n${answer}`;
-  const shown = new Map<string, string>();
+  const named = new Map<string, string>();
   for (const { service, type, externalId, urls, state } of items) {
-    if (shown.size === MAX_ITEMS) break;
     if (type !== "issue" && type !== "pr") continue;
     const plain = plainText(state ?? "");
-    const named = itemName(externalId);
-    if (named === undefined || plain === "" || state === "unknown") continue;
-    if (!named.names.test(text) && !hasUrl(text, urls)) continue;
-    shown.set(`${service}:${externalId}`, `${named.label} is ${plain} (${sourceLabel(service)})`);
+    const name = itemName(externalId);
+    if (name === undefined || plain === "" || state === "unknown") continue;
+    if (!name.names.test(text) && !hasUrl(text, urls)) continue;
+    named.set(`${service}:${externalId}`, `${name.label} is ${plain} (${sourceLabel(service)})`);
   }
-  if (shown.size === 0) return undefined;
-  return `_${STATUS_LINE_START}: ${[...shown.values()].join("; ")}._`;
+  if (named.size === 0) return undefined;
+  const shown = [...named.values()].slice(0, MAX_ITEMS);
+  const more = named.size - shown.length;
+  if (more > 0) shown.push(`and ${String(more)} more`);
+  return `_${STATUS_LINE_START}: ${shown.join("; ")}._`;
 }
 
 /** What closes a code block that the answer left open, so that the lines after it are no code. */

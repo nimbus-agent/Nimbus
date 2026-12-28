@@ -40,11 +40,17 @@ export function doctorPrintHealthFromSnapshot(snap: { connectorHealth?: unknown 
     return 1;
   }
   console.log("Connector health:");
-  for (const h of health) {
+  // More than a hundred on every install; the owner chose none of them.
+  const setUp = health.filter((h) => h.state !== "not_configured");
+  for (const h of setUp) {
     const id = typeof h.connectorId === "string" ? h.connectorId : "?";
     const st = typeof h.state === "string" ? h.state : "?";
     const mark = healthStateMark(st);
     console.log(`  ${mark} ${id}: ${st}`);
+  }
+  const others = health.length - setUp.length;
+  if (others > 0) {
+    console.log(`  ${String(others)} not set up (see them with: nimbus connector list)`);
   }
   const sev = worstHealthSeverity(health);
   return sev === "ok" ? 0 : 1;
