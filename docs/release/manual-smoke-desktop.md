@@ -69,8 +69,12 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] Input auto-focused on open.
 - [ ] Typing a prompt + Enter streams tokens into the response area.
 - [ ] Model label appears bottom-right after stream completes.
-- [ ] Popup auto-closes ≈ 2 s after stream finishes.
-- [ ] `Esc` closes the popup immediately; clicking outside closes after 150 ms debounce.
+- [ ] The answer stays on screen after it finished; one longer than the popup scrolls.
+- [ ] `Esc` closes the popup immediately; clicking outside closes after 150 ms debounce. Up to 12.24.0 `Esc` did nothing: the page had no permission to close its window.
+- [ ] `Esc` while the answer is still arriving closes the popup and stops the model (with Ollama, its processor use drops).
+- [ ] With no model to reach, the popup says why, in the error colour, instead of staying empty.
+- [ ] Stopping the gateway while an answer is arriving (`nimbus stop`) → the popup says that the connection was lost.
+- [ ] A question whose answer needs an approval → the approval window opens over the popup and the popup stays open; after the decision the popup has the focus again and shows the rest of the answer. Up to 12.24.0 the popup closed as soon as the approval window opened.
 - [ ] Pressing the hotkey while the popup is open **focuses** the existing popup (no second instance).
 - [ ] The popup shows its page (the prompt box), never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/quick`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
 
@@ -79,7 +83,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] With the app running, `nimbus stop` in a terminal: the status banner shows the gateway restarting and clears once the app has started it again (the app owns the gateway; **Quit Nimbus** in the tray is the way to stop it).
 - [ ] The app never starts anything from `PATH` (only the bundled CLI, by absolute path). Crashes and the failed state after three failures are §1.5g.
 - [ ] Start an older gateway by hand, then launch the app: the app stops it and starts the bundled one (once per owner cycle). Start a newer one: it is left running and the banner says so; stop that newer gateway and the banner shows the failed state with **Start Gateway** (the app does not start its older gateway on its own); **Quit Nimbus** while the newer one runs leaves it running.
-- [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the toolbar shows the conflict banner; **Dismiss** hides it for the session.
+- [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the main window shows the conflict banner with the hotkey as this system writes it; **Dismiss** hides it for the session. Up to 12.24.0 it never appeared: the shell announced the failure before the page was there to hear it.
 
 ### 1.5b Tray, window lifecycle and start-at-login (Phase 9 slice 2)
 

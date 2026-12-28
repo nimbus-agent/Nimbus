@@ -355,10 +355,10 @@ Everything else follows the standard triple. These break from it in a way worth 
 |---|---|
 | `packages/ui/src-tauri/src/gateway_bridge.rs` | Rust IPC bridge — `ALLOWED_METHODS`, `NO_TIMEOUT_METHODS`, `GLOBAL_BROADCAST_METHODS`; invariant `I7` |
 | `packages/ui/src-tauri/src/tray.rs` | System tray icon, menu, state forwarding |
-| `packages/ui/src-tauri/src/quick_query.rs` | Quick Query window lifecycle |
+| `packages/ui/src-tauri/src/quick_query.rs` | Quick Query window lifecycle, its global hotkey's name, `hotkey_failure` |
 | `packages/ui/src-tauri/src/hitl_popup.rs` | HITL popup window lifecycle |
 | `packages/ui/src-tauri/src/lib.rs` | Tauri app entry — plugins, tray init, global shortcut, macOS accessory mode |
-| `packages/ui/src-tauri/capabilities/default.json` | Tauri capability set — windows, permissions |
+| `packages/ui/src-tauri/capabilities/` | What each window's page may ask of Tauri: `default.json` for every window, `quick-query.json` lets that popup close itself |
 | `packages/ui/src-tauri/tauri.conf.json` | CSP + window config (invariant `I8`) |
 | `packages/ui/src/ipc/client.ts` + `client/` | `createIpcClient()`; the type (`client-types.ts`), `parseError()` (`replies.ts`) and the methods by area (`*-methods.ts`). Credential redaction: `ipc/redact.ts` |
 | `packages/ui/src/ipc/types.ts` | Shared IPC types; it re-exports the per-area `ipc/*-types.ts` files and `ipc/errors.ts` |
