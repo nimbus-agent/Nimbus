@@ -17,7 +17,7 @@ nimbus status
 nimbus connector list
 # verify: 4 connectors, all 'healthy'
 
-# 0.2 Pause one connector to exercise the degraded Connector Health pane
+# 0.2 Pause one connector to exercise the counts in the status line
 nimbus connector pause google_drive
 nimbus connector list
 # verify: google_drive shows non-healthy
@@ -50,8 +50,8 @@ Get-ChildItem $logDir
 
 ```powershell
 nimbus tui
-# verify: 5-pane layout (Query / ResultStream / ConnectorHealth / Watchers / SubTask)
-# verify: google_drive shows degraded in ConnectorHealth pane
+# verify: one column: header, input box, status line counting connectors
+# verify: google_drive is counted under 'need attention'
 # verify: no stack traces
 
 # In a second PowerShell window:
@@ -64,13 +64,13 @@ Select-String '\x1b\[' $log
 
 ### 1.2 Streaming (inside TUI)
 
-Type at the `nimbus>` prompt:
+Type into the input box:
 
 ```text
 summarize the last 100 commits across my github repos
 ```
 
-Verify: tokens flow continuously, prior `nimbus> ...` line does not redraw, the next prompt is usable when streaming finishes.
+Verify: the working line counts seconds, the answer appears formatted above the input box, printed text does not redraw, and a dim line with the model and the seconds follows the answer.
 
 ### 1.3 Inline HITL (inside TUI)
 
@@ -80,7 +80,7 @@ Type:
 draft a gmail to my own address summarising what I did this week
 ```
 
-Verify: `--[ consent required ]--` banner appears mid-stream, prompt becomes `nimbus[hitl]>` with the `[a]pprove [r]eject [d]etails [q]uit` hint. Press `r` to reject. Outcome line `✗ rejected <action>` flushes into static.
+Verify: the whole prompt is printed, with a box under it (`Approve (a)`, `Reject (r)` selected). Press `r`. The line `✗ rejected <action>` is printed.
 
 If `gmail.draft.create` is not gated on your config, substitute and reject:
 
@@ -117,19 +117,20 @@ nimbus tui
 
 # Terminal B (within 30s)
 nimbus stop
-# in Terminal A: disconnect banner appears, input dimmed, '(stale)' on poll panes
+# in Terminal A: ask a question: disconnect line, the input still takes text, '(stale)' in the status line
 
 nimbus start
-# in Terminal A: the banner clears, input re-enables
+# in Terminal A: the line goes away and a question can be sent
 ```
 
-### 1.6 Layout adaptation
+### 1.6 Terminal size
 
 ```powershell
-mode con cols=80  lines=40   # narrow, single-column collapse
-mode con cols=120 lines=40   # wide, 5-pane restored
-mode con cols=120 lines=10   # short, one-line notice, Ink unmounts, exit code 0
+mode con cols=80  lines=40   # the boxes follow the width
+mode con cols=120 lines=40
+mode con cols=120 lines=10   # short: Ink unmounts, exit code 0
 mode con cols=120 lines=40   # restore
+nimbus tui                   # it has exited: launch it again for 1.7
 ```
 
 ### 1.7 Cancel semantics (inside TUI)
@@ -140,10 +141,10 @@ summarize every commit, PR, and email I touched in the last 30 days
 
 While tokens stream:
 
-- Press Ctrl+C once. State flips to idle, `(canceled by user)` appended, `^C Press again within 2s to exit` hint visible ~1.5s.
-- Press Ctrl+C again within 2s. Clean exit.
-
-Relaunch `nimbus tui`, at idle press Ctrl+C once, hint visible. Ctrl+C again, exit.
+- Press Ctrl+C once. `(canceled by user)` is printed and the status line says `Stopped. Press Ctrl+C twice to exit`.
+- Ask again and hold Ctrl+C: the answer stops and the app stays open.
+- Ask again and press `Esc`: the answer stops.
+- With nothing running press Ctrl+C twice within 2s. Clean exit.
 
 ### 1.8 Signal handling
 
@@ -151,7 +152,9 @@ Skip on Windows. The smoke checklist explicitly limits this to Linux + macOS. Wi
 
 ### 1.9 Paste safety (inside TUI)
 
-Paste this 5-paragraph block (~2 KB) into `QueryInput`:
+The last check of 1.7 closed the app: launch `nimbus tui` again.
+
+Paste this 5-paragraph block (~2 KB) into the input box:
 
 ```text
 Paragraph one. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.
@@ -165,7 +168,7 @@ Paragraph four. Nullam varius, turpis et commodo pharetra, est eros bibendum eli
 Paragraph five. Integer in mauris eu nibh euismod gravida. Duis ac tellus et risus vulputate vehicula. Donec lobortis risus a elit.
 ```
 
-Verify: input stays single-line with horizontal scroll, right-column panes do not shift, Enter submits the full text, the `ResultStream` echo line shows the full paste.
+Verify: the paste is not sent, the box shows at most six lines around the cursor, Enter sends the full text, and the conversation shows all of it.
 
 ### 1.10 Low-color readability
 
@@ -173,7 +176,7 @@ Verify: input stays single-line with horizontal scroll, right-column panes do no
 $env:TERM='xterm'; nimbus tui; Remove-Item Env:TERM
 ```
 
-Verify the health glyphs and yellow banners are still readable.
+Verify the `✻ ● ❯` glyphs, the box borders and the yellow lines are still readable.
 
 ---
 

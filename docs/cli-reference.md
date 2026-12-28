@@ -4,7 +4,7 @@ Complete reference for all `nimbus` commands. For installation see [`README.md`]
 
 **Three ways to use Nimbus interactively:**
 
-- [`nimbus tui`](#nimbus-tui) — rich Ink terminal UI (5 panes, streaming result, inline mid-stream HITL, live connector + watcher + sub-task panes). Auto-falls back to the REPL on unsuitable terminals.
+- [`nimbus tui`](#nimbus-tui) — Ink terminal UI in one column: formatted answers as they stream, an approval box, one status line. Auto-falls back to the REPL on unsuitable terminals.
 - [`nimbus repl`](#nimbus-repl) — line-based readline loop for scripts, SSH, CI, and other headless environments. `nimbus` with no arguments on an interactive shell is an alias.
 - `nimbus <command>` — one-shot commands documented below (`ask`, `search`, `query`, `run`, `status`, `doctor`, `diag`, …).
 
@@ -488,7 +488,7 @@ answer; with none configured it reports the same missing-LLM guidance.
 nimbus                          # Opens interactive session
 ```
 
-For a richer interactive experience — live connector health, sub-task progress bars, inline mid-stream HITL consent — use [`nimbus tui`](#nimbus-tui) instead.
+For a richer interactive experience — formatted answers, an approval box, connector health in a status line — use [`nimbus tui`](#nimbus-tui) instead.
 
 ---
 
@@ -4663,29 +4663,35 @@ Only `false` carries meaning, matching `nimbus exec`'s and `nimbus fleet`'s lock
 
 ### `nimbus tui`
 
-Launch the rich Ink terminal UI for interactive sessions.
+Launch the Ink terminal UI for interactive sessions.
 
 ```bash
 nimbus tui
 ```
 
-**Panes** (Option-1 "classic split" layout):
+**The screen** is one column, read from top to bottom:
 
-- **Query input** (top bar) — type a query; `Enter` submits.
-- **Result stream** (main area) — tokens render live; scrollback preserved via Ink `<Static>` so prior output never re-renders.
-- **Connector health** (right column) — polls `connector.listStatus` every 30 s; renders `●` / `◐` / `○` glyphs for `ok` / `degraded` / `down`.
-- **Watchers** (right column) — polls `watcher.list` every 30 s; shows N active, M firing, plus up to 5 firing watcher names (truncates beyond with `…N more`).
-- **Sub-tasks** (right column) — event-driven via `agent.subTaskProgress`; renders a progress bar + status glyph per sub-task, truncated beyond 8 rows with `…N more (M total)`. Clears when a new query is submitted. **Today this pane stays empty:** nothing in the gateway emits `agent.subTaskProgress`.
+- A header: the gateway's version, the model for questions and where it runs. It names only what it was told.
+- The conversation. A finished block of an answer (a paragraph, a closed code block) is printed once and formatted: headings, lists, code, quotes, `**bold**`, `*italic*` and links, with the address shown. Tables and anything else are shown as written. After each answer a dim line gives the model, `on this computer` or `remote`, and the seconds.
+- The running part of the answer. Only its last rows are drawn, so the screen never jumps; `… N lines above` stands for the rest, which appears when its block is complete.
+- A working line (`Thinking…` or `Answering…`, with the seconds) while a question runs.
+- The input box, or the approval box while a request is open.
+- A status line: how to leave on the left; on the right `N connectors ok · M need attention`, and `K watchers fired` for watchers that fired in the last 15 minutes. It says `checking connectors…`, `connector status unavailable` or `watchers unavailable` instead of a count it does not have, and `(stale)` when the counts are old. It is left out when the terminal is too narrow.
 
-**Interaction:**
+**The input box:**
 
-- `Up` / `Down` cycles history from `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
-- `Ctrl+C` once during a stream → stops the model and prints `(canceled by user)`; `^C Press again within 2s to exit` hint renders for 1.5 s. Double `Ctrl+C` within 2 s → exits cleanly.
-- **Mid-stream HITL** — when a running action needs approval, a `──[ consent required ]──` banner shows the gateway's whole prompt inline, and the prompt switches to `nimbus[hitl]>` with single-keystroke capture. Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the banner takes single keys only: use `nimbus ask` for it.
-  - `a` — approve current action
-  - `r` — reject current action
-  - `d` — show details (no-op; the whole prompt is already shown)
-  - `q` — stop the model, reject all remaining actions and exit
+- `Enter` sends. `Up` / `Down` walks the history in `tui-query-history.json` (last 100 queries, dedup-on-repeat-of-last).
+- `Left`, `Right`, `Home`, `End`, `Ctrl+A`, `Ctrl+E`, `Ctrl+U`, `Ctrl+W`, `Backspace` and `Delete` edit the line.
+- A paste keeps its line breaks and never sends or approves anything. The box shows at most six lines of it. When a paste stops halfway for 2 s, keys are read as its text until its end arrives or you press `Ctrl+C`; the box says so.
+- You can type the next question while an answer runs; `Enter` then waits for the answer to end.
+
+**Stopping and leaving:**
+
+- `Ctrl+C` while a question runs or a request is open stops it, declines what is open and prints `(canceled by user)`. That press does not count toward leaving, and a held key cannot close the app.
+- `Esc` stops the answer in the same way.
+- With nothing running, `Ctrl+C` twice within 2 s exits.
+
+**Approvals:** the gateway's whole prompt is printed to the conversation, and a box under it offers `Approve (a)` and `Reject (r)`, with **Reject selected**. `a`, `r`, or `Up`/`Down` and `Enter` answer; `Esc` rejects this one request and the run goes on; `Ctrl+C` stops everything. So that a key meant for something else cannot approve, an approving key counts only once the box has been on screen for 1 s and no other key was pressed in the last 500 ms (the box says `Read the action first`). Several requests are answered one at a time, in the order they arrived. A request nobody answers within two minutes is refused. An action that needs a typed confirmation is declined at once with a message, because the box takes single keys only: use `nimbus ask` for it.
 
 **Automatic fallback** (invokes `nimbus repl` instead, no Ink render) when any of these hold:
 
@@ -4697,19 +4703,19 @@ nimbus tui
 
 Fallback path prints exactly one reason (first match wins) to stderr before handing off to the REPL.
 
-**Responsive layout:**
+**Terminal size:**
 
-- Below 100 columns: collapses to a single-column layout with a compact status bar replacing the right column.
-- Below 20 rows at any time: Ink unmounts cleanly with a one-line notice; relaunch after resizing.
+- The boxes follow the width. Text already printed is not wrapped again when the terminal is resized.
+- Below 20 rows at any time the app stops what is running and exits with code 0; relaunch after resizing.
 
 **Gateway-offline behavior:**
 
-- Top banner: `⚠ Gateway disconnected — reconnecting…`
-- Poll panes show last-known data with a `(stale)` marker.
-- Input dimmed and disabled; `Ctrl+C` still exits.
-- Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats). Input re-enables on reconnect; `✓ Reconnected` fade confirms recovery.
+- A line above the input box: `⚠ Gateway disconnected — reconnecting…`
+- The status line keeps the last counts, marked `(stale)`.
+- Typing still works and `Enter` keeps the text; one `Ctrl+C` exits.
+- Exponential reconnect: 2 s → 4 s → 8 s → 16 s → 30 s (repeats).
 
-**Cancel note:** `Ctrl+C` ends the answer where it is (the text already shown stays) and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An approval that is open for that answer is declined. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
+**Cancel note:** a stop ends the answer where it is (the text already shown stays) and calls `engine.cancelStream`, which ends the request to the model; the stopped turn is not saved in the session. An approval that is open for that answer is declined. An action that is already running is not stopped. If the gateway cannot be told, a line says that the model may go on.
 
 ---
 

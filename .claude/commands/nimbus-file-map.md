@@ -326,8 +326,9 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/cli/src/commands/scim.ts` | `nimbus scim` — status/set-token (SCIM v2 provisioning) |
 | `packages/cli/src/commands/share.ts` | `nimbus share` — create/list/prune/pubkey/approve/reject (`I27`); `--as-recipe` |
 | `packages/cli/src/commands/tui.tsx` | `nimbus tui` entry — gateway check, fallback detection, Ink |
-| `packages/cli/src/tui/App.tsx` + `Panes.tsx`, `use-gateway-events.ts`, `use-reconnect.ts` | TUI root — state machine; the Option-1 layout, the gateway subscriptions and the reconnect |
-| `packages/cli/src/tui/state.ts` | Reducer: `idle` / `streaming` / `awaiting-hitl` / `disconnected` |
+| `packages/cli/src/tui/App.tsx` + `Conversation.tsx`, `use-gateway-events.ts`, `use-reconnect.ts` | TUI root — the one-column layout, the gateway subscriptions and the reconnect |
+| `packages/cli/src/tui/state.ts` + `tui-store.ts` | Reducer and store: `idle` / `submitting` / `streaming` / `awaiting-hitl` / `disconnected`, and the printed entries |
+| `packages/cli/src/tui/keyboard.ts` + `use-keyboard.ts`, `use-run-control.ts` | TUI keys (input box, approval box), stop and exit |
 
 ## SDK / Client / Standalone client repos
 
