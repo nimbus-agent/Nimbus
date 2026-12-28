@@ -64,6 +64,14 @@ function runtimePaths(): string[] {
   return PLATFORM === "darwin" ? [bin, dirname(bin)] : [bin];
 }
 
+/** Appends to the file its first argument names for 30 s. */
+const BEAT = `setInterval(() => require("node:fs").appendFileSync(process.argv[1], "x"), 50); setTimeout(() => process.exit(0), 30_000);`;
+
+/** The arguments: its own file, the second process's file, that process's program, the scratch note. */
+const START_SECOND = `const [second, program, scratchNote] = process.argv.slice(2);
+require("node:fs").writeFileSync(scratchNote, process.env.TMPDIR ?? "");
+require("node:child_process").spawn(process.execPath, ["-e", program, second], { stdio: "ignore" });`;
+
 /**
  * A process that starts a second one; both keep appending to their own file for 30 s, whatever
  * happens to their input. PowerShell on Windows, because Bun cannot start in an AppContainer there
@@ -71,14 +79,7 @@ function runtimePaths(): string[] {
  */
 function childArgv(): string[] {
   if (PLATFORM !== "win32") {
-    const beat = (file: string): string =>
-      `setInterval(() => require("node:fs").appendFileSync(${JSON.stringify(file)}, "x"), 50); setTimeout(() => process.exit(0), 30_000);`;
-    const script = [
-      `require("node:fs").writeFileSync(${JSON.stringify(scratchNote)}, process.env.TMPDIR ?? "");`,
-      `require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(beat(second))}], { stdio: "ignore" });`,
-      beat(main),
-    ].join("\n");
-    return [process.execPath, "-e", script];
+    return [process.execPath, "-e", `${START_SECOND}\n${BEAT}`, main, second, BEAT, scratchNote];
   }
   const quoted = (s: string): string => `'${s.replaceAll("'", "''")}'`;
   const beat = (file: string): string =>

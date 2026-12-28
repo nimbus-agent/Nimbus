@@ -204,11 +204,10 @@ describe.skipIf(!READY && !IS_CI)("exec gate against a real sandbox", () => {
     // It inherits its input too: "ignore" opens NUL, which some Windows versions refuse a sandboxed
     // process (docs/sandbox.md, "The null device").
     const late = join(work, "late.txt");
-    const leftBehind = `setTimeout(() => require("node:fs").writeFileSync(${JSON.stringify(late)}, "x"), 5000)`;
+    const leftBehind = `setTimeout(() => require("node:fs").writeFileSync(process.argv[1], "x"), 5000)`;
+    const argv = JSON.stringify(["-e", leftBehind, late]);
     const out = await execReal(
-      `require("node:child_process")
-         .spawn(process.execPath, ["-e", ${JSON.stringify(leftBehind)}], { stdio: "inherit" })
-         .unref();
+      `require("node:child_process").spawn(process.execPath, ${argv}, { stdio: "inherit" }).unref();
        console.log("the script is done");
        process.exit(0);`,
     );
