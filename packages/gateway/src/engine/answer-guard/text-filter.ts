@@ -32,8 +32,11 @@ const BARE_SCHEMES = new Set(
 /** After these a browser skips tabs and line breaks: `https:<tab>//host` is `https://host`. */
 const SPLIT_SCHEMES = new Set(["ftp", "http", "https", "javascript", "vbscript"]);
 
-/** A tag with attributes: any of them can name an address in ways that only a browser reads. */
-const TAG_WITH_ATTRIBUTES = /^<\/?[a-z][a-z0-9-]{0,28}[\s/]/i;
+/**
+ * A tag with attributes: any of them can name an address in ways that only a browser reads. A name
+ * too long to wait for counts as one.
+ */
+const TAG_WITH_ATTRIBUTES = /^<\/?[a-z](?:[a-z0-9-]{0,28}[\s/]|[a-z0-9-]{29})/i;
 
 /** Tags that hide what follows them in a client that renders HTML. */
 const HIDING_TAG =

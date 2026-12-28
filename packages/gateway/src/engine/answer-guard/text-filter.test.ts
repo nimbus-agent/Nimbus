@@ -125,6 +125,15 @@ describe("AnswerTextFilter", () => {
     );
   });
 
+  test("a tag whose name is too long to wait for is shown as text", () => {
+    const tag = `<x-${"a".repeat(40)} style="background:url(x)">`;
+    expect(run(tag)).toBe(`&lt;${tag.slice(1)}`);
+    const pieces = new AnswerTextFilter(KNOWN);
+    let out = "";
+    for (const c of tag) out += pieces.push(c);
+    expect(out + pieces.end()).toBe(`&lt;${tag.slice(1)}`);
+  });
+
   test("the result is the same however the text is cut", () => {
     for (const text of [...HOSTILE.map(([, t]) => t.slice(0, 400)), ...ORDINARY]) {
       const whole = run(text);
