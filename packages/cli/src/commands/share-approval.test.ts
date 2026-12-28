@@ -243,6 +243,32 @@ describe("runShareCreateInteractive", () => {
   });
 });
 
+describe("share create to a teammate's gateway", () => {
+  const TO_BOB: ShareCreateArgs = { ...CREATE, sink: { type: "peer", peerId: "peer:bob" } };
+
+  test("a share the peer received is reported as shared", async () => {
+    const h = harness({
+      requests: [],
+      result: { status: "ok", contentHash: "h9", delivered: true },
+    });
+    await runShareCreateInteractive(h.deps, TO_BOB);
+    expect(h.out.join("")).toBe("Shared: h9\n");
+    expect(h.exit).toEqual([]);
+  });
+
+  test("a share the peer did not receive is never called shared", async () => {
+    const h = harness({
+      requests: [],
+      result: { status: "ok", contentHash: "h9", delivered: false },
+    });
+    await runShareCreateInteractive(h.deps, TO_BOB);
+    expect(h.out.join("")).toBe("Not delivered: h9\n");
+    expect(h.err.join("")).toContain("peer:bob is not paired or could not be reached");
+    expect(h.err.join("")).toContain("nimbus share forward h9 --to-peer peer:bob");
+    expect(h.exit).toEqual([1]);
+  });
+});
+
 describe("runShareForwardInteractive", () => {
   const FWD = {
     ...REQ,
@@ -365,12 +391,14 @@ describe("share forward outcomes", () => {
     const h = harness({ requests: [], result: { status: "rejected", delivered: true } });
     await runShareForwardInteractive(h.deps, "h1", "peer:bob");
     expect(h.out.join("")).toBe("rejected h1 (owner did not approve the forward)\n");
+    expect(h.exit).toEqual([1]);
   });
 
-  test("an unpaired recipient is reported as queued", async () => {
+  test("a recipient without a known address is reported as queued", async () => {
     const h = harness({ requests: [], result: { status: "ok", delivered: false } });
     await runShareForwardInteractive(h.deps, "h1", "peer:bob");
-    expect(h.out.join("")).toStartWith("queued h1 ");
+    expect(h.out.join("")).toStartWith("queued h1 (no address for the recipient yet");
+    expect(h.exit).toEqual([]);
   });
 });
 

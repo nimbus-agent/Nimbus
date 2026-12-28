@@ -6,7 +6,7 @@ import type { CuLane } from "../config/nimbus-toml.ts";
 import { MAX_PARAMS_JSON_BYTES } from "../db/tool-call-log.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
 import type { ToolgenModelAsk } from "../toolgen/toolgen-model-door.ts";
-import { knownUrls } from "./answer-guard/known-urls.ts";
+import type { GivenItem } from "./answer-guard/given-items.ts";
 import type { CollectedToolCall } from "./ask-explain-types.ts";
 import type { ToolExecutor } from "./executor.ts";
 
@@ -79,10 +79,10 @@ export type AgentRequestContext = {
    */
   pointInTimeFacts?: PointInTimeFacts[];
   /**
-   * The web addresses of the items this turn's index tools gave the model: the links its answer may
-   * show (`answer-guard/`). Emptied when a turn starts, because a workflow's steps share one store.
+   * The items this turn's index tools gave the model, for the checks on its answer (`answer-guard/`).
+   * Emptied when a turn starts, because a workflow's steps share one store.
    */
-  shownItemUrls?: Set<string>;
+  givenItems?: GivenItem[];
   /** Present ONLY on an `engine.askStream` turn; read through {@link askStreamIdFor}. */
   askStream?: AskStreamRun;
 };
@@ -154,26 +154,17 @@ export function drainPointInTimeFacts(): PointInTimeFacts[] {
   return list;
 }
 
-const NO_URLS: ReadonlySet<string> = new Set();
-
-/** The `url` and `canonicalUrl` of the items, and nothing else of them: `rawMeta` is a stranger's text. */
-export function recordShownItemUrls(
-  items: ReadonlyArray<{ readonly url?: string; readonly canonicalUrl?: string }>,
-): void {
+export function recordGivenItems(items: readonly GivenItem[]): void {
   const store = agentRequestContext.getStore();
-  if (store === undefined) return;
-  store.shownItemUrls ??= new Set();
-  for (const url of knownUrls(items.flatMap((i) => [i.url ?? "", i.canonicalUrl ?? ""]))) {
-    store.shownItemUrls.add(url);
-  }
+  if (store !== undefined) store.givenItems = [...(store.givenItems ?? []), ...items];
 }
 
-export function shownItemUrls(): ReadonlySet<string> {
-  return agentRequestContext.getStore()?.shownItemUrls ?? NO_URLS;
+export function givenItems(): readonly GivenItem[] {
+  return agentRequestContext.getStore()?.givenItems ?? [];
 }
 
-export function forgetShownItemUrls(): void {
-  delete agentRequestContext.getStore()?.shownItemUrls;
+export function forgetGivenItems(): void {
+  delete agentRequestContext.getStore()?.givenItems;
 }
 
 /**

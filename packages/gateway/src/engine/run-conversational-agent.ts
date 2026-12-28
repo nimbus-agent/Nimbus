@@ -9,8 +9,10 @@ import type { LlmRouter } from "../llm/router.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { type EngineAgentName, localRouterSystemPrompt } from "./agent-choice.ts";
-import { drainPointInTimeFacts, forgetShownItemUrls } from "./agent-request-context.ts";
+import { drainPointInTimeFacts, forgetGivenItems } from "./agent-request-context.ts";
 import { AnswerGuard } from "./answer-guard/answer-guard.ts";
+import type { GivenItem } from "./answer-guard/given-items.ts";
+import { closingFence } from "./answer-guard/status-line.ts";
 import { type ContextTruncation, contextTruncationLine } from "./context-truncation-disclosure.ts";
 import {
   buildPromptArg,
@@ -55,8 +57,8 @@ export type RunConversationalAgentParams = {
   signal?: AbortSignal;
   priorTurns?: ReadonlyArray<{ role: "user" | "assistant" | "tool"; text: string }>;
   localContext?: string;
-  /** The links of the items in `localContext`. */
-  localContextUrls?: readonly string[];
+  /** The items in `localContext`, for the checks on the answer. */
+  localContextItems?: readonly GivenItem[];
   /**
    * The owner's recalled episodic memory (I61): a fixed UNTRUSTED preamble plus the summaries as an I11 tool-output
    * envelope, built by `memory/episodic-memory.ts`. Placed before the local context, never in session history.
@@ -174,7 +176,7 @@ async function runViaLocalRouter(
     prompt: routerPrompt,
     systemPrompt: localRouterSystemPrompt(
       p.agentName ?? "nimbus",
-      p.localContextUrls !== undefined,
+      p.localContextItems !== undefined,
     ),
     maxTokens: 2048,
     temperature: 0.2,
@@ -284,9 +286,8 @@ async function runTurn(
   p: RunConversationalAgentParams,
   promptArg: PromptArg,
   maxSteps: number,
+  guard: AnswerGuard,
 ): Promise<ConversationalTurnResult> {
-  forgetShownItemUrls();
-  const guard = new AnswerGuard(p.userText ?? p.input, p.localContextUrls ?? []);
   const llmRouter = p.llmRouter;
   if (llmRouter !== undefined && shouldUseLocalRouter(p)) {
     try {
@@ -384,10 +385,23 @@ function appendDeterministicDisclosures<
   if (lines.length === 0) {
     return res;
   }
-  const text = `\n\n${lines.join("\n")}`;
+  const text = `${closingFence(res.reply)}\n\n${lines.join("\n")}`;
   if (p.stream) {
     p.sendChunk(text);
   }
+  return { ...res, reply: `${res.reply}${text}` };
+}
+
+/** The answer with what Nimbus itself says about its items (`AnswerGuard.notes`). */
+function withItemNotes<T extends { reply: string }>(
+  res: T,
+  p: RunConversationalAgentParams,
+  guard: AnswerGuard,
+): T {
+  const notes = guard.notes(res.reply, p.pointInTime !== undefined);
+  if (notes.length === 0) return res;
+  const text = `${closingFence(res.reply)}\n\n${notes.join("\n\n")}`;
+  if (p.stream) p.sendChunk(text);
   return { ...res, reply: `${res.reply}${text}` };
 }
 
@@ -406,6 +420,9 @@ function notifyGasLimitSafely(p: RunConversationalAgentParams, ex: StepBudgetExh
 }
 
 /**
+ * `storedReply` is what memory keeps: the reply without the status line, which is no part of what was
+ * said and would tell the episodic summariser about an item (I61).
+ *
  * `toolless` and `fallbackFromLocalRouter` ride along on this return value deliberately — they
  * are internal bookkeeping for `nimbus explain last` (spec §4.2), not part of what a CLIENT sees.
  * `run-ask.ts`'s `answerConversationally` reads them to build the explain record and then
@@ -414,11 +431,11 @@ function notifyGasLimitSafely(p: RunConversationalAgentParams, ex: StepBudgetExh
  */
 export async function runConversationalAgent(
   p: RunConversationalAgentParams,
-): Promise<ConversationalTurnResult> {
+): Promise<ConversationalTurnResult & { storedReply: string }> {
   const maxSteps = Config.conversationalAgentMaxSteps;
   const trimmed = p.input.trim();
   if (trimmed === "") {
-    return { reply: "", toolless: true };
+    return { reply: "", storedReply: "", toolless: true };
   }
 
   // Injected HERE, above the router-vs-agent fork below, so both paths carry it. Neither
@@ -448,10 +465,13 @@ ${personaPrompt}`;
   const promptArg = buildPromptArg(promptWithContext, p.priorTurns ?? []);
 
   try {
-    const turn = await runTurn(p, promptArg, maxSteps);
+    forgetGivenItems();
+    const guard = new AnswerGuard(p.userText ?? p.input, p.localContextItems ?? []);
+    const turn = await runTurn(p, promptArg, maxSteps, guard);
     // The agent's stream may simply end when it is aborted; a stopped turn has no answer to return.
     throwIfAskStopped(p.signal);
-    const res = appendDeterministicDisclosures(turn, p);
+    const disclosed = appendDeterministicDisclosures(turn, p);
+    const res = { ...withItemNotes(disclosed, p, guard), storedReply: disclosed.reply };
     if (res.stepBudgetExhausted !== undefined) {
       notifyGasLimitSafely(p, res.stepBudgetExhausted);
     }

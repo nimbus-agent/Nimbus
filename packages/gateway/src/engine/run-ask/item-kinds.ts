@@ -12,8 +12,8 @@
 
 import type { LocalIndex } from "../../index/local-index.ts";
 import { serviceCondition } from "../../index/service-filter.ts";
+import { cleanContextText } from "../item-state.ts";
 import {
-  cleanContextText,
   clipContextText,
   LOCAL_CONTEXT_PREVIEW_MAX_CHARS,
   type LocalContextItem,

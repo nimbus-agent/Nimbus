@@ -6,6 +6,7 @@ import { SHARE_INBOX_V43_SQL } from "../index/share-inbox-v43-sql.ts";
 import type { ShareFile } from "./share-format.ts";
 import {
   drainPending,
+  getReceivedShare,
   insertPendingForward,
   insertReceivedShare,
   listReceivedShares,
@@ -46,6 +47,15 @@ describe("share-inbox-store", () => {
     expect(rows[0]?.hops).toBe(2);
     expect(rows[0]?.share.contentHash).toBe("h1");
     expect(rows[0]?.direction).toBe("received");
+  });
+
+  test("a received share is found by its hash; a forward queued from here is not a received one", () => {
+    const d = db();
+    insertReceivedShare(d, { share: share("h1", "alice", 2), now: 100 });
+    insertPendingForward(d, { recipientPubkey: "BOB", share: share("h2", "me", 0), now: 10 });
+    expect(getReceivedShare(d, "h1")).toEqual(share("h1", "alice", 2));
+    expect(getReceivedShare(d, "h2")).toBeUndefined();
+    expect(getReceivedShare(d, "h3")).toBeUndefined();
   });
 
   test("pending forwards are keyed by recipient + drained per recipient", () => {

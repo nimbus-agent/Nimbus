@@ -5,6 +5,7 @@ import { EmbeddingWorkerCore, type InitMsg } from "./embedding-worker-core.ts";
 import { setupDb } from "./embedding-worker-db.ts";
 import { createLocalEmbedder } from "./model.ts";
 import { SqliteEmbeddingPipeline } from "./pipeline.ts";
+import { COMPACTION_CHECK_MS, createCompactionCheck } from "./vec-compaction-schedule.ts";
 
 function sendToMain(data: unknown): void {
   const w = globalThis as unknown as { postMessage?: (d: unknown) => void };
@@ -55,6 +56,8 @@ const core = new EmbeddingWorkerCore({
           overlapTokens: msg.toml.chunkOverlapTokens,
         },
       });
+      // Ends with the worker; a group cut off by that is rolled back.
+      setInterval(createCompactionCheck({ db, isIdle: () => core.isIdle() }), COMPACTION_CHECK_MS);
       return { db, pipeline };
     } catch (err) {
       // The pipeline was never constructed, so it can't own the handle. Close it

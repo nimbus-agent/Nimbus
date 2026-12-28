@@ -8,7 +8,11 @@ export type MigrationBackupEntry = {
 };
 
 export function listMigrationBackups(dataDir: string): MigrationBackupEntry[] {
-  const dir = join(dataDir, "backups");
+  return migrationBackupsIn(join(dataDir, "backups"));
+}
+
+/** The upgrade backups in the folder `dir`, newest first. */
+export function migrationBackupsIn(dir: string): MigrationBackupEntry[] {
   let names: string[];
   try {
     names = readdirSync(dir);

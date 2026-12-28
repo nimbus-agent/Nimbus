@@ -6,10 +6,11 @@ import type { LocalIndex, TraverseGraphOptions } from "../../index/local-index.t
 import { retrievalNoteFor } from "../../index/search-retrieval.ts";
 import {
   getAgentRequestPointInTimeMs,
+  recordGivenItems,
   recordPointInTimeFacts,
-  recordShownItemUrls,
 } from "../agent-request-context.ts";
 import { clipToolString, parseSearchLocalIndexArgs } from "../agent-search-args.ts";
+import { givenIndexItem } from "../answer-guard/given-items.ts";
 import {
   buildSearchLocalIndexHealthExtras,
   formatConnectorHealthCaveatForIndexSearch,
@@ -58,7 +59,7 @@ export function createIndexTools(deps: {
         recordPointInTimeFacts(pointInTime);
       }
       const window = buildContextWindow(ranked, contextWindowItems);
-      recordShownItemUrls(window.items);
+      recordGivenItems(window.items.map((item) => givenIndexItem(item, item.indexedType)));
       const db = deps.localIndex.getDatabase();
       const healthExtras =
         atMs === undefined ? buildSearchLocalIndexHealthExtras(db, window, serviceForQuery) : {};
@@ -103,7 +104,7 @@ export function createIndexTools(deps: {
         }
         const atMs = getAgentRequestPointInTimeMs();
         const items = deps.localIndex.fetchMoreItems(service, indexedType, offset, limit, atMs);
-        recordShownItemUrls(items);
+        recordGivenItems(items.map((item) => givenIndexItem(item, indexedType)));
         const db = deps.localIndex.getDatabase();
         const healthCaveat =
           atMs === undefined

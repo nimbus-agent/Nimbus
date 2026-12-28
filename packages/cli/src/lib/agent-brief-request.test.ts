@@ -72,6 +72,14 @@ async function unhandledDuring(body: () => Promise<void>): Promise<unknown[]> {
 }
 
 describe("requestAgentBrief — whose brief it takes", () => {
+  it("a reply without a session id is an error at once, not a wait", async () => {
+    for (const reply of [null, {}, { sessionId: 7 }]) {
+      const c = openConnection();
+      const asked = requestAgentBrief({ ...c.client, call: async () => reply as never }, FAKE);
+      await expect(asked).rejects.toThrow("Malformed agents.fake reply");
+    }
+  });
+
   it("calls agents.<agentName> with the params, and resolves to the brief of that call", async () => {
     const c = openConnection();
     const asked = requestAgentBrief(c.client, { ...FAKE, callParams: { limit: 3 } });
@@ -320,15 +328,13 @@ describe("the wait for a brief has one definition", () => {
     return out;
   }
 
-  it("only the router and the terminal app listen for a brief", async () => {
+  it("only the router listens for a brief", async () => {
     const LISTENS = /onNotification\(\s*[^,]*\.brief(?:Ready|Error)\b/;
     // The shapes the three commands had, so a pattern that matches nothing cannot pass.
     expect('client.onNotification("expert.briefReady", (p) => {').toMatch(LISTENS);
     expect("client.onNotification(`ghost.briefError`, (p) => {").toMatch(LISTENS);
     const listeners = (await cliSources()).filter((f) => LISTENS.test(f.src)).map((f) => f.rel);
-    // The terminal app's `/standup` has a wait of its own. It is safe: it takes only the brief of its
-    // own session id (`App.commands.lifecycle.test.tsx` sends it someone else's first).
-    expect(listeners.sort()).toEqual(["lib/agent-brief-router.ts", "tui/use-standup.ts"]);
+    expect(listeners).toEqual(["lib/agent-brief-router.ts"]);
   });
 
   it("no CLI command declares its own 30-second brief timeout", async () => {

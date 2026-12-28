@@ -98,6 +98,12 @@ function decodeEntity(entity: string): string {
   return code < 0x80 && code !== 0x26 ? String.fromCodePoint(code) : entity;
 }
 
+/** Whether a scheme and what follows it start a link; `seen` is `after` as a browser reads it. */
+function startsLink(scheme: string, after: string, seen: string): boolean {
+  if (/^\\?:(?:\\?\/){2}/.test(after)) return true;
+  return BARE_SCHEMES.has(scheme) && /^\\?:\S/.test(seen);
+}
+
 /** The start of an encoded character at the end of the text, when more of it may come. */
 function unfinishedEntity(text: string): string {
   const at = text.lastIndexOf("&");
@@ -266,14 +272,19 @@ export class AnswerTextFilter {
     const after = text.slice(word.length);
     if (after === "" && !final) return undefined;
     if (/^www\../i.test(word)) return this.link(text, final);
+    if (this.startsStatusLine(word)) {
+      if (/^\s{0,19}\\?$/.test(after) && !final) return undefined;
+      const forged = /^(?:\s{20}|\s*\\?[:*_])/.test(after);
+      if (forged) return { take: word.length, out: `${word} (the model's words)` };
+    }
     if (!/^\\?:/.test(after) && after !== "\\") return { take: word.length, out: word };
     const scheme = word.toLowerCase();
     const seen = SPLIT_SCHEMES.has(scheme) ? after.replaceAll(/[\t\n]/g, "") : after;
     const decided = final || seen.length >= SEPARATOR_CHARS || /\s/.test(seen);
     if (!decided) return undefined;
-    const isLink =
-      /^\\?:(?:\\?\/){2}/.test(after) || (BARE_SCHEMES.has(scheme) && /^\\?:\S/.test(seen));
-    return isLink ? this.link(text, final) : { take: word.length, out: word };
+    return startsLink(scheme, after, seen)
+      ? this.link(text, final)
+      : { take: word.length, out: word };
   }
 
   private knownLink(raw: string, text: string): Step {
@@ -290,6 +301,13 @@ export class AnswerTextFilter {
 
   private label(): string {
     return this.recent.slice(this.recent.lastIndexOf("[") + 1);
+  }
+
+  /** `Status in the index`, the start of the line that Nimbus itself adds (`status-line.ts`). */
+  private startsStatusLine(word: string): boolean {
+    if (!/^index$/i.test(word)) return false;
+    const words = ` ${this.recent.toLowerCase()}`.replaceAll(/[\W_]+/g, " ");
+    return words.endsWith(" status in the ");
   }
 
   private link(text: string, final: boolean): Step {
