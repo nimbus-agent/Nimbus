@@ -45,7 +45,7 @@ Each subsection below runs once on Windows + once on each macOS arch + once on e
 
 - [ ] One column: the header, the input box and a status line that counts connectors.
 - [x] No stack traces on stdout/stderr.
-- [x] `paths.logDir/cli-<date>.log` records `cli.invoke` with `argv=["nimbus","tui"]`. The log file contains **no raw ANSI escape sequences** (those go to the terminal only).
+- [x] `paths.logDir/cli-<date>.log` records `cli.invoke` with `"command":"tui"`, and no value of any command line. The log file contains **no raw ANSI escape sequences** (those go to the terminal only).
 
 ### 1.2 Streaming
 
