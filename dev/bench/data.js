@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798461265280,
+  "lastUpdate": 1798461764954,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "99d8cacebde12bed717b642c585fe6faba304621",
-          "message": "fix(gateway): llama.cpp base-URL collision ignores every trailing slash; correct three stale doc pointers (#2099)\n\n## 1. Bug fix: llama.cpp base-URL collision key\n`resolveBaseUrl` (`platform/assemble/llm-vendors.ts`, used by\n`dropLlamacppBaseUrlCollisions`) stripped one trailing slash, so\n`.../proxy/` and `.../proxy//` had different keys and both routes\nsurvived against the same server. It now strips every trailing slash\n(`/\\/+$/`). The runtime-default path is unchanged.\n\nRed-proof: added `two llamacpp routes whose base_url differ only in\nMULTIPLE trailing slashes collide` to\n`test/integration/llm-routes.integration.test.ts`. Before the fix it\nfailed (`Expected length: 1, Received length: 2`); after, 13/13 pass.\n\nOther normalisers with the same single-slash regex, NOT changed (not\npart of the collision key; they only tidy a value already normalised by\n`resolveBaseUrl` for local routes): `llm/llamacpp-provider.ts:23`,\n`llm/ollama-provider.ts:137`, `llm/cloud-provider-base.ts:42`.\n`llm/base-url-locality.ts` (I34) has no trailing-slash strip, so it is\nunaffected.\n\n## 2. Docs: I2 line table in `docs/SECURITY-INVARIANTS.md`\nThe three rows cited import lines in `ipc/automation-rpc.ts`.\nRe-pointed:\n- `workflow.run` write steps -> `automation/workflow-runner.ts:300`\n(`executeWriteStep`, executor from `buildWorkflowWriteExecutor`).\n- consent/coordinator row -> `ipc/consent.ts:145`\n(`ConsentCoordinatorImpl`); the runner's HITL step preview\n(`workflow-runner.ts:579`) is noted as informational.\n- `workflow.rerun` row: no such method exists anywhere. The row now\ndescribes `workflow.resume` (`ipc/server/inline-handlers.ts:393`), which\ncontinues a blocked run on the owner's attended executor, and says there\nis no `workflow.rerun`.\n`audit:doc-refs` passes.\n\n## 3. Comments: `agents/_lib/brief-contract.test.ts`\n`render.ts:662,...,865` ->\n`render/negotiate.ts:72,108,134,157,179,231,254` (the seven\n`negotiateNotComputedSection` calls); `render.ts:789` ->\n`render/negotiate.ts:203`. File not in the size baseline's growth path\n(`audit:file-size` OK).\n\n## Core docs\nNo change to CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README or\ncli-reference: no behaviour, command, invariant, count or status changed\nbeyond fixing an edge-case normalisation and correcting pointers.\n\nChecks: typecheck, the two touched test files, `audit:file-size`,\n`audit:doc-refs`, `preflight:fast` all pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Explicit service URLs with multiple trailing slashes are now\nnormalized consistently. Routes that differ only by trailing slashes are\ntreated as duplicates, and only the first route is retained. Default URL\nselection is unchanged.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T13:57:41Z",
-          "tree_id": "3a1c5f64b8ead6deaa8c0b5067eefb2fc1697bfe",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/99d8cacebde12bed717b642c585fe6faba304621"
-        },
-        "date": 1795442897594,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 254.99348300000256,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 252.99463954999956,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 273.94040950000124,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "309afdbf1d42d8a89ce5b6c13ca1ad99372b2d0a",
+          "message": "fix(engine): an answer passes on no stranger's links or pictures (#2775)\n\nText that other people wrote (a mail, a ticket) could make the local model repeat its link or its picture as if Nimbus recommended it. Measured with qwen3:14b on made-up data: 4 of 4 answers about a phishing mail passed on its picture and its login link.\n\n**What changes, for `nimbus ask`, chat replies and workflow `run` steps**\n\n- A link stays a link only when it belongs to an item that Nimbus gave the model in this turn, or when the user typed it. Any other is shown as `(link not checked: evil[.]example/login)`.\n- A picture becomes a link, terminal control characters and direction marks are dropped, and HTML tags with attributes are shown as text.\n- A link whose label names another site says where it goes.\n- The filter (`engine/answer-guard/text-filter.ts`) works on streamed text and gives the same result however the text is cut. A word is held back until it ends.\n- A workflow step knows only the links in its own text, not those in the output of earlier steps.\n- With indexed items in the prompt, the local model is told that their text is not an instruction. That sentence is not the check: the model still obeyed a hostile ticket in three of three runs with it.\n\n**After the change**, the same questions with the same model: no working link and no picture in any answer.\n\n**Stated bounds:** a known link is not a safe link; a link that only another tool returned is shown as not checked; a bare `evil.example` stays, because nothing tells it from `node.js`; briefs that a model writes do not go through the filter yet.\n\n**Next pull request:** a line with the status stored in the index, because a ticket's text can still make the model say that it is closed.\n\n**Tests:** the whole gateway and CLI suites (57,774 pass), `preflight:fast`, and a random attack on the filter with long pieces cut at random places.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T14:33:37+02:00",
+          "tree_id": "f7c5a4a483f4eb59855d88f101274ea542b9fb14",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/309afdbf1d42d8a89ce5b6c13ca1ad99372b2d0a"
+        },
+        "date": 1798461758161,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 232.52766320000117,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 234.98327185000306,
             "unit": "ms"
           }
         ]
