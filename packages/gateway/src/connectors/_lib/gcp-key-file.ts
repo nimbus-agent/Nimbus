@@ -12,7 +12,7 @@ export type KeyFileProject =
   | { readonly kind: "project"; readonly id: string }
   /** A workload identity file, for one, names no project. */
   | { readonly kind: "none" }
-  /** Not there, no plain file, too large, or no JSON object. */
+  /** Not there, no plain file (reading a pipe would never end), too large, or no JSON object. */
   | { readonly kind: "unreadable" };
 
 /**

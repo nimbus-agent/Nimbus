@@ -116,6 +116,13 @@ describe("a sign-in that ends without a project is refused and stores nothing", 
     }
   });
 
+  // Windows has no named pipes in its file system.
+  test.skipIf(process.platform === "win32")("a named pipe is not waited for", async () => {
+    const pipe = join(dir, "pipe");
+    expect(Bun.spawnSync(["mkfifo", pipe]).exitCode).toBe(0);
+    expect(await refusal({ gcpCredentialsJsonPath: pipe })).toMatch(UNREADABLE);
+  });
+
   test("a file far larger than any key file is not read", async () => {
     const path = keyFile({ project_id: "acme-prod", padding: "x".repeat(70_000) });
     expect(await refusal({ gcpCredentialsJsonPath: path })).toMatch(UNREADABLE);
