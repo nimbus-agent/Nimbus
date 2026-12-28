@@ -340,7 +340,7 @@ nimbus start --no-wizard        # Skip first-run onboarding hints
 
 The Gateway starts in the background and listens on the platform-native IPC socket. On first start it prints next-step hints (connect a service, run `nimbus doctor`) unless `--no-wizard` is passed or the index already contains items.
 
-The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console.
+The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console. The Gateway deletes its own daily files and those of the CLI (`cli-YYYY-MM-DD.log`) after 30 days.
 
 If the index was written by a newer Nimbus (its `PRAGMA user_version` is above this build's schema), the Gateway refuses to open it and exits, and `nimbus start` exits `1` with the refusal (`ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…`) as its last output line. The index gets no schema, data or journal-mode change; install the newer Nimbus (or a newer one still) to open it.
 
@@ -5779,7 +5779,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); results never include raw item bodies.
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it.
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"

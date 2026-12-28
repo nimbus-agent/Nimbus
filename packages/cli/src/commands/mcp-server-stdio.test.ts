@@ -1,7 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { platformEnv } from "../../test/helpers/isolate-platform-env.ts";
+
 // packages/cli/src/index.ts — the real CLI entrypoint, so this exercises banner/logger paths.
+const root = mkdtempSync(join(tmpdir(), "nimbus-cli-env-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 const CLI_ENTRY = join(import.meta.dir, "..", "index.ts");
 // In the SDK 1.29.0 SUPPORTED_PROTOCOL_VERSIONS list; pin a stable one to avoid handshake drift.
 const MCP_PROTOCOL_VERSION = "2024-11-05";
@@ -23,7 +29,7 @@ describe("mcp-server --stdio stdout hygiene", () => {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, NIMBUS_QUIET: "1" },
+      env: { ...process.env, ...platformEnv(root), NIMBUS_QUIET: "1" },
     });
 
     const reader = proc.stdout.getReader();
