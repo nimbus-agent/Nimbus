@@ -10,7 +10,7 @@ Nimbus ships its first-party MCP servers inside the Gateway binary. They are dev
 ### Authenticate
 
 ```bash
-nimbus connector auth github      # PAT → Vault
+nimbus connector auth github --token <pat>   # PAT → Vault
 nimbus connector auth google_drive  # OAuth PKCE
 nimbus connector list
 nimbus connector sync github
@@ -22,7 +22,7 @@ nimbus connector sync github
 |------|----------------|------|
 | Google | `google_drive`, `gmail`, `google_calendar` | OAuth |
 | Microsoft | `onedrive`, `outlook`, `teams` | OAuth |
-| Dev | `github`, `gitlab`, `bitbucket` | PAT / app password |
+| Dev | `github`, `gitlab`, `bitbucket` | PAT / API token |
 | Work tracking | `linear`, `jira`, `notion`, `confluence` | API key / OAuth |
 | Chat | `slack`, `discord` (opt-in) | OAuth / bot token |
 | Security | `snyk`, `semgrep`, `sonarqube`, `wiz`, [`gitguardian`](/connectors/gitguardian/), [`okta`](/connectors/okta/), [`firehydrant`](/connectors/firehydrant/), … | API token / client credentials |

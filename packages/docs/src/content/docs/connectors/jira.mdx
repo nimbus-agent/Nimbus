@@ -3,7 +3,7 @@ title: Jira
 description: Index Jira issues, search via JQL, and create / update / comment with HITL-gated write tools. Cloud only.
 ---
 
-The Jira connector indexes issues into the local SQLite index and exposes read tools for issues, boards, sprints, and epics, plus three HITL-gated write tools for creating, updating, and commenting. Jira Cloud only.
+The Jira connector indexes issues into the local SQLite index and exposes read tools for issues, boards, sprints, and epics, plus HITL-gated write tools for creating, updating, assigning, moving and commenting on issues, and for Jira Service Management alerts. Jira Cloud only.
 
 ---
 
@@ -15,7 +15,7 @@ The Jira connector indexes issues into the local SQLite index and exposes read t
 ## Authenticate
 
 ```bash
-nimbus connector auth jira
+nimbus connector auth jira --username <email> --token <api_token> --api-base https://your-domain.atlassian.net
 ```
 
 Stored in the Vault as `jira.base_url`, `jira.email`, and `jira.api_token` and injected at spawn as `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`. The MCP server uses Atlassian Basic auth (email + API token). Generate an API token at [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
@@ -29,6 +29,10 @@ Stored in the Vault as `jira.base_url`, `jira.email`, and `jira.api_token` and i
 | `jira_issue_get` | Get a Jira issue by key or id. |
 | `jira_issue_list` | Search Jira issues with JQL (`POST /rest/api/3/search/jql`, paged by `nextPageToken`; without a JQL of its own, the issues updated in the last 30 days, newest first: `updated >= -30d ORDER BY updated DESC`). |
 | `jira_sprint_list` | List sprints for a board. |
+| `jira_issue_transitions_list` | List the workflow transitions open to an issue now. |
+| `jira_ops_alert_get` | Get one Jira Service Management alert. |
+| `jira_ops_alert_list` | List Jira Service Management alerts. |
+| `jira_ops_alert_request_status` | Whether an alert action was processed. |
 
 ## Write tools (HITL-gated)
 
@@ -40,6 +44,9 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | `jira_issue_assign` | Assign an issue to a Jira account id, or unassign it with `null`; the prompt shows the current assignee. Offered to the model at wave 2. |
 | `jira_issue_create` | Create a Jira issue (requires project key + summary). |
 | `jira_issue_update` | Update summary and/or description on a Jira issue. |
+| `jira_issue_transition` | Move an issue through its workflow. |
+| `jira_ops_alert_acknowledge` | Acknowledge a Jira Service Management alert. |
+| `jira_ops_alert_close` | Close a Jira Service Management alert. |
 
 ## Platform notes
 
