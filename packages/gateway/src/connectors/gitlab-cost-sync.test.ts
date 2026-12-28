@@ -430,3 +430,46 @@ describe("gitlab_billing sync: self-managed", () => {
     expect(stored()).toEqual([]);
   });
 });
+
+describe("gitlab_billing sync: a run that cannot finish", () => {
+  const refuseWrites = () =>
+    db.run("CREATE TRIGGER refuse BEFORE INSERT ON cost_line BEGIN SELECT RAISE(ABORT, 'no'); END");
+  const usage = () => dotCom({ "2026-11": { "acme/web": 100 } });
+
+  test("lines the store refuses stay pending and are written by the next run", async () => {
+    refuseWrites();
+    const failed = await sync(usage(), cfg());
+    expect(stored()).toEqual([]);
+    expect(decodeCostSyncCursor(PREFIX, failed.cursor ?? null).pending["acme"]).toContain(
+      "2026-11",
+    );
+    db.run("DROP TRIGGER refuse");
+    await sync(usage(), cfg(), failed.cursor ?? null);
+    expect(stored()).toEqual([["acme/web", "2026-11-20", 100, 0, false]]);
+  });
+
+  test("a re-price that fails reads nothing and is tried again", async () => {
+    const first = await sync(usage(), cfg());
+    refuseWrites();
+    const gl = usage();
+    const failed = await sync(gl, cfg({ ratePerMinute: 0.02 }), first.cursor ?? null);
+    expect(gl.calls).toEqual([]);
+    // The cursor keeps the old rates, which is what makes the next run price again.
+    expect(decodeCostSyncCursor(PREFIX, failed.cursor ?? null).rates).toBe(
+      decodeCostSyncCursor(PREFIX, first.cursor ?? null).rates,
+    );
+    db.run("DROP TRIGGER refuse");
+    await sync(usage(), cfg({ ratePerMinute: 0.02 }), failed.cursor ?? null);
+    expect(stored()).toEqual([["acme/web", "2026-11-20", 100, 2, true]]);
+  });
+
+  test("a self-managed group whose project list is refused is a stated gap", async () => {
+    await vault.set("gitlab.api_base", "https://git.example.com/api/v4");
+    const r = await sync(
+      fakeGitlab(() => ({ status: 403 })),
+      cfg(),
+    );
+    expect(decodeCostSyncCursor(PREFIX, r.cursor ?? null).gaps["acme"]).toBeDefined();
+    expect(stored()).toEqual([]);
+  });
+});
