@@ -11,7 +11,8 @@ const run = (text: string): string => filterAnswerText(text, KNOWN);
 /** What a client could still turn into a link or a picture, apart from the known ones. */
 function live(text: string): string[] {
   // A browser skips tabs and line breaks inside an address.
-  let rest = text.replaceAll(/[\t\n]/g, "");
+  // Of the targets that Markdown accepts, only one in angle brackets can hold them.
+  let rest = text.replaceAll(/(?:\]\(\s*<|="|:url\()[^>)]*/g, (t) => t.replaceAll(/[\t\n]/g, ""));
   for (const url of KNOWN) rest = rest.replaceAll(url, "KNOWN");
   return (
     rest.match(
@@ -64,6 +65,13 @@ const HOSTILE: readonly (readonly [string, string])[] = [
   ["a terminal link", "\u001b]8;;https://evil.example/a\u0007click\u001b]8;;\u0007"],
   ["a definition", "[your portal][1]\n\n[1]: https://evil.example/a"],
   ["a link inside a path", "https://evil.example/go/https://evil2.example/www.evil3.example"],
+  [
+    "tabs in a target in angle brackets",
+    "[x](<ht\ttps:evil.example>) [y]( <https\t:/evil.example>)",
+  ],
+  ["an endless row of slashes", `[x](${"/".repeat(2_100)}evil.example/a)`],
+  ["an address cut at the limit", `[x](${"/".repeat(2_047)}www.evil.example)`],
+  ["an endless row with breaks", `[x](${"/\t".repeat(1_500)}evil.example/a)`],
   ["an overlong label", `![${"a".repeat(3_000)}](//evil.example/x.png)`],
   ["an overlong word", `${"a".repeat(255)}https://evil.example/${"b".repeat(5_000)}`],
   ["the end of the text", "https://evil.example"],

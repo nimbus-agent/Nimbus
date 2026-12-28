@@ -33,7 +33,7 @@ const BARE_SCHEMES = new Set(
 const SPLIT_SCHEMES = new Set(["ftp", "http", "https", "javascript", "vbscript"]);
 
 /** A tag with attributes: any of them can name an address in ways that only a browser reads. */
-const TAG_WITH_ATTRIBUTES = /^<\/?[a-z][a-z0-9-]*[\s/]/i;
+const TAG_WITH_ATTRIBUTES = /^<\/?[a-z][a-z0-9-]{0,28}[\s/]/i;
 
 /** Tags that hide what follows them in a client that renders HTML. */
 const HIDING_TAG =
@@ -102,7 +102,7 @@ export class AnswerTextFilter {
   private entity = "";
   private held = "";
   private readonly known: ReadonlySet<string>;
-  /** The last character that is no space, and the last two of all: where a link may stand. */
+  /** The last two characters that are no space, and the last two of all: where a link may stand. */
   private lastInk = "";
   private lastTwo = "";
   private line = "";
@@ -147,7 +147,8 @@ export class AnswerTextFilter {
     while (this.held !== "") {
       const step = this.step(this.held, final);
       if (step === undefined) break;
-      this.note(this.held.slice(0, step.take));
+      // What is left out does not change where the text after it stands.
+      if (step.out !== "") this.note(this.held.slice(0, step.take));
       this.held = this.held.slice(step.take);
       out += step.out;
     }
@@ -156,7 +157,7 @@ export class AnswerTextFilter {
 
   private note(taken: string): void {
     const ink = taken.trimEnd();
-    if (ink !== "") this.lastInk = ink.slice(-1);
+    this.lastInk = (this.lastInk + ink.replaceAll(/\s/g, "")).slice(-2);
     this.lastTwo = (this.lastTwo + taken).slice(-2);
     if (taken === "\n") {
       if (/^ {0,3}(?:`{3}|~{3})/.test(this.line)) this.inFence = !this.inFence;
@@ -197,6 +198,8 @@ export class AnswerTextFilter {
 
   private tag(text: string, final: boolean): Step {
     if (this.inFence) return { take: 1, out: "<" };
+    // Markdown lets a target in `<...>` hold tabs, which a browser then skips.
+    if (this.lastInk === "](") return { take: 1, out: "&lt;" };
     const undecided = text.length < TAG_NAME_MAX_CHARS && /^<\/?[a-z0-9-]*$/i.test(text);
     if (undecided && !final) return undefined;
     const isTag = HIDING_TAG.test(text) || TAG_WITH_ATTRIBUTES.test(text);
@@ -206,10 +209,12 @@ export class AnswerTextFilter {
   /** `//host`, or any longer row of slashes, is a link only where a link's target stands; elsewhere it is a comment or a path. */
   private slashes(text: string, final: boolean): Step {
     const first = text.charAt(0);
-    if (!`("'=<`.includes(this.lastInk) || this.lastInk === "") return { take: 1, out: first };
+    if (!/[("'=<]$/.test(this.lastInk)) return { take: 1, out: first };
     const seen = text.replaceAll(/[\t\n]/g, "");
-    const undecided = /^[/\\]*$/.test(seen) && text.length < LINK_MAX_CHARS;
-    if (undecided && !final) return undefined;
+    // An endless row is shortened, never let go: its end is still where a link's target stands.
+    const row = /^[/\\\t\n]+/.exec(text)?.[0].length ?? 1;
+    if (row >= LINK_MAX_CHARS) return { take: 1, out: "" };
+    if (row === text.length && !final) return undefined;
     const isTarget = /^[/\\]{2,}[^\s/\\]/.test(seen);
     return isTarget ? this.link(text, final) : { take: 1, out: first };
   }
@@ -243,7 +248,9 @@ export class AnswerTextFilter {
     const href = hrefOf(url);
     if (href !== undefined && this.known.has(href)) return { take: raw.length, out: url };
     const note = describeUncheckedLink(url);
-    return { take: raw.length, out: this.lastTwo === "](" ? note : `(${note})` };
+    // Cut at the limit: what follows must not join the end of the note to a new address.
+    const rest = length === LINK_MAX_CHARS ? " ... " : "";
+    return { take: raw.length, out: `${this.lastTwo === "](" ? note : `(${note})`}${rest}` };
   }
 }
 
