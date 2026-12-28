@@ -124,7 +124,7 @@ describeWithFetchRestore("sonarqube: what is not open any more", () => {
     expect(statusOf(db, "V1")).toBe("RESOLVED");
   });
 
-  const hundred = Array.from({ length: 100 }, (_, i) => issue(`N${String(i)}`));
+  const fullPage = Array.from({ length: 500 }, (_, i) => issue(`N${String(i)}`));
   test.each<[string, NonNullable<Answers["open"]>]>([
     ["the total and the count differ", () => ({ rows: [issue("S2")], total: 2 })],
     ["the total is missing", () => ({ rows: [] })],
@@ -134,7 +134,7 @@ describeWithFetchRestore("sonarqube: what is not open any more", () => {
     ["an entry has no key", () => ({ rows: [{ message: "x" }], total: 1 })],
     [
       "the total changes between the pages",
-      (p) => (p === 1 ? { rows: hundred, total: 102 } : { rows: [issue("S2")], total: 101 }),
+      (p) => (p === 1 ? { rows: fullPage, total: 502 } : { rows: [issue("S2")], total: 501 }),
     ],
   ])("nothing is removed when %s", async (_name, open) => {
     const db = createMemoryIndexDb();
@@ -147,7 +147,9 @@ describeWithFetchRestore("sonarqube: what is not open any more", () => {
   test("a listing cut off by the page cap is not complete", () => {
     const tally = new WalkTally("issues");
     for (const page of [1, 2]) {
-      const issues = hundred.map((row) => ({ key: `${String(page)}-${String(row["key"])}` }));
+      const issues = fullPage
+        .slice(0, 100)
+        .map((row) => ({ key: `${String(page)}-${String(row["key"])}` }));
       tally.page({ issues, paging: { total: 201 } });
     }
     expect(tally.completeKeys()).toBeNull();
@@ -159,7 +161,7 @@ describeWithFetchRestore("sonarqube: what is not open any more", () => {
     const db = createMemoryIndexDb();
     await run(db, { open: () => all([issue("S1")]) });
     const second = await run(db, {
-      open: (p) => ({ rows: p === 1 ? hundred : [issue("S2")], total: 101 }),
+      open: (p) => ({ rows: p === 1 ? fullPage : [issue("S2")], total: 501 }),
     });
     expect(second.itemsDeleted).toBe(1);
     expect(ids(db)).not.toContain("S1");

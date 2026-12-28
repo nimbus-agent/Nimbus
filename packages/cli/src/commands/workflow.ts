@@ -6,7 +6,11 @@ import { hasFlag, shiftFlag } from "../lib/flag-parsing.ts";
 import { registerAgentChunkStdout } from "../lib/interactive-ipc-handlers.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { parseWorkflowFileContent, readWorkflowFile } from "../lib/workflow-parse.ts";
+import {
+  orNoWorkflowFile,
+  parseWorkflowFileContent,
+  readWorkflowFile,
+} from "../lib/workflow-parse.ts";
 import { formatRunSummary, formatWorkflowList, runDidNotFinish } from "./workflow-format.ts";
 import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
@@ -235,7 +239,7 @@ export async function runWorkflowImport(client: IPCClient, rest: string[]): Prom
   const file = tail.find((a) => !a.startsWith("--"))?.trim() ?? "";
   if (file === "") throw new Error(WORKFLOW_IMPORT_USAGE);
   // One descriptor for the size check and the read, so the file cannot change between them.
-  const fd = openSync(file, "r");
+  const fd = orNoWorkflowFile(file, () => openSync(file, "r"));
   let bundle: string;
   try {
     if (fstatSync(fd).size > IMPORT_FILE_MAX_BYTES) {

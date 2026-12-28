@@ -37,7 +37,7 @@ The gated action types are defined as a `ReadonlySet` frozen with
 code can add to it or remove from it after the process starts.
 
 The action types fall into the following categories. Every action in these
-categories **always** triggers a consent prompt, with no exceptions:
+categories triggers a consent prompt, unless a standing approval rule you made covers it:
 
 ### File writes, moves, and deletes
 
@@ -82,8 +82,8 @@ IPC gate by design and are audited separately.
 
 ### Connector and data operations
 
-Removing a connector, installing an extension, re-indexing a connector, and
-exporting or deleting service data from the local index.
+Removing a connector, installing an extension, re-indexing a connector at full
+depth, and exporting or deleting service data from the local index.
 
 ### Third-party tools: user MCP servers and extensions
 
@@ -121,8 +121,10 @@ asking:
 - Listing people, threads, channels, or repositories
 - Running `nimbus query` or `nimbus ask` questions
 
-The principle: **only actions that change state outside Nimbus require consent.**
-Reading data — even from a cloud API — does not.
+The principle: **a write, deletion or export that the assistant proposes
+requires consent, and so do `nimbus data export` and `nimbus data delete`.** Some
+commands you type yourself, such as `nimbus clip delete` and `nimbus audit export`,
+run without a consent prompt. Reading data — even from a cloud API — needs none.
 
 ---
 
@@ -144,39 +146,15 @@ minutes, the action is refused and nothing runs.
 
 ### CLI
 
-An inline prompt interrupts the streaming output:
-
-```
-[HITL] file.create on Google Drive
-  path: /Reports/Q3-summary.md
-  size: 2.1 KB
-
-[a]pprove  [r]eject  [d]etails  [q]uit
-```
-
-Press `a` to approve, `r` to reject, `d` to see the full JSON payload, or `q`
-to quit the current agent session (all remaining gated actions are rejected).
+The CLI prints the action under the streaming output and asks a yes/no
+question. Yes approves it; No or `Ctrl+C` refuses it. A few writes ask you to
+type a given text exactly instead.
 
 ### VS Code extension
 
 An inline consent card appears in the chat panel when it is focused. If the
-panel is not in the foreground, a VS Code information-message toast notifies you
-that consent is waiting — click it to bring the panel into focus and review the
-action.
-
----
-
-## Multi-action batches
-
-When the agent plans multiple gated actions in a single session, the consent
-prompt shows the **full batch** up front so you can review the scope of what
-is about to happen. You can approve all, reject all, or approve some and reject
-others.
-
-**Partial approval:** if you reject one action in a batch, any subsequent
-actions that depend on the rejected step are automatically marked `skipped` —
-not `failed`. The agent does not retry rejected actions. It continues executing
-the approved steps and reports what was skipped in the final response.
+panel is not focused, a VS Code notification with **Approve**, **Reject** and
+**View Details** buttons asks you there.
 
 ---
 
@@ -191,7 +169,7 @@ any historical row is modified or deleted, subsequent hashes will not verify.
 
 ```bash
 nimbus audit verify
-nimbus audit verify --full      # checks every row, not just the tail
+nimbus audit verify --full      # from the first row, not only since the last verify
 ```
 
 **Export for compliance or incident review:**
@@ -201,7 +179,9 @@ nimbus audit export --output /tmp/nimbus-audit.json
 ```
 
 The export is a JSON array of audit records with timestamps, action types,
-payload hashes, consent decisions, and the hash chain values.
+the recorded action details, consent decisions, and the hash chain values. It
+holds at most 10,000 records, the oldest first: on a longer log the newest
+records are not in it.
 
 ---
 
@@ -216,10 +196,9 @@ payload hashes, consent decisions, and the hash chain values.
 - HITL does not replace your operational judgement. If an approval prompt
   describes a `kubernetes.deployment.scale` action targeting your production
   cluster, only you can decide whether that is appropriate right now.
-- HITL does not offer standing approvals in v0.1.0. Every gated action requires
-  a one-shot decision. Scoped standing approvals for recurring workflows
-  arrived later, in Phase 10; in v0.1.0 every action in the frozen set requires a
-  per-instance consent.
+- Every gated action needs its own decision. The one exception is a standing
+  approval rule that you create for one write step of a saved workflow
+  (`nimbus approve add`).
 </Aside>
 
 ### Outside agents
@@ -249,12 +228,12 @@ If the laptop itself is gone, run `nimbus team revoke-peer <fingerprint>` on eac
   <LinkCard
     title="Watchers"
     href="/user-guide/watchers/"
-    description="Trigger automated agent runs when indexed data matches a condition."
+    description="Rules that notify you when something changes in your indexed data."
   />
   <LinkCard
     title="Workflows"
     href="/user-guide/workflows/"
-    description="Chain multi-step actions into reusable, parameterised workflows."
+    description="Named multi-step recipes: saved, repeatable and dry-runnable."
   />
   <LinkCard
     title="Profiles"

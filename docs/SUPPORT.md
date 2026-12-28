@@ -6,7 +6,7 @@ Different kinds of questions go to different places. Pick the channel that match
 
 → [Discussions → Q&A](https://github.com/nimbus-agent/Nimbus/discussions/categories/q-a)
 
-Maintainers and the community triage Q&A faster than the issue tracker for "how do I" questions. Search the FAQ thread (pinned at the top) before posting.
+Maintainers and the community triage Q&A faster than the issue tracker for "how do I" questions. Search the FAQ thread before posting.
 
 ## "Nimbus did something unexpected / crashed / produced wrong output" — bug
 

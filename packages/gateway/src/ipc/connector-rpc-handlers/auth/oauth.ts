@@ -36,7 +36,12 @@ import type { LocalIndex } from "../../../index/local-index.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { ConnectorRpcError } from "../../connector-rpc-shared.ts";
 import type { ConnectorRpcHit, OAuthClientConfig, OAuthClientConfigResolver } from "../context.ts";
-import { mirrorSharedOAuthToken, ownOnlyOAuthSaveKey } from "../oauth-token-keys.ts";
+import {
+  copySharedMicrosoftSignIns,
+  dropUnreadableSharedMicrosoftKey,
+  mirrorSharedOAuthToken,
+  ownOnlyOAuthSaveKey,
+} from "../oauth-token-keys.ts";
 
 function oauthScopesFromConnectorRequest(
   rec: Record<string, unknown> | undefined,
@@ -208,11 +213,17 @@ export async function connectorAuthOAuthPkce(
       ? { ...pkceBase, oauthClientSecret: config.clientSecret }
       : pkceBase;
   const withPort: PKCEOptions = redirectPort === undefined ? merged : { ...merged, redirectPort };
-  // Google Calendar saves straight to its own key; the shared key is never written for it.
+  // Google Calendar and Microsoft save straight to their own key; the shared key is not written.
   const ownKey = ownOnlyOAuthSaveKey(id, profile.provider);
-  const pkceFlowInput = ownKey === undefined ? withPort : { ...withPort, vaultKey: ownKey };
+  const keyed = ownKey === undefined ? withPort : { ...withPort, vaultKey: ownKey };
+  // Only once the provider has issued the token: a cancelled consent changes nothing.
+  const pkceFlowInput =
+    profile.provider === "microsoft"
+      ? { ...keyed, beforeSave: () => copySharedMicrosoftSignIns(vault, id) }
+      : keyed;
   const tokens = await runPkceFlow(pkceFlowInput);
   if (ownKey === undefined) await mirrorSharedOAuthToken(vault, id, profile.provider);
+  if (profile.provider === "microsoft") await dropUnreadableSharedMicrosoftKey(vault);
 
   const interval = defaultSyncIntervalMsForService(id);
   localIndex.ensureConnectorSchedulerRegistration(id, interval, Date.now());

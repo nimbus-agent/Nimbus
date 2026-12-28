@@ -56,33 +56,31 @@ describe("createSchedulerWithMesh: the glossary pass", () => {
 });
 
 describe("createSchedulerWithMesh: the decisions pass", () => {
-  it("a plain run keeps the pass watermark, a rebuild resets it", async () => {
+  it("a plain run keeps the pass place, a rebuild resets it", async () => {
     h = await buildSchedulerHarness();
     const seeded = {
-      watermarkMs: 123,
-      watermarkId: "sentinel",
+      arrivalSeq: 123,
       lastPassAt: 1,
       lastPassNew: 0,
       scannedItems: 0,
     };
     writePassState(h.db, seeded);
     await h.out.decisionsRefresher?.run({ rebuild: false });
-    expect(readPassState(h.db).watermarkId).toBe("sentinel");
+    expect(readPassState(h.db).arrivalSeq).toBe(123);
     await h.out.decisionsRefresher?.run({ rebuild: true });
-    expect(readPassState(h.db).watermarkId).not.toBe("sentinel");
+    expect(readPassState(h.db).arrivalSeq).toBe(0);
   });
 
   it("a run with no options is a plain run", async () => {
     h = await buildSchedulerHarness();
     writePassState(h.db, {
-      watermarkMs: 5,
-      watermarkId: "kept",
+      arrivalSeq: 5,
       lastPassAt: 1,
       lastPassNew: 0,
       scannedItems: 0,
     });
     await h.out.decisionsRefresher?.run();
-    expect(readPassState(h.db).watermarkId).toBe("kept");
+    expect(readPassState(h.db).arrivalSeq).toBe(5);
   });
 
   it("logs a failed scheduled pass", async () => {

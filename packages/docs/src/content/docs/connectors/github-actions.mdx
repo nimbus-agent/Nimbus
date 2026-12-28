@@ -26,7 +26,7 @@ A stored run that has not ended is asked for again until it ends, less often the
 The GitHub Actions connector reuses the same Vault key as the [GitHub connector](/connectors/github/) — `github.pat` — and is injected at spawn as `GITHUB_PAT`. Authenticate once; both connectors work.
 
 ```bash
-nimbus connector auth github
+nimbus connector auth github --token <pat>
 ```
 
 ## GitHub Enterprise Server

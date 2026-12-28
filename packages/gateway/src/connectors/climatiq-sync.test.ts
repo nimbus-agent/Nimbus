@@ -433,3 +433,18 @@ describe("Climatiq sync (Phase 8 S5a-2)", () => {
     expect(gap).not.toContain("script");
   });
 });
+
+describe("Climatiq sync: spend that cannot be estimated", () => {
+  test("a service whose month nets to a credit is not sent, and the month says so", async () => {
+    spend("EC2", 30);
+    spend("Refunds", 10, "2026-11-04");
+    spend("Refunds", -15, "2026-11-05");
+    const c = climatiq(allOk);
+    const { cursor } = await run(c.fetch);
+    expect(c.seen.flatMap((s) => s.items)).toHaveLength(1);
+    expect(carbon()).toHaveLength(1);
+    expect(cursor.gaps["climatiq"]).toContain(
+      "1 service groups had no positive spend in 2026-11 and were not estimated",
+    );
+  });
+});

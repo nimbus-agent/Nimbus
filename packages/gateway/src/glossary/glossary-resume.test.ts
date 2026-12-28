@@ -59,7 +59,7 @@ beforeEach(() => {
   runMigrations(db);
 });
 
-test("aborting phase B holds the watermark and leaves candidates pending", async () => {
+test("aborting phase B holds the place and leaves candidates pending", async () => {
   seed("CDR and SLO and RPO metrics");
   const controller = new AbortController();
   const llm: ConsolidatorLlm = {
@@ -73,7 +73,7 @@ test("aborting phase B holds the watermark and leaves candidates pending", async
 
   expect(out.aborted).toBe(true);
   // Phase A committed before any LLM call, so the scan is not repeated.
-  expect(readPassState(db).watermarkMs).toBeGreaterThan(0);
+  expect(readPassState(db).arrivalSeq).toBeGreaterThan(0);
   expect(selectPendingBatch(db, 10, QUEUE, BUILTIN_SETS).length).toBeGreaterThan(0);
 });
 

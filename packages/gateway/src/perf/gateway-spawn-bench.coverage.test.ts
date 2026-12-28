@@ -34,7 +34,10 @@ describe("spawnGatewayForBench (fake spawn edge cases)", () => {
       args: [],
       readyMarker: /never-matches/,
       readyTimeoutMs: 100,
-      spawn: fakeSpawnEmitsMarker({ stderrChunks: lines, chunkDelayMs: 0 }),
+      spawn: fakeSpawnEmitsMarker({
+        stderrChunks: [lines.slice(0, 12).join(""), lines.slice(12).join("")],
+        chunkDelayMs: 0,
+      }),
       workload: async () => {},
     });
     let message = "";

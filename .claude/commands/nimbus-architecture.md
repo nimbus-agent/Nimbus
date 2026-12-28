@@ -16,11 +16,11 @@ description: >
 These are **load-bearing constraints**, not style preferences. Check every new feature against all six:
 
 1. **Local-first** — machine is the source of truth; cloud is a connector. No user data or credentials leave the machine without explicit user action.
-2. **HITL is structural** — the consent gate lives in the executor (`packages/gateway/src/engine/executor.ts`) as a compile-time constant set (`HITL_REQUIRED`). It is NOT a prompt instruction, NOT runtime-configurable, and has NO timeout. The audit log is written **before** the connector is called.
+2. **HITL is structural** — the consent gate lives in the executor (`packages/gateway/src/engine/executor.ts`) as a compile-time constant set (`HITL_REQUIRED`). It is NOT a prompt instruction, NOT runtime-configurable. A prompt nobody answers within two minutes is a refusal; nothing auto-approves. The audit log is written **before** the connector is called.
 3. **No plaintext credentials** — Vault only. Never in logs, config files, or env vars persisted outside spawn context; a secret crosses IPC only on a local connection that completed the gateway's key-file proof (I62), and only to or from the gateway (the only Vault writer). The structured logger auto-redacts `*.token`, `*.secret`, `oauth.*`.
 4. **MCP as connector standard** — the Engine never calls cloud APIs directly. Every integration is an MCP server. Engine ↔ connector boundary is always MCP.
 5. **Platform equality** — Windows 10+, macOS 13+, Ubuntu 22.04+ are equally supported in every change. (Ubuntu 22.04 is a source-build target only: the pre-built Linux binaries need glibc ≥ 2.39, i.e. Ubuntu 24.04+ — see `docs/cross-platform.md`.)
-6. **No feature creep across phases** — do not implement a later phase's features in the phase being built. The phase being built is the one the build order names (`docs/roadmap.md` § Build order), even while an earlier phase stays open only on owner items: Phase 7 stays open on owner items while Phase 9 is built. **Phase 6 (Team)** is ✅ complete (2026-06-18 — all 9 slices: federation, team-vault/quorum, identity/SSO/SCIM, org policy, ChatOps, cross-colleague agents, data-warehouse/BI + lineage, Share & Virality, and the deferred-Phase-5 items); since 2026-11-26 the phase number is the build order (the Sequencing Spine overlay is retired; spine slots S1 to S4 are shipped records and S5 was removed); **Spine S1 (Local Brain) is ✅ complete (2026-06-20 → 2026-08-20)** and **Spine S2 (Local Compute Fleet) is ✅ complete (2026-08-21 → 2026-10-10)**; the pre-S3 close-out that followed finished 2026-10-10 with OS notifications (E); **Spine S3 (Open Surface) is ✅ complete (2026-10-11 → 2026-11-04)**, closed when all seven Phase 9.5 projects shipped; **Spine S4 (Autonomous Agent) is ✅ complete (2026-11-04 → 2026-11-26)**, closed when acceptance A6 closed Phase 28; Phase 8 (Engineering Excellence) is ✅ complete (2026-12-02) and Phase 8.5 (Contextual Surfaces) ✅ complete (2026-12-06); Phase 7 (the Cost Pack) is still open on owner items, and **Phase 9 (Desktop Distribution) is the phase being built** (slices 1–6, 7a, 7b, 7c-1 and 7c-2 shipped by 2026-12-11; signing last); the team server is part of Phase 19. Phase 5 (The Extended Surface) is ✅ complete. See [docs/CHANGELOG.md](../../docs/CHANGELOG.md) for the dated delivery log.
+6. **No feature creep across phases** — do not implement a later phase's features in the phase being built. The phase being built is the one the build order names (`docs/roadmap.md` § Build order), even while an earlier phase stays open only on owner items: Phase 7 stays open on owner items while Phase 12 is built. **Phase 6 (Team)** is ✅ complete (2026-06-18 — all 9 slices: federation, team-vault/quorum, identity/SSO/SCIM, org policy, ChatOps, cross-colleague agents, data-warehouse/BI + lineage, Share & Virality, and the deferred-Phase-5 items); since 2026-11-26 the phase number is the build order (the Sequencing Spine overlay is retired; spine slots S1 to S4 are shipped records and S5 was removed); **Spine S1 (Local Brain) is ✅ complete (2026-06-20 → 2026-08-20)** and **Spine S2 (Local Compute Fleet) is ✅ complete (2026-08-21 → 2026-10-10)**; the pre-S3 close-out that followed finished 2026-10-10 with OS notifications (E); **Spine S3 (Open Surface) is ✅ complete (2026-10-11 → 2026-11-04)**, closed when all seven Phase 9.5 projects shipped; **Spine S4 (Autonomous Agent) is ✅ complete (2026-11-04 → 2026-11-26)**, closed when acceptance A6 closed Phase 28; Phase 8 (Engineering Excellence) is ✅ complete (2026-12-02) and Phase 8.5 (Contextual Surfaces) ✅ complete (2026-12-06); Phase 9 (Desktop Distribution) is ✅ complete (2026-12-13); Phase 7 (the Cost Pack) is still open on owner items, and **Phase 12 (Security Engineering) is the phase being built**; the team server is part of Phase 19. Phase 5 (The Extended Surface) is ✅ complete. See [docs/CHANGELOG.md](../../docs/CHANGELOG.md) for the dated delivery log.
 
 ---
 
@@ -69,13 +69,13 @@ nimbus/
 
 ### `packages/cli/src/`
 
-- `commands/` — one file per CLI subcommand (74 top-level commands registered in `COMMAND_HANDLERS`, `packages/cli/src/index.ts`, when last counted on 2026-10-03 — verify the live map rather than this count): `start`, `stop`, `status`, `db`, `diag`, `tail`, `query`, `telemetry`, `tui`, `update`, `doctor`, `config`, `profile`, `serve`, `test`, `ask`, `explain`, `catchup`, `changelog`, `conflicts`, `decisions`, `demo`, `expert`, `ghost`, `glossary`, `huddle`, `impact`, `janitor`, `index`, `init`, `vault`, `audit`, `connector`, `data`, `deploy`, `extension`, `people`, `preflight`, `search`, `security`, `session`, `workflow`, `watch`, `why`, `repl`, `run`, `scaffold`, `lan`, `llm`, `media`, `metrics`, `standup`, `oncall`, `stats`, `negotiate`, `owners`, `pre-mortem`, `team`, `identity`, `scim`, `policy`, `chatops`, `tribal`, `admin`, `share`, `verify-share`, `mcp-server`, `prove`, `egress`, `exec`, `clip`, `computer`, `tool`, `wow`. (`bench` and `fleet` are dispatched in separate branches, because both return an exit code the generic handler path would discard; there is no `docs` command.)
-- `tui/` — Ink-based TUI components (Phase 4): `App.tsx`, `QueryInput.tsx`, `ConnectorHealth.tsx`, `WatcherPane.tsx`, `SubTaskPane.tsx`
+- `commands/` — one file per CLI subcommand. The registered set is `COMMAND_HANDLERS` in `packages/cli/src/index.ts`; `bench`, `fleet` and `eval` are dispatched in separate branches, because they return an exit code the generic handler path would discard
+- `tui/` — Ink-based TUI (Phase 4), one column: `App.tsx`, `Conversation.tsx`, `QueryInput.tsx`, `ApprovalBox.tsx`, `StatusLine.tsx`; state in `state.ts` + `tui-store.ts`, keys in `keyboard.ts`
 
 ### `packages/ui/src/` (Tauri desktop — Phase 4)
 
-- `pages/` — `Dashboard.tsx`, `Search.tsx`, `Marketplace.tsx`, `Settings.tsx`, `Watchers.tsx`, `Workflows.tsx`
-- `components/` — `ConsentDialog.tsx` (HITL UI), `ExtensionMarketplace.tsx`, etc.
+- `pages/` — one file per screen (`Dashboard.tsx`, `Approvals.tsx`, `Marketplace.tsx`, `Settings.tsx`, …)
+- `components/` — grouped by area; the HITL consent popup is `hitl/HitlPopupPage.tsx`
 - `ipc/client.ts` — frontend JSON-RPC client (never opens the socket directly — goes through Rust bridge)
 - `src-tauri/src/gateway_bridge.rs` — thin Rust bridge; enforces `ALLOWED_METHODS` allowlist
 - `src-tauri/src/` also holds the **desktop shell (Phase 9)**, which owns the OS integration and runs the bundled gateway: the supervisor (`supervisor*.rs`), tray and start-at-login, first-launch takeover of a headless install (`first_launch*.rs`, `cli_link*.rs`, `appimage_*.rs`), self-update and rollback (`desktop_update*.rs`, `desktop_rollback*.rs`). The gateway changes little for it: OS integration belongs in the shell, not in `packages/gateway`. File list: `nimbus-file-map` § Desktop shell and distribution; design: `docs/architecture.md` § Desktop bundle / § Desktop supervisor and lifecycle.
@@ -95,7 +95,6 @@ nimbus/
 | `watcher.*` | `list`, `create`, `delete`, `pause`, `resume`, `listHistory`, `listCandidateRelations`, `validateCondition` (a firing rides `gateway.event` as `watcher.fired`) |
 | `workflow.*` | `list`, `save`, `delete`, `run`, `cancel`, `listRuns` |
 | `index.*` | queries — read-only (admitted by the LAN allowlist, but not reachable from a paired peer: the LAN server dispatches only federation methods) |
-| `status.*` | health, diagnostics — read-only |
 | `vault.*` | sensitive — NOT in the Tauri UI allowlist |
 | `db.*` | internal — NOT in the Tauri UI allowlist |
 | `federation.*` | federated query/invoke/quorum/approval — LAN-answerable, HITL-gated (`I17`/`I19`) |
@@ -119,7 +118,7 @@ nimbus/
 1. Add handler in `packages/gateway/src/ipc/<namespace>-rpc.ts` (create the file if it doesn't exist), exporting a `dispatch<Namespace>Rpc` function (built via the `dispatchByMethod` helper) that returns an `RpcMissOrHit` discriminated union — `{ kind: "hit", value }` on a match, `{ kind: "miss" }` otherwise
 2. Wire it into the matching `tryDispatch*Rpc` wrapper in `packages/gateway/src/ipc/server/dispatchers/<group>-rpcs.ts` (`dispatchers.ts` only re-exports them). A NEW wrapper must also be registered with its caller: `ipc/server/server.ts` tries the session, automation, diagnostics and other wrappers first and only then calls `tryDispatchPhase4Rpc`, whose own order is in `dispatchers/phase4-router.ts`
 3. If it should be callable from the Tauri UI, add it to `ALLOWED_METHODS` in `gateway_bridge.rs`
-4. Write a unit test in `packages/gateway/test/unit/ipc/`
+4. Write a unit test beside the handler (`<namespace>-rpc.test.ts`)
 
 ---
 
@@ -156,7 +155,7 @@ The Vault implementation is platform-specific (`win32.ts` / `darwin.ts` / `linux
 Every connector lives in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) at `connectors/<service>/`. It:
 - Is a standalone MCP server process
 - Receives credentials via scoped environment injection at spawn time (not from IPC or config files)
-- Declares `hitlRequired: true` in its manifest for any write tool (which auto-adds those tools to the HITL gate)
+- Declares its write tools in `hitlRequired` in its manifest. The gate does not read that list: it gates on the action type (`HITL_REQUIRED`), and every `ext_*` / `mcp_*` call needs approval (I42)
 - Has its manifest SHA-256 hash verified on every Gateway startup
 
 The Engine calls connectors through the MCP tool interface only. No connector imports are allowed inside `packages/gateway/src/engine/`.
@@ -187,7 +186,7 @@ The Engine calls connectors through the MCP tool interface only. No connector im
 
 | Layer | Tool | Location pattern |
 |---|---|---|
-| Unit | `bun test` | `packages/*/test/unit/**/*.test.ts` |
+| Unit | `bun test` | beside the source (`packages/*/src/**/*.test.ts`); some under `packages/*/test/unit/` |
 | Integration | `bun test` | `packages/*/test/integration/**/*.test.ts` |
 | E2E CLI | `bun test` + Gateway subprocess | `packages/*/test/e2e/**/*.e2e.test.ts` |
 | UI components | Vitest + Testing Library | `packages/ui/test/**/*.test.tsx` |

@@ -192,6 +192,16 @@ describe("handleConnectorHealthHistory", () => {
     expect(typeof list[0]?.occurredAtMs).toBe("number");
   });
 
+  test("answers for every source `connector list` shows, and for no other name", () => {
+    for (const service of ["filesystem", "obsidian", "openapi", "blame", "mcp_mine"]) {
+      const r = handleConnectorHealthHistory(buildCtx({ service }));
+      expect(r.kind === "hit" && r.value).toEqual([]);
+    }
+    expect(() => handleConnectorHealthHistory(buildCtx({ service: "nosuch" }))).toThrow(
+      "Invalid or unknown service",
+    );
+  });
+
   // `seeded` is how many history rows exist; `returned` is how many the clamped limit yields —
   // so the 99_999 row proves the 500 ceiling by returning everything seeded, not the raw limit.
   test.each([

@@ -58,7 +58,7 @@ export async function runGlossaryPass(
 }
 
 /**
- * Wipes every glossary row and projection, then re-mines from watermark zero.
+ * Wipes every glossary row and projection, then re-mines from the first item.
  *
  * When the config IS readable, the unproject + truncate + authoring pre-pass
  * run in ONE transaction, so the state in which an authored term is absent is

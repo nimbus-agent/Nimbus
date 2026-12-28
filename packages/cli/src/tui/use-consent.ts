@@ -1,31 +1,25 @@
 import React from "react";
 
+import { displayText } from "../lib/display-text.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
+import type { Clock } from "./clock.ts";
 import type { useIpc } from "./ipc-context.ts";
-import type { ResultStreamEntry } from "./ResultStream.tsx";
-import type { HitlRequest, tuiReducer } from "./state.ts";
+import type { HitlRequest } from "./state.ts";
+import type { TuiStore } from "./tui-store.ts";
 
 interface ConsentDeps {
   readonly client: ReturnType<typeof useIpc>["client"];
   readonly logger: ReturnType<typeof useIpc>["logger"];
-  readonly dispatch: React.Dispatch<Parameters<typeof tuiReducer>[1]>;
-  readonly addEntry: (entry: ResultStreamEntry) => void;
+  readonly store: TuiStore;
+  readonly clock: Clock;
 }
 
 interface IncomingRequest extends HitlRequest {
-  /** The gateway wants an exact phrase typed, which the single-key banner cannot collect. */
+  /** The gateway wants an exact phrase typed, which the two-choice box cannot collect. */
   readonly needsTypedText: boolean;
 }
 
-/** Drops terminal control text but keeps the prompt's own lines. */
-function displayText(s: string): string {
-  return s
-    .split("\n")
-    .map((line) => stripTerminalText(line.replaceAll("\t", "  ")))
-    .join("\n");
-}
-
-/** A `consent.request` payload as the banner needs it; `undefined` when it carries no id to answer. */
+/** A `consent.request` payload as the box needs it; `undefined` when it carries no id to answer. */
 function parseConsentRequest(p: unknown): IncomingRequest | undefined {
   if (typeof p !== "object" || p === null) {
     return undefined;
@@ -44,54 +38,36 @@ function parseConsentRequest(p: unknown): IncomingRequest | undefined {
   };
 }
 
-/** The banner for the first unanswered request, or `null` when there is none. */
-export function formatHitlBanner(queue: readonly HitlRequest[]): string | null {
-  const current = queue[0];
-  if (current === undefined) {
-    return null;
-  }
-  return `──[ consent required ]──\n${current.prompt}\n(1 of ${String(queue.length)} pending)`;
-}
-
 /** Answers one request; settles once the gateway has the answer, or has failed to take it. */
-type AnswerConsent = (request: HitlRequest, approved: boolean) => Promise<void>;
+export type AnswerConsent = (request: HitlRequest, approved: boolean) => Promise<void>;
 
 /**
- * Queues the gateway's `consent.request`s for the banner and returns the function that answers one
- * with the owner's key press. A request that needs a typed phrase is declined at once, as the CLI's
- * own `auto` answer: approving it is not possible here, and leaving it would only time out.
+ * Queues the gateway's `consent.request`s and returns the function that answers one with the
+ * owner's key press. A request that needs a typed phrase is declined at once, as the CLI's own
+ * `auto` answer: approving it is not possible here, and leaving it would only time out.
  */
 export function useConsent(deps: ConsentDeps): AnswerConsent {
-  const { client, logger, dispatch, addEntry } = deps;
-  // Two keys in one stdin chunk reach the same render's handler: the second must not answer again.
+  const { client, logger, store, clock } = deps;
+  // What was already sent: a request is answered once, however many keys reach it.
   const answeredRef = React.useRef(new Set<string>());
 
-  const respond = React.useCallback(
-    (
-      request: HitlRequest,
-      answer: { approved: boolean; answerSource: "human" | "auto" },
-      outcome: ResultStreamEntry,
-    ): Promise<void> => {
-      if (answeredRef.current.has(request.requestId)) {
-        return Promise.resolve();
-      }
-      answeredRef.current.add(request.requestId);
-      dispatch({ type: "hitl-answered", requestId: request.requestId });
-      return client.call("consent.respond", { requestId: request.requestId, ...answer }).then(
-        () => {
-          addEntry(outcome);
-        },
-        (err: unknown) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          logger.debug({ event: "tui.consent.error", err: msg }, "consent failed");
-          addEntry({
-            kind: "error",
-            text: `The gateway did not confirm your answer for ${request.label}: ${stripTerminalText(msg)}`,
-          });
-        },
-      );
+  const send = React.useCallback(
+    (request: HitlRequest, approved: boolean, answerSource: "human" | "auto"): Promise<void> => {
+      return client
+        .call("consent.respond", { requestId: request.requestId, approved, answerSource })
+        .then(
+          () => undefined,
+          (err: unknown) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            logger.debug({ event: "tui.consent.error", err: msg }, "consent failed");
+            store.dispatch({
+              type: "note",
+              text: `The gateway did not confirm your answer for ${request.label}: ${stripTerminalText(msg)}`,
+            });
+          },
+        );
     },
-    [client, logger, dispatch, addEntry],
+    [client, logger, store],
   );
 
   React.useEffect(() => {
@@ -101,31 +77,37 @@ export function useConsent(deps: ConsentDeps): AnswerConsent {
         return;
       }
       const { needsTypedText, ...request } = incoming;
-      if (needsTypedText) {
-        void respond(
-          request,
-          { approved: false, answerSource: "auto" },
-          {
-            kind: "error",
-            text: `Declined ${request.label}: it needs a typed confirmation, which nimbus tui cannot take. Use nimbus ask for this action.`,
-          },
-        );
+      if (!needsTypedText) {
+        store.dispatch({ type: "hitl-requested", request, at: clock.now() });
         return;
       }
-      dispatch({ type: "hitl-requested", request });
+      if (answeredRef.current.has(request.requestId)) {
+        return;
+      }
+      answeredRef.current.add(request.requestId);
+      store.dispatch({
+        type: "note",
+        text: `Declined ${request.label}: it needs a typed confirmation, which nimbus tui cannot take. Use nimbus ask for this action.`,
+      });
+      void send(request, false, "auto");
     });
-  }, [client, dispatch, respond]);
+  }, [client, store, clock, send]);
 
   return React.useCallback(
-    (request, approved) =>
-      respond(
-        request,
-        { approved, answerSource: "human" },
-        {
-          kind: "hitl-outcome",
-          text: approved ? `✓ approved ${request.label}` : `✗ rejected ${request.label}`,
-        },
-      ),
-    [respond],
+    (request, approved) => {
+      if (answeredRef.current.has(request.requestId)) {
+        return Promise.resolve();
+      }
+      answeredRef.current.add(request.requestId);
+      // Changes nothing for a request a stop has already taken off the queue and written down.
+      store.dispatch({
+        type: "hitl-answered",
+        requestId: request.requestId,
+        approved,
+        at: clock.now(),
+      });
+      return send(request, approved, "human");
+    },
+    [store, clock, send],
   );
 }

@@ -104,6 +104,36 @@ export function updateSchedulerState(db: Database, params: SchedulerStateUpdate)
   );
 }
 
+/** What a finished run records: everything but the owner's own settings, the pause and the interval. */
+export type SchedulerRunRecord = Omit<SchedulerStateUpdate, "paused" | "intervalMs">;
+
+/**
+ * Writes a finished run's record. `paused` and `interval_ms` are not touched: the run read its row
+ * when it started, and the owner may have paused the connector or changed the interval since.
+ */
+export function recordSchedulerRun(db: Database, params: SchedulerRunRecord): void {
+  dbRun(
+    db,
+    `UPDATE scheduler_state SET
+       cursor = ?,
+       last_sync_at = ?,
+       next_sync_at = ?,
+       status = ?,
+       error_msg = ?,
+       consecutive_failures = ?
+     WHERE service_id = ?`,
+    [
+      params.cursor,
+      params.lastSyncAt,
+      params.nextSyncAt,
+      params.status,
+      params.errorMsg,
+      params.consecutiveFailures,
+      params.serviceId,
+    ],
+  );
+}
+
 export function setNextSyncAt(db: Database, serviceId: string, nextSyncAt: number | null): void {
   dbRun(db, `UPDATE scheduler_state SET next_sync_at = ? WHERE service_id = ?`, [
     nextSyncAt,

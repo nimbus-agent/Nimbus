@@ -28,7 +28,7 @@ The scan runs inside the reusable [`_test-suite.yml`](../.github/workflows/_test
 
 Coverage is fed in from two sources, both produced earlier in the same job:
 
-- `coverage/lcov.info` — written by `bun test --coverage --coverage-reporter=lcov` for `gateway`, `cli`, and `scripts`.
+- `coverage/lcov.info` — merged from the Istanbul maps of the four unit-test parts.
 - `packages/ui/coverage/lcov.info` — written by `bunx vitest run --coverage`. The job rewrites `SF:src/` → `SF:packages/ui/src/` so SonarCloud resolves paths from the repo root rather than the UI sub-project root.
 
 `sonar.qualitygate.wait=true` in [`sonar-project.properties`](../sonar-project.properties) forces the scanner to wait for the Compute Engine task and gate verdict to be computed before the job moves on. The scan-upload step itself is `continue-on-error: true`, so its outcome reaches the **`SonarQube quality gate (enforced)`** step that follows, which is what actually fails the build. It reads the analysis the scan produced, queries the `api/qualitygates/project_status` Web API, and:
@@ -38,7 +38,7 @@ Coverage is fed in from two sources, both produced earlier in the same job:
 - **fails the job** when the scan produced no report (or a report with no `ceTaskUrl`): the scanner crashed or did not upload, so nothing was scored. Fail-closed since 2026-11: before that this case passed, and from 2026-11-18 every scan ran out of memory (the JS/TS analysis heap, now set by `sonar.javascript.node.maxspace`) while every job stayed green. A network or SonarCloud failure here is a rerun;
 - **warns and passes** (fail-open) when the upload happened but SonarCloud's Compute Engine task failed or timed out, or the verdict is indeterminate.
 
-Because the step lives inside the `unit` job of `_test-suite.yml`, its failure fails the `pr-quality-ts` check (and `ci-ts` on push) directly — no separate required-check name to wire into branch rulesets.
+Because the step lives inside the `unit-coverage` job of `_test-suite.yml`, its failure fails the `pr-quality-ts` check (and `ci-ts` on push) directly — no separate required-check name to wire into branch rulesets.
 
 The scan is Linux-only on purpose; Sonar's analyser is OS-agnostic and running it three times across the OS matrix is wasted CI minutes.
 
@@ -57,7 +57,7 @@ This is acceptable because:
   - [CodeQL](../.github/workflows/codeql.yml) for security analysis (semantic, not heuristic — generally stronger than Sonar's hotspot detection).
   - [`packages/gateway/src/security-invariants/`](../packages/gateway/src/security-invariants/) for runtime enforcement of every `I<N>` invariant in [`docs/SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md).
   - [`scripts/structure-audit/`](../scripts/structure-audit/) for static-time enforcement of I1 (spawn rule) and the vault-key allow-list.
-  - The 22 per-subsystem coverage gates in [`package.json`](../package.json) (e.g. `test:coverage:engine` ≥85%, `test:coverage:vault` ≥90%) — stricter than Sonar's 80% default on every security-critical subsystem.
+  - The per-subsystem coverage floors (`bun run audit:coverage-scopes`; e.g. engine ≥85%, vault ≥90%) — stricter than Sonar's 80% default on every security-critical subsystem.
 
 So Sonar's role is: maintainability rating, cognitive-complexity tracking, code-smell detection beyond Biome's rule set, and the unified PR comment. Security and coverage have stronger primary defenses elsewhere.
 
@@ -75,19 +75,19 @@ The "Sonar way" defaults are server-controlled and may be tuned by SonarSource o
 | **On New Code** | Security Review Rating | A |
 | **On New Code** | Security Hotspots Reviewed | 100% |
 
-If you need to upgrade beyond these thresholds (for example, to align Sonar's coverage threshold with the engine's 85% gate), the only path on the free plan is to enforce the stricter threshold elsewhere in CI — typically by tightening the matching `bun test --coverage-threshold-lines=…` invocation in `package.json`. Don't add a custom gate; it will trip the SonarCloud paywall.
+If you need to upgrade beyond these thresholds (for example, to align Sonar's coverage threshold with the engine's 85% gate), the only path on the free plan is to enforce the stricter threshold elsewhere in CI — typically by raising the floor in `scripts/coverage-floor/check-scopes.ts`. Don't add a custom gate; it will trip the SonarCloud paywall.
 
 ### Required repo secrets
 
 | Secret | Purpose |
 |---|---|
-| `SONAR_TOKEN` | SonarCloud user token on `asafgolombek_Nimbus`. Needs at minimum **Execute Analysis**; needs **Administer Project** to allow CI to keep Automatic Analysis disabled (see below). The scan step is conditional on this being set, so absence silently no-ops rather than failing CI. |
+| `SONAR_TOKEN` | SonarCloud user token on `nimbus-agent_Nimbus`. Needs at minimum **Execute Analysis**; needs **Administer Project** to allow CI to keep Automatic Analysis disabled (see below). The scan step is conditional on this being set, so absence silently no-ops rather than failing CI. |
 
 ### Automatic Analysis must stay disabled
 
 SonarCloud refuses to accept CI-driven analysis when **Automatic Analysis** is *also* enabled on the project — the scan exits 3 with `You are running CI analysis while Automatic Analysis is enabled. Please consider disabling one or the other.`. This repo's source of truth is the CI scan (it carries the `sonar.qualitygate.wait=true` gate, the rewritten UI LCOV paths, and the per-PR diff context), so autoscan must stay off.
 
-`_test-suite.yml` includes a pre-scan step that calls `POST /api/autoscan/activation?projectKey=asafgolombek_Nimbus&enabled=false` on every run. The call is idempotent (200/204 on first toggle, 400 on every subsequent run) and runs with the existing `SONAR_TOKEN`. The step is **fail-open**:
+`_test-suite.yml` includes a pre-scan step that calls `POST /api/autoscan/activation?projectKey=nimbus-agent_Nimbus&enable=false` on every run. The call is idempotent (200/204 on first toggle, 400 on every subsequent run) and runs with the existing `SONAR_TOKEN`. The step is **fail-open**:
 
 - If the token has **Administer Project**: autoscan is forced off on every run; you never have to think about this again.
 - If the token only has **Execute Analysis**: the API call returns 403 and the step logs a warning. You must then disable autoscan **once, manually** in **SonarCloud → Project → Administration → Analysis Method → "GitHub Actions"**. After that the scan keeps working with the lower-scoped token.
@@ -97,7 +97,7 @@ The fail-open shape is deliberate. If we hard-failed on 403, fork PRs and contri
 ## Local analysis — SonarLint (recommended)
 
 1. Install the [SonarLint](https://www.sonarsource.com/products/sonarlint/) extension in VS Code or Cursor.
-2. Open **Connected Mode** and bind the workspace to your SonarCloud project (`projectKey=asafgolombek_Nimbus`).
+2. Open **Connected Mode** and bind the workspace to your SonarCloud project (`projectKey=nimbus-agent_Nimbus`).
 3. Fix issues SonarLint reports on the files you change; this aligns with the *On New Code* conditions of "Sonar way".
 
 ## Local analysis — SonarScanner CLI
@@ -138,5 +138,5 @@ For reproducing a full scan before pushing (e.g. when CI is unavailable, or to d
 ## Notes
 
 - Adjust `sonar.sources`, `sonar.tests`, or `sonar.typescript.tsconfigPaths` in [`sonar-project.properties`](../sonar-project.properties) if SonarCloud reports missing files or wrong TypeScript context.
-- Do not commit Sonar tokens; use environment variables locally and the `SONAR_TOKEN` repo secret in CI.
+- Do not commit Sonar tokens; use environment variables locally and the `SONAR_TOKEN` organization secret in CI.
 - The exclusions block in `sonar-project.properties` deliberately drops `**/dist/**`, `**/src-tauri/**`, generated `nimbus-*.js` bundles, and the Astro docs site. Add new entries there — not in any UI gate definition — when introducing generated or vendored code.

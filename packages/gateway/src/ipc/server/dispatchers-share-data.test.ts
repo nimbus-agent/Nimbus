@@ -75,7 +75,10 @@ function makeShareRpcCtx(db: Database, overrides: Partial<ShareRpcCtx> = {}): Sh
     vault: createMockVault(),
     label: "test-host",
     now: () => 1_700_000_000_000,
-    collectSession: async () => ({ turns: [], toolCalls: [] }),
+    collectSession: async () => ({
+      turns: [{ role: "user" as const, text: "ping", timestamp: 1 }],
+      toolCalls: [],
+    }),
     // Denies by default (fail-closed); a share.create therefore persists/signs nothing.
     requestApproval: async () => false,
     recordAudit: () => {},

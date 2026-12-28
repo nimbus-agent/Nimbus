@@ -1,6 +1,8 @@
 /** `nimbus access draft` over a stored review, the real executors and dispatcher, and a faked GitHub. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { AccessDraftOutcome } from "./draft.ts";
+import { type AccessDraftOutcome, draftAccess } from "./draft.ts";
+import { type DraftPlan, draftBody, draftBranch } from "./draft-plan.ts";
+import { readAccessState } from "./read.ts";
 import {
   type FakeGithub,
   failure,
@@ -260,5 +262,100 @@ describe("a draft that stops on the way", () => {
   test("a pull request without a number is still opened", async () => {
     g.replies = { github_pr_create: () => ({}) };
     expect(await g.draft()).toMatchObject({ outcome: "opened", pullRequest: null });
+  });
+});
+
+describe("limits and places a draft does not go past", () => {
+  const nothingWritten = (): void => {
+    expect(g.calls.filter((c) => c.tool !== "github_files_get")).toEqual([]);
+    expect(g.prompts).toEqual([]);
+  };
+
+  test("a GitHub connector that is not on github.com is not even read from", async () => {
+    const done = await draftAccess(
+      {
+        handle: { ...g.handle, githubIsDotcom: async () => false },
+        state: readAccessState(h.db),
+        config: h.config,
+        clientId: "cli-1",
+        now: h.now,
+        hex: "0badcafe",
+      },
+      { policy: "p", only: [] },
+    );
+    expect(why(done)).toContain("drafts go to github.com only");
+    expect(g.calls).toEqual([]);
+    nothingWritten();
+  });
+
+  test("before AWS was ever read there is nothing to draft", async () => {
+    const done = await draftAccess(
+      {
+        handle: g.handle,
+        state: undefined,
+        config: h.config,
+        clientId: "cli-1",
+        now: h.now,
+        hex: "0badcafe",
+      },
+      { policy: "p", only: [] },
+    );
+    expect(done).toEqual({
+      outcome: "stopped",
+      reason: "AWS has not been read yet",
+      repo: null,
+      branch: null,
+    });
+    expect(g.calls).toEqual([]);
+  });
+
+  test("a file already over 32 KiB stops it, though the edit would bring it under", async () => {
+    const over = 32 * 1024 + 10;
+    g.files["iam.tf"] = `${FILE}#${"x".repeat(over - FILE.length - 2)}\n`;
+    expect(why(await g.draft())).toContain("iam.tf: commit: the file is over 32 KiB");
+    nothingWritten();
+  });
+
+  test("a new branch whose commit GitHub does not say is not written to", async () => {
+    g.replies = { github_branch_create: () => ({}) };
+    const done = await g.draft();
+    expect(why(done)).toContain("not at the commit that was read");
+    expect(done).toMatchObject({ branch: "nimbus/least-privilege-p-0badcafe" });
+    expect(tools()).toEqual(["github_files_get", "github_branch_create"]);
+  });
+});
+
+describe("the words that go to GitHub", () => {
+  test("a branch name stays usable whatever the policy is called", () => {
+    expect(draftBranch("+=,.@_", "0badcafe")).toBe("nimbus/least-privilege-policy-0badcafe");
+    // The cut at 40 characters falls right after a separator.
+    expect(draftBranch(`${"a".repeat(39)}_b`, "0badcafe")).toBe(
+      `nimbus/least-privilege-${"a".repeat(39)}-0badcafe`,
+    );
+  });
+
+  test("an entry from AWS cannot leave its code span or start a line", () => {
+    const plan: DraftPlan = {
+      name: "p",
+      publicName: "p",
+      documentHash: "0".repeat(64),
+      wanted: { name: "p", holder: undefined },
+      entries: [
+        {
+          statement: 0,
+          entry: "sqs:x`\n@team",
+          notResource: false,
+          hasCondition: false,
+          rule: "action",
+          lastUsedAt: null,
+        },
+      ],
+      mapping: MAPPING,
+      unusedDays: 30,
+      unusedSince: Date.UTC(2026, 0, 2),
+    };
+    expect(draftBody(plan).split("\n")).toContain(
+      "- `sqs:x??@team` (statement 1): no use of it recorded since 2026-01-02",
+    );
   });
 });

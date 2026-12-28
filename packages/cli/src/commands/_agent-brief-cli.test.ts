@@ -237,6 +237,7 @@ describe("scanBriefCommandFlags", () => {
       format: "markdown",
       json: false,
       values: {},
+      switches: new Set(),
     });
     expect(scanBare([]).since).toBe("7d");
   });
@@ -247,6 +248,7 @@ describe("scanBriefCommandFlags", () => {
       format: "slack",
       json: true,
       values: {},
+      switches: new Set(),
     });
     for (const f of ["markdown", "slack", "plain"] as const) {
       expect(scanBare(["--format", f]).format).toBe(f);
@@ -259,10 +261,23 @@ describe("scanBriefCommandFlags", () => {
       format: "markdown",
       json: true,
       values: { "--service": "checkout" },
+      switches: new Set(),
     });
     expect(scanWithValues(["--incident", "pagerduty:inc-9"]).values).toStrictEqual({
       "--incident": "pagerduty:inc-9",
     });
+  });
+
+  it("a command's own on/off flags take no value, and only that command knows them", () => {
+    const { since, switches } = scanBriefCommandFlags(["--all", "--since", "2d"], {
+      usage: USAGE,
+      defaultSince: "7d",
+      valueFlags: [],
+      booleanFlags: ["--all"],
+    });
+    expect(since).toBe("2d");
+    expect(switches).toEqual(new Set(["--all"]));
+    expect(() => scanBare(["--all"])).toThrow("Unknown flag: --all");
   });
 
   it("a repeated flag keeps its LAST value", () => {

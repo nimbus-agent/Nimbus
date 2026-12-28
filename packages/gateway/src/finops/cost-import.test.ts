@@ -408,3 +408,28 @@ ${row("Amazon EC2")}`,
     expect(count()).toBe(1);
   });
 });
+
+describe("importFocusPath: a file that cannot be read", () => {
+  // `now` runs after the files are listed and before any is read.
+  const vanishing = (path: string) => () => {
+    rmSync(path);
+    return NOW();
+  };
+
+  test("a file that vanishes after it was listed is refused as retryable; a bad file is not", () => {
+    const gone = join(dir, "a.csv");
+    writeFileSync(gone, mtd(2));
+    const lost = importFocusPath(db, gone, { dryRun: false, now: vanishing(gone) }).files[0];
+    expect(lost).toMatchObject({ status: "refused", retryable: true, sha256: null });
+    expect(lost?.error).toContain("could not read the file");
+
+    const bad = join(dir, "b.csv");
+    writeFileSync(bad, "not,a,focus,export\n1,2,3,4\n");
+    const refusedBad = importFocusPath(db, bad, { dryRun: false, now: NOW }).files[0];
+    expect(refusedBad?.status).toBe("refused");
+    expect(refusedBad?.retryable).toBeUndefined();
+    const big = importFocusPath(db, bad, { dryRun: false, now: NOW, maxBytes: 1 }).files[0];
+    expect(big?.status).toBe("refused");
+    expect(big?.retryable).toBeUndefined();
+  });
+});

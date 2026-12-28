@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { ProposalDetail } from "../components/approvals/ProposalDetail";
 import { formatTimeLeft } from "../components/captures/format";
 import { PageHeader } from "../components/chrome/PageHeader";
-import { type Proposal, useApprovals } from "../hooks/useApprovals";
+import { type LastApproval, type Proposal, useApprovals } from "../hooks/useApprovals";
 import { showInvisible } from "../lib/escape-invisible";
 
 /**
@@ -11,7 +11,7 @@ import { showInvisible } from "../lib/escape-invisible";
  * declines; approving goes through the shell's own dialogs (`approveProposal`, I7).
  */
 export function Approvals(): ReactNode {
-  const { proposals, error, refetch } = useApprovals();
+  const { proposals, error, refetch, last } = useApprovals();
   const [search] = useSearchParams();
   const selectedId = search.get("id");
   return (
@@ -37,12 +37,25 @@ export function Approvals(): ReactNode {
             {`Could not load the proposals: ${showInvisible(error)}${proposals === null ? "" : ". Showing the last list that loaded."}`}
           </p>
         )}
+        {last !== null && (last.ended === null || last.id !== selectedId) && <Last last={last} />}
         <div className="grid grid-cols-[minmax(220px,1fr)_2fr] gap-4">
           <List proposals={proposals} failed={error !== null} selectedId={selectedId} />
           {selectedId !== null && <ProposalDetail key={selectedId} id={selectedId} />}
         </div>
       </div>
     </>
+  );
+}
+
+/** The approval under way, or how the last one ended when its proposal is not the one shown. */
+function Last({ last }: { readonly last: LastApproval }): ReactNode {
+  const how =
+    last.ended ??
+    "not finished yet. Answer its dialogs if one is open. If not, the action is still running, and you can approve the next one when it is done.";
+  return (
+    <p data-testid="last-approval" aria-live="polite" className="text-xs">
+      {showInvisible(`${last.actionType}: ${how}`)}
+    </p>
   );
 }
 

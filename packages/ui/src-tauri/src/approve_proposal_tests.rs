@@ -210,13 +210,22 @@ async fn a_proposal_that_is_settled_expired_or_unreadable_shows_nothing() {
 #[test]
 fn one_approval_at_a_time_and_the_turn_comes_back() {
     let turn = ApproveTurn::default();
-    let held = turn.take(Instant::now()).expect("free");
+    let mut held = turn.take(Instant::now()).expect("free");
     assert_eq!(
         turn.take(Instant::now()).err(),
         Some("ERR_APPROVE_BUSY".into())
     );
+    held.mark_sent();
+    assert_eq!(
+        turn.take(Instant::now()).err(),
+        Some("ERR_APPROVE_RUNNING".into())
+    );
     drop(held);
-    assert!(turn.take(Instant::now()).is_ok());
+    let _held = turn.take(Instant::now()).expect("free again");
+    assert_eq!(
+        turn.take(Instant::now()).err(),
+        Some("ERR_APPROVE_BUSY".into())
+    );
 }
 
 #[test]

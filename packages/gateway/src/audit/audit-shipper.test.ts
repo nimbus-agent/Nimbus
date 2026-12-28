@@ -77,6 +77,11 @@ function auditDb(n = 0): Database {
   return db;
 }
 
+/** Lets the rest of a tick run: everything it awaits has already settled. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
 describe("currentAuditCursor", () => {
   test("empty db => 0", () => {
     expect(currentAuditCursor(auditDb(0))).toBe(0);
@@ -123,10 +128,12 @@ describe("startAuditShipper", () => {
     // CRITICAL: stop the interval so no setInterval leaks (the test run must exit cleanly).
     handle?.stop();
     handle = undefined;
+    jest.useRealTimers();
   });
 
-  test("forward-only: baselines at MAX(id) on start, so pre-existing rows are never shipped", async () => {
+  test("forward-only: baselines at MAX(id) on start, so pre-existing rows are never shipped", () => {
     const db = auditDb(2); // cursor baselines at MAX(id)=2
+    jest.useFakeTimers();
     const posted: string[] = [];
     handle = startAuditShipper(db, {
       shipTo: "https://siem/x",
@@ -137,12 +144,13 @@ describe("startAuditShipper", () => {
       },
     });
     // No new rows appended after start => nothing past the cursor => nothing shipped.
-    await new Promise((r) => setTimeout(r, 60));
+    jest.advanceTimersByTime(60);
     expect(posted).toEqual([]);
   });
 
   test("ships rows appended after start; cursor advances so the next tick ships nothing", async () => {
     const db = auditDb(0); // empty => cursor baselines at 0
+    jest.useFakeTimers();
     let shipCount = 0;
     const bodies: string[] = [];
     handle = startAuditShipper(db, {
@@ -160,18 +168,19 @@ describe("startAuditShipper", () => {
       actionJson: '{"secret":"x"}',
       timestamp: 100,
     });
-    await new Promise((r) => setTimeout(r, 60));
-    expect(shipCount).toBeGreaterThanOrEqual(1);
+    jest.advanceTimersByTime(20);
+    await settle();
+    expect(shipCount).toBe(1);
     expect(bodies.join("")).toContain("policy.applied.a");
     expect(bodies.join("")).not.toContain("secret");
-    const afterFirst = shipCount;
     // No new rows; the cursor advanced, so further ticks ship nothing (count holds).
-    await new Promise((r) => setTimeout(r, 60));
-    expect(shipCount).toBe(afterFirst);
+    jest.advanceTimersByTime(40);
+    expect(shipCount).toBe(1);
   });
 
   test("a failing post (returns false) does NOT advance the cursor — rows retried next tick", async () => {
     const db = auditDb(0);
+    jest.useFakeTimers();
     let attempts = 0;
     handle = startAuditShipper(db, {
       shipTo: "https://siem/x",
@@ -187,9 +196,11 @@ describe("startAuditShipper", () => {
       actionJson: "{}",
       timestamp: 100,
     });
-    await new Promise((r) => setTimeout(r, 90));
+    jest.advanceTimersByTime(20);
+    await settle();
+    jest.advanceTimersByTime(20);
     // The same row is retried on each tick because the cursor never advanced.
-    expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(attempts).toBe(2);
   });
 });
 
@@ -225,10 +236,6 @@ describe("startAuditShipper — defaults (fake clock, fake fetch)", () => {
     db?.close();
     db = undefined;
   });
-
-  async function settle(): Promise<void> {
-    for (let i = 0; i < 20; i++) await Promise.resolve();
-  }
 
   /**
    * Stops the shipper, restores the real clock and yields ONE real macrotask. The interval runs each
