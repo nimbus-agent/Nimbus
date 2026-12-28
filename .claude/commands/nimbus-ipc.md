@@ -156,7 +156,7 @@ Health states: `healthy` \| `not_configured` \| `degraded` \| `error` \| `rate_l
 | `watcher.pause` / `watcher.resume` | request | Disable / re-enable a watcher by `id` |
 | `watcher.listHistory` | request | Past fire events for a watcher (`{ watcherId, limit }`) |
 | `watcher.listCandidateRelations` | request | Graph relation types a watcher condition can name |
-| `watcher.validateCondition` | request | Check a condition before saving it |
+| `watcher.validateCondition` | request | Check a graph predicate before saving it, and count the items since `sinceMs` that satisfy it; with `conditionType`, only the items that condition looks at |
 
 There is no `watcher.update` handler (the LAN `WRITE_METHODS` set still names one). A firing is
 broadcast as `watcher.fired` on the `gateway.event` envelope.
@@ -208,15 +208,15 @@ Read methods never mutate data. The LAN allowlist admits them (except `index.dem
 
 ---
 
-### `status.*` — Health and diagnostics (read-only)
+### Health and diagnostics (read-only)
 
-Never mutates data. The LAN allowlist admits these reads, but a paired peer cannot call them: the LAN server dispatches only federation methods.
+There is no `status.*` namespace.
 
 | Method | Type | Description |
 |---|---|---|
-| `status.gateway` | request | Gateway uptime, version, platform |
-| `status.index` | request | Item counts, p95 query latency, per-connector totals |
-| `status.connectors` | request | All connectors + health + last-sync timestamp |
+| `gateway.ping` | request | Gateway uptime |
+| `diag.snapshot` | request | Version, connector health, index metrics |
+| `connector.listStatus` | request | All connectors with health and last sync |
 
 ---
 
@@ -224,7 +224,8 @@ Never mutates data. The LAN allowlist admits these reads, but a paired peer cann
 
 | Method | Type | Description |
 |---|---|---|
-| `session.create` | request | Start a new RAG session |
+| `session.append` | request | Add a turn to a session |
+| `session.recall` | request | Recall a session's related chunks |
 | `session.clear` | request | Clear session chunks |
 | `session.list` | request | Active sessions |
 
@@ -642,7 +643,7 @@ two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt
 | `vault.set` | Write a credential |
 | `vault.get` | Read a credential |
 | `vault.delete` | Remove a credential |
-| `vault.list` | List key names only (never values) |
+| `vault.listKeys` | List key names only (never values) |
 
 ---
 
@@ -654,7 +655,7 @@ two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt
 |---|---|
 | `db.verify` | Check database integrity |
 | `db.repair` | Attempt repair |
-| `db.snapshot` | Write a backup snapshot |
+| `db.snapshot.take` | Write a backup snapshot |
 
 ---
 

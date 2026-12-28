@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { isolatePlatformEnv } from "../../test/helpers/isolate-platform-env.ts";
+import { PASSPHRASE_NEEDS_TERMINAL } from "../lib/vault-unlock.ts";
 import {
   type PanicClient,
   type PanicIo,
   REAL_PANIC_FILES,
   runPanic,
   runPanicWithIo,
+  startGatewayForPanic,
 } from "./panic.ts";
 
 /** A minimal io for the paths `panic.test.ts` does not reach: bad argv and a non-Error failure. */
@@ -102,5 +108,128 @@ describe("runPanic (the real io)", () => {
     }
     expect(written.join("")).toContain("Usage: nimbus panic");
     expect(process.exitCode).toBe(2);
+  });
+});
+
+describe("nimbus panic --json: questions stay off stdout", () => {
+  it("asks both the confirmation and the start question on stderr", async () => {
+    const answers = ["panic", "n"];
+    const toStderr: boolean[] = [];
+    const f = minimalIo();
+    await runPanicWithIo(["--json"], {
+      ...f.io,
+      isTty: true,
+      ask: async (_q, stderr) => {
+        toStderr.push(stderr);
+        return answers.shift() ?? "";
+      },
+      readState: async () => undefined,
+    });
+    expect(toStderr).toEqual([true, true]);
+    expect(f.out()).toBe("");
+    expect(f.exitCode()).toBe(1);
+    expect(f.made()).toBe(0);
+  });
+});
+
+describe("startGatewayForPanic", () => {
+  const savedExitCode = process.exitCode;
+  let root: string;
+  let restoreEnv: () => void;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "nimbus-panic-start-"));
+    restoreEnv = isolatePlatformEnv(root);
+    process.env["NIMBUS_CONFIG_DIR"] = join(root, "config");
+    mkdirSync(join(root, "config"), { recursive: true });
+  });
+  afterEach(() => {
+    restoreEnv();
+    rmSync(root, { recursive: true, force: true });
+    process.exitCode = savedExitCode ?? 0;
+  });
+
+  function usePassphraseVault(): void {
+    writeFileSync(
+      join(root, "config", "nimbus.toml"),
+      '[vault]\nbackend = "sealed-file"\nkey_source = "passphrase"\n',
+    );
+  }
+
+  it("--json with a passphrase vault starts nothing and says it needs a terminal", async () => {
+    usePassphraseVault();
+    let starts = 0;
+    const errors = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const ok = await startGatewayForPanic(true, async () => {
+        starts++;
+      });
+      expect(ok).toBe(false);
+      expect(starts).toBe(0);
+      expect(errors.mock.calls).toEqual([[PASSPHRASE_NEEDS_TERMINAL]]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it("a failed start reports false and leaves no exit code of its own", async () => {
+    // Without --json the passphrase can be asked for, so the start is tried.
+    usePassphraseVault();
+    const started: string[][] = [];
+    const ok = await startGatewayForPanic(false, async (args) => {
+      started.push(args);
+      process.exitCode = 1;
+    });
+    expect(ok).toBe(false);
+    expect(started).toEqual([["--no-wizard"]]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it("reports true once the started gateway's state can be read", async () => {
+    let running = false;
+    const ok = await startGatewayForPanic(
+      false,
+      async () => {
+        running = true;
+      },
+      async () => (running ? { pid: 4242, socketPath: "sock" } : undefined),
+    );
+    expect(ok).toBe(true);
+  });
+});
+
+describe("nimbus panic --plan --out over a broken link", () => {
+  it("refuses before anything is sent and writes nothing through the link", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-panic-link-"));
+    try {
+      const card = join(dir, "card.txt");
+      const target = join(dir, "elsewhere.txt");
+      try {
+        symlinkSync(target, card, "file");
+      } catch {
+        return; // Windows without the right to create links
+      }
+      const f = minimalIo();
+      await runPanicWithIo(["--plan", "--out", card], f.io);
+      expect(f.err()).toContain("already exists; pass --force");
+      expect(f.exitCode()).toBe(2);
+      expect(f.made()).toBe(0);
+      expect(existsSync(target)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("a path that cannot be looked at counts as free, so that the write says why", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-panic-link-"));
+    try {
+      const file = join(dir, "a-file");
+      writeFileSync(file, "x");
+      expect(REAL_PANIC_FILES.exists(file)).toBe(true);
+      expect(REAL_PANIC_FILES.exists(join(file, "card.txt"))).toBe(false);
+      expect(REAL_PANIC_FILES.exists("bad\0name")).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

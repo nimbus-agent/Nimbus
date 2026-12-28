@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
@@ -78,7 +78,15 @@ export interface PanicFiles {
  * when the file is created, so a `--force` over an existing file sets it again.
  */
 export const REAL_PANIC_FILES: PanicFiles = {
-  exists: (p) => existsSync(p),
+  // A broken link counts as there: on Windows `wx` would write through it. A path that cannot be
+  // looked at counts as free: the write then reports what is wrong with it.
+  exists: (p) => {
+    try {
+      return lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+    } catch {
+      return false;
+    }
+  },
   // `--force` removes the old path first and always creates a fresh file (`wx`, 0600): the card is
   // never written into an existing file's looser mode, and a symlink at the path is replaced, not
   // followed.
@@ -216,7 +224,11 @@ export async function runPanicWithIo(argv: readonly string[], io: PanicIo): Prom
 }
 
 /** `runStart` reports through `process.exitCode`; read its verdict, then wait for the state file. */
-async function startGatewayForPanic(json: boolean): Promise<boolean> {
+export async function startGatewayForPanic(
+  json: boolean,
+  start: typeof runStart = runStart,
+  readState: typeof readGatewayState = readGatewayState,
+): Promise<boolean> {
   const paths = requireProfilePaths();
   if (json && needsPassphrase(paths)) {
     // The prompt writes to stdout, which has to stay one JSON document.
@@ -224,18 +236,18 @@ async function startGatewayForPanic(json: boolean): Promise<boolean> {
     return false;
   }
   process.exitCode = 0;
-  await runStart(["--no-wizard"]);
+  await start(["--no-wizard"]);
   const failed = (process.exitCode ?? 0) !== 0;
   process.exitCode = 0;
   if (failed) return false;
-  return await awaitGatewayState({ readState: () => readGatewayState(paths) });
+  return await awaitGatewayState({ readState: () => readState(paths) });
 }
 
 function realIo(): PanicIo {
   return {
     ...ownerCommandIo(),
     ask: (q, toStderr) => readLine(q, undefined, toStderr ? process.stderr : process.stdout),
-    startGateway: startGatewayForPanic,
+    startGateway: (json) => startGatewayForPanic(json),
     files: REAL_PANIC_FILES,
   };
 }

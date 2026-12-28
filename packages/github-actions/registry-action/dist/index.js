@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:610c2a43650e67545103fa60f15a6507b4c7087f5a36fe3fe1536479f3f542ca
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:1a562f2bcf4659f5fd66d449fa5f6ed796d75196e7aa39b15daa91408c1aa2f1
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4977,7 +4977,7 @@ import { createHash } from "node:crypto";
 function publisherKeyFingerprint(base64Key) {
   return createHash("sha256").update(Buffer.from(base64Key, "base64")).digest("hex").slice(0, 32);
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/agents/guard-factory.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/agents/guard-factory.js
 function createBriefGuard(kind, extra, opts) {
   const requireQuery = opts?.requireQuery ?? false;
   return (x) => {
@@ -4995,7 +4995,7 @@ function createBriefGuard(kind, extra, opts) {
   };
 }
 
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/agents/brief-guards.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/agents/brief-guards.js
 var STRICT = { requireQuery: true };
 var isExpertBrief = createBriefGuard("expert", (b) => Array.isArray(b["ranked"]), STRICT);
 var isImpactBrief = createBriefGuard("impact", (b) => Array.isArray(b["affected"]), STRICT);
@@ -5009,17 +5009,34 @@ var isWhyBrief = createBriefGuard("why", (b) => Array.isArray(b["findings"]), ST
 var isGlossaryBrief = createBriefGuard("glossary", (b) => Array.isArray(b["entries"]) && Array.isArray(b["suggestions"]), STRICT);
 var isDecisionsBrief = createBriefGuard("decisions", (b) => Array.isArray(b["entries"]), STRICT);
 var isOwnershipBrief = createBriefGuard("ownership", (b) => typeof b["coverage"] === "object" && b["coverage"] !== null, STRICT);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/contract-version.js
-var CONTRACT_VERSION_PATTERN = /^[1-9][0-9]*$/;
+var isChangelogBrief = createBriefGuard("changelog", (b) => Array.isArray(b["mergedPrs"]) && Array.isArray(b["deployments"]) && Array.isArray(b["incidentsOpened"]) && Array.isArray(b["incidentsResolved"]), STRICT);
+var isStandupBrief = createBriefGuard("standup", (b) => Array.isArray(b["prsActive"]) && Array.isArray(b["prsMerged"]) && Array.isArray(b["reviews"]) && Array.isArray(b["ticketsOpened"]) && Array.isArray(b["incidents"]) && Array.isArray(b["messages"]), STRICT);
+var isOncallBrief = createBriefGuard("oncall", (b) => typeof b["incident"] === "object" && b["incident"] !== null && !Array.isArray(b["incident"]) && Array.isArray(b["messages"]) && Array.isArray(b["priorIncidents"]), STRICT);
+var isExcellenceBrief = createBriefGuard("excellence", (b) => Array.isArray(b["services"]), STRICT);
+var isNegotiateBrief = createBriefGuard("negotiate", (b) => typeof b["subject"] === "object" && b["subject"] !== null && Array.isArray(b["unavailableEvidence"]), STRICT);
+var isPremortemBrief = createBriefGuard("premortem", (b) => Array.isArray(b["services"]) && typeof b["cohort"] === "object" && b["cohort"] !== null && Array.isArray(b["risks"]) && Array.isArray(b["themes"]) && Array.isArray(b["watchers"]), STRICT);
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/internal/json-pointer.js
+var escapePointerToken = (token) => token.replaceAll("~", "~0").replaceAll("/", "~1");
 
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/contract-tests.js
-var PERMS = new Set(["read", "write", "delete"]);
-var HITL = new Set(["write", "delete"]);
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/internal/narrow.js
+var isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/rule-shapes.js
 var ALL_BLANK = /^[\p{White_Space}\uFEFF]*$/u;
 var BLANK_CHAR = /[\p{White_Space}\uFEFF]/u;
-var SEMVER_PREFIX = /^[0-9]+\.[0-9]+\.[0-9]+/;
 function isNonBlankString(v) {
   return typeof v === "string" && !ALL_BLANK.test(v);
+}
+function describeEntry(entry) {
+  if (typeof entry === "object" && entry !== null) {
+    return Array.isArray(entry) ? "an array" : "an object";
+  }
+  return typeof entry === "function" ? "a function" : String(entry);
+}
+function appendAll(target, items) {
+  for (const item of items) {
+    target.push(item);
+  }
 }
 function trimBlank(s) {
   let start = 0;
@@ -5032,14 +5049,6 @@ function trimBlank(s) {
   }
   return s.slice(start, end);
 }
-var REQUIRED_STRING_FIELDS = [
-  "id",
-  "displayName",
-  "version",
-  "description",
-  "author",
-  "entrypoint"
-];
 function requiredStringRule(field) {
   const rule = `manifest.${field}.required`;
   return {
@@ -5076,13 +5085,191 @@ function arrayEntryRule(field, allowed) {
         violations.push({
           rule,
           path: `/${field}/${i}`,
-          message: `invalid manifest.${field} entry: ${String(entry)}`
+          message: `invalid manifest.${field} entry: ${describeEntry(entry)}`
         });
       }
       return violations;
     }
   };
 }
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/permissions-rules.js
+var HOST_LABEL = `[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?`;
+var HOST_LENGTH_LOOKAHEAD = `(?=[^:]{1,253}(?::|$))`;
+var PORT_SUFFIX = String.raw`(?::(?:6553[0-5]|655[0-2]\d|65[0-4]\d{2}|6[0-4]\d{3}|[1-5]\d{4}|[1-9]\d{0,3}))?`;
+var NETWORK_ENTRY = new RegExp(String.raw`^${HOST_LENGTH_LOOKAHEAD}${HOST_LABEL}(?:\.${HOST_LABEL})*${PORT_SUFFIX}$`);
+var NETWORK_ALL_NUMERIC = /^\d+(\.\d+)*(:\d*)?$/;
+var PATH_ENTRY = /^(?!(?:[^/\\]*[/\\])*\.\.(?:[/\\]|$))[\s\S]+$/;
+var PERMISSION_KEYS = new Set(["network", "filesystem"]);
+var PATH_LISTS = ["read", "write"];
+var FILESYSTEM_KEYS = new Set(["read", "write"]);
+function isNetworkEntry(entry) {
+  return typeof entry === "string" && NETWORK_ENTRY.test(entry) && !NETWORK_ALL_NUMERIC.test(entry);
+}
+function isPathEntry(entry) {
+  return typeof entry === "string" && PATH_ENTRY.test(entry);
+}
+function permissionsObject(manifest) {
+  const value = manifest["permissions"];
+  return isRecord(value) ? value : undefined;
+}
+function filesystemObject(manifest) {
+  const value = permissionsObject(manifest)?.["filesystem"];
+  return isRecord(value) ? value : undefined;
+}
+function unknownKeyViolations(rule, object, allowed, base, label) {
+  return Object.keys(object).filter((key) => !allowed.has(key)).map((key) => ({
+    rule,
+    path: `${base}/${escapePointerToken(key)}`,
+    message: `unknown ${label} key: ${key}`
+  }));
+}
+function entryViolations(rule, list, base, valid, label) {
+  const violations = [];
+  for (let i = 0;i < list.length; i++) {
+    const entry = list[i];
+    if (!valid(entry)) {
+      violations.push({
+        rule,
+        path: `${base}/${i}`,
+        message: `invalid ${label}: ${describeEntry(entry)}`
+      });
+    }
+  }
+  return violations;
+}
+var PERMISSIONS_TYPE = {
+  id: "manifest.permissions.type",
+  field: "permissions",
+  supersedes: [
+    "manifest.permissions.entry",
+    "manifest.permissions.key",
+    "manifest.permissions.network",
+    "manifest.permissions.networkentry",
+    "manifest.permissions.filesystem",
+    "manifest.permissions.filesystemkey",
+    "manifest.permissions.paths",
+    "manifest.permissions.pathentry"
+  ],
+  check: (manifest) => {
+    const value = manifest["permissions"];
+    return Array.isArray(value) || isRecord(value) ? [] : [
+      {
+        rule: "manifest.permissions.type",
+        path: "/permissions",
+        message: "manifest.permissions must be an object or an array"
+      }
+    ];
+  }
+};
+var PERMISSIONS_KEY = {
+  id: "manifest.permissions.key",
+  field: "permissions",
+  check: (manifest) => {
+    const value = permissionsObject(manifest);
+    return value === undefined ? [] : unknownKeyViolations("manifest.permissions.key", value, PERMISSION_KEYS, "/permissions", "manifest.permissions");
+  }
+};
+var PERMISSIONS_NETWORK = {
+  id: "manifest.permissions.network",
+  field: "permissions",
+  supersedes: ["manifest.permissions.networkentry"],
+  check: (manifest) => {
+    const value = permissionsObject(manifest)?.["network"];
+    return value === undefined || Array.isArray(value) ? [] : [
+      {
+        rule: "manifest.permissions.network",
+        path: "/permissions/network",
+        message: "manifest.permissions.network must be an array"
+      }
+    ];
+  }
+};
+var PERMISSIONS_NETWORK_ENTRY = {
+  id: "manifest.permissions.networkentry",
+  field: "permissions",
+  check: (manifest) => {
+    const value = permissionsObject(manifest)?.["network"];
+    return Array.isArray(value) ? entryViolations("manifest.permissions.networkentry", value, "/permissions/network", isNetworkEntry, "manifest.permissions.network entry") : [];
+  }
+};
+var PERMISSIONS_FILESYSTEM = {
+  id: "manifest.permissions.filesystem",
+  field: "permissions",
+  supersedes: [
+    "manifest.permissions.filesystemkey",
+    "manifest.permissions.paths",
+    "manifest.permissions.pathentry"
+  ],
+  check: (manifest) => {
+    const value = permissionsObject(manifest)?.["filesystem"];
+    return value === undefined || isRecord(value) ? [] : [
+      {
+        rule: "manifest.permissions.filesystem",
+        path: "/permissions/filesystem",
+        message: "manifest.permissions.filesystem must be an object"
+      }
+    ];
+  }
+};
+var PERMISSIONS_FILESYSTEM_KEY = {
+  id: "manifest.permissions.filesystemkey",
+  field: "permissions",
+  check: (manifest) => {
+    const value = filesystemObject(manifest);
+    return value === undefined ? [] : unknownKeyViolations("manifest.permissions.filesystemkey", value, FILESYSTEM_KEYS, "/permissions/filesystem", "manifest.permissions.filesystem");
+  }
+};
+var PERMISSIONS_PATHS = {
+  id: "manifest.permissions.paths",
+  field: "permissions",
+  supersedes: ["manifest.permissions.pathentry"],
+  check: (manifest) => {
+    const value = filesystemObject(manifest);
+    if (value === undefined) {
+      return [];
+    }
+    const violations = [];
+    for (const key of PATH_LISTS) {
+      const list = value[key];
+      if (list !== undefined && !Array.isArray(list)) {
+        violations.push({
+          rule: "manifest.permissions.paths",
+          path: `/permissions/filesystem/${key}`,
+          message: `manifest.permissions.filesystem.${key} must be an array`
+        });
+      }
+    }
+    return violations;
+  }
+};
+var PERMISSIONS_PATH_ENTRY = {
+  id: "manifest.permissions.pathentry",
+  field: "permissions",
+  check: (manifest) => {
+    const value = filesystemObject(manifest);
+    if (value === undefined) {
+      return [];
+    }
+    if (PATH_LISTS.some((key) => value[key] !== undefined && !Array.isArray(value[key]))) {
+      return [];
+    }
+    const violations = [];
+    for (const key of PATH_LISTS) {
+      const list = value[key];
+      if (Array.isArray(list)) {
+        appendAll(violations, entryViolations("manifest.permissions.pathentry", list, `/permissions/filesystem/${key}`, isPathEntry, `manifest.permissions.filesystem.${key} entry`));
+      }
+    }
+    return violations;
+  }
+};
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-version.js
+var CONTRACT_VERSION_PATTERN = /^[1-9][0-9]*$/;
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/runtime-rules.js
+var SEMVER_PREFIX = /^[0-9]+\.[0-9]+\.[0-9]+/;
 var RUNTIME_ENUM = {
   id: "manifest.runtime.enum",
   field: "runtime",
@@ -5168,7 +5355,7 @@ var CONTRACT_VERSIONS_ENTRY = {
         violations.push({
           rule: "manifest.contractVersions.entry",
           path: `/contractVersions/${i}`,
-          message: `invalid manifest.contractVersions entry: ${String(entry)}`
+          message: `invalid manifest.contractVersions entry: ${describeEntry(entry)}`
         });
         continue;
       }
@@ -5185,11 +5372,30 @@ var CONTRACT_VERSIONS_ENTRY = {
     return violations;
   }
 };
+
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/manifest-rules.js
+var PERMS = new Set(["read", "write", "delete"]);
+var HITL = new Set(["write", "delete"]);
+var REQUIRED_STRING_FIELDS = [
+  "id",
+  "displayName",
+  "version",
+  "description",
+  "author",
+  "entrypoint"
+];
 var MANIFEST_RULES = [
   ...REQUIRED_STRING_FIELDS.map(requiredStringRule),
   RUNTIME_ENUM,
-  arrayTypeRule("permissions"),
+  PERMISSIONS_TYPE,
   arrayEntryRule("permissions", PERMS),
+  PERMISSIONS_KEY,
+  PERMISSIONS_NETWORK,
+  PERMISSIONS_NETWORK_ENTRY,
+  PERMISSIONS_FILESYSTEM,
+  PERMISSIONS_FILESYSTEM_KEY,
+  PERMISSIONS_PATHS,
+  PERMISSIONS_PATH_ENTRY,
   arrayTypeRule("hitlRequired"),
   arrayEntryRule("hitlRequired", HITL),
   MIN_VERSION_REQUIRED,
@@ -5198,6 +5404,7 @@ var MANIFEST_RULES = [
   CONTRACT_VERSIONS_NONEMPTY,
   CONTRACT_VERSIONS_ENTRY
 ];
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/contract-tests/row-data-tools.js
 var ROW_DATA_TOOL_SEGMENTS = new Set([
   "query",
   "queries",
@@ -5223,7 +5430,7 @@ var ROW_DATA_TOOL_SEGMENTS = new Set([
   "export",
   "download"
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/crypto/canonical-json.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/crypto/canonical-json.js
 class NonIntegerNumberInManifest extends Error {
   name = "NonIntegerNumberInManifest";
 }
@@ -5258,13 +5465,7 @@ function canonicalize(value, depth = 0) {
   }
   if (typeof value === "object") {
     const obj = value;
-    const keys = Object.keys(obj).sort((a, b) => {
-      if (a < b)
-        return -1;
-      if (a > b)
-        return 1;
-      return 0;
-    });
+    const keys = Object.keys(obj).sort((a, b) => a < b ? -1 : 1);
     return "{" + keys.map((k) => `${JSON.stringify(k)}:${canonicalize(obj[k], depth + 1)}`).join(",") + "}";
   }
   throw new UnsupportedManifestValueType;
@@ -5274,7 +5475,7 @@ function canonicalizeManifest(manifest) {
   delete clone["signature"];
   return new TextEncoder().encode(canonicalize(clone));
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/crypto/verify-signature.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/crypto/verify-signature.js
 class PublisherKeyMismatch extends Error {
   name = "PublisherKeyMismatch";
 }
@@ -5319,7 +5520,25 @@ async function verifyManifestSignature(manifest, resolvedPubkey) {
   if (!ok)
     throw new SignatureInvalid;
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/internal/whitespace.js
+var ED25519_PKCS8_PREFIX = new Uint8Array([
+  48,
+  46,
+  2,
+  1,
+  0,
+  48,
+  5,
+  6,
+  3,
+  43,
+  101,
+  112,
+  4,
+  34,
+  4,
+  32
+]);
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/internal/whitespace.js
 var NORMATIVE_WHITESPACE = new Set([
   9,
   10,
@@ -5347,7 +5566,7 @@ var NORMATIVE_WHITESPACE = new Set([
   12288,
   65279
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/distribution-channel.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/distribution-channel.js
 var KNOWN_CHANNELS = new Set([
   "homebrew",
   "scoop",
@@ -5358,8 +5577,8 @@ var KNOWN_CHANNELS = new Set([
   "pkg",
   "desktop"
 ]);
-var BOM = String.fromCharCode(65279);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/item-types.js
+var BOM = String.fromCodePoint(65279);
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/item-types.js
 var KNOWN_ITEM_TYPES = [
   "account",
   "api_endpoint",
@@ -5431,9 +5650,9 @@ var KNOWN_ITEM_TYPES = [
   "worker"
 ];
 var KNOWN = new Set(KNOWN_ITEM_TYPES);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/ipc/ndjson-line-reader.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/ipc/ndjson-line-reader.js
 var IPC_MAX_LINE_BYTES = 1024 * 1024;
-// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/testing/sandbox-protocol.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@4.2.0/node_modules/@nimbus-dev/sdk/dist/testing/sandbox-protocol.js
 var NETWORK_BLOCKED_CODES = new Set([
   "ECONNREFUSED",
   "EPERM",

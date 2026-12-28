@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+
+import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 
 import { APPROVE_USAGE, formatRuleDetail, runApproveCmd, runApproveWith } from "./approve.ts";
 
@@ -111,5 +113,73 @@ describe("approve edge cases", () => {
       process.stderr.write = real;
     }
     expect(written.join("")).toBe(`${APPROVE_USAGE}\n`);
+  });
+});
+
+describe("runApproveCmd against the gateway", () => {
+  type Ipc = NonNullable<Parameters<typeof runApproveCmd>[1]>;
+
+  async function run(argv: string[], reply: (method: string) => unknown) {
+    const methods: string[] = [];
+    const options: unknown[] = [];
+    const withIpc: Ipc = async (fn, _paths, opts) => {
+      options.push(opts);
+      return fn({
+        call: async (method: string) => {
+          methods.push(method);
+          const r = reply(method);
+          if (r instanceof Error) throw r;
+          return r;
+        },
+      } as never);
+    };
+    let out = "";
+    let err = "";
+    const o = spyOn(process.stdout, "write").mockImplementation((s: string | Uint8Array) => {
+      out += String(s);
+      return true;
+    });
+    const e = spyOn(process.stderr, "write").mockImplementation((s: string | Uint8Array) => {
+      err += String(s);
+      return true;
+    });
+    let thrown: unknown;
+    try {
+      await runApproveCmd(argv, withIpc);
+    } catch (x) {
+      thrown = x;
+    } finally {
+      o.mockRestore();
+      e.mockRestore();
+    }
+    return { methods, options, out, err, thrown };
+  }
+
+  const ADD = ["add", "--workflow", "wf", "--step", "archive"];
+
+  test("a refused add exits 1, says why on stderr and never claims a rule", async () => {
+    const r = await run(ADD, () => new Error("ERR_STANDING_NOT_APPROVED"));
+    expect(r.thrown).toMatchObject({ code: 1 });
+    expect(r.err).toBe("ERR_STANDING_NOT_APPROVED\n");
+    expect(r.out).toBe("");
+  });
+
+  test("a connection lost during --json list exits 1 with the error as the only document", async () => {
+    const r = await run(["list", "--json"], () => new Error("IPC connection closed"));
+    expect(r.thrown).toMatchObject({ code: 1 });
+    expect(JSON.parse(r.out)).toEqual({ error: "IPC connection closed" });
+    expect(r.err).toBe("");
+  });
+
+  test("add and resume wait for the owner's answer; revoke keeps the short default", async () => {
+    const rule = () => ({ rule: { id: "sr_1" } });
+    const long = { requestTimeoutMs: BATCH_RPC_TIMEOUT_MS };
+    expect((await run(ADD, rule)).options).toEqual([long]);
+    expect((await run(["resume", "sr_1"], rule)).options).toEqual([long]);
+    const revoke = await run(["revoke", "sr_1"], rule);
+    expect(revoke.options).toEqual([{}]);
+    expect(revoke.thrown).toBeUndefined();
+    expect(revoke.methods).toEqual(["standing.revoke"]);
+    expect(revoke.out).toBe("Revoked rule sr_1.\n");
   });
 });

@@ -1,5 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { runTool } from "../lib/run-git.ts";
 import { type GuardClient, runGuard, runGuardWithClient } from "./guard.ts";
@@ -61,6 +70,29 @@ describe("nimbus guard install", () => {
   });
 
   test(
+    "a hook that appears while installing is reported, with where the earlier one went",
+    async () => {
+      mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+      const o = captureIo();
+      const createHook = (path: string) => {
+        writeFileSync(path, "#!/bin/sh\necho theirs\n");
+        return createHookFile(path);
+      };
+      const deps = { run: runTool, io: o.io, createHook };
+      expect(await installGuardHook(repo, deps)).toBe(1);
+      expect(o.err()).toContain("appeared while installing; it was left as it is. Check it");
+      expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho theirs\n");
+
+      writeFileSync(hookPath(), "#!/bin/sh\necho mine\n");
+      expect(await installGuardHook(repo, deps)).toBe(1);
+      expect(o.err()).toContain(`Your earlier hook is now ${chainedPath()}.`);
+      expect(readFileSync(chainedPath(), "utf8")).toBe("#!/bin/sh\necho mine\n");
+      expect(o.out()).toBe("");
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
     "a hook that cannot be finished is removed, and the earlier one put back",
     async () => {
       mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
@@ -69,7 +101,8 @@ describe("nimbus guard install", () => {
         throw new Error("disk full");
       };
       const o = captureIo();
-      const deps = { run: runTool, io: o.io, makeExecutable: fail };
+      const createHook = (path: string) => createHookFile(path, fail);
+      const deps = { run: runTool, io: o.io, createHook };
       await expect(installGuardHook(repo, deps)).rejects.toThrow("disk full");
       expect(readFileSync(hookPath(), "utf8")).toBe("#!/bin/sh\necho mine\n");
       expect(existsSync(chainedPath())).toBe(false);
@@ -212,6 +245,40 @@ describe("nimbus guard install", () => {
       } finally {
         rmSync(notRepo, { recursive: true, force: true });
       }
+    },
+    GIT_TIMEOUT_MS,
+  );
+});
+
+describe("nimbus guard install over something it cannot read", () => {
+  test(
+    "a pre-commit that cannot be read stops the install and is left where it is",
+    async () => {
+      mkdirSync(hookPath(), { recursive: true });
+      const o = captureIo();
+      await expect(installGuardHook(repo, { run: runTool, io: o.io })).rejects.toThrow();
+      expect(statSync(hookPath()).isDirectory()).toBe(true);
+      expect(existsSync(chainedPath())).toBe(false);
+      expect(o.out()).toBe("");
+    },
+    GIT_TIMEOUT_MS,
+  );
+
+  test(
+    "a broken link is left as it is and the install is reported as not done",
+    async () => {
+      mkdirSync(join(repo, ".git", "hooks"), { recursive: true });
+      try {
+        symlinkSync(join(repo, "gone"), hookPath(), "file");
+      } catch {
+        return; // Windows without the right to create links
+      }
+      const r = await guard("install");
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("is a broken link; it was left as it is");
+      expect(r.out).not.toContain("Installed");
+      expect(lstatSync(hookPath()).isSymbolicLink()).toBe(true);
+      expect(existsSync(join(repo, "gone"))).toBe(false);
     },
     GIT_TIMEOUT_MS,
   );

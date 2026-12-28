@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { WAVE4_BEFORE_REFUSAL } from "../../engine/before-state.ts";
-import { D1_SHA, MIN_INPUT } from "./d1-golden.test-helpers.ts";
+import { D1_SHA, MIN_INPUT } from "./d1-inputs.test-helpers.ts";
 import {
   GH_PR,
   GL_MR,
