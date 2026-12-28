@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798455151264,
+  "lastUpdate": 1798455551904,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c0eb32febc6239cf63aeeeffca7ad35127ea7f67",
-          "message": "refactor(gateway): split connector-write-registrations.ts into per-concern modules (no behaviour change) (#2094)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines and a file over\n500 never grows. `connectors/testing/connector-write-registrations.ts`\nwas 2,462 lines (the I26 sync-guard scanner that derives every\nwrite-tool registration from the installed connectors package, as text).\n\n## Layout (`connectors/testing/connector-write-registrations/`)\n```\n    96 connector-write-registrations.ts\n   174 connector-write-registrations/analysis-base.ts\n   362 connector-write-registrations/analysis-checks.ts\n   399 connector-write-registrations/analysis-resolve.ts\n    90 connector-write-registrations/analysis-state.ts\n   470 connector-write-registrations/binding-sites.ts\n   439 connector-write-registrations/file-index.ts\n    32 connector-write-registrations/index-file.ts\n   215 connector-write-registrations/lexical.ts\n   220 connector-write-registrations/module-shapes.ts\n   102 connector-write-registrations/package-sources.ts\n    53 connector-write-registrations/scan.ts\n  2652 total\n```\nThe original path stays as a facade (header comment + the five runtime\nexports and the public types), so no importer changes. The `Analysis`\nclass (one 860-line class) is moved verbatim, method by method, into\nthree classes joined by inheritance (`AnalysisBase` -> `AnalysisResolve`\n-> `Analysis`); the import graph is acyclic. The only non-move edits:\n`export` on top-level helpers, class headers, and import lines. Two\nhelpers moved to break cycles: `innermostOpener` to `lexical.ts`,\n`indexFile` to `index-file.ts`. No file exceeds 500 lines.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (469\nbaselined, 0 new).\n2. Public surface: `Object.keys` of the old and new module are identical\n(5 names); running both scanners over the real installed connectors\npackage gives byte-identical output (130 registrations, no violations\ndifference).\n3. Tests: 8 files (testing/, connector-write-sync, manifest.sync,\nadd-only.sync, code-execution-sync), 208 tests; JUnit (classname, name)\nlists before and after are identical.\n4. Path pins: only `scripts/gen-connector-write-manifest.ts` and ~25\ntests import it, all through the facade; none uses `mock.module` on it.\n`docs/SECURITY-INVARIANTS.md` pointer updated.\n5. `bun run preflight:fast` passes; `audit:file-size` baseline entry for\nthe old file removed.\n\nCoverage: `/testing/` directories are structurally exempt from\n`audit:coverage-floor`, so no per-file floor applies and no new tests\nwere added.\n\nInternal refactor: no release note, roadmap row or CHANGELOG entry.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Connector registration analysis is now organized into separate\ncomponents, with the existing public interface preserved.\n* **Documentation**\n* Updated the security invariants documentation to reflect the revised\norganization of connector registration analysis.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T11:35:58Z",
-          "tree_id": "869676eb8f78ba285e62ac2a0263fe2f53d162e2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c0eb32febc6239cf63aeeeffca7ad35127ea7f67"
-        },
-        "date": 1795435227139,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.90671020000156,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.26509019999466,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 248.86897445000577,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c04392940b66b58271959bfb029e1114cc363f86",
+          "message": "ci: a red main opens an issue, and document changes are checked before the merge (#2776)\n\nFour small gaps in CI.\n\n**1. A red `main` was found by hand.** Two new jobs at the end of `ci.yml` keep one issue open while the tests, or the desktop build, are red on `main`, and close it on the next green run (`scripts/ci/report-ci-health.ts`, on the helpers the release checks use). Runs do not end in the order they began, so the issue holds the number of the newest red run: a slow green run of an older push never closes what a newer one opened. The desktop build has an issue of its own, because it runs only when a push changed the UI, and at night.\n\n**2. A mistake in a document was found only after the merge.** `audit:doc-refs` and `audit:status-drift` ran in a job that a documentation-only pull request skips. They move to `_structure.yml`, which every pull request runs, together with the tests of `scripts/structure-audit`, several of which read documents.\n\n**3. A change of the Rust version skipped the Rust jobs.** The path filters did not know `rust-toolchain.toml`, the two actions that set Rust up, or `ci.yml` itself. They do now, and an unknown list of changed files runs both jobs. In `security.yml` the same question was asked with `git diff | grep -q` under `pipefail`, which can answer \"no\" when the answer is \"yes\"; it uses a here-string now.\n\n**4. Cancelling a run by hand opened a false alarm.** `main-health-alert` counts a cancelled scan as red, and it ran in cancelled runs too. Cancelling the runs of superseded merges opened \"Security gate is red on main\" three times today, each closed again within minutes. All three alerts now run only when the run itself was not cancelled. A scan that runs out of time is still reported.\n\nWhat is given up:\n- The document checks ran on three systems per push and once more in a release. They read text and give the same answer everywhere, so they run once per push now, and a broken path in a document no longer holds back a release.\n- A red run of an older push that ends after a newer green one opens an issue that stays until the next green run.\n\nHow it was checked:\n- The script has 35 tests, with a stand-in for GitHub that the secret-health tests already had (now shared). Seven mistakes put into it on purpose each turned at least one test red.\n- New tests hold that every job of a push is watched by one of the two alerts, that the document checks are in the job a documentation-only pull request runs, and which paths start the Rust jobs.\n- `preflight:fast` and the 3,333 tests under `scripts/` that cover CI, releases, audits and documents pass.\n- Not seen yet: the two alerts on a real run. They run only on `main`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T12:53:26+02:00",
+          "tree_id": "c7e35060c763ccd33c5cbb0fb1719e0dd6d787ab",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c04392940b66b58271959bfb029e1114cc363f86"
+        },
+        "date": 1798455546158,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 197.69236590000037,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.19867374999848,
             "unit": "ms"
           }
         ]
