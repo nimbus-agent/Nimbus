@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798451069908,
+  "lastUpdate": 1798452826345,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3bb77f66472278fd78f9bf6e746f6146497ffb5a",
-          "message": "refactor(scripts): split check-nimbus-invariants.ts into per-rule-family modules (no behaviour change) (#2090)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines.\n`scripts/structure-audit/check-nimbus-invariants.ts` (the static D10-D51\nauditor) was 7,336 lines. This is wave 1 of the campaign. No behaviour\nchange.\n\n## Layout\n`check-nimbus-invariants.ts` is now a 190-line entry point: it\nre-exports the same 93 public names (the unit tests and 10+ invariant\ntests import them from this path), parses the mode, loads the files, and\ncalls four report parts in the original order. Everything else is moved\nverbatim (the generator cut at top-level statement boundaries and wrote\nthe imports; nothing was reworded):\n\n| File | Lines | Holds |\n| --- | --- | --- |\n| `invariants/_shared.ts` | 13 | `FileEntry`, `Violation`, `Mode` |\n| `invariants/spawn-vault-db-identity.ts` | 427 | D10-D15 |\n| `invariants/policy-chatops-writes.ts` | 449 | D16-D21 (share.publish)\n|\n| `invariants/share-sync-index-incident.ts` | 415 | D21 consent broker,\nD24, item history, incident records and links |\n| `invariants/incident-runbook-client-kinds.ts` | 437 | incident\nremediation, findings, runbooks, spawn-hidden, run-confined, client\nkinds |\n| `invariants/actuation-embedding-registry.ts` | 422 | actuation,\nlane/driver, forward share, agent emitters, embedding and registry\nappenders |\n| `invariants/vlm-media-capture-door.ts` | 425 | embedding constructors,\nVLM, media grants, capture table, door approvals |\n| `invariants/agent-door.ts` / `agent-door-order.ts` | 392 / 202 | D49 |\n| `invariants/extension-grants-eval.ts` | 475 | run grants, extension\nrole, trust tables, eval |\n| `invariants/briefing-incident-workflow-toolgen.ts` | 441 | briefing,\nfinops, incident, workflow import, computer-use, toolgen model door, LAN\nbox |\n| `invariants/model-write-door-bound-writes.ts` | 454 | D39-D42 |\n| `invariants/bound-write-pins.ts` | 243 | pin helpers shared by D41-D44\n(moved out to break an import cycle) |\n| `invariants/drift-bound-capabilities-iac.ts` | 318 | drift, bound\ncapabilities, write-dir, IaC discard |\n| `invariants/standing-and-packs.ts` | 434 | D44, D36 |\n| `invariants/migration-capture-toolgen.ts` | 442 | D32, D34, D35, D29 |\n| `invariants/sqlite-listeners-egress-graph.ts` | 438 | D29, D30, D31,\nD22, graph co-owned types |\n| `invariants/rule-anchors.ts` | 208 | `RULE_ANCHORS`,\n`assertScanIsMeaningful` |\n| `invariants/report-1..4.ts` | 193 / 329 / 317 / 86 | the old `run()`\nbody, cut at block boundaries; each part `let exit = 0 ... return exit`,\nthe entry takes the max |\n| `invariants-source.ts` | 27 | `readInvariantsSource()`: entry plus all\nmodules as one text |\n\nThe old `run()` was 800 lines, but a flat list of independent `if\n(mode...)` blocks, not an ordered gate, so it was split into the four\nreport parts. No security check was extracted into a helper: each check\nfunction moved whole.\n\n## Source readers\nSeveral tests (the\n`security-invariants/i14/i24/i25/i26/i29/i53/i54/i55/i56` tests) and\n`check-status-drift.ts` read the auditor's SOURCE text to pin what it\nnames. They now get the whole auditor through `readInvariantsSource()`:\n`read()` in `packages/gateway/test/helpers/security-invariants.ts`\nspecial-cases the auditor path (so no test body changed), and\n`canonicalStaticRule` reads it too. CODEOWNERS covers the new paths;\nCLAUDE.md/GEMINI.md and the stale line-number rows in\n`docs/SECURITY-INVARIANTS.md` point at the new locations.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (469\nbaselined, 0 new).\n2. Public surface: `Object.keys(await import(path))` is identical before\nand after (93 names, byte-identical lists).\n3. Tests: `scripts/structure-audit`,\n`packages/gateway/src/security-invariants` and `gcp-auth.test.ts` (116\nfiles, 2449 tests): JUnit (classname, name, status) lists are identical\nbefore and after, 0 fail. The first run, before the source readers were\nfixed, had 15 failures; they were exactly the tests that read the\nauditor's text.\n4. `bun scripts/structure-audit/check-nimbus-invariants.ts` with and\nwithout `--binary-only`: stdout, stderr and exit codes identical (0 / 0,\ncensus line identical). The tree is clean, so the per-rule behaviour is\ncarried by item 3.\n5. `bun run preflight:fast` passes.\n\nNot done: `audit:file-size` is not on `main` yet (#2085), so there is no\nbaseline entry to lower. The largest new file is 475 lines.\n`check-nimbus-invariants.test.ts` (about 6.6k lines) is untouched, per\nthe brief. The branch's one commit has a wrong message (another\nsession's text landed in it); the squash replaces it with this title and\ndescription.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Improvements**\n* Automated repository audits now cover more security and architecture\nrules across areas such as data access, workflow ordering, and\nintegrations, helping identify violations earlier.\n* Audit findings continue to be reported with actionable details to\nsupport review.\n* **Documentation**\n* Updated guidance clarifies where static audit rules are maintained and\nhow they relate to the audit process.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T10:08:28Z",
-          "tree_id": "f778b1a1de112627adf1d1d59c70a929c7ebfe73",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3bb77f66472278fd78f9bf6e746f6146497ffb5a"
-        },
-        "date": 1795429019189,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 196.22693744999924,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 195.03575399999863,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 223.6805163999983,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "374f2d890bad9b41a60bb48443364270f3cd3301",
+          "message": "fix(vault): a credential the Linux keyring never took is refused (#2699)\n\nOn Linux, storing a credential could report success although `secret-tool` never took the value.\n\nA failed write to the tool's stdin was noticed only through the stream's `error` event. When the tool exits before it has read the value, Bun can destroy the stream first. Then only the write's own callback gets the EPIPE, no event comes, and exit code 0 counted as \"stored\". A store now listens to both, and answers only after the child's `close`, the stream's `close` and the write callback. The wait is still bounded by one second after the child closes, after which the exit code decides, as before.\n\nWhat a user notices: such a store now fails with `Vault operation failed` instead of silently saving nothing.\n\nHow it was checked: unit tests with fake streams for both ways a write fails, and for the wait itself (the stream's close alone is not enough, the callback alone is not enough, and a stream that never closes ends the wait after the bound). The callback-only test fails with the old event-only listening. The existing `packages/gateway/src/vault` tests pass on Windows; the vault under a real keyring runs on Linux only and was not run locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T12:05:41+02:00",
+          "tree_id": "75032afa5ee64f07f3aba2bc77a3e49962ead605",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/374f2d890bad9b41a60bb48443364270f3cd3301"
+        },
+        "date": 1798452819720,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 239.25651019999933,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 229.47504440000665,
             "unit": "ms"
           }
         ]
