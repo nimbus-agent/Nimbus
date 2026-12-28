@@ -96,42 +96,15 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
   } else {
     console.log(`Stored: ${res.serviceId} (not verified)`);
   }
-  const vaultPatServices = new Set([
-    "github",
-    "gitlab",
-    "bitbucket",
-    "linear",
-    "monday",
-    "jira",
-    "confluence",
-    "discord",
-    "jenkins",
-    "circleci",
-    "pagerduty",
-    "kubernetes",
-    "aws",
-    "azure",
-    "gcp",
-    "iac",
-    "grafana",
-    "sentry",
-    "newrelic",
-    "datadog",
-    "snowflake",
-    "cloudhealth",
-    "flexera",
-    "cloud_carbon_footprint",
-    "climatiq",
-  ]);
-  if (vaultPatServices.has(res.serviceId)) {
-    console.log("Credential: stored in the OS vault (no OAuth scopes).");
-    if (res.serviceId === "monday") {
-      console.log(
-        "A personal token can do everything its user can. Nimbus writes only what you approve.",
-      );
-    }
-  } else {
+  if (res.scopesGranted.length > 0) {
     console.log(`Scopes: ${res.scopesGranted.join(", ")}`);
+  } else {
+    console.log("Credential: stored in the Vault (no OAuth scopes).");
+  }
+  if (res.serviceId === "monday") {
+    console.log(
+      "A personal token can do everything its user can. Nimbus writes only what you approve.",
+    );
   }
   if (res.restarted !== undefined && res.restarted.length > 0) {
     console.log(`Syncing again: ${res.restarted.join(", ")}`);

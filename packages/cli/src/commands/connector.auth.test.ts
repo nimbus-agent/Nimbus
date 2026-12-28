@@ -74,6 +74,8 @@ const AUTH_OK_ROWS: AuthOkRow[] = [
     service: "jenkins",
     flags: ["--username", "u", "--token", "k", "--api-base", "https://ci.example"],
   },
+  { service: "backstage", flags: ["--api-base", "https://bs.example", "--token", "k"] },
+  { service: "statsig", flags: ["--token", "k"] },
 ];
 
 type AuthErrRow = { service: string; match: RegExp };
@@ -117,7 +119,8 @@ describe("runConnector auth — per-applier success", () => {
       // The mock response carries no `verified` field, so the CLI falls
       // through to the honest default: stored, not verified.
       expect(out.stdout).toContain(`Stored: ${service} (not verified)`);
-      expect(out.stdout).toContain("Credential: stored in the OS vault (no OAuth scopes).");
+      expect(out.stdout).toContain("Credential: stored in the Vault (no OAuth scopes).");
+      expect(out.stdout).not.toContain("Scopes:");
     },
   );
 });
@@ -272,7 +275,7 @@ describe("runConnector auth — verified reporting", () => {
   });
 });
 
-describe("runConnector auth — non-vault (OAuth) service prints scopes", () => {
+describe("runConnector auth — the scopes the reply names", () => {
   beforeEach(() => {
     out.reset();
   });
@@ -295,7 +298,25 @@ describe("runConnector auth — non-vault (OAuth) service prints scopes", () => 
     await runConnector(["auth", "google_drive"]);
     expect(out.stdout).toContain("Verified: google_drive");
     expect(out.stdout).toContain("Scopes: drive.readonly, profile");
-    expect(out.stdout).not.toContain("stored in the OS vault");
+    expect(out.stdout).not.toContain("no OAuth scopes");
+  });
+
+  it("prints what a GitHub token may do, which GitHub says when the token is checked", async () => {
+    const reply = { ok: true, serviceId: "github", scopesGranted: ["repo", "read:org"] };
+    const mock = createMockIpcClient([{ ...reply, verified: "verified" }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runConnector(["auth", "github", "--token", "ghp_x"]);
+    expect(out.stdout).toContain("Scopes: repo, read:org");
+    expect(out.stdout).not.toContain("no OAuth scopes");
+  });
+
+  it("prints no empty list for an OAuth service without scopes", async () => {
+    const reply = { ok: true, serviceId: "notion", scopesGranted: [], verified: "verified" };
+    const mock = createMockIpcClient([reply]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runConnector(["auth", "notion"]);
+    expect(out.stdout).toContain("Credential: stored in the Vault (no OAuth scopes).");
+    expect(out.stdout).not.toContain("Scopes:");
   });
 });
 

@@ -52,6 +52,6 @@ Env vars: NIMBUS_OAUTH_GOOGLE_CLIENT_ID, NIMBUS_OAUTH_GOOGLE_CLIENT_SECRET (Web 
 store their settings with \`nimbus vault set <service>.<key>\`, which prompts for the value (each write asks for approval).
 \`nimbus connector auth <service>\` prints the exact keys for one of them.
 
-Credentials are stored in the OS vault only (never printed here).
+Credentials are stored in the Vault only (never printed here).
 `);
 }
