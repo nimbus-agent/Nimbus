@@ -1,7 +1,6 @@
 // packages/gateway/src/connectors/connector-writes/calendar-refusals.ts
-// The calendar event-create refusals (B4a), moved out of `model-write-refusals.ts` unchanged, since
-// that file's size is locked by `audit:file-size`. `messagingDestinationRefusal` there runs
-// `calendarRefusal` last, after the null-optional check, and re-exports the public names.
+// The calendar event-create refusals (B4a). `messagingDestinationRefusal` (`model-write-refusals.ts`,
+// which re-exports the public names) runs `calendarRefusal` last, after the null-optional check.
 
 function ownLookup<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
   return Object.hasOwn(table, key) ? table[key] : undefined;

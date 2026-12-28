@@ -218,6 +218,9 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/ipc/approvals-rpc.ts",
   "packages/gateway/src/ipc/connector-rpc-handlers/agent-writes.ts",
   // D49(g), (h) (Phase 28 AD5a) -- the sites the new clauses read by name.
+  "packages/gateway/src/connectors/connector-writes/agent-door-runtime/describe.ts",
+  "packages/gateway/src/connectors/connector-writes/agent-door-runtime/types.ts",
+  "packages/gateway/src/connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts",
   "packages/gateway/src/engine/types.ts",
   "packages/gateway/src/engine/user-mcp-call-block.ts",
   "packages/gateway/src/connectors/lazy-mesh/mesh/user-mcp-layer.ts",

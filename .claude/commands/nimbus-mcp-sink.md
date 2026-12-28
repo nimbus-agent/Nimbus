@@ -377,7 +377,7 @@ comes from the call's `ctx.clientInfo`, per request in the modern era. No tool m
 | (e) | order: `vetoingConsent` is the executor's consent; verdict and definition steps precede `claimAction(` and `writeSubmittedCapture(` |
 | (g), (h) | user-MCP call facts (`userMcpCall`) and the stripped listing / `removeDoorApprovals` named only at their sites |
 
-Door files: `connectors/connector-writes/agent-door.ts` (verdict, `agentDoorRow`), `agent-door-runtime.ts` (`createAgentDoor`, `verifyListed`, `userMcpCallFacts`),
+Door files: `connectors/connector-writes/agent-door.ts` (verdict, `agentDoorRow`), `agent-door-runtime.ts` (`createAgentDoor`, `verifyListed`; in its folder `user-mcp-definition.ts` with `userMcpCallFacts` and `describe.ts`),
 `agent-door-definition.ts` + `definition-hash.ts` (the listed-definition hash), `agent-door-describe.ts` (`describe_actions`), `door-approval-store.ts`;
 enforcement test `packages/gateway/src/security-invariants/i58-agent-door.test.ts`, user-MCP half `i42-user-mcp-approval.test.ts`. The door executor is
 `buildAgentWriteExecutor` over the shared `newDoorExecutor` (`engine/run-ask.ts`): same refusals and before-state as the model door, a Wave 4 or bound row
