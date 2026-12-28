@@ -50,7 +50,7 @@ export function conversationalAgentParams(
       ? c.sourceScopeLine !== undefined && { localContext: NOTHING_IN_LIMIT }
       : {
           localContext: c.localContext.text,
-          localContextUrls: c.localContext.urls,
+          localContextItems: c.localContext.given,
           localContextTruncation: c.localContext.truncation,
         }),
     ...(c.memoryBlock === undefined ? {} : { episodicRecall: c.memoryBlock }),

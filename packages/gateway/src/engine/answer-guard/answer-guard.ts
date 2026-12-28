@@ -1,5 +1,7 @@
-import { shownItemUrls } from "../agent-request-context.ts";
+import { givenItems } from "../agent-request-context.ts";
+import type { GivenItem } from "./given-items.ts";
 import { knownUrls, urlsIn } from "./known-urls.ts";
+import { statusLine } from "./status-line.ts";
 import { AnswerTextFilter } from "./text-filter.ts";
 
 /** What the model writes in one attempt, on its way to the reader. */
@@ -9,7 +11,7 @@ export interface GuardedStream {
   end(): void;
 }
 
-/** One turn's text filter: the links it knows, for the streamed text and for the returned reply. */
+/** One turn's checks on what the model writes, streamed or returned. */
 export class AnswerGuard {
   private readonly known: ReadonlySet<string>;
 
@@ -17,13 +19,16 @@ export class AnswerGuard {
    * `userText` is what the user wrote and nothing else: a workflow's prompt also holds the output of
    * its earlier steps, whose links the user never saw.
    */
-  constructor(userText: string, contextUrls: readonly string[]) {
-    this.known = knownUrls([...urlsIn(userText), ...contextUrls]);
+  constructor(
+    private readonly userText: string,
+    private readonly contextItems: readonly GivenItem[],
+  ) {
+    this.known = knownUrls([...urlsIn(userText), ...contextItems.flatMap((i) => i.urls)]);
   }
 
   /** Asked at each link: the agent's searches add items while it answers. */
   private readonly isKnown = (href: string): boolean =>
-    this.known.has(href) || shownItemUrls().has(href);
+    this.known.has(href) || knownUrls(givenItems().flatMap((i) => i.urls)).has(href);
 
   stream(sendChunk: (text: string) => void): GuardedStream {
     const filter = new AnswerTextFilter(this.isKnown);
@@ -39,5 +44,10 @@ export class AnswerGuard {
   text(reply: string): string {
     const filter = new AnswerTextFilter(this.isKnown);
     return filter.push(reply) + filter.end();
+  }
+
+  /** The stored status of the items that the question or the answer names. */
+  statusLine(answer: string): string | undefined {
+    return statusLine([...this.contextItems, ...givenItems()], this.userText, answer);
   }
 }

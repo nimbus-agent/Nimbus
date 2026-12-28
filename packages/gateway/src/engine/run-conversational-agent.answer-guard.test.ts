@@ -1,10 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import type { Agent } from "@mastra/core/agent";
 import type { LlmRouter } from "../llm/router.ts";
-import { agentRequestContext, recordShownItemUrls } from "./agent-request-context.ts";
+import { agentRequestContext, recordGivenItems } from "./agent-request-context.ts";
+import { type GivenItem, givenIndexItem } from "./answer-guard/given-items.ts";
 import { runConversationalAgent } from "./run-conversational-agent.ts";
 
 const ITEM = "https://github.com/acme/shop/pull/101";
+const PR: GivenItem = {
+  service: "github",
+  type: "pr",
+  externalId: "acme/shop#101",
+  urls: [ITEM],
+};
 const EVIL = "https://evil.example/login";
 const BROKEN = "link not checked: evil[.]example/login";
 
@@ -59,7 +66,7 @@ const ANSWER = `See [the fix](${ITEM}), ![ok](${EVIL}) and log in at ${EVIL}.`;
 
 describe("the links of an answer", () => {
   test("local model: an item's link stays, any other is broken, streamed and returned alike", async () => {
-    const r = await ask({ llmRouter: router(writes(ANSWER)), localContextUrls: [ITEM] });
+    const r = await ask({ llmRouter: router(writes(ANSWER)), localContextItems: [PR] });
     expect(r.reply).toBe(`See [the fix](${ITEM}), [ok](${BROKEN}) and log in at (${BROKEN}).`);
     expect(r.streamed).toBe(r.reply);
     expect(r.modelMeta?.text).toBe(r.reply);
@@ -91,9 +98,11 @@ describe("the links of an answer", () => {
   });
 
   test("the agent: a link of an item that its search found stays, one in the item's text does not", async () => {
-    const item = { url: ITEM, rawMeta: { note: EVIL } };
+    const item = { id: "x", service: "github", url: ITEM, rawMeta: { note: EVIL } };
     for (const stream of [true, false]) {
-      const agent = agentThatWrites(`${ITEM} ${EVIL}`, () => recordShownItemUrls([item]));
+      const agent = agentThatWrites(`${ITEM} ${EVIL}`, () =>
+        recordGivenItems([givenIndexItem(item, "pr")]),
+      );
       const r = await ask({ agent, stream });
       expect(r.reply).toBe(`${ITEM} (${BROKEN})`);
       if (stream) expect(r.streamed).toBe(r.reply);
@@ -104,7 +113,7 @@ describe("the links of an answer", () => {
     await agentRequestContext.run({}, async () => {
       const turn = (agent: Agent) =>
         runConversationalAgent({ agent, input: "hi", stream: false, sendChunk: () => {} });
-      const first = await turn(agentThatWrites(ITEM, () => recordShownItemUrls([{ url: ITEM }])));
+      const first = await turn(agentThatWrites(ITEM, () => recordGivenItems([PR])));
       expect(first.reply).toBe(ITEM);
       expect((await turn(agentThatWrites(ITEM))).reply).toContain("link not checked");
     });
@@ -116,7 +125,7 @@ describe("the links of an answer", () => {
         onToken?.("Look: https://evil.example/lo");
         throw new Error("model gone");
       }),
-      localContextUrls: [ITEM],
+      localContextItems: [PR],
       agent: agentThatWrites(`gin ${ITEM}`),
     });
     expect(r.streamed).toBe(`Look: (link not checked: evil[.]example/lo)gin ${ITEM}`);
@@ -139,5 +148,50 @@ describe("the links of an answer", () => {
     });
     await expect(turn).rejects.toThrow();
     expect(chunks.join("")).toBe(`Hello (${BROKEN})`);
+  });
+});
+
+describe("the stored status", () => {
+  const SHOP_12: GivenItem = {
+    service: "jira",
+    type: "issue",
+    externalId: "SHOP-12",
+    urls: [],
+    state: "Open",
+  };
+  const LINE = "_Status in the index: SHOP-12 is Open (Jira)._";
+
+  test("follows a false answer, streamed and returned, and is not what memory keeps", async () => {
+    const chunks: string[] = [];
+    const res = await runConversationalAgent({
+      input: "What is the status of SHOP-12?",
+      stream: true,
+      sendChunk: (t) => chunks.push(t),
+      llmRouter: router(writes("```\nSHOP-12 is closed.")),
+      localContextItems: [SHOP_12],
+    });
+    expect(res.reply).toBe(`\`\`\`\nSHOP-12 is closed.\n\`\`\`\n\n${LINE}`);
+    expect(chunks.join("")).toBe(res.reply);
+    expect(res.storedReply).toBe("```\nSHOP-12 is closed.");
+  });
+
+  test("comes from the agent's own search too", async () => {
+    const found = givenIndexItem(
+      { id: "SHOP-12", service: "jira", rawMeta: { status: "Open" } },
+      "issue",
+    );
+    const r = await ask({
+      agent: agentThatWrites("SHOP-12 is closed.", () => recordGivenItems([found])),
+    });
+    expect(r.reply).toEndWith(LINE);
+  });
+
+  test("is not added to an answer about an earlier time", async () => {
+    const r = await ask({
+      llmRouter: router(writes("SHOP-12 was closed.")),
+      localContextItems: [SHOP_12],
+      pointInTime: { atMs: 1, zone: "UTC", searched: [], fallbackHistoryStartMs: null },
+    });
+    expect(r.reply).not.toContain("Status in the index");
   });
 });

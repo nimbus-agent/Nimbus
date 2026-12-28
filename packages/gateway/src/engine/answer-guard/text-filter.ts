@@ -266,6 +266,11 @@ export class AnswerTextFilter {
     const after = text.slice(word.length);
     if (after === "" && !final) return undefined;
     if (/^www\../i.test(word)) return this.link(text, final);
+    if (this.startsStatusLine(word)) {
+      if (/^\s{0,19}\\?$/.test(after) && !final) return undefined;
+      const forged = /^(?:\s{20}|\s*\\?[:*_])/.test(after);
+      if (forged) return { take: word.length, out: `${word} (the model's words)` };
+    }
     if (!/^\\?:/.test(after) && after !== "\\") return { take: word.length, out: word };
     const scheme = word.toLowerCase();
     const seen = SPLIT_SCHEMES.has(scheme) ? after.replaceAll(/[\t\n]/g, "") : after;
@@ -290,6 +295,13 @@ export class AnswerTextFilter {
 
   private label(): string {
     return this.recent.slice(this.recent.lastIndexOf("[") + 1);
+  }
+
+  /** `Status in the index`, the start of the line that Nimbus itself adds (`status-line.ts`). */
+  private startsStatusLine(word: string): boolean {
+    if (!/^index$/i.test(word)) return false;
+    const words = ` ${this.recent.toLowerCase()}`.replaceAll(/[\W_]+/g, " ");
+    return words.endsWith(" status in the ");
   }
 
   private link(text: string, final: boolean): Step {
