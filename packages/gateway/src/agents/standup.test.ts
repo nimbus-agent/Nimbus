@@ -359,9 +359,9 @@ describe("buildStandupBrief", () => {
       const gap = b.gaps.find((g) => g.detail.includes("No indexed person record"));
       expect(gap).toBeDefined();
       expect(gap?.detail).toContain(ME);
-      // Remediation is source-specific: an override is taken verbatim and never validated, so
-      // "confirm the id" is the action — not "check your connectors have synced".
-      expect(gap?.remediation).toContain("verbatim");
+      // Remediation is source-specific: the owner wrote this id, so finding the right one is the
+      // action — not "check your connectors have synced".
+      expect(gap?.remediation).toContain("`[user] me_person_id` in nimbus.toml names nobody");
     } finally {
       db.close();
     }

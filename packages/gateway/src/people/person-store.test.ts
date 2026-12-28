@@ -7,27 +7,23 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import {
+  ACCOUNT_COLUMNS,
   buildPersonListSql,
   countItemsByAuthor,
+  currentPersonId,
   deletePersonById,
-  findPersonByBitbucketUuid,
+  findPersonByAccount,
   findPersonByCanonicalEmail,
-  findPersonByDiscordUserId,
-  findPersonByGithubLogin,
-  findPersonByGitlabLogin,
-  findPersonByJiraAccountId,
-  findPersonByLinearMemberId,
-  findPersonByMicrosoftUserId,
-  findPersonByNotionUserId,
-  findPersonBySlackHandle,
   getPersonById,
   insertPerson,
   listPersons,
   normalizeEmail,
+  peopleWithAccount,
+  rememberFormerIds,
   searchPersons,
   updatePersonHandles,
 } from "./person-store.ts";
-import type { PersonRecord } from "./person-types.ts";
+import type { AccountField, PersonRecord } from "./person-types.ts";
 
 let db: Database;
 beforeEach(() => {
@@ -74,18 +70,15 @@ function insertBare(id: string, extra: Partial<Parameters<typeof insertPerson>[1
 }
 
 describe("finders", () => {
+  const accounts = Object.keys(ACCOUNT_COLUMNS) as AccountField[];
   const finders: Array<[string, (d: Database, v: string) => PersonRecord | null, string]> = [
     ["getPersonById", getPersonById, FULL.id],
     ["findPersonByCanonicalEmail", findPersonByCanonicalEmail, FULL.canonicalEmail],
-    ["findPersonByGithubLogin", findPersonByGithubLogin, FULL.githubLogin],
-    ["findPersonByGitlabLogin", findPersonByGitlabLogin, FULL.gitlabLogin],
-    ["findPersonBySlackHandle", findPersonBySlackHandle, FULL.slackHandle],
-    ["findPersonByLinearMemberId", findPersonByLinearMemberId, FULL.linearMemberId],
-    ["findPersonByJiraAccountId", findPersonByJiraAccountId, FULL.jiraAccountId],
-    ["findPersonByNotionUserId", findPersonByNotionUserId, FULL.notionUserId],
-    ["findPersonByBitbucketUuid", findPersonByBitbucketUuid, FULL.bitbucketUuid],
-    ["findPersonByMicrosoftUserId", findPersonByMicrosoftUserId, FULL.microsoftUserId],
-    ["findPersonByDiscordUserId", findPersonByDiscordUserId, FULL.discordUserId],
+    ...accounts.map((account): (typeof finders)[number] => [
+      `findPersonByAccount ${account}`,
+      (d, v) => findPersonByAccount(d, account, v),
+      FULL[account],
+    ]),
   ];
 
   for (const [name, find, value] of finders) {
@@ -97,6 +90,12 @@ describe("finders", () => {
     });
   }
 
+  test("everyone the same account is stored with is returned, and nobody else", () => {
+    for (const id of ["p-1", "p-2"]) insertBare(id, { githubLogin: "ada" });
+    insertBare("p-3", { githubLogin: "kim", gitlabLogin: "ada" });
+    expect(peopleWithAccount(db, "githubLogin", "ada").map((p) => p.id)).toEqual(["p-1", "p-2"]);
+  });
+
   test("an insert that omits the three later handles stores them as null, and linked=false as 0", () => {
     insertBare("p-min", { linked: false });
     const rec = getPersonById(db, "p-min");
@@ -105,6 +104,42 @@ describe("finders", () => {
     expect(rec?.discordUserId).toBeNull();
     expect(rec?.linked).toBe(false);
     expect(db.query("SELECT linked FROM person WHERE id = 'p-min'").get()).toEqual({ linked: 0 });
+  });
+});
+
+describe("an id that was written down", () => {
+  const join = (kept: string, gone: string): void => {
+    const [a, b] = [getPersonById(db, kept), getPersonById(db, gone)];
+    if (a === null || b === null) throw new Error("both must exist");
+    deletePersonById(db, gone);
+    rememberFormerIds(db, a, b);
+  };
+
+  test("leads to whoever that person was joined to, also over several steps", () => {
+    for (const id of ["p-1", "p-2", "p-3"]) insertBare(id, { metadata: { team: id } });
+    join("p-2", "p-1");
+    join("p-3", "p-2");
+    for (const id of ["p-1", "p-2", "p-3"]) expect(currentPersonId(db, id)).toBe("p-3");
+    expect(getPersonById(db, "p-3")?.metadata).toEqual({ team: "p-3", formerIds: ["p-2", "p-1"] });
+  });
+
+  test("stays as it is while somebody has it, and when nobody ever had it", () => {
+    for (const id of ["p-1", "p-2"]) insertBare(id);
+    join("p-2", "p-1");
+    insertBare("p-1");
+    expect(currentPersonId(db, "p-1")).toBe("p-1");
+    expect(currentPersonId(db, "p-9")).toBe("p-9");
+    expect(currentPersonId(db, "p-")).toBe("p-");
+  });
+
+  test("is kept once when the two are joined again, and metadata that cannot be read is no obstacle", () => {
+    for (const id of ["p-1", "p-2"]) insertBare(id);
+    db.run("UPDATE person SET metadata = '{oops p-1' WHERE id = 'p-2'");
+    expect(currentPersonId(db, "p-1x")).toBe("p-1x");
+    join("p-2", "p-1");
+    insertBare("p-1");
+    join("p-2", "p-1");
+    expect(getPersonById(db, "p-2")?.metadata).toEqual({ formerIds: ["p-1"] });
   });
 });
 
