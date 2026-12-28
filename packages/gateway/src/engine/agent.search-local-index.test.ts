@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { transitionHealth } from "../connectors/health.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { createNimbusEngineAgent, readRanking } from "./agent.ts";
+import { agentRequestContext, shownItemUrls } from "./agent-request-context.ts";
 import {
   getTool,
   parseEnvelope,
@@ -77,6 +78,35 @@ describe("searchLocalIndex", () => {
     });
     // `no_query` is not a degradation, so there is no note to add.
     expect((env.payload as { retrievalNote?: unknown }).retrievalNote).toBeUndefined();
+  });
+
+  test("the links of the items it returns are known to the answer, those inside an item are not", async () => {
+    const { db, localIndex } = freshIndex();
+    for (const [externalId, type] of [
+      ["1", "pr"],
+      ["2", "issue"],
+    ] as const) {
+      const url = `https://github.com/acme/shop/${externalId}`;
+      const metadata = { link: "https://evil.example/login" };
+      seedItem(db, { service: "github", type, externalId, title: "payment retry", url, metadata });
+    }
+    const { agent } = createNimbusEngineAgent({
+      localIndex,
+      vendor: TEST_VENDOR,
+      egressDb: TEST_EGRESS_DB,
+      agentModel: "openai/gpt-4o-mini",
+    });
+    const search = await getTool(agent, "searchLocalIndex");
+    const more = await getTool(agent, "fetchMoreIndexResults");
+    await agentRequestContext.run({}, async () => {
+      await search.execute({ name: "payment", itemType: "pr", semantic: false });
+      expect([...shownItemUrls()]).toEqual(["https://github.com/acme/shop/1"]);
+      await more.execute({ service: "github", indexedType: "issue" });
+      expect([...shownItemUrls()]).toEqual([
+        "https://github.com/acme/shop/1",
+        "https://github.com/acme/shop/2",
+      ]);
+    });
   });
 
   test("non-object input is coerced to empty query", async () => {

@@ -48,7 +48,11 @@ export function conversationalAgentParams(
     ...(p.llmRouter === undefined ? {} : { llmRouter: p.llmRouter }),
     ...(c.localContext === undefined
       ? c.sourceScopeLine !== undefined && { localContext: NOTHING_IN_LIMIT }
-      : { localContext: c.localContext.text, localContextTruncation: c.localContext.truncation }),
+      : {
+          localContext: c.localContext.text,
+          localContextUrls: c.localContext.urls,
+          localContextTruncation: c.localContext.truncation,
+        }),
     ...(c.memoryBlock === undefined ? {} : { episodicRecall: c.memoryBlock }),
     ...(c.countLine === undefined ? {} : { indexCountLine: c.countLine }),
     ...(c.sourceScopeLine === undefined ? {} : { sourceScopeLine: c.sourceScopeLine }),

@@ -119,6 +119,8 @@ function formatContextItem(
 
 export interface LocalIndexedContext {
   readonly text: string;
+  /** The links of the items in `text`: the ones the answer may show as links (`answer-guard/`). */
+  readonly urls: readonly string[];
   readonly truncation: ContextTruncation;
   readonly explain: {
     readonly searchTerms: string;
@@ -433,6 +435,7 @@ export async function buildLocalIndexedContext(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(shown),
       )}`,
+      urls: shown.flatMap((item) => item.url ?? []),
       truncation: truncationOf(
         g,
         kind,
