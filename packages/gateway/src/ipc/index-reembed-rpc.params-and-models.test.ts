@@ -110,7 +110,8 @@ describe("buildCandidateSql", () => {
     expect(sql).not.toContain("AND i.service");
     expect(sql).not.toContain("AND i.type = ?");
     expect(sql).not.toContain("LIMIT");
-    expect(params).toEqual(["local"]);
+    // The name that stored chunks carry, or every item would be selected each time.
+    expect(params).toEqual(["Xenova/all-MiniLM-L6-v2"]);
   });
 });
 

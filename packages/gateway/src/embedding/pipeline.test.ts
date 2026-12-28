@@ -452,6 +452,7 @@ describe.skipIf(!VEC_AVAILABLE)("SqliteEmbeddingPipeline — dim awareness", () 
     // Downgrade: body suppressed, but the title survives metadata_only — the
     // title-only re-embed path (pieces.length > 0) must still run and replace
     // the body-derived chunks, not just delete them.
+    db.run("UPDATE item SET body_preview = NULL WHERE id = ?", ["gmail:e2"]);
     await pipeline.embedItem({
       id: "gmail:e2",
       service: "gmail",
