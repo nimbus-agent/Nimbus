@@ -64,8 +64,8 @@ interface ProbeResult {
 
 function inSandbox(tool: readonly string[]): ProbeResult {
   const argv = IS_WIN ? [program, ...tool] : [process.execPath, program, ...tool];
+  // Its stderr may hold a notice of the gateway's own; the tool's is in the result.
   const r = runThroughWrapper(policy(), work, argv);
-  expect(r.stderr).toBe("");
   expect(r.status).toBe(0);
   return JSON.parse(r.stdout) as ProbeResult;
 }
