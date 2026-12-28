@@ -447,7 +447,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Unit + Coverage (${{ inputs.runner }}, ${{ matrix.id }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -699,8 +699,6 @@ jobs:
           # to an empty string here and never reached the action. Uploads
           # authenticate via OIDC (`id-token: write` is granted by the caller for
           # exactly this), so the input was inert. See Nimbus#782.
-          # (Deliberately not writing the `secrets.` form above: audit:consumed-by
-          # scans for it textually and would read this comment as a live use.)
           use_oidc: true
           # The UI's file exists here only on Linux; elsewhere the static job runs its tests.
           files: ${{ runner.os == 'Linux' && 'coverage/lcov.info,packages/ui/coverage/lcov.info' || 'coverage/lcov.info' }}
@@ -837,7 +835,7 @@ jobs:
         # macOS/Windows: on Linux each `unit-shards` part reports its own.
         if: always() && runner.os != 'Linux'
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Unit + Coverage (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -951,7 +949,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Integration (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -1080,7 +1078,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: E2E Gateway (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -1178,7 +1176,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: E2E CLI (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
