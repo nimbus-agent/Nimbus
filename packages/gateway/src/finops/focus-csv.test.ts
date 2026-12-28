@@ -222,6 +222,38 @@ describe("parseFocusCsv", () => {
       },
     );
     expect(r.lines[0]).toMatchObject({ billingPeriod: "2026-10", chargeDay: "2026-10-31" });
+    expect(r.warnings).toEqual([]);
+  });
+
+  test.each(["2026-11-31", "2026-02-30T00:00:00Z", "last month"])(
+    "a billing period that is not a date falls back too, with a warning: %s",
+    (period) => {
+      const text = [HEADER, row({ ...BASE, BillingPeriodStart: period })].join("\n");
+      const r = parseFocusCsv(text, { importId: "i" });
+      expect(r.skipped).toEqual([]);
+      expect(r.lines[0]?.billingPeriod).toBe("2026-11");
+      expect(r.warnings).toEqual([
+        {
+          row: 2,
+          reason: `BillingPeriodStart is not a date, so the charge day's month is used: ${period}`,
+        },
+      ]);
+    },
+  );
+
+  test("a time that ends in UTC is read as UTC", () => {
+    const text = [
+      HEADER,
+      row({
+        ...BASE,
+        ChargePeriodStart: "2026-12-01 00:00:00 UTC",
+        BillingPeriodStart: "2026-11-01 00:00:00.000 UTC",
+      }),
+    ].join("\n");
+    const r = parseFocusCsv(text, { importId: "i" });
+    expect(r.skipped).toEqual([]);
+    expect(r.warnings).toEqual([]);
+    expect(r.lines[0]).toMatchObject({ billingPeriod: "2026-11", chargeDay: "2026-12-01" });
   });
 });
 
