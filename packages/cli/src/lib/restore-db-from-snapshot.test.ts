@@ -1,6 +1,15 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -84,5 +93,78 @@ describe("restoreDbFromSnapshot", () => {
     writeFileSync(snapshot, truncated);
     const target = join(dir, "truncated-target.db");
     expect(() => restoreDbFromSnapshot(snapshot, target)).toThrow();
+  });
+
+  /** A database with 30 rows and a snapshot of it, then a WAL with later changes, as a crash leaves it. */
+  function crashedDatabase(): { snapshot: string; target: string } {
+    const livePath = join(dir, "running.db");
+    const live = new Database(livePath, { create: true });
+    live.run("PRAGMA journal_mode = WAL");
+    live.run("PRAGMA wal_autocheckpoint = 0");
+    live.run("CREATE TABLE item (id INTEGER PRIMARY KEY, v TEXT)");
+    for (let i = 0; i < 30; i++) live.run("INSERT INTO item (v) VALUES ('old')");
+    live.run("PRAGMA wal_checkpoint(TRUNCATE)");
+    live.run(`VACUUM INTO '${join(dir, "copy.db").replaceAll("\\", "/")}'`);
+    const snapshot = join(dir, "copy.db.gz");
+    writeFileSync(snapshot, Bun.gzipSync(readFileSync(join(dir, "copy.db"))));
+    live.run("DELETE FROM item WHERE id > 10");
+    const target = join(dir, "nimbus.db");
+    copyFileSync(livePath, target);
+    copyFileSync(`${livePath}-wal`, `${target}-wal`);
+    live.close();
+    return { snapshot, target };
+  }
+
+  const NOW = new Date("2026-12-28T10:00:00.000Z");
+  const ASIDE = "nimbus-pre-restore-2026-12-28T10-00-00.000Z.db";
+
+  it("does not let changes left by a crash play back into the restored database", () => {
+    const { snapshot, target } = crashedDatabase();
+    const previous = restoreDbFromSnapshot(snapshot, target, NOW);
+
+    expect(previous).toBe(join(dir, "backups", ASIDE));
+    expect(readdirSync(join(dir, "backups")).toSorted()).toEqual([ASIDE, `${ASIDE}-wal`]);
+    const restored = new Database(target);
+    const row = restored.query<{ n: number }, []>("SELECT count(*) AS n FROM item").get();
+    restored.close();
+    expect(row?.n).toBe(30);
+  });
+
+  it("puts the current files back when the restored one cannot be moved into place", () => {
+    const { snapshot, target } = crashedDatabase();
+    const before = readFileSync(target);
+    const rename = (from: string, to: string): void => {
+      if (from.endsWith(".restoring")) throw new Error("file in use");
+      renameSync(from, to);
+    };
+    expect(() => restoreDbFromSnapshot(snapshot, target, NOW, rename)).toThrow("file in use");
+    expect(readFileSync(target).equals(before)).toBe(true);
+    expect(existsSync(`${target}-wal`)).toBe(true);
+    expect(existsSync(`${target}.restoring`)).toBe(false);
+  });
+
+  it("names the files when they cannot be put back", () => {
+    const { snapshot, target } = crashedDatabase();
+    const rename = (from: string, to: string): void => {
+      if (from.endsWith(".restoring") || from.includes("backups")) throw new Error("file in use");
+      renameSync(from, to);
+    };
+    expect(() => restoreDbFromSnapshot(snapshot, target, NOW, rename)).toThrow(
+      /Move these files back.*nimbus-pre-restore.*nimbus\.db-wal/s,
+    );
+  });
+
+  it("refuses a gzip file that holds no database and changes nothing", () => {
+    const target = join(dir, "nimbus.db");
+    writeFileSync(target, "current");
+    const snapshot = join(dir, "notes.db.gz");
+    writeFileSync(snapshot, Bun.gzipSync(Buffer.from("just some notes")));
+    expect(() => restoreDbFromSnapshot(snapshot, target)).toThrow("does not hold a database");
+    expect(readFileSync(target, "utf8")).toBe("current");
+  });
+
+  it("returns undefined when there was no database before", () => {
+    const { snapshot } = crashedDatabase();
+    expect(restoreDbFromSnapshot(snapshot, join(dir, "new.db"))).toBeUndefined();
   });
 });
