@@ -387,3 +387,81 @@ describe("buildPrereviewBrief", () => {
     expect(b.gaps.map((g) => g.detail).join("\n")).toContain("Bitbucket records no merge time");
   });
 });
+
+describe("buildPrereviewBrief on thin or damaged rows", () => {
+  test("damaged metadata gives a brief with no history and no size, not a crash", () => {
+    for (const metadata of ["not json", "[1]", "null"]) {
+      const db = standardRepo();
+      db.run("UPDATE item SET metadata = ? WHERE url = ?", [metadata, prUrl("acme/app", TARGET)]);
+      const brief = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, [OWNER_PERSON_ID]);
+      expect(brief.target).toMatchObject({ repo: "", number: null, state: null });
+      expect([brief.counts.historyUsed, brief.coChanges.length, brief.size]).toEqual([0, 0, null]);
+    }
+  });
+
+  test("a size is compared with the median of an even number of pull requests", () => {
+    const db = seedDb();
+    for (const [i, additions] of [10, 20, 30, 50].entries()) {
+      seedGithubPr(db, {
+        number: i + 1,
+        title: "Past",
+        files: ["src/a.ts"],
+        additions,
+        deletions: 0,
+      });
+    }
+    seedGithubPr(db, {
+      number: TARGET,
+      title: "Target",
+      merged: false,
+      files: ["src/a.ts"],
+      additions: 30,
+      deletions: 0,
+    });
+    expect(buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, []).size).toEqual({
+      total: 30,
+      cohortMedian: 25,
+      percentile: 50,
+      comparable: 4,
+    });
+  });
+
+  test("too few pull requests of a known size give no size", () => {
+    const db = seedDb();
+    for (let i = 1; i <= 5; i++) {
+      seedGithubPr(db, {
+        number: i,
+        title: "Past",
+        files: ["src/a.ts"],
+        ...(i <= 3 ? { additions: 10, deletions: 0 } : {}),
+      });
+    }
+    seedGithubPr(db, {
+      number: TARGET,
+      title: "Target",
+      merged: false,
+      files: ["src/a.ts"],
+      additions: 30,
+      deletions: 0,
+    });
+    expect(buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, []).size).toBeNull();
+  });
+
+  test("a URL one pull request shares with an issue is ambiguous, not silently the pull request", () => {
+    const db = standardRepo();
+    upsertIndexedItem(db, {
+      service: "github",
+      type: "issue",
+      externalId: "clash",
+      title: "Same address",
+      url: prUrl("acme/app", TARGET),
+      canonicalUrl: prUrl("acme/app", TARGET),
+      modifiedAt: NOW,
+      syncedAt: NOW,
+      metadata: {},
+    });
+    expect(() => buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, [])).toThrow(
+      expect.objectContaining({ reason: "ambiguous" }),
+    );
+  });
+});
