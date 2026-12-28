@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798459309686,
+  "lastUpdate": 1798460754383,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "11822d33318db5915bc35dcf911551578bd34cb8",
-          "message": "refactor(gateway): split ipc/agents-rpc.ts into validator and handler modules (no behaviour change) (#2103)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines and a file already\nover 500 never grows. `packages/gateway/src/ipc/agents-rpc.ts` was 1,600\nlines. This is a pure move: zero behaviour change.\n\n## New layout\n| File | Lines | Holds |\n| --- | ---: | --- |\n| `ipc/agents-rpc.ts` (facade, still the one dispatcher) | 322 |\n`AGENTS_RPC_HANDLERS`, `EXTERNAL_EXCLUDED_AGENT_METHODS`,\n`FLEET_ELIGIBILITY`, `resolve*AgentMethod`, `EXTERNAL_AGENT_NAMES`,\n`dispatchAgentsRpc` (the I29 append stays here); re-exports\n`AgentsRpcError` and `AgentsRpcContext` |\n| `ipc/agents-rpc/_shared.ts` | 127 | error class, context type,\n`newSessionId`, `federatedAgentBase`, `agentServiceConfigs` |\n| `ipc/agents-rpc/limits.ts` | 11 | bounds shared by more than one\nvalidator |\n| `ipc/agents-rpc/file-param.ts` | 111 | `requireFileParam` and\n`parseNamespaces` (**I36**, moved verbatim) |\n| `ipc/agents-rpc/params-common.ts` | 237 | `optional*` helpers, expert,\nimpact, catchup, huddle validators |\n| `ipc/agents-rpc/params-people.ts` | 275 | standup, oncall, janitor,\npreflight, negotiate, ownership validators |\n| `ipc/agents-rpc/params-content.ts` | 184 | why, glossary, decisions,\npremortem validators |\n| `ipc/agents-rpc/handlers-core.ts` | 180 | expert, impact, catchup,\nchangelog, oncall, standup handlers |\n| `ipc/agents-rpc/handlers-federated.ts` | 34 | ghost, conflicts,\nhuddle, janitor, preflight handlers |\n| `ipc/agents-rpc/handlers-content.ts` | 209 | why, whyPeek, glossary,\ndecisions, negotiate, ownership, premortem handlers |\n\nEvery file is under 500 lines; nothing is left over the limit. No order\nof any check was changed: `requireFileParam` is byte-for-byte what it\nwas (one signature now uses a local `FileParam` alias so the one-line\nheader the param-kinds audit needs survives the added `export`), and\n`handleGhost` / `handleConflicts` still call it first.\n\n## Invariant and rule changes (paths only, no new behaviour)\n- Static D22(d): emitter imports are now allowed in `ipc/agents-rpc.ts`\nand in the `ipc/agents-rpc/` folder (the handlers import the emitters).\nA new test (`check-agent-emitter-folder.test.ts`) pins that the folder\nis allowed and sibling paths under `ipc/` are still flagged.\n- `audit:agent-param-kinds` reads the four validator modules\n(`readAgentsRpcValidatorSource`); its header regexes accept `export\nfunction`. Parse result is identical to the pre-split parse of the old\nfile (20 validators, same fields).\n- I31 pins (`requireStandupParams` / `handleStandup` source slices)\npoint at `params-people.ts` and `handlers-core.ts`.\n- I36 pointers in CLAUDE.md, GEMINI.md and `docs/SECURITY-INVARIANTS.md`\nnow name `ipc/agents-rpc/file-param.ts`; the D22(d) paragraph,\n`nimbus-file-map`, `nimbus-ipc` and `architecture.md` name the folder; a\nfew source comments naming moved validators repoint.\n- Baseline: `agents-rpc.ts` 1600 -> 322 (`audit:file-size --update`).\n\nNo release note, roadmap row or CHANGELOG entry: an internal refactor\nneeds none.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (469\nbaselined, 0 new).\n2. Public surface: `Object.keys(await import(\".../agents-rpc.ts\"))` is\nidentical before and after (`AgentsRpcError`, `EXTERNAL_AGENT_NAMES`,\n`FLEET_ELIGIBILITY`, `dispatchAgentsRpc`, `resolveExternalAgentMethod`,\n`resolveFleetAgentMethod`); the types `AgentsRpcContext`, `AgentMethod`,\n`FleetEligibility` still export; every importer typechecks. No test\nmocks the module.\n3. Tests: 36 files covering the module (ipc/agents-rpc*, agent-runs,\nI29/I31/I36/I38, catalog, fleet, chatops, packs, oncall-push, two e2e\nscenarios, check-agent-param-kinds, check-nimbus-invariants): JUnit\nbefore 1,422 pass / 0 fail, after 1,423 pass / 0 fail. The (name,\nstatus) lists are identical; the one extra entry is the new D22(d)\nfolder test.\n4. Gates that scan by path: `audit:invariants`, `audit:doc-refs`,\n`audit:agent-param-kinds`, `audit:file-size` all pass.\n5. `bun run preflight:fast` passes.\n\n## Coverage (Istanbul preloads, as CI)\nMeasured from the agents-rpc, agent-runs, I36/I38, catalog and e2e tests\nonly (CI runs the whole gateway package, so this is a lower bound):\n\n| Module | Lines | Branches |\n| --- | ---: | ---: |\n| agents-rpc.ts | 21/21 | 17/18 |\n| _shared.ts | 16/16 | 11/12 |\n| file-param.ts | 38/38 | 39/39 |\n| params-common.ts | 82/82 | 88/88 |\n| params-people.ts | 71/71 | 72/72 |\n| params-content.ts | 66/66 | 98/98 |\n| handlers-core.ts | 34/34 | 43/43 |\n| handlers-content.ts | 27/27 | 29/30 |\n| handlers-federated.ts | 10/10 | n/a |\n\nAll above the 85% / 80% floors; no new tests were needed for coverage.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T13:39:35Z",
-          "tree_id": "7a7ba097c9fd2a5157facff4f810fe1eb97ed020",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/11822d33318db5915bc35dcf911551578bd34cb8"
-        },
-        "date": 1795441704232,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 213.8508074000012,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 211.43825324999816,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 275.92361619999645,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "84b0b0fc7c14a7d8fe0af1c33cd2c5732ec54941",
+          "message": "fix(engine): the name of a source in a question is not what to search for (#2778)\n\n\"What is the GitHub issue about the slow search page?\" found nothing, although the index holds the GitHub issue \"Slow search page\". `questionSearchTerms` takes a word with a capital letter in it for an identifier and then searches for identifiers alone, so it searched for \"GitHub\". GitLab, PagerDuty, OneDrive and other sources had the same fault.\n\nThe name of a source is no longer an identifier, so the other words are searched too, and it comes last when the words are tried one by one: any item that mentions the source would match it. A real identifier in the question still stands alone.\n\nOnly the local model's route is changed; `nimbus search` is not.\n\n**Tests:** four new tests fail on the old code; the engine tests (2,243 pass) and `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T14:18:19+02:00",
+          "tree_id": "f06bb810c7876cdb8f8b1205a8b2f40488b05541",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/84b0b0fc7c14a7d8fe0af1c33cd2c5732ec54941"
+        },
+        "date": 1798460749471,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 210.02192440000036,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 210.18704874999895,
             "unit": "ms"
           }
         ]
