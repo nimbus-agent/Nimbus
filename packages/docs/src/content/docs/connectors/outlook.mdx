@@ -3,7 +3,7 @@ title: Outlook
 description: Index Outlook mail and read mail / calendar / contacts. Tools register conditionally on granted Microsoft Graph scopes.
 ---
 
-The Outlook connector indexes mail messages — headers **and message bodies** — into the local SQLite index and exposes read tools across mail, calendar, and contacts, plus four HITL-gated write tools for saving a draft, sending mail and creating / deleting calendar events.
+The Outlook connector indexes mail messages — headers **and message bodies** — into the local SQLite index and exposes read tools across mail, calendar, and contacts, plus three HITL-gated write tools for sending mail and creating / deleting calendar events.
 
 Tools are **registered conditionally** based on the granted Microsoft Graph scopes — if a tool's required scope is not in `MICROSOFT_OAUTH_SCOPES`, it is not registered and the agent cannot call it.
 
@@ -53,7 +53,6 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 |---|---|
 | `outlook_calendar_create` | Create a calendar event. |
 | `outlook_calendar_delete` | Delete a calendar event. |
-| `outlook_draft_create` | Save a mail as a draft; nothing is sent. Offered only with the `Mail.ReadWrite` scope (an older connection runs `nimbus connector auth outlook` again). |
 | `outlook_mail_send` | Send an email via Microsoft Graph. |
 
 ## Platform notes

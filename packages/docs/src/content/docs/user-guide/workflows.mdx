@@ -5,10 +5,11 @@ description: Named multi-step recipes — saved, repeatable, dry-runnable.
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A **workflow** is a saved list of steps that Nimbus runs in order: questions in
-plain words, searches of your index, and writes that ask for your approval. Think
-of it as a playbook: write it once and run it whenever you need it. Progress
-streams to your terminal (or the desktop app).
+A **workflow** is a saved sequence of natural-language steps that Nimbus
+executes on your behalf. Think of it as a playbook: write it once, run it
+whenever you need it, and trust that the agent will work through the steps in
+order — prompting for HITL consent where needed, collecting step outputs, and
+streaming progress back to your terminal (or the desktop app).
 
 Workflows are stored by name in the local index. All
 profiles share them.
@@ -23,7 +24,7 @@ a conversational turn — and an optional `label` and `continueOnError` flag.
 
 ```yaml
 name: yesterday-prs
-description: Summarise the pull requests merged in the last 24 hours
+description: Summarise yesterday's merged PRs and post a DM to #engineering-updates
 
 steps:
   - label: fetch-prs
@@ -35,46 +36,17 @@ steps:
     run: >
       Write a concise Slack-style bullet list summarising the PRs from the
       previous step. Keep it under 400 characters.
+
+  - label: post-dm
+    run: >
+      Send the summary from the previous step as a Slack direct message to
+      the #engineering-updates channel.
+    continueOnError: false
 ```
 
 Each step receives the outputs of all prior steps as context. The agent does
 not re-execute earlier steps; it summarises them and carries the relevant
 information forward.
-
-### Steps that change something
-
-A `run` step only reads and writes text. It has no tool that changes anything, so a
-sentence such as "send this to Slack" sends nothing. To change something, name the
-write: a `query` step selects ids from your index, and a `write` step runs one
-connector write for each of them. Neither uses a model.
-
-```yaml
-name: weekly-cleanup
-
-steps:
-  - kind: query                     # read mail still in the inbox after 60 days
-    label: old-read-mail
-    query:
-      service: gmail
-      type: email
-      where:
-        - { metadata: labelIds, notContains: UNREAD }
-        - { metadata: labelIds, contains: INBOX }
-        - { olderThanDays: 60 }
-      select: metadata.threadId
-      distinct: true
-      limit: 200
-  - kind: write                     # asks you about each thread it would archive
-    tool: gmail_thread_archive
-    input:
-      threadId: { from: old-read-mail, column: metadata.threadId }
-```
-
-Nimbus shows you each write and asks before it runs, unless a standing approval of
-yours covers it. A `write` step takes its input from constants or from an earlier
-`query` step, never from the answer of a `run` step. Conditions (`when`), schedules
-and the full rules are in the
-[CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-workflow-save-name---file-path).
 
 ---
 
@@ -133,8 +105,8 @@ nimbus workflow run yesterday-prs --dry-run
 
 Dry run evaluates the workflow plan without calling any tools or firing any
 HITL consent prompts. The result shows each step's label, the step instruction
-text, and `hitlActions`: the approvals it would need. For a `write` step that is the
-write itself; for a `run` step it is a guess from the wording.
+text, and a heuristic list of `hitlActions` — the HITL action types the agent
+predicts it would need to call if run for real.
 
 A dry-run row is written to `workflow_run` with `dry_run = 1` and
 `status = "preview"`. This row is distinguishable from a real run in the
@@ -150,9 +122,9 @@ then decide whether to restructure the workflow or proceed.
 
 ## HITL inside workflows
 
-HITL consent applies write by write. When a `write` step is reached, the executor
-pauses and shows a consent prompt for each id it would act on. Your approval or
-rejection is recorded in the audit log.
+HITL consent applies step-by-step. If step 3 calls a gated tool (for example,
+sending a Slack message), the executor pauses and surfaces a consent prompt
+before sending. Your approval or rejection is recorded in the audit log.
 
 **`--no-ttv` flag:** If you want the workflow to fail fast rather than pause
 for consent, pass `--no-ttv`. The CLI does a dry run first, checks whether
