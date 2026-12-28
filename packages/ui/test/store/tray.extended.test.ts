@@ -49,9 +49,4 @@ describe("tray slice WS5-B extensions", () => {
     useStore.getState().setPendingHitl(-1);
     expect(useStore.getState().pendingHitl).toBe(0);
   });
-
-  it("setConnectorsMenu replaces the menu", () => {
-    useStore.getState().setConnectorsMenu([{ name: "drive", health: "healthy" }]);
-    expect(useStore.getState().connectorsMenu).toHaveLength(1);
-  });
 });

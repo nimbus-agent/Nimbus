@@ -4,6 +4,9 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/ipc/client");
+// What `RolePacksProvider` hands the page: the gateway's `catalog.list`, or null until it answers.
+const rolePacks = vi.hoisted(() => ({ catalog: null as unknown }));
+vi.mock("../../../src/hooks/useRolePacks", () => ({ useRolePacks: () => rolePacks }));
 
 import { callMock, connectorSetConfigMock, subscribeMock } from "../../../src/ipc/__mocks__/client";
 import { ConnectorsPanel } from "../../../src/pages/settings/ConnectorsPanel";
@@ -26,6 +29,7 @@ function stubListStatus(rows: unknown): void {
 
 beforeEach(() => {
   localStorage.clear();
+  rolePacks.catalog = null;
   callMock.mockReset();
   connectorSetConfigMock.mockReset();
   subscribeMock.mockReset();
@@ -64,6 +68,44 @@ describe("ConnectorsPanel", () => {
     expect(screen.getByLabelText("github interval value")).toHaveValue(2);
     expect(screen.getByLabelText("github interval unit")).toHaveValue("min");
     expect(screen.getByLabelText("slack enabled")).not.toBeChecked();
+  });
+
+  it("names the rows as the catalog does, in that order, with the id as a tooltip", async () => {
+    rolePacks.catalog = {
+      agents: [],
+      connectors: [
+        { kind: "builtin", id: "azure", displayName: "Microsoft Azure" },
+        { kind: "builtin", id: "google_drive", displayName: "Google Drive" },
+      ],
+    };
+    stubListStatus([
+      { serviceId: "azure", healthState: "healthy" },
+      { serviceId: "google_drive", healthState: "healthy", enabled: false },
+      { serviceId: "mcp_wiki", healthState: "healthy" },
+    ]);
+    renderPanel();
+    expect(await screen.findByText("Google Drive")).toHaveAttribute("title", "google_drive");
+    expect(screen.getAllByRole("listitem").map((row) => row.dataset["testid"])).toEqual([
+      "connector-row-google_drive",
+      "connector-row-mcp_wiki",
+      "connector-row-azure",
+    ]);
+    expect(screen.getByLabelText("Google Drive enabled")).not.toBeChecked();
+    expect(screen.getByLabelText("Microsoft Azure interval value")).toBeInTheDocument();
+    expect(screen.getByLabelText("mcp_wiki depth")).toBeInTheDocument();
+  });
+
+  it("a link highlights a row, and a change goes out, by the connector's id", async () => {
+    rolePacks.catalog = {
+      agents: [],
+      connectors: [{ kind: "builtin", id: "google_drive", displayName: "Google Drive" }],
+    };
+    stubListStatus([{ serviceId: "google_drive", healthState: "healthy", enabled: true }]);
+    connectorSetConfigMock.mockResolvedValueOnce({ service: "google_drive", enabled: false });
+    renderPanel(["/settings/connectors?highlight=google_drive"]);
+    expect((await screen.findByTestId("connector-row-google_drive")).className).toMatch(/ring/);
+    await userEvent.click(screen.getByLabelText("Google Drive enabled"));
+    expect(connectorSetConfigMock).toHaveBeenCalledWith("google_drive", { enabled: false });
   });
 
   it("editing the interval debounces by 500 ms then calls setConfig in ms", async () => {

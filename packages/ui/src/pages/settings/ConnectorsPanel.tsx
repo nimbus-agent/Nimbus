@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
+import { useConnectorNames } from "../../hooks/useConnectorNames";
 import { useGatewayNotifications } from "../../hooks/useGatewayNotifications";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { createIpcClient } from "../../ipc/client";
@@ -13,6 +14,7 @@ import type {
   ConnectorStatus,
   JsonRpcNotification,
 } from "../../ipc/types";
+import { byDisplayName } from "../../lib/catalog-names";
 import { useNimbusStore } from "../../store";
 import type { PersistedConnectorRow } from "../../store/slices/connectors";
 import {
@@ -61,6 +63,8 @@ function asPersistedRow(s: ConnectorStatus): PersistedConnectorRow {
 type ConnectorDepth = "metadata_only" | "summary" | "full";
 
 interface RowProps {
+  /** What a person calls the connector; `row.service` is the gateway's id. */
+  readonly name: string;
   readonly row: PersistedConnectorRow;
   readonly inFlight: boolean;
   readonly writeDisabled: boolean;
@@ -72,7 +76,7 @@ interface RowProps {
   }) => Promise<void>;
 }
 
-function ConnectorRow({ row, inFlight, writeDisabled, highlighted, onPatch }: RowProps) {
+function ConnectorRow({ name, row, inFlight, writeDisabled, highlighted, onPatch }: RowProps) {
   const init = fromMs(row.intervalMs);
   const [parts, setParts] = useState<IntervalParts>(init);
   const [displayValue, setDisplayValue] = useState<string>(String(init.value));
@@ -145,11 +149,13 @@ function ConnectorRow({ row, inFlight, writeDisabled, highlighted, onPatch }: Ro
       ].join(" ")}
     >
       <span className={`inline-block w-2 h-2 rounded-full ${dotClass(row.health)}`} aria-hidden />
-      <span className="font-medium w-28">{row.service}</span>
+      <span className="font-medium w-44" title={row.service}>
+        {name}
+      </span>
 
       <label className="flex items-center gap-1 text-sm">
         <span className="sr-only" id={`${row.service}-interval-label`}>
-          {row.service} interval
+          {name} interval
         </span>
         <input
           type="number"
@@ -158,7 +164,7 @@ function ConnectorRow({ row, inFlight, writeDisabled, highlighted, onPatch }: Ro
           value={displayValue}
           disabled={writeDisabled}
           onChange={(e) => onValueChange(e.target.value)}
-          aria-label={`${row.service} interval value`}
+          aria-label={`${name} interval value`}
           aria-invalid={validationError === null ? undefined : true}
           className={[
             "w-16 px-2 py-1 rounded border bg-[var(--color-bg-subtle)] disabled:opacity-50",
@@ -171,7 +177,7 @@ function ConnectorRow({ row, inFlight, writeDisabled, highlighted, onPatch }: Ro
           value={parts.unit}
           disabled={writeDisabled}
           onChange={(e) => onUnitChange(e.target.value as IntervalUnit)}
-          aria-label={`${row.service} interval unit`}
+          aria-label={`${name} interval unit`}
           className="px-2 py-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] disabled:opacity-50"
         >
           <option value="sec">sec</option>
@@ -186,7 +192,7 @@ function ConnectorRow({ row, inFlight, writeDisabled, highlighted, onPatch }: Ro
         onChange={(e) =>
           void onPatch({ depth: e.target.value as "metadata_only" | "summary" | "full" })
         }
-        aria-label={`${row.service} depth`}
+        aria-label={`${name} depth`}
         className="px-2 py-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] disabled:opacity-50"
       >
         {DEPTH_OPTIONS.map((d) => (
@@ -202,7 +208,7 @@ function ConnectorRow({ row, inFlight, writeDisabled, highlighted, onPatch }: Ro
           checked={row.enabled}
           disabled={writeDisabled}
           onChange={(e) => void onPatch({ enabled: e.target.checked })}
-          aria-label={`${row.service} enabled`}
+          aria-label={`${name} enabled`}
         />
         <span>Enabled</span>
       </label>
@@ -281,7 +287,11 @@ export function ConnectorsPanel() {
     [setConnectorInFlight, patchConnectorRow],
   );
 
-  const rows = useMemo(() => connectorsList, [connectorsList]);
+  const names = useConnectorNames();
+  const rows = useMemo(
+    () => byDisplayName(connectorsList, (r) => r.service, names),
+    [connectorsList, names],
+  );
 
   return (
     <section className="p-6 space-y-6">
@@ -297,9 +307,10 @@ export function ConnectorsPanel() {
         />
       )}
       <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">
-        {rows.map((r) => (
+        {rows.map(({ row: r, name }) => (
           <ConnectorRow
             key={r.service}
+            name={name}
             row={r}
             inFlight={perServiceInFlight[r.service] === true}
             writeDisabled={writeDisabled}

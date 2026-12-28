@@ -171,7 +171,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Main window opens to Dashboard within 2 s.
 - [ ] Metric strip shows non-zero values (items, embeddings, p95, size).
-- [ ] Connector tiles render with health dot + last-sync time.
+- [ ] Connector tiles show the connector's name ("Google Drive", not `google_drive`), a health dot and the last-sync time, in the order of the names. An installed extension also shows its id (`ext_…`), and a connector you added yourself shows its id.
 - [ ] With no connector set up, "No connectors configured. Open onboarding." shows above the tiles; it goes away once one is set up.
 - [ ] Hovering a degraded tile shows `degradationReason` in a tooltip.
 - [ ] Audit feed lists recent entries newest-first.
@@ -184,7 +184,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 - [ ] Force a connector to `unauthenticated` → tray icon turns red.
 - [ ] The page header's pill names the same reason: `N connectors need attention` (red) or `N connectors degraded` (amber), never "unavailable".
 - [ ] Hover the tray icon: the tooltip names the reason (`Nimbus — N connectors need attention`, `… degraded`, `… approvals pending`, or plain `Nimbus`). With connectors already red, stop the gateway (§1.5g three crashes): the tooltip reads `Nimbus — gateway stopped`.
-- [ ] Tray menu shows a "Connectors ▸" submenu populated from `set_connectors_menu`: only the connectors you set up (no `not_configured` ones, and a disabled one only while it needs attention, so the menu's red entries match the tooltip's count), those needing attention first, at most 15, then **All connectors…**, which opens Settings → Connectors. (The 2026-12-12 Windows pass found all ~120 known connectors listed.)
+- [ ] Tray menu shows a "Connectors ▸" submenu populated from `set_connectors_menu`, each line like "● Google Drive — healthy": only the connectors you set up (no `not_configured` ones, and a disabled one only while it needs attention, so the menu's red entries match the tooltip's count), those needing attention first, at most 15, then **All connectors…**, which opens Settings → Connectors. (The 2026-12-12 Windows pass found all ~120 known connectors listed.)
 - [ ] Clicking a connector in the submenu opens Dashboard and flashes the matching tile for 1.5 s.
 
 ### 2.3 HITL popup
@@ -231,7 +231,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 ### 3.3 Connectors panel
 
-- [ ] Loads and lists all configured connectors.
+- [ ] Loads and lists the connectors by name; hovering a name shows the id that `nimbus connector` commands take.
 - [ ] Edit sync interval → values below 60 s rejected inline; valid values save.
 - [ ] Toggle depth selector → change saves; reflected after re-open.
 - [ ] Toggle enable/disable → connector pauses or resumes syncing.

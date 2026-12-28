@@ -1,7 +1,8 @@
+import { invoke } from "@tauri-apps/api/core";
 import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConnectorStatus } from "../../../src/ipc/types";
+import type { CatalogListResult, ConnectorStatus } from "../../../src/ipc/types";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
@@ -13,7 +14,7 @@ const patchConnectorSpy = vi.fn<(name: string, patch: Partial<ConnectorStatus>) 
 // shape (`SyncStatus`: `serviceId`/`healthState`, no `name`/`health`). Individual tests below
 // that only care about a preset `store.connectors` never read this, since their `setConnectors`
 // stays the default no-op.
-let wireListStatus: unknown = [{ serviceId: "drive", healthState: "healthy" }];
+let wireListStatus: unknown = [{ serviceId: "google_drive", healthState: "healthy" }];
 
 const store: {
   connectors: ConnectorStatus[];
@@ -21,19 +22,30 @@ const store: {
   setConnectors: (c: ConnectorStatus[]) => void;
   patchConnector: (name: string, patch: Partial<ConnectorStatus>) => void;
   recomputeAggregate: (c: ConnectorStatus[]) => void;
-  setConnectorsMenu: (items: Array<{ name: string; health: ConnectorStatus["health"] }>) => void;
 } = {
-  connectors: [{ name: "drive", health: "healthy" }],
+  connectors: [{ name: "google_drive", health: "healthy" }],
   highlightConnector: null,
   setConnectors: () => undefined,
   patchConnector: patchConnectorSpy,
   recomputeAggregate: () => undefined,
-  setConnectorsMenu: () => undefined,
 };
 
 vi.mock("../../../src/store", () => ({
   useNimbusStore: (sel: (s: typeof store) => unknown) => sel(store),
 }));
+
+// What the gateway's `catalog.list` answers, as `RolePacksProvider` hands it to the page.
+const CATALOG = {
+  agents: [],
+  connectors: [
+    { kind: "builtin", id: "github", displayName: "GitHub" },
+    { kind: "builtin", id: "google_drive", displayName: "Google Drive" },
+    { kind: "builtin", id: "teams", displayName: "Microsoft Teams" },
+    { kind: "extension", id: "@acme/notes", serviceId: "ext_notes", name: "Acme Notes" },
+  ],
+} as unknown as CatalogListResult;
+let catalog: CatalogListResult | null = CATALOG;
+vi.mock("../../../src/hooks/useRolePacks", () => ({ useRolePacks: () => ({ catalog }) }));
 
 vi.mock("../../../src/hooks/useIpcQuery", () => ({
   useIpcQuery: () => ({ data: wireListStatus, error: null, isLoading: false }),
@@ -56,11 +68,15 @@ import { ConnectorGrid } from "../../../src/components/dashboard/ConnectorGrid";
 
 beforeEach(() => {
   patchConnectorSpy.mockReset();
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockResolvedValue(undefined);
   capturedHealthHandler = null;
-  store.connectors = [{ name: "drive", health: "healthy" }];
+  catalog = CATALOG;
+  store.connectors = [{ name: "google_drive", health: "healthy" }];
+  store.highlightConnector = null;
   store.setConnectors = () => undefined;
   store.patchConnector = patchConnectorSpy;
-  wireListStatus = [{ serviceId: "drive", healthState: "healthy" }];
+  wireListStatus = [{ serviceId: "google_drive", healthState: "healthy" }];
 });
 
 describe("ConnectorGrid", () => {
@@ -85,7 +101,7 @@ describe("ConnectorGrid", () => {
 
   it("offers onboarding above the tiles while no connector is set up", () => {
     store.connectors = [
-      { name: "drive", health: "not_configured" },
+      { name: "google_drive", health: "not_configured" },
       { name: "github", health: "not_configured" },
     ];
     render(
@@ -99,7 +115,7 @@ describe("ConnectorGrid", () => {
 
   it("drops the onboarding line once one connector is set up", () => {
     store.connectors = [
-      { name: "drive", health: "not_configured" },
+      { name: "google_drive", health: "not_configured" },
       { name: "github", health: "unauthenticated" },
     ];
     render(
@@ -122,7 +138,7 @@ describe("ConnectorGrid", () => {
       </MemoryRouter>,
     );
     act(() => {
-      capturedHealthHandler?.({ name: "drive", health: "degraded" });
+      capturedHealthHandler?.({ name: "google_drive", health: "degraded" });
     });
     const patch = patchConnectorSpy.mock.calls[0]?.[1];
     expect(patch).toHaveProperty("degradationReason");
@@ -137,12 +153,12 @@ describe("ConnectorGrid", () => {
     );
     act(() => {
       capturedHealthHandler?.({
-        name: "drive",
+        name: "google_drive",
         health: "rate_limited",
         degradationReason: "too many requests",
       });
     });
-    expect(patchConnectorSpy).toHaveBeenCalledWith("drive", {
+    expect(patchConnectorSpy).toHaveBeenCalledWith("google_drive", {
       health: "rate_limited",
       degradationReason: "too many requests",
     });
@@ -163,7 +179,7 @@ describe("ConnectorGrid", () => {
     };
     wireListStatus = [
       {
-        serviceId: "drive",
+        serviceId: "google_drive",
         status: "ok",
         healthState: "healthy",
         lastError: null,
@@ -185,7 +201,7 @@ describe("ConnectorGrid", () => {
     // other listed fields — not `undefined`, which is what the unchecked-assertion bug produced.
     expect(store.connectors).toEqual([
       expect.objectContaining({
-        name: "drive",
+        name: "google_drive",
         health: "healthy",
         itemCount: 12,
         intervalMs: 60_000,
@@ -195,12 +211,12 @@ describe("ConnectorGrid", () => {
     ]);
 
     act(() => {
-      capturedHealthHandler?.({ name: "drive", health: "degraded" });
+      capturedHealthHandler?.({ name: "google_drive", health: "degraded" });
     });
 
-    // The patch actually LANDS: `patchConnector`'s `x.name === name` now has a real "drive" row
+    // The patch actually LANDS: `patchConnector`'s `x.name === name` now has a real "google_drive" row
     // to match, rather than every row's `name` being `undefined`.
-    expect(patchConnectorSpy).toHaveBeenCalledWith("drive", { health: "degraded" });
+    expect(patchConnectorSpy).toHaveBeenCalledWith("google_drive", { health: "degraded" });
     expect(store.connectors[0]?.health).toBe("degraded");
   });
 
@@ -233,7 +249,7 @@ describe("ConnectorGrid", () => {
     };
     wireListStatus = [
       null,
-      "drive",
+      "google_drive",
       42,
       { healthState: "healthy" },
       { serviceId: 7, healthState: "healthy" },
@@ -305,5 +321,106 @@ describe("ConnectorGrid", () => {
     );
 
     expect(setConnectorsSpy).not.toHaveBeenCalled();
+  });
+});
+
+function page() {
+  return (
+    <MemoryRouter>
+      <ConnectorGrid />
+    </MemoryRouter>
+  );
+}
+
+describe("ConnectorGrid: names", () => {
+  const ROWS: ConnectorStatus[] = [
+    { name: "ext_notes", health: "healthy" },
+    { name: "google_drive", health: "healthy" },
+    { name: "github", health: "healthy" },
+    { name: "mcp_wiki", health: "healthy" },
+    { name: "teams", health: "healthy" },
+  ];
+
+  /** The first line of each tile, in the order of the page. */
+  function tileNames(container: HTMLElement): (string | null | undefined)[] {
+    return [...container.querySelectorAll("[data-connector]")].map(
+      (tile) => tile.firstElementChild?.textContent,
+    );
+  }
+
+  it("shows the catalog's names, in the order of the names", () => {
+    store.connectors = ROWS;
+    const { container } = render(page());
+    expect(tileNames(container)).toEqual([
+      "Acme Notes (ext_notes)",
+      "GitHub",
+      "Google Drive",
+      "mcp_wiki",
+      "Microsoft Teams",
+    ]);
+  });
+
+  it("highlights the tile the tray named by its id", () => {
+    store.connectors = ROWS;
+    store.highlightConnector = "google_drive";
+    const { container } = render(page());
+    expect(
+      [...container.querySelectorAll("[data-connector].ring-2")].map((t) =>
+        t.getAttribute("data-connector"),
+      ),
+    ).toEqual(["google_drive"]);
+  });
+
+  it("shows the ids until the catalog has answered", () => {
+    catalog = null;
+    store.connectors = ROWS;
+    const { container } = render(page());
+    expect(tileNames(container)).toEqual([
+      "ext_notes",
+      "github",
+      "google_drive",
+      "mcp_wiki",
+      "teams",
+    ]);
+  });
+});
+
+describe("ConnectorGrid: the tray's Connectors submenu", () => {
+  function sentMenus(): unknown[] {
+    return vi
+      .mocked(invoke)
+      .mock.calls.filter(([command]) => command === "set_connectors_menu")
+      .map(([, args]) => args);
+  }
+
+  it("gets each connector's name beside the id the shell sends back", () => {
+    render(page());
+    expect(sentMenus()).toEqual([
+      { items: [{ name: "google_drive", label: "Google Drive", health: "healthy" }] },
+    ]);
+  });
+
+  // The shell rebuilds the tray's menu for each one it gets, and a rebuild can close an open menu.
+  it("is sent again only when it differs from the last one", () => {
+    const view = render(page());
+    store.connectors = [{ name: "google_drive", health: "healthy" }];
+    catalog = structuredClone(CATALOG);
+    view.rerender(page());
+    expect(sentMenus()).toHaveLength(1);
+
+    store.connectors = [{ name: "google_drive", health: "error" }];
+    view.rerender(page());
+    expect(sentMenus().slice(1)).toEqual([
+      { items: [{ name: "google_drive", label: "Google Drive", health: "error" }] },
+    ]);
+  });
+
+  it("is sent again after the shell could not take it", async () => {
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("no tray yet"));
+    const view = render(page());
+    await act(async () => undefined);
+    store.connectors = [{ name: "google_drive", health: "healthy" }];
+    view.rerender(page());
+    expect(sentMenus()).toHaveLength(2);
   });
 });

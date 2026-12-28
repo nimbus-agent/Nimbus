@@ -8,8 +8,8 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 
 use crate::supervisor::{Phase, StateSnapshot};
 use crate::window_life::{
-    approvals_label, icon_choice, status_line, tooltip, tray_refresh, IconKind, TrayCounts,
-    TrayIconState,
+    approvals_label, connector_label, icon_choice, status_line, tooltip, tray_refresh, IconKind,
+    TrayCounts, TrayIconState,
 };
 
 const TRAY_ID: &str = "nimbus-tray";
@@ -23,7 +23,10 @@ struct TrayStateChange {
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct ConnectorMenuEntry {
+    /// The gateway's id: a click sends it back, and the dashboard highlights by it.
     pub name: String,
+    /// What the submenu shows.
+    pub label: String,
     pub health: String,
 }
 
@@ -67,15 +70,6 @@ fn icon_bytes(kind: IconKind) -> &'static [u8] {
         IconKind::Amber => include_bytes!("../icons/tray-amber.png"),
         IconKind::Red => include_bytes!("../icons/tray-red.png"),
         IconKind::Template => include_bytes!("../icons/tray-template.png"),
-    }
-}
-
-fn health_glyph(h: &str) -> &'static str {
-    match h {
-        "healthy" => "●",
-        "degraded" | "rate_limited" => "◐",
-        "error" | "unauthenticated" => "○",
-        _ => "·",
     }
 }
 
@@ -138,7 +132,7 @@ fn build_menu(
     let mut connectors_sub = SubmenuBuilder::new(app, "Connectors");
     for c in items {
         let id = format!("conn:{}", c.name);
-        let label = format!("{} {} — {}", health_glyph(&c.health), c.name, c.health);
+        let label = connector_label(&c.label, &c.health);
         let item = MenuItemBuilder::with_id(id, label).build(app)?;
         connectors_sub = connectors_sub.item(&item);
     }

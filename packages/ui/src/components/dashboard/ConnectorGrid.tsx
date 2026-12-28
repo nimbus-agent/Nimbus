@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type ReactNode, useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router";
+import { useConnectorNames } from "../../hooks/useConnectorNames";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { useIpcSubscription } from "../../hooks/useIpcSubscription";
 import { toConnectorStatuses } from "../../ipc/connector-status";
 import type { ConnectorStatus } from "../../ipc/types";
+import { byDisplayName } from "../../lib/catalog-names";
 import { trayConnectorsMenu } from "../../lib/tray-connectors-menu";
 import { useNimbusStore } from "../../store";
 import { ConnectorTile } from "./ConnectorTile";
@@ -21,7 +23,8 @@ export function ConnectorGrid(): ReactNode {
   const connectors = useNimbusStore((s) => s.connectors);
   const highlight = useNimbusStore((s) => s.highlightConnector);
   const recomputeAggregate = useNimbusStore((s) => s.recomputeAggregate);
-  const setConnectorsMenu = useNimbusStore((s) => s.setConnectorsMenu);
+  const names = useConnectorNames();
+  const tiles = useMemo(() => byDisplayName(connectors, (c) => c.name, names), [connectors, names]);
 
   const { data } = useIpcQuery<unknown>("connector.listStatus", 30_000);
   useEffect(() => {
@@ -30,10 +33,20 @@ export function ConnectorGrid(): ReactNode {
 
   useEffect(() => {
     recomputeAggregate(connectors);
-    const items = trayConnectorsMenu(connectors);
-    setConnectorsMenu(items);
-    invoke("set_connectors_menu", { items }).catch(() => undefined);
-  }, [connectors, recomputeAggregate, setConnectorsMenu]);
+  }, [connectors, recomputeAggregate]);
+
+  // The shell rebuilds the tray's menu for every list it gets, which can close an open menu, so a
+  // poll that changed nothing sends nothing. A list the shell could not take is sent again.
+  const sentMenu = useRef("");
+  useEffect(() => {
+    const items = trayConnectorsMenu(connectors, names);
+    const menu = JSON.stringify(items);
+    if (menu === sentMenu.current) return;
+    sentMenu.current = menu;
+    invoke("set_connectors_menu", { items }).catch(() => {
+      sentMenu.current = "";
+    });
+  }, [connectors, names]);
 
   const onHealth = useCallback(
     (payload: HealthChangedPayload) => {
@@ -66,8 +79,13 @@ export function ConnectorGrid(): ReactNode {
       )}
       {connectors.length > 0 && (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-          {connectors.map((c) => (
-            <ConnectorTile key={c.name} status={c} highlighted={c.name === highlight} />
+          {tiles.map(({ row, name }) => (
+            <ConnectorTile
+              key={row.name}
+              name={name}
+              status={row}
+              highlighted={row.name === highlight}
+            />
           ))}
         </div>
       )}

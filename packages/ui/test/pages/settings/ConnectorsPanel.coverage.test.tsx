@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../src/ipc/client");
+vi.mock("../../../src/hooks/useRolePacks", () => ({ useRolePacks: () => ({ catalog: null }) }));
 
 import { callMock, connectorSetConfigMock, subscribeMock } from "../../../src/ipc/__mocks__/client";
 import { ConnectorsPanel } from "../../../src/pages/settings/ConnectorsPanel";

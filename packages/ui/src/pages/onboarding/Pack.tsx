@@ -1,28 +1,10 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { createIpcClient } from "../../ipc/client";
+import { agentNames, connectorNames } from "../../lib/catalog-names";
 import { type PackRow, packRows } from "../../onboarding/role-choices";
 import { useNimbusStore } from "../../store";
 import { buttonStyle, plainError, StepFooter, StepLabel } from "./onboarding-ui";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-/** `id → display name` from `catalog.list` (agents by name, connectors by id). */
-function displayNames(catalog: unknown, key: "agents" | "connectors"): ReadonlyMap<string, string> {
-  const out = new Map<string, string>();
-  const list = isRecord(catalog) ? catalog[key] : undefined;
-  for (const raw of Array.isArray(list) ? list : []) {
-    if (!isRecord(raw)) continue;
-    const label = raw["displayName"] ?? raw["name"];
-    if (typeof label !== "string") continue;
-    // An installed extension is suggested by its service id (`ext_*`), not its package id.
-    const keys = key === "agents" ? [raw["name"]] : [raw["id"], raw["serviceId"]];
-    for (const id of keys) if (typeof id === "string") out.set(id, label);
-  }
-  return out;
-}
 
 type Phase = "idle" | "waiting" | "failed";
 
@@ -61,8 +43,8 @@ export function Pack(): ReactNode {
     return <Navigate to="/onboarding/role" replace />;
   }
   const name = pack?.name ?? chosenPackId;
-  const connectors = displayNames(catalog, "connectors");
-  const agents = displayNames(catalog, "agents");
+  const connectors = connectorNames(catalog);
+  const agents = agentNames(catalog);
   const suggests = (pack?.suggestedConnectors ?? []).map((id) => connectors.get(id) ?? id);
   const shows = (pack?.visibleAgents ?? []).map((id) => agents.get(id) ?? id);
 
