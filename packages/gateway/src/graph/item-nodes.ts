@@ -28,8 +28,11 @@ const NODE_TYPE_OF_ITEM = {
   review: null,
 } as const satisfies Readonly<Record<ItemLinkedEntityType, string | null>>;
 
-const NODE_TYPES = Object.values(NODE_TYPE_OF_ITEM).filter((type) => type !== null);
-const IS_ITEM_NODE = `type IN (${NODE_TYPES.map((type) => `'${type}'`).join(", ")})`;
+const NODE_TYPES_SQL = Object.values(NODE_TYPE_OF_ITEM)
+  .filter((type) => type !== null)
+  .map((type) => `'${type}'`)
+  .join(", ");
+const IS_ITEM_NODE = `type IN (${NODE_TYPES_SQL})`;
 
 const DELETE_CHUNK = 500;
 const marksFor = (values: readonly string[]): string => values.map(() => "?").join(", ");
