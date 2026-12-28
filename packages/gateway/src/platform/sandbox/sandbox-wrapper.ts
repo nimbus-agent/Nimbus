@@ -273,6 +273,19 @@ export async function runSandboxWrapper(
   const writer = observationWriter();
   const openSource =
     writer === null ? null : await safeConnectionSourceOpener(runner.platform, policy, deps);
+  let poller: ConnectionPoller | null = null;
+  // A signal's default action skips `process.exit`, so the forwarder's socket directory would stay
+  // behind every time the gateway stopped a connector. `--die-with-parent` still takes the child.
+  // `process.exit` runs the `exit` listeners synchronously, the observation writer's among them, so
+  // a stopped extension's last window is still written. Registered before the spawn, so no stop finds
+  // the default action once there is a child; a handler runs in a later turn, after the `exit`
+  // listeners below are in place.
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+    process.on(signal, () => {
+      poller?.stop();
+      process.exit(128 + signalNumber(signal));
+    });
+  }
   let child: ChildProcess;
   try {
     child = runner.spawn(originalCmd, originalArgs, {
@@ -300,7 +313,6 @@ export async function runSandboxWrapper(
   // inside `Bun.spawn` (seen on loaded macOS runners), and the exit handler below ends the process
   // (at once, or after the last of a copied stream; a late `spawn` then finds the run started), so
   // the run starts there too. A failed spawn emits `error` first, which exits before `exit` does.
-  let poller: ConnectionPoller | null = null;
   let started = false;
   let failed = false;
   const onStarted = (): void => {
@@ -339,16 +351,6 @@ export async function runSandboxWrapper(
       process.exit(exitCode);
     });
   });
-  // A signal's default action skips `process.exit`, so the forwarder's socket directory would stay
-  // behind every time the gateway stopped a connector. `--die-with-parent` still takes the child.
-  // `process.exit` runs the `exit` listeners synchronously, the observation writer's among them, so
-  // a stopped extension's last window is still written.
-  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
-    process.on(signal, () => {
-      poller?.stop();
-      process.exit(128 + signalNumber(signal));
-    });
-  }
   child.on("error", (err) => {
     failed = true;
     fatal(`child spawn failed: ${err.message}`);

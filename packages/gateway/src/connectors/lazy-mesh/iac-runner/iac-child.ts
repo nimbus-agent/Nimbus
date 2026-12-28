@@ -91,11 +91,12 @@ export function iacChildFromProcess(proc: ChildProcess): IacChild {
   };
 }
 
-/** At gateway stop: the grace children get to finish (a state write) before SIGKILL. */
+/** At gateway stop: the grace children get to finish (a state write) before SIGTERM. */
 export const STOP_GRACE_MS = 15_000;
+/** At gateway stop: how long children get to be gone after SIGTERM, and again after SIGKILL. */
 export const STOP_KILL_WAIT_MS = 5_000;
 
-// The SIGTERM-to-SIGKILL grace, the plan's reap wait and the dispatcher's race over them live in
+// The grace of an overrunning call, the plan's reap wait and the dispatcher's race over them live in
 // `iac-limits.ts`, so the dispatcher's timeout is derived from the same numbers (it must outlast
 // all of these: the runner always settles first).
 export {
@@ -103,7 +104,8 @@ export {
   iacEscalationGraceMs as escalationGraceMs,
 } from "../../connector-writes/iac-limits.ts";
 
-const ESCALATE_AFTER_MS = IAC_ESCALATE_AFTER_MS;
+/** SIGTERM to SIGKILL. SIGTERM is enough for a working sandbox wrapper, so this is for a stuck one. */
+const KILL_AFTER_MS = IAC_ESCALATE_AFTER_MS;
 
 /** What one call to a child produced; `exited` resolves when the process is really gone. */
 export interface ChildCall {
@@ -118,9 +120,9 @@ function globalTimers(): { set: typeof setTimeout; clear: typeof clearTimeout } 
 
 /**
  * Runs `initialize` then one `tools/call` against `child` and resolves with the call's MCP result.
- * On expiry of `budgetMs` the child is killed (SIGTERM, then SIGKILL after a grace period) and the
- * call rejects with `timeoutText`; a child that exits first rejects the call. `exited` settles only
- * when the process has exited, which is what the run lock waits for.
+ * On expiry of `budgetMs` the call rejects with `timeoutText` and the child gets `escalateAfterMs` to
+ * finish before it is ended; a child that exits first rejects the call. `exited` settles only when
+ * the process has exited, which is what the run lock waits for.
  */
 export function callChildTool(
   child: IacChild,
@@ -129,7 +131,7 @@ export function callChildTool(
   budgetMs: number,
   timeoutText: string,
   timers: { set: typeof setTimeout; clear: typeof clearTimeout } = globalTimers(),
-  escalateAfterMs: number = ESCALATE_AFTER_MS,
+  escalateAfterMs: number = IAC_ESCALATE_AFTER_MS,
 ): ChildCall {
   let settled = false;
   let resolveExit: () => void = () => undefined;
@@ -161,28 +163,37 @@ export function callChildTool(
       child.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
     });
 
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
-  let escalation: ReturnType<typeof setTimeout> | undefined;
-  let terminating = false;
+  let budget: ReturnType<typeof setTimeout> | undefined;
+  let next: ReturnType<typeof setTimeout> | undefined;
+  let ending = false;
   const terminate = (): void => {
-    if (terminating) return;
-    terminating = true;
-    child.closeInput();
     child.kill(false);
-    escalation = timers.set(() => child.kill(true), escalateAfterMs);
+    next = timers.set(() => child.kill(true), KILL_AFTER_MS);
+  };
+  /**
+   * Ends the child, whose input is closed first. One that has answered is idle. One that has not may
+   * be in the middle of an apply, and SIGTERM stops the sandbox with everything in it, so it gets
+   * `graceMs` to finish by itself.
+   */
+  const end = (graceMs: number): void => {
+    if (ending) return;
+    ending = true;
+    child.closeInput();
+    if (graceMs === 0) terminate();
+    else next = timers.set(terminate, graceMs);
   };
   child.onExit(() => {
-    if (escalation !== undefined) timers.clear(escalation);
-    if (killTimer !== undefined) timers.clear(killTimer);
+    if (next !== undefined) timers.clear(next);
+    if (budget !== undefined) timers.clear(budget);
     failCall(new Error("iac: the connector exited before it answered"));
     resolveExit();
   });
 
   const result = new Promise<unknown>((resolve, reject) => {
-    killTimer = timers.set(() => {
+    budget = timers.set(() => {
       if (settled) return;
       settled = true;
-      terminate();
+      end(escalateAfterMs);
       reject(new Error(timeoutText));
     }, budgetMs);
     void (async () => {
@@ -202,8 +213,8 @@ export function callChildTool(
         settled = true;
         reject(e instanceof Error ? e : new Error("iac: the call failed"));
       } finally {
-        if (killTimer !== undefined) timers.clear(killTimer);
-        terminate();
+        if (budget !== undefined) timers.clear(budget);
+        end(0);
       }
     })();
   });
@@ -217,9 +228,9 @@ export interface LiveIacChild {
 }
 
 /**
- * Asks every child to finish (input closed, SIGTERM), gives them `graceMs`, kills the ones left and
- * waits `killWaitMs` more. Returns either way: a child that will not die is the caller's to account
- * for.
+ * Closes every child's input and gives the ones still at work `graceMs` to finish by themselves, since
+ * SIGTERM stops the sandbox with everything in it. Then SIGTERM, then SIGKILL, with `killWaitMs` after
+ * each. Returns either way: a child that will not die is the caller's to account for.
  */
 export async function stopChildren(
   live: readonly LiveIacChild[],
@@ -240,14 +251,12 @@ export async function stopChildren(
       if (timer !== undefined) clearTimeout(timer);
     }
   };
-  for (const l of live) {
-    l.child.closeInput();
-    l.child.kill(false);
-  }
-  if (!(await wait(graceMs))) {
-    for (const l of live) l.child.kill(true);
-    await wait(killWaitMs);
-  }
+  for (const l of live) l.child.closeInput();
+  if (await wait(graceMs)) return;
+  for (const l of live) l.child.kill(false);
+  if (await wait(killWaitMs)) return;
+  for (const l of live) l.child.kill(true);
+  await wait(killWaitMs);
 }
 
 /** Waits for a child's exit work; rejects when it is not over after `ms`. */
