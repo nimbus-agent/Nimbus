@@ -26,15 +26,23 @@ const ITALICS = new RegExp(`(?<![${WORD}])_([^\\s_](?:.*?[^\\s_])?)_(?![${WORD}]
 
 /** What stands before a path in a sentence. Closing brackets are not in it: they end a folder's name. */
 const OPENING = "[\\s\"'`([{<>:=,;|]";
-const PATH_BEGINS = new RegExp(`${OPENING}|^$`, "u");
+const PATH_BEGINS = `(?:^|${OPENING})`;
 /** The part before a path's first folder, when it begins with a slash or a sign for the folders above. */
-const FROM_ABOVE = new RegExp(String.raw`(?:^|${OPENING})(?:\.{1,3}|[…~@])?$`, "u");
-/** The same, when the path is given from the very top of a disk or a server, or cut short in front. */
-const WHOLE_PATH = new RegExp(String.raw`(?:^|${OPENING})(?:\.{3}|[…~])?$`, "u");
-const DRIVE = new RegExp(`(?:^|${OPENING})[a-z]:$`, "iu");
-const DIFF_SIDE = new RegExp(`(?:^|${OPENING})[ab]$`, "u");
-/** What a code host puts before the branch in the address of a file: `/blob/main/src/session.ts`. */
-const PAGE_OF_A_FILE = new Set(["blob", "tree", "raw", "blame", "edit"]);
+const FROM_ABOVE = new RegExp(String.raw`${PATH_BEGINS}(?:\.{1,3}|[…~@])?$`, "u");
+const DIFF_SIDE = new RegExp(`${PATH_BEGINS}[ab]$`, "u");
+/** A path from the top of a disk, or cut short in front. Only a drive letter tells that a space belongs to it. */
+const WHOLE_PATH = new RegExp(
+  String.raw`${PATH_BEGINS}(?:(?:\.{3}|[…~])?/(?:(?!${OPENING}).)*|[a-z]:/.*)$`,
+  "iu",
+);
+const ADDRESS = new RegExp(
+  String.raw`${PATH_BEGINS}[a-z][a-z\d+.-]*://((?:(?!${OPENING}).|:)*)$`,
+  "iu",
+);
+/** A file's page at a code host (`/blob/main/src`): the branch or commit, and any folders behind it. */
+const PAGE = /^[^/]+(?:\/[^/]+){2,}?\/(?:blob|tree|raw|blame|edit|src)\/([^/]+)(\/.+)?$/u;
+/** A branch or commit that ends where it seems to. `fix` may be the first word of `fix/login`. */
+const ONE_WORD_REF = /^(?:main|master|develop|trunk|head|[\da-f]{7,40})$/iu;
 
 /** `file` with `/` between its parts, and without what only means something in one folder (`./`, `../`). */
 function plainPath(file: string): string {
@@ -86,20 +94,18 @@ export function resolveAskedFile(db: Database, file: string): AskedFile {
 }
 
 /**
- * Whether a path that ends in all of the file's own folders is still the file's, although `above`, the rest of it
- * (nearest first), does not begin with the indexed folder's name: a teammate's folder may be called something else.
+ * Whether a path that ends in all of the file's own folders is still the file's, although `above`, the text before
+ * them, does not end in the indexed folder's name: a teammate's folder may be called something else.
  */
-function sameAbove(above: readonly string[], asked: AskedFile): boolean {
-  const [nearest = ""] = above;
-  if (DIFF_SIDE.test(nearest)) return true;
-  // In a code host's address the path begins right behind the branch.
-  const page = above.includes("") ? above.findIndex((part) => PAGE_OF_A_FILE.has(part)) : -1;
-  if (page !== -1) return page === 1;
+function sameAbove(above: string, asked: AskedFile): boolean {
+  if (DIFF_SIDE.test(above)) return true;
+  const address = ADDRESS.exec(above)?.[1];
+  const [, ref, foldersBehindRef] = PAGE.exec(address ?? "") ?? [];
+  if (ref !== undefined && foldersBehindRef === undefined) return true;
+  if (ref !== undefined && ONE_WORD_REF.test(ref)) return false;
   // On another disk or server nobody knows where the indexed folder would begin, so the file's own folders decide.
   // It takes one: `/srv/docs/README.md` says nothing for a README at the top.
-  if (asked.folders.length === 0) return false;
-  const start = above.find((part) => PATH_BEGINS.test(part)) ?? above.at(-1) ?? "";
-  return WHOLE_PATH.test(start) || above.some((part) => DRIVE.test(part));
+  return asked.folders.length > 0 && (address !== undefined || WHOLE_PATH.test(above));
 }
 
 /** Whether the folders a text gives before the name, nearest first, are the asked file's. */
@@ -112,7 +118,7 @@ function sameFolders(given: readonly string[], asked: AskedFile): boolean {
     const beginsHere =
       folder.toLowerCase().endsWith(own) && !LONGER_BEFORE.test(folder.slice(0, -own.length));
     if (beginsHere || FROM_ABOVE.test(folder)) return true;
-    return i === asked.folders.length && sameAbove(given.slice(i), asked);
+    return i === asked.folders.length && sameAbove(given.slice(i).toReversed().join("/"), asked);
   }
   return true;
 }
@@ -122,8 +128,7 @@ function namesFile(whole: string, asked: AskedFile): boolean {
   // A name without a dot may be an ordinary word: it is compared as written, and in small letters it needs a folder.
   const plainWord = !asked.name.includes(".");
   const needsFolder = plainWord && asked.name === asked.name.toLowerCase();
-  const read = whole.slice(0, MAX_TEXT).replace(ITALICS, "$1");
-  const text = plainWord ? read : read.toLowerCase();
+  const text = plainWord ? whole : whole.toLowerCase();
   const name = plainWord ? asked.name : asked.name.toLowerCase();
   for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
     if (LONGER_AFTER.test(text.slice(at + name.length))) continue;
@@ -144,5 +149,8 @@ export function mentionsFile(
   item: { readonly title: string; readonly snippet: string },
   asked: AskedFile,
 ): boolean {
-  return namesFile(item.title, asked) || namesFile(item.snippet, asked);
+  return [item.title, item.snippet].some((whole) => {
+    const text = whole.slice(0, MAX_TEXT);
+    return namesFile(text, asked) || namesFile(text.replace(ITALICS, "$1"), asked);
+  });
 }

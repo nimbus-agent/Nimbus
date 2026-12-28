@@ -17,10 +17,12 @@
   brief says so. The outbound record marks `agents.conflicts`, `agents.janitor` and `agents.preflight` as asking
   teammates (`mcp+federation`), as it did for the other two; the desktop form says so for `conflicts` and `janitor`
   too, and so does the description of the MCP tool `findConflicts`.
-  Stated bounds: a pull request that changes the file without naming it in its title or its first 280 characters is not
-  found. A path that begins with a folder other than the indexed one's (`packages/api/src/auth/session.ts`, asked in a
-  folder called `web`) counts as another file, but a whole path from another machine that ends in all of the file's
-  folders counts, whatever lies above them. `ghost` leaves out commits, and counts them, when no code indexed here
-  has the file. A `symbols` sweep of the two reports nothing.
+  Stated bounds: a pull request that changes the file without naming it in its title or its first 280 characters is
+  not found. A path that begins with a folder other than the indexed one's (`packages/api/src/auth/session.ts`, asked
+  in a folder called `web`) counts as another file, but a whole path from another machine that ends in all of the
+  file's folders counts, whatever lies above them. Such a path is missed when a folder on macOS or Linux has a space
+  in its name. For a file at the top of its folder it is missed too when that folder is called something else there,
+  or when a link names a branch with a slash in it. `ghost` leaves out commits, and counts them, when no code indexed
+  here has the file. A `symbols` sweep of the two reports nothing.
   Who must act: nobody. A question without a namespace now reaches teammates; one who has not given standing consent
   sees a prompt.

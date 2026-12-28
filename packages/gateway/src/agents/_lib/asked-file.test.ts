@@ -125,7 +125,12 @@ describe("mentionsFile, for src/auth/session.ts indexed from the folder web", ()
     // Above the indexed folder a whole path may differ: another machine, or a server.
     String.raw`in C:\Users\Bob Smith\acme\src\auth\session.ts`,
     "at ~/work/acme/src/auth/session.ts:42",
+    "at http://localhost:3000/src/auth/session.ts:42:7",
+    "at webpack:///./src/auth/session.ts",
     "https://gitlab.com/acme/site/-/blob/main/src/auth/session.ts",
+    "https://github.com/acme/site/blob/dev/bob/fix/src/auth/session.ts",
+    "https://github.com/acme/site/blob/0123abc/src/auth/session.ts",
+    "https://bitbucket.org/acme/site/src/main/src/auth/session.ts",
     "https://raw.githubusercontent.com/acme/site/main/src/auth/session.ts",
     // Markdown's italics.
     "Fix _session.ts_",
@@ -154,8 +159,14 @@ describe("mentionsFile, for src/auth/session.ts indexed from the folder web", ()
     "import from '@/api/src/auth/session.ts'",
     "diff --git a/packages/api/src/auth/session.ts b/packages/api/src/auth/session.ts",
     "[here](https://github.com/acme/web/blob/main/packages/api/src/auth/session.ts)",
+    "https://bitbucket.org/acme/web/src/main/packages/api/src/auth/session.ts",
+    "Fixes https://github.com/acme/web/issues/12: packages/api/src/auth/session.ts",
+    "As https://github.com/acme/web/blob/dev/bob/fix/a.ts and packages/api/src/auth/session.ts",
+    "Broken since /login, see packages/api/src/auth/session.ts",
     "Fix packages/blob/api/src/auth/session.ts",
     "Fix _session.ts",
+    // Not known: `Projects/acme/...` may as well be a path of its own, as `packages/api/...` is above.
+    "in /Users/bob/My Projects/acme/src/auth/session.ts",
     "",
   ])("not: %s", (text) => {
     const file = resolveAskedFile(db, "session.ts");
@@ -180,6 +191,7 @@ describe("mentionsFile", () => {
       "Update /home/bob/web/README.md",
       "diff --git a/README.md b/README.md",
       "See https://github.com/acme/site/blob/main/README.md",
+      "See https://bitbucket.org/acme/site/src/main/README.md",
     ])("%s", (title) => expect(names("README.md", title)).toBe(true));
 
     test.each([
@@ -187,6 +199,7 @@ describe("mentionsFile", () => {
       "Update ./docs/README.md",
       "Update ../docs/README.md",
       "Update /srv/docs/README.md",
+      "Update /home/bob/acme/README.md",
       "diff --git a/docs/README.md b/docs/README.md",
       "See https://github.com/acme/web/blob/main/docs/README.md",
     ])("not: %s", (title) => expect(names("README.md", title)).toBe(false));
@@ -203,6 +216,7 @@ describe("mentionsFile", () => {
     ["app/__init__.py", "Fix __init__.py", true],
     ["app/__init__.py", "Fix app/__init__.py", true],
     ["app/my_module.py", "Fix _my_module.py_", true],
+    ["app/_utils.py", "_utils.py: rename id_ to user_id", true],
     ["styles/_mixins.scss", "Fix _mixins.scss and _variables.scss", true],
     ["src/routes/+page.svelte", "Fix routes/+page.svelte", true],
     ["src/[id].tsx", "Fix src/[id].tsx", true],
