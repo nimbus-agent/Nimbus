@@ -6,6 +6,7 @@ import { ProfileManager } from "../../config/profiles.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { PairingWindow } from "../lan-pairing.ts";
+import type { LanServer } from "../lan-server.ts";
 import { phase4RpcSkipped, sessionRpcSkipped } from "./context.ts";
 import {
   tryDispatchCatalogRpc,
@@ -238,6 +239,26 @@ describe("tryDispatchLanRpc with pairing window", () => {
     >;
     expect(typeof out["pairingCode"]).toBe("string");
     expect(typeof out["expiresAt"]).toBe("number");
+  });
+  test("lan.openPairingWindow refuses, and opens nothing, while the LAN listener is stopped", async () => {
+    const pw = new PairingWindow(5_000);
+    const { ctx } = makeCtx({
+      lanPairingWindow: pw,
+      lanServer: { listenAddr: () => undefined } as unknown as LanServer,
+    });
+    await expect(tryDispatchLanRpc(ctx, "lan.openPairingWindow", {})).rejects.toThrow(
+      "LAN listener is stopped",
+    );
+    expect(pw.isOpen()).toBe(false);
+  });
+  test("lan.openPairingWindow opens while the LAN listener runs", async () => {
+    const pw = new PairingWindow(5_000);
+    const { ctx } = makeCtx({
+      lanPairingWindow: pw,
+      lanServer: { listenAddr: () => ({ host: "127.0.0.1", port: 7475 }) } as unknown as LanServer,
+    });
+    await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {});
+    expect(pw.isOpen()).toBe(true);
   });
   test("lan.closePairingWindow returns ok", async () => {
     const pw = new PairingWindow(5_000);

@@ -2,7 +2,7 @@
 
 export type TeamCommand =
   | { kind: "discover" }
-  | { kind: "pair"; host: string; code: string }
+  | { kind: "pair"; host: string; port?: number; code: string }
   | { kind: "namespacePublish"; name: string; filters: Array<{ kind: string; value: string }> }
   | { kind: "namespaceGrant"; namespace: string; peerId: string; role: string; standing: boolean }
   | { kind: "namespaceRevoke"; namespace: string; peerId: string }
