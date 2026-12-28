@@ -34,15 +34,15 @@ export function syncItem(
 }
 
 /** An exported symbol of a source file, as the filesystem connector indexes it. */
-export function syncSymbol(db: Database, file: string, name: string): void {
+export function syncSymbol(db: Database, file: string, name: string, repoRoot = "/work/web"): void {
   syncItem(db, {
     service: "filesystem",
     type: "code_symbol",
-    externalId: `sym:root:${file}:${name}:function`,
+    externalId: `sym:${repoRoot}:${file}:${name}:function`,
     title: `${name} (function)`,
     bodyPreview: `${file}\nexport function ${name}() {}`,
     modifiedAt: 1,
-    metadata: { name, kind: "function", file, repoRoot: "/work/web" },
+    metadata: { name, kind: "function", file, repoRoot },
   });
 }
 

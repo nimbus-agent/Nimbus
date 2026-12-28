@@ -1595,7 +1595,7 @@ The lane gets **no command allow-list**, deliberately. An allow-list over shell 
 **Wired at:**
 
 - `packages/gateway/src/ipc/agents-rpc/file-param.ts` `requireFileParam` — the single guard both `handleGhost` and `handleConflicts` (in `ipc/agents-rpc/handlers-federated.ts`) call. The forge branch throws `-32602` on a namespace before `resolveFileByRemote` runs, and sets `localOnly` on what it returns.
-- `packages/gateway/src/agents/_lib/fanout-deps.ts` `spacesToAsk` — the one place where the cross-colleague agents choose the namespaces to ask in.
+- `packages/gateway/src/agents/_lib/fanout-deps.ts` `spacesToAsk` — the one place where the cross-colleague agents choose the namespaces to ask in. `ghost`'s expertise question goes only to the peers that shared a matching item there, so with no namespace it goes to nobody.
 - Runtime test in `packages/gateway/src/security-invariants/i36-browser-file-question.test.ts` — the `I36` describe block.
 
 **Anti-pattern:** reading `namespaces` once for both shapes and passing the value through, which is exactly how this shipped before the guard existed; asking peers anything outside the namespaces `spacesToAsk` returned, as `ghost`'s expertise question did until 2026-12-28 (it went to every paired peer whatever the shape); testing this with no paired peer, where nothing can be sent anyway; or adding a third agent that takes a forge coordinate without routing it through `requireFileParam`.

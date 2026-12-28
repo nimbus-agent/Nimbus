@@ -161,7 +161,7 @@ describe("runGhost", () => {
     db.close();
   });
 
-  it("excludes peers whose expertise rank is none", async () => {
+  it("counts a teammate as low when their gateway gives no rank, since their items name the file", async () => {
     const db = openMigratedMemoryDb();
     syncSymbol(db, "src/auth.ts", "signIn");
     const index = new LocalIndex(db);
@@ -203,7 +203,7 @@ describe("runGhost", () => {
         notify: () => {},
       },
     );
-    expect(brief.findings).toHaveLength(0);
+    expect(brief.findings.map((f) => [f.expert, f.rank])).toEqual([["Bob", "low"]]);
     db.close();
   });
 

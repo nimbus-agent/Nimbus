@@ -17,64 +17,68 @@ export type GhostInput = FileQuestion;
 
 export type GhostContext = FederatedAgentContext;
 
-function rankWeight(rank: ExpertiseRank): number {
-  // defensive: "none" is filtered earlier in the findings loop
-  if (rank === "none") return 0;
-  if (rank === "high") return 3;
-  if (rank === "medium") return 2;
-  return 1; // "low"
-}
+const RANK_WEIGHT: Readonly<Record<ExpertiseRank, number>> = Object.freeze({
+  high: 3,
+  medium: 2,
+  low: 1,
+  none: 0,
+});
 
 export async function runGhost(input: GhostInput, ctx: GhostContext): Promise<GhostBrief> {
   const start = performance.now();
   const gaps: GapNote[] = [];
   const file = resolveAskedFile(ctx.db, input.file);
-  const spaces = spacesToAsk(input, ctx, gaps);
   const deps = buildFanoutDeps(ctx);
+  const spaces = spacesToAsk(input, ctx, gaps);
+  const shared = await askTeammates(deps, spaces, { purpose: "ghost", types: GHOST_TYPES }, gaps);
 
-  const findings: GhostFinding[] = [];
   let commitsLeftOut = 0;
-  // The rank goes to every paired teammate whatever the space, so with no space to ask in it is not asked for either.
-  if (spaces.length > 0) {
-    const expertise = await fanOutExpertise(deps, { query: file.name, purpose: "ghost" });
-    gaps.push(...expertise.gaps);
-    const shared = await askTeammates(deps, spaces, { purpose: "ghost", types: GHOST_TYPES }, gaps);
-    const itemsOf = new Map(shared.map((peer) => [peer.peerId, peer.items]));
-
-    for (const { peerId, displayName, rank } of expertise.perPeer) {
-      if (rank === "none") continue;
-      const named = (itemsOf.get(peerId) ?? []).filter((it) => mentionsFile(it, file));
-      // A commit is about lines, and these may be gone when no code here has the file. A pull request, an issue or an
-      // incident is worth reading all the same.
-      const context =
-        file.entityId === null ? named.filter((it) => it.type !== "git_commit") : named;
-      commitsLeftOut += named.length - context.length;
-      if (context.length === 0) continue;
-      findings.push({
-        peerId,
-        expert: displayName,
-        rank,
-        context: context
-          .toSorted((a, b) => b.modifiedAt - a.modifiedAt)
-          .map(({ title, snippet, service, modifiedAt }) => ({
-            title,
-            snippet,
-            service,
-            modifiedAt,
-          })),
-        suggestedContact: `Ask ${displayName ?? peerId} (${rank} relevance)`,
-      });
-    }
-  }
+  const knowing = shared.flatMap(({ peerId, displayName, items }) => {
+    const named = items.filter((it) => mentionsFile(it, file));
+    // A commit is about lines, and these may be gone when this machine's index has no such file. A pull request, an
+    // issue or an incident is worth reading all the same.
+    const kept = file.entityId === null ? named.filter((it) => it.type !== "git_commit") : named;
+    commitsLeftOut += named.length - kept.length;
+    return kept.length === 0 ? [] : [{ peerId, displayName, items: kept }];
+  });
   if (commitsLeftOut > 0) {
     gaps.push({
       category: "missing_connector",
       detail:
-        `teammates' commits left out: ${String(commitsLeftOut)}. No code indexed on this machine has ` +
-        `${file.name}, so they may be about code that is gone (\`code_index = true\` on its folder brings them in)`,
+        `teammates' commits left out: ${String(commitsLeftOut)}. This machine's index has no ` +
+        `${file.name}, so they may be about code that is gone`,
     });
   }
-  findings.sort((a, b) => rankWeight(b.rank) - rankWeight(a.rank));
+
+  // Only these teammates are told the file's name: what they shared already holds it.
+  const expertise = await fanOutExpertise(deps, {
+    query: file.name,
+    purpose: "ghost",
+    peerIds: knowing.map((peer) => peer.peerId),
+  });
+  gaps.push(...expertise.gaps);
+  const rankOf = new Map(expertise.perPeer.map((peer) => [peer.peerId, peer.rank]));
+
+  const findings: GhostFinding[] = knowing.map(({ peerId, displayName, items }) => {
+    // Their items name the file, so a missing rank (no answer, or a name too short to score) is a low one.
+    const answered = rankOf.get(peerId) ?? "none";
+    const rank = answered === "none" ? "low" : answered;
+    return {
+      peerId,
+      expert: displayName,
+      rank,
+      context: items
+        .toSorted((a, b) => b.modifiedAt - a.modifiedAt)
+        .map(({ title, snippet, service, modifiedAt }) => ({
+          title,
+          snippet,
+          service,
+          modifiedAt,
+        })),
+      suggestedContact: `Ask ${displayName ?? peerId} (${rank} relevance)`,
+    };
+  });
+  findings.sort((a, b) => RANK_WEIGHT[b.rank] - RANK_WEIGHT[a.rank]);
 
   return {
     kind: "ghost",

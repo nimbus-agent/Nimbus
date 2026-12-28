@@ -143,12 +143,16 @@ export async function fanOutQuery(
   return { perPeer, gaps };
 }
 
+/**
+ * Asks each of `peerIds` how much its index holds on `query`. Answering takes no consent there, so the caller says who
+ * is asked: only a peer that may know what `query` is.
+ */
 export async function fanOutExpertise(
   deps: PeerFanoutDeps,
-  req: { query: string; purpose: string },
+  req: { query: string; purpose: string; peerIds: readonly string[] },
 ): Promise<PeerFanoutOutcome<PeerExpertiseResult>> {
   const { perPeer, gaps } = await runPool<PeerExpertiseResult>(
-    reachablePeers(deps.index),
+    reachablePeers(deps.index).filter((row) => req.peerIds.includes(row.peer_id)),
     async (row) => {
       try {
         const result = (await callPeer(deps, row, "federation.expertise", {

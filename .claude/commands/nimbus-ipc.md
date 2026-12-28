@@ -305,7 +305,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.expert` | request | "Who has the most context on this?" — ranked contributors + evidence |
 | `agents.impact` | request | Reverse-dependency blast radius across five categories |
 | `agents.catchup` | request | Personalized retrospective digest weighted by your involvement |
-| `agents.ghost` | request | Slice 6a — teammate file-expertise across paired peers (`federation.expertise` fan-out) |
+| `agents.ghost` | request | Slice 6a — paired teammates whose recent items name a file, ranked by `federation.expertise` |
 | `agents.conflicts` | request | Slice 6a — teammates' recent PRs, tickets and commits that name a file, before editing it |
 | `agents.huddle` | request | Slice 6a — team-scoped morning briefing across paired peers |
 | `briefing.latest` / `list` / `get` / `status` | request | Phase 10 MB5 — the morning briefing runs the gateway stored. Renderer-callable (I7); the whole `briefing` namespace is LAN-forbidden (I5); served on a demo gateway. |

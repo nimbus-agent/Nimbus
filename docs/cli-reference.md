@@ -2232,17 +2232,17 @@ nimbus ghost src/auth/session.ts --namespace project:zurich
 | `--namespace <n>` | Ask in this published namespace only; repeat it for more (default: every namespace a teammate has answered in before, so the first question after pairing has to name one) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**What counts:** a teammate's gateway shares the title and the first 280 characters of its newest 50 items per namespace. An item counts when they hold the file's whole name, and a path written in front of the name leads to the same file: `web/src/auth/session.ts` counts for `src/auth/session.ts`; `src/billing/session.ts` and `session.tsx` do not. A pull request that changes the file without naming it is not found.
+**What counts:** a teammate's gateway shares the title and the first 280 characters of its newest 50 items per namespace. An item counts when they hold the file's whole name, in capital or small letters, and any folders written in front of it are the file's own. For `src/auth/session.ts`, both `session.ts` and `auth/session.ts` count; `billing/session.ts` and `session.tsx` do not. A name without a dot is compared as written, and one in small letters, such as `build`, counts only behind its folder (`scripts/build`). A pull request that changes the file without naming it is not found.
 
-**Output (Markdown):** the teammates, each with a rank (how much their index says about the name) and up to five titles, the newest first, and a gap note for each teammate who could not be asked or refused. Commits are left out, and a gap note counts them, when no code indexed on this machine has the file: they may be about code that is gone.
+**Output (Markdown):** the teammates, each with a rank (how much their index says about the name; `low` when it gives no rank) and up to five titles, the newest first, and a gap note for each teammate who could not be asked or refused. Commits are left out, and a gap note counts them, when no code indexed on this machine has the file: they may be about code that is gone.
 
-**Read-only:** never triggers HITL, never sends a message, never makes a live API call. The question goes only to paired teammates, whose own consent gate (I17) decides what to share, and it carries the file's name, never its path. Two kinds of question ask no teammate at all, and the brief says so: a file named by its page on a code host, as a browser does (I36), and a [night sweep](#sweep-jobs-sweep-max_subjects-path_prefix).
+**Read-only:** never triggers HITL, never sends a message, never makes a live API call. Paired teammates are asked for their recent items in a namespace, without a word about the file, and their own consent gate (I17) decides what to share. Only the teammates whose items name the file are then sent that name, never its path, to rank it; their gateway answers with the rank alone and does not ask them. Two kinds of question ask no teammate at all, and the brief says so: a file named by its page on a code host, as a browser does (I36), and a [night sweep](#sweep-jobs-sweep-max_subjects-path_prefix).
 
 ---
 
 ### `nimbus conflicts`
 
-Before you edit a file: the recent pull requests, tickets and commits of your paired teammates that name it, so you can see whether somebody is already working on it. What counts, and who is asked, is the same as for [`nimbus ghost`](#nimbus-ghost).
+Before you edit a file: the recent pull requests, tickets and commits of your paired teammates that name it, so you can see whether somebody is already working on it. What counts is the same as for [`nimbus ghost`](#nimbus-ghost).
 
 ```bash
 nimbus conflicts src/auth/session.ts
@@ -2259,7 +2259,9 @@ nimbus conflicts src/auth/session.ts --namespace project:zurich
 
 **Output (Markdown):** one line per pull request, ticket or commit, the newest first; gap notes if a peer is unreachable. A teammate's answer does not say whether a pull request is still open or whose ticket it is, so look at the item itself before you rely on it. That holds for `--json` too, where `collisionType` keeps its names (`open_pr`, `assigned_ticket`, `recent_commit`). Branches are not indexed, so none are listed.
 
-**Read-only:** never triggers HITL, never makes a live API call.
+**Read-only:** never triggers HITL, never makes a live API call. Paired teammates are asked for their recent items in a namespace; nothing tells them which file you mean.
+
+**Asked by something else than the command line:** `ghost`, `conflicts` and `huddle` ask in the same namespaces when an assistant (the MCP tools `getPeerContext`, `findConflicts` and `getTeamHuddle`), the HTTP API, a chat channel or a night job asks, and a chat channel then shows the teammates' titles to everyone in it.
 
 ---
 
@@ -4328,7 +4330,7 @@ a parameter. **Refused, never clamped or silently dropped, naming the job and th
 
 `ownership` accepts both `paths` and `services`; a job picks one. A `symbols` sweep of `ghost` or
 `conflicts` is accepted but reports nothing: a sweep stays local, and both speak only of teammates.
-Give such a job one `file` and a `namespace` instead. A same-named function/type in one file, or the
+Give such a job one `file` instead, and a `namespace` to ask in that one only. A same-named function/type in one file, or the
 same file indexed under two roots, share one label and enumerate as ONE subject (a stated bound — see
 [`architecture.md` § Spine S2 Subsystems](./architecture.md#spine-s2-subsystems)). `janitor`
 cannot be swept: its subject is free text probed for mentions, and the index holds no resource

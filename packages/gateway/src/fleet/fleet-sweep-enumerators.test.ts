@@ -156,7 +156,10 @@ describe("enumerateSymbols", () => {
     const out = enumerateSymbols(db, "file", null);
     expect(out.emptyReason).toBeNull();
     const files = out.subjects.map((s) => resolveAskedFile(db, s.params["file"] ?? ""));
-    expect(files.map((f) => f.path)).toEqual(["src/ui/widget.ts", "src/config.ts"]);
+    expect(files).toMatchObject([
+      { name: "widget.ts", folders: ["ui", "src"] },
+      { name: "config.ts", folders: ["src"] },
+    ]);
     for (const f of files) expect(f.entityId).not.toBeNull();
   });
 

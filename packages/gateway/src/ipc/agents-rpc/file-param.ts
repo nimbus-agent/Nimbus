@@ -63,7 +63,7 @@ export function requireFileParam(db: Database, params: unknown): FileQuestion {
     //
     // REFUSED, not silently emptied: a caller who asked for fan-out and received a local
     // answer would believe they had searched the federation. The local `{ file }` shape
-    // is unaffected and still fans out when asked.
+    // is unaffected and still fans out.
     if (namespaces.length > 0) {
       throw new AgentsRpcError(
         -32602,
@@ -95,6 +95,9 @@ export function requireFileParam(db: Database, params: unknown): FileQuestion {
   const trimmed = p.file.trim();
   if (trimmed.length < MIN_FILE_LEN || trimmed.length > MAX_FILE_LEN) {
     throw new AgentsRpcError(-32602, `file must be ${MIN_FILE_LEN}..${MAX_FILE_LEN} chars`);
+  }
+  if (!/[^\s./\\]/.test(trimmed)) {
+    throw new AgentsRpcError(-32602, "file must name a file, not only a place such as `.` or `/`");
   }
   return { file: trimmed, namespaces };
 }

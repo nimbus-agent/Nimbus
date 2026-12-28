@@ -1479,8 +1479,9 @@ multimodal row, and *User MCP servers that actually run*, which shipped inside t
   file the identical fuzzy token — and **a symbol's label is not unique per symbol**, a second
   review-found correction to an earlier draft: the enumerator takes DISTINCT labels, collapsing a
   same-named function/type or a same-named file under two roots to ONE subject, which the agent's
-  own exact-match lookup then resolves to one colliding entity. (Corrected 2026-12-28: such a sweep
-  reports nothing, since both speak only of teammates and a sweep asks none.) `nimbus fleet digest` groups every
+  own exact-match lookup then resolves to one colliding entity. (Corrected 2026-12-28: the two agents
+  now read a label as the file its symbol is in, and such a sweep reports nothing, since both speak only of
+  teammates and a sweep asks none.) `nimbus fleet digest` groups every
   sweep job into one section — a coverage line, moved subjects in full, and unchanged /
   first-observation / not-summarizable / agent-changed counts — disclosing rather than preventing
   the case where a rotation longer than retention cannot report movement. `nimbus fleet list` /

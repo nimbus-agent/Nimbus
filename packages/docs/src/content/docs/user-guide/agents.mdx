@@ -509,11 +509,14 @@ nimbus ghost src/auth/session.ts --json
 ```
 
 Without `--namespace` it asks in every namespace a teammate has answered in
-before, so the first question after pairing has to name one. Your teammates'
-gateways are sent the file's name, never its path.
+before, so the first question after pairing has to name one. Your teammates are
+asked for their recent items, without a word about the file. Only the gateways
+of those whose items name it are then sent that name, never its path, to say how
+much they know about it.
 
 An item counts when its title or the start of its text has the file's whole
-name. A pull request that changes the file without naming it is not found.
+name, and any folders written in front of it are the file's own. A pull request
+that changes the file without naming it is not found.
 
 **Notification:** `ghost.briefReady`.
 
@@ -529,8 +532,8 @@ nimbus conflicts src/auth/session.ts --namespace project:zurich
 
 The newest comes first, with a gap note for any peer that was unreachable. A
 teammate's answer does not say whether a pull request is still open or whose
-ticket it is, so look at the item before you rely on it. What counts, and who is
-asked, is the same as for `nimbus ghost`.
+ticket it is, so look at the item before you rely on it. What counts is the same
+as for `nimbus ghost`; your teammates do not learn which file you mean.
 
 **Notification:** `conflicts.briefReady`.
 

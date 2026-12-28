@@ -2,6 +2,9 @@
 // sync writes. Their own test files check the parts with ready-made answers.
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { buildDefaultFleetDispatch, buildFleetInvoker } from "../fleet/fleet-invoker.ts";
+import { createFleetRemoteBudget } from "../fleet/fleet-synthesis-router.ts";
+import { JOB } from "../fleet/testing/fleet-invoker.test-helpers.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { type AgentsRpcContext, dispatchAgentsRpc } from "../ipc/agents-rpc.ts";
@@ -116,12 +119,33 @@ describe.each(["ghost", "conflicts"] as const)(
       expect(both).toEqual({ titles: ["Fix the race in session.ts"], gaps: [] });
     });
 
-    test("a teammate is sent the file's name and nothing else of its path or its symbols", async () => {
+    test("a refusal that comes back for two spaces is told once", async () => {
+      const neither = await run(agent, { file: FILE, namespaces: ["project:a", "project:b"] });
+      expect(neither).toEqual({ titles: [], gaps: ["peer Bob: namespace_unknown"] });
+      expect(bob.asked).toHaveLength(2);
+    });
+
+    test("a teammate whose items do not name the file learns nothing of it", async () => {
       syncSymbol(db, FILE, "openSession");
+      bobsPullRequest(1, "Tidy up the invoices");
       await run(agent, { file: `/work/web/${FILE}`, namespaces: [TEAM_SPACE] });
-      const sent = JSON.stringify(bob.asked);
-      expect(bob.asked.length).toBeGreaterThan(0);
-      for (const kept of ["openSession", "auth", "/work"]) expect(sent).not.toContain(kept);
+      expect(bob.asked.map((question) => question.method)).toEqual(["federation.query"]);
+      for (const kept of ["session", "openSession", "auth", "/work"]) {
+        expect(JSON.stringify(bob.asked)).not.toContain(kept);
+      }
+    });
+
+    test("one whose items name it is sent its name at most, never its path or its symbols", async () => {
+      syncSymbol(db, FILE, "openSession");
+      bobsPullRequest(1, "Fix the race in session.ts");
+      await run(agent, { file: `/work/web/${FILE}`, namespaces: [TEAM_SPACE] });
+      const [query, ...rest] = bob.asked;
+      expect(JSON.stringify(query)).not.toContain("session");
+      expect(rest).toEqual(
+        agent === "conflicts"
+          ? []
+          : [{ method: "federation.expertise", params: { query: "session.ts", purpose: "ghost" } }],
+      );
     });
 
     test("a night sweep asks no teammate, and the brief says so", async () => {
@@ -135,6 +159,32 @@ describe.each(["ghost", "conflicts"] as const)(
         gaps: ["no teammate was asked: a sweep stays on this machine"],
       });
       expect(bob.asked.length).toBe(askedBefore);
+    });
+
+    test("a night job that names one file asks as the command does; one that sweeps does not", async () => {
+      bobsPullRequest(1, "Fix the race in session.ts");
+      await run(agent, { file: FILE, namespaces: [TEAM_SPACE] });
+      const invoke = buildFleetInvoker({
+        db,
+        index,
+        router: undefined,
+        budget: createFleetRemoteBudget(false, 0),
+        dispatch: buildDefaultFleetDispatch((method, params, ctx) =>
+          dispatchAgentsRpc(method, params, { ...ctx, sendOverWire: bob.sendOverWire }),
+        ),
+      });
+      const job = { ...JOB, agent, params: { file: FILE } };
+      const askedBefore = bob.asked.length;
+      const swept = await invoke({
+        ...job,
+        sweep: { kind: "symbols", maxSubjects: 1, pathPrefix: null },
+      });
+      expect(swept.status).toBe("done");
+      expect(bob.asked.length).toBe(askedBefore);
+      expect(await invoke(job)).toMatchObject({
+        status: "done",
+        briefMarkdown: expect.stringContaining("Fix the race in session.ts"),
+      });
     });
 
     test("with no space named, it asks in every space a teammate has answered in before", async () => {
@@ -153,4 +203,10 @@ test("ghost leaves out commits to a file no code here has, and says how many", a
   const brief = await run("ghost", { file: FILE, namespaces: [TEAM_SPACE] });
   expect(brief.titles).toEqual(["Fix the race in session.ts"]);
   expect(brief.gaps).toEqual([expect.stringContaining("teammates' commits left out: 2.")]);
+});
+
+test("ghost lists a teammate whose gateway gives no rank for so short a name", async () => {
+  bobsPullRequest(1, "Fix lib/db on Windows");
+  const brief = await run("ghost", { file: "lib/db", namespaces: [TEAM_SPACE] });
+  expect(brief).toEqual({ titles: ["Fix lib/db on Windows"], gaps: [] });
 });
