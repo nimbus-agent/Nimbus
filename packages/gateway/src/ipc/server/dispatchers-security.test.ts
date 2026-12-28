@@ -12,7 +12,7 @@ import { LocalIndex } from "../../index/local-index.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
-import { SecurityRpcError } from "../security-rpc.ts";
+import { awaitSecurityScanJob, SecurityRpcError } from "../security-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "./context.ts";
 import { tryDispatchSecurityRpc } from "./dispatchers/core-rpcs.ts";
 import { RpcMethodError } from "./rpc-error.ts";
@@ -71,17 +71,16 @@ describe("tryDispatchSecurityRpc", () => {
     expect(typeof out["jobId"]).toBe("string");
   });
 
-  test("security.scanCancel with localIndex dispatches (hit path)", async () => {
-    const db = trackedDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
-    // scanCancel for a non-existent job should return a result or throw a typed error
-    try {
-      const out = await tryDispatchSecurityRpc(ctx, "security.scanCancel", { jobId: "nope" }, "c1");
-      expect(out).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+  test("security.scanCancel stops a running scan, only for the connection that started it", async () => {
+    const ctx = makeCtx({ localIndex: new LocalIndex(trackedDb()) });
+    const cancel = (jobId: string, clientId: string): Promise<unknown> =>
+      tryDispatchSecurityRpc(ctx, "security.scanCancel", { jobId }, clientId);
+    const started = await tryDispatchSecurityRpc(ctx, "security.scan", {}, "c1");
+    const { jobId } = started as { jobId: string };
+    expect(await cancel("nope", "c1")).toEqual({ cancelled: false });
+    expect(await cancel(jobId, "c2")).toEqual({ cancelled: false });
+    expect(await cancel(jobId, "c1")).toEqual({ cancelled: true });
+    await awaitSecurityScanJob(jobId);
   });
 
   test("SecurityRpcError from inner dispatch is remapped to RpcMethodError", async () => {

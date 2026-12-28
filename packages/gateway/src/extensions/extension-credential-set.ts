@@ -1,3 +1,4 @@
+import { isRecord } from "../util/json-object.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { CONTINUITY_TABLE, type ContinuityEntry } from "./continuity/continuity-table.ts";
 import {
@@ -69,10 +70,6 @@ export type CredentialReadDeps = {
 export type CredentialSetDeps = CredentialReadDeps & { readonly gate: CredentialOwnerGate };
 
 const CREDENTIAL_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /**
  * Parses a grant's `credentials_json` defensively — it is DB data. `undefined` for any row that is

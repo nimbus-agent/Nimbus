@@ -16,6 +16,7 @@ import type { Database } from "bun:sqlite";
 import { MAX_PROVENANCE_BUNDLE_BYTES, type VersionProvenance } from "@nimbus-dev/registry-format";
 import { dbRun } from "../../db/write.ts";
 import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
+import { isRecord } from "../../util/json-object.ts";
 import { recheckedProvenanceNote } from "./provenance-recheck.ts";
 import {
   type ProvenanceRecheck,
@@ -59,14 +60,11 @@ const REASONS: ReadonlySet<string> = new Set<ProvenanceRecheckReason>([
   "identity_mismatch",
 ]);
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 const str = (o: Record<string, unknown>, k: string): string | undefined =>
   typeof o[k] === "string" ? (o[k] as string) : undefined;
 
 function readProvenanceFields(v: unknown): VersionProvenance | undefined {
-  if (!isObject(v)) return undefined;
+  if (!isRecord(v)) return undefined;
   const sourceRepository = str(v, "sourceRepository");
   const commit = str(v, "commit");
   const workflow = str(v, "workflow");
@@ -92,7 +90,7 @@ function readProvenanceFields(v: unknown): VersionProvenance | undefined {
 }
 
 function readRecheck(v: unknown): ProvenanceRecheck | undefined {
-  if (!isObject(v)) return undefined;
+  if (!isRecord(v)) return undefined;
   if (
     v["status"] === "verified" &&
     (v["instance"] === "public-good" || v["instance"] === "github")
@@ -114,7 +112,7 @@ function parseRecord(text: string): InstalledProvenanceRecord | undefined {
   } catch {
     return undefined;
   }
-  if (!isObject(raw) || raw["v"] !== 1) return undefined;
+  if (!isRecord(raw) || raw["v"] !== 1) return undefined;
   const version = str(raw, "version");
   const registry = str(raw, "registry");
   const packageSha256 = str(raw, "packageSha256");

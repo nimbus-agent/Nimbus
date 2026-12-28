@@ -6,7 +6,8 @@
 import { findHoneytokensIn } from "../honeytoken/match.ts";
 import { reportHoneytokenHit } from "../honeytoken/report.ts";
 import { policyDocumentHash, policyStatements } from "../iam-policy/canonical.ts";
-import { field, isJson, type Json } from "../supplychain/json-read.ts";
+import { field, type Json } from "../supplychain/json-read.ts";
+import { isRecord } from "../util/json-object.ts";
 import { type AwsIam, AwsReadError, INVENTORY_MAX_BYTES } from "./aws-iam.ts";
 import {
   ACCESS_SERVICE_ID,
@@ -32,7 +33,7 @@ function required(from: Json, key: string): string {
 /** A list AWS leaves out when it is empty. Anything else in it than objects is an error. */
 function list(from: Json, key: string): readonly Json[] {
   const v = from[key] ?? [];
-  if (!Array.isArray(v) || !v.every(isJson)) throw unreadable(key);
+  if (!Array.isArray(v) || !v.every(isRecord)) throw unreadable(key);
   return v;
 }
 

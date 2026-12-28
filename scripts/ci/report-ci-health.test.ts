@@ -19,6 +19,7 @@ function watch(name: string): Watch {
 }
 const MAIN = watch("main");
 const DESKTOP = watch("desktop");
+const WEEKLY = watch("weekly");
 
 const run = (number: number): Run => ({
   number,
@@ -64,9 +65,10 @@ describe("verdictOf", () => {
 });
 
 describe("watchNamed", () => {
-  test("knows the two watches, each with its own key and title", () => {
-    expect(MAIN.key).not.toBe(DESKTOP.key);
-    expect(MAIN.title).not.toBe(DESKTOP.title);
+  test("knows the three watches, each with its own key and title", () => {
+    const watches = [MAIN, DESKTOP, WEEKLY];
+    expect(new Set(watches.map((w) => w.key)).size).toBe(3);
+    expect(new Set(watches.map((w) => w.title)).size).toBe(3);
   });
 
   test.each([undefined, "", "toString", "develop"])("%p is none of them", (name) => {
@@ -163,12 +165,28 @@ describe("reportCiHealth", () => {
     await onlyIssue(api);
   });
 
-  test("the two watches do not touch each other's issue", async () => {
+  test("the text tells what to do about this watch", async () => {
+    const afterAPush = createFakeApi();
+    await reportCiHealth(afterAPush, MAIN, red("ci-ts"), run(7));
+    expect((await onlyIssue(afterAPush)).body).toContain("the time of the merge");
+
+    const weekly = createFakeApi();
+    await reportCiHealth(weekly, WEEKLY, red("pin-freshness"), run(7));
+    const { body } = await onlyIssue(weekly);
+    expect(body).toContain("run of the weekly check of the organization on `main`");
+    expect(body).toContain("**pin-freshness**");
+    expect(body).toContain("an old action pin");
+    expect(body).not.toContain("the time of the merge");
+  });
+
+  test("the watches do not touch each other's issue", async () => {
     const api = createFakeApi();
     await reportCiHealth(api, MAIN, red("ci-rust"), run(7));
     await reportCiHealth(api, DESKTOP, red("ci-rust"), run(7));
-    expect(api.calls.createIssue).toHaveLength(2);
+    await reportCiHealth(api, WEEKLY, red("ci-latency"), run(7));
+    expect(api.calls.createIssue).toHaveLength(3);
     await reportCiHealth(api, DESKTOP, GREEN, run(8));
+    await reportCiHealth(api, WEEKLY, GREEN, run(8));
     expect((await onlyIssue(api)).body).toContain(markerFor(MAIN.key));
   });
 

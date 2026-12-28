@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { deterministicGraphEntityId, graphRelationExists } from "../graph/relationship-graph.ts";
 import { currentPersonId } from "../people/person-store.ts";
+import { isRecord } from "../util/json-object.ts";
 
 export const GRAPH_RELATION_KINDS = ["owned_by", "upstream_of", "downstream_of"] as const;
 export type GraphRelationKind = (typeof GRAPH_RELATION_KINDS)[number];
@@ -27,10 +28,6 @@ const UPSTREAM_UNDERLYING = [
   "defined_in",
   "depends_on",
 ] as const;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 function isGraphRelationKind(v: unknown): v is GraphRelationKind {
   return typeof v === "string" && (GRAPH_RELATION_KINDS as readonly string[]).includes(v);

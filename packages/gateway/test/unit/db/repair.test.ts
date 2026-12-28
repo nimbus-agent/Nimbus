@@ -332,12 +332,12 @@ describe("repairIndex — repair outcome detail strings", () => {
 
     const report = repairIndex(db, LocalIndex.SCHEMA_VERSION);
 
-    for (const o of report.outcomes) {
-      if (o.detail !== undefined) {
-        expect(o.detail).not.toContain(";");
-        expect(o.detail).not.toContain("DROP");
-        expect(o.detail).not.toContain("--");
-      }
+    const details = report.outcomes.flatMap((o) => (o.detail === undefined ? [] : [o.detail]));
+    expect(details).toContain("deleted 1 row(s) with FK violations");
+    for (const detail of details) {
+      expect(detail).not.toContain(";");
+      expect(detail).not.toContain("DROP");
+      expect(detail).not.toContain("--");
     }
 
     db.close();

@@ -12,6 +12,7 @@ import {
   isAcceptedKdf,
   type KdfParams,
 } from "../../util/argon2-kdf.ts";
+import { isRecord } from "../../util/json-object.ts";
 import { isWellFormedVaultKey } from "../key-format.ts";
 
 /**
@@ -162,10 +163,6 @@ export function encodeSealedFile(
 export function encodeNewSealedFile(key: VaultKey, entries: ReadonlyMap<string, string>): string {
   const handle = newSealedHandle(key);
   return withCleared(handle.dek, () => encodeSealedFile(handle, entries));
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 /** Canonical base64 of exactly `len` bytes, or of at least a GCM tag when `len` is undefined. */

@@ -181,19 +181,6 @@ describe("buildMediaPassDeps — cloud arm wiring (PR 3)", () => {
     await expect(deps.cloudBytes.bearerFor("dropbox")).resolves.toBeNull();
   });
 
-  test("cloudBytes.sleep is a real wall-clock delay wired to setTimeout, not a no-op stub", async () => {
-    const deps = buildMediaPassDeps({
-      db: db(),
-      roots: [],
-      enabled: true,
-      capabilityDisabled: false,
-      scratchDir: "/scratch",
-    });
-    const start = Date.now();
-    await deps.cloudBytes.sleep(5);
-    expect(Date.now() - start).toBeGreaterThanOrEqual(0);
-  });
-
   test("defaults fetchBudgetBytes when not supplied", () => {
     const deps = buildMediaPassDeps({
       db: db(),

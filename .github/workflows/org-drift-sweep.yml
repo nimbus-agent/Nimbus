@@ -14,27 +14,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # No list by hand: the one that stood here missed two repositories for months.
+  # PUBLIC repos only — the default GITHUB_TOKEN checkout works anonymously for
+  # public repos but cannot clone private ones, and a private entry would fail at
+  # checkout indistinguishably from real drift. Not Nimbus: its own pins are
+  # checked on every pull request.
+  repos:
+    name: List the repositories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      - name: List every active public repository but Nimbus
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          names=$(gh api --paginate "orgs/nimbus-agent/repos?type=public" \
+            --jq '.[] | select(.archived == false and .name != "Nimbus") | .name' | jq -Rnc '[inputs]')
+          echo "names=${names}" | tee -a "$GITHUB_OUTPUT"
+
   sha-pins:
     name: sha-pins (${{ matrix.repo }})
+    needs: [repos]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # PUBLIC repos only — the default GITHUB_TOKEN checkout works anonymously
-        # for public repos but cannot clone private ones, and a private entry
-        # would fail at checkout indistinguishably from real drift.
-        repo:
-          - nimbus-client
-          - nimbus-sdk
-          - nimbus-mcp
-          - nimbus-vscode
-          - nimbus-web-clipper
-          - create-nimbus-connector
-          - .github
-          - linux-repo
-          - homebrew-tap
-          - scoop-bucket
+        repo: ${{ fromJSON(needs.repos.outputs.names) }}
     steps:
       - name: Checkout Nimbus (for the audit script)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -156,19 +166,10 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
-      - name: Mint App token
-        id: apptoken
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-          owner: nimbus-agent
-          repositories: Nimbus,nimbus-sdk,nimbus-mcp,nimbus-client,nimbus-vscode,nimbus-web-clipper,create-nimbus-connector
-          # cla-coverage reads .github/workflows/cla.yml from each gated repo — contents:read.
-          permission-contents: read
+      # No App token: the list of repositories and each cla.yml are PUBLIC.
       - name: Audit CLA coverage
         env:
-          GH_TOKEN: ${{ steps.apptoken.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: bun scripts/structure-audit/check-cla-coverage.ts --strict
 
   review-coverage:
@@ -188,19 +189,10 @@ jobs:
         # Unlike the other sweep gates this one parses YAML, so it needs the
         # workspace's `yaml` devDependency present.
         run: bun install --frozen-lockfile
-      - name: Mint App token
-        id: apptoken
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
-          owner: nimbus-agent
-          repositories: Nimbus,nimbus-sdk,nimbus-mcp,nimbus-client,nimbus-vscode,nimbus-web-clipper,create-nimbus-connector
-          # review-coverage reads .coderabbit.yaml from each gated repo — contents:read.
-          permission-contents: read
+      # No App token: the list of repositories and each .coderabbit.yaml are PUBLIC.
       - name: Audit review coverage
         env:
-          GH_TOKEN: ${{ steps.apptoken.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: bun scripts/structure-audit/check-review-coverage.ts --strict
 
   bypass-attestation:
@@ -332,3 +324,43 @@ jobs:
         run: |
           bun scripts/structure-audit/check-launcher-installer-contract.ts \
             .nimbus-mcp/src/installer-contract.ts
+
+  # Without this job nobody hears of a red run: all 22 scheduled ones from
+  # 2026-08-03 to 2026-12-28 were red. The rules are in
+  # `scripts/ci/report-ci-health.ts`. `!cancelled()`, not `always()`: a run that
+  # somebody cancelled says nothing.
+  weekly-health:
+    name: Report the result
+    if: "!cancelled() && github.ref == 'refs/heads/main'"
+    needs:
+      - repos
+      - sha-pins
+      - ruleset-drift
+      - org-settings-drift
+      - team-reachability
+      - cla-coverage
+      - review-coverage
+      - bypass-attestation
+      - pin-freshness
+      - ci-latency
+      - actions-allowlist
+      - launcher-installer-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout Nimbus
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: latest
+      - name: Open, update or close the tracking issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: bun scripts/ci/report-ci-health.ts weekly

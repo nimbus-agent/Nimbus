@@ -344,9 +344,12 @@ describe("every capability routes to its gateway function", () => {
     expect(db.query("SELECT COUNT(*) AS n FROM git_blame_line").get()).toEqual({ n: 0 });
   });
 
-  test("scopedVaultView is scoped to the service it was asked for", () => {
-    const { caps: c } = caps();
-    expect(c.scopedVaultView("github")).toBeDefined();
+  test("scopedVaultView is scoped to the service it was asked for", async () => {
+    const d = deps({ "github.pat": "p", "slack.token": "t" });
+    const view = buildSyncCapabilities(d, "github").scopedVaultView("github");
+    expect(await view.get("github.pat")).toBe("p");
+    expect(await view.get("slack.token")).toBeNull();
+    await expect(view.set("github.pat", "x")).rejects.toThrow(/read-only/);
   });
 });
 

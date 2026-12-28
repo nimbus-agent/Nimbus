@@ -19,6 +19,7 @@ import {
   type SyncResult,
   UnauthenticatedError,
 } from "../sync/types.ts";
+import { isRecord } from "../util/json-object.ts";
 import { safeBase } from "./safe-base-url.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -37,9 +38,6 @@ type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 export type BackstageSyncOptions = { readonly fetchImpl?: FetchFn };
 
 type Page = { readonly items: readonly unknown[]; readonly nextCursor: string | null };
-
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** The body as text, refused once it passes the byte cap (read in chunks, never buffered unbounded). */
 async function readCapped(res: Response): Promise<string> {
@@ -62,10 +60,10 @@ function parsePage(text: string): Page {
   } catch {
     throw new Error("backstage: response is not a catalog page");
   }
-  if (!isObj(body) || !Array.isArray(body["items"])) {
+  if (!isRecord(body) || !Array.isArray(body["items"])) {
     throw new Error("backstage: response is not a catalog page");
   }
-  const info = isObj(body["pageInfo"]) ? body["pageInfo"] : {};
+  const info = isRecord(body["pageInfo"]) ? body["pageInfo"] : {};
   const next = info["nextCursor"];
   // An absent (or null) cursor ends the read; any other non-string is a page we cannot trust, and
   // reading it as "last page" would prune everything after it.

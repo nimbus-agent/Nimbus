@@ -2,6 +2,8 @@
 // cost report). Pure (static D48). Each vendor supplies how a bucket names its day and how one result row becomes
 // a line; this walks every bucket of a month's pages, drops and counts what it cannot use, and sums rows of one day
 // and grain so the stored unique key (`cost_line_grain`) never collides.
+
+import { isRecord } from "../util/json-object.ts";
 import { type CostLine, costLineGrainHash, mergeMeasures } from "./cost-line.ts";
 
 export type CostDropReason = "malformed" | "outside_month";
@@ -12,9 +14,6 @@ export interface CostMapResult {
   readonly rows: number;
   readonly dropped: Readonly<Record<CostDropReason, number>>;
 }
-
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const MAX_TEXT = 256;
 export const costText = (v: unknown): string | null =>

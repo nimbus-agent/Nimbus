@@ -10,6 +10,8 @@
 // (`cost_line_grain`) never collides. A row that is malformed, outside the requested month, or names another
 // organization is DROPPED and counted, never thrown: one odd row must not stop a month's sync. The
 // organization comes from the request, never from `organizationName`.
+
+import { isRecord } from "../util/json-object.ts";
 import { type CostLine, costLineGrainHash, measureUnit, mergeMeasures } from "./cost-line.ts";
 
 export const GITHUB_BILLING_SOURCE = "github_billing";
@@ -24,9 +26,6 @@ export interface GithubBillingMapResult {
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})/;
 const MAX_TEXT = 256;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const text = (v: unknown): string | null =>
   typeof v === "string" && v.length > 0 && v.length <= MAX_TEXT ? v : null;

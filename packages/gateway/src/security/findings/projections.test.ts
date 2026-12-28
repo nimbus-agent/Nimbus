@@ -200,13 +200,16 @@ describe("projectSecurityFinding", () => {
 
   test("projections never throw on malformed metadata", () => {
     const meta = { severity: 5, advisory_ids: "x", line: "ten", affected_versions: {} };
+    const projected: string[] = [];
     for (const t of PROJECTED_ITEM_TYPES) {
       const p = projectSecurityFinding(item(t.service, t.type, meta));
-      if (p !== null) {
-        expect(p.severity).toBe("info");
-        expect(p.line).toBeNull();
-      }
+      if (p === null) continue;
+      projected.push(t.service);
+      expect(p.severity).toBe("info");
+      expect(p.line).toBeNull();
     }
+    // Most of them still make a finding of it, so the two checks above did run.
+    expect(projected).toContain("snyk");
   });
 
   test("an unprojected type returns null", () => {

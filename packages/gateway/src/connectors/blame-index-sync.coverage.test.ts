@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino, { type Logger } from "pino";
 
-import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { commitAll, git, gitWith, initGitRepo } from "../../test/helpers/git-repo.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { type BlameChange, createBlameIndexSyncable, gitChangedSince } from "./blame-index-sync.ts";
 import {
@@ -34,29 +34,6 @@ function fakeSpawn(out: string, code = 0): typeof Bun.spawn {
     }) as unknown as ReturnType<typeof Bun.spawn>) as unknown as typeof Bun.spawn;
 }
 
-const GIT_ENV = extensionProcessEnv({
-  GIT_AUTHOR_NAME: "T",
-  GIT_AUTHOR_EMAIL: "t@x.dev",
-  GIT_COMMITTER_NAME: "T",
-  GIT_COMMITTER_EMAIL: "t@x.dev",
-});
-
-function git(root: string, ...args: string[]): string {
-  return gitWithInput(root, undefined, ...args);
-}
-
-function gitWithInput(root: string, stdin: string | undefined, ...args: string[]): string {
-  const res = Bun.spawnSync(["git", "-C", root, "-c", "commit.gpgsign=false", ...args], {
-    env: GIT_ENV,
-    windowsHide: true,
-    ...(stdin === undefined ? {} : { stdin: Buffer.from(stdin, "utf8") }),
-  });
-  if (res.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${res.stderr.toString()}`);
-  }
-  return res.stdout.toString().trim();
-}
-
 const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -65,7 +42,7 @@ afterEach(() => {
 function newRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "nimbus-blame-cov-"));
   dirs.push(root);
-  git(root, "init", "-q");
+  initGitRepo(root);
   return root;
 }
 
@@ -164,12 +141,12 @@ describe("real repositories", () => {
     // 401 paths committed straight into the index, all pointing at one blob, so no file is ever
     // written to the working tree: in history but gone from disk, each visit prunes and then skips
     // the blame spawn. (Writing and deleting 401 real files cost seconds on Windows.)
-    const blob = gitWithInput(root, "content\n", "hash-object", "-w", "--stdin");
+    const blob = gitWith(root, { stdin: "content\n" }, "hash-object", "-w", "--stdin");
     const entries = Array.from(
       { length: 401 },
       (_, i) => `100644 ${blob}\tf${String(i).padStart(3, "0")}.txt`,
     );
-    gitWithInput(root, `${entries.join("\n")}\n`, "update-index", "--index-info");
+    gitWith(root, { stdin: `${entries.join("\n")}\n` }, "update-index", "--index-info");
     git(root, "commit", "-q", "-m", "many files");
     const head = git(root, "rev-parse", "HEAD");
     const db = createMemoryIndexDb();
@@ -192,8 +169,7 @@ describe("real repositories", () => {
   test("an incremental change whose file is gone from disk is pruned, not counted, and the head still advances", async () => {
     const root = newRepo();
     writeFileSync(join(root, "a.ts"), "1\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "c1");
+    commitAll(root, "c1");
     const db = createMemoryIndexDb();
     const { ctx, pruned } = observedContext(db);
     const syncable = createBlameIndexSyncable({ roots: [rootCfg(root)] });
@@ -201,7 +177,7 @@ describe("real repositories", () => {
     expect(first.itemsUpserted).toBe(1); // positive control: the file really was blamed once
 
     writeFileSync(join(root, "a.ts"), "1\n2\n");
-    git(root, "commit", "-q", "-am", "c2");
+    commitAll(root, "c2");
     const c2 = git(root, "rev-parse", "HEAD");
     rmSync(join(root, "a.ts"));
     pruned.length = 0;

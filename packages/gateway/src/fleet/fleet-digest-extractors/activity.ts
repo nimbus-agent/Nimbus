@@ -1,7 +1,8 @@
 /** Extractors for the briefs that list what happened in a window, capped, with the true counts beside it. */
 
+import { asRecord } from "../../util/json-object.ts";
 import type { FleetDigestExtractor } from "../fleet-digest-types.ts";
-import { numbers, rec, summary } from "./shapes.ts";
+import { numbers, summary } from "./shapes.ts";
 
 /**
  * The ids of every entry listed under `fields`, or `undefined` when a list is missing, an entry has
@@ -21,7 +22,7 @@ function listedIds<K extends string>(
     const arr = o[field];
     if (!Array.isArray(arr) || counts[field] < arr.length) return undefined;
     for (const e of arr) {
-      const id = rec(e)?.["id"];
+      const id = asRecord(e)?.["id"];
       if (typeof id !== "string") return undefined;
       ids.push(id);
     }
@@ -37,9 +38,9 @@ function listedIds<K extends string>(
  * digest comparing two runs would silently under-report how much actually changed.
  */
 export const changelog: FleetDigestExtractor = (f) => {
-  const o = rec(f);
+  const o = asRecord(f);
   if (o?.["kind"] !== "changelog") return undefined;
-  const counts = rec(o["counts"]);
+  const counts = asRecord(o["counts"]);
   if (counts === undefined) return undefined;
   const FIELDS = ["mergedPrs", "deployments", "incidentsOpened", "incidentsResolved"] as const;
   const m = numbers(counts, FIELDS);
@@ -69,9 +70,9 @@ export const changelog: FleetDigestExtractor = (f) => {
  * `agent changed` outcome already covers the structural case this most resembles.
  */
 export const standup: FleetDigestExtractor = (f) => {
-  const o = rec(f);
+  const o = asRecord(f);
   if (o?.["kind"] !== "standup") return undefined;
-  const counts = rec(o["counts"]);
+  const counts = asRecord(o["counts"]);
   if (counts === undefined) return undefined;
   const FIELDS = [
     "prsActive",
@@ -120,15 +121,15 @@ export const standup: FleetDigestExtractor = (f) => {
  * preamble.
  */
 export const oncall: FleetDigestExtractor = (f) => {
-  const o = rec(f);
+  const o = asRecord(f);
   if (o?.["kind"] !== "oncall") return undefined;
-  const counts = rec(o["counts"]);
+  const counts = asRecord(o["counts"]);
   if (counts === undefined) return undefined;
   const FIELDS = ["messages", "priorIncidents"] as const;
   const m = numbers(counts, FIELDS);
   if (m === undefined) return undefined;
 
-  const incident = rec(o["incident"]);
+  const incident = asRecord(o["incident"]);
   const incidentId = incident?.["id"];
   // The selected incident is the brief's whole subject; a run whose subject cannot be read is not
   // summarizable, exactly as a standup with an unreadable entry id is not.

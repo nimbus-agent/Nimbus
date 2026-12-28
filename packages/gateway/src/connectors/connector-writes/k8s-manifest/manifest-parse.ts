@@ -1,6 +1,7 @@
 // Parsing a manifest into the objects an apply names: the allowed kinds and the shape of each.
 
 import { CORE_SCHEMA, loadAll } from "js-yaml";
+import { isRecord } from "../../../util/json-object.ts";
 import { isDnsSubdomain, K8S_INPUT_REFUSALS, K8S_LIMITS } from "../k8s-limits.ts";
 import { hasOnlyPrintable, manifestTextRefusal, prescanRefuses } from "./text-prescan.ts";
 
@@ -70,10 +71,6 @@ function fail(reason: string): { readonly ok: false; readonly reason: string } {
 
 type Obj = Record<string, unknown>;
 
-export function isObj(v: unknown): v is Obj {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 export function own(o: Obj, key: string): unknown {
   return Object.hasOwn(o, key) ? o[key] : undefined;
 }
@@ -83,7 +80,7 @@ function readObject(doc: Obj, namespace: string): K8sObject | string {
   const apiVersion = own(doc, "apiVersion");
   const kind = own(doc, "kind");
   const metadata = own(doc, "metadata");
-  if (typeof apiVersion !== "string" || typeof kind !== "string" || !isObj(metadata)) {
+  if (typeof apiVersion !== "string" || typeof kind !== "string" || !isRecord(metadata)) {
     return K8S_INPUT_REFUSALS.manifestUnreadable;
   }
   // kubectl flattens any object whose top-level `items` is an array and applies the items.
@@ -134,7 +131,7 @@ export function parseK8sManifest(manifest: unknown, namespace: string): K8sManif
   const seen = new Set<string>();
   for (const doc of docs) {
     if (doc === null || doc === undefined) continue; // an empty document holds no object
-    if (!isObj(doc)) return fail(K8S_INPUT_REFUSALS.manifestUnreadable);
+    if (!isRecord(doc)) return fail(K8S_INPUT_REFUSALS.manifestUnreadable);
     const object = readObject(doc, namespace);
     if (typeof object === "string") return fail(object);
     const key = `${object.kind}/${object.name}`;

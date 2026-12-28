@@ -19,6 +19,7 @@ import { readToolCallLog, type ToolCallLogFilter } from "../db/tool-call-log.ts"
 import { verifyEgressChain } from "../egress/egress-verify.ts";
 import { IncidentError } from "../incident/assemble.ts";
 import type { LocalIndex } from "../index/local-index.ts";
+import { isRecord } from "../util/json-object.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -48,10 +49,6 @@ function ensureIndex(ctx: AuditRpcContext): LocalIndex {
     throw new AuditRpcError(-32603, "audit RPC unavailable: LocalIndex not configured");
   }
   return ctx.index;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isNonNegativeInteger(value: unknown): value is number {
@@ -195,7 +192,7 @@ const EXPORT_WITHOUT_PAGES_MAX = 10_000;
 function handleAuditExport(method: string, params: unknown, ctx: AuditRpcContext): unknown {
   requireAuditOwnerReader(ctx, method);
   const idx = ensureIndex(ctx);
-  const afterId = isPlainObject(params) ? params["afterId"] : undefined;
+  const afterId = isRecord(params) ? params["afterId"] : undefined;
   if (afterId === undefined) {
     const rows = countAuditRows(idx.rawDb);
     if (rows > EXPORT_WITHOUT_PAGES_MAX) {

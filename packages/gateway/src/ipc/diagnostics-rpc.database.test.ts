@@ -293,8 +293,8 @@ describe("index.querySql", () => {
         );
         expect(r.kind).toBe("hit");
         const v = (r as { value: { rows: Array<{ id: string }>; meta: { count: number } } }).value;
-        expect(v.meta.count).toBeGreaterThanOrEqual(0);
-        expect(Array.isArray(v.rows)).toBe(true);
+        expect(v.meta.count).toBe(1);
+        expect(v.rows).toEqual([{ id: "i1" }]);
       } finally {
         db.close();
       }

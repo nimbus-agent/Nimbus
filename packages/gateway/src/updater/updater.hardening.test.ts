@@ -369,7 +369,7 @@ describe("G6 — manifest-fetcher (S6-F11)", () => {
     });
     const u = makeUpdater();
     const out = await u.checkNow();
-    expect(out.latestVersion).toBeDefined();
+    expect(out.latestVersion).toBe(goodManifest.version);
   });
 
   test("accepts full ISO-8601 datetime with TZ offset", async () => {
@@ -386,7 +386,7 @@ describe("G6 — manifest-fetcher (S6-F11)", () => {
     });
     const u = makeUpdater();
     const out = await u.checkNow();
-    expect(out.latestVersion).toBeDefined();
+    expect(out.latestVersion).toBe(goodManifest.version);
   });
 
   test("ManifestFetchError redacts URL userinfo from constructed messages", async () => {

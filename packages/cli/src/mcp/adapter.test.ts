@@ -16,11 +16,18 @@ import {
 import { captureStdio, fakeClient, recordingDeps, spec } from "./testing/adapter.test-helpers.ts";
 import { connectUpstreamClient } from "./upstream-client.test-helpers.ts";
 
+/** Ask a real MCP client, over an in-memory transport, what this server actually lists. */
+async function listToolNames(server: McpServer): Promise<string[]> {
+  const client = await connectUpstreamClient(server, "test");
+  const listed = await client.listTools();
+  await client.close();
+  return listed.tools.map((t) => t.name).sort();
+}
+
 describe("buildMcpServer", () => {
-  it("registers all twenty-two tools without throwing", () => {
+  it("registers every tool of the table", async () => {
     const { deps } = recordingDeps({ result: [] });
-    const server = buildMcpServer(deps);
-    expect(server).toBeDefined();
+    expect(await listToolNames(buildMcpServer(deps))).toEqual(TOOL_SPECS.map((s) => s.name).sort());
   });
 });
 
@@ -44,14 +51,6 @@ describe("degraded mode on a gateway without session.declareKind", () => {
           return "ok";
         }),
     };
-  }
-
-  /** Ask a real MCP client, over an in-memory transport, what this server actually lists. */
-  async function listToolNames(server: McpServer): Promise<string[]> {
-    const client = await connectUpstreamClient(server, "test");
-    const listed = await client.listTools();
-    await client.close();
-    return listed.tools.map((t) => t.name).sort();
   }
 
   it("lists exactly the nine read-only index tools, and no agent tool", async () => {

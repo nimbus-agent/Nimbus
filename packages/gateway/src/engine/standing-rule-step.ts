@@ -36,6 +36,7 @@ import {
 import { isInsideWindow } from "../standing/standing-rule-text.ts";
 import type { StandingRule } from "../standing/standing-rule-types.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
+import { isRecord } from "../util/json-object.ts";
 import type { PlannedAction, WorkflowProvenance } from "./types.ts";
 
 /** What the executor hands the check (`ToolExecutorExtras.standingRules`). Only the workflow write executor has it. */
@@ -76,10 +77,6 @@ export interface StandingMatch {
 const MATCHING_TRIGGERS: ReadonlySet<string> = new Set(["schedule", "owner_cli", "owner_ui"]);
 
 type PlainRecord = Readonly<Record<string, unknown>>;
-
-function isPlainRecord(v: unknown): v is PlainRecord {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** Step 1. Fail closed: an accessor that throws is "locked off". */
 function policyStep(deps: StandingRuleDeps): boolean {
@@ -141,7 +138,7 @@ function toolStep(
   const row = rowNamedByToolId(named, rows);
   if (row === undefined || !ofType.includes(row)) return undefined;
   const input = payload["input"];
-  return isPlainRecord(input) ? { row, input } : undefined;
+  return isRecord(input) ? { row, input } : undefined;
 }
 
 /** A report source is accounted only on the body or subject field `REPORT_BODY_FIELDS` names for the row. */

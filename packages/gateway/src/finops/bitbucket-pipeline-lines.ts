@@ -15,6 +15,7 @@
 // non-negative number (a record with no `uuid` is counted here too), or a day outside the month or after `lastDay`.
 // A repeated `uuid` (the same pipeline on two pages) is counted once.
 
+import { isRecord } from "../util/json-object.ts";
 import { priceTimedLines, type TimedLine, zonedDay } from "./ci-minute-lines.ts";
 import { type CostLine, setTag } from "./cost-line.ts";
 import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
@@ -44,9 +45,6 @@ export interface BitbucketPipelineLinesResult {
   readonly pipelines: number;
   readonly dropped: Readonly<Record<BitbucketPipelineDropReason, number>>;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const SIZE_RE = /^(?:1|2|4|8|16|24|32)x$/;
 

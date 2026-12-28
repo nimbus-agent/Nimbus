@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { commitAll, git, initGitRepo } from "../../test/helpers/git-repo.ts";
 import {
   createBlameIndexSyncable,
   gitBlameWholeFile,
@@ -121,20 +121,6 @@ describe("gitBlameWholeFile", () => {
 
 // --- Integration: a real temp git repo (real subprocesses, real SQLite) ---
 
-const GIT_ENV = extensionProcessEnv({
-  GIT_AUTHOR_NAME: "T",
-  GIT_AUTHOR_EMAIL: "t@x.dev",
-  GIT_COMMITTER_NAME: "T",
-  GIT_COMMITTER_EMAIL: "t@x.dev",
-});
-
-function git(root: string, ...args: string[]): void {
-  const res = Bun.spawnSync(["git", "-C", root, ...args], { env: GIT_ENV });
-  if (res.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${res.stderr.toString()}`);
-  }
-}
-
 function blameRootConfig(path: string) {
   return {
     path,
@@ -168,7 +154,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
   function newRepo(): string {
     const root = mkdtempSync(join(tmpdir(), "blame-idx-"));
     dirs.push(root);
-    git(root, "init", "-q");
+    initGitRepo(root);
     return root;
   }
 
@@ -185,8 +171,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
     const root = newRepo();
     writeFileSync(join(root, "x.ts"), "const a = 1\nconst b = 2\n");
     writeFileSync(join(root, "y.ts"), "export const c = 3\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "init");
+    commitAll(root, "init");
 
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "blame");
@@ -204,8 +189,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
     const root = newRepo();
     writeFileSync(join(root, "a.ts"), "1\n2\n");
     writeFileSync(join(root, "b.ts"), "keep\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "c1");
+    commitAll(root, "c1");
 
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "blame");
@@ -218,8 +202,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
     writeFileSync(join(root, "a.ts"), "1\n2\n3\n");
     rmSync(join(root, "b.ts"));
     writeFileSync(join(root, "c.ts"), "new\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "c2");
+    commitAll(root, "c2");
 
     const second = await syncable.sync(ctx, first.cursor);
 
@@ -232,8 +215,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
   test("history rewrite: a non-ancestor cursor falls back to a full re-blame", async () => {
     const root = newRepo();
     writeFileSync(join(root, "a.ts"), "1\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "c1");
+    commitAll(root, "c1");
 
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "blame");
@@ -256,8 +238,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
   test("a malformed cursor is ignored and the tick runs the full path", async () => {
     const root = newRepo();
     writeFileSync(join(root, "x.ts"), "a\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "init");
+    commitAll(root, "init");
 
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "blame");
@@ -273,8 +254,7 @@ describe("createBlameIndexSyncable (real repo)", () => {
     const root = newRepo();
     writeFileSync(join(root, "empty.ts"), "");
     writeFileSync(join(root, "one.ts"), "a\n");
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "init");
+    commitAll(root, "init");
 
     const db = createMemoryIndexDb();
     const ctx = syncTestContext(db, createStubVault({}), "blame");

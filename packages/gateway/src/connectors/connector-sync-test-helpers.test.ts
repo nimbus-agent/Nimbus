@@ -76,10 +76,10 @@ test("createStubVault.listKeys resolves to an empty array", async () => {
 
 // ─── silentSyncContextExtras ──────────────────────────────────────────────────
 
-test("silentSyncContextExtras returns an object with logger and rateLimiter properties", () => {
+test("silentSyncContextExtras logs nothing, and its capabilities refuse until a service is bound", () => {
   const extras = silentSyncContextExtras();
-  expect(extras.logger).toBeDefined();
-  expect(extras.rateLimiter).toBeDefined();
+  expect(extras.logger.level).toBe("silent");
+  expect(() => extras.scopedVaultView("github")).toThrow(/unbound SyncContext/);
 });
 
 // ─── syncTestContext ──────────────────────────────────────────────────────────
