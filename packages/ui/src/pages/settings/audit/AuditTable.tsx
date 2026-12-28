@@ -6,9 +6,9 @@ const ROW_HEIGHT = 32;
 const LIST_HEIGHT = 480;
 
 function outcomeClass(outcome: string): string {
-  if (outcome === "rejected") return "text-red-500 font-medium";
+  if (outcome === "rejected") return "text-[var(--color-danger-text)] font-medium";
   if (outcome === "approved" || outcome === "standing_approved") {
-    return "text-green-600 font-medium";
+    return "text-[var(--color-ok)] font-medium";
   }
   return "text-[var(--color-text-muted)]";
 }
@@ -30,7 +30,7 @@ export function AuditTable({
         <div
           {...ariaAttributes}
           style={style}
-          className={`grid grid-cols-[180px_120px_1fr_100px] items-center px-3 text-xs border-b border-[var(--color-border)]${isMatch ? " bg-amber-50 dark:bg-amber-900/20" : ""}`}
+          className={`grid grid-cols-[180px_120px_1fr_100px] items-center px-3 text-xs border-b border-[var(--color-border)]${isMatch ? " bg-[var(--color-warning-bg)]" : ""}`}
           data-testid="audit-row"
           aria-current={isMatch ? "true" : undefined}
         >

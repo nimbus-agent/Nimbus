@@ -38,14 +38,16 @@ function WorkflowRow({
   return (
     <tr>
       <td className="py-2 px-3 font-medium">{workflow.name}</td>
-      <td className="py-2 px-3 text-sm text-neutral-500">{workflow.description ?? "—"}</td>
+      <td className="py-2 px-3 text-sm text-[var(--color-fg-muted)]">
+        {workflow.description ?? "—"}
+      </td>
       <td className="py-2 px-3 flex gap-2">
         <button
           type="button"
           aria-label={`Run workflow ${workflow.name}`}
           disabled={disabled}
           onClick={() => onRun(workflow)}
-          className="px-2 py-0.5 rounded bg-green-600 text-white text-xs disabled:opacity-40"
+          className="px-2 py-0.5 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] text-xs disabled:opacity-40"
         >
           {dryRun ? "Dry run" : "Run"}
         </button>
@@ -63,7 +65,7 @@ function WorkflowRow({
           aria-label={`Delete workflow ${workflow.name}`}
           disabled={disabled}
           onClick={() => onDelete(workflow)}
-          className="px-2 py-0.5 rounded text-red-600 text-xs disabled:opacity-40"
+          className="px-2 py-0.5 rounded text-[var(--color-danger-text)] text-xs disabled:opacity-40"
         >
           Delete
         </button>
@@ -175,7 +177,7 @@ export function Workflows() {
             type="button"
             disabled={offline}
             onClick={() => openSave("new")}
-            className="px-3 py-1 rounded bg-blue-600 text-white text-sm disabled:opacity-40"
+            className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] text-sm disabled:opacity-40"
           >
             New workflow
           </button>
@@ -183,7 +185,7 @@ export function Workflows() {
       </div>
 
       {failure !== null && (
-        <p role="alert" className="text-red-600 text-sm">
+        <p role="alert" className="text-[var(--color-danger-text)] text-sm">
           {failure}
         </p>
       )}

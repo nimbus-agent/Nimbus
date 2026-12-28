@@ -318,3 +318,10 @@ fn tray_counts_parse_the_renderer_payload_and_default_missing_fields() {
         serde_json::from_str(r#"{"icon":"normal","badge":0}"#).expect("an older payload parses");
     assert_eq!(old, TrayCounts::default());
 }
+
+#[test]
+fn approvals_label_counts_only_when_something_waits() {
+    assert_eq!(approvals_label(0), "Approvals");
+    assert_eq!(approvals_label(1), "Approvals (1)");
+    assert_eq!(approvals_label(12), "Approvals (12)");
+}

@@ -57,7 +57,9 @@ function Permissions({ v }: { readonly v: RegistryInfoVersion | undefined }): Re
           <p>{`Network here: ${safeText(a.networkReach, 300)}`}</p>
           <p>{`Files here: ${safeText(a.fileAccess, 300)}`}</p>
           {a.canRunHere === false && (
-            <p className="text-amber-700">The sandbox on this machine cannot run it.</p>
+            <p className="text-[var(--color-warning-text)]">
+              The sandbox on this machine cannot run it.
+            </p>
           )}
         </>
       )}
@@ -122,7 +124,7 @@ export function RegistryTile({
       )}
       <p className="text-sm">{`License: ${info.license === null ? "not declared" : safeText(info.license, 60)}`}</p>
       {blockedVersions.length > 0 && (
-        <p data-testid="registry-blocked" className="text-sm text-red-700">
+        <p data-testid="registry-blocked" className="text-sm text-[var(--color-danger-text)]">
           {`Blocked (revoked key or taken down), install refuses: ${blockedVersions.map((v) => safeText(v, 40)).join(", ")}`}
         </p>
       )}

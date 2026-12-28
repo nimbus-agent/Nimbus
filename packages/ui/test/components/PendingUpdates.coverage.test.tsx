@@ -56,7 +56,7 @@ describe("PendingUpdates — applying", () => {
 
     const result = screen.getByTestId("apply-result-com.x.a");
     expect(result).toHaveTextContent("Updated com.x.a");
-    expect(result.className).toContain("text-green-700");
+    expect(result.className).toContain("text-[var(--color-ok)]");
     expect(callMock).toHaveBeenCalledWith("extension.update", {
       id: "com.x.a",
       toVersion: "1.1.0",
@@ -75,8 +75,8 @@ describe("PendingUpdates — applying", () => {
 
     const result = screen.getByTestId("apply-result-com.x.a");
     expect(result.textContent).toBe("Update failed: downgrade_blocked — pin the previous version");
-    expect(result.className).toContain("text-red-600");
-    expect(result.className).not.toContain("text-green-700");
+    expect(result.className).toContain("text-[var(--color-danger-text)]");
+    expect(result.className).not.toContain("text-[var(--color-ok)]");
   });
 
   it("omits the hint separator when the refusal carries no hint", async () => {
@@ -167,7 +167,7 @@ describe("PendingUpdates — listing", () => {
     render(<PendingUpdates offline={false} />);
     await screen.findByTestId("pending-update-row-com.x.b");
     expect(screen.getAllByText("signature verified")).toHaveLength(1);
-    expect(screen.getByText("signature verified").className).toContain("text-green-700");
+    expect(screen.getByText("signature verified").className).toContain("text-[var(--color-ok)]");
     expect(screen.queryByText(/publisher: /)).toBeNull();
   });
 

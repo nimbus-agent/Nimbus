@@ -96,7 +96,7 @@ describe("StructuredPreview — auto-update action types (T2 PR 3)", () => {
     );
     const badge = screen.getByTestId("publisher-badge");
     expect(badge.textContent).toBe("Verified publisher: @acme-dev (verified 2026-10-20)");
-    expect(badge.className).toContain("text-green-700");
+    expect(badge.className).toContain("text-[var(--color-ok)]");
     expect(screen.getByText("publisher key changed from a to b via rotation")).toBeInTheDocument();
     expect(
       screen.getByText("Running the new version will need a new approval."),
@@ -116,7 +116,7 @@ describe("StructuredPreview — auto-update action types (T2 PR 3)", () => {
     );
     const badge = screen.getByTestId("publisher-badge");
     expect(badge.textContent).toBe("Unverified publisher");
-    expect(badge.className).not.toContain("text-green-700");
+    expect(badge.className).not.toContain("text-[var(--color-ok)]");
   });
 
   it("an extension.install prompt shows the badge, then every other field", () => {

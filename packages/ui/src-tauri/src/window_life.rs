@@ -136,6 +136,14 @@ pub struct TrayCounts {
     pub pending: u32,
 }
 
+/// The tray's way to the Approvals page, with how many proposals wait there.
+pub fn approvals_label(waiting: u32) -> String {
+    match waiting {
+        0 => "Approvals".into(),
+        n => format!("Approvals ({n})"),
+    }
+}
+
 fn plural(n: u32, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }

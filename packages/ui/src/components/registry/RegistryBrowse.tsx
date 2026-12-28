@@ -31,7 +31,7 @@ function HitRow({
       <span className="font-mono text-xs">{`${safeText(hit.id, 128)} ${safeText(version, 40)}`}</span>
       <span className="text-xs text-[var(--color-fg-muted)]">{safeText(hit.registry, 40)}</span>
       {hit.verifiedPublisher !== null && <span className="text-xs">verified</span>}
-      {hit.blocked && <span className="text-xs text-red-700">blocked</span>}
+      {hit.blocked && <span className="text-xs text-[var(--color-danger-text)]">blocked</span>}
       <span className="text-xs">
         {hit.quality === null ? "not scored" : `${String(hit.quality.score)}/100`}
       </span>
@@ -121,19 +121,21 @@ export function RegistryBrowse({ offline }: { readonly offline: boolean }): Reac
         <button
           type="submit"
           disabled={offline || busy || query.trim() === ""}
-          className="px-3 py-1 rounded bg-blue-600 text-white text-sm disabled:opacity-40"
+          className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] text-sm disabled:opacity-40"
         >
           Search
         </button>
       </form>
-      {searchError !== null && <p className="text-red-600 text-sm">{searchError}</p>}
+      {searchError !== null && (
+        <p className="text-[var(--color-danger-text)] text-sm">{searchError}</p>
+      )}
       {search?.builtinSkippedForAirGap === true && (
-        <p className="text-sm text-amber-700">
+        <p className="text-sm text-[var(--color-warning-text)]">
           Air gap is on, so the built-in official registry was not searched.
         </p>
       )}
       {search?.errors.map((e) => (
-        <p key={e.registry} className="text-sm text-amber-700">
+        <p key={e.registry} className="text-sm text-[var(--color-warning-text)]">
           {`${safeText(e.registry, 40)}: ${safeText(e.error, 300)}`}
         </p>
       ))}
@@ -153,7 +155,7 @@ export function RegistryBrowse({ offline }: { readonly offline: boolean }): Reac
             ))}
           </ul>
         ))}
-      {tileError !== null && <p className="text-red-600 text-sm">{tileError}</p>}
+      {tileError !== null && <p className="text-[var(--color-danger-text)] text-sm">{tileError}</p>}
       {tile !== null && <RegistryTile info={tile.info} name={tile.name} />}
     </section>
   );
