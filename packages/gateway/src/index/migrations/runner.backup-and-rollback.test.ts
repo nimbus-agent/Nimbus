@@ -151,7 +151,44 @@ describe("writePreMigrationBackup via backupOptions", () => {
     // step mkdir's backupDir before pruning runs, so the directory always exists by then.)
     const backupDir = join(tmpDir, "nonexistent");
     expect(existsSync(backupDir)).toBe(false);
-    expect(() => pruneOldBackups(backupDir, 30)).not.toThrow();
+    expect(() => pruneOldBackups(backupDir)).not.toThrow();
+  });
+
+  it("pruneOldBackups keeps the newest three and the one a rollback needs, and only its own files", () => {
+    const now = Date.now();
+    const plant = (name: string, daysOld: number): void => {
+      const path = join(tmpDir, name);
+      writeFileSync(path, "fake");
+      const at = new Date(now - daysOld * 24 * 60 * 60 * 1000);
+      utimesSync(path, at, at);
+    };
+    const names = [0, 1, 2, 3, 4, 40].map((d) => `pre-migration-9-${String(d)}-a.db.gz`);
+    for (const [i, d] of [0, 1, 2, 3, 4, 40].entries()) plant(names[i] ?? "", d);
+    const others = ["mine.db.gz", "nimbus-pre-restore-2026-01-01.db"];
+    for (const name of others) plant(name, 90);
+
+    pruneOldBackups(tmpDir, names[5] ?? null, now);
+    expect(readdirSync(tmpDir).sort()).toEqual(
+      [...names.slice(0, 3), names[5] ?? "", ...others].sort(),
+    );
+    pruneOldBackups(tmpDir, null, now);
+    expect(readdirSync(tmpDir).sort()).toEqual([...names.slice(0, 3), ...others].sort());
+  });
+
+  it("no backup is deleted when the one a rollback needs cannot be found out", () => {
+    const dbPath = join(tmpDir, "nimbus.db");
+    const backupDir = join(tmpDir, "backups");
+    mkdirSync(backupDir);
+    const old = join(backupDir, "pre-migration-1-0-a.db.gz");
+    writeFileSync(old, "fake");
+    utimesSync(old, 1, 1);
+    const db = new Database(dbPath);
+    const neededBackup = (): never => {
+      throw new Error("unreadable record");
+    };
+    runIndexedSchemaMigrations(db, 1, { backupDir, dbPath, neededBackup });
+    expect(existsSync(old)).toBe(true);
+    db.close();
   });
 
   it("pruneOldBackups skips non-gz files in the backup directory", () => {
