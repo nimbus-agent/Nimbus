@@ -7,6 +7,8 @@ import {
   type IacChild,
   iacChildFromProcess,
   type LiveIacChild,
+  STOP_GRACE_MS,
+  STOP_KILL_WAIT_MS,
   stopChildren,
 } from "./iac-child.ts";
 
@@ -156,6 +158,10 @@ describe("stopChildren", () => {
     };
     await stopChildren([{ child, exited }], 1);
     expect(c.ends).toEqual(["close", "term"]);
+  });
+
+  test("the default waits end before `nimbus stop` gives up on the gateway (10 s)", () => {
+    expect(STOP_GRACE_MS + 2 * STOP_KILL_WAIT_MS).toBeLessThan(9_000);
   });
 
   test("a child that will not exit is killed, and the stop still returns", async () => {

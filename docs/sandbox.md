@@ -229,7 +229,9 @@ job object, so the runner makes each child the leader of its own process group. 
 ends the whole group when the child exits, and when the process that started the
 child (the sandbox wrapper, or the gateway) does. Two kinds of process can still
 outlive that: one that started a session of its own, and every child of a wrapper or
-gateway that was killed with SIGKILL.
+gateway that had no chance to end them. That is one that crashed, was killed with
+SIGKILL, or got a signal it does not handle: for a gateway run in a terminal, the
+hang-up when that terminal closes.
 
 There is no fallback if a future macOS version drops `sandbox-exec`; an
 `EndpointSecurity` client is a deferred follow-up.

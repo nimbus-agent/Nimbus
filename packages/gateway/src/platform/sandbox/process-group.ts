@@ -7,8 +7,8 @@ const PIPE_GRACE_MS = 1_000;
  * Ends what `child` started together with it, and runs `cleanUp`: when the child exits, or when this
  * process does while the child still runs. `child` must lead its own process group (`detached`). It
  * gives macOS what bwrap's pid namespace gives Linux and the helper's job object gives Windows, with
- * two limits: a process that started a session of its own is outside the group, and a SIGKILL of this
- * process runs nothing.
+ * two limits: a process that started a session of its own is outside the group, and nothing runs when
+ * this process crashes, is killed, or gets a signal it does not handle.
  */
 export function endGroupWithChild(child: ChildProcess, cleanUp: () => void): void {
   const { pid } = child;

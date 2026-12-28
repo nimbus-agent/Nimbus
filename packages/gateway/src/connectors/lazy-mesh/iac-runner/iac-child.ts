@@ -91,10 +91,13 @@ export function iacChildFromProcess(proc: ChildProcess): IacChild {
   };
 }
 
-/** At gateway stop: the grace children get to finish (a state write) before SIGTERM. */
-export const STOP_GRACE_MS = 15_000;
-/** At gateway stop: how long children get to be gone after SIGTERM, and again after SIGKILL. */
-export const STOP_KILL_WAIT_MS = 5_000;
+/**
+ * At gateway stop: the grace children get to finish (a state write) before SIGTERM, then how long they get to be gone
+ * after SIGTERM, and again after SIGKILL. All of it is under 10 s, because that is how long `nimbus stop` and the
+ * package scripts wait for the gateway to end; the scripts kill it then.
+ */
+export const STOP_GRACE_MS = 5_000;
+export const STOP_KILL_WAIT_MS = 1_500;
 
 // The grace of an overrunning call, the plan's reap wait and the dispatcher's race over them live in
 // `iac-limits.ts`, so the dispatcher's timeout is derived from the same numbers (it must outlast
