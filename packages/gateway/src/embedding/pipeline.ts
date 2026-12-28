@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
 
-import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
+import { dbRun } from "../db/write.ts";
 import type { BackfillGate } from "./backfill-gate.ts";
-import { type ChunkOptions, chunkText, itemTextForEmbedding } from "./chunker.ts";
+import type { ChunkOptions } from "./chunker.ts";
 import { isEmbeddingExcludedType, notEmbeddingExcludedSql } from "./embedding-exclusions.ts";
+import { type ChunkTarget, chunksAreCurrent, itemPieces, storeItemChunks } from "./item-chunks.ts";
 import { SUPPORTED_EMBEDDING_DIMS } from "./routing.ts";
 import type { Embedder, EmbeddingPipeline, IndexedItem } from "./types.ts";
 
@@ -70,7 +71,7 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
   private readonly logger: Logger | undefined;
   private readonly chunkOptions: Partial<ChunkOptions> | undefined;
   private readonly backfillGate: BackfillGate | undefined;
-  private readonly vecTable: string;
+  private readonly target: ChunkTarget;
 
   constructor(options: SqliteEmbeddingPipelineOptions) {
     this.db = options.db;
@@ -86,7 +87,11 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
     if (!SUPPORTED_EMBEDDING_DIMS.has(this.embedder.dims)) {
       throw new Error(`unsupported embedding dim: ${String(this.embedder.dims)}`);
     }
-    this.vecTable = `vec_items_${String(this.embedder.dims)}`;
+    this.target = {
+      vecTable: `vec_items_${String(this.embedder.dims)}`,
+      model: this.embedder.model,
+      dims: this.embedder.dims,
+    };
   }
 
   get embeddingModel(): string {
@@ -107,8 +112,7 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
     if (isEmbeddingExcludedType(item.type, !this.embedder.isLocal)) {
       return;
     }
-    const fullText = itemTextForEmbedding(item);
-    const pieces = chunkText(fullText, this.chunkOptions);
+    const pieces = itemPieces(item, this.chunkOptions);
     if (pieces.length === 0) {
       // No embeddable text (e.g. a depth downgrade suppressed body_preview and
       // the title is also blank). Any previously-computed chunks for this
@@ -116,6 +120,11 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
       // the per-row AFTER DELETE triggers on embedding_chunk (V30) cascade this
       // into the dim-matched vec table, same as the non-empty path below.
       dbRun(this.db, `DELETE FROM embedding_chunk WHERE item_id = ?`, [item.id]);
+      return;
+    }
+
+    // A sync schedules every item it writes, most of them with the text they had before.
+    if (chunksAreCurrent(this.db, this.target, item.id, pieces)) {
       return;
     }
 
@@ -131,51 +140,11 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
       }
     }
 
-    const model = this.embedder.model;
-    const dims = this.embedder.dims;
-    const now = Date.now();
-    const itemId = item.id;
-
-    dbTransaction(this.db, () => {
-      // EVERY model's chunks, not just this one's. `embedding_chunk` is UNIQUE(item_id,
-      // chunk_index), so an item holds one model's chunks at a time; an item re-typed onto the
-      // other embedding route (a Drive Doc, `google_drive:file` -> `google_drive:doc`) still
-      // carries the old model's rows, and deleting only this model's made the insert below fail — on the backfill's drain loop, which
-      // re-selects a failed item, that repeated for as long as the pass ran.
-      dbRun(this.db, `DELETE FROM embedding_chunk WHERE item_id = ?`, [itemId]);
-
-      const maxRow = this.db
-        .query(`SELECT COALESCE(MAX(rowid), 0) AS m FROM ${this.vecTable}`)
-        .get() as { m: number | bigint };
-      let nextRowid = Number(maxRow.m) + 1;
-
-      const insertVec = this.db.prepare(
-        `INSERT INTO ${this.vecTable}(rowid, embedding) VALUES (?, vec_f32(?))`,
-      );
-      const insertChunk = this.db.prepare(
-        `INSERT INTO embedding_chunk (item_id, chunk_index, chunk_text, vec_rowid, model, dims, embedded_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      );
-
-      // Both statements come from db.prepare(), which bun:sqlite does not
-      // auto-release on close — finalize them or the database file stays
-      // pinned open (#969).
-      try {
-        for (let i = 0; i < pieces.length; i++) {
-          const text = pieces[i] ?? "";
-          const vec = vectors[i];
-          if (vec === undefined) {
-            throw new Error(`missing vector for chunk ${String(i)}`);
-          }
-          const rowid = nextRowid;
-          nextRowid += 1;
-          dbStmtRun(insertVec, BigInt(rowid), new Float32Array(vec));
-          dbStmtRun(insertChunk, itemId, i, text, rowid, model, dims, now);
-        }
-      } finally {
-        insertVec.finalize();
-        insertChunk.finalize();
-      }
+    storeItemChunks(this.db, this.target, {
+      item,
+      pieces,
+      vectors,
+      chunkOptions: this.chunkOptions,
     });
   }
 

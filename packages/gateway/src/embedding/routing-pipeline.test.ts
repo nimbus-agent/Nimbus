@@ -65,8 +65,8 @@ describe("RoutingEmbeddingPipeline", () => {
       id: "slack:e1",
       service: "slack",
       type: "message",
-      title: "hello",
-      body_preview: "world",
+      title: "T",
+      body_preview: "B",
     });
     const dims = db
       .query(`SELECT dims FROM embedding_chunk WHERE item_id = ?`)
@@ -91,8 +91,8 @@ describe("RoutingEmbeddingPipeline", () => {
       id: "github:e2",
       service: "github",
       type: "git_commit",
-      title: "fix",
-      body_preview: "diff",
+      title: "T",
+      body_preview: "B",
     });
     const dims = db
       .query(`SELECT dims FROM embedding_chunk WHERE item_id = ?`)
@@ -119,8 +119,8 @@ describe("RoutingEmbeddingPipeline", () => {
         id: "linear:p1",
         service: "linear",
         type: "project",
-        title: "Payments",
-        body_preview: "the full specification",
+        title: "T",
+        body_preview: "B",
       });
       const dims = db
         .query(`SELECT dims FROM embedding_chunk WHERE item_id = ?`)
@@ -147,10 +147,14 @@ describe("RoutingEmbeddingPipeline", () => {
         embedder: stubEmbedder("openai:text-embedding-3-small", 1536, false),
       });
       const router = new RoutingEmbeddingPipeline(db, local, openai);
-      const base = { id: "slack:d1", service: "slack", title: "t", body_preview: "b" };
+      const base = { id: "slack:d1", service: "slack", title: "T", body_preview: "B" };
+      const embedAs = async (type: string): Promise<void> => {
+        db.run("UPDATE item SET type = ? WHERE id = ?", [type, base.id]);
+        await router.embedItem({ ...base, type });
+      };
 
-      await router.embedItem({ ...base, type: "git_commit" });
-      await router.embedItem({ ...base, type: "message" });
+      await embedAs("git_commit");
+      await embedAs("message");
       const afterRemote = db
         .query(`SELECT DISTINCT dims FROM embedding_chunk WHERE item_id = ?`)
         .all("slack:d1") as Array<{ dims: number }>;
@@ -159,7 +163,7 @@ describe("RoutingEmbeddingPipeline", () => {
         0,
       );
 
-      await router.embedItem({ ...base, type: "git_commit" });
+      await embedAs("git_commit");
       const afterLocal = db
         .query(`SELECT DISTINCT dims FROM embedding_chunk WHERE item_id = ?`)
         .all("slack:d1") as Array<{ dims: number }>;
@@ -190,8 +194,8 @@ describe("RoutingEmbeddingPipeline", () => {
         id: "slack:r1",
         service: "slack",
         type: "message",
-        title: "t",
-        body_preview: "b",
+        title: "T",
+        body_preview: "B",
       });
 
       await openai.backfillForRoutingKeys({ in: ["slack:message"] });
@@ -287,8 +291,8 @@ describe("RoutingEmbeddingPipeline", () => {
         id: "slack:e1",
         service: "slack",
         type: "message",
-        title: "hello",
-        body_preview: "world",
+        title: "T",
+        body_preview: "B",
       });
       const before = (db.query(`SELECT count(*) AS c FROM vec_items_1536`).get() as { c: number })
         .c;
@@ -346,8 +350,8 @@ describe("RoutingEmbeddingPipeline - FinOps cost data never reaches the remote e
         id: "vantage:rec_1",
         service: "vantage",
         type: "cost_recommendation",
-        title: "Rightsize an over-provisioned EC2 instance in account 123456789012",
-        body_preview: "Rightsize an over-provisioned EC2 instance in account 123456789012",
+        title: "T",
+        body_preview: "B",
       });
       expect(remoteStub.calls.n).toBe(0);
       expect(localStub.calls.n).toBe(1);

@@ -51,6 +51,25 @@ function recordingVault() {
   };
 }
 
+/** An http sink whose endpoint gives `answer`, and the requests it was sent. No network is used. */
+function httpSinkAnswering(answer: () => Response) {
+  const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    sent.push({ url: String(url), init });
+    return answer();
+  };
+  const over: Partial<ShareCallCtx> = {
+    httpSink: { url: "https://shares.example/in" },
+    httpDeps: {
+      lookupFn: (async () => [{ address: "93.184.216.34", family: 4 }]) as never,
+      fetchFn: fetchFn as typeof fetch,
+    },
+  };
+  return { sent, over };
+}
+
+const HTTP_SHARE = { sessionId: "s1", sink: { type: "http" } };
+
 /** A context with an approving owner and NO `deliverToPeer` unless one is passed. */
 function ctxWith(over: Partial<ShareCallCtx> = {}): ShareCallCtx {
   return {
@@ -321,6 +340,81 @@ describe("share.create — sink variants", () => {
     expect(gets).not.toContain(undefined);
     expect(gets).not.toContain("x-share-token");
     expect(listShareRecords(db, { now: 2000 })).toHaveLength(1);
+  });
+
+  test("an accepted share is posted as JSON, with the Vault token under the configured header", async () => {
+    const { sent, over } = httpSinkAnswering(() => new Response(null, { status: 201 }));
+    const { vault } = recordingVault();
+    await vault.set("share.sink.token", "token-from-the-vault");
+    const httpSink = {
+      url: "https://shares.example/in",
+      authHeaderName: "x-share-token",
+      authVaultKey: "share.sink.token",
+    };
+    const value = hitValue<{ status: string; contentHash: string }>(
+      await dispatchShareRpc("share.create", HTTP_SHARE, ctxWith({ ...over, vault, httpSink })),
+    );
+    expect(value.status).toBe("ok");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe("https://shares.example/in");
+    expect(sent[0]?.init?.method).toBe("POST");
+    expect(sent[0]?.init?.headers).toEqual({
+      "content-type": "application/json",
+      "x-share-token": "token-from-the-vault",
+    });
+    const posted = JSON.parse(String(sent[0]?.init?.body)) as ShareFile;
+    expect(posted.contentHash).toBe(value.contentHash);
+  });
+
+  test("a share the endpoint refuses is an error that says so, not a shared one", async () => {
+    for (const status of [401, 413, 500]) {
+      const { over } = httpSinkAnswering(() => new Response("no", { status }));
+      const err = await rejectionOf(dispatchShareRpc("share.create", HTTP_SHARE, ctxWith(over)));
+      expect(err).toBeInstanceOf(ShareRpcError);
+      expect((err as Error).message).toStartWith(
+        `ERR_SHARE_HTTP_SINK_REFUSED: the endpoint answered HTTP ${status}`,
+      );
+    }
+    // Approved, signed and stored each time: the owner can still pass the share on.
+    expect(listShareRecords(db, { now: 2000 })).not.toHaveLength(0);
+  });
+
+  test("a redirect is not followed: the share goes to the host in nimbus.toml or nowhere", async () => {
+    const { sent, over } = httpSinkAnswering(
+      () => new Response(null, { status: 308, headers: { location: "https://other.example/in" } }),
+    );
+    const err = await rejectionOf(dispatchShareRpc("share.create", HTTP_SHARE, ctxWith(over)));
+    expect((err as Error).message).toContain("HTTP 308");
+    expect((err as Error).message).toContain("[share.http_sink]");
+    expect(sent.map((r) => [r.url, r.init?.redirect])).toEqual([
+      ["https://shares.example/in", "manual"],
+    ]);
+  });
+
+  test("the request gives up when the endpoint never answers", async () => {
+    const { sent, over } = httpSinkAnswering(() => new Response(null, { status: 200 }));
+    await dispatchShareRpc("share.create", HTTP_SHARE, ctxWith(over));
+    expect(sent[0]?.init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  test("without a configured endpoint nothing is signed and the owner is not asked", async () => {
+    let asked = 0;
+    const err = await rejectionOf(
+      dispatchShareRpc(
+        "share.create",
+        HTTP_SHARE,
+        ctxWith({
+          requestApproval: async () => {
+            asked += 1;
+            return true;
+          },
+        }),
+      ),
+    );
+    expect((err as Error).message).toStartWith("ERR_SHARE_HTTP_SINK_UNCONFIGURED: ");
+    expect((err as Error).message).toContain("[share.http_sink]");
+    expect(asked).toBe(0);
+    expect(listShareRecords(db, { now: 2000 })).toHaveLength(0);
   });
 });
 

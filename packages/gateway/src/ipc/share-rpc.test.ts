@@ -114,8 +114,8 @@ describe("share.create", () => {
         freshCtx(db, { approve: true, httpSink: { url: "" } }),
       ),
     ).rejects.toThrow(/ERR_SHARE_HTTP_SINK_UNCONFIGURED/);
-    // Approved + signed + persisted before the emit failed — the emit is the only failure point.
-    expect(listShareRecords(db, { now: 2000 })).toHaveLength(1);
+    // Refused before the owner is asked, so nothing is signed or stored.
+    expect(listShareRecords(db, { now: 2000 })).toHaveLength(0);
   });
 
   test("http sink builds the configured auth header (from Vault) before the SSRF-blocked fetch", async () => {

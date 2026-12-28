@@ -1026,6 +1026,8 @@ nimbus workflow save weekly-cleanup --file ./weekly-cleanup.yml
 
 **Hybrid mode (T6 PR 3, 2026-05-15):** with `[embedding].provider = "hybrid"`, items whose `(service, type)` pair appears in `embedding/routing.ts:PROSE_HEAVY_TYPES` route to OpenAI `text-embedding-3-small` (1536-dim, written to `vec_items_1536`); everything else stays on local MiniLM-L6-v2 (384-dim, `vec_items_384`). Query-side dual search uses `search/dual-search.ts:vectorSearchChunksDual` to merge KNN results across both tables. The `provider = "openai"` value is now a 1536-dim everywhere mode — the prior 384-dim semantics are gone. Selective backfill between models is the responsibility of `nimbus index reembed` (IPC `index.reembed`).
 
+**Space of the local vectors:** sqlite-vec fills only its newest block of 1,024 slots and frees a block only when it is empty, while a search reads every block. An item whose text did not change is not embedded again, a changed one keeps its vector rows, and once a day the idle embedding worker moves the vectors of mostly empty blocks together (`embedding/vec-compaction.ts`; `vec_items_384` only). The database file does not shrink by it.
+
 ```typescript
 const results = await memoryLayer.hybridSearch({
   query: "project proposal for the Zurich office",

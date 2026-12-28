@@ -124,7 +124,7 @@ describe("forwardShare", () => {
     expect(audit).toEqual(["share.publish:rejected"]);
   });
 
-  test("unknown contentHash → rejected, no approval requested", async () => {
+  test("a share that is not stored here is reported as such, without asking the owner", async () => {
     let approvalAsked = false;
     const out = await forwardShare(
       { contentHash: "nope", recipientPubkey: "BOB" },
@@ -135,8 +135,31 @@ describe("forwardShare", () => {
         },
       }),
     );
-    expect(out).toEqual({ status: "rejected" });
+    expect(out).toEqual({ status: "unknown_share" });
     expect(approvalAsked).toBe(false);
+  });
+
+  test("an approved forward that the peer never got is audited as not delivered", async () => {
+    const audit: Array<{ hitlStatus: string; actionJson: string }> = [];
+    let queued = false;
+    await expect(
+      forwardShare(
+        { contentHash: aliceShare().contentHash, recipientPubkey: "BOB" },
+        baseDeps({
+          lookupPeer: () => ({ host: "h", port: 1, pubkey: "P" }),
+          deliver: async () => {
+            throw new Error("connect ECONNREFUSED");
+          },
+          queuePending: () => {
+            queued = true;
+          },
+          recordAudit: (e) => audit.push(e),
+        }),
+      ),
+    ).rejects.toThrow("connect ECONNREFUSED");
+    expect(audit.map((e) => e.hitlStatus)).toEqual(["approved"]);
+    expect(JSON.parse(audit[0]?.actionJson ?? "{}")).toMatchObject({ delivered: false, hops: 1 });
+    expect(queued).toBe(false);
   });
 
   test("forwarding own share (origin == self) → no hop appended (hops stays 0)", async () => {

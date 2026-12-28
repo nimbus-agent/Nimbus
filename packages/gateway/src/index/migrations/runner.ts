@@ -247,7 +247,7 @@ export function runIndexedSchemaMigrations(
 
   if (anyStepRan && backupOptions !== undefined) {
     try {
-      pruneOldBackups(backupOptions.backupDir, 30);
+      pruneOldBackups(backupOptions.backupDir, backupOptions.neededBackup?.() ?? null);
     } catch {
       /* pruning failure must not prevent successful startup */
     }

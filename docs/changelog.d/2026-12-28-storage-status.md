@@ -1,0 +1,3 @@
+- **2026-12-28: `nimbus status` shows the size of the database, and fewer upgrade backups are kept.**
+  What changed: a line gives the size of the database and how much of it is empty; above 2 GB, or when the disk is nearly full, another one names `nimbus db compact` if that would help. It also counts the old databases that a restore put aside, which Nimbus never deletes. After an upgrade Nimbus keeps the newest 3 upgrade backups, none older than 30 days, and always the one that a rollback of the desktop app needs. Until now it kept every backup of the last 30 days, and deleted any older `.db.gz` file in that folder, also one of yours.
+  Who must act: nobody. To keep an upgrade backup for longer, copy it to another folder.

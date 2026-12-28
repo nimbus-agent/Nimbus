@@ -136,7 +136,8 @@ describe("I61 - long-term episodic memory is opt-in, local-model only, and built
     expect(turn).toMatch(/paths\.demo\s*===\s*true/);
 
     const runAsk = stripComments(await read("packages/gateway/src/engine/run-ask.ts"));
-    expect(runAsk).toContain("recordEpisodicTurn(p, sessionId, result.reply)");
+    // `storedReply`, not `reply`: the status line names an item, and the summariser must not read it.
+    expect(runAsk).toContain("recordEpisodicTurn(p, sessionId, result.storedReply)");
     expect(runAsk).toContain("recallBlockFor(p, atMs)");
     // The recalled block reaches the agent's input through the one builder (`run-ask/conversational.ts`).
     expect(runAsk).toContain("conversationalAgentParams(p, {");

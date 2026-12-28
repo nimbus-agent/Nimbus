@@ -75,6 +75,9 @@ export function seedItem(
     type?: string;
     externalId: string;
     title: string;
+    url?: string;
+    canonicalUrl?: string;
+    metadata?: Record<string, unknown>;
   },
 ): void {
   const now = Date.now();
@@ -83,6 +86,9 @@ export function seedItem(
     type: fields.type ?? "file",
     externalId: fields.externalId,
     title: fields.title,
+    ...(fields.url === undefined ? {} : { url: fields.url }),
+    ...(fields.canonicalUrl === undefined ? {} : { canonicalUrl: fields.canonicalUrl }),
+    ...(fields.metadata === undefined ? {} : { metadata: fields.metadata }),
     modifiedAt: now,
     syncedAt: now,
   });

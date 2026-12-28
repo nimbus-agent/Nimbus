@@ -60,6 +60,7 @@ export async function executeRunStep(
     const { reply } = await runner({
       agent: p.agent,
       input: prompt,
+      userText: step.run,
       stream: p.stream,
       sendChunk: p.sendChunk,
     });
