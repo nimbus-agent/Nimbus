@@ -216,13 +216,15 @@ describe("a failure before or after the cost rows", () => {
 
   test("a weekly window that fails leaves the whole month unwritten", async () => {
     const full = Array.from({ length: FLEXERA_ROW_LIMIT }, () => row("2026-10-01"));
-    await run(
-      flexera((s, e) => {
-        if (!s.startsWith("2026-10")) return json({ rows: [] });
-        if (s === "2026-10-01" && e === "2026-11-01") return json({ rows: full });
-        return s === "2026-10-01" ? json({ rows: [row(s)] }) : new Response("", { status: 500 });
-      }),
-    );
+    const f = flexera((s, e) => {
+      if (!s.startsWith("2026-10")) return json({ rows: [] });
+      if (s === "2026-10-01" && e === "2026-11-01") return json({ rows: full });
+      return s === "2026-10-01" ? json({ rows: [row(s)] }) : new Response("", { status: 500 });
+    });
+    await run(f);
+    // The first week was read and the second one failed.
+    expect(f.windows).toContainEqual(["2026-10-01", "2026-10-08"]);
+    expect(f.windows).toContainEqual(["2026-10-08", "2026-10-15"]);
     expect(providers()).toEqual([]);
   });
 });
