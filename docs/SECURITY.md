@@ -200,7 +200,7 @@ When an extension's hash check fails (`verifyExtensionsBestEffort` at startup) o
 
 ### IPC Surface
 
-Clients reach the Gateway over a local domain socket (Unix) or named pipe (Windows), created with owner-only permissions (`chmod 0600` on Unix; DACL owner-only on Windows). By default no TCP port is open; the LAN server and the HTTP API below are opt-in.
+Clients reach the Gateway over a local domain socket (Unix) or named pipe (Windows), created with owner-only permissions on Unix (`chmod 0600`). On Windows the pipe has the system's default access list, which lets other accounts of the same computer open it for reading. By default no TCP port is open; the LAN server and the HTTP API below are opt-in.
 
 The optional LAN server (off unless `[federation] enabled = true`) and the auto-updater (`nimbus update`) are guarded by the structural defenses listed in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md): the LAN method allowlist (`I5`), the loopback bind default (`I6`), and updater signature and version checks.
 
@@ -305,7 +305,7 @@ Nimbus is designed to support security-sensitive operational environments. The p
 
 **Audit trail.** Every action the agent takes — including every HITL approval, rejection, and "not required" decision — is recorded in a local SQLite `audit_log` table before the action executes. The log is append-only and BLAKE3-chained (`row_hash`, `prev_hash` columns added by V18); verify integrity with `nimbus audit verify`. Tool-call results are separately captured in `tool_call_log` (the forensic complement to the `<tool_output>` envelope), which is auto-pruned daily per `[audit].tool_call_log_retention_days` (default 90 days; `0` disables); each prune **only appends** a single `tool_call_log.pruned` entry to the chained `audit_log` — the tamper-evident chain itself is never rewritten or truncated. Phase 20 adds shipping to SIEM targets (Splunk, Elastic, Datadog Logs, S3/GCS/Azure Blob) with local retention as fallback.
 
-**What the index holds.** The local index stores item content, not only names, timestamps and URLs. `full` is the default depth: each item's body is kept, up to 16,384 characters for messages, pages and other long text types and 512 for the rest. `nimbus connector reindex <name> --depth metadata_only` lowers it for one connector. Nimbus does not encrypt the index; OS file permissions and disk encryption protect it. Embeddings are computed locally unless you set `[embedding] provider` to `openai` or `hybrid`, which sends text to OpenAI. There is no Nimbus server.
+**What the index holds.** The local index stores item content, not only names, timestamps and URLs. `full` is the default depth: each item's body is kept, up to 16,384 characters for messages, pages and other long text types and 512 for the rest. The depth is set per connector in the desktop app, under Settings → Connectors, and holds for later syncs. `nimbus connector reindex <name> --depth metadata_only` erases the text already stored for one connector, but does not change its depth: later syncs store text again. Nimbus does not encrypt the index; OS file permissions and disk encryption protect it. Embeddings are computed locally unless you set `[embedding] provider` to `openai` or `hybrid`, which sends text to OpenAI. There is no Nimbus server.
 
 **Consent-gated remediation.** Incident response actions (rollback, restart, IaC apply, alert acknowledge) go through the same structural HITL gate as all other write actions. An agent under incident pressure cannot bypass the gate — there is no code path to do so.
 

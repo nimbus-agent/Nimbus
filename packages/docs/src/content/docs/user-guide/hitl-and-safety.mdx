@@ -121,8 +121,10 @@ asking:
 - Listing people, threads, channels, or repositories
 - Running `nimbus query` or `nimbus ask` questions
 
-The principle: **writes, deletions and exports require consent.** Reading data
-— even from a cloud API — does not.
+The principle: **a write, deletion or export that the assistant proposes
+requires consent, and so do `nimbus data export` and `nimbus data delete`.** Some
+commands you type yourself, such as `nimbus clip delete` and `nimbus audit export`,
+run without a consent prompt. Reading data — even from a cloud API — needs none.
 
 ---
 
@@ -177,7 +179,9 @@ nimbus audit export --output /tmp/nimbus-audit.json
 ```
 
 The export is a JSON array of audit records with timestamps, action types,
-the recorded action details, consent decisions, and the hash chain values.
+the recorded action details, consent decisions, and the hash chain values. It
+holds at most 10,000 records, the oldest first: on a longer log the newest
+records are not in it.
 
 ---
 

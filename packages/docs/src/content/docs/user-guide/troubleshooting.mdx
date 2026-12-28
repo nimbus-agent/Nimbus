@@ -22,7 +22,7 @@ nimbus doctor
 - **Bun version** — only when you run Nimbus from source: confirms Bun ≥ 1.2. An installed binary carries its own Bun and prints nothing here.
 - **Vault** — on Linux, verifies `secret-tool` is on PATH; on Windows and macOS, confirms the OS-native store is reachable.
 - **Gateway process** — checks that the Gateway is running and that the IPC socket is reachable.
-- **Config** — reports a `nimbus.toml` that is missing or cannot be read. It does not check the values inside it.
+- **Config** — reports a `nimbus.toml` that is missing or cannot be read. It also warns about tables and keys that nothing reads; those warnings do not change the exit code.
 - **Index** — reports the total number of indexed items; warns if the count is zero (meaning the initial sync has not yet completed).
 - **Connector health** — lists every registered connector with its current health state.
 

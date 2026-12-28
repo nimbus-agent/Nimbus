@@ -141,8 +141,8 @@ Override the interval per connector with `nimbus connector set-interval <service
 ## Indexing depth
 
 Each connector has an **indexing depth** that controls how much of an item's text is written to your
-local index. It is set per connector and enforced on **every** sync — not only when you run
-`reindex` — so a connector below `full` never accumulates bodies between reindexes.
+local index. It is set per connector and enforced on **every** sync, so a connector below `full` never
+accumulates bodies.
 
 | Depth | What lands in the index |
 |---|---|
@@ -154,23 +154,24 @@ Limits are counted in **UTF-16 code units, not bytes** — 16,384 units is 16 Ki
 up to four times that in UTF-8 for scripts outside the Basic Multilingual Plane. Clamping never
 splits a surrogate pair.
 
-Set it with `reindex`:
+Set it in the desktop app, under **Settings → Connectors**. It applies from the next sync on, and
+does not touch text that is already stored. To erase that text too:
 
 ```bash
 nimbus connector reindex slack --depth metadata_only
-nimbus connector reindex gmail --depth full
 ```
+
+This erases the stored text of one connector's items once. It does **not** change the connector's
+depth: unless the depth is lowered in the desktop app as well, later syncs store text again.
 
 Two behaviours worth knowing before you choose:
 
-- **There are two different "defaults" here — do not confuse them.** A newly added connector
-  persists **`full`**, so it indexes bodies from its first sync. But `nimbus connector reindex`
-  persists **`metadata_only`** when you omit `--depth` — the CLI passes that explicitly rather than
-  leaving the setting alone. So running `reindex` without the flag *lowers* a connector from its
-  starting point. Pass `--depth full` to reindex without changing the setting.
-- **Deepening is not retroactive.** Lowering the depth strips or clamps existing rows immediately;
-  raising it cannot bring back text that was never stored, so it reports `0` items affected and
-  applies to future syncs only. To recover discarded bodies, force a fresh sync
+- **`reindex` without `--depth` erases.** A newly added connector starts at **`full`**, so it
+  indexes bodies from its first sync. But `nimbus connector reindex <name>` means
+  `--depth metadata_only` when you omit the flag, and erases the stored text. With `summary` or
+  `full` the command changes nothing and reports `0` items affected.
+- **Deepening is not retroactive.** Raising the depth cannot bring back text that was never stored;
+  it applies to future syncs only. To recover discarded bodies, force a fresh sync
   (`nimbus connector sync <name> --full`) or run `nimbus index rebody --service <name>` on the
   connectors that support it.
 

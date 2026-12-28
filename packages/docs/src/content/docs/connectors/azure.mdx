@@ -18,7 +18,7 @@ The Azure connector indexes the subscriptions your Azure app can read into the l
 nimbus connector auth azure --azure-tenant-id <id> --azure-client-id <id> --azure-client-secret <secret>
 ```
 
-The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.client_id`, and `azure.client_secret`. They are injected into the connector spawn environment as `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET`, and the connector signs in to Azure over HTTPS as that app. All three keys are needed: without them the connector does not start, and an `az login` session is not used.
+The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.client_id`, and `azure.client_secret`. They are injected into the connector spawn environment as `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET`, and the sync and the cost tools sign in to Azure over HTTPS as that app. All three keys are needed: without them the connector does not start. The App Service and AKS tools run the `az` CLI instead, and the saved app does not sign `az` in.
 
 ## Read tools (no HITL)
 
@@ -32,7 +32,7 @@ The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.c
 | `azure_advisor_cost_recommendation_list` | Azure Advisor's cost recommendations for a subscription. |
 | `azure_advisor_recommendation_get` | One Advisor recommendation, by its ARM id. |
 
-The cost tools read and write through the Azure Resource Manager API over HTTPS (`management.azure.com`), with the same service principal. No `az` command runs. The Cost Management query API is rate limited per tenant.
+The cost tools read and write through the Azure Resource Manager API over HTTPS (`management.azure.com`), with the same service principal; they run no `az` command. The Cost Management query API is rate limited per tenant.
 
 ## Write tools (HITL-gated)
 
@@ -53,8 +53,8 @@ The budget writes (connectors 0.29.0) are Wave 4, approved by typing the budget 
 
 ## Platform notes
 
-- No `az` CLI is needed.
-- The tools call `management.azure.com` and `login.microsoftonline.com`; both are on the spawn's network list already.
+- The App Service and AKS tools need the **`az` CLI** on `PATH`. The sync and the cost tools do not.
+- The sync and the cost tools call `management.azure.com` and `login.microsoftonline.com`; both are on the spawn's network list already.
 - The sync lists the subscriptions once per cycle over HTTPS (`management.azure.com`, signing in at `login.microsoftonline.com`) as the saved app. It needs no `az` CLI and no `az login`; without a saved app the connector is not configured. When Azure refuses the app, the run fails and the connector says so.
 
 ## See also
