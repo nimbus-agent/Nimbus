@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798456683869,
+  "lastUpdate": 1798457668184,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4048a14d42c9c83ea16a5268752da8c0f4ca7508",
-          "message": "fix(scripts): harden nine static invariant rules found in the #2090 review (#2093)\n\nNine weaknesses CodeRabbit found in the static invariant rules when\n#2090 moved them into modules. All nine were real. Tests are in the new\n`scripts/structure-audit/invariants/hardening.test.ts`; each failed\nbefore its fix (red-proof: the rule files and `lib.ts` were reverted to\n`main`, the tests run, then the fix re-applied). The auditor still exits\n0 on the real tree; `bun test scripts/structure-audit` 1801 pass;\n`preflight:fast` and `typecheck` pass; `audit:file-size` OK (no baseline\nfile grew; `lib.ts` is 373 lines, new test file under 500).\n\n## 1. D49 consent pin accepted `let`\n- Defect: `(?:const|let)` let a reassignable binding stand as the\nexecutor's consent channel.\n- Fix: `agent-door-order.ts` accepts only `const`.\n- Test: a `let channel = vetoingConsent(...)` reassigned before the\nexecutor is refused; `const` passes.\n- Red-proof: the `let` case failed before.\n\n## 2 and 4. Line numbers wrong after a multi-line template\n- Defect: `stripStringLiterals` blanked every character of a string or\ntemplate body to a space, newlines included, so any scanner counting\nlines on its output (D49 `d49ScanNames`, D45/D48 `checkConfinement`'s\nnetwork scan, and about 17 other `src.slice(0, index).split(\"\\n\")` sites\nin the other invariant modules) reported a line too early and the wrong\nsnippet.\n- Fix: one fix at the root, in `lib.ts`: blanking now keeps `\\n` (length\nis still preserved), so every extracted scanner is correct. This is the\naudit-them-all item: patching each site would have left the next one\nopen.\n- Tests: `createAgentDoor` after a 3-line template is on line 4 (item\n2); a `fetch(` after a 3-line template is on line 4 (item 4; the import\nbranches already counted on comment-free text, only the `code` scans\nwere wrong).\n- Red-proof: both failed with `lib.ts` reverted.\n\n## 3. `createToolCallRe` alias with `$`\n- Defect: a local alias such as `make$Tool` went into a RegExp unescaped\n(`$` became an anchor, so the call was never matched).\n- Fix: every name and namespace goes through `escapeRegex`.\n- Test: `make$Tool(` matches; an ordinary alias, `createTool(` and an\nunrelated name behave as before.\n- Red-proof: failed before.\n\n## 5. Import example inside a string reported as a network import\n- Defect: the D45/D48 import branches read the specifier from\ncomment-free text without checking that the keyword is code.\n- Fix: a `live(m)` check requires the keyword's character to survive\nstring blanking, for the static, dynamic, side-effect and `require`\nbranches (the template branch already did this).\n- Test: text such as `\"do not require('node:http') here\"` is not\nflagged; a real `require`, `await import(...)`, `import x from` and\n`import \"node:net\"` still fail.\n- Red-proof: failed before.\n\n## 6. D23 `runConfined\\n(` evaded the scan\n- Defect: the source was split by line, so a call split across lines was\nmissed.\n- Fix: whole-source matching; the reported line is where the callee\nstarts; exempt files unchanged.\n- Test: split call is reported at its callee line; the exempt gate file\npasses.\n- Red-proof: failed before.\n\n## 7. D32(c) matched `test-capture-gate.ts`\n- Defect: `[^\"']*capture-gate` matched any module name ending in\n`capture-gate`.\n- Fix: the path prefix must end in `/` (`(?:[^\"']*\\/)?capture-gate`), in\nboth alternatives.\n- Test: `./test-capture-gate.ts` is not flagged; `capture-gate`,\n`capture-gate.ts`, a re-export and a dynamic import still are.\n- Red-proof: failed before.\n\n## 8. D29(b) `network: [ ]` reported nonempty\n- Defect: `\\[\\s*(?!\\])` backtracked so `[ ]` read as nonempty.\n- Fix: `\\[(?!\\s*\\])`.\n- Test (on the one definition file the rule scans): `[ ]`, `[]` and a\nnewline-only array are empty; `[ \"a\" ]`, `[\"a\"]` and a multi-line\nnonempty array are reported.\n- Red-proof: failed before.\n\n## 9. D42 `d42CallArgs` counted commas in type arguments\n- Defect: `identity<A, B>(v)` at depth 1 added a separator, so an\n8-argument `new ToolExecutor(...)` read as 9.\n- Fix: no parser (the auditor does not import one here); a `<` glued to\nan identifier that closes as a type-argument list (only type-ish\ncharacters, `=>` not a closer) is skipped. A comparison with spaces, or\none that does not close that way, is unaffected.\n- Test: 8-argument calls with `identity<A, B>(h)` and nested `Map<A, B>`\npass; real 9-argument calls (with and without a generic) are refused; `h\n< i, j > k` is still counted as two arguments.\n- Stated bound: `a<b, c>d` written with no spaces would be read as a\ntype list; no such code exists and the real tree is clean.\n- Red-proof: failed before.\n\n## Docs\nCLAUDE.md, GEMINI.md, roadmap, architecture, docs/README and\ncli-reference are unchanged: this tightens the auditor's own\nimplementation and adds tests; no rule number, invariant, count, command\nor behaviour a user sees changes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved automated project checks for consent setup, import and\nnetwork access patterns, multiline calls, generic arguments, and empty\nnetwork settings.\n* Improved handling of escaped names and source text so checks report\nviolations more accurately, including their locations.\n* Tightened matching for capture-gate modules and ensured checks\ndistinguish real code from string and comment contents.\n\n* **Tests**\n  * Added regression coverage for check behavior and edge cases.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T12:47:26Z",
-          "tree_id": "5fbdae23147a701cca6ac75c778a7280f26e67a7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4048a14d42c9c83ea16a5268752da8c0f4ca7508"
-        },
-        "date": 1795439193941,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 183.32242170000097,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 182.32566419999858,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 209.0449036499991,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3abd9136402909a7dc9579042d23a35686d892fe",
+          "message": "fix(automation): a watcher for one person's incidents fires (#2779)\n\n## Summary\n\nA watcher can be limited to items that belong to one person (\"fire only when the incident belongs to Dana\"). No such watcher ever fired. Three faults, one behind the other:\n\n1. **The item was looked up under the wrong id.** `itemMatchesGraphPredicate` built the item's graph node from the id the item has at its service; the graph keys an item's node by the item's own id. Nothing could match. The tests built their graph with the same wrong id, so they passed.\n2. **It did not know that an incident is assigned to somebody.** `owned_by` looked for `authored`, `opened` and `posted`. Of the three things a watcher can look at (alert, incident, deployment), only an incident has a person at all, and its edge is `assigned`.\n3. **It looked at the five newest arrivals only**, and asked about the person afterwards. When six incidents arrived together, the one that belonged to the person could be left out.\n\nNow the watcher fires for the incidents assigned to that person, also when many others arrive at the same time, and also after that person was merged with another (`currentPersonId`, from #2743).\n\n- `automation/graph-predicate.ts`: `graphPredicateMatcher` replaces `itemMatchesGraphPredicate`. It looks the person up once, then asks for each item whether the edge exists, instead of walking the graph from every item.\n- `automation/watcher-engine.ts`: with a person or a graph condition the query has no limit, and a fire still holds the five newest that match. Without one nothing changes.\n- **The count in the desktop app's form** (\"N matching items\") counted every type of item since 1970. It covers the last 30 days and only what the watcher looks at. `watcher.validateCondition` takes an optional `conditionType` for that; without it the answer is the same as before, for an older desktop app.\n- **Documents:** the guide's example named a person in a way that exists nowhere (`person:alice@…`). The guide, `docs/architecture.md`, the roadmap row and the IPC skill now say what works.\n\n## Stated bounds\n\n- Only incidents have such a person in the index. A watcher on alerts or deployments with a person matches nothing, as before.\n- `upstream_of` and `downstream_of` match nothing for the three things a watcher can look at. Their descriptions say so now. Whether to remove the two is a question for the owner.\n\n## Who must act\n\nWhoever has a watcher with a person that is not an id of `nimbus people search`: delete it and create it again.\n\n## Test plan\n\n- `watcher-engine.owned-by.test.ts` (new) uses the rows a real PagerDuty sync writes: the watcher fires for the assigned person and not for another one, with more arrivals than one fire holds, and after a merge of two people. On the code before this change these four fail; the fifth, that switching graph conditions off still fires for everybody, passes on both.\n- `graph-predicate.test.ts` is rewritten on graphs built by the real writers.\n- 1,185 tests in `automation/`, `graph/` and `ipc/automation-rpc` and the desktop tests of the form pass; `preflight:fast` passes. Not tried in a real desktop window.\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T13:23:57+02:00",
+          "tree_id": "3d4177d7abadbcc87a5f23ef2ed782c97f732277",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3abd9136402909a7dc9579042d23a35686d892fe"
+        },
+        "date": 1798457661142,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 301.0417309999975,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 300.09085904999813,
             "unit": "ms"
           }
         ]
