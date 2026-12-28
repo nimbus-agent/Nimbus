@@ -4609,7 +4609,8 @@ const streamReq: JSONRPCRequest = {
 //   `packages/gateway/src/ipc/proof/ipc-proof-server.ts`.
 //   The key file's OS-specific create/verify is the PAL module
 //   `packages/gateway/src/platform/owner-only-file.ts`
-//   (Windows: `packages/gateway/src/platform/win32-owner-only-file.ts` + the pure SDDL check
+//   (Windows: `packages/gateway/src/platform/win32-owner-only-file.ts`, and for the named pipe itself, right
+//   after the listen, `packages/gateway/src/platform/win32-owner-only-pipe.ts` + the pure SDDL check
 //   `packages/gateway/src/platform/owner-only-sddl.ts`, which also
 //   accepts a well-known account's alias such as SY or LA); `packages/gateway/src/ipc/proof/` never branches on the OS.
 //   Forbidden over LAN; not renderer-exposed. Client side: every CLI connection is a
