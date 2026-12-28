@@ -190,6 +190,10 @@ async function runShareInbox(c: ShareIpc, all: boolean): Promise<void> {
   const { inbox } = await c.call<{
     inbox: Array<{ contentHash: string; kind: string; originLabel: string; hops: number }>;
   }>("share.inbox", { all });
+  if (inbox.length === 0) {
+    console.log("No received shares.");
+    return;
+  }
   for (const row of inbox) {
     const chip = formatAttributionChipInline({ originLabel: row.originLabel, hops: row.hops });
     console.log(`${chip}  ${row.contentHash}  ${row.kind}`);

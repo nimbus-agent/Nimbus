@@ -199,6 +199,12 @@ describe("runShareCommand — inbox attribution chip", () => {
     expect(out.stdout).toContain("forwarded from bob, 1 hop away  h1  recipe");
     expect(out.stdout).toContain("forwarded from carol, 3 hops away  h2  transcript");
   });
+
+  test("an empty inbox says so instead of printing nothing", async () => {
+    const { client } = fakeClient({ inbox: [] });
+    await runShareCommand(client, { kind: "inbox", all: false });
+    expect(out.stdout.trim()).toBe("No received shares.");
+  });
 });
 
 describe("runShare argument-error path", () => {
