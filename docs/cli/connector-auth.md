@@ -46,10 +46,10 @@ nimbus connector auth circleci       # API token
 # comes from the gitlab connector, authenticated above)
 
 # Cloud platforms / infrastructure
-nimbus connector auth aws
-nimbus connector auth azure
-nimbus connector auth gcp
-nimbus connector auth kubernetes
+nimbus connector auth aws            # --aws-profile <name>, or --aws-access-key <id> --aws-secret-key <key> with --aws-region <region> or --aws-profile <name>
+nimbus connector auth azure          # --azure-tenant-id <id> --azure-client-id <id> --azure-client-secret <secret>
+nimbus connector auth gcp            # --gcp-credentials-json <path> [--gcp-project-id <id>]; without a project id, the project the key file names; refused when it names none
+nimbus connector auth kubernetes     # --kubeconfig <path> [--context <name>]
 nimbus connector auth iac            # IaC CLIs (enable flag)
 
 # Observability / incident

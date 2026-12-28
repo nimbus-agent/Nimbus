@@ -116,16 +116,6 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
     {
       label: "gcp key mode",
       service: "gcp",
-      fields: { credentialsJsonPath: "/sa.json" },
-      plan: [
-        "write:gcp.credentials_json_path=/sa.json",
-        "delete:gcp.auth_source",
-        "delete:gcp.project_id",
-      ],
-    },
-    {
-      label: "gcp key mode + project",
-      service: "gcp",
       fields: { credentialsJsonPath: "/sa.json", projectId: " p " },
       plan: [
         "write:gcp.credentials_json_path=/sa.json",

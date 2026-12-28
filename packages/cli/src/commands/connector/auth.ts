@@ -52,6 +52,8 @@ type AuthReply = {
   verified?: "verified" | "unverified" | null;
   /** The stopped or waiting connectors the sign-in started again. */
   restarted?: string[];
+  /** Google Cloud: no project was given, so the gateway took the one the key file names. */
+  keyFileProject?: string;
 };
 
 async function authCallWithTimeoutGuidance(
@@ -114,7 +116,10 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
   // finishes the flow after the client gives up, so a sign-in completed past the deadline still
   // stores a credential while the user has been told it timed out. The CLI's report and the
   // vault's state then disagree with no way to tell which happened.
-  const res = await authCallWithTimeoutGuidance(params, service);
+  printSignInResult(await authCallWithTimeoutGuidance(params, service));
+}
+
+function printSignInResult(res: AuthReply): void {
   // Report only what was actually checked. "Signed in" claimed more than the
   // command ever verified — for the connectors with no probe it would keep
   // claiming it.
@@ -162,6 +167,11 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     }
   } else {
     console.log(`Scopes: ${res.scopesGranted.join(", ")}`);
+  }
+  if (res.keyFileProject !== undefined) {
+    console.log(
+      `Project: ${res.keyFileProject} (the key file names it). To index another one, sign in again with --gcp-project-id <id>.`,
+    );
   }
   if (res.restarted !== undefined && res.restarted.length > 0) {
     console.log(`Syncing again: ${res.restarted.join(", ")}`);

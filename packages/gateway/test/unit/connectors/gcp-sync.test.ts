@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { createGcpSyncable } from "../../../src/connectors/gcp-sync.ts";
+import { SyncRequestFailedError } from "../../../src/sync/types.ts";
 import {
   type ConnectorSyncFixture,
   createConnectorSyncFixture,
@@ -48,27 +49,28 @@ describe("gcp-sync — credential short-circuits", () => {
     });
   });
 
-  test("missing project_id (cred path only) → noop", async () => {
-    await withIsolatedFixture(async (iso) => {
-      await iso.vault.set("gcp.credentials_json_path", CRED_PATH);
-      await createGcpSyncable(ENSURE_MCP).sync(iso.createSyncContext("gcp"), null);
-      expect(iso.spawnMock.calls).toHaveLength(0);
-    });
-  });
+  // A key without a project was stored by a sign-in of an older version. It indexes nothing, and says so.
+  test.each([
+    ["missing", null],
+    ["whitespace-only", "   "],
+  ])(
+    "%s project_id beside a key file → the run fails and names what is missing",
+    async (_what, project) => {
+      await withIsolatedFixture(async (iso) => {
+        await iso.vault.set("gcp.credentials_json_path", CRED_PATH);
+        if (project !== null) await iso.vault.set("gcp.project_id", project);
+        const run = createGcpSyncable(ENSURE_MCP).sync(iso.createSyncContext("gcp"), null);
+        await expect(run).rejects.toThrow("gcp: no project id is stored, sign in again");
+        await expect(run).rejects.toBeInstanceOf(SyncRequestFailedError);
+        expect(iso.spawnMock.calls).toHaveLength(0);
+      });
+    },
+  );
 
   test("whitespace-only credentials_json_path → noop", async () => {
     await withIsolatedFixture(async (iso) => {
       await iso.vault.set("gcp.credentials_json_path", "   ");
       await iso.vault.set("gcp.project_id", PROJECT_ID);
-      await createGcpSyncable(ENSURE_MCP).sync(iso.createSyncContext("gcp"), null);
-      expect(iso.spawnMock.calls).toHaveLength(0);
-    });
-  });
-
-  test("whitespace-only project_id → noop", async () => {
-    await withIsolatedFixture(async (iso) => {
-      await iso.vault.set("gcp.credentials_json_path", CRED_PATH);
-      await iso.vault.set("gcp.project_id", "   ");
       await createGcpSyncable(ENSURE_MCP).sync(iso.createSyncContext("gcp"), null);
       expect(iso.spawnMock.calls).toHaveLength(0);
     });

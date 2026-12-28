@@ -1,3 +1,5 @@
+import { delimiter, resolve } from "node:path";
+
 import { type ConnectorAuthParams, firstEnvTrimmed } from "./auth-env.ts";
 
 export function applyAwsConnectorAuth(
@@ -83,7 +85,8 @@ export function applyGcpConnectorAuth(
       "GCP requires --gcp-credentials-json <path> (or set GOOGLE_APPLICATION_CREDENTIALS / NIMBUS_GCP_CREDENTIALS_JSON)",
     );
   }
-  p.gcpCredentialsJsonPath = pathRaw;
+  // In full: the gateway runs in another folder than this command.
+  p.gcpCredentialsJsonPath = resolve(pathRaw);
   const proj =
     flags.gcpProjectId?.trim() ||
     firstEnvTrimmed(["NIMBUS_GCP_PROJECT_ID", "GOOGLE_CLOUD_PROJECT"]);
@@ -99,6 +102,14 @@ export function applyIacConnectorAuth(p: ConnectorAuthParams, enable: boolean | 
   p.iacOptIn = true;
 }
 
+/** Full paths for the gateway, which runs in another folder. `KUBECONFIG` may hold a list, so each entry is completed. */
+function fullPaths(list: string): string {
+  return list
+    .split(delimiter)
+    .map((entry) => (entry === "" ? entry : resolve(entry)))
+    .join(delimiter);
+}
+
 export function applyKubernetesConnectorAuth(
   p: ConnectorAuthParams,
   kubeconfig: string | undefined,
@@ -110,7 +121,7 @@ export function applyKubernetesConnectorAuth(
       "Kubernetes requires --kubeconfig <path> or env NIMBUS_KUBECONFIG / KUBECONFIG (vault key kubernetes.kubeconfig)",
     );
   }
-  p.kubeconfigPath = pathRaw;
+  p.kubeconfigPath = fullPaths(pathRaw);
   if (context !== undefined && context.trim() !== "") {
     p.context = context.trim();
   }
