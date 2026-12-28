@@ -1,2 +1,0 @@
-- **2026-12-28: pairing two gateways from the terminal works on any port (`packages/cli/src/commands/team/args.ts`; no schema, invariant or IPC change).**
-  What changed: `nimbus team pair <host>:<port> <code>`, the form the CLI reference shows, now connects to that port; it used to look up a computer called `host:port`. Without a port it still uses 7475. `nimbus lan status` prints the listening address instead of `[object Object]`. `nimbus lan open` refuses, with the reason, when `nimbus panic` has stopped the LAN listener, instead of printing a code nobody can use.

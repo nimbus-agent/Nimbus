@@ -1,3 +1,0 @@
-- **2026-12-28: a question about mails, issues or documents is no longer taken for a file search (`packages/gateway/src/engine/router.ts`, `engine/run-ask/file-search.ts`; no schema, invariant or IPC change).**
-  What changed: since 12.24.0 `nimbus ask "Which mails mention a refund?"` could be read as a search for a file name. Without a `[[filesystem.roots]]` folder the whole reply was then how to set one up. The model's instructions now say that a file search is about the names of files on this computer. With no folder set up, one line says so and the answer from the index follows.
-  Measured on `qwen3:14b` with 25 questions: 9 were classified wrongly before, 0 after; 1 of 22 further questions was, and it still gets the answer from the index.
