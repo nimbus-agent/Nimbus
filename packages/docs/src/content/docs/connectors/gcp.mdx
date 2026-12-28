@@ -15,7 +15,7 @@ The GCP connector indexes project metadata into the local SQLite index and expos
 ## Authenticate
 
 ```bash
-nimbus connector auth gcp
+nimbus connector auth gcp --gcp-credentials-json <path> --gcp-project-id <id>
 ```
 
 Stored in the Vault as `gcp.credentials_json_path` and `gcp.project_id`. The credentials JSON path is exported into the connector spawn as both `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE`, which `gcloud` reads for its own authentication, and `GOOGLE_APPLICATION_CREDENTIALS`, which Google client libraries pick up as Application Default Credentials.
@@ -25,6 +25,7 @@ Stored in the Vault as `gcp.credentials_json_path` and `gcp.project_id`. The cre
 | Tool | Purpose |
 |---|---|
 | `gcp_cloud_run_service_list` | List Cloud Run services in a region. |
+| `gcp_gke_workload_get` | One GKE deployment: replicas, rollout state and images. |
 | `gcp_cost_list` | Spend from the Cloud Billing export to BigQuery as cost rows, by day or month, grouped by up to two dimensions or labels (connectors 0.30.0). |
 | `gcp_budget_list` | The budgets on a billing account. |
 | `gcp_budget_get` | One budget, by its full name (`billingAccounts/<account>/budgets/<id>`). |
@@ -40,7 +41,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | Tool | Purpose |
 |---|---|
 | `gcp_cloud_run_deploy` | Deploy a container image to Cloud Run. |
-| `gcp_gke_workload_restart` | Restart a GKE deployment rollout via `kubectl` (uses current cluster credentials). |
+| `gcp_gke_workload_restart` | Restart a GKE deployment rollout via `kubectl` (fetches cluster credentials into a private kubeconfig; yours is not read). |
 | `gcp_budget_create` | Create a budget on a billing account, with one to ten alert thresholds. |
 | `gcp_budget_update` | Change a budget's display name, limit, thresholds or notification channels. |
 | `gcp_budget_delete` | Delete a budget, with its thresholds and notifications. |
@@ -54,7 +55,7 @@ The budget writes (connectors 0.30.0) are Wave 4. An update or delete is approve
 ## Platform notes
 
 - Requires the **`gcloud` CLI** on `PATH` — the MCP server invokes it via `Bun.spawn(["gcloud", ...])`.
-- `gcp_gke_workload_restart` additionally requires **`kubectl`** on `PATH` and a configured cluster context.
+- `gcp_gke_workload_restart` additionally requires **`kubectl`** on `PATH`.
 - The cost tools call `bigquery.googleapis.com`, `billingbudgets.googleapis.com` and `recommender.googleapis.com`, which the spawn adds to its network list, and `oauth2.googleapis.com` for the token, which it already has. The identity needs BigQuery Data Viewer on the export dataset and BigQuery Job User where the query runs (`gcp_cost_list`); Billing Account Viewer to read budgets and Billing Account Costs Manager to change them; and the recommender's viewer role (such as Compute Recommender Viewer) to read recommendations, its admin role (such as Compute Recommender Admin) to mark them.
 
 ## See also

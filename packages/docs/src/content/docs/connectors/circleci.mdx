@@ -15,7 +15,7 @@ The CircleCI connector indexes pipeline runs into the local SQLite index and exp
 ## Authenticate
 
 ```bash
-nimbus connector auth circleci
+nimbus connector auth circleci --token <token>
 ```
 
 Stored in the Vault as `circleci.api_token` and injected at spawn as `CIRCLECI_API_TOKEN`. The MCP server uses the `Circle-Token` header against `circleci.com/api/v2`.
@@ -25,6 +25,7 @@ Stored in the Vault as `circleci.api_token` and injected at spawn as `CIRCLECI_A
 | Tool | Purpose |
 |---|---|
 | `circleci_job_artifacts` | List artifact metadata for a job number under a project. |
+| `circleci_job_get` | Get one job by project slug and job number. |
 | `circleci_job_list` | List jobs for a workflow. |
 | `circleci_pipeline_get` | Get a pipeline by UUID. |
 | `circleci_pipeline_list` | List pipelines for a CircleCI project. |

@@ -26,7 +26,7 @@ description: >
 
 ## File Naming & Location
 
-**Colocation is the default, and it is the majority.** ~1,225 test files sit next to the code they test as `packages/*/src/**/<module>.test.ts`; ~366 live under a package's `test/` tree (counted 2026-10-03). A new unit test for a source module goes **beside that module**, not into `test/unit/`:
+**Colocation is the default, and it is the majority.** Most test files sit next to the code they test, as `packages/*/src/**/<module>.test.ts`; fewer live under a package's `test/` tree. A new unit test for a source module goes **beside that module**, not into `test/unit/`:
 
 ```
 packages/gateway/src/engine/executor.ts
@@ -42,7 +42,7 @@ packages/<pkg>/test/
   e2e/scenarios/<scenario>.e2e.test.ts     e.g. scenarios/decisions.e2e.test.ts
 ```
 
-UI tests (Vitest) are grouped by kind — there are **no** flat files directly under `packages/ui/test/`:
+UI tests (Vitest) are grouped by kind — in folders (only `capabilities-cover-plugin-imports.test.ts` sits flat under `packages/ui/test/`):
 ```
 packages/ui/test/
   components/   e.g. components/GatewayOfflineBanner.test.tsx, components/hitl/HitlPopupPage.test.tsx
@@ -77,7 +77,7 @@ packages/gateway/src/ipc/testing/registry-rpc.test-helpers.ts      ← what they
 
 **The live list is `SCOPE_GATES` in [`scripts/coverage-floor/check-scopes.ts`](../../scripts/coverage-floor/check-scopes.ts) — read it, do not trust a copy.**
 
-This section used to hold a nine-row table. It had drifted badly: three of its rows named scopes that do not exist (`engine.askStream streaming path`, `Data export/import + audit chain`, `New subsystems`), and it omitted **nineteen** of the twenty-four scopes then enforced (twenty-three today: the `MCP connectors` scope left with the connectors in #1347). A hand-maintained duplicate of two dozen numbers is a drift generator, so it is deliberately not reproduced here.
+The floors are deliberately not copied here: a hand-kept copy drifts.
 
 Two gates, run by `audit:coverage-scopes` over the merged lcov:
 
@@ -160,33 +160,7 @@ job**, not just the conclusion.
 
 ## Awaiting an unref'd timer hangs the file when it runs alone on Windows
 
-Some production timers are `unref()`'d: the federation consent broker's TTL safety-net on purpose,
-so a pending consent never holds the gateway open; the preflight runner's kill timer too, though in
-production the child it guards is a ref'd handle until it exits. A test that awaits a promise only
-such a timer can settle, with fakes in place of whatever keeps the loop alive in production — or
-only an `AbortSignal.timeout()`, whose timer is unref'd too — passes on Linux and in the whole-repo
-run, yet `bun test <that file>` on Windows spins one core at 100% forever and never prints a
-result. Measured on Bun 1.3.14, what CI's `1.3` pin resolves to: Windows services every JS timer
-through one libuv timer that is ref'd only while some ref'd JS timer exists, and the promise wait
-does not drain due timers by itself the way the POSIX loop does, so neither the unref'd timer nor
-`bun test`'s own per-test timeout ever fires. The combined run passes only because an earlier file
-happens to leave a ref'd handle alive. Bun 1.4.2 no longer hangs here, so this section, and the
-helper below, can go once the repo moves to Bun 1.4.
-
-Await it through `awaitHoldingEventLoop` (`packages/gateway/src/testing/hold-event-loop.ts`), which
-holds one ref'd interval until the await settles or the test ends, whichever comes first: the
-production timer stays unref'd and stays the only thing that settles the promise, and a test that
-times out cannot leak the hold into the tests after it. Prefer it to dropping a deliberate
-production `unref()` or to resolving the promise by hand — both stop the test from exercising the
-real timer. To check a suspect file, run it alone under a hard cap (`timeout 60 bun test <file>`
-from Git Bash): exit 124 with no pass/fail line, after a minute of one core at 100%, is this hang.
-
-A timer merely left PENDING is a different matter and hangs nothing: `bun test` exits with timers
-still pending, ref'd or not (measured on Windows and Linux, Bun 1.3.14). Clear it anyway, because a
-ref'd one keeps the loop alive for every later test in the process, which is exactly how this hang
-gets hidden in a combined run. Until 2026-10 several comments in the gateway and in
-`.claude/agents/` blamed a pending timer for hanging `bun test` teardown; that was measured false
-and they were corrected.
+Some production timers are `unref()`'d, such as the federation consent broker's TTL safety net. Bun before 1.4 could hang for ever on Windows when a test file, run alone, awaited a promise that only such a timer could settle. The repository now runs Bun 1.4. Some tests still await through `awaitHoldingEventLoop` (`packages/gateway/src/testing/hold-event-loop.ts`), which holds a ref'd interval until the await settles or the test ends.
 
 ---
 
@@ -314,8 +288,7 @@ called an `agent.getSubTaskPlan` method; no such IPC method exists.)
 it('transitions to rate_limited on 429', async () => {
   mockMcpServer.respondWith(429);
   await scheduler.runOnce('github');
-  const state = await db.get('SELECT health FROM sync_state WHERE service = ?', 'github');
-  expect(state.health).toBe('rate_limited');
+  expect(getConnectorHealth(db, 'github').state).toBe('rate_limited');
 });
 ```
 
@@ -364,8 +337,8 @@ Every PR touching `executor.ts` or vault code must include tests for:
 # Unit + integration (Gateway and CLI)
 bun test
 
-# With coverage
-bun test --coverage
+# Coverage, as CI measures it (`bun test --coverage` writes nothing: bunfig.toml turns it off)
+bun run audit:coverage-floor:build-lcov
 
 # UI components only
 cd packages/ui && bunx vitest run
@@ -391,7 +364,7 @@ NIMBUS_RUN_QUERY_BENCH=1 bun test
 
 | Trigger | Jobs |
 |---|---|
-| PR opened/updated | `pr-quality` on Ubuntu: lint (Biome), typecheck, unit + integration tests, `bun audit` — **plus** `pr-quality-cross-platform`: one `macos-15` leg and one `windows-2025` leg, each running the same whole-repo `bun test packages/gateway packages/cli scripts` as the push matrix, in one process |
+| PR opened/updated | `pr-quality` on Ubuntu: lint (Biome), typecheck, unit + integration tests, `bun audit` — **plus** `pr-quality-cross-platform`: one `macos-15` leg and one `windows-2025` leg, each running the same whole-repo `bun test packages/gateway packages/cli packages/registry-format scripts --parallel` as the push matrix, in two shards |
 | Push to `main` / `develop` | Full 3-platform matrix: `windows-2025`, `macos-15`, `ubuntu-24.04` |
 | Push to `main` | E2E Desktop (Playwright + Tauri WebDriver) on all three platforms — not on release tags; on a PR only with the `ci:e2e-desktop` label and changes under `packages/ui/` |
 
