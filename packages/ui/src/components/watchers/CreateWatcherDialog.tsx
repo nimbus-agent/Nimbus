@@ -81,7 +81,9 @@ export function CreateWatcherDialog({ onClose, onCreated }: Readonly<CreateDialo
         />
       )}
 
-      <p className="text-sm text-neutral-500">When it fires, Nimbus shows a notification.</p>
+      <p className="text-sm text-[var(--color-fg-muted)]">
+        When it fires, Nimbus shows a notification.
+      </p>
     </FormDialog>
   );
 }

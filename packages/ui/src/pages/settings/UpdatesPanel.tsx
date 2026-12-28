@@ -62,7 +62,7 @@ export function UpdatesPanel() {
             <p className="text-sm">Updates are off: {view.reason ?? "not supported here"}.</p>
           )}
           {view.lastError !== null && (
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm text-[var(--color-danger-text)]">
               {view.lastError.kind === "rollback"
                 ? `The rollback to ${view.lastError.targetVersion} did not happen: `
                 : `The update to ${view.lastError.targetVersion} did not install: `}

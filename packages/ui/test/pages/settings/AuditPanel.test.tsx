@@ -120,7 +120,7 @@ describe("AuditPanel", () => {
     renderAt("/settings/audit");
     await waitFor(() => expect(screen.getAllByTestId("audit-row")).toHaveLength(4));
     expect(screen.getByText("standing_approved", { selector: "span" }).className).toContain(
-      "text-green-600",
+      "text-[var(--color-ok)]",
     );
     const select = screen.getByLabelText("Outcome filter") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: "standing_approved" } });

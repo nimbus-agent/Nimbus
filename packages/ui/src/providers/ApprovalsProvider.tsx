@@ -1,4 +1,5 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { emit } from "@tauri-apps/api/event";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApprovalsContext,
   type ApprovalsState,
@@ -34,9 +35,15 @@ export function ApprovalsProvider({ children }: { readonly children: ReactNode }
     underWay.current = false;
     setLast({ id, actionType, ended });
   }, []);
+  const proposals = useMemo(() => asProposals(data), [data]);
+  const waiting = proposals?.length ?? 0;
+  useEffect(() => {
+    // The tray's "Approvals (2)".
+    emit("tray://approvals-waiting", waiting).catch(() => undefined);
+  }, [waiting]);
   const value = useMemo<ApprovalsState>(
-    () => ({ proposals: asProposals(data), error, refetch, last, approve }),
-    [data, error, refetch, last, approve],
+    () => ({ proposals, error, refetch, last, approve }),
+    [proposals, error, refetch, last, approve],
   );
   return <ApprovalsContext.Provider value={value}>{children}</ApprovalsContext.Provider>;
 }

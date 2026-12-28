@@ -94,7 +94,7 @@ export function SaveWorkflowDialog({
       </label>
 
       {schedule !== null && (
-        <p className="text-sm text-neutral-500">
+        <p className="text-sm text-[var(--color-fg-muted)]">
           Runs on a schedule: {scheduleTz === null ? schedule : `${schedule} (${scheduleTz})`}.
           Saving keeps it.
         </p>

@@ -87,13 +87,13 @@ describe("WorkflowRunHistoryDrawer — rendering", () => {
     render(drawer("alpha"));
 
     const done = await screen.findByText("done");
-    expect(done.className).toContain("text-green-700");
-    expect(screen.getByText("error").className).toContain("text-red-600");
+    expect(done.className).toContain("text-[var(--color-ok)]");
+    expect(screen.getByText("error").className).toContain("text-[var(--color-danger-text)]");
     const running = screen.getByText("running");
-    expect(running.className).toContain("text-neutral-600");
-    expect(running.className).not.toContain("text-green-700");
+    expect(running.className).toContain("text-[var(--color-fg-muted)]");
+    expect(running.className).not.toContain("text-[var(--color-ok)]");
     const preview = screen.getByText("preview (done)");
-    expect(preview.className).toContain("text-amber-600");
+    expect(preview.className).toContain("text-[var(--color-warning-text)]");
     expect(preview.className).toContain("italic");
   });
 

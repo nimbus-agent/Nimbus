@@ -20,10 +20,10 @@ function formatTimestamp(ms: number): string {
 }
 
 function statusColor(status: string, dryRun: boolean): string {
-  if (dryRun) return "text-amber-600 italic";
-  if (status === "error") return "text-red-600";
-  if (status === "done") return "text-green-700";
-  return "text-neutral-600";
+  if (dryRun) return "text-[var(--color-warning-text)] italic";
+  if (status === "error") return "text-[var(--color-danger-text)]";
+  if (status === "done") return "text-[var(--color-ok)]";
+  return "text-[var(--color-fg-muted)]";
 }
 
 function formatStatus(status: string, dryRun: boolean): string {
@@ -39,26 +39,28 @@ export function WorkflowRunHistoryDrawer({
 
   return (
     <tr>
-      <td colSpan={colSpan} className="py-2 px-3 bg-neutral-50 dark:bg-neutral-900">
+      <td colSpan={colSpan} className="py-2 px-3 bg-[var(--color-bg-subtle)]">
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm font-semibold">Last {HISTORY_LIMIT} runs</span>
           <button
             type="button"
             onClick={onClose}
-            className="text-xs text-neutral-500 hover:text-neutral-700"
+            className="text-xs text-[var(--color-fg-muted)] hover:text-[var(--color-fg)]"
           >
             Close
           </button>
         </div>
-        {error && <p className="text-red-600 text-xs">{error}</p>}
-        {runs === null && !error && <p className="text-xs text-neutral-500">Loading…</p>}
+        {error && <p className="text-[var(--color-danger-text)] text-xs">{error}</p>}
+        {runs === null && !error && (
+          <p className="text-xs text-[var(--color-fg-muted)]">Loading…</p>
+        )}
         {runs !== null && runs.length === 0 && (
-          <p className="text-xs text-neutral-500">No runs yet.</p>
+          <p className="text-xs text-[var(--color-fg-muted)]">No runs yet.</p>
         )}
         {runs !== null && runs.length > 0 && (
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-neutral-500">
+              <tr className="text-[var(--color-fg-muted)]">
                 <th className="text-left px-2 py-1">Started</th>
                 <th className="text-left px-2 py-1">Duration</th>
                 <th className="text-left px-2 py-1">Status</th>
@@ -78,7 +80,7 @@ export function WorkflowRunHistoryDrawer({
                   <td className="px-2 py-1">
                     <Link
                       to={`/settings/audit?runId=${encodeURIComponent(r.id)}`}
-                      className="text-blue-600 hover:underline"
+                      className="text-[var(--color-accent)] hover:underline"
                     >
                       View audit entry
                     </Link>

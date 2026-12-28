@@ -63,7 +63,7 @@ describe("PendingUpdates", () => {
     render(<PendingUpdates offline={false} />);
     const badge = await screen.findByTestId("publisher-badge-com.x.a");
     expect(badge.textContent).toBe("Verified publisher @acme-dev");
-    expect(badge.className).toContain("text-green-700");
+    expect(badge.className).toContain("text-[var(--color-ok)]");
   });
 
   it("shows the score comparison the gateway sent on the row, as text (project 6 PR 2)", async () => {

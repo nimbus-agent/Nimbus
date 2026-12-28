@@ -90,11 +90,15 @@ export function MigrationsSection({
   return (
     <section
       data-testid="pending-migrations"
-      className="border rounded p-4 bg-amber-50 border-amber-300 flex flex-col gap-3"
+      className="border rounded p-4 bg-[var(--color-warning-bg)] border-[var(--color-warning-border)] flex flex-col gap-3"
     >
       <h2 className="text-lg font-semibold">Pending migrations</h2>
       {shownMigrationError !== null && (
-        <p className="text-red-600 text-sm" role="alert" data-testid="migration-error">
+        <p
+          className="text-[var(--color-danger-text)] text-sm"
+          role="alert"
+          data-testid="migration-error"
+        >
           {shownMigrationError}
         </p>
       )}
@@ -105,29 +109,32 @@ export function MigrationsSection({
             <li
               key={m.id}
               data-testid={`pending-migration-row-${m.id}`}
-              className="flex items-center justify-between gap-3 border-b border-amber-200 pb-2"
+              className="flex items-center justify-between gap-3 border-b border-[var(--color-warning-border)] pb-2"
             >
               <div className="flex flex-col">
                 <span className="font-mono text-sm">
                   <strong>{m.legacyServiceId}</strong>{" "}
-                  <span className="text-neutral-600">
+                  <span className="text-[var(--color-fg-muted)]">
                     → {m.extensionId}
                     {m.version === null ? "" : ` ${m.version}`}
                   </span>
                 </span>
                 {m.state === "failed" ? (
-                  <span className="text-xs text-red-600" data-testid={`migration-failed-${m.id}`}>
+                  <span
+                    className="text-xs text-[var(--color-danger-text)]"
+                    data-testid={`migration-failed-${m.id}`}
+                  >
                     Migration failed: {m.error ?? "unknown error"}.
                     {failedMigrationNextStep(m.error)}
                   </span>
                 ) : (
-                  <span className="text-xs text-neutral-500">
+                  <span className="text-xs text-[var(--color-fg-muted)]">
                     Paused until you keep it as a signed extension.
                   </span>
                 )}
                 {isKeeping && (
                   <span
-                    className="text-xs text-neutral-600"
+                    className="text-xs text-[var(--color-fg-muted)]"
                     data-testid={`migration-waiting-${m.id}`}
                   >
                     Waiting for your answer in the approval window…
@@ -143,7 +150,7 @@ export function MigrationsSection({
                   onClick={() => {
                     void handleKeep(m.id);
                   }}
-                  className="px-3 py-1 rounded bg-blue-600 text-white text-sm disabled:opacity-40"
+                  className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] text-sm disabled:opacity-40"
                 >
                   {isKeeping ? "Waiting…" : "Keep"}
                 </button>

@@ -9,7 +9,7 @@ function pullStatusText(
   activeRow: LlmPullProgressPayload | undefined,
   percent: number,
 ): ReactNode {
-  if (pullStalled) return <span className="text-amber-500">Connecting…</span>;
+  if (pullStalled) return <span className="text-[var(--color-warning-text)]">Connecting…</span>;
   if (activeRow !== undefined)
     return (
       <span>
