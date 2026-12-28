@@ -123,7 +123,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # "KNOWN NON-PARITY" note in the header above for the whole reasoning. Installing it was tried on
 # 2026-09-04 and made the diagnostics WORSE, not better.
 RUN apt-get update -qq \
- && apt-get install -y -qq git libsecret-tools gnome-keyring dbus gnupg curl \
+ && apt-get install -y -qq git libsecret-tools gnome-keyring dbus gnupg curl jq \
  && rm -rf /var/lib/apt/lists/*
 # Pre-create /src and the bun install-cache mount point owned by the image's built-in "bun" user
 # (uid 1000 — oven/bun ships it) so the container can run non-root. GitHub Actions' ubuntu

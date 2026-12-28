@@ -4,6 +4,7 @@
 
 .DESCRIPTION
   Cross-platform PowerShell mirror of scripts/release/nimbus-verify.sh.
+  Checks every release file in the current folder. It takes no file name.
   Requires: gpg (Gpg4win on Windows), curl. Uses .NET Get-FileHash for SHA-256.
   See docs/verify-release-integrity.md for the full walkthrough.
 
@@ -28,15 +29,28 @@
     1  at least one verification failed
     2  usage error / missing prerequisite
 #>
-[CmdletBinding()]
+# With positional binding, a bare file name would be taken as -Version, and with
+# -NoFetch the run would report success for a file it never looked at.
+[CmdletBinding(PositionalBinding = $false)]
 param(
   [string]$Version = "",
   [string]$Keyserver = "keys.openpgp.org",
   [string]$Fingerprint = "",
-  [switch]$NoFetch
+  [switch]$NoFetch,
+  [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Rest.Count -gt 0) {
+  $first = $Rest[0]
+  if ($first.StartsWith("-")) {
+    Write-Error "nimbus-verify: unknown option $first" -ErrorAction Continue
+  } else {
+    Write-Error "nimbus-verify takes no file name: it checks every release file in the current folder. Change to the folder that holds $first and run it again." -ErrorAction Continue
+  }
+  exit 2
+}
 
 # ---- Configuration ---------------------------------------------------------
 $TrustedFingerprints = @(
@@ -110,8 +124,8 @@ Write-Host ""
 Write-Host "Imported/found GPG fingerprint: $ImportedFp"
 Write-Host ""
 Write-Host "Cross-check this fingerprint against ALL FOUR sources before trusting it:"
-Write-Host "  1. docs/SECURITY.md in the Nimbus repo"
-Write-Host "  2. README.md 'Verify any download' section"
+Write-Host "  1. docs/release/signing-keys.md in the Nimbus repo"
+Write-Host "  2. docs/README.md, 'Verifying what you downloaded' (the repository's front page)"
 Write-Host "  3. docs/release/SIGNING-KEY.asc (ASCII-armored public key block)"
 Write-Host "  4. The same fingerprint on $Keyserver"
 Write-Host ""
@@ -122,10 +136,10 @@ Write-Host ""
 #                     <pubkey-algo> <hash-algo> <sig-class> <primary-fp>
 # Group 1 is the signing-key FP (sign-only subkey under standard hygiene); the
 # last whitespace-separated token is the PRIMARY (master) FP. We trust the
-# primary because subkeys rotate every ~2 years per docs/release/v0.1.0-
-# prerequisites.md and the trust anchor in docs/release/SIGNING-KEY.asc and
-# README.md is the primary fingerprint. When a key has no subkey, signing-fp
-# == primary-fp and this still works.
+# primary because subkeys rotate every ~2 years per
+# docs/release/v0.1.0-prerequisites.md and the trust anchor in
+# docs/release/SIGNING-KEY.asc and docs/README.md is the primary fingerprint.
+# When a key has no subkey, signing-fp == primary-fp and this still works.
 $verifyOut = & gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>&1 | Out-String
 $validsig = [regex]::Match($verifyOut, '\[GNUPG:\] VALIDSIG (\S+)(?:\s+\S+){8}\s+(\S+)')
 if (-not $validsig.Success) {
