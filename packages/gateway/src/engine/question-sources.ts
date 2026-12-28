@@ -57,6 +57,12 @@ export function isSourceName(word: string): boolean {
   return SOURCE_BY_NAME.has(word.toLowerCase());
 }
 
+/** The name of a source as people write it (`GitHub`); its id when it has none. */
+export function sourceLabel(service: string): string {
+  const meta = new Map(Object.entries(CONNECTOR_CATALOG_META)).get(service);
+  return meta?.displayName ?? service;
+}
+
 const escaped = (name: string): string => name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 // Longest first, so "GitHub Actions" is never read as "GitHub". Not inside a path, an address or a longer word.

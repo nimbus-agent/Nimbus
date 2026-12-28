@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { transitionHealth } from "../connectors/health.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { createNimbusEngineAgent, readRanking } from "./agent.ts";
-import { agentRequestContext, shownItemUrls } from "./agent-request-context.ts";
+import { agentRequestContext, givenItems } from "./agent-request-context.ts";
 import {
   getTool,
   parseEnvelope,
@@ -100,9 +100,11 @@ describe("searchLocalIndex", () => {
     const more = await getTool(agent, "fetchMoreIndexResults");
     await agentRequestContext.run({}, async () => {
       await search.execute({ name: "payment", itemType: "pr", semantic: false });
-      expect([...shownItemUrls()]).toEqual(["https://github.com/acme/shop/1"]);
+      expect(givenItems().flatMap((i) => i.urls.filter((u) => u !== ""))).toEqual([
+        "https://github.com/acme/shop/1",
+      ]);
       await more.execute({ service: "github", indexedType: "issue" });
-      expect([...shownItemUrls()]).toEqual([
+      expect(givenItems().flatMap((i) => i.urls.filter((u) => u !== ""))).toEqual([
         "https://github.com/acme/shop/1",
         "https://github.com/acme/shop/2",
       ]);
