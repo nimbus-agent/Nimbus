@@ -15,14 +15,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isStrict, strictSkip } from "../structure-audit/_gh-audit.ts";
+import { listActiveRepos } from "../structure-audit/_org-repos.ts";
 import { computeUpdatedBaseline, parseBaseline, serializeBaseline } from "./baseline.ts";
 import { collectAll } from "./collect.ts";
-import {
-  AUDITED_REPOS,
-  MAX_READ_FAILURE_RATIO,
-  MIN_REPORTED_QUEUE_MIN,
-  SAMPLE_EVENT,
-} from "./constants.ts";
+import { MAX_READ_FAILURE_RATIO, MIN_REPORTED_QUEUE_MIN, SAMPLE_EVENT } from "./constants.ts";
 import { evaluate } from "./evaluate.ts";
 import { fetchMainHealth, formatMainHealth } from "./main-health.ts";
 import { summarize } from "./summarize.ts";
@@ -50,7 +46,10 @@ if (import.meta.main) {
   const updateMode = argv.includes("--update-baseline");
   const label = "audit:ci-latency";
 
-  const collected = collectAll();
+  // Every active repo; none when the list cannot be read, which ends below as
+  // "nothing was readable".
+  const repos = listActiveRepos() ?? [];
+  const collected = collectAll(repos);
   const { observations, attempted, readFailures, sawNonZeroDagWait } = collected;
 
   if (observations.length === 0) {
@@ -109,7 +108,7 @@ if (import.meta.main) {
   // Reported always; fails only under --strict (the scheduled sweep), because
   // a contributor's PR cannot fix a main that someone else broke.
   const redRepos: string[] = [];
-  for (const repo of AUDITED_REPOS) {
+  for (const repo of repos) {
     const health = fetchMainHealth(repo);
     if (health === null) {
       console.warn(`::warning::${label}: could not read main health for ${repo}`);

@@ -1,11 +1,12 @@
 /**
  * Keeps one issue open while CI is red on `main`, and closes it on the next green run.
  *
- *   bun scripts/ci/report-ci-health.ts <main|desktop>
+ *   bun scripts/ci/report-ci-health.ts <main|desktop|weekly>
  *
  * Two jobs at the end of `.github/workflows/ci.yml` run it, with the `needs` context as JSON in
  * `NEEDS`. The desktop build has an issue of its own, because it runs only when a push changed
- * `packages/ui/`, and at night.
+ * `packages/ui/`, and at night. The third watch belongs to `org-drift-sweep.yml`: its 22 scheduled
+ * runs from August to December 2026 were all red, and nobody knew.
  *
  * Runs can end in another order than they began, so the issue's text holds the number of the newest
  * red run. GitHub counts that number up for each run of a workflow, so on `main` a higher one is a
@@ -25,12 +26,23 @@ import {
   selectExistingIssue,
 } from "../release/open-health-issue.ts";
 
+const AFTER_A_PUSH =
+  "Open the run and look for its first red job. Then compare the time of the merge with the start of the required check on its pull request: a merge before that check was green is a common reason.";
+
 const WATCHES = {
-  main: { key: "ci-main", title: "CI is red on main", what: "CI" },
+  main: { key: "ci-main", title: "CI is red on main", what: "CI", advice: AFTER_A_PUSH },
   desktop: {
     key: "ci-desktop",
     title: "The desktop build is red on main",
     what: "the desktop build",
+    advice: AFTER_A_PUSH,
+  },
+  weekly: {
+    key: "org-drift",
+    title: "The weekly check of the organization is red",
+    what: "the weekly check of the organization",
+    advice:
+      "Each red job is a check of its own, and the end of its log names what differs: a setting of a repository, an old action pin, a job that became slower. Correct it, or accept it in the file that the check reads. Then start the workflow by hand, or wait for Monday.",
   },
 } as const;
 
@@ -51,7 +63,7 @@ const RESULTS: readonly unknown[] = ["success", "failure", "cancelled", "skipped
  * What the jobs in a `needs` context say together. Red comes before "no verdict": on a nightly run a
  * failed `ci-rust` leaves the desktop build skipped, and that is a red desktop build. `cancelled`
  * is red, because a job that runs out of time ends that way (a run that somebody cancelled does not
- * get here: both jobs run only when `!cancelled()`).
+ * get here: every reporting job runs only when `!cancelled()`).
  *
  * Throws on a context it does not understand, so that a renamed job or a changed format is a red job
  * and not a green report.
@@ -90,7 +102,7 @@ function redText(watch: Watch, failed: readonly string[], run: Run): string {
     `The \`${run.event}\` run of ${watch.what} on \`main\` @ \`${run.sha.slice(0, 12)}\` is red: **${failed.join(", ")}**.`,
     `Run: ${run.url}`,
     "",
-    "Open the run and look for its first red job. Then compare the time of the merge with the start of the required check on its pull request: a merge before that check was green is a common reason.",
+    watch.advice,
     "",
     `This issue closes itself on the next green run of ${watch.what} on \`main\`.`,
   ].join("\n");

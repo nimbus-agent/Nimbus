@@ -9,6 +9,7 @@
  */
 
 import { isStrict, runGh, strictSkip } from "./_gh-audit.ts";
+import { listActiveRepos, outputLines } from "./_org-repos.ts";
 import { loadOrgAccess } from "./check-org-settings-drift.ts";
 
 export interface AuditResult {
@@ -30,14 +31,6 @@ export function findUnreachable(
   return { ok: errors.length === 0, errors };
 }
 
-/** Newline-separated `gh --jq` output → trimmed non-empty lines. */
-function lines(stdout: string): string[] {
-  return stdout
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l !== "");
-}
-
 if (import.meta.main) {
   const strict = isStrict(process.argv.slice(2), process.env);
   const exempt = loadOrgAccess(process.cwd()).team_reachability.exempt;
@@ -54,18 +47,7 @@ if (import.meta.main) {
     process.exit(outcome.code);
   };
 
-  // Active (non-archived) repos. --paginate walks Link headers so the list is
-  // never truncated at the 30/page default.
-  const reposRes = runGh([
-    "gh",
-    "api",
-    "--paginate",
-    "orgs/nimbus-agent/repos",
-    "--jq",
-    ".[] | select(.archived == false) | .name",
-  ]);
-  if (!reposRes.ok) softFail();
-  const allRepos = lines(reposRes.stdout);
+  const allRepos = listActiveRepos() ?? softFail();
 
   const teamsRes = runGh([
     "gh",
@@ -76,7 +58,7 @@ if (import.meta.main) {
     ".[].slug",
   ]);
   if (!teamsRes.ok) softFail();
-  const teamSlugs = lines(teamsRes.stdout);
+  const teamSlugs = outputLines(teamsRes.stdout);
 
   const teamRepos: string[] = [];
   for (const slug of teamSlugs) {
@@ -89,7 +71,7 @@ if (import.meta.main) {
       ".[].name",
     ]);
     if (!res.ok) softFail();
-    teamRepos.push(...lines(res.stdout));
+    teamRepos.push(...outputLines(res.stdout));
   }
 
   const result = findUnreachable(allRepos, teamRepos, exempt);
