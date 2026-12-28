@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798436612763,
+  "lastUpdate": 1798437264595,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ee278ba733564f82233589712e901e48afb39855",
-          "message": "chore: release main (#2080)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.11.0</summary>\n\n##\n[11.11.0](https://github.com/nimbus-agent/Nimbus/compare/v11.10.0...v11.11.0)\n(2026-11-22)\n\n\n### Features\n\n* **gateway:** nimbus cost waste, orphaned and idle cloud resources from\nthe indexed FinOps recommendations (Phase 10 cost garbage collection,\nslice G4a) ([#2078](https://github.com/nimbus-agent/Nimbus/issues/2078))\n([8712b19](https://github.com/nimbus-agent/Nimbus/commit/8712b19944ff4b0d373f87a5c86560db3592ca57))\n* **gateway:** remediation dry run, read the target and predict the\noutcome without running it (Phase 17)\n([#2079](https://github.com/nimbus-agent/Nimbus/issues/2079))\n([96bc6a5](https://github.com/nimbus-agent/Nimbus/commit/96bc6a590677cea94205c0017ed0da64d6797a74))\n* **gateway:** the remediation approval prompt shows the blast radius,\nand the listing prints each undo command (Phase 17 one-tap rollback)\n([#2077](https://github.com/nimbus-agent/Nimbus/issues/2077))\n([40aa010](https://github.com/nimbus-agent/Nimbus/commit/40aa01056f348d881b559447306fa925af09d677))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-22T18:07:53Z",
-          "tree_id": "d64f1bea0dfd013377c1be5a0891d79f9201a3a9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ee278ba733564f82233589712e901e48afb39855"
-        },
-        "date": 1795371330851,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 177.16876845000152,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.5426589999999,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 198.79230115000354,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c8e63c9916bbb2b340acb8bb11677b14edd4405f",
+          "message": "test: cover the failure paths of the cost, sync, incident and safety code (#2720)\n\nMore tests for code whose failure paths had never run, found from SonarCloud's list of uncovered lines. Test files only: no product code changes.\n\n## What is tested now\n\n- **Safety code:** the extension install and its block list, the customer-data guard when a refresh fails, planted decoys when the disk is full, `nimbus panic` when a step fails, the package reports, and role packs that cannot be read or deleted.\n- **Connector writes and the sandbox:** the undo of AWS, budget and feature-flag changes when the old value cannot be written back, the plan scrubber, the temporary AWS credential, a user MCP server's write folder, and the Linux network forwarder.\n- **Costs:** the FOCUS import, cost views and waste, and the Climatiq, Flexera, Vantage, Bitbucket and CCF syncs when a source answers with an error or a broken body.\n- **Sync:** GitHub, GitLab, Linear, Airflow, Backstage, Split and the data profiles.\n- **Incidents, access review and briefing**, and the workflow scheduler.\n- **CLI and the registry:** agent-kit removal, `guard --staged`, `connector migrate`, `data`, the on-call handoff, the key-file proof client, and the registry action.\n\n## How it was checked\n\n- The 63 changed test files pass together on Windows: 1,096 pass, 1 skip, 0 fail. `bun run preflight:fast` passes.\n- Each new test was checked by breaking the code it covers and seeing it fail. A second reviewer then tried other breaks; 17 tests that missed one were made stricter, and each of those now fails on it.\n- The work found two bugs in the cost import and one wrong line in `nimbus panic`. They are fixed in a separate pull request.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+          "timestamp": "2026-12-28T07:38:05+02:00",
+          "tree_id": "1d1b75994aab6fa0297d258bbebf54920afdca68",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c8e63c9916bbb2b340acb8bb11677b14edd4405f"
+        },
+        "date": 1798437257552,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 289.20862150000465,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 290.80696140000254,
             "unit": "ms"
           }
         ]
