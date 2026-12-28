@@ -3,14 +3,15 @@
 // gateway's own check of itself, with its recorded bundle and baked Sigstore roots, and runs it from
 // another directory, on every PR leg, so all three systems answer.
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
 
 const CAN_VERIFY = join(import.meta.dir, "..", "..", "..", "src", "sigstore", "can-verify.ts");
 const tmp = mkdtempSync(join(tmpdir(), "nimbus-sigstore-"));
 afterAll(() => {
-  rmSync(tmp, { recursive: true, force: true });
+  rmDirWithRetry(tmp); // Windows holds the program that just ran a moment longer
 });
 
 async function run(argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {

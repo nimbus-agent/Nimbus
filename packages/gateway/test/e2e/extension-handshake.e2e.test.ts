@@ -197,9 +197,9 @@ describe.skipIf(!sandboxAvailable)("a declaring extension over a real gateway", 
       await client.call<{ ok: boolean }>("extension.enable", { id: HANDSHAKE_FIXTURE_ID }),
     ).toEqual({ ok: true });
     expect(await listToolNames(HANDSHAKE_FIXTURE_SERVICE_ID)).toContain("echo");
-    const pid = await echoPid();
-    expect(pid).not.toBe(firstPid);
-    expect(pidAlive(pid)).toBe(true);
+    // The first child is gone (the test before), so whoever answers is a new one. Its pid says
+    // nothing about that: Windows can hand the old one out again at once.
+    expect(pidAlive(await echoPid())).toBe(true);
   }, 120_000);
 
   test("a bad hello is refused: the listing rejects ERR_EXTENSION_RUN_HANDSHAKE naming not-json", async () => {

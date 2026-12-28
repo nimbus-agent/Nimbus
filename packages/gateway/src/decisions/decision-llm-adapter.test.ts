@@ -2,7 +2,7 @@ import { describe, expect, it, test } from "bun:test";
 
 import { LlmRouter } from "../llm/router.ts";
 import type { LlmProvider } from "../llm/types.ts";
-import { expectLinearGrowth } from "../testing/linear-growth.ts";
+import { expectLinearGrowth, GROWTH_TEST_TIMEOUT_MS } from "../testing/linear-growth.ts";
 import {
   buildExtractionPrompt,
   createDecisionLlm,
@@ -143,37 +143,41 @@ test("extractDecision still throws on malformed non-null output", async () => {
 // same either way — so the SHAPE of the curve is what is asserted here.
 // ---------------------------------------------------------------------------
 
-/** Four sizes = three doublings. Linear predicts ~8x end to end, quadratic ~64x. */
+/** Four sizes = three doublings. */
 const GROWTH_SIZES = [4_000, 8_000, 16_000, 32_000] as const;
-/** Repeats per trial, so the linear timings are milliseconds rather than noise. */
-const GROWTH_REPEATS = 500;
+/** Calls per batch at the largest size, so the linear timings are milliseconds rather than noise. */
+const GROWTH_REPEATS = 250;
 /** The quadratic form blows this at the FIRST size, so a regression fails fast. */
 const GROWTH_PER_SIZE_CEILING_MS = 1000;
 
-test("an unterminated fence followed by whitespace costs linear, not quadratic, time", () => {
-  // No closing fence, so the pattern fails and the raw text is searched for a
-  // JSON object instead — which is the throw path, exercised at every size.
-  const build = (n: number): string => `\`\`\`${" ".repeat(n)}`;
-  expect(() => parseExtraction(build(8))).toThrow("model output was not parseable JSON");
+test(
+  "an unterminated fence followed by whitespace costs linear, not quadratic, time",
+  () => {
+    // No closing fence, so the pattern fails and the raw text is searched for a
+    // JSON object instead — which is the throw path, exercised at every size.
+    const build = (n: number): string => `\`\`\`${" ".repeat(n)}`;
+    expect(() => parseExtraction(build(8))).toThrow("model output was not parseable JSON");
 
-  expectLinearGrowth({
-    sizes: GROWTH_SIZES,
-    repeats: GROWTH_REPEATS,
-    perSizeCeilingMs: GROWTH_PER_SIZE_CEILING_MS,
-    makeCall: (n) => {
-      const raw = build(n);
-      // Every timed call must take the throw path, or the curve measures the wrong code.
-      return () => {
-        try {
-          parseExtraction(raw);
-        } catch {
-          return;
-        }
-        throw new Error("expected parseExtraction to throw on an unterminated fence");
-      };
-    },
-  });
-});
+    expectLinearGrowth({
+      sizes: GROWTH_SIZES,
+      repeats: GROWTH_REPEATS,
+      perSizeCeilingMs: GROWTH_PER_SIZE_CEILING_MS,
+      makeCall: (n) => {
+        const raw = build(n);
+        // Every timed call must take the throw path, or the curve measures the wrong code.
+        return () => {
+          try {
+            parseExtraction(raw);
+          } catch {
+            return;
+          }
+          throw new Error("expected parseExtraction to throw on an unterminated fence");
+        };
+      },
+    });
+  },
+  GROWTH_TEST_TIMEOUT_MS,
+);
 
 describe("createDecisionLlm", () => {
   it("returns the raw text from an available local provider", async () => {

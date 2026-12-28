@@ -217,18 +217,23 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     expect(fake.argvLog().map((argv) => argv[0])).toEqual(["store", "lookup", "search", "clear"]);
   });
 
-  test("a store that exits 0 without reading a value larger than the pipe buffer: set rejects", async () => {
-    const vault = new LinuxSecretToolVault(fakeSecretTool("exit0").command);
-    const big = "s".repeat(4 * 1024 * 1024);
-    const err = await vault.set("ci.big", big).then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(err).toBeInstanceOf(Error);
-    expect((err as Error).message).toBe("Vault operation failed");
-    // A read writes nothing to stdin, so the same early exit is not a write failure.
-    expect(await vault.get("ci.big")).toBe("");
-  });
+  // Not on macOS: there Bun now and then ends such a write without an error, and the program's early
+  // exit cannot be told from a store. This vault runs on Linux only.
+  test.skipIf(process.platform === "darwin")(
+    "a store that exits 0 without reading a value larger than the pipe buffer: set rejects",
+    async () => {
+      const vault = new LinuxSecretToolVault(fakeSecretTool("exit0").command);
+      const big = "s".repeat(4 * 1024 * 1024);
+      const err = await vault.set("ci.big", big).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toBe("Vault operation failed");
+      // A read writes nothing to stdin, so the same early exit is not a write failure.
+      expect(await vault.get("ci.big")).toBe("");
+    },
+  );
 
   test("an executable that cannot be spawned at all: set rejects, the rest degrade", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nimbus-linux-vault-missing-"));

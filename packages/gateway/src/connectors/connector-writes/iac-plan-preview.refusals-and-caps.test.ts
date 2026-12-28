@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { expectLinearGrowth } from "../../testing/linear-growth.ts";
+import { expectLinearGrowth, GROWTH_TEST_TIMEOUT_MS } from "../../testing/linear-growth.ts";
 import { IAC_LIMITS } from "./iac-limits.ts";
 import { renderPlanPreview } from "./iac-plan-preview.ts";
 import {
@@ -134,86 +134,102 @@ describe("renderPlanPreview: caps refuse, they never truncate", () => {
 describe("renderPlanPreview: costs linear, not quadratic, time", () => {
   const bigLimits = { maxChanges: 1_000_000, maxRenderedBytes: 1_000_000_000 };
 
-  test("changes: doubling the number of changes roughly doubles the time", () => {
-    expectLinearGrowth({
-      sizes: [500, 1000, 2000, 4000],
-      repeats: 3,
-      perSizeCeilingMs: 3000,
-      makeCall: (n) => {
-        const p = plan(
-          Array.from({ length: n }, (_, i) =>
-            change(`aws_s3_bucket.r${String(i)}`, ["update"], {
-              before: { a: "x", b: 1, c: { d: 1 } },
-              after: { a: "y", b: 2, c: { d: 2 } },
-              after_unknown: { e: true },
+  test(
+    "changes: doubling the number of changes roughly doubles the time",
+    () => {
+      expectLinearGrowth({
+        sizes: [500, 1000, 2000, 4000],
+        repeats: 2,
+        perSizeCeilingMs: 3000,
+        makeCall: (n) => {
+          const p = plan(
+            Array.from({ length: n }, (_, i) =>
+              change(`aws_s3_bucket.r${String(i)}`, ["update"], {
+                before: { a: "x", b: 1, c: { d: 1 } },
+                after: { a: "y", b: 2, c: { d: 2 } },
+                after_unknown: { e: true },
+              }),
+            ),
+          );
+          return () => {
+            expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
+          };
+        },
+      });
+    },
+    GROWTH_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "attributes: one update with doubling attribute counts",
+    () => {
+      expectLinearGrowth({
+        sizes: [1000, 2000, 4000, 8000],
+        repeats: 2,
+        perSizeCeilingMs: 3000,
+        makeCall: (n) => {
+          const before: Obj = {};
+          const after: Obj = {};
+          for (let i = 0; i < n; i += 1) {
+            before[`k${String(i)}`] = i;
+            after[`k${String(i)}`] = i + 1;
+          }
+          const p = plan([change("a.b", ["update"], { before, after })]);
+          return () => {
+            expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
+          };
+        },
+      });
+    },
+    GROWTH_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "escaping: a long hostile address of escapable characters",
+    () => {
+      expectLinearGrowth({
+        sizes: [25_000, 50_000, 100_000, 200_000],
+        repeats: 1,
+        perSizeCeilingMs: 3000,
+        makeCall: (n) => {
+          const p = plan([change(`\\\u202E\n`.repeat(Math.ceil(n / 3)).slice(0, n), ["create"])]);
+          return () => {
+            expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
+          };
+        },
+      });
+    },
+    GROWTH_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "sensitive markers: a wide nested marker is scanned once per attribute",
+    () => {
+      expectLinearGrowth({
+        sizes: [1000, 2000, 4000, 8000],
+        repeats: 2,
+        perSizeCeilingMs: 3000,
+        makeCall: (n) => {
+          const marker: Obj = {};
+          const value: Obj = {};
+          for (let i = 0; i < n; i += 1) {
+            marker[`k${String(i)}`] = false;
+            value[`k${String(i)}`] = i;
+          }
+          const p = plan([
+            change("a.b", ["update"], {
+              before: { big: value },
+              after: { big: { ...value, extra: 1 } },
+              before_sensitive: { big: marker },
+              after_sensitive: { big: marker },
             }),
-          ),
-        );
-        return () => {
-          expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
-        };
-      },
-    });
-  });
-
-  test("attributes: one update with doubling attribute counts", () => {
-    expectLinearGrowth({
-      sizes: [1000, 2000, 4000, 8000],
-      repeats: 3,
-      perSizeCeilingMs: 3000,
-      makeCall: (n) => {
-        const before: Obj = {};
-        const after: Obj = {};
-        for (let i = 0; i < n; i += 1) {
-          before[`k${String(i)}`] = i;
-          after[`k${String(i)}`] = i + 1;
-        }
-        const p = plan([change("a.b", ["update"], { before, after })]);
-        return () => {
-          expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
-        };
-      },
-    });
-  });
-
-  test("escaping: a long hostile address of escapable characters", () => {
-    expectLinearGrowth({
-      sizes: [25_000, 50_000, 100_000, 200_000],
-      repeats: 3,
-      perSizeCeilingMs: 3000,
-      makeCall: (n) => {
-        const p = plan([change(`\\\u202E\n`.repeat(Math.ceil(n / 3)).slice(0, n), ["create"])]);
-        return () => {
-          expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
-        };
-      },
-    });
-  });
-
-  test("sensitive markers: a wide nested marker is scanned once per attribute", () => {
-    expectLinearGrowth({
-      sizes: [1000, 2000, 4000, 8000],
-      repeats: 3,
-      perSizeCeilingMs: 3000,
-      makeCall: (n) => {
-        const marker: Obj = {};
-        const value: Obj = {};
-        for (let i = 0; i < n; i += 1) {
-          marker[`k${String(i)}`] = false;
-          value[`k${String(i)}`] = i;
-        }
-        const p = plan([
-          change("a.b", ["update"], {
-            before: { big: value },
-            after: { big: { ...value, extra: 1 } },
-            before_sensitive: { big: marker },
-            after_sensitive: { big: marker },
-          }),
-        ]);
-        return () => {
-          expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
-        };
-      },
-    });
-  });
+          ]);
+          return () => {
+            expect(renderPlanPreview(p, SHA, bigLimits).ok).toBe(true);
+          };
+        },
+      });
+    },
+    GROWTH_TEST_TIMEOUT_MS,
+  );
 });

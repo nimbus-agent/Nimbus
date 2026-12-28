@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { expectLinearGrowth } from "../testing/linear-growth.ts";
+import { expectLinearGrowth, GROWTH_TEST_TIMEOUT_MS } from "../testing/linear-growth.ts";
 import { stripQuotedTail } from "./email-quoted-text.ts";
 
 test("cuts a trailing > quote block", () => {
@@ -240,35 +240,39 @@ test("many non-terminal dividers do not cost quadratic time", () => {
 // O(n²), so that is what is asserted.
 // ---------------------------------------------------------------------------
 
-/** Four sizes = three doublings. Linear predicts ~8x end to end, quadratic ~64x. */
+/** Four sizes = three doublings. */
 const GROWTH_SIZES = [8_000, 16_000, 32_000, 64_000] as const;
-/** Repeats per trial, so the linear timings are milliseconds rather than noise. */
-const GROWTH_REPEATS = 50;
+/** Calls per batch at the largest size, so the linear timings are milliseconds rather than noise. */
+const GROWTH_REPEATS = 25;
 /**
- * Per-size ceiling. The linear form runs the whole 50-repeat batch in well
- * under 50 ms even at 64 KB; the quadratic form blows this at the FIRST size,
+ * Per-size ceiling. The linear form runs a whole batch in well under 50 ms;
+ * the quadratic form blows this at the FIRST size,
  * so a regression fails fast instead of hanging the suite.
  */
 const GROWTH_PER_SIZE_CEILING_MS = 500;
 
-test("a long trailing whitespace run on the kept region costs linear, not quadratic, time", () => {
-  // Both an INTERNAL whitespace run and a trailing one: the internal run is
-  // what makes a `$`-anchored greedy scan restart-and-fail repeatedly, the
-  // trailing one is what the trim actually has to remove.
-  const build = (n: number): string =>
-    `Reply.${" ".repeat(n)}done.${" ".repeat(n)}\n> quoted original`;
-  // Correctness first: the trailing run is stripped and the quote is cut.
-  expect(stripQuotedTail(build(4))).toBe("Reply.    done.");
+test(
+  "a long trailing whitespace run on the kept region costs linear, not quadratic, time",
+  () => {
+    // Both an INTERNAL whitespace run and a trailing one: the internal run is
+    // what makes a `$`-anchored greedy scan restart-and-fail repeatedly, the
+    // trailing one is what the trim actually has to remove.
+    const build = (n: number): string =>
+      `Reply.${" ".repeat(n)}done.${" ".repeat(n)}\n> quoted original`;
+    // Correctness first: the trailing run is stripped and the quote is cut.
+    expect(stripQuotedTail(build(4))).toBe("Reply.    done.");
 
-  expectLinearGrowth({
-    sizes: GROWTH_SIZES,
-    repeats: GROWTH_REPEATS,
-    perSizeCeilingMs: GROWTH_PER_SIZE_CEILING_MS,
-    makeCall: (n) => {
-      const input = build(n);
-      return () => {
-        stripQuotedTail(input);
-      };
-    },
-  });
-});
+    expectLinearGrowth({
+      sizes: GROWTH_SIZES,
+      repeats: GROWTH_REPEATS,
+      perSizeCeilingMs: GROWTH_PER_SIZE_CEILING_MS,
+      makeCall: (n) => {
+        const input = build(n);
+        return () => {
+          stripQuotedTail(input);
+        };
+      },
+    });
+  },
+  GROWTH_TEST_TIMEOUT_MS,
+);

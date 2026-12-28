@@ -9,9 +9,10 @@
 // Unconfined on purpose: confinement is the runtime's job (PR 3), and this file isolates the one
 // question the sandbox cannot change — whether the loader works at all in a compiled binary.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
 
 const HOST_TS = `import { pathToFileURL } from "node:url";
 const entry = process.argv[2];
@@ -75,7 +76,7 @@ describe("a compiled binary importing an on-disk extension entry (R1)", () => {
   }, 180_000);
 
   afterAll(() => {
-    rmSync(tmp, { recursive: true, force: true });
+    rmDirWithRetry(tmp); // Windows holds the program that just ran a moment longer
   });
 
   test("loads the entry, its relative chunk, and ESM + CJS node_modules", async () => {
