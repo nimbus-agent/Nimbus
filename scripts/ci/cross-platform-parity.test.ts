@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { load as loadYaml } from "js-yaml";
@@ -23,9 +24,9 @@ import { REPO_ROOT } from "../structure-audit/lib.ts";
  * files, ~500 lines apart, and each has its own dense rationale block that reads complete on its
  * own. This is the mechanism.
  *
- * Deliberately narrow: it compares the POSITIONAL path arguments only. Flags legitimately
- * differ — the PR legs shard (`--shard`) and read the per-file timings, the push leg writes them
- * (`--update-timings`). What must not drift is WHICH TESTS RUN, in which process shape.
+ * Deliberately narrow: it compares the POSITIONAL path arguments only, plus the flags that decide
+ * WHICH TESTS RUN and in which process shape (`--parallel`, `--shard`). The OSes are cut into
+ * different numbers of shards on the two sides, so what must be equal is the union of the shards.
  *
  * Both run through `scripts/ci/test-with-retry.ts`, which owns the reporter flags and the retry;
  * the `bun test …` after its `--` is the command compared here.
@@ -160,115 +161,56 @@ describe("PR cross-platform legs run the same tests as the push matrix", () => {
   });
 
   test("the push leg runs uninstrumented, through the same retry script", () => {
-    // The per-file timings the push leg records (`--update-timings`) are what the Windows PR
-    // shards split by. Istanbul inflated CPU-bound unit files ~3x and disk-bound ones not at all,
-    // which put ~78% of the real work in shard 2/2 (run 38949021174) — so a coverage preload here
-    // is a sharding defect, not a speed preference. Nothing reads macOS/Windows coverage anyway.
+    // Nothing reads macOS/Windows coverage, and the Istanbul preloads took a windows-2025 attempt
+    // from 10–14 minutes to 22–27: two attempts met the job ceiling.
     const push = pushLines[0] ?? "";
     expect(push).not.toContain("istanbul-register");
     expect(push).not.toContain("report-coverage");
-    expect(push).toContain("--update-timings");
     expect(push).toMatch(/test-with-retry\.ts .* -- bun test /);
   });
-});
 
-describe("the PR legs' shards add up to the whole suite", () => {
-  // The Windows leg runs as `--shard=1/2` and `--shard=2/2` jobs. A shard set with a gap — `1/2`
-  // with no `2/2`, or `1/3` and `2/3` with no `3/3` — still passes every path assertion above,
-  // because each job's COMMAND names the whole repo; the files it drops are dropped silently by
-  // `--shard`. Parity with the push leg holds only over the union of the shards, so that union is
-  // what this checks.
-  const prLine = matchingLines(CI_YML, isPrLine)[0] ?? "";
-
-  type Leg = { readonly os?: unknown; readonly shard?: unknown; readonly timings?: unknown };
-  type Step = {
-    readonly name?: unknown;
-    readonly uses?: unknown;
-    readonly if?: unknown;
-    readonly "continue-on-error"?: unknown;
-    readonly with?: Record<string, unknown>;
-  };
-  const workflow = loadYaml(readFileSync(CI_YML, "utf8")) as {
-    jobs?: Record<
-      string,
-      {
-        strategy?: { matrix?: { include?: readonly Leg[] } };
-        outputs?: Record<string, unknown>;
-        steps?: readonly Step[];
-      }
-    >;
-  };
-  const crossPlatform = workflow.jobs?.["pr-quality-cross-platform"];
-  const legs = crossPlatform?.strategy?.matrix?.include ?? [];
-  const steps = crossPlatform?.steps ?? [];
-
-  test("the command shards by the matrix value, after the paths", () => {
+  test("both commands shard by the matrix value, after the paths", () => {
     // After the paths: `bunTestPaths` ends the path list at the first flag, so a `--shard` placed
     // before them would hide paths from the parity check above. `=` form keeps the value from
     // reading as a path to `everyBunTestPath`-style parsers.
-    expect(prLine).toMatch(/--shard=\$\{\{ matrix\.shard \}\}/);
-    expect(prLine.indexOf("--shard=")).toBeGreaterThan(prLine.indexOf(" scripts "));
+    for (const line of [prLines[0] ?? "", pushLines[0] ?? ""]) {
+      expect(line).toContain(` --shard=\${{ matrix.shard }}`);
+      expect(line.indexOf("--shard=")).toBeGreaterThan(line.indexOf(" scripts "));
+    }
   });
+});
 
-  test("every OS's shards are exactly 1/N … N/N", () => {
+/** Fails unless `shards` is exactly `1/N` … `N/N`. */
+function expectWholeSuite(leg: string, shards: readonly string[]): void {
+  const expected = shards.map((_, i) => `${i + 1}/${shards.length}`);
+  expect({ leg, shards: [...shards].sort() }).toEqual({ leg, shards: expected.sort() });
+  expect({ leg, any: shards.length > 0 }).toEqual({ leg, any: true });
+}
+
+describe("the shards of every leg add up to the whole suite", () => {
+  // A shard set with a gap — `1/2` with no `2/2`, or `1/3` and `2/3` with no `3/3` — still passes
+  // every path assertion above, because each job's COMMAND names the whole repo; the files it drops
+  // are dropped silently by `--shard`. Parity holds only over the union of the shards, so that union
+  // is what this checks, on the PR legs and on the push legs.
+  type Leg = { readonly os?: unknown; readonly shard?: unknown };
+  type ShardedJob = {
+    readonly strategy?: { matrix?: { include?: readonly Leg[]; shard?: unknown } };
+    readonly steps?: readonly { readonly run?: unknown }[];
+  };
+  type Workflow = { readonly jobs?: Record<string, ShardedJob> };
+  const pr = loadYaml(readFileSync(CI_YML, "utf8")) as Workflow;
+  const push = loadYaml(readFileSync(TEST_SUITE_YML, "utf8")) as Workflow;
+  const legs = pr.jobs?.["pr-quality-cross-platform"]?.strategy?.matrix?.include ?? [];
+
+  test("every OS's PR shards are exactly 1/N … N/N", () => {
     expect(legs.length).toBeGreaterThan(0);
     const byOs = new Map<string, string[]>();
     for (const leg of legs) {
       expect(typeof leg.os).toBe("string");
       expect(typeof leg.shard).toBe("string");
-      const list = byOs.get(String(leg.os)) ?? [];
-      list.push(String(leg.shard));
-      byOs.set(String(leg.os), list);
+      byOs.set(String(leg.os), [...(byOs.get(String(leg.os)) ?? []), String(leg.shard)]);
     }
-    for (const [os, shards] of byOs) {
-      const totals = new Set(shards.map((s) => s.split("/")[1]));
-      expect({ os, totals: [...totals] }).toEqual({ os, totals: [String(shards.length)] });
-      const expected = shards.map((_, i) => `${i + 1}/${shards.length}`);
-      expect({ os, shards: [...shards].sort() }).toEqual({ os, shards: expected.sort() });
-    }
-  });
-
-  test("each OS's shards read one shared timings snapshot, never their own restore", () => {
-    // `--shard=k/N` partitions by the timings it reads. If each shard restored "the newest" entry
-    // itself, a push to `main` landing between the two restores would hand them different tables,
-    // and their partitions need not cover the suite. So no step in this job may restore timings
-    // from the cache; they arrive as the one artifact per OS that `filter` uploaded.
-    const restoresTimings = steps.filter((st) => {
-      if (typeof st.uses !== "string" || !st.uses.startsWith("actions/cache")) return false;
-      return JSON.stringify(st.with ?? {}).includes("test-timings-");
-    });
-    expect(restoresTimings).toEqual([]);
-
-    const fetch = steps.filter(
-      (st) => typeof st.uses === "string" && st.uses.startsWith("actions/download-artifact"),
-    );
-    expect(fetch).toHaveLength(1);
-    expect(String(fetch[0]?.with?.["name"])).toMatch(
-      /^test-timings-snapshot-\$\{\{ matrix\.timings \}\}$/,
-    );
-    // Fail, never continue: a shard that silently ran without the snapshot its sibling used would
-    // split the suite differently — the gap this exists to close.
-    expect(fetch[0]?.["continue-on-error"]).toBeUndefined();
-
-    // Every shard of one OS names the same snapshot, and `filter` uploads exactly that artifact
-    // (and reports it under the output name the fetch step reads).
-    const timingsByOs = new Map<string, Set<string>>();
-    for (const leg of legs) {
-      expect(typeof leg.timings).toBe("string");
-      const set = timingsByOs.get(String(leg.os)) ?? new Set<string>();
-      set.add(String(leg.timings));
-      timingsByOs.set(String(leg.os), set);
-    }
-    const filter = workflow.jobs?.["filter"];
-    const uploaded = (filter?.steps ?? [])
-      .filter((st) => typeof st.uses === "string" && st.uses.startsWith("actions/upload-artifact"))
-      .map((st) => st.with?.["name"]);
-    for (const [os, names] of timingsByOs) {
-      expect({ os, names: names.size }).toEqual({ os, names: 1 });
-      const name = [...names][0] ?? "";
-      expect(uploaded).toContain(`test-timings-snapshot-${name}`);
-      expect(filter?.outputs?.[`${name}-timings`]).toBeDefined();
-    }
+    for (const [os, shards] of byOs) expectWholeSuite(os, shards);
   });
 
   test("both OSes the PR gate promises are present", () => {
@@ -276,6 +218,80 @@ describe("the PR legs' shards add up to the whole suite", () => {
     expect(oses.has("macos-15")).toBe(true);
     expect(oses.has("windows-2025")).toBe(true);
   });
+
+  test("the push leg's shards are exactly 1/N … N/N, two on Windows and one elsewhere", () => {
+    // Two on Windows (#2790): one slow windows-2025 machine could not finish the whole suite inside
+    // the attempt's cap. One elsewhere: on Linux this job tests nothing, it merges the coverage.
+    const matrix = String(push.jobs?.["unit-coverage"]?.strategy?.matrix?.shard);
+    const lists =
+      /^\$\{\{ fromJSON\(startsWith\(inputs\.runner, 'windows'\) && '(\[[^']+\])' \|\| '(\[[^']+\])'\) \}\}$/.exec(
+        matrix,
+      );
+    const windows = JSON.parse(lists?.[1] ?? "[]") as readonly string[];
+    const others = JSON.parse(lists?.[2] ?? "[]") as readonly string[];
+    expectWholeSuite("windows", windows);
+    expectWholeSuite("others", others);
+    expect(windows).toHaveLength(2);
+    expect(others).toHaveLength(1);
+  });
+
+  test("no leg reads or writes a timings table", () => {
+    // With `--timings`, `--shard=k/N` cuts the file list by the times it reads, so two shards that
+    // read different tables need not cover the suite between them, and a test file can drop out with
+    // every check green. Without a table the cut depends on the file list alone (next test).
+    const commands = [pr, push]
+      .flatMap((workflow) => Object.values(workflow.jobs ?? {}))
+      .flatMap((job) => job.steps ?? [])
+      .map((step) => String(step.run ?? ""))
+      .filter((run) => run.includes("bun test"));
+    expect(commands.length).toBeGreaterThan(2);
+    expect(commands.filter((run) => /--(?:update-)?timings/.test(run))).toEqual([]);
+  });
+
+  test("Bun deals the files out in turn: together the shards are the whole suite, once", () => {
+    // The rule every leg above rests on, tried on the Bun that runs this test. Dealing out in turn
+    // is also what makes the shards equally long: neighbours in the path-sorted list are alike.
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-shards-"));
+    try {
+      const files: string[] = [];
+      for (const folder of ["a", "b"]) {
+        mkdirSync(join(dir, folder));
+        for (const n of [1, 2, 3, 4]) {
+          files.push(`${folder}/${n}.test.ts`);
+          writeFileSync(
+            join(dir, folder, `${n}.test.ts`),
+            `import { test } from "bun:test";\ntest("runs", () => {});\n`,
+          );
+        }
+      }
+      writeFileSync(join(dir, "package.json"), "{}");
+      const ranBy = (shard: string): readonly string[] => {
+        const report = join(dir, "junit.xml");
+        const run = Bun.spawnSync(
+          [
+            process.execPath,
+            "test",
+            "a",
+            "b",
+            `--shard=${shard}`,
+            "--reporter=junit",
+            `--reporter-outfile=${report}`,
+          ],
+          { cwd: dir, stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true },
+        );
+        expect({ shard, exitCode: run.exitCode }).toEqual({ shard, exitCode: 0 });
+        const names = readFileSync(report, "utf8").matchAll(/<testsuite [^>]*file="([^"]+)"/g);
+        return [...new Set([...names].map((m) => (m[1] ?? "").replaceAll("\\", "/")))].sort();
+      };
+      const everyOther = (from: number): readonly string[] =>
+        files.filter((_, i) => i % 2 === from);
+      expect(ranBy("1/1")).toEqual(files);
+      expect(ranBy("1/2")).toEqual(everyOther(0));
+      expect(ranBy("2/2")).toEqual(everyOther(1));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe("the local entry points run the same tests as the push matrix", () => {
@@ -396,7 +412,6 @@ describe("the macOS/Windows push legs still run the integration and e2e trees", 
       "--path-ignore-patterns",
       "--changed",
       "--only",
-      "--shard",
     ];
     const tokens = pushLine.slice(pushLine.indexOf(" bun test ")).split(/\s+/);
     const filters = tokens.filter((t) => FILTERS.some((f) => t === f || t.startsWith(`${f}=`)));

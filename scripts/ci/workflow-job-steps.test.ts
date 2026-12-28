@@ -110,14 +110,16 @@ describe("the UI's vitest run on macOS and Windows", () => {
     expect(steps[temp]?.if).toBe("runner.os == 'Windows'");
     expect(temp).toBeLessThan(install);
   });
+});
 
-  test("Codecov is given the UI's file only where the unit job has it", () => {
+describe("the Codecov upload", () => {
+  test("sends the two merged reports from Linux, and nothing it finds by name", () => {
     const upload = (job("_test-suite.yml", "unit-coverage").steps ?? []).find((s) =>
       s.uses?.startsWith("codecov/codecov-action"),
     );
-    expect(upload?.with?.["files"]).toBe(
-      `\${{ runner.os == 'Linux' && 'coverage/lcov.info,packages/ui/coverage/lcov.info' || 'coverage/lcov.info' }}`,
-    );
+    expect(upload?.if).toBe("runner.os == 'Linux'");
+    expect(upload?.with?.["files"]).toBe("coverage/lcov.info,packages/ui/coverage/lcov.info");
+    expect(upload?.with?.["disable_search"]).toBe(true);
   });
 });
 
