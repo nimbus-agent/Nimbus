@@ -27,13 +27,13 @@ export function FormDialog(props: FormDialogProps) {
     >
       <form
         onSubmit={props.onSubmit}
-        className={`bg-white dark:bg-neutral-800 rounded-lg shadow-xl p-6 w-full ${props.widthClass} flex flex-col gap-4 max-h-[90vh] overflow-y-auto`}
+        className={`bg-[var(--color-surface)] rounded-lg shadow-xl p-6 w-full ${props.widthClass} flex flex-col gap-4 max-h-[90vh] overflow-y-auto`}
       >
         <h2 className="text-lg font-semibold">{props.title}</h2>
 
         {props.children}
 
-        {props.error && <p className="text-red-600 text-sm">{props.error}</p>}
+        {props.error && <p className="text-[var(--color-danger-text)] text-sm">{props.error}</p>}
 
         <div className="flex justify-end gap-2">
           <button type="button" onClick={props.onClose} className="px-3 py-1 rounded border">
@@ -42,7 +42,7 @@ export function FormDialog(props: FormDialogProps) {
           <button
             type="submit"
             disabled={props.submitDisabled}
-            className="px-3 py-1 rounded bg-blue-600 text-white disabled:opacity-50"
+            className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
           >
             {props.submitText}
           </button>

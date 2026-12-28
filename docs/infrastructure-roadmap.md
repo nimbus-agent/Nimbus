@@ -309,9 +309,12 @@ moves to P6).
   - **Retrigger note:** `startup_failure` runs **cannot** be `gh run rerun`'d
     ("This workflow run cannot be retried"). Use `gh pr close` + `gh pr reopen`
     — `cla.yml` listens for `reopened`, and this leaves branch history clean.
-- **Still prove-in-prod:** the sign → green → signature-write leg. It could not
-  have been exercised before now, since the workflow never ran on `Nimbus`; the
-  first real external PR tests it.
+- **Proven in production:** the sign → green → signature-write leg. The first outside
+  signature was written on 2026-08-01 (nimbus-client #55), the first for `Nimbus` on
+  2026-09-03 (#1328).
+- **Narrowed (2026-12-28):** the action's token covers `contents: write` on `.github` and
+  nothing else; before, it carried every permission of the app. `audit:workflow-lint`
+  now refuses an app token without named permissions in any workflow.
 - **Deferred:** CCLA employee-roster automation; private repos; retroactive
   signatures. Design archived on delivery — read via
   `git show dd98484b:docs/superpowers/specs/2026-07-24-cla-design.md`.

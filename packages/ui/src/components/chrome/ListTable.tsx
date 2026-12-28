@@ -13,13 +13,13 @@ interface ListTableProps {
 export function ListTable({ isLoading, error, headers, rows }: ListTableProps) {
   return (
     <>
-      {isLoading && <p className="text-neutral-500 text-sm">Loading…</p>}
-      {error && <p className="text-red-600 text-sm">{error}</p>}
+      {isLoading && <p className="text-[var(--color-fg-muted)] text-sm">Loading…</p>}
+      {error && <p className="text-[var(--color-danger-text)] text-sm">{error}</p>}
 
       {rows !== undefined && (
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b text-sm text-neutral-500">
+            <tr className="border-b text-sm text-[var(--color-fg-muted)]">
               {headers.map((h) => (
                 <th key={h} className="py-2 px-3">
                   {h}

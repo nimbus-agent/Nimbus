@@ -8,7 +8,8 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 
 use crate::supervisor::{Phase, StateSnapshot};
 use crate::window_life::{
-    icon_choice, status_line, tooltip, tray_refresh, IconKind, TrayCounts, TrayIconState,
+    approvals_label, icon_choice, status_line, tooltip, tray_refresh, IconKind, TrayCounts,
+    TrayIconState,
 };
 
 const TRAY_ID: &str = "nimbus-tray";
@@ -41,6 +42,8 @@ pub struct TrayMenuState {
     inputs: Mutex<IconInputs>,
     /// The version a desktop update check found (Phase 9 slice 4a), shown as a menu item.
     available_update: Mutex<Option<String>>,
+    /// How many outside agents' proposals wait (from the renderer), shown in the menu.
+    approvals_waiting: Mutex<u32>,
 }
 
 impl TrayMenuState {
@@ -53,6 +56,7 @@ impl TrayMenuState {
                 counts: TrayCounts::default(),
             }),
             available_update: Mutex::new(None),
+            approvals_waiting: Mutex::new(0),
         }
     }
 }
@@ -82,6 +86,10 @@ const ALL_CONNECTORS_ROUTE: &str = "/settings/connectors";
 fn handle_menu_event(app_handle: &AppHandle, id: &str) {
     match id {
         "open-dashboard" => focus_main(app_handle),
+        "approvals" => {
+            focus_main(app_handle);
+            let _ = app_handle.emit("tray://navigate", "/approvals");
+        }
         "quick-query" => {
             let _ = crate::quick_query::spawn_or_focus(app_handle);
         }
@@ -115,11 +123,13 @@ fn build_menu(
     items: &[ConnectorMenuEntry],
     status: Option<&StateSnapshot>,
     update: Option<&str>,
+    approvals: u32,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let status_item = MenuItemBuilder::with_id("status", status_line(status))
         .enabled(false)
         .build(app)?;
     let open = MenuItemBuilder::with_id("open-dashboard", "Open Dashboard").build(app)?;
+    let approvals = MenuItemBuilder::with_id("approvals", approvals_label(approvals)).build(app)?;
     let quick_label = format!("Quick Query\t{}", crate::quick_query::HOTKEY);
     let quick = MenuItemBuilder::with_id("quick-query", quick_label).build(app)?;
     let settings = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
@@ -149,6 +159,7 @@ fn build_menu(
     }
     menu.separator()
         .item(&open)
+        .item(&approvals)
         .item(&quick)
         .separator()
         .item(&connectors_submenu)
@@ -185,7 +196,8 @@ fn rebuild_menu_now(app: &AppHandle) -> tauri::Result<()> {
         .unwrap_or_default();
     let status = state.inputs.lock().ok().and_then(|i| i.status.clone());
     let update = state.available_update.lock().ok().and_then(|u| u.clone());
-    let menu = build_menu(app, &items, status.as_ref(), update.as_deref())?;
+    let approvals = state.approvals_waiting.lock().map(|n| *n).unwrap_or(0);
+    let menu = build_menu(app, &items, status.as_ref(), update.as_deref(), approvals)?;
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         tray.set_menu(Some(menu))?;
     }
@@ -277,9 +289,28 @@ pub fn set_available_update(app: &AppHandle, version: Option<String>) {
     }
 }
 
+/// Shows how many proposals wait. Rebuilt only on a change, since a rebuild can close an open menu.
+fn set_approvals_waiting(app: &AppHandle, waiting: u32) {
+    let Some(state) = app.try_state::<TrayMenuState>() else {
+        return;
+    };
+    let changed = match state.approvals_waiting.lock() {
+        Ok(mut n) if *n != waiting => {
+            *n = waiting;
+            true
+        }
+        _ => false,
+    };
+    if changed {
+        if let Err(e) = rebuild_menu(app) {
+            log::warn!("tray: menu rebuild failed: {e}");
+        }
+    }
+}
+
 pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayMenuState::new());
-    let menu = build_menu(app, &[], None, None)?;
+    let menu = build_menu(app, &[], None, None, 0)?;
     let (kind, as_template) = icon_choice(
         Phase::Starting,
         TrayIconState::Normal,
@@ -314,6 +345,13 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         }
         apply_icon(&app_for_listener);
+    });
+
+    let app_for_approvals = app.clone();
+    app.listen("tray://approvals-waiting", move |event| {
+        if let Ok(waiting) = serde_json::from_str::<u32>(event.payload()) {
+            set_approvals_waiting(&app_for_approvals, waiting);
+        }
     });
 
     Ok(())

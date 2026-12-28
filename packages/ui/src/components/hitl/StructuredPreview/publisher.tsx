@@ -58,7 +58,7 @@ export function BadgeAndNotes({
       {badge !== undefined && (
         <p
           data-testid="publisher-badge"
-          className={`text-sm ${badge.verified ? "text-green-700" : "text-[var(--color-fg-muted)]"}`}
+          className={`text-sm ${badge.verified ? "text-[var(--color-ok)]" : "text-[var(--color-fg-muted)]"}`}
         >
           {badge.text}
         </p>

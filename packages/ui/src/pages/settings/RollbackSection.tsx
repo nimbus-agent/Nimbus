@@ -137,7 +137,7 @@ export function RollbackSection({ view, currentVersion, disabled, onError, onCha
                 run("desktop_rollback_confirm", "rolling-back").catch(() => undefined);
               }}
               disabled={busy}
-              className="px-3 py-1.5 text-sm rounded bg-red-600 text-white disabled:opacity-50"
+              className="px-3 py-1.5 text-sm rounded bg-[var(--color-danger-fill)] text-white disabled:opacity-50"
             >
               {step === "rolling-back"
                 ? "Rolling back; Nimbus will restart…"

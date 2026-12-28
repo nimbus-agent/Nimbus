@@ -59,8 +59,8 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 ### 1.3 System tray
 
 - [ ] Tray icon appears on launch.
-- [ ] The tray menu reads, top to bottom: the status line (greyed, e.g. "Gateway running (v…)"); **Update to Nimbus N…** only when an update is known (§3.6); **Open Dashboard** and **Quick Query**; the **Connectors** submenu; **Settings**; **Quit Nimbus**, with separators between the groups.
-- [ ] **Open Dashboard** focuses the main window; **Settings** opens it on Settings; **Quick Query** opens the popup (§1.4).
+- [ ] The tray menu reads, top to bottom: the status line (greyed, e.g. "Gateway running (v…)"); **Update to Nimbus N…** only when an update is known (§3.6); **Open Dashboard**, **Approvals** (with a count when proposals wait) and **Quick Query**; the **Connectors** submenu; **Settings**; **Quit Nimbus**, with separators between the groups.
+- [ ] **Open Dashboard** focuses the main window; **Approvals** opens it on Approvals; **Settings** opens it on Settings; **Quick Query** opens the popup (§1.4).
 - [ ] **Quit Nimbus** exits the app and the tray icon disappears (the rest of the lifecycle is §1.5b).
 - [ ] Icon style matches OS conventions (monochrome template on macOS).
 

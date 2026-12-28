@@ -20,15 +20,17 @@ export function StepListEditor({ steps, onChange }: StepListEditorProps) {
       {steps.map((step, index) => (
         <div
           key={step.id}
-          className="border rounded p-3 flex flex-col gap-2 bg-neutral-50 dark:bg-neutral-900"
+          className="border rounded p-3 flex flex-col gap-2 bg-[var(--color-bg-subtle)]"
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-neutral-500">Step {index + 1}</span>
+            <span className="text-xs font-semibold text-[var(--color-fg-muted)]">
+              Step {index + 1}
+            </span>
             <button
               type="button"
               aria-label={`Remove step ${index + 1}`}
               onClick={() => remove(index)}
-              className="text-red-500 text-xs"
+              className="text-[var(--color-danger-text)] text-xs"
             >
               Remove
             </button>
