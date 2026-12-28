@@ -245,8 +245,8 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
         "above is empty because nothing can match it, not because nothing happened.",
       remediation:
         identity.source === "override"
-          ? "`[user] me_person_id` in nimbus.toml is used verbatim and is never checked against " +
-            "the index. Confirm the id with `nimbus people list`."
+          ? "`[user] me_person_id` in nimbus.toml names nobody in the index. Find your id with " +
+            "`nimbus people list`."
           : "Check that your connectors have synced and that your account appears in " +
             "`nimbus people list`.",
     });
@@ -398,7 +398,7 @@ export type EmitStandupOpts = {
   readonly lookbackMs: number;
   /** See `BuildStandupArgs.perSection`. */
   readonly perSection?: number;
-  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
+  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. It comes before every other clue. */
   readonly mePersonIdOverride?: string;
   /** Injected in tests so no `git` subprocess runs; production passes nothing. */
   readonly runGit?: GitRunner;

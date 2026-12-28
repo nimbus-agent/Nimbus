@@ -1,23 +1,17 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
+import { mergePersonNodes } from "../graph/person-nodes.ts";
 import { isAutomatedSenderEmail } from "./automated-sender.ts";
 import { NIMBUS_PERSON_NAMESPACE_UUID, uuidV5 } from "./person-id.ts";
 import {
   deletePersonById,
-  findPersonByBitbucketUuid,
+  findPersonByAccount,
   findPersonByCanonicalEmail,
-  findPersonByDiscordUserId,
-  findPersonByGithubLogin,
-  findPersonByGitlabLogin,
-  findPersonByJiraAccountId,
-  findPersonByLinearMemberId,
-  findPersonByMicrosoftUserId,
-  findPersonByMondayUserId,
-  findPersonByNotionUserId,
-  findPersonBySlackHandle,
   getPersonById,
   insertPerson,
   normalizeEmail,
+  peopleWithAccount,
+  rememberFormerIds,
   updatePersonHandles,
 } from "./person-store.ts";
 import type { PersonRecord, PersonSyncHints } from "./person-types.ts";
@@ -31,16 +25,16 @@ function nonEmpty(s: string | undefined): s is string {
  * handle-only person's id is derived under, so changing one re-mints every such id.
  */
 const HANDLES = [
-  { field: "githubLogin", source: "github", find: findPersonByGithubLogin },
-  { field: "gitlabLogin", source: "gitlab", find: findPersonByGitlabLogin },
-  { field: "slackHandle", source: "slack", find: findPersonBySlackHandle },
-  { field: "linearMemberId", source: "linear", find: findPersonByLinearMemberId },
-  { field: "jiraAccountId", source: "jira", find: findPersonByJiraAccountId },
-  { field: "notionUserId", source: "notion", find: findPersonByNotionUserId },
-  { field: "bitbucketUuid", source: "bitbucket", find: findPersonByBitbucketUuid },
-  { field: "microsoftUserId", source: "microsoft", find: findPersonByMicrosoftUserId },
-  { field: "discordUserId", source: "discord", find: findPersonByDiscordUserId },
-  { field: "mondayUserId", source: "monday", find: findPersonByMondayUserId },
+  { field: "githubLogin", source: "github" },
+  { field: "gitlabLogin", source: "gitlab" },
+  { field: "slackHandle", source: "slack" },
+  { field: "linearMemberId", source: "linear" },
+  { field: "jiraAccountId", source: "jira" },
+  { field: "notionUserId", source: "notion" },
+  { field: "bitbucketUuid", source: "bitbucket" },
+  { field: "microsoftUserId", source: "microsoft" },
+  { field: "discordUserId", source: "discord" },
+  { field: "mondayUserId", source: "monday" },
 ] as const;
 
 type Handle = (typeof HANDLES)[number];
@@ -74,7 +68,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
   if (email !== undefined) {
     const byEmail = findPersonByCanonicalEmail(db, email);
     if (byEmail !== null) {
-      joinMondayHolder(db, byEmail.id, hints);
+      joinAccountHolders(db, byEmail.id, hints);
       mergeHintsIntoPerson(db, byEmail.id, hints, { forceLinked: true });
       return byEmail.id;
     }
@@ -123,16 +117,20 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
 }
 
 /**
- * One monday.com user is one person. An item naming only the id makes a person without an address,
- * so once the id arrives with the address of `id`, that person is joined to `id`. A holder with
- * another address (the user changed theirs) stays, and only gives up the monday.com id.
+ * One account is one person. An item naming only the account makes a person without an address, so once the account
+ * arrives with the address of `id`, that person is joined to `id`. A holder with another address (the user changed
+ * theirs) stays, and only gives up the account.
  */
-function joinMondayHolder(db: Database, id: string, hints: PersonSyncHints): void {
-  if (!nonEmpty(hints.mondayUserId)) return;
-  const holder = findPersonByMondayUserId(db, hints.mondayUserId.trim());
-  if (holder === null || holder.id === id) return;
-  if (holder.canonicalEmail === null) mergePeople(db, id, holder.id);
-  else updatePersonHandles(db, holder.id, { mondayUserId: null });
+function joinAccountHolders(db: Database, id: string, hints: PersonSyncHints): void {
+  for (const handle of HANDLES) {
+    const v = handleValue(hints, handle);
+    if (v === undefined) continue;
+    for (const holder of peopleWithAccount(db, handle.field, v)) {
+      if (holder.id === id) continue;
+      if (holder.canonicalEmail === null) mergePeople(db, id, holder.id);
+      else updatePersonHandles(db, holder.id, { [handle.field]: null });
+    }
+  }
 }
 
 function findExistingPersonByHandles(db: Database, hints: PersonSyncHints): PersonRecord | null {
@@ -141,7 +139,7 @@ function findExistingPersonByHandles(db: Database, hints: PersonSyncHints): Pers
     if (v === undefined) {
       continue;
     }
-    const p = handle.find(db, v);
+    const p = findPersonByAccount(db, handle.field, v);
     if (p !== null) {
       return p;
     }
@@ -232,6 +230,7 @@ function resolveHandleOnlyPerson(db: Database, hints: PersonSyncHints): string |
   return null;
 }
 
+/** Two people are one: `personIdA` stays and gets what B wrote, did and is known by. A's own values win. */
 export function mergePeople(db: Database, personIdA: string, personIdB: string): string {
   if (personIdA === personIdB) {
     return personIdA;
@@ -248,22 +247,28 @@ export function mergePeople(db: Database, personIdA: string, personIdB: string):
   }
   const mergedEmail = emailA ?? emailB;
   const linked = mergedEmail === null ? a.linked || b.linked : true;
-  updatePersonHandles(db, personIdA, {
-    displayName: a.displayName ?? b.displayName,
-    canonicalEmail: mergedEmail,
-    githubLogin: a.githubLogin ?? b.githubLogin,
-    gitlabLogin: a.gitlabLogin ?? b.gitlabLogin,
-    slackHandle: a.slackHandle ?? b.slackHandle,
-    linearMemberId: a.linearMemberId ?? b.linearMemberId,
-    jiraAccountId: a.jiraAccountId ?? b.jiraAccountId,
-    notionUserId: a.notionUserId ?? b.notionUserId,
-    bitbucketUuid: a.bitbucketUuid ?? b.bitbucketUuid,
-    microsoftUserId: a.microsoftUserId ?? b.microsoftUserId,
-    discordUserId: a.discordUserId ?? b.discordUserId,
-    mondayUserId: a.mondayUserId ?? b.mondayUserId,
-    linked,
+  const displayName = a.displayName ?? b.displayName;
+  dbTransaction(db, () => {
+    dbRun(db, "UPDATE item SET author_id = ? WHERE author_id = ?", [personIdA, personIdB]);
+    mergePersonNodes(db, { id: personIdA, label: displayName ?? personIdA }, personIdB);
+    // B goes before A takes B's address: no two rows may hold one.
+    deletePersonById(db, personIdB);
+    updatePersonHandles(db, personIdA, {
+      displayName,
+      canonicalEmail: mergedEmail,
+      githubLogin: a.githubLogin ?? b.githubLogin,
+      gitlabLogin: a.gitlabLogin ?? b.gitlabLogin,
+      slackHandle: a.slackHandle ?? b.slackHandle,
+      linearMemberId: a.linearMemberId ?? b.linearMemberId,
+      jiraAccountId: a.jiraAccountId ?? b.jiraAccountId,
+      notionUserId: a.notionUserId ?? b.notionUserId,
+      bitbucketUuid: a.bitbucketUuid ?? b.bitbucketUuid,
+      microsoftUserId: a.microsoftUserId ?? b.microsoftUserId,
+      discordUserId: a.discordUserId ?? b.discordUserId,
+      mondayUserId: a.mondayUserId ?? b.mondayUserId,
+      linked,
+    });
+    rememberFormerIds(db, a, b);
   });
-  dbRun(db, "UPDATE item SET author_id = ? WHERE author_id = ?", [personIdA, personIdB]);
-  deletePersonById(db, personIdB);
   return personIdA;
 }

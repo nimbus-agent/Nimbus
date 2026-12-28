@@ -30,3 +30,6 @@ export type PersonSyncHints = {
   discordUserId?: string;
   mondayUserId?: string;
 };
+
+/** An account a sync names people by. */
+export type AccountField = Exclude<keyof PersonSyncHints, "displayName" | "canonicalEmail">;
