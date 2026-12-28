@@ -64,7 +64,8 @@ export abstract class MeshCore {
   protected lazySlot(key: string): LazyMcpSlot {
     let s = this.lazySlots.get(key);
     if (s === undefined) {
-      s = { client: undefined, idleTimer: undefined, drain: new LazyDrainTracker() };
+      const drain = new LazyDrainTracker(() => this.restartIdleTime(key, drain));
+      s = { client: undefined, idleTimer: undefined, drain };
       this.lazySlots.set(key, s);
     }
     return s;
@@ -87,11 +88,25 @@ export abstract class MeshCore {
     }
   }
 
+  /**
+   * The end of a call starts the idle time again. Only a timer that is armed: a stop and a detach
+   * clear it before they wait for the calls, and must not find a new one after them.
+   */
+  private restartIdleTime(key: string, drain: LazyDrainTracker): void {
+    const slot = this.lazySlots.get(key);
+    if (slot?.drain === drain && slot.idleTimer !== undefined) this.scheduleLazyDisconnect(key);
+  }
+
   protected scheduleLazyDisconnect(key: string): void {
     this.clearLazyIdle(key);
     const slot = this.lazySlot(key);
     slot.idleTimer = setTimeout(() => {
       slot.idleTimer = undefined;
+      // A call longer than the idle time is use. It ends by itself: MCP requests have a time limit.
+      if (slot.drain.count > 0) {
+        this.scheduleLazyDisconnect(key);
+        return;
+      }
       void this.stopLazyClient(key);
     }, this.inactivityMs);
   }
