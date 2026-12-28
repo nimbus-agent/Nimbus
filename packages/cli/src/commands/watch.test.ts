@@ -42,6 +42,14 @@ describe("runWatchPause", () => {
     await expect(runWatchPause(ipc.client, "")).rejects.toThrow("Usage: nimbus watch pause <id>");
   });
 
+  it("fails for an id no watcher has", async () => {
+    const ipc = createMockIpcClient([{ ok: false }]);
+    await expect(runWatchPause(ipc.client, "nosuch")).rejects.toThrow(
+      'No watcher has the id "nosuch"',
+    );
+    expect(out.stdout).toContain('"ok": false');
+  });
+
   it("calls watcher.pause and prints the response", async () => {
     const ipc = createMockIpcClient([{ ok: true }]);
     await runWatchPause(ipc.client, "w-1");
@@ -61,6 +69,14 @@ describe("runWatchResume", () => {
   it("throws when id is empty", async () => {
     const ipc = createMockIpcClient([]);
     await expect(runWatchResume(ipc.client, "")).rejects.toThrow("Usage: nimbus watch resume <id>");
+  });
+
+  it("fails for an id no watcher has", async () => {
+    const ipc = createMockIpcClient([{ ok: false }]);
+    await expect(runWatchResume(ipc.client, "nosuch")).rejects.toThrow(
+      'No watcher has the id "nosuch"',
+    );
+    expect(out.stdout).toContain('"ok": false');
   });
 
   it("calls watcher.resume and prints the response", async () => {

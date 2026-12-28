@@ -100,8 +100,13 @@ export function parseWorkflowFileContent(content: string, filePath: string): Par
 
 /** The file's text, or an error a person can act on when there is no such file. */
 export function readWorkflowFile(file: string): string {
+  return orNoWorkflowFile(file, () => readFileSync(file, "utf8"));
+}
+
+/** Runs `open`, and says it in words when `file` does not exist. */
+export function orNoWorkflowFile<T>(file: string, open: () => T): T {
   try {
-    return readFileSync(file, "utf8");
+    return open();
   } catch (e) {
     if (e instanceof Error && "code" in e && e.code === "ENOENT") {
       throw new Error(`There is no workflow file at ${file}.`);

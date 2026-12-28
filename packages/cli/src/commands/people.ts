@@ -274,6 +274,7 @@ async function runPeopleGet(args: string[]): Promise<void> {
   const p = await withGatewayIpc((c) => c.call<PersonJson | null>("people.get", { id }));
   if (p === null) {
     console.log("(not found)");
+    process.exitCode = 1;
     return;
   }
   printPerson(p);

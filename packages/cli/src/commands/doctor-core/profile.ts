@@ -1,6 +1,7 @@
 /** `nimbus doctor` lines for the running profile, its config layers, role packs and fleet jobs. */
 
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { PROFILE_NAME_RE } from "../../lib/active-profile.ts";
 import { stripControlChars } from "../../lib/strip-control-chars.ts";
 
 function packFromVersion(versionUnknown: boolean, version: unknown): string {
@@ -73,8 +74,11 @@ export function doctorPrintProfile(raw: unknown): number {
     c.runningProfileSource === "marker" ||
     c.runningProfileSource === "default";
   if (markerDecides && typeof c.markerProfile === "string" && c.markerProfile !== running) {
+    const says = `[warn] profile: marker says ${JSON.stringify(c.markerProfile)} but the gateway runs "${running}"`;
     console.log(
-      `[warn] profile: marker says "${c.markerProfile}" but the gateway runs "${running}" — restart to apply`,
+      PROFILE_NAME_RE.test(c.markerProfile)
+        ? `${says} — restart to apply`
+        : `${says}; that is not a profile name, and the gateway will not start with it. Run: nimbus profile switch default`,
     );
     exit = 1;
   }
