@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798489551052,
+  "lastUpdate": 1798489960951,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "02fc284ab9308182bbb43bf2f84630fa90f05056",
-          "message": "feat(cli): nimbus iac accept-drift, the owner's entry point for accepting Terraform drift (#2135)\n\n`nimbus iac accept-drift --workdir <dir>`: the owner's entry point for\nthe accept-drift write row (`iac_terraform_apply_refresh_only`, landed\nin #2132). Owner ruling OR-S4-ACCEPT-DRIFT, 2026-11-24. Until now the\nrow had no way to be run: it is never offered to the model and refused\non the MCP act door.\n\n## What it does\n\nThe gateway makes a `terraform plan -refresh-only` in an approved\nworkdir, fixes the plan's identity itself, refuses it unless it holds no\nplanned change and no provider action and its drift is listed in full,\nand shows the owner the drift (object addresses and changed attribute\nNAMES, never values) with the plan hash. The owner approves by TYPING\n`iac/accept-drift <dir>` exactly at their terminal; the apply then\nupdates the state and changes no infrastructure.\n\n## Design\n\n- **IPC**: `iac.acceptDrift { workdir }` in `ipc/iac-drift-rpc.ts`,\nserved only to a connection that declared `cli` (the dispatcher passes\nthe connection's kind and now its id). The `iac` namespace stays\nLAN-forbidden and off the Tauri allowlist; a demo gateway has no runner\nand refuses (I41).\n- **Executor**: `buildIacAcceptExecutor` (`engine/run-ask.ts`), built\nlike `buildIacDriftExecutor` but on the asking connection's consent\nchannel: no delegation, no standing rules, no before-state runner.\n`gateway-main.ts` hands it `humanOnlyConsent(...)`, so `--yes`, scripts\nand old clients are declined (their approval becomes a decline and the\noutcome says so).\n- **Service**: `iac-drift/accept-drift.ts` only names an approved\nworkdir (exact stored spelling; anything else throws before an executor\nexists), builds the action (the tool id comes from the row table) and\nturns the executor's answer into a fixed outcome. The runner gains\n`accept`.\n- **CLI**: `nimbus iac accept-drift --workdir <dir> [--json]`. Needs a\nterminal (exit 2 otherwise, nothing sent); `--yes`, `-y`,\n`--script-consent-source` and any extra flag are usage errors; the\nconnection registers the human consent mode (ignores\n`NIMBUS_SCRIPT_CONSENT_SOURCE`) with the long request budget. Exit 0\naccepted, 1 declined, refused or failed, 2 usage, no terminal or a\nnon-person approval.\n- The model is still never offered the row; an outside agent cannot\npropose it.\n\n## Invariants and static rules\n\n- I54 text extended (the owner's door). I2, I20, I53, I58 are unchanged\nin shape: no delegation, no standing rule, never offered.\n- **Static D42(k)** (new clause in `checkDriftCheckConfined`,\n`bound-drift-confined`): `buildIacAcceptExecutor` defined once in\n`run-ask.ts` and called only by `gateway-main.ts`, with a\n`humanOnlyConsent` wrapper in that very call; the builder's body binds\nthe consent channel and names none of `standingRules`, `beforeState`,\n`driftCheck`, `dryRun`, `unattended`, `NEVER_ASKED_CONSENT`,\n`delegation`. Red-proved clause by clause in\n`scripts/structure-audit/invariants/iac-accept-confined.test.ts` (13\ntests). D42(h), D42(i) and D43 are untouched.\n- No migration, no new invariant, no new HITL type (the row's type was\nadded in #2132), no egress class (the accept's plan, show and apply\nreads are audited and ledgered like any bound row). `ALLOWED_METHODS`\nunchanged.\n- No baselined file gained a line (`run-ask.ts` 883 -> 882,\n`gateway-main.ts` 604 = 604, comments compacted to pay for the wiring).\n\n## Stated bounds\n\n- The refresh-only plan JSON follows HashiCorp's documented format and\nis not verified against a live Terraform; the real accept was never run.\n- The apply runs the directory's providers with the granted credential\n(OR-D2-1 applies); the state is rewritten and Nimbus does not undo it.\n- `answerSource` and the connection's declared kind are client-reported\non the local socket; the typed text, compared by the executor, is what a\nscript cannot supply without being given the plan.\n- No desktop view (the desktop cannot approve typed text for this row\nand the namespace is not on the allowlist).\n\n## Tests\n\n- `iac-drift/accept-drift.test.ts` (8): the REAL row and the REAL\nexecutor on a human-only channel: the exact typed text accepts with the\ngateway's own file and hash and nothing forged; an approval from `auto`,\n`script` or `unknown` is declined and nothing is written; a near-miss\ntext declines; an unapproved directory is refused before an executor is\nbuilt; a failure reads as the fixed text.\n- `ipc/iac-drift-rpc.test.ts` (+2), `iac-drift/drift-runner.test.ts`\n(+2), `cli/src/commands/iac-accept.test.ts` (parse, terminal rule,\noutcome wording, exit codes, routing) and the D42(k) static tests.\n- `bun run typecheck`, `typecheck:tests` (0 new), `preflight:fast`, the\nstatic rules and the suites for ipc, engine, security-invariants,\niac-drift, connectors, platform, cli commands and\n`scripts/structure-audit` pass. Coverage is CI-Linux authoritative and\nnot measured locally.\n\n## For the batch-docs PR\n\n- **Roadmap** (`docs/roadmap.md`, the IaC drift rows): replace the open\nitem \"a CLI-only `nimbus iac accept-drift`\" with: \"Progress (2026-11-24,\nOR-S4-ACCEPT-DRIFT): `nimbus iac accept-drift --workdir <dir>` runs the\naccept-drift row for the owner: CLI-only, human-only consent, typed\n`iac/accept-drift <dir>`.\"\n- **CHANGELOG** (2026-11-24): \"**`nimbus iac accept-drift`** (S4,\nOR-S4-ACCEPT-DRIFT). The owner's entry point for the accept-drift write\nrow: `iac.acceptDrift` (CLI-only, `iac` stays LAN-forbidden and off the\nTauri allowlist), `buildIacAcceptExecutor` (no delegation, no standing\nrules, human-only consent), the typed text `iac/accept-drift <dir>`.\nStatic D42(k) added, I54 text extended. No migration, invariant or HITL\ntype. Stated bounds: reply shapes not verified against a live Terraform;\nno desktop view.\"\n- **CLAUDE.md / GEMINI.md** (after the 'IaC drift, accept' sentence):\n\"OR-S4-ACCEPT-DRIFT (2026-11-24): `nimbus iac accept-drift --workdir\n<dir>` runs it for the owner (`iac.acceptDrift`, `cli` connections only;\n`buildIacAcceptExecutor` with `humanOnlyConsent`; typed\n`iac/accept-drift <dir>`; static D42(k)); the model is still never\noffered the row.\" Also change the static range text only if D42's\nsub-clause count is stated: D42(k) is a clause of D42, not a new rule\nnumber.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T11:20:35Z",
-          "tree_id": "cf88c4449a9f34e33ceb6759461c9d691bc4a3d9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/02fc284ab9308182bbb43bf2f84630fa90f05056"
-        },
-        "date": 1795519889118,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.20382959999588,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.80991485000013,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 304.21648194999216,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "37000e17ed52485b0e209784e5e7bbe755ac04e1",
+          "message": "refactor(connectors): one date reader and one first cursor (#2816)\n\nTwo small functions that many connectors had copied.\n\n- **`parseIsoMs`** (`connectors/_lib/field-helpers.ts`): a date text as milliseconds, or `null`. 43 files had their own copy, in nine spellings of one rule. Some looked for an empty or blank text first; `Date.parse` answers NaN for both, so the answer was `null` either way.\n- **`pass1CursorFor`** (`connectors/nimbus-json-cursor.ts`): 56 syncs wrote the same cursor (\"a first pass was made\") through their own function and their own type. The stored text is the same as before, and a test pins it.\n\n**Left on purpose**\n- `cloud-logging-sink-mapping.ts` and `vertex-ai-model-mapping.ts` trim the text before they read it.\n- The first cursors of dbt and Stack Overflow hold more than the pass.\n\nTwo test files tested their mapping's copy. `field-helpers.test.ts` now has one table for all: an offset with and without a colon (Salesforce writes none), nine digits of a second (Google), a date without a time, unreadable text, and values that are no text.\n\n**Tested:** the pre-push gates and the type check of the tests; 7,254 tests that belong to the changed files of this pull request and its two sisters (the check for an object; the text of an error and the order of strings). No changed file falls below the coverage floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T22:17:32+02:00",
+          "tree_id": "a7d626c152fab7e48a5bf5f6ab1fcfae2dda2648",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/37000e17ed52485b0e209784e5e7bbe755ac04e1"
+        },
+        "date": 1798489955804,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 198.5090763999977,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.42154854999862,
             "unit": "ms"
           }
         ]
