@@ -31,9 +31,20 @@ To bump it (materially changed text → re-require signatures):
    Nimbus repo under `docs/cla/`; `.github/CLA/` is the *deployed* copy — edit
    `docs/cla/` and redeploy, don't diverge them.
 2. In **one** coordinated change, bump `version1` → `version2` in the `cla.yml`
-   of **all 6** gated repos.
-3. `audit:cla-coverage` asserts the version matches across all 6 — a partial bump
-   goes red.
+   of **every** gated repo, and in the template beside this file.
+3. `audit:cla-coverage` asserts the version matches across all of them — a partial
+   bump goes red.
 
 Never bump one repo at a time: a contributor would be blocked on a bumped repo
 while allowed on a not-yet-bumped one.
+
+## A new repository (maintainers)
+
+1. Copy [`cla.yml`](./cla.yml) to its `.github/workflows/`. It is Nimbus's own workflow
+   without the comments, and a test holds the two equal.
+2. Give it access to the org secrets `CLA_BOT_CLIENT_ID` and `CLA_BOT_PRIVATE_KEY`. The app
+   itself needs access to `.github` only, where the signatures are.
+3. Make `cla` a required check in its ruleset.
+
+`audit:cla-coverage` goes red for a public repository that has no such workflow, unless
+`scripts/structure-audit/_org-repos.ts` names it with a reason.
