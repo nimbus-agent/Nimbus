@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "quick-query",
-  "description": "The Quick Query popup closes itself: on Esc, and after an answer. core:default does not allow it.",
+  "description": "The Quick Query popup closes itself on Esc. core:default does not allow it.",
   "windows": ["quick-query"],
   "permissions": ["core:window:allow-close"]
 }
