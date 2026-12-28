@@ -233,7 +233,7 @@ design author's call** on each point, open to the owner's correction.
 ## Verification
 
 - **Unit, protocol module (injected byte streams):** success; the hello plus a complete MCP frame in
-  one chunk; the hello plus a **partial** frame, a split multi-byte UTF-8 sequence and a split ``
+  one chunk; the hello plus a **partial** frame, a split multi-byte UTF-8 sequence and a split `\r`
   right after it (all passed through byte-identical); an MCP frame over 1 MiB after success (proves
   the raw relay); each of the seven §5 tokens; a first line, or a run of blank lines, over 1 MiB with no newline (refused
   `not-json`, no throw); declaration mismatch, and a hello that is **both** mismatched and

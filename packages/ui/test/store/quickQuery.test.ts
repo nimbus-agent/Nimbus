@@ -47,11 +47,23 @@ describe("quickQuery slice", () => {
     expect(useNimbusStore.getState().doneAt).toBeNull();
   });
 
+  it("markFailed keeps the words that had arrived, and the next question clears it", () => {
+    useNimbusStore.getState().startStream("s1");
+    useNimbusStore.getState().appendToken("s1", "Hello");
+    useNimbusStore.getState().markFailed("no model");
+    expect(useNimbusStore.getState().answerError).toBe("no model");
+    expect(useNimbusStore.getState().tokens).toEqual(["Hello"]);
+    useNimbusStore.getState().startStream("s2");
+    expect(useNimbusStore.getState().answerError).toBeNull();
+  });
+
   it("reset clears all state", () => {
     useNimbusStore.getState().startStream("s1");
     useNimbusStore.getState().appendToken("s1", "token");
     useNimbusStore.getState().markDone("s1", "model");
+    useNimbusStore.getState().markFailed("late");
     useNimbusStore.getState().reset();
+    expect(useNimbusStore.getState().answerError).toBeNull();
     expect(useNimbusStore.getState().streamId).toBeNull();
     expect(useNimbusStore.getState().tokens).toEqual([]);
     expect(useNimbusStore.getState().modelLabel).toBeNull();

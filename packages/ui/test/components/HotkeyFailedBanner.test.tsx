@@ -1,90 +1,40 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type Handler = (e: { payload: unknown }) => void;
-const handlers: Handler[] = [];
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (_event: string, h: Handler) => {
-    handlers.push(h);
-    return () => {};
-  }),
-}));
+const invokeMock = vi.fn<(command: string) => Promise<unknown>>();
+vi.mock("@tauri-apps/api/core", () => ({ invoke: (command: string) => invokeMock(command) }));
 
-import { listen } from "@tauri-apps/api/event";
 import { HotkeyFailedBanner } from "../../src/components/HotkeyFailedBanner";
 
 describe("HotkeyFailedBanner", () => {
   beforeEach(() => {
-    handlers.length = 0;
-    vi.mocked(listen).mockClear();
+    invokeMock.mockReset();
   });
 
-  it("subscribes to the tray's hotkey-failed event", async () => {
+  it("shows the hotkey as this system writes it, and why it failed", async () => {
+    invokeMock.mockResolvedValue({ hotkey: "Cmd+Shift+N", error: "already registered" });
     render(<HotkeyFailedBanner />);
-    await waitFor(() =>
-      expect(listen).toHaveBeenCalledWith("tray://hotkey-failed", expect.any(Function)),
-    );
+    const text = (await screen.findByRole("alert")).textContent;
+    expect(text).toContain("Quick-query hotkey (Cmd+Shift+N) could not be registered");
+    expect(text).toContain("Details: already registered");
+    expect(invokeMock).toHaveBeenCalledWith("hotkey_failure");
   });
 
-  it("falls back to 'Unknown error' when the payload is not a string", async () => {
-    render(<HotkeyFailedBanner />);
-    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
-    act(() => {
-      handlers[0]!({ payload: { code: 1 } });
-    });
-    expect(await screen.findByText(/Details: Unknown error/)).toBeTruthy();
-  });
-
-  it("unlistens a subscription that resolves only after the banner unmounted", async () => {
-    // The hand-rolled `listen` this component used to make ran its cleanup while the unlisten
-    // function was still null, so a late-resolving subscription was never torn down.
-    let resolveListen!: (unlisten: () => void) => void;
-    vi.mocked(listen).mockImplementationOnce(
-      () =>
-        new Promise<() => void>((resolve) => {
-          resolveListen = resolve;
-        }),
-    );
-    const { unmount } = render(<HotkeyFailedBanner />);
-    unmount();
-    const unlisten = vi.fn();
-    resolveListen(unlisten);
-    await waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
-  });
-
-  it("stays hidden when the subscription itself fails, leaving no unhandled rejection", async () => {
-    // A floating rejection here would be reported by vitest as an unhandled error and fail the
-    // run; the shared subscription hook owns the rejection instead.
-    vi.mocked(listen).mockRejectedValueOnce(new Error("event plugin unavailable"));
+  it.each([
+    ["the hotkey works", () => Promise.resolve(null)],
+    ["the shell does not answer", () => Promise.reject(new Error("no such command"))],
+  ])("shows nothing when %s", async (_name, answer) => {
+    invokeMock.mockImplementation(answer);
     const { container } = render(<HotkeyFailedBanner />);
-    await waitFor(() => expect(listen).toHaveBeenCalledTimes(1));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(container.textContent).toBe("");
-  });
-
-  it("renders nothing until the tray emits hotkey-failed", () => {
-    const { container } = render(<HotkeyFailedBanner />);
-    expect(container.textContent).toBe("");
-  });
-
-  it("renders the conflict message when the event fires", async () => {
-    render(<HotkeyFailedBanner />);
-    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
-    act(() => {
-      handlers[0]!({ payload: "already bound" });
-    });
-    expect(await screen.findByText(/could not be registered/i)).toBeTruthy();
   });
 
   it("Dismiss hides the banner", async () => {
+    invokeMock.mockResolvedValue({ hotkey: "Ctrl+Shift+N", error: "already registered" });
     render(<HotkeyFailedBanner />);
-    await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
-    act(() => {
-      handlers[0]!({ payload: "already bound" });
-    });
     fireEvent.click(await screen.findByRole("button", { name: /dismiss/i }));
-    expect(screen.queryByText(/could not be registered/i)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
