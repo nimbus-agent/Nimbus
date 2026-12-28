@@ -129,6 +129,7 @@ describe("buildStandupBrief", () => {
         prsActive: 0,
         prsMerged: 0,
         reviews: 0,
+        reviewedPrs: 0,
         ticketsOpened: 0,
         incidents: 0,
         messages: 0,
@@ -184,9 +185,8 @@ describe("buildStandupBrief", () => {
         });
       }
       const b = build({ db });
-      // The difference between these two IS the point: `counts.messages - messages.length`
-      // recovers exactly what the cap dropped. A count that quietly meant "shown" would reach
-      // the synthesis prompt as authoritative and become prose claiming 50 messages when 61
+      // The difference between these two IS the point: a count that quietly meant "shown" would
+      // reach the synthesis prompt as authoritative and become prose claiming 50 messages when 61
       // were posted.
       expect(b.counts.messages).toBe(over);
       expect(b.messages).toHaveLength(STANDUP_CATEGORY_CAP);

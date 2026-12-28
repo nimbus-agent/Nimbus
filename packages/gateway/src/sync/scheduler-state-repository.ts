@@ -6,14 +6,14 @@ import {
   insertSyncTelemetry,
   listSchedulerDueRows,
   loadSchedulerState,
+  recordSchedulerRun,
   type SchedulerDueRow,
+  type SchedulerRunRecord,
   type SchedulerStateRow,
-  type SchedulerStateUpdate,
   setIntervalMs,
   setNextSyncAt,
   setPaused,
   setSchedulerCursor,
-  updateSchedulerState,
   upsertSchedulerRegistration,
 } from "./scheduler-store.ts";
 
@@ -38,7 +38,8 @@ export interface SchedulerStateRepository {
   writeCursor(serviceId: string, cursor: string): void;
   /** The cursor back to NULL: a `connector.sync --full` run starts from nothing. */
   clearCursor(serviceId: string): void;
-  updateState(params: SchedulerStateUpdate): void;
+  /** A finished run's record; never the pause or the interval, which are the owner's. */
+  recordRun(params: SchedulerRunRecord): void;
   insertSyncTelemetry(row: SchedulerTelemetryInsert): void;
   countItemsForService(serviceId: string): number;
 }
@@ -83,8 +84,8 @@ export class SqliteSchedulerStateRepository implements SchedulerStateRepository 
     clearSchedulerCursor(this.db, serviceId);
   }
 
-  updateState(params: SchedulerStateUpdate): void {
-    updateSchedulerState(this.db, params);
+  recordRun(params: SchedulerRunRecord): void {
+    recordSchedulerRun(this.db, params);
   }
 
   insertSyncTelemetry(row: SchedulerTelemetryInsert): void {

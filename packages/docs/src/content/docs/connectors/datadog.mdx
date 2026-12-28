@@ -15,7 +15,7 @@ The Datadog connector indexes monitor definitions into the local SQLite index an
 ## Authenticate
 
 ```bash
-nimbus connector auth datadog
+nimbus connector auth datadog --datadog-api-key <key> --datadog-app-key <key> --datadog-site <site>   # --datadog-site is optional
 ```
 
 Stored in the Vault as `datadog.api_key`, `datadog.app_key`, and `datadog.site` and injected at spawn as `DD_API_KEY`, `DD_APP_KEY`, `DD_SITE`. The MCP server uses the `DD-API-KEY` and `DD-APPLICATION-KEY` headers.

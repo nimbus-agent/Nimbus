@@ -74,6 +74,10 @@ function makeMessageHandler(sock: net.Socket, opts: FakeProofOpts): (msg: FakeRe
       pending !== undefined &&
       got !== undefined &&
       proofMatches(computeProof(opts.serverKey, PROOF_LABEL_CLIENT, pending.cn, pending.sn), got);
+    if (ok && opts.proveClientResult !== undefined) {
+      reply({ result: opts.proveClientResult });
+      return;
+    }
     reply(
       ok ? { result: { proven: true } } : { error: { code: -32000, message: "ERR_PROOF_REFUSED" } },
     );
@@ -106,6 +110,8 @@ export async function startFakeProofGateway(opts: {
   readonly proveSilent?: boolean;
   /** Close the connection on receiving `session.prove`. */
   readonly closeOnProve?: boolean;
+  /** Answer a good `session.proveClient` with this result instead of `{ proven: true }`. */
+  readonly proveClientResult?: unknown;
   /** Close the connection right after a successful `session.proveClient`. */
   readonly closeAfterProof?: boolean;
   /** Methods answered "Method not found" (-32601), as an older gateway does. */

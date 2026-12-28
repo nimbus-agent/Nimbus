@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
+import { upsertRunGrant } from "../run-grant-store.ts";
 import {
   extensionServiceIdOf,
   listObservationFiles,
@@ -128,6 +129,26 @@ describe("listObservationFiles ordering", () => {
 });
 
 describe("extensionServiceIdOf", () => {
+  test("a granted extension is matched by the service id its grant names", () => {
+    const db = new Database(":memory:");
+    try {
+      runIndexedSchemaMigrations(db, 82);
+      upsertRunGrant(db, {
+        extension_id: EXT,
+        service_id: "ext_chosen_at_approval",
+        version: "1.0.0",
+        tree_digest: "d",
+        permissions_json: "{}",
+        model_access: 0,
+        approved_at: 1,
+        credentials_json: "{}",
+      });
+      expect(extensionServiceIdOf(db, EXT)).toBe("ext_chosen_at_approval");
+    } finally {
+      db.close();
+    }
+  });
+
   test("derives the id for an ungranted extension and returns undefined for one that has none", () => {
     const db = new Database(":memory:");
     try {

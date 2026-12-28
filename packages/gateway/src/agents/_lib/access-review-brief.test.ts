@@ -187,3 +187,25 @@ test("names from AWS cannot shape the page", async () => {
   expect(text).not.toContain("\n## b");
   expect(JSON.stringify(brief)).not.toContain("`");
 });
+
+describe("a long list of unused permissions", () => {
+  test("the ones that give access or write come first, so the cut drops only reads", async () => {
+    const reads = Array.from({ length: 41 }, (_, i) => `athena:Get${String(i).padStart(2, "0")}`);
+    const x = start(
+      {
+        roles: [{ name: "r", attached: ["big"] }],
+        policies: [{ name: "big", document: allow([...reads, "zed:PutThing", "sts:AssumeRole"]) }],
+      },
+      { [arn("policy/big")]: { athena: null, zed: null, sts: null } },
+    );
+    await x.syncFor(31);
+    const findings = briefOf(x).brief.policies.rows[0]?.findings;
+    expect(findings?.total).toBe(43);
+    expect(findings?.rows.map((r) => r.entry).slice(0, 3)).toEqual([
+      "sts:AssumeRole",
+      "zed:PutThing",
+      "athena:Get00",
+    ]);
+    expect(findings?.rows).toHaveLength(40);
+  });
+});

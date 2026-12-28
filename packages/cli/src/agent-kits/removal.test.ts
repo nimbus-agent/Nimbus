@@ -214,3 +214,51 @@ describe("applying a removal", () => {
     expect(await codexRulesFailure("EIO")).toContain("could not be deleted");
   });
 });
+
+describe("planKitRemoval leaves what is the owner's", () => {
+  test.each([
+    ["rules file", "codex", "user", join(HOME, ".codex", "rules", "nimbus.rules")],
+    ["Cursor rules", "cursor", "project", join(REPO, ".cursor", "rules", "nimbus.mdc")],
+  ] as const)(
+    "a Nimbus-named %s the owner added lines to is kept",
+    async (_n, kit, scope, path) => {
+      const m = fakeMachine();
+      await install(m, kit, scope);
+      m.files.set(path, `${m.files.get(path) ?? ""}\nmy own rule\n`);
+      await uninstall(m, kit, scope);
+      expect(m.files.get(path)).toContain("my own rule");
+      expect(m.files.get(path)).not.toContain("nimbus agent kit");
+    },
+  );
+
+  test.each([{ mcpServers: "off" }, { mcpServers: [] }, { servers: {} }])(
+    "an .mcp.json of another shape is not touched: %j",
+    (content) => {
+      const m = fakeMachine({ [join(REPO, ".mcp.json")]: JSON.stringify(content) });
+      const plan = planKitRemoval("claude-code", m.env, "project");
+      expect(plan.files).toEqual([]);
+      expect(plan.notes).toEqual([]);
+    },
+  );
+
+  test.each([
+    { nimbus: "a string" },
+    { nimbus: { command: "nimbus" } },
+    { nimbus: { command: "nimbus", args: "mcp" } },
+  ])("a nimbus entry without the kit's arguments is left, with a note: %j", (servers) => {
+    const m = fakeMachine({ [join(REPO, ".mcp.json")]: JSON.stringify({ mcpServers: servers }) });
+    const plan = planKitRemoval("claude-code", m.env, "project");
+    expect(plan.files).toEqual([]);
+    expect(plan.notes.join("\n")).toContain("not one Nimbus wrote");
+  });
+
+  test.each([
+    { hooks: [], permissions: "none" },
+    { hooks: { PreToolUse: "x" }, permissions: { deny: "Bash(rm *)" } },
+    { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [] }] }, permissions: { deny: [] } },
+  ])("Claude Code settings the kit never wrote are not rewritten: %j", (content) => {
+    const settings = join(HOME, ".claude", "settings.json");
+    const m = fakeMachine({ [settings]: JSON.stringify(content) });
+    expect(planKitRemoval("claude-code", m.env, "user").files).toEqual([]);
+  });
+});

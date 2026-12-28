@@ -10,12 +10,21 @@ import {
 import { GOOGLE_OAUTH_PARSE_ERRORS } from "../../../auth/google-oauth-parse-errors.ts";
 import { getValidMicrosoftAccessToken } from "../../../auth/microsoft-access-token.ts";
 import {
+  GOOGLE_OAUTH_CLIENT_ID_HELP,
+  MICROSOFT_OAUTH_CLIENT_ID_HELP,
+} from "../../../auth/oauth-env-help-messages.ts";
+import {
+  microsoftOAuthAccessFromConfig,
   readGoogleOAuthScopesForSpawnEnv,
   readMicrosoftOAuthScopesForOutlookEnv,
 } from "../../../auth/oauth-vault-tokens.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
+import { inOrder } from "../../../util/in-order.ts";
 import { transitionHealth } from "../../health.ts";
-import { isMicrosoftSignedIn } from "../../oauth-service-sign-in.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  resolveMicrosoftKey,
+} from "../../oauth-service-sign-in.ts";
 import { manifestForFirstParty } from "../first-party-manifests.ts";
 import { connectorSpawn, LAZY_MESH } from "../keys.ts";
 import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
@@ -45,8 +54,9 @@ const GOOGLE_BUNDLE_SPAWNS: Readonly<Record<GoogleConnectorOAuthServiceId, strin
 const GOOGLE_BUNDLE_IDS = Object.keys(GOOGLE_BUNDLE_SPAWNS) as GoogleConnectorOAuthServiceId[];
 
 /**
- * A FIXED classification of why a Google credential could not produce a token — never the
- * error text itself.
+ * A FIXED classification of why a stored credential could not produce a token — never the
+ * error text itself. A client id that is not set is told apart: no provider was asked then, and a
+ * new sign-in would fail too.
  *
  * `postToken` builds its message from `tokenErrorSummary`, which reads `error` and
  * `error_description` straight out of the provider's JSON response. That is remote-controlled
@@ -59,10 +69,16 @@ const GOOGLE_BUNDLE_IDS = Object.keys(GOOGLE_BUNDLE_SPAWNS) as GoogleConnectorOA
  * message through `syncFailureUserMessage` — which is precisely the attribution F11 exists to
  * restore. This line only has to say which connector was skipped and roughly why.
  */
-function classifyGoogleCredentialFailure(err: unknown): string {
+function classifyCredentialFailure(
+  err: unknown,
+  parseErrors: readonly string[],
+  clientId: { readonly help: string; readonly variable: string },
+): string {
   const message = err instanceof Error ? err.message : "";
-  const parseFailure = Object.values(GOOGLE_OAUTH_PARSE_ERRORS).includes(message);
-  return parseFailure
+  if (message === clientId.help) {
+    return `the access token could not be renewed: ${clientId.variable} is not set for the gateway`;
+  }
+  return parseErrors.includes(message)
     ? "the stored credential could not be read (re-run: nimbus connector auth)"
     : "the provider would not exchange the stored refresh token (re-run: nimbus connector auth)";
 }
@@ -81,7 +97,10 @@ function recordGoogleCredentialFailure(
   id: GoogleConnectorOAuthServiceId,
   err: unknown,
 ): void {
-  const reason = classifyGoogleCredentialFailure(err);
+  const reason = classifyCredentialFailure(err, Object.values(GOOGLE_OAUTH_PARSE_ERRORS), {
+    help: GOOGLE_OAUTH_CLIENT_ID_HELP,
+    variable: "NIMBUS_OAUTH_GOOGLE_CLIENT_ID",
+  });
   ctx.logger?.warn(
     { serviceId: id, reason },
     "google credential unusable — skipping this connector, others in the bundle still start",
@@ -174,9 +193,32 @@ export async function ensureGoogleDriveMcp(
 }
 
 /**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Starts the MCP subprocesses of the connected ones of OneDrive, Outlook and Teams when
- * `microsoft.oauth` is present (shared token).
+ * As `recordGoogleCredentialFailure`: the reason is a fixed text, never the error's own, which can
+ * carry what the provider answered.
+ */
+function recordMicrosoftCredentialFailure(
+  ctx: MeshSpawnContext,
+  id: MicrosoftConnectorServiceId,
+  key: string,
+  err: unknown,
+): void {
+  const parseErrors = Object.values(microsoftOAuthAccessFromConfig(id, key).parseErrors);
+  const reason = classifyCredentialFailure(err, parseErrors, {
+    help: MICROSOFT_OAUTH_CLIENT_ID_HELP,
+    variable: "NIMBUS_OAUTH_MICROSOFT_CLIENT_ID",
+  });
+  ctx.logger?.warn(
+    { serviceId: id, reason },
+    "microsoft credential unusable — skipping this connector, others in the bundle still start",
+  );
+  if (ctx.healthDb !== undefined) {
+    transitionHealth(ctx.healthDb, id, { type: "persistent_error", error: reason });
+  }
+}
+
+/**
+ * Starts the MCP subprocesses of the signed-in ones of OneDrive, Outlook and Teams, each with the
+ * token of its own sign-in (`resolveMicrosoftKey`).
  * `getMicrosoftToken` is injectable so a test supplies a fake without `mock.module` (which leaks
  * across files under `--no-isolate`); production uses the real resolver.
  */
@@ -186,21 +228,26 @@ export async function ensureMicrosoftBundleMcp(
 ): Promise<void> {
   const claim = claimSlot(ctx, LAZY_MESH.microsoftBundle);
   if (claim === undefined) return;
-  const ids = ["onedrive", "outlook", "teams"] as const;
-  // They share one token, so a removed connector is left out by its missing own key.
-  const signedIn = await Promise.all(ids.map((id) => isMicrosoftSignedIn(ctx.vault, id)));
-  if (!signedIn.includes(true)) return;
-  const token = await getMicrosoftToken(ctx.vault);
-  const outlookScopes = await readMicrosoftOAuthScopesForOutlookEnv(ctx.vault);
-  const outlookEnv = extensionProcessEnv({
-    MICROSOFT_OAUTH_ACCESS_TOKEN: token,
-    ...(outlookScopes === undefined ? {} : { MICROSOFT_OAUTH_SCOPES: outlookScopes }),
-  });
   const servers: Record<string, ServerSpec> = {};
-  for (const id of ids.filter((_, i) => signedIn[i])) {
-    const env =
-      id === "outlook" ? outlookEnv : extensionProcessEnv({ MICROSOFT_OAUTH_ACCESS_TOKEN: token });
+  // In order: two refreshes may not write the Vault at once (macOS rewrites one key index).
+  await inOrder(["onedrive", "outlook", "teams"] as const, async (id) => {
+    const key = await resolveMicrosoftKey(ctx.vault, id);
+    if (key === null) return;
+    let token: string;
+    try {
+      token = await getMicrosoftToken(ctx.vault, id);
+    } catch (err) {
+      recordMicrosoftCredentialFailure(ctx, id, key, err);
+      return;
+    }
+    const scopes =
+      id === "outlook" ? await readMicrosoftOAuthScopesForOutlookEnv(ctx.vault) : undefined;
+    const env = extensionProcessEnv({
+      MICROSOFT_OAUTH_ACCESS_TOKEN: token,
+      ...(scopes === undefined ? {} : { MICROSOFT_OAUTH_SCOPES: scopes }),
+    });
     servers[id] = wrap({ ...connectorSpawn(id), env }, id, ctx);
-  }
+  });
+  if (Object.keys(servers).length === 0) return;
   occupySlot(ctx, claim, "ms", servers);
 }

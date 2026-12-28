@@ -45,8 +45,8 @@ that protects outbound actions.
 ## Prerequisites
 
 A running Nimbus Gateway with the web-clip surface (shipped in the Gateway). See
-[Install](/user-guide/install/) for setup, then confirm the gateway is reachable
-with `nimbus doctor`.
+[Install](/user-guide/install/) for setup. The HTTP API the extension talks to is off by
+default: run `nimbus stop` if the Gateway is running, then `nimbus serve` (port 7474).
 
 ---
 
@@ -88,7 +88,8 @@ with a `403`, open a fresh window with `nimbus clip pair` and try again.
 </Aside>
 
 The `nimbus clip pair`, `nimbus clip status`, and `nimbus clip revoke` commands
-above are the full gateway-side pairing surface.
+above cover pairing. `nimbus clip scopes <label> --set <a,b>` changes what a paired browser may
+do; a new pairing gets `clip,briefs` unless you pass `--scopes`.
 
 ---
 

@@ -77,6 +77,16 @@ describe("share.create", () => {
   });
 
   test("recipe kind + file sink without a path: persists but writes no file", async () => {
+    writeToolCallLog(db, {
+      sessionId: "s1",
+      toolId: "gmail_search",
+      service: "gmail",
+      calledAt: 1,
+      durationMs: 1,
+      resultEnvelope: "{}",
+      status: "ok",
+      params: { q: "hi" },
+    });
     const out = await dispatchShareRpc(
       "share.create",
       { sessionId: "s1", kind: "recipe", sink: { type: "file" } },
