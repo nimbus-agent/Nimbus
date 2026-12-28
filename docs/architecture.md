@@ -2055,22 +2055,28 @@ The Tauri desktop application ships an Extension Marketplace panel. It is not a 
 `nimbus registry maintain init <dir> --github` writes the repository (workflows pinned to a 40-hex action commit, the release commit embedded by the build: `packages/cli/src/release-commit.ts`) plus the `gh-pages` site folder, and prints the owner's steps ([`registry-hosting.md`](./registry-hosting.md)). Bound: a force-push of `gh-pages` lets a later sign publish a different index at an already-used `sequence`; since the trust layer, a client that accepted the original at that sequence refuses it (`ERR_REGISTRY_EQUIVOCATION`) until a further sign moves past it, and a client that never saw the original cannot tell. Branch protection on `gh-pages` remains the way to avoid it.
 
 ```text
-┌─────────────────────────────────────────────────────────────┐
-│  Extensions                                                  │
-├─────────────────────────────────────────────────────────────┤
-│  ● All   ○ Installed   ○ Productivity   ○ Storage   ○ Comms │
-├─────────────────────────────────────────────────────────────┤
-│  ┌─────────────────────────────────────────────────────┐    │
-│  │  [N] Notion           v1.2.0  ✦ Verified   [Copy]   │    │
-│  │  Index and search your Notion workspace.            │    │
-│  │  Permissions: read, write  │  HITL: write           │    │
-│  └─────────────────────────────────────────────────────┘    │
-│  ┌─────────────────────────────────────────────────────┐    │
-│  │  [S] Slack            v2.0.0  ✦ Verified ● Enabled  │    │
-│  │  Read and send Slack messages with HITL gate.       │    │
-│  │  Synced 3 minutes ago        [Disable]  [Remove]    │    │
-│  └─────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────┘
+Extensions                To install from a folder: nimbus extension install <path>
+
+(only when there are any: a migration to accept or decline, updates to apply)
+
+ID               Version   Sandbox             Enabled
+com.acme.notes   1.2.0     Process isolation   [x]       Remove
+
+Browse registries
+Searching the built-in official registry.
+[ notes                                              ]  [Search]
+Acme Notes   com.acme.notes 1.2.0   nimbus-official   verified   92/100
+
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│ Acme Notes                                                                          │
+│ com.acme.notes · nimbus-official · publisher acme                                   │
+│ Verified publisher: @acme                                                           │
+│ Score: 92/100 (23 of 25 cases passed) · evidence for 1.2.0 (stable)                 │
+│ Baseline …   Tested …   History …   Checked …                                       │
+│ Declared network and files, and what they reach on this machine                     │
+│ Built from …   License …   versions with their dates                                │
+│ nimbus extension install com.acme.notes --registry nimbus-official   [Copy command] │
+└─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Tauri Desktop — UI behaviour notes
@@ -2310,7 +2316,7 @@ PagerDuty incident counts above.
 - **HITL-free** — if a sub-agent encounters a HITL-required tool it skips it and notes the omission in output. Built-in agents never wait on consent.
 - **Notification contract** — each agent emits exactly one `<agentName>.briefReady { sessionId, brief: string, findings, synthesis }` IPC notification on completion, from the shared `emitBriefWithSynthesis` helper. `brief` is always Markdown; `findings` is that agent's own typed brief object (`ExpertBrief`, `WhyBrief`, …); `synthesis` is the `SynthesisProvenance` union (`agents/_lib/synthesize.ts`) naming whether `brief` is the deterministic render or an LLM-synthesized rewrite, and why not when it isn't (see the `nimbus-agent-patterns` skill for the per-field detail). One documented exception: `agents.whyPeek` answers SYNCHRONOUSLY with a one-line result and emits no notification at all — it does no fan-out, so there is nothing to wait on.
 - **CLI surface** — every agent has a matching command in `packages/cli/src/commands/` that streams the `briefReady` notification and renders to stdout, respecting `NO_COLOR`.
-- **E2E test** — `packages/gateway/test/e2e/scenarios/<agent-name>.e2e.test.ts` asserts the expected brief sections, parallel sub-task completion, and **zero HITL actions fired**.
+- **E2E test** — `packages/gateway/test/e2e/scenarios/<agent-name>.e2e.test.ts` runs the agent over a seeded index and asserts the expected brief sections and that the agent stays out of the approval gate: its source never names `HITL_REQUIRED`, or the run sends its brief alone and writes no egress row. Eight agents have unit tests only: `access-review`, `conflicts`, `deps-update`, `ghost`, `huddle`, `janitor`, `oncall` and `preflight`.
 - **Latency budget** — under 15 seconds wall-clock on a mid-range laptop with local LLM routing. If sub-agent decomposition would exceed this, reduce the number of parallel sub-agents rather than increasing the timeout.
 
 **Shared infrastructure** — `packages/gateway/src/agents/_lib/` holds the shared types (`ExpertBrief`, `Evidence`, `GapNote`), gap-note detectors, deterministic Markdown renderer, and LLM synthesis layer used across every built-in agent. The renderer is the deterministic fallback — when no LLM is available, the agent ships a structured Markdown brief instead of falling back to "no answer".
