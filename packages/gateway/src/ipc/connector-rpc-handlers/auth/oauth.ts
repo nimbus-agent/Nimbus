@@ -25,7 +25,6 @@ import {
 } from "../../../auth/oauth-env-help-messages.ts";
 import { OAUTH_PROVIDERS } from "../../../auth/oauth-registry.ts";
 import type { PKCEOptions, PKCEResult } from "../../../auth/pkce.ts";
-import { CONNECTOR_CATALOG_META } from "../../../catalog/connector-catalog-meta.ts";
 import { Config } from "../../../config.ts";
 import {
   type ConnectorOAuthProfile,
@@ -37,6 +36,7 @@ import {
   type MicrosoftConnectorServiceId,
   scopesCover,
 } from "../../../connectors/oauth-service-sign-in.ts";
+import { sourceLabel } from "../../../engine/question-sources.ts";
 import type { LocalIndex } from "../../../index/local-index.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { ConnectorRpcError } from "../../connector-rpc-shared.ts";
@@ -191,7 +191,7 @@ function requireMicrosoftPermission(
       : "Sign in again and accept the permissions it asks for.";
   throw new ConnectorRpcError(
     -32602,
-    `Microsoft signed you in, but gave no permission for ${CONNECTOR_CATALOG_META[id].displayName}, so nothing was saved. ${help}`,
+    `Microsoft signed you in, but gave no permission for ${sourceLabel(id)}, so nothing was saved. ${help}`,
   );
 }
 
