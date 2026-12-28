@@ -616,10 +616,12 @@ detected.
 
 ## Pre-T2 extensions
 
-Extensions installed before this PR don't have a `permissions` object
-in their manifest. They are **hard-disabled** at registry-load with a
-clear message; the install record is retained so the user can
-`nimbus extension remove <id>` and install it again to opt into the new schema.
+An extension from before the sandbox lists its `permissions` in the
+manifest as an array of names instead of as an object. It is
+**hard-disabled** when the gateway starts, with a message in the log, and
+stays in the list of installed extensions. To use it again, run
+`nimbus extension remove <id>` and install a version whose manifest
+declares `permissions` as an object.
 
 To list affected extensions:
 

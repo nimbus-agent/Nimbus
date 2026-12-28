@@ -68,7 +68,7 @@ async function askRoute(run: GhaRun, full: string, login: string): Promise<Route
   // "May not push" can be the token's limit and not the person's, so GitHub must not contradict it on the
   // owner's own pull requests. Having none there proves nothing.
   const page = await newestOwnPulls(run, full, login);
-  if (page === null || !page.pulls.every((p) => OUTSIDER.has(p.association))) return null;
+  if (!page?.pulls.every((p) => OUTSIDER.has(p.association))) return null;
   return page.pulls.length > 0 ? "own" : null;
 }
 

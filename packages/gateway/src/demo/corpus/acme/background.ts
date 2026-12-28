@@ -35,6 +35,9 @@ const AUTHOR_ROTATION: readonly string[] = [
   "sam",
 ];
 
+const FIRST_PR = 301;
+const PRS_PER_SERVICE = 12;
+
 export function background(): {
   prs: DemoItem[];
   reviews: DemoItem[];
@@ -47,10 +50,10 @@ export function background(): {
   const ciRuns: DemoItem[] = [];
   const deployments: DemoDeployment[] = [];
   const incidents: DemoItem[] = [];
-  let n = 300;
   for (const [si, svc] of SERVICES.entries()) {
-    for (let k = 0; k < 12; k++) {
-      n += 1;
+    for (let k = 0; k < PRS_PER_SERVICE; k++) {
+      // One constant for each pull request: its metadata is built after this loop has ended.
+      const n = FIRST_PR + si * PRS_PER_SERVICE + k;
       const offsetMs = -(k * 5 + si + 1) * DAY;
       const authorKey = AUTHOR_ROTATION[(k + si) % AUTHOR_ROTATION.length] ?? "dana";
       const reviewerKey = AUTHOR_ROTATION[(k + si + 3) % AUTHOR_ROTATION.length] ?? "lee";

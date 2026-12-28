@@ -25,7 +25,7 @@ describe("readRegularFileBounded", () => {
   test("refuses a missing path and a directory without copying OS text", () => {
     expect(readRegularFileBounded(join(dir, "nope"), 4)).toEqual({
       ok: false,
-      why: "could not be opened",
+      why: "does not exist",
     });
     mkdirSync(join(dir, "d"));
     const r = readRegularFileBounded(join(dir, "d"), 4);

@@ -1,4 +1,5 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
+import { OWNER_ONLY_AGENT_METHODS } from "../../../agents/_lib/owner-only-agents.ts";
 import { getLayeredConfig } from "../../../config/layered-config.ts";
 import {
   loadNimbusPreflightFromConfigDir,
@@ -75,14 +76,7 @@ export async function tryDispatchLlmRpc(
  * desktop renderer relay and the editor included) would otherwise receive a ranked map of the
  * owner's exploitable weaknesses that only the caller asked for.
  */
-const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set([
-  "agents.security",
-  "agents.supplyChain",
-  "agents.accessReview",
-  "agents.posture",
-  "agents.securityIncident",
-  "agents.depsUpdate",
-]);
+const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set(OWNER_ONLY_AGENT_METHODS);
 
 export async function tryDispatchAgentsRpc(
   ctx: ServerCtx,

@@ -18,8 +18,11 @@ export function diagItemCount(snap: DiagSnapshot | null | undefined): number {
   return typeof n === "number" ? n : 0;
 }
 
-/** Connectors the gateway reports on, i.e. the length of `diag.snapshot`'s `connectorHealth` array. */
+/**
+ * Connectors that are set up. `diag.snapshot`'s `connectorHealth` also has a `not_configured` row
+ * for every connector nobody set up.
+ */
 export function diagConnectorCount(snap: DiagSnapshot | null | undefined): number {
   const h = snap?.connectorHealth;
-  return Array.isArray(h) ? h.length : 0;
+  return Array.isArray(h) ? h.filter((row) => row.state !== "not_configured").length : 0;
 }

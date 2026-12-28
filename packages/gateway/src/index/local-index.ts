@@ -15,9 +15,6 @@ import {
   type TraverseGraphResult,
   traverseGraph as traverseGraphSubgraph,
 } from "../graph/relationship-graph.ts";
-import { deleteGraphOrphansOfService } from "../graph/service-orphans.ts";
-import { eraseIncidentDataForService } from "../incident/incident-erasure.ts";
-import { prunePeopleAfterServiceRemoval } from "../people/prune.ts";
 import type { HybridIndexedItem as ItemRow } from "../search/hybrid-types.ts";
 import { restartAfterSignIn } from "../sync/restart-after-sign-in.ts";
 import {
@@ -26,12 +23,10 @@ import {
   upsertSchedulerRegistration,
 } from "../sync/scheduler-store.ts";
 import type { SyncStatus } from "../sync/types.ts";
-import { deleteChatReadMarkersForService } from "./chat-read-marker-store.ts";
 import { deleteCallBudget } from "./connector-call-budget-store.ts";
 import type { PointInTimeFacts } from "./item-history-at.ts";
 import { buildItemListSql, type ItemListQueryParams } from "./item-list-query.ts";
 import {
-  deleteAllItemsForService,
   deleteItemByPrimaryKey,
   itemExternalIdFromInput,
   itemPrimaryKey,
@@ -60,6 +55,7 @@ import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
 import type { IndexSearchQuery } from "./search-filters.ts";
 import type { SearchRankedResult } from "./search-retrieval.ts";
+import { eraseServiceRows } from "./service-erasure.ts";
 import { ensureSqliteVecForConnection } from "./sqlite-vec-load.ts";
 
 export type { TraverseGraphOptions, TraverseGraphResult } from "../graph/relationship-graph.ts";
@@ -171,18 +167,13 @@ export class LocalIndex {
     connectorState.clearConnectorSyncCursor(this.db, serviceId);
   }
 
+  /** A connector that is removed: what the index holds about it, and its registration. Returns the items deleted. */
   removeConnectorIndexData(serviceId: string): number {
     return dbTransaction(this.db, () => {
       const n = countItemsForService(this.db, serviceId);
-      deleteAllItemsForService(this.db, serviceId);
-      deleteChatReadMarkersForService(this.db, serviceId);
-      // Records and pushed briefs that cite the service go in the same transaction (Phase 10 IC3, I57 (a)).
-      eraseIncidentDataForService(this.db, serviceId);
+      eraseServiceRows(this.db, serviceId);
       deleteSchedulerStateRow(this.db, serviceId);
       deleteCallBudget(this.db, serviceId);
-      dbRun(this.db, "DELETE FROM sync_state WHERE connector_id = ?", [serviceId]);
-      prunePeopleAfterServiceRemoval(this.db, serviceId);
-      deleteGraphOrphansOfService(this.db, serviceId);
       return n;
     });
   }

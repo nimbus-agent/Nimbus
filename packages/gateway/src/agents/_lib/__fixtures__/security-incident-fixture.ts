@@ -1,6 +1,8 @@
 import { listed, type SecurityIncidentBrief } from "../security-incident-types.ts";
 
 const AT = Date.parse("2026-12-01T00:00:00Z");
+/** A documentation address (RFC 5737). */
+const ADDRESS = "192.0.2.1";
 
 /** A security incident brief with one row in every section and a gap note. */
 export function buildSecurityIncidentFixture(
@@ -24,7 +26,7 @@ export function buildSecurityIncidentFixture(
       endedAt: null,
     },
     window: { from: AT - 86_400_000, to: AT },
-    indicators: listed([{ kind: "ip", value: "198.18.0.1", seenIn: ["okta"], count: 1 }]),
+    indicators: listed([{ kind: "ip", value: ADDRESS, seenIn: ["okta"], count: 1 }]),
     internalAddresses: listed([]),
     signInEvents: listed([
       {
@@ -33,7 +35,7 @@ export function buildSecurityIncidentFixture(
         result: "FAILURE",
         reason: null,
         account: "dana@acme.example",
-        ip: "198.18.0.1",
+        ip: ADDRESS,
         from: null,
         proxy: false,
         threatSuspected: false,

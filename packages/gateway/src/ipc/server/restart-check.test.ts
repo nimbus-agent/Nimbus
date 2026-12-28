@@ -143,6 +143,12 @@ describe("gateway.restartCheck", () => {
     });
   });
 
+  test("the dispatcher rejects a refusal and never throws it at once", async () => {
+    const ctx = { options: {}, getClientKind: () => "editor" } as unknown as ServerCtx;
+    const outcome = tryDispatchRestartCheckRpc(ctx, METHOD, { root: dir }, "c1");
+    await expect(outcome).rejects.toThrow(/ERR_OWNER_ONLY/);
+  });
+
   test("an approval waiting in one of the separate brokers counts", async () => {
     const cli = await connectAs(await boot(), "cli");
     const answer = federationConsent.request(

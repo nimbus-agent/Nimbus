@@ -120,7 +120,8 @@ fn build_menu(
         .enabled(false)
         .build(app)?;
     let open = MenuItemBuilder::with_id("open-dashboard", "Open Dashboard").build(app)?;
-    let quick = MenuItemBuilder::with_id("quick-query", "Quick Query\tCtrl+Shift+N").build(app)?;
+    let quick_label = format!("Quick Query\t{}", crate::quick_query::HOTKEY);
+    let quick = MenuItemBuilder::with_id("quick-query", quick_label).build(app)?;
     let settings = MenuItemBuilder::with_id("settings", "Settings").build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "Quit Nimbus").build(app)?;
 

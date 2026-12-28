@@ -44,8 +44,10 @@ away from your current application.
 2. The frameless Quick Query window appears centred on your primary display.
    Type your question and press **Enter**.
 3. Tokens stream into the response area as they arrive from the LLM.
-4. The window auto-closes approximately 2 seconds after the stream finishes.
-5. Press **Esc** at any time to close the window.
+4. The answer stays until you press **Esc** or click outside the window.
+5. Press **Esc** while the answer is still arriving to stop the model as well.
+6. If the answer needs your approval first, the approval window opens on top. The
+   answer goes on in the Quick Query window after you have decided.
 
 ![Quick query popup mid-stream](../../../assets/quick-query-popup-mid-stream.png)
 
@@ -149,7 +151,7 @@ statements are rejected.
 | Surface | How to cancel |
 |---|---|
 | CLI | `Ctrl + C` |
-| Quick Query (desktop) | `Esc` closes the window; it does not stop the answer being generated |
+| Quick Query (desktop) | `Esc` closes the window and stops the answer. A click outside only closes the window |
 
 ---
 

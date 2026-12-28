@@ -197,7 +197,7 @@ contributor running `bun run` from source is nowhere near this directory. Set
 before the default) to point a locally-run Gateway at a helper you just built without
 installing anything — e.g.
 `$env:NIMBUS_SANDBOX_HELPER_PATH = (Resolve-Path .\nimbus-sandbox-helper.exe)`. CI uses
-the same override (`sandbox-wrapper-spawn.test.ts`'s `WIN_HELPER`); the Linux helper
+the same override (`sandbox-wrapper-spawn.test-helpers.ts`'s `WIN_HELPER`); the Linux helper
 honors the analogous env var the same way (`linux.ts`'s `HELPER_PATH`).
 
 ## Design

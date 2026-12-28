@@ -5,6 +5,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import {
   asRecord,
   basicAuthHeader,
+  minutesBackTo,
   normalizeAtlassianSiteBaseUrl,
   stringField,
 } from "./atlassian-api-sync-helpers.ts";
@@ -306,10 +307,11 @@ export function createConfluenceSyncable(options: ConfluenceSyncableOptions): Sy
       const watermark = prev?.watermark ?? null;
       const watermarkMs = watermark !== null && watermark !== "" ? isoMs(watermark) : -1;
 
+      const t0Ms = Date.now();
       const cqlBase =
         watermarkMs < 0
           ? `type = page AND lastModified >= now("-${String(initialSyncDepthDays)}d") order by lastModified desc`
-          : `type = page AND lastModified > "${watermark}" order by lastModified desc`;
+          : `type = page AND lastModified >= now("-${String(minutesBackTo(watermarkMs, t0Ms))}m") order by lastModified desc`;
 
       // No acquire here: `confluenceRunPagedSearch` acquires once per paging
       // request, first iteration included. A second acquire at this level would

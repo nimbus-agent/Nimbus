@@ -210,9 +210,8 @@ describe("handleConnectorAuth — PAT handler routing", () => {
     const out = await handleConnectorAuth({
       ...ctxFor("github"),
       rec: { service: "github", personalAccessToken: "ghp_test_token" },
-      // Task 3 wires a real credential probe in front of every write. Inject a
-      // seam here so this routing test stays offline and deterministic — the
-      // probe's own behavior is covered in connector-rpc.test.ts.
+      // A real credential probe runs in front of every write. This seam keeps the routing test
+      // offline; the probe's own behaviour is covered in connector-rpc.test.ts.
       runCredentialProbe: async () => ({ kind: "valid" }),
     });
     expect(out.kind).toBe("hit");
@@ -878,7 +877,8 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
       service: "sentry",
       fields: { orgSlug: "o" },
       tokenKey: "sentry.auth_token",
-      missing: "Sentry requires auth token and org slug (connector.auth sentry --token … --org …)",
+      missing:
+        "Sentry requires auth token and org slug (connector.auth sentry --token … --sentry-org …)",
     },
     {
       service: "newrelic",

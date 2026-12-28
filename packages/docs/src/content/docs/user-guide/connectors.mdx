@@ -154,24 +154,31 @@ Limits are counted in **UTF-16 code units, not bytes** — 16,384 units is 16 Ki
 up to four times that in UTF-8 for scripts outside the Basic Multilingual Plane. Clamping never
 splits a surrogate pair.
 
-Set it in the desktop app, under **Settings → Connectors**. It applies from the next sync on, and
-does not touch text that is already stored. To erase that text too:
+Set it with `reindex`:
 
 ```bash
 nimbus connector reindex slack --depth metadata_only
+nimbus connector reindex gmail --depth full
 ```
 
-This erases the stored text of one connector's items once. It does **not** change the connector's
-depth: unless the depth is lowered in the desktop app as well, later syncs store text again.
+This saves the depth for later syncs and takes away stored text that is above it. You can also set
+the depth in the desktop app, under **Settings → Connectors**; that applies from the next sync on and
+leaves the text that is already stored. A sync that is running keeps the depth it started with: run
+`reindex` again when it is done.
+
+:::caution[Nimbus 12.24.0 and older]
+There, `reindex` erased the stored text once and did not save the depth, so later syncs stored text
+again, and `--depth summary` did nothing. After updating, run the command again for each connector
+that you lowered this way.
+:::
 
 Two behaviours worth knowing before you choose:
 
 - **`reindex` without `--depth` erases.** A newly added connector starts at **`full`**, so it
   indexes bodies from its first sync. But `nimbus connector reindex <name>` means
-  `--depth metadata_only` when you omit the flag, and erases the stored text. With `summary` or
-  `full` the command changes nothing and reports `0` items affected.
-- **Deepening is not retroactive.** Raising the depth cannot bring back text that was never stored;
-  it applies to future syncs only. To recover discarded bodies, force a fresh sync
+  `--depth metadata_only` when you omit the flag: it erases the stored text and lowers the depth.
+- **Deepening is not retroactive.** Raising the depth cannot bring back text that was never stored,
+  so it reports `0` items affected and applies to future syncs only. To recover discarded bodies, force a fresh sync
   (`nimbus connector sync <name> --full`) or run `nimbus index rebody --service <name>` on the
   connectors that support it.
 

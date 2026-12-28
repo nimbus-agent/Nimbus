@@ -145,9 +145,8 @@ describeWithFetchRestore("jira-sync ticket depth", () => {
     await runJiraSyncWithIssues({ ...ctx, historyFloorMs: floorMs }, [], (b) => bodies.push(b));
 
     const jql = (JSON.parse(bodies[0] ?? "{}") as { jql?: string }).jql ?? "";
-    // An absolute floor, not the relative 30-day window.
-    expect(jql).toContain("2024/03/05");
-    expect(jql).not.toContain("-30d");
+    const days = Number(/updated >= -(\d+)m /.exec(jql)?.[1]) / 1440;
+    expect(days).toBeCloseTo((Date.now() - floorMs) / 86_400_000, 1);
   });
 
   test("without historyFloorMs jira still cold-starts at 30 days", async () => {
@@ -180,7 +179,7 @@ describeWithFetchRestore("jira-sync ticket depth", () => {
     await syncable.sync({ ...ctx, historyFloorMs: Date.parse("2020-01-01T00:00:00.000Z") }, cursor);
 
     const jql = (JSON.parse(bodies[0] ?? "{}") as { jql?: string }).jql ?? "";
-    expect(jql).toContain("2026/01/01");
-    expect(jql).not.toContain("2020");
+    const days = Number(/updated >= -(\d+)m /.exec(jql)?.[1]) / 1440;
+    expect(days).toBeCloseTo((Date.now() - Date.parse("2026-01-01T00:00:00Z")) / 86_400_000, 1);
   });
 });

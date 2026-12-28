@@ -10,6 +10,7 @@
 // A missing required column (the currency one included) is a RETRY, never a guess. A row that cannot be read is
 // DROPPED and counted: the sync turns any drop into a month gap, so a partial month is never written. Rows of one
 // day and grain are summed (the `cost_line_grain` unique index).
+import { isCalendarDay } from "./calendar-day.ts";
 import { type CostLine, costLineGrainHash } from "./cost-line.ts";
 
 export const AZURE_QUERY_SOURCE = "azure_billing";
@@ -74,8 +75,7 @@ export function usageDay(v: unknown): string | null {
   const m = /^(\d{4})-?(\d{2})-?(\d{2})(?:$|T)/.exec(t);
   if (m === null) return null;
   const day = `${m[1] ?? ""}-${m[2] ?? ""}-${m[3] ?? ""}`;
-  const d = new Date(`${day}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day ? null : day;
+  return isCalendarDay(day) ? day : null;
 }
 
 const text = (v: unknown): string | null =>

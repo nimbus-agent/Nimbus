@@ -66,10 +66,10 @@ describe("I72: nothing in AWS is changed", () => {
       "agents/access-review.ts",
       "agents/_lib/access-review-queries.ts",
       "agents/_lib/render/access-review.ts",
+      "index/item-store.ts",
     ];
-    const erasers = ["commands/data-delete.ts", "index/item-store.ts"];
     const files = await Promise.all(
-      [...paths, ...erasers].map(async (p) => {
+      paths.map(async (p) => {
         const relPath = `packages/gateway/src/${p}`;
         return { relPath, contents: await read(relPath) };
       }),

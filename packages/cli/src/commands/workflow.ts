@@ -1,13 +1,14 @@
-import { closeSync, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { hasFlag, shiftFlag } from "../lib/flag-parsing.ts";
 import { registerAgentChunkStdout } from "../lib/interactive-ipc-handlers.ts";
+import { readRegularFileBounded } from "../lib/read-regular-file-bounded.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import {
-  orNoWorkflowFile,
+  noWorkflowFile,
   parseWorkflowFileContent,
   readWorkflowFile,
 } from "../lib/workflow-parse.ts";
@@ -221,6 +222,17 @@ function shiftRequiredValue(tail: string[], flag: string): string | undefined {
   return v;
 }
 
+/** The text of the bundle at `file`, never more than a bundle can be. */
+function readBundleFile(file: string): string {
+  const read = readRegularFileBounded(file, IMPORT_FILE_MAX_BYTES);
+  if (read.ok) return read.bytes.toString("utf8");
+  if (read.why === "does not exist") throw noWorkflowFile(file);
+  if (read.why === "too large") {
+    throw new Error("the bundle file is far larger than a workflow bundle can be (256 KiB)");
+  }
+  throw new Error(`${file}: ${read.why}`);
+}
+
 /**
  * `nimbus workflow import <file> ...` (I59): reads the bundle and asks the gateway, which verifies the
  * signature, shows the exact steps at a prompt on this terminal and writes only after you answer it as a
@@ -238,17 +250,7 @@ export async function runWorkflowImport(client: IPCClient, rest: string[]): Prom
   if (tz !== undefined && schedule === undefined) throw new Error("--tz needs --schedule");
   const file = tail.find((a) => !a.startsWith("--"))?.trim() ?? "";
   if (file === "") throw new Error(WORKFLOW_IMPORT_USAGE);
-  // One descriptor for the size check and the read, so the file cannot change between them.
-  const fd = orNoWorkflowFile(file, () => openSync(file, "r"));
-  let bundle: string;
-  try {
-    if (fstatSync(fd).size > IMPORT_FILE_MAX_BYTES) {
-      throw new Error("the bundle file is far larger than a workflow bundle can be (256 KiB)");
-    }
-    bundle = readFileSync(fd, "utf8");
-  } finally {
-    closeSync(fd);
-  }
+  const bundle = readBundleFile(file);
   // As in `workflow run`: `withGatewayIpc` answers the approval prompt.
   // The gateway imports only for a connection that declared the owner's CLI.
   await declareCliClientKind(client);

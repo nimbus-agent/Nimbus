@@ -41,7 +41,7 @@ function reachLines(label: string, values: readonly string[]): string[] {
   return lines;
 }
 
-/** The first twelve hex characters of a definition hash, or `undefined` for anything else. */
+/** The prompt lines for one tool, or `undefined` when its entry is not well formed. */
 function userMcpToolLine(w: unknown, door: "agent" | "model"): string[] | undefined {
   if (typeof w !== "object" || w === null) return undefined;
   const r = w as Record<string, unknown>;
@@ -67,13 +67,23 @@ function userMcpToolLine(w: unknown, door: "agent" | "model"): string[] | undefi
   ];
 }
 
-/**
- * The consent text of an enable, for either door, of a user-registered MCP server: the server and its
- * sandbox reach (third-party code the owner registered), then one entry per tool with its state, the
- * first twelve hex characters of the definition hash and the server's own description (escaped,
- * marked as the server's text), then the fixed sentences. `undefined` when the payload is malformed.
- */
-export function userMcpEnablePromptLines(payload: Record<string, unknown>): string[] | undefined {
+/** A well-formed enable payload; the tool entries are still to be read. */
+interface EnablePayload {
+  readonly door: "agent" | "model";
+  readonly alsoPins: number | undefined;
+  readonly service: string;
+  readonly registeredAt: number;
+  readonly readPaths: readonly string[];
+  readonly netHosts: readonly string[];
+  readonly writePaths: readonly string[];
+  readonly writePlatform: string | undefined;
+  readonly modelAccess: boolean;
+  readonly tools: readonly unknown[];
+  readonly note: string | undefined;
+}
+
+/** `undefined` when any part of the payload is not what the handler builds. */
+function readEnablePayload(payload: Record<string, unknown>): EnablePayload | undefined {
   const door = payload["door"];
   const service = payload["service"];
   const alsoPins = payload["alsoPins"];
@@ -104,6 +114,32 @@ export function userMcpEnablePromptLines(payload: Record<string, unknown>): stri
   ) {
     return undefined;
   }
+  return {
+    door,
+    alsoPins,
+    service,
+    registeredAt,
+    readPaths,
+    netHosts,
+    writePaths,
+    writePlatform: typeof writePlatform === "string" ? writePlatform : undefined,
+    modelAccess: payload["modelAccess"],
+    tools,
+    note,
+  };
+}
+
+/**
+ * The consent text of an enable, for either door, of a user-registered MCP server: the server and its
+ * sandbox reach (third-party code the owner registered), then one entry per tool with its state, the
+ * first twelve hex characters of the definition hash and the server's own description (escaped,
+ * marked as the server's text), then the fixed sentences. `undefined` when the payload is malformed.
+ */
+export function userMcpEnablePromptLines(payload: Record<string, unknown>): string[] | undefined {
+  const read = readEnablePayload(payload);
+  if (read === undefined) return undefined;
+  const { door, alsoPins, service, registeredAt, readPaths, netHosts } = read;
+  const { writePaths, writePlatform, modelAccess, tools, note } = read;
   const lines = [
     `Service: ${escapeUnverifiedLine(service)}`,
     door === "agent" ? "Door: outside agents (MCP)" : "Door: your own model (--model)",
@@ -117,13 +153,13 @@ export function userMcpEnablePromptLines(payload: Record<string, unknown>): stri
   else lines.push(...userMcpWriteLines(writePaths, String(writePlatform)));
   if (door === "agent") {
     lines.push(
-      `Also registered for your own model (--model, a separate grant): ${payload["modelAccess"] ? "yes" : "no"}`,
+      `Also registered for your own model (--model, a separate grant): ${modelAccess ? "yes" : "no"}`,
     );
   }
   lines.push(
     `Tools to approve for ${door === "agent" ? "outside agents" : "your own model"} (exact names, first 12 characters of each definition hash):`,
   );
-  for (const t of tools as unknown[]) {
+  for (const t of tools) {
     const tl = userMcpToolLine(t, door);
     if (tl === undefined) return undefined;
     lines.push(...tl);

@@ -212,16 +212,16 @@ describe("a process being started while the credential changes", () => {
   test("is not started with the old one; the next use starts it with the new one", async () => {
     await vault.set("gitlab.pat", "old");
     await signInDuring(() => mesh.ensureGitlabRunning(), { service: "gitlab", token: "new" });
-    expect(slots().get(LAZY_MESH.gitlab)?.client === undefined).toBe(true);
+    expect(slots().get(LAZY_MESH.gitlab)?.client).toBeUndefined();
     await mesh.ensureGitlabRunning();
-    expect(slots().get(LAZY_MESH.gitlab)?.client === undefined).toBe(false);
+    expect(slots().get(LAZY_MESH.gitlab)?.client).toBeDefined();
   });
 
   test("a GitHub start that lost does not name the old instance", async () => {
     await vault.set("github.pat", "old");
     await vault.set("github.api_base", "https://old.example.com/api/v3");
     await signInDuring(() => mesh.ensureGithubRunning(), { service: "github", token: "new" });
-    expect(slots().get(LAZY_MESH.github)?.client === undefined).toBe(true);
+    expect(slots().get(LAZY_MESH.github)?.client).toBeUndefined();
     expect(mesh.githubInstance()).toBeUndefined();
   });
 });

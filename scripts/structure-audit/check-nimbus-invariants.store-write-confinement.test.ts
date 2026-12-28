@@ -113,8 +113,7 @@ describe("D24 - chat_read_marker is written only by its store (Phase 10 MB4)", (
   const STORE = `${SRC}index/chat-read-marker-store.ts`;
   const DDL = `${SRC}index/chat-read-marker-v92-sql.ts`;
   const CAP = `${SRC}sync/sync-capabilities.ts`;
-  const LOCAL_INDEX = `${SRC}index/local-index.ts`;
-  const DATA_DELETE = `${SRC}commands/data-delete.ts`;
+  const ERASURE = `${SRC}index/service-erasure.ts`;
   const GOOD: FileEntry[] = [
     file(
       STORE,
@@ -122,8 +121,7 @@ describe("D24 - chat_read_marker is written only by its store (Phase 10 MB4)", (
     ),
     file(DDL, 'export const X = ["CREATE TABLE IF NOT EXISTS chat_read_marker (a)"];\n'),
     file(CAP, "const r = setChatReadMarkerRows(db, s, markers, opts, now);\n"),
-    file(LOCAL_INDEX, "deleteChatReadMarkersForService(this.db, serviceId);\n"),
-    file(DATA_DELETE, "deleteChatReadMarkersForService(db, service);\n"),
+    file(ERASURE, "deleteChatReadMarkersForService(db, service);\n"),
     file(
       `${SRC}index/slack-unread.ts`,
       'const q = "SELECT k.last_read_ts FROM item JOIN chat_read_marker k ON 1"; // INSERT INTO chat_read_marker\n',
@@ -187,8 +185,8 @@ describe("D24 - chat_read_marker is written only by its store (Phase 10 MB4)", (
     ).toEqual(["chat-read-marker-confined"]);
   });
 
-  test("naming the removal outside the store, local-index and data-delete is refused", () => {
-    for (const path of [`${SRC}connectors/evil-sync.ts`, CAP]) {
+  test("naming the removal outside the store and the one erasure list is refused", () => {
+    for (const path of [`${SRC}connectors/evil-sync.ts`, `${SRC}commands/data-delete.ts`, CAP]) {
       const files = [...GOOD.filter((f) => f.relPath !== path)];
       files.push(file(path, "deleteChatReadMarkersForService(db, 'slack');\n"));
       expect(rules(files), path).toEqual(["chat-read-marker-confined"]);
@@ -223,7 +221,6 @@ describe("D46(b) - item_history is written only by its module (Phase 10 IC1)", (
   const DDL = `${SRC}index/item-history-v94-sql.ts`;
   const ITEM_STORE = `${SRC}index/item-store.ts`;
   const RETENTION = `${SRC}index/item-history-retention.ts`;
-  const DATA_DELETE = `${SRC}commands/data-delete.ts`;
   const GOOD: FileEntry[] = [
     file(
       STORE,
@@ -234,7 +231,6 @@ describe("D46(b) - item_history is written only by its module (Phase 10 IC1)", (
       ITEM_STORE,
       "recordItemUpsertHistory(db, b, n);\nrecordItemDeleteHistory(db, r, 1);\ndeleteItemHistoryForService(db, s);\n",
     ),
-    file(DATA_DELETE, "deleteItemHistoryForService(db, service);\n"),
     file(RETENTION, "const r = pruneItemHistory(db, o);\n"),
     file(
       `${SRC}agents/_lib/x.ts`,
@@ -290,8 +286,12 @@ describe("D46(b) - item_history is written only by its module (Phase 10 IC1)", (
     ).toEqual(["item-history-confined"]);
   });
 
-  test("naming the erasure outside the item store and data-delete is refused", () => {
-    for (const path of [`${SRC}connectors/evil-sync.ts`, `${SRC}index/local-index.ts`, RETENTION]) {
+  test("naming the erasure outside the item store is refused", () => {
+    for (const path of [
+      `${SRC}connectors/evil-sync.ts`,
+      `${SRC}commands/data-delete.ts`,
+      RETENTION,
+    ]) {
       const files = [...GOOD.filter((f) => f.relPath !== path)];
       files.push(file(path, "deleteItemHistoryForService(db, 'slack');\n"));
       expect(rules(files), path).toEqual(["item-history-confined"]);

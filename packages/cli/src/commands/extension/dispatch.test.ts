@@ -68,6 +68,9 @@ describe("runExtension routing: subcommands answered through the gateway", () =>
   test("an unknown subcommand throws the usage text after connecting", async () => {
     gatewayWithReplies(() => ({}));
     await expect(runExtension(["frobnicate"])).rejects.toThrow(/Usage: nimbus extension list/);
+    await expect(runExtension(["frobnicate"])).rejects.toThrow(
+      "approve <id> [--model] [--network <a,b|none>] |",
+    );
   });
 
   test.each(["report", "sponsor", "clone", "audit", "verify-provenance", "downgrade"])(

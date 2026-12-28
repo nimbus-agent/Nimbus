@@ -95,7 +95,7 @@ describe("refused here, with nothing sent", () => {
 
   test("a file that is not one JSON object of a sane size", async () => {
     const files: [string, string][] = [
-      [join(dir, "missing.json"), "could not be opened"],
+      [join(dir, "missing.json"), "does not exist"],
       [file("broken.json", "{"), "not valid JSON"],
       [file("list.json", "[]"), "must hold one JSON object"],
       [file("null.json", "null"), "must hold one JSON object"],
