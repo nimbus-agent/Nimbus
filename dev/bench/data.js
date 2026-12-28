@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798449141066,
+  "lastUpdate": 1798449693125,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6728f87ed565d5cd9beb1fded250221204a2b7f5",
-          "message": "refactor(gateway): split remote-content.ts into one module per format (no behaviour change) (#2088)\n\n## Why\nOwner ruling (2026-11-23): files stay under 500 lines.\n`remote-content.ts` (the B3r/B3w remote-content refusal) was 2,035\nlines. It is now a 112-line facade over one module per format. No logic\nchanged.\n\n## Layout (`connectors/connector-writes/remote-content/`)\n| file | lines | holds |\n| --- | --- | --- |\n| `../remote-content.ts` (facade) | 112 | header rules,\n`RemoteContentFormat`, `remoteContentIn` (the per-format dispatch,\nfail-closed catch), re-exports |\n| `shared.ts` | 124 | R2 external-URL rule, name forms and their cache,\n`STYLE`, `localIn` |\n| `elements.ts` | 127 | refused elements, attributes,\ncomment/declaration/CDATA rules |\n| `css.ts` | 231 | CSS scanner, `cssLoadsRemote`,\n`refusesStyleAttribute` |\n| `raw-text.ts` | 200 | raw-text elements, `<style>` views, `refusesCss`\n|\n| `svg.ts` | 92 | SVG, presentation URLs, XML declarations |\n| `html.ts` | 215 | tripwire, nested views, `refusesTags`, Outlook and\nTeams HTML |\n| `confluence.ts` | 331 | Confluence storage (macros, parameters, CDATA)\n|\n| `notion.ts` | 92 | Notion blocks and properties |\n| `markdown.ts` | 387 | Obsidian Markdown, fences, diagram loaders |\n| `forge.ts` | 112 | GitHub/GitLab/Linear Markdown |\n| `drive.ts` | 136 | Drive MIME and extension rules, Drive markup |\n\nSplit by format only. Each format's ordered check list\n(`outlookHtmlRemote`, `driveMarkupRemote`, ...) is moved whole. The\nmodule graph is acyclic. Four small leaf helpers (`STYLE`, `localIn`,\n`isAsciiLetterCode` into `shared.ts`/`raw-text.ts`;\n`refusesStyleAttribute` into `css.ts`; the SVG helpers into `svg.ts`)\nsit apart from their old neighbours only to keep it acyclic.\n\n## Proof\n1. `bun run typecheck` and `bun run typecheck:tests` pass (0 new\nbaselined errors).\n2. Public surface: `Object.keys` of the facade is identical before and\nafter (`CONFLUENCE_INERT_MACROS, cssLoadsRemote, driveContentFormats,\ndriveMimeTypeScans, remoteContentIn, urlIsExternal`); the types\n`RemoteContentFormat` and `DriveContentFormat` are still exported. The 3\nimporters are unchanged and typecheck.\n3. Verbatim move: the sorted multiset of non-blank source lines of the\n12 files, minus `export ` prefixes, equals the original's, plus only\nimport lines, module header comments and biome re-wraps of signatures.\n4. Tests (remote-content*, markup-tokens, text-normalise,\nmodel-write-refusals, model-write-source, capture-rpc, the whole\n`security-invariants` folder): JUnit before vs after, on `origin/main`\nin a clean worktree and on this branch, 2,926 vs 2,937 cases, 0\nfailures; the only difference is 11 added cases, the source pin in\n`markup-tokens.test.ts`. That pin read `remote-content.ts` by path; it\nnow also reads every file in `remote-content/` (same assertions, one\ncase per file), so no-`.replace(`/`RegExp(`/`<`-regex still covers all\nthe code.\n5. `bun run audit:invariants`, `audit:doc-refs` and `bun run\npreflight:fast` pass. No script or doc read the file by path except\n`docs/architecture.md` (one phrase updated);\n`scripts/structure-audit/check-nimbus-invariants.ts` is untouched.\n\nNo file is left over 500 lines. `file-size-baseline.json` does not exist\non `main` yet (#2085 is open), so there is no baseline entry to update;\nafter #2085 lands, `audit:file-size --update` drops this file's entry.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Expanded remote-content detection for Confluence, Google Drive, Forge,\nOutlook, Teams, Notion, and Obsidian, covering external URLs, embedded\ncontent, and risky markup or styles.\n* **Refactor**\n* Organized detection by content format while retaining the existing\nentry point.\n* **Documentation**\n* Clarified how remote-content detection is organized; existing\ndetection rules remain unchanged.\n* **Tests**\n* Added source checks for the detection modules and adjusted\nmarkup-token test coverage.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T08:30:45Z",
-          "tree_id": "d4d00fd9df4afa914adf17d104e974a66194b522",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6728f87ed565d5cd9beb1fded250221204a2b7f5"
-        },
-        "date": 1795423092674,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.06582684999813,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 176.0644997999945,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 298.2652215500017,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fcb24b9327e7fd5edd0f971c47b174ecd2d19d48",
+          "message": "fix(cli): restore a snapshot correctly after a crash (#2755)\n\nThree problems found by damaging copies of a test database.\n\n- **`nimbus db restore` could bring back the wrong data.** A gateway that stops hard leaves `nimbus.db-wal`. The command replaced only `nimbus.db`, so SQLite replayed the old changes into the restored file. In a reproduction, a 3,000-row snapshot came back with 2,000 rows, a table the snapshot never had, and a passing integrity check. The current database and its `-wal`, `-shm` and `-journal` files now move to `backups/nimbus-pre-restore-<time>.db*` first, as the gateway's own import restore already does. A failed step puts them back. A file that holds no database is refused before anything changes.\n- **A damaged index database stopped the gateway with a stack of minified code.** It now prints one sentence with the file, the folders that hold copies, and the restore command.\n- **`nimbus audit verify` read as if it covered the whole log.** Without `--full` it checks only rows added since the last check; it now says so.\n\nThe previous database is kept until the user deletes it, so a restore needs that much more disk space.\n\nTests use a real WAL left by a simulated crash and really damaged files. `preflight:fast` passes locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T11:03:16+02:00",
+          "tree_id": "39d44ccc927de12ca5e0e1e1dc6127e24ebcc993",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fcb24b9327e7fd5edd0f971c47b174ecd2d19d48"
+        },
+        "date": 1798449687301,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 172.81400209999993,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.49621435000117,
             "unit": "ms"
           }
         ]
