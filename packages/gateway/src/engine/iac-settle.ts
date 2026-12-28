@@ -37,7 +37,6 @@ import {
   readFile,
   realpath,
   rename,
-  rm,
   unlink,
 } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
@@ -48,6 +47,7 @@ import {
   renderPlanPreview,
 } from "../connectors/connector-writes/iac-plan-preview.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { rmDirWithRetryAsync } from "../util/rm-dir-with-retry.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import type { SettledWrite } from "./bound-write-capabilities.ts";
 import { planFileName, refreshOnlyRefusal, settledFields } from "./iac-refresh-only.ts";
@@ -138,7 +138,7 @@ export function nodeSettleFs(deps: NodeSettleFsDeps = {}): SettleFs {
     readFile: (path) => readFile(path),
     chmod: (path, mode) => chmod(path, mode),
     async removeTree(path) {
-      await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      await rmDirWithRetryAsync(path, { attempts: 5, delayMs: 50 });
     },
   };
 }

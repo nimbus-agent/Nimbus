@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { rmDirWithRetry } from "./rm-dir-with-retry.ts";
+import { rmDirWithRetry, rmDirWithRetryAsync } from "./rm-dir-with-retry.ts";
 
 const err = (code: string): Error => Object.assign(new Error(code), { code });
 
@@ -119,4 +119,63 @@ describe("rmDirWithRetry", () => {
     },
     30_000,
   );
+});
+
+describe("rmDirWithRetryAsync", () => {
+  /** An `rm` that rejects with `code` for the first `failures` calls. */
+  function failing(code: string, failures: number) {
+    const state = { calls: 0 };
+    const rm = async (): Promise<void> => {
+      state.calls++;
+      if (state.calls <= failures) throw err(code);
+    };
+    return { state, rm };
+  }
+
+  test("retries a lock error until the remove succeeds, awaiting each sleep", async () => {
+    const f = failing("ENOTEMPTY", 2);
+    const slept: number[] = [];
+    await rmDirWithRetryAsync("/x", {
+      delayMs: 7,
+      rm: f.rm,
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    });
+    expect(f.state.calls).toBe(3);
+    expect(slept).toEqual([7, 7]);
+  });
+
+  test("gives up after the last attempt with the original error", async () => {
+    const f = failing("EBUSY", 99);
+    await expect(
+      rmDirWithRetryAsync("/x", { attempts: 4, rm: f.rm, sleep: async () => {} }),
+    ).rejects.toThrow("EBUSY");
+    expect(f.state.calls).toBe(4);
+  });
+
+  test("rethrows a non-lock error at once", async () => {
+    const f = failing("EACCES", 99);
+    await expect(rmDirWithRetryAsync("/x", { rm: f.rm, sleep: async () => {} })).rejects.toThrow(
+      "EACCES",
+    );
+    expect(f.state.calls).toBe(1);
+  });
+
+  test("does not block the event loop between attempts", async () => {
+    const f = failing("EBUSY", 1);
+    let timerRan = false;
+    setTimeout(() => {
+      timerRan = true;
+    }, 0);
+    await rmDirWithRetryAsync("/x", { delayMs: 20, rm: f.rm });
+    expect(timerRan).toBe(true);
+  });
+
+  test("removes a real directory tree with the default remover", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-rm-retry-"));
+    writeFileSync(join(dir, "f.txt"), "x");
+    await rmDirWithRetryAsync(dir);
+    expect(existsSync(dir)).toBe(false);
+  });
 });

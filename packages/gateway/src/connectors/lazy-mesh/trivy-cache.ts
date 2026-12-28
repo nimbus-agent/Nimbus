@@ -17,10 +17,10 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
-  rmSync,
   unlinkSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { rmDirWithRetry } from "../../util/rm-dir-with-retry.ts";
 
 const DB = "db";
 const OLD_RE = /^db\.old-[A-Za-z0-9]+$/;
@@ -212,7 +212,7 @@ function removeQuietly(path: string): void {
       removeLink(path);
       return;
     }
-    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmDirWithRetry(path, { attempts: 5, delayMs: 50 });
   } catch {
     // a held handle on Windows; recovery removes it next time
   }
