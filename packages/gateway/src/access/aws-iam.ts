@@ -4,8 +4,9 @@
  * AWS documents is an error, never a shorter answer.
  */
 import { awsCliJson, parseJson } from "../connectors/_lib/aws-cli.ts";
-import { field, isJson, type Json } from "../supplychain/json-read.ts";
+import { field, type Json } from "../supplychain/json-read.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { isRecord } from "../util/json-object.ts";
 
 const INVENTORY_TIMEOUT_MS = 120_000;
 const CALL_TIMEOUT_MS = 30_000;
@@ -131,7 +132,7 @@ export function awsIam(call: AwsCall): AwsIam {
     const answer = await call(args, { timeoutMs, maxStdoutBytes });
     if (!answer.ok) throw failure(action, answer.stderr ?? "");
     const body = parseJson(answer.text);
-    if (!isJson(body)) throw unreadable(action);
+    if (!isRecord(body)) throw unreadable(action);
     return { body, bytes: answer.text.length, next: nextMarker(action, body) };
   };
   const from = (marker: string | null): string[] => (marker === null ? [] : [`--marker=${marker}`]);

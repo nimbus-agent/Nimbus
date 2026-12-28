@@ -22,7 +22,7 @@ const LONGER_BEFORE = new RegExp(`[${WORD}.]-*$`, "u");
 const LONGER_AFTER = new RegExp(String.raw`^(?:-*|\.)[${WORD}]`, "u");
 
 /** `_words_`, as Markdown writes italics; `__init__.py` is a name. */
-const ITALICS = new RegExp(`(?<![${WORD}])_([^\\s_](?:.*?[^\\s_])?)_(?![${WORD}])`, "gu");
+const ITALICS = new RegExp(String.raw`(?<![${WORD}])_([^\s_](?:.*?[^\s_])?)_(?![${WORD}])`, "gu");
 
 /** What stands before a path in a sentence. Closing brackets are not in it: they end a folder's name. */
 const OPENING = "[\\s\"'`([{<>:=,;|]";

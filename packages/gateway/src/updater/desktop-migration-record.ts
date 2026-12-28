@@ -10,6 +10,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 
 import { OWNER_ONLY_FILE_MODE } from "../platform/owner-only-mode.ts";
+import { isRecord } from "../util/json-object.ts";
 
 /**
  * Phase 9 slice 4c-2: the desktop app's update state (`update-state.json`, written by the app's
@@ -50,10 +51,6 @@ export type RecordDesktopMigrationInput = {
 };
 
 export type RecordDesktopMigrationResult = "written" | "not-desktop-update" | "kept-earlier";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** Reads the state; null only when the file does not exist (not a desktop update). */
 function readState(path: string): Record<string, unknown> | null {

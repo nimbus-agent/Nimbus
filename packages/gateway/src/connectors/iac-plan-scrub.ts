@@ -18,15 +18,13 @@
  * Stated bound: non-sensitive attributes and the plan's topology still reach Infracost.
  */
 
+import { isRecord } from "../util/json-object.ts";
+
 const MAX_DEPTH = 32;
 
 type Obj = Record<string, unknown>;
 
 class ScrubRefused extends Error {}
-
-function isObj(v: unknown): v is Obj {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 function refuse(): never {
   throw new ScrubRefused();
@@ -52,7 +50,7 @@ function applyMask(value: unknown, mask: unknown, depth: number): unknown {
   if (Array.isArray(mask) && Array.isArray(value)) {
     return value.map((v, i) => applyMask(v, mask[i], depth + 1));
   }
-  if (isObj(mask) && isObj(value)) {
+  if (isRecord(mask) && isRecord(value)) {
     return Object.fromEntries(
       Object.keys(value).map((k) => [
         k,
@@ -65,7 +63,7 @@ function applyMask(value: unknown, mask: unknown, depth: number): unknown {
 
 function arrayOfObjects(v: unknown): Obj[] {
   if (!Array.isArray(v)) refuse();
-  return v.map((e) => (isObj(e) ? e : refuse()));
+  return v.map((e) => (isRecord(e) ? e : refuse()));
 }
 
 const STATE_RESOURCE_KEYS = [
@@ -80,7 +78,7 @@ const STATE_RESOURCE_KEYS = [
 
 /** A `planned_values` / `prior_state.values` module: `address`, masked `resources`, `child_modules`. */
 function stateModule(mod: unknown, depth: number): Obj {
-  if (!isObj(mod) || depth > MAX_DEPTH) refuse();
+  if (!isRecord(mod) || depth > MAX_DEPTH) refuse();
   return pick(mod, ["address", "resources", "child_modules"], (k, v) => {
     if (k === "address") return v;
     if (k === "resources") {
@@ -98,7 +96,7 @@ function stateModule(mod: unknown, depth: number): Obj {
 
 /** `{ root_module }` only, the module masked. */
 function stateValues(v: unknown): Obj {
-  if (!isObj(v)) refuse();
+  if (!isRecord(v)) refuse();
   return pick(v, ["root_module"], (_k, m) => stateModule(m, 0));
 }
 
@@ -113,7 +111,7 @@ const CHANGE_KEYS = [
 
 function resourceChange(rc: Obj): Obj {
   const change = rc["change"];
-  if (!isObj(change)) refuse();
+  if (!isRecord(change)) refuse();
   const kept = pick(rc, [
     "address",
     "module_address",
@@ -139,7 +137,7 @@ function scrubExpressions(v: unknown, depth: number): unknown {
       .filter((e) => e !== null && typeof e === "object")
       .map((e) => scrubExpressions(e, depth + 1));
   }
-  if (!isObj(v)) return {};
+  if (!isRecord(v)) return {};
   const entries: Array<[string, unknown]> = [];
   for (const k of Object.keys(v)) {
     const val = v[k];
@@ -165,7 +163,7 @@ const CONFIG_RESOURCE_KEYS = [
 
 /** A `configuration` module: `resources` and `module_calls`, structure and references only. */
 function configModule(mod: unknown, depth: number): Obj {
-  if (!isObj(mod) || depth > MAX_DEPTH) refuse();
+  if (!isRecord(mod) || depth > MAX_DEPTH) refuse();
   return pick(mod, ["resources", "module_calls"], (k, v) => {
     if (k === "resources") {
       return arrayOfObjects(v).map((r) => ({
@@ -175,11 +173,11 @@ function configModule(mod: unknown, depth: number): Obj {
           : {}),
       }));
     }
-    if (!isObj(v)) refuse();
+    if (!isRecord(v)) refuse();
     return Object.fromEntries(
       Object.keys(v).map((name) => {
         const call = v[name];
-        if (!isObj(call)) refuse();
+        if (!isRecord(call)) refuse();
         return [
           name,
           pick(call, ["expressions", "module"], (ck, cv) =>
@@ -199,15 +197,15 @@ const FULL_NAME_RE = /^[A-Za-z0-9._/-]{1,200}$/;
 
 /** A region literal, or a `var.<name>` reference resolved from the plan's own variables; else nothing. */
 function regionValue(expr: unknown, variables: unknown): string | undefined {
-  if (!isObj(expr)) return undefined;
+  if (!isRecord(expr)) return undefined;
   const literal = expr["constant_value"];
   if (typeof literal === "string") return REGION_RE.test(literal) ? literal : undefined;
   const refs = expr["references"];
   const ref = Array.isArray(refs) ? refs[0] : undefined;
-  if (typeof ref !== "string" || !ref.startsWith("var.") || !isObj(variables)) return undefined;
+  if (typeof ref !== "string" || !ref.startsWith("var.") || !isRecord(variables)) return undefined;
   const name = ref.slice(4);
   const entry = Object.hasOwn(variables, name) ? variables[name] : undefined;
-  const value = isObj(entry) ? entry["value"] : undefined;
+  const value = isRecord(entry) ? entry["value"] : undefined;
   return typeof value === "string" && REGION_RE.test(value) ? value : undefined;
 }
 
@@ -230,7 +228,7 @@ function providerEntry(p: Obj, variables: unknown): Obj {
   // A `var.` reference names a variable of the provider's OWN module; only root variables are in the plan.
   const scope =
     typeof p["module_address"] === "string" && p["module_address"] !== "" ? undefined : variables;
-  const exprs = isObj(p["expressions"]) ? p["expressions"] : {};
+  const exprs = isRecord(p["expressions"]) ? p["expressions"] : {};
   const kept: Array<[string, unknown]> = [];
   for (const rk of REGION_KEYS) {
     const value = Object.hasOwn(exprs, rk) ? regionValue(exprs[rk], scope) : undefined;
@@ -245,11 +243,11 @@ function providerEntry(p: Obj, variables: unknown): Obj {
  * so the variables block never leaves. Every other expression (credentials, endpoints) is dropped.
  */
 function providerConfig(v: unknown, variables: unknown): Obj {
-  if (!isObj(v)) refuse();
+  if (!isRecord(v)) refuse();
   return Object.fromEntries(
     Object.keys(v).map((key) => {
       const p = v[key];
-      return [key, isObj(p) ? providerEntry(p, variables) : { expressions: {} }];
+      return [key, isRecord(p) ? providerEntry(p, variables) : { expressions: {} }];
     }),
   );
 }
@@ -270,14 +268,14 @@ function scrubRoot(root: Obj): Obj {
         case "planned_values":
           return stateValues(v);
         case "prior_state":
-          if (!isObj(v)) refuse();
+          if (!isRecord(v)) refuse();
           return pick(v, ["format_version", "terraform_version", "values"], (pk, pv) =>
             pk === "values" ? stateValues(pv) : pv,
           );
         case "resource_changes":
           return arrayOfObjects(v).map(resourceChange);
         case "configuration":
-          if (!isObj(v)) refuse();
+          if (!isRecord(v)) refuse();
           return pick(v, ["provider_config", "root_module"], (ck, cv) =>
             ck === "root_module" ? configModule(cv, 0) : providerConfig(cv, root["variables"]),
           );
@@ -292,7 +290,7 @@ function scrubRoot(root: Obj): Obj {
 export function scrubPlanForPricing(planJson: string): string | null {
   try {
     const root: unknown = JSON.parse(planJson);
-    if (!isObj(root)) return null;
+    if (!isRecord(root)) return null;
     return JSON.stringify(scrubRoot(root));
   } catch {
     return null;

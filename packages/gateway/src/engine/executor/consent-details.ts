@@ -14,6 +14,8 @@
  * that will be spawned) keep the verbatim JSON line: the owner approves the exact input.
  */
 
+import { isRecord } from "../../util/json-object.ts";
+
 /** What `JSON.stringify` leaves raw that a terminal still acts on (see `consent-display.ts`). */
 const UNSAFE_AFTER_JSON = /[\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 /** Any character a plain (unquoted) value or key may not hold. */
@@ -74,10 +76,6 @@ function scalarText(key: string, v: unknown): string | undefined {
   if (typeof v === "boolean") return String(v);
   if (typeof v === "number") return isEpochMs(key, v) ? new Date(v).toISOString() : String(v);
   return undefined;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** `shown` is the label already made safe to print; `key` is the raw name, for the epoch rule. */

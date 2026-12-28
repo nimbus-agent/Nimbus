@@ -9,6 +9,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { commitAll, initGitRepo } from "../../test/helpers/git-repo.ts";
 import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import {
   createMemoryIndexDb,
@@ -88,14 +89,6 @@ async function allPasses(rootCfg: NimbusFilesystemRootToml): Promise<void> {
 
 const status = () => filesystemRootsStatus(db, configDir)[0];
 
-function git(...args: string[]): void {
-  const done = Bun.spawnSync(
-    ["git", "-C", root, "-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { windowsHide: true },
-  );
-  expect(done.exitCode).toBe(0);
-}
-
 describe("filesystemRootsStatus", () => {
   test("before any pass the folder is not scanned; after all of them, a plain folder adds nothing", async () => {
     const cfg = configure(root);
@@ -114,9 +107,8 @@ describe("filesystemRootsStatus", () => {
   test("an unchanged repository keeps its count on the second run", async () => {
     const cfg = configure(root);
     writeFileSync(join(root, "README.md"), "x");
-    git("init", "-q", "-b", "main");
-    git("add", "README.md");
-    git("commit", "-q", "-m", "first");
+    initGitRepo(root);
+    commitAll(root, "first");
     await allPasses(cfg);
     await allPasses(cfg);
     expect(status()).toMatchObject({ state: "found", found: { commits: 1 } });

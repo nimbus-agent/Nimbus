@@ -1,67 +1,71 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { afterEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { createMockVault } from "../vault/mock.ts";
 import type { AgentInvokeHandler } from "./agent-invoke.ts";
-import type { CreateIpcServerOptions } from "./server/index.ts";
 import { createIpcServer } from "./server/index.ts";
+import { declared, rpc } from "./testing/guard-masking.test-helpers.ts";
+import { openSockets } from "./testing/server-connections.test-helpers.ts";
+import type { IPCServer } from "./types.ts";
 
-let tmpDir: string;
+// `engine.askStream` over the real transport: a unix socket on POSIX, a named pipe on Windows.
+let server: IPCServer | undefined;
+let dir: string | undefined;
 
-beforeAll(async () => {
-  tmpDir = await mkdtemp(join(tmpdir(), "nimbus-test-ws1-"));
-});
-
-afterAll(async () => {
-  await rm(tmpDir, { recursive: true, force: true });
-});
-
-function makeStubVault(): NimbusVault {
-  const store = new Map<string, string>();
-  return {
-    get: async (k) => store.get(k) ?? null,
-    set: async (k, v) => {
-      store.set(k, v);
-    },
-    delete: async (k) => {
-      store.delete(k);
-    },
-    listKeys: async () => [...store.keys()],
-  };
-}
-
-function makeServerOpts(extra: Partial<CreateIpcServerOptions> = {}): CreateIpcServerOptions {
-  return {
-    listenPath: join(tmpDir, "test-ws1.sock"),
-    vault: makeStubVault(),
+async function boot(agentInvoke?: AgentInvokeHandler): Promise<string> {
+  dir = mkdtempSync(join(tmpdir(), "nimbus-ask-stream-"));
+  const listenPath =
+    process.platform === "win32"
+      ? `\\\\.\\pipe\\nimbus-ask-stream-${randomUUID()}`
+      : join(dir, "s.sock");
+  server = createIpcServer({
+    listenPath,
+    vault: createMockVault(),
     version: "0.0.0-test",
-    ...extra,
-  };
+    ...(agentInvoke === undefined ? {} : { agentInvoke }),
+  });
+  await server.start();
+  return listenPath;
 }
+
+afterEach(async () => {
+  for (const sock of openSockets.splice(0)) sock.destroy();
+  await server?.stop();
+  server = undefined;
+  if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+  dir = undefined;
+});
 
 describe("engine.askStream", () => {
-  test("is not exposed without an agentInvoke handler", async () => {
-    const server = createIpcServer(makeServerOpts());
-    expect(server).toBeDefined();
+  test("is refused without an agentInvoke handler", async () => {
+    const client = await declared(await boot(), "cli");
+    const reply = await rpc(client, "engine.askStream", { input: "say hello" });
+    expect(reply["error"]).toEqual({
+      code: -32603,
+      message: "No agent handler configured for engine.askStream",
+    });
   });
 
-  test("askStream emits streamToken notifications via agentInvoke", async () => {
-    const handler: AgentInvokeHandler = async (ctx) => {
+  test("sends the handler's chunks as streamToken in order, then streamDone with its reply", async () => {
+    const asked: string[] = [];
+    const path = await boot(async (ctx) => {
+      asked.push(ctx.input);
       ctx.sendChunk("hello ");
       ctx.sendChunk("world");
       return { reply: "hello world" };
-    };
-
-    createIpcServer(makeServerOpts({ agentInvoke: handler }));
-
-    const received: string[] = [];
-    await handler({
-      clientId: "test",
-      input: "say hello",
-      stream: true,
-      sendChunk: (t) => received.push(t),
     });
-    expect(received).toEqual(["hello ", "world"]);
+    const client = await declared(path, "cli");
+    const reply = await rpc(client, "engine.askStream", { input: "say hello" });
+    const { streamId } = reply["result"] as { streamId: string };
+    const done = await client.next((m) => m["method"] === "engine.streamDone");
+    const tokens = client.seen((m) => m["method"] === "engine.streamToken");
+    expect(asked).toEqual(["say hello"]);
+    expect(tokens.map((m) => m["params"])).toEqual([
+      { streamId, text: "hello " },
+      { streamId, text: "world" },
+    ]);
+    expect(done["params"]).toMatchObject({ streamId });
   });
 });

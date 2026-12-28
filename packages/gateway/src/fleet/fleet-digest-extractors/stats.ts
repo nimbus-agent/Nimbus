@@ -1,13 +1,14 @@
 /** Extractors for the briefs that report entries with their own totals: glossary, decisions, ownership. */
 
+import { asRecord } from "../../util/json-object.ts";
 import type { FleetDigestExtractor } from "../fleet-digest-types.ts";
-import { numbers, rec, summary } from "./shapes.ts";
+import { numbers, summary } from "./shapes.ts";
 
 function stringsAt(v: unknown, field: string): string[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const out: string[] = [];
   for (const e of v) {
-    const o = rec(e);
+    const o = asRecord(e);
     const s = o?.[field];
     if (typeof s !== "string") return undefined;
     out.push(s);
@@ -16,10 +17,10 @@ function stringsAt(v: unknown, field: string): string[] | undefined {
 }
 
 export const glossary: FleetDigestExtractor = (f) => {
-  const o = rec(f);
+  const o = asRecord(f);
   if (o?.["kind"] !== "glossary") return undefined;
   const terms = stringsAt(o["entries"], "term");
-  const stats = rec(o["stats"]);
+  const stats = asRecord(o["stats"]);
   if (terms === undefined || stats === undefined) return undefined;
   const n = numbers(stats, ["total", "pending", "vetoed", "manual"]);
   if (n === undefined) return undefined;
@@ -27,10 +28,10 @@ export const glossary: FleetDigestExtractor = (f) => {
 };
 
 export const decisions: FleetDigestExtractor = (f) => {
-  const o = rec(f);
+  const o = asRecord(f);
   if (o?.["kind"] !== "decisions") return undefined;
   const ids = stringsAt(o["entries"], "id");
-  const stats = rec(o["stats"]);
+  const stats = asRecord(o["stats"]);
   if (ids === undefined || stats === undefined) return undefined;
   const n = numbers(stats, ["total", "pending", "extracted", "vetoed", "truncatedSources"]);
   if (n === undefined) return undefined;
@@ -45,9 +46,9 @@ export const decisions: FleetDigestExtractor = (f) => {
 };
 
 export const ownership: FleetDigestExtractor = (f) => {
-  const o = rec(f);
+  const o = asRecord(f);
   if (o?.["kind"] !== "ownership") return undefined;
-  const coverage = rec(o["coverage"]);
+  const coverage = asRecord(o["coverage"]);
   if (coverage === undefined) return undefined;
   const n = numbers(coverage, [
     "rootsTotal",
@@ -69,7 +70,7 @@ export const ownership: FleetDigestExtractor = (f) => {
   if (rawTarget === null) {
     owners = [];
   } else {
-    const target = rec(rawTarget);
+    const target = asRecord(rawTarget);
     const got = target === undefined ? undefined : stringsAt(target["owners"], "externalId");
     if (got === undefined) return undefined;
     owners = got;

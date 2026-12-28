@@ -13,6 +13,7 @@
 // group; 429 penalises the shared `gitlab` limiter and retries; a 5xx or a body that is not the documented shape
 // retries (a body that is not a report must never clear a stored month).
 import type { SyncContext } from "../sync/types.ts";
+import { isRecord } from "../util/json-object.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
 import { costVendorRequest } from "./cost-vendor-request.ts";
 import type { fetchSameOriginOnly } from "./same-origin-fetch.ts";
@@ -51,9 +52,6 @@ export const GITLAB_COST_GAPS = {
 export type GitlabReply =
   | { kind: "body"; body: unknown }
   | Exclude<CostMonthOutcome, { kind: "ok" }>;
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 async function request(
   ctx: SyncContext,

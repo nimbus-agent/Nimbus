@@ -15,13 +15,8 @@
 // can never read a `run` step's output, and a query's predicates are constants.
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../util/canonical-json.ts";
-import {
-  isPlainRecord,
-  onlyKeys,
-  parseLabel,
-  refuse,
-  WorkflowStepsError,
-} from "./workflow-step-base.ts";
+import { isRecord } from "../util/json-object.ts";
+import { onlyKeys, parseLabel, refuse, WorkflowStepsError } from "./workflow-step-base.ts";
 import { parseReportRow, validateReportReferences } from "./workflow-step-report.ts";
 import { parseGuard, validateGuards } from "./workflow-steps/guard-parser.ts";
 import { parseQueryRow } from "./workflow-steps/query-parser.ts";
@@ -103,7 +98,7 @@ export function parseWorkflowSteps(stepsJson: string): WorkflowStep[] {
   }
   const out: WorkflowStep[] = [];
   (parsed as unknown[]).forEach((row, index) => {
-    if (!isPlainRecord(row)) return;
+    if (!isRecord(row)) return;
     const kind = row["kind"];
     if (kind === undefined || kind === "run") {
       // A row with `when` is strict BEFORE the legacy null return, so a guarded step is never dropped.

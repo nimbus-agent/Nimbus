@@ -445,7 +445,9 @@ describe("tryDispatchDiagnosticsRpc", () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const { ctx } = makeCtx({ localIndex, dataDir: "/tmp", configDir: "/tmp/cfg" });
-    const out = await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {});
-    expect(out).toBeDefined();
+    expect(await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {})).toMatchObject({
+      gateway: { version: "test" },
+      index: { totalItems: 0 },
+    });
   });
 });

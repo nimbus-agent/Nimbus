@@ -24,6 +24,7 @@ interface Step {
 
 interface Job {
   readonly if?: string;
+  readonly strategy?: { readonly matrix?: Record<string, unknown> };
   readonly needs?: readonly string[];
   readonly env?: Record<string, string>;
   readonly permissions?: Record<string, string>;
@@ -196,11 +197,12 @@ describe("the checks that read documents", () => {
   });
 });
 
-describe("the alerts for a red `main`", () => {
+describe("the alerts for a red `main` and for a red weekly check", () => {
   const ALERTS: ReadonlyArray<readonly [string, string]> = [
     ["ci.yml", "ci-health-main"],
     ["ci.yml", "ci-health-desktop"],
     ["security.yml", "main-health-alert"],
+    ["org-drift-sweep.yml", "weekly-health"],
   ];
 
   test.each(ALERTS)("%s %s says nothing about a run that somebody cancelled", (file, id) => {
@@ -222,13 +224,34 @@ describe("the alerts for a red `main`", () => {
     expect([...watched].sort()).toEqual(onPush.sort());
   });
 
-  test("each gives the script its own watch and the results of its jobs", () => {
-    for (const watch of ["main", "desktop"]) {
-      const alert = job("ci.yml", `ci-health-${watch}`);
-      expect(alert.permissions).toEqual({ contents: "read", issues: "write" });
-      const step = alert.steps?.at(-1);
-      expect(step?.run).toBe(`bun scripts/ci/report-ci-health.ts ${watch}`);
-      expect(step?.env?.["NEEDS"]).toBe(`\${{ toJSON(needs) }}`);
-    }
+  test("every other job of the weekly check is watched", () => {
+    const { jobs = {} } = workflow("org-drift-sweep.yml");
+    const others = Object.keys(jobs).filter((id) => id !== "weekly-health");
+    expect([...(job("org-drift-sweep.yml", "weekly-health").needs ?? [])].sort()).toEqual(
+      others.sort(),
+    );
+  });
+
+  test.each([
+    ["main", "ci.yml", "ci-health-main"],
+    ["desktop", "ci.yml", "ci-health-desktop"],
+    ["weekly", "org-drift-sweep.yml", "weekly-health"],
+  ])("the watch %s gets the results of its jobs", (watch, file, id) => {
+    const alert = job(file, id);
+    expect(alert.permissions).toEqual({ contents: "read", issues: "write" });
+    const step = alert.steps?.at(-1);
+    expect(step?.run).toBe(`bun scripts/ci/report-ci-health.ts ${watch}`);
+    expect(step?.env?.["NEEDS"]).toBe(`\${{ toJSON(needs) }}`);
+  });
+});
+
+describe("the weekly check of the action pins", () => {
+  test("takes its repositories from GitHub, not from a list by hand", () => {
+    const pins = job("org-drift-sweep.yml", "sha-pins");
+    expect(pins.needs).toEqual(["repos"]);
+    expect(pins.strategy?.matrix).toEqual({
+      repo: `\${{ fromJSON(needs.repos.outputs.names) }}`,
+    });
+    expect(runLines(job("org-drift-sweep.yml", "repos"))).toContain("orgs/nimbus-agent/repos");
   });
 });

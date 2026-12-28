@@ -273,7 +273,7 @@ describe("great-expectations-sync", () => {
   });
 
   // ─── cursor is passed through on sync call ────────────────────────────────
-  test("returns nimbus-gx1 cursor on repeated sync (cursor passed in is ignored, new one issued)", async () => {
+  test("a repeated sync ignores the cursor it is given: it reads every file again", async () => {
     const dir = await makeTmpDir();
     tmpDirs.push(dir);
     await writeJson(dir, "r.json", makeArtefact());
@@ -296,6 +296,6 @@ describe("great-expectations-sync", () => {
       r1.cursor,
     );
     expect(r2.cursor).toContain("nimbus-gx1:");
-    expect(r2.itemsUpserted).toBeGreaterThanOrEqual(0);
+    expect([r1.itemsUpserted, r2.itemsUpserted]).toEqual([1, 1]);
   });
 });

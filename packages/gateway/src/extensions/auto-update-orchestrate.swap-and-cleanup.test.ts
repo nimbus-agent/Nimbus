@@ -44,7 +44,6 @@ describe("createPerformUpgrade", () => {
     // directory does NOT exist. applyUpgradeSwap's rename(installPath, newPrevPath)
     // throws ENOENT → the catch block fires → rejects with "swap_failed: ...".
     const root = await mkdtemp(join(tmpdir(), "nimbus-orchestrate-swap-fail-"));
-    let pendingDir: string | undefined;
     try {
       // extensionsRoot exists but com.example.a does NOT — intentional.
       const extensionsRoot = join(root, "extensions");
@@ -64,7 +63,6 @@ describe("createPerformUpgrade", () => {
 
       // extractPackage creates the pendingDir so applyUpgradeSwap can reach the rename.
       const extractPackage = mock(async (_archive: string, destDir: string) => {
-        pendingDir = destDir;
         await writePackage(destDir, MANIFEST_V11, "entry-v1.1");
         return { sourceRoot: destDir, treeDigest: "d".repeat(64) };
       });
@@ -85,11 +83,10 @@ describe("createPerformUpgrade", () => {
       expect(err).toBeInstanceOf(Error);
       expect((err as Error).message).toMatch(/^swap_failed:/);
 
-      // pendingDir must have been removed by the catch cleanup.
-      if (pendingDir !== undefined) {
-        const { stat: fsStat } = await import("node:fs/promises");
-        await expect(fsStat(pendingDir)).rejects.toThrow();
-      }
+      // The folder the package was extracted into must have been removed by the catch cleanup.
+      const [, extractedTo = ""] = extractPackage.mock.calls[0] ?? [];
+      expect(extractedTo).not.toBe("");
+      expect(existsSync(extractedTo)).toBe(false);
 
       // db row and stopExtensionClient must NOT have been called on failure.
       expect(dbUpdateExtensionRow).not.toHaveBeenCalled();

@@ -58,16 +58,9 @@ const stubDispatcher: ConnectorDispatcher = {
   },
 };
 
-function emptyAsyncIterable(): AsyncIterable<unknown> {
-  return {
-    [Symbol.asyncIterator]() {
-      return {
-        next(): Promise<IteratorResult<unknown>> {
-          return Promise.resolve({ done: true, value: undefined });
-        },
-      };
-    },
-  };
+/** An answer streamed in one piece, in the shape the Mastra agent sends it. */
+async function* textStream(text: string): AsyncGenerator<unknown> {
+  yield { type: "text-delta", payload: { text } };
 }
 
 /**
@@ -102,7 +95,7 @@ function fakeConversationalAgent(opts: {
   return {
     generate: run,
     stream: () =>
-      run().then((out) => ({ fullStream: emptyAsyncIterable(), text: Promise.resolve(out.text) })),
+      run().then((out) => ({ fullStream: textStream(out.text), text: Promise.resolve(out.text) })),
   } as unknown as Agent;
 }
 

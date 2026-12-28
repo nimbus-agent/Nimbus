@@ -9,6 +9,7 @@ import {
 import { insertWatcher } from "../../automation/watcher-store.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";
 import type { Syncable } from "../../sync/types.ts";
+import type { SandboxPolicy } from "../sandbox/sandbox-policy.ts";
 
 let h: SchedulerHarness | undefined;
 const rootsToRemove: string[] = [];
@@ -88,14 +89,20 @@ describe("createSchedulerWithMesh: what gets built", () => {
     expect(h.out.watcherPinnedChannel).toBeUndefined();
   });
 
-  it("accepts the optional spawn gate, user-MCP confinement and the extension runtime", async () => {
+  it("a user MCP server may write only when the gateway's sandbox runner can confine it", async () => {
+    const policy: SandboxPolicy = {
+      id: "mcp_notes",
+      permissions: { network: [], filesystem: { read: [], write: [join(tmpdir(), "notes")] } },
+    };
+    h = await buildSchedulerHarness();
+    expect(h.out.connectorMesh.userMcpWriteCanConfine(policy)).toContain("no sandbox runner");
+    await h.cleanup();
     h = await buildSchedulerHarness({
       withSpawnGate: true,
       withUserMcpCanConfine: true,
       extensionRuntimeEnabled: true,
     });
-    expect(h.out.connectorMesh).toBeDefined();
-    expect(h.out.syncScheduler).toBeDefined();
+    expect(h.out.connectorMesh.userMcpWriteCanConfine(policy)).toBeNull();
   });
 });
 

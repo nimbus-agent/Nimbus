@@ -10,6 +10,8 @@
  * `Page.captureScreenshot` — is a few hundred lines of JSON framing. See the design spec § 14.
  */
 
+import { asRecord } from "../../util/json-object.ts";
+
 /** The slice of `WebSocket` this client uses. Injected so tests drive a real in-process server. */
 export interface CdpSocket {
   send(data: string): void;
@@ -36,12 +38,6 @@ export class CdpError extends Error {
 
 /** Default per-command ceiling. A wedged CDP call must not outlive the action that issued it. */
 export const CDP_COMMAND_TIMEOUT_MS = 30_000;
-
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
 
 interface PendingCommand {
   readonly method: string;

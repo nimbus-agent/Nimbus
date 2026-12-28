@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { JSON_SCHEMA, load } from "js-yaml";
-
+import { isRecord } from "../../util/json-object.ts";
 import { normaliseGithubApiBase } from "../github-api-base.ts";
 import type { LocalAuthHostDeps } from "./local-auth-host.ts";
 import type { GhFinding } from "./local-auth-types.ts";
@@ -45,10 +45,6 @@ export interface GhHostEntry {
   readonly accounts: readonly string[];
   readonly activeAccount: string | null;
   readonly multiAccount: boolean;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 /**

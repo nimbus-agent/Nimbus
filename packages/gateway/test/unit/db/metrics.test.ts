@@ -24,7 +24,7 @@ describe("collectIndexMetrics", () => {
     expect(m.itemCountByService.slack).toBe(1);
     expect(m.embeddingCoveragePercent).toBe(0);
     expect(m.lastSuccessfulSyncByConnector.github?.getTime()).toBe(1000);
-    expect(m.indexSizeBytes).toBeGreaterThanOrEqual(0);
+    expect(m.indexSizeBytes).toBeGreaterThan(0);
     db.close();
   });
 });
