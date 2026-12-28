@@ -6794,7 +6794,7 @@ The command takes no arguments and prints the path of the snapshot it wrote. Sna
 
 ### `nimbus db restore <snapshot>`
 
-Restore the index from a snapshot. The Gateway must be stopped first — the command refuses to run while a live Gateway process is detected. `<snapshot>` is a `.db.gz` **path**, resolved relative to the current directory and not looked up inside the snapshots directory, so paste the path column from `nimbus db snapshots list`. `--yes` is required to actually overwrite `nimbus.db`: without it the command prints the exact `--yes` invocation and exits `0` having changed nothing.
+Restore the index from a snapshot. The Gateway must be stopped first — the command refuses to run while a live Gateway process is detected. `<snapshot>` is a `.db.gz` **path**, resolved relative to the current directory and not looked up inside the snapshots directory, so paste the path column from `nimbus db snapshots list`. The current `nimbus.db` and the files beside it are kept in `<dataDir>/backups/nimbus-pre-restore-<time>.db*`; delete them when you no longer need them. `--yes` is required to actually replace `nimbus.db`: without it the command prints the exact `--yes` invocation and exits `0` having changed nothing.
 
 ```bash
 nimbus stop
@@ -8363,7 +8363,7 @@ nimbus audit verify              # Verify chain since the last successful checkp
 nimbus audit verify --full       # Verify the entire chain from row 1
 ```
 
-`--full` is the only flag `audit verify` reads; there is no `--since` / row-id start.
+Without `--full`, a row changed after an earlier check is not looked at again, and the output says so. `--full` is the only flag `audit verify` reads; there is no `--since` / row-id start.
 
 **Exit codes:** `0` = chain intact, `1` = break detected (output names the first broken row id and the reason — e.g. `prev_hash mismatch`, `row_hash mismatch`, `missing predecessor`).
 
