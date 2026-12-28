@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798458415286,
+  "lastUpdate": 1798459309686,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "301a5cb4866ba54d631ecf3d60e1a2be65d8b8a3",
-          "message": "refactor(gateway): split agents/negotiate.ts into _lib/negotiate modules (no behaviour change) (#2101)\n\n## Why\nOwner ruling 2026-11-23: files stay under 500 lines and a file already\nover 500 never grows. `agents/negotiate.ts` was 1,453 lines. This splits\nit with zero behaviour change.\n\n## Layout\n`agents/negotiate.ts` (187) stays the emitter entry (D22(d) treats every\n`agents/<name>.ts` as an emitter, so the helpers live under\n`agents/_lib/negotiate/`, not beside it). It keeps `runNegotiate` and\n`emitNegotiateBrief` and re-exports `NEGOTIATE_EVIDENCE_LIMIT`,\n`OWNERSHIP_LIMIT` and `reduceLaneResults`, so no importer changes.\n\n- `_lib/negotiate/evidence.ts` (43): evidence limit, `evidenceRefsFor`,\n`notExcluded`\n- `_lib/negotiate/subject-gaps.ts` (236): structural-zero subject\ndisclosures\n- `_lib/negotiate/subject.ts` (115): `resolveSubject`, git-identity gap\n- `_lib/negotiate/lanes-prs.ts` (182): authored / reviewed PR lanes\n- `_lib/negotiate/lanes-work.ts` (275): tickets, ownership, decisions,\nincidents lanes\n- `_lib/negotiate/lanes-writing.ts` (273): writing lane and the\npersonal-sources gate\n- `_lib/negotiate/lane-results.ts` (201): lane failure gaps,\n`reduceLaneResults`, `decodeLaneResults`, connector/edge gaps\n\nCode moved verbatim (a sorted line-multiset diff shows only\nimport/export/format lines changed). `runNegotiate` stays whole, so its\nordered steps read as before.\n\n## Proof\n1. `bun run typecheck` and `typecheck:tests` pass.\n2. `Object.keys(await import(\".../negotiate.ts\"))` is identical before\nand after (MAX_SINCE_MS, NEGOTIATE_EVIDENCE_LIMIT, OWNERSHIP_LIMIT,\nemitNegotiateBrief, reduceLaneResults, runNegotiate).\n3. JUnit (classname, name) lists of 6 covering test files (150 tests)\nare identical before and after.\n4. Path pins: lane-census exemptions for\n`additions`/`deletions`/`changed_files` now name\n`_lib/negotiate/lanes-prs.ts` (`audit:lane-census --check` ok); the e2e\nHITL-free source pin reads the entry plus every module in\n`_lib/negotiate/`. Docs, skills and CLAUDE.md name no moved symbol.\n5. `bun run preflight:fast` passes; `audit:file-size` passes (baseline\nentry for `negotiate.ts` removed).\n\nCoverage (Istanbul preloads, negotiate tests only): every new module is\nat or above 85% line / 80% branch, so no new tests were needed.\n\nNot regenerated: `docs/structure-audit/index-lane-census.json` is a\nreport that was already stale on main (451 vs 499 reads); regenerating\nwould mix unrelated drift into this PR. No release note, roadmap or\nCHANGELOG entry: internal refactor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Negotiation briefs now provide activity summaries and evidence across\ntickets, ownership, decisions, incidents, pull requests, and writing.\n* Briefs identify missing or unresolved identity and data connections,\nwith guidance when a subject cannot be matched.\n* Results include bounded evidence lists and indicate when ownership\ndata is truncated.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T13:30:30Z",
-          "tree_id": "b79f283ac9fde0fc91fa8259db794abd34a242e5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/301a5cb4866ba54d631ecf3d60e1a2be65d8b8a3"
-        },
-        "date": 1795441191598,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 250.09962804999958,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 252.4084774500021,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 237.5886408499977,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8adfc6e9b371ef13bedd6e7788edc0254e67ba22",
+          "message": "docs: the architecture, schema and command references say what the code does (#2787)\n\nThe last documents of the check \"does each statement match the code\" that #2716 began: `docs/architecture.md`, `docs/schema-reference.md`, `docs/cli-reference.md`, one line of `docs/roadmap.md` and the IPC skill. They waited because other pull requests were editing them.\n\n- 223 statements were compared with the code and corrected; most name a file, a function, a table column, a count or a default that has changed since.\n- What a user would notice is in the command reference: what `nimbus data delete` erases and what it keeps, how the LAN server is switched on and that `nimbus lan grant` unlocks nothing today, the exit code of `nimbus run`, and workflow examples that promised a plain step could move files or send an e-mail (a plain step has no tool that changes anything).\n- The marketplace drawing in `docs/architecture.md` showed category filters and buttons the page never had; it now shows the panel that ships. The checklist for built-in agents said every agent has an end-to-end test; it now names the eight that have unit tests only.\n\nStated bounds: open and planned rows of the roadmap were not judged. Nothing here changes code.\n\nChecks: every path the documents cite exists (`audit:doc-refs`), counts and lists agree with the code (`audit:status-drift`), the tests that read these documents pass, and the workflow examples go through the gateway's own parser.\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-28T13:53:16+02:00",
+          "tree_id": "4e88f5299bd183cfd6811f7e010ba378bdc7ec0a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8adfc6e9b371ef13bedd6e7788edc0254e67ba22"
+        },
+        "date": 1798459301432,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 278.9253959500005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 275.92361619999645,
             "unit": "ms"
           }
         ]
