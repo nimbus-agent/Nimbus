@@ -25,8 +25,18 @@ export const auditMethods: Pick<
     return res as AuditVerifyResult;
   },
   async auditExport(): Promise<ReadonlyArray<AuditExportRow>> {
-    const res = await this.call<unknown>("audit.export", {});
-    if (!Array.isArray(res)) throw new Error("audit.export: expected array");
-    return res as ReadonlyArray<AuditExportRow>;
+    const all: AuditExportRow[] = [];
+    let afterId = 0;
+    for (;;) {
+      const page = await this.call<unknown>("audit.export", { afterId });
+      const { rows, nextAfterId } = (page ?? {}) as { rows?: unknown; nextAfterId?: unknown };
+      if (!Array.isArray(rows)) throw new Error("audit.export: expected a page of rows");
+      for (const row of rows as AuditExportRow[]) all.push(row);
+      if (nextAfterId === null) return all;
+      if (typeof nextAfterId !== "number" || nextAfterId <= afterId) {
+        throw new Error("audit.export: the page does not go on");
+      }
+      afterId = nextAfterId;
+    }
   },
 };

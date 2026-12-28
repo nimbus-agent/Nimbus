@@ -8371,7 +8371,7 @@ A break indicates either tampering or unsynchronized writes. A break is a hard f
 
 ### `nimbus audit export`
 
-Export the full audit log as a JSON array. Suitable for backup, compliance handoff, or external SIEM ingestion.
+Export the full audit log, however long, as a JSON array, oldest row first. Suitable for backup, compliance handoff, or external SIEM ingestion.
 
 ```bash
 nimbus audit export --output ./audit-2026-04-30.json
