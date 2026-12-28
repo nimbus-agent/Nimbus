@@ -43,9 +43,8 @@ export const OFFERED = [
 export const READER_NEVER_OFFERED = ["bitbucket_pr_merge"] as const;
 
 /**
- * A preview and a confirm text but no reader: their natural reads are `az` / `gcloud` reads, which
- * the code-execution class keeps out of `isReadOnlyToolId`, so the before-read dispatcher would
- * refuse them (see `cloud-infra.ts`).
+ * A preview and a confirm text but no reader: the code-execution class keeps their natural reads out
+ * of `isReadOnlyToolId`, so the before-read dispatcher would refuse them (see `cloud-infra.ts`).
  */
 export const PREVIEW_ONLY = [
   "azure_app_service_restart",

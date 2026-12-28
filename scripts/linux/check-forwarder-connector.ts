@@ -5,9 +5,8 @@
 //
 // - `github` is a plain HTTP connector.
 // - `aws` starts the real `aws` CLI, so it also proves a subprocess, a wildcard host and a clean exit.
-// - `gcloud --version` and `az --version` run under their connector's policy where the tool exists,
-//   because each is a shell script over a runtime, the shape the seccomp filter and a missing `/bin`
-//   used to kill.
+// - `gcloud --version` runs under its connector's policy where the tool exists, because it is a shell
+//   script over a runtime, the shape the seccomp filter and a missing `/bin` used to kill.
 //
 // No retries, on purpose: a retry would hide a flaky path, and this path has to work the first time.
 // A service the host itself cannot reach, outside the sandbox, is a skip with a loud line, but a run
@@ -239,7 +238,6 @@ await proveIfReachable({
 });
 
 proveVersion("gcloud", "gcp");
-proveVersion("az", "azure");
 
 // A skip is not a pass. With every internet proof skipped, nothing here went through the forwarder
 // to a real host, and the script would otherwise exit 0 having proved nothing about it.

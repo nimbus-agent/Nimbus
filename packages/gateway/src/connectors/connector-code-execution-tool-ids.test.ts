@@ -33,6 +33,7 @@ describe("isConnectorCodeExecutionToolId (I26)", () => {
   test("names every az/gcloud-backed read that can carry a caller value, bare and namespaced", () => {
     // On Windows `az` / `gcloud` resolve to `.cmd` wrappers that re-parse argv, so a caller value
     // reaching them escapes its slot — refused at the federated door, bare and in the session form.
+    // The Azure read calls the REST API since connectors 0.39.1 and stays refused.
     for (const id of [
       "azure_app_service_list",
       "gcp_cloud_run_service_list",

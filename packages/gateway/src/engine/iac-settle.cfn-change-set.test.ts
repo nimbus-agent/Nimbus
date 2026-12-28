@@ -310,7 +310,7 @@ describe("the connector's writers (source pins, so the fixtures cannot drift fro
   test("a change row is {action, logicalId, physicalId?, resourceType, replacement, scope}", () => {
     expect(src).toContain('action: str(c["Action"]) ?? "unknown"');
     expect(src).toContain('logicalId: str(c["LogicalResourceId"]) ?? ""');
-    expect(src).toContain('scope: stringList(c["Scope"])');
+    expect(src).toContain('scope: strings(c["Scope"])');
     expect(src).toContain("row.physicalId = physical");
   });
 

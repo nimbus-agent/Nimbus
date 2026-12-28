@@ -3,7 +3,7 @@ title: Azure
 description: Index Azure subscription metadata, act on App Services and AKS node pools, and read and manage Azure cost (Cost Management, budgets and Advisor cost recommendations).
 ---
 
-The Azure connector indexes the subscriptions your Azure app can read into the local SQLite index and exposes a small read + HITL-gated write surface. The sync signs in over HTTPS as the app you save, and never runs the `az` CLI.
+The Azure connector indexes the subscriptions your Azure app can read into the local SQLite index and exposes a small read + HITL-gated write surface. The sync and every tool sign in over HTTPS as the app you save; none of them runs the `az` CLI.
 
 ---
 
@@ -18,21 +18,36 @@ The Azure connector indexes the subscriptions your Azure app can read into the l
 nimbus connector auth azure --azure-tenant-id <id> --azure-client-id <id> --azure-client-secret <secret>
 ```
 
-The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.client_id`, and `azure.client_secret`. They are injected into the connector spawn environment as `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET`, and the sync and the cost tools sign in to Azure over HTTPS as that app. All three keys are needed: without them the connector does not start. The App Service and AKS tools run the `az` CLI instead, and the saved app does not sign `az` in.
+The Gateway resolves credentials from the Vault keys `azure.tenant_id`, `azure.client_id`, and `azure.client_secret`. They are injected into the connector spawn environment as `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, and `AZURE_CLIENT_SECRET`, and the sync and every tool sign in to Azure over HTTPS as that app. All three keys are needed: without them the connector does not start.
+
+Give the app a role for what you want to use, on the subscription or resource group it applies to:
+
+| To | Role |
+|---|---|
+| Index subscriptions, list App Services, read a node pool, read Advisor | Reader |
+| Restart an App Service | Website Contributor |
+| Scale an AKS node pool | Azure Kubernetes Service Contributor Role |
+| Read spend and budgets | Cost Management Reader (or Reader) |
+| Create, change or delete a budget | Cost Management Contributor |
+| Postpone, dismiss or reactivate a recommendation | Advisor Contributor |
+
+An app with the Reader role only can use every read tool. A write then fails with Azure's 403, after you approved it.
+
+Until connectors 0.39.1 the App Service and AKS tools ran the `az` CLI, so they acted as whoever had run `az login`, or failed. If you relied on that, give the saved app the role above.
 
 ## Read tools (no HITL)
 
 | Tool | Purpose |
 |---|---|
 | `azure_aks_node_pool_get` | One AKS node pool: count, VM size, state and autoscaling. |
-| `azure_app_service_list` | List App Services in a resource group. |
+| `azure_app_service_list` | List the web apps in a resource group, without Function Apps. |
 | `azure_cost_list` | Spend from Cost Management as cost rows, by day or month, grouped by up to two dimensions or tags (connectors 0.29.0). |
 | `azure_budget_list` | The budgets at a scope (a subscription, resource group, billing account or management group), with actual and forecast spend. |
 | `azure_budget_get` | One budget at a scope, by name. |
 | `azure_advisor_cost_recommendation_list` | Azure Advisor's cost recommendations for a subscription. |
 | `azure_advisor_recommendation_get` | One Advisor recommendation, by its ARM id. |
 
-The cost tools read and write through the Azure Resource Manager API over HTTPS (`management.azure.com`), with the same service principal; they run no `az` command. The Cost Management query API is rate limited per tenant.
+Every tool reads and writes through the Azure Resource Manager API over HTTPS (`management.azure.com`), as the saved app. The Cost Management query API is rate limited per tenant.
 
 ## Write tools (HITL-gated)
 
@@ -40,7 +55,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 
 | Tool | Purpose |
 |---|---|
-| `azure_aks_node_pool_scale` | Scale an AKS node pool. |
+| `azure_aks_node_pool_scale` | Scale an AKS node pool. It returns when Azure accepts the change, not when the scaling ends: read the pool again to see the result. A pool with autoscaling on is refused. |
 | `azure_app_service_restart` | Restart an App Service. |
 | `azure_budget_create` | Create a budget at a scope, with one to five alerts. |
 | `azure_budget_update` | Change a budget's limit, period, end date or alerts. |
@@ -53,9 +68,9 @@ The budget writes (connectors 0.29.0) are Wave 4, approved by typing the budget 
 
 ## Platform notes
 
-- The App Service and AKS tools need the **`az` CLI** on `PATH`. The sync and the cost tools do not.
-- The sync and the cost tools call `management.azure.com` and `login.microsoftonline.com`; both are on the spawn's network list already.
-- The sync lists the subscriptions once per cycle over HTTPS (`management.azure.com`, signing in at `login.microsoftonline.com`) as the saved app. It needs no `az` CLI and no `az login`; without a saved app the connector is not configured. When Azure refuses the app, the run fails and the connector says so.
+- Nothing needs the `az` CLI or an `az login`.
+- The sync and the tools call `management.azure.com` and `login.microsoftonline.com`; both are on the spawn's network list already. A subscription in a sovereign cloud is not reached.
+- The sync lists the subscriptions once per cycle over HTTPS (`management.azure.com`, signing in at `login.microsoftonline.com`) as the saved app. Without a saved app the connector is not configured. When Azure refuses the app, the run fails and the connector says so.
 
 ## See also
 

@@ -31,6 +31,10 @@ import { matchesBareOrNamespacedToolId } from "./namespaced-tool-id.ts";
  * only spawn is `gcloud auth print-access-token` with no caller input and its tools are REST, so no
  * caller value ever reaches a CLI argv; its reads stay reviewed.)
  *
+ * The two Azure reads listed below ran `az` until connectors 0.39.1. Since then they call the ARM REST
+ * API and put no caller value into an argv. They stay refused: opening a read to a teammate, to a share
+ * file or to a before-read is the owner's decision, not a side effect of a connectors bump.
+ *
  * NOT in the class, as reviewed in `connector-code-execution-sync.test.ts`: a read backed by `aws`
  * or `kubectl`, which install as native `.exe` on Windows — no `cmd.exe` re-parse occurs — whose
  * caller values ride flag-value slots or `isSafeCliArg`-guarded positionals; and remote execution (a
@@ -66,12 +70,12 @@ export const DIRECTORY_EVALUATION_TOOL_IDS: ReadonlySet<string> = new Set([
 
 /**
  * (2) Reads whose caller value reaches an `az` / `gcloud` argv — a `.cmd` / batch wrapper on Windows
- * that re-parses its command line. Refused at connector-read granularity (every read of these four
+ * that re-parses its command line — or, for the two Azure ones, did until connectors 0.39.1. Refused at connector-read granularity (every read of these four
  * connectors), so an argv change inside one cannot silently reopen the vector.
  */
 export const WINDOWS_CLI_ARG_INJECTION_TOOL_IDS: ReadonlySet<string> = new Set([
-  "azure_app_service_list", // az
-  "azure_aks_node_pool_get", // az
+  "azure_app_service_list", // az until connectors 0.39.1
+  "azure_aks_node_pool_get", // az until connectors 0.39.1
   "gcp_cloud_run_service_list", // gcloud
   "gcp_gke_workload_get", // gcloud (kubectl, with a private kubeconfig fetched by gcloud)
   "cloud_logging_get", // gcloud
