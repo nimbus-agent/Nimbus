@@ -40,7 +40,7 @@ bun run audit:lane-census --check # GATE form (in preflight:fast + _structure.ym
 ```bash
 bun test                                  # all unit tests (workspace + scripts/)
 bun run test:scripts                      # only scripts/**/*.test.ts (regen-slo, structure-audit, package-linux-installers, nimbus-verify)
-bun run test:coverage                     # all packages with coverage
+bun run test:coverage                     # gateway + CLI tests with --coverage
 bun run test:integration                  # integration suite
 bun run test:e2e:cli                      # E2E CLI scenarios
 
@@ -59,11 +59,11 @@ still opt-in and outside every CI gate.
 
 ## Pre-flight (what to actually run before pushing)
 
-**`test:ci` is not the full gate set — `preflight` is.** `test:ci` is `bun scripts/run-tests.ts`: the test suite and nothing else. `preflight` is `bun scripts/preflight.ts`, which drives the gate manifest in `scripts/lib/preflight-gates.ts` (40 gates when last counted on 2026-10-03: 34 `tier: "fast"` + 6 `tier: "full"`, plus 27 `CI_ONLY_GATES` that preflight intentionally skips — derive the count from the manifest rather than trusting this one). Running only `test:ci` is the historical #1 cause of PRs that fail on gates the author never ran locally.
+**`test:ci` is not the full gate set — `preflight` is.** `test:ci` is `bun scripts/run-tests.ts`: the test suite and nothing else. `preflight` is `bun scripts/preflight.ts`, which drives the gate manifest in `scripts/lib/preflight-gates.ts` (a `fast` tier and a `full` tier; `CI_ONLY_GATES` lists what preflight intentionally skips). Running only `test:ci` is the historical #1 cause of PRs that fail on gates the author never ran locally.
 
 ```bash
 bun run preflight                         # full CI parity — every gate in PREFLIGHT_GATES
-bun run preflight:fast                    # the 34 fast static gates (~2-3 min); catches most PR failures
+bun run preflight:fast                    # the fast static gates (~2-3 min); catches most PR failures
 ```
 
 Derive gate commands from `PREFLIGHT_GATES` rather than retyping them — several gates are no-ops without their exact flags (`audit:any` without `--check` always exits 0). Depth: the `nimbus-preflight` skill.
@@ -195,7 +195,7 @@ bun scripts/structure-audit/count-any-usage.ts --update    # rewrite docs/struct
 bun run audit:doc-refs                  # doc-ref drift (broken markdown links + backtick paths) across
                                         # CLAUDE/GEMINI, all of docs/ and .claude/{commands,agents}/*.md.
                                         # Excluded, each with a reason in the script: docs/CHANGELOG.md,
-                                        # docs/roadmap.md, docs/ci-secrets.md,
+                                        # docs/changelog.d/, docs/roadmap.md, docs/ci-secrets.md,
                                         # docs/structure-audit/baseline.md
 bun run audit:workflow-run-triggers      # workflow_run upstreams must be write-access-only (pwn-request premise)
 bun run audit:workflow-lint              # workflow YAML validity + column-0 heredoc escapes + `bash -n` on every
@@ -212,7 +212,7 @@ CI gate (reusable workflow): `.github/workflows/_structure.yml`.
 
 ## Mutation testing (dev-only, advisory — True Coverage Sub-project C)
 
-StrykerJS over `packages/gateway/src/` (non-test `.ts` only). Advisory, not a blocking CI gate; run it to find weak assertions in well-covered code.
+StrykerJS, configured for `engine/executor.ts` and `engine/tool-output-envelope.ts` only. Advisory, not a blocking CI gate; run it to find weak assertions in well-covered code.
 
 ```bash
 bun run mutation          # stryker run — full configured scope (stryker.conf.*)
@@ -259,7 +259,7 @@ These are runtime CLI commands, not bun scripts.
 
 ```bash
 nimbus query --service github --type pr --since 7d --json
-nimbus query --sql "SELECT title FROM items WHERE pinned = 1" --pretty
+nimbus query --sql "SELECT title FROM item WHERE pinned = 1" --pretty
 nimbus config get <key> / set <key> <value> / list / validate / edit
 nimbus catalog [agents|connectors] [--json]  # agents (shown/hidden per [agents] show/hide + pack visible; presentation only) and connectors
 nimbus pack list [--json]                      # bundled packs available + installed ones (active profile)
@@ -271,11 +271,11 @@ nimbus diag [--json]
 nimbus diag slow-queries [--limit N] [--since <duration>]
 nimbus doctor
 nimbus db verify
-nimbus db repair [--yes]
+nimbus db repair --yes                        # --yes is required; no preview, run `db verify` first
 nimbus db snapshot
 nimbus db restore <snapshot>
 nimbus db snapshots list / backups list
-nimbus db prune [--yes]
+nimbus db snapshots prune --yes [--keep-last N]
 nimbus telemetry show
 nimbus telemetry disable
 nimbus serve [--port 7474]
@@ -324,10 +324,10 @@ NIMBUS_BENCH_DESKTOP_APP=<app executable> nimbus bench --surface S3|S5 --gha
 
 # LAN remote access
 nimbus lan [status]                    # default; enabled / pairing-open / listen addr
-nimbus lan open [--allow-pairing]      # start LAN server; open 5-min pairing window
+nimbus lan open                        # open a 5-min pairing window (the server itself needs [federation] enabled)
 nimbus lan close                       # close the pairing window
-nimbus lan peers                       # list connected peers
-nimbus lan grant <peerId>              # allow peer to call write/HITL methods
+nimbus lan peers                       # list paired peers
+nimbus lan grant <peerId>              # records a write flag; it unlocks nothing today
 nimbus lan revoke <peerId>
 nimbus lan remove <peerId>
 ```
@@ -490,10 +490,11 @@ nimbus extension downgrade <id> --to <version> [--json]
 ### S3 extension runtime (PRs 1–4, 2026-10-11 → 2026-10-17; invariant I43)
 
 ```bash
-nimbus extension approve <id> [--model]   # TTY only, no --yes; HITL `extension.run`; writes V70 extension_run_grant
+nimbus extension approve <id> [--model] [--network <a,b|none>]  # TTY only, no --yes; HITL `extension.run`; writes V70 extension_run_grant
 # --model also offers its tools to the engine agent as <serviceId>__<tool> (local owner only, each call
 # behind the I42 prompt; shared org lockoff `user_mcp_model_access`). Every approval states the WHOLE
-# grant: re-approving without --model turns model access off.
+# grant: re-approving without --model turns model access off,
+# and without --network grants the whole declared network.
 nimbus extension revoke <id>              # withdraw the grant; stops the extension if running
 nimbus extension rehash <id> [--yes]      # adopt the on-disk tree digest as trusted (HITL, like install)
 nimbus extension list [--json]            # every extension, with its runState
@@ -599,7 +600,7 @@ nimbus clip list [--tag <tag>] [--limit <n>] [--json]  # list indexed nimbus:web
 nimbus clip delete <id|url> | --all [--yes]           # delete clips
 ```
 
-The browser extension lives in the satellite repo `nimbus-agent/nimbus-web-clipper` and reaches the gateway over HTTP only (`POST /v1/clips`, `/v1/clips/pair/confirm`, `/v1/clips/related`).
+The browser extension lives in the satellite repo `nimbus-agent/nimbus-web-clipper` and reaches the gateway over HTTP only (for example `POST /v1/clips`, `/v1/clips/pair/confirm`, `/v1/clips/related`).
 
 ### Spine S2 — local compute (all DEFAULT OFF; `exec.*` / `computer.*` / `media.*` / `fleet.*` / `toolgen.*` are LAN-forbidden and off the Tauri allowlist, except the two fleet reads `fleet.briefs`/`fleet.show`)
 

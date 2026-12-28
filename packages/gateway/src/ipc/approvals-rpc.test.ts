@@ -64,6 +64,10 @@ describe("who may use approvals.*", () => {
 });
 
 describe("approvals.list and approvals.get", () => {
+  test("the list says where proposals are approved", async () => {
+    expect(await call("approvals.list", {})).toEqual({ approveIn: "anywhere", proposals: [] });
+  });
+
   const RLO = String.fromCodePoint(0x202e);
   const BS = String.fromCharCode(92);
   test("list and get say where each label came from: the stored source, never a constant (AD7a)", async () => {

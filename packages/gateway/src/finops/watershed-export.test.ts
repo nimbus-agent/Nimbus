@@ -175,3 +175,36 @@ test("final review: a row with more or fewer fields than the header refuses the 
     /fields/,
   );
 });
+
+describe("parseWatershedExport: odd files", () => {
+  test("an empty file is refused by name, never read as zero emissions", () => {
+    expect(() => parseWatershedExport("", cloud([cloudRow("k1")]), "location", ID)).toThrow(
+      "the footprint file is empty",
+    );
+    expect(() => parseWatershedExport(fp([fpRow("k1", "1")]), "\n\n", "location", ID)).toThrow(
+      "the cloud activity file is empty",
+    );
+  });
+
+  test("cloud rows with a blank join key join nothing and are not duplicates of each other", () => {
+    const r = parseWatershedExport(
+      fp([fpRow("", "100"), fpRow("k1", "1")]),
+      cloud([cloudRow(""), cloudRow(""), cloudRow("k1")]),
+      "location",
+      ID,
+    );
+    expect(r.counts).toMatchObject({ cloud: 1, unjoined: 1 });
+    expect(r.byMonth.get("2026-10")?.get("aws")?.[0]?.consumedQuantity).toBe(1);
+  });
+
+  test("a joined row with no service is counted as unmapped and carries no line", () => {
+    const r = parseWatershedExport(
+      fp([fpRow("k1", "3")]),
+      cloud([cloudRow("k1", "aws", "  ")]),
+      "location",
+      ID,
+    );
+    expect(r.counts).toMatchObject({ cloud: 0, unmapped: 1 });
+    expect(r.months).toEqual([]);
+  });
+});

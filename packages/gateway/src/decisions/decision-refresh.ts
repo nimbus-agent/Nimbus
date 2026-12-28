@@ -30,7 +30,7 @@ export type DecisionRefresher = {
    * Runs a pass immediately, bypassing the debounce. Shares the single-flight
    * guard with the scheduled path: a scheduled pass and an on-demand pass must
    * never run concurrently, since both write `decision_record` and the pass
-   * watermark.
+   * state.
    */
   run: (opts?: DecisionRunOptions) => Promise<DecisionPassSummary>;
   stop: () => void;

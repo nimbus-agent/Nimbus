@@ -120,11 +120,11 @@ Subsequent launches skip the wizard and go directly to the dashboard.
 ## Onboarding wizard — Welcome
 
 The welcome screen introduces Nimbus and its three core principles:
-local-first indexing, structural HITL consent, and vault-only credentials.
+local-first indexing, an auditable log of every action, and your approval before every write.
 
 Click **Continue** to answer one question, or **Skip setup** to go straight
-to the dashboard with no connectors configured (you can add them later via
-Settings → Connectors).
+to the dashboard with no connectors configured (you can add them later with
+`nimbus connector auth <service>`).
 
 <Image src={onboardingWelcomeImg} alt="Onboarding welcome page" />
 
@@ -200,13 +200,9 @@ good. From a terminal, `nimbus pack list` names the packs you can install.
 
 ## Skipping onboarding
 
-If you clicked **Skip** on the welcome page, you land on the dashboard with
-no connectors configured. The connector grid shows empty tiles. To add
-connectors later:
-
-1. Click **Settings** in the sidebar (or press `S`).
-2. Navigate to **Connectors**.
-3. Click the connector you want to add and follow the OAuth flow.
+If you clicked **Skip setup** on the welcome page, you land on the dashboard with
+no connectors configured. To add them later, use the dashboard's **Open
+onboarding** link, or run `nimbus connector auth <service>` in a terminal.
 
 ---
 
@@ -226,11 +222,12 @@ Hover over the icon to see why it looks as it does, for example `Nimbus — gate
 
 **Right-click** the tray icon for the context menu:
 
-- **Open Nimbus** — bring the main window to the foreground.
+- **Open Dashboard** — bring the main window to the foreground.
 - **Quick Query** — open the frameless Quick Query popup (same as the hotkey).
+- **Settings** — open the Settings page.
 - **Connectors** — submenu listing each configured connector; clicking one
   deep-links to its Settings panel.
-- **Quit** — stop the Gateway process and exit.
+- **Quit Nimbus** — stop the Gateway process and exit.
 
 ![System tray icon and right-click menu](../../../assets/system-tray-menu.png)
 
@@ -265,16 +262,11 @@ Press the hotkey from anywhere:
 ## Hotkey conflicts
 
 If another application has already bound `Ctrl + Shift + N` (or
-`Cmd + Shift + N`), the Tauri toolbar shows a banner:
+`Cmd + Shift + N`), the app shows a banner:
 
-> "Could not register global shortcut Ctrl+Shift+N — another app may be using it."
+> "Quick-query hotkey (Ctrl+Shift+N) could not be registered — it may be bound by another app."
 
-To resolve this:
-
-- Change the conflicting application's hotkey binding, **or**
-- In Nimbus, navigate to **Settings → Advanced** to remap the Quick Query
-  hotkey (post-v0.1.0 feature — not available in v0.1.0; for now, adjust the
-  conflicting application).
+The hotkey cannot be changed in Nimbus, so change the other application's binding.
 
 The rest of Nimbus works normally even when the global hotkey cannot be
 registered — use the tray icon's **Quick Query** menu item as an alternative.

@@ -54,4 +54,4 @@ the endpoint (the latest release's `desktop-latest.json`) never points at missin
   also serve `desktop-latest.json` (it is fetched from this repository's latest release over TLS). Rotate:
   generate a new pair, pin the new public key, publish a release signed with the OLD key that carries the
   new public key (installs move to it through the normal update), then replace the secrets and revoke
-  the old key by never signing with it again. Until slice 7, the OS signatures do not back this up.
+  the old key by never signing with it again. Until the OS signing secrets are set, the OS signatures do not back this up.

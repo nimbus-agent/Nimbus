@@ -269,3 +269,57 @@ describe("parseFocusCsv: adversarial input stays linear (S8786)", () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
+
+describe("parseFocusCsv: a row it cannot trust is skipped with its reason", () => {
+  const parse = (...rows: string[]) =>
+    parseFocusCsv([HEADER, ...rows].join("\n"), { importId: "i" });
+  const quoted = (v: unknown) => `"${JSON.stringify(v).replace(/"/g, '""')}"`;
+
+  test("an empty file is an error, not an import of nothing", () => {
+    expect(() => parseFocusCsv("", { importId: "i" })).toThrow("the file is empty");
+  });
+
+  test("a bad effective cost, currency or service name skips the row", () => {
+    const r = parse(
+      row({ ...BASE, EffectiveCost: "12 USD" }),
+      row({ ...BASE, BillingCurrency: "" }),
+      row({ ...BASE, BillingCurrency: "X".repeat(17) }),
+      row({ ...BASE, ServiceName: " " }),
+    );
+    expect(r.lines).toEqual([]);
+    expect(r.skipped).toEqual([
+      { row: 2, reason: "EffectiveCost is not a number: 12 USD" },
+      { row: 3, reason: "BillingCurrency is empty or too long" },
+      { row: 4, reason: "BillingCurrency is empty or too long" },
+      { row: 5, reason: "ServiceName is empty" },
+    ]);
+  });
+
+  test("a date with no time is that day in UTC", () => {
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "Asia/Kolkata";
+    try {
+      const r = parse(row({ ...BASE, ChargePeriodStart: "2026-11-05" }));
+      expect(r.lines.map((l) => l.chargeDay)).toEqual(["2026-11-05"]);
+    } finally {
+      process.env["TZ"] = zone ?? "UTC";
+    }
+  });
+
+  test("a number or boolean tag is kept as text; a nested one is dropped with a warning", () => {
+    const r = parse(row({ ...BASE, Tags: quoted({ team: 7, prod: true, owner: { a: 1 } }) }));
+    expect(r.lines[0]?.tags).toEqual({ team: "7", prod: "true" });
+    expect(r.warnings).toEqual([{ row: 2, reason: "tag owner dropped: not a string" }]);
+  });
+
+  test("rows of one grain keep the effective cost that only one of them has", () => {
+    const priced = row({ ...BASE, EffectiveCost: "0.5" });
+    for (const rows of [
+      [row(BASE), priced],
+      [priced, row(BASE)],
+    ]) {
+      const r = parse(...rows);
+      expect(r.lines.map((l) => [l.billedCost, l.effectiveCost])).toEqual([[2, 0.5]]);
+    }
+  });
+});

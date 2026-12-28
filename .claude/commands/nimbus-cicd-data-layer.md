@@ -6,7 +6,7 @@ description: >
   annotation pipeline, the `[metrics.dora.<id>]` + `[ci.service.<id>]` nimbus.toml
   schema, URN-based repo + PagerDuty binding, the OpenAPI surface (`/v1/metrics/dora`,
   `/v1/preflight/deploy`, `POST /v1/deployments`), and `packages/github-actions/`. Use
-  when adding a DORA metric / preflight check / deployment provider, changing the pure
+  when adding a DORA metric / preflight check / deployment provider, changing the DORA
   calculators, modifying `ServiceConfig`, wiring a CI integration that feeds the index,
   counting P1 incidents (`severity_p1_aliases`), or asking why `nimbus metrics dora`
   returns nulls / a deploy is missing from `deployment_frequency`. Consult before any
@@ -21,19 +21,19 @@ Phase 5 T4 introduced three connected systems: DORA metric calculators that read
 
 The pieces are deliberately separated:
 
-- **Calculators are pure functions.** They take inputs and return envelopes; they do not touch the database or the network.
+- **Calculators only read.** They take the database, a `ServiceConfig` and a window and return envelopes; they write nothing and call no network.
 - **RPC handlers are thin wrappers.** They parse, hand off to a calculator, format the response.
 - **HTTP routes are dispatched via I13** — see the `nimbus-http-write-surface` skill for the write-side discipline.
 - **GitHub Actions are thin client wrappers.** They call the HTTP API; they contain no calculation logic.
 
-Adding a new metric or check means writing a pure calculator and wiring it; do not let business logic leak into the RPC handler or the GitHub Action.
+Adding a new metric or check means writing a read-only calculator and wiring it; do not let business logic leak into the RPC handler or the GitHub Action.
 
 ## Where It Lives
 
 | Area | File | Role |
 |---|---|---|
-| **DORA calculators** | [`packages/gateway/src/metrics/dora.ts`](../../packages/gateway/src/metrics/dora.ts) | Four pure functions: `deploymentFrequency`, `leadTimeForChanges`, `changeFailureRate`, `mttr`, written in `metrics/dora/` (`deploys.ts`, `lead-time.ts`, `incident-metrics.ts`) and exported here. Each returns a `{ value, unit, sample, gap }` envelope |
-| | [`packages/gateway/src/metrics/dora-config.ts`](../../packages/gateway/src/metrics/dora-config.ts) | `ServiceConfig` type (and `DoraServiceConfig` back-compat alias), URN parser, provider-prefix → `service` column map |
+| **DORA calculators** | [`packages/gateway/src/metrics/dora.ts`](../../packages/gateway/src/metrics/dora.ts) | Four read-only functions: `deploymentFrequency`, `leadTimeForChanges`, `changeFailureRate`, `mttr`, written in `metrics/dora/` (`deploys.ts`, `lead-time.ts`, `incident-metrics.ts`) and exported here. Each returns a `{ value, unit, sample, gap }` envelope |
+| | [`packages/gateway/src/metrics/dora-config.ts`](../../packages/gateway/src/metrics/dora-config.ts) | `ServiceConfig` type, URN parser, provider-prefix → `service` column map |
 | **Bucketed series** | [`packages/gateway/src/metrics/stats.ts`](../../packages/gateway/src/metrics/stats.ts) | `nimbus stats`' six-metric registry: four entries wrap the DORA calculators unchanged (`wrapDora` binds the bucket's END to `nowMs` and its WIDTH to `sinceMs` — never the bucket's absolute start), two are native counters (`pr-merges` on `metadata.merged_at`, `incidents-opened` on `metadata.opened_at_ms`). Wire shape is snake_case (`start_ms`/`end_ms`/`bucket_ms`), matching `metrics.dora` |
 | | [`packages/gateway/src/metrics/stats-buckets.ts`](../../packages/gateway/src/metrics/stats-buckets.ts) | Pure bucket splitter: disjoint buckets walking BACKWARD from the request time, oldest bucket absorbs the remainder, `MAX_BUCKETS` guard |
 | **Preflight** | [`packages/gateway/src/preflight/preflight.ts`](../../packages/gateway/src/preflight/preflight.ts) | Reads the index (`computeDeployPreflight(db, cfg, ...)`): counts active P1 incidents, failing CI on target ref, open PR conflicts. Returns `DeployPreflightResult` envelope |
@@ -78,7 +78,7 @@ depends_on = ["ledger"]
 
 `ServiceConfig` carries these as `jsmAlertTags`, `sentryProjects`, `dataModels` and `dependsOn` (spread `NO_INCIDENT_BINDINGS` in a literal); `buildServiceIdentityResolver` binds a `jira:alert`, a Sentry error issue and a Monte Carlo or Bigeye test through them as a fourth step after the existing three.
 
-The provider prefix (`github:`, `gitlab:`, `bitbucket:`, `jenkins:`, `circleci:`) maps to a `service` column value via `providerToServiceColumn` in `dora-config.ts`. Adding a new provider means adding both the type alias entry and the column-map entry.
+The provider prefix (`github:`, `gitlab:`, `bitbucket:`, `jenkins:`, `circleci:`) maps to `service` column values via `providerServiceColumns` in `dora-config.ts`. Adding a new provider means adding the `DoraProvider` literal, a `KNOWN_PROVIDERS` entry and a `providerServiceColumns` case.
 
 `severity_p1_aliases` (added in T4 wrap-up, 2026-05-16) is org-wide in `[pagerduty]`:
 
@@ -91,14 +91,15 @@ The set is lowercased + deduplicated at load and copied onto every materialized 
 
 ## DORA Calculators
 
-Each calculator is a pure function:
+Each calculator has this shape:
 
 ```typescript
-function deploymentFrequency(input: {
-  readonly deployments: readonly Deployment[];
-  readonly windowMs: { since: number; until: number };
-  readonly deployEnvironments: readonly string[];
-}): DoraMetricEnvelope;
+function deploymentFrequency(
+  db: Database,
+  cfg: ServiceConfig,
+  nowMs: number,
+  sinceMs: number, // the window's width
+): DoraMetricValue;
 ```
 
 The envelope shape is uniform across all four metrics:
@@ -106,15 +107,15 @@ The envelope shape is uniform across all four metrics:
 | Field | Meaning |
 |---|---|
 | `value` | The metric value, or `null` if `sample` is too small to compute |
-| `unit` | Human-readable unit string (e.g. `"per_day"`, `"hours"`, `"percent"`) |
+| `unit` | Human-readable unit string (e.g. `"deploys_per_day"`, `"seconds_median"`, `"ratio"`) |
 | `sample` | Number of inputs the metric was computed from |
-| `gap` | Optional explanation when `value === null` (e.g. `"no deployments in window"`) |
+| `gap` | A reason code or `null` (e.g. `"no_deployment_data"`); some, such as `"low_sample"`, can come with a value |
 
 The three deploy metrics read ONE list, `selectDeployments` in `metrics/dora/deploys.ts`: counted annotations plus the matching CI runs no annotation describes (run id, then address, then commit within 24 hours, each rule over all annotations before the next). Do not add a second selector.
 
 MTTR's resolution time is the PagerDuty incident's own `resolved_at_ms` (`last_status_change_at`, since IC2), never `modified_at`; a resolved row without it is dropped and reported as `incomplete_resolution_data`.
 
-Adding a fifth metric: add a fifth pure function with the same envelope shape, extend the `DoraEnvelope.metrics` type, and update both `metrics-rpc.ts` and the CLI renderer.
+Adding a fifth metric: add a fifth read-only function with the same envelope shape, extend `DoraMetricsResult.metrics` (`metrics/dora/types.ts`) and `computeDoraMetrics`, and update the CLI renderer.
 
 ## Preflight
 
@@ -131,7 +132,7 @@ function computeDeployPreflight(
 
 It reads the index itself (`packages/gateway/src/preflight/preflight.ts`: `selectActiveP1Incidents`, `selectFailingCiRuns`, `selectMergeConflicts`), over the unified `item` table with the provider→service-column map, filtered by the service's repo set and the optional `severity_p1_aliases`. The optional advisory `risk` block is computed only when the caller passes `riskOptions`.
 
-Verdict is `ok` if all three counts are zero, `warn` otherwise. The CLI's `--mode block` flag flips a `warn` verdict into exit code 1; the calculator itself does not know about modes.
+Verdict is `ok` if all three counts are zero, `warn` otherwise (or when a set `[preflight.risk] fail_at` level is reached). The CLI's `--mode block` flag flips a `warn` verdict into exit code 1; the calculator itself does not know about modes.
 
 That rule is for a service the gateway could actually evaluate. An **unknown service** — an id in
 neither `[metrics.dora.<id>]` nor `[ci.service.<id>]` — never reaches `computeDeployPreflight` at
@@ -161,7 +162,7 @@ The conflict resolution is `ON CONFLICT(service, external_id) DO UPDATE` so retr
 When adding a new CI provider (e.g. `azure-pipelines`):
 
 - [ ] Add the literal to `DoraProvider` in `dora-config.ts` and to `DeploymentProvider` in `deployment/types.ts`.
-- [ ] Add the provider → `service` column entry in `providerToServiceColumn`.
+- [ ] Add the provider to `KNOWN_PROVIDERS` and its `service` columns to `providerServiceColumns`.
 - [ ] Add the literal to `PROVIDER_VALUES` in `deploy-annotate.ts`.
 - [ ] Add a unit test in `dora.test.ts` that exercises a deployment from the new provider.
 - [ ] If the provider needs a connector, follow the `nimbus-connector-authoring` skill.
@@ -169,8 +170,8 @@ When adding a new CI provider (e.g. `azure-pipelines`):
 
 ## Adding a New DORA Metric — Checklist
 
-- [ ] Author a pure function in `metrics/dora.ts` returning the standard `{ value, unit, sample, gap }` envelope.
-- [ ] Add the new metric key to the `DoraEnvelope.metrics` type in `metrics-rpc.ts`.
+- [ ] Author a read-only function in `metrics/dora.ts` returning the standard `{ value, unit, sample, gap }` envelope.
+- [ ] Add the new metric key to `DoraMetricsResult.metrics` (`metrics/dora/types.ts`) and `computeDoraMetrics`.
 - [ ] Update the CLI pretty-print renderer in `metrics.ts` to show the new card.
 - [ ] Update [`packages/gateway/openapi/v1.yaml`](../../packages/gateway/openapi/v1.yaml) — the `DoraEnvelope` schema. **Failing to do this fails `bun run audit:openapi-drift`** (CI gate from T4 PR 1).
 - [ ] Update [`docs/cli-reference.md`](../../docs/cli-reference.md) §"CI/CD".
@@ -178,8 +179,8 @@ When adding a new CI provider (e.g. `azure-pipelines`):
 
 ## Adding a New Preflight Check — Checklist
 
-- [ ] Add the count to the `DeployPreflightResult.findings` shape.
-- [ ] Run the SQL in `preflight-rpc.ts` (the calculator stays pure).
+- [ ] Add the check to the `DeployPreflightResult.checks` shape.
+- [ ] Run the SQL in `preflight/preflight.ts`, beside the `select*` readers.
 - [ ] Decide whether a non-zero count flips verdict from `ok` → `warn`. If yes, that's a single new clause in the verdict computation.
 - [ ] Update the CLI renderer in `deploy.ts` for both pretty and `--json` output.
 - [ ] Update OpenAPI schema (the gate will catch you if not).
@@ -189,13 +190,13 @@ When adding a new CI provider (e.g. `azure-pipelines`):
 
 | Anti-pattern | Why it's bad | What to do instead |
 |---|---|---|
-| Putting SQL or HTTP fetches in the pure calculator | Calculators are reused by tests, multiple RPC paths, and (someday) a Grafana scraper. Side effects in the calculator kill all three | Keep the calculator pure; the RPC handler is the I/O boundary |
+| Putting writes or HTTP fetches in a calculator | Calculators are reused by tests, multiple RPC paths, and (someday) a Grafana scraper. Side effects in the calculator kill all three | Keep the calculator read-only; its only I/O is reading the index |
 | Hardcoding `severity = 'P1'` in a new preflight or DORA query | The org-wide `severity_p1_aliases` list is the canonical source. New queries must read it from the materialized `ServiceConfig` | Pass the alias list through; default to the strict P1 filter when the set is empty |
 | Adding a new HTTP write route directly in `http-server.ts` for "deployment.cancel" | Bypasses I13 entirely | Follow the `nimbus-http-write-surface` skill: add to `WRITE_ROUTE_ALLOWLIST`, update the count assertion, route through `dispatchWriteRoute` |
-| Letting the GitHub Action contain calculation logic | The Action is a thin curl wrapper. Logic in the Action means you have two implementations to keep in sync, and shell logic is worse than TS | Put the logic in the gateway calculator; the Action just POSTs |
+| Letting the GitHub Action contain calculation logic | The Action is a thin HTTP client. Logic in the Action means you have two implementations to keep in sync, and shell logic is worse than TS | Put the logic in the gateway calculator; the Action just POSTs |
 | Building a new "deploy" calculator that calls `connector-sync` to refresh data first | Calculators are read-only and synchronous. Refreshing is a sync-scheduler concern; if the user wants fresher data they run `nimbus connector sync <name>` first | Document the freshness expectation in the metric's `gap` field |
-| Returning `value: 0` when the sample is empty instead of `value: null` + `gap: "no data in window"` | Confuses "zero deploys" (legitimate signal) with "no data" (operational gap) | Always use `null` + `gap` for unknowable; reserve `0` for measured-as-zero |
-| Adding a per-route bearer-token vault key (e.g. `http_api.preflight_token`) | One token covers the entire HTTP write surface today by design. Per-route tokens would multiply the rotation burden | Use the existing `http_api.deployment_token`. If finer-grained auth is genuinely needed, that's a discrete design discussion, not an implementation detail |
+| Returning `value: 0` when the sample is empty instead of `value: null` + `gap: "no_deployment_data"` | Confuses "zero deploys" (legitimate signal) with "no data" (operational gap) | Always use `null` + `gap` for unknowable; reserve `0` for measured-as-zero |
+| Adding a per-route bearer-token vault key (e.g. `http_api.preflight_token`) | `http_api.deployment_token` already covers the deploy and admin-policy routes; more tokens multiply the rotation burden | Use the existing `http_api.deployment_token`. If finer-grained auth is genuinely needed, that's a discrete design discussion, not an implementation detail |
 
 ## Testing
 

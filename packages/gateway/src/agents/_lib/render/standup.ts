@@ -66,12 +66,25 @@ export function renderStandup(brief: StandupBrief, opts?: RenderOpts): string {
       : []),
     ...standupDisclosures(brief).map((d) => d.line),
   ].join("\n");
+  const { counts } = brief;
   const sections = [
-    renderEntrySection("Pull requests active", brief.prsActive, isoMinuteUtc),
-    renderEntrySection("Pull requests merged", brief.prsMerged, isoMinuteUtc),
-    renderEntrySection("Reviews given", brief.reviews, isoMinuteUtc),
-    renderEntrySection("Tickets opened", brief.ticketsOpened, isoMinuteUtc),
-    renderEntrySection("Incidents responded to", brief.incidents, isoMinuteUtc),
+    renderEntrySection("Pull requests active", brief.prsActive, isoMinuteUtc, {
+      total: counts.prsActive,
+    }),
+    renderEntrySection("Pull requests merged", brief.prsMerged, isoMinuteUtc, {
+      total: counts.prsMerged,
+    }),
+    renderEntrySection("Reviews given", brief.reviewedPrs, isoMinuteUtc, {
+      total: counts.reviewedPrs,
+      tail: (r) =>
+        `${String(r.reviews)} ${plural(r.reviews, "review")}, last ${isoMinuteUtc(r.atMs)}`,
+    }),
+    renderEntrySection("Tickets opened", brief.ticketsOpened, isoMinuteUtc, {
+      total: counts.ticketsOpened,
+    }),
+    renderEntrySection("Incidents responded to", brief.incidents, isoMinuteUtc, {
+      total: counts.incidents,
+    }),
     renderStandupSlackSection(brief),
   ].join("\n");
   return assembleBrief(header, [preamble, sections], brief, opts);
@@ -92,7 +105,9 @@ export function renderStandup(brief: StandupBrief, opts?: RenderOpts): string {
  * every other lane, since the alternative is a section that looks omitted rather than empty.
  */
 function renderStandupSlackSection(brief: StandupBrief): string {
-  const section = renderEntrySection("Slack activity", brief.messages, isoMinuteUtc);
+  const section = renderEntrySection("Slack activity", brief.messages, isoMinuteUtc, {
+    total: brief.counts.messages,
+  });
   if (brief.counts.messages === 0) return section;
   const n = brief.counts.messages;
   const t = brief.threadCount;

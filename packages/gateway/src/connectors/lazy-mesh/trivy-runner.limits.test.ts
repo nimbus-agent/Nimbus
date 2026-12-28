@@ -213,13 +213,18 @@ describe("shutdown and leftovers", () => {
   });
 
   test("a queued call behind killAll refuses without spawning", async () => {
+    let started: (() => void) | undefined;
+    const isLive = new Promise<void>((res) => {
+      started = res;
+    });
     const sb = fakeSandbox((call) => {
       call.child.onKill = () => call.child.finish(null);
+      started?.();
     });
     const runner = createTrivyRunner(h.deps(sb));
     const first = runner.scan(h.repo);
     const second = runner.updateDatabase();
-    await new Promise((res) => setTimeout(res, 10));
+    await isLive;
     await runner.killAll();
     await first;
     expect((await second).reason).toBe("the gateway is stopping");

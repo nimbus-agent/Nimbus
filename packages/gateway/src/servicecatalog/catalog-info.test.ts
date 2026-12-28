@@ -162,3 +162,21 @@ describe("entityOf (API entities, Phase 8 S1c)", () => {
     expect(entityOf("nope")).toEqual({ kind: "error", error: "not an object" });
   });
 });
+
+describe("a source-location that names no repository", () => {
+  test.each([
+    "dir:./docs",
+    "url:not a url",
+    "url:https://dev.azure.com/acme/_git/payments",
+    "url:https://github.com/acme",
+    "url:https://gitlab.com/acme",
+    "url:https://github.com.example.net/acme/payments",
+  ])("%s keeps the entity and binds no repository", (location) => {
+    const outcome = entityOf({
+      apiVersion: "backstage.io/v1alpha1",
+      kind: "Component",
+      metadata: { name: "payments", annotations: { "backstage.io/source-location": location } },
+    });
+    expect(outcome.kind === "entity" ? outcome.entity.repos : outcome).toEqual([]);
+  });
+});

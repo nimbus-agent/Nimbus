@@ -260,7 +260,7 @@ describe("I31 — disclosure integrity: a synthesized brief never says less than
  * they guard is a SURFACE contract, which is what this file is for.
  */
 describe("agents.standup is owner-scoped, which is why it is externally excluded", () => {
-  test("`standup`'s accepted parameter set is EXACTLY sinceMs", async () => {
+  test("`standup`'s accepted parameter set is EXACTLY sinceMs and perSection", async () => {
     // A SURFACE check, and the reason `agents.standup` is excluded from every external
     // surface. The exclusion's whole premise is that no caller can aim this brief
     // at someone else: a targeting parameter reaching the validator would silently convert an
@@ -271,7 +271,7 @@ describe("agents.standup is owner-scoped, which is why it is externally excluded
     // validator source did not contain `person`/`personId`, which a future `subject`, `userId` or
     // `email` parameter would have sailed straight past while this test stayed green. A guard
     // must say what CANNOT pass, and here that means enumerating what CAN: the validator may
-    // copy exactly one field onto its returned object.
+    // copy exactly two fields onto its returned object, a window and a list length, both numbers.
     // COMMENT-STRIPPED, like every other source-scanning invariant in this file. Without it a
     // commented-out assignment counts as the real thing — the red-prove for the companion test
     // below passed with its call sitting in a `//` comment until this was applied.
@@ -287,11 +287,15 @@ describe("agents.standup is owner-scoped, which is why it is externally excluded
     const assigned = [...validator.matchAll(/\bout\.([A-Za-z_$][\w$]*)\s*=/g)].map(
       (m) => m[1] as string,
     );
-    expect([...new Set(assigned)].sort()).toEqual(["sinceMs"]);
+    expect([...new Set(assigned)].sort()).toEqual(["perSection", "sinceMs"]);
 
-    // And the declared return/param types name only that field, so a widened type cannot arrive
+    // And the declared return/param types name only those fields, so a widened type cannot arrive
     // ahead of the assignment that would have tripped the check above.
-    const declaredKeys = [...validator.matchAll(/\{\s*sinceMs\?:\s*(?:unknown|number)\s*\}/g)];
+    const declaredKeys = [
+      ...validator.matchAll(
+        /\{\s*sinceMs\?:\s*(?:unknown|number);\s*perSection\?:\s*(?:unknown|number);?\s*\}/g,
+      ),
+    ];
     expect(declaredKeys.length).toBeGreaterThanOrEqual(2);
     for (const forbidden of ["person", "personId", "subject", "userId", "email", "as"]) {
       // Kept alongside the allow-list rather than in place of it: these are the names a reviewer

@@ -572,8 +572,8 @@ CREATE INDEX IF NOT EXISTS idx_glossary_term_verified
 -- more than one row (the same single-row pattern as other watermark tables in this schema).
 CREATE TABLE IF NOT EXISTS glossary_pass_state (
     id            INTEGER PRIMARY KEY CHECK(id = 1),
-    watermark_ms  INTEGER NOT NULL DEFAULT 0,   -- modified_at of the last row the scan consumed
-    watermark_id  TEXT    NOT NULL DEFAULT '',  -- item.id tiebreaker: the cursor is (modified_at, id),
+    watermark_ms  INTEGER NOT NULL DEFAULT 0,   -- not read since V126, which adds arrival_seq
+    watermark_id  TEXT    NOT NULL DEFAULT '',  -- the same: the cursor was (modified_at, id),
                                                 -- so a batch truncated inside a group of rows sharing
                                                 -- one modified_at resumes instead of skipping the rest
     last_pass_at  INTEGER,                      -- wall-clock time of the last completed pass
@@ -647,7 +647,8 @@ CREATE INDEX IF NOT EXISTS idx_decision_evidence_decision
     ON decision_evidence(decision_id);
 
 -- Single-row watermark for the extraction pass, same pattern as `glossary_pass_state` above.
--- The cursor is COMPOSITE (`watermark_ms` + `watermark_id`), not just a timestamp: a bulk import
+-- Since V126 the cursor is `arrival_seq` (see V126) and these two are not read. Until then the
+-- cursor was COMPOSITE (`watermark_ms` + `watermark_id`), not just a timestamp: a bulk import
 -- stamping thousands of rows with one job-level timestamp would otherwise let a batch truncated
 -- inside that group skip the remainder permanently. `watermark_id` breaks the tie on `item.id`, a
 -- primary key and therefore total.
@@ -710,6 +711,7 @@ CREATE INDEX IF NOT EXISTS idx_premortem_evidence_theme
 CREATE INDEX IF NOT EXISTS idx_premortem_evidence_item
     ON premortem_theme_evidence(item_id);
 
+-- Since V126 the cursor is `arrival_seq` (see V126) and `watermark_ms`/`watermark_id` are not read.
 -- Single-row watermark for the discover stage, same COMPOSITE-cursor pattern as
 -- `decision_pass_state` / `glossary_pass_state` above: `watermark_ms` alone cannot express "resume
 -- inside a group of items sharing one modified_at", and a bulk import stamping thousands of rows
@@ -1197,7 +1199,7 @@ ALTER TABLE sync_telemetry ADD COLUMN items_dropped INTEGER NOT NULL DEFAULT 0;
 -- source mapping is caught up over its own unmapped window; no seed rows (built-ins are handled in
 -- code). `decision_record.scored_kind` is the kind a decision's confidence was scored under (written by `setConfidence`); V74
 -- backfills it from a FROZEN literal of the 13 built-in keys (orphans and non-built-in types stay NULL).
--- `idx_item_service_type_modified` serves the per-type catch-up scan (range + ORDER BY, no sort).
+-- `idx_item_service_type_modified` served the per-type catch-up scan until V126 (`arrival_seq`).
 -- Authoritative source: packages/gateway/src/index/source-catchup-v74-sql.ts
 CREATE TABLE source_catchup_state (
     pass         TEXT NOT NULL CHECK(pass IN ('decisions','glossary')),
@@ -2057,4 +2059,32 @@ CREATE TABLE IF NOT EXISTS connector_call_budget (
   small_account INTEGER NOT NULL DEFAULT 0
 );
 ALTER TABLE person ADD COLUMN monday_user_id TEXT;
+```
+
+## V126 — the order in which items arrived (2026-12-27)
+
+Authoritative source: `packages/gateway/src/index/item-arrival-v126-sql.ts` (`migrateIndexedV125ToV126` in `index/migrations/arrival-step.ts`, registered in `steps-v114-plus.ts`). Watchers and the glossary, decisions and pre-mortem passes kept their place by `item.modified_at`, so an item that arrived after the place had passed its own time was never looked at. `item_arrival.seq` grows with each new or changed item, whatever its time.
+
+- Three triggers on `item` keep it, so no writer can forget to. An update gives a new number only when the title, body, time, metadata, type or service really changed.
+- `arrival_seq` is the place of each reader. The step numbers the items in the order the old cursors walked, and turns each cursor into the number of the item it stood on. A watcher starts at the newest item, so an upgrade announces nothing. `watermark_ms` and `watermark_id` stay in their tables and are no longer read.
+- `watcher_fired_item` holds what a watcher fired for, a row for each of an item's own times. A fire deletes the watcher's rows that are older than the 7 days an event may be old.
+
+```sql
+CREATE TABLE IF NOT EXISTS item_arrival (
+  seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id TEXT NOT NULL UNIQUE,
+  service TEXT NOT NULL,
+  type    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_item_arrival_service_type ON item_arrival(service, type, seq);
+CREATE INDEX IF NOT EXISTS idx_item_arrival_type ON item_arrival(type, seq);
+CREATE TABLE IF NOT EXISTS watcher_fired_item (
+  watcher_id  TEXT NOT NULL REFERENCES watcher(id) ON DELETE CASCADE,
+  item_id     TEXT NOT NULL,
+  modified_at INTEGER NOT NULL,
+  PRIMARY KEY (watcher_id, item_id, modified_at)
+);
+CREATE INDEX IF NOT EXISTS idx_watcher_fired_item_item ON watcher_fired_item(item_id);
+-- on decision_pass_state, glossary_pass_state, premortem_pass_state, source_catchup_state and watcher:
+ALTER TABLE watcher ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0;
 ```

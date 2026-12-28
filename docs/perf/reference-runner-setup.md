@@ -6,7 +6,7 @@ How to register a 2020 M1 MacBook Air as a GitHub Actions self-hosted runner wit
 
 - 2020 M1 MacBook Air, 8 GB / 256 GB (matches spec § 4.1 reference machine).
 - macOS 14+ (Sonoma) or later.
-- Bun 1.2+ installed (`brew install bun` or `curl -fsSL https://bun.sh/install | bash`).
+- Bun 1.4+ installed (`brew install bun` or `curl -fsSL https://bun.sh/install | bash`).
 - `gh` CLI installed (`brew install gh`) and authenticated. Run `gh auth login --scopes repo,workflow` before continuing — the registration-token API call below requires those scopes.
 - Repo write permissions.
 
@@ -67,11 +67,11 @@ Before triggering a reference run, complete every step in order. Failure to reco
      -f notes="optional context"
    ```
 
-3. The workflow runs `nimbus bench --all --reference --runs 3 --protocol-confirmed`, sanity-checks the result, opens a `perf`-labelled PR.
+3. The workflow runs `bun packages/gateway/src/perf/bench-runner.ts --all --reference --runs 3 --protocol-confirmed`, sanity-checks the result, opens a `perf`-labelled PR.
 
 4. Review and merge the PR. PR-C-2b reads the new `history.jsonl` line to populate `SLO_THRESHOLDS` workload values + `baseline.md`.
 
-5. Within ~5 minutes of merging the PR, the docs site at <https://nimbus-agent.dev/perf/> rebuilds automatically and shows the new numbers. The PR contains both `docs/perf/history.jsonl` (the data line) and `packages/docs/public/perf/latest.json` (the rendered projection); merging fires the existing `docs-publish.yml` workflow which redeploys the Starlight site. If the run was incomplete (`incomplete: true` in the new history line), `latest.json` is intentionally left unchanged so the site keeps showing the most recent complete run — see Sub-project D Phase 2 spec §5.2.
+5. Within ~5 minutes of merging the PR, the docs site at <https://nimbus-agent.dev/perf/> rebuilds automatically and shows the new numbers. The PR contains both `docs/perf/history.jsonl` (the data line) and `packages/docs/public/perf/latest.json` (the rendered projection); merging fires the existing `deploy-docs.yml` workflow which redeploys the Starlight site. If the run was incomplete (`incomplete: true` in the new history line), `latest.json` is intentionally left unchanged so the site keeps showing the most recent complete run — see Sub-project D Phase 2 spec §5.2.
 
 ## Teardown (one-shot use)
 
@@ -86,7 +86,8 @@ For persistent installations: stop the launchd service first (`./svc.sh stop && 
 
 **Public-repo self-hosted runner risk.** GitHub's documented guidance discourages self-hosted runners on public repos because any PR (including from forks) can run workflows on the runner — a remote-code-execution vector. One structural mitigation and two procedural controls apply here:
 
-1. **`workflow_dispatch` only.** `_perf-reference.yml` has no `pull_request` or `push` trigger. Forks cannot dispatch a workflow run; only repo collaborators with `actions: write` permission can. This is the primary defence.
+1. **No fork-triggered events.** `_perf-reference.yml` runs on `workflow_dispatch` and a nightly
+   `schedule`, with no `pull_request` or `push` trigger. Forks cannot dispatch a workflow run; only repo collaborators with `actions: write` permission can. This is the primary defence.
 2. **Repo settings.** Verify under **Settings → Actions → General**: "Require approval for first-time contributors" or stricter is enabled. This blocks any future workflow that *does* fire on `pull_request` from running on the self-hosted runner without maintainer approval. (Procedural — depends on the setting being maintained correctly over the repo's lifetime.)
 3. **No other workflow targets the `reference-m1air` label.** Search the repo (`grep -rn "reference-m1air" .github/`) before adding any new workflow. Only `_perf-reference.yml` should match. (Procedural — relies on maintainer diligence; consider adding a CI check that fails if any other workflow file references the label.)
 

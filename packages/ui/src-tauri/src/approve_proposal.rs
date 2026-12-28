@@ -43,6 +43,8 @@ pub(crate) struct Page {
 #[derive(Default)]
 struct Turn {
     busy: bool,
+    /// The owner accepted every page: the popup's question or the action itself is what is left.
+    sent: bool,
     /// Dialogs in a row that did not end in an approval, whatever proposal they were about.
     turned_down: u32,
     not_before: Option<Instant>,
@@ -68,7 +70,11 @@ impl ApproveTurn {
     fn take(&self, now: Instant) -> Result<Held<'_>, String> {
         let mut t = self.lock();
         if t.busy {
-            return Err("ERR_APPROVE_BUSY".into());
+            return Err(if t.sent {
+                "ERR_APPROVE_RUNNING".into()
+            } else {
+                "ERR_APPROVE_BUSY".into()
+            });
         }
         if let Some(left) = t
             .not_before
@@ -83,11 +89,19 @@ impl ApproveTurn {
             t.turned_down = 0;
         }
         t.busy = true;
+        t.sent = false;
         Ok(Held {
             turn: self,
             shown: false,
             sent: false,
         })
+    }
+}
+
+impl Held<'_> {
+    fn mark_sent(&mut self) {
+        self.sent = true;
+        self.turn.lock().sent = true;
     }
 }
 
@@ -185,7 +199,7 @@ where
         held.shown = false;
         return Err("ERR_APPROVE_CONNECTION_CHANGED".into());
     }
-    held.sent = true;
+    held.mark_sent();
     // No timeout: the reply comes once the owner has answered the popup and the action has run.
     match send_on(state, &snap, "approvals.approve", params, None).await {
         Ok(result) => Ok(json!({ "outcome": "settled", "result": result })),

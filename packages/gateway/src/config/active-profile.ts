@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { inspect } from "node:util";
 import { processEnvGet } from "../platform/env-access.ts";
 
 export const PROFILE_NAME_RE = /^[a-z0-9_-]{1,32}$/i;
@@ -11,15 +12,30 @@ export type ProfileSource = "argument" | "env" | "marker" | "default";
 
 export type ResolvedProfile = { readonly name: string; readonly source: ProfileSource };
 
+const WHERE_AND_WAY_OUT: Record<ProfileSource, string> = {
+  argument: "from the profile argument",
+  env: "from NIMBUS_PROFILE. Correct or unset that variable",
+  marker: "from .nimbus-profile. Run: nimbus profile switch default",
+  default: "from the default",
+};
+
+/** Its message is what the owner reads when the gateway does not start: where the name is, what to do. */
 export class InvalidProfileNameError extends Error {
   readonly value: string;
   readonly source: ProfileSource;
 
   constructor(value: string, source: ProfileSource) {
-    super(`Invalid profile name from ${source}: ${value}`);
+    super(
+      `Invalid profile name ${JSON.stringify(value.slice(0, 80))} ${WHERE_AND_WAY_OUT[source]}`,
+    );
     this.name = "InvalidProfileNameError";
     this.value = value;
     this.source = source;
+  }
+
+  /** How `console.error` shows it: the message alone, not the code it was thrown in. */
+  [inspect.custom](): string {
+    return this.message;
   }
 }
 

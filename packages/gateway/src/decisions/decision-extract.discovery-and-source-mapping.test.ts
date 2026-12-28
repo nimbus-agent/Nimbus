@@ -32,11 +32,11 @@ test("a pass over an EMPTY index still records last_pass_at", async () => {
   expect(readPassState(fixture.db).lastPassAt).toBe(OPTS.nowMs);
 });
 
-test("a pass over an UNCHANGED index records last_pass_at without moving the watermark", async () => {
+test("a pass over an UNCHANGED index records last_pass_at without moving its place", async () => {
   seed("s1", "slack", "message", "t", "We decided to move billing to Postgres.", 5_000);
   await runDecisionPass(fixture.db, { ...OPTS, useLlm: false });
   const first = readPassState(fixture.db);
-  expect(first.watermarkMs).toBe(5_000);
+  expect(first.arrivalSeq).toBe(1);
   expect(first.scannedItems).toBe(1);
 
   // Second pass: same index, nothing new to scan.
@@ -45,10 +45,9 @@ test("a pass over an UNCHANGED index records last_pass_at without moving the wat
 
   const second = readPassState(fixture.db);
   expect(second.lastPassAt).toBe(20_000);
-  // The watermark and the running scanned total must NOT move on an empty
+  // The place and the running scanned total must NOT move on an empty
   // delta — a pass that read nothing has not read past anything.
-  expect(second.watermarkMs).toBe(first.watermarkMs);
-  expect(second.watermarkId).toBe(first.watermarkId);
+  expect(second.arrivalSeq).toBe(first.arrivalSeq);
   expect(second.scannedItems).toBe(first.scannedItems);
   expect(second.lastPassNew).toBe(0);
 });
@@ -71,7 +70,7 @@ test("discovery drains past a single batch instead of truncating", async () => {
   expect(summary.discovered).toBe(7);
   expect(summary.discoveryComplete).toBe(true);
   expect(countByStatus(fixture.db, BUILTIN_SOURCE_MAPPING).total).toBe(7);
-  expect(readPassState(fixture.db).watermarkId).toBe("s6");
+  expect(readPassState(fixture.db).arrivalSeq).toBe(7);
   expect(readPassState(fixture.db).scannedItems).toBe(7);
 });
 
@@ -108,7 +107,7 @@ test("hitting the discovery batch bound reports discoveryComplete false and resu
   });
   expect(capped.scanned).toBe(4);
   expect(capped.discoveryComplete).toBe(false);
-  expect(readPassState(fixture.db).watermarkId).toBe("s3");
+  expect(readPassState(fixture.db).arrivalSeq).toBe(4);
 
   // No work is LOST — the next pass resumes from the persisted watermark.
   const rest = await runDecisionPass(fixture.db, {
@@ -238,12 +237,12 @@ test("a built-in score stores its kind beside the confidence", async () => {
 
 test("rebuild clears catch-up cursors", async () => {
   fixture.db.run(
-    "INSERT INTO source_catchup_state (pass, service_type, watermark_ms, watermark_id, done) VALUES ('decisions', 'readwise:highlight', 4242, 'mid', 0)",
+    "INSERT INTO source_catchup_state (pass, service_type, arrival_seq, done) VALUES ('decisions', 'readwise:highlight', 4242, 0)",
   );
   await rebuildDecisions(fixture.db, { ...OPTS, useLlm: false });
   const rows = fixture.db
     .query(
-      "SELECT service_type, watermark_ms FROM source_catchup_state WHERE pass = 'decisions' AND watermark_ms = 4242",
+      "SELECT service_type, arrival_seq FROM source_catchup_state WHERE pass = 'decisions' AND arrival_seq = 4242",
     )
     .all();
   expect(rows).toEqual([]);

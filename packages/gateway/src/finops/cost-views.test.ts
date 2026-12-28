@@ -339,3 +339,34 @@ describe("internalView", () => {
     expect(v.internalEnvs).toEqual(["ci", "dev", "test", "staging"]);
   });
 });
+
+describe("productView: many unassigned reasons", () => {
+  test("the reasons past the listed ones are summed into one, so the amounts still add up", () => {
+    const count = 30;
+    const rules = Array.from({ length: count }, (_, i) =>
+      compileCostRule({ match: { tag: { team: `t${String(i)}` } }, set: { env: "ci" } }, i + 1),
+    );
+    store(
+      ["a", "b"].flatMap((n) =>
+        Array.from({ length: count }, (_, i) =>
+          line({
+            tags: { team: `t${String(i)}` },
+            resourceId: `${n}${String(i)}`,
+            billedCost: i + 1,
+          }),
+        ),
+      ),
+    );
+    const view = productView(gatherCostViewInput(db, { ...CFG, rules }, range30, NOW));
+    const usd = view.byCurrency["USD"];
+    const reasons = usd?.unassignedReasons ?? [];
+    expect(reasons.length).toBeLessThan(count);
+    const rest = reasons.at(-1);
+    const listed = reasons.length - 1;
+    expect(rest?.reason).toBe(`${String(count - listed)} other reasons`);
+    expect(rest?.lines).toBe(2 * (count - listed));
+    expect(reasons.reduce((a, r) => a + r.amount, 0)).toBe(usd?.unassigned as number);
+    expect(usd?.unassigned).toBe(count * (count + 1));
+    expect(reasons[0]?.reason).toBe(`rule ${String(count)} sets no product`);
+  });
+});

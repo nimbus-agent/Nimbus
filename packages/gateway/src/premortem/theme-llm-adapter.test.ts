@@ -12,6 +12,7 @@ const EPICS: DiscoveredEpic[] = [
     bodyComplete: true,
     resolvedAtMs: 1,
     modifiedAt: 1,
+    arrivalSeq: 1,
   },
   {
     itemId: "jira:B",
@@ -21,6 +22,7 @@ const EPICS: DiscoveredEpic[] = [
     bodyComplete: true,
     resolvedAtMs: 2,
     modifiedAt: 2,
+    arrivalSeq: 2,
   },
 ];
 

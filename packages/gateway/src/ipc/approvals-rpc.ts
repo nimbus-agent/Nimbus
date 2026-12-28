@@ -89,9 +89,11 @@ function escapedLabel(label: string | null): string | null {
   return label === null ? null : escapeUnverifiedLine(label);
 }
 
-function listView(rpc: CaptureRpcCtx, caller: CaptureCaller): { proposals: unknown[] } {
+function listView(rpc: CaptureRpcCtx, caller: CaptureCaller) {
   const { proposals } = listActionProposals(rpc.gate, caller);
   return {
+    // Where they are approved, so a client does not name a way the gateway refuses.
+    approveIn: rpc.gate.capability().config.approveIn,
     proposals: proposals.map((p) => ({
       id: p.id,
       actionType: p.actionType,

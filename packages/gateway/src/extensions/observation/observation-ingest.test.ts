@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -316,6 +317,19 @@ describe("ingestObservationFiles", () => {
     expect(ingestObservationFiles(locked)).toMatchObject({ applied: 0, rejected: 1 });
     expect(existsSync(path)).toBe(false);
     expect(fixture.logs).toEqual([expect.stringContaining(`rejected ${RUN}.0.json: unreadable`)]);
+  });
+
+  test("a file that vanishes before it is read is neither applied nor counted as bad", () => {
+    const path = put(`${RUN}.0.json`, body());
+    const gone = deps({
+      readFile: () => {
+        rmSync(path);
+        throw Object.assign(new Error("no such file"), { code: "ENOENT" });
+      },
+    });
+    expect(ingestObservationFiles(gone)).toMatchObject({ applied: 0, rejected: 0 });
+    expect(rowCount()).toBe(0);
+    expect(fixture.logs).toEqual([]);
   });
 
   test("a bad file never stops the good ones beside it", () => {

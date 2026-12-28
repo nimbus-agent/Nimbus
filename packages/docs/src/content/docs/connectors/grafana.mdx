@@ -15,7 +15,7 @@ The Grafana connector indexes dashboard metadata into the local SQLite index and
 ## Authenticate
 
 ```bash
-nimbus connector auth grafana
+nimbus connector auth grafana --api-base https://grafana.example.com --token <api_token>
 ```
 
 Stored in the Vault as `grafana.url` and `grafana.api_token` and injected at spawn as `GRAFANA_URL` / `GRAFANA_API_TOKEN`. The MCP server uses Bearer auth against the Grafana API.

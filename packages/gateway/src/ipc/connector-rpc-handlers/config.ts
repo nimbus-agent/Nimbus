@@ -291,6 +291,11 @@ export function handleConnectorAddMcp(
   };
 }
 
+function requireAllowedInterval(ms: number): void {
+  if (ms >= MIN_SYNC_INTERVAL_MS) return;
+  throw new ConnectorRpcError(-32602, `intervalMs must be >= ${MIN_SYNC_INTERVAL_MS} (60 seconds)`);
+}
+
 export function handleConnectorSetInterval(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex, syncScheduler, notify } = ctx;
   const id = requireRegisteredSchedulerServiceId(rec, localIndex);
@@ -299,6 +304,7 @@ export function handleConnectorSetInterval(ctx: ConnectorRpcHandlerContext): Con
     throw new ConnectorRpcError(-32602, "Invalid intervalMs");
   }
   const ms = Math.floor(msRaw);
+  requireAllowedInterval(ms);
   localIndex.setConnectorSyncIntervalMs(id, ms, Date.now());
   if (syncScheduler !== undefined) {
     syncScheduler.setInterval(id, ms);
@@ -322,12 +328,7 @@ export function handleConnectorSetConfig(ctx: ConnectorRpcHandlerContext): Conne
       throw new ConnectorRpcError(-32602, "Invalid intervalMs");
     }
     const ms = Math.floor(intervalMs);
-    if (ms < MIN_SYNC_INTERVAL_MS) {
-      throw new ConnectorRpcError(
-        -32602,
-        `intervalMs must be >= ${MIN_SYNC_INTERVAL_MS} (60 seconds)`,
-      );
-    }
+    requireAllowedInterval(ms);
     localIndex.setConnectorSyncIntervalMs(id, ms, Date.now());
     if (syncScheduler !== undefined) {
       syncScheduler.setInterval(id, ms);

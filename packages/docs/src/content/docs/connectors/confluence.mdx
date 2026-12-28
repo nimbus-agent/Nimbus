@@ -25,7 +25,7 @@ Indexing depth is enforced on **every** sync, not just at `reindex` time. See
 ## Authenticate
 
 ```bash
-nimbus connector auth confluence
+nimbus connector auth confluence --username <email> --token <api_token> --api-base https://your-domain.atlassian.net
 ```
 
 Stored in the Vault as `confluence.base_url`, `confluence.email`, and `confluence.api_token` and injected at spawn as `CONFLUENCE_BASE_URL`, `CONFLUENCE_EMAIL`, `CONFLUENCE_API_TOKEN`. The MCP server uses Atlassian Basic auth (email + API token). Generate an API token at [id.atlassian.com → Security → API tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
@@ -48,6 +48,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | Tool | Purpose |
 |---|---|
 | `confluence_comment_add` | Add a footer comment to a page. |
+| `confluence_page_append` | Append content to the end of a page, keeping what is there. |
 | `confluence_page_create` | Create a page in a space (optional `parentPageId`). |
 | `confluence_page_update` | Update page body and bump version (pass current version + title). |
 

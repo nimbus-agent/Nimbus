@@ -15,6 +15,7 @@ import {
   blockSubjectForInstalled,
   blocksFor,
   blocksForInstalled,
+  describeBlock,
   MAX_REASON_CHARS,
   TrustBlockError,
   UNREADABLE_REASON,
@@ -185,6 +186,27 @@ describe("blocksFor", () => {
       kind: "extension.takedown",
       reason: UNREADABLE_REASON,
     });
+  });
+
+  test("an unreadable registry statement still names the registry that signed it", async () => {
+    record(REGISTRY, await takedown(REGISTRY_KEY, REGISTRY_SEED));
+    db.run("UPDATE trust_statement SET statement_json = '{not json'");
+    const [block] = blocksFor(db, subject());
+    if (block === undefined) throw new Error("expected a block");
+    expect(block).toMatchObject({ issuer: "registry", registry: "community" });
+    expect(describeBlock(block)).toBe(
+      `taken down by the maintainer of registry "community" on unknown: ${UNREADABLE_REASON}`,
+    );
+  });
+
+  test("a reason cannot move a terminal's cursor or start a new line", async () => {
+    record(
+      FEED,
+      await revoke(NIMBUS_KEY, NIMBUS_SEED, {
+        reason: "a\u007fb\u009b2Jc\u2028d\u2029e\u001b[31mf",
+      }),
+    );
+    expect(blocksFor(db, subject())[0]?.reason).toBe("a b 2Jc d e [31mf");
   });
 
   test("below V76 nothing is read", () => {

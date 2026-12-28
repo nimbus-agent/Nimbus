@@ -167,15 +167,20 @@ process.exit(0);
         expect(pid).toMatch(/^\d+$/);
         const isGone = (): boolean => {
           try {
-            // Nothing need reap it here, so an exited forwarder may stay a zombie.
-            return /^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
+            // Nothing need reap it here, so an exited forwarder may stay a zombie (Z). While it is
+            // being reaped it is dead (X) for a moment.
+            return /^State:\s+[ZX]/m.test(readFileSync(`/proc/${pid}/status`, "utf8"));
           } catch {
             return true;
           }
         };
         const deadline = Date.now() + 5000;
-        while (!isGone() && Date.now() < deadline) await Bun.sleep(50);
-        expect(isGone()).toBe(true);
+        let gone = isGone();
+        while (!gone && Date.now() < deadline) {
+          await Bun.sleep(50);
+          gone = isGone();
+        }
+        expect(gone).toBe(true);
       },
       TEST_TIMEOUT_MS,
     );
