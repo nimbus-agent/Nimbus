@@ -243,6 +243,37 @@ describe("B11 — applyUpdate download-failure audit events", () => {
     expect(status.lastError).toContain("500");
   });
 
+  test("downloadOrFail lastError redacts URL userinfo from the download error", async () => {
+    const binary = new Uint8Array(randomBytes(256));
+    scene.server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      // An asset URL that cannot be parsed is quoted whole in the error.
+      fetch: () =>
+        jsonResponse(
+          buildSignedManifest(
+            binary,
+            kp,
+            "https://user:topsecret@cdn.example.com:99999/bin",
+            "0.2.0",
+          ),
+        ),
+    });
+    const u = new Updater({
+      currentVersion: "0.1.0",
+      manifestUrl: `http://127.0.0.1:${scene.server.port}/latest.json`,
+      publicKey: kp.publicKey,
+      target: "linux-x86_64",
+      emit: () => {},
+      timeoutMs: 2000,
+      invokeInstaller: async () => {},
+    });
+    await u.checkNow();
+    await expect(u.applyUpdate()).rejects.toThrow(/asset URL must be https/);
+    expect(u.getStatus().lastError).toContain("asset URL must be https");
+    expect(u.getStatus().lastError).not.toContain("topsecret");
+  });
+
   test("installOrFail lastError redacts URL userinfo from installer error message", async () => {
     const binary = new Uint8Array(randomBytes(256));
     scene.downloadServer = Bun.serve({

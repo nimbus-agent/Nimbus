@@ -20,6 +20,10 @@ export interface TuiState {
   readonly runId: number;
   /** A question was sent and its stream id is not here yet. */
   readonly submitting: boolean;
+  /** The run being submitted is a `/standup`, not a question. */
+  readonly standup: boolean;
+  /** How often `/clear` was used. */
+  readonly clears: number;
   readonly activeStreamId: string | null;
   /** Stream actions that came while the id was not here yet: both can be in one read. */
   readonly early: readonly StreamAction[];
@@ -67,7 +71,11 @@ export type TuiAction =
       /** More is still to come from the same call. */
       partial?: boolean;
     }
-  | { type: "header-due" };
+  | { type: "header-due" }
+  | { type: "command-output"; command: string; lines: readonly string[] }
+  | { type: "standup-start"; at: number }
+  | { type: "standup-done"; runId: number; at: number; text?: string; error?: string }
+  | { type: "clear" };
 
 type StreamAction = Extract<TuiAction, { type: "stream-token" | "stream-done" | "stream-error" }>;
 
@@ -75,6 +83,8 @@ export const initialTuiState: TuiState = {
   mode: "idle",
   runId: 0,
   submitting: false,
+  standup: false,
+  clears: 0,
   activeStreamId: null,
   early: [],
   runStartedAt: 0,
@@ -157,6 +167,7 @@ function endRun(state: TuiState): TuiState {
   return settled({
     ...state,
     submitting: false,
+    standup: false,
     activeStreamId: null,
     early: [],
     openFence: null,
@@ -165,12 +176,14 @@ function endRun(state: TuiState): TuiState {
   });
 }
 
-function submit(state: TuiState, query: string, at: number): TuiState {
-  const asked = append(state, { kind: "query", text: query });
+/** A question, or a `/standup`: what was typed is printed and a new run begins. */
+function startRun(state: TuiState, typed: string, at: number, standup: boolean): TuiState {
+  const asked = append(state, { kind: "query", text: typed });
   return settled({
     ...asked,
     runId: state.runId + 1,
     submitting: true,
+    standup,
     activeStreamId: null,
     early: [],
     runStartedAt: at,
@@ -227,7 +240,9 @@ function hold(state: TuiState): TuiState {
 
 function hitlRequested(state: TuiState, request: HitlRequest, at: number): TuiState {
   const queued = { ...state, hitlQueue: [...state.hitlQueue, request] };
-  const show = state.submitting && state.early.length > 0 ? hold(queued) : present(queued, at);
+  // A standup has no stream id to wait for: what is early then belongs to a stopped answer.
+  const held = state.submitting && !state.standup && state.early.length > 0;
+  const show = held ? hold(queued) : present(queued, at);
   const next = state.hitlQueue.length === 0 ? show : queued;
   // A request can be shown to a gateway that was thought gone: it takes the keys.
   return { ...next, mode: "awaiting-hitl" };
@@ -250,11 +265,45 @@ function hitlAnswered(state: TuiState, requestId: string, approved: boolean, at:
   return settled(wasFront ? present(printed, at) : printed);
 }
 
+/** A request that is still open keeps its box: the standup is not a run of the model. */
+function standupDone(
+  state: TuiState,
+  action: Extract<TuiAction, { type: "standup-done" }>,
+): TuiState {
+  if (action.runId !== state.runId || !state.standup) {
+    return state;
+  }
+  const { at, text, error } = action;
+  const printed =
+    error === undefined
+      ? append(flushLive(streamToken(state, text ?? "")), {
+          kind: "meta",
+          text: metaLine(state, at, undefined),
+        })
+      : append(state, { kind: "error", text: error });
+  return settled({ ...printed, submitting: false, standup: false, early: [], openFence: null });
+}
+
+/** The conversation starts again: the header alone, and nothing of the last run. */
+function clear(state: TuiState): TuiState {
+  return withHeader({
+    ...state,
+    clears: state.clears + 1,
+    runId: state.runId + 1,
+    entries: [],
+    liveBuffer: "",
+    openFence: null,
+    answerStarted: false,
+    header: { ...state.header, added: false },
+  });
+}
+
 /** A stop: the text so far, the line that says so, and one refusal for each open request. */
 function cancel(state: TuiState): TuiState {
-  const stopped: TuiEntry[] = runUnderWay(state)
-    ? [{ kind: "error", text: "(canceled by user)" }]
-    : [];
+  const canceled = state.standup
+    ? "(canceled by user) The gateway may still finish the standup in the background."
+    : "(canceled by user)";
+  const stopped: TuiEntry[] = runUnderWay(state) ? [{ kind: "error", text: canceled }] : [];
   const refused = state.hitlQueue.map((r) => outcomeLine(r, false));
   const printed = append(flushLive(state), ...stopped, ...refused);
   return endRun({ ...printed, runId: state.runId + 1 });
@@ -322,7 +371,12 @@ type Reducers = {
 };
 
 const REDUCERS: Reducers = {
-  submit: (s, a) => submit(s, a.query, a.at),
+  submit: (s, a) => startRun(s, a.query, a.at, false),
+  "standup-start": (s, a) => startRun(s, "/standup", a.at, true),
+  "standup-done": (s, a) => standupDone(s, a),
+  "command-output": (s, a) =>
+    append(s, { kind: "query", text: `/${a.command}` }, { kind: "listing", lines: a.lines }),
+  clear: (s) => clear(s),
   "stream-started": (s, a) => streamStarted(s, a),
   "stream-token": stream,
   "stream-done": stream,

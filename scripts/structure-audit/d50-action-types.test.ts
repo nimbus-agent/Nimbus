@@ -15,3 +15,14 @@ describe("D50 - engine/executor/action-types.ts and the method literals", () => 
     expect(rules('const m = "workflow.export";')).toContain("workflow-import-entry-confined");
   });
 });
+
+describe("D50 - a deleted file is not an allowed home", () => {
+  test("connectors/proposable-actions.ts may not spell a method literal", () => {
+    const relPath = "packages/gateway/src/connectors/proposable-actions.ts";
+    expect(
+      checkWorkflowImportConfinement([{ relPath, contents: 'const m = "workflow.import";' }]).map(
+        (v) => v.rule,
+      ),
+    ).toEqual(["workflow-import-entry-confined"]);
+  });
+});

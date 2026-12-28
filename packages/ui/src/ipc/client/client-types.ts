@@ -120,6 +120,8 @@ export interface NimbusIpcClient {
     name: string;
     description?: string;
     stepsJson: string;
+    schedule?: string;
+    scheduleTz?: string;
   }): Promise<WorkflowSaveResult>;
   workflowDelete(name: string): Promise<{ ok: boolean }>;
   workflowRun(params: WorkflowRunParams): Promise<WorkflowRunResult>;

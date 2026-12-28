@@ -155,7 +155,8 @@ function validate(input: DeploymentAnnotateInput, nowMs: number): DeploymentAnno
 }
 
 export interface AnnotateOptions {
-  readonly deployEnvironments?: readonly string[];
+  /** The owner's deploy environments for a service; `undefined` means the default. */
+  readonly deployEnvironmentsFor?: (serviceId: string) => readonly string[] | undefined;
 }
 
 export function annotateDeployment(
@@ -167,7 +168,7 @@ export function annotateDeployment(
   const input = validate(rawInput, nowMs);
   const externalId = computeDeploymentExternalId(input);
   const itemId = `deployment:${externalId}`;
-  const deployEnvs = opts.deployEnvironments ?? DEFAULT_DEPLOY_ENVIRONMENTS;
+  const deployEnvs = opts.deployEnvironmentsFor?.(input.service) ?? DEFAULT_DEPLOY_ENVIRONMENTS;
   // A failed deploy counts too: toward the change failure rate.
   const doraEligible =
     (input.status === "success" || input.status === "failure") &&

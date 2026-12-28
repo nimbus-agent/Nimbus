@@ -443,8 +443,10 @@ function Get-NimbusInstallProcesses {
   $parent = 0
   if (-not [int]::TryParse("$env:NIMBUS_INSTALL_PARENT_PID", [ref]$parent)) { $parent = 0 }
   return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
-      -not ($parent -gt 0 -and $_.Id -eq $parent -and $_.Path -ieq $cli)
+    # Read once: a process that ends between two reads has no path at the second one.
+    $path = $_.Path
+    $_.Id -ne $PID -and $path -and $path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
+      -not ($parent -gt 0 -and $_.Id -eq $parent -and $path -ieq $cli)
   })
 }
 

@@ -6,7 +6,7 @@ import {
   type SyncContext,
   UnauthenticatedError,
 } from "../../sync/types.ts";
-import { asRecord, basicAuthHeader } from "../atlassian-api-sync-helpers.ts";
+import { asRecord, basicAuthHeader, minutesBackTo } from "../atlassian-api-sync-helpers.ts";
 import type { JiraVaultCreds } from "./base.ts";
 import type { JiraSyncCursorV1 } from "./cursor.ts";
 
@@ -20,15 +20,12 @@ type SearchEnvelope = {
   isLast?: boolean;
 };
 
-/** `historyFloorMs` (epoch ms) as a JQL-comparable `yyyy/MM/dd HH:mm` literal. */
-function jqlFloorFromMs(ms: number): string {
-  const d = new Date(ms);
-  const y = d.getUTCFullYear();
-  const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const da = String(d.getUTCDate()).padStart(2, "0");
-  const h = String(d.getUTCHours()).padStart(2, "0");
-  const mi = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${String(y)}/${mo}/${da} ${h}:${mi}`;
+/** The cursor's floor (`yyyy/MM/dd HH:mm`, written in UTC) as epoch ms; undefined when there is none. */
+export function jiraFloorMs(prev: JiraSyncCursorV1 | null): number | undefined {
+  const m = /^(\d{4})\/(\d{2})\/(\d{2}) (\d{2}):(\d{2})$/.exec(prev?.floorJql ?? "");
+  if (m === null) return undefined;
+  const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`);
+  return Number.isFinite(ms) ? ms : undefined;
 }
 
 /**
@@ -39,17 +36,14 @@ export function jiraJqlFromCursor(
   prev: JiraSyncCursorV1 | null,
   initialSyncDepthDays: number,
   historyFloorMs: number | undefined,
+  nowMs: number,
 ): string {
-  const hasFloor = prev?.floorJql !== null && prev?.floorJql !== undefined && prev.floorJql !== "";
-  let jqlBase: string;
-  if (hasFloor) {
-    jqlBase = `updated > "${prev.floorJql}"`;
-  } else if (historyFloorMs !== undefined && Number.isFinite(historyFloorMs)) {
-    jqlBase = `updated >= "${jqlFloorFromMs(historyFloorMs)}"`;
-  } else {
-    jqlBase = `updated >= -${String(initialSyncDepthDays)}d`;
-  }
-  return `${jqlBase} ORDER BY updated ASC`;
+  const floorMs = jiraFloorMs(prev) ?? historyFloorMs;
+  const since =
+    floorMs !== undefined && Number.isFinite(floorMs)
+      ? `-${String(minutesBackTo(floorMs, nowMs))}m`
+      : `-${String(initialSyncDepthDays)}d`;
+  return `updated >= ${since} ORDER BY updated ASC`;
 }
 
 type JiraSearchPage = {

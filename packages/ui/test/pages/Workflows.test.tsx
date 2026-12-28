@@ -19,7 +19,7 @@ const WORKFLOW_1 = {
   id: "wf-1",
   name: "Deploy",
   description: "Deploys to prod",
-  steps_json: JSON.stringify([{ tool: "github.tag", params: { ref: "main" } }]),
+  steps_json: JSON.stringify([{ run: "Tag main", label: "tag", continueOnError: true }]),
   created_at: 1_700_000_000_000,
   updated_at: 1_700_001_000_000,
 };
@@ -132,30 +132,30 @@ async function openNewDialog() {
 describe("Workflows page — step-list editor", () => {
   it("new dialog starts with one empty step", async () => {
     await openNewDialog();
-    expect(screen.getByLabelText("Step 1 tool")).toBeInTheDocument();
-    expect(screen.getByLabelText("Step 1 params")).toBeInTheDocument();
+    expect(screen.getByLabelText("Step 1 prompt")).toHaveValue("");
+    expect(screen.queryByLabelText("Step 2 prompt")).not.toBeInTheDocument();
   });
 
   it("'Add step' appends a second step row", async () => {
     await openNewDialog();
     await userEvent.click(screen.getByRole("button", { name: /add step/i }));
-    expect(screen.getByLabelText("Step 2 tool")).toBeInTheDocument();
-    expect(screen.getByLabelText("Step 2 params")).toBeInTheDocument();
+    expect(screen.getByLabelText("Step 2 prompt")).toBeInTheDocument();
   });
 
   it("'Remove step' on the only step resets to one empty step", async () => {
     await openNewDialog();
+    await userEvent.type(screen.getByLabelText("Step 1 prompt"), "gone");
     await userEvent.click(screen.getByRole("button", { name: /remove step 1/i }));
-    expect(screen.getByLabelText("Step 1 tool")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Step 2 tool")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Step 1 prompt")).toHaveValue("");
+    expect(screen.queryByLabelText("Step 2 prompt")).not.toBeInTheDocument();
   });
 
   it("'Remove step' on second of two steps leaves one", async () => {
     await openNewDialog();
     await userEvent.click(screen.getByRole("button", { name: /add step/i }));
     await userEvent.click(screen.getByRole("button", { name: /remove step 2/i }));
-    expect(screen.queryByLabelText("Step 2 tool")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Step 1 tool")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Step 2 prompt")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Step 1 prompt")).toBeInTheDocument();
   });
 
   it("workflowSave called with serialized steps JSON on submit", async () => {
@@ -163,15 +163,14 @@ describe("Workflows page — step-list editor", () => {
     await openNewDialog();
 
     await userEvent.type(screen.getByLabelText("Workflow name"), "My Workflow");
-    await userEvent.clear(screen.getByLabelText("Step 1 tool"));
-    await userEvent.type(screen.getByLabelText("Step 1 tool"), "notify.slack");
+    await userEvent.type(screen.getByLabelText("Step 1 prompt"), "Post the summary");
 
     await userEvent.click(screen.getByRole("button", { name: /save/i }));
 
     expect(workflowSaveMock).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "My Workflow",
-        stepsJson: JSON.stringify([{ tool: "notify.slack", params: {} }]),
+        stepsJson: JSON.stringify([{ run: "Post the summary" }]),
       }),
     );
   });
@@ -180,6 +179,7 @@ describe("Workflows page — step-list editor", () => {
     workflowSaveMock.mockResolvedValue({ id: "wf-new" });
     await openNewDialog();
     await userEvent.type(screen.getByLabelText("Workflow name"), "Nameless");
+    await userEvent.type(screen.getByLabelText("Step 1 prompt"), "Do it");
     await userEvent.click(screen.getByRole("button", { name: /save/i }));
 
     const call = workflowSaveMock.mock.calls[0][0] as Record<string, unknown>;
@@ -192,15 +192,8 @@ describe("Workflows page — step-list editor", () => {
     expect(await screen.findByText("Deploy")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /edit workflow Deploy/i }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
-    const toolInput = screen.getByLabelText("Step 1 tool") as HTMLInputElement;
-    expect(toolInput.value).toBe("github.tag");
-
     const dialog = screen.getByRole("dialog");
-    const paramsTextarea = within(dialog).getByLabelText("Step 1 params") as HTMLTextAreaElement;
-    const parsedParams = JSON.parse(paramsTextarea.value) as unknown;
-    expect(parsedParams).toEqual({ ref: "main" });
+    expect(within(dialog).getByLabelText("Step 1 prompt")).toHaveValue("Tag main");
   });
 
   it("two steps are serialized into a two-element array", async () => {
@@ -208,17 +201,14 @@ describe("Workflows page — step-list editor", () => {
     await openNewDialog();
 
     await userEvent.type(screen.getByLabelText("Workflow name"), "Two-step");
-    await userEvent.type(screen.getByLabelText("Step 1 tool"), "step-a");
+    await userEvent.type(screen.getByLabelText("Step 1 prompt"), "step-a");
     await userEvent.click(screen.getByRole("button", { name: /add step/i }));
-    await userEvent.type(screen.getByLabelText("Step 2 tool"), "step-b");
+    await userEvent.type(screen.getByLabelText("Step 2 prompt"), "step-b");
 
     await userEvent.click(screen.getByRole("button", { name: /save/i }));
 
     const call = workflowSaveMock.mock.calls[0][0] as { stepsJson: string };
-    const parsed = JSON.parse(call.stepsJson) as unknown[];
-    expect(parsed).toHaveLength(2);
-    expect((parsed[0] as { tool: string }).tool).toBe("step-a");
-    expect((parsed[1] as { tool: string }).tool).toBe("step-b");
+    expect(JSON.parse(call.stepsJson)).toEqual([{ run: "step-a" }, { run: "step-b" }]);
   });
 });
 

@@ -133,7 +133,8 @@ export interface WriteRouteContext {
   readonly expectedToken: string;
   readonly rateLimiter: HttpWriteRateLimiter;
   readonly nowMs: () => number;
-  readonly deployEnvironments?: readonly string[];
+  /** The service's deploy environments, for `dora_eligible`. */
+  readonly deployEnvironmentsFor?: (serviceId: string) => readonly string[] | undefined;
   /** Graphs a CI-annotated deployment after it is stored (IC2); optional and fail-soft. */
   readonly graphDeployment?: (itemId: string) => void;
   readonly knownServices: () => readonly string[];

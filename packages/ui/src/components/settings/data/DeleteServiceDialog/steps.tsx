@@ -86,6 +86,12 @@ export function PreviewStep({
             sync)
           </li>
         )}
+        {(preflight.peopleCount ?? 0) > 0 && (
+          <li data-testid="preflight-people">
+            Deletes <strong>{preflight.peopleCount}</strong> records of people no other service
+            knows
+          </li>
+        )}
       </ul>
       <WizardActions>
         <button type="button" onClick={onBack}>

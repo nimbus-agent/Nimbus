@@ -5,6 +5,7 @@
 // parser is dependency-free RFC 4180 (a UTF-8 BOM is stripped, CRLF and LF both end a record, quoted
 // fields may hold commas, doubled quotes and line breaks). Parquet is not read (no vetted, licence-clean,
 // native-free reader); the docs say CSV only.
+import { isCalendarDay } from "./calendar-day.ts";
 import {
   COST_CHARGE_CATEGORIES,
   type CostChargeCategory,
@@ -105,6 +106,8 @@ export interface FocusPeriod {
   readonly days: Set<string>;
   /** The file's own total of `BilledCost` per currency, from the accepted rows. */
   readonly totals: Map<string, number>;
+  /** The same sum without signs: the size that the rounding in `totals` grows with. */
+  readonly magnitudes: Map<string, number>;
 }
 
 export interface FocusParseResult {
@@ -139,10 +142,11 @@ function resolveProvider(
   return { provider: slug };
 }
 
-/** UTC instant of a FOCUS datetime; a timestamp with no zone is UTC. */
+/** UTC instant of a FOCUS datetime, or null; a timestamp with no zone, or with `UTC` after it, is UTC. */
 function parseInstant(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d{4}-\d{2}-\d{2}/.test(t)) return null;
+  const trimmed = text.trim();
+  const t = trimmed.endsWith(" UTC") ? `${trimmed.slice(0, -4)}Z` : trimmed;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(t) || !isCalendarDay(t.slice(0, 10))) return null;
   let iso = t.replace(" ", "T");
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) iso += "T00:00:00Z";
   else if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) iso += "Z";
@@ -239,6 +243,24 @@ function columnIndex(header: readonly string[]): Map<string, number> {
   return idx;
 }
 
+/** A row's billing month: that of `BillingPeriodStart`, else that of the charge day. */
+function billingPeriodOf(
+  text: string,
+  chargeDay: string,
+  row: number,
+  warnings: FocusRowIssue[],
+): string {
+  const ms = parseInstant(text);
+  if (ms !== null) return new Date(ms).toISOString().slice(0, 7);
+  if (text.trim() !== "") {
+    warnings.push({
+      row,
+      reason: `BillingPeriodStart is not a date, so the charge day's month is used: ${text.slice(0, 64)}`,
+    });
+  }
+  return chargeDay.slice(0, 7);
+}
+
 /** One accepted row as a line, or the reason it is skipped. */
 function rowToLine(
   get: Getter,
@@ -272,16 +294,11 @@ function rowToLine(
   );
   if ("reason" in provider) return provider;
   const chargeDay = new Date(startMs).toISOString().slice(0, 10);
-  const periodMs = parseInstant(get("BillingPeriodStart"));
-  const billingPeriod = (periodMs === null ? chargeDay : new Date(periodMs).toISOString()).slice(
-    0,
-    7,
-  );
   return {
     source: FOCUS_SOURCE,
     provider: provider.provider,
     billingAccountId: get("BillingAccountId").trim().slice(0, 256),
-    billingPeriod,
+    billingPeriod: billingPeriodOf(get("BillingPeriodStart"), chargeDay, row, warnings),
     chargeDay,
     subAccountId: nullable(get("SubAccountId")),
     subAccountName: nullable(get("SubAccountName")),
@@ -317,6 +334,10 @@ function merge(into: CostLine, add: CostLine): CostLine {
     effectiveCost: effective,
     ...mergeMeasures(into, add),
   };
+}
+
+function addTo(sums: Map<string, number>, key: string, amount: number): void {
+  sums.set(key, (sums.get(key) ?? 0) + amount);
 }
 
 /**
@@ -364,11 +385,13 @@ export function parseFocusCsv(text: string, opts: FocusParseOptions): FocusParse
         },
         days: new Set(),
         totals: new Map(),
+        magnitudes: new Map(),
       };
       byPeriod.set(periodKey, period);
     }
     period.days.add(line.chargeDay);
-    period.totals.set(line.currency, (period.totals.get(line.currency) ?? 0) + line.billedCost);
+    addTo(period.totals, line.currency, line.billedCost);
+    addTo(period.magnitudes, line.currency, Math.abs(line.billedCost));
     const grainKey = `${periodKey}|${line.chargeDay}|${line.currency}|${costLineGrainHash(line)}`;
     const prior = merged.get(grainKey);
     merged.set(grainKey, prior === undefined ? line : merge(prior, line));

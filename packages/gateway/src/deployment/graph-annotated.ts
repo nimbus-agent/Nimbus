@@ -83,3 +83,19 @@ export function graphDeploymentSeam(
     graphAnnotatedDeployment(db, itemId, resolver);
   };
 }
+
+/**
+ * A service's `deploy_environments` from the owner's config, read per call like
+ * {@link graphDeploymentSeam}. A malformed config gives `undefined`: the annotation must not fail.
+ */
+export function deployEnvironmentsSeam(
+  loadConfigs: () => ReadonlyMap<string, ServiceConfig>,
+): (serviceId: string) => readonly string[] | undefined {
+  return (serviceId) => {
+    try {
+      return loadConfigs().get(serviceId)?.deployEnvironments;
+    } catch {
+      return undefined;
+    }
+  };
+}

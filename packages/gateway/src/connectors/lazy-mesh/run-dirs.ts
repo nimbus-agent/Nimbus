@@ -1,7 +1,8 @@
 // The private directories of the one-shot CLI runs (Infracost, Trivy): how one is removed, and how
 // the ones a crash left behind are swept.
-import { readdirSync, rmSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { rmDirWithRetry } from "../../util/rm-dir-with-retry.ts";
 
 /** A run directory older than this is a crash's leftover: no run lasts this long. */
 const STALE_RUN_MS = 10 * 60_000;
@@ -9,7 +10,7 @@ const STALE_RUN_MS = 10 * 60_000;
 /** Best effort. */
 export function removeRunDir(dir: string): void {
   try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmDirWithRetry(dir, { attempts: 5, delayMs: 50 });
   } catch {
     // a Windows grant-release race can hold it; a later run's sweep removes it
   }

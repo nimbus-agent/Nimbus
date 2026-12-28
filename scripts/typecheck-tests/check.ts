@@ -10,6 +10,8 @@ const BASELINE = resolve(REPO_ROOT, "docs", "structure-audit", "typecheck-tests-
 const PROJECTS = [
   "packages/gateway/tsconfig.tests.json",
   "packages/ui/tsconfig.tests.json",
+  // Its own project: this folder runs under `bun test`, the rest of the UI must not see Bun's types.
+  "packages/ui/tsconfig.e2e.json",
   "packages/registry-format/tsconfig.tests.json",
   "packages/github-actions/registry-action/tsconfig.tests.json",
 ] as const;

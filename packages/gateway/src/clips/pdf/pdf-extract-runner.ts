@@ -7,7 +7,7 @@
 // `node_modules` the confined child cannot load.
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import { bodyCapForItemType } from "../../index/body-caps.ts";
@@ -21,6 +21,7 @@ import {
 import { type Bounds, collect } from "../../platform/sandbox/bounded-collect.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
+import { rmDirWithRetry } from "../../util/rm-dir-with-retry.ts";
 import { type PdfExtractOutcome, parseExtractReply } from "./pdf-extract-reply.ts";
 
 export const PDF_MAX_PAGES = 500;
@@ -56,7 +57,7 @@ const FAILED: PdfExtractOutcome = { ok: false, error: "extract_failed" };
 
 function removeRunDir(dir: string): void {
   try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmDirWithRetry(dir, { attempts: 5, delayMs: 50 });
   } catch {
     // a Windows grant-release race can hold it; what is left is one empty directory, no data
     // (the child writes nothing), so it is not swept

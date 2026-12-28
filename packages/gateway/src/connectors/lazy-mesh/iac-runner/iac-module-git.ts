@@ -17,8 +17,9 @@
 // git's folders have. That walk lstats each path right before it changes or lists it, and skips
 // (never enters) anything that is then a link or a junction. The `.git` itself is lstat'd again
 // right before the removal on every system.
-import { chmodSync, type Dirent, lstatSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { chmodSync, type Dirent, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { rmDirWithRetry } from "../../../util/rm-dir-with-retry.ts";
 
 /** The filesystem this module touches; production wires `node:fs`, tests inject. */
 export interface ModuleGitFs {
@@ -45,7 +46,7 @@ const nodeModuleGitFs: ModuleGitFs = {
   },
   realpath: (p) => realpathSync.native(p),
   makeWritable: (p, isDir) => chmodSync(p, isDir ? 0o700 : 0o600),
-  removeTree: (p) => rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }),
+  removeTree: (p) => rmDirWithRetry(p, { attempts: 5, delayMs: 50 }),
 };
 
 /** What a removal pass did: the module keys whose `.git` it removed, and those it left (refused). */

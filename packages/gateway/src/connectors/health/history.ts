@@ -60,11 +60,3 @@ export function getConnectorHealthHistory(
     occurredAt: new Date(r.occurred_at),
   }));
 }
-
-export function pruneConnectorHealthHistory(db: Database, maxAgeDays: number): number {
-  const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
-  const result = dbRun(db, `DELETE FROM connector_health_history WHERE occurred_at < ?`, [
-    cutoffMs,
-  ]);
-  return result.changes;
-}

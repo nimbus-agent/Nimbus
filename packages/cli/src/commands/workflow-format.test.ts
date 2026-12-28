@@ -57,6 +57,18 @@ describe("formatRunSummary", () => {
     );
   });
 
+  it('names a step "step" when its label is not text, never [object Object]', () => {
+    const text = formatRunSummary({
+      status: "error",
+      stepResults: [
+        { label: { a: 1 }, status: "error", error: "boom" },
+        { status: "error", error: "bang" },
+      ],
+    });
+    expect(text).toContain("\n  step: boom\n  step: bang");
+    expect(text).not.toContain("[object Object]");
+  });
+
   it("only a run that did its work, or a preview, counts as finished", () => {
     for (const status of ["error", "cancelled", "blocked_on_approval"]) {
       expect(runDidNotFinish({ status })).toBe(true);

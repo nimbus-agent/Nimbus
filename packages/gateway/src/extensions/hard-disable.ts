@@ -15,7 +15,8 @@ export const PRE_T2_DISABLE_REASON = "needs_reinstall_pre_t2" as const;
 export function preT2DisableMessage(id: string, version: string): string {
   return (
     `Extension ${id} v${version} was installed before sandbox hardening (T2 PR 1, 2026-05-16).\n` +
-    `Reinstall to enable: nimbus extension reinstall ${id}`
+    `Remove it with nimbus extension remove ${id}, then install a version whose manifest ` +
+    "declares permissions as an object, not as a list."
   );
 }
 

@@ -51,7 +51,7 @@ Paths are relative to `packages/gateway/src/` unless they start with `packages/`
 |---|---|---|---|
 | CLI `nimbus query` (`packages/cli/src/commands/query.ts:239`) | `services`, `types`, `sinceMs`, `limit`, the negations, `explain`, `at` | `--json` on the plain path prints `items` only; negation and `at` results print whole | none: it sends no cursor; tie order becomes deterministic |
 | CLI `nimbus media allow-remote` (`packages/cli/src/commands/media-grants/candidates.ts:67`) | `services`, `types`, `sinceMs`, `limit` | `items` | none |
-| MCP tools `findPrsNotTouching`, `findDeploymentsWithoutIncident` (`packages/cli/src/mcp/adapter.ts:365`, `:383`) | a negation, `limit` ≤ 50 | the whole result | none: negation results are unchanged |
+| MCP tools `findPrsNotTouching`, `findDeploymentsWithoutIncident` (`packages/cli/src/mcp/adapter/index-tools.ts:178`, `:196`) | a negation, `limit` ≤ 50 | the whole result | none: negation results are unchanged |
 | `@nimbus-dev/client` 0.23.1 (latest on npm; nimbus-vscode pins 0.20.0, same code) `queryItems` | exactly `services`, `types`, `sinceMs`, `untilMs`, `limit` (`dist/nimbus-client.js:326-335`) | `validateQueryItems` (`dist/validate.js:188-221`) builds a new object from `items` and `meta.limit` / `meta.total`; other keys are dropped | none: the new keys are dropped; it cannot send a cursor until a release adds one |
 | nimbus-vscode Index sidebar (`src/extension.ts:980`) | `{ limit: 100 }`, no filter | `items` | none; a later release pages with the cursor |
 | Desktop | not callable: `index.queryItems` is not in Tauri `ALLOWED_METHODS` (`packages/ui/src-tauri/src/gateway_bridge.rs:83`) | — | none |

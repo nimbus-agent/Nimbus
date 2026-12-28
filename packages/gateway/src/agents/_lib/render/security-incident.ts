@@ -243,6 +243,7 @@ function summary(b: SecurityIncidentBrief): string {
   const kind = source === "okta" ? "Okta event" : `${INCIDENT_SOURCE_LABELS[source]} incident`;
   const ended = endedAt === null ? ", with no end recorded" : `, ended ${utc(endedAt)}`;
   const end = source === "okta" ? "" : ended;
+  const aside = about === "" ? "" : ` (${about})`;
   const found = [
     count(b.indicators.total, "indicator"),
     count(b.signInEvents.total, "related sign-in event"),
@@ -253,7 +254,7 @@ function summary(b: SecurityIncidentBrief): string {
   return [
     "## Summary",
     "",
-    `${kind}${about === "" ? "" : ` (${about})`}, started ${utc(startedAt)}${end}. Found: ${found.join(", ")}.`,
+    `${kind}${aside}, started ${utc(startedAt)}${end}. Found: ${found.join(", ")}.`,
   ].join("\n");
 }
 

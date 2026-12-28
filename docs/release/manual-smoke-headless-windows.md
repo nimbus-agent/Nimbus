@@ -58,7 +58,7 @@ nimbus tui
 $log = Join-Path $env:LOCALAPPDATA "Nimbus\data\logs\cli-$(Get-Date -Format yyyy-MM-dd).log"
 Select-String 'cli.invoke' $log | Select-Object -Last 1
 Select-String '\x1b\[' $log
-# first should match a row with argv=["nimbus","tui"]
+# first should match a row with "command":"tui" (values of a command line are never logged)
 # second should return zero hits (no raw ANSI in the log file)
 ```
 
@@ -87,6 +87,8 @@ If `gmail.draft.create` is not gated on your config, substitute and reject:
 ```text
 open a github issue titled "smoke-test" in <your-test-repo>
 ```
+
+Also in the TUI: type `/` (the commands are listed), run `/connectors`, `/watchers`, `/standup` and `/clear` (the screen is erased and the header and box come back), then an unknown command (it is not sent).
 
 Quit the TUI (Ctrl+C twice) before the next subsection.
 
@@ -117,7 +119,7 @@ nimbus tui
 
 # Terminal B (within 30s)
 nimbus stop
-# in Terminal A: ask a question: disconnect line, the input still takes text, '(stale)' in the status line
+# in Terminal A: the disconnect line appears at once, the input still takes text, '(stale)' in the status line
 
 nimbus start
 # in Terminal A: the line goes away and a question can be sent

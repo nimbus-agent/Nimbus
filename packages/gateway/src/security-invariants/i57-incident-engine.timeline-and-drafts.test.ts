@@ -161,11 +161,13 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     await runDataDelete({ service: "slack", dryRun: false, vault: memVault(), index: idx });
     expect(recordItems(idx.rawDb)).toEqual(["sentry:S1"]);
 
-    // source pins: both erasers call the one function; nothing else deletes the tables
+    // source pins: both erasers go through the one list, which calls it; nothing else deletes the tables
     const localIndex = await read("packages/gateway/src/index/local-index.ts");
     const dataDelete = await read("packages/gateway/src/commands/data-delete.ts");
-    expect(stripComments(localIndex)).toContain("eraseIncidentDataForService(this.db, serviceId)");
-    expect(stripComments(dataDelete)).toContain("eraseIncidentDataForService(input.index.rawDb");
+    const list = await read("packages/gateway/src/index/service-erasure.ts");
+    expect(stripComments(localIndex)).toContain("eraseServiceRows(this.db, serviceId)");
+    expect(stripComments(dataDelete)).toContain("eraseServiceRows(input.index.rawDb");
+    expect(stripComments(list)).toContain("eraseIncidentDataForService(db, service)");
     const writers = (await readDirFiles("packages/gateway/src")).filter((f) =>
       /\b(?:DELETE\s+FROM|DROP\s+TABLE(?:\s+IF\s+EXISTS)?)\s+["'`[]?incident_record(?:_version)?\b/i.test(
         stripComments(f.contents),

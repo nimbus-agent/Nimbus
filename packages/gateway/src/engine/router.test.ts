@@ -225,6 +225,15 @@ describe("classifyIntent — what it asks the router for", () => {
     expect(rec.calls[0]?.systemPrompt).toContain("file_search");
     expect(rec.calls[0]?.systemPrompt).toContain("file_organize");
   });
+
+  test("tells the model that what is in an app, a mail or a document is not a file search", async () => {
+    const rec: Recorded = { calls: [] };
+    await classifyIntent("which mails mention a refund?", replying(UNKNOWN_REPLY, rec));
+    const prompt = rec.calls[0]?.systemPrompt ?? "";
+    expect(prompt).toContain("files on this computer by their NAME");
+    expect(prompt).toContain("Always unknown: a request about something in an app or service");
+    expect(prompt).toContain("what a document says or mentions");
+  });
 });
 
 describe("classifyIntent — failure mapping", () => {

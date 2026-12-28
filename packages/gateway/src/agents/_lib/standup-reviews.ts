@@ -16,7 +16,7 @@ export type ReviewedPr = {
 const REVIEW_ID = /^(.+#\d+)#[^#]+$/;
 const TITLE_PREFIX = "Review on ";
 
-const withoutFragment = (url: string | null): string | null => url?.replace(/#.*$/, "") ?? null;
+const withoutFragment = (url: string | null): string | null => url?.split("#", 1)[0] ?? null;
 
 /**
  * One entry per pull request, newest review first; `rows` must be newest first too. GitHub stores every reply in a review as a review of

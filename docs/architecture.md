@@ -87,7 +87,7 @@ Starting in Phase 5, Nimbus also serves as a unified metadata layer for the data
 
 ## Cross-Platform Architecture
 
-Nimbus treats Windows 10+, macOS 13+, and Ubuntu 22.04+ as equally supported, first-class targets (Ubuntu 22.04 for source builds only: the pre-built Linux binaries need glibc ≥ 2.39, i.e. Ubuntu 24.04+ — see [`cross-platform.md`](./cross-platform.md)). Every PR runs a full gate on Ubuntu (`pr-quality`: typecheck, Biome, build, tests, Vitest; the Rust fmt/clippy leg runs only when `packages/ui/src-tauri/` changes), plus one macOS and one Windows leg (`pr-quality-cross-platform`) that run the same whole-repo `bun test` paths as the push matrix. Every push to `main`/`develop` runs the same suite on all three platforms in parallel. Optional PR desktop E2E (Tauri + Playwright) runs when the PR has the `ci:e2e-desktop` label **and** touches `packages/ui/`. Platform-specific code never leaks into business logic.
+Nimbus treats Windows 10+, macOS 13+, and Ubuntu 22.04+ as equally supported, first-class targets (Ubuntu 22.04 for source builds only: the pre-built Linux binaries need glibc ≥ 2.39, i.e. Ubuntu 24.04+ — see [`cross-platform.md`](./cross-platform.md)). Every PR runs a full gate on Ubuntu (`pr-quality`: typecheck, Biome, build, tests, Vitest; the Rust fmt/clippy leg runs only when `packages/ui/src-tauri/` changes), plus one macOS and one Windows leg (`pr-quality-cross-platform`) that run the same whole-repo `bun test` paths as the push matrix. Every push to `main`/`develop` runs the same suite on all three platforms in parallel. An optional PR desktop build check (`tauri build`, then the sidecars and the packaged CLI and gateway) runs when the PR has the `ci:e2e-desktop` label **and** touches `packages/ui/`. Platform-specific code never leaks into business logic.
 
 ### Platform Abstraction Layer (PAL)
 
@@ -1491,6 +1491,8 @@ Stated bounds: see I61 in `SECURITY-INVARIANTS.md` (the final answer is model ou
 
 **Retention.** `[index] history_retention_days` (`config/index-toml.ts`; default 180, 7 to 3650, never clamped, no `0`) is read through a closure on every tick; `index/item-history-retention.ts` runs one pass at start (not awaited) and one every 24 hours, deleting `observed_at_ms < cutoff` in batches of 5,000 (one statement each, served by `item_history_observed`) with an event-loop yield between batches, at most 40 per pass; a throwing pass never escapes, and a pass never runs inside a sync.
 
+**Sync log retention.** Every sync adds a row to `sync_telemetry` and, on a recorded transition, to `connector_health_history`. `db/sync-log-retention.ts` deletes rows older than 30 days at start (not awaited) and every 24 hours, 1,000 at a time with a yield between batches. There is no setting. The newest 500 rows of each connector stay at any age, and in `sync_telemetry` the newest 500 successful and the newest 500 failed runs, because the expectation radar and the anomaly baseline read a connector's last successes however old they are. The deleted space is reused by later writes; the file itself does not shrink.
+
 **Stated bounds.** Observation time is the sync's, not the provider's: a change made at 08:50 and synced at 09:05 reads as of 09:05 for a type whose `modified_at` is not a change clock. History begins at the upgrade, so early T values show many gaps (Sentry, Monte Carlo and Bigeye `modified_at` is not a change clock). An item deleted since T has no `item` row and is not shown. The first observed state stands in for earlier states. Live reply shapes of the writers are read from the mappers and their tests, not verified against live accounts.
 
 ### LAN transport: Noise IK sessions and XXpsk0 pairing (Phase 10 FS1, FS2, FS3)
@@ -2200,7 +2202,7 @@ The two coordinator caps are resolved once at boot by `engine/agent-limits.ts` �
 
 **Voice is not a shipped capability.** `packages/gateway/src/voice/` and `ipc/voice-rpc.ts` exist (STT via `whisper-cli`, TTS via `say` / SAPI / `espeak-ng`, an opt-in wake-word loop), but no production code constructs a `VoiceService`, so every `voice.*` IPC method falls through to `Method not found`, and there is no CLI or desktop entry point. It is recorded as dark code in [`ecosystem-roadmap.md` § Track 0](./ecosystem-roadmap.md#track-0--shipped-but-dark). Not to be confused with the `[persona] voice` key (answer register) or the local `whisper-cli` transcription `nimbus media understand` runs over audio/video files, both of which ship.
 
-**Rich TUI** (`nimbus tui`) — an Ink-based terminal layout over the **existing JSON-RPC 2.0 IPC socket** (no new Gateway API surface), using `@nimbus-dev/client` IPC transport. It is one column: finished entries are printed once with Ink's `<Static>`, and only the running block, the working line, one box and a status line are redrawn, kept below the terminal's height. The state lives in one store outside React, so a key or a gateway event acts on what is true at that moment, and one hook owns the keyboard. HITL consent (`consent.request`) is printed whole into the conversation and answered in a two-choice box with Reject selected; an approving key counts only after the box has been on screen for 1 s with no other key in the last 500 ms. A request that needs a typed confirmation is declined there, since only the line-mode CLI prompt can collect the text.
+**Rich TUI** (`nimbus tui`) — an Ink-based terminal layout over the **existing JSON-RPC 2.0 IPC socket** (no new Gateway API surface), using `@nimbus-dev/client` IPC transport. It is one column: finished entries are printed once with Ink's `<Static>`, and only the running block, the working line, one box and a status line are redrawn, kept below the terminal's height. The state lives in one store outside React, so a key or a gateway event acts on what is true at that moment, and one hook owns the keyboard. HITL consent (`consent.request`) is printed whole into the conversation and answered in a two-choice box with Reject selected; an approving key counts only after the box has been on screen for 1 s with no other key in the last 500 ms. A request that needs a typed confirmation is declined there, since only the line-mode CLI prompt can collect the text. Its `/` commands read the two status polls or start a new session; `/standup` calls `agents.standup` and waits for `standup.briefReady` / `standup.briefError` with its session id. The transport's `onClose` puts the app into the disconnected state, so an answer or a standup under way does not wait for a gateway that is gone.
 
 ### Watchers
 
@@ -5302,7 +5304,7 @@ Embedding storage is the dominant on-disk cost at scale: each item contributes o
 | **Integration** | `bun test` + real SQLite + subprocess | Connector sync handlers, index queries, extension loading and isolation, cross-platform path correctness. Each test: fresh temp dir + fresh DB. |
 | **E2E CLI** | `bun test` + Gateway subprocess + mock MCP servers | Full CLI command flows end-to-end. Mock MCP servers implement the wire protocol without making real cloud API calls. |
 | **UI Components** | Vitest + `@testing-library/react` | React components in the Tauri WebView. Vitest integrates with Vite's transform pipeline. `bun test` does not support jsdom and is not used here. |
-| **E2E Desktop** | Playwright + Tauri WebDriver | Full desktop flows on all three platforms. Runs on push to `main` after the matrix CI succeeds; optional on PRs via `ci:e2e-desktop` label. |
+| **E2E Desktop** | `bun test` on a built app | Every sidecar is in the bundle and the packaged CLI and gateway run, on all three platforms; no window is driven. Runs on a push to `main` that changed `packages/ui/` and nightly; optional on PRs via the `ci:e2e-desktop` label. |
 
 **Coverage gates:**
 
@@ -5335,9 +5337,9 @@ PRs that drop below threshold are blocked when checks are required.
 **CI breakdown:**
 
 - **PR (five parallel jobs, aggregated by `pr-quality-required`):** `pr-quality-ts` (ubuntu-24.04 — typecheck → Biome → build → unit + integration + e2e + coverage gates → Vitest UI, via reusable `_test-suite.yml`); `pr-quality-rust` (ubuntu-24.04 — Rust fmt/clippy/build for `packages/ui/src-tauri`, runs only when a file under `packages/ui/src-tauri/` changes); `pr-quality-cross-platform` (macos-15 + windows-2025, one leg per OS running the same whole-repo `bun test` command as the push matrix); `pr-quality-duplication` (jscpd token scan); `pr-quality-structure` (`_structure.yml`).
-- **PR opt-in:** E2E Desktop (Playwright + Tauri WebDriver) when the PR carries the `ci:e2e-desktop` label **and** a file under `packages/ui/` changed.
+- **PR opt-in:** the E2E Desktop build check when the PR carries the `ci:e2e-desktop` label **and** a file under `packages/ui/` changed.
 - **Push to `main`/`develop` (full 3-platform matrix):** `ci-ts` and `ci-rust` run the same suites on `ubuntu-24.04`, `macos-15`, `windows-2025` in parallel.
-- **Push to `main` only:** E2E Desktop on the full 3-platform matrix, after `ci-ts` and `ci-rust` succeed.
+- **Push to `main` changing `packages/ui/`, and nightly:** the E2E Desktop build check on the full 3-platform matrix, after `ci-rust` succeeds.
 - **Reusable workflows under `.github/workflows/`:** `_test-suite.yml` (unit + coverage + integration + e2e + UI, parameterized by runner), `_perf.yml` / `_perf-reference.yml` (B2 perf benches; `_perf.yml` benches Ubuntu only on a push to `main`, Ubuntu and Windows on a `perf`-labelled PR, and all three OSes nightly, so the macOS and Windows baselines come from the nightly runs; `scripts/perf/nightly-gate.ts` applies the PR rule to the nightly macOS run and opens an issue), `_release-only.yml` (lets the desktop upgrade smokes skip a release PR that only bumps versions), `_structure.yml` (boundaries + any-count + Nimbus invariants — wired into `ci.yml` as `pr-quality-structure` on PRs and `ci-structure` on pushes).
 
 **Security scans:** `bun audit` + `trivy` on every PR and nightly; `CodeQL` static analysis; Dependabot alerts (no update PRs: dependencies move in periodic manual bulk updates, see [`CONTRIBUTING.md` § Updating Dependencies](./CONTRIBUTING.md#updating-dependencies)). HIGH/CRITICAL findings block merges, except an npm advisory with no fix that holds an open, dated acceptance in `scripts/structure-audit/accepted-advisories.ts` (see [`security-hardening.md`](./security-hardening.md#accepting-an-advisory-that-has-no-fix)).
@@ -5533,7 +5535,7 @@ nimbus/
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yml              ← PR (ts + rust + cross-platform + duplication + structure)
-│   │   │                          + push (3-OS matrix) + E2E Desktop
+│   │   │                          + push (3-OS matrix) + the E2E Desktop build check
 │   │   ├── _test-suite.yml     ← reusable: unit + coverage gates + integration + e2e + UI
 │   │   ├── _perf.yml           ← reusable: B2 perf benches (matrix runners)
 │   │   ├── _perf-reference.yml ← reusable: reference-machine perf bench

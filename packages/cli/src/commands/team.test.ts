@@ -420,3 +420,26 @@ test("approve defaults the responder to self; deny carries --as through", () => 
     as: "peer:bob",
   });
 });
+
+test.each([
+  ["gw.lan", { host: "gw.lan" }],
+  ["gw.lan:7700", { host: "gw.lan", port: 7700 }],
+  ["10.0.0.4:1", { host: "10.0.0.4", port: 1 }],
+  ["::1", { host: "::1" }],
+  ["fe80::1%eth0", { host: "fe80::1%eth0" }],
+  ["[::1]", { host: "::1" }],
+  ["[::1]:65535", { host: "::1", port: 65_535 }],
+])("pair %s", (address, target) => {
+  expect(parseTeamArgs(["pair", address, "CODE"])).toEqual({
+    kind: "pair",
+    ...target,
+    code: "CODE",
+  });
+});
+
+test.each(["gw.lan:0", "gw.lan:65536", "gw.lan:", "gw.lan:port", "[::1]7700", "a:b:c:zz"])(
+  "pair refuses %s",
+  (address) => {
+    expect(() => parseTeamArgs(["pair", address, "CODE"])).toThrow(/host:port|1 to 65535/);
+  },
+);

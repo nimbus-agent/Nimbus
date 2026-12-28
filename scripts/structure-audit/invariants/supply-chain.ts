@@ -4,7 +4,7 @@
 //       `supplychain/fetch.ts` only, and every request there refuses redirects.
 //   `supply-chain-network`: nothing else in `supplychain/` reaches the network.
 //   `supply-chain-writer`: the five tables are written in `supplychain/store.ts` only.
-//   `supply-chain-erase`: both ways a connector's data goes away call the one erasure function.
+//   `supply-chain-erase`: deleting a service's items, which both owner erasures do (rule `service-erasure`), erases them.
 //   `supply-chain-brief`: the brief (`agents/supply-chain.ts`, `agents/_lib/supply-chain-*.ts`) reads the index only.
 //   `supply-chain-pack`: a role pack cannot set `[supply_chain]`.
 // Stated bound: a text scan. What the checks decide at run time is what the I70 tests prove.
@@ -16,7 +16,7 @@ const G = "packages/gateway/src/";
 const SIGSTORE = `${G}sigstore/verify-attestation.ts`;
 const FETCH = `${G}supplychain/fetch.ts`;
 const STORE = `${G}supplychain/store.ts`;
-const ERASERS = [`${G}commands/data-delete.ts`, `${G}index/item-store.ts`];
+const ERASER = `${G}index/item-store.ts`;
 const PACK = `${G}config/pack-settable.ts`;
 
 const SIGSTORE_IMPORT = /(?:from\s+|(?:import|require)\s*\(\s*|import\s+)["']@sigstore\//g;
@@ -78,10 +78,8 @@ function required(files: readonly FileEntry[]): Violation[] {
   if (requests === 0 || requests !== manual) {
     out.push(missing("supply-chain-host", FETCH, 'a request without redirect: "manual"'));
   }
-  for (const file of ERASERS) {
-    if (!(source.get(file) ?? "").includes("eraseSupplyChainForService(")) {
-      out.push(missing("supply-chain-erase", file, "eraseSupplyChainForService( is not called"));
-    }
+  if (!(source.get(ERASER) ?? "").includes("eraseSupplyChainForService(")) {
+    out.push(missing("supply-chain-erase", ERASER, "eraseSupplyChainForService( is not called"));
   }
   return out;
 }

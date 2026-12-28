@@ -22,7 +22,7 @@
  * every tick, so with nothing ref'd each pass of libuv's loop returns before its timer phase
  * (https://github.com/oven-sh/bun/issues/34158 analyses the same alive-guard). Bun 1.4.2 no longer
  * hangs here (checked on Windows) — most likely https://github.com/oven-sh/bun/pull/34478, first
- * released in 1.4.0 — but CI pins Bun 1.3, so the hold is needed until the repo moves to 1.4.
+ * released in 1.4.0. CI runs Bun 1.4 now.
  *
  * Holding ONE ref'd handle while the await is pending keeps the loop alive, so the production
  * timer — still unref'd, still the only thing that settles the promise — fires on schedule. The

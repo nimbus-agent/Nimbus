@@ -52,7 +52,8 @@ function fileMeanings(db: Database, listed: readonly string[], target: string): 
 const some = (names: readonly string[]): string => {
   const shown = names.slice(0, CHOICES_SHOWN).map((n) => hardenedPlain(n, 120));
   const more = names.length - shown.length;
-  return `${shown.join(", ")}${more > 0 ? ` and ${String(more)} more` : ""}`;
+  const rest = more > 0 ? ` and ${String(more)} more` : "";
+  return `${shown.join(", ")}${rest}`;
 };
 
 /** `listed` is `[supply_chain] repos`, in lower case. */
