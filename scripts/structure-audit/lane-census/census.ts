@@ -15,6 +15,7 @@ import {
   findParameterizedTypeReads,
   type LiteralSpan,
 } from "./statement-literals.ts";
+import { collectTypeListReads } from "./type-lists.ts";
 import { buildWriterIndex, matchMetadataKeyAcrossTypes, scopeTypesFor } from "./writer-coverage.ts";
 import { extractWriterEmissions, type WriterEmission } from "./writer-emissions.ts";
 
@@ -130,7 +131,13 @@ export function collectLaneCensus(
   writes.push(...(opts.contractEmissions ?? []));
   const writerIndex = buildWriterIndex(writes);
 
-  const unmatchedItemReads: UnmatchedReadTriple[] = [];
+  // Apart from each file's own reads: a list gives the metadata reads around it no type scope.
+  const listReads = collectTypeListReads(files, writerIndex.writtenTypes);
+  reads.push(...listReads);
+
+  const unmatchedItemReads: UnmatchedReadTriple[] = listReads
+    .filter((read) => !writerIndex.writtenTypes.has(read.value))
+    .map((read) => ({ ...read, matchState: "unmatched" }));
   const unscopedReads: ReadTriple[] = [];
   let ambiguousReadCount = 0;
   const usedAnnotations = new Set<LaneAnnotation>();
