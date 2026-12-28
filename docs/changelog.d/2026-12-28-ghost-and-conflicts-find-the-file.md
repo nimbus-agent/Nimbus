@@ -19,7 +19,8 @@
   too, and so does the description of the MCP tool `findConflicts`.
   Stated bounds: a pull request that changes the file without naming it in its title or its first 280 characters is not
   found. A path that begins with a folder other than the indexed one's (`packages/api/src/auth/session.ts`, asked in a
-  folder called `web`) counts as another file. `ghost` leaves out commits, and counts them, when no code indexed here
+  folder called `web`) counts as another file, but a whole path from another machine that ends in all of the file's
+  folders counts, whatever lies above them. `ghost` leaves out commits, and counts them, when no code indexed here
   has the file. A `symbols` sweep of the two reports nothing.
   Who must act: nobody. A question without a namespace now reaches teammates; one who has not given standing consent
   sees a prompt.

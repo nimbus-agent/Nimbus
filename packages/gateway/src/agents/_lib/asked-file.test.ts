@@ -122,6 +122,14 @@ describe("mentionsFile, for src/auth/session.ts indexed from the folder web", ()
     "[here](https://github.com/acme/site/blob/main/src/auth/session.ts#L3)",
     "diff --git a/src/auth/session.ts b/src/auth/session.ts",
     "Split src/billing/session.ts and src/auth/session.ts",
+    // Above the indexed folder a whole path may differ: another machine, or a server.
+    String.raw`in C:\Users\Bob Smith\acme\src\auth\session.ts`,
+    "at ~/work/acme/src/auth/session.ts:42",
+    "https://gitlab.com/acme/site/-/blob/main/src/auth/session.ts",
+    "https://raw.githubusercontent.com/acme/site/main/src/auth/session.ts",
+    // Markdown's italics.
+    "Fix _session.ts_",
+    "Fix _src/auth/session.ts_.",
   ])("%s", (text) => {
     const file = resolveAskedFile(db, "session.ts");
     expect(mentionsFile({ title: text, snippet: "" }, file)).toBe(true);
@@ -141,6 +149,13 @@ describe("mentionsFile, for src/auth/session.ts indexed from the folder web", ()
     "Fix src/billing/session.ts",
     "Fix mysrc/auth/session.ts",
     "Fix packages/api/src/auth/session.ts",
+    "Fix ./packages/api/src/auth/session.ts",
+    "Fix ../api/src/auth/session.ts",
+    "import from '@/api/src/auth/session.ts'",
+    "diff --git a/packages/api/src/auth/session.ts b/packages/api/src/auth/session.ts",
+    "[here](https://github.com/acme/web/blob/main/packages/api/src/auth/session.ts)",
+    "Fix packages/blob/api/src/auth/session.ts",
+    "Fix _session.ts",
     "",
   ])("not: %s", (text) => {
     const file = resolveAskedFile(db, "session.ts");
@@ -154,12 +169,27 @@ describe("mentionsFile", () => {
     expect(names("session.ts", "Fix my-session.ts")).toBe(false);
   });
 
-  test("a file at the top of its folder is not one further down", () => {
-    syncSymbol(db, "README.md", "x");
-    expect(names("README.md", "Update README.md")).toBe(true);
-    expect(names("README.md", "Update the readme.md")).toBe(true);
-    expect(names("README.md", "Update web/README.md")).toBe(true);
-    expect(names("README.md", "Update docs/README.md")).toBe(false);
+  describe("a file at the top of its folder", () => {
+    beforeEach(() => syncSymbol(db, "README.md", "x"));
+
+    test.each([
+      "Update README.md",
+      "Update the readme.md",
+      "Update ./README.md",
+      "Update web/README.md",
+      "Update /home/bob/web/README.md",
+      "diff --git a/README.md b/README.md",
+      "See https://github.com/acme/site/blob/main/README.md",
+    ])("%s", (title) => expect(names("README.md", title)).toBe(true));
+
+    test.each([
+      "Update docs/README.md",
+      "Update ./docs/README.md",
+      "Update ../docs/README.md",
+      "Update /srv/docs/README.md",
+      "diff --git a/docs/README.md b/docs/README.md",
+      "See https://github.com/acme/web/blob/main/docs/README.md",
+    ])("not: %s", (title) => expect(names("README.md", title)).toBe(false));
   });
 
   test.each([
@@ -170,6 +200,10 @@ describe("mentionsFile", () => {
     ["app/(shop)/page.tsx", "Fix app/(shop)/page.tsx", true],
     ["app/(shop)/page.tsx", "Fix app/(admin)/page.tsx", false],
     ["My Docs/x.ts", "Fix My Docs/x.ts", true],
+    ["app/__init__.py", "Fix __init__.py", true],
+    ["app/__init__.py", "Fix app/__init__.py", true],
+    ["app/my_module.py", "Fix _my_module.py_", true],
+    ["styles/_mixins.scss", "Fix _mixins.scss and _variables.scss", true],
     ["src/routes/+page.svelte", "Fix routes/+page.svelte", true],
     ["src/[id].tsx", "Fix src/[id].tsx", true],
   ])("%s, in: %s", (typed, title, named) => {
@@ -193,9 +227,9 @@ describe("mentionsFile", () => {
 
   test("a long text of near misses is read quickly", () => {
     const file = resolveAskedFile(db, `${"a/".repeat(1000)}b.ts`);
-    const hostile = "a/b.ts ".repeat(200_000);
     const start = performance.now();
-    mentionsFile({ title: hostile, snippet: "-".repeat(1_000_000) }, file);
+    mentionsFile({ title: "a/b.ts ".repeat(200_000), snippet: "-".repeat(1_000_000) }, file);
+    mentionsFile({ title: " _a".repeat(200_000), snippet: "_".repeat(1_000_000) }, file);
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });

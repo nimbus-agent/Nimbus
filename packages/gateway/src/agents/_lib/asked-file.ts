@@ -21,12 +21,20 @@ const WORD = String.raw`\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}\p{N}_`;
 const LONGER_BEFORE = new RegExp(`[${WORD}.]-*$`, "u");
 const LONGER_AFTER = new RegExp(String.raw`^(?:-*|\.)[${WORD}]`, "u");
 
+/** `_words_`, as Markdown writes italics; `__init__.py` is a name. */
+const ITALICS = new RegExp(`(?<![${WORD}])_([^\\s_](?:.*?[^\\s_])?)_(?![${WORD}])`, "gu");
+
 /** What stands before a path in a sentence. Closing brackets are not in it: they end a folder's name. */
 const OPENING = "[\\s\"'`([{<>:=,;|]";
 const PATH_BEGINS = new RegExp(`${OPENING}|^$`, "u");
-/** A path that begins with a slash, or with a sign that stands for its first folders. */
+/** The part before a path's first folder, when it begins with a slash or a sign for the folders above. */
 const FROM_ABOVE = new RegExp(String.raw`(?:^|${OPENING})(?:\.{1,3}|[…~@])?$`, "u");
+/** The same, when the path is given from the very top of a disk or a server, or cut short in front. */
+const WHOLE_PATH = new RegExp(String.raw`(?:^|${OPENING})(?:\.{3}|[…~])?$`, "u");
+const DRIVE = new RegExp(`(?:^|${OPENING})[a-z]:$`, "iu");
 const DIFF_SIDE = new RegExp(`(?:^|${OPENING})[ab]$`, "u");
+/** What a code host puts before the branch in the address of a file: `/blob/main/src/session.ts`. */
+const PAGE_OF_A_FILE = new Set(["blob", "tree", "raw", "blame", "edit"]);
 
 /** `file` with `/` between its parts, and without what only means something in one folder (`./`, `../`). */
 function plainPath(file: string): string {
@@ -77,6 +85,23 @@ export function resolveAskedFile(db: Database, file: string): AskedFile {
   };
 }
 
+/**
+ * Whether a path that ends in all of the file's own folders is still the file's, although `above`, the rest of it
+ * (nearest first), does not begin with the indexed folder's name: a teammate's folder may be called something else.
+ */
+function sameAbove(above: readonly string[], asked: AskedFile): boolean {
+  const [nearest = ""] = above;
+  if (DIFF_SIDE.test(nearest)) return true;
+  // In a code host's address the path begins right behind the branch.
+  const page = above.includes("") ? above.findIndex((part) => PAGE_OF_A_FILE.has(part)) : -1;
+  if (page !== -1) return page === 1;
+  // On another disk or server nobody knows where the indexed folder would begin, so the file's own folders decide.
+  // It takes one: `/srv/docs/README.md` says nothing for a README at the top.
+  if (asked.folders.length === 0) return false;
+  const start = above.find((part) => PATH_BEGINS.test(part)) ?? above.at(-1) ?? "";
+  return WHOLE_PATH.test(start) || above.some((part) => DRIVE.test(part));
+}
+
 /** Whether the folders a text gives before the name, nearest first, are the asked file's. */
 function sameFolders(given: readonly string[], asked: AskedFile): boolean {
   const known = [...asked.folders, ...(asked.rootName === null ? [] : [asked.rootName])];
@@ -87,11 +112,7 @@ function sameFolders(given: readonly string[], asked: AskedFile): boolean {
     const beginsHere =
       folder.toLowerCase().endsWith(own) && !LONGER_BEFORE.test(folder.slice(0, -own.length));
     if (beginsHere || FROM_ABOVE.test(folder)) return true;
-    if (i < asked.folders.length) return false;
-    // It differs only above the indexed folder. A link, another machine's path or a diff does; a path that begins
-    // with a folder names another file.
-    const start = given.slice(i).find((f) => PATH_BEGINS.test(f)) ?? given.at(-1) ?? "";
-    return FROM_ABOVE.test(start) || DIFF_SIDE.test(start);
+    return i === asked.folders.length && sameAbove(given.slice(i), asked);
   }
   return true;
 }
@@ -101,7 +122,8 @@ function namesFile(whole: string, asked: AskedFile): boolean {
   // A name without a dot may be an ordinary word: it is compared as written, and in small letters it needs a folder.
   const plainWord = !asked.name.includes(".");
   const needsFolder = plainWord && asked.name === asked.name.toLowerCase();
-  const text = plainWord ? whole.slice(0, MAX_TEXT) : whole.slice(0, MAX_TEXT).toLowerCase();
+  const read = whole.slice(0, MAX_TEXT).replace(ITALICS, "$1");
+  const text = plainWord ? read : read.toLowerCase();
   const name = plainWord ? asked.name : asked.name.toLowerCase();
   for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
     if (LONGER_AFTER.test(text.slice(at + name.length))) continue;
