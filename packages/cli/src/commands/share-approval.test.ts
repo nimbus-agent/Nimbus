@@ -391,12 +391,14 @@ describe("share forward outcomes", () => {
     const h = harness({ requests: [], result: { status: "rejected", delivered: true } });
     await runShareForwardInteractive(h.deps, "h1", "peer:bob");
     expect(h.out.join("")).toBe("rejected h1 (owner did not approve the forward)\n");
+    expect(h.exit).toEqual([1]);
   });
 
-  test("an unpaired recipient is reported as queued", async () => {
+  test("a recipient without a known address is reported as queued", async () => {
     const h = harness({ requests: [], result: { status: "ok", delivered: false } });
     await runShareForwardInteractive(h.deps, "h1", "peer:bob");
-    expect(h.out.join("")).toStartWith("queued h1 ");
+    expect(h.out.join("")).toStartWith("queued h1 (no address for the recipient yet");
+    expect(h.exit).toEqual([]);
   });
 });
 
