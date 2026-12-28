@@ -6,7 +6,9 @@ import type { ItemLinkedEntityType } from "./relationship-graph.ts";
 
 /**
  * The type of the node that has an item's id as its key, by the item's type. Null when the item has no node of its
- * own: a commit is told by its sha, a package by its version, a review by who wrote it, and items share those.
+ * own: a commit is told by its sha, a package by its version, a review by who wrote it, and items share those. A
+ * data model with a `dataModelKey` has its node under that key, which others name too: no sync deletes one alone, and
+ * the erasure of a service takes them (`service-nodes.ts`).
  */
 const NODE_TYPE_OF_ITEM = {
   pr: "pr",

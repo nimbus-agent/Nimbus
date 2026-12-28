@@ -2,23 +2,26 @@ import type { Database } from "bun:sqlite";
 
 import { dbRun, escapeIdentifier } from "../db/write.ts";
 import { writesBlameLines } from "../security/blame-store.ts";
-import type { PersonSyncHints } from "./person-types.ts";
+import { ACCOUNT_COLUMNS } from "./person-store.ts";
+import type { AccountField } from "./person-types.ts";
 
-type AccountField = Exclude<keyof PersonSyncHints, "displayName" | "canonicalEmail">;
-
-/** Where each account of a person is stored, and the services whose sync names people by it. */
-const ACCOUNTS: Readonly<Record<AccountField, readonly [column: string, ...services: string[]]>> = {
-  githubLogin: ["github_login", "github"],
-  gitlabLogin: ["gitlab_login", "gitlab"],
-  slackHandle: ["slack_handle", "slack"],
-  linearMemberId: ["linear_member_id", "linear"],
-  jiraAccountId: ["jira_account_id", "jira", "confluence"],
-  notionUserId: ["notion_user_id", "notion"],
-  bitbucketUuid: ["bitbucket_uuid", "bitbucket"],
-  microsoftUserId: ["microsoft_user_id", "teams"],
-  discordUserId: ["discord_user_id", "discord"],
-  mondayUserId: ["monday_user_id", "monday"],
+/** The services whose sync names people by each account. */
+const SERVICES_BY_ACCOUNT: Readonly<Record<AccountField, readonly string[]>> = {
+  githubLogin: ["github"],
+  gitlabLogin: ["gitlab"],
+  slackHandle: ["slack"],
+  linearMemberId: ["linear"],
+  jiraAccountId: ["jira", "confluence"],
+  notionUserId: ["notion"],
+  bitbucketUuid: ["bitbucket"],
+  microsoftUserId: ["teams"],
+  discordUserId: ["discord"],
+  mondayUserId: ["monday"],
 };
+const ACCOUNTS = (Object.keys(ACCOUNT_COLUMNS) as AccountField[]).map((account) => ({
+  column: escapeIdentifier(ACCOUNT_COLUMNS[account]),
+  services: SERVICES_BY_ACCOUNT[account],
+}));
 
 /**
  * The people no other service knows: they have no account at one, no item of one names them as its author, and the
@@ -28,9 +31,9 @@ const ACCOUNTS: Readonly<Record<AccountField, readonly [column: string, ...servi
  * whose blame lines say who owns which file, because that goes with it. `?1` is the service id.
  */
 function noOtherServiceKnows(serviceId: string): string {
-  const noOtherAccount = Object.values(ACCOUNTS)
-    .filter(([, ...services]) => !services.includes(serviceId))
-    .map(([column]) => `${escapeIdentifier(column)} IS NULL`);
+  const noOtherAccount = ACCOUNTS.filter(({ services }) => !services.includes(serviceId)).map(
+    ({ column }) => `${column} IS NULL`,
+  );
   return `${noOtherAccount.join(" AND ")}
   AND NOT EXISTS (SELECT 1 FROM item i WHERE i.author_id = person.id AND i.service <> ?1)
   AND NOT EXISTS (
@@ -57,12 +60,12 @@ export function countPeopleOfServiceOnly(db: Database, serviceId: string): numbe
 
 /** Takes the service's account off everyone, except off those whom another service still names by it. */
 function forgetAccountsOfService(db: Database, serviceId: string): void {
-  for (const [column, ...services] of Object.values(ACCOUNTS)) {
+  for (const { column, services } of ACCOUNTS) {
     if (!services.includes(serviceId)) continue;
     const others = services.filter((service) => service !== serviceId);
     dbRun(
       db,
-      `UPDATE person SET ${escapeIdentifier(column)} = NULL
+      `UPDATE person SET ${column} = NULL
         WHERE NOT EXISTS (SELECT 1 FROM item i
                            WHERE i.author_id = person.id AND i.service IN (${others.map(() => "?").join(", ")}))`,
       others,
