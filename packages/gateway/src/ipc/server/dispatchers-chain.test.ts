@@ -228,7 +228,7 @@ describe("connector.reindex — the arm after the whole phase-4 chain", () => {
         { service: "github", depth: "summary" },
         "c1",
       ),
-    ).toEqual({ itemsAffected: 0, depth: "summary", mode: "deepen" });
+    ).toEqual({ itemsAffected: 0, depth: "summary", mode: "shallow", depthSaved: false });
   });
 
   test("a full-depth reindex is gated on the caller's channel: approved proceeds", async () => {
@@ -241,7 +241,7 @@ describe("connector.reindex — the arm after the whole phase-4 chain", () => {
         { service: "github", depth: "full" },
         "c1",
       ),
-    ).toEqual({ itemsAffected: 0, depth: "full", mode: "deepen" });
+    ).toEqual({ itemsAffected: 0, depth: "full", mode: "deepen", depthSaved: false });
     // The answer alone cannot tell "approved" from "never asked": an ungated reindex returns the
     // same value. The gate's own audit row can.
     const audit = index
