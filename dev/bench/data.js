@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798472474730,
+  "lastUpdate": 1798473433335,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f5da0fdbdced4a2cbdcc791411921b6093e5c22b",
-          "message": "fix(gateway): brief-source state race, agents read gate, and five follow-ups from the file splits (#2119)\n\nClears seven follow-ups found during the file-size splits. Two are real\nbugs, one is a third bug found while deciding item 4, and one item is\ndeliberately not done.\n\n## Items\n\n1. **Brief-source state race (bug).** `runBriefSourceRoute` checked\n`collecting`, handed control back through an async return, then called\n`addSource` with no re-check, and neither `addSource` nor the controller\nchecks state. A run started in that gap got a source after leaving\n`collecting`. A synchronous re-check right before the mutation now\nanswers the same 409 `invalid_state` and audits it. Test: a controller\nwhose `get` flips the run to `running` on a microtask queued before the\nroute resumes; expects 409, an audited rejection and zero sources.\nRed-proved by reverting `briefs.ts`.\n2. **Agents reads leaked without the invoker (bug).** `GET /v1/agents`\nand `GET /v1/agents/runs/{id}` were gated on `agentRuns` only, while the\nsurface is mounted only when `agentRuns` and `agentInvoke` are both\nwired (`buildAgentsSeam`). With runs and no invoker they disclosed agent\nnames and the gateway version. Both now answer the documented\n`agents_disabled` 404 unless both are wired. Test covers the leak (no\n`agents`/`version` in the body) and the normal case; three existing\ntests wired only `agentRuns` and now wire the invoker too. Red-proved by\nreverting `run-reads.ts`.\n3. **`userMcpWriteLines` reads `process.platform`: NOT done.** The\nexecutor has no platform: it would have to travel `PlatformServices` ->\n`RunAskParams` (and its pick list) -> `ToolExecutorExtras` -> executor\n-> `formatConsentPrompt` -> `formatConsentPromptBody`, through two\n`gateway-main.ts` sites and the dispatcher builders, well over the\n20-line limit, and `executor.ts` is at its baseline (1957). Note\n`user-mcp-call-block.ts` already defaults its `platform` parameter to\n`process.platform` the same way, so the pattern is shared, not local.\nShape for a follow-up: add `platform?: string` to `ToolExecutorExtras`,\nset it where `userMcpWriteGrants` is set, pass it as a parameter to the\ntwo consent-display functions, and make `userMcpCallLines`' default go\naway.\n4. **Tribal recall: a malformed metadata row broke the whole pass (bug,\ndecided on evidence).** SQLite's `json_extract` raises on malformed\nJSON, so the channel filter in `vectorSearchChunks` threw for the whole\nquery: with one malformed row in the index the capture failed with\n`Capture of cl-1 failed: malformed JSON` (reproduced). The filter is now\n`CASE WHEN json_valid(i.metadata) THEN json_extract(...) END IN (...)`\n(a CASE is lazy; an `AND` is not guaranteed to be), so a malformed row\nnever matches. The per-row JS `try/catch` around the hydrate-step parse\nSTAYS: SQLite stops parsing at a NUL byte, so valid JSON followed by a\nNUL passes `json_valid` while `JSON.parse` rejects it (review); that row\nis skipped and the rest continue. Tests: a malformed row and a\ntrailing-NUL row beside a good one; red-proved by reverting\n`vec-store.ts` (malformed JSON) and by removing the `try/catch` (NUL).\n5. **`check-pr-message-parses` hint.** It said \"Edit the PR description\nand this check re-runs\"; `ci.yml` triggers on `opened, synchronize,\nreopened, labeled` (no `edited`), and a re-run replays the old event\nbody. Only the hint changed (a push or a label re-checks it). Adding\n`edited` would re-run every job on any title edit, so the trigger is\nuntouched. No test pinned the text.\n6. **I13 count-assertion row.** `docs/SECURITY-INVARIANTS.md` cited\n`ipc/http-server.ts:323` (a 338-line file whose line 323 has no such\nassertion). The row now points at\n`security-invariants/i13-http-write-routes.test.ts:41`\n(`toHaveLength(14)`), and the writable-handle half of the old claim has\nits own row at `http-server.ts:161` (`openI13WriteHandle`); the prose\nparagraph is corrected the same way. `audit:doc-refs` passes.\n7. **Stale index-lane census.** `audit:lane-census --check` does not\nfail on a stale file by design: `--check` is read-only (it writes\nnothing) and gates only on `evaluateLaneGate` violations (dead reads,\npartial coverage, exemption counts), while the committed JSON is a\nreport whose own header says it is regenerated without `--check`. A\nstaleness check would also fail every PR that adds a read, which the\nartifact's content-stable, no-timestamp design avoids. Regenerated as\nits own commit (451 -> 499 reads).\n\n## Docs\n\nCLAUDE.md, GEMINI.md, roadmap, architecture, docs/README and\ncli-reference are unchanged: no claim there changes (no new invariant,\nIPC method, migration or command; item 2 and 4 restore documented\nbehaviour).\n\n## Verification\n\n`typecheck`, `typecheck:tests`, the touched suites (`src/ipc`,\n`src/platform/assemble`, `src/search`), `security-invariants` (683\npass), `check-nimbus-invariants`, `audit:file-size`,\n`audit:split-privacy`, `audit:doc-refs`, `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Agent endpoints now return a consistent unavailable response unless\nboth required agent services are configured.\n* Adding a source to a brief now returns a conflict if the run is no\nlonger accepting sources, preventing the source from being added in an\ninvalid state.\n* Malformed metadata no longer causes search queries to fail, and\nmalformed messages are excluded from recall drafts.\n* **Documentation**\n* Updated security and structure-audit references to reflect current\ntest and code locations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T20:06:13Z",
-          "tree_id": "0819c36ecb96b8140c58c20d3e7ae43a01c55aae",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f5da0fdbdced4a2cbdcc791411921b6093e5c22b"
-        },
-        "date": 1795465205186,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 179.17584049999877,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 180.8503778000013,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 286.19467804999294,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a361e9ca681381f32ac06380f6ddfc3dfd95b9c",
+          "message": "docs: say what nimbus ask adds to an answer (#2801)\n\nAdds the part of `nimbus ask` that the command reference still lacked: links that are shown as not checked (#2775), the stored status line (#2777) and the note about items that speak to an assistant (#2791), each with its limits.\n\nDocuments only. `preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T17:47:46+02:00",
+          "tree_id": "a708a6ff0638f36526b459b22da354150dc8cfbe",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1a361e9ca681381f32ac06380f6ddfc3dfd95b9c"
+        },
+        "date": 1798473424315,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 293.53800819999776,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 293.3617701500025,
             "unit": "ms"
           }
         ]
