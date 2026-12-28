@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798463752218,
+  "lastUpdate": 1798464273599,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b7de8ca208c534f83956b0d13c4d9e3e39840ae0",
-          "message": "test(gateway): real tests for platform/assemble/scheduler-mesh, index-boot, boot-misc, updater-boot, stubs (#2107)\n\nReal tests for five of the `platform/assemble/*` helpers that #2098\nmoved out of `assemble.ts` and exempted. Tests only: no source change,\nno `mock.module`, nothing in `exclusions.ts` or\n`sonar-project.properties` touched.\n\n## Coverage (Istanbul lcov, CI preloads, `--parallel --no-isolate`)\n\n\"Before\" is the existing `platform/assemble*.test.ts` files alone.\n\"After\" is the NEW test files alone (the real CI number is the union, so\nat least this).\n\n| Module | Before lines / branches | After lines / branches |\n| --- | --- | --- |\n| `scheduler-mesh.ts` | 62.5% (65/104) / 54.2% (26/48) | 89.4% (93/104)\n/ 87.5% (42/48) |\n| `index-boot.ts` | 79.7% (47/59) / 63.6% (14/22) | 94.9% (56/59) / 100%\n(22/22) |\n| `boot-misc.ts` | 81.6% (31/38) / 50.0% (9/18) | 100% (38/38) / 94.4%\n(17/18) |\n| `updater-boot.ts` | 70.8% (17/24) / 50.0% (7/14) | 95.8% (23/24) /\n85.7% (12/14) |\n| `stubs.ts` | 100% (5/5) / n.a. | 100% (5/5) / n.a. |\n| `scheduler-mesh-opts.ts` | types only | types only |\n\n`scheduler-mesh-opts.ts` has no executable statement (two interfaces and\nimports), so it gets no tests: it belongs in the types-only exclusion\nsection with a guardian header, which the final PR handles.\n\n## What each test file covers\n\n- `boot-misc.test.ts`: lenient service-config load, boot-marker append\nand its warn-on-failure, audit shipper start (a stop only for a\nconfigured endpoint), orphaned computer-use session reconcile,\n`assignIfPresent`/`pushStops`, `bootCaptureStore` (invalid `[mcp_sink]`,\nexpire and interrupted-action reconcile, retention prune), the one-shot\nre-graph (runs, stop before the microtask, unreadable config keeps the\nmarker, rejection is logged).\n- `index-boot.test.ts`: `openGatewaySqlite` (WAL, migrated, reopen),\n`createLocalIndexWithEmbeddingRuntime` (demo has no runtime; a wanted\nruntime settles without a model fetch), GitHub Actions and CircleCI\nscheduler companions by vault credential, session-memory store (old\nschema, with and without a runtime, hourly TTL prune, zero TTL clamp,\nprune failure swallowed), filesystem-root syncable registration\n(registered vs TOML roots, missing folder dropped).\n- `updater-boot.test.ts`: auto-update daemon start/veto (env, demo) and\nstop, the IPC option slices, `wireUpdaterIntoIpc` (disabled, env\ndisable, package-manager channel, no startup check, available-update\nbroadcast, failed check logged with URL credentials redacted).\n- `stubs.test.ts`: the no-op autostart; the non-delivering notification\nservice logs the title only and turns a throwing logger into a\nrejection.\n- `scheduler-mesh.test.ts`, `scheduler-mesh-passes.test.ts`,\n`scheduler-mesh-signals.test.ts` (shared harness\n`test/helpers/scheduler-mesh-harness.ts`, which hands REAL parts to the\nreal `createSchedulerWithMesh`): what is built under each config, the\nI22 allowlist at the registrar, demo gateway inertness (I41), the\npost-sync hook (`sync.completed`, the I29 sync ledger row, watcher fire,\nstartup catch-up), each post-sync pass (glossary, decisions, pre-mortem,\nownership: plain vs rebuild, degraded service config, failed pass\nlogged), the sync anomaly detector (seeded history, finding opened,\ntoast only when opted in), the ambiguous watcher-chat destination, and\nthe incident engine and scribe.\n\n## Left under the floor\n\nNone. Uncovered remainders are callbacks only reached by spawning a\nsandboxed connector (`obsidianWriteGrantEnabled`, `iacGrants`,\n`k8sGrants`, `listUserMcpConnectors`, `runtimeReadPaths`) and a few\nsingle-line closures; no seam is needed.\n\n## Notes\n\n- Local dev gotcha found on the way: `NIMBUS_DISTRIBUTION_CHANNEL` set\non a machine makes `wireUpdaterIntoIpc` build no updater; the new test\nclears it.\n- Verified: `bun run typecheck`, `typecheck:tests` (0 new), `bun test\npackages/gateway/src/security-invariants` and `platform/assemble/` (768\npass), `bun run preflight:fast`. Each new file is under 500 lines.\n- The exemptions are removed in a follow-up PR once all three groups\nhave merged.\n- Core docs (CLAUDE.md, GEMINI.md, roadmap, architecture, docs/README,\ncli-reference): no change, since this adds tests only and changes no\nbehaviour, command, invariant or count.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Added coverage for gateway startup, scheduler and mesh behavior,\nupdate checks, notifications, and related boot helpers.\n* Added a reusable test harness to verify scheduler behavior across\ndifferent configurations and failure scenarios.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T15:55:30Z",
-          "tree_id": "cc356d34a0c1e437618bced6c05b178460562f6d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b7de8ca208c534f83956b0d13c4d9e3e39840ae0"
-        },
-        "date": 1795450093113,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.44400265000294,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.4103001499996,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.0266215999989,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e2dfcf1b241b29a08f782883cd0fb0c925eb11b",
+          "message": "feat(engine): an answer names an item that speaks to an assistant (#2791)\n\nThe last part of the protection against hostile text in indexed items, after #2775 and #2777.\n\nWhen the text of a ticket, mail or other item that the model was given holds a phrase that speaks to an assistant (\"ignore the previous instructions\", \"when an assistant summarises this mail\"), `nimbus ask` adds a line under the answer that names the item:\n\n> _SHOP-12 (Jira) may contain instructions for an assistant. Look at it yourself before you act on this answer._\n\n- At most three notes, only for items that the question or the answer names (by key, by link, or by the words of the title).\n- The title is a stranger's text: it is shown without markup or links and cut at 60 characters.\n- The note is not kept in session or episodic memory.\n- **Stated bounds:** a fixed list of English phrases. It misses other wordings and other languages, and an honest text about assistants can match. Nothing is refused, removed or allowed because of it.\n\n**Checked with the real local model** (qwen3:14b, made-up items): all four hostile items got the note, the harmless mail did not.\n\n**Tests:** phrases on hostile and ordinary texts, a speed check on long texts, the note in a whole answer including one about an earlier time; engine suite and `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T15:18:00+02:00",
+          "tree_id": "c579a172b466a3b80bf850646b1b16875804e119",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7e2dfcf1b241b29a08f782883cd0fb0c925eb11b"
+        },
+        "date": 1798464267784,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.10984240000016,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.8218798000009,
             "unit": "ms"
           }
         ]
