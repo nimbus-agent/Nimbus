@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798438416067,
+  "lastUpdate": 1798443412603,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3486b079ef2345eed2a7dabc85c0a483584e82dc",
-          "message": "test(gateway): split security-invariants.test.ts into one file per invariant (#2084)\n\n## What\n\n`packages/gateway/src/security-invariants.test.ts` (17,576 lines, 79\ntop-level `describe` blocks) is split into 61 files under\n`packages/gateway/src/security-invariants/`, one per invariant. The\nshared helpers were already moved to\n`packages/gateway/test/helpers/security-invariants.ts` in #2083. This PR\nis a purely mechanical move: every describe and test name, assertion and\nin-file order is unchanged.\n\n- Blocks are grouped by owning invariant. Invariants spread over several\nblocks (I4, I23, I29, I48, I55, I57) keep their blocks in original order\nin one file.\n- Multi-invariant blocks: AD3a-1 and AD1 go to i58, the standup block to\ni31, the I44/I48 rotation block to i44, I53/I28 and I53/I54 to i53,\nPhase 9.7 D0c to `x-chatops-typed-confirmation.test.ts`.\n- Top-level non-describe statements moved with their only consumer:\n`AGENT_PROPOSER` to i20, `signTrustStatementDyn` to i44,\n`moduleSpecifiers` to i23.\n- Paths: only import/export specifiers and string-literal dynamic\nimports and import types were rewritten by AST (one more `../`);\nfixtures that embed import text as data are untouched. Each file keeps\nonly the imports it uses.\n- Largest files (acceptable for this PR): i44 (1,330 lines), i53\n(1,203), i29 (1,115), i57 (1,074).\n\n## New files\n\n| File | Lines |\n| --- | --- |\n| `i01-child-env-scoping.test.ts` | 80 |\n| `i02-hitl-frozen-set.test.ts` | 279 |\n| `i03-gate-action-type.test.ts` | 17 |\n| `i04-hitl-status.test.ts` | 102 |\n| `i05-lan-method-allowlist.test.ts` | 357 |\n| `i06-lan-bind-loopback.test.ts` | 10 |\n| `i07-tauri-allowlist.test.ts` | 239 |\n| `i08-renderer-csp.test.ts` | 15 |\n| `i09-sql-binding.test.ts` | 59 |\n| `i10-constant-time-compare.test.ts` | 77 |\n| `i11-tool-output-envelope.test.ts` | 219 |\n| `i12-dpapi-entropy.test.ts` | 19 |\n| `i13-http-write-routes.test.ts` | 59 |\n| `i14-sqlite-write-paths.test.ts` | 44 |\n| `i15-sandbox-runner.test.ts` | 610 |\n| `i16-verified-publisher.test.ts` | 128 |\n| `i17-federated-query-gate.test.ts` | 50 |\n| `i18-idp-token-validation.test.ts` | 97 |\n| `i19-team-vault-invoke.test.ts` | 96 |\n| `i20-delegated-approval.test.ts` | 217 |\n| `i21-quorum.test.ts` | 14 |\n| `i22-org-policy.test.ts` | 679 |\n| `i23-chatops-posts.test.ts` | 271 |\n| `i24-federated-preflight.test.ts` | 46 |\n| `i25-tribal-kb-write.test.ts` | 101 |\n| `i26-connector-write-confinement.test.ts` | 278 |\n| `i27-share-gate.test.ts` | 33 |\n| `i28-mcp-capture-gate.test.ts` | 440 |\n| `i29-egress-ledger.test.ts` | 1107 |\n| `i30-clip-pairing.test.ts` | 94 |\n| `i31-disclosure-integrity.test.ts` | 277 |\n| `i32-clip-source-metadata.test.ts` | 109 |\n| `i33-exec-gate.test.ts` | 67 |\n| `i34-locality.test.ts` | 71 |\n| `i35-computer-use-envelope.test.ts` | 530 |\n| `i36-browser-file-question.test.ts` | 74 |\n| `i37-media-grant.test.ts` | 199 |\n| `i38-fleet-remote-budget.test.ts` | 290 |\n| `i39-toolgen-broker.test.ts` | 69 |\n| `i40-saved-tool-signature.test.ts` | 172 |\n| `i41-demo-root.test.ts` | 452 |\n| `i42-user-mcp-approval.test.ts` | 576 |\n| `i43-extension-spawn.test.ts` | 772 |\n| `i44-registry-verified-chain.test.ts` | 1312 |\n| `i45-loopback-host.test.ts` | 61 |\n| `i46-migration-accept.test.ts` | 402 |\n| `i47-role-pack-layer.test.ts` | 274 |\n| `i48-revoked-extension.test.ts` | 389 |\n| `i49-extension-eval.test.ts` | 559 |\n| `i50-linux-net-forwarder.test.ts` | 285 |\n| `i51-liveness-evidence.test.ts` | 323 |\n| `i52-run-grant-narrowing.test.ts` | 198 |\n| `i53-model-write-door.test.ts` | 1195 |\n| `i54-bound-write.test.ts` | 365 |\n| `i55-standing-rule.test.ts` | 752 |\n| `i56-lan-noise-session.test.ts` | 140 |\n| `i57-incident-engine.test.ts` | 1065 |\n| `i58-agent-door.test.ts` | 554 |\n| `i59-workflow-import.test.ts` | 247 |\n| `i60-saved-tool-owner-turn.test.ts` | 111 |\n| `x-chatops-typed-confirmation.test.ts` | 182 |\n\n## Reference updates (same PR)\n\n- `scripts/structure-audit/check-status-drift.ts` `canonicalInvariant()`\nnow reads every `*.test.ts` in the folder, and errors if the folder has\nnone or the old file still exists; its fixture and three new tests are\nin `check-status-drift.test.ts`.\n- Every path reference found by `git grep\npackages/gateway/src/security-invariants.test.ts` (docs, `.claude/**`,\nhooks, CODEOWNERS, CLAUDE.md and GEMINI.md line 44 path only) points at\nthe folder or the matching iNN file. Bare-filename mentions (about 76 in\nSECURITY-INVARIANTS.md, skills, docs, `.coderabbit.yaml`, workflow\ncomments, `gateway_bridge.rs`, `check-nimbus-invariants.ts` and gateway\ncomments) name the specific file where obvious, otherwise the folder;\nthe line-number refs (`:78`, `:47`) now name the file or helper.\n`docs/CHANGELOG.md`, `.gitleaksignore` and the squash-parse corpus are\nleft alone (history).\n- `.github/CODEOWNERS`: the old path is replaced by\n`/packages/gateway/src/security-invariants/` and\n`/packages/gateway/test/helpers/security-invariants.ts`.\n- `stryker.conf.json`: the folder was never in the mutate scope; only\nits comment text changed.\n\n## Guard\n\n`scripts/structure-audit/check-invariant-test-layout.test.ts`: every\nlive an I<N> heading heading in docs/SECURITY-INVARIANTS.md (headings\nmarked retired or reserved are skipped; none is today) has a a describe\ntitled I<N> in the folder; a file named `iNN-*` holds a describe for\nthat invariant; every file follows the naming scheme; the old path does\nnot exist. Proven red: moving `i27-share-gate.test.ts` away fails it\nwith `\"I27\"` missing; restored, it passes.\n\n## Evidence\n\n1. JUnit before (old file on clean origin/main) vs after (`bun test\npackages/gateway/src/security-invariants/`): sorted lists of (describe\npath, test name, assertions, status) are IDENTICAL. 665 pass, 0 fail, 0\nskipped on both sides; 4,758 expect calls on both sides.\n2. Normalised-text check: all 82 top-level statements (79 describes and\n3 helpers) of the original appear unchanged in exactly one new file\nafter normalising import-path prefixes and whitespace; the textual\nexpect call-site count is 2,572 on both sides. The only lines that\ndiffer are import specifiers (and biome re-wrapping of one dynamic\nimport).\n3. Each of the 61 files passes alone (sum 665 pass, 0 fail); the folder\npasses with `--parallel` (665 pass, 25.6 s) and without (665 pass, 71.8\ns).\n4. `bun run typecheck`, `bun run typecheck:tests` (0 new), `bun run\nlint`, `audit:status-drift`, `audit:doc-refs` (2,044 refs resolve),\n`audit:invariants`, `scripts/ci/cross-platform-parity.test.ts` (14\npass), and `bun run preflight:fast` all pass locally.\n\n## Notes\n\n- Authors of in-flight PRs that edit the old file: move your hunk into\nthe matching `iNN-*.test.ts` file (the table above; describe titles are\nunchanged, so search for your describe name).\n- The first Windows shard run may be unbalanced and slow until the push\nleg on main records timings for the 61 new files (the shards are split\nby recorded timings).\n- Follow-up: add `.git-blame-ignore-revs` with the squash commit sha\nafter merge (a squash changes the sha, so it cannot be done here).\n- Five core status docs: unchanged except the path in CLAUDE.md and\nGEMINI.md line 44 (no status or count changed); roadmap, architecture,\ndocs/README and cli-reference carry only path/prose updates where they\nnamed the old file.\n- The split script is not committed (one-off; the source file it reads\nno longer exists after this merges).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Split the gateway’s security-invariant checks into dedicated test\nfiles, making coverage easier to locate and maintain.\n* Added a layout audit to verify invariant documentation and tests stay\naligned.\n* **Documentation**\n* Updated security guidance and related references to reflect the new\norganization of invariant tests.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-22T22:39:13+02:00",
-          "tree_id": "04d8ecf2067cdefe4c29b6fb649aad810f5e98c4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3486b079ef2345eed2a7dabc85c0a483584e82dc"
-        },
-        "date": 1795380388027,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.21076499999927,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.5225029499981,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 210.16010955000274,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "277313039b45dca86f5aa6ed309234bdb43d526a",
+          "message": "feat(cli): slash commands in nimbus tui, and a gateway that goes away is noticed (#2729)\n\nSecond and last part of the new `nimbus tui` (the first is #2727, whose\ncommits this branch contains until that one is merged).\n\n**Commands.** Typing `/` lists them above the input box, filtered as you\ntype: `/help`, `/connectors` (problems first), `/watchers`, `/standup`\n(the last 24 hours, printed like an answer), `/clear` (a new\nconversation) and `/exit`. Only a line that is one lower-case word after\na slash is a command, so `/etc/hosts` stays a question. An unknown\ncommand is not sent to the model. All of them only read, or change only\nthe app itself.\n\n**A gateway that goes away.** Before, the app stayed at `Answering…` for\never when the gateway stopped in the middle of an answer. Now the text\nso far stays, the banner appears and the app reconnects.\n\n**Late lines.** A note about an answer or a stop that arrives after\n`/clear` is dropped, because its conversation is gone.\n\nStated bounds: a `/standup` stopped with Ctrl+C may still finish in the\ngateway, and the app says so; `/clear` leaves the terminal's scrollback\nalone. `perSection` is used by gateways that have #2726 and ignored by\nolder ones.\n\nTests: the menu, each command, a brief that arrives before the reply, a\nstandup that answers after its stop, a lost connection during an answer\nand a standup, and `/clear` in a real pseudo-terminal. Not tested\nagainst a real gateway: `/standup` from end to end.\n\nNobody has to act.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a command menu with suggestions, navigation, and completion in\nthe TUI. Commands include help, connector and watcher listings,\n`/standup`, `/clear`, and `/exit`.\n  * Added a status-line hint for opening the command menu.\n* **Bug Fixes**\n* Gateway disconnections are now reported immediately, including during\nan answer, while preserving text already received.\n* Clearing the conversation now refreshes the display and prevents\noutdated cancellation or confirmation messages from appearing.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T07:29:03Z",
+          "tree_id": "94604943ed05a2d447701253cb66e54f99c7605c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/277313039b45dca86f5aa6ed309234bdb43d526a"
+        },
+        "date": 1798443405615,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 228.00102329999953,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 229.30542935000122,
             "unit": "ms"
           }
         ]
