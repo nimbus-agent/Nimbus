@@ -3,7 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { prepareVaultKeyFileChange, readVaultBackend } from "./vault-backend.ts";
+import {
+  prepareVaultKeyFileChange,
+  readVaultBackend,
+  writeSealedVaultTable,
+} from "./vault-backend.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -116,5 +120,27 @@ describe("readVaultBackend", () => {
   test("a config that cannot be read is not taken for a missing one", () => {
     mkdirSync(join(dir, "nimbus.toml"));
     expect(() => readVaultBackend(dir)).toThrow(/cannot be read/);
+  });
+});
+
+describe("writeSealedVaultTable", () => {
+  test("adds the table after the existing config, in its line ending, and reads back", () => {
+    const old = '[llm]\r\nlocal_model = "m"\r\n';
+    writeFileSync(join(dir, "nimbus.toml"), old);
+    writeSealedVaultTable(dir, { kind: "key-file", path: KEY });
+    expect(readFileSync(join(dir, "nimbus.toml"), "utf8")).toBe(
+      `${old}\r\n[vault]\r\nbackend = "sealed-file"\r\nkey_file = "${KEY}"\r\n`,
+    );
+    expect(readVaultBackend(dir)).toEqual({
+      kind: "sealed-file",
+      source: { kind: "key-file", path: KEY },
+    });
+  });
+
+  test("with no config yet, the table is the whole file", () => {
+    writeSealedVaultTable(dir, { kind: "passphrase" });
+    expect(readFileSync(join(dir, "nimbus.toml"), "utf8")).toBe(
+      '[vault]\nbackend = "sealed-file"\nkey_source = "passphrase"\n',
+    );
   });
 });
