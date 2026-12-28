@@ -72,6 +72,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # See `unit-coverage`: the UI tests below run on Windows here.
+      - name: Windows — TEMP on the local disk + Defender exclusions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/setup-windows-temp.ps1
+
       - name: Setup Bun and install dependencies
         uses: ./.github/actions/setup-nimbus-ci
 
@@ -97,15 +103,8 @@ jobs:
       - name: Lint + format (Biome)
         run: bun run lint
 
-      - name: Doc references (CLAUDE.md / GEMINI.md / docs / .claude/commands)
-        # Verifies that every file path written as a backtick-wrapped repo
-        # ref or as a Markdown link target in the AI-context docs resolves
-        # to a real file in the working tree, and that any `:NN` line-number
-        # suffix is within the file's bounds. See
-        # scripts/structure-audit/check-doc-references.ts for the scan
-        # surface and exclusions (roadmap.md is exempt — it describes
-        # forward-looking phase files by design).
-        run: bun run audit:doc-refs
+      # The checks that read documents (`audit:doc-refs`, `audit:status-drift`) are in
+      # `_structure.yml`: this job is skipped on a documentation-only pull request.
 
       - name: OpenAPI drift check
         run: bun run audit:openapi-drift
@@ -135,9 +134,6 @@ jobs:
       # live comparison runs daily in release-channel-drift.yml.
       - name: Sigstore roots audit (baked roots are the refresh script's output)
         run: bun run audit:sigstore-roots
-
-      - name: Status-drift audit (docs invariant/schema vs code)
-        run: bun run audit:status-drift
 
       - name: GitHub Actions SHA-pin audit (org policy)
         run: bun run audit:action-sha-pins
@@ -187,6 +183,15 @@ jobs:
       - name: Build all packages
         run: bun run build
 
+      # macOS/Windows only, and here because `unit-coverage` is the longest job there. On Linux the
+      # `rest` part of `unit-shards` runs it, and its coverage goes to Sonar and Codecov.
+      - name: UI unit coverage (WS5 Sub-project A)
+        if: runner.os != 'Linux'
+        working-directory: packages/ui
+        run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
+        env:
+          CI: "true"
+
   # ── Unit tests + UI + coverage + Sonar ─────────────────────────────────────
   # The longest single job. Produces the merged coverage/lcov.info that the
   # per-file coverage floor and the per-area coverage scopes consume.
@@ -194,9 +199,9 @@ jobs:
   #
   # The Linux unit + coverage run used to be ONE job, and it was the PR gate's slowest: 650–850 s
   # of test step over 24 PR runs on 2026-12-11, 629 s of it `packages/gateway`. It runs here as
-  # four parts on four runners: the gateway suite as `--shard=1/3` … `3/3` (Bun cuts the path-sorted
-  # file list into contiguous blocks; by file count the three blocks held 764 / 900 / 830 s of
-  # measured per-file time, so no timings table is needed), and `rest` (cli, registry-format, the
+  # four parts on four runners: the gateway suite as `--shard=1/3` … `3/3` (Bun deals the path-sorted
+  # file list out in turn, so the three hold the same kinds of files and take about as long: 313 /
+  # 331 / 344 s of test step on 2026-12-28), and `rest` (cli, registry-format, the
   # GitHub Actions, `scripts/` and the UI's vitest). Each part combines its Istanbul maps into one
   # JSON and uploads it; `unit-coverage` below merges the four into the same coverage/lcov.info
   # the single job produced and runs every coverage gate and Sonar on it.
@@ -432,7 +437,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Unit + Coverage (${{ inputs.runner }}, ${{ matrix.id }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -441,14 +446,24 @@ jobs:
 
   # On Linux this job runs no tests: it merges the four `unit-shards` parts' coverage and runs the
   # coverage gates, Codecov and Sonar on it. On macOS/Windows (push only) it runs the uncovered
-  # whole-repo suite itself, as before.
+  # whole-repo suite itself: macOS in one job, Windows as two halves on two machines.
   unit-coverage:
-    name: Unit + Coverage — ${{ inputs.runner }}
+    name: Unit + Coverage — ${{ inputs.runner }}${{ matrix.shard != '1/1' && format(', {0}', matrix.shard) || '' }}
     needs: unit-shards
     # `unit-shards` is skipped off Linux, which must not skip this job; on Linux it runs only when
     # every part passed (a failed part already fails the workflow, and a merge of three parts would
     # fail the floor for a reason that is not the real one).
     if: inputs.run-tests && !cancelled() && (needs.unit-shards.result == 'success' || (needs.unit-shards.result == 'skipped' && !startsWith(inputs.runner, 'ubuntu')))
+    strategy:
+      fail-fast: false
+      # Two halves on Windows because one windows-2025 machine can be half as fast as the next: the
+      # same suite took 14 minutes on one and more than the 25-minute cap on another, on both
+      # attempts (#2790). `cross-platform-parity.test.ts` holds the halves to the whole suite.
+      matrix:
+        shard: ${{ fromJSON(startsWith(inputs.runner, 'windows') && '["1/2", "2/2"]' || '["1/1"]') }}
+    env:
+      # `macos-15`, or `windows-2025, 1/2`: what the retry annotations and the JUnit check call this leg.
+      LEG: ${{ inputs.runner }}${{ matrix.shard != '1/1' && format(', {0}', matrix.shard) || '' }}
     runs-on: ${{ inputs.runner }}
     # The macOS/Windows test step caps each of its two attempts at 1500 s, so its worst case is
     # 2 × 1500 s + setup (≤ ~8 min on windows-2025) + the UI coverage and uploads after it
@@ -478,10 +493,8 @@ jobs:
           # other jobs use the default shallow clone.
           fetch-depth: 0
 
-      # The same temp-disk setup as the PR Windows shards (`ci.yml`), and for the same reason —
-      # but here it is also what makes the per-file timings this job records (`--update-timings`
-      # below) match the conditions the PR shards are split under. Before dependency setup, so
-      # `bun install` and every later step inherit TEMP/TMP. Fail-soft.
+      # The same temp-disk setup as the PR Windows shards (`ci.yml`), and for the same reason. Before
+      # dependency setup, so `bun install` and every later step inherit TEMP/TMP. Fail-soft.
       - name: Windows — TEMP on the local disk + Defender exclusions
         if: runner.os == 'Windows'
         shell: pwsh
@@ -544,60 +557,23 @@ jobs:
       - name: Unit tests — macOS/Windows (one targeted retry)
         if: runner.os != 'Linux'
         shell: bash
-        # The SAME command as the PR cross-platform legs in `ci.yml` (minus `--shard`), through
-        # the same retry script — so a retry here re-runs only the files that failed, and attempt
-        # 2's exit code is the step's. `cross-platform-parity.test.ts` holds the two path lists
-        # and the `--parallel` flag equal.
+        # The SAME command as the PR cross-platform legs in `ci.yml`, through the same retry script —
+        # so a retry here re-runs only the files that failed, and attempt 2's exit code is the
+        # step's. `cross-platform-parity.test.ts` holds the two path lists and the `--parallel` flag
+        # equal. No `--timings` on purpose: without a table Bun deals the path-sorted file list out in
+        # turn, so the halves of one commit always make the whole suite and take about as long.
         #
         # UNINSTRUMENTED on purpose. This step used to load the Istanbul preloads, but nothing
         # ever merged or uploaded the coverage they wrote on macOS/Windows (the floor and the
         # scopes are Linux-authoritative, below), so they only slowed the run: 22–27 min per
         # attempt on windows-2025, enough that two attempts met the job ceiling, against
-        # 10–14 min uninstrumented. Worse, the per-file timings recorded here
-        # (`--update-timings`) are what `ci.yml` splits the Windows PR shards by, and
-        # instrumentation inflated CPU-bound unit files ~3× but disk-bound ones not at all: the
-        # split put ~78% of the real work in shard 2/2 (930 s vs 3,218 s of per-file time in run
-        # 38949021174). Timings from an uninstrumented run are the PR shards' own conditions.
+        # 10–14 min uninstrumented.
         #
         # `--final-junit` writes the report of record for the JUnit check below: attempt 1's, or
         # attempt 1's with the retried files replaced by the retry's results. `--silence-seconds`
         # ends a hung attempt after 5 quiet minutes rather than at the cap; why 300: `ci.yml`'s
         # cross-platform step, which runs the same command.
-        run: bun scripts/ci/test-with-retry.ts --label="${{ inputs.runner }} (push)" --cap-seconds=1500 --silence-seconds=300 --report-dir="${RUNNER_TEMP}" --final-junit=junit-reports/junit-unit.xml -- bun test packages/gateway packages/cli packages/registry-format scripts --timeout=60000 --parallel --timings="${RUNNER_TEMP}/test-timings.json" --update-timings
-        env:
-          CI: "true"
-
-      # Publishes this run's per-file durations for the PR cross-platform legs in `ci.yml`: the
-      # Windows shards read ONE snapshot of them that `ci.yml`'s `filter` job restores and hands
-      # over, so both shards split with the same table; macOS restores them directly. Saved only on
-      # a PUSH: a cache written on `main` is readable by every PR, while one written by a PR run
-      # serves only that PR. Each run gets its own key (cache entries are immutable), so the newest
-      # push wins a prefix restore; old entries age out of the 10 GB quota on their own. `always()`
-      # because timings from a run with a failing test are as good as any.
-      #
-      # Copied into the checkout and saved from a workspace-RELATIVE path with
-      # `enableCrossOsArchive`, because `filter` restores the Windows entry on Ubuntu: a cache
-      # entry's version covers its path string and archive format, and an absolute
-      # `runner.temp` path differs between the two OSes.
-      - name: Stage per-file test timings for the cache (macOS/Windows push runs)
-        if: always() && github.event_name == 'push' && runner.os != 'Linux'
-        shell: bash
-        run: if [ -f "${RUNNER_TEMP}/test-timings.json" ]; then cp "${RUNNER_TEMP}/test-timings.json" ci-test-timings.json; fi
-
-      - name: Save per-file test timings (macOS/Windows push runs)
-        if: always() && github.event_name == 'push' && runner.os != 'Linux' && hashFiles('ci-test-timings.json') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ci-test-timings.json
-          key: test-timings-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          enableCrossOsArchive: true
-
-      - name: UI unit coverage (WS5 Sub-project A)
-        # macOS/Windows only: on Linux the `rest` part of `unit-shards` runs it (and rewrites its SF
-        # paths for Sonar), and the coverage is fetched with the parts below.
-        if: runner.os != 'Linux'
-        working-directory: packages/ui
-        run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
+        run: bun scripts/ci/test-with-retry.ts --label="${LEG} (push)" --cap-seconds=1500 --silence-seconds=300 --report-dir="${RUNNER_TEMP}" --final-junit=junit-reports/junit-unit.xml -- bun test packages/gateway packages/cli packages/registry-format scripts --timeout=60000 --parallel --shard=${{ matrix.shard }}
         env:
           CI: "true"
 
@@ -677,13 +653,10 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload coverage to Codecov
-        # Supplementary reporting only — coverage threshold is enforced by the
-        # `bun test --coverage-threshold-lines=…` invocation in the gate steps,
-        # not by this upload. The codecov-action v6 OIDC pre-step
-        # (actions/github-script) is intermittently flaky on Windows-2025
-        # (silent fail with no diagnostic output); decoupling upload from
-        # gate success keeps the gate semantics intact while tolerating that
-        # flake.
+        # Supplementary reporting only: the floors are enforced by `audit:coverage-floor` and
+        # `audit:coverage-scopes` above, so a failed upload fails nothing. Linux only, because only
+        # Linux measures coverage.
+        if: runner.os == 'Linux'
         continue-on-error: true
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -693,10 +666,11 @@ jobs:
           # to an empty string here and never reached the action. Uploads
           # authenticate via OIDC (`id-token: write` is granted by the caller for
           # exactly this), so the input was inert. See Nimbus#782.
-          # (Deliberately not writing the `secrets.` form above: audit:consumed-by
-          # scans for it textually and would read this comment as a live use.)
           use_oidc: true
           files: coverage/lcov.info,packages/ui/coverage/lcov.info
+          # Without this the uploader adds every file whose NAME looks like coverage: 17 test sources
+          # and `coverage-baseline.json` went along with the two reports.
+          disable_search: true
 
       - name: Disable SonarCloud Automatic Analysis (idempotent)
         # SonarCloud rejects CI analysis when Automatic Analysis is also enabled
@@ -830,8 +804,8 @@ jobs:
         # macOS/Windows: on Linux each `unit-shards` part reports its own.
         if: always() && runner.os != 'Linux'
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
-          name: Unit + Coverage (${{ inputs.runner }})
+          token: ${{ github.token }}
+          name: Unit + Coverage (${{ env.LEG }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
           fail-on-error: false
@@ -919,13 +893,13 @@ jobs:
         run: |
           bun run build:sandbox-helper
           cppcheck --enable=all --error-exitcode=1 --suppress=missingIncludeSystem packages/gateway/src-native/sandbox-helper/main.c
-          # Not the forwarder's real-network file: the next step runs it with the restriction on.
-          bun test packages/gateway/src/platform/sandbox --timeout 60000 --path-ignore-patterns='**/linux-forwarder-network.test.ts'
+          # Not the forwarder's real-network files: the next step runs them with the restriction on.
+          bun test packages/gateway/src/platform/sandbox --timeout 60000 --path-ignore-patterns='**/linux-forwarder-network.*'
           # The kube probe again, now WITH the helper: the integration step above ran it without one
           # (canConfine refuses a network-bearing policy there), so only this run proves the forwarder
           # refuses a host:port the policy does not name (D3a A0, probe 3).
           NIMBUS_SANDBOX_HELPER_PATH="$PWD/packages/gateway/src-native/sandbox-helper/nimbus-sandbox-helper" \
-            bun test packages/gateway/test/integration/kubernetes/kube-sandbox-probe.integration.test.ts --timeout 60000
+            bun test packages/gateway/test/integration/kubernetes/kube-sandbox-probe. --timeout 60000
         env:
           CI: "true"
           NIMBUS_REQUIRE_SANDBOX_HELPER: "1"
@@ -944,7 +918,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: Integration (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -1073,7 +1047,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: E2E Gateway (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit
@@ -1171,7 +1145,7 @@ jobs:
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
         if: always()
         with:
-          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          token: ${{ github.token }}
           name: E2E CLI (${{ inputs.runner }})
           path: junit-reports/junit-*.xml
           reporter: java-junit

@@ -10,7 +10,7 @@ export const VAULT_KEY_ALLOW_LIST = [
   "packages/gateway/src/auth/google-access-token.ts",
   "packages/gateway/src/auth/pkce.ts",
   "packages/gateway/src/auth/oauth-vault-tokens.ts",
-  "packages/gateway/src/auth/oauth-registry.ts",
+  "packages/gateway/src/auth/oauth-registry/providers.ts",
   "packages/gateway/src/auth/zoom-access-token.ts",
   "packages/gateway/src/embedding/create-embedding-runtime.ts",
   "packages/gateway/src/connectors/connector-secrets-manifest.ts",
@@ -45,7 +45,7 @@ export const PLATFORM_VAULT_KEYS = [
   "http_api.deployment_token",
   "http_api.web_clipper_tokens",
   // Slice 2b cloud vendors, read per call by the four `llm/*-provider.ts` adapters and by
-  // `platform/assemble.ts`'s vendor resolution. NEVER read from the environment: an env var must
+  // `platform/assemble/llm-vendors.ts`'s vendor resolution. NEVER read from the environment: an env var must
   // not be able to satisfy a vendor nobody opted into, which is the hole the per-vendor
   // `[llm.remote.<vendor>] enabled` flag exists to close.
   //
@@ -64,6 +64,9 @@ export const PLATFORM_VAULT_KEYS = [
   // Phase 8 S5c: read per Terraform approval by `connectors/lazy-mesh/iac-cost-runner.ts`, passed
   // only to the sandboxed Infracost child's env.
   "infracost.api_key",
+  // Phase 12 Wave 5: read per infrastructure child by `connectors/lazy-mesh/iac-runner/iac-jit-vault.ts` (I68, D54),
+  // passed only to the `vault` command's env, never to the child.
+  "hashicorp_vault.token",
 ] as const;
 
 const SPAWN_RE = /\b(?:Bun\.spawn|Bun\.spawnSync|child_process\.spawn|spawn)\s*\(/;
@@ -99,7 +102,7 @@ export const I15_EXEMPT: readonly string[] = [
 
 /**
  * A `ServerSpec` literal. Every spawn site under lazy-mesh opens with this spread, which makes
- * it the marker a PER-SITE rule can key on. They live in `connector-spawns.ts`,
+ * it the marker a PER-SITE rule can key on. They live in `connector-spawns/`,
  * `chatops-bot-spawn.ts` and the `phase3-*.ts` spawn modules. The count is deliberately not
  * stated here: it moves with every connector, and the figure this comment used to carry
  * (78) was already three off when it was next checked.
@@ -112,7 +115,7 @@ const I15_IAC_WRAPPER_CALLEE = "wrapIacServerSpec";
 /**
  * The file-local alias, accepted ONLY in a file that defines it as a delegation to the wrapper.
  *
- * `connector-spawns.ts`, `phase3-shared.ts` and each `phase3-<group>.ts` declare
+ * The `connector-spawns/` families, `phase3-shared.ts` and each `phase3-<group>.ts` declare
  * `function wrap(spec, serviceId, ctx) { return wrapServerSpec(spec, …); }` and route their specs
  * through it, so the alias has to be accepted or the rule is unusable. That per-file declaration
  * is also why splitting `phase3-config.ts` into group modules had to copy the delegation into

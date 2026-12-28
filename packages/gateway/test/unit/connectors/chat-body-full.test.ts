@@ -1,12 +1,5 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ConnectorServiceId } from "../../../src/connectors/connector-catalog.ts";
-
-// Must be registered before `slack-sync.ts` is imported (mirrors the pattern in
-// test/unit/connectors/slack-sync.test.ts) so the module-level import inside
-// slack-sync.ts resolves to this stub instead of hitting the real OAuth refresh flow.
-mock.module("../../../src/auth/slack-access-token.ts", () => ({
-  getValidSlackAccessToken: async (): Promise<string> => "slack-stub-token",
-}));
 
 import {
   createMemoryIndexDb,
@@ -20,6 +13,7 @@ import { createTeamsSyncable } from "../../../src/connectors/teams-sync.ts";
 import {
   createOAuthConnectorTestSetup,
   requestUrlString,
+  storedOAuthPayload,
 } from "../../../src/testing/bun-test-support.ts";
 import { createConnectorSyncFixture } from "../../helpers/connector-sync-harness.ts";
 
@@ -59,7 +53,7 @@ describe("chat connectors — full body storage keeps title short (task 9)", () 
     const fixture = createConnectorSyncFixture();
     fixture.fetchMock.install();
     try {
-      await fixture.vault.set("slack.oauth", "slack-stub-oauth-blob");
+      await fixture.vault.set("slack.oauth", storedOAuthPayload("slack-stub-token"));
 
       const cursorPayload = {
         phase: "history",
@@ -140,11 +134,8 @@ describe("chat connectors — full body storage keeps title short (task 9)", () 
         syncTestContext(db, vault, sync.serviceId as ConnectorServiceId),
         null,
       );
-      // Discord's single sync() tick can re-poll the same channel more than once
-      // (see discord-sync.test.ts's own "full flow" test, which asserts
-      // `toBeGreaterThanOrEqual`, not an exact count) — every re-poll re-upserts
-      // the same externalId, so the row count below stays 1 regardless.
-      expect(res.itemsUpserted).toBeGreaterThanOrEqual(1);
+      // A first read asks for the channel once.
+      expect(res.itemsUpserted).toBe(1);
 
       const row = db
         .query(

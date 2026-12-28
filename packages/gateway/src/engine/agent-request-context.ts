@@ -6,6 +6,7 @@ import type { CuLane } from "../config/nimbus-toml.ts";
 import { MAX_PARAMS_JSON_BYTES } from "../db/tool-call-log.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
 import type { ToolgenModelAsk } from "../toolgen/toolgen-model-door.ts";
+import type { GivenItem } from "./answer-guard/given-items.ts";
 import type { CollectedToolCall } from "./ask-explain-types.ts";
 import type { ToolExecutor } from "./executor.ts";
 
@@ -77,7 +78,17 @@ export type AgentRequestContext = {
    * the deterministic disclosure after the model has finished. Created lazily, like `explainToolCalls`.
    */
   pointInTimeFacts?: PointInTimeFacts[];
+  /**
+   * The items this turn's index tools gave the model, for the checks on its answer (`answer-guard/`).
+   * Emptied when a turn starts, because a workflow's steps share one store.
+   */
+  givenItems?: GivenItem[];
+  /** Present ONLY on an `engine.askStream` turn; read through {@link askStreamIdFor}. */
+  askStream?: AskStreamRun;
 };
+
+/** The `engine.askStream` run a turn is, and the connection its answer goes to. */
+export type AskStreamRun = { readonly streamId: string; readonly clientId: string };
 
 /** A computer-use session bound to one turn: which session, and the run deps its tools call `runAction` with. */
 export type ComputerUseBinding = {
@@ -89,6 +100,15 @@ export const agentRequestContext = new AsyncLocalStorage<AgentRequestContext>();
 
 export function getAgentRequestSessionId(): string | undefined {
   return agentRequestContext.getStore()?.sessionId;
+}
+
+/**
+ * This turn's `engine.askStream` id, only for the connection that started the stream. `engine.cancelStream`
+ * looks a stream up by its bare id, whoever calls, so another connection must never be told it.
+ */
+export function askStreamIdFor(clientId: string): string | undefined {
+  const run = agentRequestContext.getStore()?.askStream;
+  return run?.clientId === clientId ? run.streamId : undefined;
 }
 
 /** This turn's user-MCP executor, or `undefined` outside a turn / for a non-owner caller. */
@@ -132,6 +152,19 @@ export function drainPointInTimeFacts(): PointInTimeFacts[] {
   const list = store.pointInTimeFacts ?? [];
   delete store.pointInTimeFacts;
   return list;
+}
+
+export function recordGivenItems(items: readonly GivenItem[]): void {
+  const store = agentRequestContext.getStore();
+  if (store !== undefined) store.givenItems = [...(store.givenItems ?? []), ...items];
+}
+
+export function givenItems(): readonly GivenItem[] {
+  return agentRequestContext.getStore()?.givenItems ?? [];
+}
+
+export function forgetGivenItems(): void {
+  delete agentRequestContext.getStore()?.givenItems;
 }
 
 /**

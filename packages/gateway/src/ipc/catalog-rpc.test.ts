@@ -7,6 +7,7 @@ import { CONNECTOR_CATALOG_META } from "../catalog/connector-catalog-meta.ts";
 import { forgetLayeredConfigForTests, initLayeredConfig } from "../config/layered-config.ts";
 import { CONNECTOR_SERVICE_IDS, UNBUNDLED_CONNECTOR_IDS } from "../connectors/connector-catalog.ts";
 import { GATEWAY_SYNCABLE_SERVICE_IDS } from "../connectors/gateway-syncable-ids.ts";
+import { isRetiredConnector } from "../connectors/retired-connectors.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { CatalogRpcError, dispatchCatalogRpc } from "./catalog-rpc.ts";
 
@@ -26,18 +27,18 @@ function setup(files: Record<string, string> = {}): { db: Database; configDir: s
 }
 
 describe("dispatchCatalogRpc", () => {
-  test("catalog.list returns 19 agents and every builtin connector", () => {
+  test("catalog.list returns 24 agents and every builtin connector", () => {
     const ctx = setup();
     initLayeredConfig(ctx.configDir);
     const out = dispatchCatalogRpc("catalog.list", {}, ctx);
     if (out.kind !== "hit") throw new Error("expected a hit");
-    expect(out.value.agents).toHaveLength(19);
+    expect(out.value.agents).toHaveLength(24);
     expect(out.value.agents.every((a) => a.visible)).toBe(true);
     const builtins = out.value.connectors.filter((c) => c.kind === "builtin").map((c) => c.id);
     expect([...builtins].sort()).toEqual(Object.keys(CONNECTOR_CATALOG_META).sort());
     const unbundled: ReadonlySet<string> = new Set(UNBUNDLED_CONNECTOR_IDS);
     const bundled = [
-      ...CONNECTOR_SERVICE_IDS.filter((id) => !unbundled.has(id)),
+      ...CONNECTOR_SERVICE_IDS.filter((id) => !unbundled.has(id) && !isRetiredConnector(id)),
       ...GATEWAY_SYNCABLE_SERVICE_IDS,
     ].sort();
     expect([...builtins].sort()).toEqual(bundled);

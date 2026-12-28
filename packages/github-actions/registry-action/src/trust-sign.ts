@@ -22,6 +22,7 @@ import {
 import * as gitTree from "./git-tree.ts";
 import { PAGES_BRANCH, PAGES_REF } from "./registry-state.ts";
 import { type ActionIo, code, GHA_IO } from "./report.ts";
+import { parseSeedInput } from "./seed-input.ts";
 import { commitSite, signWithRetries } from "./site-commit.ts";
 import { assertFeedConfig, readFeedSourceAt, readVerifiedFeed } from "./trust-state.ts";
 import { planLines } from "./trust-summary.ts";
@@ -43,17 +44,8 @@ export interface TrustSignDeps {
 
 const SHARED: TrustSignDeps = { git: gitTree, io: GHA_IO };
 
-const ROOT_KEY_RE = /^[A-Za-z0-9+/]{43}=$/;
-
-function parseRootKey(raw: string): Uint8Array {
-  const s = raw.trim();
-  if (!ROOT_KEY_RE.test(s)) {
-    throw new Error(
-      'input "root-key" is not a trust root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus trust maintain init` writes it',
-    );
-  }
-  return new Uint8Array(Buffer.from(s, "base64"));
-}
+const ROOT_KEY_REFUSAL =
+  'input "root-key" is not a trust root key: expected the base64 of a 32-byte Ed25519 seed, as `nimbus trust maintain init` writes it';
 
 interface Attempt {
   commit: string | undefined;
@@ -129,7 +121,7 @@ export async function runTrustSign(
   opts: TrustSignOptions,
   deps: TrustSignDeps = SHARED,
 ): Promise<void> {
-  const seed = parseRootKey(opts.rootKey);
+  const seed = parseSeedInput(opts.rootKey, ROOT_KEY_REFUSAL);
   try {
     await signLoop(opts, seed, deps);
   } finally {

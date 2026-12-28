@@ -167,6 +167,17 @@ const projectSemgrep: Projector = (meta) => {
   return { ...base, dedupeKey: codeDedupeKey(base) };
 };
 
+/** Where a SonarQube row points; issues and hotspots carry the same fields. */
+function sonarLocation(meta: Parameters<Projector>[0]) {
+  return {
+    repoUrn: repoUrnFromUrl(raw(meta, "scm_url")),
+    projectRef: ref("sonarqube", str(meta, "project_key")),
+    filePath: str(meta, "file_path"),
+    line: intOrNull(raw(meta, "line")),
+    rule: str(meta, "rule"),
+  };
+}
+
 const projectSonar: Projector = (meta) => {
   if (raw(meta, "type") !== "VULNERABILITY") return null;
   const base = {
@@ -179,11 +190,7 @@ const projectSonar: Projector = (meta) => {
       resolution: raw(meta, "resolution"),
     }),
     rawStatus: str(meta, "status"),
-    repoUrn: repoUrnFromUrl(raw(meta, "scm_url")),
-    projectRef: ref("sonarqube", str(meta, "project_key")),
-    filePath: str(meta, "file_path"),
-    line: intOrNull(raw(meta, "line")),
-    rule: str(meta, "rule"),
+    ...sonarLocation(meta),
   };
   return { ...base, dedupeKey: codeDedupeKey(base) };
 };
@@ -216,11 +223,7 @@ const projectSonarHotspot: Projector = (meta) => {
     rawSeverity: probability,
     status: hotspotStatus(str(meta, "status"), str(meta, "resolution")),
     rawStatus: str(meta, "status"),
-    repoUrn: repoUrnFromUrl(raw(meta, "scm_url")),
-    projectRef: ref("sonarqube", str(meta, "project_key")),
-    filePath: str(meta, "file_path"),
-    line: intOrNull(raw(meta, "line")),
-    rule: str(meta, "rule"),
+    ...sonarLocation(meta),
   };
   return { ...base, dedupeKey: codeDedupeKey(base) };
 };

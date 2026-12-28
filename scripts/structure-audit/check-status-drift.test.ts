@@ -125,7 +125,8 @@ function withWriteRoutes(overrides: Record<string, string> = {}): Record<string,
     "docs/SECURITY-INVARIANTS.md":
       "**Current ceiling:** invariants I1–I27.\n\n## I27 — the share gate\n\n" +
       "The `WRITE_ROUTE_ALLOWLIST` carries `POST /v1/a` and `POST /v1/b`.\n",
-    "docs/cli-reference.md": "**Write endpoints**\n`POST /v1/a` `POST /v1/b`\nAll read endpoints\n",
+    "docs/cli/gateway.md": "**Write endpoints**\n`POST /v1/a` `POST /v1/b`\nAll read endpoints\n",
+    "docs/cli/ci-cd.md": "One of the two routes on `WRITE_ROUTE_ALLOWLIST`.\n",
     ".claude/commands/nimbus-http-write-surface.md": enumerated,
     ".claude/commands/nimbus-federation-identity.md":
       "SCIM is 1 of 2 routes on the `WRITE_ROUTE_ALLOWLIST`.\n",
@@ -277,7 +278,7 @@ describe("ceiling ranges", () => {
 });
 
 describe("auditStatusDrift — the I7 allowlist count in the tauri-allowlist skill", () => {
-  const RS = "packages/ui/src-tauri/src/gateway_bridge.rs";
+  const RS = "packages/ui/src-tauri/src/gateway_bridge_tests.rs";
   const SKILL = ".claude/commands/nimbus-tauri-allowlist.md";
   const rs = (n: number): string =>
     `#[test]\nfn allowlist_exact_size() {\n    assert_eq!(ALLOWED_METHODS.len(), ${String(n)});\n}\n`;
@@ -299,7 +300,7 @@ describe("auditStatusDrift — the I7 allowlist count in the tauri-allowlist ski
     const result = auditStatusDrift(makeRepo(inSync({ [RS]: rs(107), [SKILL]: skill(105, 107) })));
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([
-      `${SKILL}: "Currently N entries" says 105 — gateway_bridge.rs asserts 107`,
+      `${SKILL}: "Currently N entries" says 105 — gateway_bridge_tests.rs asserts 107`,
     ]);
   });
 
@@ -307,7 +308,7 @@ describe("auditStatusDrift — the I7 allowlist count in the tauri-allowlist ski
     const result = auditStatusDrift(makeRepo(inSync({ [RS]: rs(107), [SKILL]: skill(107, 103) })));
     expect(result.ok).toBe(false);
     expect(result.errors).toEqual([
-      `${SKILL}: \`ALLOWED_METHODS.len() == N\` says 103 — gateway_bridge.rs asserts 107`,
+      `${SKILL}: \`ALLOWED_METHODS.len() == N\` says 103 — gateway_bridge_tests.rs asserts 107`,
     ]);
   });
 

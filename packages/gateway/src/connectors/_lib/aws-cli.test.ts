@@ -126,6 +126,7 @@ function baseSpec(over: Partial<Parameters<typeof runAwsCliPaginatedWalk>[3]> = 
   const spec = {
     ensureRunning: async () => {},
     loadCreds: async () => ({}),
+    what: "aws x list",
     pass1Cursor: () => PASS_1,
     maxItems: 500,
     pageSize: 50,
@@ -155,12 +156,12 @@ describe("runAwsCliPaginatedWalk", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("first-page failure → parse-empty pass cursor, 0 upserts", async () => {
+  test("a first-page failure fails the run", async () => {
     const { run } = makeRun([{ ok: false }]);
     const { spec } = baseSpec();
-    const res = await runAwsCliPaginatedWalk(CTX, null, run, spec);
-    expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1);
+    await expect(runAwsCliPaginatedWalk(CTX, null, run, spec)).rejects.toThrow(
+      "aws x list: the aws command failed",
+    );
   });
 
   test("walks + upserts each entry, single page", async () => {
@@ -203,6 +204,16 @@ describe("runAwsCliPaginatedWalk", () => {
 });
 
 describe("awsCliJson", () => {
+  test("a credential handed in is used instead of the stored one", async () => {
+    const { calls } = stubSpawn(() => ({ exitCode: 0, stdout: "{}" }));
+    const vault = createStubVault({ "aws.profile": "stored" });
+    const ctx = syncTestContext(createMemoryIndexDb(), vault, "aws");
+    await awsCliJson(ctx, ["sts", "get-caller-identity"], undefined, {
+      credentials: { AWS_PROFILE: "handed-in" },
+    });
+    expect(calls.map((c) => c.env["AWS_PROFILE"])).toEqual(["handed-in"]);
+  });
+
   test("forwards AWS_CONFIG_FILE so a non-default config the detector saw is the one the sync reads", async () => {
     const prev = process.env["AWS_CONFIG_FILE"];
     process.env["AWS_CONFIG_FILE"] = "/cfg/aws/config";

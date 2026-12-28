@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-// Entry point of the static invariant auditor (D10 to D52). The rules live under ./invariants/. This file
+// Entry point of the static invariant auditor (D10 to D59). The rules live under ./invariants/. This file
 // re-exports their public names (the unit tests import them from here), parses the mode, loads the
 // source files, and runs the report parts in the original order with the original output.
 
@@ -14,6 +14,7 @@ import { collectDbRunCensus } from "./invariants/spawn-vault-db-identity.ts";
 import { auditOutputPath, iterateSourceFiles } from "./lib.ts";
 
 export type { FileEntry, Violation } from "./invariants/_shared.ts";
+export { checkAccessReview } from "./invariants/access-review.ts";
 export {
   checkActuationConfinement,
   checkAgentEmitterImportConfinement,
@@ -41,6 +42,7 @@ export {
 } from "./invariants/briefing-incident-workflow-toolgen.ts";
 export { checkClipFetchAppenderConfinement } from "./invariants/clip-fetch-egress.ts";
 export { checkCostLineConfinement } from "./invariants/cost-line.ts";
+export { checkDepsReadConfinement } from "./invariants/deps-read.ts";
 export {
   checkBoundCapabilities,
   checkDriftCheckConfined,
@@ -57,6 +59,8 @@ export {
 } from "./invariants/extension-grants-eval.ts";
 export { checkHandshakeRoleConfinement } from "./invariants/extension-handshake.ts";
 export { checkFreeBusyConfinement } from "./invariants/free-busy.ts";
+export { checkHoneytokenSites } from "./invariants/honeytoken-sites.ts";
+export { checkIacAwsCredentialConfinement } from "./invariants/iac-aws-credential.ts";
 export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {
   checkConnectorSpawnIsHidden,
@@ -96,6 +100,7 @@ export {
   checkSharePublishConfinement,
   checkTribalKbWriteInvariant,
 } from "./invariants/policy-chatops-writes.ts";
+export { checkProfilePaths } from "./invariants/profile-paths.ts";
 export { checkRepoFileConfinement } from "./invariants/repo-file.ts";
 export { assertScanIsMeaningful, RULE_ANCHORS } from "./invariants/rule-anchors.ts";
 export { checkSchemaHistoryConfinement } from "./invariants/schema-history.ts";
@@ -134,6 +139,7 @@ export {
   checkToolgenVaultKeyConfinement,
 } from "./invariants/sqlite-listeners-egress-graph.ts";
 export { checkPackLayerWriters, checkStandingApprovals } from "./invariants/standing-and-packs.ts";
+export { checkSupplyChain } from "./invariants/supply-chain.ts";
 export { checkTrivyAppenderConfinement } from "./invariants/trivy-egress.ts";
 export {
   checkCaptureTableConfinement,

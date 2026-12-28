@@ -10,7 +10,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordDesktopMigration, UPDATE_STATE_FILE } from "./desktop-migration-record.ts";
+import {
+  recordDesktopMigration,
+  rollbackBackup,
+  UPDATE_STATE_FILE,
+} from "./desktop-migration-record.ts";
 
 const NAME = "pre-migration-115-1765400000000-0a1b2c3d-1111-2222-3333-444455556666.db.gz";
 const NOW = new Date("2026-12-10T12:00:00.000Z");
@@ -33,6 +37,7 @@ describe("recordDesktopMigration (Phase 9 slice 4c-2)", () => {
     JSON.parse(readFileSync(statePath, "utf8")) as Record<string, unknown>;
   const record = (overrides: Partial<Parameters<typeof recordDesktopMigration>[0]> = {}) =>
     recordDesktopMigration({
+      runtimeDir: dataDir,
       dataDir,
       gatewayVersion: "12.5.0",
       fromVersion: 114,
@@ -105,6 +110,16 @@ describe("recordDesktopMigration (Phase 9 slice 4c-2)", () => {
       "not in the data directory's backups folder",
     );
     expect(read()["migration"]).toBeUndefined();
+  });
+
+  it("names the backup a rollback needs, and throws on a record it cannot read", () => {
+    expect(rollbackBackup(dataDir)).toBeNull();
+    write(desktopUpdate);
+    expect(rollbackBackup(dataDir)).toBeNull();
+    record();
+    expect(rollbackBackup(dataDir)).toBe(NAME);
+    writeFileSync(statePath, "{ not json");
+    expect(() => rollbackBackup(dataDir)).toThrow("not valid JSON");
   });
 
   it.skipIf(process.platform === "win32")("writes the state owner-only", () => {

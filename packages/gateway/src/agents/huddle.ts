@@ -1,36 +1,25 @@
-import type { Database } from "bun:sqlite";
-import { fanOutQuery } from "../federation/peer-fanout.ts";
-import type { KnownNamespaceStore } from "../index/known-namespace-store.ts";
-import type { LocalIndex } from "../index/local-index.ts";
-import type { sendFederatedOverWire } from "../ipc/lan-client.ts";
-import type { BoxKeypair } from "../ipc/lan-crypto.ts";
+import type { PeerQueryResult } from "../federation/peer-fanout.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
-import { buildFanoutDeps, pushFederationReachGaps } from "./_lib/fanout-deps.ts";
+import {
+  askTeammates,
+  buildFanoutDeps,
+  type FederatedAgentContext,
+  spacesToAsk,
+  type TeamQuestion,
+} from "./_lib/fanout-deps.ts";
 import type {
   FederatedItemLite,
   GapNote,
   HuddleBrief,
   HuddleContribution,
 } from "./_lib/findings.ts";
-import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 
 const HUDDLE_TYPES = ["pr", "issue", "incident"] as const;
 const DEFAULT_SINCE_MS = 24 * 60 * 60 * 1000;
 
-export type HuddleInput = { sinceMs?: number; namespaces: string[] };
+export type HuddleInput = TeamQuestion & { readonly sinceMs?: number };
 
-export type HuddleContext = {
-  db: Database;
-  index: LocalIndex;
-  selfIdentity: BoxKeypair;
-  store: KnownNamespaceStore;
-  sendOverWire?: typeof sendFederatedOverWire;
-  runner?: SynthesisRunner;
-  notify: (method: string, params: unknown) => void;
-  sessionId: string;
-  /** Injectable clock for deterministic window tests; production omits it (defaults Date.now). */
-  now?: () => number;
-};
+export type HuddleContext = FederatedAgentContext;
 
 function lite(it: {
   title: string;
@@ -41,49 +30,18 @@ function lite(it: {
   return { title: it.title, snippet: it.snippet, service: it.service, modifiedAt: it.modifiedAt };
 }
 
-/** Classify a peer's items into the contribution buckets, skipping anything older than the cutoff. */
-function collectPeerItems(
-  contrib: HuddleContribution,
-  items: ReadonlyArray<{
-    type: string;
-    title: string;
-    snippet: string;
-    service: string;
-    modifiedAt: number;
-  }>,
-  cutoff: number,
-): void {
-  for (const it of items) {
-    if (it.modifiedAt < cutoff) continue;
-    if (it.type === "pr") contrib.prs.push(lite(it));
-    else if (it.type === "issue") contrib.tickets.push(lite(it));
-    else if (it.type === "incident") contrib.incidents.push(lite(it));
-  }
-}
-
-function aggregateContributions(
-  queryResults: Array<Awaited<ReturnType<typeof fanOutQuery>>>,
-  cutoff: number,
-  gaps: GapNote[],
-): HuddleContribution[] {
-  const byPeer = new Map<string, HuddleContribution>();
-  for (const q of queryResults) {
-    gaps.push(...q.gaps);
-    for (const peer of q.perPeer) {
-      const contrib =
-        byPeer.get(peer.peerId) ??
-        ({
-          peerId: peer.peerId,
-          who: peer.displayName,
-          prs: [],
-          tickets: [],
-          incidents: [],
-        } satisfies HuddleContribution);
-      collectPeerItems(contrib, peer.items, cutoff);
-      byPeer.set(peer.peerId, contrib);
-    }
-  }
-  return [...byPeer.values()];
+/** One teammate's items since the cutoff, by kind. */
+function contributionOf(peer: PeerQueryResult, cutoff: number): HuddleContribution {
+  const inWindow = peer.items.filter((it) => it.modifiedAt >= cutoff);
+  const ofType = (type: string): FederatedItemLite[] =>
+    inWindow.filter((it) => it.type === type).map(lite);
+  return {
+    peerId: peer.peerId,
+    who: peer.displayName,
+    prs: ofType("pr"),
+    tickets: ofType("issue"),
+    incidents: ofType("incident"),
+  };
 }
 
 export async function runHuddle(input: HuddleInput, ctx: HuddleContext): Promise<HuddleBrief> {
@@ -92,23 +50,14 @@ export async function runHuddle(input: HuddleInput, ctx: HuddleContext): Promise
   const sinceMs = input.sinceMs ?? DEFAULT_SINCE_MS;
   const cutoff = (ctx.now ?? Date.now)() - sinceMs;
 
-  const namespaces =
-    input.namespaces.length > 0
-      ? input.namespaces
-      : [...new Set(ctx.store.list().map((r) => r.namespace))];
-  pushFederationReachGaps(gaps, {
-    namespaceCount: namespaces.length,
-    peerCount: ctx.index.listLanPeers().length,
-  });
-
-  const deps = buildFanoutDeps(ctx);
-
-  const queryResults = await Promise.all(
-    namespaces.map((ns) =>
-      fanOutQuery(deps, { namespace: ns, purpose: "huddle", types: [...HUDDLE_TYPES] }),
-    ),
+  const spaces = spacesToAsk(input, ctx, gaps);
+  const shared = await askTeammates(
+    buildFanoutDeps(ctx),
+    spaces,
+    { purpose: "huddle", types: HUDDLE_TYPES },
+    gaps,
   );
-  const contributions = aggregateContributions(queryResults, cutoff, gaps);
+  const contributions = shared.map((peer) => contributionOf(peer, cutoff));
 
   return {
     kind: "huddle",

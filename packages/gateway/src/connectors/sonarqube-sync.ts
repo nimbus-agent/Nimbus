@@ -1,40 +1,17 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { createHotspotPass, type HotspotPass } from "./sonarqube-hotspot-sync.ts";
-import { mapSonarIssueToItem, stripTrailingSlashes } from "./sonarqube-issue-mapping.ts";
+import { stripTrailingSlashes } from "./sonarqube-issue-mapping.ts";
+import { type IssueRun, syncBatchIssues } from "./sonarqube-issue-walk.ts";
+import { Truncation } from "./sonarqube-limits.ts";
+import { listProjects, projectsForRun, sonarCursor } from "./sonarqube-projects.ts";
+import { StrayIds, sweepGoneProjects } from "./sonarqube-sweep.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "sonarqube";
-const CURSOR_PREFIX = "nimbus-sonarqube1:";
 const DEFAULT_API = "https://sonarcloud.io";
-const PAGE_SIZE = 100;
-const MAX_PAGES_PER_PROJECT = 20;
-/**
- * Two queries per batch, each with its own page cap so resolved volume can never push an open issue off
- * the end: every open issue as before, plus the resolved/closed VULNERABILITY issues, whose `resolution`
- * (false-positive, wontfix, fixed) is what the security findings store reads.
- */
-const ISSUE_QUERIES: readonly { readonly types: string; readonly statuses: string }[] = [
-  { types: "BUG,VULNERABILITY,CODE_SMELL", statuses: "OPEN,CONFIRMED,REOPENED" },
-  { types: "VULNERABILITY", statuses: "RESOLVED,CLOSED" },
-];
-
-type SonarCursorV1 = { pass: number };
-
-function encodeCursor(c: SonarCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const BATCH_SIZE = 50;
 
 export type SonarqubeSyncableOptions = {
   ensureSonarqubeMcpRunning: () => Promise<void>;
@@ -44,39 +21,6 @@ function sonarGet(ctx: SyncContext, token: string, base: string, path: string) {
   return connectorFetch(ctx, SERVICE_ID, `${base}${path}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
-}
-
-function extractProjectKeys(parsed: unknown): string[] {
-  const root = asRecord(parsed) ?? {};
-  const components = root["components"];
-  if (!Array.isArray(components)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const c of components) {
-    const row = asRecord(c);
-    if (row === undefined) {
-      continue;
-    }
-    const key = stringField(row, "key");
-    if (key !== undefined && key !== "") {
-      out.push(key);
-    }
-  }
-  return out;
-}
-
-function extractIssues(parsed: unknown): unknown[] {
-  const root = asRecord(parsed) ?? {};
-  const issues = root["issues"];
-  return Array.isArray(issues) ? issues : [];
-}
-
-function extractTotal(parsed: unknown): number {
-  const root = asRecord(parsed) ?? {};
-  const paging = asRecord(root["paging"]) ?? {};
-  const total = paging["total"];
-  return typeof total === "number" && Number.isFinite(total) ? Math.trunc(total) : 0;
 }
 
 interface SonarCreds {
@@ -98,6 +42,7 @@ async function loadSonarCreds(ctx: SyncContext): Promise<SonarCreds | null> {
 
 interface ProjectSyncOutcome {
   readonly upserted: number;
+  readonly deleted: number;
   readonly bytes: number;
 }
 
@@ -171,87 +116,22 @@ async function fetchScmUrls(
   return { urls, bytes };
 }
 
-async function syncProjects(
-  ctx: SyncContext,
-  creds: SonarCreds,
-  projectKeys: string[],
-  now: number,
-  hotspots: HotspotPass,
-): Promise<ProjectSyncOutcome> {
-  const scm = await fetchScmUrls(ctx, creds, projectKeys);
-  // The queries are independent: one's pages never depend on another's.
-  const done = await Promise.all(
-    ISSUE_QUERIES.map((query) => syncIssueQuery(ctx, creds, projectKeys, query, now, scm.urls)),
-  );
+/** What every batch of one run shares. */
+interface SonarRun extends IssueRun {
+  readonly creds: SonarCreds;
+  readonly hotspots: HotspotPass;
+}
+
+async function syncProjects(run: SonarRun, projectKeys: string[]): Promise<ProjectSyncOutcome> {
+  const scm = await fetchScmUrls(run.ctx, run.creds, projectKeys);
+  const issues = await syncBatchIssues(run, projectKeys, scm.urls);
   // After the batch's issues, with the same project links (no second `project_links` call).
-  const hot = await hotspots.run(projectKeys, scm.urls);
+  const hot = await run.hotspots.run(projectKeys, scm.urls);
   return {
-    upserted: done.reduce((n, d) => n + d.upserted, hot.upserted),
-    bytes: done.reduce((n, d) => n + d.bytes, scm.bytes + hot.bytes),
+    upserted: issues.upserted + hot.upserted,
+    deleted: issues.deleted + hot.deleted,
+    bytes: scm.bytes + issues.bytes + hot.bytes,
   };
-}
-
-async function syncIssueQuery(
-  ctx: SyncContext,
-  creds: SonarCreds,
-  projectKeys: string[],
-  query: { readonly types: string; readonly statuses: string },
-  now: number,
-  scmUrls: ReadonlyMap<string, string>,
-): Promise<ProjectSyncOutcome> {
-  let upserted = 0;
-  let bytes = 0;
-  for (let page = 1; page <= MAX_PAGES_PER_PROJECT; page += 1) {
-    const issuesParams = new URLSearchParams({
-      componentKeys: projectKeys.join(","),
-      types: query.types,
-      statuses: query.statuses,
-      ps: String(PAGE_SIZE),
-      p: String(page),
-    });
-    const outcome = await sonarGet(
-      ctx,
-      creds.token,
-      creds.base,
-      `/api/issues/search?${issuesParams.toString()}`,
-    );
-    bytes += outcome.bytes;
-    if (outcome.kind !== "ok") {
-      break;
-    }
-    const issues = extractIssues(outcome.parsed);
-    upserted += upsertSonarIssues(ctx, creds, issues, now, scmUrls);
-    const total = extractTotal(outcome.parsed);
-    if (issues.length < PAGE_SIZE || page * PAGE_SIZE >= total) {
-      break;
-    }
-  }
-  return { upserted, bytes };
-}
-
-function upsertSonarIssues(
-  ctx: SyncContext,
-  creds: SonarCreds,
-  issues: readonly unknown[],
-  now: number,
-  scmUrlByProjectKey: ReadonlyMap<string, string>,
-): number {
-  return upsertMapped(ctx, issues, (issue) =>
-    mapSonarIssueToItem(issue, {
-      baseUrl: creds.base,
-      organization: creds.organization,
-      syncedAt: now,
-      scmUrlByProjectKey,
-    }),
-  );
-}
-
-function buildComponentsPath(organization: string): string {
-  const params = new URLSearchParams({ qualifiers: "TRK", ps: String(PAGE_SIZE) });
-  if (organization !== "") {
-    params.set("organization", organization);
-  }
-  return `/api/components/search?${params.toString()}`;
 }
 
 export function createSonarqubeSyncable(options: SonarqubeSyncableOptions): Syncable {
@@ -267,39 +147,61 @@ export function createSonarqubeSyncable(options: SonarqubeSyncableOptions): Sync
         return syncNoopResult(cursor, t0);
       }
 
-      const projectsOutcome = await sonarGet(
-        ctx,
-        creds.token,
-        creds.base,
-        buildComponentsPath(creds.organization),
-      );
-      if (projectsOutcome.kind === "http_error") {
-        return syncPassCursorHttpEmpty(t0, projectsOutcome.bytes, cursor, pass1Cursor());
-      }
-      if (projectsOutcome.kind === "parse_error") {
-        return syncPassCursorParseEmpty(t0, projectsOutcome.bytes, pass1Cursor());
-      }
+      const get = (path: string) => sonarGet(ctx, creds.token, creds.base, path);
+      const truncation = new Truncation(ctx.logger);
+      const projects = await listProjects(get, creds.organization, truncation);
+      const slice = projectsForRun(projects.keys, cursor);
 
       const now = Date.now();
       let totalUpserted = 0;
-      let totalBytes = projectsOutcome.bytes;
-      const allProjectKeys = extractProjectKeys(projectsOutcome.parsed);
-      const batches = chunkArray(allProjectKeys, 50);
+      let totalDeleted = 0;
+      let totalBytes = projects.bytes;
+      const strays = new StrayIds(projects.keys);
       const hotspots = createHotspotPass({
         ctx,
         base: creds.base,
         organization: creds.organization,
         now,
-        get: (path) => sonarGet(ctx, creds.token, creds.base, path),
+        strays,
+        truncation,
+        get,
       });
 
-      for (const batch of batches) {
-        const projectOutcome = await syncProjects(ctx, creds, batch, now, hotspots); // NOSONAR S9382: each batch pages through its issues and upserts as it goes - concurrent batches would interleave those index writes nondeterministically through the shared SonarQube rate limiter
+      const run: SonarRun = {
+        ctx,
+        creds,
+        base: creds.base,
+        organization: creds.organization,
+        now,
+        hotspots,
+        strays,
+        truncation,
+        get,
+      };
+
+      for (const batch of chunkArray(slice.keys, BATCH_SIZE)) {
+        const projectOutcome = await syncProjects(run, batch); // NOSONAR S9382: each batch pages through its issues and upserts as it goes - concurrent batches would interleave those index writes nondeterministically through the shared SonarQube rate limiter
         totalUpserted += projectOutcome.upserted;
+        totalDeleted += projectOutcome.deleted;
         totalBytes += projectOutcome.bytes;
       }
 
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      if (projects.listed !== null) totalDeleted += sweepGoneProjects(ctx, projects.listed, strays);
+      if (slice.after !== undefined) {
+        ctx.logger.info(
+          { serviceId: SERVICE_ID, projectsLeft: slice.left },
+          "sonarqube: more projects are read in the next run",
+        );
+      }
+
+      return syncPassCursorSuccess(
+        t0,
+        totalBytes,
+        sonarCursor(slice.after),
+        totalUpserted,
+        totalDeleted,
+        truncation.reason,
+      );
     },
   };
 }

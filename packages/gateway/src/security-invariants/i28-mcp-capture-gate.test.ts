@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments, stripStringLiterals } from "../../../../scripts/structure-audit/lib.ts";
-import { grepRepo, read, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  grepRepo,
+  read,
+  readDirFiles,
+  readSplitModule,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 
 describe("I28 — MCP content enters only through the capture gate, in a fixed order", () => {
   test("AD7a: a proposer label's source is display only: named by the modules that store, show or report it, and compared by none of the gate's steps (I28, D-AD-13)", async () => {
@@ -8,7 +14,11 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       (f) => f.startsWith("packages/gateway/src/") && !/\.test\.ts$|test-helpers\.ts$/.test(f),
     );
     expect(files).toEqual([
-      "packages/gateway/src/audit/agent-door-proof.ts",
+      "packages/gateway/src/audit/agent-door-proof/capture-histories.ts",
+      "packages/gateway/src/audit/agent-door-proof/group-counts.ts",
+      "packages/gateway/src/audit/agent-door-proof/list-by-door.ts",
+      "packages/gateway/src/audit/agent-door-proof/report-types.ts",
+      "packages/gateway/src/audit/agent-door-proof/row-classification.ts",
       "packages/gateway/src/engine/executor/audit-shape.ts",
       "packages/gateway/src/engine/proposer-block.ts",
       "packages/gateway/src/engine/types.ts",
@@ -65,7 +75,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       "deps.store.countCreatedSince(",
       "deps.store.countPendingActions(",
       "deps.store.countPendingNative(",
-      "deps.db.transaction(",
+      "dbTransaction(deps.db",
     ];
     const idx = order.map((s) => body.indexOf(s));
     expect(idx.every((i) => i >= 0)).toBe(true);
@@ -94,22 +104,25 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
   test("both namespaces are LAN-forbidden; only the two owner reads reach the Tauri allowlist", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures"/);
-    const tauri = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const tauri = await readTauriBridge();
     // Every `"capture(s).x",` ENTRY line in the Rust file: the read-only desktop Captures page
     // (2026-10-16) reaches captures.list/get; no owner verb and no MCP-client method ever does.
     const entries = [...tauri.matchAll(/^\s*"(captures?\.[A-Za-z]+)",\s*$/gm)].map((m) => m[1]);
     expect(entries).toEqual(["captures.get", "captures.list"]);
   });
 
-  test("AD2: approvals is LAN-forbidden by namespace and is on no Tauri allowlist entry line", async () => {
+  test("AD2: approvals is LAN-forbidden by namespace; the renderer may read and decline, never approve", async () => {
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/"capture",\s*"captures",[\s\S]*?"approvals"/);
-    const tauri = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const tauri = await readTauriBridge();
     // Entry lines only: the Rust negative test asserts these names without a trailing comma line.
-    expect([
-      ...tauri.matchAll(/^\s*"(approvals\.[A-Za-z]+|capture\.mine|capture\.describe)",\s*$/gm),
-    ]).toEqual([]);
-    expect(tauri).toContain("fn allowlist_approvals_never_renderer()");
+    expect(
+      [
+        ...tauri.matchAll(/^\s*"(approvals\.[A-Za-z]+|capture\.mine|capture\.describe)",\s*$/gm),
+      ].map((m) => m[1]),
+    ).toEqual(["approvals.decline", "approvals.get", "approvals.list"]);
+    expect(tauri).toContain("fn allowlist_approvals_reads_and_decline_never_approve()");
+    expect(tauri).toContain('assert!(!is_method_allowed("approvals.approve"));');
   });
 
   test("capture items are never extraction input", async () => {
@@ -153,7 +166,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       'row.state !== "proposed"',
       "missingItem(",
       "assertAcceptable(",
-      "deps.db.transaction(",
+      "dbTransaction(deps.db",
     ];
     const idx = order.map((s) => body.indexOf(s));
     expect(idx.every((i) => i >= 0)).toBe(true);
@@ -262,46 +275,49 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     const rpc = stripComments(await read("packages/gateway/src/ipc/capture-rpc.ts"));
     expect(rpc).not.toContain("createActionDestinationRefusal");
     expect(rpc).not.toContain("actDoorRefusal");
-    const runtime = stripComments(
-      await read("packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts"),
-    );
+    const door = "packages/gateway/src/connectors/connector-writes/agent-door-runtime.ts";
+    const runtime = stripComments(await read(door));
     const helper = runtime.slice(runtime.indexOf("const approvedRefusal = ("));
     const helperBody = helper.slice(0, helper.indexOf("\n  };\n"));
     expect(helperBody).toContain(
       "return modelWriteRefusal(row.toolId, input, { chatops, kb: deps.tribalKbConfig() });",
     );
-    expect(runtime).not.toContain("actDoorRefusal");
-    const refusals = stripComments(
-      await read("packages/gateway/src/connectors/connector-writes/model-write-refusals.ts"),
-    );
-    expect(refusals).not.toContain("actDoorRefusal");
+    const checks = "packages/gateway/src/connectors/connector-writes/model-write-refusals.ts";
+    for (const facade of [door, checks]) {
+      expect(stripComments(await readSplitModule(facade)), facade).not.toContain("actDoorRefusal");
+    }
+    const refusals = stripComments(await read(checks));
     const model = refusals.slice(refusals.indexOf("export function modelWriteRefusal("));
     const first = model.indexOf(
       "= messagingDestinationRefusal(toolId, input, { chatops: ctx.chatops });",
     );
     expect(first).toBeGreaterThan(0);
     expect(model.slice(0, model.indexOf("\n}\n"))).toContain(
-      "return knowledgeBaseRefusal(toolId, input, ctx.kb);",
+      "const kb = knowledgeBaseRefusal(toolId, input, ctx.kb);",
     );
   });
 
-  test("B3 (OR-B3-1, review fix 2): assemble wires the act door with TWO accessors, the KB one the same as platform.tribalKbConfig, loaded before the capture gate", async () => {
+  test("B3 (OR-B3-1, review fix 2): the act door is wired with TWO accessors, the KB one the same as platform.tribalKbConfig, loaded before the capture gate", async () => {
     const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    expect(assemble).toContain("actionDestinationRefusal: agentDoor.refusal,");
-    expect(assemble).toMatch(
-      /enforcedPolicy: \(\) => policyGate\.enforced\(\),\s*listServerTools:/,
+    const door = stripComments(
+      await read("packages/gateway/src/platform/assemble/capture-door-boot.ts"),
     );
-    expect(assemble).toMatch(
-      /tribalKbConfig: \(\) => tribalKbConfigOf\(tribalCfg, tribalUnreadable\),/,
-    );
+    expect(door).toContain("actionDestinationRefusal: agentDoor.refusal,");
+    expect(door).toMatch(/enforcedPolicy: \(\) => policyGate\.enforced\(\),\s*listServerTools:/);
+    const kb = "tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),";
+    for (const src of [door, assemble]) expect(src).toContain(kb);
     const load = assemble.indexOf(
       "const tribalCfg = loadNimbusTribalFromConfigDir(paths.configDir);",
     );
-    const gate = assemble.indexOf("const captureGate: CaptureGateDeps = {");
+    const gate = assemble.indexOf("const captureDoor = createCaptureDoor({");
     expect(load).toBeGreaterThan(0);
     expect(gate).toBeGreaterThan(load);
+    expect(assemble.slice(gate, assemble.indexOf("});", gate))).toMatch(
+      /\stribalCfg,\s+tribalUnreadable,\s/,
+    );
     // Loaded once: the act door and the platform accessor read the same value.
     expect(assemble.split("loadNimbusTribalFromConfigDir(paths.configDir)")).toHaveLength(2);
+    expect(door).not.toContain("loadNimbusTribalFromConfigDir");
   });
 
   test("act door: acceptCapture routes an action row to an acceptAction CALL, after the owner check", async () => {
@@ -398,8 +414,10 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     // buildActDeps, so the flag and the wrapper it vouches for have ONE producer.
     // Phase 10 IC5a: the incident remediation executor (gateway-main.ts) is the third user: its consent takes
     // a human answer only, so `--yes`, a script and an old client cannot approve an engine-proposed action.
+    // Customer-data guard slice 2 (I67): `guard.reveal`'s approval (guard/guard-actions.ts) is the fourth.
     expect(users.sort()).toEqual([
       "packages/gateway/src/gateway-main.ts",
+      "packages/gateway/src/guard/guard-actions.ts",
       "packages/gateway/src/ipc/capture-rpc.ts",
       "packages/gateway/src/ipc/server/dispatchers/platform-rpcs.ts",
     ]);

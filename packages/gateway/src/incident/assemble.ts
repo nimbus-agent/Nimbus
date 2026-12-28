@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import { serviceFreshness } from "../agents/_lib/briefing-sources.ts";
 import type { IncidentBrief, IncidentDataBrief } from "../agents/_lib/incident-types.ts";
 import { synthesize } from "../agents/_lib/synthesize.ts";
+import { CI_BY_PROVIDER } from "../graph/deployment-edges.ts";
 import { CREATED_KEY } from "../index/item-history.ts";
 import { loadServiceHistoryStarts } from "../index/item-history-at.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { byCodeUnit, canonicalJson } from "../util/canonical-json.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import { erasureGeneration } from "./erasure-generation.ts";
 import {
   type BindingBlock,
@@ -78,18 +80,6 @@ type ItemRow = {
   url: string | null;
   metadata: string | null;
 };
-
-function parseMeta(raw: string | null): Record<string, unknown> | null {
-  if (raw === null) return null;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function assigneeCountOf(
   service: TriggerService,
@@ -210,9 +200,10 @@ function freshnessOf(
 ): Freshness {
   const ids = new Set<string>([record.trigger.service]);
   if (record.binding.bound) ids.add("github");
-  // The providers of the change evidence actually shown (a GitLab pull request, a Jenkins run) report their own sync time.
   const change = record.change;
-  if (change.deployment !== null) ids.add(change.deployment.provider);
+  // A deployment is reported, never synced: what can lag behind is the connector that brings its CI run.
+  const ciService = CI_BY_PROVIDER[change.deployment?.provider ?? ""]?.service;
+  if (ciService !== undefined) ids.add(ciService);
   if (change.pr !== null) ids.add(change.pr.service);
   if (change.ci !== null) ids.add(change.ci.service);
   const chat = serviceFreshness(db, CHAT_SERVICES);
@@ -364,7 +355,7 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
 }
 
 function loadEvidence(deps: AssembleDeps, row: ItemRow, service: TriggerService): Evidence {
-  const meta = parseMeta(row.metadata);
+  const meta = parseJsonObject(row.metadata);
   const facts = triggerFacts({ service, metadata: row.metadata });
   const configs = deps.loadServiceConfigs();
   const bound = bindTrigger(buildServiceIdentityResolver(configs), configs, {

@@ -1,0 +1,25 @@
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { probeConnectorSecret, readConnectorSecret } from "./connector-vault.ts";
+import { resolveGithubBase } from "./github-api-base.ts";
+
+/**
+ * Which GitHub the stored token is for. `unreadable`: the address of an Enterprise Server may be
+ * stored and cannot be read (a macOS keychain item of another build, a locked keychain, a Vault
+ * error), so the token must not be sent to github.com.
+ */
+export type GithubHost = "dotcom" | "enterprise" | "unreadable";
+
+export async function githubHostFromVault(vault: NimbusVault): Promise<GithubHost> {
+  try {
+    const stored = await readConnectorSecret(vault, "github", "api_base");
+    if (stored !== null) {
+      const base = resolveGithubBase(stored);
+      return base.ok && base.host === null ? "dotcom" : "enterprise";
+    }
+    // The macOS and Linux Vaults give null for an item they could not read, as for one that is not there.
+    const probe = await probeConnectorSecret(vault, "github", "api_base");
+    return probe === "absent" ? "dotcom" : "unreadable";
+  } catch {
+    return "unreadable";
+  }
+}

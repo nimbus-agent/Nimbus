@@ -37,7 +37,7 @@ The gated action types are defined as a `ReadonlySet` frozen with
 code can add to it or remove from it after the process starts.
 
 The action types fall into the following categories. Every action in these
-categories **always** triggers a consent prompt, with no exceptions:
+categories triggers a consent prompt, unless a standing approval rule you made covers it:
 
 ### File writes, moves, and deletes
 
@@ -82,8 +82,8 @@ IPC gate by design and are audited separately.
 
 ### Connector and data operations
 
-Removing a connector, installing an extension, re-indexing a connector, and
-exporting or deleting service data from the local index.
+Removing a connector, installing an extension, re-indexing a connector at full
+depth, and exporting or deleting service data from the local index.
 
 ### Third-party tools: user MCP servers and extensions
 
@@ -100,7 +100,7 @@ assistant may propose calls to its tools, and each one still raises the prompt.
 ### Adding a new action type to the set
 
 The frozen set is a source-code constant in
-`packages/gateway/src/engine/executor.ts`. To add a new action type, a
+`packages/gateway/src/engine/executor/hitl-required.ts`. To add a new action type, a
 developer must edit the file, pass code review (which checks the corresponding
 security invariant test in
 `packages/gateway/src/security-invariants/`), and ship a release.
@@ -121,8 +121,10 @@ asking:
 - Listing people, threads, channels, or repositories
 - Running `nimbus query` or `nimbus ask` questions
 
-The principle: **only actions that change state outside Nimbus require consent.**
-Reading data — even from a cloud API — does not.
+The principle: **a write, deletion or export that the assistant proposes
+requires consent, and so do `nimbus data export` and `nimbus data delete`.** Some
+commands you type yourself, such as `nimbus clip delete` and `nimbus audit export`,
+run without a consent prompt. Reading data — even from a cloud API — needs none.
 
 ---
 
@@ -133,50 +135,26 @@ prompt. The prompt shows a structured preview of the action: the action type,
 the target resource, and the full payload — not a LLM-generated summary but the
 actual parameters that will be sent to the connector.
 
-### Tauri desktop app (not released yet)
+### Desktop app
 
-The desktop app has not been released, so today the consent prompt reaches you in the CLI
-or the VS Code extension (below). In the desktop app as built, a dedicated HITL popup window appears above all other windows. It shows the
+A dedicated HITL popup window appears above all other windows. It shows the
 action type, a structured diff-style preview of the payload, and two buttons:
-**Approve** and **Reject**. The agent waits until you respond; no timeout.
+**Approve** and **Reject**. If nobody answers within two
+minutes, the action is refused and nothing runs.
 
 <Image src={hitlPopupImg} alt="HITL popup window showing a file.create action" />
 
 ### CLI
 
-An inline prompt interrupts the streaming output:
-
-```
-[HITL] file.create on Google Drive
-  path: /Reports/Q3-summary.md
-  size: 2.1 KB
-
-[a]pprove  [r]eject  [d]etails  [q]uit
-```
-
-Press `a` to approve, `r` to reject, `d` to see the full JSON payload, or `q`
-to quit the current agent session (all remaining gated actions are rejected).
+The CLI prints the action under the streaming output and asks a yes/no
+question. Yes approves it; No or `Ctrl+C` refuses it. A few writes ask you to
+type a given text exactly instead.
 
 ### VS Code extension
 
 An inline consent card appears in the chat panel when it is focused. If the
-panel is not in the foreground, a VS Code information-message toast notifies you
-that consent is waiting — click it to bring the panel into focus and review the
-action.
-
----
-
-## Multi-action batches
-
-When the agent plans multiple gated actions in a single session, the consent
-prompt shows the **full batch** up front so you can review the scope of what
-is about to happen. You can approve all, reject all, or approve some and reject
-others.
-
-**Partial approval:** if you reject one action in a batch, any subsequent
-actions that depend on the rejected step are automatically marked `skipped` —
-not `failed`. The agent does not retry rejected actions. It continues executing
-the approved steps and reports what was skipped in the final response.
+panel is not focused, a VS Code notification with **Approve**, **Reject** and
+**View Details** buttons asks you there.
 
 ---
 
@@ -191,7 +169,7 @@ any historical row is modified or deleted, subsequent hashes will not verify.
 
 ```bash
 nimbus audit verify
-nimbus audit verify --full      # checks every row, not just the tail
+nimbus audit verify --full      # from the first row, not only since the last verify
 ```
 
 **Export for compliance or incident review:**
@@ -201,7 +179,9 @@ nimbus audit export --output /tmp/nimbus-audit.json
 ```
 
 The export is a JSON array of audit records with timestamps, action types,
-payload hashes, consent decisions, and the hash chain values.
+the recorded action details, consent decisions, and the hash chain values. It
+holds at most 10,000 records, the oldest first: on a longer log the newest
+records are not in it.
 
 ---
 
@@ -216,17 +196,29 @@ payload hashes, consent decisions, and the hash chain values.
 - HITL does not replace your operational judgement. If an approval prompt
   describes a `kubernetes.deployment.scale` action targeting your production
   cluster, only you can decide whether that is appropriate right now.
-- HITL does not offer standing approvals in v0.1.0. Every gated action requires
-  a one-shot decision. Scoped standing approvals for recurring workflows
-  arrived later, in Phase 10; in v0.1.0 every action in the frozen set requires a
-  per-instance consent.
+- Every gated action needs its own decision. The one exception is a standing
+  approval rule that you create for one write step of a saved workflow
+  (`nimbus approve add`).
 </Aside>
 
 ### Outside agents
 
-A coding agent connected through `nimbus mcp-server` can propose a write; it runs only after you approve it with `nimbus approvals <id>`. That guard has limits, and they are stated here in full:
+A coding agent connected through `nimbus mcp-server` can propose a write; it runs only after you approve it with `nimbus approvals <id>`, or on the Approvals page of the desktop app. The app first shows the whole action in dialogs your operating system draws, so its own web page cannot approve anything alone. To allow approvals only there, set `approve_in = "desktop"` under `[mcp_sink]` in `nimbus.toml` and restart the gateway. That guard has limits, and they are stated here in full:
 
-The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. Until desktop approval ships, an agent that can run commands in your terminal can still approve its own proposals.
+The agent door guards writes that pass through Nimbus. An agent that holds its own credentials, or can run commands, can act without it. The ledger records the actions Nimbus dispatches, not network traffic. The proposer's name is not verified. An agent that can run commands in your terminal can still approve its own proposals.
+
+---
+
+## If your machine may be compromised: `nimbus panic`
+
+If you think someone copied data off your laptop, `nimbus panic` closes every door Nimbus controls in one audited operation: it stops LAN federation and ChatOps, deletes every HTTP API, web-clipper, agent and SCIM token, revokes every delegation, federated grant and LAN pairing, and rotates the identity and signing keys. It then lists every connector credential it holds and where to rotate it at the provider, which panic cannot do for you.
+
+```bash
+nimbus panic --plan --out panic-card.txt   # prepare: a card with no secrets in it, to keep elsewhere
+nimbus panic                               # type `panic` to confirm
+```
+
+If the laptop itself is gone, run `nimbus team revoke-peer <fingerprint>` on each of your other machines (the fingerprint is on the panic card), and `nimbus policy freeze` on any machine that pinned it as its policy anchor. Panic keeps LAN and ChatOps off only until the gateway stops: on the next start they come up from `nimbus.toml` again. LAN admits no one (every pairing was removed), but ChatOps runs on the same bot credentials, so rotate them at Slack or Teams, or disable `[chatops]`, before you restart. Every flag, exit code and stated limit is in the [CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/security.md#nimbus-panic).
 
 ---
 
@@ -236,16 +228,16 @@ The agent door guards writes that pass through Nimbus. An agent that holds its o
   <LinkCard
     title="Watchers"
     href="/user-guide/watchers/"
-    description="Trigger automated agent runs when indexed data matches a condition."
+    description="Rules that notify you when something changes in your indexed data."
   />
   <LinkCard
     title="Workflows"
     href="/user-guide/workflows/"
-    description="Chain multi-step actions into reusable, parameterised workflows."
+    description="Named multi-step recipes: saved, repeatable and dry-runnable."
   />
   <LinkCard
     title="Profiles"
     href="/user-guide/profiles/"
-    description="Separate work and personal contexts with named configuration profiles."
+    description="Switch between named sets of settings."
   />
 </CardGrid>

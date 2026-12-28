@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { isWindowsNamedPipe } from "./dirs.ts";
 import { PlatformInitError } from "./errors.ts";
-import type { PlatformPaths } from "./paths.ts";
+import type { PlatformFolders } from "./paths.ts";
 
 /**
  * The demo root — a second, throwaway Nimbus inside `<realDataDir>/demo` (invariant I41).
@@ -67,11 +67,14 @@ export function demoSocketPathFor(realSocketPath: string, demoRoot: string): str
 }
 
 /** Every path relocated inside `<realDataDir>/demo`; no real path lies inside it (I41 clause 1). */
-export function deriveDemoPaths(real: PlatformPaths): PlatformPaths {
+export function deriveDemoPaths(real: PlatformFolders): PlatformFolders {
   const root = demoRootFor(real.dataDir);
   const dataDir = join(root, "data");
+  const configDir = join(root, "config");
   return {
-    configDir: join(root, "config"),
+    runtimeDir: dataDir,
+    baseConfigDir: configDir,
+    configDir,
     dataDir,
     logDir: join(dataDir, "logs"),
     socketPath: demoSocketPathFor(real.socketPath, root),

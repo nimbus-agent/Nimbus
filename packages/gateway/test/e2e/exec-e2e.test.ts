@@ -210,6 +210,9 @@ describe("nimbus exec e2e (real gateway subprocess)", () => {
 
   beforeAll(async () => {
     const paths = {
+      runtimeDir: join(tmp, "data"),
+      baseConfigDir: join(tmp, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmp, "config"),
       dataDir: join(tmp, "data"),
       logDir: join(tmp, "logs"),

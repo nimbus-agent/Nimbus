@@ -1,4 +1,5 @@
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { SANDBOX_ASYMMETRY_URL } from "../../lib/docs-links.ts";
 import { stripControlChars } from "../../lib/strip-control-chars.ts";
 import { verifiedPublisherLine } from "../../lib/verified-publisher-text.ts";
 import { authorMetadataLines } from "../author-metadata-lines.ts";
@@ -160,7 +161,7 @@ function printExtensionInfo(
   for (const line of installedEvidenceLines(e)) console.log(line);
   for (const line of installedProvenanceLines(e.installedProvenance)) console.log(line);
   console.log(formatNetworkIsolationLine(sandboxCap));
-  console.log("  See: docs/sandbox.md#platform-asymmetry");
+  console.log(`  See: ${SANDBOX_ASYMMETRY_URL}`);
   // Any reason the gateway attached — pre-T2 or signature (I16) — is printed verbatim. The
   // condition used to name `needs_reinstall` specifically, which is why a signature failure
   // reached this far and then dropped its own explanation on the floor.

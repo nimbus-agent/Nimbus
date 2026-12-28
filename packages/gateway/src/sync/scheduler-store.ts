@@ -65,20 +65,19 @@ export function upsertSchedulerRegistration(
   }
 }
 
-export function updateSchedulerState(
-  db: Database,
-  params: {
-    serviceId: string;
-    cursor: string | null;
-    intervalMs: number;
-    lastSyncAt: number | null;
-    nextSyncAt: number | null;
-    status: PersistedSchedulerStatus;
-    errorMsg: string | null;
-    consecutiveFailures: number;
-    paused: boolean;
-  },
-): void {
+export type SchedulerStateUpdate = {
+  serviceId: string;
+  cursor: string | null;
+  intervalMs: number;
+  lastSyncAt: number | null;
+  nextSyncAt: number | null;
+  status: PersistedSchedulerStatus;
+  errorMsg: string | null;
+  consecutiveFailures: number;
+  paused: boolean;
+};
+
+export function updateSchedulerState(db: Database, params: SchedulerStateUpdate): void {
   dbRun(
     db,
     `UPDATE scheduler_state SET
@@ -100,6 +99,36 @@ export function updateSchedulerState(
       params.errorMsg,
       params.consecutiveFailures,
       params.paused ? 1 : 0,
+      params.serviceId,
+    ],
+  );
+}
+
+/** What a finished run records: everything but the owner's own settings, the pause and the interval. */
+export type SchedulerRunRecord = Omit<SchedulerStateUpdate, "paused" | "intervalMs">;
+
+/**
+ * Writes a finished run's record. `paused` and `interval_ms` are not touched: the run read its row
+ * when it started, and the owner may have paused the connector or changed the interval since.
+ */
+export function recordSchedulerRun(db: Database, params: SchedulerRunRecord): void {
+  dbRun(
+    db,
+    `UPDATE scheduler_state SET
+       cursor = ?,
+       last_sync_at = ?,
+       next_sync_at = ?,
+       status = ?,
+       error_msg = ?,
+       consecutive_failures = ?
+     WHERE service_id = ?`,
+    [
+      params.cursor,
+      params.lastSyncAt,
+      params.nextSyncAt,
+      params.status,
+      params.errorMsg,
+      params.consecutiveFailures,
       params.serviceId,
     ],
   );
@@ -201,6 +230,21 @@ export function listAllSchedulerStates(db: Database): SchedulerStateRow[] {
     }
   }
   return out;
+}
+
+/** What the dispatcher reads for every service on every tick: no cursor, which can be large. */
+export type SchedulerDueRow = Pick<
+  SchedulerStateRow,
+  "service_id" | "next_sync_at" | "status" | "paused"
+>;
+
+export function listSchedulerDueRows(db: Database): SchedulerDueRow[] {
+  return db
+    .query(
+      `SELECT service_id, next_sync_at, status, paused FROM scheduler_state
+        WHERE status IN ('ok', 'backoff', 'error') ORDER BY service_id ASC`,
+    )
+    .all() as SchedulerDueRow[];
 }
 
 /** Writes ONLY the cursor; status, failure count and last/next sync times are left as they are. */

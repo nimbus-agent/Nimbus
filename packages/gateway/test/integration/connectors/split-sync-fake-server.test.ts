@@ -278,16 +278,30 @@ describe("split-sync against a Bun.serve fake Admin API", () => {
     expect(meta[0]?.["workspace_name"]).toBe("ws-a");
   });
 
-  test("a workspace list that is not JSON, or has no objects, upserts nothing and asks for no splits", async () => {
-    for (const raw of ["<html>not json</html>", JSON.stringify({ items: [] })]) {
-      h?.cleanup();
-      h = startHarness({ workspaces: [], workspacesRaw: raw, splitsByWorkspace: {} });
-      await h.vault.set("split.api_key", "fake-split-key");
-      const result = await syncable().sync(h.ctx, null);
-      expect(result.itemsUpserted).toBe(0);
-      expect(result.cursor?.startsWith("nimbus-split1:")).toBe(true);
-      expect(h.requests.some((r) => r.path.startsWith("/internal/api/v2/splits/"))).toBe(false);
-    }
+  test("a workspace list that is not JSON fails the run and asks for no splits", async () => {
+    h = startHarness({
+      workspaces: [],
+      workspacesRaw: "<html>not json</html>",
+      splitsByWorkspace: {},
+    });
+    await h.vault.set("split.api_key", "fake-split-key");
+    await expect(syncable().sync(h.ctx, null)).rejects.toThrow(
+      "split workspaces: the answer was not JSON",
+    );
+    expect(h.requests.some((r) => r.path.startsWith("/internal/api/v2/splits/"))).toBe(false);
+  });
+
+  test("a workspace list with no objects upserts nothing and asks for no splits", async () => {
+    h = startHarness({
+      workspaces: [],
+      workspacesRaw: JSON.stringify({ items: [] }),
+      splitsByWorkspace: {},
+    });
+    await h.vault.set("split.api_key", "fake-split-key");
+    const result = await syncable().sync(h.ctx, null);
+    expect(result.itemsUpserted).toBe(0);
+    expect(result.cursor?.startsWith("nimbus-split1:")).toBe(true);
+    expect(h.requests.some((r) => r.path.startsWith("/internal/api/v2/splits/"))).toBe(false);
   });
 
   test("a failing split page stops that workspace only; the next one is still synced", async () => {
@@ -310,9 +324,9 @@ describe("split-sync against a Bun.serve fake Admin API", () => {
     expect((await syncable().sync(h.ctx, "c")).cursor).toBe("c");
     expect(h.requests).toHaveLength(0);
     await h.vault.set("split.api_key", "fake-split-key");
-    const result = await syncable().sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-split1:")).toBe(true);
+    await expect(syncable().sync(h.ctx, null)).rejects.toThrow(
+      "split workspaces: HTTP 401, sign in again",
+    );
   });
   test("reads each environment's definitions and records the latest lastUpdateTime per split", async () => {
     h = startHarness({

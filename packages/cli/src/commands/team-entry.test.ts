@@ -14,12 +14,20 @@ test("schedule is routed without its verb; listen and everything else keep their
     schedule: async (a: string[]) => void seen.push(`schedule:${a.join(" ")}`),
     listen: async (a: string[]) => void seen.push(`listen:${a.join(" ")}`),
     team: async (a: string[]) => void seen.push(`team:${a.join(" ")}`),
+    revokePeer: async (a: string[]) => void seen.push(`revoke:${a.join(" ")}`),
   };
   await routeTeam(["schedule", "peer:aa", "--from", "now"], deps);
   await routeTeam(["listen"], deps);
   await routeTeam(["pair", "h", "c"], deps);
   await routeTeam([], deps);
-  expect(seen).toEqual(["schedule:peer:aa --from now", "listen:listen", "team:pair h c", "team:"]);
+  await routeTeam(["revoke-peer", "laptop"], deps);
+  expect(seen).toEqual([
+    "schedule:peer:aa --from now",
+    "listen:listen",
+    "team:pair h c",
+    "team:",
+    "revoke:laptop",
+  ]);
 });
 
 test("a listening client declares the CLI kind and registers the prompt after connecting", async () => {
@@ -71,14 +79,15 @@ test("listenIo wraps whatever connection it is given and passes the other seams 
   expect(exits).toEqual([3]);
 });
 
-test("the default deps route all three verbs, and runTeamEntry uses the ones it is given", async () => {
+test("the default deps route all four verbs, and runTeamEntry uses the ones it is given", async () => {
   const d = defaultTeamEntryDeps();
-  expect(Object.keys(d).sort()).toEqual(["listen", "schedule", "team"]);
+  expect(Object.keys(d).sort()).toEqual(["listen", "revokePeer", "schedule", "team"]);
   const seen: string[] = [];
   await runTeamEntry(["schedule", "x"], {
     schedule: async (a) => void seen.push(a.join(",")),
     listen: async () => {},
     team: async () => {},
+    revokePeer: async () => {},
   });
   expect(seen).toEqual(["x"]);
 });

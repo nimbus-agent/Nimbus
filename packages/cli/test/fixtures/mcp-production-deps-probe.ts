@@ -1,6 +1,6 @@
 /**
  * Child-process probe for `createProductionDeps` (`src/mcp/adapter.ts`), driven by
- * `src/mcp/adapter.coverage.test.ts`.
+ * `src/mcp/adapter.production-deps-probe.test.ts`.
  *
  * It runs in a FRESH bun process because the production deps read `lib/gateway-process.ts` and
  * `ipc-client/index.ts`, and `test/helpers/cli-mocks.ts` replaces both with a process-global
@@ -20,7 +20,7 @@ import { dirname, isAbsolute, relative } from "node:path";
 
 import { gatewayStatePath } from "../../src/lib/gateway-process.ts";
 import { createProductionDeps } from "../../src/mcp/adapter.ts";
-import { getCliPlatformPaths } from "../../src/paths.ts";
+import { requireProfilePaths } from "../../src/paths.ts";
 
 const [root = "", liveSocket = "", deadSocket = ""] = process.argv.slice(2);
 if (root === "" || liveSocket === "" || deadSocket === "") {
@@ -42,7 +42,7 @@ function isInside(parent: string, path: string): boolean {
 
 /** The state path the production deps will read — or exit 3 when it lies outside `root`. */
 function isolatedStatePath(): string {
-  const statePath = gatewayStatePath(getCliPlatformPaths());
+  const statePath = gatewayStatePath(requireProfilePaths());
   if (!isInside(root, statePath) && !isInside(realpathSync(root), statePath)) {
     process.stderr.write(`refusing: gateway state path ${statePath} is outside ${root}\n`);
     process.exit(3);

@@ -7,7 +7,6 @@ import {
   type ActGateDeps,
   acceptAction,
   classifyActionError,
-  outcomeRefOf,
   reconcileActionsAtBoot,
 } from "./capture-act.ts";
 import { type CaptureCapability, resolveCaptureCapability } from "./capture-capability.ts";
@@ -119,6 +118,30 @@ describe("acceptAction — ordered refusals", () => {
   test("2 an mcp client is refused", async () => {
     expect(await code(acceptAction(deps, MCP, row(), act({ status: "rejected" })))).toBe(
       "ERR_CAPTURE_FORBIDDEN_CLIENT",
+    );
+  });
+  test("2c approve_in = desktop: every kind but ui is refused before anything is checked or claimed", async () => {
+    if (!cap.enabled) throw new Error("the capability is on in this test");
+    cap = { ...cap, config: { ...cap.config, approveIn: "desktop" } };
+    let checked = 0;
+    const watched: ActGateDeps = {
+      ...deps,
+      isServiceConfigured: () => {
+        checked += 1;
+        return Promise.resolve(true);
+      },
+    };
+    for (const kind of ["cli", "unknown"] as const) {
+      const a = act({ status: "ok", result: {} });
+      expect(await code(acceptAction(watched, { ...OWNER, kind }, row(), a))).toBe(
+        "ERR_CAPTURE_APPROVE_IN_DESKTOP",
+      );
+      expect(a.calls).toHaveLength(0);
+    }
+    expect([checked, row().state]).toEqual([0, "proposed"]);
+    const a = act({ status: "ok", result: {} });
+    expect((await acceptAction(watched, { ...OWNER, kind: "ui" }, row(), a)).state).toBe(
+      "executed",
     );
   });
   test("3 at expires_at exactly: expired + audited + refused EXPIRED (Review Focus 2)", async () => {
@@ -309,14 +332,15 @@ describe("pure helpers", () => {
       "ERR_ACTION_TOOL_NOT_FOUND",
     );
     expect(classifyActionError("weird")).toBe("ERR_ACTION_DISPATCH");
-  });
-  test("outcomeRefOf: https only, ≤ 512, field order url > html_url > webUrl > permalink", () => {
-    expect(outcomeRefOf({ permalink: "https://b", url: "https://a" })).toBe("https://a");
-    expect(outcomeRefOf({ url: "http://a", html_url: "https://h" })).toBe("https://h");
-    expect(outcomeRefOf({ url: `https://${"a".repeat(600)}` })).toBeUndefined();
-    expect(outcomeRefOf({ url: "javascript:alert(1)" })).toBeUndefined();
-    expect(outcomeRefOf([{ url: "https://a" }])).toBeUndefined();
-    expect(outcomeRefOf(null)).toBeUndefined();
+    // A connector's own words never say that nothing was sent.
+    class ClientError extends Error {}
+    for (const text of [
+      "Tool not found",
+      "x has no execute implementation",
+      "x exceeded 5ms timeout",
+    ]) {
+      expect(classifyActionError(new ClientError(text)), text).toBe("ERR_ACTION_DISPATCH");
+    }
   });
 });
 

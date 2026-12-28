@@ -1,11 +1,10 @@
 import type { Database } from "bun:sqlite";
-import pino from "pino";
-
-import { dbExec, dbRun } from "../db/write.ts";
+import { dbExec, dbRun, dbTransaction } from "../db/write.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { EMBEDDING_V6_MIGRATION_SQL } from "./embedding-v6-sql.ts";
 import { VEC_ITEMS_1536_V30_SCHEMA_SQL } from "./vec-items-1536-v30-sql.ts";
 
-const log = pino({
+const log = scrubbedPino({
   name: "vec-tables-heal",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });
@@ -58,7 +57,7 @@ export function healVecTables(db: Database, userVersion: number): VecTablesHealO
     return { created: [], missing: [] };
   }
   try {
-    db.transaction(() => {
+    dbTransaction(db, () => {
       // Order matters: V30's SQL replaces the 384 delete trigger with the dim-aware one, so when
       // the database is past V30 it must be the SQL that runs, never V6's whole script (which would
       // leave the older, dim-blind trigger in place until the next V30-style rewrite).
@@ -78,7 +77,7 @@ export function healVecTables(db: Database, userVersion: number): VecTablesHealO
           [t.dims],
         );
       }
-    })();
+    });
   } catch (err) {
     log.warn(
       { err: err instanceof Error ? err.message : String(err) },

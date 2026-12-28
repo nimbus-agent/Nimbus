@@ -25,11 +25,19 @@ import { databricksHost } from "./_lib/databricks-host.ts";
 import {
   type DatabricksCall,
   type DatabricksDeps,
-  type DatabricksFail,
   runDatabricksStatement,
 } from "./_lib/databricks-sql.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
-import { nextScanDay, scanDue } from "./gcp-billing-rescan.ts";
+import {
+  backedOffStatement,
+  type FailedScans,
+  failedScanMember,
+  failedScansOf,
+  failedStatementGap,
+  scansOfAccount,
+  storeScannedMonth,
+} from "./cost-scan.ts";
+import { idleCostSync, unreadCostSync } from "./cost-sync-state.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { snowflakeUsageEndDay } from "./snowflake-usage-sync.ts";
 
@@ -155,37 +163,21 @@ type MonthDeps = {
   readonly warehouseId: string;
   readonly nowMs: number;
   readonly today: string;
-  readonly failedScan: Record<string, Record<string, string>>;
+  readonly failedScan: FailedScans;
 };
 
-/** A failure after Databricks accepted the statement: always a gap naming the next attempt. */
-function failedScanGap(r: DatabricksFail, month: string, today: string): CostMonthOutcome {
-  const next = nextScanDay(today, month, today);
-  const why =
-    r.kind === "retry"
-      ? `a Databricks request failed after the ${month} statement started`
-      : r.reason;
-  return {
-    kind: "month_gap",
-    reason: `${why}; the next statement (which uses warehouse time) runs on ${next}`,
-  };
-}
+const WORDS = { vendor: "Databricks", spends: "warehouse time" };
 
 async function syncMonth(m: MonthDeps, host: string, month: string): Promise<CostMonthOutcome> {
-  const failed = m.failedScan[host] ?? {};
-  m.failedScan[host] = failed;
+  const failed = scansOfAccount(m.failedScan, host);
   const failedDay = own(failed, month);
-  if (!scanDue(failedDay, month, m.today)) {
-    return {
-      kind: "month_gap",
-      reason: `the ${month} usage statement failed on ${failedDay as string}; the next one runs on ${nextScanDay(failedDay as string, month, m.today)}`,
-    };
-  }
+  const waiting = backedOffStatement(failedDay, month, m.today);
+  if (waiting !== null) return waiting;
   const end = snowflakeUsageEndDay(month, m.nowMs);
   if (end <= `${month}-01`) return { kind: "ok", lines: 0, bytes: 0 };
-  const scanned = (r: DatabricksFail): CostMonthOutcome => {
+  const scanned = (r: Parameters<typeof failedStatementGap>[1]): CostMonthOutcome => {
     failed[month] = m.today;
-    return failedScanGap(r, month, m.today);
+    return failedStatementGap(WORDS, r, month, m.today);
   };
   const q = await runDatabricksStatement(m.ctx, m.deps, CALL, {
     origin: m.origin,
@@ -201,26 +193,15 @@ async function syncMonth(m: MonthDeps, host: string, month: string): Promise<Cos
   });
   if (q.kind !== "ok") return q.scanned === true ? scanned(q) : q;
   const mapped = databricksUsageLines(q.rows as DbxUsageRow[], host, month);
-  if (mapped.skipped > 0) {
-    return scanned({
-      kind: "month_gap",
-      reason: `${String(mapped.skipped)} ${mapped.skipped === 1 ? "row" : "rows"} of the ${month} usage result could not be read; that month was not updated`,
-    });
-  }
-  try {
-    m.ctx.replaceCostLinesForMonth(
-      { provider: DATABRICKS_USAGE_PROVIDER, billingAccountId: host, month },
-      mapped.lines,
-    );
-  } catch (e) {
-    m.ctx.logger.warn(
-      { serviceId: DATABRICKS_USAGE_SERVICE_ID, month, err: e instanceof Error ? e.name : "error" },
-      "databricks_usage sync: the lines were refused; retrying next run",
-    );
-    return { kind: "retry" };
-  }
-  delete failed[month];
-  return { kind: "ok", lines: mapped.lines.length, bytes: 0 };
+  return storeScannedMonth(
+    m.ctx,
+    { serviceId: DATABRICKS_USAGE_SERVICE_ID, logged: "name" },
+    { provider: DATABRICKS_USAGE_PROVIDER, billingAccountId: host, month },
+    mapped,
+    "usage result",
+    failed,
+    scanned,
+  );
 }
 
 export function createDatabricksUsageSyncable(options: DatabricksUsageSyncableOptions): Syncable {
@@ -232,8 +213,7 @@ export function createDatabricksUsageSyncable(options: DatabricksUsageSyncableOp
       const t0 = performance.now();
       const warehouseId = options.databricks()?.warehouseId ?? null;
       const prev = decodeCostSyncCursor(PREFIX, cursor);
-      const keepCursor = (): SyncResult =>
-        syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev), 0);
+      const keepCursor = (): SyncResult => unreadCostSync(t0, PREFIX, cursor, prev);
       if (warehouseId === null) return keepCursor();
       const [rawHost, rawToken] = await Promise.all([
         ctx.getSharedSecret("databricks", "host"),
@@ -243,19 +223,13 @@ export function createDatabricksUsageSyncable(options: DatabricksUsageSyncableOp
       if ((rawHost?.trim() ?? "") === "" || token === "") return keepCursor();
       const host = databricksHost(rawHost ?? "");
       if (host === null) {
-        return syncPassCursorSuccess(
-          t0,
-          0,
-          encodeCostSyncCursor(PREFIX, {
-            gaps: { [REFUSED_HOST_KEY]: DATABRICKS_USAGE_GAPS.badHost },
-            synced: {},
-            pending: {},
-          }),
-          0,
-        );
+        return idleCostSync(t0, PREFIX, {
+          gaps: { [REFUSED_HOST_KEY]: DATABRICKS_USAGE_GAPS.badHost },
+          synced: {},
+          pending: {},
+        });
       }
       const nowMs = (options.now ?? Date.now)();
-      const keepFailed = own(prev.failedScan ?? {}, host.hostname);
       const m: MonthDeps = {
         ctx,
         deps: {
@@ -267,20 +241,17 @@ export function createDatabricksUsageSyncable(options: DatabricksUsageSyncableOp
         warehouseId,
         nowMs,
         today: new Date(nowMs).toISOString().slice(0, 10),
-        failedScan: keepFailed === undefined ? {} : { [host.hostname]: { ...keepFailed } },
+        failedScan: failedScansOf(prev.failedScan, [host.hostname]),
       };
       const run = await runCostAccounts(prev, [host.hostname], nowMs, (h, month) =>
         syncMonth(m, h, month),
-      );
-      const failedScan = Object.fromEntries(
-        Object.entries(m.failedScan).filter(([, months]) => Object.keys(months).length > 0),
       );
       return syncPassCursorSuccess(
         t0,
         run.bytes,
         encodeCostSyncCursor(PREFIX, {
           ...run.cursor,
-          ...(Object.keys(failedScan).length > 0 ? { failedScan } : {}),
+          ...failedScanMember(m.failedScan),
         }),
         run.lines,
       );

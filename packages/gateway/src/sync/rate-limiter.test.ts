@@ -232,14 +232,13 @@ describe("ProviderRateLimiter – deterministic (clock-injected)", () => {
   });
 
   test("penalise with float retryAfterMs floors the value", async () => {
-    // retryAfterMs=9.9 → floor(9.9)=9 ms penalty
-    const limiter = new ProviderRateLimiter({ google: fastQuota });
+    let t = 1_000;
+    const limiter = new ProviderRateLimiter({ google: fastQuota }, () => t);
     limiter.penalise("google", 9.9);
-    await new Promise<void>((r) => setTimeout(r, 5));
-    const t0 = performance.now();
-    await limiter.acquire("google", 1);
-    // Penalty should have been ~9ms; acquire completes after it
-    expect(performance.now() - t0).toBeGreaterThanOrEqual(0);
+    // 9.9 counts as 9 ms: refused now and after 8 ms, served after 9.
+    const served: boolean[] = [];
+    for (t of [1_000, 1_008, 1_009]) served.push(await limiter.tryAcquire("google", 1));
+    expect(served).toEqual([false, false, true]);
   });
 
   test("wait-for-refill branch: a token deficit sleeps, then a later refill satisfies it", async () => {
@@ -356,5 +355,49 @@ describe("mergeQuota via ProviderRateLimiter constructor", () => {
     const limiter = new ProviderRateLimiter({});
     const slackBurst = DEFAULT_QUOTAS.slack.burstSize;
     await expect(limiter.acquire("slack", slackBurst)).resolves.toBeUndefined();
+  });
+});
+
+describe("acquire with a signal", () => {
+  const drained = async (): Promise<ProviderRateLimiter> => {
+    const limiter = new ProviderRateLimiter({ google: { requestsPerMinute: 600, burstSize: 1 } });
+    await limiter.acquire("google");
+    return limiter;
+  };
+
+  test("an abort ends both the wait that holds the bucket and the one queued behind it", async () => {
+    const limiter = await drained();
+    limiter.penalise("google", 600_000);
+    const stop = new AbortController();
+    const waits = [1, 2].map(() => limiter.acquire("google", 1, stop.signal));
+    const ended = Promise.allSettled(waits);
+    await Bun.sleep(5);
+    stop.abort(new Error("stopped"));
+    expect((await ended).map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    // The bucket is free again, not held through the ten minutes.
+    expect(await limiter.tryAcquire("google")).toBe(false);
+  });
+
+  test("an aborted caller takes no token", async () => {
+    let now = 0;
+    const limiter = new ProviderRateLimiter(
+      { google: { requestsPerMinute: 1, burstSize: 1 } },
+      () => now,
+    );
+    await limiter.acquire("google");
+    const stop = new AbortController();
+    const wait = limiter.acquire("google", 1, stop.signal).catch((e: unknown) => e);
+    await Bun.sleep(5);
+    stop.abort(new Error("stopped"));
+    expect(await wait).toBeInstanceOf(Error);
+    now = 60_000;
+    expect(await limiter.tryAcquire("google")).toBe(true);
+    await expect(limiter.acquire("google", 1, stop.signal)).rejects.toThrow("stopped");
+  });
+
+  test("without an abort it takes its token as before", async () => {
+    const limiter = await drained();
+    await limiter.acquire("google", 1, new AbortController().signal);
+    expect(await limiter.tryAcquire("google")).toBe(false);
   });
 });

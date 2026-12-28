@@ -89,6 +89,8 @@
         "**/*.test.ts",
         "**/*.spec.ts",
         "**/*.test.tsx",
+        "**/*.test-helpers.ts",
+        "**/*.test-helpers.tsx",
         "**/packages/cli/test/helpers/**/*.ts"
       ],
       "linter": {

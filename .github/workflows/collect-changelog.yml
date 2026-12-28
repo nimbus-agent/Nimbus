@@ -1,0 +1,133 @@
+name: Collect changelog entries
+
+# Moves the entries PRs left in docs/changelog.d/ into docs/CHANGELOG.md, once per release, through a
+# signed release-bot PR that auto-merges (scripts/docs/changelog-entries.ts). A failed run loses
+# nothing: the entries stay where they are, and the next release or a manual run takes them.
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  collect:
+    name: Collect the entries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # Two runs at once would close each other's PR.
+    concurrency:
+      group: collect-changelog
+      cancel-in-progress: false
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      !contains(github.event.workflow_run.head_branch, '-'))
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Mint release-bot token (Nimbus only)
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: nimbus-agent
+          repositories: Nimbus
+          permission-contents: write
+          permission-pull-requests: write
+
+      # BEFORE main is checked out: an earlier PR that merged after the checkout would have moved
+      # the same entries, and this run would add them a second time.
+      - name: Close an earlier run's PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("release-bot/changelog-")) | .number' |
+            while read -r number; do
+              gh pr close "$number" --repo "$GITHUB_REPOSITORY" --delete-branch \
+                --comment "Superseded by a newer run." ||
+                echo "::notice::#$number was not closed; it may have merged just now."
+            done
+
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4'
+
+      - name: Move the entries and open the PR (auto-merge)
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          removed="$(bun scripts/docs/changelog-entries.ts --collect)"
+          if [ -z "$removed" ]; then
+            echo "::notice::No changelog entries to collect."
+            exit 0
+          fi
+          args=(--add "docs/CHANGELOG.md=docs/CHANGELOG.md")
+          while read -r file; do args+=(--delete "$file"); done <<< "$removed"
+          # A new branch every time, at the commit the text was made from. On an older branch an
+          # entry that landed since would be added here and not deleted there; on a newer commit,
+          # a change to docs/CHANGELOG.md since would be put back.
+          branch="release-bot/changelog-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/heads/$branch" -f sha="$(git rev-parse HEAD)" > /dev/null
+          bun scripts/release/signed-commit.ts --repo "$GITHUB_REPOSITORY" --branch "$branch" \
+            --message "docs(changelog): collect entries" "${args[@]}"
+          pr="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            --title "docs(changelog): collect entries" \
+            --body "Moves the entries in docs/changelog.d/ into docs/CHANGELOG.md.")"
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash
+
+  # Nothing else goes red when this fails, so it opens one release-health issue, and the next run
+  # that works closes it.
+  report:
+    name: Open or close the release-health issue
+    needs: collect
+    if: ${{ !cancelled() && (needs.collect.result == 'failure' || needs.collect.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Open or close the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEALTH_KEY: collect-changelog
+          HEALTH_TITLE: "Collecting changelog entries is failing"
+          HEALTH_RESOLVE: ${{ needs.collect.result == 'success' && '1' || '' }}
+          HEALTH_BODY: "Collecting the entries in docs/changelog.d/: ${{ needs.collect.result }}. No entry is lost; they wait in the folder. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: bun scripts/release/open-health-issue.ts

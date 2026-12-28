@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
+import type { ServiceConfig } from "../metrics/dora-config.ts";
+import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 
 type ItemRow = {
   id: string;
@@ -60,4 +62,40 @@ export function graphAnnotatedDeployment(
     },
     resolveServiceId,
   );
+}
+
+/**
+ * {@link graphAnnotatedDeployment} as the HTTP route and the RPC call it. The resolver is built per call
+ * from the owner's config, so an edit is picked up; a malformed or absent config degrades to no resolver
+ * (the entity is still written, with a null service, and `nimbus index regraph` repairs it).
+ */
+export function graphDeploymentSeam(
+  db: Database,
+  loadConfigs: () => ReadonlyMap<string, ServiceConfig>,
+): (itemId: string) => void {
+  return (itemId) => {
+    let resolver: ResolveServiceId | undefined;
+    try {
+      resolver = buildServiceIdentityResolver(loadConfigs());
+    } catch {
+      resolver = undefined;
+    }
+    graphAnnotatedDeployment(db, itemId, resolver);
+  };
+}
+
+/**
+ * A service's `deploy_environments` from the owner's config, read per call like
+ * {@link graphDeploymentSeam}. A malformed config gives `undefined`: the annotation must not fail.
+ */
+export function deployEnvironmentsSeam(
+  loadConfigs: () => ReadonlyMap<string, ServiceConfig>,
+): (serviceId: string) => readonly string[] | undefined {
+  return (serviceId) => {
+    try {
+      return loadConfigs().get(serviceId)?.deployEnvironments;
+    } catch {
+      return undefined;
+    }
+  };
 }

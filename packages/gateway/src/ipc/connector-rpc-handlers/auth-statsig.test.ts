@@ -22,9 +22,6 @@ function ctxFor(fields: Record<string, unknown>, seq: string[], verdict: ProbeVe
     ensureConnectorSchedulerRegistration: (id: string): void => {
       seq.push(`register:${id}`);
     },
-    markConnectorReauthenticated: (id: string): void => {
-      seq.push(`reauth:${id}`);
-    },
   } as unknown as LocalIndex;
   const ctx: ConnectorRpcHandlerContext = {
     rec: { service: "statsig", ...fields },
@@ -54,7 +51,6 @@ describe("connector.auth statsig", () => {
       expect(seq).toEqual([
         "egress:statsig",
         "probe:statsig",
-        "reauth:statsig",
         "write:statsig.api_key=console-key",
         "register:statsig",
       ]);

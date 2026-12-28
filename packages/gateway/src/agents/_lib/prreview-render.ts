@@ -40,11 +40,11 @@ function prLink(p: PrereviewPrRef): string {
   return hardenedTitleLink(p.title, p.url);
 }
 
-function coChangeLine(c: PrereviewCoChange): string {
+function coChangeLine(c: PrereviewCoChange, draft: boolean): string {
   const companion = codePath(c.companionKind === "directory" ? `${c.companion}/` : c.companion);
   const examples =
     c.examples.length === 0 ? "" : ` Examples: ${c.examples.map((e) => prLink(e)).join(", ")}.`;
-  return `- In ${String(c.count)} of ${String(c.cohort)} merged pull requests that changed ${areaLabel(c.area)}, ${companion} also changed. This pull request does not change it.${examples}`;
+  return `- In ${String(c.count)} of ${String(c.cohort)} merged pull requests that changed ${areaLabel(c.area)}, ${companion} also changed. ${draft ? "Your branch" : "This pull request"} does not change it.${examples}`;
 }
 
 function coChangeSection(brief: PrereviewBrief): string {
@@ -57,7 +57,7 @@ function coChangeSection(brief: PrereviewBrief): string {
   } else if (brief.coChanges.length === 0) {
     body = "_No co-change pattern met the threshold._";
   } else {
-    body = brief.coChanges.map(coChangeLine).join("\n");
+    body = brief.coChanges.map((c) => coChangeLine(c, brief.target.draft === true)).join("\n");
   }
   return [PREREVIEW_CO_CHANGE_HEADING, "", body].join("\n");
 }
@@ -96,15 +96,23 @@ function reviewsSection(brief: PrereviewBrief): string {
 
 function sizeSection(brief: PrereviewBrief): string {
   const s = brief.size;
+  const subject = brief.target.draft === true ? "Your branch" : "This pull request";
   const body =
     s === null
       ? "_Not available._"
-      : `- This pull request changes ${String(s.total)} lines. The median of ${String(s.comparable)} comparable merged pull requests is ${String(s.cohortMedian)}; this one is larger than ${String(s.percentile)}% of them.`;
+      : `- ${subject} changes ${String(s.total)} lines. The median of ${String(s.comparable)} comparable merged pull requests is ${String(s.cohortMedian)}; this one is larger than ${String(s.percentile)}% of them.`;
   return [PREREVIEW_SIZE_HEADING, "", body].join("\n");
 }
 
 function headerOf(brief: PrereviewBrief): string {
   const t = brief.target;
+  if (t.draft === true) {
+    return [
+      `# Pre-review: ${hardenedPlain(t.title, 300)}`,
+      "",
+      `${hardenedPlain(t.repo, 200)} on ${hardenedPlain(t.service)}, ${String(t.files.length)} file(s) changed on your branch. From ${String(brief.counts.historyUsed)} merged pull request(s) of the same repository.`,
+    ].join("\n");
+  }
   const ref =
     t.number === null ? hardenedPlain(t.repo) : `${hardenedPlain(t.repo)}#${String(t.number)}`;
   const files = t.filesCovered ? `${String(t.files.length)} file(s) changed` : "files not indexed";

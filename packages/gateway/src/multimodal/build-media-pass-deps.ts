@@ -30,7 +30,6 @@ import { UnsupportedImageFormatError } from "./media-types.ts";
 import {
   DEFAULT_FETCH_BUDGET_BYTES,
   DEFAULT_MAX_FRAMES,
-  DEFAULT_PREFER_RENDITIONS,
   DEFAULT_VLM_BASE_URL,
   DEFAULT_VLM_MODEL,
 } from "./multimodal-config.ts";
@@ -71,10 +70,8 @@ export interface BuildMediaPassDepsInput {
   readonly vlmFetch?: FetchLike;
   /** `[multimodal] fetch_budget_bytes` (spec § 16.9). Defaults to {@link DEFAULT_FETCH_BUDGET_BYTES}. */
   readonly fetchBudgetBytes?: number;
-  /** `[multimodal] prefer_renditions` (spec § 16.8). Defaults to {@link DEFAULT_PREFER_RENDITIONS}. */
-  readonly preferRenditions?: boolean;
   /**
-   * The Vault a cloud fetch's bearer token is resolved from (Drive/Photos/OneDrive OAuth).
+   * The Vault a cloud fetch's bearer token is resolved from (Drive/OneDrive OAuth).
    * `ipc/server/dispatchers.ts`'s `buildMediaPassDepsInput` forwards `ctx.options.vault` here —
    * the same vault every other vault-consuming dispatcher in that file reads — so production
    * cloud fetch DOES authenticate. Optional on this type only for the many tests in this file that
@@ -142,11 +139,11 @@ async function cloudBearerFor(
     return null;
   }
   try {
-    if (service === "google_drive" || service === "google_photos") {
+    if (service === "google_drive") {
       return await getValidGoogleAccessToken(vault, service);
     }
     if (service === "onedrive") {
-      return await getValidMicrosoftAccessToken(vault);
+      return await getValidMicrosoftAccessToken(vault, service);
     }
   } catch {
     return null;
@@ -208,7 +205,7 @@ function buildCloudBytesDeps(input: BuildMediaPassDepsInput): MediaCloudDeps {
  * override is `BuildMediaPassDepsInput.maxBytes`, which nothing in production supplies, so this
  * constant IS the cap on a shipped install. Named here rather than left implicit because
  * `over_byte_cap` skips point at it, and a user told to "raise the cap" needs to know there is no
- * knob to raise (see `docs/cli-reference.md`'s `nimbus media understand` section).
+ * knob to raise (see `docs/cli/media.md`'s `nimbus media understand` section).
  */
 const DEFAULT_MAX_MEDIA_BYTES = 250 * 1024 * 1024;
 
@@ -411,7 +408,6 @@ export function buildMediaPassDeps(input: BuildMediaPassDepsInput): BuiltMediaPa
     passId: "default",
     scratchDir: input.scratchDir,
     fetchBudgetBytes: input.fetchBudgetBytes ?? DEFAULT_FETCH_BUDGET_BYTES,
-    preferRenditions: input.preferRenditions ?? DEFAULT_PREFER_RENDITIONS,
     cloudBytes: buildCloudBytesDeps(input),
     // The OTHER consumer of the GATED `remoteVlm` above, alongside `buildRemoteFor` below:
     // `findCandidates` (media-discovery.ts) reads THIS field to re-offer a locally-understood,

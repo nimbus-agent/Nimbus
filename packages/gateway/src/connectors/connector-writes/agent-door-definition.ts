@@ -3,7 +3,8 @@
 // live listing and is the ONE place a mismatch is marked (sticky) and audited. `status`, the submit
 // path, the approval path and the consent-side veto all call it, so a suspension is recorded once,
 // by the first observer, with one `connector.writes.agent.suspend` audit row written in the same
-// transaction as the mark.
+// transaction as the mark. The model door's pins (I42, `model-tool-pins.ts`) are marked through
+// `recordDoorSuspension` too, with `connector.writes.model.suspend`.
 //
 // Five outcomes for an approved, not-yet-suspended tool:
 //   - `ok`         the listed definition hashes to the approved value;
@@ -17,8 +18,10 @@
 //                  names (needs the row): refused, NOT marked, as the model door withholds it.
 //
 // This module never names the approval table (static D49(b)): it goes through the store.
+
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
 import { definitionSha256 } from "./definition-hash.ts";
@@ -84,11 +87,11 @@ export function recordDoorSuspension(
     nowSha12: seen.sha === null ? null : sha12(seen.sha),
     ...(seen.reason === undefined ? {} : { reason: seen.reason }),
   };
-  const marked = deps.db.transaction(() => {
+  const marked = dbTransaction(deps.db, () => {
     if (
       !markDoorToolSuspended(
         deps.db,
-        "agent",
+        a.door,
         a.service,
         a.toolId,
         a.definitionSha256,
@@ -99,7 +102,7 @@ export function recordDoorSuspension(
       return false;
     }
     appendAuditEntry(deps.db, {
-      actionType: "connector.writes.agent.suspend",
+      actionType: `connector.writes.${a.door}.suspend`,
       hitlStatus: "not_required",
       actionJson: JSON.stringify({
         service: a.service,
@@ -110,11 +113,11 @@ export function recordDoorSuspension(
       timestamp: now,
     });
     return true;
-  })();
+  });
   if (marked) return entry;
   // Not marked by this call: another observer suspended the same approval (report it from the stored
   // columns), or the owner re-approved or removed it since the snapshot (nothing to report).
-  const current = getDoorApproval(deps.db, "agent", a.service, a.toolId);
+  const current = getDoorApproval(deps.db, a.door, a.service, a.toolId);
   return typeof current?.suspendedAt === "number" &&
     constantTimeStringEqual(current.definitionSha256, a.definitionSha256)
     ? suspensionFromRow(current)

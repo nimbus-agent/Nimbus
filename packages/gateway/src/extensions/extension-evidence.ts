@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import type { SandboxPermissions } from "@nimbus-dev/registry-format";
-import pino from "pino";
 import { listExtensions } from "../automation/extension-store.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import { permissionsAfterUpdate } from "./auto-update-permissions-diff.ts";
 import type { AvailableUpdate } from "./auto-update-types.ts";
 import { previewFileGrants } from "./extension-file-preview.ts";
@@ -32,7 +32,7 @@ export type AccessEvidence = {
   readonly checked: boolean;
 };
 
-const evidenceLog = pino({
+const evidenceLog = scrubbedPino({
   name: "extension-evidence",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

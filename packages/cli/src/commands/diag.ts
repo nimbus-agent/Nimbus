@@ -1,13 +1,6 @@
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-
-function takeFlag(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) {
-    return undefined;
-  }
-  return args[i + 1];
-}
 
 export async function runDiag(args: string[]): Promise<void> {
   const sub = args[0];
@@ -29,9 +22,9 @@ Usage:
   }
 
   if (sub === "slow-queries") {
-    const limitRaw = takeFlag(tail, "--limit");
+    const limitRaw = flagValueAfter(tail, "--limit");
     const limit = limitRaw === undefined ? Number.NaN : Number.parseInt(limitRaw, 10);
-    const sinceArg = takeFlag(tail, "--since");
+    const sinceArg = flagValueAfter(tail, "--since");
     let sinceMs = 0;
     if (sinceArg !== undefined) {
       sinceMs = Date.now() - parseSinceDurationToMs(sinceArg);

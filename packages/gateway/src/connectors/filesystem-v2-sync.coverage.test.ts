@@ -21,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { commitAll, initGitRepo } from "../../test/helpers/git-repo.ts";
 import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { BlameRow } from "../security/blame-store.ts";
 import type { SyncContext } from "../sync/types.ts";
@@ -84,26 +85,6 @@ function payloadOf(cursor: string | null): CursorPayload {
 /** A cursor from raw JSON text — needed to carry values `JSON.stringify` cannot emit (`1e999`). */
 function cursorFromJsonText(json: string): string {
   return CURSOR_PREFIX + Buffer.from(json, "utf8").toString("base64url");
-}
-
-async function git(dir: string, ...args: string[]): Promise<void> {
-  const proc = Bun.spawn(["git", "-C", dir, ...args], {
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-    stdout: "pipe",
-    stderr: "pipe",
-    windowsHide: true,
-  });
-  const code = await proc.exited;
-  if (code !== 0) {
-    const err = await new Response(proc.stderr).text();
-    throw new Error(`git ${args.join(" ")} exited ${String(code)}: ${err}`);
-  }
-}
-
-async function initRepo(dir: string): Promise<void> {
-  await git(dir, "init", "-q", "-b", "main");
-  await git(dir, "config", "user.email", "test@example.com");
-  await git(dir, "config", "user.name", "Test");
 }
 
 /** A context whose blame writes are recorded (by file) as well as persisted. */
@@ -187,7 +168,7 @@ describe("a corrupt code-index cursor re-indexes rather than skipping or throwin
     const db = createMemoryIndexDb();
     // Hand-built JSON: `JSON.stringify(Infinity)` would write `null`, which is a different case.
     const corrupt = cursorFromJsonText(
-      `{"tips":{},"codeMtimes":{${JSON.stringify(rk)}:{"a.ts":${badJson},"b.ts":${JSON.stringify(goodB)}}}}`,
+      `{"tips":{},"codeMtimes":{${JSON.stringify(rk)}:{"a.ts":${badJson},"b.ts":${JSON.stringify(goodB)}}},"codeCounts":{${JSON.stringify(rk)}:{"b.ts":1}}}`,
     );
 
     const run = await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), corrupt);
@@ -370,7 +351,7 @@ describe("directories the OS refuses", () => {
 describe("git-aware roots", () => {
   test("a repository with no commits yet records no tip and blames nothing, but indexes its code", async () => {
     const dir = tempRoot("nimbus-fsv2-cov-nocommit-");
-    await initRepo(dir);
+    initGitRepo(dir);
     writeFileSync(join(dir, "a.ts"), "export function alpha() {}\n");
     const sync = createFilesystemV2Syncable({
       roots: [rootCfg(dir, { gitAware: true, codeIndex: true, exclude: [".git"] })],
@@ -391,7 +372,7 @@ describe("git-aware roots", () => {
 
   test("a file whose indexed excerpts span more than 5000 lines is indexed but not blamed", async () => {
     const dir = tempRoot("nimbus-fsv2-cov-bigblame-");
-    await initRepo(dir);
+    initGitRepo(dir);
     writeFileSync(join(dir, "small.ts"), "export function small() {}\n");
     // One export every 16 lines: each export's ~16-line excerpt abuts the next, so the merged
     // blame ranges cover all 5120 lines — past MAX_BLAME_LINES (5000).
@@ -402,8 +383,7 @@ describe("git-aware roots", () => {
       );
     }
     writeFileSync(join(dir, "big.ts"), `${lines.join("\n")}\n`);
-    await git(dir, "add", "small.ts", "big.ts");
-    await git(dir, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init");
+    commitAll(dir, "init");
     const sync = createFilesystemV2Syncable({
       roots: [rootCfg(dir, { gitAware: true, codeIndex: true, exclude: [".git"] })],
     });

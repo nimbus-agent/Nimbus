@@ -169,6 +169,9 @@ describe("share e2e (real gateway subprocess — I27 create → owner approve �
 
   beforeAll(async () => {
     const paths = {
+      runtimeDir: dataDir,
+      baseConfigDir: join(tmp, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(tmp, "config"),
       dataDir,
       logDir: join(tmp, "logs"),
@@ -227,6 +230,8 @@ describe("share e2e (real gateway subprocess — I27 create → owner approve �
       );
     }
     await ipc.connect(socketPath);
+    // share.create and share.approvalRespond are served only to a connection that declared an owner kind.
+    await ipc.call("session.declareKind", { kind: "cli" });
   }, 120_000);
 
   afterAll(async () => {

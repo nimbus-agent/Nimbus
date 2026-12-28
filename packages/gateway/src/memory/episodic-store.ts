@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 /**
  * Storage of long-term episodic memory (Phase 10, owner ruling OR-S4-MEM, invariant I61). The ONLY module that
@@ -96,7 +96,7 @@ export class EpisodicStore {
 
   /** Keeps the newest `PENDING_TURNS_PER_SESSION_MAX` turns of a session, so a long session stays bounded. */
   recordTurn(sessionId: string, turn: PendingTurn, createdAt: number): void {
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       dbRun(
         this.db,
         `INSERT INTO episodic_pending_turn (session_id, owner_text, answer_text, created_at)
@@ -114,7 +114,7 @@ export class EpisodicStore {
            SELECT id FROM episodic_pending_turn WHERE session_id = ? ORDER BY id DESC LIMIT ?)`,
         [sessionId, sessionId, PENDING_TURNS_PER_SESSION_MAX],
       );
-    })();
+    });
   }
 
   /** Sessions whose newest pending turn is older than `cutoffMs`, oldest first. */
@@ -169,7 +169,7 @@ export class EpisodicStore {
     readonly embedding: Float32Array | null;
   }): string {
     const id = newMemoryId();
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       dbRun(
         this.db,
         `INSERT INTO episodic_memory
@@ -189,7 +189,7 @@ export class EpisodicStore {
       for (const id of input.turnIds) {
         dbRun(this.db, "DELETE FROM episodic_pending_turn WHERE id = ?", [id]);
       }
-    })();
+    });
     return id;
   }
 
@@ -233,21 +233,21 @@ export class EpisodicStore {
 
   /** Every memory and every pending turn. Returns the number of memories removed. */
   forgetAll(): number {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const n = dbRun(this.db, "DELETE FROM episodic_memory").changes;
       dbRun(this.db, "DELETE FROM episodic_pending_turn");
       return n;
-    })();
+    });
   }
 
   /** Removes memories and pending turns older than `cutoffMs`. Returns the memories removed. */
   pruneOlderThan(cutoffMs: number): number {
-    return this.db.transaction(() => {
+    return dbTransaction(this.db, () => {
       const n = dbRun(this.db, "DELETE FROM episodic_memory WHERE created_at < ?", [
         cutoffMs,
       ]).changes;
       dbRun(this.db, "DELETE FROM episodic_pending_turn WHERE created_at < ?", [cutoffMs]);
       return n;
-    })();
+    });
   }
 }

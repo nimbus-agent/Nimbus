@@ -1,36 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { captureOutput } from "../../test/helpers/cli-output.ts";
-import {
-  parseShareArgs,
-  resolveVerifyShareRequest,
-  runShare,
-  runShareCommand,
-  runVerifyShare,
-  runVerifyShareCommand,
-  type ShareCommand,
-  type ShareCreateArgs,
-  type ShareIpc,
-} from "./share.ts";
-
-interface Call {
-  method: string;
-  params?: unknown;
-}
-
-function fakeClient(result: unknown = {}): { client: ShareIpc; calls: Call[] } {
-  const calls: Call[] = [];
-  const client: ShareIpc = {
-    call: async <T>(method: string, params?: unknown): Promise<T> => {
-      calls.push({ method, params });
-      return result as T;
-    },
-  };
-  return { client, calls };
-}
+import { parseShareArgs, runShare, runShareCommand } from "./share.ts";
+import { fakeClient } from "./testing/share.dispatcher.test-helpers.ts";
 
 const out = captureOutput();
 
@@ -150,56 +122,6 @@ describe("parseShareArgs", () => {
   });
 });
 
-describe("runShareCommand — create", () => {
-  const createArgs: ShareCreateArgs = {
-    sessionId: "s-1",
-    sink: { type: "file", path: "x.json" },
-    expiresMs: 1000,
-    redact: ["ZURICH"],
-    asRecipe: false,
-  };
-  const create: ShareCommand = { kind: "create", create: createArgs };
-
-  test("ok status prints the content hash and leaves the exit code clean", async () => {
-    const { client, calls } = fakeClient({ status: "ok", contentHash: "h-abc" });
-    await runShareCommand(client, create);
-    expect(calls[0]).toEqual({
-      method: "share.create",
-      params: {
-        sessionId: "s-1",
-        kind: "transcript",
-        sink: { type: "file", path: "x.json" },
-        expiresMs: 1000,
-        redact: ["ZURICH"],
-      },
-    });
-    expect(out.stdout).toContain("Shared: h-abc");
-    expect(process.exitCode).toBe(0);
-  });
-
-  test("ok status without a content hash falls back to a placeholder", async () => {
-    const { client } = fakeClient({ status: "ok" });
-    await runShareCommand(client, create);
-    expect(out.stdout).toContain("Shared: (no content hash)");
-  });
-
-  test("--as-recipe sends kind=recipe", async () => {
-    const { client, calls } = fakeClient({ status: "ok", contentHash: "h" });
-    await runShareCommand(client, {
-      kind: "create",
-      create: { ...createArgs, asRecipe: true },
-    });
-    expect((calls[0]?.params as { kind: string } | undefined)?.kind).toBe("recipe");
-  });
-
-  test("a denied share prints the status and sets exit code 1", async () => {
-    const { client } = fakeClient({ status: "denied" });
-    await runShareCommand(client, create);
-    expect(out.stdout).toContain("Share denied");
-    expect(process.exitCode).toBe(1);
-  });
-});
-
 describe("runShareCommand — list / prune / pubkey", () => {
   test("list forwards --all as includeExpired and prints one row per share", async () => {
     const { client, calls } = fakeClient({
@@ -262,35 +184,6 @@ describe("runShareCommand — approve / reject", () => {
   });
 });
 
-describe("runShareCommand — forward", () => {
-  const cmd: ShareCommand = { kind: "forward", contentHash: "h-1", peerId: "peer-7" };
-
-  test("delivered", async () => {
-    const { client, calls } = fakeClient({ status: "ok", delivered: true });
-    await runShareCommand(client, cmd);
-    expect(calls[0]).toEqual({
-      method: "federation.shareForward",
-      params: { contentHash: "h-1", recipient: "peer-7" },
-    });
-    expect(out.stdout).toContain("delivered h-1");
-  });
-
-  test("queued when the recipient is not yet paired", async () => {
-    const { client } = fakeClient({ status: "ok", delivered: false });
-    await runShareCommand(client, cmd);
-    expect(out.stdout).toContain(
-      "queued h-1 (recipient not yet paired — will deliver on first pair)",
-    );
-  });
-
-  test("rejected when the owner did not approve the forward", async () => {
-    const { client } = fakeClient({ status: "rejected", delivered: true });
-    await runShareCommand(client, cmd);
-    expect(out.stdout).toContain("rejected h-1 (owner did not approve the forward)");
-    expect(out.stdout).not.toContain("delivered");
-  });
-});
-
 describe("runShareCommand — inbox attribution chip", () => {
   test("renders direct / one-hop / multi-hop provenance", async () => {
     const { client, calls } = fakeClient({
@@ -305,6 +198,12 @@ describe("runShareCommand — inbox attribution chip", () => {
     expect(out.stdout).toContain("from alice (direct)  h0  transcript");
     expect(out.stdout).toContain("forwarded from bob, 1 hop away  h1  recipe");
     expect(out.stdout).toContain("forwarded from carol, 3 hops away  h2  transcript");
+  });
+
+  test("an empty inbox says so instead of printing nothing", async () => {
+    const { client } = fakeClient({ inbox: [] });
+    await runShareCommand(client, { kind: "inbox", all: false });
+    expect(out.stdout.trim()).toBe("No received shares.");
   });
 });
 
@@ -333,173 +232,6 @@ describe("runShare argument-error path", () => {
       "Usage: nimbus share create <session-id> [--out <file> | --http | --to-peer <id>]",
     );
     expect(out.stderr).not.toContain("Gateway is not running");
-    expect(process.exitCode).toBe(1);
-  });
-});
-
-describe("resolveVerifyShareRequest", () => {
-  test("a missing input prints the usage and returns null", async () => {
-    expect(await resolveVerifyShareRequest(["--replay"])).toBeNull();
-    expect(out.stderr).toContain("Usage: nimbus verify-share <file|url> [--replay]");
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("--allow-unsigned is forwarded so the verification gate can be overridden", async () => {
-    expect(
-      await resolveVerifyShareRequest([
-        "https://example.test/s.json",
-        "--replay",
-        "--allow-unsigned",
-      ]),
-    ).toEqual({
-      replay: true,
-      params: { input: "https://example.test/s.json", allowUnsigned: true },
-    });
-  });
-
-  test("allowUnsigned is ABSENT unless asked for — the gate is on by default", async () => {
-    const req = await resolveVerifyShareRequest(["https://example.test/s.json", "--replay"]);
-    expect(req?.params).not.toHaveProperty("allowUnsigned");
-  });
-
-  test("an http(s) URL is passed through untouched", async () => {
-    expect(await resolveVerifyShareRequest(["https://example.test/s.json"])).toEqual({
-      replay: false,
-      params: { input: "https://example.test/s.json" },
-    });
-    expect(await resolveVerifyShareRequest(["http://example.test/s.json", "--replay"])).toEqual({
-      replay: true,
-      params: { input: "http://example.test/s.json" },
-    });
-  });
-
-  test("a local file is read and base64-encoded", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "nimbus-share-verify-"));
-    try {
-      const file = join(dir, "share.json");
-      await writeFile(file, '{"body":1}', "utf8");
-      const req = await resolveVerifyShareRequest([file, "--replay"]);
-      expect(req).toEqual({
-        replay: true,
-        params: { bytesB64: Buffer.from('{"body":1}', "utf8").toString("base64") },
-      });
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("an unreadable path yields a friendly error, not a crash", async () => {
-    const missing = join(tmpdir(), "nimbus-share-does-not-exist-42.json");
-    expect(await resolveVerifyShareRequest([missing])).toBeNull();
-    expect(out.stderr).toContain(`Cannot read share file: ${missing}`);
-    expect(process.exitCode).toBe(1);
-  });
-});
-
-describe("runVerifyShareCommand", () => {
-  const params = { input: "https://example.test/s.json" } as const;
-
-  test("verify prints a VALID signature line and leaves the exit code clean", async () => {
-    const { client, calls } = fakeClient({
-      ok: true,
-      signatureValid: true,
-      contentHashValid: true,
-      expired: false,
-      errors: [],
-    });
-    await runVerifyShareCommand(client, { replay: false, params });
-    expect(calls[0]).toEqual({ method: "share.verify", params });
-    expect(out.stdout).toContain("signature: VALID");
-    expect(out.stdout).not.toContain("(expired)");
-    expect(process.exitCode).toBe(0);
-  });
-
-  test("verify surfaces the errors and sets exit code 1 on an invalid share", async () => {
-    const { client } = fakeClient({
-      ok: false,
-      signatureValid: false,
-      contentHashValid: false,
-      expired: true,
-      errors: ["signature mismatch", "expired"],
-    });
-    await runVerifyShareCommand(client, { replay: false, params });
-    expect(out.stdout).toContain("signature: INVALID (expired)");
-    expect(out.stderr).toContain("signature mismatch; expired");
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("replay calls share.replay and prints the divergence report", async () => {
-    const { client, calls } = fakeClient({
-      verify: { ok: true, signatureValid: true, expired: false, errors: [] },
-      report: {
-        sourceSessionId: "s-1",
-        steps: [
-          {
-            stepId: "step-1",
-            tool: "gmail_get",
-            service: "gmail",
-            status: "match",
-            originalStatus: "ok",
-          },
-        ],
-        summary: {
-          total: 1,
-          match: 1,
-          diverged: 0,
-          missingConnector: 0,
-          skippedNonRead: 0,
-          error: 0,
-        },
-      },
-    });
-    await runVerifyShareCommand(client, { replay: true, params });
-    expect(calls[0]).toEqual({ method: "share.replay", params });
-    expect(out.stdout).toContain("signature: VALID");
-    expect(out.stdout).toContain("Replay of session s-1 (1 steps):");
-    expect(out.stdout).toContain("gmail_get");
-    expect(process.exitCode).toBe(0);
-  });
-
-  test("replay of a tampered share still prints the report, then fails", async () => {
-    const { client } = fakeClient({
-      verify: {
-        ok: false,
-        signatureValid: false,
-        expired: false,
-        errors: ["content hash mismatch"],
-      },
-      report: {
-        sourceSessionId: "s-2",
-        steps: [],
-        summary: {
-          total: 0,
-          match: 0,
-          diverged: 0,
-          missingConnector: 0,
-          skippedNonRead: 0,
-          error: 0,
-        },
-      },
-    });
-    await runVerifyShareCommand(client, { replay: true, params });
-    expect(out.stdout).toContain("signature: INVALID");
-    expect(out.stdout).toContain("(no replayable steps in this share)");
-    expect(out.stderr).toContain("content hash mismatch");
-    expect(process.exitCode).toBe(1);
-  });
-});
-
-describe("runVerifyShare argument-error path", () => {
-  test("returns before contacting the gateway when there is no input", async () => {
-    await runVerifyShare([]);
-    expect(out.stderr).toContain("Usage: nimbus verify-share <file|url> [--replay]");
-    expect(process.exitCode).toBe(1);
-  });
-
-  test("returns before contacting the gateway when the file cannot be read", async () => {
-    const missing = join(tmpdir(), "nimbus-share-absent-99.json");
-    await runVerifyShare([missing]);
-    expect(out.stderr).toContain(`Cannot read share file: ${missing}`);
     expect(process.exitCode).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import { failBriefsForClient } from "./agent-tools.ts";
+import { failBriefsForClient } from "../lib/agent-brief-request.ts";
 import {
   type ClosableClient,
   type IpcCallable,

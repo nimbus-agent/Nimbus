@@ -1,6 +1,4 @@
-import { MCPClient } from "@mastra/mcp";
 import { serviceOf } from "../../engine/service-of.ts";
-import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import {
@@ -15,7 +13,6 @@ import { ensureCredentialConnectorsRunning } from "./credential-orchestration.ts
 import type { LazyDrainTracker } from "./drain.ts";
 import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
-import { manifestForFirstParty } from "./first-party-manifests.ts";
 import { type IacCostContext, withCostReaders } from "./iac-host-cost.ts";
 import { type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
 import { LAZY_MESH } from "./keys.ts";
@@ -28,6 +25,7 @@ import {
   buildSlotForToolMap,
   collectUserMcpToolMap,
   dropDisallowedConnectorTools,
+  listOwnServerTools,
   wrapMergedToolsWithRefcount,
 } from "./mesh/tool-merge.ts";
 import type { MeshLogger, MeshSpawnContext } from "./slot.ts";
@@ -36,11 +34,14 @@ import {
   listLazyMeshClientTools,
   mergeToolMapsOrThrow,
   meshServerForToolKey,
+  serviceIdForToolKey,
 } from "./tool-map.ts";
-import { wrapServerSpec } from "./wrap-server-spec.ts";
 
 export { userMcpProtectedRootsFor } from "./mesh/roots.ts";
 export { USER_MCP_LISTING_DEADLINE_MS } from "./mesh/user-mcp-layer.ts";
+
+/** Their tools run in the runner's own children (D2, D3a), which only the whole listing wires up. */
+const RUNNER_SERVICES: ReadonlySet<string> = new Set(["iac", "kubernetes"]);
 
 /**
  * The lazy connector mesh. The class is built in layers (a chain of abstract classes under
@@ -52,7 +53,6 @@ export { USER_MCP_LISTING_DEADLINE_MS } from "./mesh/user-mcp-layer.ts";
  * dispatcher listing.
  */
 export class LazyConnectorMesh extends MeshExtensions {
-  private readonly filesystem: MCPClient;
   private readonly auditDb: import("bun:sqlite").Database | undefined;
   private readonly isConnectorAllowed: (serviceId: string) => boolean;
   /**
@@ -77,31 +77,6 @@ export class LazyConnectorMesh extends MeshExtensions {
     // Org-policy connector allowlist (I22). Default permits everything (ungoverned). A blocked
     // connector's tools are filtered out at the universal dispatcher chokepoint below.
     this.isConnectorAllowed = options?.isConnectorAllowed ?? (() => true);
-    const fsBaseManifest = manifestForFirstParty("filesystem");
-    const fsManifest = {
-      ...fsBaseManifest,
-      permissions: {
-        ...fsBaseManifest.permissions,
-        filesystem: {
-          read: [...fsBaseManifest.permissions.filesystem.read, paths.dataDir],
-          write: [...fsBaseManifest.permissions.filesystem.write, paths.dataDir],
-        },
-      },
-    };
-    this.filesystem = new MCPClient({
-      servers: {
-        filesystem: wrapServerSpec(
-          {
-            command: "bunx",
-            args: ["@modelcontextprotocol/server-filesystem", paths.dataDir],
-            env: extensionProcessEnv({}),
-          },
-          fsManifest,
-          paths.sandboxDir,
-        ),
-      },
-    });
-
     this.spawnContext = {
       vault: this.vault,
       logger: this.logger,
@@ -119,6 +94,7 @@ export class LazyConnectorMesh extends MeshExtensions {
       setLazyClient: (k, c) => this.setLazyClient(k, c),
       bumpToolsEpoch: () => this.bumpToolsEpoch(),
       scheduleLazyDisconnect: (k) => this.scheduleLazyDisconnect(k),
+      slotGeneration: (k) => this.slotGenerations.get(k) ?? 0,
     };
     const listRowsNow = (): readonly UserMcpConnectorRow[] => this.listUserMcpConnectors();
     this.iacPathDeps = buildIacPathDeps(paths, platform, listRowsNow);
@@ -220,7 +196,7 @@ export class LazyConnectorMesh extends MeshExtensions {
     const entry = this.firstPartyListingEntry(service);
     if (entry === undefined) return undefined;
     if (!(await entry.configured())) return undefined;
-    await this.filesystemSpawnGate;
+    await this.dataDirRevokeGate;
     await entry.ensure();
     const all: Readonly<Record<string, unknown>> = await listLazyMeshClientTools(
       this.getLazyClient(entry.slot),
@@ -236,6 +212,33 @@ export class LazyConnectorMesh extends MeshExtensions {
     return Object.keys(out).length === 0 ? undefined : out;
   }
 
+  /**
+   * ONE first-party server's tools for the connector dispatcher, wrapped in its slot's drain count:
+   * the checks of {@link listToolsForDispatcher} for one service, so an approval starts only its own
+   * connector. `{}` when org policy (I22) blocks the service or nothing runs for it; `undefined` for
+   * a service that needs the whole listing (iac and kubernetes, whose tools the runner executes, and
+   * one outside the listing map). Each starter reads its own credential and starts nothing without it.
+   */
+  async listFirstPartyToolsForDispatcher(service: string): Promise<LazyMeshToolMap | undefined> {
+    if (serviceIdForToolKey(service) === service && !this.isConnectorAllowed(service)) return {};
+    const entry = this.firstPartyListingEntry(service);
+    if (entry === undefined || RUNNER_SERVICES.has(service)) return undefined;
+    await this.dataDirRevokeGate;
+    // A sign-in replaces the slot at once: its new client is then listed instead, one time.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await entry.ensure();
+      const slot = this.lazySlots.get(entry.slot);
+      const client = slot?.client;
+      if (slot === undefined || client === undefined) return {};
+      const listed = await listOwnServerTools(client, slot.drain, service);
+      if (this.lazySlots.get(entry.slot) !== slot || slot.client !== client) continue;
+      if ("failed" in listed) throw listed.failed;
+      dropDisallowedConnectorTools(listed.tools, this.isConnectorAllowed);
+      return listed.tools;
+    }
+    throw new Error(`the ${service} connector was restarted while it was starting`);
+  }
+
   private firstPartyListingEntry(service: string): FirstPartyListingEntry | undefined {
     return Object.hasOwn(this.firstPartyListing, service)
       ? this.firstPartyListing[service]
@@ -245,43 +248,15 @@ export class LazyConnectorMesh extends MeshExtensions {
   private async collectBuiltInToolMaps(): Promise<
     ReadonlyArray<{ map: LazyMeshToolMap; name: string }>
   > {
-    const list = async (mesh: string): Promise<LazyMeshToolMap> =>
-      listLazyMeshClientTools(this.getLazyClient(mesh));
-    // The filesystem MCP spawns on its first listing; on Windows that grant must not race the
-    // boot revoke of stale data-directory ACEs on the same DACL (see `filesystemSpawnGate`).
-    await this.filesystemSpawnGate;
-    const fsTools = (await this.filesystem.listTools()) as LazyMeshToolMap;
-    return [
-      { map: fsTools, name: "filesystem" },
-      { map: await list(LAZY_MESH.googleBundle), name: "google-bundle" },
-      { map: await list(LAZY_MESH.microsoftBundle), name: "microsoft-bundle" },
-      { map: await list(LAZY_MESH.github), name: "github" },
-      { map: await list(LAZY_MESH.gitlab), name: "gitlab" },
-      { map: await list(LAZY_MESH.bitbucket), name: "bitbucket" },
-      { map: await list(LAZY_MESH.slack), name: "slack" },
-      { map: await list(LAZY_MESH.linear), name: "linear" },
-      { map: await list(LAZY_MESH.jira), name: "jira" },
-      { map: await list(LAZY_MESH.notion), name: "notion" },
-      { map: await list(LAZY_MESH.mendeley), name: "mendeley" },
-      { map: await list(LAZY_MESH.workday), name: "workday" },
-      { map: await list(LAZY_MESH.apple), name: "apple" },
-      // Spawned by `ensureCredentialConnectorsRunning` from the configured roots; listed here so the
-      // dispatcher (and so the act door) can resolve its tools. Behind the same gate as the rest.
-      { map: await list(LAZY_MESH.obsidian), name: "obsidian" },
-      { map: await list(LAZY_MESH.confluence), name: "confluence" },
-      { map: await list(LAZY_MESH.discord), name: "discord" },
-      { map: await list(LAZY_MESH.jenkins), name: "jenkins" },
-      { map: await list(LAZY_MESH.circleci), name: "circleci" },
-      { map: await list(LAZY_MESH.pagerduty), name: "pagerduty" },
-      { map: await list(LAZY_MESH.kubernetes), name: "kubernetes" },
-      { map: await list(LAZY_MESH.zoom), name: "zoom" },
-      { map: await list(LAZY_MESH.hubspot), name: "hubspot" },
-      { map: await list(LAZY_MESH.miro), name: "miro" },
-      { map: await list(LAZY_MESH.canva), name: "canva" },
-      { map: await list(LAZY_MESH.figma), name: "figma" },
-      { map: await list(LAZY_MESH.salesforce), name: "salesforce" },
-      { map: await list(LAZY_MESH.phase3Bundle), name: "phase3-bundle" },
-    ];
+    // A slot spawns on its first listing; on Windows a grant must not race the boot revoke of stale
+    // data-directory ACEs on the same DACL (see `dataDirRevokeGate`).
+    await this.dataDirRevokeGate;
+    const maps: Array<{ map: LazyMeshToolMap; name: string }> = [];
+    for (const slot of Object.values(LAZY_MESH)) {
+      const map = await listLazyMeshClientTools(this.getLazyClient(slot));
+      maps.push({ map, name: slot.slice("mesh:".length) });
+    }
+    return maps;
   }
 
   private collectUserMcpToolMap(): Promise<LazyMeshToolMap> {
@@ -318,7 +293,7 @@ export class LazyConnectorMesh extends MeshExtensions {
   }
 
   async disconnect(): Promise<void> {
-    // Slots are stopped concurrently, then the filesystem client. Each stop is independent and
+    // Slots are stopped concurrently. Each stop is independent and
     // never rejects; run one at a time, a single slot draining in-flight calls (up to ten minutes)
     // delayed the teardown of every slot after it. The key set is snapshotted up front — gateway
     // shutdown, the one production caller, stops the sync scheduler and IPC server before this.
@@ -331,11 +306,6 @@ export class LazyConnectorMesh extends MeshExtensions {
     await Promise.all(Array.from(this.lazySlots.keys(), (key) => this.stopLazyClient(key)));
     await iacStopped;
     await infracostStopped;
-    try {
-      await this.filesystem.disconnect();
-    } catch {
-      /* ignore */
-    }
   }
 }
 
@@ -357,7 +327,7 @@ export function createLazyConnectorMesh(
     obsidianWriteGrantEnabled?: () => boolean;
     isConnectorAllowed?: (serviceId: string) => boolean;
     removeSandboxDir?: (dir: string) => void;
-    filesystemSpawnGate?: Promise<void>;
+    dataDirRevokeGate?: Promise<void>;
     extensionSlots?: ExtensionSlotSource;
     extensionSpawnGate?: Promise<void>;
     iacGrants?: () => IacGrants;

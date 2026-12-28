@@ -30,8 +30,10 @@ describe("printDataExportResult (M7)", () => {
     });
     expect(errLines).toEqual([
       "warning: 2 secret(s) were left out of this export because this build cannot read them: github.pat, openai.api_key.",
+      "Run nimbus doctor for the command that replaces each one, then export again.",
     ]);
     expect(outLines[0]).toBe("[ok] wrote bundle to /o.tar.gz");
+    expect(outLines[1]).toStartWith("Not in the bundle: your settings.");
   });
 
   test("no M7 when nothing was skipped or the field is absent", () => {
@@ -48,7 +50,7 @@ describe("printDataExportResult (M7)", () => {
       recoverySeedGenerated: false,
     });
     expect(errLines).toEqual([]);
-    expect(outLines).toEqual(["[ok] wrote bundle to /o.tar.gz", "[ok] wrote bundle to /o.tar.gz"]);
+    expect(outLines.filter((l) => l.startsWith("[ok]"))).toHaveLength(2);
   });
 
   test("a generated recovery seed is still shown after the bundle line", () => {
@@ -60,10 +62,11 @@ describe("printDataExportResult (M7)", () => {
     });
     expect(outLines).toEqual([
       "[ok] wrote bundle to /o.tar.gz",
+      expect.stringContaining("your settings"),
       "",
       "Recovery seed (store offline — shown only once):",
       "  alpha beta",
     ]);
-    expect(errLines).toHaveLength(1);
+    expect(errLines).toHaveLength(2);
   });
 });

@@ -10,6 +10,7 @@
  * the column is never free-form text.
  */
 import type { Database } from "bun:sqlite";
+import { storedExternalId } from "../honeytoken/item-redact.ts";
 import {
   type MediaItemTypePair,
   MIME_KEYED_SERVICES,
@@ -19,6 +20,7 @@ import {
   modalityForItem,
 } from "./media-source-registry.ts";
 import { type MediaCandidate, type MediaModality, UNDERSTANDING_VERSION } from "./media-types.ts";
+import { understandingExternalId } from "./understanding-item.ts";
 
 export interface DiscoveryOptions {
   readonly service?: string;
@@ -69,7 +71,7 @@ export interface ModalityPredicate {
  * Exported and pure so the empty-`pairs` case is directly testable: today's registry always has a
  * local pair for both modalities, so this case cannot be reached by driving `findCandidates`
  * itself — it stands in for a future registry state (e.g. filesystem media indexing dropped while
- * `google_photos` still covers "image" via mime), and pinning it here does not require faking
+ * `google_drive` still covers "image" via mime), and pinning it here does not require faking
  * database rows or the registry.
  */
 export function buildModalityPredicate(
@@ -179,25 +181,32 @@ export function findCandidates(db: Database, opts: DiscoveryOptions): MediaCandi
     params.push(opts.afterItemId);
   }
 
-  params.push(opts.limit);
-
+  const select = (understandingId: string, more = ""): string =>
+    `SELECT src.id, src.service, src.external_id, src.type, src.title, src.url, src.metadata
+       FROM item AS src
+       LEFT JOIN item AS u
+         ON u.service = 'nimbus'
+        AND u.external_id = ${understandingId}
+      WHERE ${wheres.join(" AND ")}${more}
+      ORDER BY src.id
+      LIMIT ?`;
   const rows = db
-    .query<CandidateRow, (string | number)[]>(
-      `SELECT src.id, src.service, src.external_id, src.type, src.title, src.url, src.metadata
-         FROM item AS src
-         LEFT JOIN item AS u
-           ON u.service = 'nimbus'
-          AND u.external_id = src.id || ':understanding'
-        WHERE ${wheres.join(" AND ")}
-        ORDER BY src.id
-        LIMIT ?`,
-    )
-    .all(...params);
+    .query<CandidateRow, (string | number)[]>(select("src.id || ':understanding'"))
+    .all(...params, opts.limit)
+    .filter((row) => {
+      // I69: a planted decoy in the source's id is not in the id its understanding is stored under.
+      const plain = understandingExternalId(row.id);
+      const stored = storedExternalId("nimbus", plain);
+      return (
+        stored === plain ||
+        db.query(select("?", " AND src.id = ?")).get(stored, ...params, row.id, 1) !== null
+      );
+    });
 
   const out: MediaCandidate[] = [];
   for (const row of rows) {
     const meta = parseMetadata(row.metadata);
-    // lane-census: scope=media_av,media_image,photo,file service=filesystem,google_photos,google_drive,onedrive
+    // lane-census: scope=media_av,media_image,file service=filesystem,google_drive,onedrive
     const mime = stringOrNull(meta["mimeType"]);
     const modality = modalityForItem(row.service, row.type, mime);
     if (modality === undefined) continue;

@@ -13,6 +13,7 @@ import {
   windowFor,
 } from "./finops-sync-transport.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { installedConnectorSource } from "./testing/installed-connector-source.ts";
 import {
   createVantageSyncable,
   VANTAGE_COST_PAGE_LIMIT,
@@ -149,7 +150,8 @@ describe("the arguments match the connector's real zod bounds", () => {
   }
 
   test("the copied shapes still say what the installed package says", () => {
-    const tools = connectorsSource("connectors/vantage/src/tools.ts");
+    // The whole folder: which of its files holds a tool is the connector's own business.
+    const tools = installedConnectorSource("vantage");
     expect(tools).toContain("const COSTS_PAGE_LIMIT = 5000;");
     expect(tools).toContain("const RECOMMENDATIONS_PAGE_LIMIT = 1000;");
     expect(tools).toContain("limit: z.number().int().min(1).max(COSTS_PAGE_LIMIT).optional(),");
@@ -216,5 +218,57 @@ describe("strict pages and cursor scope", () => {
     expect(
       lastOkMsFromCursor(encodeNimbusJsonCursor("p1:", { lastOkMs: 5 }), "p1:", "a"),
     ).toBeNull();
+  });
+});
+
+describe("rows the connector skipped", () => {
+  test("the connector's per-page skipped counts are summed per tool and logged as a count", async () => {
+    const replies: Record<string, unknown[]> = {
+      vantage_cost_list: [
+        {
+          content: [
+            { type: "text", text: JSON.stringify({ items: [], nextCursor: "2", skipped: 2 }) },
+          ],
+        },
+        {
+          content: [
+            { type: "text", text: JSON.stringify({ items: [], nextCursor: null, skipped: 3 }) },
+          ],
+        },
+      ],
+      vantage_recommendation_list: [
+        {
+          content: [
+            { type: "text", text: JSON.stringify({ items: [], nextCursor: null, skipped: 0 }) },
+          ],
+        },
+      ],
+    };
+    __setFinopsSessionRunnerForTest(async (_req, body) =>
+      body({ call: async (toolId) => replies[toolId]?.shift() }),
+    );
+    const warnings: unknown[][] = [];
+    const ctx = {
+      credentialFor: () => ({ credential: "personal" }),
+      getSecret: async () => null,
+      countItems: () => 0,
+      replaceItemSet: () => 0,
+      scopedVaultView: () => ({}),
+      sandboxCwd: "x",
+      listIndexedMetadataValues: () => [],
+      writeBatch: <T>(fn: () => T) => fn(),
+      upsertItem: () => {},
+      logger: { warn: (...a: unknown[]) => warnings.push(a) },
+    } as unknown as SyncContext;
+    await createVantageSyncable().sync(ctx, null);
+    const skippedWarnings = warnings.filter((w) =>
+      String(w[1]).includes("rows the connector skipped"),
+    );
+    expect(skippedWarnings).toEqual([
+      [
+        { serviceId: "vantage", toolId: "vantage_cost_list", skipped: 5 },
+        "rows the connector skipped (unreadable vendor rows; a count only)",
+      ],
+    ]);
   });
 });

@@ -143,6 +143,13 @@
  * `session` must keep claiming `none` until its own appenders land. Not a marker: each row is a
  * real outbound request. Its `COVERAGE_CLASSES` entry lands at `"none"` and is raised only in the
  * commit that gives the appender its production caller.
+ *
+ * `credential` is the EIGHTEENTH member and an EGRESS class rather than a marker (Phase 12 Wave 5). It records one
+ * request to AWS STS for the temporary credential of one infrastructure run. The sole appender is
+ * `egress/credential-egress.ts`'s `recordCredentialEgress`, called by `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`
+ * BEFORE the request. Reusing an existing member was rejected for the TENTH time: `task` already records the run
+ * itself, which the executor gated, and counting its credential there would show one approved action as two; `sync` is
+ * a connector sync run; `iac_cost` names another destination.
  */
 export const EGRESS_SOURCE_TYPES = [
   "task", // gated connector action
@@ -162,6 +169,7 @@ export const EGRESS_SOURCE_TYPES = [
   "registry", // an outbound fetch of an extension registry index, manifest or package
   "iac_cost", // a sandboxed Infracost run pricing a scrubbed Terraform plan
   "clip_fetch", // a gateway-side PDF download for a web clip, to a public or owner-listed host
+  "credential", // a request to AWS STS for one infrastructure run's temporary credential
 ] as const;
 
 export type EgressSourceType = (typeof EGRESS_SOURCE_TYPES)[number];

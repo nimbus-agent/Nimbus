@@ -51,6 +51,19 @@ describe("runExtensionKeygen", () => {
     expect(readFileSync(out, "utf8").trim().length).toBeGreaterThan(0);
   });
 
+  test("writes the public key file an install takes, and never over one that is there", async () => {
+    const out = join(root, "key");
+    expect(await runExtensionKeygen(["--out", out])).toBe(0);
+    const pub = readFileSync(`${out}.pub`, "utf8");
+    expect(pub.trim()).toHaveLength(44);
+    expect(cap.stdoutChunks.join("")).toBe(pub);
+    expect(stderr()).toContain(`--publisher-key "${out}.pub"`);
+    rmSync(out);
+    expect(await runExtensionKeygen(["--out", out])).toBe(2);
+    expect(existsSync(out)).toBe(false);
+    expect(readFileSync(`${out}.pub`, "utf8")).toBe(pub);
+  });
+
   test("--out with no value falls back to the default file under the home directory", async () => {
     // The home directory is passed in: `os.homedir()` ignores an in-process HOME on macOS, and
     // the default must never resolve to the real profile of whoever runs the suite.

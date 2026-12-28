@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detailText } from "../../../src/components/incidents/IncidentFindings";
+import { detailText } from "../../../src/components/incidents/finding-text";
 import {
   remediateCommand,
   reversibilityText,

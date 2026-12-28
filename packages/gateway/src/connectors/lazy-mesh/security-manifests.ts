@@ -12,4 +12,7 @@ export const SECURITY_FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> =
     "api.gitguardian.com",
     "api.eu1.gitguardian.com",
   ]),
+  // The one host is the owner's own org, added at spawn time from `okta.org_url`.
+  okta: manifest("com.nimbus.okta", []),
+  firehydrant: manifest("com.nimbus.firehydrant", ["api.firehydrant.io"]),
 };

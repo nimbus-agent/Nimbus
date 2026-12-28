@@ -133,6 +133,7 @@ export async function revokeClipToken(vault: NimbusVault, label: string): Promis
   const map = await loadApiTokens(vault);
   if (label === "*") {
     const n = Object.keys(map).length;
+    if (n === 0) return 0;
     await vault.delete(CLIP_TOKENS_VAULT_KEY);
     return n;
   }

@@ -10,6 +10,7 @@ import {
   D39_CONTEXT_FIELD_ALLOWED,
   D39_CONTEXT_FIELD_RE,
   D39_DOOR,
+  D39_DOOR_DIR,
   D39_EXECUTOR_READ_ALLOWED,
   D39_EXECUTOR_READ_RE,
   D39_ORIGIN_RE,
@@ -48,18 +49,18 @@ export function checkModelWriteDoor(files: readonly FileEntry[]): Violation[] {
       if (allowed.includes(f.relPath)) continue;
       for (const m of code.matchAll(re)) push("connector-write-builders-confined", code, m.index);
     }
-    if (isDoor) {
+    if (isDoor || f.relPath.startsWith(D39_DOOR_DIR)) {
       for (const m of code.matchAll(D39_TRANSPORT_RE)) {
         push("connector-write-door-names-transport", code, m.index);
       }
-      if (!D39_ORIGIN_RE.test(commentFree)) {
-        out.push({
-          rule: "connector-write-door-origin-model",
-          file: f.relPath,
-          line: 1,
-          snippet: 'no origin: "model" in the door',
-        });
-      }
+    }
+    if (isDoor && !D39_ORIGIN_RE.test(commentFree)) {
+      out.push({
+        rule: "connector-write-door-origin-model",
+        file: f.relPath,
+        line: 1,
+        snippet: 'no origin: "model" in the door',
+      });
     }
   }
   return out;
@@ -342,7 +343,8 @@ function d41OrderPin(f: FileEntry, code: string): Violation[] {
 }
 const D42_STEP = "packages/gateway/src/engine/prepare-step.ts";
 const D42_TOOLS = "packages/gateway/src/connectors/connector-writes/prepare-tools.ts";
-const D42_TYPES = "packages/gateway/src/connectors/connector-writes/types.ts";
+/** `withBound`, the one row builder that reads the prepare-tool set. */
+const D42_TYPES = "packages/gateway/src/connectors/connector-writes/types/bound-declaration.ts";
 const D42_WRITE_REGISTRY = "packages/gateway/src/connectors/connector-write-registry.ts";
 const D42_DIFF = "packages/gateway/src/connectors/connector-writes/diff.ts";
 const D42_LITERAL_RE = /\.write\.prepare\b/g;

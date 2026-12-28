@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { processListeners } from "../locality/listener-registry.ts";
+import { PanicLatch } from "../panic/panic-latch.ts";
 import type { DiscoveredPeer } from "./discovery.ts";
 import {
   type BonjourLike,
@@ -171,6 +172,36 @@ describe("MdnsDiscoveryProvider", () => {
     // in the process-global registry for the tests that run after this one.
     await provider.stop();
     expect(fake.state.destroyed).toBe(true);
+    expect(processListeners.live().some((l) => l.name === "mdns")).toBe(false);
+  });
+});
+
+describe("MdnsDiscoveryProvider under the panic latch", () => {
+  test("a latch tripped while advertising refuses a new advertise; stop() still tears down", async () => {
+    const fake = makeFakeBonjour();
+    const latch = new PanicLatch();
+    const provider = new MdnsDiscoveryProvider(() => fake.bonjour, latch);
+    await provider.start();
+    await provider.advertise("nimbus-1", 7475);
+    expect(fake.published).toHaveLength(1);
+    latch.trip();
+    await expect(provider.advertise("nimbus-1", 7475)).rejects.toThrow("panic_latched");
+    expect(fake.published).toHaveLength(1);
+    await provider.stop();
+    expect(fake.state.destroyed).toBe(true);
+    expect(fake.state.browserStopped).toBe(true);
+  });
+
+  test("a tripped latch refuses start(): no bonjour is made and no listener registered", async () => {
+    let made = 0;
+    const latch = new PanicLatch();
+    latch.trip();
+    const provider = new MdnsDiscoveryProvider(() => {
+      made++;
+      return makeFakeBonjour().bonjour;
+    }, latch);
+    await expect(provider.start()).rejects.toThrow("panic_latched");
+    expect(made).toBe(0);
     expect(processListeners.live().some((l) => l.name === "mdns")).toBe(false);
   });
 });

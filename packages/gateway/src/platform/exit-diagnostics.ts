@@ -9,9 +9,10 @@ import { platformDailyLogPath } from "./gateway-log-file.ts";
  * ----------------------
  * Before it, the gateway's ONLY process-level hooks were SIGTERM and SIGINT, and the only code
  * that logged anything about termination was the `shutdown()` path those two signals reach. On
- * Windows neither signal is deliverable to the detached, console-less gateway that `nimbus start`
- * spawns, so in practice NOTHING was ever logged about why the process ended — the daily log just
- * stopped mid-line and the next line was a fresh spawn banner.
+ * Windows neither signal is deliverable to the detached gateway that `nimbus start` spawns (it had
+ * no console then; since 2026-12-24 it takes one with no window, `win32-console.ts`, which nothing
+ * outside its own roles is attached to), so in practice NOTHING was ever logged about why the
+ * process ended — the daily log just stopped mid-line and the next line was a fresh spawn banner.
  *
  * Every record here is written with `appendFileSync`. The daily pino logger uses
  * `pino.destination({ sync: false })`, whose buffered final write is exactly the one lost when a
@@ -77,14 +78,14 @@ export function createLifecycleWriter(logPath: string): LifecycleWriter {
 /**
  * The daily log the CLI is already appending its spawn banner to. `NIMBUS_GATEWAY_LOG_PATH` is set
  * by `spawnGateway()` and is authoritative when present, so the lifecycle records land in the exact
- * file the banner did; otherwise fall back to the platform's own daily-log path.
+ * file the banner did; otherwise fall back to the daily log in `logDir`.
  */
-export function resolveLifecycleLogPath(): string | null {
+export function resolveLifecycleLogPath(logDir: string): string {
   const fromEnv = processEnvGet("NIMBUS_GATEWAY_LOG_PATH");
   if (fromEnv !== undefined && fromEnv !== "") {
     return fromEnv;
   }
-  return platformDailyLogPath();
+  return platformDailyLogPath(logDir);
 }
 
 export type ProcessLifecycleHost = {
@@ -254,17 +255,14 @@ export function resolveHeartbeatMs(): number {
 
 /**
  * Production wiring: resolve the daily log, then arm the diagnostics against the real `process`.
- * Returns a no-op stopper when no log path can be resolved.
  */
 export function armGatewayLifecycleDiagnostics(
+  logDir: string,
   version: string,
   activity: () => readonly string[],
   extras: () => Readonly<Record<string, unknown>>,
 ): { stop: () => void } {
-  const logPath = resolveLifecycleLogPath();
-  if (logPath === null) {
-    return { stop: (): void => {} };
-  }
+  const logPath = resolveLifecycleLogPath(logDir);
   return installGatewayLifecycleDiagnostics({
     host: process as unknown as ProcessLifecycleHost,
     write: createLifecycleWriter(logPath),

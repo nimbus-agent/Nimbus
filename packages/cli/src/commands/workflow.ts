@@ -1,13 +1,19 @@
-import { closeSync, fstatSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { hasFlag, shiftFlag } from "../lib/flag-parsing.ts";
-import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handlers.ts";
+import { registerAgentChunkStdout } from "../lib/interactive-ipc-handlers.ts";
+import { readRegularFileBounded } from "../lib/read-regular-file-bounded.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { parseWorkflowFileContent } from "../lib/workflow-parse.ts";
-import { formatRunSummary, formatWorkflowList } from "./workflow-format.ts";
+import {
+  noWorkflowFile,
+  parseWorkflowFileContent,
+  readWorkflowFile,
+} from "../lib/workflow-parse.ts";
+import { formatRunSummary, formatWorkflowList, runDidNotFinish } from "./workflow-format.ts";
+import { refuseStepsNeedingApproval, workflowRunPayload } from "./workflow-run-request.ts";
 
 /** `workflow list [--json]`: a table by default (never the stored steps), the gateway's payload with `--json`. */
 export async function runWorkflowList(client: IPCClient, rest: string[] = []): Promise<void> {
@@ -21,10 +27,14 @@ export async function runWorkflowList(client: IPCClient, rest: string[] = []): P
   for (const line of formatWorkflowList(out.workflows)) console.log(line);
 }
 
-/** After a run: `--json` keeps the raw result, otherwise one summary line (raw JSON if it is no run result). */
+/**
+ * After a run: `--json` keeps the raw result, otherwise a summary (raw JSON if it is no run result).
+ * A run that did not finish its work exits 1 either way, so a script does not take it for a success.
+ */
 function printRunResult(out: unknown, asJson: boolean): void {
   const summary = asJson ? undefined : formatRunSummary(out);
   console.log(summary === undefined ? `\n${JSON.stringify(out, undefined, 2)}` : `\n${summary}`);
+  if (runDidNotFinish(out)) process.exitCode = 1;
 }
 
 export async function runWorkflowDelete(client: IPCClient, rest: string[]): Promise<void> {
@@ -33,6 +43,7 @@ export async function runWorkflowDelete(client: IPCClient, rest: string[]): Prom
     throw new Error("Usage: nimbus workflow delete <name>");
   }
   const out = await client.call<{ ok: boolean }>("workflow.delete", { name });
+  if (!out.ok) throw new Error(`No workflow named "${name}". See: nimbus workflow list`);
   console.log(JSON.stringify(out, undefined, 2));
 }
 
@@ -49,7 +60,7 @@ export async function runWorkflowSave(client: IPCClient, rest: string[]): Promis
   if (tz !== undefined && schedule === undefined) {
     throw new Error("--tz needs --schedule");
   }
-  const content = readFileSync(file, "utf8");
+  const content = readWorkflowFile(file);
   const parsed = parseWorkflowFileContent(content, file);
   if (parsed.name !== name) {
     const origin =
@@ -110,42 +121,19 @@ export async function runWorkflowRun(client: IPCClient, rest: string[]): Promise
     agent = agentArg;
   }
 
-  // Not just the chunk handler: a workflow step can trip a HITL gate, and the Gateway
-  // then blocks on `consent.respond`. With no `consent.request` handler registered
-  // here, `nimbus workflow run` hung to the client timeout without ever showing the
-  // user a prompt. This is the same helper `nimbus run <file>` uses, so both entry
-  // points now prompt identically and both honour NIMBUS_SCRIPT_CONSENT_SOURCE.
-  registerInteractiveCliIpcHandlers(client);
+  // The chunk handler only: `withGatewayIpc` already answers `consent.request` on this connection.
+  // A second handler asked the owner twice for one step, two prompts on one terminal.
+  registerAgentChunkStdout(client);
 
   // The run's write steps carry the owner's provenance only when the gateway knows this connection
   // is the owner's CLI (Phase 10 SA2/SA3); best-effort, like `nimbus ask`.
   await declareCliClientKind(client);
 
   if (noTtv && !dryRun) {
-    const preview = await client.call("workflow.run", {
-      name,
-      stream: false,
-      dryRun: true,
-      ...(agent === undefined ? {} : { agent }),
-    });
-    const rec = preview as { stepResults?: Array<{ hitlActions?: readonly string[] }> };
-    const flagged = (rec.stepResults ?? []).filter((s) => (s.hitlActions?.length ?? 0) > 0);
-    if (flagged.length > 0) {
-      throw new Error(
-        "Workflow steps may require human approval (HITL). Omit --no-ttv to run, or use --dry-run to inspect hitlActions.",
-      );
-    }
+    await refuseStepsNeedingApproval(client, name, agent);
   }
 
-  const runPayload: Record<string, unknown> = {
-    name,
-    stream: dryRun === false,
-    dryRun,
-  };
-  if (agent !== undefined) {
-    runPayload["agent"] = agent;
-  }
-  const out = await client.call("workflow.run", runPayload);
+  const out = await client.call("workflow.run", workflowRunPayload(name, dryRun, agent));
   // A dry run keeps the JSON: its error text sends users to inspect `hitlActions` there.
   printRunResult(out, json || dryRun);
 }
@@ -161,8 +149,8 @@ export async function runWorkflowResume(client: IPCClient, rest: string[]): Prom
   const json = hasFlag(tail, "--json");
   const runId = tail.find((a) => !a.startsWith("--"))?.trim() ?? "";
   if (runId === "") throw new Error(WORKFLOW_RESUME_USAGE);
-  // The prompt of a resumed write step reaches this terminal, exactly as `workflow run`'s does.
-  registerInteractiveCliIpcHandlers(client);
+  // As in `workflow run`: `withGatewayIpc` answers the approval prompt.
+  registerAgentChunkStdout(client);
   await declareCliClientKind(client);
   const out = await client.call("workflow.resume", {
     runId,
@@ -234,6 +222,17 @@ function shiftRequiredValue(tail: string[], flag: string): string | undefined {
   return v;
 }
 
+/** The text of the bundle at `file`, never more than a bundle can be. */
+function readBundleFile(file: string): string {
+  const read = readRegularFileBounded(file, IMPORT_FILE_MAX_BYTES);
+  if (read.ok) return read.bytes.toString("utf8");
+  if (read.why === "does not exist") throw noWorkflowFile(file);
+  if (read.why === "too large") {
+    throw new Error("the bundle file is far larger than a workflow bundle can be (256 KiB)");
+  }
+  throw new Error(`${file}: ${read.why}`);
+}
+
 /**
  * `nimbus workflow import <file> ...` (I59): reads the bundle and asks the gateway, which verifies the
  * signature, shows the exact steps at a prompt on this terminal and writes only after you answer it as a
@@ -251,19 +250,8 @@ export async function runWorkflowImport(client: IPCClient, rest: string[]): Prom
   if (tz !== undefined && schedule === undefined) throw new Error("--tz needs --schedule");
   const file = tail.find((a) => !a.startsWith("--"))?.trim() ?? "";
   if (file === "") throw new Error(WORKFLOW_IMPORT_USAGE);
-  // One descriptor for the size check and the read, so the file cannot change between them.
-  const fd = openSync(file, "r");
-  let bundle: string;
-  try {
-    if (fstatSync(fd).size > IMPORT_FILE_MAX_BYTES) {
-      throw new Error("the bundle file is far larger than a workflow bundle can be (256 KiB)");
-    }
-    bundle = readFileSync(fd, "utf8");
-  } finally {
-    closeSync(fd);
-  }
-  // The approval prompt reaches this terminal, exactly as `workflow run`'s does.
-  registerInteractiveCliIpcHandlers(client);
+  const bundle = readBundleFile(file);
+  // As in `workflow run`: `withGatewayIpc` answers the approval prompt.
   // The gateway imports only for a connection that declared the owner's CLI.
   await declareCliClientKind(client);
   const res = await client.call<{ promptText?: string }>("workflow.import", {

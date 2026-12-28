@@ -225,9 +225,9 @@ describe("unleash-sync against a Bun.serve fake Admin API", () => {
     h = startHarness({ projects: [], featuresByProject: {}, projectsStatus: 401 });
     await h.vault.set("unleash.api_url", h.base);
     await h.vault.set("unleash.token", "fake-unleash-token");
-    const result = await syncable().sync(h.ctx, null);
-    expect(result.itemsUpserted).toBe(0);
-    expect(result.cursor?.startsWith("nimbus-unleash1:")).toBe(true);
+    await expect(syncable().sync(h.ctx, null)).rejects.toThrow(
+      "unleash projects: HTTP 401, sign in again",
+    );
   });
 
   test("no request without both the URL and the token, or with a URL the connector would refuse", async () => {
@@ -356,11 +356,9 @@ describe("unleash-sync against a Bun.serve fake Admin API", () => {
     });
     await connect(h);
     const got: Syncable[] = [];
-    registerFlagSyncables(
-      { register: (s) => got.push(s) },
-      async () => {},
-      () => [{ service: "unleash", project: "web", flag: "checkout" }],
-    );
+    registerFlagSyncables({ register: (s) => got.push(s) }, () => [
+      { service: "unleash", project: "web", flag: "checkout" },
+    ]);
     await got.find((s) => s.serviceId === "unleash")?.sync(h.ctx, null);
     expect(eventPaths(h).map((r) => r.path)).toEqual(["/api/admin/events/checkout"]);
   });

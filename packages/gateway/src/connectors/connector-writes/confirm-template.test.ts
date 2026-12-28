@@ -3,7 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
   CONFIRM_MAX_LENGTH,
   confirmTemplateKeys,
+  IDENTIFIER_PLACEHOLDERS,
   isConfirmChar,
+  isConfirmValueChar,
+  isCredentialLikePlaceholder,
   isSensitiveFieldName,
   parseConfirmTemplate,
 } from "./confirm-template.ts";
@@ -90,6 +93,15 @@ describe("isConfirmChar", () => {
       expect(isConfirmChar(c.codePointAt(0) ?? 0)).toBe(false);
     }
   });
+  test("a value may also hold + and ', which a template may not", () => {
+    for (const c of ["+", "'", "a", "="]) {
+      expect(isConfirmValueChar(c.codePointAt(0) ?? 0)).toBe(true);
+    }
+    for (const c of ["(", "%", "\u2019", "\n"]) {
+      expect(isConfirmValueChar(c.codePointAt(0) ?? 0)).toBe(false);
+    }
+    expect(parseConfirmTemplate("add+{a}").ok).toBe(false);
+  });
   test("the cap is 200", () => {
     expect(CONFIRM_MAX_LENGTH).toBe(200);
   });
@@ -138,6 +150,27 @@ describe("isSensitiveFieldName", () => {
     expect(isSensitiveFieldName("environmentKey")).toBe(true);
     expect(isSensitiveFieldName("flagKey")).toBe(true);
     expect(isSensitiveFieldName("projectKey")).toBe(true);
+  });
+});
+
+describe("isCredentialLikePlaceholder (connectors 0.31.0: vendor ids named token)", () => {
+  test("the exemption is exactly the Vantage budget token, on the update and delete only", () => {
+    expect(IDENTIFIER_PLACEHOLDERS).toEqual({
+      vantage_budget_update: ["budgetToken"],
+      vantage_budget_delete: ["budgetToken"],
+    });
+    expect(isCredentialLikePlaceholder("vantage_budget_update", "budgetToken")).toBe(false);
+    expect(isCredentialLikePlaceholder("vantage_budget_delete", "budgetToken")).toBe(false);
+  });
+
+  test("any other row or field is judged by name as before", () => {
+    expect(isCredentialLikePlaceholder("vantage_budget_create", "budgetToken")).toBe(true);
+    expect(isCredentialLikePlaceholder("vantage_budget_update", "costReportToken")).toBe(true);
+    expect(isCredentialLikePlaceholder("vantage_budget_update", "apiKey")).toBe(true);
+    expect(isCredentialLikePlaceholder("gcp_budget_delete", "budgetToken")).toBe(true);
+    // An inherited property is no exemption.
+    expect(isCredentialLikePlaceholder("constructor", "budgetToken")).toBe(true);
+    expect(isCredentialLikePlaceholder("vantage_budget_update", "budget")).toBe(false);
   });
 });
 

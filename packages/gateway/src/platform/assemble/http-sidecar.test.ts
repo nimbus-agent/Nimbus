@@ -1,13 +1,18 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentRunController } from "../../agent-runs/agent-run-store.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import { createMemoryVault } from "../../testing/bun-test-support.ts";
 import type { PlatformPaths } from "../paths.ts";
-import { collectSidecarsFromEnv, parseSidecarPortEnv } from "./http-sidecar.ts";
+import {
+  bindHttpBearerTokens,
+  collectSidecarsFromEnv,
+  type HttpSidecarOpts,
+  parseSidecarPortEnv,
+} from "./http-sidecar.ts";
 
 describe("parseSidecarPortEnv", () => {
   test("accepts a positive integer, trimmed", () => {
@@ -161,6 +166,46 @@ describe("collectSidecarsFromEnv", () => {
     });
     // Mounted: an unauthenticated request is refused rather than not found.
     expect((await post(wired)).status).toBe(401);
+  });
+
+  test("bindHttpBearerTokens wires POST /v1/deployments to the Vault token, read per request", async () => {
+    writeFileSync(
+      join(paths.configDir, "nimbus.toml"),
+      '[ci.service.payments]\nrepos = ["github:acme/payments"]\n',
+    );
+    const port = freePort();
+    process.env["NIMBUS_HTTP_PORT"] = String(port);
+    const vault = createMemoryVault();
+    const opts: HttpSidecarOpts = {};
+    bindHttpBearerTokens(opts, vault);
+    collectSidecarsFromEnv(db, paths, stops, opts);
+    const post = (token: string) =>
+      fetch(`http://127.0.0.1:${port}/v1/deployments`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          service: "payments",
+          provider: "github-actions",
+          environment: "prod",
+          sha: "abc1234",
+          ref: "main",
+          status: "success",
+          started_at_ms: Date.now() - 60_000,
+        }),
+      });
+    // No token in the Vault: the surface is disabled, not open.
+    const none = await post("anything");
+    expect(none.status).toBe(503);
+    expect(((await none.json()) as { error?: string }).error).toBe("write_surface_disabled");
+    // Seeded: the right bearer is accepted and the deployment stored; a wrong one is refused.
+    await vault.set("http_api.deployment_token", "deploy-secret");
+    const ok = await post("deploy-secret");
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { service?: string }).service).toBe("payments");
+    expect((await post("wrong")).status).toBe(401);
+    // Deleted again (what panic does): disabled on the very next request.
+    await vault.delete("http_api.deployment_token");
+    expect((await post("deploy-secret")).status).toBe(503);
   });
 
   test("every optional seam is accepted without disturbing startup", async () => {

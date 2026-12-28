@@ -134,7 +134,7 @@ export const reviewCalls = (): Call[] =>
 
 export function cursor(extra: Record<string, unknown> = {}): string {
   return encodeNimbusJsonCursor(PREFIX, {
-    v: 2,
+    v: 3,
     after: "2026-11-01T00:00:00.000Z",
     page: 1,
     pipelines: {},

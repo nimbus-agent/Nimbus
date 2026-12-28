@@ -1,15 +1,12 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapDatabricksJobToItem, type RunSummary } from "./databricks-job-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, numberField, stringField } from "./unknown-record.ts";
+import { asRecord, extractArray, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "databricks";
 const CURSOR_PREFIX = "nimbus-databricks1:";
@@ -39,11 +36,6 @@ async function loadCreds(ctx: SyncContext): Promise<DatabricksCreds | null> {
     return null;
   }
   return { host: trimTrailingSlash(host), token };
-}
-
-function extractArray(parsed: unknown, key: string): unknown[] {
-  const v = asRecord(parsed)?.[key];
-  return Array.isArray(v) ? v : [];
 }
 
 function strOrNull(r: Record<string, unknown>, key: string): string | null {
@@ -130,9 +122,7 @@ export function createDatabricksSyncable(options: DatabricksSyncableOptions): Sy
         totalBytes += outcome.bytes;
         if (outcome.kind !== "ok") {
           if (page === 0) {
-            return outcome.kind === "http_error"
-              ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-              : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+            throw requestFailed("databricks jobs", outcome);
           }
           break;
         }

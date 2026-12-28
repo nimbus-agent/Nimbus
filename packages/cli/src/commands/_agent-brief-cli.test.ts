@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
+import { clientBesideAnotherCaller } from "../../test/helpers/two-caller-gateway.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 
 const mod = await import("./_agent-brief-cli.ts");
@@ -213,6 +214,91 @@ describe("runAgentBriefCli — what it prints", () => {
   });
 });
 
+describe("runAgentBriefCli — another program's brief arrives first", () => {
+  beforeEach(() => {
+    out.stdoutChunks.length = 0;
+    out.stderrChunks.length = 0;
+    out.install();
+  });
+  afterEach(() => {
+    out.restore();
+    clearFixture();
+  });
+
+  const theirs = { brief: "THEIR brief", findings: { who: "them" } };
+  const mine = { brief: "MY brief", findings: { who: "me" } };
+
+  it("prints the brief of its own call", async () => {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: clientBesideAnotherCaller("premortem", { theirs, mine }),
+    });
+    await runAgentBriefCli(spec);
+    expect(out.stdoutChunks.join("")).toBe("MY brief\n");
+  });
+
+  it("--json prints, and onResult reads, the findings of its own call", async () => {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: clientBesideAnotherCaller("premortem", { theirs, mine }),
+    });
+    const read: unknown[] = [];
+    await runAgentBriefCli({ ...spec, json: true, onResult: (f) => read.push(f) });
+    expect(JSON.parse(out.stdoutChunks.join(""))).toEqual({ who: "me" });
+    expect(read).toEqual([{ who: "me" }]);
+  });
+});
+
+describe("runAgentBriefCli — how long it waits for the brief", () => {
+  const envBefore = process.env["NIMBUS_BRIEF_TIMEOUT_MS"];
+  beforeEach(() => {
+    out.stdoutChunks.length = 0;
+    out.stderrChunks.length = 0;
+    out.install();
+  });
+  afterEach(() => {
+    out.restore();
+    clearFixture();
+    if (envBefore === undefined) delete process.env["NIMBUS_BRIEF_TIMEOUT_MS"];
+    else process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = envBefore;
+  });
+
+  it("a command's first step (a --refresh pass) is over before the wait begins", async () => {
+    const handlers: Handlers = {};
+    const client = respondingClient(handlers, { ok: true });
+    const steps: string[] = [];
+    const call = async (method: string): Promise<unknown> => {
+      steps.push(method);
+      return client.call();
+    };
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { ...client, call },
+    });
+    await runAgentBriefCli({
+      ...spec,
+      beforeCall: async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        // The wait listens for the brief from the moment its clock starts.
+        steps.push(handlers["premortem.briefReady"] === undefined ? "refresh" : "refresh, late");
+      },
+    });
+    expect(steps).toEqual(["refresh", "agents.premortem"]);
+  });
+
+  it.each([
+    ["the command's own limit, when it has one", { timeoutMs: 30 }, "2000", "30 ms"],
+    ["NIMBUS_BRIEF_TIMEOUT_MS otherwise", {}, "40", "40 ms"],
+  ])("gives up after %s", async (_which, own, env, waited) => {
+    process.env["NIMBUS_BRIEF_TIMEOUT_MS"] = env;
+    const silent = { ...respondingClient({}, {}), call: async () => ({ sessionId: "s1" }) };
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: silent });
+    const run = runAgentBriefCli({ ...spec, ...own });
+    await expect(run).rejects.toMatchObject({ name: "CliExit", code: 2 });
+    expect(out.stderrChunks.join("")).toBe(`Agent timed out after ${waited}\n`);
+  });
+});
+
 const USAGE = "Usage: nimbus probe [--service <name>]";
 
 /** A command with two value flags of its own, the `oncall` shape. */
@@ -237,6 +323,7 @@ describe("scanBriefCommandFlags", () => {
       format: "markdown",
       json: false,
       values: {},
+      switches: new Set(),
     });
     expect(scanBare([]).since).toBe("7d");
   });
@@ -247,6 +334,7 @@ describe("scanBriefCommandFlags", () => {
       format: "slack",
       json: true,
       values: {},
+      switches: new Set(),
     });
     for (const f of ["markdown", "slack", "plain"] as const) {
       expect(scanBare(["--format", f]).format).toBe(f);
@@ -259,10 +347,23 @@ describe("scanBriefCommandFlags", () => {
       format: "markdown",
       json: true,
       values: { "--service": "checkout" },
+      switches: new Set(),
     });
     expect(scanWithValues(["--incident", "pagerduty:inc-9"]).values).toStrictEqual({
       "--incident": "pagerduty:inc-9",
     });
+  });
+
+  it("a command's own on/off flags take no value, and only that command knows them", () => {
+    const { since, switches } = scanBriefCommandFlags(["--all", "--since", "2d"], {
+      usage: USAGE,
+      defaultSince: "7d",
+      valueFlags: [],
+      booleanFlags: ["--all"],
+    });
+    expect(since).toBe("2d");
+    expect(switches).toEqual(new Set(["--all"]));
+    expect(() => scanBare(["--all"])).toThrow("Unknown flag: --all");
   });
 
   it("a repeated flag keeps its LAST value", () => {

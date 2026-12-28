@@ -27,6 +27,7 @@ import {
   childArray,
   childObject,
   editJsonFile,
+  hasNimbusMcpServer,
   isJsonObject,
   type JsonObject,
   jsonAt,
@@ -99,9 +100,6 @@ function settingsHoldKit(before: string): boolean {
   );
 }
 
-export const hasServer = (before: string): boolean =>
-  jsonAt(before, ["mcpServers", "nimbus"]) !== undefined;
-
 function editMcp(before: string | null, path: string, nimbus: string): string {
   return editJsonFile(before, path, (root) => {
     childObject(root, "mcpServers", path)["nimbus"] = { command: nimbus, args: serverArgs(KIT) };
@@ -117,7 +115,7 @@ export function planClaudeCode(env: KitEnv, scope: KitScope): KitPlan {
       kit: KIT,
       scope,
       files: [
-        fileEdit(env, env.cwd, mcp, "mcp", (b) => editMcp(b, mcp, env.nimbus), hasServer),
+        fileEdit(env, env.cwd, mcp, "mcp", (b) => editMcp(b, mcp, env.nimbus), hasNimbusMcpServer),
         fileEdit(
           env,
           env.cwd,

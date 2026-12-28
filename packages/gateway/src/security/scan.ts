@@ -36,6 +36,11 @@ export interface SecurityFinding {
   readonly fingerprint: string;
   readonly external_id: string;
   readonly blame: FindingBlame | null;
+  /**
+   * The match's absolute line in its file, for a `code_symbol` item whose metadata carries
+   * `excerptStartLine`; `null` otherwise (and for a match in the path header line).
+   */
+  readonly line: number | null;
 }
 
 export interface PureScanResult {
@@ -93,11 +98,9 @@ const NO_OPTIONS: ScanOptions = { allowlist: new Set<string>() };
 /** Resolve indexed blame for a match (code_symbol items only), in snake_case finding shape. */
 function resolveFindingBlame(
   row: ScanItem,
-  body: string,
-  offset: number,
+  absLine: number | null,
   options: ScanOptions,
 ): FindingBlame | null {
-  const absLine = absoluteLineFor(row, body, offset);
   if (absLine === null || options.resolveBlame === undefined) return null;
   const b = options.resolveBlame(row, absLine);
   if (b === null) return null;
@@ -130,6 +133,7 @@ function buildFindingForMatch(
     contextSnippet,
   });
   if (options.allowlist.has(fingerprint)) return null;
+  const line = absoluteLineFor(row, body, offset);
   return {
     item_id: row.id,
     service: row.service,
@@ -144,7 +148,8 @@ function buildFindingForMatch(
     url: row.url,
     fingerprint,
     external_id: externalId,
-    blame: resolveFindingBlame(row, body, offset, options),
+    blame: resolveFindingBlame(row, line, options),
+    line,
   };
 }
 

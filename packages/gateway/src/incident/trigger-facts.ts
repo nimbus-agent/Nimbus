@@ -1,3 +1,4 @@
+import { parseJsonObject } from "../util/json-object.ts";
 import type { TriggerService } from "./trigger-sources.ts";
 
 /**
@@ -83,16 +84,6 @@ function monteCarloLabel(raw: string): string {
 }
 
 type Meta = Record<string, unknown>;
-
-function parseMeta(raw: string | null): Meta | null {
-  if (raw === null || raw === "") return null;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Meta) : null;
-  } catch {
-    return null;
-  }
-}
 
 function str(meta: Meta, key: string): string | null {
   const v = meta[key];
@@ -252,7 +243,7 @@ export function triggerFacts(row: {
   readonly service: TriggerService;
   readonly metadata: string | null;
 }): TriggerFacts {
-  const meta = parseMeta(row.metadata);
+  const meta = parseJsonObject(row.metadata);
   if (meta === null) return EMPTY_FACTS;
   return FACTS_BY_SERVICE[row.service](meta);
 }

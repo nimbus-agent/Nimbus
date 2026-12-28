@@ -91,7 +91,7 @@ export async function handleChangelog(
 const ONCALL_DEFAULT_SINCE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Resolves `[user] mePersonId` and the DORA/CI service bindings, then delegates.
+ * Resolves `[user] me_person_id` and the DORA/CI service bindings, then delegates.
  *
  * Config is read HERE rather than inside the agent, mirroring `handleCatchup`/`handleStandup`:
  * `agents/oncall.ts` keeps no config-file dependency, and re-reading per call means a `[user]` or
@@ -145,7 +145,7 @@ export async function handleOncall(
 const STANDUP_DEFAULT_SINCE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Resolves `[user] mePersonId` and delegates.
+ * Resolves `[user] me_person_id` and delegates.
  *
  * Read HERE rather than inside the agent, mirroring `handleCatchup` exactly — `agents/standup.ts`
  * keeps no config-file dependency, and re-reading per call means a `[user]` edit applies without
@@ -167,6 +167,7 @@ export async function handleStandup(
       db: ctx.db,
       sessionId: newSessionId("standup"),
       lookbackMs: input.sinceMs ?? STANDUP_DEFAULT_SINCE_MS,
+      ...(input.perSection === undefined ? {} : { perSection: input.perSection }),
       ...(userToml.mePersonId === undefined ? {} : { mePersonIdOverride: userToml.mePersonId }),
       notify: ctx.notify,
       ...(ctx.runner === undefined ? {} : { runner: ctx.runner }),

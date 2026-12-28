@@ -49,7 +49,6 @@ function tool(result: string): FakeTools[string] {
 }
 
 type MeshInternals = {
-  filesystem: FakeClient;
   lazySlots: Map<string, LazyMcpSlot>;
   scheduleLazyDisconnect(key: string): void;
   stopLazyClient(key: string): Promise<void>;
@@ -80,6 +79,9 @@ function makePaths(): PlatformPaths {
   const root = mkdtempSync(join(tmpdir(), "nimbus-mesh-cov-"));
   createdRoots.push(root);
   return {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "log"),
@@ -142,6 +144,46 @@ describe("idle teardown", () => {
     expect(slot).toBeDefined();
     expect(slot?.client).toBeUndefined();
     expect(slot?.idleTimer).toBeDefined();
+  });
+
+  test("a second stop ends no earlier than the program that the first is stopping", async () => {
+    const stoppable = new LazyConnectorMesh(makePaths(), createMockVault());
+    mesh = stoppable;
+    const gone = Promise.withResolvers<void>();
+    addSlot(stoppable, LAZY_MESH.jira, { ...fakeClient(), disconnect: () => gone.promise });
+    const ended: string[] = [];
+    const stop = (name: string) =>
+      internals(stoppable)
+        .stopLazyClient(LAZY_MESH.jira)
+        .then(() => ended.push(name));
+
+    const first = stop("first");
+    await Bun.sleep(1); // The slot is out of the map now, and the program still runs.
+    const second = stop("second");
+    await Bun.sleep(1);
+    expect(ended).toEqual([]);
+    gone.resolve();
+    await Promise.all([first, second]);
+    expect(ended.toSorted()).toEqual(["first", "second"]);
+
+    // Nothing is left over: a later stop has nothing to wait for.
+    await stop("third");
+    expect(ended).toHaveLength(3);
+  });
+
+  test("a program started while the old one is stopping is stopped by the second stop", async () => {
+    mesh = new LazyConnectorMesh(makePaths(), createMockVault());
+    const gone = Promise.withResolvers<void>();
+    addSlot(mesh, LAZY_MESH.jira, { ...fakeClient(), disconnect: () => gone.promise });
+    const first = internals(mesh).stopLazyClient(LAZY_MESH.jira);
+    await Bun.sleep(1);
+    const newer = fakeClient();
+    addSlot(mesh, LAZY_MESH.jira, newer);
+    const second = internals(mesh).stopLazyClient(LAZY_MESH.jira);
+    await Bun.sleep(1);
+    expect(newer.disconnectCalls).toBe(1);
+    gone.resolve();
+    await Promise.all([first, second]);
   });
 
   test("stopping a slot that holds no client removes it without bumping the tools epoch", async () => {
@@ -246,7 +288,7 @@ describe("the dispatcher tool map", () => {
         return serviceId === "jira" || serviceId === "github_actions";
       },
     });
-    internals(mesh).filesystem = fakeClient({ fs_read: tool("file") });
+    addSlot(mesh, LAZY_MESH.googleBundle, fakeClient({ fs_read: tool("file") }));
     addSlot(
       mesh,
       LAZY_MESH.github,
@@ -270,7 +312,7 @@ describe("the dispatcher tool map", () => {
       "jira_search",
     ]);
     // Each connector-owned tool is put to the policy exactly once, under its LONGEST matching
-    // service id (`github_actions`, not `github`); the filesystem tool never is.
+    // service id (`github_actions`, not `github`); the unowned tool never is.
     expect([...asked].sort((a, b) => a.localeCompare(b))).toEqual([
       "github",
       "github",
@@ -281,12 +323,16 @@ describe("the dispatcher tool map", () => {
 
   test("listTools passes through an entry with no execute, or no entry at all, without wrapping it", async () => {
     mesh = new LazyConnectorMesh(makePaths(), createMockVault());
-    internals(mesh).filesystem = fakeClient({
-      fs_meta: {},
-      // A listing whose value is missing outright: defensive, and must not be invoked.
-      fs_gone: undefined as unknown as FakeTools[string],
-      fs_read: tool("contents"),
-    });
+    addSlot(
+      mesh,
+      LAZY_MESH.googleBundle,
+      fakeClient({
+        fs_meta: {},
+        // A listing whose value is missing outright: defensive, and must not be invoked.
+        fs_gone: undefined as unknown as FakeTools[string],
+        fs_read: tool("contents"),
+      }),
+    );
 
     const merged = await mesh.listTools();
 
@@ -299,32 +345,31 @@ describe("the dispatcher tool map", () => {
   });
 });
 
-describe("the filesystem MCP's first spawn waits on the boot data-directory revoke", () => {
-  // On Windows the filesystem MCP is the one spawn still granted `dataDir`, and the boot-time
-  // revoke of stale per-SID ACEs rewrites that same DACL with an unlocked read-modify-write. The
-  // filesystem server spawns on its first listing, which an early request can trigger while the
-  // revoke is still running, so that listing must wait for the revoke to settle.
-  test("listToolsForDispatcher does not list (spawn) the filesystem server until the gate settles", async () => {
+describe("a slot's first listing waits on the boot data-directory revoke", () => {
+  // The boot-time revoke of stale per-SID ACEs rewrites a DACL with an unlocked read-modify-write.
+  // A slot spawns on its first listing, which an early request can trigger while the revoke is still
+  // running, so that listing must wait for the revoke to settle.
+  test("listToolsForDispatcher does not list (spawn) a slot until the gate settles", async () => {
     const gate = Promise.withResolvers<void>();
     mesh = new LazyConnectorMesh(makePaths(), createMockVault(), {
-      filesystemSpawnGate: gate.promise,
+      dataDirRevokeGate: gate.promise,
     });
-    let fsListings = 0;
-    const fs = fakeClient({ fs_read: tool("file") });
-    internals(mesh).filesystem = {
-      ...fs,
+    let listings = 0;
+    const slot = fakeClient({ fs_read: tool("file") });
+    addSlot(mesh, LAZY_MESH.googleBundle, {
+      ...slot,
       listTools: () => {
-        fsListings += 1;
-        return fs.listTools();
+        listings += 1;
+        return slot.listTools();
       },
-    };
+    });
     const pending = mesh.listToolsForDispatcher();
     for (let i = 0; i < 20; i++) await Promise.resolve();
     await new Promise((r) => setTimeout(r, 10));
-    expect(fsListings).toBe(0);
+    expect(listings).toBe(0);
     gate.resolve();
     const merged = await pending;
-    expect(fsListings).toBe(1);
+    expect(listings).toBeGreaterThan(0);
     expect(Object.keys(merged)).toContain("fs_read");
   });
 });

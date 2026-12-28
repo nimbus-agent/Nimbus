@@ -19,12 +19,8 @@ import { generateKeyPairSync, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { VersionProvenance } from "@nimbus-dev/registry-format";
-import {
-  bakedRootPolicies,
-  parseTrustedRoots,
-  recheckReasonText,
-  verifyProvenanceBundle,
-} from "./provenance-verify.ts";
+import { bakedRootPolicies, parseTrustedRoots } from "../../sigstore/verify-attestation.ts";
+import { recheckReasonText, verifyProvenanceBundle } from "./provenance-verify.ts";
 import { BAKED_SIGSTORE_TRUSTED_ROOTS } from "./sigstore-trusted-roots.ts";
 
 const FIXTURES = join(import.meta.dir, "__fixtures__", "provenance");

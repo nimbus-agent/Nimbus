@@ -142,6 +142,10 @@ function makeFakeIpcClient() {
         on(event, handler);
       }
     }
+    offNotification(_event: string, _handler: (params: unknown) => void): void {}
+    /** The fake's socket never closes, so a close handler never fires. */
+    onClose(_handler: (err: Error) => void): void {}
+    offClose(_handler: (err: Error) => void): void {}
   };
 }
 

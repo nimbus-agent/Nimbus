@@ -74,6 +74,17 @@ export function applyLinearConnectorAuth(p: ConnectorAuthParams, token: string |
   );
 }
 
+export function applyMondayConnectorAuth(p: ConnectorAuthParams, token: string | undefined): void {
+  p.personalAccessToken = requirePatFromFlagsOrEnv(
+    token,
+    ["NIMBUS_MONDAY_API_TOKEN"],
+    [
+      "monday.com requires a personal API token: nimbus connector auth monday --token <token>  (or set NIMBUS_MONDAY_API_TOKEN)",
+      "  A personal token can do everything its user can. Nimbus writes only what you approve.",
+    ].join("\n"),
+  );
+}
+
 export function applyGithubConnectorAuth(
   p: ConnectorAuthParams,
   token: string | undefined,
@@ -82,7 +93,11 @@ export function applyGithubConnectorAuth(
   p.personalAccessToken = requirePatFromFlagsOrEnv(
     token,
     ["NIMBUS_GITHUB_PAT"],
-    "GitHub requires a PAT: nimbus connector auth github --token <pat>  (or set NIMBUS_GITHUB_PAT in the environment)",
+    [
+      "GitHub requires a PAT: nimbus connector auth github --token <pat>  (or set NIMBUS_GITHUB_PAT in the environment)",
+      "  Create one: https://github.com/settings/personal-access-tokens",
+      "  Already signed in with the gh CLI? Reuse that login: nimbus connector detect --source gh",
+    ].join("\n"),
   );
   // A GitHub Enterprise Server base. The gateway validates it (https only, no credentials, ...)
   // before anything is probed or stored, and a re-auth without it returns to github.com.

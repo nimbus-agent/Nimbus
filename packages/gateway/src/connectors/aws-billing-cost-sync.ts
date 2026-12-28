@@ -14,7 +14,6 @@
 // Slice 11b: with `cost_explorer = true` and NO export, the days come from AWS Cost Explorer instead
 // (`aws-cost-explorer.ts`; USD 0.01 per request, bounded, opt-in). Cost Explorer is never queried otherwise.
 import type { NimbusCostAwsConfig } from "../config/cost-aws-toml.ts";
-import type { CostLine } from "../finops/cost-line.ts";
 import {
   COST_SYNC_CURSOR_PREFIXES,
   decodeCostSyncCursor,
@@ -44,13 +43,16 @@ import {
   readCeMonth,
   resolvePayerAccount,
 } from "./aws-cost-explorer.ts";
+import { replaceCoveredDays, writeExportedMonth } from "./cost-export-month.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { idleCostSync, keepAccounts, unreadCostSync } from "./cost-sync-state.ts";
 
 export const AWS_BILLING_SERVICE_ID = AWS_BILLING_SOURCE;
 const DAY_MS = 86_400_000;
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.aws_billing;
 /** The cursor key of a gap that belongs to the configuration, not to an export location. */
 const CONFIG_KEY = "aws";
+const AWS_LINES = { serviceId: AWS_BILLING_SERVICE_ID, provider: AWS_COST_PROVIDER };
 
 export type AwsBillingCostSyncableOptions = {
   /**
@@ -66,44 +68,6 @@ export type AwsBillingCostSyncableOptions = {
   /** Test seam: the wall-clock budget of the Cost Explorer part of a run. */
   readonly ceBudgetMs?: number;
 };
-
-type Group = { readonly account: string; readonly lines: CostLine[] };
-
-function byBillingAccount(lines: readonly CostLine[]): Group[] {
-  const m = new Map<string, CostLine[]>();
-  for (const l of lines) {
-    const held = m.get(l.billingAccountId);
-    if (held === undefined) m.set(l.billingAccountId, [l]);
-    else held.push(l);
-  }
-  return [...m].map(([account, ls]) => ({ account, lines: ls }));
-}
-
-/** One billing account's month: the export's days replace those days; every other stored day is kept. */
-function writeGroup(
-  ctx: SyncContext,
-  month: string,
-  g: Group,
-  days?: ReadonlySet<string>,
-): CostMonthOutcome | null {
-  const target = { provider: AWS_COST_PROVIDER, billingAccountId: g.account, month };
-  const covered = days ?? new Set(g.lines.map((l) => l.chargeDay));
-  try {
-    const kept = ctx.readOwnCostLinesForMonth(target).filter((l) => !covered.has(l.chargeDay));
-    ctx.replaceCostLinesForMonth(target, [...kept, ...g.lines]);
-  } catch (e) {
-    ctx.logger.warn(
-      {
-        serviceId: AWS_BILLING_SERVICE_ID,
-        month,
-        err: e instanceof Error ? e.message : String(e),
-      },
-      "aws_billing sync: the lines were refused; retrying next run",
-    );
-    return { kind: "retry" };
-  }
-  return null;
-}
 
 type FetchMonth = (account: string, month: string) => Promise<CostMonthOutcome>;
 
@@ -125,22 +89,7 @@ function exportMonthFetcher(
     if (ref === undefined) return { kind: "ok", lines: 0, bytes: 0 };
     const read = await readExportMonth(cli, exportAt.bucket, exportAt.prefix, ref, month);
     if (!Array.isArray(read)) return read as CostMonthOutcome;
-    // A charge day after today cannot be written (the intake refuses it): a stated gap, not an endless retry.
-    const today = new Date(nowMs).toISOString().slice(0, 10);
-    const future = read.filter((l) => l.chargeDay > today).length;
-    if (future > 0) {
-      return {
-        kind: "month_gap",
-        reason: `${String(future)} rows of the ${month} export are dated after today; that month was not updated`,
-      };
-    }
-    let written = 0;
-    for (const g of byBillingAccount(read)) {
-      const refused = writeGroup(ctx, month, g);
-      if (refused !== null) return refused;
-      written += g.lines.length;
-    }
-    return { kind: "ok", lines: written, bytes: 0 };
+    return writeExportedMonth(ctx, AWS_LINES, month, read, nowMs);
   };
 }
 
@@ -208,7 +157,7 @@ function ceMonthFetcher(
       delete state.ceFailed[month];
       return { kind: "ok", lines: 0, bytes: 0, pending: read.estimated };
     }
-    const refused = writeGroup(ctx, month, { account: id, lines: [...read.lines] }, read.days);
+    const refused = replaceCoveredDays(ctx, AWS_LINES, month, id, read.lines, read.days);
     if (refused !== null) return refused;
     delete state.ceFailed[month];
     return { kind: "ok", lines: read.lines.length, bytes: 0, pending: read.estimated };
@@ -223,10 +172,7 @@ export function createAwsBillingCostSyncable(options: AwsBillingCostSyncableOpti
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       const cfg = options.aws();
-      const prev0 = { gaps: {}, synced: {}, pending: {} };
-      if (cfg === null) {
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev0), 0);
-      }
+      if (cfg === null) return unreadCostSync(t0, PREFIX, cursor);
       const exportAt = cfg.export;
       const ceRequests: CeRequestCounter = { requests: 0 };
       const viaCostExplorer = exportAt === null && cfg.costExplorer;
@@ -235,31 +181,18 @@ export function createAwsBillingCostSyncable(options: AwsBillingCostSyncableOpti
         return viaCostExplorer ? [AWS_CE_ACCOUNT_KEY] : [];
       })();
       const prev = decodeCostSyncCursor(PREFIX, cursor);
-      const keep = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
-        const out: Record<string, T> = {};
-        for (const a of accounts) {
-          const v = own(m, a);
-          if (v !== undefined) out[a] = v;
-        }
-        return out;
-      };
       const idle = (gaps: Record<string, string>): SyncResult =>
-        syncPassCursorSuccess(
-          t0,
-          0,
-          encodeCostSyncCursor(PREFIX, {
-            gaps,
-            synced: keep(prev.synced),
-            pending: keep(prev.pending),
-          }),
-          0,
-        );
+        idleCostSync(t0, PREFIX, {
+          gaps,
+          synced: keepAccounts(prev.synced, accounts),
+          pending: keepAccounts(prev.pending, accounts),
+        });
       if (exportAt === null && !cfg.costExplorer) {
         return idle({ [CONFIG_KEY]: AWS_COST_GAPS.notConfigured });
       }
       const extra = await awsCredentialsExtra(ctx);
       // No usable credentials: nothing is read, and the gaps recorded earlier are kept, not cleared.
-      if (extra === null) return idle(keep(prev.gaps));
+      if (extra === null) return idle(keepAccounts(prev.gaps, accounts));
       const nowMs = (options.now ?? Date.now)();
       const ceState: CeState = { payer: prev.payer, ceFailed: { ...prev.ceFailed } };
       const fetchMonth =

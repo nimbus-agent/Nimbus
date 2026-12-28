@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { useKeyedLoad } from "../../hooks/useKeyedLoad";
 import { createIpcClient } from "../../ipc/client";
 import type { WorkflowRunHistoryEntry } from "../../ipc/types";
 
@@ -10,6 +10,10 @@ interface WorkflowRunHistoryDrawerProps {
 }
 
 const HISTORY_LIMIT = 10;
+
+async function loadRuns(workflowName: string): Promise<ReadonlyArray<WorkflowRunHistoryEntry>> {
+  return (await createIpcClient().workflowListRuns(workflowName, HISTORY_LIMIT)).runs;
+}
 
 function formatTimestamp(ms: number): string {
   return new Date(ms).toLocaleString();
@@ -31,23 +35,7 @@ export function WorkflowRunHistoryDrawer({
   onClose,
   colSpan,
 }: WorkflowRunHistoryDrawerProps) {
-  const [runs, setRuns] = useState<ReadonlyArray<WorkflowRunHistoryEntry> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    createIpcClient()
-      .workflowListRuns(workflowName, HISTORY_LIMIT)
-      .then((res) => {
-        if (!cancelled) setRuns(res.runs);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [workflowName]);
+  const { data: runs, error } = useKeyedLoad(workflowName, loadRuns);
 
   return (
     <tr>

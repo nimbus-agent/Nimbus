@@ -1,12 +1,18 @@
 import { Config } from "../config.ts";
 import { perServiceOAuthVaultKey } from "../connectors/connector-vault.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  payloadCovers,
+  resolveMicrosoftKey,
+} from "../connectors/oauth-service-sign-in.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { MICROSOFT_OAUTH_CLIENT_ID_HELP } from "./oauth-env-help-messages.ts";
 import { getValidVaultAccessToken } from "./oauth-registry.ts";
-import type { ParseStoredOAuthErrors } from "./oauth-vault-payload.ts";
+import { oauthScopesFromVaultPayload, type ParseStoredOAuthErrors } from "./oauth-vault-payload.ts";
 import { resolveOAuthDescriptor } from "./workday-oauth-descriptor.ts";
 
 export {
+  oauthScopesFromVaultPayload,
   type ParseStoredOAuthErrors,
   parseStoredOAuthTokens,
   type StoredOAuthTokens,
@@ -38,7 +44,15 @@ export async function getValidVaultOAuthAccessToken(args: {
   });
 }
 
-export function microsoftOAuthAccessFromConfig(): {
+export function microsoftNotConfiguredError(service: MicrosoftConnectorServiceId): string {
+  return `Microsoft OAuth not configured; run: nimbus connector auth ${service}`;
+}
+
+/** `vaultKey`: the key `resolveMicrosoftKey` gave for `service`. A refresh writes back to it. */
+export function microsoftOAuthAccessFromConfig(
+  service: MicrosoftConnectorServiceId,
+  vaultKey: string,
+): {
   vaultKey: string;
   notConfiguredError: string;
   parseErrors: ParseStoredOAuthErrors;
@@ -47,12 +61,11 @@ export function microsoftOAuthAccessFromConfig(): {
   provider: "microsoft";
 } {
   return {
-    vaultKey: "microsoft.oauth",
-    notConfiguredError:
-      "Microsoft OAuth not configured; run: nimbus connector auth onedrive (or outlook / teams)",
+    vaultKey,
+    notConfiguredError: microsoftNotConfiguredError(service),
     parseErrors: {
-      invalidJson: "Invalid microsoft.oauth vault payload",
-      invalidPayload: "Invalid microsoft.oauth vault payload",
+      invalidJson: `Invalid ${vaultKey} vault payload`,
+      invalidPayload: `Invalid ${vaultKey} vault payload`,
       missingAccess: "Missing Microsoft access token",
       missingRefresh: "Missing Microsoft refresh token",
       missingExpiry: "Missing token expiry",
@@ -64,15 +77,15 @@ export function microsoftOAuthAccessFromConfig(): {
 }
 
 /**
- * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * Space-separated Graph delegated scopes from `microsoft.oauth` for `MICROSOFT_OAUTH_SCOPES`
+ * Space-separated Graph delegated scopes of the token Outlook uses, for `MICROSOFT_OAUTH_SCOPES`
  * (Outlook MCP registers only tools satisfied by these scopes). Returns `undefined` when
  * the vault payload has no non-empty `scopes` array — Outlook keeps full tool surface.
  */
 export async function readMicrosoftOAuthScopesForOutlookEnv(
   vault: NimbusVault,
 ): Promise<string | undefined> {
-  return oauthScopesFromVaultPayload(await vault.get("microsoft.oauth"));
+  const key = await resolveMicrosoftKey(vault, "outlook");
+  return key === null ? undefined : oauthScopesFromVaultPayload(await vault.get(key));
 }
 
 /**
@@ -81,7 +94,7 @@ export async function readMicrosoftOAuthScopesForOutlookEnv(
  * `GOOGLE_OAUTH_SCOPES`: the connector lists a scope-gated tool (`gmail_thread_archive`, which
  * needs `gmail.modify`) only when its token holds the scope. `undefined` when there is no
  * credential or it records no scopes, and the connector then hides every scope-gated tool. Passed
- * to the Gmail child only, never Drive, Photos or Meet.
+ * to the Gmail child only, never Drive or Meet.
  */
 export async function readGoogleOAuthScopesForGmailEnv(
   vault: NimbusVault,
@@ -89,9 +102,10 @@ export async function readGoogleOAuthScopesForGmailEnv(
   const own = perServiceOAuthVaultKey("gmail");
   for (const key of own === undefined ? ["google.oauth"] : [own, "google.oauth"]) {
     const raw = await vault.get(key);
-    if (raw !== null && raw !== "") {
-      return oauthScopesFromVaultPayload(raw);
-    }
+    if (raw === null || raw === "") continue;
+    // The shared key can hold another connector's consent.
+    if (key !== own && payloadCovers("gmail", raw) === false) return undefined;
+    return oauthScopesFromVaultPayload(raw);
   }
   return undefined;
 }
@@ -124,33 +138,4 @@ export async function readGoogleOAuthScopesForSpawnEnv(
   if (serviceId === "gmail") return readGoogleOAuthScopesForGmailEnv(vault);
   if (serviceId === "google_calendar") return readGoogleOAuthScopesForCalendarEnv(vault);
   return undefined;
-}
-
-/**
- * The space-separated `scopes` of a stored OAuth vault payload, or `undefined` when the payload is
- * absent, not a JSON object, or has no non-empty `scopes` array. Shared by the Outlook, Gmail and
- * Google Calendar scope reads so they cannot parse a payload differently.
- */
-export function oauthScopesFromVaultPayload(raw: string | null): string | undefined {
-  if (raw === null || raw === "") {
-    return undefined;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw) as unknown;
-  } catch {
-    return undefined;
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return undefined;
-  }
-  const scopes = (parsed as Record<string, unknown>)["scopes"];
-  if (!Array.isArray(scopes) || scopes.length === 0) {
-    return undefined;
-  }
-  const strings = scopes.filter((s): s is string => typeof s === "string" && s.trim() !== "");
-  if (strings.length === 0) {
-    return undefined;
-  }
-  return strings.join(" ");
 }

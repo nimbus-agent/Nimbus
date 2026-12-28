@@ -4,6 +4,7 @@
 import type { Database } from "bun:sqlite";
 
 import { connectedSyncTime } from "../../db/connector-connected.ts";
+import { SNAPSHOT_SERVICES } from "../../trackers/registry.ts";
 
 /** The connector ids each section reads (a section is "connected" when any one has a `sync_state` row). */
 export const SECTION_SERVICES = {
@@ -11,10 +12,11 @@ export const SECTION_SERVICES = {
   oncall: ["pagerduty"],
   incidents: ["pagerduty"],
   reviews: ["github"],
-  tickets: ["jira", "linear", "github"],
+  tickets: SNAPSHOT_SERVICES,
   mail: ["gmail", "outlook"],
   chat: ["slack"],
   flags: ["launchdarkly", "flagsmith", "split", "unleash", "statsig"],
+  deps: ["github"],
 } as const;
 
 export type ServiceFreshness = {
@@ -37,7 +39,10 @@ export function serviceFreshness(db: Database, ids: readonly string[]): ServiceF
  * connectors are niche: without one, `flags` is left out of the brief, its gaps, `briefing.status`
  * sources and `nimbus doctor`, rather than nagging every user who never uses one.
  */
-export const AUTOMATIC_SECTIONS: ReadonlySet<keyof typeof SECTION_SERVICES> = new Set(["flags"]);
+export const AUTOMATIC_SECTIONS: ReadonlySet<keyof typeof SECTION_SERVICES> = new Set([
+  "flags",
+  "deps",
+]);
 
 /** False only for an automatic section none of whose sources is connected. */
 export function sectionApplies(db: Database, section: keyof typeof SECTION_SERVICES): boolean {

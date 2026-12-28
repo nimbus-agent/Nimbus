@@ -6,9 +6,9 @@
 //       `.investigate.read` only in `engine/investigate-read.ts`, so no other module can build an action the
 //       dispatcher treats as an investigation read;
 //   `investigate-live-confined`: the identifiers `createLiveInvestigator` and `investigationLive` only where the
-//       live path is wired (`investigation/investigation-live.ts`, `platform/assemble.ts`, `ipc/server/options.ts`,
-//       `ipc/server/dispatchers/ops-rpcs.ts`, `ipc/investigation-rpc.ts`), so a schedule, the model, an outside
-//       agent, ChatOps or a sync pass cannot reach the reader;
+//       live path is wired (`investigation/investigation-live.ts`, `platform/assemble/incident-boot.ts`,
+//       `ipc/server/options.ts`, `ipc/server/dispatchers/ops-rpcs.ts`, `ipc/investigation-rpc.ts`), so a schedule,
+//       the model, an outside agent, ChatOps or a sync pass cannot reach the reader;
 //   `incident-live-import`: no file under `incident/` and no `agents/_lib/incident*.ts` names the module path
 //       `investigation-live` (the D46(a) scope stays inert: no executor, no connector call);
 //   `investigate-live-forbidden-import` / `investigate-live-no-network`: the live module imports nothing from
@@ -28,7 +28,7 @@ const LIVE = `${SRC}investigation/investigation-live.ts`;
 const READ_TYPE = `${SRC}engine/investigate-read.ts`;
 const WIRING: readonly string[] = [
   LIVE,
-  `${SRC}platform/assemble.ts`,
+  `${SRC}platform/assemble/incident-boot.ts`,
   `${SRC}ipc/server/options.ts`,
   `${SRC}ipc/server/dispatchers/ops-rpcs.ts`,
   `${SRC}ipc/investigation-rpc.ts`,

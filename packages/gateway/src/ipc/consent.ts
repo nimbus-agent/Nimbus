@@ -1,3 +1,4 @@
+import { askStreamIdFor } from "../engine/agent-request-context.ts";
 import type { AnswerSource } from "../engine/types.ts";
 import { REPORTED_ANSWER_SOURCES } from "../engine/types.ts";
 import { notifyApprovalPending } from "../util/approval-pending.ts";
@@ -244,6 +245,7 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
         timer,
         confirm: confirmText !== undefined,
       });
+      const streamId = askStreamIdFor(clientId);
       const notif: JsonRpcNotification = {
         jsonrpc: "2.0",
         method: "consent.request",
@@ -259,11 +261,14 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
           // `hitl.requested` broadcast below, for the same reason `prompt` is not: it carries
           // input values.
           ...(confirmText === undefined ? {} : { confirmText }),
+          // The `engine.askStream` run this prompt interrupts, so its client can show that answer as
+          // waiting. Only to the connection that already holds the id, and NOT in the broadcast below.
+          ...(streamId === undefined ? {} : { streamId }),
         },
       };
       write(notif);
       // OBSERVATION ONLY, and additive: `consent.request` above stays unicast to the acting
-      // client, to the same one recipient, with one additive field (`actionType`) — so consent semantics (who is
+      // client, to the same one recipient, with additive fields only (`actionType`, `streamId`) — so consent semantics (who is
       // asked, who may answer, and what they see) are untouched.
       //
       // The broadcast below carries `{requestId, actionType}`, never `prompt`. `prompt` is built

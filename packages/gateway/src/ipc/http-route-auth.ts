@@ -77,8 +77,10 @@ export const HTTP_ROUTE_AUTH: Readonly<Record<string, RouteAuth>> = Object.freez
   // --- Admin-token reads.
   "GET /v1/admin/status": { kind: "admin" },
   "GET /metrics": { kind: "admin" },
-  "GET /admin": { kind: "admin" },
-  "GET /admin/*": { kind: "admin" },
+  // The console's constant files. A browser cannot send a bearer when it opens a page, and the files
+  // hold no data: what the page shows comes from `/v1/admin/status` above.
+  "GET /admin": { kind: "public" },
+  "GET /admin/*": { kind: "public" },
 
   // --- Client-token reads. Exported constants, NOT bare literals: the two read handlers look
   // their requirement up by these keys, so the table is genuinely the single source of truth.

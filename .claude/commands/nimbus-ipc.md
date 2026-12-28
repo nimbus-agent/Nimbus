@@ -92,8 +92,9 @@ broadcast `agent.gasLimitReached`) as the multi-agent orchestration events, with
 payload, but nothing in `packages/gateway/src` emits the first two. A depth or tool-call limit makes
 `AgentCoordinator.run` throw a typed `AgentLimitError` (message prefix `ERR_AGENT_LIMIT_REACHED:`,
 surfacing as `<agent>.briefError` — no notification and no JSON-RPC error code), and consent
-reaches the acting client as a unicast `consent.request`, answered with `consent.respond`. The TUI
-still subscribes to `agent.hitlBatch` (`packages/cli/src/tui/App.tsx`), so that listener never fires.
+reaches the acting client as a unicast `consent.request` (with the `streamId` when an `engine.askStream`
+run raised it), answered with `consent.respond` (in the TUI by
+`packages/cli/src/tui/use-consent.ts`).
 
 ---
 
@@ -155,7 +156,7 @@ Health states: `healthy` \| `not_configured` \| `degraded` \| `error` \| `rate_l
 | `watcher.pause` / `watcher.resume` | request | Disable / re-enable a watcher by `id` |
 | `watcher.listHistory` | request | Past fire events for a watcher (`{ watcherId, limit }`) |
 | `watcher.listCandidateRelations` | request | Graph relation types a watcher condition can name |
-| `watcher.validateCondition` | request | Check a condition before saving it |
+| `watcher.validateCondition` | request | Check a graph predicate before saving it, and count the items since `sinceMs` that satisfy it; with `conditionType`, only the items that condition looks at |
 
 There is no `watcher.update` handler (the LAN `WRITE_METHODS` set still names one). A firing is
 broadcast as `watcher.fired` on the `gateway.event` envelope.
@@ -192,6 +193,7 @@ Read methods never mutate data. The LAN allowlist admits them (except `index.dem
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
+| `gateway.restartCheck` | request | `nimbus init`'s question before a restart: folder loaded, approvals waiting, tasks running, desktop app connected; `cli`/`ui` only, LAN-forbidden |
 | `index.demoSymbol` | request | `nimbus init`'s `file:line` hint from this machine's index; LAN-forbidden |
 | `index.reembed` | request | Selectively re-embed items to a target model. Returns `{ jobId }`; emits `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications. CLI-only — NOT in Tauri allowlist; NOT LAN-callable (T6 PR 3). |
 | `index.reembedCancel` | request | Cancel an in-flight reembed job by `{ jobId }`. Returns `{ cancelled: boolean }`. |
@@ -206,15 +208,15 @@ Read methods never mutate data. The LAN allowlist admits them (except `index.dem
 
 ---
 
-### `status.*` — Health and diagnostics (read-only)
+### Health and diagnostics (read-only)
 
-Never mutates data. The LAN allowlist admits these reads, but a paired peer cannot call them: the LAN server dispatches only federation methods.
+There is no `status.*` namespace.
 
 | Method | Type | Description |
 |---|---|---|
-| `status.gateway` | request | Gateway uptime, version, platform |
-| `status.index` | request | Item counts, p95 query latency, per-connector totals |
-| `status.connectors` | request | All connectors + health + last-sync timestamp |
+| `gateway.ping` | request | Gateway uptime |
+| `diag.snapshot` | request | Version, connector health, index metrics |
+| `connector.listStatus` | request | All connectors with health and last sync |
 
 ---
 
@@ -222,7 +224,8 @@ Never mutates data. The LAN allowlist admits these reads, but a paired peer cann
 
 | Method | Type | Description |
 |---|---|---|
-| `session.create` | request | Start a new RAG session |
+| `session.append` | request | Add a turn to a session |
+| `session.recall` | request | Recall a session's related chunks |
 | `session.clear` | request | Clear session chunks |
 | `session.list` | request | Active sessions |
 
@@ -295,15 +298,15 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 ### `agents.*` — Built-in read-only agents (Phase 5 T3 → Spine S1)
 
-**Twenty methods are registered** — the nineteen built-in agents plus `agents.whyPeek` — not three. `AGENTS_RPC_HANDLERS` in `packages/gateway/src/ipc/agents-rpc.ts` is the authoritative list; re-read it before assuming an agent is missing. Each returns immediately and emits a `<agent>.briefReady { sessionId, brief }` notification with a Markdown brief (note the prefix is the **agent** name, not `agents.` — `expert.briefReady`, not `agents.expert.briefReady`). All are read-only apart from the bounded exceptions their rows name (`janitor`'s `--cleanup` proposal and `preflight`'s per-owner approvals sit behind HITL gates; `premortem` writes disabled watcher proposals). `agents.whyPeek` is the one exception to the notification contract: it answers synchronously in the response. Thirteen of the twenty are named by the external surfaces (HTTP, ChatOps; the MCP server's agent tools are a fixed list): `EXTERNAL_EXCLUDED_AGENT_METHODS` withholds `preflight`, `premortem`, `negotiate`, `changelog`, `standup`, `security` and `whyPeek` from them. That is a per-surface exclusion, not a caller-kind gate: the socket dispatches the other six to a connection of any declared kind. `agents.security` is the exception: its handler serves only a `cli` or `ui` connection (`ERR_AGENT_FORBIDDEN_CLIENT` for every other kind, before any work), it is refused over LAN, and its notifications go to the calling session alone (a context with no per-client send drops them, never broadcasts).
+**Twenty-five methods are registered** — the twenty-four built-in agents plus `agents.whyPeek` — not three. `AGENTS_RPC_HANDLERS` in `packages/gateway/src/ipc/agents-rpc.ts` is the authoritative list; re-read it before assuming an agent is missing. Each returns immediately and emits a `<agent>.briefReady { sessionId, brief }` notification with a Markdown brief (note the prefix is the **agent** name, not `agents.` — `expert.briefReady`, not `agents.expert.briefReady`). All are read-only apart from the bounded exceptions their rows name (`janitor`'s `--cleanup` proposal and `preflight`'s per-owner approvals sit behind HITL gates; `premortem` writes disabled watcher proposals). `agents.whyPeek` is the one exception to the notification contract: it answers synchronously in the response. Thirteen of the twenty-four are named by the external surfaces (HTTP, ChatOps; the MCP server's agent tools are a fixed list): `EXTERNAL_EXCLUDED_AGENT_METHODS` withholds `preflight`, `premortem`, `negotiate`, `changelog`, `standup`, `security`, `posture`, `securityIncident`, `supplyChain`, `accessReview`, `depsUpdate` and `whyPeek` from them. That is a per-surface exclusion, not a caller-kind gate: the socket dispatches the other six to a connection of any declared kind. `agents.security`, `agents.posture`, `agents.securityIncident`, `agents.supplyChain`, `agents.accessReview` and `agents.depsUpdate` are the exceptions: each handler serves only a `cli` or `ui` connection (`ERR_AGENT_FORBIDDEN_CLIENT` for every other kind, before any work), each is refused over LAN, and their notifications go to the calling session alone (`UNICAST_AGENT_METHODS`; a context with no per-client send drops them, never broadcasts). `agents.depsUpdate` is also the one agent that reads outside the index: at most five `github.deps.read` searches per run (I66), none with `offline: true` or on a demo gateway.
 
 | Method | Type | Description |
 |---|---|---|
 | `agents.expert` | request | "Who has the most context on this?" — ranked contributors + evidence |
 | `agents.impact` | request | Reverse-dependency blast radius across five categories |
 | `agents.catchup` | request | Personalized retrospective digest weighted by your involvement |
-| `agents.ghost` | request | Slice 6a — teammate file-expertise across paired peers (`federation.expertise` fan-out) |
-| `agents.conflicts` | request | Slice 6a — WIP collisions (open PR / ticket / branch / recent commit) before editing a file |
+| `agents.ghost` | request | Slice 6a — paired teammates whose recent items name a file, ranked by `federation.expertise` |
+| `agents.conflicts` | request | Slice 6a — teammates' recent PRs, tickets and commits that name a file, before editing it |
 | `agents.huddle` | request | Slice 6a — team-scoped morning briefing across paired peers |
 | `briefing.latest` / `list` / `get` / `status` | request | Phase 10 MB5 — the morning briefing runs the gateway stored. Renderer-callable (I7); the whole `briefing` namespace is LAN-forbidden (I5); served on a demo gateway. |
 | `incident.timeline` | request | Phase 10 IC4 — one record version's timeline (`{ id, version? }`), events with their clock. Same owner-kind rule, LAN-forbidden by the `incident` namespace entry and renderer-callable since IC10a (Tauri allowlist 132 -> 135 with `incident.list` and `incident.get`; the renderer declares kind `ui`). `incident.get` also answers a live `cascade`; `incident.list { cascade: true }` also answers `groups`. |
@@ -333,11 +336,16 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.glossary` | request | S1 — read over the materialized `glossary_term` table (V45/V46) |
 | `agents.decisions` | request | S1 — read over the materialized `decision_record` table (V47) |
 | `agents.ownership` | request | S1 — read over the git-blame-derived ownership graph (V51); `nimbus owners` |
-| `agents.premortem` | request | S1 — risk brief for a Jira epic or a Linear project from comparable past ones; writes only disabled `watcher` proposals and their tombstones, never fires HITL |
+| `agents.premortem` | request | S1 — risk brief for a Jira epic, Linear project or monday.com parent item from comparable past ones; writes only disabled `watcher` proposals and their tombstones, never fires HITL |
 | `agents.negotiate` | request | S1 — cited contribution brief for one person over a window; externally excluded, since `--person` makes it a dossier-builder |
 | `agents.changelog` | request | v0.1.1 — Markdown changelog assembled from the local index over a window |
 | `agents.standup` | request | v0.1.1 — the owner's own activity over a window (default `24h`); owner-scoped, so externally excluded |
 | `agents.security` | request | Phase 12 — ranked open scanner findings of a service, repo, team or the index; local socket only (externally excluded, refused over LAN); emits `security.briefReady` |
+| `agents.posture` | request | Phase 12 — ranked open cloud, runtime and IaC risks of a declared target, cloud account or cluster; params `{ target?, minSeverity?, limit? }`; local socket only, as `agents.security`; emits `posture.briefReady` |
+| `agents.supplyChain` | request | Phase 12 (I70) — what a listed repository ships and who vouches for it; params `{ target }`; local socket only, as `agents.security`; never rewritten by a model; emits `supplyChain.briefReady` |
+| `agents.accessReview` | request | Phase 12 (I72) — which AWS permissions nobody used; params `{ target? }` (a policy, user, role or group by name or ARN); local socket only, as `agents.security`; never rewritten by a model; emits `accessReview.briefReady` |
+| `agents.securityIncident` | request | Phase 12 (I73) — what is known around one security incident; params `{ id, sinceMs? }` (a FireHydrant, PagerDuty, Jira Service Management, Wiz or GitGuardian id, a record id, or an Okta event; 1 hour to 90 days); local socket only, as `agents.security`; never given to a model; emits `securityIncident.briefReady` |
+| `agents.depsUpdate` | request | Phase 12 slice 7 — each open dependency-bot PR scored, with at most five `github.deps.read` upstream searches (I66); params `{ pkg?, service?, offline? }`; `cli`/`ui` callers only, local socket only (externally excluded, refused over LAN, unicast), fleet `excluded_side_effects`; emits `depsUpdate.briefReady` / `depsUpdate.briefError` |
 | `agents.oncall` | request | v0.1.1 — one incident and the change around it; an external caller must name `--incident` or `--service` |
 
 **The read agent is not the whole surface.** `glossary` and `decisions` each own a *second*, write-class namespace that drives their extraction pass — see below. Do not add a pass-driving method to `agents.*`; that namespace is renderer-exposed and read-only by construction.
@@ -351,9 +359,9 @@ Write-class companions to the read-only `agents.glossary` / `agents.decisions` b
 | Method | Type | Description |
 |---|---|---|
 | `glossary.refresh` | request | On-demand incremental pass. Emits `glossary.passProgress` / `passDone` / `passError`. Fails fast with `ERR_GLOSSARY_PASS_RUNNING` (shares the single-flight guard with the debounced post-sync trigger) |
-| `glossary.rebuild` | request | Truncates `glossary_term` + `glossary_pass_state`, deletes projected items, re-mines from a zero watermark |
+| `glossary.rebuild` | request | Truncates `glossary_term` + `glossary_pass_state`, deletes projected items, re-mines from the first item |
 | `decisions.refresh` | request | On-demand pass. Emits `decisions.passDone` / `passError` — **no meaningful `passProgress`**: `DecisionRefresher.run()` carries no `onProgress` hook |
-| `decisions.rebuild` | request | Clears `decision_record` / `decision_evidence` / the watermark — **vetoes included** — and re-mines |
+| `decisions.rebuild` | request | Clears `decision_record` / `decision_evidence` / the pass state — **vetoes included** — and re-mines |
 
 **One asymmetry that bites:** glossary checks "already running" *synchronously* before `registry.start()`, so a busy gateway never returns a jobId. Decisions enforces it *inside* the async `run()`, so a caller gets `{ jobId }` and then an immediate `decisions.passError`. Both namespaces exist only when their `[glossary]` / `[decisions]` config block is enabled; otherwise the refresher is never constructed and the method surfaces as "Method not found".
 
@@ -390,10 +398,23 @@ Registered in `packages/gateway/src/ipc/index-rebody-rpc.ts`, catalogued in `doc
 |---|---|---|
 | `policy.show` | request | Current `PolicyState`. **Renderer-callable** |
 | `policy.verify` | request | Signature + anchor-pin verification |
-| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`) |
+| `policy.sign` / `policy.trust` / `policy.refetch` | request | Sign a policy file / pin a publisher pubkey / re-fetch from the peer. NOT in the Tauri allowlist (`I7`); refused over LAN (the whole `policy` namespace is in `FORBIDDEN_OVER_LAN`) |
+| `policy.freeze` | request | Freeze the pinned anchor (V118): the last valid policy stays, every update is refused until a NEW key is pinned; audited. Owner-write kinds (`cli`, `ui`), `FORBIDDEN_OVER_LAN`, not in the Tauri allowlist (`ipc/policy-freeze-rpc.ts`) |
 | `team.purge` | request | GDPR right-to-erasure orchestration — registered in `policy-rpc.ts` despite the `team.` prefix |
 
 Enforcement always reads the resolved `EnforcedPolicy` from `policy-gate.ts`, never raw policy TOML (`I22` / `D16`).
+
+---
+
+### `panic.*` and `team.revokePeer` — the emergency revoke (Phase 12 Wave 5)
+
+| Method | Type | Description |
+|---|---|---|
+| `panic.plan` | request | `{}` → the panic card (`PanicInventory`: per-step counts, peers, `policyAnchor`, `selfFingerprint`, rotation list). Changes nothing, writes no audit row |
+| `panic.run` | request | `{ confirm: "panic" }` → `PanicResult` (run id, eight step outcomes, counts, peers, `anyFailed`, `summaryAudited`, restore, rotation, notes). Audits `panic.<step>` and `panic.run`. Single-flight (`ERR_PANIC_RUNNING`); `DEMO_REFUSED_METHODS` |
+| `team.revokePeer` | request | `{ peer: fingerprint\|name }` → `{ peerId, name, grantsRevoked, teamVaultGrantsRevoked, delegationsRevoked, pairingRemoved, policyAnchorPinned }`; one transaction, then a `team.revokePeer` audit row. `DEMO_REFUSED_METHODS` |
+
+All three serve only owner-write kinds (`isOwnerWriteKind`: `cli`, `ui`) on the connection's declared kind, checked first (`editor` is refused even `panic.plan`, which names every credential and peer). The `panic` namespace and `team.*` are in `FORBIDDEN_OVER_LAN`; none is in the Tauri `ALLOWED_METHODS`, on HTTP, or a model/agent tool. Routed by `ipc/server/dispatchers/panic-rpcs.ts`.
 
 ---
 
@@ -442,7 +463,11 @@ Team-vault secrets are **consumed** only via `federation/invoke-gate.ts` `answer
 | Method | Type | Description |
 |---|---|---|
 | `security.scan` | request | Local secret scan over already-indexed content. CLI-only — `FORBIDDEN_OVER_LAN` (`I5`), NOT in the Tauri allowlist (`I7`), not on the HTTP API |
+| `access.draft` | request | Phase 12 (`ipc/access-rpc.ts`, I72 (f)). Params `{ policy, only? }` (strict) → `{ outcome: "opened", … }` or `{ outcome: "stopped", reason, repo, branch }`; `cli`/`ui` only, refused over LAN and on a demo gateway, not on the Tauri allowlist. Waits on three owner prompts, so call it with the batch timeout |
+| `cost.ownerWrite` | request | `ipc/cost-owner-write-rpc.ts`. Params, strict, `{ change: "budget.create", service, input }` or `{ change: "anomaly.answer", anomalyId, answer }` → `{ outcome, actionType, target, reason?, created? }`; the owner's door to the nine never-offered budget creates and the CloudHealth anomaly feedback; `input` may hold only keys of the row's preview and no `null`; `cli`/`ui` only, refused over LAN and on a demo gateway, not on the Tauri allowlist; the triage executor (human answer only) |
+| `security.respond` | request | Phase 12 Wave 3 (`ipc/security-respond-rpc.ts`). Params `{ change, target, login? }` (strict) → `{ outcome, target, actionType, reason?, status?, note? }`; the one door to the four never-offered incident writes; `cli`/`ui` only, refused over LAN and on a demo gateway, not on the Tauri allowlist; the triage executor (human answer only) |
 | `security.triage` | request | Phase 12 slice 5 (`ipc/security-triage-rpc.ts`, routed by `tryDispatchSecurityTriageRpc` in `ipc/server/dispatchers/core-rpcs.ts` with the connection id). Params `{ finding, verb, reason?, resolution?, revoked?, note? }` (strict; unknown keys -32602) → `{ outcome: executed\|rejected\|refused, finding, actionType, reason?, partial? }`. Resolves the finding from the index, maps the verb to one of the four triage rows' exact input, and runs it through the owner-only security triage executor (before-read in the prompt; a person's yes on THIS connection; no delegate, no standing rule). `cli`/`ui` only (`ERR_SECURITY_FORBIDDEN_CLIENT`, I63); `ERR_SECURITY_TRIAGE_UNAVAILABLE` while the executor is unbound; `ERR_SECURITY_TRIAGE_FAILED` for a tool error. LAN-forbidden (namespace, I5), `DEMO_REFUSED_METHODS` (I41), not Tauri (I7), HTTP or MCP |
+| `deps.auditHistory` | request | Phase 12 slice 8 (`ipc/deps-rpc.ts`, routed by `tryDispatchDepsRpc` in `ipc/server/dispatchers/deps-rpcs.ts` via `PHASE4_PLATFORM_DISPATCHERS`). Params `{ pkg: string (1..214 after trim), service? }` (unknown or ambiguous service -32602) → the typed history plus `markdown` (rendered in the gateway). A read of the local index: each version of a package per repository from merged bump PRs and the local manifest's `item_history`, with incidents within 7 days after each arrival. Owner kinds only (I63), LAN-forbidden (the `deps` namespace, I5), not Tauri (I7), HTTP or MCP; served on a demo gateway |
 
 ---
 
@@ -573,7 +598,7 @@ file is the authority for its method set.
 | `ask.*` | `explainLast` | `ipc/diagnostics-rpc.ts` | `nimbus explain last`; also needs its entry in `tryDispatchDiagnosticsRpc`'s outer match |
 | `oncall.*` | `now`, `handoff`, `pushedList`, `pushedGet`, `pushedRetry` | `ipc/oncall-now-rpc.ts` (`now`: who is on call from the indexed shifts, own dispatcher, no push runtime needed, served in a demo gateway), `handoff`: the shift handoff brief from the local index, `ipc/oncall-handoff-rpc.ts`, read-only, no HITL, on the Tauri allowlist), `ipc/oncall-push-rpc.ts` | the on-call pushed brief, default-off `[oncall.push]`; `now`, `pushedList` and `pushedGet` ARE on the Tauri `ALLOWED_METHODS` (desktop On-call page), `pushedRetry` is CLI-only |
 | `standing.*` | `list`, `show`, `fires`, `pause`, `revoke`, `suggestions`, `dismissSuggestion` (renderer-readable), `create`, `resume`, `rule.create`, `rule.resume`, `suggestion.dismiss` | `ipc/standing-rpc.ts` | standing approvals (I55, Phase 10 SA3/SA5); creating or resuming a rule is the local owner's `cli` approval, human answers only |
-| `approvals.*` | `list`, `get`, `approve`, `decline` | `ipc/approvals-rpc.ts` | the owner's queue of outside-agent proposals (Phase 28 AD2); `cli`/`ui` connections only (`approvals.list` and `get` also `editor`, I63), not on the Tauri allowlist |
+| `approvals.*` | `list`, `get`, `approve`, `decline` | `ipc/approvals-rpc.ts` | the owner's queue of outside-agent proposals (Phase 28 AD2); `cli`/`ui` connections only (`approvals.list` and `get` also `editor`, I63); the renderer may call `list`, `get` and `decline`, and `approve` comes only from the shell's `approve_proposal` (I7) |
 | `capture.*` / `captures.*` | `capture.submit`, `status`, `state`, `mine`, `describe`; `captures.list`, `get`, `accept`, `reject`, `revoke`, `purge` | `ipc/capture-rpc.ts` | the MCP capture sink and agent door (I28/I58); an `editor` connection gets `captures.list` and `get` only, never `accept`/`reject`/`revoke`/`purge` (I63); see `nimbus-mcp-sink` |
 | `memory.*` | `list`, `forget` | `ipc/memory-rpc.ts` | long-term episodic memory (I61) |
 | `cost.*` | `anomalies`, `waste`, `import`, `importRemove`, `products`, `internal`, `why`, `rulesCheck`, `reportList`, `reportRender`, `reportSchedule` | `ipc/cost-rpc.ts` (+ `cost-import-rpc.ts`, `cost-views-rpc.ts`, `cost-why-rpc.ts`, `cost-report-rpc.ts`, `cost-report-schedule-rpc.ts`) | Cost reads from the local index (and FOCUS imports); `import`/`importRemove`/`reportSchedule` serve `cli` only (and refuse in a demo), the owner views (`products`, `internal`, `carbon`, `why`, `rulesCheck`, `reportList`, `reportRender`) `cli`/`ui`/`editor` (I63); the namespace is LAN-forbidden |
@@ -618,7 +643,7 @@ two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt
 | `vault.set` | Write a credential |
 | `vault.get` | Read a credential |
 | `vault.delete` | Remove a credential |
-| `vault.list` | List key names only (never values) |
+| `vault.listKeys` | List key names only (never values) |
 
 ---
 
@@ -630,7 +655,7 @@ two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt
 |---|---|
 | `db.verify` | Check database integrity |
 | `db.repair` | Attempt repair |
-| `db.snapshot` | Write a backup snapshot |
+| `db.snapshot.take` | Write a backup snapshot |
 
 ---
 
@@ -695,7 +720,7 @@ implement one, delete its "reserved" mention here in the same commit.
    test for it, assert against the `diagnosticsRpcSkipped` sentinel — `expect(out).toBeDefined()`
    passes on the skip.
 7. **Tauri-accessible?** — add to `ALLOWED_METHODS` in `gateway_bridge.rs`
-8. **HITL-required?** — if it triggers a write/destructive action, add the tool to `HITL_REQUIRED` in `executor.ts`
+8. **HITL-required?** — if it triggers a write/destructive action, add the action type to `HITL_REQUIRED_BACKING` in `engine/executor/hitl-required.ts`
 9. **Write the unit test** — `packages/gateway/test/unit/ipc/<namespace>-<method>.test.ts`
 10. **Update `@nimbus-dev/client`** — add a typed wrapper in the standalone [nimbus-agent/nimbus-client](https://github.com/nimbus-agent/nimbus-client) repo so CLI and extensions can call it without raw JSON-RPC
 

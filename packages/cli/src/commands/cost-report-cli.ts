@@ -1,5 +1,9 @@
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { type CostFreshnessRow, costFreshnessLine, noCostDataText } from "./cost-freshness-line.ts";
+import {
+  type CostFreshnessRow,
+  costFreshnessLine,
+  refusedWithoutCostData,
+} from "./cost-freshness-line.ts";
 import { csvCell } from "./cost-views-cli.ts";
 import type { CostWhyIpc, CostWhySink } from "./cost-why-cli.ts";
 
@@ -191,21 +195,8 @@ function renderChannel(ch: Channel, sink: CostWhySink): boolean {
   return true;
 }
 
-/** The model's failure, when there is nothing to report on. */
-function modelRefusal(m: Model, sink: CostWhySink): boolean {
-  if (m.configError !== null) {
-    sink.err(`The [cost] config is refused, so no rule applies: ${clean(m.configError)}\n`);
-    return true;
-  }
-  if (m.empty) {
-    sink.err(noCostDataText(m.freshness));
-    return true;
-  }
-  return false;
-}
-
 function renderText(r: RenderResult, sink: CostWhySink): number {
-  if (modelRefusal(r.model, sink)) return 1;
+  if (refusedWithoutCostData(r.model, (s) => sink.err(s))) return 1;
   const m = r.model;
   sink.out(
     `Cost report ${clean(m.name)}: ${clean(m.range.label)} (${m.range.fromDay} to ${m.range.toDay})\n`,
@@ -221,7 +212,7 @@ function renderText(r: RenderResult, sink: CostWhySink): number {
 }
 
 function renderOneBody(r: RenderResult, sink: CostWhySink): number {
-  if (modelRefusal(r.model, sink)) return 1;
+  if (refusedWithoutCostData(r.model, (s) => sink.err(s))) return 1;
   const ch = r.channels[0];
   if (ch === undefined || ch.body === null || ch.error !== null) {
     sink.err(`not rendered: ${clean(ch?.error ?? "no such channel")}\n`);

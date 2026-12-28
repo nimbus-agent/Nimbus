@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { encodeBase64 } from "../util/base64.ts";
 import { generateEd25519Keypair } from "../util/ed25519.ts";
+import { verifyDeletionRecord } from "./deletion-record.ts";
 import { retryPendingPurges } from "./gdpr-purge-retry.ts";
 import {
   buildGdprPurgeRetryDeps,
@@ -163,7 +164,7 @@ describe("gdpr-purge-retry-sidecar", () => {
       store.openJob({ jobId: "job-now", externalId: "ext-now", peers: ["peer-1"], openedAt: 1 });
 
       const handle = startGdprPurgeRetry(db, {
-        anchorPrivkeyB64: anchorPrivkeyB64(),
+        anchorPrivkeyB64: () => Promise.resolve(anchorPrivkeyB64()),
         // Large interval so only the synchronous immediate tick runs during the test.
         intervalMs: 60_000,
         nowMs: () => 500,
@@ -183,9 +184,55 @@ describe("gdpr-purge-retry-sidecar", () => {
       }).not.toThrow();
     });
 
+    it("resolves the anchor seed each cycle: after a rotation the next cycle signs with the new seed", async () => {
+      const store = new GdprPurgeStore(db);
+      const a = generateEd25519Keypair();
+      const b = generateEd25519Keypair();
+      let current = a;
+      const handle = startGdprPurgeRetry(db, {
+        anchorPrivkeyB64: () => Promise.resolve(encodeBase64(current.privkey)),
+        intervalMs: 40,
+        nowMs: () => 700,
+        requestPurge: () => Promise.resolve("record"),
+      });
+      handles.push(handle);
+      const sigOf = (jobId: string): string => {
+        const row = auditRows(db, "team.purge.completed")
+          .map((r) => JSON.parse(r.action_json) as { job_id: string; completion_sig: string })
+          .find((r) => r.job_id === jobId);
+        return row?.completion_sig ?? "";
+      };
+      const record = (jobId: string) => ({
+        externalId: jobId,
+        peerId: jobId,
+        deletedCount: 0,
+        at: 700,
+      });
+
+      const closed = async (jobId: string): Promise<void> => {
+        for (let i = 0; i < 500 && sigOf(jobId) === ""; i++) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 10));
+        }
+      };
+
+      store.openJob({ jobId: "job-a", externalId: "e-a", peers: ["p"], openedAt: 1 });
+      await closed("job-a");
+      expect(verifyDeletionRecord(record("job-a"), sigOf("job-a"), encodeBase64(a.pubkey))).toBe(
+        true,
+      );
+
+      current = b; // the Vault pair rotated between cycles
+      store.openJob({ jobId: "job-b", externalId: "e-b", peers: ["p"], openedAt: 2 });
+      await closed("job-b");
+      expect(verifyDeletionRecord(record("job-b"), sigOf("job-b"), encodeBase64(b.pubkey))).toBe(
+        true,
+      );
+      handle.stop();
+    });
+
     it("returns a stop handle even with default options (no requestPurge)", () => {
       const handle = startGdprPurgeRetry(db, {
-        anchorPrivkeyB64: anchorPrivkeyB64(),
+        anchorPrivkeyB64: () => Promise.resolve(anchorPrivkeyB64()),
         intervalMs: 60_000,
       });
       handles.push(handle);

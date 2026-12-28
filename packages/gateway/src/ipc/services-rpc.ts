@@ -7,7 +7,6 @@
 //   services.show { id }                                   -> { service | null }
 
 import type { Database } from "bun:sqlite";
-
 import {
   buildServiceViews,
   filterServiceViews,
@@ -16,6 +15,7 @@ import {
   type ServiceView,
 } from "../servicecatalog/service-view.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { namedParamReaders } from "./_lib/named-params.ts";
 
 export class ServicesRpcError extends Error {
   constructor(
@@ -32,7 +32,6 @@ export interface ServicesRpcCtx {
 
 export const SERVICES_LIST_DEFAULT_LIMIT = 200;
 export const SERVICES_LIST_MAX_LIMIT = 1000;
-const MAX_TEXT = 256;
 
 export type ServicesListResult = {
   readonly services: readonly ServiceView[];
@@ -46,30 +45,7 @@ function bad(message: string): ServicesRpcError {
   return new ServicesRpcError(-32602, message);
 }
 
-function objectParams(
-  method: string,
-  params: unknown,
-  allowed: readonly string[],
-): Record<string, unknown> {
-  if (params === undefined) return {};
-  if (params === null || typeof params !== "object" || Array.isArray(params)) {
-    throw bad(`${method} requires an object payload`);
-  }
-  const p = params as Record<string, unknown>;
-  for (const key of Object.keys(p)) {
-    if (!allowed.includes(key)) throw bad(`${method}: unknown parameter "${key}"`);
-  }
-  return p;
-}
-
-function optText(method: string, p: Record<string, unknown>, name: string): string | undefined {
-  const raw = p[name];
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string" || raw.trim() === "" || raw.length > MAX_TEXT) {
-    throw bad(`${method}: ${name} must be a non-empty string up to ${String(MAX_TEXT)} characters`);
-  }
-  return raw.trim();
-}
+const { objectParams, optText } = namedParamReaders(bad);
 
 function parseLimit(p: Record<string, unknown>): number {
   const raw = p["limit"];

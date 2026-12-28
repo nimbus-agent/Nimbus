@@ -82,7 +82,7 @@ const PAGE_MAX_BYTES = 64 * 1024 * 1024;
 function parseStrictPage(
   result: unknown,
   toolId: string,
-): { items: unknown[]; nextCursor: string | null } {
+): { items: unknown[]; nextCursor: string | null; skipped: number } {
   const parsed: unknown = JSON.parse(extractMcpToolText(result, PAGE_MAX_BYTES));
   const rec =
     parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
@@ -91,7 +91,13 @@ function parseStrictPage(
   if (!Array.isArray(items) || (next !== null && typeof next !== "string")) {
     throw new Error(`${toolId}: a page without items and nextCursor; refusing a partial read`);
   }
-  return { items, nextCursor: next };
+  // The connectors' cost tools (0.27) count the vendor rows they could not read; older pages omit it.
+  const skipped = rec["skipped"];
+  return {
+    items,
+    nextCursor: next,
+    skipped: Number.isSafeInteger(skipped) && (skipped as number) > 0 ? (skipped as number) : 0,
+  };
 }
 
 /**
@@ -105,14 +111,26 @@ export async function drainWithArgs(
   toolId: string,
   args: Readonly<Record<string, unknown>>,
 ): Promise<unknown[]> {
+  return (await drainCounted(session, toolId, args)).items;
+}
+
+/** {@link drainWithArgs}, plus the sum of the pages' `skipped` counts. */
+async function drainCounted(
+  session: ConnectorToolSession,
+  toolId: string,
+  args: Readonly<Record<string, unknown>>,
+): Promise<{ items: unknown[]; skipped: number }> {
   const items: unknown[] = [];
+  let skipped = 0;
   let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const res = await session.call(toolId, { ...args, cursor });
-    const { items: pageItems, nextCursor } = parseStrictPage(res, toolId);
-    items.push(...pageItems);
+    const parsed = parseStrictPage(res, toolId);
+    const { nextCursor } = parsed;
+    items.push(...parsed.items);
+    skipped += parsed.skipped;
     if (nextCursor === null) {
-      return items;
+      return { items, skipped };
     }
     if (nextCursor === cursor) {
       throw new Error(`${toolId}: the cursor did not advance`);
@@ -181,7 +199,15 @@ export function createFinopsSyncable<P, K extends string>(spec: FinopsSyncSpec<P
         async (session) => {
           const out = {} as Record<K, unknown[]>;
           for (const call of spec.drains(window, prepared)) {
-            out[call.key] = await drainWithArgs(session, call.toolId, call.args); // NOSONAR S9382: one connector session, one drain after another - the vendor paces its own requests
+            const { items, skipped } = await drainCounted(session, call.toolId, call.args); // NOSONAR S9382: one connector session, one drain after another - the vendor paces its own requests
+            out[call.key] = items;
+            if (skipped > 0) {
+              // A count only: the connector never returns a skipped row's content.
+              ctx.logger.warn(
+                { serviceId: spec.serviceId, toolId: call.toolId, skipped },
+                "rows the connector skipped (unreadable vendor rows; a count only)",
+              );
+            }
           }
           return out;
         },

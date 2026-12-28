@@ -225,3 +225,97 @@ describe("bitbucket_billing sync: one repository incomplete", () => {
     expect(gaps(r)["acme"]).toContain("acme/web: more than 5,000 pipelines since");
   });
 });
+
+describe("bitbucket_billing sync: a run that cannot finish", () => {
+  const data = { repos: { acme: [web, api] }, pipelines: {} as Record<string, unknown[]> };
+  const full = () =>
+    bitbucket({
+      ...data,
+      pipelines: { "acme/web": [pipe("{p1}", D1, 60)], "acme/api": [pipe("{p4}", D1, 300)] },
+    });
+  const refuseWrites = () =>
+    db.run("CREATE TRIGGER refuse BEFORE INSERT ON cost_line BEGIN SELECT RAISE(ABORT, 'no'); END");
+
+  test("lines the store refuses stay pending and are written by the next run", async () => {
+    refuseWrites();
+    const failed = await sync(full(), cfg());
+    expect(stored()).toEqual([]);
+    expect(pending(failed)).toContain("2026-11");
+    db.run("DROP TRIGGER refuse");
+    await sync(full(), cfg(), failed.cursor ?? null);
+    expect(stored()).toEqual([
+      ["acme/api", "2026-11-02", 5, 0, false],
+      ["acme/web", "2026-11-02", 1, 0, false],
+    ]);
+  });
+
+  test("a re-price that fails reads nothing and is tried again", async () => {
+    const first = await sync(full(), cfg());
+    refuseWrites();
+    const bb = full();
+    const failed = await sync(bb, cfg({ ratePerMinute: 0.02 }), first.cursor ?? null);
+    expect(bb.calls).toEqual([]);
+    // The cursor keeps the old rates, which is what makes the next run price again.
+    expect(decodeCostSyncCursor(PREFIX, failed.cursor ?? null).rates).toBe(
+      decodeCostSyncCursor(PREFIX, first.cursor ?? null).rates,
+    );
+    db.run("DROP TRIGGER refuse");
+    await sync(full(), cfg({ ratePerMinute: 0.02 }), failed.cursor ?? null);
+    expect(stored()).toEqual([
+      ["acme/api", "2026-11-02", 5, 0.1, true],
+      ["acme/web", "2026-11-02", 1, 0.02, true],
+    ]);
+  });
+});
+
+describe("bitbucket_billing sync: a listing that cannot be finished", () => {
+  const page = (values: unknown[], next?: unknown) => ({
+    status: 200,
+    body: { values, ...(next === undefined ? {} : { next }) },
+  });
+  const expectRetry = (r: { cursor?: string | null }) => {
+    expect(stored()).toEqual([]);
+    expect(pending(r)).toContain("2026-11");
+    expect(gaps(r)).toEqual({});
+  };
+
+  test("a next link that is not a usable URL is a retry", async () => {
+    for (const next of [7, "", "page two"]) {
+      expectRetry(
+        await sync(
+          fakeBitbucket((url) =>
+            url.pathname.includes("/pipelines") ? page([pipe("{p1}", D1, 60)]) : page([web], next),
+          ),
+          cfg(),
+        ),
+      );
+    }
+  });
+
+  test("a repository entry without an id or a name is a retry, not a shorter repository list", async () => {
+    for (const bad of [{ full_name: "acme/x" }, { uuid: "{x}" }, null]) {
+      expectRetry(
+        await sync(
+          fakeBitbucket((url) =>
+            url.pathname.includes("/pipelines") ? page([pipe("{p1}", D1, 60)]) : page([web, bad]),
+          ),
+          cfg(),
+        ),
+      );
+    }
+  });
+
+  test("a 5xx on one repository's pipelines writes no repository", async () => {
+    expectRetry(
+      await sync(
+        fakeBitbucket((url) => {
+          if (!url.pathname.includes("/pipelines")) return page([web, api]);
+          return url.pathname.includes("/acme/api/")
+            ? { status: 503 }
+            : page([pipe("{p1}", D1, 60)]);
+        }),
+        cfg(),
+      ),
+    );
+  });
+});

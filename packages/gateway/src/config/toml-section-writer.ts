@@ -1,6 +1,9 @@
 import {
+  closeSync,
+  fsyncSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   renameSync,
   rmdirSync,
@@ -24,7 +27,8 @@ function formatTomlScalar(value: string): string {
 
 // Atomic (temp file in a fresh mkdtemp'd sibling dir, then rename over the target) so a
 // crash mid-write never leaves a truncated nimbus.toml. Mirrors
-// `packages/cli/src/lib/nimbus-toml-config.ts`'s `writeUtf8FileAtomicReplace` exactly.
+// `packages/cli/src/lib/nimbus-toml-config.ts`'s `writeUtf8FileAtomicReplace`, and also syncs the
+// text before the rename, so a power cut cannot leave the new name on an empty file.
 //
 // The retry path used to UNLINK `path` before retrying the rename — meaning a crash, or a
 // second `renameSync` failure, right after that unlink left `path` (a user's live nimbus.toml,
@@ -114,7 +118,13 @@ export function writeUtf8FileAtomicReplace(
   const swap = mkdtempSync(join(dir, `.${basename(path)}.swap-`));
   const tmp = join(swap, "content");
   try {
-    writeFileSync(tmp, content, "utf8");
+    const fd = openSync(tmp, "w");
+    try {
+      writeFileSync(fd, content, "utf8");
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     try {
       _renameSync(tmp, path);
     } catch {

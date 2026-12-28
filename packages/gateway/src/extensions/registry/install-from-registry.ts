@@ -4,6 +4,7 @@
  * extracted, the Vault is consulted BEFORE the owner is asked, and the owner is asked (inside
  * `installExtensionFromLocalDirectory`) BEFORE a byte lands in the install tree.
  */
+
 import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,23 +15,15 @@ import {
   publisherKeyFingerprint,
   type RegistryChannel,
   RegistryError,
-  type RegistryExtensionEntry,
-  type RegistryIndex,
-  type RegistryVersionEntry,
   readManifestRepository,
-  type VersionProvenance,
 } from "@nimbus-dev/registry-format";
 import { type ExtensionRow, listExtensions } from "../../automation/extension-store.ts";
-import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
-import type { NimbusVault } from "../../vault/index.ts";
 import type {
   AddedPackage,
   AvailableUpdate,
   UpdatePlan,
   UpdatePlanContext,
 } from "../auto-update-types.ts";
-import type { ConnectorRequirementStatusesFn } from "../connector-requirements.ts";
-import type { ContinuityEntry } from "../continuity/continuity-table.ts";
 import {
   conflictErrorsOf,
   DependencyConflictError,
@@ -45,9 +38,6 @@ import {
 } from "../dependency-types.ts";
 import {
   buildSolverInputs,
-  type ExtensionInstallApprovalRequest,
-  type ExtensionInstallApprover,
-  ExtensionInstallNotApprovedError,
   type InstallExtensionFromLocalResult,
   type InstalledPlanDependencies,
   installExtensionFromLocalDirectory,
@@ -56,201 +46,53 @@ import {
   isPromotedInstall,
   type PromotedInstallResult,
   promoteInstalledDependency,
-  rollbackFailuresOf,
 } from "../install-from-local.ts";
-import {
-  type PlannedPackage,
-  planPermissionsUnion,
-  renderInstallPlan,
-  withNeedsBlock,
-} from "../install-plan-text.ts";
-import type { ExtensionManifest } from "../manifest.ts";
-import {
-  type KeyChange,
-  type KeyVia,
-  keyChangeNote,
-  publisherKeyConflict,
-  publisherKeyDecision,
-} from "../trust/publisher-key-decision.ts";
-import {
-  assertNotBlocked,
-  type BlockSubject,
-  blocksFor,
-  TrustBlockError,
-} from "../trust/trust-blocks.ts";
+import { publisherKeyConflict, publisherKeyDecision } from "../trust/publisher-key-decision.ts";
+import { assertNotBlocked, type BlockSubject, blocksFor } from "../trust/trust-blocks.ts";
 import { decodeBase64 } from "../verify-signature.ts";
-import { currentSourceRegistry, sourceRegistryOf } from "./builtin-registry.ts";
-import { recordInstalledProvenance } from "./installed-provenance.ts";
-import { readProvenanceRecheck, recheckedProvenanceNote } from "./provenance-recheck.ts";
-import type { ProvenanceRecheck } from "./provenance-verify.ts";
+import { sourceRegistryOf } from "./builtin-registry.ts";
+import {
+  keepInstalledProvenance,
+  withEvidence,
+  withKeyChange,
+  withLivenessEvidence,
+  withProvenance,
+  withProvenanceRecheck,
+} from "./install-evidence.ts";
+import { dependencyFailurePhase, phasedError, registryInstallFailure } from "./install-failures.ts";
+import type {
+  InstallFromRegistryDeps,
+  InstallFromRegistryRequest,
+  InstallVerifiedRegistryPackageOptions,
+  RegistryInstallResult,
+  VerifiedPackageBytes,
+  VerifiedPackageBytesRequest,
+  VerifiedRegistryPackage,
+} from "./install-types.ts";
 import { createRegistryDependencyResolver } from "./registry-dependency-fetcher.ts";
-import {
-  FETCH_FAILURE_CODES,
-  fetchVerifiedIndex,
-  type RegistryFetchDeps,
-} from "./registry-fetch.ts";
-import { readRegistryLiveness } from "./registry-liveness.ts";
-import {
-  fetchRegistryManifest,
-  type RegistryManifest,
-  verifyRegistryManifestSignature,
-} from "./registry-manifest.ts";
+import type { RegistryFetchDeps } from "./registry-fetch.ts";
+import { fetchRegistryManifest, verifyRegistryManifestSignature } from "./registry-manifest.ts";
 import {
   assertEmptyStagingDir,
   extractVerifiedPackage,
   fetchHashedPackage,
 } from "./registry-package-stage.ts";
 import { resolveRegistryEntry } from "./registry-resolve.ts";
-import { getExtensionSource, type RegistryRow, setExtensionSource } from "./registry-store.ts";
-import {
-  checkedEvidence,
-  evidenceApprovalFields,
-  type VersionEvidence,
-  versionEvidence,
-} from "./version-evidence.ts";
+import { getExtensionSource, setExtensionSource } from "./registry-store.ts";
+import { selectVersion } from "./registry-version-select.ts";
+import { assertPlanIsApproved, recheckApprovedPackages } from "./update-recheck.ts";
+import { versionEvidence } from "./version-evidence.ts";
 
+export type {
+  InstallFromRegistryDeps,
+  InstallFromRegistryRequest,
+  InstallVerifiedRegistryPackageOptions,
+  RegistryInstallResult,
+  VerifiedPackageBytes,
+  VerifiedPackageBytesRequest,
+  VerifiedRegistryPackage,
+} from "./install-types.ts";
 export { MAX_REGISTRY_MANIFEST_BYTES } from "./registry-manifest.ts";
-
-export interface InstallFromRegistryDeps {
-  db: Database;
-  extensionsDir: string;
-  vault: NimbusVault;
-  fetch: Omit<RegistryFetchDeps, "db">;
-  approve: ExtensionInstallApprover;
-  /** Where the plan installer stages a plan's dependencies (default `os.tmpdir()`); a test seam. */
-  planStagingRoot?: string;
-  /** Test seam: the hard deadline of the signed liveness read (default 10 s). */
-  livenessTimeoutMs?: number;
-  /** Where the per-install download directory is created (default `os.tmpdir()`); a test seam. */
-  tempRoot?: string;
-  /** The continuity table the approval's connector requirements bind through (default the baked one). */
-  continuityTable?: readonly ContinuityEntry[];
-  /** Test seam: stands in for `connectorRequirementStatuses`; production never passes it. */
-  requirementStatuses?: ConnectorRequirementStatusesFn;
-}
-
-export interface InstallFromRegistryRequest {
-  id: string;
-  registry?: string;
-  version?: string;
-  channel?: RegistryChannel;
-  /** `--accept-publisher-key`: the exact fingerprint of a new key nothing else vouches for. */
-  acceptPublisherKey?: string;
-}
-
-/** `--version` is exact; otherwise the semver-newest on `stable`, or on stable and beta for `--channel beta`. */
-/**
- * The version to install. An explicit `--version` is taken as asked (and refused later if blocked);
- * otherwise the newest on the channel that nothing blocks (I48), so a taken-down 1.1.0 does not
- * hide a clean 1.0.9. When every candidate is blocked the newest is returned, and the block check
- * that follows refuses it with the reason.
- */
-function selectVersion(
-  id: string,
-  versions: Readonly<Record<string, RegistryVersionEntry>>,
-  req: Pick<VerifiedPackageBytesRequest, "version" | "channel">,
-  isBlocked: (version: string) => boolean,
-): [string, RegistryVersionEntry] {
-  if (req.version !== undefined) {
-    const exact = versions[req.version];
-    if (exact === undefined) {
-      throw new RegistryError(
-        "ERR_REGISTRY_VERSION_NOT_FOUND",
-        `"${id}" has no version ${req.version} in this registry`,
-      );
-    }
-    return [req.version, exact];
-  }
-  const wanted = req.channel === "beta" ? ["stable", "beta"] : ["stable"];
-  const candidates = Object.entries(versions)
-    .filter(([, v]) => wanted.includes(v.channel))
-    .sort(([a], [b]) => Bun.semver.order(b, a));
-  const newest = candidates.find(([v]) => !isBlocked(v)) ?? candidates[0];
-  if (newest === undefined) {
-    throw new RegistryError(
-      "ERR_REGISTRY_VERSION_NOT_FOUND",
-      `"${id}" has no ${wanted.join("/")} version in this registry${
-        req.channel === "beta" ? "" : " (pass --channel beta or --version)"
-      }`,
-    );
-  }
-  return newest;
-}
-
-export type RegistryInstallResult = InstallExtensionFromLocalResult & {
-  sourceRegistry: string;
-  rootFingerprint: string;
-  publisher: { id: string; fingerprint: string };
-  /** The dependencies this install added (newly installed, in install order), each with its registry. */
-  dependencies: readonly { id: string; version: string; registry: string }[];
-};
-
-/**
- * A registry package that has been fetched and fully verified, and staged under `intoDir`, but not
- * installed. `reg` is the `RegistryRow` the fetch resolved (the built-in one included), so a later
- * fetch can reuse it. `publisherKey` is the base64 key the signed index lists; the manifest declares
- * the same one.
- */
-export interface VerifiedRegistryPackage {
-  readonly id: string;
-  readonly version: string;
-  /** The extracted package root, inside the `intoDir` it was staged into. */
-  readonly sourceRoot: string;
-  readonly manifest: ExtensionManifest;
-  readonly publisherKey: string;
-  /** The entry-file hash the signed index lists, and the staged entry file matched. */
-  readonly entryHash: string;
-  readonly reg: RegistryRow;
-  readonly rootFingerprint: string;
-  /** A move from the publisher's trusted keys to this one, and what vouched for it; else null. */
-  readonly publisherChange: { readonly change: KeyChange; readonly via: KeyVia } | null;
-  /**
-   * The build provenance the registry recorded for this version (trust layer PR 4c), only when the
-   * hash-checked, signature-verified manifest names the same repository; else null.
-   */
-  readonly provenance: VersionProvenance | null;
-  /**
-   * What re-verifying the version's published Sigstore bundle offline found (set only by the
-   * install door, `installFromRegistry`, when there is provenance and a bundle); shown in the
-   * provenance line, never a decision (OR-PROV-2).
-   */
-  readonly provenanceRecheck?: ProvenanceRecheck;
-  /** The bundle the re-check read, when it was fetched and matched the signed index (slice 2). */
-  readonly provenanceBundle?: string;
-  /** When the install door ran that re-check (ms since epoch); set with `provenanceRecheck`. */
-  readonly provenanceCheckedAt?: number;
-  /**
-   * What the registry's signed entry says about this version (tested, history, checks), shown in
-   * the install approval. Optional as `index` is: a package built elsewhere (a test fake, a
-   * migration) states none, and its approval then carries none of these lines.
-   */
-  readonly evidence?: VersionEvidence;
-  /**
-   * The verified index the fetch resolved the package from, so a dependency resolver over the same
-   * registry need not read it again. Optional: a package built elsewhere (a test fake) has none.
-   */
-  readonly index?: RegistryIndex;
-}
-
-/** What `fetchVerifiedPackageBytes` is asked for: the id, and optionally the registry, version and channel. */
-export interface VerifiedPackageBytesRequest {
-  readonly id: string;
-  readonly registry?: string;
-  readonly version?: string;
-  readonly channel?: RegistryChannel;
-}
-
-/** A registry package's bytes, hash-checked against the signed index, and its I16-verified manifest. */
-export interface VerifiedPackageBytes {
-  readonly reg: RegistryRow;
-  readonly index: RegistryIndex;
-  readonly entry: RegistryExtensionEntry;
-  readonly version: string;
-  readonly vEntry: RegistryVersionEntry;
-  readonly fetched: RegistryManifest;
-  readonly packageBytes: Uint8Array;
-  readonly rootFingerprint: string;
-}
 
 /**
  * The verified chain an install and an author's clone share (I44), in this order: resolve the entry
@@ -368,87 +210,6 @@ export async function fetchVerifiedRegistryPackage(
   };
 }
 
-/**
- * The plan fields of `request` with the root's entry patched (a key change the root's fetch found):
- * the structured `plan` and the rendered `planText` agree with the request's own fields.
- */
-function planWithRoot(
-  request: ExtensionInstallApprovalRequest,
-  patch: Partial<PlannedPackage>,
-): Pick<ExtensionInstallApprovalRequest, "plan" | "planText"> {
-  if (request.plan === undefined) return {};
-  const plan = request.plan.map((p) => (p.id === request.id ? { ...p, ...patch } : p));
-  return {
-    plan,
-    // Re-rendered with the same `Needs:` block, so the patched prompt never drops a requirement.
-    planText: withNeedsBlock(
-      renderInstallPlan(plan, request.planPermissions ?? planPermissionsUnion(plan)),
-      request.connectorRequirements,
-    ),
-  };
-}
-
-/** The approver, showing a publisher key change (fingerprints, and what vouched for it) when there is one. */
-function withKeyChange(
-  approve: ExtensionInstallApprover,
-  pc: VerifiedRegistryPackage["publisherChange"],
-): ExtensionInstallApprover {
-  if (pc === null) return approve;
-  const change = {
-    publisherChange: { ...pc.change, via: pc.via },
-    publisherChangeNote: keyChangeNote(pc.change, pc.via),
-  };
-  return (request) => approve({ ...request, ...change, ...planWithRoot(request, change) });
-}
-
-/**
- * The approver, showing the version's registry-verified build provenance when there is one, and
- * what the offline re-check of its Sigstore bundle found when that ran.
- */
-function withProvenance(
-  approve: ExtensionInstallApprover,
-  provenance: VersionProvenance | null,
-  registry: string,
-  recheck: ProvenanceRecheck | undefined,
-): ExtensionInstallApprover {
-  if (provenance === null) return approve;
-  return (request) =>
-    approve({
-      ...request,
-      provenance,
-      provenanceNote: recheckedProvenanceNote(provenance, registry, recheck),
-      ...(recheck === undefined ? {} : { provenanceRecheck: recheck }),
-    });
-}
-
-/**
- * The approver, stating the package's evidence (tested, history, checks) when it has some, and
- * scoping it to the root when the plan installs more than one package.
- */
-function withEvidence(
-  approve: ExtensionInstallApprover,
-  evidence: VersionEvidence | undefined,
-): ExtensionInstallApprover {
-  if (evidence === undefined) return approve;
-  return (request) =>
-    approve({
-      ...request,
-      ...evidenceApprovalFields(evidence, request.id, request.plan?.length ?? 1),
-    });
-}
-
-/** How `installVerifiedRegistryPackage` treats the package's dependencies. */
-export interface InstallVerifiedRegistryPackageOptions {
-  /**
-   * `"registry"` (the default, the registry install door): a missing dependency is fetched through
-   * the registry-scoped resolver and shown in the one approval. `"installed-only"` (the migration
-   * engine, whose `extension.migrate` consent names only the root): no resolver is built and
-   * nothing is fetched — a dependency must already be installed (from any source), or the install
-   * is refused, so exactly one package is installed.
-   */
-  readonly dependencies?: "registry" | "installed-only";
-}
-
 /** The optional plan-installer inputs the deps carry, each present only when set. */
 function optionalPlanDeps(
   deps: InstallFromRegistryDeps,
@@ -460,27 +221,6 @@ function optionalPlanDeps(
       ? {}
       : { requirementStatuses: deps.requirementStatuses }),
   };
-}
-
-/**
- * What a failed local install is reported as: a registry, approval or trust-block error as it is;
- * anything else as `ERR_REGISTRY_INSTALL_REFUSED`. The refusal code changes; what the plan
- * rollback could not undo is carried over unchanged.
- */
-function registryInstallFailure(e: unknown): unknown {
-  if (
-    e instanceof RegistryError ||
-    e instanceof ExtensionInstallNotApprovedError ||
-    e instanceof TrustBlockError
-  ) {
-    return e;
-  }
-  const failures = rollbackFailuresOf(e);
-  return Object.assign(
-    new RegistryError("ERR_REGISTRY_INSTALL_REFUSED", e instanceof Error ? e.message : String(e)),
-    { cause: e },
-    failures.length === 0 ? {} : { rollbackFailures: failures },
-  );
 }
 
 /**
@@ -591,103 +331,6 @@ function promotableRegistryDependency(
   return row;
 }
 
-/**
- * The package with its Checked line filled from the registry's signed liveness file (I51). Called
- * by the install door only, never by `fetchVerifiedRegistryPackage` (the migration engine calls
- * that and never shows evidence). The read never throws and has its own deadline; the result only
- * replaces the text of `evidence.checked`, so the install outcome is the same whatever it says.
- */
-async function withLivenessEvidence(
-  deps: InstallFromRegistryDeps,
-  pkg: VerifiedRegistryPackage,
-): Promise<VerifiedRegistryPackage> {
-  if (pkg.evidence === undefined) return pkg;
-  const liveness =
-    // A starter pack runs nothing, so its line reads "not checked" whatever the file says: no request.
-    pkg.index === undefined || isStarterPack(pkg.manifest)
-      ? undefined
-      : await readRegistryLiveness(
-          {
-            ...deps.fetch,
-            db: deps.db,
-            ...(deps.livenessTimeoutMs === undefined
-              ? {}
-              : { livenessTimeoutMs: deps.livenessTimeoutMs }),
-          },
-          pkg.reg,
-          pkg.index,
-          pkg.id,
-          pkg.version,
-        );
-  return {
-    ...pkg,
-    evidence: {
-      ...pkg.evidence,
-      checked: checkedEvidence({
-        registry: pkg.reg.name,
-        starterPack: isStarterPack(pkg.manifest),
-        liveness,
-        now: deps.fetch.now(),
-      }),
-    },
-  };
-}
-
-/**
- * Records what the install showed of the package's provenance on its `extension` row (slice 2),
- * only when it showed provenance and the signed entry names the package hash. Evidence only.
- */
-function keepInstalledProvenance(
-  deps: InstallFromRegistryDeps,
-  pkg: VerifiedRegistryPackage,
-): void {
-  if (pkg.provenance === null) return;
-  const entry = pkg.index?.extensions[pkg.id]?.versions[pkg.version];
-  if (entry === undefined) return;
-  recordInstalledProvenance(
-    deps.db,
-    pkg.id,
-    {
-      v: 1,
-      version: pkg.version,
-      registry: pkg.reg.name,
-      packageSha256: entry.packageSha256,
-      provenance: pkg.provenance,
-      ...(pkg.provenanceRecheck === undefined ? {} : { recheck: pkg.provenanceRecheck }),
-      checkedAt: pkg.provenanceCheckedAt ?? deps.fetch.now(),
-    },
-    pkg.provenanceBundle ?? null,
-  );
-}
-
-/**
- * The package with the offline re-check of its provenance bundle (install door only, after the
- * liveness read): unchanged when there is no provenance, no index or no bundle reference.
- */
-async function withProvenanceRecheck(
-  deps: InstallFromRegistryDeps,
-  pkg: VerifiedRegistryPackage,
-): Promise<VerifiedRegistryPackage> {
-  const out = await readProvenanceRecheck(
-    { ...deps.fetch, db: deps.db },
-    {
-      id: pkg.id,
-      version: pkg.version,
-      reg: pkg.reg,
-      provenance: pkg.provenance,
-      versionEntry: pkg.index?.extensions[pkg.id]?.versions[pkg.version],
-    },
-  );
-  if (out === undefined) return pkg;
-  return {
-    ...pkg,
-    provenanceRecheck: out.recheck,
-    // When the re-check ran, not when the install later committed (the owner may take a while).
-    provenanceCheckedAt: deps.fetch.now(),
-    ...(out.bundle === undefined ? {} : { provenanceBundle: out.bundle }),
-  };
-}
-
 export async function installFromRegistry(
   deps: InstallFromRegistryDeps,
   req: InstallFromRegistryRequest,
@@ -790,119 +433,6 @@ export async function planUpdate(
       : [],
   );
   return { resolver, plan, addedPackages };
-}
-
-/** `<phase>: <message>`, keeping the rollback failures the plan installer attached. */
-function phasedError(phase: string, e: unknown): Error {
-  const out = new Error(`${phase}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
-  const failures = rollbackFailuresOf(e);
-  if (failures.length > 0) Object.assign(out, { rollbackFailures: failures });
-  return out;
-}
-
-/** The audit phase of a failed dependency install (as the root's re-verification classifies it). */
-function dependencyFailurePhase(e: unknown): string {
-  if (e instanceof TrustBlockError) return "trust_blocked";
-  if (e instanceof RegistryError && FETCH_FAILURE_CODES.has(e.code)) return "download_failed";
-  if (e instanceof RegistryError && e.code === "ERR_REGISTRY_INSTALL_REFUSED") {
-    return "update_conflicts";
-  }
-  return "signature_failed";
-}
-
-/**
- * Refused unless the plan installs exactly the packages the owner approved (`addedPackages`), no
- * more and no other version.
- */
-function assertPlanIsApproved(rootId: string, approved: UpdatePlan): void {
-  const planned = approved.plan.nodes
-    .filter((n) => n.newlyInstalled && n.id !== rootId)
-    .map((n) => `${n.id}@${n.version}`)
-    .sort((a, b) => a.localeCompare(b));
-  const listed = approved.addedPackages
-    .map((a) => `${a.id}@${a.version}`)
-    .sort((a, b) => a.localeCompare(b));
-  if (planned.join(",") !== listed.join(",")) {
-    throw new Error(
-      `update_conflicts: the plan installs ${planned.join(", ") || "nothing"} but the approval listed ${listed.join(", ") || "nothing"}`,
-    );
-  }
-}
-
-/**
- * Before anything is staged, each approved package is re-checked as it stands NOW: its registry is
- * still the one the owner added under the same root key (I44), nothing blocks it (I48), and that
- * registry's CURRENT signed index still lists exactly the verified manifest, package and key. A
- * version taken down or withdrawn since the approval is refused, never installed from memory.
- */
-async function recheckApprovedPackages(
-  deps: InstallFromRegistryDeps,
-  approved: UpdatePlan,
-  signal: AbortSignal | undefined,
-): Promise<void> {
-  const fetchDeps: RegistryFetchDeps = { ...deps.fetch, db: deps.db };
-  const verified = approved.addedPackages.map((a) => {
-    const v = approved.resolver.verified(a.id, a.version);
-    if (v === undefined) {
-      throw new Error(
-        `update_conflicts: ${a.id}@${a.version} has no verified manifest in the approved plan`,
-      );
-    }
-    return v;
-  });
-  for (const v of verified) {
-    try {
-      assertNotBlocked(deps.db, {
-        extensionId: v.id,
-        version: v.version,
-        publisherId: v.manifest.publisher?.id ?? null,
-        keyFingerprint: publisherKeyFingerprint(v.publisherKey),
-        source: { registry: v.reg.name, rootFingerprint: v.reg.rootFingerprint },
-      });
-    } catch (e) {
-      throw phasedError("trust_blocked", e);
-    }
-  }
-  const indexes = new Map<string, Promise<RegistryIndex>>();
-  for (const v of verified) {
-    const reg = currentSourceRegistry(fetchDeps, {
-      sourceRegistry: v.reg.name,
-      rootFingerprint: v.reg.rootFingerprint,
-    });
-    if (reg === undefined) {
-      throw new Error(
-        `source_registry_changed: registry "${v.reg.name}" of ${v.id} was removed or re-pinned since the update was approved`,
-      );
-    }
-    const key = `${reg.name}#${reg.rootFingerprint}`;
-    let read = indexes.get(key);
-    if (read === undefined) {
-      read = fetchVerifiedIndex(fetchDeps, reg, signal);
-      indexes.set(key, read);
-    }
-    let index: RegistryIndex;
-    try {
-      index = await read; // NOSONAR S9382: one verified read per registry, in plan order
-    } catch (e) {
-      throw phasedError(dependencyFailurePhase(e), e);
-    }
-    const entry = index.extensions[v.id];
-    const now = entry?.versions[v.version];
-    if (
-      entry === undefined ||
-      now === undefined ||
-      entry.publisher.key !== v.publisherKey ||
-      entry.publisher.id !== v.manifest.publisher?.id ||
-      !sha256HexEqualConstantTime(now.manifestSha256, v.vEntry.manifestSha256) ||
-      !sha256HexEqualConstantTime(now.packageSha256, v.vEntry.packageSha256) ||
-      now.package !== v.vEntry.package ||
-      !sha256HexEqualConstantTime(now.entryHash, v.vEntry.entryHash)
-    ) {
-      throw new Error(
-        `signature_failed: the index of ${reg.name} no longer lists the approved ${v.id}@${v.version}`,
-      );
-    }
-  }
 }
 
 /**

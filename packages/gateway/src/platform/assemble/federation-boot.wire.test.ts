@@ -31,6 +31,7 @@ import { type BoxKeypair, generateBoxKeypair } from "../../ipc/lan-crypto.ts";
 import { generatePairingCode } from "../../ipc/lan-pairing.ts";
 import type { PolicyGate } from "../../policy/policy-gate.ts";
 import { buildShareFile, type ShareBody, type ShareFile } from "../../share/share-format.ts";
+import { forwardShare } from "../../share/share-forward.ts";
 import {
   drainPending,
   insertReceivedShare,
@@ -89,6 +90,7 @@ async function bootB(identityEnabled = false): Promise<void> {
     isConnectorAllowed: () => true,
     identityEnabled,
     identityBootRefHolder: holder,
+    log: { debug: () => {}, warn: () => {} },
   });
   bPort = ipcOpts.lanServer?.listenAddr()?.port ?? 0;
 }
@@ -439,6 +441,36 @@ describe("draining queued forwards when a peer pairs", () => {
     await ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
     await new Promise((r) => setTimeout(r, 300));
     expect(drainPending(db, recipient)).toHaveLength(1);
+  });
+
+  test("a share this gateway received goes on to a third gateway with one hop added", async () => {
+    await bootB();
+    await pairA();
+    const share = signedShare();
+    expect(await call("federation.shareReceive", { share })).toEqual({ ok: true });
+    const c = await peerC(true);
+    stops.push(c.stop);
+    const code = generatePairingCode();
+    c.open(code);
+    await ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
+
+    const deps = ipcOpts.federationForwardShareDeps;
+    if (deps === undefined) throw new Error("forward deps should be wired");
+    const out = await forwardShare(
+      {
+        contentHash: share.contentHash,
+        recipientPubkey: Buffer.from(c.cKp.publicKey).toString("base64"),
+      },
+      { ...deps, requestApproval: async () => true },
+    );
+
+    expect(out).toEqual({ status: "ok", delivered: true, contentHash: share.contentHash });
+    const [got] = listReceivedShares(c.cDb, {});
+    expect(got).toMatchObject({
+      contentHash: share.contentHash,
+      originLabel: "gateway-a",
+      hops: 1,
+    });
   });
 
   test("an owner-approved forward to a paired peer is delivered over the wire", async () => {

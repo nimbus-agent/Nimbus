@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { SECTION_LOADERS } from "../../config/config-explain.ts";
+import { SECTION_LOADERS } from "../../config/section-loaders.ts";
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import { resolverFor, serviceConfig } from "../../incident/__fixtures__/index-writers.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("startIndexRetentionSidecars", () => {
-  test("starts both passes against the real config reader, prunes an old run at boot and registers its stops", async () => {
+  test("starts every pass against the real config reader, prunes old rows at boot and registers its stops", async () => {
     const configDir = mkdtempSync(join(tmpdir(), "nimbus-idx-ret-"));
     dirs.push(configDir);
     const db = createMemoryIndexDb();
@@ -34,11 +34,26 @@ describe("startIndexRetentionSidecars", () => {
       },
       resolverFor(serviceConfig()),
     );
+    db.run("BEGIN");
+    for (let i = 0; i < 502; i++) {
+      db.run(
+        "INSERT INTO connector_health_history (connector_id, to_state, occurred_at) VALUES ('github', 'healthy', ?)",
+        [i],
+      );
+    }
+    db.run("COMMIT");
     const stops: Array<() => void> = [];
-    startIndexRetentionSidecars({ db, paths: { configDir } as PlatformPaths, sidecarStops: stops });
-    expect(stops).toHaveLength(2);
+    startIndexRetentionSidecars({
+      db,
+      paths: { configDir, logDir: join(configDir, "logs") } as PlatformPaths,
+      sidecarStops: stops,
+    });
+    expect(stops).toHaveLength(4);
     await new Promise((r) => setTimeout(r, 50));
     expect((db.query("SELECT COUNT(*) AS n FROM item").get() as { n: number }).n).toBe(0);
+    expect(
+      (db.query("SELECT COUNT(*) AS n FROM connector_health_history").get() as { n: number }).n,
+    ).toBe(500);
     for (const stop of stops) stop();
     db.close();
   });

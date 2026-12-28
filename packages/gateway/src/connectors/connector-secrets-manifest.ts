@@ -16,6 +16,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   github_actions: [],
   // Phase 7 slice 5: the billing usage sync reads `github.pat` through its shared-credential grant.
   github_billing: [],
+  supply_chain: [],
   // Phase 7 slice 6: dedicated organization admin keys, used only for the cost read (never the
   // embeddings key `openai.api_key`).
   openai_billing: ["openai_billing.admin_key"],
@@ -27,6 +28,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   gitlab_billing: [],
   // Phase 7 slice 11a: the AWS cost sync reads the shared `aws.*` credentials through its grant.
   aws_billing: [],
+  aws_access: [],
   // Phase 7 slice 12a: the Azure cost sync reads the shared `azure.*` service principal through its grant.
   azure_billing: [],
   // Phase 7 slice 13: the GCP cost sync reads the shared `gcp.*` credentials through its grant.
@@ -55,6 +57,8 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   // `jira.cloud_id` is OPTIONAL and non-secret in effect (the Atlassian site UUID the Operations alert
   // tools need); it is a Vault key so `connector.remove jira` clears it.
   jira: ["jira.api_token", "jira.email", "jira.base_url", "jira.cloud_id"],
+  // The token, plus the account it belongs to, both learned from monday.com at sign-in.
+  monday: ["monday.api_token", "monday.user_id", "monday.base_url"],
   notion: ["notion.oauth"],
   confluence: ["confluence.api_token", "confluence.email", "confluence.base_url"],
   discord: ["discord.bot_token", "discord.enabled"],
@@ -85,6 +89,8 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   semgrep: ["semgrep.token", "semgrep.deployment_slug"],
   wiz: ["wiz.client_id", "wiz.client_secret", "wiz.api_url", "wiz.auth_url"],
   gitguardian: ["gitguardian.api_key", "gitguardian.api_url"],
+  okta: ["okta.org_url", "okta.token"],
+  firehydrant: ["firehydrant.token"],
   launchdarkly: ["launchdarkly.token", "launchdarkly.base_url", "launchdarkly.project_key"],
   flagsmith: ["flagsmith.token", "flagsmith.api_base"],
   // Unleash is self-hosted: the instance URL is required (no default), beside the admin or personal
@@ -132,6 +138,9 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   // (`namespace` or `controller`) are optional.
   opencost: ["opencost.url", "opencost.token", "opencost.cluster", "opencost.aggregate"],
   kubecost: ["kubecost.url", "kubecost.token", "kubecost.cluster", "kubecost.aggregate"],
+  // CloudZero (connectors 0.33.0, tools only): the API key, and an optional test key that runs the
+  // view, budget and insight requests in CloudZero's isolated test mode.
+  cloudzero: ["cloudzero.api_key", "cloudzero.test_key"],
   zoom: ["zoom.oauth"],
   hubspot: ["hubspot.oauth"],
   miro: ["miro.oauth"],
@@ -304,6 +313,8 @@ export const OPTIONAL_SECRET_KEYS: Partial<Record<ConnectorServiceId, readonly s
   // Only the URL makes OpenCost or Kubecost "configured".
   opencost: ["opencost.token", "opencost.cluster", "opencost.aggregate"],
   kubecost: ["kubecost.token", "kubecost.cluster", "kubecost.aggregate"],
+  // Only the API key makes CloudZero "configured"; the test key selects its test mode.
+  cloudzero: ["cloudzero.test_key"],
   // The MCP connector needs the account plus a token; the key pair is `snowflake_usage`'s (Phase 8 S4b).
   snowflake: ["snowflake.user", "snowflake.private_key"],
   // Absent means `us` (Phase 8 S5a-4b).

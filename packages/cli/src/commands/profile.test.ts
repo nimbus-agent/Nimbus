@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { clearFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 
 const profileMod = await import("./profile.ts");
 const {
@@ -58,6 +58,9 @@ describe("runProfileCreate", () => {
     expect(existsSync(dest)).toBe(true);
     expect(readFileSync(dest, "utf8")).toContain('foo = "bar"');
     expect(out.stdout).toContain(`Created ${dest}`);
+    expect(out.stdout).toContain(
+      "settings and role packs only: all profiles share the same credentials and indexed data",
+    );
   });
 
   it("seeds a minimal profile file when the base nimbus.toml is missing", () => {
@@ -384,7 +387,7 @@ describe("runProfile (dispatcher) -- each subcommand acts on the CONFIGURED conf
     delete process.env["NIMBUS_DEMO"];
     // Precondition: every write below resolves into tmp. Were the override not honoured, this
     // fails before the test writes a single file into the developer's real config dir.
-    expect(getCliPlatformPaths().configDir).toBe(tmp);
+    expect(requireProfilePaths().configDir).toBe(tmp);
   });
 
   afterEach(() => {

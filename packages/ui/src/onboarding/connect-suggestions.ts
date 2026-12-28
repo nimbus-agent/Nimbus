@@ -1,7 +1,7 @@
 // What the Connect step offers (role packs P5): `catalog.list`'s `suggestedConnectors` — the active
 // packs' suggestions, or the gateway's neutral default — each with how it signs in.
 
-export type SignIn = "browser" | "atlassian" | "terminal";
+export type SignIn = "browser" | "atlassian" | "token" | "terminal";
 
 export interface Suggestion {
   readonly id: string;
@@ -25,7 +25,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function isSignIn(v: unknown): v is SignIn {
-  return v === "browser" || v === "atlassian" || v === "terminal";
+  return v === "browser" || v === "atlassian" || v === "token" || v === "terminal";
 }
 
 export function suggestionsFrom(catalog: unknown): readonly Suggestion[] {
@@ -54,16 +54,22 @@ export function suggestionsFrom(catalog: unknown): readonly Suggestion[] {
   });
 }
 
-/** `connector.listStatus` ids that are connected: a health row that is not `unauthenticated`. */
+/**
+ * Whether a `connector.listStatus` health value means the connector is set up and signed in. The
+ * gateway reports `not_configured` for every connector nobody set up, so a row being present says
+ * nothing by itself.
+ */
+export function isConnectedHealth(health: unknown): boolean {
+  return typeof health === "string" && health !== "unauthenticated" && health !== "not_configured";
+}
+
+/** `connector.listStatus` ids that are connected ({@link isConnectedHealth}). */
 export function connectedIds(statuses: unknown): ReadonlySet<string> {
   const out = new Set<string>();
   for (const raw of Array.isArray(statuses) ? statuses : []) {
     if (!isRecord(raw)) continue;
     const id = raw["serviceId"];
-    const health = raw["healthState"];
-    if (typeof id === "string" && typeof health === "string" && health !== "unauthenticated") {
-      out.add(id);
-    }
+    if (typeof id === "string" && isConnectedHealth(raw["healthState"])) out.add(id);
   }
   return out;
 }

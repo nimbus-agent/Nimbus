@@ -4,11 +4,10 @@ import {
   type RolledCostRow,
   seriesHashOf,
   seriesKeyOf,
-  startOfUtcDay,
   utcDateString,
 } from "../finops/cost-item-contract.ts";
+import { readCostKitRow } from "./cost-kit-row.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
 import { boundedValue } from "./vantage-cost-mapping.ts";
 
 /** The two Kubernetes cost services (Phase 10 FinOps, OR-S4-FINOPS). */
@@ -20,7 +19,6 @@ export type K8sAggregate = "namespace" | "controller";
 export type K8sMappedRow = MappedRow<K8sCostService, "cost_allocation">;
 
 const TITLE_MAX = 200;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const KIND_BY_AGGREGATE: Readonly<Record<K8sAggregate, CostDimensionKind>> = {
   namespace: "namespace",
@@ -35,32 +33,17 @@ export interface K8sCostMapContext {
 }
 
 /**
- * One row of `<service>_allocation_list` to a {@link CostPoint}, or null when it cannot be one (not
- * an object, a day that is not a real `YYYY-MM-DD` date, no key, no finite `totalCost`). The row has already
- * been normalised by the connector; this re-checks it, because it crossed a process boundary.
- * Nothing about a dropped row is logged by value. The currency is not reported by either API.
+ * One row of `<service>_allocation_list` (the connectors' cost-kit row) to a {@link CostPoint}, or
+ * null when it cannot be one (not a readable row: no real `YYYY-MM-DD` day, no finite amount, no
+ * group with a key). The row's one group is the allocation's aggregate key; it is bounded but, unlike
+ * Vantage's, never escaped (`default/deployment:web` stays as it is). The row has already been
+ * normalised by the connector; this re-checks it, because it crossed a process boundary. Nothing
+ * about a dropped row is logged by value. The currency is not reported by either API.
  */
 export function mapK8sCostRow(raw: unknown, ctx: K8sCostMapContext): CostPoint | null {
-  const row = asRecord(raw);
-  if (row === undefined) {
-    return null;
-  }
-  const date = stringField(row, "date");
-  const key = stringField(row, "key");
-  const amount = row["totalCost"];
-  if (
-    date === undefined ||
-    !DAY.test(date) ||
-    key === undefined ||
-    key === "" ||
-    typeof amount !== "number" ||
-    !Number.isFinite(amount)
-  ) {
-    return null;
-  }
-  const parsed = Date.parse(`${date}T00:00:00Z`);
-  // Date.parse rolls a day the month lacks into the next month (2026-02-30 is March 2): refused.
-  if (!Number.isFinite(parsed) || new Date(parsed).toISOString().slice(0, 10) !== date) {
+  const row = readCostKitRow(raw);
+  const key = row?.groups[0]?.value;
+  if (row === null || key === undefined || key === null) {
     return null;
   }
   const kind = KIND_BY_AGGREGATE[ctx.aggregate];
@@ -73,8 +56,8 @@ export function mapK8sCostRow(raw: unknown, ctx: K8sCostMapContext): CostPoint |
     groupings: [ctx.aggregate],
     seriesKey: seriesKeyOf(ctx.service, ctx.scopeId, kind, null, value),
     seriesHash: seriesHashOf(kind, null, value),
-    dayMs: startOfUtcDay(parsed),
-    amount,
+    dayMs: row.dayMs,
+    amount: row.amount,
     currency: null,
     provider: null,
     cloudService: null,

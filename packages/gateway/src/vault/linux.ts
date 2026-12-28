@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
+import type { Writable } from "node:stream";
 
 import { compareVaultKeysAlphabetically, validateVaultKeyOrThrow } from "./key-format.ts";
 import type { NimbusVault } from "./nimbus-vault.ts";
@@ -65,6 +66,40 @@ export function extractNimbusVaultKeysFromSecretToolSearchOutput(
   return Array.from(keys).sort(compareVaultKeysAlphabetically);
 }
 
+/**
+ * Writes `value` to a child's stdin, ends it, and tells whether the child took it whole. A read has no value, so it has
+ * nothing to lose, but its stream's error still needs a listener: unheard it would take the process down.
+ *
+ * Bun may destroy the stream of a child that has gone before the write ended, and then only the write's callback gets
+ * the EPIPE. So the answer waits for the callback and for the stream's close, or until `boundMs` after the child itself
+ * has closed, which does not wait for its stdin. The error is never kept: its message stays here.
+ */
+export async function stdinTaken(
+  child: EventEmitter,
+  stream: Writable,
+  value: string | undefined,
+  boundMs = 1000,
+): Promise<boolean> {
+  let failed = false;
+  stream.on("error", () => {
+    failed = true;
+  });
+  const closed = new Promise<void>((done) => stream.once("close", () => done()));
+  const bound = new Promise<void>((done) => {
+    child.once("close", () => setTimeout(done, boundMs).unref());
+  });
+  const written = new Promise<void>((done) => {
+    if (value === undefined) return done();
+    stream.write(value, "utf8", (error) => {
+      if (error) failed = true;
+      done();
+    });
+  });
+  stream.end();
+  await Promise.race([Promise.all([closed, written]), bound]);
+  return value === undefined || !failed;
+}
+
 function spawnSecretTool(
   command: SecretToolCommand,
   args: string[],
@@ -98,13 +133,16 @@ function spawnSecretTool(
     (child as unknown as EventEmitter).on("error", (err: Error) => {
       reject(err);
     });
+    // A secret-tool that exits before reading all of its stdin makes the write fail (EPIPE). For a store that means
+    // the value was not taken whole, even if the tool then exits 0, so the call is refused. A value that fits the pipe
+    // buffer is accepted by the OS before the tool reads it: a tool that drops one is caught only by its exit code.
+    const taken = stdinTaken(child as unknown as EventEmitter, inStream, options.stdin);
     (child as unknown as EventEmitter).on("close", (code: number | null) => {
-      resolve({ code, stdout, stderr });
+      void taken.then((whole) => {
+        if (whole) resolve({ code, stdout, stderr });
+        else reject(new Error("Vault operation failed"));
+      });
     });
-    if (options.stdin !== undefined) {
-      inStream.write(options.stdin, "utf8");
-    }
-    inStream.end();
   });
 }
 
@@ -151,12 +189,41 @@ export class LinuxSecretToolVault implements NimbusVault {
     }
   }
 
+  /**
+   * A search, not a lookup: it also lists an item of a locked keyring, which a lookup whose unlock
+   * was cancelled passes over as if it were not there. A failure is said on stderr.
+   */
+  async holdsNothing(key: string): Promise<boolean> {
+    validateVaultKeyOrThrow(key);
+    try {
+      const args = ["search", "--all", "application", "nimbus", "nimbus-key", key];
+      const r = await spawnSecretTool(this.command, args, { captureStderr: true });
+      const said = `${r.stdout}${r.stderr}`.trim() !== "";
+      return !said && (r.code === 0 || r.code === 1);
+    } catch {
+      return false;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     validateVaultKeyOrThrow(key);
     try {
       await runSecretTool(this.command, ["clear", "application", "nimbus", "nimbus-key", key]);
     } catch {
       /* treat as no-op if missing */
+    }
+  }
+
+  /** Every key, or null when the search failed, which {@link listKeys} cannot say. */
+  async listKeysOrNull(): Promise<string[] | null> {
+    try {
+      const args = ["search", "--all", "application", "nimbus"];
+      const r = await spawnSecretTool(this.command, args, { captureStderr: true });
+      const silent = `${r.stdout}${r.stderr}`.trim() === "";
+      if (r.code !== 0 && !(r.code === 1 && silent)) return null;
+      return extractNimbusVaultKeysFromSecretToolSearchOutput(r.stdout, r.stderr);
+    } catch {
+      return null;
     }
   }
 

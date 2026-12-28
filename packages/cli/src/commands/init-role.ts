@@ -6,6 +6,7 @@
 // already knows.
 
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { asOptionalRecord } from "./as-record.ts";
 
 export type RoleAnswer =
   | {
@@ -24,7 +25,7 @@ export interface RoleChoice {
   readonly hint?: string;
 }
 
-export type SignInKind = "browser" | "atlassian" | "terminal";
+export type SignInKind = "browser" | "atlassian" | "token" | "terminal";
 
 export interface ConnectorSuggestion {
   readonly id: string;
@@ -73,12 +74,6 @@ type PackRow = {
   readonly visibleAgents: readonly string[];
 };
 
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function stringList(v: unknown): readonly string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
@@ -87,7 +82,7 @@ function rowsOf(v: unknown, installed: boolean): PackRow[] {
   if (!Array.isArray(v)) return [];
   const out: PackRow[] = [];
   for (const raw of v) {
-    const r = asRecord(raw);
+    const r = asOptionalRecord(raw);
     const id = r?.["id"];
     const name = r?.["name"];
     if (r === undefined || typeof id !== "string" || typeof name !== "string") continue;
@@ -106,7 +101,7 @@ function rowsOf(v: unknown, installed: boolean): PackRow[] {
 
 /** Installed packs first, then available, in list order, one row per id. */
 function packRows(packList: unknown): readonly PackRow[] {
-  const r = asRecord(packList);
+  const r = asOptionalRecord(packList);
   const all = [...rowsOf(r?.["installed"], true), ...rowsOf(r?.["available"], false)];
   return all.filter((row, i) => all.findIndex((x) => x.id === row.id) === i);
 }
@@ -145,35 +140,40 @@ export function acceptedRoleValues(packList: unknown): readonly string[] {
   return [...out, ...FIXED_ROLES];
 }
 
+/**
+ * Whether a `connector.listStatus` health value means the connector is set up and signed in. The
+ * gateway reports `not_configured` for every connector nobody set up, so a row being present says
+ * nothing by itself.
+ */
+function isConnectedHealth(health: unknown): boolean {
+  return typeof health === "string" && health !== "unauthenticated" && health !== "not_configured";
+}
+
 function isSignIn(v: unknown): v is SignInKind {
-  return v === "browser" || v === "atlassian" || v === "terminal";
+  return v === "browser" || v === "atlassian" || v === "token" || v === "terminal";
 }
 
 /**
  * `catalog.list`'s suggestions in order, each with its catalog display name and sign-in kind, and
- * whether `connector.listStatus` shows it connected (a status row whose `healthState` is present
- * and not `unauthenticated` — the desktop's rule).
+ * whether `connector.listStatus` shows it connected (the desktop's rule, {@link isConnectedHealth}).
  */
 export function connectorSuggestions(
   catalog: unknown,
   statuses: unknown,
 ): readonly ConnectorSuggestion[] {
-  const c = asRecord(catalog);
+  const c = asOptionalRecord(catalog);
   const byId = new Map<string, Record<string, unknown>>();
   for (const raw of Array.isArray(c?.["connectors"]) ? (c["connectors"] as unknown[]) : []) {
-    const r = asRecord(raw);
+    const r = asOptionalRecord(raw);
     if (r === undefined) continue;
     // An installed extension is suggested by its service id (`ext_*`), not its package id.
     for (const key of [r["id"], r["serviceId"]]) if (typeof key === "string") byId.set(key, r);
   }
   const connected = new Set<string>();
   for (const raw of Array.isArray(statuses) ? statuses : []) {
-    const r = asRecord(raw);
+    const r = asOptionalRecord(raw);
     const id = r?.["serviceId"];
-    const health = r?.["healthState"];
-    if (typeof id === "string" && typeof health === "string" && health !== "unauthenticated") {
-      connected.add(id);
-    }
+    if (typeof id === "string" && isConnectedHealth(r?.["healthState"])) connected.add(id);
   }
   return stringList(c?.["suggestedConnectors"]).map((id) => {
     const row = byId.get(id);
@@ -204,7 +204,9 @@ export interface RoleStepDeps {
 }
 
 function errorText(e: unknown): string {
-  return stripControlChars(e instanceof Error ? e.message : String(e));
+  // Line by line: a sign-in failure can be a numbered list of steps.
+  const text = e instanceof Error ? e.message : String(e);
+  return text.split(/\r?\n/).map(stripControlChars).join("\n");
 }
 
 async function askRole(packList: unknown, deps: RoleStepDeps): Promise<RoleAnswer> {

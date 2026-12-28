@@ -3,10 +3,11 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { runStatusCall } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { parseCostCarbonArgs, runCostCarbonWith } from "./cost-carbon.ts";
 import { parseCostCarbonImportArgs, runCostCarbonImportWith } from "./cost-carbon-import.ts";
 import { parseCostImportArgs, runCostImportWith } from "./cost-import-cli.ts";
+import { runCostOwnerWriteCommand } from "./cost-owner-write.ts";
 import { parseCostReportArgs, runCostReportWith } from "./cost-report-cli.ts";
 import {
   parseCostReportScheduleArgs,
@@ -47,7 +48,9 @@ export const COST_USAGE =
   "       nimbus cost report schedule <name> [--channel slack|teams|gmail|outlook] [--json]\n" +
   "       nimbus cost carbon [--since 7d|30d|90d] [--json]\n" +
   "       nimbus cost carbon import <dir> [--basis location|market] [--dry-run] [--json]\n" +
-  "       nimbus cost carbon import --remove <importId> [--json]";
+  "       nimbus cost carbon import --remove <importId> [--json]\n" +
+  "       nimbus cost budget create <service> --file <budget.json> [--json]\n" +
+  "       nimbus cost anomaly answer <CloudHealth anomaly id> yes|no|expected [--json]";
 
 export interface CostAnomaliesArgs {
   readonly json: boolean;
@@ -305,6 +308,12 @@ function subcommandRunner(args: readonly string[], sink: CostSink): CostRun | un
 }
 
 export async function runCostCommand(args: string[]): Promise<void> {
+  // The two writes ask the owner at this terminal, so they connect in their own way.
+  if (args[0] === "budget" || args[0] === "anomaly") {
+    const written = await runCostOwnerWriteCommand(args);
+    if (written !== 0) throw new CliExit(written);
+    return;
+  }
   const run = costRunner(args, {
     out: (s) => process.stdout.write(s),
     err: (s) => process.stderr.write(s),
@@ -313,6 +322,6 @@ export async function runCostCommand(args: string[]): Promise<void> {
     process.stderr.write(`${COST_USAGE}\n`);
     throw new CliExit(1);
   }
-  const code = await withGatewayIpc(run, getCliPlatformPaths());
+  const code = await withGatewayIpc(run, getCliBasePaths());
   if (code !== 0) throw new CliExit(code);
 }

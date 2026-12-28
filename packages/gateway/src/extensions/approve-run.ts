@@ -1,10 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import { type ExtensionRow, listExtensions } from "../automation/extension-store.ts";
-import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import {
   bindingInputFor,
   CONTINUITY_TABLE,
@@ -17,8 +13,6 @@ import {
   serializeRunCredentials,
   sortedNames,
 } from "./extension-credentials.ts";
-import { previewFileGrants } from "./extension-file-preview.ts";
-import { describeNetworkReach, type ReachRunner } from "./extension-reach.ts";
 import {
   checkStoredAgainstResolved,
   type ExtensionRunGrantEnv,
@@ -29,12 +23,11 @@ import {
 } from "./extension-run-grants.ts";
 import { assertExtensionServiceIdFree, deriveExtensionServiceId } from "./extension-service-id.ts";
 import { signatureDisabledRegistry } from "./hard-disable.ts";
-import {
-  type ExtensionManifest,
-  parseExtensionManifestJson,
-  resolveExtensionManifestPath,
-} from "./manifest.ts";
+import { readVerifiedManifest } from "./installed-manifest-read.ts";
+import type { ExtensionManifest } from "./manifest.ts";
 import { pendingMigrationForExtension } from "./migration/migration-store.ts";
+import type { ApproveExtensionRunDeps, ApproveExtensionRunResult } from "./run-approval-types.ts";
+import { buildRunConsentPayload } from "./run-consent-payload.ts";
 import { ExtensionRunGrantError } from "./run-grant-error.ts";
 import { deleteRunGrant, getRunGrant, listRunGrants, upsertRunGrant } from "./run-grant-store.ts";
 import { refuseStarterPack } from "./starter-pack-refusal.ts";
@@ -47,62 +40,17 @@ import {
 } from "./trust/trust-blocks.ts";
 import { verifyOneExtensionStrict } from "./verify-extensions.ts";
 
+export { readVerifiedManifest } from "./installed-manifest-read.ts";
+export type {
+  ApproveExtensionRunDeps,
+  ApproveExtensionRunResult,
+  ExtensionRunGate,
+  RunConsentEvidence,
+} from "./run-approval-types.ts";
+export { buildRunConsentPayload, type RunConsentSubject } from "./run-consent-payload.ts";
+
 /** The I2 action type a run approval is asked under. */
 export const EXTENSION_RUN_ACTION_TYPE = "extension.run" as const;
-
-/** The owner's HITL gate as the executor runs it: `true` only for "proceed". */
-export type ExtensionRunGate = (action: {
-  type: string;
-  payload: Record<string, unknown>;
-}) => Promise<boolean>;
-
-/**
- * What the run approval states about this machine: the sandbox's live posture (absent means the
- * prompt says so, never that nothing is limited) and the home folder a broad path grant is judged
- * against.
- */
-export type RunConsentEvidence = { readonly sandbox?: ReachRunner; readonly homeDir: string };
-
-export interface ApproveExtensionRunDeps {
-  readonly db: Database;
-  readonly env: ExtensionRunGrantEnv;
-  readonly gate: ExtensionRunGate;
-  /** `[extensions] runtime` (and not demo-rooted). `false` refuses before anything is resolved. */
-  readonly runtimeEnabled: boolean;
-  readonly now: () => number;
-  /**
-   * `nimbus extension approve --model`: offer this extension's tools to the engine agent (I42).
-   * Absent means false. Every approval states the whole grant, so approving without it turns model
-   * access off.
-   */
-  readonly modelAccess?: boolean;
-  /**
-   * `nimbus extension approve --network <list|none>` (I52): grant only these of the network entries
-   * the manifest declares (`[]` is no network). Each must name a declared entry
-   * (`narrowNetwork`); anything else refuses before the prompt. The prompt shows the narrowed list
-   * beside everything declared, and the grant stores the narrowed list. Absent means everything
-   * declared: every approval states the whole grant, so approving without it undoes a narrowing.
-   * The migration path never narrows (its deps type omits this, and `approveRun` refuses it).
-   */
-  readonly network?: readonly string[];
-  /**
-   * The continuity table a legacy connector id binds through (`findContinuityBinding`). Absent means
-   * the production `CONTINUITY_TABLE`; tests inject a fixture entry.
-   */
-  readonly continuityTable?: readonly ContinuityEntry[];
-  /** The sandbox runner and home folder the prompt describes; absent means no runner is known. */
-  readonly evidence?: RunConsentEvidence;
-}
-
-export interface ApproveExtensionRunResult {
-  readonly id: string;
-  readonly serviceId: string;
-  readonly version: string;
-  readonly treeDigest: string;
-  readonly grants: ResolvedRunGrants;
-  readonly modelAccess: boolean;
-  readonly changed: boolean;
-}
 
 function requireRow(db: Database, id: string): ExtensionRow {
   const row = listExtensions(db).find((r) => r.id === id);
@@ -158,154 +106,6 @@ function assertRunnable(row: ExtensionRow): string {
     );
   }
   return live;
-}
-
-/**
- * Reads the manifest ONCE, hashes those exact bytes against the row's `manifest_hash`, and parses
- * the same bytes. `assertRunnable`'s strict verification read the file separately, so without this
- * a manifest swapped between the two reads would have its permissions granted unverified. Exported
- * for its test: through `approveExtensionRun` the strict check refuses a mismatch first, so this arm
- * is reachable only in that window.
- */
-export function readVerifiedManifest(row: ExtensionRow): ExtensionManifest {
-  const p = resolveExtensionManifestPath(row.install_path);
-  if (p === undefined) {
-    throw new ExtensionRunGrantError("ERR_EXTENSION_RUN_UNVERIFIED", `${row.id} has no manifest`);
-  }
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(p);
-  } catch {
-    throw new ExtensionRunGrantError(
-      "ERR_EXTENSION_RUN_UNVERIFIED",
-      `${row.id}'s manifest could not be read`,
-    );
-  }
-  const hex = createHash("sha256").update(bytes).digest("hex");
-  if (!sha256HexEqualConstantTime(hex, row.manifest_hash)) {
-    throw new ExtensionRunGrantError(
-      "ERR_EXTENSION_RUN_UNVERIFIED",
-      `${row.id}'s manifest no longer matches what was installed; reinstall it`,
-    );
-  }
-  return parseExtensionManifestJson(bytes.toString("utf8"));
-}
-
-/**
- * What the owner sees under `extension.run`. Exported for its redaction test.
- *
- * The publisher field is `fingerprint`, NOT `keyFingerprint`: the consent display and the audit row
- * both redact any field whose NAME contains "key" (`engine/executor/consent-display.ts` `SENSITIVE_PAYLOAD_KEY`), which
- * would hide the one value that tells two publishers with the same id apart. Same name and shape as
- * the install prompt's (`install-from-local.ts`), which hit this first.
- */
-export type RunConsentSubject = {
-  readonly row: ExtensionRow;
-  readonly manifest: ExtensionManifest;
-  readonly serviceId: string;
-  readonly treeDigest: string;
-  readonly grants: ResolvedRunGrants;
-  readonly modelAccess: boolean;
-  readonly credentials: ResolvedRunCredentials;
-  readonly reusesConnector?: string | undefined;
-  /** I48: the current blocks, shown so the approval acknowledges each one by statement id. */
-  readonly trustBlocks?: readonly TrustBlock[];
-  /**
-   * I52: set only when the owner narrowed the network; everything the manifest declares, shown
-   * beside the narrowed `grants.network` so the owner sees what is left out.
-   */
-  readonly declaredNetwork?: readonly string[] | undefined;
-};
-
-export function buildRunConsentPayload(
-  subject: RunConsentSubject,
-  env: ExtensionRunGrantEnv,
-  evidence: RunConsentEvidence,
-): Record<string, unknown> {
-  const {
-    row,
-    manifest,
-    serviceId,
-    treeDigest,
-    grants,
-    modelAccess,
-    credentials,
-    reusesConnector,
-    trustBlocks = [],
-    declaredNetwork,
-  } = subject;
-  let installPath = row.install_path;
-  try {
-    // Canonical, like every resolved grant beside it, so the prompt shows one path form.
-    installPath = env.realpath(row.install_path);
-  } catch {
-    // Keep the stored spelling; assertRunnable already proved the package is on disk.
-  }
-  return {
-    id: row.id,
-    version: row.version,
-    serviceId,
-    publisher:
-      manifest.publisher === undefined
-        ? "unsigned"
-        : {
-            id: manifest.publisher.id,
-            fingerprint: publisherKeyFingerprint(manifest.publisher.key),
-          },
-    treeDigest,
-    network: [...grants.network],
-    // I52: a narrowed grant shows what the manifest declares beside it. No field name here contains
-    // "key" or "credential" (both are redacted from the prompt and the audit row).
-    ...(declaredNetwork === undefined
-      ? {}
-      : { declaredNetwork: [...declaredNetwork], networkNarrowed: true }),
-    // What the network grant reaches on THIS machine, from the sandbox's live posture: the host list
-    // above is not a bound where the sandbox cannot filter by host. Worded by the same function as
-    // the migration and install prompts.
-    networkAccess: describeNetworkReach(evidence.sandbox, grants.network).text,
-    // What the path grants do here, through the approval's own check, including a broad grant.
-    fileAccess: previewFileGrants({ read: [...grants.read], write: [...grants.write] }, env, {
-      installPath,
-      homeDir: evidence.homeDir,
-    }).text,
-    read: [...grants.read],
-    write: [...grants.write],
-    // The runtime's own read paths, added at every spawn, read-only. Shown, never stored (spec § 11
-    // item 7). The install path is NOT among them: the extension is never granted its install tree.
-    runtimeRead: [...env.runtimeReadPaths],
-    // Where the code actually runs from (I43, `extension-stage.ts`): a copy re-digested against the
-    // approved digest at every spawn, inside the working directory the sandbox lets it write.
-    runsFrom: `a verified per-spawn copy of ${installPath}, in the extension's own writable working directory`,
-    modelAccess,
-    // The credentials the extension will receive: names and env vars ONLY — never a Vault key (which
-    // would name a legacy connector's keyspace) and never a value. NOT named `credentials`: both the
-    // consent display and the audit row redact any field whose name contains "credential", which
-    // would hide exactly what the owner is being asked to grant.
-    vaultEnv: sortedNames(credentials).map((name) => ({ name, env: credentials[name]?.env ?? "" })),
-    ...(manifest.sync === undefined
-      ? {}
-      : {
-          sync: `this extension syncs into your local index (item types: ${manifest.sync.itemTypes.join(", ")})`,
-        }),
-    // Bound through the continuity table: the extension reads an EXISTING connector's credential.
-    // The legacy service id only — never its Vault key. Not named with "credential" for the same
-    // redaction reason as `vaultEnv`.
-    ...(reusesConnector === undefined ? {} : { reusesConnector }),
-    // I48: what blocks this extension, so approving it is an informed override. No field name here
-    // contains "key" or "credential" (both are redacted from the prompt and the audit row).
-    ...(trustBlocks.length === 0
-      ? {}
-      : {
-          trustBlocks: trustBlocks.map((b) => ({
-            statementId: b.statementId,
-            kind: b.kind,
-            issuer: b.issuer,
-            registry: b.registry,
-            reason: b.reason,
-            issuedAt: b.issuedAt,
-          })),
-        }),
-  };
 }
 
 /**

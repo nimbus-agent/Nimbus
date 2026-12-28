@@ -19,6 +19,9 @@ function io(stdin = ""): { over: Partial<AgentIo>; out: string[]; err: string[] 
   const root = mkdtempSync(join(tmpdir(), "nimbus-agent-cmd-"));
   temps.push(root);
   const paths: CliPlatformPaths = {
+    runtimeDir: join(root, "data"),
+    baseConfigDir: join(root, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(root, "config"),
     dataDir: join(root, "data"),
     logDir: join(root, "logs"),
@@ -109,7 +112,7 @@ describe("nimbus agent (production wiring)", () => {
     REAL_AGENT_IO.stderr("");
     expect(REAL_AGENT_IO.which("nimbus-no-such-program-anywhere")).toBeNull();
     expect(typeof REAL_AGENT_IO.exec).toBe("function");
-    expect(REAL_AGENT_IO.paths().dataDir.length).toBeGreaterThan(0);
+    expect(REAL_AGENT_IO.paths().runtimeDir.length).toBeGreaterThan(0);
     expect(typeof REAL_AGENT_IO.readStdin).toBe("function");
     // With nothing replaced the real inputs are used; building the wiring touches none of them.
     expect(typeof productionAgentDeps().gatewayAnswers).toBe("function");

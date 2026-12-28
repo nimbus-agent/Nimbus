@@ -30,7 +30,7 @@ export type DecisionRefresher = {
    * Runs a pass immediately, bypassing the debounce. Shares the single-flight
    * guard with the scheduled path: a scheduled pass and an on-demand pass must
    * never run concurrently, since both write `decision_record` and the pass
-   * watermark.
+   * state.
    */
   run: (opts?: DecisionRunOptions) => Promise<DecisionPassSummary>;
   stop: () => void;
@@ -48,7 +48,7 @@ export type DecisionRefresher = {
  * run; a pass already awaiting `provider.generate` runs to completion, and there is no timeout
  * beneath it. A hung local model therefore pins the scheduler `running` for the life of the
  * process, and every later `run()` throws `ERR_DECISIONS_PASS_RUNNING` until the gateway
- * restarts — which is the documented recovery (`docs/cli-reference.md`, `nimbus decisions`).
+ * restarts — which is the documented recovery (`docs/cli/decisions.md`, `nimbus decisions`).
  *
  * The scheduler's `AbortSignal` does NOT fix that, which is why this module discards it: the
  * abort has nowhere to go, because `LlmGenerateOptions` carries no `signal` field. The fix is

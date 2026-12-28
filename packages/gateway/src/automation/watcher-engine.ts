@@ -1,33 +1,40 @@
 import type { Database } from "bun:sqlite";
 
+import { dbTransaction } from "../db/write.ts";
+import { highestArrival } from "../index/item-arrival.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import type { WatcherFiredPayload } from "../ipc/gateway-events.ts";
 import {
   type GraphPredicate,
-  itemMatchesGraphPredicate,
+  graphPredicateMatcher,
   parseGraphPredicate,
 } from "./graph-predicate.ts";
 import { type WatcherConditionKind, watcherConditionKind } from "./watcher-condition-kinds.ts";
 import {
   insertWatcherEvent,
   listEnabledWatchers,
+  recordWatcherFiredItems,
   updateWatcherLastChecked,
   updateWatcherLastFired,
+  updateWatcherPlace,
   type WatcherRow,
 } from "./watcher-store.ts";
 
-/**
- * The most candidate rows the item query selects for one watcher. The SQL `LIMIT` and the `capped`
- * flag of a `WatcherNotice` both read this one constant (a compile-time number, never user input).
- */
+/** The most items one fire holds: the newest that arrived. */
 export const WATCHER_CANDIDATE_LIMIT = 5;
+
+/**
+ * How old an event may be, by its own time, when it arrives. Longer than a computer is usually off;
+ * short enough that a connector signed in to later does not announce its whole history.
+ */
+export const WATCHER_MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * What the engine tells a notice consumer about a fire, and nothing else: counts and ids, never an
  * item title, service, summary or condition body. `name` is the watcher's own name, display text
  * only (whoever creates a watcher chooses it, so it must never be used to decide anything).
- * `capped` means ONLY that the SQL candidate query hit `WATCHER_CANDIDATE_LIMIT`, so `matchCount`
- * is then a lower bound.
+ * `capped` means ONLY that the fire holds `WATCHER_CANDIDATE_LIMIT` items, so `matchCount` is then a
+ * lower bound.
  */
 export type WatcherNotice = {
   readonly watcherId: string;
@@ -49,7 +56,7 @@ export type WatcherEvalOptions = {
    */
   onFired?: (payload: WatcherFiredPayload) => void;
   /**
-   * The outbound ChatOps lane (I23): called once per fired watcher, AFTER `updateWatcherLastFired`,
+   * The outbound ChatOps lane (I23): called once per fired watcher, after its fire is recorded,
    * inside its own `try/catch`, with a `WatcherNotice` that holds no item text. A throw cannot skip
    * the stamp or the loop's later watchers.
    */
@@ -138,10 +145,8 @@ function evaluateEnabledWatchers(
   const graphEnabled = opts.graphConditionsEnabled ?? true;
 
   for (const w of listEnabledWatchers(db)) {
-    const fired = evaluateOneWatcher(db, w, syncedServiceId, graphEnabled);
-    updateWatcherLastChecked(db, w.id, nowMs);
+    const fired = checkOneWatcher(db, w, syncedServiceId, nowMs, graphEnabled);
     if (fired !== null) {
-      insertWatcherEvent(db, w.id, nowMs, fired.snapshot, JSON.stringify({ ok: true }));
       void notify("Nimbus watcher", `${w.name}: ${fired.summary}`);
       runContained(() =>
         opts.onFired?.({
@@ -151,8 +156,6 @@ function evaluateEnabledWatchers(
           firedAt: nowMs,
         }),
       );
-      updateWatcherLastFired(db, w.id, nowMs);
-      // After the stamp, so nothing the consumer does can leave this watcher unstamped.
       runContained(() =>
         opts.onNotice?.({
           watcherId: w.id,
@@ -167,12 +170,40 @@ function evaluateEnabledWatchers(
   }
 }
 
+/**
+ * One watcher, in one transaction: what arrived since it last looked, its new place, and for a match
+ * the event, the stamp and what it fired for. Nothing is announced in here: an observer must not hold
+ * the write lock, and cannot leave a fired watcher unrecorded.
+ */
+function checkOneWatcher(
+  db: Database,
+  w: WatcherRow,
+  syncedServiceId: string | undefined,
+  nowMs: number,
+  graphEnabled: boolean,
+): WatcherFire | null {
+  return dbTransaction(db, (): WatcherFire | null => {
+    // Before the candidates are read; the transaction holds the write lock, so none slips between.
+    const newest = highestArrival(db);
+    const outcome = evaluateOneWatcher(db, w, syncedServiceId, nowMs, graphEnabled);
+    updateWatcherLastChecked(db, w.id, nowMs);
+    // A watcher that did not look keeps its place: what it was not shown must still be new to it.
+    if (outcome === "skipped") return null;
+    updateWatcherPlace(db, w.id, newest);
+    if (outcome === "no_match") return null;
+    insertWatcherEvent(db, w.id, nowMs, outcome.snapshot, JSON.stringify({ ok: true }));
+    recordWatcherFiredItems(db, w.id, outcome.items, nowMs - WATCHER_MAX_EVENT_AGE_MS);
+    updateWatcherLastFired(db, w.id, nowMs);
+    return outcome;
+  });
+}
+
 /** Runs an observer callback; a throw is dropped so it cannot reach the evaluation loop. */
 function runContained(fn: () => void): void {
   try {
     fn();
   } catch {
-    // An observer failing must not skip `updateWatcherLastFired` or a later watcher.
+    // An observer failing must not skip a later watcher.
   }
 }
 
@@ -226,44 +257,66 @@ function resolveWatcherScope(
   return { service, affectedService, affectedServiceEntityType };
 }
 
+type WatcherFire = {
+  readonly summary: string;
+  readonly snapshot: string;
+  readonly matchCount: number;
+  readonly capped: boolean;
+  readonly items: readonly { readonly id: string; readonly modified_at: number }[];
+};
+
+/** `skipped`: this sync was not the watcher's to look at. */
 function evaluateOneWatcher(
   db: Database,
   w: WatcherRow,
   syncedServiceId: string | undefined,
+  nowMs: number,
   graphEnabled: boolean,
-): { summary: string; snapshot: string; matchCount: number; capped: boolean } | null {
+): WatcherFire | "skipped" | "no_match" {
   const kind = watcherConditionKind(w.condition_type);
   if (kind === undefined) {
-    return null;
+    return "skipped";
   }
   const scope = resolveWatcherScope(w, kind, syncedServiceId);
   if (scope === null) {
-    return null;
+    return "skipped";
   }
   const { service, affectedService, affectedServiceEntityType } = scope;
+  const predicateJson = (graphEnabled ? w.graph_predicate_json : null) ?? "";
 
-  const since = w.last_checked_at ?? w.created_at;
+  // CROSS JOIN fixes the order: from what arrived to the items, never over all items of the type.
   const rows = db
     .query(
-      `SELECT id, title, service, type, external_id, modified_at FROM item
-       WHERE type = ?
+      `SELECT item.id, title, item.service, item.type, external_id, modified_at
+         FROM item_arrival arrived CROSS JOIN item ON item.id = arrived.item_id
+       WHERE arrived.type = ?
+         AND arrived.seq > ?
          AND modified_at > ?
-         AND (? IS NULL OR service = ?)
+         AND modified_at >= ?
+         AND NOT EXISTS (SELECT 1 FROM watcher_fired_item fired
+                          WHERE fired.watcher_id = ? AND fired.item_id = item.id
+                            AND fired.modified_at = item.modified_at)
+         AND (? IS NULL OR item.service = ?)
          ${kind.extraSql}
          ${affectedService === undefined ? "" : AFFECTED_SERVICE_EXISTS_SQL}
-       ORDER BY modified_at DESC
-       LIMIT ${String(WATCHER_CANDIDATE_LIMIT)}`,
+       ORDER BY arrived.seq DESC
+       LIMIT ?`,
     )
     .all(
       kind.itemType,
-      since,
+      w.arrival_seq,
+      w.created_at,
+      nowMs - WATCHER_MAX_EVENT_AGE_MS,
+      w.id,
       service ?? null,
       service ?? null,
-      // Appended, never interleaved: the four positional parameters above keep their positions,
+      // Appended, never interleaved: the positional parameters above keep their positions,
       // and this pair is bound only when the fragment that consumes it is present.
       ...(affectedService === undefined
         ? []
         : [affectedServiceEntityType as string, affectedService]),
+      // -1 is no limit: a graph predicate looks at each item below, and its own can be behind any number of others.
+      predicateJson === "" ? WATCHER_CANDIDATE_LIMIT : -1,
     ) as Array<{
     id: string;
     title: string;
@@ -274,48 +327,35 @@ function evaluateOneWatcher(
   }>;
 
   if (rows.length === 0) {
-    return null;
+    return "no_match";
   }
 
   let predicate: GraphPredicate | null = null;
-  if (graphEnabled && w.graph_predicate_json !== null && w.graph_predicate_json !== "") {
-    const parsed = parseGraphPredicate(w.graph_predicate_json);
+  if (predicateJson !== "") {
+    const parsed = parseGraphPredicate(predicateJson);
     if (!parsed.ok) {
       process.stderr.write(
         `[watcher-engine] watcher ${w.id} (${w.name}): graph_predicate_json parse failed — ${parsed.error}\n`,
       );
-      return null;
+      return "no_match";
     }
     predicate = parsed.predicate;
   }
 
-  const pred = predicate;
-  const filtered =
-    pred === null
-      ? rows
-      : rows.filter((r) =>
-          itemMatchesGraphPredicate({
-            db,
-            itemEntityType: r.type,
-            itemExternalId: r.external_id,
-            predicate: pred,
-          }),
-        );
+  const matching = predicate === null ? rows : rows.filter(graphPredicateMatcher(db, predicate));
+  const items = matching.slice(0, WATCHER_CANDIDATE_LIMIT);
 
-  if (filtered.length === 0) {
-    return null;
-  }
-
-  const first = filtered[0];
+  const first = items[0];
   if (first === undefined) {
-    return null;
+    return "no_match";
   }
   const summary = `${first.service}: ${first.title}`;
-  const snapshot = JSON.stringify({ matches: filtered, condition: w.condition_json });
+  const snapshot = JSON.stringify({ matches: items, condition: w.condition_json });
   return {
     summary,
     snapshot,
-    matchCount: filtered.length,
-    capped: rows.length >= WATCHER_CANDIDATE_LIMIT,
+    matchCount: items.length,
+    capped: items.length >= WATCHER_CANDIDATE_LIMIT,
+    items,
   };
 }

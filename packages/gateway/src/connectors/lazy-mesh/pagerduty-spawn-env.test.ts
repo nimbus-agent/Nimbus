@@ -29,7 +29,9 @@ describe("pagerdutyEnvExtras (C1: the From e-mail PagerDuty needs on every write
   });
 
   test("ensurePagerdutyMcp reads the Vault key pagerduty.from_email into that helper", () => {
-    const src = stripComments(readFileSync(join(import.meta.dir, "connector-spawns.ts"), "utf8"));
+    const src = stripComments(
+      readFileSync(join(import.meta.dir, "connector-spawns", "build-and-operations.ts"), "utf8"),
+    );
     const body = src.slice(src.indexOf("export async function ensurePagerdutyMcp"));
     const fn = body.slice(0, body.indexOf("export async function", 10));
     expect(fn).toMatch(

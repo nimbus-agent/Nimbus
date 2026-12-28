@@ -1,26 +1,30 @@
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
+import { formatUnknownSetting, unknownSetting } from "@nimbus-dev/registry-format/known-settings";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { cliWriteTargetPath } from "../lib/active-profile.ts";
+import { ENV_REFERENCE_URL } from "../lib/docs-links.ts";
 import type { TomlKeySource } from "../lib/nimbus-toml-config.ts";
 import {
   getTomlValueFromFile,
   listTomlKeysWithEnv,
   setTomlValueInFile,
+  splitFlatDottedKey,
 } from "../lib/nimbus-toml-config.ts";
 import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 
 function printConfigHelp(): void {
   console.log(`nimbus config — local TOML + Gateway validation
 
 Usage:
   nimbus config validate   (requires Gateway — checks nimbus.toml in config dir)
-  nimbus config list [--json]   Print known keys with file vs env source + full file body
+  nimbus config list [--json]   Print the file, and which of the keys an environment variable can override are set (file or env)
   nimbus config get <section.key>   (e.g. telemetry.enabled) — env overrides file
-  nimbus config set <section.key> <value>   Writes the ACTIVE profile file (nimbus.<name>.toml), else nimbus.toml
+  nimbus config set <section.key> <value>   Writes the ACTIVE profile file (nimbus.<name>.toml), else nimbus.toml;
+                           says so when no setting has that name
   nimbus config edit       Open the active profile file in $EDITOR (default: notepad on Windows, vi elsewhere)
   nimbus config get --effective <path>   Effective value + source across pack/base/profile/env (needs Gateway)
   nimbus config list --effective [--json]   Every effective value with its source (needs Gateway)
@@ -55,9 +59,7 @@ function printAdditionalEnvOverrideLegend(): void {
     "  NIMBUS_PROFILE, NIMBUS_HTTP_PORT, NIMBUS_METRICS_PORT, NIMBUS_LOG_LEVEL, NIMBUS_EMBEDDINGS,",
   );
   console.log("  NIMBUS_EMBEDDING_MODEL_DIR, NIMBUS_ASK_MAX_STEPS, …");
-  console.log(
-    "  (see packages/gateway/src/config.ts and packages/gateway/src/platform/assemble.ts)",
-  );
+  console.log(`  (the full list: ${ENV_REFERENCE_URL})`);
 }
 
 /**
@@ -99,6 +101,11 @@ export function runConfigList(tomlPath: string, opts: { json?: boolean } = {}): 
       const src = r.source === "env" ? `env (${r.envVar ?? ""})` : "file";
       console.log(`${r.key}\t${src}\t${r.value}`);
     }
+  } else {
+    console.log("");
+    console.log(
+      "None of the keys an environment variable can override is set, in the file or in the environment.",
+    );
   }
   printAdditionalEnvOverrideLegend();
   if (!exists) {
@@ -168,6 +175,10 @@ export function runConfigSet(tomlPath: string, key: string, val: string): void {
   setTomlValueInFile(tomlPath, key, val);
   console.log(`Updated ${key} in ${tomlPath}`);
   console.log("Restart the Gateway to apply. Env vars still override file values when set.");
+  // Advice only, from this program's own list: the key stays written and the exit code stays 0.
+  const { section, key: name } = splitFlatDottedKey(key);
+  const unknown = unknownSetting(section, name);
+  if (unknown !== undefined) console.error(`Written, but ${formatUnknownSetting(unknown)}`);
 }
 
 export type SpawnFn = (
@@ -307,7 +318,6 @@ export async function runConfig(
     return;
   }
 
-  const paths = getCliPlatformPaths();
   const withIpc = deps.withIpc ?? withGatewayIpc;
   const effective = args.includes("--effective");
   const json = args.includes("--json");
@@ -337,7 +347,7 @@ export async function runConfig(
     return;
   }
 
-  const tomlPath = cliWriteTargetPath(paths.configDir, deps.env);
+  const tomlPath = cliWriteTargetPath(requireProfilePaths(deps.env));
 
   if (sub === "list") {
     runConfigList(tomlPath, { json });

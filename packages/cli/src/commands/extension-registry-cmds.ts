@@ -6,6 +6,7 @@
 import { provenanceNote, readVersionProvenance } from "@nimbus-dev/registry-format";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { stripControlChars as clean } from "../lib/strip-control-chars.ts";
+import { tableLines } from "../lib/table.ts";
 import {
   type VerifiedPublisherCli,
   verifiedPublisherCell,
@@ -110,20 +111,6 @@ function qualityLine(v: InfoVersion, registry: string): string {
     : `quality ${score}/100 (measured by ${clean(registry)})`;
 }
 
-function pad(s: string, w: number): string {
-  return s + " ".repeat(Math.max(0, w - s.length));
-}
-
-function table(headers: string[], data: string[][]): string {
-  const widths = headers.map((h, i) => Math.max(h.length, ...data.map((d) => (d[i] ?? "").length)));
-  const line = (cells: string[]): string =>
-    cells
-      .map((c, i) => pad(c, widths[i] ?? 0))
-      .join("  ")
-      .trimEnd();
-  return `${[line(headers), ...data.map(line)].join("\n")}\n`;
-}
-
 /** Returns the process exit code. `query` is the positional text after `search`. */
 export async function runExtensionSearch(
   query: string,
@@ -146,7 +133,7 @@ export async function runExtensionSearch(
     deps.stdout("(no matching extensions)\n");
   } else {
     deps.stdout(
-      table(
+      `${tableLines(
         ["Registry", "ID", "Name", "Publisher", "Verified", "Stable", "Beta", "Quality"],
         out.results.map((r) => [
           clean(r.registry),
@@ -158,7 +145,7 @@ export async function runExtensionSearch(
           clean(r.latestBeta ?? "-"),
           qualityCell(r.quality),
         ]),
-      ),
+      ).join("\n")}\n`,
     );
   }
   for (const e of out.errors) deps.stdout(`registry ${clean(e.registry)}: ${clean(e.error)}\n`);

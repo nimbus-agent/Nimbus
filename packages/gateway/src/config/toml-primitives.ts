@@ -215,3 +215,39 @@ export function parseStringArray(raw: string): string[] {
   }
   return out;
 }
+
+/** An integer value in `min..max`, else `fallback` (reported under `label`). */
+export function intInRange(
+  raw: string,
+  min: number,
+  max: number,
+  label: string,
+  fallback: number,
+  report: (msg: string) => void,
+): number {
+  const n = parseIntDec(raw);
+  if (n !== undefined && n >= min && n <= max) return n;
+  report(
+    `${label} must be an integer ${String(min)}..${String(max)} (got: ${raw}); using ${String(fallback)}`,
+  );
+  return fallback;
+}
+
+/** Trimmed and lower-cased, without blanks or repeats, in first-seen order. */
+export function lowerDeduped(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const v of values) {
+    const lower = v.trim().toLowerCase();
+    if (lower === "" || seen.has(lower)) continue;
+    seen.add(lower);
+    out.push(lower);
+  }
+  return out;
+}
+
+/** Assigns a whole number above zero; any other value leaves what is in effect. */
+export function assignPositiveInt(valRaw: string, assign: (n: number) => void): void {
+  const n = parseIntDec(valRaw);
+  if (n !== undefined && n > 0) assign(n);
+}

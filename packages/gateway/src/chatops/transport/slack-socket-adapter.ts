@@ -1,3 +1,4 @@
+import { asRecord } from "../../util/json-object.ts";
 import {
   SLACK_CONFIRM_BLOCK_ID,
   SLACK_CONFIRM_CALLBACK_ID,
@@ -104,12 +105,6 @@ export type SlackInteractive =
       readonly typed?: string;
     };
 
-function rec(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function nonEmptyString(v: unknown): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
@@ -121,11 +116,11 @@ function nonEmptyString(v: unknown): string | undefined {
  * passed on verbatim: nothing here trims, normalises or compares it (static D41).
  */
 export function parseSlackInteractive(frame: unknown): SlackInteractive | undefined {
-  const f = rec(frame);
+  const f = asRecord(frame);
   if (f?.["type"] !== "interactive") return undefined;
-  const payload = rec(f["payload"]);
+  const payload = asRecord(f["payload"]);
   if (payload === undefined) return undefined;
-  const userId = nonEmptyString(rec(payload["user"])?.["id"]);
+  const userId = nonEmptyString(asRecord(payload["user"])?.["id"]);
   if (userId === undefined) return undefined;
   if (payload["type"] === "block_actions") return parseBlockActions(payload, userId);
   if (payload["type"] === "view_submission") return parseViewSubmission(payload, userId);
@@ -138,7 +133,7 @@ function parseBlockActions(
   userId: string,
 ): SlackInteractive | undefined {
   const actions = payload["actions"];
-  const first = Array.isArray(actions) ? rec(actions[0]) : undefined;
+  const first = Array.isArray(actions) ? asRecord(actions[0]) : undefined;
   const requestId = nonEmptyString(first?.["value"]);
   if (requestId === undefined) return undefined;
   if (first?.["action_id"] === SLACK_CONFIRM_REJECT_ACTION) {
@@ -154,12 +149,14 @@ function parseViewSubmission(
   payload: Record<string, unknown>,
   userId: string,
 ): SlackInteractive | undefined {
-  const view = rec(payload["view"]);
+  const view = asRecord(payload["view"]);
   if (view?.["callback_id"] !== SLACK_CONFIRM_CALLBACK_ID) return undefined;
   const requestId = nonEmptyString(view["private_metadata"]);
   if (requestId === undefined) return undefined;
-  const values = rec(rec(view["state"])?.["values"]);
-  const input = rec(rec(values?.[SLACK_CONFIRM_BLOCK_ID])?.[SLACK_CONFIRM_INPUT_ACTION_ID]);
+  const values = asRecord(asRecord(view["state"])?.["values"]);
+  const input = asRecord(
+    asRecord(values?.[SLACK_CONFIRM_BLOCK_ID])?.[SLACK_CONFIRM_INPUT_ACTION_ID],
+  );
   if (input === undefined) return undefined;
   const value = input["value"];
   return {
@@ -183,8 +180,16 @@ export interface SlackSocketDeps {
   readonly openSocket: () => Promise<{ url: string }>;
   /** Opens a socket to `url`. Defaults to a Bun WebSocket wrapper; injected as a fake in tests. */
   readonly socketFactory: (url: string) => SocketLike;
-  /** Schedule a reconnect attempt (injected in tests; defaults to setTimeout). */
-  readonly scheduleReconnect?: (ms: number, fn: () => void) => void;
+  /**
+   * Schedule a reconnect attempt (injected in tests; defaults to setTimeout). Returns a cancel
+   * handle: `stop()` calls it so a pending reconnect can never reopen a stopped transport.
+   */
+  readonly scheduleReconnect?: (ms: number, fn: () => void) => () => void;
+}
+
+function defaultScheduleReconnect(ms: number, fn: () => void): () => void {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
 }
 
 /**
@@ -201,6 +206,8 @@ export class SlackSocketAdapter implements ChatTransport {
   private socket: SocketLike | undefined;
   private stopped = false;
   private attempt = 0;
+  private generation = 0;
+  private cancelReconnect: (() => void) | undefined;
 
   constructor(private readonly deps: SlackSocketDeps) {}
 
@@ -218,8 +225,25 @@ export class SlackSocketAdapter implements ChatTransport {
   }
 
   async start(): Promise<void> {
+    // An explicit owner start() clears `stopped`; a timer-driven reconnect never does (see connect()).
     this.stopped = false;
+    this.cancelPendingReconnect();
+    await this.connect();
+  }
+
+  /**
+   * One connection attempt. Re-checks `stopped` and the stop generation after the await, so a
+   * `stop()` that raced the open never leaves a socket behind and a stale timer cannot resurrect a
+   * stopped adapter.
+   */
+  private async connect(): Promise<void> {
+    const generation = this.generation;
     const { url } = await this.deps.openSocket();
+    if (this.stopped || generation !== this.generation) return;
+    // An explicit start() racing a timer-driven connect must not leak the earlier socket.
+    const previous = this.socket;
+    this.socket = undefined;
+    previous?.close();
     const socket = this.deps.socketFactory(url);
     this.socket = socket;
     this.attempt = 0;
@@ -227,14 +251,33 @@ export class SlackSocketAdapter implements ChatTransport {
       void this.onFrame(raw, socket);
     });
     socket.onClose(() => {
+      // A close from a socket that is no longer the current one (replaced or stopped) is stale.
+      if (this.socket !== socket) return;
       this.socket = undefined;
-      if (this.stopped) return;
-      const delay = computeBackoffMs(this.attempt++);
-      const schedule = this.deps.scheduleReconnect ?? ((ms, fn) => setTimeout(fn, ms));
-      schedule(delay, () => {
-        void this.start();
+      if (!this.stopped) this.scheduleNext();
+    });
+  }
+
+  /** Schedule the next reconnect attempt with backoff; a failed attempt reschedules itself. */
+  private scheduleNext(): void {
+    const generation = this.generation;
+    const delay = computeBackoffMs(this.attempt++);
+    const schedule = this.deps.scheduleReconnect ?? defaultScheduleReconnect;
+    this.cancelPendingReconnect();
+    this.cancelReconnect = schedule(delay, () => {
+      this.cancelReconnect = undefined;
+      if (this.stopped || generation !== this.generation) return;
+      this.connect().catch(() => {
+        // openSocket failed: no socket means no onClose, so retry here unless stopped meanwhile.
+        if (!this.stopped && generation === this.generation) this.scheduleNext();
       });
     });
+  }
+
+  private cancelPendingReconnect(): void {
+    const cancel = this.cancelReconnect;
+    this.cancelReconnect = undefined;
+    cancel?.();
   }
 
   stop(): Promise<void> {
@@ -242,8 +285,11 @@ export class SlackSocketAdapter implements ChatTransport {
     // keeps that a rejection for the caller, exactly as it was when this method was `async`.
     return Promise.try(() => {
       this.stopped = true;
-      this.socket?.close();
+      this.generation++;
+      this.cancelPendingReconnect();
+      const socket = this.socket;
       this.socket = undefined;
+      socket?.close();
     });
   }
 

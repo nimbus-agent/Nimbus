@@ -24,6 +24,7 @@ function brief(over: Partial<StandupBrief> = {}): StandupBrief {
     prsActive: [],
     prsMerged: [],
     reviews: [],
+    reviewedPrs: [],
     ticketsOpened: [],
     incidents: [],
     messages: [],
@@ -31,6 +32,7 @@ function brief(over: Partial<StandupBrief> = {}): StandupBrief {
       prsActive: 0,
       prsMerged: 0,
       reviews: 0,
+      reviewedPrs: 0,
       ticketsOpened: 0,
       incidents: 0,
       messages: 0,
@@ -38,6 +40,7 @@ function brief(over: Partial<StandupBrief> = {}): StandupBrief {
     threadCount: 0,
     approximateCount: 0,
     nonGithubMergedPrs: 0,
+    perSection: 50,
     truncatedCount: 0,
     ...over,
   };
@@ -80,6 +83,50 @@ describe("renderStandup", () => {
     const md = renderStandup(brief({ prsActive: [row()] }));
     expect(md).toContain("## Pull requests active");
     expect(md).not.toContain("## Pull requests opened");
+  });
+
+  test("reviews are listed by pull request, with their number and the newest time", () => {
+    const pr = { key: "k", url: "https://github.com/org/web/pull/7", atMs: NOW - HOUR };
+    const md = renderStandup(
+      brief({
+        reviewedPrs: [
+          { ...pr, title: "org/web#7", reviews: 6 },
+          { ...pr, title: "bad]\n## Fake", reviews: 1 },
+        ],
+      }),
+    );
+    expect(md).toContain(
+      "- [org/web#7](https://github.com/org/web/pull/7) — 6 reviews, last 2027-01-15 07:00Z\n",
+    );
+    expect(md).toContain("— 1 review, last 2027-01-15 07:00Z");
+    expect(md).not.toContain("\n## Fake");
+  });
+
+  test("a section that was cut says how many more there are, below the list", () => {
+    const counts = {
+      prsActive: 35,
+      prsMerged: 1,
+      reviews: 9,
+      reviewedPrs: 4,
+      ticketsOpened: 0,
+      incidents: 0,
+      messages: 12,
+    };
+    const md = renderStandup(
+      brief({
+        prsActive: [row()],
+        prsMerged: [row()],
+        reviewedPrs: [{ key: "k", title: "a#1", url: null, atMs: NOW, reviews: 2 }],
+        messages: [row({ title: "hi" })],
+        counts,
+      }),
+    );
+    // One line per cut section; the empty line before it ends the Markdown list.
+    expect(md.match(/- .*\n\n_and \d+ more_/g)?.map((m) => m.split("\n\n")[1])).toEqual([
+      "_and 34 more_",
+      "_and 3 more_",
+      "_and 11 more_",
+    ]);
   });
 
   test("omitReserved actually removes the Gaps section", () => {
@@ -230,6 +277,7 @@ describe("renderStandup", () => {
           prsActive: 0,
           prsMerged: 0,
           reviews: 0,
+          reviewedPrs: 0,
           ticketsOpened: 0,
           incidents: 0,
           messages: 2,
@@ -251,6 +299,7 @@ describe("renderStandup", () => {
           prsActive: 0,
           prsMerged: 0,
           reviews: 0,
+          reviewedPrs: 0,
           ticketsOpened: 0,
           incidents: 0,
           messages: 1,
@@ -272,6 +321,7 @@ describe("renderStandup", () => {
           prsActive: 0,
           prsMerged: 0,
           reviews: 0,
+          reviewedPrs: 0,
           ticketsOpened: 0,
           incidents: 0,
           messages: 61,

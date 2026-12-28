@@ -28,6 +28,7 @@ const FAST: readonly Gate[] = [
   },
   { name: "lint (biome)", cmd: ["bun", "run", "lint"], tier: "fast" },
   { name: "lint:markdown", cmd: ["bun", "run", "lint:markdown"], tier: "fast" },
+  { name: "audit:changelog", cmd: ["bun", "run", "audit:changelog"], tier: "fast" },
   { name: "audit:doc-refs", cmd: ["bun", "run", "audit:doc-refs"], tier: "fast" },
   { name: "audit:openapi-drift", cmd: ["bun", "run", "audit:openapi-drift"], tier: "fast" },
   { name: "audit:boundaries", cmd: ["bun", "run", "audit:boundaries"], tier: "fast" },
@@ -223,7 +224,6 @@ export const CI_ONLY_GATES: readonly string[] = [
   "docs:build", // Astro Starlight docs site build — run via workspace filter in CI, not a code gate
   "tauri", // bunx tauri build — desktop app build (needs Rust); not part of local static/test parity
   "desktop:stage", // builds gateway + CLI + sidecars and stages them for the Tauri bundle — a build step (needs Rust, and MSVC on Windows), not a local correctness gate; its logic is tested in scripts/desktop
-  "playwright", // bunx playwright install — E2E desktop browsers; E2E desktop runs on push-to-main only
   "render:og-card", // OG-card PNG render check — doc-asset generation, regenerated + committed separately
   "record-casts", // asciinema cast recording check — doc-asset generation, regenerated separately
   "regen-slo:check", // SLO doc regeneration check — doc-gen check run separately, not a code gate
@@ -236,7 +236,7 @@ export const CI_ONLY_GATES: readonly string[] = [
   "audit:cla-coverage", // needs network + gh (reads each public repo's cla.yml, contents:read); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
   "audit:review-coverage", // needs network + gh (reads each public repo's .coderabbit.yaml, contents:read); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
   "audit:pin-freshness", // needs network + gh (release + tag reads per pinned action); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
-  "audit:ci-latency", // needs network + gh (Actions API across 9 repos); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
+  "audit:ci-latency", // needs network + gh (Actions API across the org's active repos); runs only in org-drift-sweep.yml with --strict, never the local FAST tier
   "audit:ci-latency:update-baseline", // explicit human action that rewrites the committed baseline; never a gate
   "audit:release-staleness", // needs network + gh (public reads across release + channel repos); runs DAILY in release-channel-drift.yml with --strict (moved out of the weekly org-drift-sweep 2026-08-09), never the local FAST tier
   "audit:actions-allowlist", // needs network + gh (reads each repo's Actions permissions); runs only in org-drift-sweep.yml with --strict, never the local FAST tier

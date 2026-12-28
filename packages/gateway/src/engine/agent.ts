@@ -3,26 +3,23 @@ import { Mastra } from "@mastra/core";
 import type { ToolsInput } from "@mastra/core/agent";
 import { Agent } from "@mastra/core/agent";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
-import { createTool } from "@mastra/core/tools";
-
 import { buildComputerUseTools } from "../computer-use/cu-tools.ts";
 import type { NimbusPersonalizationToml } from "../config/personalization-toml.ts";
 import { Config } from "../config.ts";
-import { CONNECTOR_SERVICE_IDS } from "../connectors/connector-catalog.ts";
-import { getConnectorHealth } from "../connectors/health.ts";
-import { asRecord } from "../connectors/unknown-record.ts";
 import { writeToolCallLog } from "../db/tool-call-log.ts";
 import { wrapLedgeredMastraModel } from "../egress/mastra-model-egress.ts";
-import type { LocalIndex, TraverseGraphOptions } from "../index/local-index.ts";
+import type { LocalIndex } from "../index/local-index.ts";
 import type { OncallServiceBinding } from "../index/oncall-now-query.ts";
-import { retrievalNoteFor } from "../index/search-retrieval.ts";
 import type { SessionMemoryStore } from "../memory/session-memory-store.ts";
-import { searchPersons } from "../people/person-store.ts";
 import {
   buildModelGeneratedTools,
   isModelCallNotOk,
   type ToolgenModelDoorSource,
 } from "../toolgen/toolgen-model-door.ts";
+import { createIndexTools } from "./agent/index-tools.ts";
+import { createLookupTools } from "./agent/lookup-tools.ts";
+import { createSessionMemoryTools } from "./agent/session-memory-tools.ts";
+import { AGENT_FOCUS } from "./agent-choice.ts";
 import {
   getAgentRequestComputerUse,
   getAgentRequestConnectorWriteExecutor,
@@ -31,21 +28,14 @@ import {
   getAgentRequestToolgenModelAsk,
   getAgentRequestUserMcpExecutor,
   recordExplainToolCall,
-  recordPointInTimeFacts,
 } from "./agent-request-context.ts";
-import { clipToolString, parseSearchLocalIndexArgs } from "./agent-search-args.ts";
 import { AGENT_ENVELOPE_NOTE, AGENT_TOOL_GUIDANCE } from "./agent-tool-guidance.ts";
 import type { CollectedToolCall } from "./ask-explain-types.ts";
 import { createAuditLogTool, withoutUnofferedAuditLogTool } from "./audit-log-tool.ts";
 import {
-  buildSearchLocalIndexHealthExtras,
-  formatConnectorHealthCaveatForIndexSearch,
-} from "./connector-health-caveat.ts";
-import {
   buildConnectorWriteAgentTools,
   type ConnectorWriteToolSource,
 } from "./connector-write-agent-tools.ts";
-import { buildContextWindow } from "./context-ranker.ts";
 import { createNegationTools } from "./negation-tools.ts";
 import { createOncallNowTool } from "./oncall-now-tool.ts";
 import { applyToolPreferences } from "./personalization.ts";
@@ -184,10 +174,6 @@ export function toRouterModelId(providerId: string, modelId: string): string {
   return s.includes("/") ? s : `${providerId}/${s}`;
 }
 
-function isStringArray(xs: unknown): xs is string[] {
-  return Array.isArray(xs) && xs.every((x) => typeof x === "string");
-}
-
 export type NimbusEngineAgentDeps = {
   localIndex: LocalIndex;
   /**
@@ -268,260 +254,19 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const contextWindowItems = deps.contextWindowItems ?? Config.engineContextWindowItems;
   const searchPriority = deps.searchServicePriority ?? Config.searchServicePriorityMap;
 
-  const searchLocalIndex = createTool({
-    id: "searchLocalIndex",
-    description:
-      "Ranked search of the local SQLite index: FTS5 keywords plus optional semantic (vector) fusion when enabled. Set semantic false for keyword-only. Returns a context window (top full items) plus sourceSummary. When `service` is set, `connectorHealthCaveat` warns if that connector is unhealthy; when `service` is omitted, `connectorHealthCaveats` lists up to 5 warnings for services appearing in the window that are unhealthy — tell the user. Use fetchMoreIndexResults to page within a bucket. It ranks and returns items that MATCH; it cannot answer which items do NOT match. For a negation — PRs that don't touch a path, deployments with no downstream incident, people who haven't reviewed — use findPrsNotTouching, findDeploymentsWithoutIncident or findPeopleWithoutReviews, which prove their substrate before answering.",
-    execute: async (inputData: unknown) => {
-      const q = asRecord(inputData) ?? {};
-      const {
-        query,
-        service: serviceForQuery,
-        semantic,
-        contextChunks,
-      } = parseSearchLocalIndexArgs(q);
-      // Point-in-time turn (`nimbus ask --at`): the instant is read from the request store, never from the
-      // model's arguments, so the model cannot lift it. Connector health is a CURRENT fact and is omitted.
-      const atMs = getAgentRequestPointInTimeMs();
-      if (atMs !== undefined) {
-        query.atMs = atMs;
-      }
-      const {
-        items: ranked,
-        retrieval,
-        pointInTime,
-      } = await deps.localIndex.searchRankedAsync(query, {
-        searchServicePriority: searchPriority,
-        semantic,
-        contextChunks,
-      });
-      if (pointInTime !== undefined) {
-        recordPointInTimeFacts(pointInTime);
-      }
-      const window = buildContextWindow(ranked, contextWindowItems);
-      const db = deps.localIndex.getDatabase();
-      const healthExtras =
-        atMs === undefined ? buildSearchLocalIndexHealthExtras(db, window, serviceForQuery) : {};
-      return {
-        totalMatches: window.totalMatches,
-        itemsInWindow: window.items.length,
-        items: window.items,
-        sourceSummary: window.sourceSummary,
-        note: "Additional matches are collapsed into sourceSummary. Call fetchMoreIndexResults with the same service and indexedType values shown in sourceSummary.type to retrieve more rows (offset starts at 0).",
-        ...healthExtras,
-        // What the search actually did. Without it a keyword-only result (embedding warming or
-        // timed out) or one taken mid-backfill reads to the model as a complete semantic search.
-        retrieval,
-        ...retrievalNoteFor(retrieval),
-      };
-    },
+  const { searchLocalIndex, fetchMoreIndexResults, traverseGraph } = createIndexTools({
+    localIndex: deps.localIndex,
+    contextWindowItems,
+    searchPriority,
   });
-
-  const fetchMoreIndexResults = createTool({
-    id: "fetchMoreIndexResults",
-    description:
-      "Fetch more index rows for a service and indexed type (raw SQLite item.type, e.g. pr, message, file). Matches sourceSummary buckets from searchLocalIndex. Ordered by modified_at descending.",
-    // This and the four tools below have SYNCHRONOUS bodies behind `createTool`'s Promise-returning
-    // `execute` contract. `Promise.try` runs the body at call time and turns a throw (SQLite, a
-    // malformed row) into a rejection — exactly what an `async` body with nothing to await did.
-    execute: (inputData: unknown) =>
-      Promise.try(() => {
-        const q = asRecord(inputData) ?? {};
-        const service = typeof q["service"] === "string" ? clipToolString(q["service"].trim()) : "";
-        const indexedType =
-          typeof q["indexedType"] === "string" ? clipToolString(q["indexedType"].trim()) : "";
-        const offset =
-          typeof q["offset"] === "number" && Number.isFinite(q["offset"])
-            ? Math.max(0, Math.floor(q["offset"]))
-            : 0;
-        const limit =
-          typeof q["limit"] === "number" && Number.isFinite(q["limit"])
-            ? Math.min(100, Math.max(1, Math.floor(q["limit"])))
-            : 20;
-        if (service === "" || indexedType === "") {
-          return { error: "service and indexedType are required strings" };
-        }
-        const atMs = getAgentRequestPointInTimeMs();
-        const items = deps.localIndex.fetchMoreItems(service, indexedType, offset, limit, atMs);
-        const db = deps.localIndex.getDatabase();
-        const healthCaveat =
-          atMs === undefined
-            ? formatConnectorHealthCaveatForIndexSearch(service, getConnectorHealth(db, service))
-            : undefined;
-        return {
-          count: items.length,
-          items,
-          offset,
-          limit,
-          service,
-          indexedType,
-          ...(healthCaveat === undefined ? {} : { connectorHealthCaveat: healthCaveat }),
-        };
-      }),
-  });
-
-  const traverseGraph = createTool({
-    id: "traverseGraph",
-    description:
-      "Traverse the local relationship graph (PR/issue/repo/person edges from indexed items). Pass startRef as an item primary key (e.g. github:org/repo#42) or a graph_entity id. Use after locating an entity via searchLocalIndex when the user asks what is connected to an item.",
-    execute: (inputData: unknown) =>
-      Promise.try(() => {
-        const q = asRecord(inputData) ?? {};
-        const startRef =
-          typeof q["entityId"] === "string" ? clipToolString(q["entityId"].trim()) : "";
-        if (startRef === "") {
-          return { error: "entityId must be a non-empty string (item id or graph entity id)" };
-        }
-        const opts: TraverseGraphOptions = {};
-        if (typeof q["depth"] === "number" && Number.isFinite(q["depth"])) {
-          opts.depth = Math.min(8, Math.max(0, Math.floor(q["depth"])));
-        }
-        const relationTypesRaw = q["relationTypes"];
-        if (isStringArray(relationTypesRaw)) {
-          opts.relationTypes = relationTypesRaw.map((x) => clipToolString(x));
-        }
-        return deps.localIndex.traverseGraph(startRef, opts);
-      }),
-  });
-
-  const resolvePerson = createTool({
-    id: "resolvePerson",
-    description:
-      "Resolve a human name or handle to up to 3 candidate people in the local people graph (cross-service). Returns ids for use with listItemsForAuthor-style workflows.",
-    execute: (inputData: unknown) =>
-      Promise.try(() => {
-        const q = asRecord(inputData) ?? {};
-        const queryText = typeof q["query"] === "string" ? clipToolString(q["query"].trim()) : "";
-        if (queryText.trim() === "") {
-          return { candidates: [] as const, error: "query must be a non-empty string" };
-        }
-        const db = deps.localIndex.getDatabase();
-        const rows = searchPersons(db, queryText, 3);
-        return {
-          candidates: rows.map((p) => ({
-            id: p.id,
-            displayName: p.displayName,
-            canonicalEmail: p.canonicalEmail,
-            githubLogin: p.githubLogin,
-            gitlabLogin: p.gitlabLogin,
-            slackHandle: p.slackHandle,
-            linearMemberId: p.linearMemberId,
-            jiraAccountId: p.jiraAccountId,
-            notionUserId: p.notionUserId,
-            bitbucketUuid: p.bitbucketUuid,
-            microsoftUserId: p.microsoftUserId,
-            discordUserId: p.discordUserId,
-            linked: p.linked,
-          })),
-        };
-      }),
-  });
-
-  const listConnectorsStaticFallback: readonly string[] = ["filesystem", ...CONNECTOR_SERVICE_IDS];
-
-  const listConnectors = createTool({
-    id: "listConnectors",
-    description:
-      "List connector service ids: rows from the local index `sync_state` when present, otherwise the full first-party catalog (filesystem is always included; cloud MCPs lazy-start when credentials exist in the Vault).",
-    execute: () =>
-      Promise.try(() => {
-        try {
-          const db = deps.localIndex.getDatabase();
-          const rows = db
-            .query("SELECT connector_id FROM sync_state WHERE configured != 0")
-            .all() as Array<{ connector_id: string }>;
-          const fromDb = rows
-            .map((r) => r.connector_id)
-            .filter((id) => typeof id === "string" && id.trim() !== "")
-            .map((id) => id.trim());
-          if (fromDb.length === 0) {
-            return { connectors: [...listConnectorsStaticFallback] };
-          }
-          const merged = new Set<string>(["filesystem", ...fromDb]);
-          return { connectors: [...merged].sort((a, b) => a.localeCompare(b)) };
-        } catch {
-          return { connectors: [...listConnectorsStaticFallback] };
-        }
-      }),
-  });
+  const { resolvePerson, listConnectors } = createLookupTools({ localIndex: deps.localIndex });
 
   const getAuditLog = createAuditLogTool(deps.localIndex);
 
-  const recallSessionMemory =
+  const sessionMemory =
     deps.sessionMemoryStore === undefined
       ? undefined
-      : createTool({
-          id: "recallSessionMemory",
-          description:
-            "Semantic recall over prior turns in the current interactive session. Requires the client to pass sessionId on agent.invoke. Use when the user refers to earlier context (e.g. 'the ones from last month').",
-          execute: async (inputData: unknown) => {
-            const q = asRecord(inputData) ?? {};
-            const sid =
-              typeof q["sessionId"] === "string" && q["sessionId"].trim() !== ""
-                ? q["sessionId"].trim()
-                : getAgentRequestSessionId();
-            const queryText =
-              typeof q["query"] === "string" ? clipToolString(q["query"].trim()) : "";
-            if (sid === undefined || sid === "") {
-              return {
-                error: "No sessionId — pass sessionId on agent.invoke or as a tool argument.",
-              };
-            }
-            if (queryText === "") {
-              return { error: "query must be a non-empty string" };
-            }
-            const topK =
-              typeof q["topK"] === "number" && Number.isFinite(q["topK"])
-                ? Math.min(32, Math.max(1, Math.floor(q["topK"])))
-                : 8;
-            const store = deps.sessionMemoryStore;
-            if (store === undefined) {
-              return { error: "Session memory is not configured" };
-            }
-            const chunks = await store.recall(sid, queryText, topK);
-            return { chunks };
-          },
-        });
-
-  const appendSessionMemory =
-    deps.sessionMemoryStore === undefined
-      ? undefined
-      : createTool({
-          id: "appendSessionMemory",
-          description:
-            "Append a short text chunk to session RAG memory (user, assistant, or tool role). Normally the host appends after each turn; use sparingly for explicit user notes.",
-          execute: async (inputData: unknown) => {
-            const q = asRecord(inputData) ?? {};
-            const sid =
-              typeof q["sessionId"] === "string" && q["sessionId"].trim() !== ""
-                ? q["sessionId"].trim()
-                : getAgentRequestSessionId();
-            const text = typeof q["text"] === "string" ? clipToolString(q["text"].trim()) : "";
-            const roleRaw = typeof q["role"] === "string" ? q["role"].trim() : "";
-            if (sid === undefined || sid === "") {
-              return {
-                error: "No sessionId — pass sessionId on agent.invoke or as a tool argument.",
-              };
-            }
-            if (text === "") {
-              return { error: "text must be non-empty" };
-            }
-            if (roleRaw !== "user" && roleRaw !== "assistant" && roleRaw !== "tool") {
-              return { error: "role must be user, assistant, or tool" };
-            }
-            const store = deps.sessionMemoryStore;
-            if (store === undefined) {
-              return { error: "Session memory is not configured" };
-            }
-            await store.append({
-              sessionId: sid,
-              text,
-              role: roleRaw,
-              createdAt: Date.now(),
-            });
-            return { ok: true };
-          },
-        });
+      : createSessionMemoryTools(() => deps.sessionMemoryStore);
 
   let sessionHint = "";
   if (deps.sessionMemoryStore !== undefined) {
@@ -571,18 +316,18 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
     ),
     oncall_now: wrapToolForLlm("index", "oncall_now", oncallNowTool, deps.auditDb),
     who_owns: wrapToolForLlm("index", "who_owns", whoOwnsTool, deps.auditDb),
-    ...(recallSessionMemory !== undefined && appendSessionMemory !== undefined
+    ...(sessionMemory !== undefined
       ? {
           recallSessionMemory: wrapToolForLlm(
             "session",
             "recallSessionMemory",
-            recallSessionMemory,
+            sessionMemory.recallSessionMemory,
             deps.auditDb,
           ),
           appendSessionMemory: wrapToolForLlm(
             "session",
             "appendSessionMemory",
-            appendSessionMemory,
+            sessionMemory.appendSessionMemory,
             deps.auditDb,
           ),
         }
@@ -649,7 +394,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const nimbusAgent = new Agent({
     id: "nimbus-q1",
     name: "Nimbus",
-    instructions: `You are Nimbus, a local-first assistant. ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.nimbus} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });
@@ -657,7 +402,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const devopsAgent = new Agent({
     id: "nimbus-devops",
     name: "Nimbus DevOps",
-    instructions: `You are Nimbus DevOps. Prioritize CI/CD, deployments, connector sync health, operational incidents, and infrastructure indexed in SQLite. Use searchLocalIndex with itemType hints when helpful: e.g. ci_run, lambda_function, alert, deployment-related types; enable semantic search for vague descriptions. Start from the local index before assuming external state. ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.devops} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });
@@ -665,7 +410,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const researchAgent = new Agent({
     id: "nimbus-research",
     name: "Nimbus Research",
-    instructions: `You are Nimbus Research. Prioritize thorough index search (semantic on by default), graph traversal for linked documents and threads, and citing item ids from the index. Favor item types such as file, message, page, document, thread when narrowing searches. ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.research} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });

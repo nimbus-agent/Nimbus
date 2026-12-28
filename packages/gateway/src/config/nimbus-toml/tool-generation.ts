@@ -1,4 +1,4 @@
-import { parseIntDec, parseString } from "../toml-primitives.ts";
+import { assignPositiveInt, parseString } from "../toml-primitives.ts";
 import { forEachSectionEntry, loadTomlSectionFromConfig } from "./shared.ts";
 
 export type ToolgenDraftingMode = "off" | "local" | "allow-remote";
@@ -44,26 +44,22 @@ function applyNimbusToolGenerationKey(
 ): void {
   // A non-positive value leaves the default in place rather than assigning it: `max_requests_per_tool = 0`
   // must not silently mean "no requests allowed", and a negative timeout must not mean "expire at once".
-  const positive = (assign: (n: number) => void): void => {
-    const n = parseIntDec(valRaw);
-    if (n !== undefined && n > 0) assign(n);
-  };
   switch (key) {
     case "enabled":
       out.enabled = valRaw.trim().toLowerCase() === "true";
       break;
     case "max_tools_per_session":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.maxToolsPerSession = n;
       });
       break;
     case "max_requests_per_tool":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.maxRequestsPerTool = n;
       });
       break;
     case "request_timeout_ms":
-      positive((n) => {
+      assignPositiveInt(valRaw, (n) => {
         out.requestTimeoutMs = n;
       });
       break;

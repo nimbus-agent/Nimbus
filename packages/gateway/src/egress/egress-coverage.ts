@@ -30,6 +30,7 @@ export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
   "clip_fetch",
+  "credential",
   "http",
   "iac_cost",
   "mcp",
@@ -46,12 +47,12 @@ export type CoverageClass = (typeof COVERAGE_CLASSES)[number];
 export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
 
 /**
- * What THIS binary is built to observe. ELEVEN classes are non-`none`: `task` (the executor's
+ * What THIS binary is built to observe. TWELVE classes are non-`none`: `task` (the executor's
  * gated-action append, `engine/executor.ts`); `mcp` and `http` — the two external transports an
  * agent brief can be served over, sharing ONE appender (`egress/agent-brief-egress.ts`, selected
  * per transport by the total `EGRESS_BEARING_CLIENT_KINDS` map); `sync` (a connector sync run, a
  * targeted fetch-on-miss call, a cloud media byte-URL RESOLVE round-trip, a cloud media
- * byte-fetch attempt, OR a pre-store credential probe, all five landing through
+ * byte-fetch attempt, OR a pre-store credential probe, OR a run's questions to one package registry, all six landing through
  * `egress/sync-egress.ts`'s `recordSyncEgress` — see the `sync` paragraph below); `model` (any
  * generate, embed, OR vision describe on a NON-LOCAL route, appended
  * by four cooperating wrappers — `egress/model-egress.ts`'s `wrapLedgeredProvider`,
@@ -104,21 +105,22 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * `items.fetch`, appends the same `sync` row through the same closure.
  *
  * `sync` is `per-run`, RAISED FROM `none`, and `per-run` — not `per-call` — is the honest
- * granularity for the class as a whole, not a hedge. FIVE appenders share ONE function
+ * granularity for the class as a whole, not a hedge. SIX appenders share ONE function
  * (`egress/sync-egress.ts`'s `recordSyncEgress` — D22(b) confines the raw `appendEgressEntry`
- * identifier to `egress/*`, so none of the five callers imports it directly): `sync/scheduler.ts`'s
+ * identifier to `egress/*`, so none of the six callers imports it directly): `sync/scheduler.ts`'s
  * `appendSyncEgress` appends ONE row per RUN, before `connector.sync(...)` — and a scheduled sync is
  * a paginated run that can make many upstream calls per row, which is a WEAKER claim than `per-call`
  * would assert; `sync/targeted-fetch.ts`'s `appendEgress` appends one row per its one call, which
  * alone would be `per-call`; `multimodal/cloud-url-resolver.ts`'s `appendEgress` appends one row
- * before the credentialed round-trip that asks Photos/OneDrive where an artifact's bytes live
+ * before the credentialed round-trip that asks OneDrive where an artifact's bytes live
  * (`method='media.resolveByteUrl'`; the Drive arm needs no round-trip and appends nothing);
  * `multimodal/cloud-bytes.ts`'s `appendEgress` appends one row per cloud media byte-fetch ATTEMPT
  * (`method='media.fetchBytes'`; a retry appends again), each of which alone would also be
  * `per-call`; and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` appends one
  * row (`method='connector.credentialProbe'`, destination = the service id) before the pre-store
  * credential probe `nimbus connector auth` sends to github/gitlab/bitbucket/jira/jenkins, also
- * `per-call` alone. So ONE Photos/OneDrive candidate contributes TWO rows, because it makes two real
+ * `per-call` alone; and the supply-chain sync appends one row per package registry per run
+ * (`method='supply_chain.evidence'`), before the first package name goes there. So ONE OneDrive candidate contributes TWO rows, because it makes two real
  * outbound requests — that is not double-counting, and collapsing them would have meant a candidate
  * failing at resolve left NO row for a request that had already gone out. The
  * first two closures are injected by `platform/assemble.ts` (through its `platform/assemble/`
@@ -127,7 +129,7 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * entry points: `POST /v1/items/fetch` and the `items.fetch` IPC method); the next two share one
  * closure injected by `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps`; the fifth is
  * called directly from `verifyBeforeStoreWithScopes` (or its injected `appendProbeEgress` test
- * seam). The vector reports the weakest of the five shapes it actually backs, exactly as
+ * seam). The vector reports the weakest of the six shapes it actually backs, exactly as
  * `weakestCoverage` merges markers from different binaries — asserting `per-call` here would
  * overstate what the scheduled-sync fifth of this class observes.
  *
@@ -253,6 +255,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // `clips/pdf/pdf-fetch.ts`, which appends a row before every hop of a PDF clip download.
   // Per this file's own rule, never ahead of that landing.
   clip_fetch: "per-call",
+  // RAISED from "none" in the same commit that gave `recordCredentialEgress` its one caller,
+  // `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`: one row before each request to AWS STS.
+  credential: "per-call",
 };
 
 /**
@@ -274,6 +279,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   tool: "none",
   iac_cost: "none",
   clip_fetch: "none",
+  credential: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */

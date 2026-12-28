@@ -207,6 +207,7 @@ export {
   type StatementAdmission,
   type StatementIndex,
 } from "./publisher-statements.ts";
+export { readAtMost } from "./read-at-most.ts";
 export {
   alreadyCarried,
   assertFeedRequestSignable,

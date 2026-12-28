@@ -20,6 +20,7 @@ const COUNTS: BriefingCounts = {
   unreadMail: 0,
   unreadChat: 0,
   staleFlags: 0,
+  riskyDepPrs: 0,
 };
 
 function fakeBrief(counts = COUNTS): BriefingBrief {
@@ -88,6 +89,21 @@ describe("runBriefing", () => {
     expect(Object.keys(events[0] ?? {}).sort()).toEqual(["counts", "firedBy", "headline", "runId"]);
     expect(events[0]?.runId).toBe(r?.id ?? "");
     expect(toasts[0]?.title).toBe("Nimbus briefing");
+  });
+
+  test("open honeytoken alerts are said before everything else (I69)", async () => {
+    const markdown = async (open: number): Promise<string> => {
+      const r = await runBriefing(deps({ openHoneytokenAlerts: () => open }), {
+        firedBy: "manual",
+        toast: false,
+      });
+      return store.get(r?.id ?? "")?.markdown ?? "";
+    };
+    expect((await markdown(0)).startsWith("# Morning briefing")).toBe(true);
+    expect((await markdown(1)).startsWith("**1 honeytoken alert:** a planted credential")).toBe(
+      true,
+    );
+    expect(await markdown(2)).toContain("**2 honeytoken alerts:**");
   });
 
   test("a slot already taken inserts nothing, emits nothing and shows nothing", async () => {

@@ -1,7 +1,8 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { requestAgentBrief } from "../lib/agent-brief-request.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { briefTimeoutMs, flagValue, runAgentBriefCli } from "./_agent-brief-cli.ts";
+import { flagValue, runAgentBriefCli } from "./_agent-brief-cli.ts";
 
 export type GlossaryCliArgs = {
   term?: string;
@@ -310,66 +311,34 @@ function isGlossaryPreviewLike(v: unknown): v is GlossaryPreviewLike {
  * IPC calls made (never `glossary.rebuild` / `glossary.refresh`) without
  * standing up a gateway.
  *
- * Bounded by the same `briefTimeoutMs()` discipline `awaitBrief` uses: a wedged or
- * crashed gateway that never emits `glossary.briefReady`/`briefError` must
- * fail closed with the same "Agent timed out after N s" shape, not hang
- * forever. `timeoutMs` is overridable so tests can force the timeout branch
- * without a real 30s wait.
+ * Fails like every other brief (`requestAgentBrief`): with the gateway's own
+ * error, on a malformed brief, or on the timeout. `timeoutMs` is overridable so
+ * tests can force the timeout branch without the real wait.
  *
  * Queries `REBUILD_SAMPLE_QUERY_LIMIT` entries, not `REBUILD_SAMPLE` — see
  * that constant's docstring — then filters authored entries out and slices
  * to `REBUILD_SAMPLE` afterward, so the displayed sample still names mined
  * terms once there are `REBUILD_SAMPLE`-or-more authored ones.
  */
-export function readRebuildPreview(
+export async function readRebuildPreview(
   client: IPCClient,
-  timeoutMs: number = briefTimeoutMs(),
+  timeoutMs?: number,
 ): Promise<{
   counts: { total: number; pending: number; manual: number; agent?: number };
   sample: string[];
 }> {
-  return new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error(`Agent timed out after ${Math.round(timeoutMs / 1000)} s`));
-    }, timeoutMs);
-    const settleResolve = (v: {
-      counts: { total: number; pending: number; manual: number; agent?: number };
-      sample: string[];
-    }): void => {
-      clearTimeout(timeout);
-      resolve(v);
-    };
-    // Normalises a non-Error rejection the same way `awaitPass` does, so both
-    // paths surface a consistent `Error` shape to the top-level CLI catch.
-    const settleReject = (err: unknown): void => {
-      clearTimeout(timeout);
-      reject(err instanceof Error ? err : new Error(String(err)));
-    };
-    client.onNotification("glossary.briefReady", (params: unknown) => {
-      if (params === null || typeof params !== "object") {
-        settleReject(new Error("Malformed glossary.briefReady payload"));
-        return;
-      }
-      const p = params as { findings?: unknown };
-      if (!isGlossaryPreviewLike(p.findings)) {
-        settleReject(new Error("Malformed glossary.briefReady payload"));
-        return;
-      }
-      const sample = p.findings.entries
-        // Manual AND agent rows survive a rebuild, so neither is "re-mined".
-        .filter((e) => e.definitionSource !== "manual" && e.definitionSource !== "agent")
-        .map((e) => e.term)
-        .slice(0, REBUILD_SAMPLE);
-      settleResolve({ counts: p.findings.stats, sample });
-    });
-    client.onNotification("glossary.briefError", (params: unknown) => {
-      const p = params === null || typeof params !== "object" ? {} : (params as { error?: string });
-      settleReject(new Error(p.error ?? "Agent failed"));
-    });
-    client
-      .call<{ sessionId: string }>("agents.glossary", { limit: REBUILD_SAMPLE_QUERY_LIMIT })
-      .catch(settleReject);
+  const { findings } = await requestAgentBrief(client, {
+    agentName: "glossary",
+    callParams: { limit: REBUILD_SAMPLE_QUERY_LIMIT },
+    guard: isGlossaryPreviewLike,
+    timeoutMs,
   });
+  const sample = findings.entries
+    // Manual AND agent rows survive a rebuild, so neither is "re-mined".
+    .filter((e) => e.definitionSource !== "manual" && e.definitionSource !== "agent")
+    .map((e) => e.term)
+    .slice(0, REBUILD_SAMPLE);
+  return { counts: findings.stats, sample };
 }
 
 /**
@@ -385,9 +354,8 @@ export type GlossaryCommandDeps = {
   runAgentBriefCli: typeof runAgentBriefCli;
   /**
    * Overridable only so a test can force `readRebuildPreview`'s timeout
-   * branch without a real 30s wait. Always `briefTimeoutMs()` in production —
-   * `defaultGlossaryDeps` below omits it, so `readRebuildPreview`'s own
-   * default parameter applies.
+   * branch without the real wait. `defaultGlossaryDeps` below omits it, so the
+   * brief timeout every other command has applies.
    */
   rebuildPreviewTimeoutMs?: number;
 };
@@ -412,7 +380,7 @@ async function printRebuildPreview(deps: GlossaryCommandDeps): Promise<void> {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
     // A gateway-not-running precondition failure gets the same exit code
     // every other command uses for it (`_agent-brief-cli.ts`'s own
-    // `readGatewayState` check, documented in `docs/cli-reference.md` as
+    // `readGatewayState` check, documented in `docs/cli/decisions.md` as
     // `1 = gateway not running`) — regardless of which flag reached this
     // preview path. A timeout or a malformed `agents.glossary` response is
     // a genuine agent-call failure, not a precondition failure, so it keeps

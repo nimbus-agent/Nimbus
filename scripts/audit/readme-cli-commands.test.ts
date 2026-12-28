@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   extractReadmeCliCommands,
-  GATED_CLI_DOCS,
+  gatedCliDocs,
   readRegisteredCommands,
   validateReadmeCommands,
 } from "./readme-cli-commands.ts";
@@ -52,6 +52,15 @@ But not "naimbus" or "nimbus_".
     const md = "cd /tmp/nimbus\nnimbus doctor";
     expect(extractReadmeCliCommands(md)).toEqual(["doctor"]);
   });
+
+  test("does not read the label a program puts before its own output as a command", () => {
+    const md = "A warning prints `[nimbus pre-commit] warn: …` to stderr.";
+    expect(extractReadmeCliCommands(md)).toEqual([]);
+  });
+
+  test("reads the command in the text of a link", () => {
+    expect(extractReadmeCliCommands("see [nimbus tui](./cli/asking.md)")).toEqual(["tui"]);
+  });
 });
 
 describe("validateReadmeCommands", () => {
@@ -69,28 +78,32 @@ describe("validateReadmeCommands", () => {
 });
 
 /**
- * The gate read only `docs/README.md` for as long as it existed, so
- * `docs/cli-reference.md` — the canonical CLI doc, with twice as many
- * invocations — was never checked, and it documented `nimbus mcp` when the
- * binary registers `mcp-server`.
+ * The gate read only `docs/README.md` for as long as it existed, so the CLI
+ * reference — with twice as many invocations — was never checked, and it
+ * documented `nimbus mcp` when the binary registers `mcp-server`.
  */
-describe("GATED_CLI_DOCS", () => {
-  test("covers the CLI reference, not just the landing page", () => {
-    expect(GATED_CLI_DOCS).toContain("docs/README.md");
-    expect(GATED_CLI_DOCS).toContain("docs/cli-reference.md");
+describe("gatedCliDocs", () => {
+  test("covers the landing page, the index of the CLI reference and its pages", async () => {
+    const docs = await gatedCliDocs();
+    expect(docs).toContain("docs/README.md");
+    expect(docs).toContain("docs/cli-reference.md");
+    expect(docs).toContain("docs/cli/pre-commit.md");
   });
 
-  test("does NOT gate the roadmap, which names unbuilt commands on purpose", () => {
-    expect(GATED_CLI_DOCS).not.toContain("docs/roadmap.md");
+  test("does NOT gate the roadmap, which names unbuilt commands on purpose", async () => {
+    expect(await gatedCliDocs()).not.toContain("docs/roadmap.md");
   });
 
   test("every gated doc's invocations resolve against the live registry", async () => {
     const registered = await readRegisteredCommands();
     expect(registered.length).toBeGreaterThan(0);
-    for (const doc of GATED_CLI_DOCS) {
+    for (const doc of await gatedCliDocs()) {
       const cmds = extractReadmeCliCommands(readFileSync(doc, "utf-8"));
-      expect(cmds.length).toBeGreaterThan(0);
-      expect(validateReadmeCommands(cmds, registered).missing).toEqual([]);
+      expect({ doc, commands: cmds.length > 0 }).toEqual({ doc, commands: true });
+      expect({ doc, missing: validateReadmeCommands(cmds, registered).missing }).toEqual({
+        doc,
+        missing: [],
+      });
     }
   });
 });

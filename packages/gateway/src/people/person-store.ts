@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
-import type { PersonRecord } from "./person-types.ts";
+import { dbRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
+import type { AccountField, PersonRecord } from "./person-types.ts";
 
 export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
@@ -20,6 +20,7 @@ type PersonRow = {
   bitbucket_uuid?: string | null;
   microsoft_user_id?: string | null;
   discord_user_id?: string | null;
+  monday_user_id?: string | null;
   linked: number;
   metadata: string | null;
 };
@@ -49,6 +50,7 @@ function rowToRecord(row: PersonRow): PersonRecord {
     bitbucketUuid: row.bitbucket_uuid ?? null,
     microsoftUserId: row.microsoft_user_id ?? null,
     discordUserId: row.discord_user_id ?? null,
+    mondayUserId: row.monday_user_id ?? null,
     linked: row.linked === 1,
     metadata: meta,
   };
@@ -73,103 +75,63 @@ export function findPersonByCanonicalEmail(db: Database, email: string): PersonR
   return rowToRecord(row);
 }
 
-export function findPersonByGithubLogin(db: Database, login: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE github_login = ?").get(login) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/** The column each account of a person is stored in. */
+export const ACCOUNT_COLUMNS: Readonly<Record<AccountField, string>> = {
+  githubLogin: "github_login",
+  gitlabLogin: "gitlab_login",
+  slackHandle: "slack_handle",
+  linearMemberId: "linear_member_id",
+  jiraAccountId: "jira_account_id",
+  notionUserId: "notion_user_id",
+  bitbucketUuid: "bitbucket_uuid",
+  microsoftUserId: "microsoft_user_id",
+  discordUserId: "discord_user_id",
+  mondayUserId: "monday_user_id",
+};
+
+/** Everyone the account is stored with. One person, but an index that older versions filled can hold more. */
+export function peopleWithAccount(
+  db: Database,
+  field: AccountField,
+  account: string,
+): PersonRecord[] {
+  const rows = db
+    .query(`SELECT * FROM person WHERE ${escapeIdentifier(ACCOUNT_COLUMNS[field])} = ?`)
+    .all(account) as PersonRow[];
+  return rows.map(rowToRecord);
 }
 
-export function findPersonByGitlabLogin(db: Database, login: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE gitlab_login = ?").get(login) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+export function findPersonByAccount(
+  db: Database,
+  field: AccountField,
+  account: string,
+): PersonRecord | null {
+  return peopleWithAccount(db, field, account)[0] ?? null;
 }
 
-export function findPersonBySlackHandle(db: Database, handle: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE slack_handle = ?").get(handle) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/** The ids of the people who turned out to be this one. */
+function formerIdsOf(person: PersonRecord): string[] {
+  const { formerIds: ids } = person.metadata ?? {};
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
 }
 
-export function findPersonByLinearMemberId(db: Database, memberId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE linear_member_id = ?").get(memberId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/** `gone` turned out to be `kept`: keeps the ids they had with `kept`, for `currentPersonId`. */
+export function rememberFormerIds(db: Database, kept: PersonRecord, gone: PersonRecord): void {
+  const formerIds = [...new Set([...formerIdsOf(kept), gone.id, ...formerIdsOf(gone)])];
+  dbRun(db, "UPDATE person SET metadata = ? WHERE id = ?", [
+    JSON.stringify({ ...gone.metadata, ...kept.metadata, formerIds }),
+    kept.id,
+  ]);
 }
 
-export function findPersonByJiraAccountId(db: Database, accountId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE jira_account_id = ?").get(accountId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByNotionUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE notion_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByBitbucketUuid(db: Database, uuid: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE bitbucket_uuid = ?").get(uuid) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByMicrosoftUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE microsoft_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
-}
-
-export function findPersonByDiscordUserId(db: Database, userId: string): PersonRecord | null {
-  const row = db.query("SELECT * FROM person WHERE discord_user_id = ?").get(userId) as
-    | PersonRow
-    | null
-    | undefined;
-  if (row === null || row === undefined) {
-    return null;
-  }
-  return rowToRecord(row);
+/**
+ * Whom an id that was written down stands for now: a sync can find out that two people are one, and only one of the
+ * two ids stays. An id nobody has or had is returned as it is.
+ */
+export function currentPersonId(db: Database, id: string): string {
+  if (getPersonById(db, id) !== null) return id;
+  const rows = db.query("SELECT * FROM person WHERE instr(metadata, ?) > 0").all(id) as PersonRow[];
+  return rows.map(rowToRecord).find((person) => formerIdsOf(person).includes(id))?.id ?? id;
 }
 
 export function insertPerson(
@@ -187,6 +149,7 @@ export function insertPerson(
     bitbucketUuid?: string | null;
     microsoftUserId?: string | null;
     discordUserId?: string | null;
+    mondayUserId?: string | null;
     linked: boolean;
     metadata: Record<string, unknown>;
   },
@@ -197,8 +160,8 @@ export function insertPerson(
     `INSERT INTO person (
       id, display_name, canonical_email, github_login, gitlab_login, slack_handle,
       linear_member_id, jira_account_id, notion_user_id, bitbucket_uuid, microsoft_user_id, discord_user_id,
-      linked, metadata
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      monday_user_id, linked, metadata
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       row.id,
       row.displayName,
@@ -212,6 +175,7 @@ export function insertPerson(
       row.bitbucketUuid ?? null,
       row.microsoftUserId ?? null,
       row.discordUserId ?? null,
+      row.mondayUserId ?? null,
       row.linked ? 1 : 0,
       meta,
     ],
@@ -233,10 +197,11 @@ export function updatePersonHandles(
     bitbucketUuid?: string | null;
     microsoftUserId?: string | null;
     discordUserId?: string | null;
+    mondayUserId?: string | null;
     linked?: boolean;
   },
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (patch.displayName !== undefined) {
       dbRun(db, "UPDATE person SET display_name = ? WHERE id = ?", [patch.displayName, id]);
     }
@@ -273,10 +238,13 @@ export function updatePersonHandles(
     if (patch.discordUserId !== undefined) {
       dbRun(db, "UPDATE person SET discord_user_id = ? WHERE id = ?", [patch.discordUserId, id]);
     }
+    if (patch.mondayUserId !== undefined) {
+      dbRun(db, "UPDATE person SET monday_user_id = ? WHERE id = ?", [patch.mondayUserId, id]);
+    }
     if (patch.linked !== undefined) {
       dbRun(db, "UPDATE person SET linked = ? WHERE id = ?", [patch.linked ? 1 : 0, id]);
     }
-  })();
+  });
 }
 
 export type PersonListQueryParams = {
@@ -348,10 +316,11 @@ export function searchPersons(db: Database, query: string, limit: number): Perso
         instr(lower(coalesce(notion_user_id, '')), ?) > 0 OR
         instr(lower(coalesce(bitbucket_uuid, '')), ?) > 0 OR
         instr(lower(coalesce(microsoft_user_id, '')), ?) > 0 OR
-        instr(lower(coalesce(discord_user_id, '')), ?) > 0
+        instr(lower(coalesce(discord_user_id, '')), ?) > 0 OR
+        instr(lower(coalesce(monday_user_id, '')), ?) > 0
       ORDER BY id LIMIT ?`,
     )
-    .all(q, q, q, q, q, q, q, q, q, q, q, lim) as PersonRow[];
+    .all(q, q, q, q, q, q, q, q, q, q, q, q, lim) as PersonRow[];
   return rows.map(rowToRecord);
 }
 

@@ -16,6 +16,8 @@
  * `HIDDEN_FROM_HELP` allow-list. Add a command to the registry without adding it here and that
  * test names it.
  */
+import { CLI_REFERENCE_URL } from "../lib/docs-links.ts";
+
 export const HELP_TEXT = `Nimbus CLI — local-first gateway client
 
 Usage:
@@ -51,11 +53,11 @@ AGENTS — read-only briefs over the local index
   nimbus glossary [<term>] [--limit <n>] [--json] [--refresh | --rebuild [--yes]]
                               The team's own terminology, mined from the local index
   nimbus decisions [--since 90d]     Decisions buried in chat and docs, corroborated against the graph
-  nimbus pre-mortem <epic>           Risk brief for a Jira epic or a Linear project (linear:<project>)
+  nimbus pre-mortem <epic>           Risk brief for a Jira epic, linear:<project> or monday:<item id>
   nimbus pre-review <pr-url>         Lint-plus checks for a PR from this repo's merged history and your own reviews
   nimbus negotiate [--since 90d]     Your own contribution record, for a compensation conversation
   nimbus changelog [--since 7d]      Merged PRs, deployments and incidents in one window, per service
-  nimbus excellence [--team <owner>] Top services by recent change: DORA, stale flags, open incidents
+  nimbus excellence [--team <owner>] Top services by recent change: DORA, flags, incidents, security
   nimbus standup [--since 24h]       What YOU did — PRs, reviews, tickets, incidents, Slack
   nimbus oncall [--service <name>]   Your active incident, the deploy before it, and what shipped
   nimbus oncall now [--service <id>] Who is on call right now, from the index (PagerDuty, Jira Service Management)
@@ -69,7 +71,7 @@ AGENTS — read-only briefs over the local index
   nimbus services list [--owned-by <team>]|show <id>   Your services (nimbus.toml, catalog-info.yaml, CODEOWNERS), each owner with its source
 
 AGENTS THAT NEED PAIRED PEERS — see TEAM below; these query the federation mesh
-  nimbus conflicts <file>            Teammates with an open PR, ticket or branch on the same file
+  nimbus conflicts <file>            Teammates' recent PRs, tickets and commits that name the file
   nimbus ghost <file>                Ambient teammate context for a file, from paired peers
   nimbus huddle                      Team-scoped briefing across paired peers
   nimbus janitor <resource>          Is this cloud resource still in use by a teammate
@@ -90,10 +92,10 @@ METRICS & CI/CD
   nimbus stats <metric> --service <id> [--window 90d] [--bucket 1w]   Bucketed time series
   nimbus deploy preflight --service <id> --target-ref <ref> [--mode warn|block|off]
   nimbus deploy annotate --service <id> --sha <sha> …   Record a deployment for DORA
-  nimbus bench --surface <id> [--runs N]   Performance benchmark surfaces
+  nimbus bench --surface <id> [--runs N]   Performance benchmarks (from a source checkout only; the released binary has no bench runner)
 
 PRIVACY & AUDIT
-  nimbus prove [--since 7d]   What left this machine, from the append-only egress ledger
+  nimbus prove [--since 7d] [--json]   What left this machine, from the append-only egress ledger
   nimbus prove --by-proposer [--since 7d] [--proposer <label>] [--json]   What outside agents proposed, by their own (unverified) label
   nimbus egress verify | prune   Verify the ledger chain; prune behind a HITL gate
   nimbus audit [--limit N]    Recent HITL audit rows
@@ -125,7 +127,18 @@ PRIVACY & AUDIT
   nimbus eval --installed [--threshold <n>] [--json]
                               Evaluate every enabled extension (one approval); compare with the registry's score
   nimbus security <target>    Ranked scanner findings for a service, repo or team (local socket only)
+  nimbus incident security <id>  Indicators, related sign-ins and exposed services of one incident (local socket only)
+  nimbus supply-chain <target>  What changed since the last release, and who vouches for it
+  nimbus access unused [<policy or principal>]
+                              AWS permissions nobody used for 30 days or more
+  nimbus access draft <policy> [--only <permission>]...
+                              A pull request that takes them out of its Terraform (terminal only)
+  nimbus posture [<target>]   Ranked cloud, runtime and IaC risks of an account, cluster or target
   nimbus security scan        Local security scan (secrets, vulnerable deps, risky IaC)
+  nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]
+                              What each open Dependabot/Renovate PR changes for you, and its risk score
+  nimbus deps audit-history <pkg> [--service <id>] [--json]
+                              Each version of a package per repository, how long it stayed, incidents after it
   nimbus cost anomalies [--service <id>] [--days <n>] [--json]
                               Days whose cloud spend jumped over the 7-day baseline, from the local index
   nimbus cost waste [--service <id>] [--kind <kind>] [--json]
@@ -142,8 +155,14 @@ PRIVACY & AUDIT
                               List or render configured cost reports (Slack, Teams, email drafts); sends nothing
   nimbus cost report schedule <name> [--channel <kind>] [--json]
                               Save one scheduled workflow per report channel (cost-<report>-<kind>)
+  nimbus cost budget create <service> --file <budget.json> [--json]
+                              Make a budget at a cost vendor; you approve it by typing its name at the prompt
+  nimbus cost anomaly answer <id> yes|no|expected [--json]
+                              Tell CloudHealth whether a cost anomaly was expected; it cannot be taken back
   nimbus data export|import|delete   Encrypted bundle export/import; per-service deletion
-  nimbus vault set|get|delete|list   Secrets (OS keyring only — never config, never logs)
+  nimbus vault set|get|delete|list   Secrets (OS credential store — never config, never logs)
+  nimbus vault use sealed-file --key-file <path> | --passphrase   Linux without a keyring: one encrypted file
+  nimbus vault change-key   Change the passphrase or key file of that file
   nimbus telemetry show | disable
 
 SHARING
@@ -155,7 +174,12 @@ TEAM (multi-machine — optional)
   nimbus team …             Peer pairing, namespaces, grants, federated queries
   nimbus identity …         OIDC SSO device-code login and operator bindings
   nimbus scim …             SCIM v2 provisioning
-  nimbus policy …           Signed org policy (tighten-only)
+  nimbus policy …           Signed org policy (tighten-only); freeze a possibly stolen anchor
+  nimbus guard status|rebuild   Customer-data guard: fingerprint counts; rebuild them from the index
+  nimbus guard reveal <item>    Show one item's customer data to agents for a while (typed approval)
+  nimbus honeytoken plant       Put fake credentials in .env.local; be told when Nimbus sees one
+  nimbus honeytoken alerts      Where a planted credential was seen (list, ack <id>, remove <id>)
+  nimbus panic [--plan]     Emergency revoke: cut every door, rotate keys; --plan prints the card
   nimbus chatops …          Slack/Teams operator surface
   nimbus tribal …           Tribal-knowledge capture to Notion/Confluence
   nimbus lan …              LAN server exposure controls
@@ -221,7 +245,7 @@ Environment (optional):
   NIMBUS_CONFIG_DIR           Config directory (nimbus.toml); does NOT move the data directory
   OPENAI_API_KEY              OpenAI embeddings when nimbus.toml [embedding] provider = "openai"
 
-Full reference: docs/cli-reference.md
+Full reference: ${CLI_REFERENCE_URL}
 `;
 
 export function printHelp(): void {

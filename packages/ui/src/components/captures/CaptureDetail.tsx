@@ -3,7 +3,7 @@ import { asCaptureDetail } from "../../hooks/useCaptures";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
 import type { CaptureDetail as Detail } from "../../ipc/types";
 import { showInvisible } from "../../lib/escape-invisible";
-import { terminalCommands } from "./format";
+import { terminalCommands, whereToAct } from "./format";
 
 function when(ms: number | null): string {
   return ms === null ? "—" : new Date(ms).toLocaleString();
@@ -82,11 +82,11 @@ function Fields({ c }: { readonly c: Detail }): ReactNode {
 
 function Commands({ c }: { readonly c: Detail }): ReactNode {
   const cmds = terminalCommands(c);
+  const where = whereToAct(c);
+  if (where === null) return null;
   return (
     <section className="space-y-1">
-      <p className="text-xs text-[var(--color-fg-muted)]">
-        Accepting, rejecting, revoking and purging happen in a terminal.
-      </p>
+      <p className="text-xs text-[var(--color-fg-muted)]">{where}</p>
       {cmds.length > 0 && (
         <pre data-testid="capture-commands" className="font-mono text-xs select-all">
           {cmds.join("\n")}

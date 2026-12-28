@@ -10,7 +10,9 @@
 import { resolveGoogleOAuthVaultKey } from "../../auth/google-access-token.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readBitbucketVaultCredential } from "../bitbucket-credential.ts";
-import { readConnectorSecret, sharedOAuthKey } from "../connector-vault.ts";
+import { readConnectorSecret } from "../connector-vault.ts";
+import { readMondayToken } from "../monday-credential.ts";
+import { isMicrosoftSignedIn } from "../oauth-service-sign-in.ts";
 import { isPagerdutyFromEmail } from "../pagerduty-from-email.ts";
 
 /** The spawn-context fields a predicate may read (obsidian's vault paths come from config). */
@@ -45,9 +47,9 @@ const PREDICATES: Readonly<Record<string, Predicate>> = {
   // Own key only: the resolver never falls back to `google.oauth` for this service.
   google_calendar: async (vault) =>
     (await resolveGoogleOAuthVaultKey(vault, "google_calendar")) !== null,
-  outlook: async (vault) => present(await vault.get(sharedOAuthKey("microsoft"))),
-  teams: async (vault) => present(await vault.get(sharedOAuthKey("microsoft"))),
-  onedrive: async (vault) => present(await vault.get(sharedOAuthKey("microsoft"))),
+  outlook: (vault) => isMicrosoftSignedIn(vault, "outlook"),
+  teams: (vault) => isMicrosoftSignedIn(vault, "teams"),
+  onedrive: (vault) => isMicrosoftSignedIn(vault, "onedrive"),
   // The model door WRITES (acknowledge, resolve, escalate), and PagerDuty needs the `From` e-mail of
   // a valid user on every write, so both the token and a well-formed e-mail must be stored. Reads
   // (sync) need only the token; this predicate is the write door's.
@@ -74,6 +76,7 @@ const PREDICATES: Readonly<Record<string, Predicate>> = {
     presentTrimmed(await readConnectorSecret(vault, "circleci", "api_token")),
   slack: async (vault) => present(await readConnectorSecret(vault, "slack", "oauth")),
   linear: async (vault) => present(await readConnectorSecret(vault, "linear", "api_key")),
+  monday: async (vault) => (await readMondayToken(vault)) !== null,
   notion: async (vault) => present(await readConnectorSecret(vault, "notion", "oauth")),
   jira: (vault) =>
     allPresent([

@@ -21,6 +21,7 @@ import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import nacl from "tweetnacl";
 import { looksLikeCredential } from "../security/credential-text.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
+import { isRecord } from "../util/json-object.ts";
 import { parseWorkflowSteps, type WorkflowStep, workflowStepsSha256 } from "./workflow-steps.ts";
 
 export const BUNDLE_FORMAT = "nimbus-workflow-bundle/v1";
@@ -126,10 +127,6 @@ export function bundleSignedBytes(body: BundleBody): Uint8Array {
 
 export function bundleSha256Of(body: BundleBody): string {
   return createHash("sha256").update(canonicalJson(body)).digest("hex");
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function strictBase64(s: unknown, bytes: number): Uint8Array | undefined {

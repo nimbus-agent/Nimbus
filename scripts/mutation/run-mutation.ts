@@ -3,8 +3,9 @@ import { spawnSync } from "node:child_process";
 
 /**
  * From a list of changed paths, keep only the files Stryker may mutate:
- * non-test TypeScript under packages/gateway/src/. Paths are normalized to
- * forward slashes so the filter works on Windows `git diff` output too.
+ * TypeScript under packages/gateway/src/ that is neither a test nor test support
+ * (`testing/`, `*.test-helpers.ts`). Paths are normalized to forward slashes so
+ * the filter works on Windows `git diff` output too.
  */
 export function filterMutableFiles(changed: readonly string[]): string[] {
   return changed
@@ -14,6 +15,8 @@ export function filterMutableFiles(changed: readonly string[]): string[] {
         p.startsWith("packages/gateway/src/") &&
         p.endsWith(".ts") &&
         !p.endsWith(".test.ts") &&
+        !p.endsWith(".test-helpers.ts") &&
+        !p.includes("/testing/") &&
         !p.endsWith(".spec.ts"),
     );
 }

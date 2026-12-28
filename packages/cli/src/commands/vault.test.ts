@@ -19,8 +19,17 @@ const {
   runVaultGet,
   runVaultList,
   runVaultSet,
+  VAULT_GET_NEEDS_TERMINAL,
   VAULT_SET_ARGV_DEPRECATION,
 } = vaultMod;
+
+/** A terminal on stdin or not; the prompt and the stdin read must not be reached by `vault get`. */
+function terminalIo(stdinIsTty: boolean): SecretInputIo {
+  const unused = async (): Promise<never> => {
+    throw new Error("vault get reads no secret from the operator");
+  };
+  return { stdinIsTty, scriptConsentSource: undefined, readHidden: unused, readStdin: unused };
+}
 
 const out = captureOutput();
 
@@ -309,9 +318,26 @@ describe("runVault (dispatcher)", () => {
       clackAnswer: true,
       ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
     });
-    await runVault(["get", "github.pat"]);
+    await runVault(["get", "github.pat"], terminalIo(true));
     expect(ipc.calls[0]).toEqual({ method: "vault.get", params: { key: "github.pat" } });
     expect(out.stdout).toBe("secret-value\n");
+  });
+
+  it("refuses 'get' with no terminal on stdin, without prompting and without reading the secret", async () => {
+    // It used to draw the "Continue?" prompt and wait for an answer nobody could give: a script or
+    // an agent that called it hung (still waiting after ten minutes in the manual test).
+    const ipc = createMockIpcClient(["secret-value"]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      clackAnswer: true,
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await expect(runVault(["get", "github.pat"], terminalIo(false))).rejects.toThrow(
+      VAULT_GET_NEEDS_TERMINAL,
+    );
+    expect(ipc.calls).toHaveLength(0);
+    expect(out.stdout).toBe("");
+    expect(VAULT_GET_NEEDS_TERMINAL).toContain("interactive terminal");
   });
 
   it("routes 'delete' through withIpc", async () => {

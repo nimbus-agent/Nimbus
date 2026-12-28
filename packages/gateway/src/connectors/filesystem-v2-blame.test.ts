@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { excerptWithStartLine, gitBlameLinePorcelain, mergeRanges } from "./filesystem-v2-sync.ts";
+import { excerptWithStartLine } from "./filesystem-v2-code-files.ts";
+import { gitBlameLinePorcelain, mergeRanges } from "./filesystem-v2-sync.ts";
 
 describe("mergeRanges", () => {
   test("coalesces overlapping and adjacent ranges, sorted", () => {

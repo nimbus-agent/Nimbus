@@ -3,19 +3,19 @@ title: Kubernetes
 description: Index workload state and act on deployments / pods through your existing kubeconfig.
 ---
 
-The Kubernetes connector indexes deployment state into the local SQLite index and exposes a small read + HITL-gated write surface against whatever cluster your kubeconfig points at. The MCP server shells out to `kubectl`.
+The Kubernetes connector indexes deployment state into the local SQLite index and exposes a small read + HITL-gated write surface, only for the namespaces you approve with `nimbus connector writes enable kubernetes --wave 4 --grant <namespace>@<context>` (reads too). The MCP server shells out to `kubectl`.
 
 ---
 
 ## What's indexed
 
 - **Service id:** `kubernetes`
-- **Item types:** `k8s_workload`
+- **Item types:** `k8s_workload` (each Deployment, with the names of the security checks it fails: privileged container, host network, host PID, host path, sys-admin capability, runs as root; never an environment value, argument or image)
 
 ## Authenticate
 
 ```bash
-nimbus connector auth kubernetes
+nimbus connector auth kubernetes --kubeconfig <path> [--context <name>]
 ```
 
 Stored in the Vault as `kubernetes.kubeconfig` (path) and optionally `kubernetes.context`. The kubeconfig path is exported into the connector spawn as `KUBECONFIG`; the optional context is passed via `--context`.
@@ -24,6 +24,7 @@ Stored in the Vault as `kubernetes.kubeconfig` (path) and optionally `kubernetes
 
 | Tool | Purpose |
 |---|---|
+| `k8s_deployment_get` | One deployment: replicas, rollout state and images. |
 | `k8s_deployment_list` | List deployments in a namespace. |
 | `k8s_event_list` | List events in a namespace. |
 | `k8s_pod_list` | List pods in a namespace (default: `default`). |
@@ -35,6 +36,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | Tool | Purpose |
 |---|---|
 | `k8s_deployment_scale` | Scale a deployment. |
+| `k8s_manifest_apply` | Server-side apply a manifest of allowed namespaced kinds, bound to the diff you approve. |
 | `k8s_pod_delete` | Delete a pod. |
 | `k8s_rollout_restart` | Restart a rollout (e.g. deployment). |
 
@@ -42,7 +44,7 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 
 - Requires the **`kubectl` CLI** on `PATH` and a valid kubeconfig file.
 - The sync handler runs `kubectl get deployments -A -o json` once per cycle.
-- The MCP server throws on startup if `KUBECONFIG` is unset.
+- The Gateway does not start the connector without a stored kubeconfig path.
 
 ## See also
 

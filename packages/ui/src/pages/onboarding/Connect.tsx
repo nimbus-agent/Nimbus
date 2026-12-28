@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { AtlassianForm } from "../../components/onboarding/AtlassianForm";
+import { TokenForm } from "../../components/onboarding/TokenForm";
 import { createIpcClient } from "../../ipc/client";
 import {
   connectedIds,
@@ -9,7 +10,7 @@ import {
 } from "../../onboarding/connect-suggestions";
 import { useNimbusStore } from "../../store";
 import type { AuthStatus } from "../../store/slices/onboarding";
-import { buttonStyle, cardStyle, plainError, StepLabel } from "./onboarding-ui";
+import { buttonStyle, cardStyle, plainError, StepFooter, StepLabel } from "./onboarding-ui";
 
 const STATUS_COLOR: Record<AuthStatus, string> = {
   connected: "var(--color-ok)",
@@ -31,8 +32,8 @@ const POLL_MS = 2000;
 
 /**
  * The connectors the gateway suggests (the chosen pack's, or the neutral default), each signed in
- * its own way: the browser for OAuth connectors, an inline form for Jira/Confluence, a terminal
- * command for the rest. Connection state is polled from `connector.listStatus`. Nothing navigates
+ * its own way: the browser for OAuth connectors, an inline form for Jira/Confluence and
+ * monday.com, a terminal command for the rest. Connection state is polled from `connector.listStatus`. Nothing navigates
  * on its own — the owner may still be signing in a second connector.
  */
 export function Connect(): ReactNode {
@@ -129,14 +130,9 @@ export function Connect(): ReactNode {
           {error}
         </p>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 32, gap: 8 }}>
-        <button
-          type="button"
-          onClick={() => navigate(chosenPackId === null ? "/onboarding/role" : "/onboarding/pack")}
-          style={buttonStyle("outline")}
-        >
-          ← Back
-        </button>
+      <StepFooter
+        onBack={() => navigate(chosenPackId === null ? "/onboarding/role" : "/onboarding/pack")}
+      >
         <div style={{ display: "flex", gap: 8 }}>
           <button type="button" onClick={next} style={buttonStyle("ghost")}>
             Skip for now
@@ -160,7 +156,7 @@ export function Connect(): ReactNode {
             Continue →
           </button>
         </div>
-      </div>
+      </StepFooter>
     </div>
   );
 }
@@ -214,6 +210,14 @@ function Tile({
       <div style={cardStyle(false)}>
         {header}
         <AtlassianForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
+      </div>
+    );
+  }
+  if (s.signIn === "token") {
+    return (
+      <div style={cardStyle(false)}>
+        {header}
+        <TokenForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
       </div>
     );
   }

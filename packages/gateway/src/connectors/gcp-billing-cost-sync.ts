@@ -12,7 +12,6 @@
 // empty result never writes: when the table name carries its billing account (`..._v1_AAAAAA_BBBBBB_CCCCCC`) and
 // that account already holds lines for the month it is a `month_gap` (export lag), otherwise it is simply empty.
 import { chooseGcpExportTable, type NimbusCostGcpConfig } from "../config/cost-gcp-toml.ts";
-import type { CostLine } from "../finops/cost-line.ts";
 import {
   COST_SYNC_CURSOR_PREFIXES,
   decodeCostSyncCursor,
@@ -28,6 +27,14 @@ import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { type GcpAuth, gcloudPrintAccessToken, resolveGcpAuth } from "./_lib/gcp-auth.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { unreadableRowsGap } from "./cost-scan.ts";
+import {
+  idleCostSync,
+  keepAccounts,
+  linesByBillingAccount,
+  replaceCostMonth,
+  unreadCostSync,
+} from "./cost-sync-state.ts";
 import {
   GCP_COST_GAPS,
   type GcpBqDeps,
@@ -60,38 +67,6 @@ export type GcpBillingCostSyncableOptions = {
 export function billingAccountOfTable(table: string): string | null {
   const m = TABLE_ACCOUNT_RE.exec(table.split(".")[2] ?? "");
   return m === null ? null : (m[1] as string).replaceAll("_", "-");
-}
-
-function byBillingAccount(lines: readonly CostLine[]): Map<string, CostLine[]> {
-  const m = new Map<string, CostLine[]>();
-  for (const l of lines) {
-    const held = m.get(l.billingAccountId);
-    if (held === undefined) m.set(l.billingAccountId, [l]);
-    else held.push(l);
-  }
-  return m;
-}
-
-/** One billing account's month, replaced whole; null when written, else the outcome that stops the month. */
-function writeAccount(
-  ctx: SyncContext,
-  month: string,
-  account: string,
-  lines: CostLine[],
-): CostMonthOutcome | null {
-  try {
-    ctx.replaceCostLinesForMonth(
-      { provider: GCP_COST_PROVIDER, billingAccountId: account, month },
-      lines,
-    );
-  } catch (e) {
-    ctx.logger.warn(
-      { serviceId: GCP_BILLING_SERVICE_ID, month, err: e instanceof Error ? e.message : String(e) },
-      "gcp_billing sync: the lines were refused; retrying next run",
-    );
-    return { kind: "retry" };
-  }
-  return null;
 }
 
 function emptyMonth(ctx: SyncContext, table: string, month: string): CostMonthOutcome {
@@ -129,40 +104,24 @@ export function createGcpBillingCostSyncable(options: GcpBillingCostSyncableOpti
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       const cfg = options.gcp();
-      if (cfg === null) {
-        const empty = { gaps: {}, synced: {}, pending: {} };
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, empty), 0);
-      }
+      if (cfg === null) return unreadCostSync(t0, PREFIX, cursor);
       const table = chooseGcpExportTable(cfg.exportTables);
       const accounts = table === null ? [] : [table];
       const prev = decodeCostSyncCursor(PREFIX, cursor);
-      const keep = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
-        const out: Record<string, T> = {};
-        for (const a of accounts) {
-          const v = own(m, a);
-          if (v !== undefined) out[a] = v;
-        }
-        return out;
-      };
       const idle = (gaps: Record<string, string>): SyncResult =>
-        syncPassCursorSuccess(
-          t0,
-          0,
-          encodeCostSyncCursor(PREFIX, {
-            gaps,
-            synced: keep(prev.synced),
-            pending: keep(prev.pending),
-            ...withFailedScan(table === null ? {} : (prev.failedScan?.[table] ?? {}), table),
-          }),
-          0,
-        );
+        idleCostSync(t0, PREFIX, {
+          gaps,
+          synced: keepAccounts(prev.synced, accounts),
+          pending: keepAccounts(prev.pending, accounts),
+          ...withFailedScan(table === null ? {} : (prev.failedScan?.[table] ?? {}), table),
+        });
       if (table === null) return idle({ [CONFIG_KEY]: GCP_COST_GAPS.notConfigured });
       const auth = resolveGcpAuth(
         await ctx.getSharedSecret("gcp", "credentials_json_path"),
         await ctx.getSharedSecret("gcp", "auth_source"),
       );
       // No usable credentials: nothing is read, and the gaps recorded earlier are kept, not cleared.
-      if (auth === null) return idle(keep(prev.gaps));
+      if (auth === null) return idle(keepAccounts(prev.gaps, accounts));
       const project = (await ctx.getSharedSecret("gcp", "project_id"))?.trim() ?? "";
       if (project === "") return idle({ [table]: GCP_COST_GAPS.noProject });
       const token = await (options.mintAccessToken ?? gcloudPrintAccessToken)(auth);
@@ -171,7 +130,7 @@ export function createGcpBillingCostSyncable(options: GcpBillingCostSyncableOpti
           { serviceId: GCP_BILLING_SERVICE_ID },
           "gcp_billing sync: gcloud token mint failed",
         );
-        return idle(keep(prev.gaps));
+        return idle(keepAccounts(prev.gaps, accounts));
       }
       const deps: GcpBqDeps = { fetch: options.fetch ?? fetchSameOriginOnly, token };
       const nowMs = (options.now ?? Date.now)();
@@ -204,13 +163,7 @@ export function createGcpBillingCostSyncable(options: GcpBillingCostSyncableOpti
         if (q.kind !== "ok") return q.scanned === true ? scanned(q, month) : q;
         const mapped = gcpBillingLines(q.rows, month);
         if (mapped.unreadable > 0) {
-          return scanned(
-            {
-              kind: "month_gap",
-              reason: `${String(mapped.unreadable)} ${mapped.unreadable === 1 ? "row" : "rows"} of the ${month} billing export could not be read; that month was not updated`,
-            },
-            month,
-          );
+          return scanned(unreadableRowsGap(mapped.unreadable, month, "billing export"), month);
         }
         if (mapped.lines.length === 0) {
           const empty = emptyMonth(ctx, table, month);
@@ -219,8 +172,10 @@ export function createGcpBillingCostSyncable(options: GcpBillingCostSyncableOpti
           return empty;
         }
         let written = 0;
-        for (const [account, lines] of byBillingAccount(mapped.lines)) {
-          const refused = writeAccount(ctx, month, account, lines);
+        for (const [account, lines] of linesByBillingAccount(mapped.lines)) {
+          const target = { provider: GCP_COST_PROVIDER, billingAccountId: account, month };
+          const w = { serviceId: GCP_BILLING_SERVICE_ID, logged: "message" as const };
+          const refused = replaceCostMonth(ctx, w, target, lines);
           if (refused !== null) return refused;
           written += lines.length;
         }

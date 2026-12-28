@@ -22,6 +22,7 @@ import { isConnectorConfigured } from "../sync/connector-configured.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { handleAgentWritesStatus } from "./connector-rpc-handlers/agent-writes.ts";
+import { authenticateConnector } from "./connector-rpc-handlers/auth-bundle-restart.ts";
 import type {
   ConnectorRpcHandlerContext,
   ConnectorRpcHit,
@@ -32,7 +33,6 @@ import {
   assertUserMcpSandboxClean,
   assertWriteGrantRegistrable,
   handleConnectorAddMcp,
-  handleConnectorAuth,
   handleConnectorHealthHistory,
   handleConnectorListStatus,
   handleConnectorPause,
@@ -319,7 +319,10 @@ export async function dispatchConnectorRpc(options: {
       return handleConnectorRemove(ctx);
     }
     case "connector.userMcpTools":
-      return { kind: "hit", value: await handleConnectorUserMcpTools(connectorMesh, rec) };
+      return {
+        kind: "hit",
+        value: await handleConnectorUserMcpTools(connectorMesh, rec, localIndex.getDatabase()),
+      };
     case "connector.userMcpCall":
       return {
         kind: "hit",
@@ -328,7 +331,7 @@ export async function dispatchConnectorRpc(options: {
     case "connector.sync":
       return handleConnectorSync(ctx);
     case "connector.auth":
-      return handleConnectorAuth(ctx);
+      return authenticateConnector(ctx);
     case "connector.detectLocalAuth": {
       const sources = parseSources(rec?.["sources"]);
       const findings = await detectLocalAuth(sources, {
@@ -349,7 +352,7 @@ export async function dispatchConnectorRpc(options: {
         },
         gate: (action) => toolExecutor.gate(action),
         // The token travels in-process only, inside this synthetic rec; it never crosses IPC.
-        authenticate: (authRec) => handleConnectorAuth({ ...ctx, rec: authRec }),
+        authenticate: (authRec) => authenticateConnector({ ...ctx, rec: authRec }),
         readGcpKeyPath: buildReadGcpKeyPath(vault),
         readGithubApiBase: () => readConnectorSecret(vault, "github", "api_base"),
       });

@@ -1,3 +1,6 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { orAborted } from "../util/or-aborted.ts";
+
 export type Provider =
   | "google"
   | "microsoft"
@@ -7,6 +10,7 @@ export type Provider =
   | "bitbucket"
   | "linear"
   | "jira"
+  | "monday"
   | "notion"
   | "confluence"
   | "discord"
@@ -34,6 +38,8 @@ export type Provider =
   | "semgrep"
   | "wiz"
   | "gitguardian"
+  | "okta"
+  | "firehydrant"
   | "launchdarkly"
   | "flagsmith"
   | "unleash"
@@ -117,6 +123,8 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   gitlab: { requestsPerMinute: 120, burstSize: 10 },
   bitbucket: { requestsPerMinute: 60, burstSize: 5 },
   linear: { requestsPerMinute: 60, burstSize: 10 },
+  // The day's call budget is what really bounds monday.com; this only keeps a pass unhurried.
+  monday: { requestsPerMinute: 60, burstSize: 10 },
   jira: { requestsPerMinute: 60, burstSize: 10 },
   notion: { requestsPerMinute: 120, burstSize: 5 },
   confluence: { requestsPerMinute: 60, burstSize: 10 },
@@ -145,6 +153,8 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   semgrep: { requestsPerMinute: 60, burstSize: 10 },
   wiz: { requestsPerMinute: 60, burstSize: 10 },
   gitguardian: { requestsPerMinute: 60, burstSize: 10 },
+  okta: { requestsPerMinute: 30, burstSize: 10 },
+  firehydrant: { requestsPerMinute: 60, burstSize: 10 },
   launchdarkly: { requestsPerMinute: 60, burstSize: 10 },
   flagsmith: { requestsPerMinute: 60, burstSize: 10 },
   unleash: { requestsPerMinute: 60, burstSize: 10 },
@@ -229,7 +239,8 @@ type BucketState = {
   quota: ProviderQuota;
 };
 
-function sleepMs(ms: number): Promise<void> {
+function sleepMs(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal !== undefined) return delay(ms, undefined, { signal });
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
@@ -320,7 +331,8 @@ export class ProviderRateLimiter {
     return s;
   }
 
-  async acquire(provider: Provider, tokens = 1): Promise<void> {
+  /** The bucket a request for `tokens` may be served from; an impossible request throws. */
+  private stateForRequest(provider: Provider, tokens: number): BucketState {
     if (!Number.isInteger(tokens) || tokens < 1) {
       throw new Error("acquire tokens must be a positive integer");
     }
@@ -328,9 +340,20 @@ export class ProviderRateLimiter {
     if (tokens > state.quota.burstSize) {
       throw new Error("acquire exceeds provider burstSize");
     }
-    await this.mutexFor(provider).runExclusive(async () => {
-      await this.acquireUnderLock(provider, tokens);
+    return state;
+  }
+
+  /**
+   * Waits for `tokens` and takes them. With a `signal`, an abort ends the wait at once, also behind
+   * other callers, takes no token and leaves the bucket free for the next caller.
+   */
+  async acquire(provider: Provider, tokens = 1, signal?: AbortSignal): Promise<void> {
+    this.stateForRequest(provider, tokens);
+    signal?.throwIfAborted();
+    const taken = this.mutexFor(provider).runExclusive(async () => {
+      await this.acquireUnderLock(provider, tokens, signal);
     });
+    await (signal === undefined ? taken : orAborted(taken, signal));
   }
 
   /**
@@ -350,13 +373,7 @@ export class ProviderRateLimiter {
    * behind them.
    */
   async tryAcquire(provider: Provider, tokens = 1): Promise<boolean> {
-    if (!Number.isInteger(tokens) || tokens < 1) {
-      throw new Error("acquire tokens must be a positive integer");
-    }
-    const state = this.stateFor(provider);
-    if (tokens > state.quota.burstSize) {
-      throw new Error("acquire exceeds provider burstSize");
-    }
+    const state = this.stateForRequest(provider, tokens);
     return this.mutexFor(provider).runExclusive(() => {
       const now = this.nowFn();
       if (now < state.penaltyUntilMs) {
@@ -371,12 +388,17 @@ export class ProviderRateLimiter {
     });
   }
 
-  private async acquireUnderLock(provider: Provider, tokens: number): Promise<void> {
+  private async acquireUnderLock(
+    provider: Provider,
+    tokens: number,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
     const state = this.stateFor(provider);
     for (;;) {
+      signal?.throwIfAborted();
       const now = this.nowFn();
       if (now < state.penaltyUntilMs) {
-        await sleepMs(state.penaltyUntilMs - now);
+        await sleepMs(state.penaltyUntilMs - now, signal);
         continue;
       }
       refill(state, now);
@@ -387,7 +409,7 @@ export class ProviderRateLimiter {
       const deficit = tokens - state.tokens;
       const ratePerMs = state.quota.requestsPerMinute / 60_000;
       const waitMs = Math.ceil(deficit / ratePerMs);
-      await sleepMs(Math.max(1, waitMs)); // NOSONAR S9382: token-bucket wait - each pass re-reads the clock after the previous sleep to see whether enough tokens have refilled
+      await sleepMs(Math.max(1, waitMs), signal); // NOSONAR S9382: token-bucket wait - each pass re-reads the clock after the previous sleep to see whether enough tokens have refilled
     }
   }
 

@@ -1,4 +1,5 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { useGatewayNotifications } from "../hooks/useGatewayNotifications";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import {
   asPushedBriefList,
@@ -6,7 +7,6 @@ import {
   type OncallBriefsState,
   parseBriefPushed,
 } from "../hooks/useOncallBriefs";
-import { createIpcClient } from "../ipc/client";
 import type { JsonRpcNotification } from "../ipc/types";
 
 /**
@@ -32,21 +32,7 @@ export function OncallBriefsProvider({ children }: { readonly children: ReactNod
     [refetch],
   );
 
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let cancelled = false;
-    void createIpcClient()
-      .subscribe(onNotification)
-      .then((fn) => {
-        if (cancelled) fn();
-        else unlisten = fn;
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      if (unlisten) unlisten();
-    };
-  }, [onNotification]);
+  useGatewayNotifications(onNotification);
 
   const value = useMemo<OncallBriefsState>(
     () => ({ list: asPushedBriefList(data), error, isLoading, lastPushed, refetch }),

@@ -55,7 +55,12 @@ export async function handleItemsResolve(
   // rejection reason is deliberately NOT logged: a Vault error message can embed a base URL, which
   // is a secret.
   const fetchable = await fetchableOrUndefined(opts.resolveFetchable);
-  return json(resolveItemByUrl(db, raw, fetchable === undefined ? undefined : { fetchable }));
+  return json(
+    resolveItemByUrl(db, raw, {
+      clipTags: true,
+      ...(fetchable === undefined ? {} : { fetchable }),
+    }),
+  );
 }
 
 // GET /v1/items/resolve-file?service=&repo=&refAndPath= — bearer-authed read under the `resolve`

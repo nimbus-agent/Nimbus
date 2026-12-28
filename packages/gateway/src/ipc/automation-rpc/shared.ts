@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import pino, { type Logger } from "pino";
+import type { Logger } from "pino";
 import type { AutoUpdateRpcDeps } from "../../extensions/auto-update-rpc.ts";
 import type { ConnectorRequirementStatusesFn } from "../../extensions/connector-requirements.ts";
 import type { ContinuityEntry } from "../../extensions/continuity/continuity-table.ts";
@@ -7,6 +7,7 @@ import type { ExtensionEvidenceDeps } from "../../extensions/extension-evidence.
 import type { ReachRunner } from "../../extensions/extension-reach.ts";
 import type { ExtensionRunGrantEnv } from "../../extensions/extension-run-grants.ts";
 import type { InstalledEvalDeps } from "../../extensions/installed-eval.ts";
+import { scrubbedPino } from "../../platform/gateway-log-file.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import { requireTrimmedStringField } from "../rpc-params.ts";
 import type { ClientKind } from "../server/client-kind.ts";
@@ -108,7 +109,7 @@ export interface AutomationCtx {
   observationDir?: string | undefined;
 }
 
-export const automationRpcLog = pino({
+export const automationRpcLog = scrubbedPino({
   name: "automation-rpc",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

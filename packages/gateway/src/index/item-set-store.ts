@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { dbTransaction } from "../db/write.ts";
 import { deleteItemByPrimaryKey } from "./item-store.ts";
 
 /**
@@ -25,8 +26,13 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   statsig: ["feature_flag", "experiment"],
   // Phase 12 slice 3: a repository's findings, replaced per repository after its scan's report was read.
   trivy: ["finding"],
+  // Phase 12 Wave 2: a complete listing of the cluster's Deployments is the whole set.
+  kubernetes: ["k8s_workload"],
   // Phase 12 slice 6: code imports, replaced per root (`imp:<rootKey>:` prefix) only after a complete walk.
-  filesystem: ["code_import"],
+  // Code symbols: a read file's own rows, and per root (`sym:<rootKey>:`) only after a complete walk.
+  filesystem: ["code_import", "code_symbol"],
+  // B86: open issues and hotspots, removed per project only after a complete read of what is open.
+  sonarqube: ["code_issue", "security_hotspot"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */
@@ -46,13 +52,17 @@ export type ReplaceItemSetOptions = {
   readonly endBeforeMs?: number;
   /** A row is a candidate only when its `external_id` starts with this (a JS `startsWith`, never `LIKE`). */
   readonly externalIdPrefix?: string;
-  /** A row is a candidate only when its metadata `key` is a string that `values` lists. */
-  readonly metadataIn?: ReplaceItemSetMetadataMatch;
+  /**
+   * A row is a candidate only when its metadata `key` is a string that `values` lists. Of a list of
+   * matches every one must hold; an empty list is refused.
+   */
+  readonly metadataIn?: ReplaceItemSetMetadataMatch | readonly ReplaceItemSetMetadataMatch[];
   /**
    * A row is a candidate only when its metadata `key` is not a string that `values` lists (an absent
    * or non-string value counts as unlisted). A row whose metadata does not parse is never a candidate.
+   * With `presentOnly`, a row whose value is absent, not a string or empty is not a candidate either.
    */
-  readonly metadataNotIn?: ReplaceItemSetMetadataMatch;
+  readonly metadataNotIn?: ReplaceItemSetMetadataMatch & { readonly presentOnly?: boolean };
 };
 
 type CandidateRow = { id: string; external_id: string; metadata: string | null };
@@ -74,10 +84,35 @@ function endMsOf(meta: Record<string, unknown> | undefined): number | undefined 
   return typeof end === "number" && Number.isFinite(end) ? end : undefined;
 }
 
+/** A `ReplaceItemSetMetadataMatch` with its values as a set: one lookup per row, not one scan. */
+type MetadataSet = { readonly key: string; readonly values: ReadonlySet<string> };
+
+type Narrowing = Pick<ReplaceItemSetOptions, "endBeforeMs" | "externalIdPrefix"> & {
+  readonly metadataIn: readonly MetadataSet[];
+  readonly metadataNotIn: (MetadataSet & { readonly presentOnly: boolean }) | undefined;
+};
+
+function matchList(
+  match: ReplaceItemSetOptions["metadataIn"],
+): readonly ReplaceItemSetMetadataMatch[] {
+  if (match === undefined) return [];
+  return "key" in match ? [match] : match;
+}
+
+function metadataSet(match: ReplaceItemSetMetadataMatch): MetadataSet {
+  return { key: match.key, values: new Set(match.values) };
+}
+
+/** `meta[key]` when it is a string. */
+function stringAt(meta: Record<string, unknown>, key: string): string | undefined {
+  const value = Object.hasOwn(meta, key) ? meta[key] : undefined;
+  return typeof value === "string" ? value : undefined;
+}
+
 /** Whether `meta[key]` is a string that `values` lists. */
-function listedIn(meta: Record<string, unknown>, match: ReplaceItemSetMetadataMatch): boolean {
-  const value = Object.hasOwn(meta, match.key) ? meta[match.key] : undefined;
-  return typeof value === "string" && match.values.includes(value);
+function listedIn(meta: Record<string, unknown>, match: MetadataSet): boolean {
+  const value = stringAt(meta, match.key);
+  return value !== undefined && match.values.has(value);
 }
 
 function validateMetadataMatch(match: ReplaceItemSetMetadataMatch | undefined): void {
@@ -114,31 +149,28 @@ function validate(
   if (opts.externalIdPrefix !== undefined && opts.externalIdPrefix === "") {
     throw new Error("replaceItemSet externalIdPrefix must not be empty.");
   }
-  validateMetadataMatch(opts.metadataIn);
+  if (Array.isArray(opts.metadataIn) && opts.metadataIn.length === 0) {
+    throw new Error("replaceItemSet metadataIn must not be an empty list.");
+  }
+  for (const match of matchList(opts.metadataIn)) validateMetadataMatch(match);
   validateMetadataMatch(opts.metadataNotIn);
 }
 
 /** The metadata-reading narrowings; each one only ever removes a row from the candidates. */
-function metadataNarrowingKeeps(row: CandidateRow, opts: ReplaceItemSetOptions): boolean {
+function metadataNarrowingKeeps(row: CandidateRow, opts: Narrowing): boolean {
   const meta = metadataOf(row.metadata);
   if (opts.endBeforeMs !== undefined) {
     const end = endMsOf(meta);
     if (end === undefined || end >= opts.endBeforeMs) return false;
   }
-  if (opts.metadataIn !== undefined && (meta === undefined || !listedIn(meta, opts.metadataIn))) {
-    return false;
-  }
-  if (opts.metadataNotIn !== undefined) {
-    return meta !== undefined && !listedIn(meta, opts.metadataNotIn);
-  }
-  return true;
+  if (!opts.metadataIn.every((match) => meta !== undefined && listedIn(meta, match))) return false;
+  const notIn = opts.metadataNotIn;
+  if (notIn === undefined) return true;
+  if (meta === undefined || listedIn(meta, notIn)) return false;
+  return !notIn.presentOnly || (stringAt(meta, notIn.key) ?? "") !== "";
 }
 
-function isCandidate(
-  row: CandidateRow,
-  keepSet: ReadonlySet<string>,
-  opts: ReplaceItemSetOptions,
-): boolean {
+function isCandidate(row: CandidateRow, keepSet: ReadonlySet<string>, opts: Narrowing): boolean {
   if (keepSet.has(row.external_id)) return false;
   if (opts.externalIdPrefix !== undefined && !row.external_id.startsWith(opts.externalIdPrefix)) {
     return false;
@@ -147,10 +179,21 @@ function isCandidate(
 }
 
 /**
+ * The rows of one (service, type) whose `external_id` starts with ?3. The range lets SQLite seek in
+ * UNIQUE(service, external_id) instead of reading every row of the type (`+type` keeps it off the
+ * type index); `substr` then drops anything else the range lets through.
+ */
+export const ITEM_SET_PREFIX_SQL =
+  "SELECT id, external_id, metadata FROM item WHERE service = ?1 AND +type = ?2 " +
+  "AND external_id >= ?3 AND external_id < ?3 || char(1114111) " +
+  "AND substr(external_id, 1, length(?3)) = ?3";
+
+/**
  * Deletes the rows of (`service`, `type`) that are CANDIDATES and whose `external_id` is not in
  * `keep`; returns the deleted count. The candidate set is every row of the pair, narrowed by
  * `opts.externalIdPrefix`, `opts.endBeforeMs`, `opts.metadataIn` and `opts.metadataNotIn` (all
- * narrow; they never widen). The service is the
+ * narrow; they never widen). Only the rows starting with `externalIdPrefix` are loaded when it is
+ * given (the prefix is matched in SQL, then again in JS); the other narrowings run in JS. The service is the
  * capability's closure, never a caller parameter. Each row goes through `deleteItemByPrimaryKey`,
  * the delete path of `deleteItem` (graph entities, then the row; FTS, embeddings and the V91
  * snapshot follow by trigger), inside ONE transaction: a failure leaves every row in place.
@@ -165,13 +208,34 @@ export function replaceItemSetRows(
 ): number {
   validate(service, type, keep, opts);
   const keepSet = new Set(keep);
-  const rows = db
-    .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
-    .all(service, type) as CandidateRow[];
-  const doomed = rows.filter((row) => isCandidate(row, keepSet, opts));
+  // The prefix narrows in SQL too, so a caller that prunes one file's rows at a time (the
+  // filesystem symbol pass) loads only those rows rather than the whole (service, type) set.
+  // `substr` over `length(?)` counts characters on both sides and needs no `LIKE`
+  // escaping; the JS `startsWith` in `isCandidate` stays the narrowing of record. SQLite's `length()` stops at the
+  // first NUL, so a prefix containing one skips the SQL narrowing (it would match nothing there).
+  const prefix = opts.externalIdPrefix;
+  const rows = (
+    prefix === undefined || prefix.includes("\0")
+      ? db
+          .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
+          .all(service, type)
+      : db.query(ITEM_SET_PREFIX_SQL).all(service, type, prefix)
+  ) as CandidateRow[];
+  const narrowing: Narrowing = {
+    ...opts,
+    metadataIn: matchList(opts.metadataIn).map(metadataSet),
+    metadataNotIn:
+      opts.metadataNotIn === undefined
+        ? undefined
+        : {
+            ...metadataSet(opts.metadataNotIn),
+            presentOnly: opts.metadataNotIn.presentOnly === true,
+          },
+  };
+  const doomed = rows.filter((row) => isCandidate(row, keepSet, narrowing));
   if (doomed.length === 0) return 0;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     for (const row of doomed) deleteItemByPrimaryKey(db, row.id);
-  })();
+  });
   return doomed.length;
 }

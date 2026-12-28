@@ -1,0 +1,63 @@
+---
+title: CloudZero
+description: Read CloudZero cost, views, budgets, insights and recommendations, and change budgets and statuses behind HITL.
+---
+
+The CloudZero connector (connectors 0.33.0) reads cost, dimensions, views, budgets, insights and Optimize recommendations from the CloudZero API v2, and creates, changes and deletes budgets and sets the status of insights and recommendations, behind the Gateway HITL gate. The reply shapes were written from CloudZero's API reference, not from a live account.
+
+---
+
+## What's indexed
+
+Nothing. CloudZero is tools only: no sync reads it, and nothing of it reaches the local index. Read it live with the tools below.
+
+## Authenticate
+
+```bash
+nimbus vault set cloudzero.api_key
+nimbus vault set cloudzero.test_key   # optional: CloudZero's test mode
+```
+
+Stored in the Vault as `cloudzero.api_key` and `cloudzero.test_key` and injected at spawn as `CLOUDZERO_API_KEY` and `CLOUDZERO_TEST_KEY`. Give the key only the scopes of the tools you use; each tool names the scopes it needs. The connector's only network is `api.cloudzero.com`.
+
+With the test key set, the view, budget and insight requests run on CloudZero's isolated test data, kept about an hour, so those reads show only what writes with the same key made. Cost, dimensions and recommendations have no test mode and still show live data, and a recommendation status change is refused while the test key is set.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `cloudzero_cost_list` | Cost by UTC day, one page per call. CloudZero allows 60 such calls a day; a page fetched with a cursor does not count. |
+| `cloudzero_dimension_list` | The dimensions cost can be grouped and filtered by. |
+| `cloudzero_view_list` | The saved views budgets are built on, paged. |
+| `cloudzero_view_get` | One view, by its id. |
+| `cloudzero_budget_list` | The budgets, paged, with this month's planned and actual spend. |
+| `cloudzero_budget_get` | One budget, by its id, with its monthly limits and alerts. |
+| `cloudzero_insight_list` | Insights (cost anomalies and filed issues), by status and effort. |
+| `cloudzero_insight_get` | One insight, by its id. |
+| `cloudzero_recommendation_list` | Optimize recommendations, largest cost impact first. |
+| `cloudzero_recommendation_get` | One recommendation, by its id. |
+
+A view's alert recipients (email addresses, Slack channels) are counted, never listed, so no recipient reaches Nimbus, the model or the audit log. Amounts are in your organization's billing currency, which CloudZero does not name.
+
+## Write tools (HITL-gated)
+
+Every tool below requires interactive consent through the Gateway HITL gate before it executes.
+
+| Tool | Purpose |
+|---|---|
+| `cloudzero_budget_create` | Create a budget on a view, with planned spend per month (whole units) and optional alert percents. |
+| `cloudzero_budget_update` | Change a budget's name or view, or set months and alert percents. The given ones are laid over the stored ones: an update never removes a month or an alert. |
+| `cloudzero_budget_delete` | Delete a budget. CloudZero cannot restore it. |
+| `cloudzero_insight_update` | Set an insight's status: new, in_progress, on_hold, addressed or ignored. |
+| `cloudzero_recommendation_update` | Set a recommendation's status: not_started, in_progress, addressed or ignored, with an optional reason for CloudZero's activity log. |
+
+The three budget writes are Wave 4. An update or delete is approved by typing the budget's whole id (`cloudzero/delete budget <id>`); a create, by typing its name, since CloudZero issues the id only once the budget exists. The create is never offered to the model: there is nothing to show you before it runs, so making a budget stays your own action. The update and delete are offered after `nimbus connector writes enable cloudzero --wave 4` and your approval of each by name, and before either runs you see the budget as it stands: its name, view, this month's limit and spend, its monthly limits and its alerts, with the changes an update makes.
+
+The two status writes are Wave 3, offered after `nimbus connector writes enable cloudzero` and your approval of each by name; before either runs you see the insight or recommendation and the status it moves from and to. A status is the organization's, seen by everyone in CloudZero.
+
+A budget update can be undone through Nimbus by another update that restores the old name, view, and the old value of each month and alert percent it set, except when it added a month or percent the budget did not have, an old amount is not a whole number, or the old values are too many to record. A status change can be undone by setting the status read before. A budget delete cannot be undone.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)

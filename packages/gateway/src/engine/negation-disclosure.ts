@@ -1,8 +1,8 @@
-import pino from "pino";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 
 import { agentRequestContext } from "./agent-request-context.ts";
 
-const disclosureLog = pino({
+const disclosureLog = scrubbedPino({
   name: "negation-disclosure",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });

@@ -15,6 +15,8 @@
 // a three-letter code, two currencies in one group, a day outside the month) is COUNTED in `skipped`, never
 // guessed; the sync then writes nothing for that month. A group of 0 and 0 is dropped (Cost Explorer lists every
 // service an account ever used). A repeated (day, service, account) keeps its first row.
+
+import { asRecord } from "../util/json-object.ts";
 import type { CostLine } from "./cost-line.ts";
 
 export const AWS_CE_SOURCE = "aws_billing";
@@ -32,17 +34,11 @@ export interface AwsCeLinesResult {
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CURRENCY_RE = /^[A-Z]{3}$/;
 
-function rec(v: unknown): Record<string, unknown> | undefined {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function metric(
   metrics: Record<string, unknown> | undefined,
   name: string,
 ): { amount: number; unit: string } | null {
-  const m = rec(metrics?.[name]);
+  const m = asRecord(metrics?.[name]);
   const raw = m?.["Amount"];
   const unit = m?.["Unit"];
   if (typeof raw !== "string" || raw.trim() === "" || typeof unit !== "string") return null;
@@ -55,7 +51,7 @@ function readResult(
   result: unknown,
   month: string,
 ): { estimated: boolean; day: string; groups: unknown[] } | null {
-  const r = rec(result);
+  const r = asRecord(result);
   const day = dayOf(r, month);
   const groups = r?.["Groups"];
   if (r === undefined || day === null || (groups !== undefined && !Array.isArray(groups))) {
@@ -65,7 +61,7 @@ function readResult(
 }
 
 function dayOf(r: Record<string, unknown> | undefined, month: string): string | null {
-  const start = rec(r?.["TimePeriod"])?.["Start"];
+  const start = asRecord(r?.["TimePeriod"])?.["Start"];
   return typeof start === "string" && DAY_RE.test(start) && start.startsWith(month) ? start : null;
 }
 
@@ -77,11 +73,11 @@ function groupLine(
   day: string,
   importId: string,
 ): CostLine | "skip" | null {
-  const group = rec(g);
+  const group = asRecord(g);
   const keys = group?.["Keys"];
   const service = Array.isArray(keys) ? keys[0] : undefined;
   const linked = Array.isArray(keys) ? keys[1] : undefined;
-  const metrics = rec(group?.["Metrics"]);
+  const metrics = asRecord(group?.["Metrics"]);
   const billed = metric(metrics, "UnblendedCost");
   const effective = metric(metrics, "AmortizedCost");
   if (

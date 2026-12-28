@@ -5,16 +5,16 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { captureOutput } from "../../test/helpers/cli-output.ts";
+import { ENCRYPTED_DISK_DEPS } from "../../test/helpers/doctor-fakes.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import type { CliPlatformPaths } from "../paths.ts";
+import { bunVersionOk, doctorPrintBunCheck } from "./doctor-bun-check.ts";
 import {
-  bunVersionOk,
   createDoctorVaultExec,
   type DoctorCoreDeps,
   type DoctorVaultExec,
   type DoctorVaultRun,
-  doctorPrintBunCheck,
   doctorPrintCaptures,
   doctorPrintEmbeddingFromSnapshot,
   doctorPrintExtensionObservation,
@@ -41,27 +41,30 @@ afterAll(() => {
 const MISSING_BINARY = "nimbus-doctor-no-such-binary-c03a";
 
 describe("Bun version gate", () => {
-  it("accepts 1.2 and later, refuses older, and passes a version it cannot parse", () => {
-    expect(bunVersionOk("1.2.0")).toBe(true);
+  it("accepts 1.4 and later, refuses older, and passes a version it cannot parse", () => {
+    expect(bunVersionOk("1.4.0")).toBe(true);
     expect(bunVersionOk("1.10.3")).toBe(true);
     expect(bunVersionOk("2.0.0")).toBe(true);
-    expect(bunVersionOk("1.1.9")).toBe(false);
+    expect(bunVersionOk("1.2.0")).toBe(false);
     expect(bunVersionOk("0.9.0")).toBe(false);
     expect(bunVersionOk("canary")).toBe(true);
   });
 
-  it("prints a [fail] line naming the minimum and returns 2 on an old Bun", () => {
+  it("reports the documented minimum and returns 2 on an old Bun", async () => {
     out.reset();
-    expect(doctorPrintBunCheck("1.1.0")).toBe(2);
+    expect(doctorPrintBunCheck("1.3.14")).toBe(2);
+    const guide = await Bun.file(join(import.meta.dir, "../../../../docs/CONTRIBUTING.md")).text();
+    const minimum = /Requires Bun v(\d+\.\d+)\+/.exec(guide)?.[1];
     expect(out.stdout).toBe(
-      "Runtime: Bun 1.1.0\n[fail] Nimbus expects Bun >= 1.2 (see repository README).\n",
+      `Runtime: Bun 1.3.14\n[fail] Nimbus expects Bun >= ${minimum} (see repository README).\n`,
     );
   });
 
   it("prints [ok] and returns 0 on a current Bun", () => {
     out.reset();
-    expect(doctorPrintBunCheck("1.3.14")).toBe(0);
-    expect(out.stdout).toBe("Runtime: Bun 1.3.14\n[ok] Bun version meets minimum.\n");
+    expect(doctorPrintBunCheck("1.1.0", "/opt/nimbus/nimbus")).toBe(0); // a release: no check
+    expect(doctorPrintBunCheck("1.4.0")).toBe(0);
+    expect(out.stdout).toBe("Runtime: Bun 1.4.0\n[ok] Bun version meets minimum.\n");
   });
 });
 
@@ -306,6 +309,9 @@ describe("runDoctor — IPC edges", () => {
     const configDir = join(root, "config");
     mkdirSync(configDir, { recursive: true });
     return {
+      runtimeDir: join(root, "data"),
+      baseConfigDir: configDir,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir,
       dataDir: join(root, "data"),
       logDir: join(root, "data", "logs"),
@@ -320,7 +326,7 @@ describe("runDoctor — IPC edges", () => {
 
   function deps(paths: CliPlatformPaths, over: Partial<DoctorCoreDeps> = {}): DoctorCoreDeps {
     return {
-      getCliPlatformPaths: () => paths,
+      requireProfilePaths: () => paths,
       readGatewayState: async () => undefined,
       isProcessAlive: () => true,
       gatewayStatePath: (p) => join(p.dataDir, "gateway.json"),
@@ -338,6 +344,7 @@ describe("runDoctor — IPC edges", () => {
         writeFileMode: () => {},
         listDir: () => [],
       },
+      diskEncryptionDeps: ENCRYPTED_DISK_DEPS,
       ...over,
     };
   }

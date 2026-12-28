@@ -42,6 +42,14 @@ export function isConfirmChar(cp: number): boolean {
   );
 }
 
+/**
+ * A character a VALUE in a confirm text may hold: {@link isConfirmChar}, and the `+` and `'` that
+ * real logins have (`sam+admin@`, `o'connor@`). Neither may stand in a template's own text.
+ */
+export function isConfirmValueChar(cp: number): boolean {
+  return isConfirmChar(cp) || cp === 0x2b || cp === 0x27;
+}
+
 function isLetter(cp: number): boolean {
   return (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
 }
@@ -213,4 +221,30 @@ function nameParts(name: string): string[] {
  */
 export function isSensitiveFieldName(name: string): boolean {
   return nameParts(name).some((p) => SENSITIVE_WORDS.has(p));
+}
+
+/**
+ * The confirm placeholders, by row, whose name holds a credential word but whose value is an object
+ * identifier the vendor issues, never a credential. Vantage names every object by a "token"
+ * (`bdgt_…` for a budget), and the owner ruled (connectors 0.31.0) that a budget update or delete is
+ * confirmed on the budget's whole token, as every other cloud's budget write is on its whole name.
+ * The connector's schema takes the value only as `[A-Za-z0-9_-]{1,64}` (`tokenArg`), which
+ * `vantage-cost-rows.test.ts` pins against the installed source. Keyed by tool id, so the exemption
+ * reaches no other row and no other field; a field the row's preview marks secret is refused anyway.
+ */
+export const IDENTIFIER_PLACEHOLDERS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  vantage_budget_update: Object.freeze(["budgetToken"]),
+  vantage_budget_delete: Object.freeze(["budgetToken"]),
+});
+
+/**
+ * Whether a confirm placeholder of row `toolId` looks like a credential: {@link isSensitiveFieldName},
+ * unless {@link IDENTIFIER_PLACEHOLDERS} names that exact field for that exact row.
+ */
+export function isCredentialLikePlaceholder(toolId: string, name: string): boolean {
+  if (!isSensitiveFieldName(name)) return false;
+  const exempt = Object.hasOwn(IDENTIFIER_PLACEHOLDERS, toolId)
+    ? IDENTIFIER_PLACEHOLDERS[toolId]
+    : undefined;
+  return !exempt?.includes(name);
 }

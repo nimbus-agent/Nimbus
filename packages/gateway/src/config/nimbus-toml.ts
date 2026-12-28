@@ -35,6 +35,7 @@ export {
   parseNimbusAuditToml,
   parseNimbusSecurityToml,
   parseNimbusUserToml,
+  readSecurityProjectRepos,
 } from "./nimbus-toml/audit-security-user.ts";
 export {
   DEFAULT_NIMBUS_BRIEFS_TOML,
@@ -102,6 +103,13 @@ export {
   parseNimbusGithubToml,
 } from "./nimbus-toml/github.ts";
 export {
+  DEFAULT_NIMBUS_GUARD_TOML,
+  loadNimbusGuardFromConfigDir,
+  type NimbusGuardToml,
+  parseGuardToml,
+  parseNimbusGuardToml,
+} from "./nimbus-toml/guard.ts";
+export {
   DEFAULT_NIMBUS_LAN_TOML,
   loadNimbusLanFromConfigDir,
   loadNimbusLanFromPath,
@@ -116,6 +124,7 @@ export {
   type NimbusLlmLocalRoute,
   type NimbusLlmRemoteVendor,
   type NimbusLlmToml,
+  PREVIOUS_DEFAULT_LOCAL_MODEL,
   parseNimbusTomlLlmSection,
 } from "./nimbus-toml/llm.ts";
 export {

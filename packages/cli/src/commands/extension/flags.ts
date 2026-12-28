@@ -2,11 +2,7 @@ export function hasFlag(args: string[], flag: string): boolean {
   return args.includes(flag);
 }
 
-export function takeFlagValue(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) return undefined;
-  return args[i + 1];
-}
+export { flagValueAfter as takeFlagValue } from "../../lib/flag-parsing.ts";
 
 export function stripFlags(args: string[]): string[] {
   const out: string[] = [];

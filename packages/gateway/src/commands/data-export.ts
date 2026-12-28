@@ -1,12 +1,14 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { wholeAuditLog } from "../audit/audit-export.ts";
 import { buildManifest } from "../db/backup-manifest.ts";
-import { encryptVaultManifestWithKey, type KdfParams } from "../db/data-vault-crypto.ts";
+import { encryptVaultManifestWithKey } from "../db/data-vault-crypto.ts";
 import { writeEncryptedIndexSnapshot } from "../db/index-snapshot.ts";
 import { ensureRecoverySeed } from "../db/recovery-seed.ts";
 import { packBundle } from "../db/tar-bundle.ts";
 import type { LocalIndex } from "../index/local-index.ts";
+import type { KdfParams } from "../util/argon2-kdf.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 export type RunDataExportInput = {
@@ -97,7 +99,7 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
     const profilesPath = join(stage, "profiles.json");
     writeFileSync(profilesPath, "[]");
     const auditPath = join(stage, "audit-chain.json");
-    writeFileSync(auditPath, JSON.stringify(input.index.listAuditWithChain(10_000)));
+    writeFileSync(auditPath, JSON.stringify(wholeAuditLog(input.index)));
 
     const files: Record<string, string> = {
       "vault-manifest.json.enc": vaultPath,

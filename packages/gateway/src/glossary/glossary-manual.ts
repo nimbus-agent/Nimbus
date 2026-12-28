@@ -4,6 +4,7 @@ import type {
   ManualSkip,
   ManualTerm,
 } from "../config/nimbus-toml-glossary-terms.ts";
+import { dbTransaction } from "../db/write.ts";
 import { unprojectTerm } from "./glossary-project.ts";
 import {
   computeTermStats,
@@ -67,7 +68,7 @@ function isUnchanged(
  * mined evidence re-enters the consolidation queue and comes back with a mined
  * definition, while a pure invention sits below the floor, never selected and
  * never projected. Hard deletion would lose the first case entirely, because
- * `discoverPhase` only scans past the watermark and would never re-discover it.
+ * `discoverPhase` only scans past its place and would never re-discover it.
  */
 export function applyManualTerms(
   db: Database,
@@ -139,7 +140,7 @@ export function applyManualTerms(
       serviceSpread: stats.serviceSpread,
       form: existing?.form ?? "phrase",
     });
-    db.transaction(() => {
+    dbTransaction(db, () => {
       upsertManualTerm(db, {
         termKey: term.termKey,
         displayTerm: term.displayTerm,
@@ -154,7 +155,7 @@ export function applyManualTerms(
       // mapping, but its copy is still routed by § 7.1, since its metadata carries top-source
       // titles that may come from local-only items.
       syncTermProjection(db, term.termKey, opts.sets, opts.nowMs, stats);
-    })();
+    });
     added += 1;
   }
 
@@ -165,10 +166,10 @@ export function applyManualTerms(
     // The same transaction `glossary-reconcile.ts` runs for a below-floor
     // term. `demoteTerm` nulls `definition_source`, so a demoted row is no
     // longer selected by `listManualKeys` on the next pass.
-    db.transaction(() => {
+    dbTransaction(db, () => {
       unprojectTerm(db, key);
       demoteTerm(db, key, opts.nowMs);
-    })();
+    });
     removed += 1;
   }
 

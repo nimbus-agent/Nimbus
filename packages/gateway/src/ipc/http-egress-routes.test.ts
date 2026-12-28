@@ -179,11 +179,16 @@ describe("GET /v1/egress", () => {
     expect(body.rows.map((r) => r.id)).toEqual([3, 2]);
   });
 
-  test("an unparseable query value falls back to the default rather than 500ing", async () => {
-    const res = await get("/v1/egress?limit=banana&before=-3", egressToken);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { rows: { id: number }[] };
-    expect(body.rows.map((r) => r.id)).toEqual([5, 4, 3, 2, 1]);
+  // A receipt over the whole ledger for a mistyped `since` answers a question nobody asked.
+  test.each([
+    ["/v1/egress?limit=banana", "limit"],
+    ["/v1/egress?before=-3", "before"],
+    ["/v1/egress?since=12abc", "since"],
+    ["/v1/egress/prove?until=soon", "until"],
+  ])("%s is refused, naming %s", async (path, field) => {
+    const res = await get(path, egressToken);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_request", field });
   });
 
   test("the route appends NO egress row", async () => {

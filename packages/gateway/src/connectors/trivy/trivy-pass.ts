@@ -34,6 +34,7 @@ import {
   type TrivyMapResult,
   type TrivyRepoRef,
 } from "./trivy-mapping.ts";
+import { encodeTrivyRepoReads } from "./trivy-read-repos.ts";
 
 export const TRIVY_PASS_SERVICE_ID = "trivy";
 const REPO_PATH_KEY = "repo_path";
@@ -155,7 +156,7 @@ function writeRepo(ctx: SyncContext, scan: RepoScan, now: number, totals: WriteT
   if (!scan.result.ok) return;
   for (const f of scan.result.findings) upsertFinding(ctx, f, now);
   totals.upserted += scan.result.findings.length;
-  if (scan.result.capped || scan.result.skipped > 0) return;
+  if (!isWhole(scan.result)) return;
   totals.deleted += ctx.replaceItemSet(
     TRIVY_ITEM_TYPE,
     scan.result.findings.map((f) => f.externalId),
@@ -241,6 +242,20 @@ function skippedOf(scans: readonly RepoScan[]): number {
   return n;
 }
 
+/** Whether a scan gave the repository's whole finding set. */
+const isWhole = (r: TrivyMapResult): boolean => r.ok && !r.capped && r.skipped === 0;
+
+/** Every discovered repository, with whether this pass read it whole; one a stop left unscanned was not. */
+function repoReads(repos: readonly TrivyRepoRef[], scans: readonly RepoScan[]): string {
+  const whole = new Set(scans.filter((s) => isWhole(s.result)).map((s) => s.repo.path));
+  return encodeTrivyRepoReads(
+    repos.map((r) => ({
+      name: r.urn ?? `${TRIVY_PASS_SERVICE_ID}:${r.path}`,
+      whole: whole.has(r.path),
+    })),
+  );
+}
+
 /** A pass that wrote nothing because the connector is being removed (the scheduler discards it). */
 export function trivyAbortedResult(t0: number): SyncResult {
   return {
@@ -275,7 +290,7 @@ export async function runTrivyPass(ctx: SyncContext, deps: TrivyPassDeps): Promi
   }
   const truncated = truncationOf(discovery, outcome.scans);
   return {
-    cursor: null,
+    cursor: repoReads(repos, outcome.scans),
     itemsUpserted: totals.upserted,
     itemsDeleted: totals.deleted,
     hasMore: false,

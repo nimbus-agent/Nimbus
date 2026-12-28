@@ -1,16 +1,15 @@
 import { appendFileSync, mkdirSync } from "node:fs";
-import { platform } from "node:os";
 import { dirname, join } from "node:path";
-import type { Logger } from "pino";
+import type { DestinationStream, Logger } from "pino";
 import pino from "pino";
 
+import { redactForLog } from "../honeytoken/log-redact.ts";
 import { processEnvGet } from "./env-access.ts";
 import {
   OWNER_ONLY_DIR_MODE,
   OWNER_ONLY_FILE_MODE,
   tightenToOwnerOnly,
 } from "./owner-only-mode.ts";
-import { createDarwinPaths, createLinuxPaths, createWindowsPaths } from "./paths.ts";
 
 export function gatewayLogBasename(): string {
   const d = new Date();
@@ -25,25 +24,11 @@ export function gatewayDailyLogPath(logDir: string): string {
 }
 
 /**
- * Today's daily-log path for the host OS, or `null` on an unsupported platform. The single
- * per-OS resolution used by both the emergency logger and the lifecycle diagnostics — the
- * platform branching lives here, in the one file already sanctioned for it.
- *
- * `os` defaults to the host and every production caller omits it. It is a parameter only so each
- * arm is assertable from any runner, not only from the one OS it names — the authoritative coverage
- * run is Linux-only — the same reason `sqlite-runtime.ts`'s `bundledSqlitePath` takes one.
+ * Today's daily log in `logDir`, the folder the caller's resolved paths name. Never throws: the
+ * emergency logger and the lifecycle diagnostics must not resolve paths themselves.
  */
-export function platformDailyLogPath(os: NodeJS.Platform = platform()): string | null {
-  switch (os) {
-    case "win32":
-      return gatewayDailyLogPath(createWindowsPaths().logDir);
-    case "darwin":
-      return gatewayDailyLogPath(createDarwinPaths().logDir);
-    case "linux":
-      return gatewayDailyLogPath(createLinuxPaths().logDir);
-    default:
-      return null;
-  }
+export function platformDailyLogPath(logDir: string): string {
+  return gatewayDailyLogPath(logDir);
 }
 
 const PINO_REDACT_PATHS: readonly string[] = [
@@ -51,12 +36,14 @@ const PINO_REDACT_PATHS: readonly string[] = [
   "*.secret",
   "oauth.*",
   "*.password",
+  "*.passphrase",
   "*.key",
   "apiKey",
   "api_key",
   "token",
   "secret",
   "password",
+  "passphrase",
   "accessToken",
   "refreshToken",
   "bot_token",
@@ -118,6 +105,7 @@ const CREDENTIAL_LABELS: ReadonlySet<string> = new Set([
   "secret",
   "password",
   "passwd",
+  "passphrase",
 ]);
 
 /** A label-shaped word (at most one `_`/`-` join) and its `=`/`:` separator. */
@@ -214,7 +202,10 @@ function pinoLogMethodHook(
   args: unknown[],
   method: (...a: unknown[]) => void,
 ): void {
-  const scrubbed = args.map((a) => (typeof a === "string" ? scrubRedactedValuePatterns(a) : a));
+  // I69 before the patterns: they would replace a decoy unseen.
+  const scrubbed = args
+    .map(redactForLog)
+    .map((a) => (typeof a === "string" ? scrubRedactedValuePatterns(a) : a));
   method.apply(this, scrubbed);
 }
 
@@ -236,15 +227,27 @@ function resolveLogLevel(): string {
   return "warn";
 }
 
+/** The scrubbing every gateway logger has: redacted paths, credential patterns, planted decoys (I69). */
+const SCRUBBING = {
+  redact: [...PINO_REDACT_PATHS],
+  formatters: { log: pinoLogFormatter },
+  hooks: { logMethod: pinoLogMethodHook },
+};
+
+/** The one way to build a gateway logger outside this file: `pino(...)` alone scrubs nothing. */
+export function scrubbedPino(
+  opts: { name?: string; level?: string },
+  dest?: DestinationStream,
+): Logger {
+  return dest === undefined
+    ? pino({ ...opts, ...SCRUBBING })
+    : pino({ ...opts, ...SCRUBBING }, dest);
+}
+
 export function createGatewayPinoLogger(logDir: string): Logger {
   const level = resolveLogLevel();
   const logPath = gatewayDailyLogPath(logDir);
-  const baseOpts = {
-    level,
-    redact: [...PINO_REDACT_PATHS],
-    formatters: { log: pinoLogFormatter },
-    hooks: { logMethod: pinoLogMethodHook },
-  };
+  const baseOpts = { level, ...SCRUBBING };
 
   // Ensure the target directory exists before the async destination opens it. The daily log is
   // best-effort, so directory creation must never throw out of logger construction — mkdirSync can
@@ -285,35 +288,16 @@ export function createGatewayPinoLoggerForStream(
   stream: NodeJS.WritableStream,
   level = "warn",
 ): Logger {
-  return pino(
-    {
-      level,
-      redact: [...PINO_REDACT_PATHS],
-      formatters: { log: pinoLogFormatter },
-      hooks: { logMethod: pinoLogMethodHook },
-    },
-    stream,
-  );
-}
-
-/** Append a fatal line to the HOST's daily log. Best-effort: never throws. */
-export function emergencyGatewayLog(err: unknown): void {
-  emergencyGatewayLogForPlatform(err, platform());
+  return pino({ level, ...SCRUBBING }, stream);
 }
 
 /**
- * {@link emergencyGatewayLog} for an explicit platform, so each arm is assertable from any runner
- * (see {@link platformDailyLogPath}). A separate export rather than a defaulted second parameter on
- * purpose: an error logger is exactly what gets handed to `process.on("uncaughtException", …)`,
- * whose listener receives `(err, origin)` — a defaulted `os` would silently take the origin string
- * as the platform, resolve no log path, and record nothing.
+ * Append a fatal line to today's log in `logDir`. Best-effort: never throws. `logDir` is required so
+ * that this cannot be handed to `process.on("uncaughtException", …)`, whose second argument is a string.
  */
-export function emergencyGatewayLogForPlatform(err: unknown, os: NodeJS.Platform): void {
+export function emergencyGatewayLog(err: unknown, logDir: string): void {
   try {
-    const path = platformDailyLogPath(os);
-    if (path === null) {
-      return;
-    }
+    const path = platformDailyLogPath(logDir);
     mkdirSync(dirname(path), { recursive: true, mode: OWNER_ONLY_DIR_MODE });
     // This can run before boot's directory pass (a failure inside platform setup), so an older
     // install's 0755/0644 must be tightened here too, not only on creation.
@@ -321,7 +305,7 @@ export function emergencyGatewayLogForPlatform(err: unknown, os: NodeJS.Platform
     tightenToOwnerOnly(path);
     // Scrubbed like every pino line (`pinoLogFormatter`): a fatal stack can quote a token.
     const msg = scrubRedactedValuePatterns(
-      err instanceof Error ? (err.stack ?? err.message) : String(err),
+      String(redactForLog(err instanceof Error ? (err.stack ?? err.message) : String(err))),
     );
     appendFileSync(path, `[${new Date().toISOString()}] [gateway] fatal: ${msg}\n`, {
       encoding: "utf8",

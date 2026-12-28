@@ -13,6 +13,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // The IPC proof key file's Windows owner-only create/verify (advapi32/kernel32 via bun:ffi);
   // its pure SDDL check is `platform/owner-only-sddl.ts`, which is NOT exempt.
   { kind: "exact", path: "packages/gateway/src/platform/win32-owner-only-file.ts" },
+  // The named pipe's owner-only rule, and the descriptor calls both files share.
+  { kind: "exact", path: "packages/gateway/src/platform/win32-owner-only-pipe.ts" },
+  { kind: "exact", path: "packages/gateway/src/platform/win32-security-descriptor.ts" },
 
   // ── Platform-gated — OS-specific; a single CI-Linux runner takes one branch per OS ──
   // The rationale is literal: each file below reaches a foreign OS's syscalls/binaries (bwrap,
@@ -274,7 +277,7 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // `platform/assemble/scheduler-mesh-opts.ts`: the scheduler-and-mesh option types, split out of `assemble.ts`.
   { kind: "exact", path: "packages/gateway/src/platform/assemble/scheduler-mesh-opts.ts" },
   // `ipc/server/server.ts`: the JSON-RPC server's socket-listener / connection-lifecycle / error
-  // shell (its 645-line `server.test.ts` already drives the dispatch + handler logic to ~83% line;
+  // shell (`server.test.ts` and its parts already drive the dispatch + handler logic to ~83% line;
   // the residual uncovered lines are unix-socket `listen`/`close` callbacks and connection-error
   // handlers with no in-process seam). Same untestable-socket-shell class as `socket-listeners.ts`.
   // Held below the line floor (85) raise; not relaxed for the branch floor (80, which it clears).

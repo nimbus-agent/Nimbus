@@ -225,7 +225,8 @@ function* walkTypeScript(dir: string): Generator<string> {
 
 /**
  * The complete skip list — four entries, each deliberate, NO production module among them:
- *   1. tests           — fixtures legitimately construct the forbidden shapes.
+ *   1. tests           — fixtures legitimately construct the forbidden shapes. `*.test-helpers.ts`
+ *      counts as a test: `audit:boundaries` keeps shipped code from importing one.
  *   2. `.d.ts`         — declarations emit nothing, so they derive no runtime path.
  *   3. `perf/surfaces/**` — bench drivers that spawn source entrypoints; unreachable from a build.
  *   4. `runtime-layout.ts` — the canonical module the rule confines derivation TO. This is the
@@ -234,7 +235,7 @@ function* walkTypeScript(dir: string): Generator<string> {
  * Enumerated here so the gate cannot silently grow a fifth.
  */
 function isExempt(rel: string): boolean {
-  if (rel.endsWith(".test.ts") || rel.endsWith(".test.tsx")) return true;
+  if (/\.(?:test|test-helpers)\.tsx?$/.test(rel)) return true;
   if (rel.endsWith(".d.ts")) return true;
   if (rel.startsWith(DEV_ONLY_PREFIX)) return true;
   return rel === CANONICAL_MODULE;

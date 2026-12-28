@@ -304,14 +304,16 @@ jobs:
 
       - name: Run cargo audit (packages/ui/src-tauri)
         working-directory: packages/ui/src-tauri
-        # No `--ignore` flags. The two this step carried (RUSTSEC-2026-0194 and
-        # RUSTSEC-2026-0195, quick-xml 0.39.4) were retired at the tauri 2.12.1
-        # bump: plist and wayland-scanner now resolve quick-xml 0.41/0.42, past
-        # the fix. Two informational advisories still print as allowed warnings
+        # One `--ignore`: zbus 5 (RUSTSEC-2026-0724), which
+        # tauri-plugin-single-instance still asks for; deny.toml has the reason
+        # and when to delete both. The two this step carried before
+        # (RUSTSEC-2026-0194 and RUSTSEC-2026-0195, quick-xml 0.39.4) were
+        # retired at the tauri 2.12.1 bump: plist and wayland-scanner now
+        # resolve quick-xml 0.41/0.42, past the fix. Two informational advisories still print as allowed warnings
         # and do not fail the step: proc-macro-error (unmaintained) and glib 0.18
         # (unsound), both transitive via the Linux gtk3 stack. Keep any future
         # ignore here in step with deny.toml's list, which has the rationale.
-        run: cargo audit
+        run: cargo audit --ignore RUSTSEC-2026-0724
 
   cargo-deny:
     # Skipped on PRs that touch no Rust. This name is a literal with no `${{ }}`
@@ -348,11 +350,10 @@ jobs:
       # the step that failed (a static.rust-lang.org TLS reset), taking the job
       # down before cargo-deny ever ran. Do not re-add it.
       - name: Run cargo deny
-        # Pinned to v2.1.1, which bundles cargo-deny 0.20.2 (its Dockerfile's
-        # `deny_version`). An older pin, e2f4ede (v2.0.4), bundled a cargo-deny
-        # that couldn't parse CVSS 4.0 vectors, so the advisory-db sync failed
-        # on e.g. RUSTSEC-2025-0138.
-        uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
+        # The action brings its own cargo-deny (0.22.2 in v2.1.5; `deny_version` in
+        # its Dockerfile). Keep it fresh: the one in v2.0.4 could not parse CVSS 4.0
+        # vectors, so the advisory-db sync failed on e.g. RUSTSEC-2025-0138.
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: packages/ui/src-tauri/Cargo.toml
           # `all` = check advisories, bans, licenses, sources.
@@ -408,8 +409,14 @@ jobs:
             echo "rust=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
-          if git diff --name-only "${base}" HEAD \
-            | grep -qE '^(packages/ui/src-tauri/|rust-toolchain\.toml$|\.github/workflows/security\.yml$)'; then
+          if ! changed=$(git diff --name-only "${base}" HEAD); then
+            echo "the changed files cannot be read — running the Rust scans"
+            echo "rust=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          # A here-string, not a pipe: `grep -q` ends at the first match, `git diff` can then fail
+          # with a broken pipe, and under `pipefail` that reads as "no Rust change".
+          if grep -qE '^(packages/ui/src-tauri/|rust-toolchain\.toml$|\.github/actions/setup-rust-toolchain/|\.github/workflows/security\.yml$)' <<<"${changed}"; then
             echo "rust=true" >> "${GITHUB_OUTPUT}"
           else
             echo "rust=false" >> "${GITHUB_OUTPUT}"
@@ -451,10 +458,14 @@ jobs:
   # Push and schedule runs on `main` only: a PR run that fails is that PR's own
   # business and already visible on it. Keyed on the issue TITLE, so a
   # red streak is one issue, not one per night.
+  #
+  # `!cancelled()`, not `always()`: a run that somebody cancelled says nothing
+  # about `main`. Cancelling the runs of superseded merges opened three of these
+  # issues on 2026-12-28, each closed again by the next run.
   main-health-alert:
     name: Report Security status on main
     if: >-
-      always() && github.ref == 'refs/heads/main'
+      !cancelled() && github.ref == 'refs/heads/main'
       && (github.event_name == 'push' || github.event_name == 'schedule')
     needs: [audit, trivy-scan, gateway-security-contracts, cargo-audit, cargo-deny, gitleaks]
     # One at a time, repo-wide. The workflow-level group is per-COMMIT on push, so

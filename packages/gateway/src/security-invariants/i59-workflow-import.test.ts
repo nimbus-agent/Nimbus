@@ -102,7 +102,8 @@ describe("I59 - a workflow from outside this install enters only through importW
     expect(prompts).toBe(1);
     const src = stripComments(await read("packages/gateway/src/engine/executor.ts"));
     expect(src).toMatch(/isOwnerOnlyActionType\(action\.type\)/);
-    expect(src).toMatch(/type === "workflow\.import"/);
+    const predicate = await read("packages/gateway/src/engine/executor/hitl-required.ts");
+    expect(stripComments(predicate)).toMatch(/type === "workflow\.import"/);
   });
 
   test("a prompt-text type is shown and recorded the same way at all three sites (usesPromptText)", async () => {
@@ -214,7 +215,7 @@ describe("I59 - a workflow from outside this install enters only through importW
     expect(fn.indexOf("verifyBundle(")).toBeGreaterThan(-1);
     expect(fn.indexOf("verifyBundle(")).toBeLessThan(fn.indexOf("floorFor("));
     expect(fn.indexOf("deps.askOwner(")).toBeLessThan(fn.indexOf("commit(deps"));
-    expect(core).toContain("db.transaction(");
+    expect(core).toContain("dbTransaction(db");
   });
 
   test("the bundle is verified over the domain-tagged canonical body, and its steps must already be canonical", async () => {

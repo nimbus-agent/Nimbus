@@ -2,6 +2,7 @@ import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import type { IncidentLink } from "../engine/incident-link.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import type { PlannedAction } from "../engine/types.ts";
+import { redactHoneytokens } from "../honeytoken/match.ts";
 import { isCaptureId } from "../mcp-sink/capture-id.ts";
 import type { EgressSourceType } from "./egress-source-type.ts";
 
@@ -75,8 +76,9 @@ export interface EgressAgent {
   readonly label: string | null;
 }
 
-/** The label cut to {@link AGENT_LABEL_SUMMARY_UNITS}, never ending on half a surrogate pair. */
-function clampAgentLabel(label: string | null): string | null {
+/** The label without a planted decoy (I69), cut to {@link AGENT_LABEL_SUMMARY_UNITS}, never ending on half a surrogate pair. */
+function clampAgentLabel(own: string | null): string | null {
+  const label = own === null ? null : redactHoneytokens(own);
   if (label === null || label.length <= AGENT_LABEL_SUMMARY_UNITS) return label;
   const cut = label.slice(0, AGENT_LABEL_SUMMARY_UNITS);
   const last = cut.codePointAt(cut.length - 1) ?? 0;

@@ -26,6 +26,10 @@ export function isNamespaceNotFound(e: unknown, namespace: string): boolean {
 }
 
 export function notConfiguredMessage(f: OptionalFeature): string {
+  // The gateway starts SCIM only inside its identity feature, so `[scim]` alone is not enough.
+  if (f.section === "scim") {
+    return "scim is not configured (it needs enabled = true under both [identity] and [scim] in nimbus.toml; restart the gateway after a change)";
+  }
   return `${f.feature} is not configured (add [${f.section}] to nimbus.toml)`;
 }
 

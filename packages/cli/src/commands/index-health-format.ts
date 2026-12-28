@@ -153,9 +153,12 @@ function confidenceBlock(r: IndexHealthReport, opts: FormatOptions): string[] {
 
 export function formatIndexHealth(r: IndexHealthReport, opts: FormatOptions): string {
   const lines: string[] = ["", "Index health", ""];
+  // Counted, not `r.connectors.length`: that list also holds every connector with a sync row and
+  // no items, so one folder's 36 items read as "36 across 123 connector(s)".
+  const holding = r.connectors.filter((c) => c.items > 0).length;
   lines.push(
     ...confidenceBlock(r, opts),
-    `  Items        ${num(r.totalItems)} across ${num(r.connectors.length)} connector(s)`,
+    `  Items        ${num(r.totalItems)} in ${num(holding)} of ${num(r.connectors.length)} connector(s)`,
     "",
   );
 

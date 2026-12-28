@@ -20,8 +20,11 @@ describe("runRssIdleOnce", () => {
         },
       },
     );
-    expect(samples.length).toBeGreaterThanOrEqual(3);
-    expect(pidCalls).toBeGreaterThanOrEqual(3);
-    expect(samples[0]).toBeGreaterThan(99_000_000);
+    // How many readings fit in the window is up to the machine's timers, and the sampler's own
+    // test counts them against a fake clock. Here every reading has to come back, in order.
+    expect(pidCalls).toBeGreaterThanOrEqual(1);
+    expect(samples).toEqual(
+      Array.from({ length: pidCalls }, (_, i) => 100_000_000 + (i + 1) * 1_000),
+    );
   });
 });

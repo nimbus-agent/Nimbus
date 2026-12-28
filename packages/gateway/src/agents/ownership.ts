@@ -178,7 +178,7 @@ function buildGaps(args: {
     detail:
       "Blame measures who wrote lines, not who is accountable. CODEOWNERS and on-call rotations " +
       "are not factored into this ranking (CODEOWNERS is shown separately when indexed), and " +
-      "reviewer data (`reviewed` edges from GitHub PR reviews) is not either — so this is " +
+      "reviewer data (who reviewed which GitHub pull request) is not either — so this is " +
       "authorship-derived ownership.",
     remediation: "Treat the ranking as a starting point for who to ask, not as an approval list.",
   });
@@ -222,9 +222,9 @@ function itemGapFor(itemUrl: string, reason: "not_indexed" | "no_entity" | "no_s
   if (reason === "no_entity") {
     return {
       category: "missing_entity_type",
-      detail: `\`${itemUrl}\` is indexed but has no graph entity, so it rolls up to nothing.`,
+      detail: `\`${itemUrl}\` is indexed but not linked to a service or an owner, so there is nothing to roll up.`,
       remediation:
-        "Some indexed types carry no graph entity at all — a Confluence page, a CI run. Ask about the service directly instead.",
+        "Some kinds of item are indexed but never linked to anything — a Confluence page, a CI run. Ask about the service directly instead.",
     };
   }
   return {

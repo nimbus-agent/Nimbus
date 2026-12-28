@@ -10,7 +10,8 @@ nimbus extension keygen
 ```
 
 This writes an Ed25519 private key to `~/.nimbus/publisher-key` (or
-`--out <path>`) and prints the public key. `--force` overwrites an existing key.
+`--out <path>`), writes the public key beside it as `<path>.pub`, and prints it.
+`--force` overwrites existing key files.
 Keep the private key; it is the only thing that can publish as you.
 
 ## Sign
@@ -24,6 +25,15 @@ nimbus extension sign .
 re-key a manifest that names a different key, and refuses a malformed
 `funding` or `license`. Re-sign after any change to the manifest, and bump
 `version` for each publish: a published `<id>@<version>` is never overwritten.
+
+## Try it in your own Gateway
+
+```bash
+nimbus extension install . --publisher-key ~/.nimbus/publisher-key.pub
+```
+
+A folder is installed without its top-level `node_modules/` and `.git/`: an
+extension runs from its bundle alone.
 
 ## Pack (optional)
 
@@ -84,7 +94,7 @@ Readwise, and this page promises no listing.
 
 ## Reference
 
-- [`nimbus extension keygen`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-extension-keygen---out-path---force), [`sign`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-extension-sign-ext-dir---key-path), [`pack`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-extension-pack-dir---out-file)
-- [`nimbus extension key rotate|revoke`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-extension-key-rotaterevoke)
-- [`nimbus extension publish`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-extension-publish-dir---registry-repo-ownerrepo---clone-path---channel-stablebeta---statement-file---no-pr)
+- [`nimbus extension keygen`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/extension-authoring.md#nimbus-extension-keygen---out-path---force), [`sign`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/extension-authoring.md#nimbus-extension-sign-ext-dir---key-path), [`pack`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/extension-authoring.md#nimbus-extension-pack-dir---out-file)
+- [`nimbus extension key rotate|revoke`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/extension-authoring.md#nimbus-extension-key-rotaterevoke)
+- [`nimbus extension publish`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/extension-authoring.md#nimbus-extension-publish-dir---registry-repo-ownerrepo---clone-path---channel-stablebeta---statement-file---no-pr)
 - [Hosting an extension registry](https://github.com/nimbus-agent/Nimbus/blob/main/docs/registry-hosting.md)

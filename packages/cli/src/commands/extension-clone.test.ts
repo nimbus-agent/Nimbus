@@ -1,122 +1,29 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { packExtensionDir } from "@nimbus-dev/registry-format";
 import { create as tarCreate } from "tar";
 
-import type { IPCClient } from "../ipc-client/index.ts";
-import { type CloneDeps, isStrictlyInside, runExtensionClone } from "./extension-clone.ts";
+import { isStrictlyInside, runExtensionClone } from "./extension-clone.ts";
+import {
+  baseManifest,
+  ESC,
+  FINGERPRINT,
+  readJson,
+  reply,
+  setupExtensionCloneTests,
+} from "./testing/extension-clone.test-helpers.ts";
 
-const ESC = String.fromCodePoint(0x1b);
-const FINGERPRINT = "ab12cd34ef56";
-
-let tmp: string;
-let cwd: string;
-let workTmp: string;
-
-beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), "nimbus-clone-test-"));
-  cwd = join(tmp, "cwd");
-  workTmp = join(tmp, "work");
-  mkdirSync(cwd);
-  mkdirSync(workTmp);
-});
-
-afterEach(() => {
-  rmSync(tmp, { recursive: true, force: true });
-});
-
-function baseManifest(id: string): Record<string, unknown> {
-  return {
-    id,
-    displayName: "Tool",
-    version: "1.2.3",
-    entry: "dist/index.js",
-    license: "MIT",
-    repository: "acme/tool",
-    publisher: { id: "acme-pub", key: "PUBKEY" },
-    signature: "SIGNATURE",
-  };
-}
-
-interface Staged {
-  archivePath: string;
-  sha: string;
-  stageDir: string;
-}
-
-/** Builds a real `.tgz` at `<tmp>/data/registry-clone-staging/c-test/package.tgz`. */
-async function stage(manifest: Record<string, unknown>, stagePath?: string): Promise<Staged> {
-  const src = mkdtempSync(join(tmp, "src-"));
-  mkdirSync(join(src, "dist", "lib"), { recursive: true });
-  writeFileSync(join(src, "nimbus.extension.json"), JSON.stringify(manifest, null, 2));
-  writeFileSync(join(src, "dist", "index.js"), "export {};\n");
-  writeFileSync(join(src, "dist", "lib", "util.js"), "export const x = 1;\n");
-  writeFileSync(join(src, "README.md"), "# Tool\n");
-  const archivePath =
-    stagePath ?? join(tmp, "data", "registry-clone-staging", "c-test", "package.tgz");
-  const stageDir = join(archivePath, "..");
-  mkdirSync(stageDir, { recursive: true });
-  await packExtensionDir(src, archivePath);
-  const sha = createHash("sha256").update(readFileSync(archivePath)).digest("hex");
-  return { archivePath, sha, stageDir };
-}
-
-function reply(s: Staged, over: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    id: "acme/tool",
-    version: "1.2.3",
-    channel: "stable",
-    registry: "main",
-    publisherId: "acme-pub",
-    keyFingerprint: FINGERPRINT,
-    verifiedPublisher: { github: "acme", verifiedAt: "2026-10-01T00:00:00.000Z" },
-    packageSha256: s.sha,
-    archivePath: s.archivePath,
-    ...over,
-  };
-}
-
-function harness(opts: { reply?: Record<string, unknown>; error?: Error } = {}) {
-  const calls: Array<{ method: string; params: unknown }> = [];
-  let out = "";
-  let err = "";
-  const client = {
-    call: async (method: string, params: unknown) => {
-      calls.push({ method, params });
-      if (opts.error !== undefined) throw opts.error;
-      if (method === "registry.cloneSource") return opts.reply;
-      throw new Error(`unexpected ${method}`);
-    },
-  } as unknown as IPCClient;
-  const deps: CloneDeps = {
-    client,
-    cwd,
-    tmpDir: workTmp,
-    now: () => new Date("2026-11-04T12:00:00.000Z"),
-    log: (s) => {
-      out += s;
-    },
-    err: (s) => {
-      err += s;
-    },
-  };
-  return { deps, calls, out: () => out, err: () => err };
-}
-
-function readJson(path: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-}
+const fixture = setupExtensionCloneTests();
+const { stage, harness } = fixture;
 
 describe("nimbus extension clone", () => {
   test("copies every file, strips the publisher identity, writes CLONED_FROM.md", async () => {
@@ -124,7 +31,7 @@ describe("nimbus extension clone", () => {
     const h = harness({ reply: reply(s) });
     const code = await runExtensionClone(["acme/tool"], h.deps);
     expect(code).toBe(0);
-    const into = join(cwd, "tool");
+    const into = join(fixture.cwd, "tool");
     for (const f of ["nimbus.extension.json", "dist/index.js", "dist/lib/util.js", "README.md"]) {
       expect(existsSync(join(into, f))).toBe(true);
     }
@@ -174,7 +81,7 @@ describe("nimbus extension clone", () => {
   test("--publisher gives the copy a new id and publisher", async () => {
     const s = await stage(baseManifest("acme/tool"));
     const h = harness({ reply: reply(s) });
-    const into = join(tmp, "mine");
+    const into = join(fixture.tmp, "mine");
     const code = await runExtensionClone(
       ["acme/tool", "--publisher", "acme", "--into", into],
       h.deps,
@@ -195,7 +102,7 @@ describe("nimbus extension clone", () => {
     const h = harness({ reply: reply(s) });
     const code = await runExtensionClone(["acme/tool", "--publisher", "bob"], h.deps);
     expect(code).toBe(0);
-    const m = readJson(join(cwd, "tool", "nimbus.extension.json"));
+    const m = readJson(join(fixture.cwd, "tool", "nimbus.extension.json"));
     expect(m["id"]).toBe("bob/tool");
     expect(m["publisher"]).toEqual({ id: "bob" });
   });
@@ -205,7 +112,7 @@ describe("nimbus extension clone", () => {
     const h = harness({ reply: reply(s, { id: "tool" }) });
     const code = await runExtensionClone(["tool", "--publisher", "acme"], h.deps);
     expect(code).toBe(0);
-    const m = readJson(join(cwd, "tool", "nimbus.extension.json"));
+    const m = readJson(join(fixture.cwd, "tool", "nimbus.extension.json"));
     expect(m["id"]).toBe("acme/tool");
   });
 
@@ -230,7 +137,7 @@ describe("nimbus extension clone", () => {
   });
 
   test("a non-empty --into is refused before any IPC", async () => {
-    const into = join(tmp, "busy");
+    const into = join(fixture.tmp, "busy");
     mkdirSync(into);
     writeFileSync(join(into, "keep.txt"), "x");
     const h = harness({});
@@ -241,7 +148,7 @@ describe("nimbus extension clone", () => {
   });
 
   test("a file at --into is refused before any IPC", async () => {
-    const into = join(tmp, "afile");
+    const into = join(fixture.tmp, "afile");
     writeFileSync(into, "x");
     const h = harness({});
     expect(await runExtensionClone(["acme/tool", "--into", into], h.deps)).toBe(2);
@@ -250,9 +157,9 @@ describe("nimbus extension clone", () => {
   });
 
   test("a symlink at --into is refused before any IPC", async () => {
-    const target = join(tmp, "target");
+    const target = join(fixture.tmp, "target");
     mkdirSync(target);
-    const into = join(tmp, "link");
+    const into = join(fixture.tmp, "link");
     try {
       symlinkSync(target, into, "junction");
     } catch {
@@ -266,7 +173,7 @@ describe("nimbus extension clone", () => {
   });
 
   test("an existing empty --into is refused before any IPC", async () => {
-    const into = join(tmp, "empty");
+    const into = join(fixture.tmp, "empty");
     mkdirSync(into);
     const h = harness({});
     expect(await runExtensionClone(["acme/tool", "--into", into], h.deps)).toBe(2);
@@ -275,7 +182,7 @@ describe("nimbus extension clone", () => {
   });
 
   test("a missing parent of --into is refused before any IPC", async () => {
-    const into = join(tmp, "no", "such", "dir");
+    const into = join(fixture.tmp, "no", "such", "dir");
     const h = harness({});
     expect(await runExtensionClone(["acme/tool", "--into", into], h.deps)).toBe(2);
     expect(h.calls).toHaveLength(0);
@@ -283,7 +190,7 @@ describe("nimbus extension clone", () => {
   });
 
   test("an --into below a file (ENOTDIR on POSIX) is refused before any IPC", async () => {
-    const file = join(tmp, "plain");
+    const file = join(fixture.tmp, "plain");
     writeFileSync(file, "x");
     const into = join(file, "sub");
     const h = harness({});
@@ -302,7 +209,7 @@ describe("nimbus extension clone", () => {
   );
 
   test("an archivePath outside the staging shape is neither read nor removed", async () => {
-    const elsewhere = join(tmp, "elsewhere", "c-test", "package.tgz");
+    const elsewhere = join(fixture.tmp, "elsewhere", "c-test", "package.tgz");
     const s = await stage(baseManifest("acme/tool"), elsewhere);
     const sentinel = join(s.stageDir, "sentinel.txt");
     writeFileSync(sentinel, "keep");
@@ -313,7 +220,7 @@ describe("nimbus extension clone", () => {
     );
     expect(existsSync(s.archivePath)).toBe(true);
     expect(readFileSync(sentinel, "utf8")).toBe("keep");
-    expect(existsSync(join(cwd, "tool"))).toBe(false);
+    expect(existsSync(join(fixture.cwd, "tool"))).toBe(false);
   });
 
   test.each([
@@ -324,7 +231,7 @@ describe("nimbus extension clone", () => {
     const h = harness({
       reply: {
         ...reply({ archivePath: "", sha: "", stageDir: "" }),
-        archivePath: _label === "a relative path" ? rel : join(tmp, rel),
+        archivePath: _label === "a relative path" ? rel : join(fixture.tmp, rel),
       },
     });
     expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(1);
@@ -336,7 +243,7 @@ describe("nimbus extension clone", () => {
     const h = harness({ reply: reply(s, { packageSha256: "0".repeat(64) }) });
     expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(1);
     expect(h.err()).toContain("the staged package changed before it was read; nothing was written");
-    expect(existsSync(join(cwd, "tool"))).toBe(false);
+    expect(existsSync(join(fixture.cwd, "tool"))).toBe(false);
     expect(existsSync(s.archivePath)).toBe(false);
   });
 
@@ -361,153 +268,6 @@ describe("nimbus extension clone", () => {
     await expect(runExtensionClone(["acme/tool"], h.deps)).rejects.toThrow("socket closed");
   });
 
-  test.each([
-    [
-      "absent",
-      undefined,
-      "License: not declared",
-      "Warning: no licence is declared; make sure the licence lets you modify and redistribute this code.",
-    ],
-    [
-      "malformed",
-      "MIT AND",
-      "License: (invalid, ignored)",
-      "Warning: the declared licence is malformed; make sure the licence lets you modify and redistribute this code.",
-    ],
-    [
-      "non-OSI",
-      "MIT OR LicenseRef-acme OR Proprietary-X",
-      "License: MIT OR LicenseRef-acme OR Proprietary-X",
-      "Warning: LicenseRef-acme, Proprietary-X is not an OSI-approved licence id; make sure the licence lets you modify and redistribute this code.",
-    ],
-  ])("licence %s warns", async (_label, license, licenseLine, warning) => {
-    const manifest = baseManifest("acme/tool");
-    if (license === undefined) delete manifest["license"];
-    else manifest["license"] = license;
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s) });
-    expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(0);
-    expect(h.out()).toContain(`${licenseLine}\n`);
-    expect(h.out()).toContain(`${warning}\n`);
-  });
-
-  test("no repository prints the built-JavaScript note; unverified publisher", async () => {
-    const manifest = baseManifest("acme/tool");
-    delete manifest["repository"];
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s, { verifiedPublisher: null }) });
-    expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(0);
-    expect(h.out()).toContain(
-      "This copy is built JavaScript (dist/); the package names no source repository.",
-    );
-    expect(h.out()).toContain(`(key ${FINGERPRINT}), Unverified publisher`);
-    const notes = readFileSync(join(cwd, "tool", "CLONED_FROM.md"), "utf8");
-    expect(notes).not.toContain("github.com");
-  });
-
-  test("reply strings are printed cleaned", async () => {
-    const s = await stage(baseManifest("acme/tool"));
-    const h = harness({
-      reply: reply(s, {
-        registry: `ma${ESC}[2Jin`,
-        publisherId: `acme${ESC}-pub`,
-        verifiedPublisher: { github: `ac${ESC}me`, verifiedAt: "2026-10-01T00:00:00.000Z" },
-      }),
-    });
-    expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(0);
-    expect(h.out()).not.toContain(ESC);
-    expect(h.out()).toContain("from ma[2Jin into");
-    expect(h.out()).toContain("Original publisher: acme-pub");
-    expect(h.out()).toContain("Verified publisher: @acme");
-    expect(readFileSync(join(cwd, "tool", "CLONED_FROM.md"), "utf8")).not.toContain(ESC);
-  });
-
-  test("--json prints the shape", async () => {
-    const manifest = baseManifest("acme/tool");
-    manifest["license"] = "LicenseRef-acme";
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s) });
-    const into = join(tmp, "j");
-    expect(
-      await runExtensionClone(
-        ["acme/tool", "--json", "--into", into, "--publisher", "bob"],
-        h.deps,
-      ),
-    ).toBe(0);
-    const j = JSON.parse(h.out()) as Record<string, unknown>;
-    expect(j).toEqual({
-      id: "acme/tool",
-      version: "1.2.3",
-      registry: "main",
-      into,
-      publisherId: "acme-pub",
-      keyFingerprint: FINGERPRINT,
-      verifiedPublisher: { github: "acme", verifiedAt: "2026-10-01T00:00:00.000Z" },
-      license: "LicenseRef-acme",
-      licenseWarning: "LicenseRef-acme is not an OSI-approved licence id",
-      repository: "acme/tool",
-      newId: "bob/tool",
-      fundingRemoved: false,
-    });
-  });
-
-  test("--publisher removes the original publisher's funding and says so", async () => {
-    const manifest = baseManifest("acme/tool");
-    manifest["funding"] = [{ url: "https://github.com/sponsors/acme" }];
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s) });
-    expect(await runExtensionClone(["acme/tool", "--publisher", "bob"], h.deps)).toBe(0);
-    const m = readJson(join(cwd, "tool", "nimbus.extension.json"));
-    expect(m["funding"]).toBeUndefined();
-    const out = h.out();
-    expect(out).toContain(
-      "Source: https://github.com/acme/tool\nFunding links were removed; add your own before you publish.\n",
-    );
-  });
-
-  test("--publisher --json reports fundingRemoved true", async () => {
-    const manifest = baseManifest("acme/tool");
-    manifest["funding"] = [{ url: "https://github.com/sponsors/acme" }];
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s) });
-    expect(await runExtensionClone(["acme/tool", "--json", "--publisher", "bob"], h.deps)).toBe(0);
-    expect((JSON.parse(h.out()) as Record<string, unknown>)["fundingRemoved"]).toBe(true);
-    expect(readJson(join(cwd, "tool", "nimbus.extension.json"))["funding"]).toBeUndefined();
-  });
-
-  test("without --publisher the funding is kept and nothing is said", async () => {
-    const manifest = baseManifest("acme/tool");
-    manifest["funding"] = [{ url: "https://github.com/sponsors/acme" }];
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s) });
-    expect(await runExtensionClone(["acme/tool", "--json"], h.deps)).toBe(0);
-    expect((JSON.parse(h.out()) as Record<string, unknown>)["fundingRemoved"]).toBe(false);
-    expect(readJson(join(cwd, "tool", "nimbus.extension.json"))["funding"]).toEqual([
-      { url: "https://github.com/sponsors/acme" },
-    ]);
-  });
-
-  test("a --publisher clone with no funding says nothing about it", async () => {
-    const s = await stage(baseManifest("acme/tool"));
-    const h = harness({ reply: reply(s) });
-    expect(await runExtensionClone(["acme/tool", "--publisher", "bob"], h.deps)).toBe(0);
-    expect(h.out()).not.toContain("Funding links");
-  });
-
-  test("--json with no publisher, licence or repository gives nulls", async () => {
-    const manifest = baseManifest("acme/tool");
-    delete manifest["repository"];
-    const s = await stage(manifest);
-    const h = harness({ reply: reply(s, { verifiedPublisher: null }) });
-    expect(await runExtensionClone(["acme/tool", "--json"], h.deps)).toBe(0);
-    const j = JSON.parse(h.out()) as Record<string, unknown>;
-    expect(j["licenseWarning"]).toBeNull();
-    expect(j["repository"]).toBeNull();
-    expect(j["newId"]).toBeNull();
-    expect(j["verifiedPublisher"]).toBeNull();
-    expect(j["license"]).toBe("MIT");
-  });
-
   test("a package clone cannot inspect does not create --into", async () => {
     const s = await stage(baseManifest("acme/tool"));
     // Overwrite the archive with junk and point the sha at the junk, so only inspect fails.
@@ -515,17 +275,17 @@ describe("nimbus extension clone", () => {
     const sha = createHash("sha256").update("not a tarball").digest("hex");
     const h = harness({ reply: reply(s, { packageSha256: sha }) });
     expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(1);
-    expect(existsSync(join(cwd, "tool"))).toBe(false);
+    expect(existsSync(join(fixture.cwd, "tool"))).toBe(false);
     expect(existsSync(s.archivePath)).toBe(false);
   });
 
   test("a failure after --into was created removes it", async () => {
     // The same file listed twice: inspect accepts it, the second copy fails with EEXIST.
-    const src = mkdtempSync(join(tmp, "dup-"));
+    const src = mkdtempSync(join(fixture.tmp, "dup-"));
     mkdirSync(join(src, "dist"));
     writeFileSync(join(src, "nimbus.extension.json"), JSON.stringify(baseManifest("acme/tool")));
     writeFileSync(join(src, "dist", "index.js"), "export {};\n");
-    const archivePath = join(tmp, "data", "registry-clone-staging", "c-dup", "package.tgz");
+    const archivePath = join(fixture.tmp, "data", "registry-clone-staging", "c-dup", "package.tgz");
     mkdirSync(join(archivePath, ".."), { recursive: true });
     await tarCreate({ gzip: true, file: archivePath, cwd: src, portable: true }, [
       "nimbus.extension.json",
@@ -536,7 +296,7 @@ describe("nimbus extension clone", () => {
     const h = harness({ reply: reply({ archivePath, sha, stageDir: "" }) });
     expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(1);
     expect(h.err()).toContain("could not write the copy");
-    expect(existsSync(join(cwd, "tool"))).toBe(false);
+    expect(existsSync(join(fixture.cwd, "tool"))).toBe(false);
   });
 
   test("a manifest naming another id is refused before --into is created", async () => {
@@ -546,15 +306,21 @@ describe("nimbus extension clone", () => {
     expect(h.err()).toContain(
       "the package's manifest names evil/other, not acme/tool; nothing was written",
     );
-    expect(existsSync(join(cwd, "tool"))).toBe(false);
+    expect(existsSync(join(fixture.cwd, "tool"))).toBe(false);
   });
 
   test("an unreadable staged archive writes nothing", async () => {
-    const archivePath = join(tmp, "data", "registry-clone-staging", "c-gone", "package.tgz");
+    const archivePath = join(
+      fixture.tmp,
+      "data",
+      "registry-clone-staging",
+      "c-gone",
+      "package.tgz",
+    );
     const h = harness({ reply: reply({ archivePath, sha: "0".repeat(64), stageDir: "" }) });
     expect(await runExtensionClone(["acme/tool"], h.deps)).toBe(1);
     expect(h.err()).toContain("the staged package could not be read; nothing was written");
-    expect(existsSync(join(cwd, "tool"))).toBe(false);
+    expect(existsSync(join(fixture.cwd, "tool"))).toBe(false);
   });
 
   test.each([

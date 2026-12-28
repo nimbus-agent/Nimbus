@@ -7,9 +7,9 @@ import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { runPeople } from "./people.ts";
 import { runQuery } from "./query.ts";
 
-// The three commands exactly as the docs give them — `docs/cli-reference.md` (§ `nimbus query` →
-// "Negation predicates" and § `nimbus people list`). The design spec that also carried these three
-// invocations verbatim was deleted once the work shipped, so `cli-reference.md` is now the single
+// The three commands exactly as the docs give them — `docs/cli/asking.md` (§ `nimbus query` →
+// "Negation predicates") and `docs/cli/people.md` (§ `nimbus people list`). The design spec that also carried these three
+// invocations verbatim was deleted once the work shipped, so those two pages are now the single
 // documented source this pin covers. If a doc example stops parsing, this file fails —
 // which is the point. Keep the arrays below and the doc examples identical; a doc example that
 // drifts out of this list is unpinned again.
@@ -24,10 +24,10 @@ const DOCUMENTED = [
 // per-platform in `packages/cli/src/paths.ts` and is deliberately NOT moved by
 // `NIMBUS_CONFIG_DIR` — that comment ("Only `configDir` moves") is pinned by
 // `paths.test.ts`'s "leaves dataDir alone" case, and verified again here: probing
-// `getCliPlatformPaths()` with only `NIMBUS_CONFIG_DIR` set left `dataDir` pointed at the
+// `requireProfilePaths()` with only `NIMBUS_CONFIG_DIR` set left `dataDir` pointed at the
 // real per-user data directory. Isolating this test therefore means overriding the env var
 // that actually feeds `dataDir` on the platform the test runs on: `LOCALAPPDATA` (+
-// `APPDATA`, required or `getCliPlatformPaths` throws) on win32, `HOME` on darwin (consumed
+// `APPDATA`, required or `requireProfilePaths` throws) on win32, `HOME` on darwin (consumed
 // by `os.homedir()`), `XDG_DATA_HOME` everywhere else. Overriding all four is harmless on
 // every OS and keeps the test from depending on whether a real gateway happens to be
 // running on the machine it executes on.

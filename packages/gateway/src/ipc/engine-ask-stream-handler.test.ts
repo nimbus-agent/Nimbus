@@ -29,6 +29,7 @@ function makeRegistry(): StreamRegistry {
     },
     has: (id) => map.has(id),
     size: () => map.size,
+    askCount: () => map.size,
   };
 }
 
@@ -40,7 +41,11 @@ describe("createAskStreamHandler", () => {
       registry,
       randomId: () => "stream-test-1",
       sessionWriteNotification: (n) => notifications.push(n),
-      runWithRequestContext: async (_ctx, fn) => fn(),
+      runWithRequestContext: async (ctx, fn) => {
+        expect(ctx).toEqual({ askStream: { streamId: "stream-test-1", clientId: "client-1" } });
+        return fn();
+      },
+      isOwnerConnection: () => true,
       agentInvokeHandler: async (ctx) => {
         ctx.sendChunk?.("hello");
         ctx.sendChunk?.(" world");
@@ -58,6 +63,28 @@ describe("createAskStreamHandler", () => {
     expect(done).toBeDefined();
   });
 
+  test("streamDone carries turnSaved only when the gateway set it", async () => {
+    for (const turnSaved of [true, undefined] as const) {
+      const notifications: { method: string; params: Record<string, unknown> }[] = [];
+      const handler = createAskStreamHandler({
+        registry: makeRegistry(),
+        randomId: () => "stream-saved-1",
+        sessionWriteNotification: (n) => notifications.push(n),
+        runWithRequestContext: async (_ctx, fn) => fn(),
+        isOwnerConnection: () => true,
+        agentInvokeHandler: async () => ({
+          reply: "ok",
+          ...(turnSaved === undefined ? {} : { turnSaved }),
+        }),
+      });
+      await handler("client-1", { input: "find files named x" });
+      await new Promise((r) => setTimeout(r, 10));
+      const done = notifications.find((n) => n.method === "engine.streamDone");
+      expect(done?.params["turnSaved"]).toBe(turnSaved);
+      expect(done !== undefined && "turnSaved" in done.params).toBe(turnSaved === true);
+    }
+  });
+
   test("emits typed model metadata when handler returns it", async () => {
     const registry = makeRegistry();
     const notifications: { method: string; params: Record<string, unknown> }[] = [];
@@ -66,6 +93,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-meta-1",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async () => ({
         reply: "ok",
         modelMeta: {
@@ -99,6 +127,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-test-2",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async () => {
         throw new Error("boom");
       },
@@ -119,6 +148,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-cancel-1",
       sessionWriteNotification: (n) => notifications.push(n),
       runWithRequestContext: async (_ctx, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async (ctx) => {
         signalSeen = ctx.signal;
         for (let i = 0; i < 100; i += 1) {
@@ -148,6 +178,7 @@ describe("createAskStreamHandler", () => {
       randomId: () => "stream-cleanup-1",
       sessionWriteNotification: () => undefined,
       runWithRequestContext: async (_c, fn) => fn(),
+      isOwnerConnection: () => true,
       agentInvokeHandler: async () => ({ reply: "done" }),
     };
     const handler = createAskStreamHandler(deps);

@@ -60,9 +60,12 @@ import {
   pickBeforeReaderArgs,
 } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { classifyBeforeStateError, validCapture } from "./before-state/capture.ts";
+import { waitForConnectors } from "./before-state/connector-ready.ts";
 import {
   guardAllows,
   guardApplies,
+  pinOf,
   type Replies,
   readArgs,
   selectFields,
@@ -72,6 +75,8 @@ import { isOutsideOrigin } from "./outside-origin.ts";
 import { serviceOf } from "./service-of.ts";
 import { extractToolInput } from "./tool-input.ts";
 import type { ActionResult, PlannedAction } from "./types.ts";
+
+export { CAPTURE_VALUE_MAX, classifyBeforeStateError } from "./before-state/capture.ts";
 
 /** The prompt never waits longer than this for the current state (both reads together). */
 export const BEFORE_STATE_TIMEOUT_MS = 5000;
@@ -103,6 +108,8 @@ export function isBeforeReadActionType(actionType: string): boolean {
 export interface BeforeReadOps {
   gate(action: PlannedAction): Promise<ActionResult | "proceed">;
   dispatch(action: PlannedAction): Promise<unknown>;
+  /** Waited for (bounded) before the reads' own time starts: see `before-state/connector-ready.ts`. */
+  ready?(action: PlannedAction): Promise<void> | undefined;
 }
 
 export interface BeforeReadOptions {
@@ -215,49 +222,6 @@ const unavailable = (reason: BeforeStateUnavailableReason): ConnectorWriteBefore
   status: "unavailable",
   reason,
 });
-
-/**
- * The fixed reason for a failed read. A tool the dispatcher cannot find (the connector is not
- * configured, or its server lists no such tool) is `not configured`; anything else is `failed`.
- */
-export function classifyBeforeStateError(err: unknown): "not configured" | "failed" {
-  const msg = err instanceof Error ? err.message : "";
-  return msg === "Tool not found" ? "not configured" : "failed";
-}
-
-/** The longest captured value (the store caps the whole record far below the table's own limit). */
-export const CAPTURE_VALUE_MAX = 512;
-
-/**
- * The reader's capture when it is exactly its declared keys, each a non-empty string of at most
- * {@link CAPTURE_VALUE_MAX} characters, else `undefined` (nothing is reported: an undo of this action is then
- * refused for want of a recorded before-state). A throwing `pick` captures nothing and never fails the read.
- */
-function validCapture(
-  reader: BeforeStateReader,
-  replies: Replies,
-): Readonly<Record<string, string>> | undefined {
-  const spec = reader.captures;
-  if (spec === undefined) return undefined;
-  let raw: unknown;
-  try {
-    raw = spec.pick(replies.reply, replies.picked, replies.alsoReply);
-  } catch {
-    return undefined;
-  }
-  if (!isPlainObject(raw)) return undefined;
-  const keys = Object.keys(raw);
-  if (keys.length !== spec.keys.length || !spec.keys.every((k) => keys.includes(k))) {
-    return undefined;
-  }
-  const out: Record<string, string> = {};
-  for (const k of spec.keys) {
-    const v = raw[k];
-    if (typeof v !== "string" || v === "" || v.length > CAPTURE_VALUE_MAX) return undefined;
-    out[k] = v;
-  }
-  return Object.freeze(out);
-}
 
 type GatedRead =
   | { readonly kind: "refused" }
@@ -434,12 +398,13 @@ function finishRead(
 ): BeforeStateOutcome {
   if (stance.guarded && !guardAllows(reader, replies, stance.ctx)) return stance.refusal;
   const shown = selectFields(row, reader, replies);
-  if (shown === undefined) return stance.fail("failed");
+  const pin = pinOf(reader, replies);
+  if (shown?.status !== "ok" || pin === null) return stance.fail("failed");
   if (onCaptured !== undefined) {
     const captured = validCapture(reader, replies);
     if (captured !== undefined) onCaptured(action, captured);
   }
-  return shown;
+  return pin === undefined ? shown : { ...shown, pin };
 }
 
 export function createBeforeStateRunner(options: BeforeStateRunnerOptions = {}): BeforeStateRunner {
@@ -504,7 +469,9 @@ export function createBeforeStateRunner(options: BeforeStateRunnerOptions = {}):
       // 3. The reads to run; none can be built when the reader tool is unlisted or an `args` fails.
       const plan = planReads(row, reader, input, stance.picked, opts.readerUnlisted === true);
       if (plan === undefined) return stance.fail("failed");
-      // 4. The reads, in order, against ONE cap.
+      // 4. The reads, in order, against ONE cap that starts once their connector is running.
+      const start = ops.ready && (() => ops.ready?.(plan.first));
+      await waitForConnectors(start, timers);
       const outcome = await race((spent) => readInOrder(plan.first, plan.second, ops, spent));
       if (outcome.kind === "unavailable") return stance.fail(outcome.reason);
       // 5. The guard's verdict over the replies, then the fields shown (and any capture).

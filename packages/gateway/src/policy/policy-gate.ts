@@ -139,8 +139,14 @@ export class PolicyGate {
     };
   }
 
-  /** Apply a freshly-verified policy (already signature-checked). */
-  applyVerified(policy: OrgPolicy, persisted: PersistedPolicy, pendingRestart: boolean): void {
+  /**
+   * Apply a freshly-verified policy (already signature-checked). Refuses, returning false and keeping
+   * the last valid policy, while the pinned anchor is frozen (`nimbus policy freeze`, V118). Each
+   * caller also checks the freeze BEFORE it persists, so a frozen install never writes an
+   * `org_policy_state` that `rehydrate()` would load; this check is the backstop.
+   */
+  applyVerified(policy: OrgPolicy, persisted: PersistedPolicy, pendingRestart: boolean): boolean {
+    if (this.store.isFrozen()) return false;
     this.active = policy;
     this.state = {
       org: persisted.org,
@@ -150,6 +156,7 @@ export class PolicyGate {
       pendingRestart,
       source: persisted.source === "none" ? "peer" : persisted.source,
     };
+    return true;
   }
 
   setBaseline(base: LocalBaseline): void {

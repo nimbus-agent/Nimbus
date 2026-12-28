@@ -51,9 +51,9 @@ export async function runDeploymentRoute(
     const out = await dispatchDeploymentRpc("deployment.annotate", parsed, {
       db: ctx.writeDb,
       nowMs: ctx.nowMs,
-      ...(ctx.deployEnvironments === undefined
+      ...(ctx.deployEnvironmentsFor === undefined
         ? {}
-        : { deployEnvironments: ctx.deployEnvironments }),
+        : { deployEnvironmentsFor: ctx.deployEnvironmentsFor }),
       ...(ctx.graphDeployment === undefined ? {} : { graphDeployment: ctx.graphDeployment }),
     });
     if (out.kind === "hit") {

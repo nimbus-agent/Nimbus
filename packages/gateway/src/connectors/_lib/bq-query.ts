@@ -7,7 +7,9 @@
 // partial result. Every query sets `maximumBytesBilled`, so a scan past the caller's cap fails and bills nothing.
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
+import { isRecord } from "../../util/json-object.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
+import { penaliseForRetryAfter } from "../retry-after.ts";
 import type { fetchSameOriginOnly } from "../same-origin-fetch.ts";
 
 export const BQ_BASE = "https://bigquery.googleapis.com/bigquery/v2";
@@ -46,9 +48,6 @@ export interface BqCall {
 
 export type BqReply = { readonly kind: "json"; readonly body: Record<string, unknown> } | BqFail;
 
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 function errorReasons(body: unknown): { reasons: string[]; message: string } {
   const e = isRecord(body) && isRecord(body["error"]) ? body["error"] : {};
   const errors = Array.isArray(e["errors"]) ? (e["errors"] as unknown[]) : [];
@@ -57,11 +56,6 @@ function errorReasons(body: unknown): { reasons: string[]; message: string } {
   );
   if (typeof e["status"] === "string") reasons.push(e["status"]);
   return { reasons, message: typeof e["message"] === "string" ? e["message"] : "" };
-}
-
-function penalise(ctx: SyncContext, call: BqCall, res: Response): void {
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  ctx.rateLimiter.penalise(call.limiter, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
 }
 
 /** Maps one failing HTTP answer to its outcome (no write in any of them). */
@@ -78,7 +72,7 @@ function failureOf(
     return { kind: "gap", reason: call.gaps.bytes };
   }
   if (res.status === 429 || has("rateLimitExceeded", "quotaExceeded", "RESOURCE_EXHAUSTED")) {
-    penalise(ctx, call, res);
+    penaliseForRetryAfter(ctx, call.limiter, res);
     return { kind: "retry" };
   }
   if (res.status === 401 || res.status === 403) return { kind: "gap", reason: call.gaps.access };

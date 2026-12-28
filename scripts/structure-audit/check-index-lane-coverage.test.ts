@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { collectLaneCensus, isProductionReadFile } from "./check-index-lane-coverage.ts";
+import { collectLaneCensus, isProductionFile } from "./check-index-lane-coverage.ts";
 import type { FileEntry } from "./check-nimbus-invariants.ts";
 
 describe("collectLaneCensus", () => {
@@ -324,8 +324,33 @@ describe("collectLaneCensus", () => {
       },
     ]);
     expect(census.reads).toHaveLength(0);
-    expect(isProductionReadFile("packages/gateway/src/x/test-helpers/a.ts")).toBe(false);
-    expect(isProductionReadFile("packages/gateway/src/agents/expert.ts")).toBe(true);
+    expect(isProductionFile("packages/gateway/src/x/test-helpers/a.ts")).toBe(false);
+    expect(isProductionFile("packages/gateway/src/agents/expert.ts")).toBe(true);
+  });
+
+  test("a fixture row in a test-helpers file, however it is spelled, is not a connector write", () => {
+    const row = 'const REC = { service: "vantage", type: "test_only_type", metadata: { a: 1 } };';
+    const read = {
+      relPath: "packages/gateway/src/agents/x.ts",
+      contents: "db.query(`SELECT 1 FROM item WHERE type = 'test_only_type'`);",
+    };
+    const connectors = "packages/gateway/src/connectors";
+    for (const relPath of [
+      `${connectors}/vantage-sync-test-helpers.ts`,
+      `${connectors}/vantage-sync.test-helpers.ts`,
+      `${connectors}/test-helpers/vantage-sync.ts`,
+    ]) {
+      const census = collectLaneCensus([read, { relPath, contents: row }]);
+      expect({ relPath, writes: census.writes.length }).toEqual({ relPath, writes: 0 });
+      // With the fixture counted, this read of a type no connector writes would look satisfied.
+      expect(census.unmatchedItemReads.map((r) => r.value)).toEqual(["test_only_type"]);
+    }
+    const real = collectLaneCensus([
+      read,
+      { relPath: `${connectors}/vantage-sync.ts`, contents: row },
+    ]);
+    expect(real.writes).toHaveLength(1);
+    expect(real.unmatchedItemReads).toHaveLength(0);
   });
 
   test("non-item JS reads are reported separately, never gated", () => {

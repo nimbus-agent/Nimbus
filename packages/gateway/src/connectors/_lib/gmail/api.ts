@@ -117,7 +117,20 @@ export async function fetchProfile(ctx: SyncContext, token: string): Promise<Pro
     token,
     "https://gmail.googleapis.com/gmail/v1/users/me/profile",
   );
-  return asUnknownObjectRecord(json);
+  const profile: ProfileResponse = asUnknownObjectRecord(json);
+  rememberOwnAddress(ctx, profile);
+  return profile;
+}
+
+/** The profile address is the owner's own; a failure here must never fail the sync. */
+function rememberOwnAddress(ctx: SyncContext, profile: ProfileResponse): void {
+  try {
+    if (typeof profile.emailAddress === "string") {
+      ctx.recordOwnAddress?.(profile.emailAddress, GMAIL_SERVICE_ID);
+    }
+  } catch (err) {
+    ctx.logger.debug({ err }, "gmail: could not record the own address");
+  }
 }
 
 export function parseMessagesList(json: unknown): MessagesListResponse {

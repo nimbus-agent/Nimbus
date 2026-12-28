@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { fetchAuditLog } from "../lib/audit-export-pages.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -73,7 +74,12 @@ export async function runAuditVerify(client: IPCClient, full: boolean): Promise<
     reason?: string;
   }>("audit.verify", { full });
   if (out.ok) {
-    console.log(`[ok]   chain integrity — ${String(out.verifiedRows)} rows verified`);
+    const rows = String(out.verifiedRows);
+    console.log(
+      full
+        ? `[ok]   chain integrity — all ${rows} rows verified`
+        : `[ok]   chain integrity — ${rows} rows added since the last check verified (older rows: --full)`,
+    );
     process.exitCode = 0;
   } else {
     console.log(
@@ -357,7 +363,7 @@ export async function runAuditExport(
   writeFile: (p: string, data: string) => Promise<unknown>,
 ): Promise<void> {
   await declareCliClientKind(client);
-  const rows = await client.call<unknown[]>("audit.exportAll", {});
+  const rows = await fetchAuditLog(client);
   await writeFile(outPath, JSON.stringify(rows, null, 2));
   console.log(`[ok] wrote ${String(rows.length)} audit rows to ${outPath}`);
 }

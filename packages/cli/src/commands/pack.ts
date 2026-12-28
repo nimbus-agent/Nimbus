@@ -6,7 +6,7 @@ import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerConsentPromptHandler } from "../lib/interactive-ipc-handlers.ts";
 import { BATCH_RPC_TIMEOUT_MS, createIpcClient } from "../lib/rpc-timeouts.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
 
 /** The gateway's own cap on a local pack file; checked here too so a huge file is never read. */
 const MAX_PACK_FILE_BYTES = 131_072;
@@ -138,6 +138,23 @@ function resolveTarget(args: readonly string[], io: PackIo): Target | undefined 
   return id === undefined ? undefined : { kind: "id", params: { id } };
 }
 
+/** The pack `show` and `install` act on, or the exit code after saying why there is none. */
+function usableTarget(
+  args: readonly string[],
+  io: PackIo,
+): Exclude<Target, { kind: "error" }> | number {
+  const target = resolveTarget(args, io);
+  if (target === undefined) {
+    io.err(`${PACK_USAGE}\n`);
+    return 2;
+  }
+  if (target.kind === "error") {
+    io.err(`${clean(target.message)}\n`);
+    return 1;
+  }
+  return target;
+}
+
 function installedLine(p: InstalledPackRow, skippedReason: string | undefined): string {
   const version = p.versionUnknown === true ? "version unknown" : p.version;
   let update = "";
@@ -187,15 +204,8 @@ async function doList(args: string[], io: PackIo, call: PackCall): Promise<numbe
 }
 
 async function doShow(args: string[], io: PackIo, call: PackCall): Promise<number> {
-  const target = resolveTarget(args, io);
-  if (target === undefined) {
-    io.err(`${PACK_USAGE}\n`);
-    return 2;
-  }
-  if (target.kind === "error") {
-    io.err(`${clean(target.message)}\n`);
-    return 1;
-  }
+  const target = usableTarget(args, io);
+  if (typeof target === "number") return target;
   const r = await call<PackShowResult>("pack.show", target.params);
   if (args.includes("--json")) {
     io.out(`${JSON.stringify(r, undefined, 2)}\n`);
@@ -230,15 +240,8 @@ async function doInstall(args: string[], io: PackIo, call: PackCall): Promise<nu
     );
     return 1;
   }
-  const target = resolveTarget(args, io);
-  if (target === undefined) {
-    io.err(`${PACK_USAGE}\n`);
-    return 2;
-  }
-  if (target.kind === "error") {
-    io.err(`${clean(target.message)}\n`);
-    return 1;
-  }
+  const target = usableTarget(args, io);
+  if (typeof target === "number") return target;
   const r = await call<PackInstallResult>("pack.install", target.params);
   io.out(
     `${clean(r.id)} ${clean(r.version)}: ${OUTCOME_TEXT[r.outcome] ?? clean(String(r.outcome))}.\n`,
@@ -300,7 +303,7 @@ const REAL_IO: PackIo = {
 export async function withTerminalConsentClient<T>(
   fn: (call: PackCall) => Promise<T>,
   requestTimeoutMs: number,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
 ): Promise<T> {
   const state = await readGatewayState(paths);
   if (state === undefined) {
@@ -320,13 +323,13 @@ export async function withTerminalConsentClient<T>(
 /** The pack commands' client: the terminal-only consent client with the batch timeout. */
 export function withPackClient<T>(
   fn: (call: PackCall) => Promise<T>,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
 ): Promise<T> {
   return withTerminalConsentClient(fn, BATCH_RPC_TIMEOUT_MS, paths);
 }
 
 /** `nimbus pack install <id>` in-process (used by `nimbus init`); returns its exit code. */
-export function installPackInteractive(id: string, paths?: CliPlatformPaths): Promise<number> {
+export function installPackInteractive(id: string, paths?: CliBasePaths): Promise<number> {
   return withPackClient((call) => runPackWith(["install", id], REAL_IO, call), paths);
 }
 

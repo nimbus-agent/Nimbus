@@ -431,6 +431,9 @@ describe("the terminal-consent client with no gateway running", () => {
   const emptyPaths = (demo?: true): CliPlatformPaths => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-pack-"));
     return {
+      runtimeDir: root,
+      baseConfigDir: root,
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: root,
       dataDir: root,
       logDir: root,

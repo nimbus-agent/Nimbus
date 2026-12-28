@@ -1,13 +1,19 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, mock, test } from "bun:test";
+import { GITHUB_CURSOR_PREFIX } from "../../connectors/_lib/github/ids.ts";
+import { encodeNimbusJsonCursor } from "../../connectors/nimbus-json-cursor.ts";
 import { LocalIndex } from "../../index/local-index.ts";
+import { resolvePersonForSync } from "../../people/linker.ts";
 import { insertPerson } from "../../people/person-store.ts";
+import { setSchedulerCursor, upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
 import {
   defaultRunGitConfigUserEmail,
   resolveByGitEmail,
   resolveByOsUsername,
   resolveSelfPerson,
 } from "./self-person.ts";
+
+const NOW = 1_800_000_000_000;
 
 function freshDb(): Database {
   const db = new Database(":memory:");
@@ -147,6 +153,31 @@ describe("resolveSelfPerson (orchestrator)", () => {
     expect(out.source).toBe("git");
   });
 
+  test("the account GitHub is connected with comes after git and before the OS username", async () => {
+    const db = freshDb();
+    const none = {
+      canonicalEmail: null,
+      gitlabLogin: null,
+      slackHandle: null,
+      linearMemberId: null,
+      jiraAccountId: null,
+      notionUserId: null,
+      bitbucketUuid: null,
+      linked: false,
+      metadata: {},
+    };
+    insertPerson(db, { ...none, id: "p-gh", displayName: "Gil", githubLogin: "gil-dev" });
+    insertPerson(db, { ...none, id: "p-os", displayName: "Other", githubLogin: "gil" });
+    upsertSchedulerRegistration(db, "github", 60_000, NOW, false);
+    setSchedulerCursor(
+      db,
+      "github",
+      encodeNimbusJsonCursor(GITHUB_CURSOR_PREFIX, { login: "gil-dev" }),
+    );
+    const out = await resolveSelfPerson(db, { runGit: async () => null, osUsername: "gil" });
+    expect(out).toEqual({ personId: "p-gh", source: "github" });
+  });
+
   test("falls back to OS username when git matches no person", async () => {
     const db = freshDb();
     insertPerson(db, {
@@ -178,6 +209,21 @@ describe("resolveSelfPerson (orchestrator)", () => {
     });
     expect(out.personId).toBeNull();
     expect(out.source).toBe("unresolved");
+  });
+
+  test("an override that names someone joined to another person since leads to that one", async () => {
+    const db = freshDb();
+    const byLogin = resolvePersonForSync(db, { githubLogin: "alice" }) ?? "";
+    const byMail = resolvePersonForSync(db, { canonicalEmail: "alice@example.com" }) ?? "";
+    expect(await resolveSelfPerson(db, { override: byLogin })).toEqual({
+      personId: byLogin,
+      source: "override",
+    });
+    resolvePersonForSync(db, { githubLogin: "alice", canonicalEmail: "alice@example.com" });
+    expect(await resolveSelfPerson(db, { override: byLogin })).toEqual({
+      personId: byMail,
+      source: "override",
+    });
   });
 
   test("override is used verbatim — no validation that the person exists", async () => {

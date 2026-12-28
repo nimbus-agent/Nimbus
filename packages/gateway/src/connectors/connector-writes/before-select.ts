@@ -2,11 +2,9 @@
 // Helpers for a write row's before-reader `select` (spec § 5.4): turn the read tool's reply into
 // JSON, and read one identity field from it. Imported BY the group files, so it imports nothing
 // from the row table or the read/write classifiers.
-import { extractMcpToolText, MCP_TOOL_RESULT_MAX_BYTES } from "../_lib/mcp-tool-result.ts";
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
+import { isRecord } from "../../util/json-object.ts";
+import { extractMcpToolText, MCP_TOOL_RESULT_MAX_BYTES } from "../_lib/mcp-tool-result.ts";
 
 /**
  * The read's reply as JSON. A value with a `content` property is an MCP `CallToolResult` (what
@@ -170,4 +168,15 @@ export function codePointLength(s: string): number {
   let n = 0;
   for (const _ of s) n++;
   return n;
+}
+
+/** An epoch in milliseconds as an ISO time; a string as is; anything else `undefined`. */
+export function timeAt(v: unknown, path: readonly string[]): string | undefined {
+  const s = stringAt(v, path);
+  if (s === undefined) return undefined;
+  if (/^\d{12,14}$/.test(s)) {
+    // At most 14 digits is far below the Date range limit, so the time is always valid.
+    return new Date(Number(s)).toISOString();
+  }
+  return s;
 }

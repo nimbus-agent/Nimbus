@@ -27,7 +27,10 @@ const GOOD: FileEntry[] = [
     `${SRC}engine/investigate-read.ts`,
     'const S = ".investigate.read"; export function investigateReadActionType() {}',
   ),
-  file(`${SRC}platform/assemble.ts`, "ipcOpts.investigationLive = createLiveInvestigator({ db });"),
+  file(
+    `${SRC}platform/assemble/incident-boot.ts`,
+    "ipcOpts.investigationLive = createLiveInvestigator({ db });",
+  ),
   file(`${SRC}ipc/server/options.ts`, "investigationLive?: LiveInvestigator;"),
   file(`${SRC}ipc/server/dispatchers/ops-rpcs.ts`, "live: ctx.options.investigationLive,"),
   file(`${SRC}incident/investigate.ts`, "// see the live module\nexport const x = 1;"),
@@ -57,9 +60,12 @@ describe("D46(h) - the live investigation read is confined", () => {
         file(`${SRC}automation/workflow-runner.ts`, "createLiveInvestigator({ db });"),
       ]),
     ).toEqual(["investigate-live-confined"]);
-    expect(
-      rules([...GOOD, file(`${SRC}chatops/x.ts`, "const l = ctx.options.investigationLive;")]),
-    ).toEqual(["investigate-live-confined"]);
+    for (const path of ["chatops/x.ts", "platform/assemble.ts"]) {
+      expect(
+        rules([...GOOD, file(`${SRC}${path}`, "const l = ctx.options.investigationLive;")]),
+        path,
+      ).toEqual(["investigate-live-confined"]);
+    }
   });
 
   test("FAILS on a literal property access that hides the name in a string", () => {

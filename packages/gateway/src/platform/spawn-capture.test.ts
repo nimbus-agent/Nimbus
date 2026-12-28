@@ -129,6 +129,60 @@ describe("spawnCapture", () => {
     expect("cwd" in (bare ?? {})).toBe(false);
   });
 
+  describe("limits", () => {
+    const killable = (stdout: string) => {
+      const child = fakeChild(0, stdout) as { kill: (signal?: string) => void };
+      const seen = { killed: 0 };
+      child.kill = (signal) => {
+        expect(signal).toBe("SIGKILL");
+        seen.killed += 1;
+      };
+      return { child, seen };
+    };
+
+    test("a child that writes more than the cap is killed and gives nothing", async () => {
+      const { child, seen } = killable("12345");
+      const run = (maxStdoutBytes: number) =>
+        withStub(
+          () => child,
+          () => spawnCapture(["aws"], { maxStdoutBytes }),
+        );
+      expect(await run(4)).toEqual({ ok: false, stdout: "", stderr: "", code: null });
+      expect(seen.killed).toBe(1);
+      const enough = await withStub(
+        () => fakeChild(0, "12345"),
+        () => spawnCapture(["aws"], { maxStdoutBytes: 5 }),
+      );
+      expect(enough).toMatchObject({ ok: true, stdout: "12345" });
+    });
+
+    test("an abort kills it; one that came first starts nothing", async () => {
+      const { child, seen } = killable("");
+      const stop = new AbortController();
+      let started = 0;
+      const run = () =>
+        withStub(
+          () => {
+            started += 1;
+            stop.abort();
+            return child;
+          },
+          () => spawnCapture(["aws"], { signal: stop.signal }),
+        );
+      const waiting = new AbortController();
+      const late = withStub(
+        () => child,
+        () => spawnCapture(["aws"], { signal: waiting.signal }),
+      );
+      waiting.abort();
+      expect((await late).ok).toBe(false);
+      expect(seen.killed).toBe(1);
+      stop.abort();
+      expect((await run()).ok).toBe(false);
+      expect(started).toBe(0);
+    });
+  });
+
   test("captures stderr alongside stdout", async () => {
     const r = await withStub(
       () => fakeChild(1, "out", "boom"),

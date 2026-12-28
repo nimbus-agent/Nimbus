@@ -51,6 +51,9 @@ import {
   phase3AddVercelMcp,
 } from "./phase3-delivery.ts";
 import {
+  phase3AddCloudhealthMcp,
+  phase3AddCloudzeroMcp,
+  phase3AddFlexeraMcp,
   phase3AddKubecostMcp,
   phase3AddOpencostMcp,
   phase3AddVantageMcp,
@@ -64,7 +67,9 @@ import {
 } from "./phase3-observability.ts";
 import {
   phase3AddDependencytrackMcp,
+  phase3AddFirehydrantMcp,
   phase3AddGitguardianMcp,
+  phase3AddOktaMcp,
   phase3AddSemgrepMcp,
   phase3AddSnykMcp,
   phase3AddSonarqubeMcp,
@@ -97,8 +102,10 @@ export {
   phase3AddBigeyeMcp,
   phase3AddBigqueryMcp,
   phase3AddBitriseMcp,
+  phase3AddCloudhealthMcp,
   phase3AddCloudLoggingMcp,
   phase3AddCloudwatchMcp,
+  phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
   phase3AddDagsterMcp,
   phase3AddDatabricksMcp,
@@ -109,7 +116,9 @@ export {
   phase3AddElasticsearchMcp,
   phase3AddFastmailMcp,
   phase3AddFirebaseMcp,
+  phase3AddFirehydrantMcp,
   phase3AddFlagsmithMcp,
+  phase3AddFlexeraMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
   phase3AddGitguardianMcp,
@@ -130,6 +139,7 @@ export {
   phase3AddMonteCarloMcp,
   phase3AddNetlifyMcp,
   phase3AddNewrelicMcp,
+  phase3AddOktaMcp,
   phase3AddOpencostMcp,
   phase3AddPipedriveMcp,
   phase3AddPowerBiMcp,
@@ -187,6 +197,8 @@ export async function buildPhase3Servers(
   await phase3AddSemgrepMcp(vault, servers, sandboxCwd);
   await phase3AddWizMcp(vault, servers, sandboxCwd);
   await phase3AddGitguardianMcp(vault, servers, sandboxCwd);
+  await phase3AddOktaMcp(vault, servers, sandboxCwd);
+  await phase3AddFirehydrantMcp(vault, servers, sandboxCwd);
   await phase3AddLaunchdarklyMcp(vault, servers, sandboxCwd);
   await phase3AddFlagsmithMcp(vault, servers, sandboxCwd);
   await phase3AddUnleashMcp(vault, servers, sandboxCwd);
@@ -232,5 +244,8 @@ export async function buildPhase3Servers(
   await phase3AddVantageMcp(vault, servers, sandboxCwd);
   await phase3AddOpencostMcp(vault, servers, sandboxCwd);
   await phase3AddKubecostMcp(vault, servers, sandboxCwd);
+  await phase3AddCloudzeroMcp(vault, servers, sandboxCwd);
+  await phase3AddCloudhealthMcp(vault, servers, sandboxCwd);
+  await phase3AddFlexeraMcp(vault, servers, sandboxCwd);
   return servers;
 }

@@ -10,7 +10,9 @@
 // Databricks accepted the statement is marked `scanned` (it used warehouse time). The token is sent and never logged.
 import type { Provider } from "../../sync/rate-limiter.ts";
 import type { SyncContext } from "../../sync/types.ts";
+import { isRecord } from "../../util/json-object.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
+import { penaliseForRetryAfter } from "../retry-after.ts";
 
 export const DATABRICKS_MAX_POLLS = 12;
 /**
@@ -64,8 +66,6 @@ type Rows = { kind: "ok"; rows: Record<string, string | null>[] };
 type Body = Record<string, unknown>;
 type Sent = { status: number; body: Body | null; res: Response };
 
-const isRecord = (v: unknown): v is Body =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const recordAt = (b: Body | null | undefined, k: string): Body | null => {
   const v = b?.[k];
   return isRecord(v) ? v : null;
@@ -110,8 +110,7 @@ async function send(
 function httpFailure(ctx: SyncContext, call: DatabricksCall, sent: Sent): DatabricksFail {
   if (sent.status === 401 || sent.status === 403) return { kind: "gap", reason: call.gaps.access };
   if (sent.status === 429) {
-    const sec = Number.parseInt(sent.res.headers.get("retry-after") ?? "60", 10);
-    ctx.rateLimiter.penalise(call.limiter, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+    penaliseForRetryAfter(ctx, call.limiter, sent.res);
     return { kind: "retry" };
   }
   if (sent.status >= 500) return { kind: "retry" };

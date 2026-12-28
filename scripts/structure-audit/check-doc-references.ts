@@ -1,24 +1,22 @@
 #!/usr/bin/env bun
 
-import { existsSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Glob } from "bun";
+import {
+  extractMarkdownLinks,
+  type Issue,
+  looksLikePathTarget,
+  offsetToLine,
+  type Reference,
+  resolveMarkdownTarget,
+  sectionIssues,
+  sectionReferences,
+  splitTargetParts,
+} from "./doc-links.ts";
 import { REPO_ROOT } from "./lib.ts";
 
 type Mode = "check" | "report";
-
-type Reference = {
-  source: string;
-  sourceLine: number;
-  raw: string;
-  target: string;
-  lineHint?: number;
-};
-
-type Issue = {
-  ref: Reference;
-  reason: string;
-};
 
 const KNOWN_EXTENSIONS = new Set([
   ".ts",
@@ -73,8 +71,6 @@ const REPO_ROOT_ENTRIES = new Set([
   "LICENSE",
 ]);
 
-const PATH_REJECT_CHARS = ["<", ">", "*", "?", "{", "}", "[", "]", "$", "(", ")", "|", " "];
-
 const DOCS_FILES = [
   "CLAUDE.md",
   "GEMINI.md",
@@ -125,6 +121,15 @@ export const DOCS_GLOBS = [".claude/commands/*.md", ".claude/agents/*.md"];
 export const DOCS_TREE_GLOBS = ["docs/**/*.md"];
 
 /**
+ * Pages of the documentation site. Its build checks the links between them and lychee reads only `.md` files, so nothing
+ * looked at their `OWN_FILE_URL` links; those are the only ones read here.
+ */
+export const SITE_GLOBS = ["packages/docs/src/content/docs/**/*.mdx"];
+
+/** A dated record keeps the links it was written with: neither its paths nor its sections are checked. */
+const DATED_RECORDS = ["docs/CHANGELOG.md", "docs/changelog.d/"];
+
+/**
  * Paths under `DOCS_TREE_GLOBS` this gate does NOT open, each for a reason that
  * is about the document's job, not about it being inconvenient. A file is
  * skipped when its path references are legitimately expected not to resolve
@@ -136,6 +141,7 @@ export const DOCS_TREE_GLOBS = ["docs/**/*.md"];
  *   would be the actual error. (`docs/superpowers/` sat here for the same
  *   reason until 2026-09-11, when the delivered plans and specs were pruned
  *   from HEAD; the prefix is gone rather than left behind naming nothing.)
+ * - `docs/changelog.d/` — entries waiting to move into `docs/CHANGELOG.md`, so the same applies.
  * - `docs/roadmap.md` — forward-looking. Naming `docs/compliance/samples/` in an
  *   acceptance criterion for unbuilt work is the criterion doing its job.
  * - `docs/ci-secrets.md` — its workflow paths are inside the upstream
@@ -144,83 +150,29 @@ export const DOCS_TREE_GLOBS = ["docs/**/*.md"];
  *   (`file-loc.json`, `knip-report.json`, …) that are produced on demand and
  *   deliberately not committed.
  *
- * Everything else in `docs/` describes the tree as it is now and is gated.
+ * Everything else in `docs/` describes the tree as it is now and is gated. The links to SECTIONS are checked in all of them
+ * but the dated record: a heading that is not there is a mistake in a forward-looking document too.
  */
 export const DOCS_EXCLUDED_PREFIXES = [
-  "docs/CHANGELOG.md",
+  ...DATED_RECORDS,
   "docs/roadmap.md",
   "docs/ci-secrets.md",
   "docs/structure-audit/baseline.md",
 ];
 
-/** True when `rel` is inside the stated-reason exclusion set above. */
-export function isExcludedDoc(rel: string): boolean {
-  return DOCS_EXCLUDED_PREFIXES.some((p) => (p.endsWith("/") ? rel.startsWith(p) : rel === p));
+function isUnder(rel: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((p) => (p.endsWith("/") ? rel.startsWith(p) : rel === p));
 }
 
-function hasRejectChar(s: string): boolean {
-  for (const ch of PATH_REJECT_CHARS) if (s.includes(ch)) return true;
-  return false;
+/** True when `rel` is inside the stated-reason exclusion set above. */
+export function isExcludedDoc(rel: string): boolean {
+  return isUnder(rel, DOCS_EXCLUDED_PREFIXES);
 }
 
 function getExtension(s: string): string {
   const dot = s.lastIndexOf(".");
   if (dot < 0) return "";
   return s.slice(dot).toLowerCase();
-}
-
-function looksLikePathTarget(s: string): boolean {
-  if (!s) return false;
-  if (s.startsWith("http://") || s.startsWith("https://")) return false;
-  if (s.startsWith("mailto:")) return false;
-  if (s.startsWith("#")) return false;
-  if (s.startsWith("@")) return false;
-  if (s.startsWith("~")) return false;
-  if (hasRejectChar(s)) return false;
-  return true;
-}
-
-function splitTargetParts(raw: string): { path: string; lineHint?: number } {
-  const anchorIx = raw.indexOf("#");
-  const noAnchor = anchorIx >= 0 ? raw.slice(0, anchorIx) : raw;
-  const m = /^(.*?):(\d+)$/.exec(noAnchor);
-  if (m) return { path: m[1] ?? "", lineHint: Number(m[2]) };
-  return { path: noAnchor };
-}
-
-function offsetToLine(text: string, offset: number): number {
-  let line = 1;
-  for (let i = 0; i < offset && i < text.length; i++) {
-    if (text[i] === "\n") line += 1;
-  }
-  return line;
-}
-
-/**
- * Blank the CONTENTS of inline code spans, preserving length (and therefore
- * every byte offset, which the line reporter depends on).
- *
- * A doc that documents link syntax writes it in backticks — this gate's own
- * entry in `nimbus-file-map.md` describes itself as catching "broken
- * `[text](path)` and backtick path refs". Read literally, that is a link to a
- * file named `path`, and the gate reported it as broken. Quoted syntax is not
- * a reference.
- *
- * Only the markdown-LINK pass masks: `extractBacktickPaths` deliberately reads
- * inside backticks, since a backticked path IS a reference there.
- */
-export function maskInlineCode(text: string): string {
-  return text.replace(/`([^`\n]*)`/g, (whole) => " ".repeat(whole.length));
-}
-
-export function* extractMarkdownLinks(text: string): Generator<{ raw: string; offset: number }> {
-  const re = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-  const masked = maskInlineCode(text);
-  for (const m of masked.matchAll(re)) {
-    if (m[1] !== undefined && m.index !== undefined) {
-      yield { raw: m[1], offset: m.index };
-    }
-  }
 }
 
 function* extractBacktickPaths(text: string): Generator<{ raw: string; offset: number }> {
@@ -239,18 +191,6 @@ function* extractBacktickPaths(text: string): Generator<{ raw: string; offset: n
     if (!isKnownFile && !isDirPath) continue;
     yield { raw: inner, offset: m.index + 1 };
   }
-}
-
-function resolveMarkdownTarget(rawTarget: string, sourceDoc: string): string | null {
-  const { path } = splitTargetParts(rawTarget);
-  if (!path) return null;
-  if (!looksLikePathTarget(path)) return null;
-  if (isAbsolute(path)) return null;
-  const docDir = dirname(sourceDoc);
-  const resolved = resolve(REPO_ROOT, docDir, path);
-  const rel = relative(REPO_ROOT, resolved).replaceAll("\\", "/");
-  if (rel.startsWith("..") || rel.startsWith("/")) return null;
-  return rel;
 }
 
 async function scanDoc(docRel: string): Promise<Reference[]> {
@@ -366,6 +306,23 @@ async function gatherDocs(): Promise<string[]> {
   return docs;
 }
 
+/** Every document whose links to sections are checked: the ones above, the ones left out for their paths, the site. */
+export function gatherSectionDocs(docs: readonly string[]): string[] {
+  const all = new Set(docs);
+  for (const pattern of [...DOCS_TREE_GLOBS, ...SITE_GLOBS]) {
+    for (const raw of new Glob(pattern).scanSync({ cwd: REPO_ROOT })) {
+      const rel = raw.replaceAll("\\", "/");
+      if (!isUnder(rel, DATED_RECORDS)) all.add(rel);
+    }
+  }
+  return [...all];
+}
+
+function readRepoFile(rel: string): string | undefined {
+  const abs = join(REPO_ROOT, rel);
+  return existsSync(abs) ? readFileSync(abs, "utf8") : undefined;
+}
+
 async function run(): Promise<void> {
   const { mode } = parseArgs(Bun.argv);
   const docs = await gatherDocs();
@@ -374,10 +331,15 @@ async function run(): Promise<void> {
     const refs = await scanDoc(doc);
     allRefs.push(...refs);
   }
-  const issues = await validate(allRefs);
+  const sectionRefs = gatherSectionDocs(docs).flatMap((d) =>
+    sectionReferences(readRepoFile(d) ?? "", d),
+  );
+  const issues = [...(await validate(allRefs)), ...sectionIssues(sectionRefs, readRepoFile)];
 
   if (mode === "report") {
-    console.log(`Scanned ${docs.length} docs, ${allRefs.length} refs`);
+    console.log(
+      `Scanned ${docs.length} docs, ${allRefs.length} refs, ${sectionRefs.length} links to sections`,
+    );
     for (const issue of issues) {
       console.log(
         `BROKEN  ${issue.ref.source}:${issue.ref.sourceLine}  → \`${issue.ref.raw}\`  (${issue.reason})`,
@@ -389,7 +351,7 @@ async function run(): Promise<void> {
 
   if (issues.length === 0) {
     console.log(
-      `Doc-reference check: ${allRefs.length} refs across ${docs.length} docs — all resolve.`,
+      `Doc-reference check: ${allRefs.length} refs across ${docs.length} docs and ${sectionRefs.length} links to sections — all resolve.`,
     );
     return;
   }

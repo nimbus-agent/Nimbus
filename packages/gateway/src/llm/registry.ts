@@ -3,6 +3,7 @@ import { dbRun } from "../db/write.ts";
 import { wrapLedgeredProvider } from "../egress/model-egress.ts";
 import type { RouteAvailability } from "./route-availability.ts";
 import { RouteAvailabilityProbe } from "./route-availability.ts";
+import { makeRouteId } from "./route-id.ts";
 import { LlmRouter, type LlmRouterConfig, type ProviderMeta } from "./router.ts";
 import type { LlmModelInfo, LlmProvider, ModelRoute, PullProgressChunk } from "./types.ts";
 
@@ -86,6 +87,8 @@ export class LlmRegistry {
   // exposed on LlmRouter for this: that would recreate the reach-into-router-internals
   // shape Task 3 just deleted from this file.
   private readonly probe = new RouteAvailabilityProbe();
+  /** Routes the gateway added by itself, which the owner's config never names. */
+  private readonly unrequested = new Set<string>();
 
   constructor(opts: LlmRegistryOptions) {
     this.router = new LlmRouter(opts.config, this.probe);
@@ -114,6 +117,24 @@ export class LlmRegistry {
       modelName,
       meta ?? {},
     );
+  }
+
+  /**
+   * Like `addRoute`, for a route nobody asked for: it is used when its server answers, and
+   * `llm.status` leaves it out while it does not.
+   */
+  addUnrequestedRoute(provider: LlmProvider, modelName: string): void {
+    this.addRoute(provider, modelName);
+    this.unrequested.add(makeRouteId(provider.providerId, modelName));
+  }
+
+  isUnrequested(routeId: string): boolean {
+    return this.unrequested.has(routeId);
+  }
+
+  /** The owner named this route while the gateway runs, so `llm.status` always lists it from now on. */
+  markRequested(routeId: string): void {
+    this.unrequested.delete(routeId);
   }
 
   /**

@@ -4,13 +4,18 @@ import { resolveGoogleOAuthVaultKey } from "../auth/google-access-token.ts";
 import { TEAM_CREDENTIAL_SYNC_CONNECTORS } from "../config/nimbus-toml-connectors.ts";
 import { hasUsableAwsCredentials } from "../connectors/_lib/aws-cli.ts";
 import { hasAzureCredentials } from "../connectors/_lib/azure-token.ts";
-import { loadGcpAuthFromVault } from "../connectors/_lib/gcp-auth.ts";
+import { hasUsableGcpCredentials } from "../connectors/_lib/gcp-auth.ts";
 import { readBitbucketVaultCredential } from "../connectors/bitbucket-credential.ts";
 import {
   CONNECTOR_VAULT_SECRET_KEYS,
   requiredSecretKeysFor,
 } from "../connectors/connector-secrets-manifest.ts";
 import { readConnectorSecret } from "../connectors/connector-vault.ts";
+import { githubHostFromVault } from "../connectors/github-host.ts";
+import {
+  type MicrosoftConnectorServiceId,
+  resolveMicrosoftKey,
+} from "../connectors/oauth-service-sign-in.ts";
 import {
   credentialsConfigured,
   type ResolvedRunCredentials,
@@ -19,36 +24,6 @@ import { ENTRY_RE } from "../teamvault/team-vault-keys.ts";
 import { createTeamVaultView } from "../teamvault/team-vault-view.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { SyncContext } from "./types.ts";
-
-/**
- * `onedrive`/`outlook` both read this single fixed key (`getValidMicrosoftAccessToken` →
- * `microsoftOAuthAccessFromConfig()`) — it is not in `connector-secrets-manifest.ts` at all (no
- * per-service Microsoft resolver analogous to Google's `resolveGoogleOAuthVaultKey` exists), so
- * this reads it directly rather than through `readConnectorSecret` (which builds `service.key`
- * keys, not this shared cross-service one).
- */
-async function hasMicrosoftOAuthVaultKey(vault: NimbusVault): Promise<boolean> {
-  const value = await vault.get("microsoft.oauth");
-  return value !== null && value.trim() !== "";
-}
-
-/**
- * Mirrors `bigquery-sync.ts` / `cloud-logging-sync.ts` / `vertex-ai-sync.ts`'s shared `loadCreds`
- * gate exactly: configured = (a key path OR `auth_source = "gcloud"`) AND `gcp.project_id` present.
- * `gcp.region` is an OPTIONAL non-secret config key (Vertex AI defaults to `us-central1` when
- * unset) and is deliberately NOT part of this check — a vault carrying only a region would not let
- * any of the three connectors' `loadCreds` produce usable credentials either. Reads via
- * `loadGcpAuthFromVault`/`readConnectorSecret` (the same helpers each connector's own `loadCreds`
- * uses) rather than a raw `vault.get` template, so the allow-listed key constructor stays the sole
- * place `service.key` strings are assembled.
- */
-async function isGcpCredentialConfigured(vault: NimbusVault): Promise<boolean> {
-  const [auth, project] = await Promise.all([
-    loadGcpAuthFromVault(vault),
-    readConnectorSecret(vault, "gcp", "project_id"),
-  ]);
-  return auth !== null && (project?.trim() ?? "") !== "";
-}
 
 const nonBlank = (v: string | null | undefined): boolean => v != null && v.trim() !== "";
 
@@ -91,10 +66,25 @@ async function isFlexeraConfigured(vault: NimbusVault): Promise<boolean> {
   return values.every(nonBlank);
 }
 
+/** monday.com needs the token and the account it was confirmed for (user id and address). */
+async function isMondayConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["api_token", "user_id", "base_url"] as const).map((k) =>
+      readConnectorSecret(vault, "monday", k),
+    ),
+  );
+  return values.every(nonBlank);
+}
+
 /** `github_actions` reads the same key `readConnectorSecret(vault, "github", "pat")` reads before any GitHub API call. */
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
   return pat !== null && pat.trim() !== "";
+}
+
+/** `supply_chain` reads github.com only: a token of an Enterprise Server is never sent there (I70). */
+async function isSupplyChainConfigured(vault: NimbusVault): Promise<boolean> {
+  return (await isGithubPatConfigured(vault)) && (await githubHostFromVault(vault)) === "dotcom";
 }
 
 /** `gitlab_billing` (Phase 7 slice 8) syncs with the GitLab connector's PAT. */
@@ -129,13 +119,28 @@ async function hasAnyNonBlankKey(vault: NimbusVault, keys: readonly string[]): P
 }
 
 /**
- * `teams` syncs with `ctx.accessToken()` -> `getValidMicrosoftAccessToken` -> the shared
- * `microsoft.oauth` key, which its manifest entry does not list (it names only the bot keys). So it
- * is configured by that key, OR by any of its own manifest keys as before.
+ * Whether there is a Microsoft sign-in `service` can use. A key another build stored is read
+ * through the vault, so that `probeConnectorConfigured` sees the failed read and reports a sign-in
+ * it cannot read, not a connector that was never configured.
+ */
+async function isMicrosoftConfigured(
+  vault: NimbusVault,
+  service: MicrosoftConnectorServiceId,
+): Promise<boolean> {
+  const key = await resolveMicrosoftKey(vault, service);
+  if (key === null) return false;
+  if ((await vault.probeReadable?.(key)) !== "unreadable") return true;
+  return (await vault.get(key)) !== null;
+}
+
+/**
+ * `teams` syncs with `ctx.accessToken()` -> `getValidMicrosoftAccessToken`, whose OAuth keys its
+ * manifest entry does not list (it names only the bot keys). So it is configured by that sign-in,
+ * OR by any of its own manifest keys as before.
  */
 async function isTeamsConfigured(vault: NimbusVault): Promise<boolean> {
   return (
-    (await hasMicrosoftOAuthVaultKey(vault)) ||
+    (await isMicrosoftConfigured(vault, "teams")) ||
     hasAnyNonBlankKey(vault, CONNECTOR_VAULT_SECRET_KEYS.teams)
   );
 }
@@ -168,9 +173,9 @@ async function isTeamEntryConfigured(
   return hasAnyNonBlankKey(createTeamVaultView(vault, entry), keys);
 }
 
-/** `google_drive`/`gmail`/`google_photos`/`google_meet`/`google_calendar` each resolve via the same OAuth lookup their `sync()` uses. */
+/** `google_drive`/`gmail`/`google_meet`/`google_calendar` each resolve via the same OAuth lookup their `sync()` uses. */
 function googleOAuthConfigured(
-  serviceId: "google_drive" | "gmail" | "google_photos" | "google_meet" | "google_calendar",
+  serviceId: "google_drive" | "gmail" | "google_meet" | "google_calendar",
 ): (vault: NimbusVault) => Promise<boolean> {
   return async (vault) => (await resolveGoogleOAuthVaultKey(vault, serviceId)) !== null;
 }
@@ -182,23 +187,23 @@ function googleOAuthConfigured(
  * signal before doing any outbound work. Each entry here reuses (never reimplements) exactly the
  * predicate that service's own `sync()` gates on:
  *
- *  - `google_drive`/`gmail`/`google_photos`/`google_meet`/`google_calendar`:
+ *  - `google_drive`/`gmail`/`google_meet`/`google_calendar`:
  *    `resolveGoogleOAuthVaultKey` — the same per-service-then-shared `google.oauth` lookup
  *    `getValidGoogleAccessToken` uses (Calendar's is per-service ONLY, `GOOGLE_OWN_KEY_ONLY_SERVICES`).
- *  - `onedrive`/`outlook`: both read the single fixed `microsoft.oauth` vault key
- *    (`getValidMicrosoftAccessToken` → `microsoftOAuthAccessFromConfig()`) — there is no
- *    per-service Microsoft resolver analogous to Google's, so this checks that literal key.
+ *  - `onedrive`/`outlook`: `resolveMicrosoftKey`, the same lookup `getValidMicrosoftAccessToken`
+ *    uses (the connector's own key, else the shared one from before own keys).
  *  - `github_actions`: `github.pat` — the same key `readConnectorSecret(vault, "github", "pat")`
  *    reads before any GitHub API call.
- *  - `bigquery`/`cloud_logging`/`vertex_ai`: `isGcpCredentialConfigured` — the shared
- *    `gcp.credentials_json_path` + `gcp.project_id` pair each connector's own `loadCreds` requires.
+ *  - `bigquery`/`cloud_logging`/`vertex_ai`: `hasUsableGcpCredentials`, the same
+ *    rule each connector's own `loadCreds` applies: (a key path OR `auth_source = "gcloud"`) AND
+ *    `gcp.project_id`. `gcp.region` is optional (Vertex AI defaults it) and deliberately not checked.
  *  - `athena`/`cloudwatch`/`sagemaker`: `hasUsableAwsCredentials` — the exact usable-combination
  *    formula `_lib/aws-cli.ts`'s `awsCredentialsExtra` gates its spawn on.
  *
  * Plus ONE service whose manifest list is NOT empty but names the wrong credential for its sync:
  *
- *  - `teams`: `isTeamsConfigured` — `microsoft.oauth` (what `teams-sync.ts` actually reads, through
- *    `ctx.accessToken()` → `getValidMicrosoftAccessToken`) OR any of its manifest bot keys
+ *  - `teams`: `isTeamsConfigured` — the Microsoft sign-in (what `teams-sync.ts` actually reads,
+ *    through `ctx.accessToken()` → `getValidMicrosoftAccessToken`) OR any of its manifest bot keys
  *    (`teams.bot_app_id` / `teams.bot_app_password`, which its sync never reads). Without the OAuth
  *    half, a Teams owner signed in through Microsoft read as unconfigured.
  *
@@ -215,32 +220,37 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
 > = {
   google_drive: googleOAuthConfigured("google_drive"),
   gmail: googleOAuthConfigured("gmail"),
-  google_photos: googleOAuthConfigured("google_photos"),
+  // Retired: never configured. The entry stays, or its empty manifest list would read as configured.
+  google_photos: () => Promise.resolve(false),
   google_meet: googleOAuthConfigured("google_meet"),
   google_calendar: googleOAuthConfigured("google_calendar"),
-  onedrive: hasMicrosoftOAuthVaultKey,
-  outlook: hasMicrosoftOAuthVaultKey,
+  onedrive: (vault) => isMicrosoftConfigured(vault, "onedrive"),
+  outlook: (vault) => isMicrosoftConfigured(vault, "outlook"),
   teams: isTeamsConfigured,
   github_actions: isGithubPatConfigured,
   github_billing: isGithubPatConfigured,
+  supply_chain: isSupplyChainConfigured,
   gitlab_billing: isGitlabPatConfigured,
   bitbucket_billing: isBitbucketConfigured,
   jenkins_billing: isJenkinsConfigured,
-  bigquery: isGcpCredentialConfigured,
-  cloud_logging: isGcpCredentialConfigured,
-  vertex_ai: isGcpCredentialConfigured,
+  bigquery: hasUsableGcpCredentials,
+  cloud_logging: hasUsableGcpCredentials,
+  vertex_ai: hasUsableGcpCredentials,
   athena: hasUsableAwsCredentials,
   // Phase 7 slice 11a: configured whenever AWS credentials exist; a missing `[cost.aws]` shows as a stated gap.
   aws_billing: hasUsableAwsCredentials,
+  aws_access: hasUsableAwsCredentials,
   // Phase 7 slice 12a: configured whenever the Azure service principal exists; a missing `[cost.azure]` shows as a stated gap.
   azure_billing: hasAzureCredentials,
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.
-  gcp_billing: isGcpCredentialConfigured,
-  bigquery_jobs: isGcpCredentialConfigured,
+  gcp_billing: hasUsableGcpCredentials,
+  bigquery_jobs: hasUsableGcpCredentials,
   snowflake_usage: isSnowflakeKeyPairConfigured,
   databricks_usage: isDatabricksConfigured,
   snowflake: isSnowflakeMcpConfigured,
   flexera: isFlexeraConfigured,
+  // All three: a token without the account it was confirmed for syncs nothing.
+  monday: isMondayConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,
 };

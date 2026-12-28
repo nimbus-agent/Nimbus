@@ -42,6 +42,23 @@ function parseIsoMs(value: unknown): number | null {
 interface ProjectRef {
   readonly id: string;
   readonly name: string;
+  readonly impact: string | null;
+}
+
+/** Highest first. */
+const BUSINESS_IMPACTS = ["HBI", "MBI", "LBI"] as const;
+
+/** Tags are the customer's own text: the value of the first of these keys is the only one ever stored. */
+const SERVICE_TAGS = ["service", "app", "application", "app.kubernetes.io/name"];
+const SERVICE_TAG_MAX = 128;
+
+function serviceTagOf(tags: unknown): string | null {
+  const entries = Object.entries(asRecord(tags) ?? {});
+  for (const key of SERVICE_TAGS) {
+    const value = entries.find(([k]) => k.toLowerCase() === key)?.[1];
+    if (typeof value === "string" && value !== "") return value.slice(0, SERVICE_TAG_MAX);
+  }
+  return null;
 }
 
 function extractProjects(value: unknown): ProjectRef[] {
@@ -58,7 +75,8 @@ function extractProjects(value: unknown): ProjectRef[] {
     if (id === undefined || id === "") {
       continue;
     }
-    out.push({ id, name: stringField(row, "name") ?? id });
+    const impact = stringField(asRecord(row["riskProfile"]) ?? {}, "businessImpact") ?? null;
+    out.push({ id, name: stringField(row, "name") ?? id, impact });
   }
   return out;
 }
@@ -77,7 +95,7 @@ export function mapWizIssueToItem(raw: unknown, ctx: WizMappingContext): WizMapp
   const sourceRuleId = stringField(sourceRule, "id") ?? null;
   const sourceRuleName = stringField(sourceRule, "name") ?? null;
 
-  const entity = asRecord(row["entity"]) ?? {};
+  const entity = asRecord(row["entitySnapshot"]) ?? {};
   const entityId = stringField(entity, "id") ?? null;
   const entityName = stringField(entity, "name") ?? null;
   const entityType = stringField(entity, "type") ?? null;
@@ -91,11 +109,15 @@ export function mapWizIssueToItem(raw: unknown, ctx: WizMappingContext): WizMapp
   const severity = pickEnum<Severity>(row["severity"], SEVERITIES);
   const status = pickEnum<Status>(row["status"], STATUSES);
   const issueType = stringField(row, "type") ?? null;
-  const description = stringField(row, "description") ?? null;
-  const remediation = stringField(row, "remediation") ?? null;
+  const description = stringField(sourceRule, "description") ?? null;
+  const remediation =
+    stringField(sourceRule, "resolutionRecommendation") ??
+    stringField(sourceRule, "remediationInstructions") ??
+    null;
   const createdAt = stringField(row, "createdAt") ?? null;
   const updatedAt = stringField(row, "updatedAt") ?? null;
-  const resolvedAt = stringField(row, "resolvedAt") ?? null;
+  // No closing time is asked for (not every known client of this API does); the last change stands in for it.
+  const resolvedAt = status === "RESOLVED" || status === "REJECTED" ? updatedAt : null;
   const modifiedAt = parseIsoMs(updatedAt) ?? parseIsoMs(createdAt) ?? ctx.syncedAt;
 
   const canonicalUrl = issueUrl(ctx.apiBaseUrl, id);
@@ -111,6 +133,15 @@ export function mapWizIssueToItem(raw: unknown, ctx: WizMappingContext): WizMapp
     entity_id: entityId,
     entity_name: entityName,
     entity_type: entityType,
+    rule_type: stringField(sourceRule, "__typename") ?? null,
+    native_type: stringField(entity, "nativeType") ?? null,
+    provider_id: stringField(entity, "providerId") ?? null,
+    cloud_platform: stringField(entity, "cloudPlatform") ?? null,
+    region: stringField(entity, "region") ?? null,
+    account_id: stringField(entity, "subscriptionExternalId") ?? null,
+    account_name: stringField(entity, "subscriptionName") ?? null,
+    business_impact: BUSINESS_IMPACTS.find((i) => projects.some((p) => p.impact === i)) ?? null,
+    resource_service: serviceTagOf(entity["tags"]),
     ...(repoUrl === null ? {} : { repo_url: repoUrl }),
     project_ids: projects.map((p) => p.id),
     project_names: projects.map((p) => p.name),

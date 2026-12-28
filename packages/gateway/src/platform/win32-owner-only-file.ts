@@ -11,14 +11,19 @@
  *
  * The DLLs load lazily on first call, so importing this module on macOS or Linux never `dlopen`s.
  */
-import { dlopen, FFIType, ptr, toArrayBuffer } from "bun:ffi";
+import { dlopen, FFIType, ptr } from "bun:ffi";
 
-import { addressAsPointer } from "../vault/ffi-ptr.ts";
 import { isOwnerOnlySddl, ownerOnlySddl } from "./owner-only-sddl.ts";
+import {
+  descriptorFromSddl,
+  localFree,
+  sddlFromDescriptor,
+  takeWide,
+  wide,
+} from "./win32-security-descriptor.ts";
 
 const TOKEN_QUERY = 0x0008;
 const TOKEN_USER_CLASS = 1;
-const SDDL_REVISION_1 = 1;
 const GENERIC_WRITE = 0x40000000;
 const CREATE_NEW = 1;
 const FILE_ATTRIBUTE_NORMAL = 0x80;
@@ -36,10 +41,6 @@ function loadLibs() {
       returns: FFIType.i32,
     },
     ConvertSidToStringSidW: { args: [FFIType.u64, FFIType.ptr], returns: FFIType.i32 },
-    ConvertStringSecurityDescriptorToSecurityDescriptorW: {
-      args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.ptr],
-      returns: FFIType.i32,
-    },
     GetNamedSecurityInfoW: {
       args: [
         FFIType.ptr,
@@ -52,10 +53,6 @@ function loadLibs() {
         FFIType.ptr,
       ],
       returns: FFIType.u32,
-    },
-    ConvertSecurityDescriptorToStringSecurityDescriptorW: {
-      args: [FFIType.u64, FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.ptr],
-      returns: FFIType.i32,
     },
   });
   const kernel32 = dlopen("kernel32.dll", {
@@ -77,8 +74,6 @@ function loadLibs() {
       args: [FFIType.u64, FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.u64],
       returns: FFIType.i32,
     },
-    LocalFree: { args: [FFIType.u64], returns: FFIType.u64 },
-    lstrlenW: { args: [FFIType.u64], returns: FFIType.i32 },
   });
   return { advapi32: advapi32.symbols, kernel32: kernel32.symbols };
 }
@@ -87,22 +82,6 @@ let libs: ReturnType<typeof loadLibs> | undefined;
 function win(): ReturnType<typeof loadLibs> {
   libs ??= loadLibs();
   return libs;
-}
-
-function wide(s: string): Buffer {
-  return Buffer.from(`${s}\0`, "utf16le");
-}
-
-/** Reads a NUL-terminated UTF-16 string the OS allocated, then frees it with `LocalFree`. */
-function takeWide(addr: bigint): string {
-  const { kernel32 } = win();
-  try {
-    const chars = kernel32.lstrlenW(addr);
-    const bytes = toArrayBuffer(addressAsPointer(addr), 0, chars * 2);
-    return Buffer.from(bytes).toString("utf16le");
-  } finally {
-    kernel32.LocalFree(addr);
-  }
 }
 
 function asBig(v: number | bigint): bigint {
@@ -138,20 +117,8 @@ export function currentUserSidString(): string {
 
 /** Creates `path` (it must not exist) owner-only from birth and writes `contents` (UTF-8). */
 export function writeOwnerOnlyFileWin32(path: string, contents: string): void {
-  const { advapi32, kernel32 } = win();
-  const sdOut = new BigUint64Array(1);
-  const sddl = wide(ownerOnlySddl(currentUserSidString()));
-  if (
-    advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-      ptr(sddl),
-      SDDL_REVISION_1,
-      ptr(sdOut),
-      null,
-    ) === 0
-  ) {
-    throw new Error("ConvertStringSecurityDescriptorToSecurityDescriptorW failed");
-  }
-  const sd = sdOut[0] ?? 0n;
+  const { kernel32 } = win();
+  const sd = descriptorFromSddl(ownerOnlySddl(currentUserSidString()));
   try {
     const sa = Buffer.alloc(SECURITY_ATTRIBUTES_BYTES);
     sa.writeUInt32LE(SECURITY_ATTRIBUTES_BYTES, 0);
@@ -171,6 +138,7 @@ export function writeOwnerOnlyFileWin32(path: string, contents: string): void {
     if (handle === INVALID_HANDLE) throw new Error("CreateFileW failed");
     try {
       const data = Buffer.from(contents, "utf8");
+      if (data.length === 0) return; // an empty buffer has no address to pass
       const written = new Uint32Array(1);
       if (kernel32.WriteFile(handle, ptr(data), data.length, ptr(written), 0n) === 0) {
         throw new Error("WriteFile failed");
@@ -180,13 +148,13 @@ export function writeOwnerOnlyFileWin32(path: string, contents: string): void {
       kernel32.CloseHandle(handle);
     }
   } finally {
-    kernel32.LocalFree(sd);
+    localFree(sd);
   }
 }
 
 /** Reads `path`'s owner and DACL back; true only when they are owner-only for the current user. */
 export function verifyOwnerOnlyFileWin32(path: string): boolean {
-  const { advapi32, kernel32 } = win();
+  const { advapi32 } = win();
   const sdOut = new BigUint64Array(1);
   const info = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
   const rc = advapi32.GetNamedSecurityInfoW(
@@ -202,20 +170,9 @@ export function verifyOwnerOnlyFileWin32(path: string): boolean {
   if (rc !== 0) return false;
   const sd = sdOut[0] ?? 0n;
   try {
-    const strOut = new BigUint64Array(1);
-    if (
-      advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
-        sd,
-        SDDL_REVISION_1,
-        info,
-        ptr(strOut),
-        null,
-      ) === 0
-    ) {
-      return false;
-    }
-    return isOwnerOnlySddl(takeWide(strOut[0] ?? 0n), currentUserSidString());
+    const sddl = sddlFromDescriptor(sd, info);
+    return sddl !== undefined && isOwnerOnlySddl(sddl, currentUserSidString());
   } finally {
-    kernel32.LocalFree(sd);
+    localFree(sd);
   }
 }

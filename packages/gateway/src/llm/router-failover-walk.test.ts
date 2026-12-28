@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { AllRoutesFailedError, LlmProviderError } from "./provider-error.ts";
+import { routeFailureError } from "../engine/gateway-agent-error.ts";
+import { AllRoutesFailedError, LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
 import { watchStreaming } from "./route-failover.ts";
 import { LlmRouter, type LlmRouterConfig } from "./router.ts";
 import type { LlmGenerateOptions, LlmGenerateResult, LlmProvider } from "./types.ts";
@@ -158,5 +159,31 @@ describe("watchStreaming", () => {
     w.opts.onToken?.("t1");
     expect(w.streamed()).toBe(true);
     expect(got).toEqual(["t1"]);
+  });
+});
+
+describe("a running local model under the reasoning floor", () => {
+  const small = (): LlmRouter => {
+    const r = new LlmRouter({
+      preferLocal: true,
+      localModel: "m-a",
+      minReasoningParams: 7,
+      enforceAirGap: false,
+    });
+    r.registerRoute(provider("a", true, answer("a")), "m-a", { parameterCount: 3.2 });
+    return r;
+  };
+
+  test("the no-route error says it is too small, not that nothing is configured", async () => {
+    const err = await small()
+      .generate({ task: "reasoning", prompt: "hi" })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NoLlmProviderError);
+    expect(routeFailureError(err)?.message).toContain("a (m-a) is too small to answer questions");
+  });
+
+  test("a task without a floor still uses it", async () => {
+    const out = await small().generate({ task: "classification", prompt: "hi" });
+    expect(out.text).toBe("answer from a");
   });
 });

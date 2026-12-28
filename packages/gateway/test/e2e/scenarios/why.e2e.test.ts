@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import { emitWhyBrief, runWhy } from "../../../src/agents/why.ts";
 import type { NimbusFilesystemRootToml } from "../../../src/config/filesystem-toml.ts";
@@ -165,11 +165,15 @@ describe("nimbus why (e2e, in-process)", () => {
 
     expect(brief.gaps.length).toBeGreaterThanOrEqual(3);
     const gapText = brief.gaps.map((g) => `${g.detail} ${g.remediation ?? ""}`).join(" \n ");
-    // Wording sourced from `_lib/gap-notes.ts`'s `detectMissingRelationEmit` /
-    // `detectMissingEntityType` remediation strings, not invented here.
-    expect(gapText).toContain("merged_as");
-    expect(gapText).toContain("mentions");
+    // Wording sourced from `_lib/gap-notes.ts` (`MISSING_LINK_IN_WORDS`, `detectMissingEntityType`),
+    // not invented here. The notes are written for the reader, so they no longer carry the
+    // relation's own name (`merged_as`, `mentions`): each lane is recognised by its sentence.
+    expect(gapText).toContain(
+      "Nothing in the index links a pull request to the commit it was merged as.",
+    );
+    expect(gapText).toContain("Nothing in the index records a message that mentions this.");
     expect(gapText).toContain("incident");
+    expect(gapText).not.toContain("graph populator");
   });
 
   test("structural HITL-free: why.ts / why-peek.ts / _lib/blame-on-demand.ts never touch the executor gate", () => {
@@ -177,7 +181,20 @@ describe("nimbus why (e2e, in-process)", () => {
     const whyPeekSource = readAgentSource("why-peek.ts");
     const blameOnDemandSource = readAgentSource(path.join("_lib", "blame-on-demand.ts"));
 
-    for (const source of [whySource, whyPeekSource, blameOnDemandSource]) {
+    // The lanes `why.ts` runs live under `why/`, and the lookups it shares with `why peek` in `_lib/`.
+    const laneSources = readdirSync(path.resolve(__dirname, "../../../src/agents/why"))
+      .filter((f) => !f.endsWith(".test.ts"))
+      .map((f) => readAgentSource(path.join("why", f)));
+    expect(laneSources.length).toBeGreaterThan(0);
+    const lookupSource = readAgentSource(path.join("_lib", "why-lookups.ts"));
+
+    for (const source of [
+      whySource,
+      whyPeekSource,
+      blameOnDemandSource,
+      lookupSource,
+      ...laneSources,
+    ]) {
       expect(source).not.toContain("ToolExecutor");
       expect(source).not.toContain("HITL_REQUIRED");
     }
@@ -185,7 +202,7 @@ describe("nimbus why (e2e, in-process)", () => {
     // Trap guard: this repo shipped a source-scan that matched a leftover
     // *import* of `reverseDependsOn` rather than an actual call site — assert
     // the open paren so a regression back to "import-only" fails loudly.
-    expect(whySource).toContain("reverseDependsOn(");
+    expect(laneSources.join("\n")).toContain("reverseDependsOn(");
   });
 
   test("emitWhyBrief: eventually fires why.briefReady with {sessionId, brief, findings.kind === 'why'}", async () => {

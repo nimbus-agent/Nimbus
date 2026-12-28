@@ -1,7 +1,7 @@
 import { stat, unlink } from "node:fs/promises";
 import { uptime } from "node:os";
 
-import type { CliPlatformPaths } from "../paths.ts";
+import type { CliBasePaths } from "../paths.ts";
 // Deliberately `gw-state-helpers.ts`, NOT `gateway-process.ts`: `test/helpers/cli-mocks.ts`
 // replaces `gateway-process.ts` process-wide via `mock.module`, which — in the combined
 // `bun test packages/cli/src` run — leaks into every later-loaded test file, exactly the
@@ -77,7 +77,7 @@ function defaultBootTimeMs(): number {
  *   user which pid to end.
  */
 export async function stopAndWaitForExit(
-  paths: CliPlatformPaths,
+  paths: CliBasePaths,
   opts: {
     readonly deadlineMs?: number;
     readonly pollMs?: number;

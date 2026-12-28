@@ -222,6 +222,7 @@ describe("Onboarding → Decisions", () => {
           { serviceId: "github", healthState: "healthy" },
           { serviceId: "jira", healthState: "unauthenticated" },
           { serviceId: "jira", healthState: 3 },
+          { serviceId: "jira", healthState: "not_configured", status: "ok", itemCount: 0 },
           {
             serviceId: "slack",
             healthState: "healthy",

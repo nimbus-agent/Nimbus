@@ -26,4 +26,9 @@ export type VaultProbe = "readable" | "absent" | "unreadable" | "locked";
 export interface NimbusVault extends VaultReader, VaultWriter, VaultDeleter, VaultLister {
   /** macOS keychain only: classify `key` without its secret entering the JS heap. */
   probeReadable?(key: string): Promise<VaultProbe>;
+  /**
+   * Linux only: true when the keyring answered that it has no such item. `get` gives `null` for a
+   * failed lookup too, and this tells the two apart.
+   */
+  holdsNothing?(key: string): Promise<boolean>;
 }

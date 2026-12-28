@@ -203,6 +203,9 @@ describe("I55 report source: a scheduled run", () => {
             capabilitiesDisabled: new Set<string>(),
             chatops: { channels: new Map(), ownership: new Map() },
           }) as never,
+        // The rule is derived at NOW and lasts 30 days. Without this the executor reads the real
+        // clock, and the rule is expired for every run after 2026-12-26 12:00 UTC.
+        standingNow: () => NOW,
       }),
       trigger: "schedule",
       workflowName: NAME,

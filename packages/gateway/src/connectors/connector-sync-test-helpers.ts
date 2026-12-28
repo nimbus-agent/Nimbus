@@ -74,6 +74,8 @@ export function silentSyncContextExtras(): Pick<
   | "listIndexedMetadataValues"
   | "listIndexedMetadataValuesForOrigin"
   | "prEnrichCandidates"
+  | "githubOpenRecheckCandidates"
+  | "storedGithubItem"
   | "upsertBlameLines"
   | "prFileCandidates"
   | "recordPrChangedFiles"

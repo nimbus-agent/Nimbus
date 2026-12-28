@@ -5,7 +5,8 @@ import {
   excellenceDisclosures,
   FLAGS_UNBOUND_LINE,
   incidentLine,
-  laneFailureText,
+  laneSectionText,
+  securityLine,
 } from "../excellence-disclosures.ts";
 import type { ExcellenceBrief, FlagsSummary } from "../excellence-types.ts";
 import type { RenderOpts } from "./_shared.ts";
@@ -29,7 +30,7 @@ function servicesSection(b: ExcellenceBrief): string[] {
 
 function changeSection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.change} — last ${String(b.query.windowDays)} days`, ""];
-  if (!b.change.ok) return [...head, laneFailureText("change", b.change.reason), ""];
+  if (!b.change.ok) return [...head, laneSectionText(b, "change", b.change.reason), ""];
   const { rows, top } = b.change.value;
   const ranked = top.flatMap((id, i) => {
     const r = rows.find((x) => x.id === id);
@@ -45,7 +46,7 @@ function changeSection(b: ExcellenceBrief): string[] {
 
 function doraSection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.dora}`, ""];
-  if (!b.dora.ok) return [...head, laneFailureText("dora", b.dora.reason), ""];
+  if (!b.dora.ok) return [...head, laneSectionText(b, "dora", b.dora.reason), ""];
   if (b.dora.value.length === 0) return [...head, "_No ranked service to measure._", ""];
   const body = b.dora.value.flatMap((s) => s.metrics.map((m) => `- ${doraLine(s.id, m)}`));
   return [...head, ...body, ""];
@@ -72,14 +73,20 @@ function flagsLines(f: FlagsSummary): string[] {
 
 function flagsSection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.flags}`, ""];
-  if (!b.flags.ok) return [...head, laneFailureText("flags", b.flags.reason), ""];
+  if (!b.flags.ok) return [...head, laneSectionText(b, "flags", b.flags.reason), ""];
   return [...head, ...flagsLines(b.flags.value), ""];
 }
 
 function incidentsSection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.incidents}`, ""];
-  if (!b.incidents.ok) return [...head, laneFailureText("incidents", b.incidents.reason), ""];
+  if (!b.incidents.ok) return [...head, laneSectionText(b, "incidents", b.incidents.reason), ""];
   return [...head, ...b.incidents.value.map((r) => `- ${incidentLine(r)}`), ""];
+}
+
+function securitySection(b: ExcellenceBrief): string[] {
+  const head = [`## ${EXCELLENCE_SECTIONS.security}`, ""];
+  if (!b.security.ok) return [...head, laneSectionText(b, "security", b.security.reason), ""];
+  return [...head, ...b.security.value.map((r) => `- ${securityLine(r)}`), ""];
 }
 
 /**
@@ -97,6 +104,7 @@ export function renderExcellence(brief: ExcellenceBrief, opts?: RenderOpts): str
     ...doraSection(brief),
     ...flagsSection(brief),
     ...incidentsSection(brief),
+    ...securitySection(brief),
   ].join("\n");
   return assembleBrief(`# Excellence · ${scopeLabel(brief)}`, [body], brief, opts);
 }

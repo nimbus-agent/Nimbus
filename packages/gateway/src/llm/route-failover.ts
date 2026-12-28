@@ -26,10 +26,20 @@ export type SkippedRoute = {
 /** Carried on a successful `LlmGenerateResult` that did NOT come from the first choice. */
 export type LlmFailover = { readonly skipped: readonly SkippedRoute[] };
 
-/** What `NoLlmProviderError` carries: routes that were down, and remote routes air-gap held back. */
+/** What `NoLlmProviderError` carries: routes that were down, and routes air-gap or the capability floor held back. */
 export type NoRouteDetail = {
   readonly skipped: readonly SkippedRoute[];
   readonly airGapBlocked: readonly string[];
+  /** Routes the capability floor held back, when there are any: `nimbus llm status` still shows them available. */
+  readonly belowFloor?: readonly BelowFloorRoute[];
+};
+
+/** A route whose model is smaller than `[llm] min_reasoning_params`, both in billions of parameters. */
+export type BelowFloorRoute = {
+  readonly providerId: string;
+  readonly modelName: string;
+  readonly parameterCount: number;
+  readonly minimum: number;
 };
 
 function phrase(reason: SkippedRouteReason, detail: string | undefined): string {
@@ -62,12 +72,45 @@ export function describeSkippedRoutes(skipped: readonly SkippedRoute[]): string 
     .join("; ");
 }
 
+/**
+ * What the owner does to put a configured LOCAL model back, one line per route that is down. Empty
+ * when no local route was passed over, so the caller keeps the first-time setup.
+ *
+ * Ollama's steps win: the gateway registers a llama.cpp route of its own when nobody set one up, and
+ * telling that owner to start a llama.cpp server would be wrong.
+ */
+export function localRouteFixes(skipped: readonly SkippedRoute[]): readonly string[] {
+  const out = new Set<string>();
+  const local = skipped.filter((s) => s.isLocal);
+  const ollama = local.filter((s) => s.providerId === "ollama");
+  for (const s of ollama.length > 0 ? ollama : local) {
+    if (s.reason === "provider_unreachable") {
+      out.add(
+        s.providerId === "ollama"
+          ? "Start Ollama: open its app, or run: ollama serve"
+          : `Start the ${s.providerId} server.`,
+      );
+    } else if (s.reason === "model_absent" && s.providerId === "ollama") {
+      out.add(`Pull the model you configured: ollama pull ${s.modelName}`);
+      out.add(
+        "Or name one you have (ollama list): nimbus config set llm.local_model <model>, then restart: nimbus stop, nimbus start",
+      );
+    }
+  }
+  return [...out];
+}
+
 /** The error text for "nothing could answer": names every provider that was down. */
 export function describeNoRoute(d: NoRouteDetail): string {
   const parts: string[] = [];
   if (d.skipped.length > 0) parts.push(describeSkippedRoutes(d.skipped));
   if (d.airGapBlocked.length > 0) {
     parts.push(`remote route ${d.airGapBlocked.join(", ")} blocked by air-gap mode`);
+  }
+  for (const r of d.belowFloor ?? []) {
+    parts.push(
+      `${r.providerId} (${r.modelName}) is too small to answer questions: it has ${String(r.parameterCount)}B parameters and [llm] min_reasoning_params is ${String(r.minimum)}`,
+    );
   }
   return `no LLM route is available: ${parts.join("; ")}`;
 }

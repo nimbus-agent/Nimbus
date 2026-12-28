@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { openSeededInMemoryDb } from "../../test/helpers/migrated-db-seed.ts";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { encodeBase64 } from "../util/base64.ts";
 import { generateEd25519Keypair } from "../util/ed25519.ts";
 import { type AuthorDeps, authorPolicy } from "./policy-author.ts";
@@ -19,7 +20,7 @@ require = ["db.drop"]
 `;
 
 function freshDeps(): { deps: AuthorDeps; pubkeyB64: string; privkeyB64: string } {
-  const db = openSeededInMemoryDb(36);
+  const db = openSeededInMemoryDb(CURRENT_SCHEMA_VERSION);
   const store = new PolicyStore(db);
   const gate = buildPolicyGate(db, store, {
     retentionDays: 7,

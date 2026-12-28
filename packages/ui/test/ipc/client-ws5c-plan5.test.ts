@@ -96,7 +96,40 @@ describe("WS5-C Plan 5 — data panel IPC wrappers", () => {
         includeIndex: true,
       },
     });
-    expect(result).toEqual(fixture);
+    // An older gateway sends no `skippedUnreadable`; the client fills in [] (#2348).
+    expect(result).toEqual({ ...fixture, skippedUnreadable: [] });
+  });
+
+  it("dataExport keeps the gateway's skipped key names and drops anything that is not a string", async () => {
+    invokeMock.mockResolvedValueOnce({
+      outputPath: "/exports/nimbus-export.tar.gz",
+      recoverySeed: "word word word",
+      recoverySeedGenerated: false,
+      itemsExported: 3,
+      skippedUnreadable: ["github.pat", 7, null, "openai.api_key"],
+    });
+    const result = await createIpcClient().dataExport({
+      output: "/exports/nimbus-export.tar.gz",
+      passphrase: "hunter2",
+      includeIndex: false,
+    });
+    expect(result.skippedUnreadable).toEqual(["github.pat", "openai.api_key"]);
+  });
+
+  it("dataExport treats a malformed skippedUnreadable as none skipped", async () => {
+    invokeMock.mockResolvedValueOnce({
+      outputPath: "/exports/nimbus-export.tar.gz",
+      recoverySeed: "word word word",
+      recoverySeedGenerated: false,
+      itemsExported: 3,
+      skippedUnreadable: "github.pat",
+    });
+    const result = await createIpcClient().dataExport({
+      output: "/exports/nimbus-export.tar.gz",
+      passphrase: "hunter2",
+      includeIndex: false,
+    });
+    expect(result.skippedUnreadable).toEqual([]);
   });
 
   it("dataExport throws on shape mismatch", async () => {
@@ -108,6 +141,25 @@ describe("WS5-C Plan 5 — data panel IPC wrappers", () => {
         includeIndex: false,
       }),
     ).rejects.toThrow(/unexpected shape/);
+  });
+
+  // Moved from client.coverage.test.ts: each reply breaks exactly ONE field of a well-formed one.
+  const exported = {
+    outputPath: "/mock-output/nimbus.tar.gz",
+    recoverySeed: "one two three",
+    recoverySeedGenerated: true,
+    itemsExported: 5,
+  };
+  it.each([
+    ["outputPath", { ...exported, outputPath: null }],
+    ["recoverySeed", { ...exported, recoverySeed: 7 }],
+    ["recoverySeedGenerated", { ...exported, recoverySeedGenerated: "true" }],
+    ["itemsExported", { ...exported, itemsExported: "5" }],
+  ])("dataExport rejects a reply with a malformed %s", async (_field, reply) => {
+    invokeMock.mockResolvedValueOnce(reply);
+    await expect(
+      createIpcClient().dataExport({ output: "/o.tar.gz", passphrase: "pw", includeIndex: true }),
+    ).rejects.toThrow("IPC response for data.export has unexpected shape");
   });
 
   it("dataImport with passphrase sends correct params and returns result", async () => {

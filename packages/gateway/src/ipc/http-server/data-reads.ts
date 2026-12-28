@@ -10,9 +10,22 @@ import {
   ROUTE_KEY_PERSON_GET,
 } from "../http-route-auth.ts";
 import { loadOpenApiJsonBytes } from "../openapi-loader.ts";
-import { json, parsePositiveInt, requireScopedSurface } from "./_shared.ts";
+import {
+  InvalidQueryParamError,
+  json,
+  numberParam,
+  parsePositiveInt,
+  requireScopedSurface,
+} from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
+/** `?name=` as epoch milliseconds, or undefined when absent or empty. */
+function epochMsParam(url: URL, name: string): number | undefined {
+  const raw = url.searchParams.get(name);
+  return raw === null || raw === "" ? undefined : Math.floor(numberParam(name, raw));
+}
+
+/** `since` (relative, like `7d`) wins over `sinceMs`. */
 function parseItemsListTimeFilters(
   url: URL,
   nowMs: number,
@@ -20,29 +33,13 @@ function parseItemsListTimeFilters(
   sinceMs: number | undefined;
   untilMs: number | undefined;
 } {
-  let sinceMs: number | undefined;
+  const untilMs = epochMsParam(url, "untilMs");
   const sinceRel = url.searchParams.get("since");
-  if (sinceRel !== null && sinceRel.trim() !== "") {
-    const rel = parseRelativeSinceToWindowMs(sinceRel, nowMs);
-    if (rel !== undefined) {
-      sinceMs = rel;
-    }
+  if (sinceRel === null || sinceRel.trim() === "") {
+    return { sinceMs: epochMsParam(url, "sinceMs"), untilMs };
   }
-  const sinceMsParam = url.searchParams.get("sinceMs");
-  if (sinceMs === undefined && sinceMsParam !== null && sinceMsParam !== "") {
-    const n = Number(sinceMsParam);
-    if (Number.isFinite(n)) {
-      sinceMs = Math.floor(n);
-    }
-  }
-  let untilMs: number | undefined;
-  const untilMsParam = url.searchParams.get("untilMs");
-  if (untilMsParam !== null && untilMsParam !== "") {
-    const n = Number(untilMsParam);
-    if (Number.isFinite(n)) {
-      untilMs = Math.floor(n);
-    }
-  }
+  const sinceMs = parseRelativeSinceToWindowMs(sinceRel, nowMs);
+  if (sinceMs === undefined) throw new InvalidQueryParamError("since");
   return { sinceMs, untilMs };
 }
 
@@ -50,7 +47,7 @@ function handleItemsList(url: URL, db: Database): Response {
   const services = url.searchParams.getAll("service");
   const type = url.searchParams.get("type") ?? undefined;
   const types = type === undefined || type === "" ? [] : [type];
-  const limit = parsePositiveInt(url.searchParams.get("limit"), 50, 1000);
+  const limit = parsePositiveInt(url, "limit", 50, 1000);
   const { sinceMs, untilMs } = parseItemsListTimeFilters(url, Date.now());
   const { sql, vals } = buildItemListSql({
     services,
@@ -106,7 +103,7 @@ function handlePersonByPath(path: string, db: Database): Response {
 }
 
 function handleAudit(url: URL, db: Database): Response {
-  const lim = parsePositiveInt(url.searchParams.get("limit"), 50, 200);
+  const lim = parsePositiveInt(url, "limit", 50, 200);
   const rows = db
     .query(
       "SELECT id, action_type, hitl_status, action_json, timestamp FROM audit_log ORDER BY id DESC LIMIT ?",

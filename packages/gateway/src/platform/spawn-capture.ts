@@ -59,6 +59,10 @@ export type SpawnCaptureOptions = {
    * improvement, but it stays OPTIONAL so no current behaviour changes silently.
    */
   readonly timeoutMs?: number;
+  /** Kill the child once it wrote more than this many bytes to stdout; the result is `ok: false`. */
+  readonly maxStdoutBytes?: number;
+  /** Kill the child when this fires; the result is `ok: false`. */
+  readonly signal?: AbortSignal;
 };
 
 export type SpawnCaptureResult = {
@@ -90,14 +94,22 @@ export function spawnCapture(
     // ReferenceError in the temporal dead zone, not an undefined read.
     let timer: ReturnType<typeof setTimeout> | undefined;
     let settled = false;
+    let child: ReturnType<typeof spawn> | undefined;
     const done = (r: SpawnCaptureResult): void => {
       if (settled) return;
       settled = true;
       if (timer !== undefined) clearTimeout(timer);
+      options.signal?.removeEventListener("abort", onAbort);
       resolve(r);
     };
+    const stop = (): void => {
+      // Nobody waits for this child any more, so it gets no signal it could ignore.
+      child?.kill("SIGKILL");
+      done({ ok: false, stdout: "", stderr: "", code: null });
+    };
+    const onAbort = (): void => stop();
+    if (options.signal?.aborted === true) return stop();
 
-    let child: ReturnType<typeof spawn>;
     try {
       child = spawnCaptureInternals.spawn(cmd, args, {
         // The whole point of the module. Ignored on non-Windows platforms.
@@ -111,9 +123,13 @@ export function spawnCapture(
       return done({ ok: false, stdout: "", stderr: "", code: null });
     }
 
+    options.signal?.addEventListener("abort", onAbort, { once: true });
     let out = "";
     let err = "";
+    let received = 0;
     child.stdout?.on("data", (c: Buffer) => {
+      received += c.length;
+      if (received > (options.maxStdoutBytes ?? Number.POSITIVE_INFINITY)) return stop();
       out += c.toString();
     });
     child.stderr?.on("data", (c: Buffer) => {
@@ -122,7 +138,7 @@ export function spawnCapture(
 
     if (options.timeoutMs !== undefined) {
       timer = setTimeout(() => {
-        child.kill();
+        child?.kill();
         done({ ok: false, stdout: out, stderr: err, code: null });
       }, options.timeoutMs);
       // NOT unref'd. An unref'd timer does not hold the event loop open, so when the child is

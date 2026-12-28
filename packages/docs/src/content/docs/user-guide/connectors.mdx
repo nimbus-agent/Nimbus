@@ -5,13 +5,13 @@ description: Cloud services Nimbus indexes — and how to connect them.
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fetch data from a third-party service. Each connector handles its own authentication (OAuth PKCE or a stored API key / PAT), exposes the standard `list` / `get` / `search` tool surface (write tools such as `create`, `update`, `move`, and `delete` are available on some connectors but are always gated by HITL consent), and writes its results into your local SQLite index. **The Gateway never calls cloud APIs directly** — every cloud touchpoint goes through a connector process.
+A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fetch data from a third-party service. Each connector handles its own authentication (OAuth PKCE or a stored API key / PAT), exposes its own read tools (write tools such as `create`, `update`, `move`, and `delete` are available on some connectors but are always gated by HITL consent), and writes its results into your local SQLite index. **The Gateway never calls cloud APIs directly** — every cloud touchpoint goes through a connector process.
 
 ---
 
 ## Supported services
 
-The table below covers every connector that ships in the current release. The **Sync interval** column shows the default cadence; you can override it per connector with `nimbus connector set-interval <service> <duration>`. The **Auth** column summarises how credentials are stored — all of them end up in the OS-native Vault (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and are never written to disk in plaintext.
+The tables below list common connectors, not all of them. The **Sync interval** column shows the default cadence; you can override it per connector with `nimbus connector set-interval <service> <duration>`. The **Auth** column summarises how credentials are stored — all of them end up in the Vault (DPAPI on Windows, Keychain on macOS, libsecret or the sealed file you choose on Linux) and are never written to disk in plaintext.
 
 ### File and mail
 
@@ -19,7 +19,6 @@ The table below covers every connector that ships in the current release. The **
 |---|---|---|---|
 | Google Drive | 30 min | OAuth PKCE (Google) | [Connectors overview](/connectors/overview/) |
 | Gmail | 5 min | OAuth PKCE (Google) | [Connectors overview](/connectors/overview/) |
-| Google Photos | 6 h | OAuth PKCE (Google) | [Connectors overview](/connectors/overview/) |
 | OneDrive | 30 min | OAuth PKCE (Microsoft) | [Connectors overview](/connectors/overview/) |
 | Outlook | 5 min | OAuth PKCE (Microsoft) | [Connectors overview](/connectors/overview/) |
 
@@ -71,7 +70,7 @@ The table below covers every connector that ships in the current release. The **
 | Service | Default sync | Auth | Per-connector docs |
 |---|---|---|---|
 | Kubernetes | 2 min | kubeconfig file path | [Connectors overview](/connectors/overview/) |
-| AWS | 2 min | Access key + secret + region (or named profile) | [Connectors overview](/connectors/overview/) |
+| AWS | 10 min | Access key + secret + region (or named profile) | [Connectors overview](/connectors/overview/) |
 | Azure | 2 min | Service principal (tenant + client ID + secret) | [Connectors overview](/connectors/overview/) |
 | GCP | 2 min | Service account JSON key path | [Connectors overview](/connectors/overview/) |
 | IaC (Terraform / Pulumi) | 2 min | Opt-in for local CLI detection | [Connectors overview](/connectors/overview/) |
@@ -86,7 +85,7 @@ The table below covers every connector that ships in the current release. The **
 
 | Service | Default sync | Auth | Per-connector docs |
 |---|---|---|---|
-| Filesystem | On change | None (opt-in via `[[filesystem.roots]]`) | [Connectors overview](/connectors/overview/) |
+| Filesystem | 10 min | None (opt-in via `[[filesystem.roots]]`) | [Connectors overview](/connectors/overview/) |
 
 The filesystem connector is disabled by default. Enable it by adding one or more `[[filesystem.roots]]` blocks to `nimbus.toml`.
 
@@ -96,54 +95,54 @@ The filesystem connector is disabled by default. Enable it by adding one or more
 
 Nimbus follows a strict **credential-injection model**:
 
-1. You authenticate a service via `nimbus connector auth <service>` (or the desktop app's Settings → Connectors → Connect, once the desktop app is released). Nimbus runs the OAuth PKCE flow in a browser window or prompts you for a PAT / API key at the terminal.
-2. The Gateway stores the credential in the OS-native Vault under a service-scoped key. **No credential is ever written to disk in plaintext or included in a log line.**
+1. You authenticate a service with `nimbus connector auth <service>` (or during the desktop app's onboarding). Nimbus runs the OAuth PKCE flow in a browser window, or takes the token or API key you pass, for example with `--token`.
+2. The Gateway stores the credential in the Vault under a service-scoped key. **No credential is ever written to disk in plaintext or included in a log line.**
 3. When the Gateway spawns a connector process, it reads the credential from the Vault and injects it as an environment variable into the connector's process environment. The connector reads `process.env` — it has no Vault access of its own.
-4. When you switch profiles, Nimbus re-binds the Vault namespace for the new profile and re-spawns each connector with the correct credentials.
+4. Credentials are shared by all [profiles](/user-guide/profiles/): a profile changes settings and role packs, not accounts.
 
 ---
 
 ## Connector health
 
-Every connector reports one of six health states:
+Every connector reports one of seven health states:
 
 | State | Meaning |
 |---|---|
 | `healthy` | Last sync succeeded within the expected window. |
 | `degraded` | Sync is failing intermittently; partial data may be stale. |
 | `error` | Sync has failed enough times to reach the error threshold. |
-| `rate_limited` | The upstream API returned a rate-limit response; connector is backing off. |
+| `rate_limited` | The service said Nimbus asks too often. Nimbus waits for the time shown and counts no failure. |
 | `unauthenticated` | The stored token is expired or missing; re-auth required. |
 | `paused` | Connector is manually paused or waiting for a scheduled window. |
+| `not_configured` | Nimbus has no credential for this connector, so it does not sync it: nobody has set it up, or its credential was removed. |
 
-The desktop app's tray is built to reflect the **worst state across all connectors**, but the desktop app has not been released yet. The CLI shows per-connector state:
+When a service refuses a sync, or answers with something Nimbus cannot read, the sync is shown as failed, with the reason (for example `HTTP 401, sign in again`). Nimbus keeps what it already has and tries again at the usual interval. `nimbus connector sync <id>` fails with the same reason.
+
+The desktop app's tray reflects the **worst state across all connectors**. The CLI shows per-connector state:
 
 ```
 nimbus connector list
 ```
 
-```
-github          healthy   last sync 43s ago
-gitlab          healthy   last sync 1m ago
-slack           degraded  last sync 11m ago  (rate limited, retrying in 4m)
-jira            unauthenticated  → re-auth: nimbus connector auth jira
-```
+The table has one row per connector: its status and health, when a rate limit ends, the last and the next sync, the number of items, the failures in a row and the last error. For a connector shown as `unauthenticated`, run `nimbus connector auth <service>` again.
 
 ---
 
 ## Sync intervals
 
+A sync that came due while Nimbus was not running starts within five minutes of the next start.
+
 Each connector runs on its default sync cadence (shown in the tables above). Connectors that support delta APIs — Google Drive, Gmail, OneDrive, Outlook — only fetch changes since the last sync token, so each incremental sync is fast regardless of the total corpus size.
 
-Override the interval per connector with `nimbus connector set-interval <service> <duration>` — for example `nimbus connector set-interval github 5m`. (The desktop app's **Settings → Connectors** interval field does the same once the desktop app is released.)
+Override the interval per connector with `nimbus connector set-interval <service> <duration>` — for example `nimbus connector set-interval github 5m`. (The desktop app's **Settings → Connectors** interval field does the same.)
 
 ---
 
 ## Indexing depth
 
 Each connector has an **indexing depth** that controls how much of an item's text is written to your
-local index. It is set per connector and enforced on **every** sync — not only when you run
-`reindex` — so a connector below `full` never accumulates bodies between reindexes.
+local index. It is set per connector and enforced on **every** sync, so a connector below `full` never
+accumulates bodies.
 
 | Depth | What lands in the index |
 |---|---|
@@ -162,16 +161,24 @@ nimbus connector reindex slack --depth metadata_only
 nimbus connector reindex gmail --depth full
 ```
 
+This saves the depth for later syncs and takes away stored text that is above it. You can also set
+the depth in the desktop app, under **Settings → Connectors**; that applies from the next sync on and
+leaves the text that is already stored. A sync that is running keeps the depth it started with: run
+`reindex` again when it is done.
+
+:::caution[Nimbus 12.24.0 and older]
+There, `reindex` erased the stored text once and did not save the depth, so later syncs stored text
+again, and `--depth summary` did nothing. After updating, run the command again for each connector
+that you lowered this way.
+:::
+
 Two behaviours worth knowing before you choose:
 
-- **There are two different "defaults" here — do not confuse them.** A newly added connector
-  persists **`full`**, so it indexes bodies from its first sync. But `nimbus connector reindex`
-  persists **`metadata_only`** when you omit `--depth` — the CLI passes that explicitly rather than
-  leaving the setting alone. So running `reindex` without the flag *lowers* a connector from its
-  starting point. Pass `--depth full` to reindex without changing the setting.
-- **Deepening is not retroactive.** Lowering the depth strips or clamps existing rows immediately;
-  raising it cannot bring back text that was never stored, so it reports `0` items affected and
-  applies to future syncs only. To recover discarded bodies, force a fresh sync
+- **`reindex` without `--depth` erases.** A newly added connector starts at **`full`**, so it
+  indexes bodies from its first sync. But `nimbus connector reindex <name>` means
+  `--depth metadata_only` when you omit the flag: it erases the stored text and lowers the depth.
+- **Deepening is not retroactive.** Raising the depth cannot bring back text that was never stored,
+  so it reports `0` items affected and applies to future syncs only. To recover discarded bodies, force a fresh sync
   (`nimbus connector sync <name> --full`) or run `nimbus index rebody --service <name>` on the
   connectors that support it.
 
@@ -193,13 +200,13 @@ See [Connect your first service](/user-guide/connect-your-first-service/) for th
 
 ## Removing a connector
 
-Run `nimbus connector remove <service>` (or, once the desktop app is released, **Settings → Connectors → Remove**). The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
+Run `nimbus connector remove <service>`. The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
 
-1. Removes the connector's Vault credentials (OAuth tokens or API keys).
-2. Deletes all indexed items that came from that service.
+1. Deletes all indexed items that came from that service.
+2. Removes the connector's Vault credentials (OAuth tokens or API keys). Your other Google or Microsoft connectors stay signed in, and the removed one stays signed out after a restart.
 3. Removes the connector's sync state and scheduler entry.
 
-The action is logged in the audit log and can be reviewed with `nimbus audit verify`.
+The action is logged in the audit log. `nimbus audit` lists recent entries.
 
 ---
 
@@ -213,7 +220,7 @@ The action is logged in the audit log and can be reviewed with `nimbus audit ver
   />
   <LinkCard
     title="Profiles"
-    description="Separate work and personal connectors with named profiles."
+    description="Switch between named sets of settings."
     href="/user-guide/profiles/"
   />
   <LinkCard

@@ -1,4 +1,4 @@
-// Phase 8 S5a-4b: Flexera One's cost data as cost lines (service `flexera`, gateway-only, daily).
+// Phase 8 S5a-4b: Flexera One's cost data as cost lines (service `flexera`, a sync of the gateway's own, daily).
 //
 // Per run (`runCostAccounts` over the one org): exchange the refresh token, read the org's currency
 // (`settings/currency_code`) and its top-level billing centres (`billing_centers?view=allocation_table`), once,
@@ -28,6 +28,7 @@ import {
 } from "./_lib/flexera-token.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
 import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.flexera;
@@ -113,8 +114,7 @@ async function api(
     return { kind: "retry" };
   }
   if (res.status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    run.ctx.rateLimiter.penalise("flexera", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+    penaliseForRetryAfter(run.ctx, "flexera", res);
     return { kind: "retry" };
   }
   if (res.status >= 500) return { kind: "retry" };

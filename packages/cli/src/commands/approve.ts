@@ -6,12 +6,14 @@
 // ask. After you approve the same workflow write by hand several runs in a row, Nimbus suggests a
 // rule (Phase 10 SA5): `list` shows the suggestions, `add --from-suggestion` turns one into a rule
 // through the SAME approval prompt as any rule, and `dismiss` drops one. Nothing is automatic.
+
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
-import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { isMethodNotFound } from "../lib/rpc-errors.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { stripControl } from "./captures-format.ts";
 
 export const APPROVE_USAGE =
@@ -266,11 +268,6 @@ function ruleOf(raw: unknown): RuleView {
 
 type Client = Pick<IPCClient, "call">;
 
-/** JSON-RPC -32601: the gateway does not serve the method (an older binary). */
-function isMethodNotFound(e: unknown): boolean {
-  return typeof e === "object" && e !== null && "code" in e && e.code === -32601;
-}
-
 /** The open suggestions; none from a gateway older than SA5. Any other failure is thrown. */
 async function suggestionsOf(c: Client): Promise<unknown[]> {
   try {
@@ -345,14 +342,14 @@ export async function runApproveWith(
     await runVerb(c, a, sink);
     return 0;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (json) sink.out(`${JSON.stringify({ error: msg })}\n`);
-    else sink.err(`${stripControl(msg)}\n`);
-    return 1;
+    return reportCallFailure(e, json, sink, stripControl);
   }
 }
 
-export async function runApproveCmd(argv: string[]): Promise<void> {
+export async function runApproveCmd(
+  argv: string[],
+  withIpc: typeof withGatewayIpc = withGatewayIpc,
+): Promise<void> {
   if (argv.includes("--yes") || argv.includes("-y")) {
     const verb = argv[0] ?? "";
     if (verb === "add" || verb === "resume") {
@@ -367,10 +364,10 @@ export async function runApproveCmd(argv: string[]): Promise<void> {
   }
   const json = "json" in a && a.json;
   const widening = a.verb === "add" || a.verb === "resume";
-  const code = await withGatewayIpc(
+  const code = await withIpc(
     async (c) => {
-      // The gateway only creates or resumes a rule for a connection that declared itself the CLI.
-      if (widening) await declareCliClientKind(c);
+      // The gateway only creates or resumes a rule for a `cli` connection: every CLI connection
+      // declares it on connect.
       return runApproveWith(
         c,
         a,
@@ -378,7 +375,7 @@ export async function runApproveCmd(argv: string[]): Promise<void> {
         json,
       );
     },
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     widening ? { requestTimeoutMs: BATCH_RPC_TIMEOUT_MS } : {},
   );
   if (code !== 0) throw new CliExit(code);

@@ -109,9 +109,9 @@ mutex is taken over. Proven by `test/integration/platform/sandbox/win32-dacl-loc
   moot). The grant policy is now exactly the leaf plus explicit `--grant-read`/
   `--grant-write` paths; ancestors of `--cwd` are never touched.
 
-  **Consequence, measured rather than assumed: Bun cannot currently run as a sandboxed
-  child through this helper at all**, independent of where `--cwd` lives or whether a
-  `package.json` sits in the leaf. A `--cwd` nested under `%LOCALAPPDATA%`
+  **Consequence: a sandboxed Bun child loads code only from a path it may write**, because Bun
+  opens each module asking for `FILE_WRITE_ATTRIBUTES` (`docs/sandbox.md`, known limitation).
+  The error below was first read as a startup failure, which that section records as wrong: A `--cwd` nested under `%LOCALAPPDATA%`
   (`...\Nimbus\extensions\<ext>\workdir`, the production shape — not a shallow path, which
   hid this from an earlier design spike), with a minimal `package.json` placed directly in
   that leaf and zero ancestor grants, produced this from a real spawn:
@@ -136,12 +136,30 @@ mutex is taken over. Proven by `test/integration/platform/sandbox/win32-dacl-loc
   only a single command-line string that the child's CRT re-splits. Naive
   `"arg1" "arg2"` quoting corrupts two reachable cases: an argument containing a literal
   double quote (a user-registered MCP server's `args_json` can carry one — see
-  `connectors/lazy-mesh/user-mcp-store.ts`), and an argument ending in a backslash (any
+  `connectors/user-mcp-store.ts`), and an argument ending in a backslash (any
   Windows directory path, e.g. `C:\dir\`), which would otherwise escape the closing quote
   and swallow the next argument. The helper implements the exact inverse of
   `CommandLineToArgvW`'s parsing rules: a run of backslashes is literal unless it precedes
   a double quote or the argument's closing quote, in which case each backslash doubles;
   a literal double quote is escaped as `\"`.
+
+## The child's console
+
+The child is created with `CREATE_NO_WINDOW`: a console of its own, with no
+window, that no other process is on. A process on a shared console can send
+Ctrl+C or Ctrl+Break to every other process on it, and a sandboxed child on its
+launcher's console was measured to end the launcher that way.
+
+The one exception is a stream that is this helper's console itself. Nimbus never
+launches the helper that way: the sandbox wrapper passes a pipe in place of a
+console and copies it, and the Windows runner refuses a launch that would hand a
+console down (`platform/sandbox/console-streams.ts`). The exception is what a
+launch by hand, outside the runner, gets. A handle of one console cannot be
+written from a process on another (`ERROR_INVALID_HANDLE`, measured), so there
+the child stays on the helper's console. `is_console_handle` tells a console
+from the NUL device, a pipe and a file with `GetConsoleMode`, which needs read
+access to the handle; a write-only console handle is therefore treated as not a
+console, and the child's writes to it fail.
 
 ## Exit-code contract
 
@@ -179,9 +197,9 @@ contributor running `bun run` from source is nowhere near this directory. Set
 before the default) to point a locally-run Gateway at a helper you just built without
 installing anything — e.g.
 `$env:NIMBUS_SANDBOX_HELPER_PATH = (Resolve-Path .\nimbus-sandbox-helper.exe)`. CI uses
-the same override (`sandbox-wrapper-spawn.test.ts`'s `WIN_HELPER`); the Linux helper
+the same override (`sandbox-wrapper-spawn.test-helpers.ts`'s `WIN_HELPER`); the Linux helper
 honors the analogous env var the same way (`linux.ts`'s `HELPER_PATH`).
 
 ## Design
 
-See `docs/sandbox.md` and the PR 1 design spec §4 Windows.
+See `docs/sandbox.md` § Windows.

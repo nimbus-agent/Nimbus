@@ -18,13 +18,16 @@ const EXPECTED = [
   "packages/gateway/src/connectors/connector-oauth-unsupported.ts",
   "packages/gateway/src/connectors/connector-secrets-manifest.ts",
   "packages/gateway/src/extensions/continuity/continuity-table.ts",
+  // `nimbus panic`'s rotation list: every service in the secrets manifest has a row (a test holds
+  // it), and the Readwise extension's token is still a Vault credential the owner must rotate.
+  "packages/gateway/src/panic/panic-rotation-table.ts",
 ];
 
 function mentioning(): string[] {
   const out: string[] = [];
   for (const rel of new Glob("packages/gateway/src/**/*").scanSync({ cwd: REPO_ROOT })) {
     const norm = rel.replaceAll("\\", "/");
-    if (norm.endsWith(".test.ts") || norm.includes("/__fixtures__/")) continue;
+    if (/\.(?:test|test-helpers)\.ts$/.test(norm) || norm.includes("/__fixtures__/")) continue;
     let text: string;
     try {
       text = readFileSync(join(REPO_ROOT, norm), "utf8");

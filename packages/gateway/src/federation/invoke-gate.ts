@@ -208,6 +208,25 @@ export type LocalOperatorListResult =
   | { readonly kind: "ok"; readonly items: readonly unknown[] }
   | { readonly kind: "error"; readonly error: "no_grant" | "identity_invalid" };
 
+/** The local owner's audit row, for the two local-operator paths below. */
+function auditLocalOperator(
+  db: Database,
+  entry: string,
+  toolId: string,
+  decision: TeamVaultDecision,
+  timestamp: number,
+  identitySubject?: string,
+): void {
+  appendTeamVaultAudit(db, {
+    principal: { kind: "localOperator" },
+    entry,
+    toolId,
+    decision,
+    timestamp,
+    ...(identitySubject === undefined ? {} : { identitySubject }),
+  });
+}
+
 /**
  * I19 — local-operator variant of the team-vault gate. The local owner (not a remote peer) requests
  * a paginated list over a team-credentialed connector. Unlike the peer path, identity failures are
@@ -221,24 +240,12 @@ export async function answerLocalOperatorList(
 ): Promise<LocalOperatorListResult> {
   const ts = (ctx.now ?? Date.now)();
   if (ctx.identity?.enabled === true && !ctx.identity.isOperatorValid()) {
-    appendTeamVaultAudit(ctx.db, {
-      principal: { kind: "localOperator" },
-      entry: req.entry,
-      toolId: req.listToolId,
-      decision: "identity_invalid",
-      timestamp: ts,
-    });
+    auditLocalOperator(ctx.db, req.entry, req.listToolId, "identity_invalid", ts);
     return { kind: "error", error: "identity_invalid" };
   }
   const entryDef = ctx.store.getEntry(req.entry);
   if (entryDef?.service !== req.service) {
-    appendTeamVaultAudit(ctx.db, {
-      principal: { kind: "localOperator" },
-      entry: req.entry,
-      toolId: req.listToolId,
-      decision: "no_grant",
-      timestamp: ts,
-    });
+    auditLocalOperator(ctx.db, req.entry, req.listToolId, "no_grant", ts);
     return { kind: "error", error: "no_grant" };
   }
   const items = await ctx.runListTool({
@@ -246,15 +253,14 @@ export async function answerLocalOperatorList(
     service: req.service,
     listToolId: req.listToolId,
   });
-  const listIdentitySubject = ctx.resolveIdentitySubject?.();
-  appendTeamVaultAudit(ctx.db, {
-    principal: { kind: "localOperator" },
-    entry: req.entry,
-    toolId: req.listToolId,
-    decision: "answered",
-    timestamp: ts,
-    ...(listIdentitySubject === undefined ? {} : { identitySubject: listIdentitySubject }),
-  });
+  auditLocalOperator(
+    ctx.db,
+    req.entry,
+    req.listToolId,
+    "answered",
+    ts,
+    ctx.resolveIdentitySubject?.(),
+  );
   return { kind: "ok", items };
 }
 
@@ -303,24 +309,12 @@ export async function answerLocalOperatorInvoke(
 ): Promise<LocalOperatorInvokeResult> {
   const ts = (ctx.now ?? Date.now)();
   if (ctx.identity?.enabled === true && !ctx.identity.isOperatorValid()) {
-    appendTeamVaultAudit(ctx.db, {
-      principal: { kind: "localOperator" },
-      entry: req.entry,
-      toolId: req.toolId,
-      decision: "identity_invalid",
-      timestamp: ts,
-    });
+    auditLocalOperator(ctx.db, req.entry, req.toolId, "identity_invalid", ts);
     return { kind: "error", error: "identity_invalid" };
   }
   const entryDef = ctx.store.getEntry(req.entry);
   if (entryDef?.service !== req.service) {
-    appendTeamVaultAudit(ctx.db, {
-      principal: { kind: "localOperator" },
-      entry: req.entry,
-      toolId: req.toolId,
-      decision: "no_grant",
-      timestamp: ts,
-    });
+    auditLocalOperator(ctx.db, req.entry, req.toolId, "no_grant", ts);
     return { kind: "error", error: "no_grant" };
   }
   const result = await ctx.runTool({
@@ -329,14 +323,6 @@ export async function answerLocalOperatorInvoke(
     toolId: req.toolId,
     args: req.args,
   });
-  const invokeIdentitySubject = ctx.resolveIdentitySubject?.();
-  appendTeamVaultAudit(ctx.db, {
-    principal: { kind: "localOperator" },
-    entry: req.entry,
-    toolId: req.toolId,
-    decision: "answered",
-    timestamp: ts,
-    ...(invokeIdentitySubject === undefined ? {} : { identitySubject: invokeIdentitySubject }),
-  });
+  auditLocalOperator(ctx.db, req.entry, req.toolId, "answered", ts, ctx.resolveIdentitySubject?.());
   return { kind: "ok", result };
 }

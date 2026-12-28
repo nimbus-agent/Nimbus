@@ -218,3 +218,12 @@ export function parseForgeRepoUrn(raw: string): string | null {
   if (provider === "gitlab" && segments.includes("-")) return null;
   return `${provider}:${id}`;
 }
+
+/**
+ * The valid forge repo URNs among `raw`, lower-cased, deduplicated and in code-unit order. An entry
+ * `parseForgeRepoUrn` rejects (a `jenkins:`/`circleci:` binding, a malformed URN) is dropped. The one
+ * repo-resolution rule the security brief and the excellence security lane share.
+ */
+export function forgeRepoUrns(raw: readonly string[]): string[] {
+  return [...new Set(raw.flatMap((r) => parseForgeRepoUrn(r) ?? []))].sort(compareCodeUnits);
+}

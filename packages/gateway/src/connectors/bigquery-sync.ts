@@ -1,14 +1,11 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { type FailedRequest, requestFailed, signInFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { type GcpAuth, gcloudPrintAccessToken, resolveGcpAuth } from "./_lib/gcp-auth.ts";
+import { type GcpAuth, gcloudPrintAccessToken, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { mapBigqueryTableToItem } from "./bigquery-table-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "bigquery";
 const CURSOR_PREFIX = "nimbus-bq1:";
@@ -36,23 +33,6 @@ export type BigquerySyncableOptions = {
   /** Override the gcloud token-mint (dependency injection for tests). */
   mintAccessToken?: MintAccessToken;
 };
-
-interface BigqueryCreds {
-  readonly auth: GcpAuth;
-  readonly project: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<BigqueryCreds | null> {
-  const auth = resolveGcpAuth(
-    await ctx.getSharedSecret("gcp", "credentials_json_path"),
-    await ctx.getSharedSecret("gcp", "auth_source"),
-  );
-  const project = (await ctx.getSharedSecret("gcp", "project_id"))?.trim() ?? "";
-  if (auth === null || project === "") {
-    return null;
-  }
-  return { auth, project };
-}
 
 function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}`, Accept: "application/json" };
@@ -83,53 +63,22 @@ function tableDetailPath(project: string, datasetId: string, tableId: string): s
 }
 
 function nextPageToken(parsed: unknown): string | null {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return null;
-  }
-  const tok = stringField(rec, "nextPageToken");
-  return tok !== undefined && tok !== "" ? tok : null;
+  return nonEmptyStringField(asRecord(parsed) ?? {}, "nextPageToken") ?? null;
 }
 
-function extractArray(parsed: unknown, key: string): unknown[] {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return [];
-  }
-  const arr = rec[key];
-  return Array.isArray(arr) ? arr : [];
+/** The id an entry of a `datasets` / `tables` page carries in its reference object. */
+function referenceId(entry: unknown, reference: string, key: string): string | null {
+  const ref = asRecord(asRecord(entry)?.[reference]);
+  return nonEmptyStringField(ref ?? {}, key) ?? null;
 }
 
-function datasetIdOf(entry: unknown): string | null {
-  const rec = asRecord(entry);
-  if (rec === undefined) {
-    return null;
-  }
-  const ref = asRecord(rec["datasetReference"]);
-  if (ref === undefined) {
-    return null;
-  }
-  const id = stringField(ref, "datasetId");
-  return id !== undefined && id !== "" ? id : null;
-}
-
-function tableIdOf(entry: unknown): string | null {
-  const rec = asRecord(entry);
-  if (rec === undefined) {
-    return null;
-  }
-  const ref = asRecord(rec["tableReference"]);
-  if (ref === undefined) {
-    return null;
-  }
-  const id = stringField(ref, "tableId");
-  return id !== undefined && id !== "" ? id : null;
-}
+const datasetIdOf = (entry: unknown) => referenceId(entry, "datasetReference", "datasetId");
+const tableIdOf = (entry: unknown) => referenceId(entry, "tableReference", "tableId");
 
 interface DatasetIdsResult {
   readonly ids: string[];
   readonly bytes: number;
-  readonly firstOutcomeFailed: "http" | "parse" | null;
+  readonly firstOutcomeFailed: FailedRequest | null;
 }
 
 /** Append dataset ids on a single `datasets` page into `ids`, capped at `MAX_DATASETS`. */
@@ -159,7 +108,7 @@ async function collectDatasetIds(
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
       if (page === 0) {
-        return { ids, bytes, firstOutcomeFailed: outcome.kind === "http_error" ? "http" : "parse" };
+        return { ids, bytes, firstOutcomeFailed: outcome };
       }
       break;
     }
@@ -267,7 +216,7 @@ export function createBigquerySyncable(options: BigquerySyncableOptions): Syncab
       const t0 = performance.now();
       await options.ensureBigqueryMcpRunning();
 
-      const creds = await loadCreds(ctx);
+      const creds = await loadGcpProjectCreds(ctx);
       if (creds === null) {
         return syncNoopResult(cursor, t0);
       }
@@ -276,17 +225,14 @@ export function createBigquerySyncable(options: BigquerySyncableOptions): Syncab
       const token = await mint(creds.auth);
       if (token === null) {
         ctx.logger.warn({ serviceId: SERVICE_ID }, "bigquery sync: gcloud token mint failed");
-        // Preserve cursor; graceful empty pass (no throw past the Syncable boundary).
-        return syncPassCursorHttpEmpty(t0, 0, cursor, pass1Cursor());
+        throw signInFailed("bigquery");
       }
 
       const now = Date.now();
       const datasets = await collectDatasetIds(ctx, token, creds.project);
       let totalBytes = datasets.bytes;
       if (datasets.firstOutcomeFailed !== null) {
-        return datasets.firstOutcomeFailed === "http"
-          ? syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor())
-          : syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+        throw requestFailed("bigquery datasets", datasets.firstOutcomeFailed);
       }
 
       let totalUpserted = 0;

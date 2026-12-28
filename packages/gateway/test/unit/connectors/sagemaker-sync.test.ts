@@ -138,14 +138,24 @@ describe("sagemaker-sync — model metadata walk", () => {
     ]);
   });
 
-  test("first-page list-models failure → parse-empty pass cursor, 0 upserts", async () => {
-    const { run } = makeRunner({ "list-models": [{ ok: false }] });
+  test("exit 0 with empty output is an empty reply: a healthy run with no items", async () => {
+    const run: RunAwsCli = async () => ({ ok: true, text: "" });
     const res = await createSagemakerSyncable({ ...ENSURE, runAwsCli: run }).sync(
       fx.createSyncContext("sagemaker"),
       null,
     );
     expect(res.itemsUpserted).toBe(0);
     expect(res.cursor).toBe(PASS_1_CURSOR);
+  });
+
+  test("a first-page list-models failure fails the run", async () => {
+    const { run } = makeRunner({ "list-models": [{ ok: false }] });
+    await expect(
+      createSagemakerSyncable({ ...ENSURE, runAwsCli: run }).sync(
+        fx.createSyncContext("sagemaker"),
+        null,
+      ),
+    ).rejects.toThrow("aws sagemaker list-models: the aws command failed");
   });
 
   test("paginates models via NextToken", async () => {

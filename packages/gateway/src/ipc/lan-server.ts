@@ -1,6 +1,9 @@
 import type { Socket, TCPSocketListener } from "bun";
+import { redactHoneytokensIn } from "../honeytoken/match.ts";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import { isLoopbackHost } from "../llm/base-url-locality.ts";
 import { registerListener } from "../locality/listener-registry.ts";
+import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import type { BoxKeypair } from "./lan-crypto.ts";
 import { type PairHost, pairHandleFirstFrame, pairHandleMessage3 } from "./lan-pair-server.ts";
 import { isPairFirstFrame } from "./lan-pair-session.ts";
@@ -52,6 +55,17 @@ export interface LanServerOptions {
    * is sent: the downgrade ratchet write (invariant I56). If it throws, the session is refused.
    */
   onPeerNegotiated?: (pubkey: Uint8Array) => void;
+  /**
+   * The gateway's panic latch (`nimbus panic`, step 1). Once tripped, `start()` refuses with
+   * `panic_latched` for the rest of this process, so nothing in-process can bring the listener back.
+   * Absent (tests, other assemblies) means never tripped.
+   */
+  panicLatch?: PanicLatch | undefined;
+  /**
+   * Where a failed pairing-store lookup is reported (the socket is closed, nothing is dispatched).
+   * The line names the error only: never a key, an address or a peer id. Default: stderr.
+   */
+  warn?: (message: string) => void;
 }
 
 export const DEFAULT_HANDSHAKE_DEADLINE_MS = 10_000;
@@ -64,6 +78,12 @@ type WireMode = "unknown" | "v2";
 interface SessionState extends PairHost {
   mode: WireMode;
   peerMatch?: LanPeerMatch;
+  /**
+   * The peer's static key from the handshake: every record re-checks it against the pairing store,
+   * so a pairing removed while the session is open (`nimbus team revoke-peer`, `lan remove`, panic)
+   * ends the session at its next record.
+   */
+  remoteStatic?: Uint8Array;
   /** The v2 transport once message 2 was sent. */
   v2?: Session;
   /** True while this socket's drain task is running (see `handleChunk`). */
@@ -86,6 +106,7 @@ export class LanServer {
   // keeps a failure (e.g. a bind error from `Bun.listen`) a rejection rather than a synchronous throw.
   start(): Promise<void> {
     return Promise.try(() => {
+      assertNotPanicLatched(this.opts.panicLatch);
       this.instance = Bun.listen<SessionState>({
         hostname: this.opts.bind,
         port: this.opts.port,
@@ -274,7 +295,11 @@ export class LanServer {
     }
     // 3. the decrypted initiator static key must belong to a known peer (anyone can build a valid
     //    message 1 under their own key; this lookup is what rejects an unknown sender).
-    const match = this.opts.isKnownPeer(handshake.remoteStatic);
+    const match = this.lookupPeer(handshake.remoteStatic);
+    if (match === "error") {
+      socket.data.writer.end();
+      return;
+    }
     if (!match) {
       this.opts.rateLimit.recordFailure(ip);
       socket.data.writer.end();
@@ -301,8 +326,24 @@ export class LanServer {
     }
     writeFramedBytes(socket.data.writer, accepted.message2);
     socket.data.peerMatch = peerMatch;
+    socket.data.remoteStatic = handshake.remoteStatic;
     socket.data.v2 = accepted.session;
     this.clearHandshakeDeadline(socket);
+  }
+
+  /**
+   * `isKnownPeer`, failing closed: a store that throws (an unreadable database) ends this socket
+   * rather than rejecting the drain task, which nothing awaits and would take the gateway down.
+   */
+  private lookupPeer(pubkey: Uint8Array): LanPeerMatch | null | "error" {
+    try {
+      return this.opts.isKnownPeer(pubkey);
+    } catch (e) {
+      const what = e instanceof Error ? e.name : typeof e;
+      const warn = this.opts.warn ?? ((m: string) => process.stderr.write(`${m}\n`));
+      warn(`[lan] the pairing store lookup failed (${what}); the connection was closed`);
+      return "error";
+    }
   }
 
   /** FS2: a pairing first frame (XXpsk0); `lan-pair-server.ts` holds the ordered steps. */
@@ -319,18 +360,24 @@ export class LanServer {
   /**
    * One v2 record. A record that does not open (a replayed request, a corrupted one) ends the session
    * and is a counted failure for the address (D-FS-14); the method denylist still runs before
-   * `onMessage`.
+   * `onMessage`. The pairing is re-checked first, on every record: authorization is never only what
+   * the handshake found, so a peer unpaired mid-session is cut off before anything is dispatched.
    */
   private async handleV2Record(
     socket: Socket<SessionState>,
     session: Session,
     record: Uint8Array,
   ): Promise<void> {
-    const peer = socket.data.peerMatch;
-    if (peer === undefined) {
+    const cached = socket.data.peerMatch;
+    const remoteStatic = socket.data.remoteStatic;
+    const live = remoteStatic === undefined ? null : this.lookupPeer(remoteStatic);
+    if (cached === undefined || live === null || live === "error") {
       socket.data.writer.end();
       return;
     }
+    // The live store decides who the peer is and whether it may write; the session keeps the
+    // protocol it completed (the ratchet was written at the handshake).
+    const peer: LanPeerMatch = { ...live, protoVersion: cached.protoVersion };
     let message: Uint8Array | undefined;
     try {
       message = session.openRecord(record);
@@ -369,6 +416,10 @@ export class LanServer {
   }> {
     try {
       checkLanMethodAllowed(method, peer);
+      // I69: a peer's request that holds a decoy is refused unexplained; `writeV2Reply` takes one out of any answer.
+      if (caughtHoneytoken(params, "peer", method)) {
+        return { id, error: { code: "ERR_INTERNAL", message: "Internal error" } };
+      }
       return { id, result: await this.opts.onMessage(method, params, peer) };
     } catch (err) {
       if (err instanceof LanError) {
@@ -379,7 +430,8 @@ export class LanServer {
     }
   }
 
-  private writeV2Reply(socket: Socket<SessionState>, session: Session, response: object): void {
+  private writeV2Reply(socket: Socket<SessionState>, session: Session, reply: object): void {
+    const response = redactHoneytokensIn(reply); // I69: the id and an error can quote the request
     let bytes = new TextEncoder().encode(JSON.stringify(response));
     if (bytes.length > MAX_LOGICAL_MESSAGE) {
       const { id } = response as { id?: string | number };

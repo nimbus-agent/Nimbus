@@ -79,10 +79,11 @@ describe("assertDiagnosticsRpcAccess fall-through (the `return;` after each guar
     expect(outcome).not.toBe(diagnosticsRpcSkipped);
   });
 
-  test("telemetry.* (non-preview) with dataDir present falls through", async () => {
+  test("telemetry.setEnabled needs only dataDir, and an unknown telemetry method is skipped", async () => {
     const ctx = makeCtx({ dataDir: tmpDir });
-    const r = await tryDispatchDiagnosticsRpc(ctx, "telemetry.show", {});
-    expect(r).toBeDefined();
+    const off = await tryDispatchDiagnosticsRpc(ctx, "telemetry.setEnabled", { enabled: false });
+    expect(off).toEqual({ enabled: false });
+    expect(await tryDispatchDiagnosticsRpc(ctx, "telemetry.show", {})).toBe(diagnosticsRpcSkipped);
   });
 
   test("telemetry.preview with both dataDir AND localIndex falls through", async () => {
@@ -129,45 +130,29 @@ describe("tryDispatchVoiceRpc — body coverage with stub voiceService", () => {
 
   test("delegates to dispatchVoiceRpc happy path", async () => {
     const ctx = makeCtx({ voiceService: makeStub(false) });
-    try {
-      const r = await tryDispatchVoiceRpc(ctx, "voice.getStatus", {});
-      expect(r).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    expect(await tryDispatchVoiceRpc(ctx, "voice.getStatus", {})).toEqual({ mode: "idle" });
   });
 
-  test("VoiceRpcError from inner dispatch is remapped to RpcMethodError", async () => {
+  test.each([
+    ["a bad parameter", "voice.transcribe", -32602],
+    ["an unknown method", "voice.nonexistent", -32601],
+  ])("%s is answered with its own code", async (_label, method, rpcCode) => {
     const ctx = makeCtx({ voiceService: makeStub(true) });
-    try {
-      await tryDispatchVoiceRpc(ctx, "voice.nonexistent", {});
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    const refused = await tryDispatchVoiceRpc(ctx, method, {}).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(RpcMethodError);
+    expect(refused).toMatchObject({ rpcCode });
   });
 });
 
 describe("tryDispatchAgentsRpc — body coverage with localIndex", () => {
-  test("unknown agents.* method falls through to -32601 (covers catch + final throw)", async () => {
-    const db = trackDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
-    try {
-      await tryDispatchAgentsRpc(ctx, "agents.bogus", {}, "test-client");
-      throw new Error("expected throw");
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
-  });
-
-  test("with configDir present (the spread branch)", async () => {
-    const db = trackDb();
-    const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex, configDir: tmpDir });
-    try {
-      await tryDispatchAgentsRpc(ctx, "agents.unknown", {}, "test-client");
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
+  test("an unknown agents.* method is answered with -32601, with and without a config folder", async () => {
+    const localIndex = new LocalIndex(trackDb());
+    for (const ctx of [makeCtx({ localIndex }), makeCtx({ localIndex, configDir: tmpDir })]) {
+      const refused = await tryDispatchAgentsRpc(ctx, "agents.bogus", {}, "test-client").catch(
+        (e: unknown) => e,
+      );
+      expect(refused).toBeInstanceOf(RpcMethodError);
+      expect(refused).toMatchObject({ rpcCode: -32601 });
     }
   });
 });
@@ -211,7 +196,6 @@ describe("tryDispatchAuditRpc — body coverage", () => {
     const localIndex = new LocalIndex(db);
     // An owner read: audit.exportAll is gated to owner kinds (I63).
     const ctx: ServerCtx = { ...makeCtx({ localIndex }), getClientKind: () => "cli" };
-    const out = await tryDispatchAuditRpc(ctx, "audit.exportAll", {}, "c1");
-    expect(out).toBeDefined();
+    expect(await tryDispatchAuditRpc(ctx, "audit.exportAll", {}, "c1")).toEqual([]);
   });
 });

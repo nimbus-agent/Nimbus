@@ -1,21 +1,34 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusItem } from "@nimbus-dev/sdk";
-
-import { dbRun } from "../db/write.ts";
+import { eraseAccessReviewForService } from "../access/store.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
-import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
+import { deleteNodesOfItems } from "../graph/item-nodes.ts";
+import {
+  deleteGuardRowsForItems,
+  deleteItemGuardRows,
+  markGuardStaleAndRepair,
+  refreshItemFingerprints,
+} from "../guard/fingerprints.ts";
+import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
+import { eraseIdentityEventsForService } from "../identity-events/store.ts";
 import {
   deleteSecurityFindingsForItems,
   deleteSecurityFindingsForService,
   syncSecurityFindingFromItem,
 } from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
+import { eraseSupplyChainForService } from "../supplychain/store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
 import { RAW_META_MAX_BYTES } from "./constants.ts";
+import {
+  deleteDepsWatchMarkersForItems,
+  deleteDepsWatchMarkersForService,
+} from "./deps-watch-marker-delete.ts";
 import { listDirectChildIds } from "./item-children.ts";
 import {
   deleteItemHistoryForService,
@@ -79,9 +92,10 @@ export type IndexedItemBodyInput =
   | { bodyPreview?: string; body?: undefined; bodyTruncated?: undefined }
   | { body: string; bodyPreview?: undefined; bodyTruncated?: boolean };
 
-export function upsertIndexedItem(
+/** Returns the id the item is stored under, which I69 may have changed. */
+function storeItem(
   db: Database,
-  row: {
+  input: {
     service: string;
     type: string;
     externalId: string;
@@ -97,7 +111,9 @@ export function upsertIndexedItem(
     parentItemId?: string;
   } & IndexedItemBodyInput,
   resolveServiceId?: ResolveServiceId,
-): void {
+): string {
+  // I69 first: the preview, the resolve key, the graph, findings and fingerprints are all made from `row`.
+  const row = withoutHoneytokens(input);
   const id = itemPrimaryKey(row.service, row.externalId);
   const meta = JSON.stringify(row.metadata ?? {});
   if (Buffer.byteLength(meta, "utf8") > RAW_META_MAX_BYTES) {
@@ -208,9 +224,27 @@ export function upsertIndexedItem(
       `nimbus: [security-findings] sync failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
     );
   }
+  try {
+    refreshItemFingerprints(db, id, { ...row, body, bodyPreview: preview });
+  } catch (err) {
+    // A fingerprint failure must not fail indexing: mark the guard stale so its status says so and the boot rebuild runs.
+    process.stderr.write(
+      `nimbus: [guard] fingerprinting failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
+    );
+    markGuardStaleAndRepair(db);
+  }
+  return id;
 }
 
-export type BodyRow = Parameters<typeof upsertIndexedItem>[1];
+export type BodyRow = Parameters<typeof storeItem>[1];
+
+export function upsertIndexedItem(
+  db: Database,
+  input: BodyRow,
+  resolveServiceId?: ResolveServiceId,
+): void {
+  storeItem(db, input, resolveServiceId);
+}
 
 /**
  * Coerce a connector's body input to the connector's configured depth.
@@ -223,15 +257,9 @@ export type BodyRow = Parameters<typeof upsertIndexedItem>[1];
  * suppressed body is never reported as a complete one.
  */
 function applyDepth(depth: SyncContext["depth"], row: BodyRow): BodyRow {
-  // Suppression is OPT-IN: only the two depths that actually mean "hold text
-  // back" touch the row; anything else — including a depth that somehow
-  // arrives undefined — passes through unchanged. `SyncContext["depth"]` is
-  // required and the scheduler always supplies it, so this is unreachable in
-  // production, but the direction matters: routing an unknown depth into the
-  // `summary` arm would clamp to 512 characters, which is the opposite of
-  // `sync/scheduler.ts` `getDepthForService()`, `connectors/health.ts`'s
-  // `sync_state` insert and the V49 backfill, all of which resolve an
-  // unspecified depth to `full`. One direction for one unknown input.
+  // Suppression is OPT-IN: only the two depths that mean "hold text back" touch the row. An unknown depth
+  // passes through, as `sync/scheduler.ts` `getDepthForService()`, `connectors/health.ts` and the V49
+  // backfill resolve an unspecified one to `full`; sending it to the `summary` arm would clamp to 512.
   if (depth !== "metadata_only" && depth !== "summary") {
     return row;
   }
@@ -263,12 +291,11 @@ export interface UpsertSyncDeps {
 }
 
 export function upsertIndexedItemForSync(ctx: UpsertSyncDeps, row: BodyRow): void {
-  upsertIndexedItem(ctx.db, applyDepth(ctx.depth, row), ctx.resolveServiceId);
+  const id = storeItem(ctx.db, applyDepth(ctx.depth, row), ctx.resolveServiceId);
   // A type in EMBEDDING_EXCLUDED_TYPES (embedding/embedding-exclusions.ts) is never scheduled.
   if (isEmbeddingExcludedType(row.type)) {
     return;
   }
-  const id = itemPrimaryKey(row.service, row.externalId);
   ctx.scheduleItemEmbedding?.(id);
 }
 
@@ -318,14 +345,14 @@ export function deleteItemByPrimaryKey(
   primaryKey: string,
   nowMs: number = Date.now(),
 ): void {
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const parent = db.query("SELECT service FROM item WHERE id = ?").get(primaryKey) as {
       service: string;
     } | null;
     const children = parent === null ? [] : listDirectChildIds(db, parent.service, primaryKey);
     for (const childId of children) deleteOneItem(db, childId, nowMs);
     deleteOneItem(db, primaryKey, nowMs);
-  })();
+  });
 }
 
 function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
@@ -339,15 +366,17 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
   } | null;
   // One transaction (a savepoint inside a sync's): a failed item delete must not leave a committed `__deleted`
   // row, or the graph entities of an item that still exists.
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (row !== null) {
-      deleteGraphEntitiesForItemKeys(db, [row.id]);
+      deleteNodesOfItems(db, [row.id]);
       deleteSecurityFindingsForItems(db, [row.id]);
+      deleteDepsWatchMarkersForItems(db, [row.id]);
+      deleteItemGuardRows(db, row.id);
       // An upstream deletion of a tracked item is part of its history (Phase 10 IC1).
       recordItemDeleteHistory(db, row, nowMs);
     }
     dbRun(db, "DELETE FROM item WHERE id = ?", [primaryKey]);
-  })();
+  });
 }
 
 export function deleteItemByServiceExternal(
@@ -362,20 +391,28 @@ export function deleteAllItemsForService(db: Database, service: string): void {
   const keys = db.query("SELECT id FROM item WHERE service = ?").all(service) as { id: string }[];
   // An owner erasure, not an upstream deletion: the service's change log goes with it (no __deleted rows).
   // The graph entities go in the same transaction, so a failure leaves the items and their entities together.
-  db.transaction(() => {
+  dbTransaction(db, () => {
     if (keys.length > 0) {
-      deleteGraphEntitiesForItemKeys(
+      deleteNodesOfItems(
         db,
         keys.map((k) => k.id),
       );
     }
     deleteSecurityFindingsForService(db, service);
+    deleteDepsWatchMarkersForService(db, service);
+    deleteGuardRowsForItems(
+      db,
+      keys.map((k) => k.id),
+    );
     dbRun(db, "DELETE FROM item WHERE service = ?", [service]);
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);
     deleteCostLinesBySource(db, service);
     deleteRepoFilesForProvider(db, service);
-  })();
+    eraseSupplyChainForService(db, service);
+    eraseAccessReviewForService(db, service);
+    eraseIdentityEventsForService(db, service);
+  });
 }
 
 export type ItemBodyFetchState = {

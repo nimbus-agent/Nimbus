@@ -1,12 +1,7 @@
 import { stringArrayOrEmpty } from "../lib/approval-broadcast.ts";
+import { asRecord } from "./as-record.ts";
 
 const list = (v: readonly string[]): string => (v.length === 0 ? "none" : v.join(", "));
-
-function asRecord(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
-}
 
 /** One `toolgen.list` entry, mirroring the gateway's `toListEntry` wire shape. Never a credential. */
 export interface ToolListEntry {

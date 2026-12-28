@@ -1,5 +1,5 @@
 import { isLoopbackBaseUrl } from "./base-url-locality.ts";
-import { asTransport, httpFailure } from "./provider-error.ts";
+import { asTransport, callSignal, httpFailure } from "./provider-error.ts";
 import type {
   LlmGenerateOptions,
   LlmGenerateResult,
@@ -132,7 +132,7 @@ export class OllamaProvider implements LlmProvider {
 
   constructor(
     baseUrl = "http://127.0.0.1:11434",
-    modelName = "llama3.2",
+    modelName = "llama3.1",
     contextTokens: number = DEFAULT_LOCAL_CONTEXT_TOKENS,
   ) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
@@ -175,12 +175,12 @@ export class OllamaProvider implements LlmProvider {
     );
   }
 
-  private async generateBatch(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
+  private async postGenerate(opts: LlmGenerateOptions, stream: boolean): Promise<Response> {
     const body = {
       model: this.modelName,
       prompt: opts.prompt,
       system: opts.systemPrompt,
-      stream: false,
+      stream,
       think: OLLAMA_THINK,
       options: {
         num_ctx: this.contextTokens,
@@ -192,40 +192,36 @@ export class OllamaProvider implements LlmProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
+      signal: callSignal(120_000, opts.signal),
     });
-    if (!resp.ok) throw httpFailure(`Ollama generate HTTP ${resp.status}`, resp.status);
-    const data = (await resp.json()) as OllamaGenerateChunk;
+    const label = stream ? "stream" : "generate";
+    if (!resp.ok) throw httpFailure(`Ollama ${label} HTTP ${resp.status}`, resp.status);
+    return resp;
+  }
+
+  private result(text: string, tokensIn: number, tokensOut: number): LlmGenerateResult {
     return {
-      text: typeof data.response === "string" ? data.response : "",
-      tokensIn: data.prompt_eval_count ?? 0,
-      tokensOut: data.eval_count ?? 0,
+      text,
+      tokensIn,
+      tokensOut,
       modelUsed: this.modelName,
       isLocal: this.isLocal,
       provider: "ollama",
     };
   }
 
+  private async generateBatch(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
+    const resp = await this.postGenerate(opts, false);
+    const data = (await resp.json()) as OllamaGenerateChunk;
+    return this.result(
+      typeof data.response === "string" ? data.response : "",
+      data.prompt_eval_count ?? 0,
+      data.eval_count ?? 0,
+    );
+  }
+
   private async generateStream(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
-    const body = {
-      model: this.modelName,
-      prompt: opts.prompt,
-      system: opts.systemPrompt,
-      stream: true,
-      think: OLLAMA_THINK,
-      options: {
-        num_ctx: this.contextTokens,
-        num_predict: opts.maxTokens ?? 2048,
-        temperature: opts.temperature ?? 0.7,
-      },
-    };
-    const resp = await fetch(`${this.baseUrl}/api/generate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (!resp.ok) throw httpFailure(`Ollama stream HTTP ${resp.status}`, resp.status);
+    const resp = await this.postGenerate(opts, true);
 
     const reader = resp.body?.getReader();
     if (reader === undefined) throw new Error("No response body");
@@ -244,14 +240,7 @@ export class OllamaProvider implements LlmProvider {
         processStreamLine(line, state, opts.onToken);
       }
     }
-    return {
-      text: state.text,
-      tokensIn: state.tokensIn,
-      tokensOut: state.tokensOut,
-      modelUsed: this.modelName,
-      isLocal: this.isLocal,
-      provider: "ollama",
-    };
+    return this.result(state.text, state.tokensIn, state.tokensOut);
   }
 
   async pullModel(

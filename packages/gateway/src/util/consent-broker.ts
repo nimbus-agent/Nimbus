@@ -4,9 +4,23 @@ import type { ApprovalVerdict } from "./owner-prompt-timeout.ts";
 
 export type ConsentBroadcast = (method: string, params: unknown) => void;
 
+/** The connection whose call raised a request: its id and the kind it declared. */
+export interface ConsentOrigin {
+  readonly clientId: string;
+  readonly kind: string;
+}
+
+/** Sends a request to the connections that may answer it, chosen from its origin; false: it reached none. */
+export type ConsentTargetedSend = (
+  method: string,
+  params: unknown,
+  origin: ConsentOrigin | undefined,
+) => boolean;
+
 interface Pending {
   resolve: (verdict: ApprovalVerdict) => void;
   timer: ReturnType<typeof setTimeout>;
+  origin: ConsentOrigin | undefined;
 }
 
 /**
@@ -21,11 +35,17 @@ interface Pending {
 export class ConsentBroker<TInput extends object> {
   private readonly pending = new Map<string, Pending>();
   private broadcast: ConsentBroadcast = () => {};
+  private targetedSend: ConsentTargetedSend | undefined;
 
   constructor(private readonly requestMethod: string) {}
 
   setBroadcast(fn: ConsentBroadcast): void {
     this.broadcast = fn;
+  }
+
+  /** The send {@link requestVerdictFrom} uses; unset, its requests are denied, never broadcast. */
+  setTargetedSend(fn: ConsentTargetedSend): void {
+    this.targetedSend = fn;
   }
 
   request(input: TInput, ttlMs: number): Promise<boolean> {
@@ -34,6 +54,39 @@ export class ConsentBroker<TInput extends object> {
 
   /** Like {@link request}, but a TTL expiry is `no_answer`, not a denial (OR-P2-NOTTY). */
   requestVerdict(input: TInput, ttlMs: number): Promise<ApprovalVerdict> {
+    return this.raise(input, ttlMs, undefined, (m, p) => {
+      this.broadcast(m, p);
+      return true;
+    });
+  }
+
+  /** Like {@link request}, from the connection `origin` (undefined: no connection raised it). */
+  requestFrom(input: TInput, ttlMs: number, origin: ConsentOrigin | undefined): Promise<boolean> {
+    return this.requestVerdictFrom(input, ttlMs, origin).then((v) => v === "approved");
+  }
+
+  /**
+   * Like {@link requestVerdict}, but the request remembers `origin`, is sent through the targeted
+   * send (so a gate can reach only the connections that may answer), and can be answered with
+   * {@link respondIf} and denied with {@link denyFrom}.
+   */
+  requestVerdictFrom(
+    input: TInput,
+    ttlMs: number,
+    origin: ConsentOrigin | undefined,
+  ): Promise<ApprovalVerdict> {
+    const send = this.targetedSend;
+    // Fail closed: a request nobody could see is denied at once, and never falls back to the broadcast.
+    if (send === undefined) return Promise.resolve("denied");
+    return this.raise(input, ttlMs, origin, (m, p) => send(m, p, origin));
+  }
+
+  private raise(
+    input: TInput,
+    ttlMs: number,
+    origin: ConsentOrigin | undefined,
+    send: (method: string, params: unknown) => boolean,
+  ): Promise<ApprovalVerdict> {
     const requestId = randomUUID();
     return new Promise<ApprovalVerdict>((resolve) => {
       // NB: do NOT call `timer.unref()`. An awaited promise that settles from an `unref`'d timer
@@ -44,8 +97,11 @@ export class ConsentBroker<TInput extends object> {
         this.pending.delete(requestId);
         resolve("no_answer");
       }, ttlMs);
-      this.pending.set(requestId, { resolve, timer });
-      this.broadcast(this.requestMethod, { requestId, ...input });
+      this.pending.set(requestId, { resolve, timer, origin });
+      if (send(this.requestMethod, { requestId, ...input }) === false) {
+        this.respond(requestId, false); // delivered to no one: no one can answer it
+        return;
+      }
       // The consent hop: a fixed-text OS toast whose only variable is a label derived from
       // `requestMethod`, never from `input`. A no-op until wiring sets a notifier; never throws.
       notifyApprovalPending({ source: "broker", method: this.requestMethod });
@@ -60,6 +116,32 @@ export class ConsentBroker<TInput extends object> {
     clearTimeout(entry.timer);
     entry.resolve(approved ? "approved" : "denied");
     return true;
+  }
+
+  /**
+   * Like {@link respond}, but only when `mayAnswer` accepts the request's origin. A refused answer
+   * leaves the request pending and returns false, the same as an unknown id, so the caller learns
+   * nothing about requests it may not answer.
+   */
+  respondIf(
+    requestId: string,
+    approved: boolean,
+    mayAnswer: (origin: ConsentOrigin | undefined) => boolean,
+  ): boolean {
+    const entry = this.pending.get(requestId);
+    if (entry === undefined || !mayAnswer(entry.origin)) return false;
+    return this.respond(requestId, approved);
+  }
+
+  /** Deny every pending request raised by connection `clientId` (it went away); returns how many. */
+  denyFrom(clientId: string): number {
+    let denied = 0;
+    for (const [id, entry] of this.pending) {
+      if (entry.origin?.clientId !== clientId) continue;
+      this.respond(id, false);
+      denied++;
+    }
+    return denied;
   }
 
   pendingIds(): string[] {

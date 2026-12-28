@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { parseNimbusSecurityToml } from "./nimbus-toml.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { forgetLayeredConfigForTests } from "./layered-config.ts";
+import { parseNimbusSecurityToml, readSecurityProjectRepos } from "./nimbus-toml.ts";
 
 const table = (body: string) => `[security.project_repos]\n${body}\n`;
 
@@ -100,5 +105,24 @@ describe("[security.project_repos]", () => {
     expect(
       parseNimbusSecurityToml("[security]\nextended_patterns = true\n").securityProjectRepos,
     ).toEqual({});
+  });
+});
+
+describe("readSecurityProjectRepos", () => {
+  test("gives the table, an empty one without a file, and throws for a file it cannot read", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-project-repos-"));
+    const file = join(dir, "nimbus.toml");
+    try {
+      expect(readSecurityProjectRepos(dir)).toEqual({});
+      writeFileSync(file, table('"snyk:p1" = "github:acme/pay"'), "utf8");
+      forgetLayeredConfigForTests(dir);
+      expect(readSecurityProjectRepos(dir)).toEqual({ "snyk:p1": "github:acme/pay" });
+      rmSync(file);
+      mkdirSync(file);
+      forgetLayeredConfigForTests(dir);
+      expect(() => readSecurityProjectRepos(dir)).toThrow("could not read");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

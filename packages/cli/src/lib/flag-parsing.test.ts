@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { hasFlag, shiftFlag } from "./flag-parsing.ts";
+import { flagValueAfter, hasFlag, shiftFlag } from "./flag-parsing.ts";
 
 describe("hasFlag", () => {
   it("returns true and splices the flag when present", () => {
@@ -79,5 +79,18 @@ describe("shiftFlag", () => {
     const result = shiftFlag(args, "--file");
     expect(result).toBe("a.json");
     expect(args).toEqual(["--file", "b.json"]);
+  });
+});
+
+describe("flagValueAfter", () => {
+  it("reads the value and leaves args as they were", () => {
+    const args = ["--limit", "5"];
+    expect(flagValueAfter(args, "--limit")).toBe("5");
+    expect(args).toEqual(["--limit", "5"]);
+  });
+
+  it("is undefined for an absent flag or one with nothing after it", () => {
+    expect(flagValueAfter([], "--limit")).toBeUndefined();
+    expect(flagValueAfter(["--limit"], "--limit")).toBeUndefined();
   });
 });

@@ -1,10 +1,7 @@
 import type { EvalReply } from "@nimbus-dev/registry-format";
+import { isRecord } from "../../util/json-object.ts";
 
 const BAD_REPLY: EvalReply = { kind: "failed", reason: "bad-reply" };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /**
  * Map an MCP `tools/call` result to what the scorer judges: the `text` blocks joined by `"\n"`

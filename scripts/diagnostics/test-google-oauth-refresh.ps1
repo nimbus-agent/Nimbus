@@ -16,7 +16,7 @@
     GOOGLE REJECTS IT  -> that stored credential genuinely cannot refresh.
                           Re-auth the service that OWNS the rejected key, which is
                           often not the connector that reported the error:
-                          gmail / google_photos / google_meet all boot through
+                          gmail / google_meet all boot through
                           google_drive, so a dead google_drive credential makes all
                           four fail with this identical message (finding F11).
 
@@ -97,7 +97,6 @@ $ALL_GOOGLE_KEYS = @(
   'google.oauth',
   'google_drive.oauth',
   'google_gmail.oauth',
-  'google_photos.oauth',
   'google_meet.oauth',
   'google_calendar.oauth'
 )
@@ -106,7 +105,6 @@ function Get-ServiceIdForKey([string] $VaultKey) {
   switch ($VaultKey) {
     'google_drive.oauth'  { return 'google_drive' }
     'google_gmail.oauth'  { return 'gmail' }
-    'google_photos.oauth' { return 'google_photos' }
     'google_meet.oauth'   { return 'google_meet' }
     'google_calendar.oauth' { return 'google_calendar' }
     'google.oauth'        { return 'google_drive' }
@@ -189,7 +187,7 @@ function Show-PayloadFacts($Payload, [string] $VaultKey) {
     Write-Host ("  expiresAt        : {0} ({1:+0.0;-0.0} min -> {2})" -f $expiresAt, $deltaMin, $state) -ForegroundColor $colour
     if ($deltaMin -gt 2) {
       Write-Host '                     Nimbus should NOT refresh with this expiry' -ForegroundColor DarkGray
-      Write-Host '                     (oauth-registry.ts:615, REFRESH_MARGIN_MS = 120000)' -ForegroundColor DarkGray
+      Write-Host '                     (oauth-registry.ts, REFRESH_MARGIN_MS = 120000)' -ForegroundColor DarkGray
     }
   } else {
     Write-Host '  expiresAt        : MISSING' -ForegroundColor Red
@@ -358,7 +356,7 @@ if ($accepted.Count -gt 0) {
   Write-Host '  * a different client_id than the one in this environment, or'
   Write-Host '  * a different vault key than the one probed here, or'
   Write-Host '  * a refresh it should not be running at all (a valid expiresAt should'
-  Write-Host '    short-circuit at oauth-registry.ts:615).'
+  Write-Host '    short-circuit at oauth-registry.ts).'
   Write-Host ''
   Write-Host 'That is a Nimbus bug. Next step is to instrument the refresh call —' -ForegroundColor White
   Write-Host 'the OAuth path currently logs nothing (audit finding F10).'
@@ -383,7 +381,7 @@ if ($rejected.Count -gt 0) {
   Write-Host 'freshly-exchanged ACCESS token in memory and never exercises the refresh path.'
   Write-Host ''
   Write-Host 'Re-auth the service that owns EACH rejected key below — not the connector'  -ForegroundColor White
-  Write-Host 'that reported the error. gmail / google_photos / google_meet all boot through'
+  Write-Host 'that reported the error. gmail / google_meet all boot through'
   Write-Host 'google_drive (assemble-sync-registrations.ts:117-127), so a dead google_drive'
   Write-Host 'credential makes all four fail with this exact message (audit finding F11).'
   Write-Host ''
@@ -394,7 +392,7 @@ if ($rejected.Count -gt 0) {
   Write-Host ''
   Write-Host 'If a re-auth does not clear it, revoke first — a plain re-auth usually reuses'
   Write-Host 'the existing grant and does not mint a fresh refresh token:'
-  Write-Host '  https://myaccount.google.com/permissions  ->  Nimbus  ->  Remove access'
+  Write-Host '  https://myaccount.google.com/linkedapps?filters=3  ->  Nimbus  ->  Remove access'
   exit 1
 }
 

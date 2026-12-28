@@ -128,6 +128,17 @@ describe("audit payload safety (§7.8)", () => {
     expect(prompt).not.toContain("xoxb-not-real-secret");
   });
 
+  test("a vault prompt names the credential, and still redacts any other sensitive field", () => {
+    for (const type of ["vault.set", "vault.delete"]) {
+      const prompt = formatConsentPrompt({
+        type,
+        payload: { key: "github.pat", api_token: "xoxb-not-real-secret" },
+      });
+      expect(prompt).toContain("github.pat");
+      expect(prompt).not.toContain("xoxb-not-real-secret");
+    }
+  });
+
   test("redactPayloadForConsentDisplay recurses into nested objects", () => {
     const out = redactPayloadForConsentDisplay({
       input: { nested: { client_secret: "should-not-appear" } },

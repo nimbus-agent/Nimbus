@@ -22,6 +22,7 @@ import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
 import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { safeBase } from "./safe-base-url.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -142,8 +143,7 @@ async function footprint(
   if (res.status === 416)
     return { kind: "month_gap", reason: CCF_GAPS.partial(month) } satisfies CostMonthOutcome;
   if (res.status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    run.ctx.rateLimiter.penalise(CCF_SOURCE, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+    penaliseForRetryAfter(run.ctx, CCF_SOURCE, res);
     return { kind: "retry" } satisfies CostMonthOutcome;
   }
   if (res.status >= 500) return { kind: "retry" } satisfies CostMonthOutcome;

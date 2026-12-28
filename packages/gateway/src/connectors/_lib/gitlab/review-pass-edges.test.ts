@@ -153,7 +153,7 @@ describe("the GitLab review pass: the stored browser URL", () => {
     const { db, ctx } = setup();
     route([{ ...mrHit(9), web_url: undefined }]);
     await sync(ctx, cursor());
-    expect(canonicalOf(db)).toBe("https://gitlab.com/g%2Fp/-/merge_requests/9");
+    expect(canonicalOf(db)).toBe(BROWSER);
   });
 });
 

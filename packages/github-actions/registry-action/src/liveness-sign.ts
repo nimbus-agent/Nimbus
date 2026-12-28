@@ -38,6 +38,7 @@ import * as gitTree from "./git-tree.ts";
 import { type LivenessResults, newestStableVersions } from "./liveness-check.ts";
 import { PAGES_BRANCH, PAGES_REF, readVerifiedIndex } from "./registry-state.ts";
 import { type ActionIo, code, GHA_IO } from "./report.ts";
+import { parseSeedInput } from "./seed-input.ts";
 import { commitSite, signWithRetries } from "./site-commit.ts";
 
 export const MAX_LIVENESS_RESULTS_BYTES = 4 * 1024 * 1024;
@@ -66,19 +67,11 @@ export interface LivenessSignDeps {
 
 const SHARED: LivenessSignDeps = { git: gitTree, io: GHA_IO, now: Date.now };
 
-const KEY_INPUT_RE = /^[A-Za-z0-9+/]{43}=$/;
 const ENTRY_KEY_RE = /^(.+)@([^@]+)$/;
 const ENVELOPE_KEYS: ReadonlySet<string> = new Set(["format", "nimbusVersion", "extensions"]);
 
-function parseLivenessKey(raw: string): Uint8Array {
-  const s = raw.trim();
-  if (!KEY_INPUT_RE.test(s)) {
-    throw new Error(
-      'input "liveness-key" is not a liveness signing key: expected the base64 of a 32-byte Ed25519 seed',
-    );
-  }
-  return new Uint8Array(Buffer.from(s, "base64"));
-}
+const LIVENESS_KEY_REFUSAL =
+  'input "liveness-key" is not a liveness signing key: expected the base64 of a 32-byte Ed25519 seed';
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -346,7 +339,7 @@ export async function runLivenessSign(
   opts: LivenessSignOptions,
   deps: LivenessSignDeps = SHARED,
 ): Promise<void> {
-  const seed = parseLivenessKey(opts.livenessKey);
+  const seed = parseSeedInput(opts.livenessKey, LIVENESS_KEY_REFUSAL);
   try {
     await signLoop(opts, seed, deps);
   } finally {

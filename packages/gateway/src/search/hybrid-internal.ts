@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { type ServiceFilter, serviceCondition } from "../index/service-filter.ts";
 
 import { type DualSearchOptions, vectorSearchChunksDual } from "./dual-search.ts";
 import type { HybridIndexedItem, HybridSearchOptions, HybridSearchResult } from "./hybrid-types.ts";
@@ -47,36 +48,45 @@ export function chunkContextLines(
   return rows.map((r) => r.chunk_text);
 }
 
-export function ftsMatchQuery(name: string): string {
-  const tokens = name
+function ftsTerms(name: string): string[] {
+  return name
     .trim()
     .split(/\s+/)
-    .filter((t) => t.length > 0);
-  if (tokens.length === 0) {
-    return "";
-  }
-  return tokens
+    .filter((t) => t.length > 0)
     .map((t) => {
       const escaped = t.replaceAll('"', '""');
       return `(title : "${escaped}"* OR body : "${escaped}"*)`;
-    })
-    .join(" AND ");
+    });
 }
 
-type Bm25Hit = { item: HybridIndexedItem; rank: number };
+/** Items that hold EVERY word of `name` (as a prefix, in the title or the body). `""` for no words. */
+export function ftsMatchQuery(name: string): string {
+  return ftsTerms(name).join(" AND ");
+}
+
+/**
+ * What an item that holds only some of the words counts for, against 1 for one that holds them all.
+ * Small on purpose: at full weight, partial matches in an index of a few thousand items push the
+ * embedding's right answers down (measured with `bench:search-quality` plus real commits as noise).
+ */
+const PARTIAL_MATCH_SHARE = 1 / 6;
+
+/** `partial` marks an item that holds only some of the words. */
+type Bm25Hit = { item: HybridIndexedItem; rank: number; partial?: true };
 
 export function loadBm25Hits(
   db: Database,
   fts: string,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
   opts: HybridSearchOptions,
 ): Bm25Hit[] {
   const params: Array<string | number> = [];
   let whereExtra = "";
-  if (serviceFilter !== undefined) {
-    whereExtra += " AND i.service = ?";
-    params.push(serviceFilter);
+  const inServices = serviceCondition(serviceFilter);
+  if (inServices !== undefined) {
+    whereExtra += ` AND ${inServices.sql}`;
+    params.push(...inServices.params);
   }
   if (opts.itemType !== undefined && opts.itemType !== "") {
     whereExtra += " AND i.type = ?";
@@ -118,6 +128,37 @@ export function loadBm25Hits(
 }
 
 /**
+ * The keyword arm of hybrid search: the items that hold every word, then, when those do not fill
+ * the page, the items that hold any of them. A whole sentence rarely has all its words in one item,
+ * so without the second read this arm finds nothing for it. In this arm a partial match always
+ * ranks after every full one. The second read is the slow one (a common word matches much of the index).
+ */
+export function keywordHits(
+  db: Database,
+  nameQ: string,
+  limit: number,
+  serviceFilter: ServiceFilter | undefined,
+  opts: HybridSearchOptions,
+): Bm25Hit[] {
+  const terms = ftsTerms(nameQ);
+  if (terms.length === 0) return [];
+  const full = loadBm25Hits(db, terms.join(" AND "), limit, serviceFilter, opts);
+  if (terms.length === 1 || full.length >= limit || opts.semantic === false) return full;
+  const seen = new Set(full.map((h) => h.item.id));
+  const partial = loadBm25Hits(db, terms.join(" OR "), limit, serviceFilter, opts).filter(
+    (h) => !seen.has(h.item.id),
+  );
+  return [
+    ...full,
+    ...partial.map((h, i) => ({
+      item: h.item,
+      rank: full.length + i + 1,
+      partial: true as const,
+    })),
+  ];
+}
+
+/**
  * How many nearest chunks the vector arm asks for. Under `--at` or a modified_at window the KNN top-k is fixed BEFORE the temporal
  * clause applies (vec0 cannot filter inside `MATCH`), so a later item could occupy a slot and starve an
  * admitted one: ask for the maximum k (500). The residual recall bound is stated in the docs: a query whose
@@ -138,7 +179,7 @@ function hasWindow(opts: HybridSearchOptions): boolean {
 function applyVectorFilters(
   dualOpts: DualSearchOptions,
   opts: HybridSearchOptions,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
 ): void {
   if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
   if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
@@ -150,7 +191,7 @@ function applyVectorFilters(
 function dualVectorOptions(
   opts: HybridSearchOptions,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
 ): DualSearchOptions {
   const dualOpts: DualSearchOptions = {
     limit: vectorCandidateLimit(limit, {
@@ -174,7 +215,7 @@ export function runVectorSearch(
   db: Database,
   opts: HybridSearchOptions,
   limit: number,
-  serviceFilter: string | undefined,
+  serviceFilter: ServiceFilter | undefined,
   nameQ: string,
 ): VectorChunkHit[] {
   const semantic = opts.semantic ?? true;
@@ -233,20 +274,11 @@ export type HybridScoringParams = {
 
 type HybridScoreWork = {
   params: HybridScoringParams;
-  bm25Hits: Bm25Hit[];
-  bm25RankById: Map<string, number>;
+  bm25ById: Map<string, Bm25Hit>;
   vecBestRank: Map<string, number>;
   winningChunkByItem: Map<string, VectorChunkHit>;
   itemIds: string[];
 };
-
-function bm25RankMap(hits: Bm25Hit[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const h of hits) {
-    m.set(h.item.id, h.rank);
-  }
-  return m;
-}
 
 function firstChunkByItem(vecHitsRaw: VectorChunkHit[]): Map<string, VectorChunkHit> {
   const m = new Map<string, VectorChunkHit>();
@@ -297,17 +329,18 @@ function semanticSnippetForHit(
 
 function tryBuildHybridHit(itemId: string, work: HybridScoreWork): HybridSearchResult | null {
   const { db, k, wB, wV } = work.params;
-  const rb = work.bm25RankById.get(itemId);
+  const keyword = work.bm25ById.get(itemId);
+  const rb = keyword?.rank;
   const rv = work.vecBestRank.get(itemId);
-  const rrfB = rb === undefined ? 0 : wB * rrfTerm(rb, k);
+  const share = keyword?.partial === true ? PARTIAL_MATCH_SHARE : 1;
+  const rrfB = rb === undefined ? 0 : wB * share * rrfTerm(rb, k);
   const rrfV = rv === undefined ? 0 : wV * rrfTerm(rv, k);
   const rrfScore = rrfB + rrfV;
   if (rrfScore <= 0) {
     return null;
   }
   const row =
-    work.bm25Hits.find((h) => h.item.id === itemId)?.item ??
-    (db.query(HYBRID_ITEM_ROW_SQL).get(itemId) as HybridIndexedItem | null);
+    keyword?.item ?? (db.query(HYBRID_ITEM_ROW_SQL).get(itemId) as HybridIndexedItem | null);
   if (row === null || row === undefined) {
     return null;
   }
@@ -329,15 +362,14 @@ export function scoreHybridItems(
   vecHitsRaw: VectorChunkHit[],
   scoring: HybridScoringParams,
 ): HybridSearchResult[] {
-  const bm25RankById = bm25RankMap(bm25Hits);
+  const bm25ById = new Map(bm25Hits.map((h) => [h.item.id, h]));
   const vecBestRank = bestVectorRanksByItem(vecHitsRaw);
   const winningChunkByItem = firstChunkByItem(vecHitsRaw);
   const itemIds = hybridItemIdUnion(bm25Hits, vecBestRank);
 
   const work: HybridScoreWork = {
     params: scoring,
-    bm25Hits,
-    bm25RankById,
+    bm25ById,
     vecBestRank,
     winningChunkByItem,
     itemIds,

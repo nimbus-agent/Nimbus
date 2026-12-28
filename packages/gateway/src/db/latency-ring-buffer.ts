@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { interpolatedPercentile } from "../util/interpolated-percentile.ts";
-import { dbRun } from "./write.ts";
+import { dbRun, dbTransaction } from "./write.ts";
 
 export type QueryLatencyKind = "fts" | "vector" | "hybrid" | "sql";
 
@@ -34,19 +34,7 @@ export class LatencyRingBuffer {
   }
 
   drainOrdered(): LatencySample[] {
-    if (this.count === 0) {
-      this.dirty = false;
-      return [];
-    }
-    const out: LatencySample[] = [];
-    const start = (this.head - this.count + RING_SIZE) % RING_SIZE;
-    for (let i = 0; i < this.count; i += 1) {
-      const idx = (start + i) % RING_SIZE;
-      const s = this.buf[idx];
-      if (s !== undefined) {
-        out.push(s);
-      }
-    }
+    const out = this.snapshotOrdered();
     this.count = 0;
     this.head = 0;
     this.dirty = false;
@@ -116,7 +104,7 @@ export function flushLatencyBuffer(
   const cutoffLatency = nowMs - LATENCY_RETENTION_MS;
   const cutoffSlow = nowMs - SLOW_QUERY_RETENTION_MS;
 
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const chunkSize = 200;
     for (let i = 0; i < batch.length; i += chunkSize) {
       const chunk = batch.slice(i, i + chunkSize);
@@ -135,7 +123,7 @@ export function flushLatencyBuffer(
     if (tableExists(db, "slow_query_log")) {
       dbRun(db, "DELETE FROM slow_query_log WHERE recorded_at < ?", [cutoffSlow]);
     }
-  })();
+  });
 }
 
 export function recordSlowQuery(

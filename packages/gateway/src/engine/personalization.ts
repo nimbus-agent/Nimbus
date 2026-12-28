@@ -17,13 +17,13 @@
  * govern how an answer is worded, never whether content appears.
  */
 
-import pino from "pino";
 import { type NimbusPersonaToml, resolvePersona } from "../config/persona.ts";
 import {
   loadNimbusPersonalizationFromConfigDir,
   type NimbusPersonalizationToml,
   type PersonalizationVerbosity,
 } from "../config/personalization-toml.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 
 export const VERBOSITY_DIRECTIVES: Readonly<Record<PersonalizationVerbosity, string>> = {
   default: "",
@@ -105,7 +105,7 @@ export function applyToolPreferences<T extends Record<string, unknown>>(
  */
 export function personalizationDeps(
   configDir: string,
-  logger: { warn: (obj: unknown, msg: string) => void } = pino({ name: "personalization" }),
+  logger: { warn: (obj: unknown, msg: string) => void } = scrubbedPino({ name: "personalization" }),
 ): {
   get: () => NimbusPersonalizationToml;
   warn: ToolPreferenceWarn;

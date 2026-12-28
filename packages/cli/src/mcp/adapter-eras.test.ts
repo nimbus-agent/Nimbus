@@ -53,6 +53,12 @@ const REDESCRIBED_SINCE_THE_RECORD: Readonly<Record<string, string>> = {
   // It asks paired teammates' gateways; it never cross-referenced code, config or deploys.
   checkResourceUsage:
     "Ask paired teammates' gateways whether their Nimbus has mentioned a cloud resource, and how recently — a hint for whether it is still in use. Reaches the network beyond this machine.",
+  // It asks paired teammates, whose answers do not say whether a pull request is still open.
+  findConflicts:
+    "Warn of work-in-progress collisions before editing a file — paired teammates' recent pull requests, tickets and commits that name it, whether or not they are still open. Reaches the network beyond this machine.",
+  // The owner can approve in the desktop app too since 2026-12-23.
+  propose_action:
+    "Propose a connector action (post a message, create or update a ticket, comment, create a draft, …) for the user to approve. NOTHING is run when you call this: the proposal waits on the user's machine until the owner approves the exact input, with `nimbus approvals <id>` or in the desktop app. It expires if not approved in time. Poll its outcome with capture_status. input is the tool's arguments as a JSON object. Call describe_actions first: it lists what this machine accepts now (the writes its owner approved for outside agents by name; mail sends are never accepted, and a tool of a server the user registered themselves is proposed as mcp_<id>.<tool> and is approved by name the same way) and returns the description and input schema of the types you name. The owner's reason for declining or rejecting is never sent to you, only a fixed code.",
 };
 
 const UNUSED_DEPS: AdapterDeps = {

@@ -10,7 +10,7 @@ import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 
 // Imported AFTER cli-mocks: gateway state and the IPC client are the in-process fakes.
 const { readGatewayState } = await import("../lib/gateway-process.ts");
-const { getCliPlatformPaths } = await import("../paths.ts");
+const { getCliBasePaths } = await import("../paths.ts");
 const { runTailCommand } = await import("./tail.ts");
 // A namespace, read inside each test: the fake class it holds is the one `tail.ts` constructs.
 const ipcClientModule = await import("../lib/ipc-proof/proving-ipc-client.ts");
@@ -32,7 +32,7 @@ describe("runTailCommand with its PRODUCTION deps", () => {
     // Prove the state read is the fake before any test can reach a connect: the real one would read
     // the developer's own state file and fail this equality instead of tailing a live gateway.
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    const seen: unknown = await readGatewayState(getCliPlatformPaths());
+    const seen: unknown = await readGatewayState(getCliBasePaths());
     expect(seen).toEqual({ socketPath: FAKE_SOCKET_PATH });
     clearFixture();
     streams.stdoutChunks.length = 0;

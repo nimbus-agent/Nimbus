@@ -2,8 +2,9 @@ import { stdin as input, stdout as output } from "node:process";
 import { createInterface } from "node:readline/promises";
 
 import type { IPCClient } from "../ipc-client/index.ts";
+import { appendSessionTurn } from "../lib/append-session-turn.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
-import type { CliPlatformPaths } from "../paths.ts";
+import type { CliBasePaths } from "../paths.ts";
 
 export interface ReplGatewayState {
   readonly socketPath: string;
@@ -11,8 +12,8 @@ export interface ReplGatewayState {
 }
 
 export interface ReplCoreDeps {
-  readonly readGatewayState: (paths: CliPlatformPaths) => Promise<ReplGatewayState | undefined>;
-  readonly getCliPlatformPaths: () => CliPlatformPaths;
+  readonly readGatewayState: (paths: CliBasePaths) => Promise<ReplGatewayState | undefined>;
+  readonly getCliBasePaths: () => CliBasePaths;
   readonly makeClient: (socketPath: string) => IPCClient;
   readonly registerHandlers: (client: IPCClient) => void;
   /** Sent as the connection's first frame (`declareCliClientKind` in production; best-effort). */
@@ -44,23 +45,15 @@ export async function runReplTurn(
   if (sessionId !== undefined) {
     invokeParams["sessionId"] = sessionId;
   }
-  const result = await client.call<{ reply: string }>("agent.invoke", invokeParams);
+  const result = await client.call<{ reply: string; turnSaved?: boolean }>(
+    "agent.invoke",
+    invokeParams,
+  );
   if (typeof result.reply === "string" && result.reply.length > 0) {
     write(`\n${result.reply}\n`);
   }
   if (sessionId !== undefined) {
-    await client.call("session.append", {
-      sessionId,
-      chunkText: q,
-      role: "user",
-    });
-    if (typeof result.reply === "string" && result.reply.trim() !== "") {
-      await client.call("session.append", {
-        sessionId,
-        chunkText: result.reply.slice(0, 8000),
-        role: "assistant",
-      });
-    }
+    await appendSessionTurn(client, sessionId, q, result);
   }
   return typeof result.reply === "string" ? result.reply : "";
 }
@@ -70,7 +63,7 @@ export async function loadReplPreconditions(
   deps: ReplCoreDeps,
 ): Promise<{ socketPath: string; sessionId: string | undefined }> {
   const { sessionId } = parseReplArgs(args);
-  const paths = deps.getCliPlatformPaths();
+  const paths = deps.getCliBasePaths();
   const state = await deps.readGatewayState(paths);
   if (state === undefined) {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));

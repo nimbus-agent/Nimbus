@@ -1,10 +1,12 @@
 // packages/gateway/src/connectors/connector-writes/prepare-tools.test.ts
+
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isReadOnlyToolId } from "../../share/read-tool-registry.ts";
 import { isConnectorWriteToolId } from "../connector-write-registry.ts";
 import { installedConnectorsPackageRoot } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { isPrepareToolId, PREPARE_TOOL_IDS } from "./prepare-tools.ts";
 
 const COMMIT_PREPARE_IDS = [
@@ -78,10 +80,10 @@ describe("PREPARE_TOOL_IDS against the installed connectors package", () => {
 
   test("each id is registered through the prepare registrar in its connector's server source", () => {
     const src: Record<string, string> = {
-      github: read("connectors", "github", "src", "tools.ts"),
-      gitlab: read("connectors", "gitlab", "src", "tools.ts"),
-      iac: read("connectors", "iac", "src", "tools.ts"),
-      kubernetes: read("connectors", "kubernetes", "src", "tools.ts"),
+      github: installedConnectorSource("github"),
+      gitlab: installedConnectorSource("gitlab"),
+      iac: installedConnectorSource("iac"),
+      kubernetes: installedConnectorSource("kubernetes"),
     };
     for (const id of PREPARE_TOOL_IDS) {
       const server = serverOf(id);

@@ -5,16 +5,19 @@ import { issueUrl, mapWizIssueToItem } from "../../../src/connectors/wiz-issue-m
 function makeIssue(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const base: Record<string, unknown> = {
     id: "abc-123",
-    sourceRule: { id: "rule-1", name: "Publicly exposed S3 bucket" },
+    sourceRule: {
+      __typename: "Control",
+      id: "rule-1",
+      name: "Publicly exposed S3 bucket",
+      description: "Bucket is publicly readable from the internet.",
+      resolutionRecommendation: "Set the bucket ACL to private and enable Block Public Access.",
+    },
     severity: "HIGH",
     status: "OPEN",
     type: "TOXIC_COMBINATION",
     createdAt: "2024-03-15T12:00:00.000Z",
     updatedAt: "2024-03-16T09:30:00.000Z",
-    resolvedAt: null,
-    description: "Bucket is publicly readable from the internet.",
-    remediation: "Set the bucket ACL to private and enable Block Public Access.",
-    entity: { id: "ent-9", name: "prod-payments-bucket", type: "BUCKET" },
+    entitySnapshot: { id: "ent-9", name: "prod-payments-bucket", type: "BUCKET" },
     projects: [{ id: "proj-1", name: "Payments", slug: "payments" }],
   };
   return { ...base, ...overrides };
@@ -62,8 +65,7 @@ describe("mapWizIssueToItem", () => {
   });
 
   test("bodyPreview comes from description; falls back to title when absent", () => {
-    const noDesc = makeIssue();
-    delete noDesc["description"];
+    const noDesc = makeIssue({ sourceRule: { name: "Publicly exposed S3 bucket" } });
     const row = mapWizIssueToItem(noDesc, { apiBaseUrl: API, syncedAt: NOW });
     if (row === null) throw new Error("expected mapping to succeed");
     expect(row.bodyPreview).toBe("Publicly exposed S3 bucket");
@@ -174,6 +176,74 @@ describe("mapWizIssueToItem", () => {
     const row = mapWizIssueToItem(makeIssue(), { apiBaseUrl: API, syncedAt: NOW });
     if (row === null) throw new Error("expected mapping to succeed");
     expect(row.syncedAt).toBe(NOW);
+  });
+});
+
+describe("mapWizIssueToItem — what posture reads", () => {
+  const map = (over: Record<string, unknown>) => {
+    const row = mapWizIssueToItem(makeIssue(over), { apiBaseUrl: API, syncedAt: NOW });
+    if (row === null) throw new Error("expected mapping to succeed");
+    return meta(row);
+  };
+
+  test("the account, the resource and the highest business impact", () => {
+    const m = map({
+      entitySnapshot: {
+        id: "e",
+        nativeType: "s3",
+        providerId: "arn:aws:s3:::b",
+        cloudPlatform: "AWS",
+        region: "eu-west-1",
+        subscriptionExternalId: "123456789012",
+        subscriptionName: "aws-prod",
+      },
+      projects: [
+        { id: "a", riskProfile: { businessImpact: "LBI" } },
+        { id: "b", riskProfile: { businessImpact: "HBI" } },
+        { id: "c", riskProfile: { businessImpact: "MBI" } },
+      ],
+    });
+    expect(m).toMatchObject({
+      native_type: "s3",
+      provider_id: "arn:aws:s3:::b",
+      cloud_platform: "AWS",
+      region: "eu-west-1",
+      account_id: "123456789012",
+      account_name: "aws-prod",
+      business_impact: "HBI",
+      rule_type: "Control",
+    });
+    expect(map({})["business_impact"]).toBeNull();
+    expect(map({})["account_id"]).toBeNull();
+  });
+
+  test("remediation from a configuration rule; an event rule has none", () => {
+    const rule = { __typename: "CloudConfigurationRule", remediationInstructions: "Turn it on." };
+    expect(map({ sourceRule: rule })["remediation"]).toBe("Turn it on.");
+    expect(map({ sourceRule: { __typename: "CloudEventRule" } })["remediation"]).toBeNull();
+  });
+
+  test("a closed issue's last change stands for its closing time; an open one has none", () => {
+    for (const status of ["RESOLVED", "REJECTED"]) {
+      expect(map({ status })["resolved_at"]).toBe("2024-03-16T09:30:00.000Z");
+    }
+    for (const status of ["OPEN", "IN_PROGRESS"]) {
+      expect(map({ status })["resolved_at"]).toBeNull();
+    }
+  });
+
+  test("one service tag is kept, by a fixed order, and no other tag is stored", () => {
+    const m = map({
+      entitySnapshot: { id: "e", tags: { owner: "jane@acme.test", App: "web", Service: "pay" } },
+    });
+    expect(m["resource_service"]).toBe("pay");
+    expect(JSON.stringify(m)).not.toContain("jane@acme.test");
+    expect(
+      map({ entitySnapshot: { tags: { app: "x".repeat(500) } } })["resource_service"],
+    ).toHaveLength(128);
+    for (const tags of [undefined, null, [], { service: 7 }, { service: "" }, { team: "a" }]) {
+      expect(map({ entitySnapshot: { id: "e", tags } })["resource_service"]).toBeNull();
+    }
   });
 });
 

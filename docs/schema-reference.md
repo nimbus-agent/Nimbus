@@ -2,9 +2,9 @@
 
 The SQLite tables that back the local index, audit log, sync state, embeddings, and extension registry. This is **reference material** — extracted from [`architecture.md`](./architecture.md) so the architecture narrative stays focused on the system's shape rather than every column. Read it when you need exact column names, or when authoring a migration (pair with the [`nimbus-db-migrations`](../.claude/commands/nimbus-db-migrations.md) skill).
 
-> **Canonical migration list:** the runner at `packages/gateway/src/index/migrations/runner.ts` holds the authoritative `INDEXED_SCHEMA_STEPS` array — each step pairs a `migrateIndexedV<N>ToV<M>` function with the SQL constants imported from sibling `packages/gateway/src/index/` `*-v<N>-sql.ts` files. The runner wraps each step in a single transaction, writes a pre-migration backup to `<dataDir>/backups/pre-migration-V<N>-<timestamp>.db`, records success in the `_schema_migrations` ledger, and rolls back on a thrown migration. **Latest applied migration: V85** (`connector-write-iac-v85-sql.ts` -- ONE table, `connector_write_iac_grant (kind, value, approved_at)`, PRIMARY KEY (kind, value), kind in workdir, cloud, region, net: what `nimbus connector writes enable iac` approved, replaced whole on every enable, dropped by `disable iac`; V84 was `connector-write-approved-v84-sql.ts` -- no table, ONE column: `connector_write_enablement.approved_tool_ids`, the write tool ids the owner approved by name, default `'[]'` so an opt-in written before V84 offers nothing until re-enabled, below. V78 to V83 are in the DDL below. V77 was `trust-statement-source-v77-sql.ts` -- ONE table, `trust_statement_source`: every source a trust statement arrived from, so a publisher-signed statement counts only for extensions installed from a registry whose index carried it, or everywhere once the Nimbus feed carried it, below. V76 was `trust-layer-v76-sql.ts` -- the marketplace trust layer: TWO tables, `trust_feed_state` (the trust feed's anti-rollback floor) and `trust_statement` (accepted revocations, takedowns, rotations and verifications), plus `last_index_sha256` on `extension_registry` and `builtin_registry_state`, `extension.publisher_key_fingerprint` and `extension_run_grant.trust_ack_json`, below. V75 was `glossary-definition-local-v75-sql.ts` -- no table, ONE column: `glossary_term.definition_local`, 1 when the stored definition was written while a non-remote-eligible source type contributed, which pins the term's search copy to `nimbus:glossary_term_local`, below. V74 was `source-catchup-v74-sql.ts` -- `source_catchup_state` cursors plus `decision_record.scored_kind`, below. V73 was `connector-migration-v73-sql.ts` -- TWO tables, `connector_migration` (one row per bundled-connector-to-extension migration) and `builtin_registry_state`, plus ONE column, `sync_telemetry.items_dropped`, below. V72 was `extension-run-grant-credentials-v72-sql.ts` -- no table, ONE column: `extension_run_grant.credentials_json`, the credentials an approved extension runs with, below. V71 was `extension-registry-v71-sql.ts` -- ONE table, `extension_registry` (the registries the owner subscribed to, root key pinned, `last_sequence` as the rollback anchor), plus three nullable provenance columns on `extension`, below. V70 was `extension-run-grant-v70-sql.ts` -- ONE table, `extension_run_grant`: what the local owner approved an installed extension to run with, below. V69 was `capture-action-v69-sql.ts` -- the MCP capture sink's act door, which rebuilds `capture` for the `action` kind.) **V68** (`capture-native-v68-sql.ts` adds no table — `decision_record` and `glossary_term` are REBUILT to admit `'agent'` provenance and gain a nullable `capture_id`, the evidence held aside and restored because `decision_record` is an FK parent; seeds five `captured_*` relation types.) **V67** (`capture-v67-sql.ts` -- the MCP capture sink queue, `capture`, below; V66 was `extension-tree-digest-v66-sql.ts` -- a nullable `tree_digest` column on `extension`, no new table; V65 was `user-mcp-grants-v65-sql.ts` -- additive `user_mcp_connector` grant columns; V64 was `oncall-push-v64-sql.ts` -- the on-call pushed brief: `pushed_brief` and the singleton `oncall_push_state`, below; V63 was `fleet-subjects-v63-sql.ts` -- spec § 6 -- NO new table: `fleet_brief` is REBUILT rather than altered, since SQLite cannot add a `NOT NULL` column without a default and a default would write a placeholder into history -- it gains `subject_key TEXT NOT NULL`, backfilled to `job_id`, which is true history rather than a placeholder, since for a config-named job the subject IS the job. The rebuild keeps `run_id ... REFERENCES fleet_run(id) ON DELETE CASCADE` -- a rebuild is exactly where that cascade would silently disappear -- and recreates all four `fleet_brief` indexes, REDEFINING `idx_fleet_brief_job` to `(job_id, subject_key, created_at DESC)` and adding `idx_fleet_brief_subject (subject_key, created_at DESC)` so `nimbus fleet briefs --subject <key>` without `--job` -- a legitimate cross-job question, since two jobs can sweep the same subject -- is not a table scan. `fleet_job_state` gains nullable `sweep_kind` / `sweep_cursor` (a KEY, the last PROCESSED subject, never an ordinal -- an ordinal shifts when a subject is added or removed) / `sweep_subjects_total` / `sweep_empty_reason`; `fleet_run` gains `subjects_in_scope` / `subjects_attempted` / `subjects_completed` (`INTEGER NOT NULL DEFAULT 0`), keeping the row self-describing when one job produces many briefs -- a config-named job counts as ONE subject in all three, so the completed/attempted ratio means the same thing whatever mix of job kinds a run carried. No new invariant, no new static rule -- S2 overnight agent fleets, PR 2b of 2, subject enumeration. Full column detail below.) **V62** (`vec-join-index-v62-sql.ts` -- NO new table: two indexes, `idx_embedding_chunk_vec_rowid` on `embedding_chunk(vec_rowid)` and `idx_session_memory_vec_rowid` on `session_memory(vec_rowid)`. These indexes are one of two fixes for the quadratic vector-search plan behind issue #1396, and the two are not symmetric: the other fix, `CROSS JOIN` in `search/vec-store.ts` and `memory/session-memory-store.ts`, removes the quadratic term on its own (verified at 20,000 items: 33.3ms at limit 20 / 432.4ms at limit 500 with these indexes dropped, against tens of seconds under the pre-fix plan), while these indexes alone change nothing -- SQLite still drives the join from the ordinary table and never reaches an index it has no reason to consult (measured at 8,000 items: 49.3s without the index, 83.4s with it, identical plan). Once `CROSS JOIN` pins the KNN as the outer loop, these indexes remove the RESIDUAL cost that loop leaves behind -- each per-KNN-row probe would otherwise still be a range scan over `idx_embedding_chunk_model` / `idx_session_memory_session`, an O(k*N) cost that grows with both the result limit and corpus size -- turning it into an O(log n) point lookup, which on the same 20,000-item corpus lands at 16.9ms / 22.1ms (a 2x gap at limit 20 that widens to 19x at limit 500). Measured at 8,000 items, on a V62 schema for both legs (the harness builds via `LocalIndex.ensureSchema`, so the index is present throughout and only the pre-fix `INNER JOIN` query text is verbatim): 86,063ms -> 6ms for the vector query, and 69,896ms -> 28ms for `LocalIndex.searchRankedAsync` end to end. These two indexes are not free on the write side: `idx_embedding_chunk_vec_rowid` sits on `embedding_chunk`, the hottest write table in the backfill path (one row per chunk), and `idx_session_memory_vec_rowid` on `session_memory` (one row per turn) -- small and clearly worth it, but a real cost given this fix's own origin story was backfill contention. No new invariant and no new table, so no column detail follows below.) **V61** (`generated-tool-v61-sql.ts` -- spec § 4 -- ONE table, `generated_tool`, `WITHOUT ROWID`: the durable record that the LOCAL owner approved persisting a model-generated tool, so it survives a gateway restart, plus the partial index `idx_generated_tool_healthy ... WHERE disabled_reason IS NULL`. The load-bearing design rule: the ROW governs EXISTENCE, disk-plus-signature governs CONTENT -- a `saved/<toolId>` directory on disk with no row here is an orphan, swept at boot and never adopted, because a valid signature proves an artifact was approved ONCE, not that it is approved NOW. `pubkey` is stored PER ROW rather than read from current Vault state at load time, so a Vault key rotation reports as the disclosed `pubkey_rotated` reason instead of masquerading as tampering (`signature_mismatch`); `artifact_json` holds the canonical byte string that was signed, VERBATIM, so verification never has to re-canonicalise. Invariant **I40** and static rule **D29(d)** govern it, and its repository module is `toolgen/toolgen-saved-repo.ts` (insert/get/list/delete plus the disable-reason and artifact-cache updates). What uses it: `nimbus tool save` writes the row, the signature and schema verification read it back, boot reconciliation verifies each row and sweeps orphan directories, the load pass registers healthy saved tools, and `toolgen.revoke` deletes the row and the directory together. (This sentence previously read "nothing writes a row yet" — true when the table landed three tasks ahead of its first writer, and left stale until the PR review caught it. The one function that had no production caller then, `spawnSavedTool`, gained one on 2026-09-15: `toolgen.invoke` / `nimbus tool run` spawn a saved tool through it. The MODEL still cannot invoke a generated tool -- `deps.toolgen` remains unwired -- and I40 says exactly that.) Full column detail below.) **V60** (`fleet-v60-sql.ts` -- spec § 9 -- THREE tables backing the overnight agent fleet, `fleet_job_state` / `fleet_run` / `fleet_brief`, all `WITHOUT ROWID`; full column detail below. Config stays the SSoT for what a job IS and these tables record what HAPPENED, the same split `sync/scheduler-state-repository.ts` already uses. `fleet_run` is deliberately SELF-DESCRIBING -- `jobs_in_scope` is persisted rather than recomputed, so `unattempted = jobs_in_scope - jobs_attempted - jobs_skipped_not_due` still resolves after the config that produced the run has been edited -- and `jobs_skipped_not_due` is a separate column from `jobs_attempted` so "not scheduled yet" can never be read as "stopped short". New invariant **I38**, static rule **D28** -- S2 overnight agent fleets, PR 1 of 2.) **V59** (`media-grant-v59-sql.ts` -- spec § 18.3 -- ONE table, `media_grant`: one row per `(artifact, modality, vendor)` grant of consent to send an image to a remote vision model; `WITHOUT ROWID`; `modality` CHECK'd to `image`/`av`, though the store's own write path refuses ever writing an `av` row -- audio and video have no remote tier by construction, never merely by convention. The partial unique index `idx_media_grant_active ... WHERE revoked_at IS NULL` is load-bearing: it forbids two simultaneous active grants for the same triple while still permitting a re-grant after revocation, so revocation stays an append-only audit trail rather than a terminal state. New invariant **I37**, static rule **D27** -- S2 multimodal I/O, PR 4 of 4.) **V58** (`media-pass-v58-sql.ts` -- spec § 6.2 -- ONE table, `media_pass_cursor`: `pass_id` PK, a nullable `service`/`modality` scope, `last_item_id`, `processed_count` and `updated_at`, `WITHOUT ROWID`. It is SQLite-backed rather than in-memory for one reason: a BUDGETED pass over a large media library is only worth budgeting if it resumes across a gateway restart, and an in-memory cursor restarts the library from the top every time the gateway does. The per-root media GRANTS were deliberately NOT here -- they landed in V59 (`media-grant-v59-sql.ts`, above). Schema is forward-only, so a table created three PRs before anything reads it is drift waiting to happen. No new invariant -- S2 multimodal I/O, slice 1 of 4.) **V57** (`computer-use-v57-sql.ts` -- spec § 8.3 -- TWO tables, `cu_session` and `cu_action`, backing the local computer-use loop (invariant **I35**, static rule **D26**). A deliberate split of duty against `audit_log`, mirroring I33's own split between the code body it records in full and the output it records as digests: the DECISIONS -- what was approved, what happened -- ride the chained `audit_log` as permanent `computer.action` rows; these two tables carry the bulky REPLAY BODY, which ages out. `cu_session` is one row per session: `lane` CHECK'd to `'browser'`/`'terminal'`/`'screen'`, of which `browser` and `terminal` now both have a session GATE and a DRIVER (the raw-CDP browser driver landed 2026-08-31, the pipe-backed terminal lane 2026-09-01) and `screen` has neither -- the value set is known now and widening a CHECK later is a table rebuild, the same reasoning that froze `EGRESS_SOURCE_TYPES` complete -- the approved `envelope_json` verbatim, and `tainted_at`, the one-way taint-latch timestamp (NULL until the first untrusted observation) -- a durable FORENSIC record of when untrusted content entered the session, not an enforcement mechanism: the envelope's immutability (origins can never grow, budgets can never rise) is enforced separately, at construction, by `CuSession` deep-freezing the envelope and both origin arrays when the session opens, independent of whether the latch has been set. `cu_action` is one row per actuation, `UNIQUE (session_id, seq)`, `session_id REFERENCES cu_session(id) ON DELETE CASCADE`. `observed_target` and `model_description` are DELIBERATELY separate columns: `observed_target` is what the classifier read -- a fact the gateway derived from the live DOM -- and `model_description` is what the model SAID it was doing -- attacker-influenceable, recorded for forensics, never an input to any decision; collapsing the two would destroy the one distinction the whole design turns on, inside the exact record an incident responder reads. `dom_before`/`dom_after` hold the browser lane's before/after DOM snapshot, the higher-fidelity replay record precisely because there is no lower-fidelity one: **no screenshot PIXEL or BLOB column exists on either table, on purpose** -- screenshot pixels are never persisted, on any lane, at any point. `screenshot_digest` is the sole screenshot-derived field and holds a BLAKE3 digest only, computed with the source bytes discarded in the same expression. (The earlier wording said no screenshot column existed "of any kind" and then documented `screenshot_digest` two clauses later; the claim worth making is about pixels, not about the word.) A snapshot above `[computer_use] snapshot_max_bytes` (default 262144) is stored truncated, with `dom_truncated`/`dom_original_bytes` recording the clip so a reader can never mistake a clipped snapshot for a complete one -- the same `truncated` convention `pr_files_state` above and `exec` already use; `[computer_use] snapshot_retention_days` (default 7) NULLs both DOM columns past the window on a daily prune pass, while the `audit_log` decision row survives permanently -- deliberately NOT folded into `egress.prune`, since that HITL-gated tombstone is the sole mutation `egress_ledger`'s chain-integrity claim rests on, and widening it to service an unrelated table would dilute that claim. Both tables are `WITHOUT ROWID`. No new IPC method beyond the `computer.*` namespace itself (see `architecture.md`'s IPC catalogue) -- S2 computer-use; full column detail below. V56 (`connector-configured-v56-sql.ts` -- adds `sync_state.configured`, so a connector nobody ever set up stops reporting itself `healthy` with a recent `lastSyncAt`; see the `sync_state` DDL below for why it is a new column rather than a widened `health_state` CHECK). V55 (`pr-changed-file-v55-sql.ts` — adds `pr_changed_file` + `pr_files_state`, both keyed on `item.id` (`REFERENCES item(id) ON DELETE CASCADE`) and both `WITHOUT ROWID`. `pr_changed_file` stores ONE ROW PER TOUCHED PATH — a rename writes TWO rows (old path and new), a deletion writes ONE — so a single index on `path` answers a membership question with no special-casing; `status` is descriptive only, never load-bearing for a predicate. Its `local_file_id` column (`REFERENCES graph_entity(id) ON DELETE SET NULL`) links a changed path to the ownership graph, but ships **unpopulated in this delivery** — the column, its foreign key, and its `SET NULL` behaviour all exist, but the ownership pass that would write it is deliberately deferred, since nothing in this delivery reads it (a negation query matches on `path` alone); a `NULL` here means "not yet linked," not "no local file exists." `pr_files_state` is the per-PR fetch-coverage record (`fetched_at_ms` / `api_file_count` / `stored_count` / `truncated`), written once per PR by the bounded per-tick driver `runPrFilePass` (`prfiles/pr-file-fetch.ts` — `MAX_PRS_PER_TICK = 10` rows recorded per tick, attempted against a `PR_ATTEMPT_BUDGET_MULTIPLIER`-times-larger candidate selection so a permanently-failing newest-first head cannot pin coverage at zero) across three forge mappers — GitHub `pulls/{n}/files`, GitLab MR diffs, Bitbucket diffstat — so coverage grows over many sync ticks rather than completing on the first sync. Ships the fail-closed negation primitive, `selectPrsNotTouching` (`prfiles/pr-changed-file-store.ts`) — a PR is excluded for TWO independent reasons, enforced by two independent SQL mechanisms: it has no `pr_files_state` row (the `JOIN` finds nothing), or its row has `truncated = 1` (`s.truncated = 0` in the `WHERE` clause; on an uncovered PR that column is `NULL`, and `NULL = 0` evaluates to `NULL`, which `WHERE` treats as not-true, so an uncovered PR is excluded by both mechanisms at once) — but no predicate language (`--negate`, `--touches`) ships in this delivery; that is a later PR (W6-B) calling this primitive. `nimbus status` gains a `PR file coverage: <covered> / <totalPrs>` line, its `(<N> truncated)` suffix present only when truncated PRs exist, omitted entirely when no PRs are indexed. No new IPC method — `ALLOWED_METHODS` stays 105 — S1 "Local Brain"; full column detail below. V54 (`entity-metadata-v54-sql.ts` — adds no table or column; it rewrites existing `graph_entity.metadata` values, `UPDATE`-in-place, for the six co-owned entity types (`source_file` / `directory` / `person` / `service` / `workspace` / `repo`), wrapping a value as `{"ownership": <existing value>}` only where it is non-null, `json_valid`, a JSON **object** and not already namespaced — a malformed or scalar value is left exactly as it is — so `graph_entity`'s single flat metadata column becomes a per-writer namespace map. Fixes a last-writer-wins bug: `graph/graph-populator.ts`'s code-symbol sync and `ownership/ownership-pass.ts`'s owner-count pass write the same `source_file` entities (byte-identical `file:<repoRoot>:<path>` ids, deliberately), and the flat `upsertGraphEntity`'s `metadata = excluded.metadata` let either one silently NULL the other's data — `nimbus owners` alternated between its real output and an "owner breakdown not recorded" line, with no error and no gap note. Both writers now go through the new `upsertGraphEntityNamespaced`, which merges via two sequential `json_patch` calls (a `null` patch clearing the writer's own namespace, then a set patch replacing it) rather than the flat overwrite; `graph_entity`'s column set is unchanged, so there is no new table shape to add below. `service` and `label` are still last-writer-wins on these types — deliberately out of scope. The residual clobber is no longer the flat statement (co-owned types no longer reach it) but `upsertGraphEntityNamespaced`'s own `SET label = excluded.label, service = excluded.service`, which namespaces `metadata` alone; `ownership-pass.ts` already derives file scope from its own `contains` edges rather than relying on the `service` column. A static audit rule (`scripts/structure-audit/check-nimbus-invariants.ts`) rejects a flat `upsertGraphEntity` write on a co-owned type outside `relationship-graph.ts` itself — exempting `.test.ts` files and resolving literal `type:` arguments only, the same two bounds the `NonCoOwnedType<T>` compiler guard has — S1 "Local Brain". V53 (`premortem-v53-sql.ts` — `premortem_theme` / `premortem_theme_evidence` / `premortem_pass_state` / `premortem_watcher_proposal`, the schema for a debounced background pass that mines recurring blocker themes per service from closed epics; `premortem_watcher_proposal` is written by a later PR, not this one — the table lands here because schema precedes its reader; no user-facing command ships with V53, and the discover stage is Jira-only today (see below) — S1 "Local Brain"; full column detail below. **Note:** V50–V52 are not narrated in this reference — V51 added the ownership relation types (`owns` / `contains` / `tracks_remote`) + `ownership_pass_state`, and V52 added `item.resolve_key`; both landed without a `schema-reference.md` update, and V53 closes that gap only for itself, not retroactively. V49 (`depth-default-v49-sql.ts` — `UPDATE sync_state SET depth = 'full' WHERE depth = 'summary'`, which makes the per-connector depth setting real before connector-index-depth enforcement starts honouring it, deliberately leaving `metadata_only` rows untouched, S1 "Local Brain"; V48 `item.body` + `item.body_complete`, with `item_fts` repointed from `body_preview` to `body` — the full-body store, lifting the 512-character cap to 16 KiB for `PROSE_HEAVY_TYPES`, S1 "Local Brain"; V47 `decision_record` + `decision_evidence` + `decision_pass_state` — implicit ADR extractor, S1 "Local Brain"; V46 full-table rebuild of `glossary_term` widening `definition_source` to `CHECK(... IN ('llm','snippet','manual'))` for manual term authoring — S1 "Local Brain"; V45 `glossary_term` + `glossary_pass_state` implicit-knowledge glossary — S1 "Local Brain"; V44 `egress_ledger` provable-locality ledger, I29/D22 — S1 "Local Brain"; V43 `share_inbox` — Slice 8d; V42 `tool_call_log.params_json` — Slice 8b recipe; V41 `share_records` — Slice 8 Share & Virality; V40 lineage relation types `upstream_refs`/`derived_from`/`monitors` into `graph_relation_type` — Slice 7; V39 `tribal_clusters` — Slice 6c; V38 `federation_known_namespaces` — Slice 6a; V37 `gdpr_purge_job`/`gdpr_purge_request` — federation right-to-erasure; V36 `org_policy_state`/`policy_anchor_pin` — Slice 4 policy; V35 `team_vault_entries`/`team_vault_grants`/`hitl_delegations` — Slice 2 Team Vault + quorum HITL; V34 identity / SCIM tables — Phase 6 Slice 3; V33 added `federation_namespaces` / `federation_namespace_filters` / `federation_grants` + a nullable `audit_log.federation_json` column — Phase 6 Slice 1; V32 added `git_blame_line` — security scan v2; V31 added `extension_dependency` — Phase 5 T2 PR 4). Migrations are append-only and forward-only — no `down()` function. See [`.claude/commands/nimbus-db-migrations.md`](../.claude/commands/nimbus-db-migrations.md) for the authoring contract (numbering, batched backfill, FTS5 / vec0 cautions).
+> **Canonical migration list:** `packages/gateway/src/index/migrations/step-table.ts` holds the authoritative `INDEXED_SCHEMA_STEPS` array, which `runner.ts` beside it applies — each step pairs a `migrateIndexedV<N>ToV<M>` function with the SQL constants imported from sibling `packages/gateway/src/index/` `*-v<N>-sql.ts` files. The runner wraps each step in a single transaction, writes a pre-migration backup to `<dataDir>/backups/pre-migration-V<N>-<timestamp>.db`, records success in the `_schema_migrations` ledger, and rolls back on a thrown migration. **Latest applied migration: V126** (`CURRENT_SCHEMA_VERSION` in `packages/gateway/src/index/local-index.ts`). V91–V97, V100–V102, V107–V116 and V118–V126 have their own `## V<N>` sections below, and V98, V99, V105 and V106 are in the SQL block; V86–V90, V103, V104 and V117 are documented only in their `*-v<N>-sql.ts` files. **V85** (`connector-write-iac-v85-sql.ts` -- ONE table, `connector_write_iac_grant (kind, value, approved_at)`, PRIMARY KEY (kind, value), kind in workdir, cloud, region, net: what `nimbus connector writes enable iac` approved, replaced whole on every enable, dropped by `disable iac`; V84 was `connector-write-approved-v84-sql.ts` -- no table, ONE column: `connector_write_enablement.approved_tool_ids`, the write tool ids the owner approved by name, default `'[]'` so an opt-in written before V84 offers nothing until re-enabled, below. V78 to V83 are in the DDL below. V77 was `trust-statement-source-v77-sql.ts` -- ONE table, `trust_statement_source`: every source a trust statement arrived from, so a publisher-signed statement counts only for extensions installed from a registry whose index carried it, or everywhere once the Nimbus feed carried it, below. V76 was `trust-layer-v76-sql.ts` -- the marketplace trust layer: TWO tables, `trust_feed_state` (the trust feed's anti-rollback floor) and `trust_statement` (accepted revocations, takedowns, rotations and verifications), plus `last_index_sha256` on `extension_registry` and `builtin_registry_state`, `extension.publisher_key_fingerprint` and `extension_run_grant.trust_ack_json`, below. V75 was `glossary-definition-local-v75-sql.ts` -- no table, ONE column: `glossary_term.definition_local`, 1 when the stored definition was written while a non-remote-eligible source type contributed, which pins the term's search copy to `nimbus:glossary_term_local`, below. V74 was `source-catchup-v74-sql.ts` -- `source_catchup_state` cursors plus `decision_record.scored_kind`, below. V73 was `connector-migration-v73-sql.ts` -- TWO tables, `connector_migration` (one row per bundled-connector-to-extension migration) and `builtin_registry_state`, plus ONE column, `sync_telemetry.items_dropped`, below. V72 was `extension-run-grant-credentials-v72-sql.ts` -- no table, ONE column: `extension_run_grant.credentials_json`, the credentials an approved extension runs with, below. V71 was `extension-registry-v71-sql.ts` -- ONE table, `extension_registry` (the registries the owner subscribed to, root key pinned, `last_sequence` as the rollback anchor), plus three nullable provenance columns on `extension`, below. V70 was `extension-run-grant-v70-sql.ts` -- ONE table, `extension_run_grant`: what the local owner approved an installed extension to run with, below. V69 was `capture-action-v69-sql.ts` -- the MCP capture sink's act door, which rebuilds `capture` for the `action` kind.) **V68** (`capture-native-v68-sql.ts` adds no table — `decision_record` and `glossary_term` are REBUILT to admit `'agent'` provenance and gain a nullable `capture_id`, the evidence held aside and restored because `decision_record` is an FK parent; seeds five `captured_*` relation types.) **V67** (`capture-v67-sql.ts` -- the MCP capture sink queue, `capture`, below; V66 was `extension-tree-digest-v66-sql.ts` -- a nullable `tree_digest` column on `extension`, no new table; V65 was `user-mcp-grants-v65-sql.ts` -- additive `user_mcp_connector` grant columns; V64 was `oncall-push-v64-sql.ts` -- the on-call pushed brief: `pushed_brief` and the singleton `oncall_push_state`, below; V63 was `fleet-subjects-v63-sql.ts` -- spec § 6 -- NO new table: `fleet_brief` is REBUILT rather than altered, since SQLite cannot add a `NOT NULL` column without a default and a default would write a placeholder into history -- it gains `subject_key TEXT NOT NULL`, backfilled to `job_id`, which is true history rather than a placeholder, since for a config-named job the subject IS the job. The rebuild keeps `run_id ... REFERENCES fleet_run(id) ON DELETE CASCADE` -- a rebuild is exactly where that cascade would silently disappear -- and recreates all four `fleet_brief` indexes, REDEFINING `idx_fleet_brief_job` to `(job_id, subject_key, created_at DESC)` and adding `idx_fleet_brief_subject (subject_key, created_at DESC)` so `nimbus fleet briefs --subject <key>` without `--job` -- a legitimate cross-job question, since two jobs can sweep the same subject -- is not a table scan. `fleet_job_state` gains nullable `sweep_kind` / `sweep_cursor` (a KEY, the last PROCESSED subject, never an ordinal -- an ordinal shifts when a subject is added or removed) / `sweep_subjects_total` / `sweep_empty_reason`; `fleet_run` gains `subjects_in_scope` / `subjects_attempted` / `subjects_completed` (`INTEGER NOT NULL DEFAULT 0`), keeping the row self-describing when one job produces many briefs -- a config-named job counts as ONE subject in all three, so the completed/attempted ratio means the same thing whatever mix of job kinds a run carried. No new invariant, no new static rule -- S2 overnight agent fleets, PR 2b of 2, subject enumeration. Full column detail below.) **V62** (`vec-join-index-v62-sql.ts` -- NO new table: two indexes, `idx_embedding_chunk_vec_rowid` on `embedding_chunk(vec_rowid)` and `idx_session_memory_vec_rowid` on `session_memory(vec_rowid)`. These indexes are one of two fixes for the quadratic vector-search plan behind issue #1396, and the two are not symmetric: the other fix, `CROSS JOIN` in `search/vec-store.ts` and `memory/session-memory-store.ts`, removes the quadratic term on its own (verified at 20,000 items: 33.3ms at limit 20 / 432.4ms at limit 500 with these indexes dropped, against tens of seconds under the pre-fix plan), while these indexes alone change nothing -- SQLite still drives the join from the ordinary table and never reaches an index it has no reason to consult (measured at 8,000 items: 49.3s without the index, 83.4s with it, identical plan). Once `CROSS JOIN` pins the KNN as the outer loop, these indexes remove the RESIDUAL cost that loop leaves behind -- each per-KNN-row probe would otherwise still be a range scan over `idx_embedding_chunk_model` / `idx_session_memory_session`, an O(k*N) cost that grows with both the result limit and corpus size -- turning it into an O(log n) point lookup, which on the same 20,000-item corpus lands at 16.9ms / 22.1ms (a 2x gap at limit 20 that widens to 19x at limit 500). Measured at 8,000 items, on a V62 schema for both legs (the harness builds via `LocalIndex.ensureSchema`, so the index is present throughout and only the pre-fix `INNER JOIN` query text is verbatim): 86,063ms -> 6ms for the vector query, and 69,896ms -> 28ms for `LocalIndex.searchRankedAsync` end to end. These two indexes are not free on the write side: `idx_embedding_chunk_vec_rowid` sits on `embedding_chunk`, the hottest write table in the backfill path (one row per chunk), and `idx_session_memory_vec_rowid` on `session_memory` (one row per turn) -- small and clearly worth it, but a real cost given this fix's own origin story was backfill contention. No new invariant and no new table, so no column detail follows below.) **V61** (`generated-tool-v61-sql.ts` -- spec § 4 -- ONE table, `generated_tool`, `WITHOUT ROWID`: the durable record that the LOCAL owner approved persisting a model-generated tool, so it survives a gateway restart, plus the partial index `idx_generated_tool_healthy ... WHERE disabled_reason IS NULL`. The load-bearing design rule: the ROW governs EXISTENCE, disk-plus-signature governs CONTENT -- a `saved/<toolId>` directory on disk with no row here is an orphan, swept at boot and never adopted, because a valid signature proves an artifact was approved ONCE, not that it is approved NOW. `pubkey` is stored PER ROW rather than read from current Vault state at load time, so a Vault key rotation reports as the disclosed `pubkey_rotated` reason instead of masquerading as tampering (`signature_mismatch`); `artifact_json` holds the canonical byte string that was signed, VERBATIM, so verification never has to re-canonicalise. Invariant **I40** and static rule **D29(d)** govern it, and its repository module is `toolgen/toolgen-saved-repo.ts` (insert/get/list/delete plus the disable-reason and artifact-cache updates). What uses it: `nimbus tool save` writes the row, the signature and schema verification read it back, boot reconciliation verifies each row and sweeps orphan directories, the load pass registers healthy saved tools, and `toolgen.revoke` deletes the row and the directory together. (This sentence previously read "nothing writes a row yet" — true when the table landed three tasks ahead of its first writer, and left stale until the PR review caught it. The one function that had no production caller then, `spawnSavedTool`, gained one on 2026-09-15: `toolgen.invoke` / `nimbus tool run` spawn a saved tool through it. The MODEL could not invoke a generated tool then; since 2026-11-18 (I60) it can call a saved tool the owner listed, each call approved.) Full column detail below.) **V60** (`fleet-v60-sql.ts` -- spec § 9 -- THREE tables backing the overnight agent fleet, `fleet_job_state` / `fleet_run` / `fleet_brief`, all `WITHOUT ROWID`; full column detail below. Config stays the SSoT for what a job IS and these tables record what HAPPENED, the same split `sync/scheduler-state-repository.ts` already uses. `fleet_run` is deliberately SELF-DESCRIBING -- `jobs_in_scope` is persisted rather than recomputed, so `unattempted = jobs_in_scope - jobs_attempted - jobs_skipped_not_due` still resolves after the config that produced the run has been edited -- and `jobs_skipped_not_due` is a separate column from `jobs_attempted` so "not scheduled yet" can never be read as "stopped short". New invariant **I38**, static rule **D28** -- S2 overnight agent fleets, PR 1 of 2.) **V59** (`media-grant-v59-sql.ts` -- spec § 18.3 -- ONE table, `media_grant`: one row per `(artifact, modality, vendor)` grant of consent to send an image to a remote vision model; `WITHOUT ROWID`; `modality` CHECK'd to `image`/`av`, though the store's own write path refuses ever writing an `av` row -- audio and video have no remote tier by construction, never merely by convention. The partial unique index `idx_media_grant_active ... WHERE revoked_at IS NULL` is load-bearing: it forbids two simultaneous active grants for the same triple while still permitting a re-grant after revocation, so revocation stays an append-only audit trail rather than a terminal state. New invariant **I37**, static rule **D27** -- S2 multimodal I/O, PR 4 of 4.) **V58** (`media-pass-v58-sql.ts` -- spec § 6.2 -- ONE table, `media_pass_cursor`: `pass_id` PK, a nullable `service`/`modality` scope, `last_item_id`, `processed_count` and `updated_at`, `WITHOUT ROWID`. It is SQLite-backed rather than in-memory for one reason: a BUDGETED pass over a large media library is only worth budgeting if it resumes across a gateway restart, and an in-memory cursor restarts the library from the top every time the gateway does. The per-root media GRANTS were deliberately NOT here -- they landed in V59 (`media-grant-v59-sql.ts`, above). Schema is forward-only, so a table created three PRs before anything reads it is drift waiting to happen. No new invariant -- S2 multimodal I/O, slice 1 of 4.) **V57** (`computer-use-v57-sql.ts` -- spec § 8.3 -- TWO tables, `cu_session` and `cu_action`, backing the local computer-use loop (invariant **I35**, static rule **D26**). A deliberate split of duty against `audit_log`, mirroring I33's own split between the code body it records in full and the output it records as digests: the DECISIONS -- what was approved, what happened -- ride the chained `audit_log` as permanent `computer.action` rows; these two tables carry the bulky REPLAY BODY, which ages out. `cu_session` is one row per session: `lane` CHECK'd to `'browser'`/`'terminal'`/`'screen'`, of which `browser` and `terminal` now both have a session GATE and a DRIVER (the raw-CDP browser driver landed 2026-08-31, the pipe-backed terminal lane 2026-09-01) and `screen` has neither -- the value set is known now and widening a CHECK later is a table rebuild, the same reasoning that froze `EGRESS_SOURCE_TYPES` complete -- the approved `envelope_json` verbatim, and `tainted_at`, the one-way taint-latch timestamp (NULL until the first untrusted observation) -- a durable FORENSIC record of when untrusted content entered the session, not an enforcement mechanism: the envelope's immutability (origins can never grow, budgets can never rise) is enforced separately, at construction, by `CuSession` deep-freezing the envelope and both origin arrays when the session opens, independent of whether the latch has been set. `cu_action` is one row per actuation, `UNIQUE (session_id, seq)`, `session_id REFERENCES cu_session(id) ON DELETE CASCADE`. `observed_target` and `model_description` are DELIBERATELY separate columns: `observed_target` is what the classifier read -- a fact the gateway derived from the live DOM -- and `model_description` is what the model SAID it was doing -- attacker-influenceable, recorded for forensics, never an input to any decision; collapsing the two would destroy the one distinction the whole design turns on, inside the exact record an incident responder reads. `dom_before`/`dom_after` hold the browser lane's before/after DOM snapshot, the higher-fidelity replay record precisely because there is no lower-fidelity one: **no screenshot PIXEL or BLOB column exists on either table, on purpose** -- screenshot pixels are never persisted, on any lane, at any point. `screenshot_digest` is the sole screenshot-derived field and holds a BLAKE3 digest only, computed with the source bytes discarded in the same expression. (The earlier wording said no screenshot column existed "of any kind" and then documented `screenshot_digest` two clauses later; the claim worth making is about pixels, not about the word.) A snapshot above `[computer_use] snapshot_max_bytes` (default 262144) is stored truncated, with `dom_truncated`/`dom_original_bytes` recording the clip so a reader can never mistake a clipped snapshot for a complete one -- the same `truncated` convention `pr_files_state` above and `exec` already use; `[computer_use] snapshot_retention_days` (default 7) NULLs both DOM columns past the window on a daily prune pass, while the `audit_log` decision row survives permanently -- deliberately NOT folded into `egress.prune`, since that HITL-gated tombstone is the sole mutation `egress_ledger`'s chain-integrity claim rests on, and widening it to service an unrelated table would dilute that claim. Both tables are `WITHOUT ROWID`. No new IPC method beyond the `computer.*` namespace itself (see `architecture.md`'s IPC catalogue) -- S2 computer-use; full column detail below. V56 (`connector-configured-v56-sql.ts` -- adds `sync_state.configured`, so a connector nobody ever set up stops reporting itself `healthy` with a recent `lastSyncAt`; see the `sync_state` DDL below for why it is a new column rather than a widened `health_state` CHECK). V55 (`pr-changed-file-v55-sql.ts` — adds `pr_changed_file` + `pr_files_state`, both keyed on `item.id` (`REFERENCES item(id) ON DELETE CASCADE`) and both `WITHOUT ROWID`. `pr_changed_file` stores ONE ROW PER TOUCHED PATH — a rename writes TWO rows (old path and new), a deletion writes ONE — so a single index on `path` answers a membership question with no special-casing; `status` is descriptive only, never load-bearing for a predicate. Its `local_file_id` column (`REFERENCES graph_entity(id) ON DELETE SET NULL`) links a changed path to the ownership graph, but ships **unpopulated in this delivery** — the column, its foreign key, and its `SET NULL` behaviour all exist, but the ownership pass that would write it is deliberately deferred, since nothing in this delivery reads it (a negation query matches on `path` alone); a `NULL` here means "not yet linked," not "no local file exists." `pr_files_state` is the per-PR fetch-coverage record (`fetched_at_ms` / `api_file_count` / `stored_count` / `truncated`), written once per PR by the bounded per-tick driver `runPrFilePass` (`prfiles/pr-file-fetch.ts` — `MAX_PRS_PER_TICK = 10` rows recorded per tick, attempted against a `PR_ATTEMPT_BUDGET_MULTIPLIER`-times-larger candidate selection so a permanently-failing newest-first head cannot pin coverage at zero) across three forge mappers — GitHub `pulls/{n}/files`, GitLab MR diffs, Bitbucket diffstat — so coverage grows over many sync ticks rather than completing on the first sync. Ships the fail-closed negation primitive, `selectPrsNotTouching` (`prfiles/pr-changed-file-store.ts`) — a PR is excluded for TWO independent reasons, enforced by two independent SQL mechanisms: it has no `pr_files_state` row (the `JOIN` finds nothing), or its row has `truncated = 1` (`s.truncated = 0` in the `WHERE` clause; on an uncovered PR that column is `NULL`, and `NULL = 0` evaluates to `NULL`, which `WHERE` treats as not-true, so an uncovered PR is excluded by both mechanisms at once) — but no predicate language (`--negate`, `--touches`) ships in this delivery; that is a later PR (W6-B) calling this primitive. `nimbus status` gains a `PR file coverage: <covered> / <totalPrs>` line, its `(<N> truncated)` suffix present only when truncated PRs exist, omitted entirely when no PRs are indexed. No new IPC method — `ALLOWED_METHODS` stays 105 — S1 "Local Brain"; full column detail below. V54 (`entity-metadata-v54-sql.ts` — adds no table or column; it rewrites existing `graph_entity.metadata` values, `UPDATE`-in-place, for the six co-owned entity types (`source_file` / `directory` / `person` / `service` / `workspace` / `repo`), wrapping a value as `{"ownership": <existing value>}` only where it is non-null, `json_valid`, a JSON **object** and not already namespaced — a malformed or scalar value is left exactly as it is — so `graph_entity`'s single flat metadata column becomes a per-writer namespace map. Fixes a last-writer-wins bug: `graph/graph-populator.ts`'s code-symbol sync and `ownership/ownership-pass.ts`'s owner-count pass write the same `source_file` entities (byte-identical `file:<repoRoot>:<path>` ids, deliberately), and the flat `upsertGraphEntity`'s `metadata = excluded.metadata` let either one silently NULL the other's data — `nimbus owners` alternated between its real output and an "owner breakdown not recorded" line, with no error and no gap note. Both writers now go through the new `upsertGraphEntityNamespaced`, which merges via two sequential `json_patch` calls (a `null` patch clearing the writer's own namespace, then a set patch replacing it) rather than the flat overwrite; `graph_entity`'s column set is unchanged, so there is no new table shape to add below. `service` and `label` are still last-writer-wins on these types — deliberately out of scope. The residual clobber is no longer the flat statement (co-owned types no longer reach it) but `upsertGraphEntityNamespaced`'s own `SET label = excluded.label, service = excluded.service`, which namespaces `metadata` alone; `ownership-pass.ts` already derives file scope from its own `contains` edges rather than relying on the `service` column. A static audit rule (`scripts/structure-audit/check-nimbus-invariants.ts`) rejects a flat `upsertGraphEntity` write on a co-owned type outside `relationship-graph.ts` itself — exempting `.test.ts` files and resolving literal `type:` arguments only, the same two bounds the `NonCoOwnedType<T>` compiler guard has — S1 "Local Brain". V53 (`premortem-v53-sql.ts` — `premortem_theme` / `premortem_theme_evidence` / `premortem_pass_state` / `premortem_watcher_proposal`, the schema for a debounced background pass that mines recurring blocker themes per service from closed epics; `premortem_watcher_proposal` is written by a later PR, not this one — the table lands here because schema precedes its reader; no user-facing command ships with V53, and the discover stage was Jira-only then (see below) — S1 "Local Brain"; full column detail below. **Note:** V50–V52 are not narrated in this reference — V51 added the ownership relation types (`owns` / `contains` / `tracks_remote`) + `ownership_pass_state`, and V52 added `item.resolve_key`; both landed without a `schema-reference.md` update, and V53 closes that gap only for itself, not retroactively. V49 (`depth-default-v49-sql.ts` — `UPDATE sync_state SET depth = 'full' WHERE depth = 'summary'`, which makes the per-connector depth setting real before connector-index-depth enforcement starts honouring it, deliberately leaving `metadata_only` rows untouched, S1 "Local Brain"; V48 `item.body` + `item.body_complete`, with `item_fts` repointed from `body_preview` to `body` — the full-body store, lifting the 512-character cap to 16 KiB for `PROSE_HEAVY_TYPES`, S1 "Local Brain"; V47 `decision_record` + `decision_evidence` + `decision_pass_state` — implicit ADR extractor, S1 "Local Brain"; V46 full-table rebuild of `glossary_term` widening `definition_source` to `CHECK(... IN ('llm','snippet','manual'))` for manual term authoring — S1 "Local Brain"; V45 `glossary_term` + `glossary_pass_state` implicit-knowledge glossary — S1 "Local Brain"; V44 `egress_ledger` provable-locality ledger, I29/D22 — S1 "Local Brain"; V43 `share_inbox` — Slice 8d; V42 `tool_call_log.params_json` — Slice 8b recipe; V41 `share_records` — Slice 8 Share & Virality; V40 lineage relation types `upstream_refs`/`derived_from`/`monitors` into `graph_relation_type` — Slice 7; V39 `tribal_clusters` — Slice 6c; V38 `federation_known_namespaces` — Slice 6a; V37 `gdpr_purge_job`/`gdpr_purge_request` — federation right-to-erasure; V36 `org_policy_state`/`policy_anchor_pin` — Slice 4 policy; V35 `team_vault_entries`/`team_vault_grants`/`hitl_delegations` — Slice 2 Team Vault + quorum HITL; V34 identity / SCIM tables — Phase 6 Slice 3; V33 added `federation_namespaces` / `federation_namespace_filters` / `federation_grants` + a nullable `audit_log.federation_json` column — Phase 6 Slice 1; V32 added `git_blame_line` — security scan v2; V31 added `extension_dependency` — Phase 5 T2 PR 4). Migrations are append-only and forward-only — no `down()` function. See [`.claude/commands/nimbus-db-migrations.md`](../.claude/commands/nimbus-db-migrations.md) for the authoring contract (numbering, batched backfill, FTS5 / vec0 cautions).
 >
-> The SQL block below is the **shape**, not a snapshot of every column. Phase 6+ tables will land as new migrations and new item types — `service` / `team` / `scorecard` (Phase 8), `dora_metric` (Phase 19), `security_finding` / `posture_finding` / `security_incident` / `sbom_artifact` (Phase 12), `llm_trace` / `ml_model` / `vector_index` / `ai_spend_event` (Phase 13), and the multimodal-understanding / sandbox-execution tables (Phase 14). See [`roadmap.md` § Planned](./roadmap.md#planned) for the phase index.
+> The SQL block below is the **shape**, not a snapshot of every column. Phase 6+ tables will land as new migrations and new item types — `dora_metric` (Phase 19), `posture_finding` / `security_incident` (Phase 12; `security_finding` landed in V116 and `sbom_artifact` in V122, below), `llm_trace` / `ml_model` / `vector_index` / `ai_spend_event` (Phase 13). See [`roadmap.md` § Planned](./roadmap.md#planned) for the phase index.
 
 ```sql
 -- Core metadata index — the unified V3 `item` table.
@@ -72,14 +72,12 @@ CREATE VIRTUAL TABLE vec_items_1536 USING vec0(
 -- BLAKE3-chained for tamper evidence (row_hash / prev_hash added by V18);
 -- session_id added by V24. Verified by `nimbus audit verify`.
 CREATE TABLE audit_log (
-    id          TEXT PRIMARY KEY,
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp   INTEGER NOT NULL,
     action_type TEXT NOT NULL,
-    connector   TEXT NOT NULL,
-    payload     TEXT,               -- JSON
-    hitl_status TEXT NOT NULL,      -- "approved" | "rejected" | "not_required"
-    outcome     TEXT NOT NULL,      -- "success" | "error"
-    row_hash    TEXT NOT NULL,      -- BLAKE3(prev_hash || canonical_row_bytes) — V18
+    action_json TEXT NOT NULL,      -- JSON
+    hitl_status TEXT NOT NULL,      -- "approved"|"rejected"|"not_required"|"standing_approved"
+    row_hash    TEXT,               -- BLAKE3(prev_hash || canonical_row_bytes) — V18
     prev_hash   TEXT                -- chain link to previous row — V18
 );
 
@@ -183,7 +181,7 @@ CREATE TABLE query_latency_log (
     recorded_at INTEGER NOT NULL
 );
 
--- Slow query log (Phase 3.5) — queries exceeding [db.slow_query_threshold_ms] (default 500ms)
+-- Slow query log (Phase 3.5) — queries of 500 ms or more (fixed, not a config key)
 CREATE TABLE slow_query_log (
     id          INTEGER PRIMARY KEY,
     query_text  TEXT,
@@ -194,26 +192,25 @@ CREATE TABLE slow_query_log (
 
 -- Local LLM model registry (Phase 4 WS1 — V16 migration)
 CREATE TABLE llm_models (
-    id               TEXT PRIMARY KEY,   -- "<provider>:<model_name>"
+    id               INTEGER PRIMARY KEY,
     provider         TEXT NOT NULL       CHECK(provider IN ('ollama','llamacpp','remote')),
     model_name       TEXT NOT NULL,
-    parameter_count  TEXT,               -- "3B" | "7B" | "13B" etc.
+    parameter_count  INTEGER,
     context_window   INTEGER,
     quantization     TEXT,               -- "Q4_K_M" etc.
     vram_estimate_mb INTEGER,
-    last_error       TEXT,
-    bench_tps        REAL,               -- tokens/sec from last benchmark
-    last_seen_at     INTEGER NOT NULL    -- unix ms
+    last_seen_at     INTEGER NOT NULL,   -- unix ms
+    UNIQUE(provider, model_name)
 );
 
 -- Multi-agent sub-task results (Phase 4 WS1 — V17 migration)
 CREATE TABLE sub_task_results (
-    id           TEXT PRIMARY KEY,
+    id           INTEGER PRIMARY KEY,
     session_id   TEXT NOT NULL,
-    parent_id    TEXT,                  -- references sub_task_results(id); null for root
+    parent_id    TEXT NOT NULL,         -- id of the run that started the sub-task
     task_index   INTEGER NOT NULL,
     task_type    TEXT NOT NULL,
-    status       TEXT NOT NULL DEFAULT 'pending'
+    status       TEXT NOT NULL
                  CHECK(status IN ('pending','running','done','rejected','error')),
     result_json  TEXT,
     error_text   TEXT,
@@ -224,7 +221,7 @@ CREATE TABLE sub_task_results (
     completed_at INTEGER,               -- unix ms
     created_at   INTEGER NOT NULL
 );
-CREATE INDEX idx_str_session ON sub_task_results(session_id, task_index);
+CREATE INDEX idx_str_session_parent ON sub_task_results(session_id, parent_id);
 
 -- Workflow dry run and params override (Phase 4 WS5-D — V23 migration)
 ALTER TABLE workflow_run ADD COLUMN dry_run INTEGER NOT NULL DEFAULT 0;
@@ -270,21 +267,18 @@ CREATE TABLE extension_dependency (
 CREATE INDEX idx_extension_dependency_reverse
     ON extension_dependency(depends_on_id);
 
--- Extension registry (mirrors the extensions SQLite schema in Subsystem 4)
-CREATE TABLE extensions (
+-- Installed extensions (main columns; V66 onward add more)
+CREATE TABLE extension (
     id              TEXT PRIMARY KEY,   -- "com.example.notion"
-    display_name    TEXT NOT NULL,
     version         TEXT NOT NULL,
-    package_path    TEXT NOT NULL,
-    entrypoint      TEXT NOT NULL,
-    permissions     TEXT NOT NULL,      -- JSON array: ["read","write"]
-    hitl_required   TEXT NOT NULL,      -- JSON array: ["write"]
+    install_path    TEXT NOT NULL,
     manifest_hash   TEXT NOT NULL,      -- SHA-256 of nimbus.extension.json
+    entry_hash      TEXT NOT NULL,
     installed_at    INTEGER NOT NULL,
     enabled         INTEGER NOT NULL DEFAULT 1,
-    last_sync_at    INTEGER,
-    last_error      TEXT,
-    registry_source TEXT               -- "npm" | "local" | "registry.nimbus-agent.dev"
+    last_verified_at INTEGER NOT NULL,
+    tree_digest     TEXT,               -- V66
+    source_registry TEXT                -- set for a registry install
 );
 
 -- Federation (Phase 6 Slice 1): the consent-scoped federated query primitive. V33.
@@ -488,12 +482,13 @@ CREATE INDEX idx_share_inbox_status    ON share_inbox(status);
 CREATE TABLE egress_ledger (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp       INTEGER NOT NULL,
-    source_type     TEXT NOT NULL,          -- "agent" | "chatops" | "tribal" | "prune" | ...
+    source_type     TEXT NOT NULL,          -- "task" | "sync" | "model" | "prune" | ...
     source_id       TEXT,
     destination     TEXT NOT NULL,          -- serviceOf() action-type prefix (e.g. "github")
     method          TEXT NOT NULL,          -- the action type
     payload_summary TEXT NOT NULL,          -- redactAuditPayload, capped 256 bytes
-    hitl_status     TEXT NOT NULL CHECK(hitl_status IN ('approved','not_required','rejected')),
+    hitl_status     TEXT NOT NULL CHECK(hitl_status IN
+                      ('approved','not_required','rejected','standing_approved')),
     result_status   TEXT NOT NULL CHECK(result_status IN ('authorized','blocked')),
     row_hash        TEXT NOT NULL,          -- BLAKE3(prev_hash || canonical_row_bytes)
     prev_hash       TEXT NOT NULL           -- chain link to previous row (genesis = 64×'0')
@@ -572,8 +567,8 @@ CREATE INDEX IF NOT EXISTS idx_glossary_term_verified
 -- more than one row (the same single-row pattern as other watermark tables in this schema).
 CREATE TABLE IF NOT EXISTS glossary_pass_state (
     id            INTEGER PRIMARY KEY CHECK(id = 1),
-    watermark_ms  INTEGER NOT NULL DEFAULT 0,   -- modified_at of the last row the scan consumed
-    watermark_id  TEXT    NOT NULL DEFAULT '',  -- item.id tiebreaker: the cursor is (modified_at, id),
+    watermark_ms  INTEGER NOT NULL DEFAULT 0,   -- not read since V126, which adds arrival_seq
+    watermark_id  TEXT    NOT NULL DEFAULT '',  -- the same: the cursor was (modified_at, id),
                                                 -- so a batch truncated inside a group of rows sharing
                                                 -- one modified_at resumes instead of skipping the rest
     last_pass_at  INTEGER,                      -- wall-clock time of the last completed pass
@@ -629,7 +624,7 @@ CREATE INDEX IF NOT EXISTS idx_decision_source_item
     ON decision_record(source_item_id);
 
 -- `kind` includes `'migration'` and `'iac'` for forward-compatibility, but nothing emits them
--- today — both would need changed-file paths that no connector currently indexes. They stay in
+-- today — the pass does not read the changed-file paths (`pr_changed_file`, V55). They stay in
 -- the CHECK so the schema does not need to change the day a connector starts supplying them; the
 -- doc should not be read as implying evidence kinds the system can produce now.
 CREATE TABLE IF NOT EXISTS decision_evidence (
@@ -637,17 +632,18 @@ CREATE TABLE IF NOT EXISTS decision_evidence (
     kind         TEXT NOT NULL CHECK(kind IN ('source','pr','commit','migration','iac','adr')),
     entity_id    TEXT,
     item_id      TEXT,
+    evidence_key TEXT NOT NULL,
     label        TEXT NOT NULL,
-    url          TEXT,
-    occurred_at  INTEGER,
-    PRIMARY KEY (decision_id, kind, label)
+    url          TEXT, occurred_at INTEGER,
+    PRIMARY KEY (decision_id, kind, evidence_key)
 );
 
 CREATE INDEX IF NOT EXISTS idx_decision_evidence_decision
     ON decision_evidence(decision_id);
 
 -- Single-row watermark for the extraction pass, same pattern as `glossary_pass_state` above.
--- The cursor is COMPOSITE (`watermark_ms` + `watermark_id`), not just a timestamp: a bulk import
+-- Since V126 the cursor is `arrival_seq` (see V126) and these two are not read. Until then the
+-- cursor was COMPOSITE (`watermark_ms` + `watermark_id`), not just a timestamp: a bulk import
 -- stamping thousands of rows with one job-level timestamp would otherwise let a batch truncated
 -- inside that group skip the remainder permanently. `watermark_id` breaks the tie on `item.id`, a
 -- primary key and therefore total.
@@ -663,10 +659,8 @@ CREATE TABLE IF NOT EXISTS decision_pass_state (
 -- Pre-mortem recurring-blocker-theme extraction (S1 "Local Brain") — V53.
 -- PR A only: schema + a debounced background pass (discover closed epics -> extract themes via a
 -- local LLM -> reconcile). No user-facing command ships with this migration — `nimbus pre-mortem`
--- and the `agents.premortem` read brief are a later PR. The discover stage is Jira-only today: it
--- keys on `metadata.issue_type = 'Epic'`, written only by `jira-sync.ts` — `linear-sync.ts` never
--- writes `issue_type`, and no `linear:project` items are indexed at all, so there is no Linear
--- epic-shaped row to mine yet.
+-- and the `agents.premortem` read brief followed. The discover stage was Jira-only then; it now
+-- mines every tracker with an epic in `trackers/registry.ts`: Jira, Linear and monday.com.
 -- `premortem_theme.id` is CONTENT-DERIVED = hash(service, normalized label), never positional —
 -- the same reason `decision_record.id` above is content-derived: a positional key would re-hash
 -- every later theme when text earlier in a document changes, orphaning accumulated evidence rows
@@ -710,6 +704,7 @@ CREATE INDEX IF NOT EXISTS idx_premortem_evidence_theme
 CREATE INDEX IF NOT EXISTS idx_premortem_evidence_item
     ON premortem_theme_evidence(item_id);
 
+-- Since V126 the cursor is `arrival_seq` (see V126) and `watermark_ms`/`watermark_id` are not read.
 -- Single-row watermark for the discover stage, same COMPOSITE-cursor pattern as
 -- `decision_pass_state` / `glossary_pass_state` above: `watermark_ms` alone cannot express "resume
 -- inside a group of items sharing one modified_at", and a bulk import stamping thousands of rows
@@ -780,8 +775,8 @@ CREATE TABLE IF NOT EXISTS pr_files_state (
 
 -- Computer-use session envelopes (S2, browser lane; invariant I35, static D26). One row per
 -- session opened by `computer.sessionOpen`. `lane` carries all three lane values even though only
--- `browser` has both a session gate and a driver (the raw-CDP driver landed 2026-08-31;
--- `terminal`/`screen` have neither) -- the value set is known now, and widening a CHECK
+-- `browser` (raw-CDP driver, 2026-08-31) and `terminal` (2026-09-01) have a session gate and a
+-- driver; `screen` has neither -- the value set is known now, and widening a CHECK
 -- later is a table rebuild. `envelope_json` is the OWNER-APPROVED envelope, verbatim -- lane,
 -- the full navigateOrigins/scriptOrigins lists, the action and wall-clock budgets -- never
 -- reconstructed from other columns. `tainted_at` is the one-way taint latch: NULL until the first
@@ -973,7 +968,7 @@ CREATE INDEX IF NOT EXISTS idx_fleet_run_started ON fleet_run (started_at DESC);
 -- V61 -- saved (persisted) generated tools (invariant I40, static rule D29(d)). The save gate
 -- (`nimbus tool save`) writes the row; the live Ed25519 signature is re-verified at boot, at
 -- registry load, and immediately before every spawn (`nimbus tool run`), and revocation drops the
--- row. The model still cannot invoke a generated tool: `deps.toolgen` stays unwired.
+-- row. Since 2026-11-18 the model can call a saved tool the owner listed (I60).
 -- Authoritative source: packages/gateway/src/index/generated-tool-v61-sql.ts
 --
 -- The row governs EXISTENCE; disk plus signature govern CONTENT. A `saved/<toolId>` directory on
@@ -1053,8 +1048,8 @@ ALTER TABLE user_mcp_connector ADD COLUMN write_paths_json TEXT NOT NULL DEFAULT
 -- computed at install and after an owner-approved auto-update or downgrade swap. NULL for rows
 -- that predate V66, and cleared to NULL by any version change that did not recompute it (crash
 -- recovery included); `nimbus extension rehash <id>` adopts the bytes on disk, behind the same
--- owner approval as an install. Nothing reads it to decide anything yet: it is the substrate the
--- extension runtime will verify before every spawn.
+-- owner approval as an install. The extension runtime verifies it before
+-- every spawn.
 ALTER TABLE extension ADD COLUMN tree_digest TEXT;
 
 -- V67 -- the MCP capture sink queue (I28). One row per capture an MCP client submitted through
@@ -1197,7 +1192,7 @@ ALTER TABLE sync_telemetry ADD COLUMN items_dropped INTEGER NOT NULL DEFAULT 0;
 -- source mapping is caught up over its own unmapped window; no seed rows (built-ins are handled in
 -- code). `decision_record.scored_kind` is the kind a decision's confidence was scored under (written by `setConfidence`); V74
 -- backfills it from a FROZEN literal of the 13 built-in keys (orphans and non-built-in types stay NULL).
--- `idx_item_service_type_modified` serves the per-type catch-up scan (range + ORDER BY, no sort).
+-- `idx_item_service_type_modified` served the per-type catch-up scan until V126 (`arrival_seq`).
 -- Authoritative source: packages/gateway/src/index/source-catchup-v74-sql.ts
 CREATE TABLE source_catchup_state (
     pass         TEXT NOT NULL CHECK(pass IN ('decisions','glossary')),
@@ -1447,6 +1442,145 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V122 — supply chain (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/supply-chain-v122-sql.ts` (`simpleStep(121, 122, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `supplychain/store.ts` (D56). `steps_json` holds, per step, when it last worked and why it did not. The two `*_release_tag` columns name the release a step last succeeded for. `package_evidence` is shared by every repository that uses the version, and a row no repository names any more is deleted with the repository. These are not items: no search, no embedding, no federation.
+
+```sql
+CREATE TABLE IF NOT EXISTS supply_repo_state (
+  repo                  TEXT PRIMARY KEY,
+  last_attempt_at       INTEGER NOT NULL,
+  latest_release_tag    TEXT,
+  changes_release_tag   TEXT,
+  artifacts_release_tag TEXT,
+  sbom_report_id        TEXT,
+  steps_json            TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS sbom_artifact (
+  repo        TEXT NOT NULL,
+  release_tag TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  sha256      TEXT NOT NULL,
+  is_signed   INTEGER NOT NULL DEFAULT 0 CHECK (is_signed IN (0, 1)),
+  state       TEXT NOT NULL CHECK (state IN ('verified','unverified','none')),
+  reason      TEXT,
+  instance    TEXT CHECK (instance IN ('public-good','github')),
+  logged      INTEGER NOT NULL DEFAULT 0 CHECK (logged IN (0, 1)),
+  commit_sha  TEXT,
+  workflow    TEXT,
+  level       TEXT,
+  checked_at  INTEGER NOT NULL,
+  PRIMARY KEY (repo, name),
+  CHECK (is_signed = 0 OR (state = 'verified' AND logged = 1))
+);
+CREATE TABLE IF NOT EXISTS sbom_component (
+  id                INTEGER PRIMARY KEY,
+  repo              TEXT NOT NULL,
+  purl              TEXT,
+  ecosystem         TEXT,
+  name              TEXT NOT NULL,
+  version           TEXT,
+  license_concluded TEXT,
+  license_declared  TEXT
+);
+CREATE INDEX IF NOT EXISTS sbom_component_repo ON sbom_component(repo);
+CREATE INDEX IF NOT EXISTS sbom_component_purl ON sbom_component(purl);
+CREATE TABLE IF NOT EXISTS sbom_change (
+  id                INTEGER PRIMARY KEY,
+  repo              TEXT NOT NULL,
+  release_tag       TEXT NOT NULL,
+  change            TEXT NOT NULL CHECK (change IN ('added','removed')),
+  manifest          TEXT NOT NULL,
+  ecosystem         TEXT NOT NULL,
+  purl              TEXT,
+  name              TEXT NOT NULL,
+  version           TEXT,
+  license           TEXT,
+  source_repository TEXT,
+  scope             TEXT NOT NULL CHECK (scope IN ('runtime','development','unknown')),
+  advisories_json   TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS sbom_change_repo ON sbom_change(repo);
+CREATE INDEX IF NOT EXISTS sbom_change_purl ON sbom_change(purl);
+CREATE TABLE IF NOT EXISTS package_evidence (
+  purl          TEXT PRIMARY KEY,
+  state         TEXT NOT NULL CHECK (state IN ('attested','partial','unverified','none','not_covered')),
+  reason        TEXT,
+  repository    TEXT,
+  files_asked   INTEGER NOT NULL DEFAULT 0,
+  files_total   INTEGER NOT NULL DEFAULT 0,
+  roots_version TEXT NOT NULL,
+  checked_at    INTEGER NOT NULL
+);
+```
+
+## V121 — honeytokens (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/honeytoken-v121-sql.ts` (`simpleStep(120, 121, …)` in `index/migrations/steps-v114-plus.ts`). Read and written only by `honeytoken/store.ts`. A decoy's value is never stored: `hash` is its BLAKE3 keyed with the Vault item `honeytoken.salt`, and `salt_check` tells whether the Vault still holds that salt. A removed decoy keeps its `honeytoken` row, so an old alert still says what was seen.
+
+```sql
+CREATE TABLE IF NOT EXISTS honeytoken (
+  id         TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL CHECK (kind IN ('github','aws')),
+  file       TEXT NOT NULL,
+  planted_at INTEGER NOT NULL,
+  removed_at INTEGER,
+  salt_check BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS honeytoken_value (
+  hash          BLOB PRIMARY KEY,
+  honeytoken_id TEXT NOT NULL,
+  part          TEXT NOT NULL CHECK (part IN ('github_token','aws_key_id','aws_secret'))
+);
+CREATE TABLE IF NOT EXISTS honeytoken_alert (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  honeytoken_id TEXT NOT NULL,
+  place         TEXT NOT NULL,
+  detail        TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  last_seen_at  INTEGER NOT NULL,
+  count         INTEGER NOT NULL DEFAULT 1,
+  acked_at      INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS honeytoken_alert_open
+  ON honeytoken_alert(honeytoken_id, place, detail) WHERE acked_at IS NULL;
+```
+
+## V120 — the item author index (2026-12-22)
+
+Authoritative source: `packages/gateway/src/index/item-author-v120-sql.ts` (`simpleStep(119, 120, …)` in `index/migrations/steps-v114-plus.ts`).
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_item_author_id ON item(author_id) WHERE author_id IS NOT NULL;
+```
+
+`people.get`'s item count (`people/person-store.ts`), the person linker's re-point (`people/linker.ts`) and prune's referenced-author list (`people/prune.ts`) each scanned all of `item`. Partial, because most items have no author; SQLite uses it for `author_id = ?`, which implies `author_id IS NOT NULL`. No backfill: `CREATE INDEX` builds it from existing rows.
+
+## V119 — the customer-data guard tables (Phase 12 Wave 5, slice 1, 2026-12-21)
+
+Authoritative source: `packages/gateway/src/index/guard-v119-sql.ts` (`simpleStep(118, 119, …)` in `index/migrations/steps-v114-plus.ts`). The per-install fingerprint salt is a Vault item, `guard.fingerprint.salt` (`guard/guard-salt.ts`, `ensureGuardSalt`, resolved by `bootGuard` after the index is opened, so a newer index is refused first, and held as `PlatformServices.guardSalt`).
+
+- `guard_fp(hash BLOB, kind TEXT CHECK (kind IN ('email','phone','name','text')), item_id TEXT, PRIMARY KEY (hash, kind, item_id)) WITHOUT ROWID` plus `guard_fp_item(item_id)`: salted fingerprints of customer data found in an item, never the value. Every email, phone and name; text runs only as their winnowed subset (window 4, `guard/winnow.ts`).
+- `guard_common(hash BLOB PRIMARY KEY)`: fingerprints too common to mean anything.
+- `guard_reveal(item_id TEXT PRIMARY KEY, expires_at INTEGER, revealed_at INTEGER)`: the owner's time-boxed reveal of one item. There is no `revealed_by`: the only approver is the local owner, and the `guard.reveal` audit row records the approval.
+- `guard_allow(repo_key TEXT PRIMARY KEY, expires_at INTEGER)`: the owner's time-boxed allowance for one repository key.
+- `guard_own_address(address TEXT PRIMARY KEY, source TEXT)`: the owner's own addresses.
+- `guard_meta(key TEXT PRIMARY KEY, value TEXT)`: bookkeeping. Keys: `built_at`, `salt_id`, `algo_version` and the counts `count_marked`, `count_email`, `count_phone`, `count_name`, `count_text` (written by a completed rebuild); `stale` (a failed refresh); and, while a rebuild runs or after it stopped, `rebuild_in_progress`, `rebuild_cursor`, `rebuild_salt_id`, `rebuild_algo_version` and `rebuild_count_*`.
+
+No table has a foreign key to `item`; the delete paths clean up. Slice 1 writes `guard_fp` and `guard_common` (the item write path, the rebuild, the own-address refresh; the item delete paths and `nimbus data delete` remove `guard_fp` rows), `guard_own_address` (Gmail sync) and `guard_meta` (the rebuild and a failed refresh); it reads `guard_own_address` and `guard_meta` (boot, `guard.status`) and counts unexpired `guard_reveal` rows for `guard.status`. Slice 2 writes and reads `guard_reveal` (`guard.reveal`, the masker) and reads `guard_fp` and `guard_common` (the masker, `guard/mask.ts`). Slice 3 reads them for the commit check too (`guard.checkStaged`), writes `guard_allow` only after the owner approves `guard.allow` (`guard.allowCommit`), and deletes it when a commit spends it or it is found expired (`guard.consumeAllow`); the set of match keys an allowance covers is kept in the gateway's memory, not in this table.
+
+## V118 — the policy freeze flag (Phase 12 Wave 5, `nimbus panic`, 2026-12-21)
+
+Authoritative source: `packages/gateway/src/index/policy-freeze-v118-sql.ts` (`migrateIndexedV117ToV118` in `index/migrations/column-steps.ts`, registered in `steps-v114-plus.ts`).
+
+```sql
+ALTER TABLE policy_anchor_pin ADD COLUMN frozen INTEGER NOT NULL DEFAULT 0 CHECK (frozen IN (0, 1));
+```
+
+- **What it means.** `frozen = 1` after the owner ran `nimbus policy freeze` on this peer because the pinned anchor may be in someone else's hands. While it is 1 the gate keeps enforcing the last valid policy (also after a restart: `rehydrate()` verifies the persisted copy against the still-pinned key) and every policy ingestion path refuses an update, whatever key signed it (I22).
+- **Who writes it.** Only `policy/policy-store.ts`: `setFrozen` sets it; `pinAnchorPubkey` (so `nimbus policy trust <newKey>`) writes 0, which is the unfreeze. Deleting the pin is never the freeze: an empty pin boots ungoverned.
+- **Re-runnable.** SQLite has no `ADD COLUMN IF NOT EXISTS`, so the `ALTER` is guarded by a `PRAGMA table_info` probe. No backfill: the default gives every existing pin 0.
+
 ## V116 — normalized security findings (Phase 12 Wave 1, 2026-12-13)
 
 Authoritative source: `packages/gateway/src/index/security-finding-v116-sql.ts` (`simpleStep(115, 116, …)` in `index/migrations/steps-v114-plus.ts`).
@@ -1468,7 +1602,7 @@ CREATE TABLE IF NOT EXISTS security_finding_advisory (
 CREATE INDEX IF NOT EXISTS idx_security_finding_advisory_id ON security_finding_advisory(advisory_id);
 ```
 
-- **A derived projection.** One row per Snyk, Semgrep, SonarQube or Wiz scanner item, keyed by the item's `id`, written only by `security/findings/finding-store.ts` from the item upsert and delete hook. The item index stays the source of truth.
+- **A derived projection.** One row per Snyk, Semgrep, SonarQube, Wiz, Trivy or GitGuardian scanner item, keyed by the item's `id`, written only by `security/findings/finding-store.ts` from the item upsert and delete hook. The item index stays the source of truth.
 - **Normalized next to raw.** `severity` and `status` hold the normalized values; `raw_severity` and `raw_status` keep the source's own words. `package` is `ecosystem:name`, NULL for a finding that is not about a package. `dedupe_key` is set for code, misconfiguration and secret findings only.
 - **No foreign key.** A finding row is deleted by the store when its item is deleted (the item hook, `nimbus data delete`, connector removal).
 - **Backfill at boot.** The migration creates the tables empty; `backfillSecurityFindings` fills them once (the `_meta` marker `security_findings_backfilled`), stamping each row with its item's own `synced_at`.
@@ -1524,7 +1658,7 @@ UPDATE item SET resolve_key = NULL WHERE type = 'review' AND resolve_key IS NOT 
 
 ## V112 — item ref lookup indexes (Phase 8.5, 2026-12-03)
 
-Authoritative source: `packages/gateway/src/index/resolve-ref-v112-sql.ts` (`simpleStep(111, 112, …)` in `index/migrations/runner.ts`).
+Authoritative source: `packages/gateway/src/index/resolve-ref-v112-sql.ts` (`simpleStep(111, 112, …)` in `index/migrations/step-table.ts`).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_item_ref_branch ON item (
@@ -1541,7 +1675,7 @@ Make `items.resolve` by repository and branch, or by repository and number, an i
 
 ## V111 — repository files (Phase 8 S1b, 2026-11-30)
 
-Authoritative source: `packages/gateway/src/index/repo-file-v111-sql.ts` (`simpleStep(110, 111, …)` in `index/migrations/runner.ts`).
+Authoritative source: `packages/gateway/src/index/repo-file-v111-sql.ts` (`simpleStep(110, 111, …)` in `index/migrations/step-table.ts`).
 
 ```sql
 CREATE TABLE IF NOT EXISTS repo_file (
@@ -1802,4 +1936,148 @@ CREATE TRIGGER IF NOT EXISTS work_snapshot_item_delete AFTER DELETE ON item
 BEGIN
   DELETE FROM work_snapshot WHERE item_id = OLD.id;
 END;
+```
+
+## V123 — access review (Phase 12 Wave 4, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/access-review-v123-sql.ts` (`simpleStep(122, 123, …)` in `index/migrations/steps-v114-plus.ts`). Written only by `access/store.ts` (D58). `hash_since` and `first_seen_at` are when Nimbus first saw that document and that attachment; they start again when `aws_id` changes, after more than 7 days without an inventory, and after an inventory with an untracked Region on. `untracked_regions` is a JSON list of the Regions the account has on and IAM records no use in. `noticed_at` (a policy) and `notice_at` (the account) say what the notification about unused permissions already covered (`packages/gateway/src/access/watch.ts`). `policy_key` is a managed policy's ARN, or the holder's ARN, `#` and the name of an inline policy. In `access_use` an empty `action` is the service as a whole, and a null `last_used_at` means IAM listed it and recorded no use.
+
+```sql
+CREATE TABLE IF NOT EXISTS access_run (
+  account           TEXT PRIMARY KEY,
+  last_attempt_at   INTEGER NOT NULL,
+  inventory_at      INTEGER,
+  inventory_gap     TEXT,
+  reports_gap       TEXT,
+  held_back         INTEGER NOT NULL DEFAULT 0,
+  untracked_regions TEXT NOT NULL DEFAULT '[]',
+  notice_at         INTEGER
+);
+CREATE TABLE IF NOT EXISTS access_principal (
+  account       TEXT NOT NULL,
+  arn           TEXT NOT NULL,
+  aws_id        TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('user','role','group')),
+  name          TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (account, arn)
+);
+CREATE TABLE IF NOT EXISTS access_policy (
+  account         TEXT NOT NULL,
+  policy_key      TEXT NOT NULL,
+  aws_id          TEXT NOT NULL,
+  kind            TEXT NOT NULL CHECK (kind IN ('managed','inline')),
+  name            TEXT NOT NULL,
+  document_hash   TEXT,
+  hash_since      INTEGER NOT NULL,
+  default_version TEXT,
+  boundary_uses   INTEGER NOT NULL DEFAULT 0,
+  holders_unclear INTEGER NOT NULL DEFAULT 0 CHECK (holders_unclear IN (0, 1)),
+  noticed_at      INTEGER,
+  PRIMARY KEY (account, policy_key)
+);
+CREATE TABLE IF NOT EXISTS access_attachment (
+  account       TEXT NOT NULL,
+  policy_key    TEXT NOT NULL,
+  principal     TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (account, policy_key, principal)
+);
+CREATE TABLE IF NOT EXISTS access_entry (
+  account       TEXT NOT NULL,
+  policy_key    TEXT NOT NULL,
+  statement     INTEGER NOT NULL,
+  entry         TEXT NOT NULL,
+  not_resource  INTEGER NOT NULL DEFAULT 0 CHECK (not_resource IN (0, 1)),
+  has_condition INTEGER NOT NULL DEFAULT 0 CHECK (has_condition IN (0, 1)),
+  PRIMARY KEY (account, policy_key, statement, entry)
+);
+CREATE TABLE IF NOT EXISTS access_subject (
+  account         TEXT NOT NULL,
+  arn             TEXT NOT NULL,
+  last_attempt_at INTEGER,
+  report_at       INTEGER,
+  gap             TEXT,
+  PRIMARY KEY (account, arn)
+);
+CREATE TABLE IF NOT EXISTS access_use (
+  account      TEXT NOT NULL,
+  subject      TEXT NOT NULL,
+  service      TEXT NOT NULL,
+  action       TEXT NOT NULL DEFAULT '',
+  last_used_at INTEGER,
+  PRIMARY KEY (account, subject, service, action)
+);
+```
+
+## V124 — identity events (Phase 12 Wave 3, 2026-12-23)
+
+Authoritative source: `packages/gateway/src/index/identity-event-v124-sql.ts` (`simpleStep(123, 124, …)` in `index/migrations/steps-v114-plus.ts`). One row for each event the Okta sync keeps. Written and erased only by `identity-events/store.ts` (I73, D59); rows go 90 days after `published`. `target_ids` and `target_types` are JSON arrays of the same length, at most 20 long. A null `is_proxy` means Okta did not say.
+
+```sql
+CREATE TABLE IF NOT EXISTS identity_event (
+  uuid             TEXT PRIMARY KEY,
+  published        INTEGER NOT NULL,
+  event_type       TEXT NOT NULL,
+  result           TEXT,
+  reason           TEXT,
+  severity         TEXT,
+  actor_id         TEXT,
+  actor_type       TEXT,
+  actor_login      TEXT,
+  ip               TEXT,
+  country          TEXT,
+  as_org           TEXT,
+  is_proxy         INTEGER,
+  threat_suspected INTEGER NOT NULL DEFAULT 0,
+  target_ids       TEXT NOT NULL DEFAULT '[]',
+  target_types     TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX IF NOT EXISTS identity_event_published ON identity_event(published);
+```
+
+## V125 — the monday.com call budget (2026-12-26)
+
+Authoritative source: `packages/gateway/src/index/connector-call-budget-v125-sql.ts` (`migrateIndexedV124ToV125` in `index/migrations/column-steps.ts`, registered in `steps-v114-plus.ts`). One row for each connector whose limit is per account and per day, today monday.com only: the day, the calls made in it, and what the service last said about its own count. It is read and written by `index/connector-call-budget-store.ts`, and is a table of its own because `sync --full` and `index rebody` clear the sync cursor and would start a new budget. The step also adds `person.monday_user_id`.
+
+```sql
+CREATE TABLE IF NOT EXISTS connector_call_budget (
+  service       TEXT PRIMARY KEY,
+  day           TEXT NOT NULL,
+  calls         INTEGER NOT NULL DEFAULT 0,
+  total         INTEGER,
+  consumption   INTEGER,
+  calls_at_read INTEGER,
+  read_at       INTEGER,
+  small_account INTEGER NOT NULL DEFAULT 0
+);
+ALTER TABLE person ADD COLUMN monday_user_id TEXT;
+```
+
+## V126 — the order in which items arrived (2026-12-27)
+
+Authoritative source: `packages/gateway/src/index/item-arrival-v126-sql.ts` (`migrateIndexedV125ToV126` in `index/migrations/arrival-step.ts`, registered in `steps-v114-plus.ts`). Watchers and the glossary, decisions and pre-mortem passes kept their place by `item.modified_at`, so an item that arrived after the place had passed its own time was never looked at. `item_arrival.seq` grows with each new or changed item, whatever its time.
+
+- Three triggers on `item` keep it, so no writer can forget to. An update gives a new number only when the title, body, time, metadata, type or service really changed.
+- `arrival_seq` is the place of each reader. The step numbers the items in the order the old cursors walked, and turns each cursor into the number of the item it stood on. A watcher starts at the newest item, so an upgrade announces nothing. `watermark_ms` and `watermark_id` stay in their tables and are no longer read.
+- `watcher_fired_item` holds what a watcher fired for, a row for each of an item's own times. A fire deletes the watcher's rows that are older than the 7 days an event may be old.
+
+```sql
+CREATE TABLE IF NOT EXISTS item_arrival (
+  seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id TEXT NOT NULL UNIQUE,
+  service TEXT NOT NULL,
+  type    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_item_arrival_service_type ON item_arrival(service, type, seq);
+CREATE INDEX IF NOT EXISTS idx_item_arrival_type ON item_arrival(type, seq);
+CREATE TABLE IF NOT EXISTS watcher_fired_item (
+  watcher_id  TEXT NOT NULL REFERENCES watcher(id) ON DELETE CASCADE,
+  item_id     TEXT NOT NULL,
+  modified_at INTEGER NOT NULL,
+  PRIMARY KEY (watcher_id, item_id, modified_at)
+);
+CREATE INDEX IF NOT EXISTS idx_watcher_fired_item_item ON watcher_fired_item(item_id);
+-- on decision_pass_state, glossary_pass_state, premortem_pass_state, source_catchup_state and watcher:
+ALTER TABLE watcher ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0;
 ```

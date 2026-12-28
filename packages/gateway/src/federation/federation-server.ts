@@ -6,7 +6,7 @@ import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { PairingWindow } from "../ipc/lan-pairing.ts";
 import { LanRateLimiter } from "../ipc/lan-rate-limit.ts";
 import { LanError } from "../ipc/lan-rpc.ts";
-import { LanServer, type PairingService } from "../ipc/lan-server.ts";
+import { LanServer, type LanServerOptions, type PairingService } from "../ipc/lan-server.ts";
 import type { ReceiveShareDeps } from "../share/share-forward.ts";
 import type { DiscoveryProvider } from "./discovery.ts";
 import { answerFederatedFreeBusy, type FreeBusyGateCtx } from "./free-busy-gate.ts";
@@ -52,6 +52,8 @@ export interface BuildFederationLanServerDeps {
   // Share receiving (Slice 8d): answerer-side deps for federation.shareReceive — inbound forwarded
   // shares from a peer are stored INERT (viewable artifact only, no HITL needed, spec §9.4).
   readonly receiveShareDeps?: ReceiveShareDeps;
+  // `nimbus panic` step 1: the gateway's latch; once tripped the LanServer refuses to start again.
+  readonly panicLatch?: LanServerOptions["panicLatch"];
 }
 
 export interface FederationLanServer {
@@ -107,6 +109,7 @@ export function buildFederationLanServer(deps: BuildFederationLanServerDeps): Fe
     bind: deps.lan.bind,
     port: deps.lan.port,
     hostKeypair: deps.identity,
+    panicLatch: deps.panicLatch,
     pairing: pairingServiceFor(pairingWindow),
     rateLimit,
     ...(deps.lan.onOldWireRefused === undefined

@@ -21,7 +21,9 @@ describe("jiraCloudIdEnv (C3: the cloud id the Operations alert tools need)", ()
   });
 
   test("ensureJiraMcp reads jira.cloud_id null-safely and passes the extras through extensionProcessEnv", () => {
-    const src = stripComments(readFileSync(join(import.meta.dir, "connector-spawns.ts"), "utf8"));
+    const src = stripComments(
+      readFileSync(join(import.meta.dir, "connector-spawns", "work-tracking.ts"), "utf8"),
+    );
     const body = src.slice(src.indexOf("export async function ensureJiraMcp"));
     const fn = body.slice(0, body.indexOf("export async function", 10));
     expect(fn).toMatch(/await readConnectorSecret\(ctx\.vault, "jira", "cloud_id"\)/);

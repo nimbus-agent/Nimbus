@@ -61,8 +61,8 @@ themselves (b), runbooks run one owner-asked step at a time (c). Most mistakes a
 `ipc/incident-rpc.ts` (params in `incident-rpc-params.ts`) serves `incident.list|get|assemble|timeline|investigate|proposals|remediate|dryRun|undo|advisory|advisorySet|debt|findings|runbooks|runbookRun|runbookDone`;
 `incident-update-rpc.ts` `incident.update|updateSend|updateQueue`, `investigation-rpc.ts` `incident.investigateLive`. Every handler serves only a connection that DECLARED `cli` or `ui`; the `incident`
 namespace is off the LAN (`FORBIDDEN_OVER_LAN`) and mostly off the Tauri allowlist (renderer: the five reads only, I7). CLI:
-`packages/cli/src/commands/incident*.ts` (`incident.ts`, `incident-remediate.ts`, `incident-runbook.ts`, `incident-update.ts`, `incident-postmortem.ts`, `incident-debt.ts`), `oncall-pushed.ts`.
-Config: `[incident]` (`enabled`, `severities`, `bigeye_sla_statuses`, `retention_days`, `anomaly_z`, scribe) in `config/incident-toml.ts`; docs `docs/cli-reference.md` § `nimbus incident`.
+`packages/cli/src/commands/incident*.ts` (`incident.ts`, `incident-remediate.ts`, `incident-runbook.ts`, `incident-update.ts`, `incident-postmortem.ts`, `incident-debt-format.ts`), `oncall-pushed.ts`.
+Config: `[incident]` (`enabled`, `severities`, `bigeye_sla_statuses`, `retention_days`, `anomaly_z`, scribe) in `config/incident-toml.ts`, `incident-predict-toml.ts` (`anomaly_z`) and `incident-scribe-toml.ts` (scribe); docs `docs/cli/on-call.md` § `nimbus incident`.
 
 ## Static D46
 
@@ -81,7 +81,7 @@ Behaviour pins: `packages/gateway/src/security-invariants/i57-incident-engine.te
 3. A new table: migration (`nimbus-db-migrations`), single writer module, a D46 write-verb rule with a red fixture, erasure (`incident-erasure.ts`) and retention.
 4. A new IPC method: owner kinds only, off the LAN, allowlist decision (`nimbus-tauri-allowlist`); a renderer-callable method must not be able to approve or run.
 5. Record changes: an unchanged factual core makes NO new version; keep the 64 KiB record cap and one-hour failure backoff in mind.
-6. Docs in the same PR: `docs/SECURITY-INVARIANTS.md` I57, `docs/cli-reference.md`, `docs/schema-reference.md`, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md`.
+6. Docs in the same PR: `docs/SECURITY-INVARIANTS.md` I57, `docs/cli/on-call.md`, `docs/schema-reference.md`, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md`.
 
 ## Pitfalls
 

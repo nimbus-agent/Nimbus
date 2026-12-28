@@ -8,8 +8,8 @@ import {
 
 /**
  * The ONE builder of the env an extension run grant is resolved against. `extension.approveRun`
- * (the IPC dispatcher) and the runtime's pre-spawn verifier (built in `platform/assemble.ts`) both
- * call it, so the grant the owner approved and the grant re-resolved before every spawn are
+ * (the IPC dispatcher) and the runtime's pre-spawn verifier (built in
+ * `platform/assemble/scheduler-mesh.ts`) both call it, so the grant the owner approved and the grant re-resolved before every spawn are
  * resolved identically — a drift between two copies would refuse every spawn as
  * `ERR_EXTENSION_RUN_CHANGED`, or worse, accept one the approval never resolved.
  *

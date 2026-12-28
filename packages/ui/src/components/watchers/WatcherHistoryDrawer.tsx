@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useKeyedLoad } from "../../hooks/useKeyedLoad";
 import { createIpcClient } from "../../ipc/client";
 import type { WatcherHistoryEntry } from "../../ipc/types";
 
@@ -10,6 +10,10 @@ interface WatcherHistoryDrawerProps {
 
 const HISTORY_LIMIT = 50;
 
+async function loadHistory(watcherId: string): Promise<ReadonlyArray<WatcherHistoryEntry>> {
+  return (await createIpcClient().watcherListHistory(watcherId, HISTORY_LIMIT)).events;
+}
+
 function formatTimestamp(ms: number): string {
   return new Date(ms).toLocaleString();
 }
@@ -19,23 +23,7 @@ export function WatcherHistoryDrawer({
   watcherName,
   onClose,
 }: WatcherHistoryDrawerProps) {
-  const [events, setEvents] = useState<ReadonlyArray<WatcherHistoryEntry> | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    createIpcClient()
-      .watcherListHistory(watcherId, HISTORY_LIMIT)
-      .then((res) => {
-        if (!cancelled) setEvents(res.events);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [watcherId]);
+  const { data: events, error } = useKeyedLoad(watcherId, loadHistory);
 
   return (
     <section

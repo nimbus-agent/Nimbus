@@ -23,7 +23,7 @@ export function d41Span(
 //     dispatcher guard); `isPrepareToolId` only in `connectors/connector-writes/prepare-tools.ts`,
 //     the registry and `connectors/connector-write-registry.ts` (the one composed federation
 //     predicate `isConnectorWriteOrPrepareToolId`, D1c; that file and that name only); `PREPARE_TOOL_IDS` only in prepare-tools.ts, `connectors/connector-writes/
-//     types.ts` (the `withBound` default), the executor and the registry;
+//     types/bound-declaration.ts` (the `withBound` default), the executor and the registry;
 // (b) the order is pinned in `engine/executor.ts`: `resolveHitlApproval` calls `captureBeforePhase`,
 //     then `preflightPhase` (D2: the refusals that must cost no child, before the prepare child
 //     exists), then `preparePhase`, then `renderConfirmPhase`, then `approvalPhase` (a delegate can
@@ -32,7 +32,7 @@ export function d41Span(
 //     then `connectors.dispatch`;
 // (c) no production code replaces the write table: `writeTable`, `WriteTable` and `prepareToolIds`
 //     are named only by the executor, the registry, `engine/prepare-step.ts`, prepare-tools.ts and
-//     types.ts (test files, and a test-support `*.test-helpers.ts` that NO production file imports, are
+//     types/bound-declaration.ts (test files, and a test-support `*.test-helpers.ts` that NO production file imports, are
 //     exempt), no `new ToolExecutor(`
 //     passes a ninth argument, no `createConnectorDispatcher(` options name `prepareToolIds` and no
 //     `withBound(` passes a third argument;

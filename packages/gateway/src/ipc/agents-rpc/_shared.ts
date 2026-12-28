@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { SynthesisRunner } from "../../agents/_lib/synthesis-llm.ts";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
+import type { GithubHost } from "../../connectors/github-host.ts";
 import { KnownNamespaceStore } from "../../index/known-namespace-store.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import type { DepsReadExecutorSlot } from "../../platform/deps-read-executor-slot.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
 import type { sendFederatedOverWire } from "../lan-client.ts";
 import type { BoxKeypair } from "../lan-crypto.ts";
@@ -21,6 +23,12 @@ export class AgentsRpcError extends Error {
 export type AgentsRpcContext = {
   db: Database;
   runner?: SynthesisRunner;
+  /**
+   * True when `runner` was built `localOnly` (no remote model). Set by the socket dispatcher for an
+   * owner-caller `agents.excellence` brief; the excellence handler fills the security lane only when
+   * there is no runner or this is true (Phase 12 slice 9, X2).
+   */
+  runnerLocalOnly?: boolean;
   notify: (method: string, params: unknown) => void;
   configDir?: string;
   index?: LocalIndex;
@@ -28,12 +36,23 @@ export type AgentsRpcContext = {
   sendOverWire?: typeof sendFederatedOverWire;
   /** Who is calling. Server-derived; absent in unit tests and non-socket callers. */
   caller?: { clientId: string; kind: ClientKind };
+  /** One subject of a night sweep. A sweep stays on this machine: a file question then asks no teammate. */
+  sweep?: boolean;
   /**
    * Telemetry `agent_invocation_latency_p50_ms`/`_p95_ms`: when present, `dispatchAgentsRpc`
    * records the time from a RECOGNISED dispatch to that brief's first `briefReady`/`briefError`
    * (`agents/_lib/brief-latency.ts`). A duration only. Absent records nothing.
    */
   agentLatencyRecorder?: AgentLatencyRecorder;
+  /**
+   * The deps-update upstream read (I66): bound on a gateway that is not demo-rooted. Absent or unbound, the
+   * deps-update brief makes no upstream call and says so.
+   */
+  depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
+  /** Which GitHub the stored token is for (I70); absent in unit tests. */
+  githubHost?: () => Promise<GithubHost>;
+  /** True on a demo-rooted gateway (I41): the deps-update brief makes no upstream call. */
+  demo?: boolean;
 };
 
 /** Zero keypair used as a degraded-path fallback when federation is not configured. */
@@ -52,6 +71,11 @@ export function newSessionId(
     | "oncall"
     | "excellence"
     | "security"
+    | "supply"
+    | "access"
+    | "posture"
+    | "secincident"
+    | "deps"
     | "ghost"
     | "glossary"
     | "conflicts"

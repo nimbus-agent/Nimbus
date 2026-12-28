@@ -14,6 +14,7 @@ const COUNTS: BriefingCounts = {
   unreadMail: 5,
   unreadChat: 6,
   staleFlags: 0,
+  riskyDepPrs: 0,
 };
 
 let db: Database;
@@ -174,6 +175,7 @@ describe("counts written before staleFlags existed", () => {
       unreadMail: 0,
       unreadChat: 0,
       staleFlags: 0,
+      riskyDepPrs: 0,
     });
   });
 

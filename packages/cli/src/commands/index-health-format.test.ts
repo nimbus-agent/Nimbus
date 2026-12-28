@@ -305,6 +305,13 @@ describe("formatIndexHealth — empty connectors are hidden by default", () => {
     const out = formatIndexHealth(withEmpties(90), { nowMs: NOW, noColor: true });
     expect(out).toMatch(/91 connector\(s\)/);
   });
+
+  test("the summary says how many connectors HOLD the items, not that they are spread over all", () => {
+    // 2026-12-23 manual test: one folder's 36 items read "36 across 123 connector(s)".
+    const out = formatIndexHealth(withEmpties(90), { nowMs: NOW, noColor: true });
+    expect(out).toContain("Items        10 in 1 of 91 connector(s)");
+    expect(out).not.toContain("across");
+  });
 });
 
 describe("formatIndexHealth — the omission disclosure cannot be lost", () => {

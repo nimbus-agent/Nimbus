@@ -1,3 +1,4 @@
+import { summariseLocally } from "../llm/local-summarise.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import type { ConsolidatorLlm } from "./glossary-consolidate.ts";
 
@@ -39,15 +40,7 @@ export function createGlossaryLlm(router: LlmRouter): ConsolidatorLlm {
   return {
     async generateJson(prompt: string, signal?: AbortSignal): Promise<string | null> {
       if (signal?.aborted === true) return null;
-      const provider = await router.selectProvider("summarisation", { preferLocal: true });
-      if (provider === undefined) return null;
-      if (!provider.isLocal) return null;
-      const result = await provider.generate({
-        task: "summarisation",
-        prompt,
-        temperature: 0,
-      });
-      return result.text;
+      return summariseLocally(router, prompt);
     },
   };
 }

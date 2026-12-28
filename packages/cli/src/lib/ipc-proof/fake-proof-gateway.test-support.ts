@@ -74,6 +74,10 @@ function makeMessageHandler(sock: net.Socket, opts: FakeProofOpts): (msg: FakeRe
       pending !== undefined &&
       got !== undefined &&
       proofMatches(computeProof(opts.serverKey, PROOF_LABEL_CLIENT, pending.cn, pending.sn), got);
+    if (ok && opts.proveClientResult !== undefined) {
+      reply({ result: opts.proveClientResult });
+      return;
+    }
     reply(
       ok ? { result: { proven: true } } : { error: { code: -32000, message: "ERR_PROOF_REFUSED" } },
     );
@@ -84,7 +88,10 @@ function makeMessageHandler(sock: net.Socket, opts: FakeProofOpts): (msg: FakeRe
       if (sock.writableEnded || sock.destroyed) return;
       sock.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...body })}\n`);
     };
-    if (msg.method === "session.prove") answerProve(msg, reply);
+    if (opts.silentMethods?.includes(msg.method) === true) return;
+    if (opts.unknownMethods?.includes(msg.method) === true) {
+      reply({ error: { code: -32601, message: `Method not found: ${msg.method}` } });
+    } else if (msg.method === "session.prove") answerProve(msg, reply);
     else if (msg.method === "session.proveClient") answerProveClient(msg, reply);
     else reply({ result: { ok: true } });
   };
@@ -103,8 +110,14 @@ export async function startFakeProofGateway(opts: {
   readonly proveSilent?: boolean;
   /** Close the connection on receiving `session.prove`. */
   readonly closeOnProve?: boolean;
+  /** Answer a good `session.proveClient` with this result instead of `{ proven: true }`. */
+  readonly proveClientResult?: unknown;
   /** Close the connection right after a successful `session.proveClient`. */
   readonly closeAfterProof?: boolean;
+  /** Methods answered "Method not found" (-32601), as an older gateway does. */
+  readonly unknownMethods?: readonly string[];
+  /** Methods never answered. */
+  readonly silentMethods?: readonly string[];
 }): Promise<FakeProofGateway> {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fake-proof-"));
   const socketPath =

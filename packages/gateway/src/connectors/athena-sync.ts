@@ -1,12 +1,23 @@
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
+import { awsCliFailed, notJson } from "../sync/request-failed.ts";
 import {
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { awsCliJson, awsCredentialsExtra } from "./_lib/aws-cli.ts";
+  type Syncable,
+  type SyncContext,
+  type SyncRequestFailedError,
+  type SyncResult,
+  syncNoopResult,
+} from "../sync/types.ts";
+import {
+  awsCliJson,
+  awsCredentialsExtra,
+  awsNextToken,
+  parseAwsReply,
+  parseJson,
+  type RunAwsCli,
+} from "./_lib/aws-cli.ts";
 import { mapAthenaTableToItem } from "./athena-table-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "athena";
 const CURSOR_PREFIX = "nimbus-athena1:";
@@ -23,11 +34,7 @@ function pass1Cursor(): string {
   return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies AthenaCursorV1);
 }
 
-/** Injectable AWS-CLI runner — defaults to the shared `awsCliJson` spawn; tests pass a stub. */
-export type RunAwsCli = (
-  ctx: SyncContext,
-  args: string[],
-) => Promise<{ ok: boolean; text: string }>;
+export type { RunAwsCli };
 
 export type AthenaSyncableOptions = {
   ensureAthenaMcpRunning: () => Promise<void>;
@@ -35,54 +42,15 @@ export type AthenaSyncableOptions = {
   runAwsCli?: RunAwsCli;
 };
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-function nextToken(parsed: unknown): string | null {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return null;
-  }
-  const tok = stringField(rec, "NextToken");
-  return tok !== undefined && tok !== "" ? tok : null;
-}
-
-function extractArray(parsed: unknown, key: string): unknown[] {
-  const rec = asRecord(parsed);
-  if (rec === undefined) {
-    return [];
-  }
-  const arr = rec[key];
-  return Array.isArray(arr) ? arr : [];
-}
-
-function catalogNameOf(entry: unknown): string | null {
-  const rec = asRecord(entry);
-  if (rec === undefined) {
-    return null;
-  }
-  const name = stringField(rec, "CatalogName");
-  return name !== undefined && name !== "" ? name : null;
-}
-
-function databaseNameOf(entry: unknown): string | null {
-  const rec = asRecord(entry);
-  if (rec === undefined) {
-    return null;
-  }
-  const name = stringField(rec, "Name");
-  return name !== undefined && name !== "" ? name : null;
+function entryName(entry: unknown, key: string): string | null {
+  return nonEmptyStringField(asRecord(entry) ?? {}, key) ?? null;
 }
 
 interface ListResult {
   readonly items: string[];
   readonly bytes: number;
-  readonly firstPageFailed: boolean;
+  /** Why page 0 failed, else null. Only the catalog list throws it. */
+  readonly failure: SyncRequestFailedError | null;
 }
 
 /** Append the ids on a single result page into `items`, respecting `cap`. */
@@ -108,6 +76,7 @@ function collectPageIds(
 async function collectPaged(
   run: RunAwsCli,
   ctx: SyncContext,
+  what: string,
   baseArgs: string[],
   resultKey: string,
   idOf: (entry: unknown) => string | null,
@@ -126,19 +95,22 @@ async function collectPaged(
     bytes += res.text.length;
     if (!res.ok) {
       if (page === 0) {
-        return { items, bytes, firstPageFailed: true };
+        return { items, bytes, failure: awsCliFailed(what, res.stderr) };
       }
       break;
     }
-    const parsed = parseJson(res.text);
+    const parsed = parseAwsReply(res.text);
+    if (parsed === undefined && page === 0) {
+      return { items, bytes, failure: notJson(what) };
+    }
     collectPageIds(parsed, resultKey, idOf, cap, items);
-    token = nextToken(parsed);
+    token = awsNextToken(parsed, "NextToken");
     page += 1;
     if (token === null) {
       break;
     }
   }
-  return { items, bytes, firstPageFailed: false };
+  return { items, bytes, failure: null };
 }
 
 /** One catalog's databases (`aws athena list-databases`), paginated and capped. */
@@ -150,9 +122,10 @@ function listCatalogDatabases(
   return collectPaged(
     run,
     ctx,
+    "aws athena list-databases",
     ["athena", "list-databases", "--catalog-name", catalog],
     "DatabaseList",
-    databaseNameOf,
+    (entry) => entryName(entry, "Name"),
     MAX_DATABASES_PER_CATALOG,
   );
 }
@@ -227,7 +200,7 @@ async function walkDatabaseTables(
     const page = upsertTablePage(ctx, parsed, catalog, database, now, seen);
     upserted += page.upserted;
     seen = page.seen;
-    token = nextToken(parsed);
+    token = awsNextToken(parsed, "NextToken");
     if (token === null) {
       break;
     }
@@ -255,15 +228,15 @@ export function createAthenaSyncable(options: AthenaSyncableOptions): Syncable {
       const catalogs = await collectPaged(
         run,
         ctx,
+        "aws athena list-data-catalogs",
         ["athena", "list-data-catalogs"],
         "DataCatalogsSummary",
-        catalogNameOf,
+        (entry) => entryName(entry, "CatalogName"),
         MAX_CATALOGS,
       );
       let totalBytes = catalogs.bytes;
-      if (catalogs.firstPageFailed) {
-        // Graceful empty pass — no throw past the Syncable boundary.
-        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+      if (catalogs.failure !== null) {
+        throw catalogs.failure;
       }
 
       let totalUpserted = 0;

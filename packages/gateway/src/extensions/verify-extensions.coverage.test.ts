@@ -1,17 +1,17 @@
 /**
- * Paths of the startup verification pass (`verify-extensions.ts`, I16's second site) that
- * `verify-extensions.test.ts` does not reach: crash recovery whose audit append or promote rename
- * fails, a manifest naming its own entry file, a backfilled dependency that is not installed, and
- * a dependency on a pre-T2 (legacy-permissions) extension.
+ * Paths of the startup verification pass (`verify-extensions.ts`, I16's second site) that the other
+ * `verify-extensions.*.test.ts` files do not reach: crash recovery whose audit append or promote
+ * rename fails, a manifest naming its own entry file, a backfilled dependency that is not
+ * installed, and a dependency on a pre-T2 (legacy-permissions) extension.
  */
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "pino";
 
-import { setupFreshExtensionDb } from "../../test/fixtures/extension.ts";
+import { cleanupExtensionTestDirs, setupFreshExtensionDb } from "../../test/fixtures/extension.ts";
 import { insertExtensionRow, listExtensions } from "../automation/extension-store.ts";
 import { dbExec, dbRun } from "../db/write.ts";
 import { forwardDeps } from "./dependency-store.ts";
@@ -73,8 +73,8 @@ afterEach(() => {
   for (const { db, extensionsDir } of fixtures.splice(0)) {
     db.close();
     for (const id of versionStoreIds) removeExtensionVersionStore(extensionsDir, id);
-    rmSync(extensionsDir, { recursive: true, force: true });
   }
+  cleanupExtensionTestDirs();
   versionStoreIds.length = 0;
 });
 

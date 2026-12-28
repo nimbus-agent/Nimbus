@@ -2,19 +2,65 @@ import type { Database } from "bun:sqlite";
 import { isConnectorConnected } from "../../db/connector-connected.ts";
 import type { GapNote } from "./findings.ts";
 
+/**
+ * What the reader can do about a kind of item the index does not hold. Written for the person who
+ * ran the command: what to connect or run, or that there is nothing to do. No roadmap names and no
+ * names of Nimbus's own parts (a new user meets these lines in `nimbus wow`).
+ */
 const ENTITY_TYPE_REMEDIATIONS: Readonly<Record<string, string>> = Object.freeze({
-  dashboard: "Phase 5 Wave D will populate `dashboard` via Metabase / Superset connectors.",
-  data_model: "Phase 5 Wave D will populate `data_model` via dbt-schema / warehouse connectors.",
-  upstream_refs: "Phase 5 Wave D will populate `upstream_refs` alongside data-warehouse coverage.",
+  dashboard:
+    "Dashboards come from a dashboard connector: connect Grafana, Looker, Metabase, Power BI, " +
+    "Superset or Tableau with `nimbus connector auth <service>`, then sync.",
+  data_model:
+    "Data models come from a warehouse connector: connect Snowflake or Looker with " +
+    "`nimbus connector auth <service>`, then sync.",
+  upstream_refs:
+    "Which data models a dashboard reads comes from a dashboard connector: connect Looker, " +
+    "Power BI or Tableau with `nimbus connector auth <service>`, then sync.",
   incident:
-    "Run `nimbus connector sync pagerduty`. Incidents indexed before attribution shipped carry " +
-    "no actor emails — `nimbus index rebody --service pagerduty` re-fetches them.",
+    "Run `nimbus connector sync pagerduty`. Incidents indexed by an older version carry no " +
+    "names of the people involved — `nimbus index rebody --service pagerduty` fetches them again.",
   error_issue:
-    "Run `nimbus connector sync sentry`. Sentry issues indexed before attribution shipped " +
-    "already carry the data — `nimbus index regraph` rebuilds the edges with no re-sync.",
-  alert: "Tracked as a graph-populator follow-up on existing observability connectors.",
-  pipeline_run: "Tracked as a graph-populator follow-up on the existing CI/CD connectors.",
+    "Run `nimbus connector sync sentry`. Sentry issues indexed by an older version already " +
+    "carry the data — `nimbus index regraph` rebuilds the links without syncing again.",
+  alert:
+    "Alerts come from an alerting connector such as Jira Service Management: connect it with " +
+    "`nimbus connector auth <service>`, then sync.",
+  pipeline_run:
+    "Nimbus does not link CI pipelines to the code they build yet, so none can be listed. " +
+    "Nothing to configure.",
 });
+
+/**
+ * What a missing link means, by relation type, or by `type->target` where one relation type joins
+ * different things. The fallback names the relation type, which is still a sentence about the
+ * index. The old shared wording said every such link was "defined in the schema but not yet
+ * emitted by the graph populator", which was also untrue for most of them: Nimbus records them,
+ * this index just holds none.
+ */
+const MISSING_LINK_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  reviewed: "Nothing in the index records who reviewed a pull request.",
+  merged_as: "Nothing in the index links a pull request to the commit it was merged as.",
+  mentions: "Nothing in the index records a message that mentions this.",
+  affects: "Nothing in the index records that an incident led to a change.",
+  "opened->issue": "Nothing in the index records who opened an issue.",
+  "resolves->issue": "Nothing in the index links a pull request to an issue it resolves.",
+  "resolves->incident": "Nothing in the index records who resolved an incident.",
+  "assigned->error_issue": "Nothing in the index records who an error is assigned to.",
+});
+
+function missingLinkDetail(relationType: string, targetEntityType?: string): string {
+  if (targetEntityType === undefined) {
+    return (
+      MISSING_LINK_IN_WORDS[relationType] ??
+      `Nothing in the index records a \`${relationType}\` link yet.`
+    );
+  }
+  return (
+    MISSING_LINK_IN_WORDS[`${relationType}->${targetEntityType}`] ??
+    `Nothing in the index records a \`${relationType}\` link to a \`${targetEntityType}\` yet.`
+  );
+}
 
 export function remediationForEntityType(kind: string): string | undefined {
   return ENTITY_TYPE_REMEDIATIONS[kind];
@@ -47,7 +93,8 @@ export function detectMissingEntityType(db: Database, type: string): GapNote | n
   const remediation = remediationForEntityType(type);
   const note: GapNote = {
     category: "missing_entity_type",
-    detail: `No \`${type}\` graph entities — 0 ${type}s considered.`,
+    // The kind stays first, in backticks: `aggregateMissingEntityTypes` reads it from there.
+    detail: `No \`${type}\` items in the index could be used here — 0 considered.`,
   };
   if (remediation !== undefined) note.remediation = remediation;
   return note;
@@ -64,7 +111,7 @@ export function detectMissingRelationEmit(
   if (row !== null) return null;
   const note: GapNote = {
     category: "missing_relation_emit",
-    detail: `\`${relationType}\` edges are defined in the schema but not yet emitted by the graph populator.`,
+    detail: missingLinkDetail(relationType),
   };
   if (remediation !== undefined) note.remediation = remediation;
   return note;
@@ -99,7 +146,7 @@ export function detectMissingRelationToEntityType(
   if (row !== null) return null;
   const note: GapNote = {
     category: "missing_relation_emit",
-    detail: `\`${relationType}\` edges targeting \`${targetEntityType}\` are defined in the schema but not yet emitted by the graph populator.`,
+    detail: missingLinkDetail(relationType, targetEntityType),
   };
   if (remediation !== undefined) note.remediation = remediation;
   return note;

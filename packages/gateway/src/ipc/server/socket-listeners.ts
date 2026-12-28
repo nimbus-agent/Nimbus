@@ -3,6 +3,7 @@ import { chmodSync, existsSync, unlinkSync } from "node:fs";
 import net from "node:net";
 
 import { registerListener } from "../../locality/listener-registry.ts";
+import { pipeOwnerRule } from "../../platform/owner-only-pipe.ts";
 import {
   effectiveUid,
   ensurePrivateSocketDir,
@@ -11,6 +12,7 @@ import {
 import type { ClientSession, SessionWrite } from "../session.ts";
 import type { BunSessionData } from "./options.ts";
 import { createQueuedSocketWriter } from "./queued-socket-writer.ts";
+import { createQuietStart, type PipeOwnerOptions } from "./quiet-start.ts";
 
 const LIVE_PROBE_TIMEOUT_MS = 1_000;
 
@@ -103,14 +105,16 @@ function attachWin32Socket(
   attachSession: AttachSessionFn,
   winSockets: Set<net.Socket>,
   sock: net.Socket,
+  first?: Buffer,
 ): void {
   winSockets.add(sock);
   const session = attachSession((line) => {
     sock.write(line);
   });
-  sock.on("data", (buf: Buffer) => {
+  const push = (buf: Buffer): void => {
     session.push(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
-  });
+  };
+  sock.on("data", push);
   sock.on("end", () => {
     session.endInput();
   });
@@ -122,19 +126,39 @@ function attachWin32Socket(
     winSockets.delete(sock);
     session.dispose();
   });
+  // What a held connection sent before it had a session.
+  if (first !== undefined) push(first);
 }
 
 /** A named-pipe server fault that happens AFTER the listen succeeded. */
-export type Win32ServerFault = { readonly event: "error" | "close"; readonly error?: Error };
+export type Win32ServerFault = {
+  readonly event: "error" | "close" | "rule_not_set";
+  readonly error?: Error;
+};
+
+/** The sentence the gateway's log carries for a fault. */
+export function win32FaultText(fault: Win32ServerFault): string {
+  return fault.event === "rule_not_set"
+    ? "the owner-only rule of the IPC named pipe is not set — a connection gets nothing until it sends, and the gateway tries again"
+    : `IPC named-pipe server ${fault.event} after listen — clients will see ENOENT`;
+}
 
 export async function startWin32NetServer(
   listenPath: string,
   attachSession: AttachSessionFn,
   onFault?: (fault: Win32ServerFault) => void,
+  ownerOnly?: PipeOwnerOptions,
 ): Promise<Win32ListenerHandle> {
   const winSockets = new Set<net.Socket>();
+  const quietStart = createQuietStart(
+    listenPath,
+    ownerOnly ?? { rule: pipeOwnerRule() },
+    winSockets,
+    (sock, first) => attachWin32Socket(attachSession, winSockets, sock, first),
+    (error) => onFault?.({ event: "rule_not_set", error }),
+  );
   const netServer = await new Promise<net.Server>((resolve, reject) => {
-    const server = net.createServer((sock) => attachWin32Socket(attachSession, winSockets, sock));
+    const server = net.createServer(quietStart.accept);
     const emitter = server as unknown as EventEmitter;
     // Scoped to the bind: this listener exists only to fail `start()`. Leaving it attached after
     // the promise settles made every LATER pipe error a call to an already-resolved `reject` —
@@ -145,6 +169,8 @@ export async function startWin32NetServer(
     emitter.once("error", onStartupError);
     server.listen(listenPath, () => {
       emitter.off("error", onStartupError);
+      // Here and not after the promise: nothing may run between the listen and the rule.
+      quietStart.listening();
       resolve(server);
     });
   });
@@ -157,6 +183,7 @@ export async function startWin32NetServer(
     onFault?.({ event: "error", error: err });
   });
   emitter.on("close", () => {
+    quietStart.stop();
     // `stop()` closes the server on purpose; only an unrequested close is a fault.
     if (!expectedClose) {
       onFault?.({ event: "close" });
@@ -174,6 +201,7 @@ export async function startWin32NetServer(
     winSockets,
     markExpectedClose: (): void => {
       expectedClose = true;
+      quietStart.stop();
     },
     unregisterListener,
   };

@@ -65,12 +65,12 @@ Native installers and package-manager builds disable the self-updater — the
 installer/package owns updates. An `install.sh` or `install.ps1` install updates with `nimbus update`:
 it verifies the new release's `SHA256SUMS` against its Ed25519 signature (`SHA256SUMS.sig`), checks
 the release's install script against it, stops the gateway, runs the script, and starts the gateway
-again (see [`cli-reference.md`](./cli-reference.md#nimbus-update)). Other direct copies can check
+again (see [`cli/gateway.md`](./cli/gateway.md#nimbus-update)). Other direct copies can check
 for a new version (`nimbus update --check`) but are refused an install with
 `ERR_UPDATER_INSTALL_UNSUPPORTED`, and `nimbus update` prints what to do for that copy. See
 [Direct downloads](#direct-downloads) for the AppImage and for a copy kept anywhere else.
 
-The **desktop app** (experimental: unsigned until the last step of Phase 9, so your OS warns before
+The **desktop app** (experimental and unsigned, so your OS warns before
 the first launch) is published with each release as `nimbus-desktop-windows-x64-setup.exe`,
 `nimbus-desktop-macos-{arm64,x64}.dmg`, `nimbus-desktop-linux-x86_64.AppImage`,
 `nimbus-desktop_<v>_amd64.deb` and `nimbus-desktop-<v>-x86_64.rpm`, checksummed in a GPG-signed
@@ -80,8 +80,8 @@ installing it over a headless install does. Once it is installed, `nimbus deskto
 terminal.
 
 The desktop app is also in two package managers, stable releases only. Both are published after each
-latest release, starting with the first release after v12.6.0; until that release, the cask and the
-winget package do not exist yet, so download the app from the release page above. Each winget version
+latest release, starting with the first release after v12.6.0. The winget package exists once
+Microsoft merges its first submission; until then download the app from the release page above. Each winget version
 becomes installable only once Microsoft's moderators merge its submission, the first one included:
 
 | Platform | Command |

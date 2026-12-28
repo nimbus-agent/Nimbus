@@ -8,16 +8,11 @@
  * `startAgentTestServer` rather than redefining it, so this stays the single source of the harness.
  */
 
-import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { materializeMigratedDb } from "../index/migrated-db-template.ts";
+import type { Database } from "bun:sqlite";
 import type { ReadOnlyHttpServerHandle } from "../ipc/http-server.ts";
 import { startReadOnlyHttpServer } from "../ipc/http-server.ts";
 import { createSeededTokenVault } from "../ipc/test-token-vault.ts";
-import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
-import { runQuietly } from "../testing/harness-teardown.ts";
+import { createHttpHarness } from "../testing/http-harness.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { buildAgentHttpInvoker } from "./agent-http-invoke.ts";
 import { AgentRunController, MAX_CONCURRENT_AGENT_RUNS } from "./agent-run-store.ts";
@@ -60,22 +55,8 @@ export function startAgentTestServer(opts?: {
 }): AgentTestServer {
   const enabled = opts?.enabled ?? true;
 
-  const tmpDir = mkdtempSync(join(tmpdir(), "nimbus-agent-e2e-"));
-  const dbPath = join(tmpDir, "nimbus.db");
-
-  // Materialize + hold no handle (same pattern as brief-test-server.ts): the server opens its own
-  // readonly + writable handles on `dbPath`, so a lingering setup connection would be a second
-  // writer. The copy comes from a template migrated once per process; `materializeMigratedDb`
-  // closes its builder connection first, so the file it leaves is complete and unowned.
-  materializeMigratedDb(dbPath);
-
-  // A separate writable handle held only by this harness, for asserting on ledger rows — distinct
-  // from the server's own handles.
-  ensureFullSqlite();
-  const db = new Database(dbPath, { create: false, readwrite: true });
-
-  let clockMs = Date.now();
-  const nowMs = (): number => clockMs;
+  const harness = createHttpHarness("nimbus-agent-e2e-");
+  const { dbPath, db, nowMs } = harness;
 
   const vault = makeInMemoryVault(opts?.tokensJson);
   const runs = new AgentRunController({
@@ -104,20 +85,12 @@ export function startAgentTestServer(opts?: {
     port: handle.port,
     token: KNOWN_TOKEN,
     db,
-    advance(ms: number): void {
-      clockMs += ms;
-    },
+    advance: (ms: number): void => harness.advance(ms),
     fillRunCapacity(): void {
       // RESERVES rather than opens: a real invocation's brief can reach a terminal state before the
       // next request and free the slot, which would make a busy-refusal test flaky.
       for (let i = 0; i < MAX_CONCURRENT_AGENT_RUNS; i++) runs.admit();
     },
-    stop(): void {
-      runQuietly([
-        () => handle.stop(),
-        () => db.close(),
-        () => rmSync(tmpDir, { recursive: true, force: true }),
-      ]);
-    },
+    stop: (): void => harness.stop(handle),
   };
 }

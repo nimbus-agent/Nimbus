@@ -4,6 +4,7 @@ import { connectorWriteRowByToolId } from "../connectors/connector-write-registr
 import { messagingDestinationRefusal } from "../connectors/connector-writes/model-write-refusals.ts";
 import { UPDATE_POST_TOOL_IDS } from "../connectors/connector-writes/update-post-rows.ts";
 import type { ActionResult, PlannedAction } from "../engine/types.ts";
+import { providerReason } from "../incident/failure-text.ts";
 import { mintIncidentLink } from "../incident/incident-link-mint.ts";
 import type { ChatopsPolicy } from "../policy/types.ts";
 
@@ -46,14 +47,6 @@ export type SendDeps = {
 
 /** Slack's `text` limit is 40,000 characters; an update is a short message, so the cap is far below it. */
 export const UPDATE_TEXT_MAX = 12_000;
-const REASON_MAX = 300;
-
-function failureReason(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e);
-  // Control and invisible characters out, cut: the text may carry a provider's words.
-  const flat = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
-  return flat.length > REASON_MAX ? `${flat.slice(0, REASON_MAX)}…` : flat;
-}
 
 function rowFor(dest: UpdateDestination): { toolId: string; actionType: string } {
   const toolId = UPDATE_POST_TOOL_IDS[dest.platform];
@@ -107,8 +100,8 @@ export async function sendIncidentUpdate(
   try {
     const out = await deps.executor.execute(action);
     if (out.status === "ok") return { outcome: "sent" };
-    return { outcome: "denied", reason: failureReason(out.reason) };
+    return { outcome: "denied", reason: providerReason(out.reason) };
   } catch (e) {
-    return { outcome: "uncertain", reason: failureReason(e) };
+    return { outcome: "uncertain", reason: providerReason(e) };
   }
 }

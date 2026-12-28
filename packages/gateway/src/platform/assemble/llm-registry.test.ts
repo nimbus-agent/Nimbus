@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dispatchLlmRpc } from "../../ipc/llm-rpc.ts";
 import { createMemoryVault } from "../../testing/bun-test-support.ts";
 import { buildLlmRegistryFromToml } from "./llm-registry.ts";
 
@@ -28,11 +29,104 @@ function warnings() {
 }
 
 describe("buildLlmRegistryFromToml", () => {
-  test("no [llm] section registers the two built-in local routes", async () => {
+  test("no [llm] section registers the default model, then the previous default, all local", async () => {
     const registry = await buildLlmRegistryFromToml(db, configWith(""), createMemoryVault());
     const routes = registry.llmRouter.routes();
-    expect(routes.map((r) => r.routeId.split("/")[0]).sort()).toEqual(["llamacpp", "ollama"]);
+    expect(routes.map((r) => r.routeId)).toEqual([
+      "ollama/llama3.1",
+      "ollama/llama3.2",
+      "llamacpp/llama3.2",
+    ]);
     expect(routes.every((r) => r.provider.isLocal)).toBe(true);
+  });
+
+  test("a configured local_model is the only Ollama route, even when it names the default", async () => {
+    for (const model of ["llama3.1", "qwen3:8b"]) {
+      const registry = await buildLlmRegistryFromToml(
+        db,
+        configWith(`[llm]\nlocal_model = "${model}"\n`),
+        createMemoryVault(),
+      );
+      expect(registry.llmRouter.routes().map((r) => r.routeId)).toEqual([
+        `ollama/${model}`,
+        `llamacpp/${model}`,
+      ]);
+    }
+  });
+
+  test("the llama.cpp route is unrequested only while the config never names it", async () => {
+    const cases: [string, boolean][] = [
+      ["", true],
+      [`[llm]\nlocal_model = "llama3.2"\n`, true],
+      [`[llm]\nllamacpp_server_path = "http://127.0.0.1:9090"\n`, false],
+      [`[llm]\nroute_priority = ["llamacpp/llama3.2"]\n`, false],
+      [`[llm.tasks]\nreasoning = "llamacpp/llama3.2"\n`, false],
+      [`[llm.local.mine]\nruntime = "llamacpp"\nmodel = "llama3.2"\n`, false],
+    ];
+    for (const [toml, unrequested] of cases) {
+      const registry = await buildLlmRegistryFromToml(db, configWith(toml), createMemoryVault());
+      expect(registry.llmRouter.routes().some((r) => r.routeId === "llamacpp/llama3.2")).toBe(true);
+      expect([toml, registry.isUnrequested("llamacpp/llama3.2")]).toEqual([toml, unrequested]);
+      expect(registry.isUnrequested("ollama/llama3.2")).toBe(false);
+    }
+  });
+
+  test("a pin set while running makes the llama.cpp route a requested one", async () => {
+    const routeId = "llamacpp/llama3.2";
+    const calls: [string, Record<string, string>][] = [
+      ["llm.use", { task: "reasoning", routeId }],
+      ["llm.setDefault", { taskType: "reasoning", provider: "llamacpp", modelName: "llama3.2" }],
+    ];
+    for (const [method, params] of calls) {
+      const configDir = configWith("");
+      const registry = await buildLlmRegistryFromToml(db, configDir, createMemoryVault());
+      expect(registry.isUnrequested(routeId)).toBe(true);
+      const tomlPath = join(configDir, "nimbus.toml");
+      await dispatchLlmRpc(method, params, { registry, notify: () => {}, tomlPath });
+      expect([method, registry.isUnrequested(routeId)]).toEqual([method, false]);
+    }
+  });
+
+  test("route_priority and pins naming the previous default routes still resolve", async () => {
+    const log = warnings();
+    await buildLlmRegistryFromToml(
+      db,
+      configWith(`[llm]\nroute_priority = ["llamacpp/llama3.2", "ollama/llama3.2"]\n`),
+      createMemoryVault(),
+      log,
+    );
+    expect(log.messages).toEqual([]);
+  });
+
+  test("with only the previous default pulled, small tasks stay local and a hosted model answers questions", async () => {
+    const realFetch = globalThis.fetch;
+    // Ollama reports llama3.2 alone; anything else, llama.cpp included, is down.
+    globalThis.fetch = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.endsWith(":11434/api/tags")) throw new Error("connection refused");
+        return Response.json({
+          models: [{ name: "llama3.2:latest", details: { parameter_size: "3.2B" } }],
+        });
+      },
+      { preconnect: realFetch.preconnect },
+    );
+    try {
+      const vault = createMemoryVault();
+      await vault.set("anthropic.api_key", "sk-ant");
+      const registry = await buildLlmRegistryFromToml(
+        db,
+        configWith(`[llm.remote.anthropic]\nenabled = true\nmodel = "claude-x"\n`),
+        vault,
+      );
+      await registry.refreshProviderMeta();
+      const router = registry.llmRouter;
+      expect((await router.selectRoute("classification"))?.routeId).toBe("ollama/llama3.2");
+      expect((await router.selectRoute("summarisation"))?.routeId).toBe("ollama/llama3.2");
+      expect((await router.selectRoute("reasoning"))?.routeId).toBe("anthropic/claude-x");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   test("a malformed route_priority entry is dropped and named, and an unregistered one too", async () => {

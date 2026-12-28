@@ -102,7 +102,7 @@ describeWithFetchRestore("sonarqube sync: the hotspot pass", () => {
     expect(paths.filter((p) => p === "/api/project_links/search")).toHaveLength(2);
     // Each project of the walk is asked once for its hotspots, after the batch's issue queries.
     const hotspotCalls = urls.filter((u) => u.pathname === "/api/hotspots/search");
-    expect(hotspotCalls.map((u) => u.searchParams.get("projectKey"))).toEqual(["web", "api"]);
+    expect(hotspotCalls.map((u) => u.searchParams.get("projectKey"))).toEqual(["api", "web"]);
     expect(paths.lastIndexOf("/api/issues/search")).toBeLessThan(
       paths.indexOf("/api/hotspots/search"),
     );

@@ -11,7 +11,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { OWNER_REFUSED_EXIT, requireOwnerTerminal } from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import {
   acceptLine,
   ago,
@@ -157,14 +157,17 @@ function labelCell(p: Pick<Proposal, "label" | "fromKit">): string {
   return `${shown}${source}`;
 }
 
-function formatQueue(rows: Proposal[], now: number): string {
+function formatQueue(rows: Proposal[], now: number, inDesktop: boolean): string {
   if (rows.length === 0) return "No agent proposals are waiting.\n";
   const head = `${cell("ID", 42)} ${cell("FROM (unverified)", FROM_WIDTH)} ${cell("TYPE", 26)} ${cell("WAVE", 22)} ${cell("AGE", 8)} ${cell("EXPIRES", 8)} SUMMARY`;
   const lines = rows.map(
     (r) =>
       `${cell(r.id, 42)} ${cell(labelCell(r), FROM_WIDTH)} ${cell(stripControl(r.actionType), 26)} ${cell(waveCell(r), 22)} ${cell(ago(r.createdAt, now), 8)} ${cell(until(r.expiresAt, now), 8)} ${stripControl(r.summary).slice(0, 60)}`,
   );
-  return `${[head, ...lines].join("\n")}\nApprove one with: nimbus approvals <id>   (read it first with: nimbus approvals show <id>)\n`;
+  const how = inDesktop
+    ? 'Approve one in the Nimbus app, on its Approvals page ([mcp_sink] approve_in = "desktop")'
+    : "Approve one with: nimbus approvals <id>";
+  return `${[head, ...lines].join("\n")}\n${how}   (read it first with: nimbus approvals show <id>)\n`;
 }
 
 function formatDetail(raw: unknown, now: number): string {
@@ -199,7 +202,9 @@ type Client = Pick<IPCClient, "call">;
 async function runList(c: Client, a: { json: boolean }, sink: Sink, now: number): Promise<number> {
   const raw = await c.call<unknown>("approvals.list", {});
   const rows = parseProposals(raw);
-  sink.out(a.json ? `${JSON.stringify(raw, undefined, 2)}\n` : formatQueue(rows, now));
+  // An older gateway sends no `approveIn`.
+  const inDesktop = rec(raw, "approvals.list result")["approveIn"] === "desktop";
+  sink.out(a.json ? `${JSON.stringify(raw, undefined, 2)}\n` : formatQueue(rows, now, inDesktop));
   return 0;
 }
 
@@ -334,7 +339,7 @@ export async function runApprovalsCmd(argv: string[]): Promise<void> {
         { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
         { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true },
       ),
-    getCliPlatformPaths(),
+    getCliBasePaths(),
     // The approval blocks on the executor's prompt, which only a person answers: the long budget,
     // and a consent choice that ignores NIMBUS_SCRIPT_CONSENT_SOURCE.
     { consent: { kind: "human" }, requestTimeoutMs: BATCH_RPC_TIMEOUT_MS },

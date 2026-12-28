@@ -12,6 +12,7 @@ import { loadNimbusCostFromConfigDir } from "../../config/cost-toml.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../../config/filesystem-toml.ts";
 import { loadNimbusIncidentScribeFromConfigDir } from "../../config/incident-scribe-toml.ts";
 import { loadNimbusIncidentFromConfigDir } from "../../config/incident-toml.ts";
+import { loadNimbusMondayFromConfigDir } from "../../config/monday-toml.ts";
 import {
   loadNimbusAutomationFromConfigDir,
   loadNimbusDecisionsFromConfigDir,
@@ -19,6 +20,7 @@ import {
   loadNimbusPagerdutyFromConfigDir,
   loadNimbusPremortemFromConfigDir,
 } from "../../config/nimbus-toml.ts";
+import { loadNimbusDiscordFromConfigDir } from "../../config/nimbus-toml-discord.ts";
 import { loadNimbusWorkdayFromConfigDir } from "../../config/nimbus-toml-workday.ts";
 import { loadServiceConfigsOrEmpty } from "../../config/service-configs.ts";
 import {
@@ -45,6 +47,7 @@ import { createGlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import { createIncidentEngine } from "../../incident/incident-engine.ts";
 import { readSyncTelemetrySeed, recordSyncScore } from "../../incident/sync-anomaly-findings.ts";
 import { createIncidentScribe } from "../../incident-update/scribe.ts";
+import { recordLoadedRoots } from "../../index/loaded-roots.ts";
 import { loadRegisteredRoots } from "../../index/registered-roots-store.ts";
 import { emitGatewayEvent, type WatcherFiredPayload } from "../../ipc/gateway-events.ts";
 import { assembleOncallPushRuntime } from "../../oncall-push/push-runtime.ts";
@@ -58,11 +61,14 @@ import { registerConnectorMeshSyncables } from "../assemble-sync-registrations.t
 import { bootPolicyFor } from "../demo-boot.ts";
 import { showIgnoringFailure } from "../notifications/notifications-runtime.ts";
 import { registerUserMcpSyncablesFromDatabase } from "../register-user-mcp-sync.ts";
+import { registerAccessSyncable } from "./access-boot.ts";
+import { createSchedulerDepsWatchRefresher } from "./deps-watch-boot.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
-import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
+import { iacAwsJitOptions, iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
+import { registerSupplyChainSyncable } from "./supply-chain-boot.ts";
 import { registerTrivySyncable, trivyShutdownOf } from "./trivy-boot.ts";
 
 /**
@@ -123,7 +129,7 @@ export async function createSchedulerWithMesh(
     isConnectorAllowed,
     glossaryLlm,
     decisionLlm,
-    filesystemSpawnGate,
+    dataDirRevokeGate,
     extensionRuntimeEnabled,
     extensionSpawnGate,
     continuityTable,
@@ -241,6 +247,7 @@ export async function createSchedulerWithMesh(
 
   const catalogRefresher = createSchedulerCatalogRefresher(paths.configDir, db, syncLogger);
   const ownershipRefresher = createSchedulerOwnershipRefresher(paths, vault, db, syncLogger);
+  const depsWatchRefresher = createSchedulerDepsWatchRefresher(paths, db, syncLogger);
 
   // Incident engine (Phase 10 IC3, I57 (a)): assembles incident records from the local index after a sync.
   // Its deps carry no dispatcher, executor, egress sink or model, so a pass can read and store only.
@@ -330,6 +337,7 @@ export async function createSchedulerWithMesh(
       premortemRefresher?.trigger();
       ownershipRefresher?.trigger();
       catalogRefresher.trigger();
+      depsWatchRefresher.onSync(serviceId);
     },
     // I29/D22(b): the scheduled-sync closure around the `sync` egress class's shared appender —
     // one of FIVE production callers of `recordSyncEgress` (the other four: `sync/targeted-fetch.ts`,
@@ -346,6 +354,7 @@ export async function createSchedulerWithMesh(
   const tomlRoots = loadNimbusFilesystemRootsFromConfigDir(paths.configDir);
   const registeredRoots = loadRegisteredRoots(paths.configDir);
   if (syncEnabled) {
+    recordLoadedRoots(syncScheduler, tomlRoots);
     registerFilesystemRootSyncables(
       syncScheduler,
       localIndex,
@@ -390,10 +399,11 @@ export async function createSchedulerWithMesh(
     iacCostContext: (resources) =>
       iacCostContext(db, resources, Date.now(), loadNimbusCostFromConfigDir(paths.configDir)),
     isConnectorAllowed,
-    ...(filesystemSpawnGate === undefined ? {} : { filesystemSpawnGate }),
+    ...(dataDirRevokeGate === undefined ? {} : { dataDirRevokeGate }),
     ...(extensionSlots === undefined ? {} : { extensionSlots, extensionSpawnGate }),
     ...userMcpCanConfineFrom(opts.sandboxRunner),
     // Phase 8 S5c: the sandboxed Infracost runner and the per-approval `[iac] cost_estimator`.
+    ...iacAwsJitOptions(db, paths),
     ...iacCostMeshOptions({ db, vault, paths, sandboxRunner: opts.sandboxRunner }),
   });
   // Snapshot the GitHub Enterprise Server host now (the constructor reads no Vault key) so the first
@@ -401,6 +411,7 @@ export async function createSchedulerWithMesh(
   void connectorMesh.primeGithubInstance();
   const pagerdutyCfg = loadNimbusPagerdutyFromConfigDir(paths.configDir);
   const workdayCfg = loadNimbusWorkdayFromConfigDir(paths.configDir);
+  const discordHistoryDays = loadNimbusDiscordFromConfigDir(paths.configDir).historyDays;
   // Policy connector-allowlist (I22): a blocked connector must never SYNC, not just be hidden from
   // tool exposure. Filter at the single mesh/user-MCP registration seam so blocked syncables are
   // never registered with the scheduler. fs/openapi/obsidian syncables are not policy connectors and
@@ -425,20 +436,29 @@ export async function createSchedulerWithMesh(
         isConnectorAllowed,
       })
     : undefined;
+  const reviewed = { syncScheduler: policyFilteredRegistrar, db, paths, isConnectorAllowed, vault };
+  const supplyChain = syncEnabled ? registerSupplyChainSyncable(reviewed) : undefined;
+  const awsAccess = syncEnabled
+    ? registerAccessSyncable({ ...reviewed, notifications })
+    : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how
   // far `syncScheduler.start()` may sit from the guard that wraps it.
   const briefingSnapshotIntervalMinutes = (): number =>
     loadNimbusBriefingFromConfigDir(paths.configDir).snapshotIntervalMinutes;
   const finops = finopsSyncOptions(paths.configDir);
+  const mondayConfig = () => loadNimbusMondayFromConfigDir(paths.configDir);
   const flagBindings = () =>
     loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
       (c) => c.featureFlags,
     );
   if (syncEnabled) {
-    registerConnectorMeshSyncables(policyFilteredRegistrar, connectorMesh, {
+    registerConnectorMeshSyncables(policyFilteredRegistrar, {
+      db,
       pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
       workdayConfig: workdayCfg,
+      discordHistoryDays,
       briefingSnapshotIntervalMinutes,
+      mondayConfig,
       finops,
       flagBindings,
     });
@@ -458,11 +478,12 @@ export async function createSchedulerWithMesh(
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
+    depsWatchRefresher,
     oncallPush,
     incidentEngine,
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
-    trivyShutdown: trivyShutdownOf(trivyRunner),
+    syncShutdowns: { trivy: trivyShutdownOf(trivyRunner), supplyChain, awsAccess },
   };
 }

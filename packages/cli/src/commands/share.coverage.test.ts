@@ -5,7 +5,7 @@ import { captureOutput } from "../../test/helpers/cli-output.ts";
 
 // Imported AFTER cli-mocks: gateway state and the IPC client are the in-process fakes.
 const { readGatewayState } = await import("../lib/gateway-process.ts");
-const { getCliPlatformPaths } = await import("../paths.ts");
+const { getCliBasePaths } = await import("../paths.ts");
 const { runShare, runVerifyShare } = await import("./share.ts");
 
 /**
@@ -39,7 +39,7 @@ describe("runShare / runVerifyShare -- a parsed command goes out over the gatewa
     // Prove the connection these tests open is the fake: the real state read would see the
     // developer's own gateway and fail this equality instead of sending it a share command.
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    const seen: unknown = await readGatewayState(getCliPlatformPaths());
+    const seen: unknown = await readGatewayState(getCliBasePaths());
     expect(seen).toEqual({ socketPath: FAKE_SOCKET_PATH });
     clearFixture();
     calls.length = 0;
@@ -60,10 +60,22 @@ describe("runShare / runVerifyShare -- a parsed command goes out over the gatewa
   test("runShare sends the parsed subcommand, prints its answer, and disconnects", async () => {
     gatewayAnswering({ pubkey: "ed25519:abc123" });
     await runShare(["pubkey"]);
-    expect(calls).toEqual([{ method: "share.pubkey", params: {} }]);
+    // The connection declares itself the owner's CLI first: share.* serves only the owner's kinds.
+    expect(calls).toEqual([
+      { method: "session.declareKind", params: { kind: "cli" } },
+      { method: "share.pubkey", params: {} },
+    ]);
     expect(out.stdout).toBe("ed25519:abc123\n");
     expect(disconnects).toBe(1);
     expect(process.exitCode).toBe(0);
+  });
+
+  test("an --expires that cannot be read is refused and nothing is sent", async () => {
+    gatewayAnswering({ status: "ok", contentHash: "h9" });
+    await runShare(["create", "s-1", "--expires", "7days"]);
+    expect(out.stderr).toContain('Invalid duration "7days"');
+    expect(calls).toEqual([]);
+    expect(process.exitCode).toBe(1);
   });
 
   test("runVerifyShare sends a URL input through untouched and prints the signature verdict", async () => {

@@ -146,13 +146,24 @@ function truncPad(s: string, width: number): string {
   return t.padEnd(width);
 }
 
+/**
+ * `YYYY-MM-DD HH:MM` in UTC. A stored time no `Date` can hold (the gateway refuses one now, but an
+ * index can still carry it) reads as unknown: `toISOString` throws on it, and one bad row used to
+ * take the whole list down.
+ */
+function clippedWhen(clippedAt: number): string {
+  const d = new Date(clippedAt);
+  if (Number.isNaN(d.getTime())) return "unknown time";
+  return d.toISOString().slice(0, 16).replace("T", " ");
+}
+
 export function formatClipList(clips: ClipListEntry[], tag: string | undefined): string {
   if (clips.length === 0) {
     return tag === undefined ? "No clips saved yet." : `No clips match tag "${tag}".`;
   }
   const header = `${"CLIPPED".padEnd(16)}  ${truncPad("TITLE", 32)}  ${truncPad("TAGS", 16)}  URL`;
   const rows = clips.map((c) => {
-    const when = new Date(c.clippedAt).toISOString().slice(0, 16).replace("T", " ");
+    const when = clippedWhen(c.clippedAt);
     const tags = c.tags.length > 0 ? c.tags.join(", ") : "-";
     return `${when.padEnd(16)}  ${truncPad(c.title, 32)}  ${truncPad(tags, 16)}  ${c.url ?? ""}`.trimEnd();
   });

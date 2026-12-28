@@ -21,8 +21,8 @@ import type { NimbusVault } from "../vault/nimbus-vault.ts";
  * choice, which is why it is resolved from the bound service id rather than taken as an argument —
  * the same reasoning that keeps the service id out of `getSecret`'s parameters.
  *
- * The four Google connectors share one helper parameterised by service, and OneDrive / Outlook /
- * Teams share one Microsoft helper outright. Keeping the auth imports in this one module rather
+ * The four Google connectors share one helper parameterised by service, and so do OneDrive /
+ * Outlook / Teams with the Microsoft one. Keeping the auth imports in this one module rather
  * than in `sync-capabilities.ts` stops the capability layer from depending on fourteen auth
  * modules.
  *
@@ -44,16 +44,15 @@ const RESOLVERS: Partial<Record<ConnectorServiceId, (vault: NimbusVault) => Prom
   google_drive: (v) => getValidGoogleAccessToken(v, "google_drive"),
   google_meet: (v) => getValidGoogleAccessToken(v, "google_meet"),
   google_calendar: (v) => getValidGoogleAccessToken(v, "google_calendar"),
-  google_photos: (v) => getValidGoogleAccessToken(v, "google_photos"),
   hubspot: (v) => getValidHubspotAccessToken(v),
   mendeley: (v) => getValidMendeleyAccessToken(v),
   miro: (v) => getValidMiroAccessToken(v),
   notion: (v) => getValidNotionAccessToken(v),
-  onedrive: (v) => getValidMicrosoftAccessToken(v),
-  outlook: (v) => getValidMicrosoftAccessToken(v),
+  onedrive: (v) => getValidMicrosoftAccessToken(v, "onedrive"),
+  outlook: (v) => getValidMicrosoftAccessToken(v, "outlook"),
   salesforce: (v) => getValidSalesforceAccessToken(v),
   slack: (v) => getValidSlackAccessToken(v),
-  teams: (v) => getValidMicrosoftAccessToken(v),
+  teams: (v) => getValidMicrosoftAccessToken(v, "teams"),
   workday: (v) => getValidWorkdayAccessToken(v),
   zoom: (v) => getValidZoomAccessToken(v),
 };

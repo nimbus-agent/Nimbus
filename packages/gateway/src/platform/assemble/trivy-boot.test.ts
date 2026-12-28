@@ -190,7 +190,7 @@ describe("registerTrivySyncable", () => {
 describe("gateway shutdown stops the Trivy runner (T9)", () => {
   it("enabled: the returned trivyShutdown kills the runner, so a later scan refuses", async () => {
     h = await buildSchedulerHarness({ toml: ENABLED, withUserMcpCanConfine: true });
-    const shutdown = h.out.trivyShutdown;
+    const shutdown = h.out.syncShutdowns.trivy;
     expect(shutdown).toBeDefined();
     shutdown?.stop();
     const syncable = h.out.syncScheduler.syncableFor("trivy");
@@ -203,6 +203,6 @@ describe("gateway shutdown stops the Trivy runner (T9)", () => {
 
   it("not enabled: there is nothing to stop", async () => {
     h = await buildSchedulerHarness({ withUserMcpCanConfine: true });
-    expect(h.out.trivyShutdown).toBeUndefined();
+    expect(h.out.syncShutdowns.trivy).toBeUndefined();
   });
 });

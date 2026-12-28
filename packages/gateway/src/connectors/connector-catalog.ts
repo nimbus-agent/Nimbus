@@ -1,5 +1,5 @@
 import type { OAuthProvider } from "../auth/pkce.ts";
-import { OAUTH_UNSUPPORTED_DETAILS } from "./connector-oauth-unsupported.ts";
+import { SIGN_IN_DETAILS } from "./connector-oauth-unsupported.ts";
 import * as finops from "./finops-connector-catalog.ts";
 import { GOOGLE_DEFAULT_SCOPES } from "./google-oauth-scopes.ts";
 
@@ -16,12 +16,14 @@ export const CONNECTOR_SERVICE_IDS = [
   "github",
   "github_actions",
   "github_billing",
+  "supply_chain",
   "openai_billing",
   "anthropic_billing",
   "backstage",
   "statsig",
   "gitlab_billing",
   "aws_billing",
+  "aws_access",
   "azure_billing",
   "gcp_billing",
   "bigquery_jobs",
@@ -37,6 +39,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "jenkins_billing",
   "linear",
   "jira",
+  "monday",
   "notion",
   "confluence",
   "discord",
@@ -61,6 +64,8 @@ export const CONNECTOR_SERVICE_IDS = [
   "semgrep",
   "wiz",
   "gitguardian",
+  "okta",
+  "firehydrant",
   "launchdarkly",
   "flagsmith",
   "unleash",
@@ -175,6 +180,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   github_actions: MIN1,
   // Phase 7 slice 5: GitHub billing usage, a daily report (the cost lines of the current month).
   github_billing: 24 * 60 * MIN1,
+  supply_chain: 24 * 60 * MIN1,
   // Phase 7 slice 6: OpenAI and Anthropic organization costs, daily reports.
   openai_billing: 24 * 60 * MIN1,
   anthropic_billing: 24 * 60 * MIN1,
@@ -184,6 +190,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   gitlab_billing: 24 * 60 * MIN1,
   // Phase 7 slice 11a: AWS cost from a FOCUS Data Export in S3, daily.
   aws_billing: 24 * 60 * MIN1,
+  aws_access: finops.HOUR6,
   // Phase 7 slice 12a: Azure cost from a FOCUS Cost Management export in Blob Storage, daily.
   azure_billing: 24 * 60 * MIN1,
   // Phase 7 slice 13: GCP cost from the BigQuery billing export, daily.
@@ -205,6 +212,8 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   jenkins_billing: 24 * 60 * MIN1,
   linear: MIN1,
   jira: MIN1,
+  // The sync names its own next time from the day's call budget; this is the floor.
+  monday: MIN10,
   discord: MIN5,
   jenkins: MIN120,
   circleci: SEC90,
@@ -227,6 +236,8 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   semgrep: MIN10,
   wiz: MIN10,
   gitguardian: MIN10,
+  okta: MIN10,
+  firehydrant: MIN10,
   launchdarkly: MIN10,
   flagsmith: MIN10,
   unleash: MIN10,
@@ -318,10 +329,12 @@ function oauthUnsupported(serviceId: ConnectorServiceId, detail: string): never 
 const CREDENTIALS_REUSED_FROM: Partial<Record<ConnectorServiceId, ConnectorServiceId>> = {
   github_actions: "github",
   github_billing: "github",
+  supply_chain: "github",
   gitlab_billing: "gitlab",
   bitbucket_billing: "bitbucket",
   jenkins_billing: "jenkins",
   aws_billing: "aws",
+  aws_access: "aws",
   azure_billing: "azure",
   gcp_billing: "gcp",
   bigquery_jobs: "gcp",
@@ -348,18 +361,17 @@ export function credentialsReusedFrom(
  * command that applies depends on which setup path the service has, and the IPC layer decides that.
  */
 export function oauthUnsupportedDetail(serviceId: ConnectorServiceId): string | undefined {
-  return OAUTH_UNSUPPORTED_DETAILS[serviceId];
+  return SIGN_IN_DETAILS[serviceId];
 }
 
 export function oauthProfileForService(serviceId: ConnectorServiceId): ConnectorOAuthProfile {
-  const unsupported = OAUTH_UNSUPPORTED_DETAILS[serviceId];
+  const unsupported = SIGN_IN_DETAILS[serviceId];
   if (unsupported !== undefined) {
     oauthUnsupported(serviceId, unsupported);
   }
   switch (serviceId) {
     case "google_drive":
     case "gmail":
-    case "google_photos":
     case "google_meet":
     case "google_calendar":
       // The Google consents' scopes, and why each is requested: `google-oauth-scopes.ts`.

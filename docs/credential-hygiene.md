@@ -8,7 +8,7 @@ the CI secret and the maintainer's local `~/.npmrc` session, so revoking it brok
 the workstation — and nothing in any repo could see that coupling.
 
 **Cadence:** quarterly. `credential-registry.ts` records `LAST_MANUAL_AUDIT`;
-once this hardening branch merges, the monitor warns when it is more than 90
+the monitor warns when it is more than 90
 days old. Bump that constant when you finish a pass, in the same commit as any
 findings.
 
@@ -52,26 +52,26 @@ either way, and is not a reason to revoke anything.
       stays a manual check indefinitely, not a gap this program intends to close.
 
 Scope that last item honestly: secret scanning is **unavailable on private
-repositories** on this organization's Free plan. The API returns `null` for all
+repositories** on the Free plan the organization had when this was checked. The API returns `null` for all
 six of them and rejects an enable attempt with `422 Secret scanning is not
 available for this repository`. Verified 2026-07-21 — all 12 public repos are
 `enabled`/`enabled`; the 6 private ones cannot be, and that is a plan
-limitation rather than a misconfiguration to chase. Re-check if the organization
-ever moves off Free.
+limitation rather than a misconfiguration to chase. The organization has since moved to Team,
+so this needs a re-check.
 
 ## What the automated side cannot tell you
 
 `updated_at` is when a **secret was last set**, not when the **credential was
 issued**. Re-saving an unchanged value resets the clock while nothing rotated, and
 GitHub exposes no API for a PAT's true issue date — the organization audit log
-that would record this requires Enterprise Cloud, and this org is on Free.
+that would record this requires Enterprise Cloud, and this org is on Team.
 
 So a quiet monitor is not proof of rotation. That is what this page is for.
 
 ## Runbook — regenerating `VSCE_PAT`
 
 `VSCE_PAT` is the one credential on a **hard calendar deadline** rather than an
-age policy: it expires **2026-12-15** (last regenerated 2026-09-16), and the first extension release after that
+age policy: it expires **2027-12-20** (last regenerated 2026-12-20), and the first extension release after that
 date fails at the `vsce publish` step. Nothing else breaks — it is not a merge
 gate, and the Nimbus gateway release path does not touch it.
 
@@ -100,7 +100,7 @@ The steps are short; the one that gets forgotten is step 5.
    this page: until the replacement is proven, the old token is the rollback, and
    revoking first throws it away at exactly the moment you might need it.
 5. **Update the deadline — in BOTH repos.** Set `hardDeadline` on the `VSCE_PAT` entry in
-   `scripts/release/credential-registry.ts` to the new expiry date, and
+   `scripts/release/credential-registry-satellites.ts` to the new expiry date, and
    `DECLARED_EXPIRY.VSCE_PAT` in `nimbus-vscode`'s
    [`secret-health.ts`](https://github.com/nimbus-agent/nimbus-vscode/blob/main/scripts/secret-health.ts), which
    its own weekly probe reads. Skipping this
@@ -146,12 +146,12 @@ Trusted Publishing shipped in server **v1.2.0** (PR
 in `ovsx` v1.2.0 (`cli/src/oidc.ts`, `cli/src/trusted-publishing.ts`). Usage is a `--trusted-publishing`
 flag plus the `id-token: write` permission `publish.yml` already grants.
 
-**It is nevertheless NOT actionable yet, for a reason that is easy to miss: merged upstream is not
-deployed here.** `https://open-vsx.org/api/version` reports **`v1.1.2`** — the release immediately
+**On 2026-09-12 it was not yet actionable: merged upstream was not
+deployed here.** `https://open-vsx.org/api/version` reported **`v1.1.2`** — the release immediately
 BEFORE the feature (v1.1.2 shipped 2026-08-20, the merge landed 2026-08-21), confirmed by
 `gh api repos/eclipse-openvsx/openvsx/compare/v1.1.1...v1.1.2` containing no such commit. So the
-trusted-publisher registration UI does not exist on the instance we publish to, and switching
-`publish.yml` today would fail the next release rather than remove a secret.
+trusted-publisher registration UI did not exist on the instance we publish to then. It reports
+`v1.5.0-ef.1` on 2026-12-28, so the trigger has fired and the migration can be done.
 
 **The trigger is therefore a one-line check, not more research:**
 
@@ -173,32 +173,30 @@ publish has actually succeeded.**
    publishing for the first time with the old credential already gone. Gate the guard and the
    `OVSX_PAT:` env line on an input (a `workflow_dispatch` boolean, say) so a dry run can take the
    trusted-publishing branch while the secret is still sitting there as the rollback.
-3. **Upgrade `ovsx` to v1.2.0 or later in `nimbus-vscode`, lockfile included — before step 4, or
-   step 4 fails for a reason that has nothing to do with OIDC.** `package.json` declares
-   `"ovsx": "^1.1.0"` and `bun.lock` resolves `ovsx@1.1.0`; the publish job installs with
+3. **Check `ovsx` in `nimbus-vscode`: the lockfile must resolve v1.2.0 or later.** `package.json`
+   declares `^1.4.0` and `bun.lock` resolves `ovsx@1.4.0` today; the publish job installs with
    `bun install --frozen-lockfile` and then runs `bunx ovsx publish`, which prefers the locally
-   installed `node_modules/.bin/ovsx` over anything it could fetch. So the range *permitting*
-   1.2.0 changes nothing on its own — the locked 1.1.0 is what runs, and v1.1.0 has no
-   `trusted-publishing.ts` / `oidc.ts` at all (they first appear at
-   [`v1.2.0`](https://github.com/eclipse-openvsx/openvsx/tree/v1.2.0/cli/src)), so commander
-   rejects `--trusted-publishing` as an unknown option. `bun update ovsx` and commit the
-   regenerated `bun.lock`; confirm with `bunx ovsx publish --help`.
+   installed `node_modules/.bin/ovsx` over anything it could fetch. Versions before
+   [`v1.2.0`](https://github.com/eclipse-openvsx/openvsx/tree/v1.2.0/cli/src) have no
+   trusted-publishing code, so commander
+   rejects `--trusted-publishing` as an unknown option. Confirm with
+   `bunx ovsx publish --help`.
 4. **Add `--trusted-publishing` to the `ovsx publish` call.** With the flag, the run FAILS rather
    than silently falling back if no ID token can be obtained — which is what you want for a
    verification run. Note the precedence trap it guards against: `--pat` / `OVSX_PAT` always wins
    over trusted publishing, so with the secret still exported the migration looks done while
    nothing has changed.
 5. **Prove it** — one dispatch of the controlled mode, publishing a real version, succeeding.
-6. **Only then delete the secret** from `nimbus-vscode` → *Settings* → *Environments* → **release**,
+6. **Only then delete the secret** from `nimbus-vscode` → *Settings* → *Secrets and variables* → *Actions*,
    and drop `OVSX_PAT` from both `publish.yml` and `secret-health.yml` (including its
    `probe-publish-token` step, which has nothing left to probe).
 7. **Flip the registry entry, or you trade one alert for another.** In
-   `scripts/release/credential-registry.ts`, set the `OVSX_PAT` entry to `state: "forbidden"`,
+   `scripts/release/credential-registry-satellites.ts`, set the `OVSX_PAT` entry to `state: "forbidden"`,
    `consumedBy: []`, `maxAgeDays: null`. A deleted secret left at `state: "required"` is reported
    by `auditCredentials` as a hard `missing` every week — the same permanently-open-alert failure
    this page warns about elsewhere — and `forbidden` is the state that says *deliberately deleted;
    must not come back*, which is exactly the claim being made. This is this migration's equivalent
    of step 5 in the `VSCE_PAT` runbook above: the one that gets forgotten.
 
-Until open-vsx.org upgrades, rotation on the 180-day age policy remains the only mitigation for
+Until that migration is done, rotation on the 180-day age policy remains the only mitigation for
 this half.

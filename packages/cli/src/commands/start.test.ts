@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
+import {
+  clearFixture,
+  FAKE_SOCKET_PATH,
+  type RecordedClientConstruction,
+  setFixture,
+} from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
 
@@ -152,6 +157,50 @@ describe("runStart dispatcher", () => {
   });
 });
 
+describe("reportGatewayNotReady", () => {
+  const FATAL =
+    "[2026-12-23T06:21:36.049Z] [gateway] fatal: PlatformInitError: No bus.\nRun this.\n    at main (g:1:1)\n";
+  let dir: string;
+  beforeEach(() => {
+    out.reset();
+    setFixture({ processAlive: false });
+    dir = mkdtempSync(join(tmpdir(), "nimbus-not-ready-"));
+  });
+  afterEach(() => {
+    clearFixture();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function report(log: string, printFatal: boolean): Promise<string[]> {
+    const logPath = join(dir, "g.log");
+    writeFileSync(logPath, log);
+    const paths = { socketPath: FAKE_SOCKET_PATH } as Parameters<
+      typeof mod.reportGatewayNotReady
+    >[0];
+    await mod.reportGatewayNotReady(paths, 4242, logPath, 0, 1000, false, printFatal);
+    return out.stderr.split("\n").filter((l) => l.length > 0);
+  }
+
+  it("prints the fatal message before the log path, without the stack", async () => {
+    const lines = await report(FATAL, true);
+    expect(lines.slice(1)).toEqual(["No bus.", "Run this.", `Log: ${join(dir, "g.log")}`]);
+  });
+
+  it("leaves the fatal message to a caller that prints it itself", async () => {
+    expect((await report(FATAL, false)).join("\n")).not.toContain("No bus.");
+  });
+
+  it("ends with the newer-index refusal, printed once", async () => {
+    const refusal = "ERR_INDEX_SCHEMA_NEWER: newer. The index was not changed.";
+    const lines = await report(
+      `[2026-12-23T06:21:36.049Z] [gateway] fatal: IndexSchemaNewerError: ${refusal}\n`,
+      true,
+    );
+    expect(lines.filter((l) => l === refusal)).toHaveLength(1);
+    expect(lines.at(-1)).toBe(refusal);
+  });
+});
+
 describe("waitForGatewayReady", () => {
   // The gateway binds its socket BEFORE it writes gateway.json (gateway-main.ts). Every other
   // command reads that file first and reports "Gateway is not running" when it is absent, so a
@@ -231,5 +280,56 @@ describe("waitForGatewayReady", () => {
     );
     expect(ready).toBe(false);
     expect(probes).toBe(0);
+  });
+});
+
+describe("classifyNotReady", () => {
+  // Seen 2026-12-15: another launcher's gateway bound the pipe first; the one `nimbus start`
+  // spawned exited, and start deleted the winner's gateway.json, so the CLI said "not running".
+  function deps(over: Partial<Parameters<typeof mod.classifyNotReady>[2]> = {}) {
+    return {
+      isAlive: (p: number) => p === 7,
+      probe: async () => true,
+      statePid: async (): Promise<number | undefined> => 7,
+      ...over,
+    };
+  }
+
+  it("another live gateway that answers and owns the state file is already running", async () => {
+    expect(await mod.classifyNotReady("sock", 42, deps())).toEqual({ kind: "another", pid: 7 });
+  });
+
+  it("our own pid in the state file is a failed start that owns the file", async () => {
+    const d = deps({ statePid: async () => 42 });
+    expect(await mod.classifyNotReady("sock", 42, d)).toEqual({ kind: "failed", ownsState: true });
+  });
+
+  it("another pid that is dead, or a socket that does not answer, is a failed start that leaves the file", async () => {
+    for (const d of [deps({ isAlive: () => false }), deps({ probe: async () => false })]) {
+      expect(await mod.classifyNotReady("sock", 42, d)).toEqual({
+        kind: "failed",
+        ownsState: false,
+      });
+    }
+  });
+
+  it("no state file is a failed start with nothing to clear", async () => {
+    const d = deps({ statePid: async () => undefined });
+    expect(await mod.classifyNotReady("sock", 42, d)).toEqual({ kind: "failed", ownsState: false });
+  });
+});
+
+describe("startProbeClient (M-7)", () => {
+  it("declares no kind, so connect() never waits on a session.declareKind answer", () => {
+    const constructions: RecordedClientConstruction[] = [];
+    setFixture({ clientConstructions: constructions });
+    try {
+      const client = mod.startProbeClient(FAKE_SOCKET_PATH);
+      // The command tests' fake client records its options; the real one keeps the kind it declares.
+      const opts = constructions[0]?.opts ?? { clientKind: Reflect.get(client, "clientKind") };
+      expect(opts).toEqual({ clientKind: null });
+    } finally {
+      clearFixture();
+    }
   });
 });

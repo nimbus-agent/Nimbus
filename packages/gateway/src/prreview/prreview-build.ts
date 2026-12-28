@@ -17,6 +17,7 @@ import {
   numOrNull,
   parseMeta,
   recurringTerms,
+  repoSpellings,
   reviewsFor,
   strOrNull,
 } from "./prreview-notes.ts";
@@ -130,7 +131,7 @@ function resolveTarget(db: Database, url: string): ItemRow {
   return row as ItemRow;
 }
 
-type CoverageRow = { truncated: number; api_file_count: number };
+export type CoverageRow = { truncated: number; api_file_count: number };
 
 function filesOf(db: Database, itemId: string): string[] {
   const rows = db.query("SELECT path FROM pr_changed_file WHERE item_id = ?").all(itemId) as Array<{
@@ -157,11 +158,13 @@ type HistoryRow = ItemRow & { merged_at: number | null; truncated: number | null
 // lane-census: scope=pr service=github,gitlab,bitbucket
 function loadHistory(
   db: Database,
-  target: ItemRow,
-  repo: string,
+  service: string,
+  excludeId: string,
+  repos: readonly string[],
   nowMs: number,
 ): { history: HistoryPr[]; noCoverage: number; truncated: number } {
   const since = nowMs - HISTORY_DAYS * DAY_MS;
+  const marks = repos.map(() => "?").join(", ");
   const rows = db
     .query(
       `SELECT i.id, i.service, i.title, i.url, i.metadata,
@@ -170,14 +173,14 @@ function loadHistory(
               s.truncated AS truncated
          FROM item i
          LEFT JOIN pr_files_state s ON s.item_id = i.id
-        WHERE i.service = ? AND i.type = 'pr' AND i.id <> ?
-          AND json_extract(i.metadata, '$.repo') = ?
+        WHERE i.service = ? AND i.type = 'pr' AND i.id <> ? AND json_valid(i.metadata)
+          AND json_extract(i.metadata, '$.repo') IN (${marks})
           AND json_extract(i.metadata, '$.state') = 'merged'
           AND COALESCE(CAST(json_extract(i.metadata, '$.merged_at') AS INTEGER), i.modified_at) >= ?
         ORDER BY recency DESC, i.id ASC
         LIMIT ?`,
     )
-    .all(target.service, target.id, repo, since, HISTORY_MAX) as HistoryRow[];
+    .all(service, excludeId, ...repos, since, HISTORY_MAX) as HistoryRow[];
   const history: HistoryPr[] = [];
   let noCoverage = 0;
   let truncated = 0;
@@ -349,13 +352,13 @@ function rankedUnique(all: readonly PrereviewCoChange[]): PrereviewCoChange[] {
 /** The owner's own GitHub review notes on the cohort's pull requests (GitHub only). */
 function reviewLane(
   db: Database,
-  repo: string,
+  repos: readonly string[],
   cohort: readonly HistoryPr[],
   ownerPersonIds: readonly string[],
 ): { reviewNotes: PrereviewReviewNote[]; reviewTerms: PrereviewTerm[]; matched: number } {
   const byNumber = new Map<number, PrereviewPrRef>();
   for (const p of cohort) if (p.number !== null) byNumber.set(p.number, p.ref);
-  const notes = reviewsFor(db, repo, byNumber, ownerPersonIds);
+  const notes = reviewsFor(db, repos, byNumber, ownerPersonIds);
   const perPr = new Map<string, number>();
   const reviewNotes = notes
     .filter((n) => {
@@ -401,8 +404,34 @@ export function buildPrereviewBrief(
     filesTruncated: coverage !== null && coverage.truncated !== 0,
     apiFileCount: coverage === null ? null : coverage.api_file_count,
   };
+  const spellings = repo === "" ? [] : repoSpellings(db, row.service, repo);
+  const repos = spellings.length > 0 || repo === "" ? spellings : [repo];
+  return briefFrom(db, { target, coverage, sizeMeta: meta, repos }, nowMs, ownerPersonIds);
+}
+
+/** What a brief is built from: its target, the target's file coverage and line counts, and its repo's spellings. */
+export type BriefInput = {
+  readonly target: PrereviewTarget;
+  readonly coverage: CoverageRow | null;
+  /** Read for `additions` / `deletions` only. */
+  readonly sizeMeta: Record<string, unknown>;
+  /** Every stored spelling of the target's repository; empty when it has none. */
+  readonly repos: readonly string[];
+};
+
+/** The lanes of the brief, for an indexed pull request or a local branch alike. */
+export function briefFrom(
+  db: Database,
+  input: BriefInput,
+  nowMs: number,
+  ownerPersonIds: readonly string[],
+): PrereviewBrief {
+  const { target, coverage, repos } = input;
+  const files = target.files;
   const { history, noCoverage, truncated } =
-    repo === "" ? { history: [], noCoverage: 0, truncated: 0 } : loadHistory(db, row, repo, nowMs);
+    repos.length === 0
+      ? { history: [], noCoverage: 0, truncated: 0 }
+      : loadHistory(db, target.service, target.itemId, repos, nowMs);
   const { areas, total } = areasOf(files);
   // A truncated file list proves what the PR touches, never what it does not, so it gets no co-change finding.
   const canJudgeAbsence = coverage !== null && coverage.truncated === 0;
@@ -412,12 +441,13 @@ export function buildPrereviewBrief(
   const cohort = history.filter((p) => cohortIds.has(p.ref.itemId));
 
   const reviews =
-    row.service === "github"
-      ? reviewLane(db, repo, cohort, ownerPersonIds)
+    target.service === "github"
+      ? reviewLane(db, repos, cohort, ownerPersonIds)
       : { reviewNotes: null, reviewTerms: [], matched: 0 };
-  const size = sizeOf(meta, cohort);
+  const size = sizeOf(input.sizeMeta, cohort);
   const gaps = prereviewGaps({
-    service: row.service,
+    draft: target.draft === true,
+    service: target.service,
     coverage,
     filesStored: files.length,
     historyNoCoverage: noCoverage,

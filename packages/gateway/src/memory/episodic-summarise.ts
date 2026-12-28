@@ -1,3 +1,4 @@
+import { summariseLocally } from "../llm/local-summarise.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import { type PendingTurn, SUMMARY_MAX } from "./episodic-store.ts";
 
@@ -10,8 +11,9 @@ import { type PendingTurn, SUMMARY_MAX } from "./episodic-store.ts";
  * themselves come only from `EpisodicStore.recordTurn`, which `engine/run-ask/episodic.ts` calls with the
  * request's own `input` and the final `reply`.
  *
- * LOCAL ONLY. `createEpisodicLlm` returns `null` for a provider that is not local (I34), so the conversation
+ * LOCAL ONLY. `createEpisodicLlm` answers `null` for a provider that is not local (I34), so the conversation
  * never reaches a remote vendor, and no `model` egress row is needed because nothing leaves the machine.
+ * `summariseLocally` (`llm/local-summarise.ts`) makes that check, before the prompt is dispatched.
  */
 
 /** Text budget of one summary prompt, newest turns kept. */
@@ -84,17 +86,11 @@ export async function summariseTurns(
 }
 
 /**
- * Production `EpisodicLlm` over the router, LOCAL PROVIDERS ONLY (the glossary and decisions adapters' shape).
+ * Production `EpisodicLlm` over the router, LOCAL PROVIDERS ONLY (what the glossary and decisions adapters use).
  * A provider whose `isLocal` is false is never called: the answer is `null`.
  */
 export function createEpisodicLlm(router: LlmRouter): EpisodicLlm {
   return {
-    async complete(prompt: string): Promise<string | null> {
-      const provider = await router.selectProvider("summarisation", { preferLocal: true });
-      if (provider === undefined) return null;
-      if (!provider.isLocal) return null;
-      const result = await provider.generate({ task: "summarisation", prompt, temperature: 0 });
-      return result.text;
-    },
+    complete: (prompt) => summariseLocally(router, prompt),
   };
 }

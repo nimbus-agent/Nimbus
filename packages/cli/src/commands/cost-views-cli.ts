@@ -1,5 +1,9 @@
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { type CostFreshnessRow, costFreshnessLine, noCostDataText } from "./cost-freshness-line.ts";
+import {
+  type CostFreshnessRow,
+  costFreshnessLine,
+  refusedWithoutCostData,
+} from "./cost-freshness-line.ts";
 
 /**
  * `nimbus cost products [--period 30d] [--allocation cluster] [--json|--csv]` and
@@ -161,14 +165,7 @@ function renderFooter(r: ViewResult, write: (s: string) => void): void {
 }
 
 function renderText(r: ViewResult, sink: CostViewsSink): number {
-  if (r.configError !== null) {
-    sink.err(`The [cost] config is refused, so no rule applies: ${clean(r.configError)}\n`);
-    return 1;
-  }
-  if (r.empty) {
-    sink.err(noCostDataText(r.freshness));
-    return 1;
-  }
+  if (refusedWithoutCostData(r, (s) => sink.err(s))) return 1;
   const what =
     r.view === "products"
       ? "Cost by product"

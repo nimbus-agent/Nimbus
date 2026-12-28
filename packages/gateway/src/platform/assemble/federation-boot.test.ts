@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeInMemoryVault } from "../../../test/helpers/in-memory-vault.ts";
@@ -14,6 +14,7 @@ import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
+import { PanicLatch } from "../../panic/panic-latch.ts";
 import type { PolicyGate } from "../../policy/policy-gate.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import { drainPending } from "../../share/share-inbox-store.ts";
@@ -190,6 +191,7 @@ describe("bootFederationIntoIpcOpts", () => {
       identityBootRefHolder: {
         current: undefined as ReturnType<typeof buildIdentityBoot> | undefined,
       },
+      log: { debug: () => {}, warn: () => {} },
       ...over,
     };
   }
@@ -225,6 +227,18 @@ describe("bootFederationIntoIpcOpts", () => {
     for (const s of stops.splice(0).reverse()) s();
     await new Promise((r) => setTimeout(r, 20));
     expect(ipcOpts.lanServer?.listenAddr()).toBeUndefined();
+  });
+
+  test("the LAN server obeys the panic latch on ipcOpts: once tripped, a restart is refused", async () => {
+    const latch = new PanicLatch();
+    ipcOpts.panicLatch = latch;
+    await bootFederationIntoIpcOpts(opts());
+    const lan = ipcOpts.lanServer;
+    expect(lan?.listenAddr()).toBeDefined();
+    latch.trip();
+    await lan?.stop();
+    await expect(lan?.start()).rejects.toThrow("panic_latched");
+    expect(lan?.listenAddr()).toBeUndefined();
   });
 
   test("the delegation dependency is the DB-backed store; as the owner this operator is always valid", async () => {
@@ -417,5 +431,25 @@ describe("bootFederationIntoIpcOpts", () => {
       ).n;
       expect(n).toBe(1);
     });
+  });
+});
+
+describe("federation-boot source pins (nimbus panic)", () => {
+  const src = (rel: string) => readFileSync(join(import.meta.dir, rel), "utf8");
+
+  test("mDNS is advertised only through advertiseUnlessPanicked, never a bare advertise", () => {
+    const boot = src("federation-boot.ts");
+    expect(boot).toContain("advertiseUnlessPanicked(");
+    expect(boot).not.toMatch(/void\s+[\w.]*\.advertise\(/);
+    expect(boot).not.toMatch(/\bdiscovery\.advertise\(/);
+  });
+
+  test("the advertise failure logs through the boot logger, not a fresh one", () => {
+    const boot = src("federation-boot.ts");
+    expect(boot).not.toContain("createGatewayPinoLogger");
+    expect(boot).toMatch(/advertiseUnlessPanicked\([\s\S]*?\(\) => log,?\s*\)/);
+    const assemble = src("../assemble.ts");
+    const call = assemble.slice(assemble.indexOf("await bootFederationIntoIpcOpts({"));
+    expect(call.slice(0, call.indexOf("});"))).toMatch(/\blog: syncLogger\b/);
   });
 });

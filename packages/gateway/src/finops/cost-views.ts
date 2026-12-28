@@ -25,7 +25,17 @@ export interface CostWindow {
 }
 
 export const dayText = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
+export const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
+
+/** The first provisional day as of `nowMs`: the provider may still restate it and the days after it. */
+export const firstProvisionalDay = (nowMs: number): string =>
+  dayText(dayMs(dayText(nowMs)) - (COST_PROVISIONAL_DAYS - 1) * DAY_MS);
+
+/** The day a range's figures turn provisional, or null when the whole range is older than that. */
+export function provisionalFromOf(range: CostWindow, nowMs: number): string | null {
+  const from = firstProvisionalDay(nowMs);
+  return range.toDay >= from ? from : null;
+}
 
 /**
  * The range a `--period` names, ending today (UTC): `<N>d` is the last N days including today, `week` is this
@@ -168,9 +178,7 @@ export function costFreshness(
     const hint = rateHintOf(source);
     return hint === undefined ? { unpriced: u } : { unpriced: u, rateHint: hint };
   };
-  const provisionalFrom = dayText(
-    dayMs(dayText(input.nowMs)) - (COST_PROVISIONAL_DAYS - 1) * DAY_MS,
-  );
+  const provisionalFrom = firstProvisionalDay(input.nowMs);
   const gaps = input.sourceGaps ?? new Map<string, readonly string[]>();
   const gapOf = (source: string): { gap?: string } => {
     const g = gaps.get(source);

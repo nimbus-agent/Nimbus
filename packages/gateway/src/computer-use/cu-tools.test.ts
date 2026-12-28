@@ -271,8 +271,8 @@ describe("computer-use tools", () => {
   });
 
   describe("error path: writeToolCallLog must fire even when runAction throws (fix round 1, finding 2)", () => {
-    // Precedent: agent.test.ts's "writes a tool_call_log row with status='error' on throw, then
-    // re-throws". A regression dropping `writeToolCallLog` on the catch path is exactly the
+    // Precedent: agent.wrap-tool-for-llm.test.ts's "writes a tool_call_log row with
+    // status='error' on throw, then re-throws". A regression dropping `writeToolCallLog` on the catch path is exactly the
     // documented second-order I11 anti-pattern and would otherwise pass every other test here.
     // Closing the session before calling makes `runAction` throw `ERR_CU_NO_SESSION` for real —
     // no mocking of `runAction` itself, which stays a direct import in `cu-tools.ts`.

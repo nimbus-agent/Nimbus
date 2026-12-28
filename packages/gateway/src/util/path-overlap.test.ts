@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { findProtectedOverlap, isSameOrInside, pathsOverlap } from "./path-overlap.ts";
+import { findProtectedOverlap, isSameOrInside, pathKey, pathsOverlap } from "./path-overlap.ts";
 
 const identity = (p: string): string => p;
+
+describe("pathKey", () => {
+  test("ignores case on win32 only", () => {
+    expect(pathKey("win32", "C:\\A\\b")).toBe("c:\\a\\b"); // cross-platform-ok
+    expect(pathKey("linux", "/A/b")).toBe("/A/b");
+  });
+});
 
 describe("isSameOrInside", () => {
   test("posix: same, inside, and a sibling that only shares a prefix", () => {

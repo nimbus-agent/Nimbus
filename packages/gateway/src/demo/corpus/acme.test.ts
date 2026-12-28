@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ACME_TOUR_STEPS, buildAcmeCorpus, PAGE_FOLLOW_UPS, PAGING_INCIDENT } from "./acme.ts";
@@ -13,7 +13,16 @@ function soleArg(kind: (typeof ACME_TOUR_STEPS)[number]["kind"]): string {
 }
 
 const corpus = buildAcmeCorpus();
-const SOURCE = readFileSync(join(import.meta.dir, "acme.ts"), "utf8");
+const PARTS = join(import.meta.dir, "acme");
+/** `acme.ts` and every module the corpus is split into, as one text. */
+const SOURCE = [
+  join(import.meta.dir, "acme.ts"),
+  ...readdirSync(PARTS)
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .map((f) => join(PARTS, f)),
+]
+  .map((f) => readFileSync(f, "utf8"))
+  .join("\n");
 const allItems = [
   ...corpus.issues,
   ...corpus.pullRequests,
@@ -39,7 +48,10 @@ describe("acme corpus hygiene", () => {
     for (const i of allItems) {
       if (i.url !== undefined) expect(new URL(i.url).hostname.endsWith(".example")).toBe(true);
     }
-    for (const m of SOURCE.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) {
+    const written = [...SOURCE.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)];
+    // The scan must have something to judge, or a moved corpus passes unread.
+    expect(written.length).toBeGreaterThan(0);
+    for (const m of written) {
       expect(m[1]?.endsWith(".example")).toBe(true);
     }
   });
@@ -101,6 +113,30 @@ describe("acme corpus hygiene", () => {
     expect(meta?.["assignee_emails"]).toEqual([me?.email]);
     const deploy = corpus.deployments.find((d) => d.runId === "7412");
     expect((deploy?.offsetMs ?? 0) < page.offsetMs).toBe(true);
+  });
+
+  test("every deployment has the CI run it names, for the same commit and with the same result", () => {
+    const at = (o: number): number => 1_000 + o;
+    const runs = new Map(
+      corpus.ciRuns.map((r) => [/#run-(\d+)$/.exec(r.externalId)?.[1], r.metadata?.(at)]),
+    );
+    expect(corpus.deployments.length).toBeGreaterThan(1);
+    for (const d of corpus.deployments) {
+      expect(runs.get(d.runId)).toMatchObject({ head_sha: d.sha, conclusion: d.status });
+    }
+  });
+
+  test("every pull request and review carries its own number", () => {
+    const at = (o: number): number => 1_000 + o;
+    const numberIn = (externalId: string): number => Number(/#(\d+)/.exec(externalId)?.[1]);
+    expect(corpus.pullRequests.length).toBeGreaterThan(1);
+    for (const pr of corpus.pullRequests) {
+      expect(pr.metadata?.(at)["number"]).toBe(numberIn(pr.externalId));
+    }
+    expect(corpus.reviews.length).toBeGreaterThan(1);
+    for (const r of corpus.reviews) {
+      expect(r.metadata?.(at)["pr_number"]).toBe(numberIn(r.externalId));
+    }
   });
 
   test("external ids are unique per service/type", () => {

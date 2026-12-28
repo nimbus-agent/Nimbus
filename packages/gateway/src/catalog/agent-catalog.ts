@@ -12,6 +12,7 @@
 
 import type { ParamKind } from "../ipc/agent-param-kinds.ts";
 import { type AgentMethod, EXTERNAL_AGENT_NAMES, FLEET_ELIGIBILITY } from "../ipc/agents-rpc.ts";
+import { EPIC_TRACKERS, joinWords } from "../trackers/registry.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /** `agents.whyPeek` is a synchronous peek inside `why`, not a brief of its own. */
@@ -136,7 +137,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.excellence": entry({
     displayName: "Excellence",
     description:
-      "How your services are doing: top 3 by recent change, DORA, stale flags and open incidents, per service.",
+      "How your services are doing: top 3 by change, DORA, flags, incidents; security counts in the local CLI only.",
     category: "operations",
     roles: ["engineer", "manager"],
     params: [
@@ -163,6 +164,56 @@ export const AGENT_CATALOG = Object.freeze({
       opt("minSeverity", "string", "Minimum severity"),
       opt("limit", "number", "Limit"),
       opt("includeSuppressed", "boolean", "Include suppressed"),
+    ],
+  }),
+  "agents.supplyChain": entry({
+    displayName: "Supply chain",
+    description:
+      "What changed since a repository's last release, who vouches for what it ships, and which license breaks your rule.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [req("target", "string", "Repository, service or release file")],
+  }),
+  "agents.accessReview": entry({
+    displayName: "Unused access",
+    description: "Which AWS permissions nobody used for 30 days or more, and who holds them.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [opt("target", "string", "Policy, user, role or group")],
+  }),
+  "agents.securityIncident": entry({
+    displayName: "Security incident",
+    description:
+      "One security incident: indicators, related sign-ins, affected services and recent risky deploys.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [
+      req("id", "string", "Incident, alert or Okta event id"),
+      opt("sinceMs", "number", "How long before its start to look, in ms"),
+    ],
+  }),
+  "agents.posture": entry({
+    displayName: "Posture",
+    description:
+      "The open cloud, runtime and infrastructure-as-code risks of an account, cluster or declared target, ranked.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [
+      opt("target", "string", "Target, cloud account or cluster"),
+      opt("minSeverity", "string", "Minimum severity"),
+      opt("limit", "number", "Limit"),
+    ],
+  }),
+  "agents.depsUpdate": entry({
+    displayName: "Dependency updates",
+    description:
+      "Each open Dependabot or Renovate PR: your code that uses it, what it fixes, your history, CI, upstream issues and risk.",
+    category: "code",
+    roles: ["engineer"],
+    params: [
+      opt("pkg", "string", "Package"),
+      opt("service", "string", "Service"),
+      opt("offline", "boolean", "Skip the upstream issue search"),
     ],
   }),
   "agents.oncall": entry({
@@ -212,7 +263,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.ghost": entry({
     displayName: "Ghost",
     description:
-      "Paired teammates with recent pull requests, issues, incidents or commits touching a file, across the federation.",
+      "Paired teammates whose recent pull requests, issues, incidents or commits name a file, across the federation.",
     category: "people",
     roles: ["engineer"],
     params: FILE_SUBJECT,
@@ -221,7 +272,7 @@ export const AGENT_CATALOG = Object.freeze({
   "agents.conflicts": entry({
     displayName: "Conflicts",
     description:
-      "Paired teammates with an open pull request, assigned ticket or recent commit touching a file you plan to edit.",
+      "Paired teammates whose recent pull requests, tickets or commits name a file you plan to edit.",
     category: "code",
     roles: ["engineer"],
     params: FILE_SUBJECT,
@@ -334,8 +385,10 @@ export const AGENT_CATALOG = Object.freeze({
   // Not a pure read: it writes paused watchers, which the description states.
   "agents.premortem": entry({
     displayName: "Pre-mortem",
-    description:
-      "Risk brief for a Jira epic or Linear project from comparable past ones; proposes paused watchers.",
+    description: `Risk brief for a ${joinWords(
+      EPIC_TRACKERS.map((t) => t.label),
+      "or",
+    )} from similar past ones; proposes paused watchers.`,
     category: "operations",
     roles: ["manager", "engineer"],
     params: [
@@ -373,7 +426,7 @@ export function listCatalogAgents(): readonly CatalogAgent[] {
     .sort((a, b) => codeUnitCompare(a.name, b.name));
 }
 
-/** The 17 short names, sorted. */
+/** The 20 short names, sorted. */
 export const CATALOG_AGENT_NAMES: readonly string[] = Object.freeze(
   listCatalogAgents().map((a) => a.name),
 );

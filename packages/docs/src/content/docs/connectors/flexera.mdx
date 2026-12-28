@@ -1,0 +1,58 @@
+---
+title: Flexera One
+description: Read Flexera One cost, billing centers, anomalies, recommendations and budgets, and change budgets and recommendation statuses behind HITL.
+---
+
+The Flexera One connector (tools since connectors 0.36.0) reads cost, billing centers, cost anomalies, recommendations and budgets, and creates, changes and deletes budgets and sets the status of a recommendation, behind the Gateway HITL gate. The reply shapes were written from Flexera's API reference, not from a live account.
+
+---
+
+## What's indexed
+
+- **Service id:** `flexera`
+- A daily sync reads Flexera One's cost data, per provider, account and service, into the cost lines `nimbus cost` shows. Nothing else is indexed: read it live with the tools below.
+
+## Authenticate
+
+```bash
+nimbus connector auth flexera --token <refresh_token> --org-id <id> --region eu   # us (default), eu or au
+```
+
+Stored in the Vault as `flexera.refresh_token`, `flexera.org_id` and `flexera.region` and injected at spawn as `FLEXERA_REFRESH_TOKEN`, `FLEXERA_ORG_ID` and `FLEXERA_REGION`. The token can do what its user may in Flexera One; the budget and status writes need their own roles there. The connector's only network is the login host and the two API hosts of the stored region.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `flexera_cost_list` | Cost by day or month, grouped by up to four dimensions. |
+| `flexera_cost_dimension_list` | What cost can be grouped and filtered by. |
+| `flexera_cost_metric_list` | The cost metrics the organization's data has. |
+| `flexera_billing_center_list` | The billing centers this user can see. |
+| `flexera_cost_anomaly_list` | Days on which spend left its usual range. |
+| `flexera_recommendation_list` | Recommendations, largest saving first. |
+| `flexera_recommendation_get` | One recommendation, by its id. |
+| `flexera_budget_list` | The budgets, without their amounts. |
+| `flexera_budget_get` | One budget, by its id, with its segments. |
+| `flexera_budget_report_get` | One budget against actual spend. |
+
+## Write tools (HITL-gated)
+
+Every tool below requires interactive consent through the Gateway HITL gate before it executes.
+
+| Tool | Purpose |
+|---|---|
+| `flexera_budget_create` | Create a budget with one whole amount per month and segment. |
+| `flexera_budget_update` | Change a budget's name or some of its amounts. Every amount not given stays. |
+| `flexera_budget_delete` | Delete a budget. Flexera cannot restore it. |
+| `flexera_recommendation_update` | Set a recommendation's status: active, snoozed (with an optional date) or rejected, with an optional reason. |
+
+The three budget writes are Wave 4. An update or delete is approved by typing the budget's whole id (`flexera/delete budget <id>`); a create, by typing its name, since the id exists only once the budget does. The create is never offered to the model: there is nothing to show you before it runs. The update and delete are offered after `nimbus connector writes enable flexera --wave 4` and your approval of each by name, and before either runs you see the budget as it stands, with the old and new value of each amount an update sets.
+
+The status write is Wave 3, offered after `nimbus connector writes enable flexera` and your approval of it by name; before it runs you see the recommendation and the status and snooze date it moves from and to. A status is the organization's, seen by everyone in Flexera. You make a budget yourself with `nimbus cost budget create flexera --file budget.json`.
+
+A budget update can be undone through Nimbus by another update that restores the old name and amounts, except when it added an amount the budget did not have, an old amount is not a whole number, the old name is one the tool would not take, or the old values are too many to record. A status change can be undone by setting the status and snooze date read before, never the earlier reason, which Flexera's reply does not give; there is no undo when only the reason changed, and a snooze date that has passed by then is refused. A budget delete cannot be undone.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)

@@ -30,6 +30,7 @@
 import { parse } from "yaml";
 
 import { classifyReadFailure, type GhResult, isStrict, runGh, strictSkip } from "./_gh-audit.ts";
+import { listActiveRepos, reposToAudit, WITHOUT_PR_SETUP } from "./_org-repos.ts";
 
 export interface AuditResult {
   ok: boolean;
@@ -41,26 +42,6 @@ export function classifyRepoRead(res: GhResult): { kind: "read" | "absent" | "in
   if (res.ok) return { kind: "read" };
   return { kind: classifyReadFailure(res.httpStatus) };
 }
-
-/**
- * Repos whose PRs carry source worth an automated review pass.
- *
- * A repo with no source tree to review is left out with a comment here saying
- * why, so the next person can tell "decided" from "forgotten". None is left out
- * today: `awesome-nimbus`, the one link list there was, was archived on
- * 2026-12-03.
- */
-const GATED_REPOS = [
-  "Nimbus",
-  "nimbus-sdk",
-  "nimbus-client",
-  "nimbus-vscode",
-  "nimbus-web-clipper",
-  // Has a source tree and takes PRs, so a review pass is worth asserting. It
-  // already carries a `.coderabbit.yaml` with `auto_review.enabled: true`;
-  // adding it here is what makes that a gated fact rather than a coincidence.
-  "create-nimbus-connector",
-];
 
 /** The branch PRs are expected to target across the org. */
 const EXPECTED_BASE = "main";
@@ -147,20 +128,21 @@ if (import.meta.main) {
   const strict = isStrict(process.argv.slice(2), process.env);
   const label = "audit:review-coverage";
 
-  // Reachability probe — same contract as cla-coverage. The gated repos are
-  // public, so a per-repo 404 unambiguously means "config absent" (a real
-  // finding) rather than "unauthorized"; the only fail-soft case is `gh` or the
-  // network being unavailable at all, which this single probe detects.
-  const probe = runGh(["gh", "api", "repos/nimbus-agent/Nimbus", "--jq", ".name"]);
-  if (!probe.ok) {
+  // The list is the reachability probe too — same contract as cla-coverage. The
+  // repos are public, so a per-repo 404 unambiguously means "config absent" (a
+  // real finding) rather than "unauthorized"; the only fail-soft case is `gh` or
+  // the network being unavailable at all, which this single call detects.
+  const active = listActiveRepos();
+  if (active === null) {
     const outcome = strictSkip(label, strict);
     if (outcome.code === 1) console.error(outcome.message);
     else console.warn(outcome.message);
     process.exit(outcome.code);
   }
 
+  const { repos, errors } = reposToAudit(active, WITHOUT_PR_SETUP);
   const live: Record<string, LiveConfig> = {};
-  for (const repo of GATED_REPOS) {
+  for (const repo of repos) {
     const res = runGh([
       "gh",
       "api",
@@ -190,10 +172,10 @@ if (import.meta.main) {
     live[repo] = parseConfig(Buffer.from(res.stdout.replace(/\s/g, ""), "base64").toString("utf8"));
   }
 
-  const result = diffReviewCoverage(GATED_REPOS, live);
-  if (!result.ok) {
-    for (const err of result.errors) console.error(`${label}: ${err}`);
+  errors.push(...diffReviewCoverage(repos, live).errors);
+  if (errors.length > 0) {
+    for (const err of errors) console.error(`${label}: ${err}`);
     process.exit(1);
   }
-  console.log(`${label}: OK (${GATED_REPOS.length} repos)`);
+  console.log(`${label}: OK (${repos.length} repos)`);
 }

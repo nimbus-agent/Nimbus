@@ -1,5 +1,6 @@
 // Real SQLite, a fake connector session. The rows the fake session returns have the shape of the
 // documented Vantage example row (documentation-shaped, never a live recording, never a real token).
+
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { DAY_MS, startOfUtcDay } from "../finops/cost-item-contract.ts";
@@ -10,70 +11,21 @@ import {
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
 import { __setFinopsSessionRunnerForTest, lastOkMsFromCursor } from "./finops-sync-transport.ts";
+import { vantageEffectiveGroupBy } from "./testing/cost-kit-test-helpers.ts";
 import { createVantageSyncable } from "./vantage-sync.ts";
+import {
+  costRows,
+  day,
+  fakeConnectorSession,
+  REC,
+  rowsOf,
+  type Seen,
+} from "./vantage-sync-test-helpers.ts";
 
 const TOKEN = "vantage-secret-token-do-not-leak";
 
-afterEach(() => {
-  __setFinopsSessionRunnerForTest(undefined);
-});
-
-interface Seen {
-  toolId: string;
-  args: Record<string, unknown>;
-}
-
-function day(offsetFromToday: number): string {
-  return new Date(startOfUtcDay(Date.now()) + offsetFromToday * DAY_MS).toISOString().slice(0, 10);
-}
-
-function costRows(services: readonly string[], days: number, amount = 10): unknown[] {
-  const rows: unknown[] = [];
-  for (const service of services) {
-    for (let d = days; d >= 1; d -= 1) {
-      rows.push({
-        accrued_at: day(-d),
-        amount: String(amount),
-        currency: "USD",
-        service,
-      });
-    }
-  }
-  return rows;
-}
-
-const REC = {
-  token: "rec_example_1",
-  type: "aws:ec2:co-rightsizing",
-  category: "ec2_compute_optimizer_recommender",
-  provider: "aws",
-  provider_account_id: "123456789012",
-  service: "Amazon EC2",
-  description: "Rightsize an over-provisioned EC2 instance",
-  documentation_url: null,
-  potential_savings: "100.00",
-  resources_affected_count: 3,
-  currency_code: "USD",
-  created_at: "2026-11-01T00:00:00Z",
-};
-
-function fakeSession(
-  replies: { costs: unknown[]; recommendations: unknown[] },
-  seen: Seen[] = [],
-  failOn?: string,
-) {
-  __setFinopsSessionRunnerForTest(async (_req, body) =>
-    body({
-      call: async (toolId, args) => {
-        seen.push({ toolId, args: args as Record<string, unknown> });
-        if (toolId === failOn) throw new Error("Vantage 429: rate limited");
-        const items = toolId === "vantage_cost_list" ? replies.costs : replies.recommendations;
-        return { content: [{ type: "text", text: JSON.stringify({ items, nextCursor: null }) }] };
-      },
-    }),
-  );
-  return seen;
-}
+/** The vault of the latest `setup()`, read when the fake connector answers (tests mutate it). */
+let liveEntries: Record<string, string> = {};
 
 function setup(vaultEntries: Record<string, string> = {}): {
   db: Database;
@@ -82,16 +34,32 @@ function setup(vaultEntries: Record<string, string> = {}): {
 } {
   const db = createMemoryIndexDb();
   const entries: Record<string, string> = { "vantage.api_token": TOKEN, ...vaultEntries };
+  liveEntries = entries;
   const ctx = syncTestContext(db, createStubVault(entries), "vantage");
   return { db, ctx, entries };
 }
 
-const rowsOf = (db: Database) =>
-  db
-    .query(
-      "SELECT id, type, title, modified_at, metadata FROM item WHERE service = 'vantage' ORDER BY id",
-    )
-    .all();
+/** The fake connector, grouping as the real one would with the vault's `group_by` and report token. */
+function fakeSession(
+  replies: Parameters<typeof fakeConnectorSession>[1],
+  seen: Seen[] = [],
+  failOn?: string,
+) {
+  return fakeConnectorSession(
+    () =>
+      vantageEffectiveGroupBy(
+        liveEntries["vantage.group_by"] ?? "",
+        liveEntries["vantage.cost_report_token"] ?? "",
+      ),
+    replies,
+    seen,
+    failOn,
+  );
+}
+
+afterEach(() => {
+  __setFinopsSessionRunnerForTest(undefined);
+});
 
 describe("createVantageSyncable", () => {
   test("a first sync with no cursor asks for 45 days, writes rows and returns a lastOkMs cursor", async () => {
@@ -276,7 +244,10 @@ describe("createVantageSyncable", () => {
 
   test("dropped cost rows are counted in a warning that carries no row content", async () => {
     fakeSession({
-      costs: [...costRows(["EC2"], 2), { accrued_at: "garbage", amount: "SECRET-AMOUNT" }, 7],
+      costs: costRows(["EC2"], 2),
+      // The connector skips an unreadable vendor row itself; these are rows that arrive in its shape
+      // but malformed, which the gateway re-checks.
+      shapedCosts: [{ date: "garbage", amount: "SECRET-AMOUNT", groups: [] }, 7],
       recommendations: [],
     });
     const { ctx } = setup();

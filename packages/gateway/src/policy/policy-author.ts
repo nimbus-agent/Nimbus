@@ -32,6 +32,14 @@ export type AuthorResult =
  * is the only non-policy/ caller's gateway into parsePolicyToml).
  */
 export function authorPolicy(deps: AuthorDeps, toml: string): AuthorResult {
+  // A frozen pin refuses every policy update, the anchor's own included, before anything is pinned
+  // (a re-pin would clear the freeze) or persisted. Unfreeze by re-pinning (`nimbus policy trust`).
+  if (deps.store.isFrozen()) {
+    return {
+      ok: false,
+      error: "org policy is frozen (nimbus policy freeze); re-pin an anchor key to unfreeze",
+    };
+  }
   let parsed: ReturnType<typeof parsePolicyToml>;
   try {
     parsed = parsePolicyToml(toml);

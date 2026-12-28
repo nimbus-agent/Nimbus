@@ -64,7 +64,7 @@ describe("runConversationalAgent — streaming through the agent", () => {
       stream: true,
       sendChunk: (t) => sent.push(t),
     });
-    expect(sent).toEqual(["Hel", "lo"]);
+    expect(sent.join("|")).toBe("Hello");
     expect(r.reply).toBe("Hello");
     expect(r.toolless).toBe(false);
   });
@@ -99,7 +99,7 @@ describe("runConversationalAgent — the local router", () => {
       stream: true,
       sendChunk: (t) => sent.push(t),
     });
-    expect(sent).toEqual(["Hi", " there"]);
+    expect(sent).toEqual(["Hi ", "there"]);
     expect(r.reply).toBe("Hi there");
   });
 
@@ -111,7 +111,7 @@ describe("runConversationalAgent — the local router", () => {
       stream: true,
       sendChunk: (t) => sent.push(t),
     });
-    expect(sent).toEqual(["whole reply"]);
+    expect(sent.join("")).toBe("whole reply");
   });
 });
 

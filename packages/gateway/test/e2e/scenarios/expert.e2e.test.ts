@@ -71,11 +71,18 @@ describe("nimbus expert (e2e, in-process)", () => {
   });
 
   test("zero HITL actions fired (structural)", () => {
-    const source = require("node:fs").readFileSync(
-      require("node:path").resolve(__dirname, "../../../src/agents/expert.ts"),
-      "utf8",
-    ) as string;
-    expect(source).not.toContain("ToolExecutor");
-    expect(source).not.toContain("HITL_REQUIRED");
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const agents = path.resolve(__dirname, "../../../src/agents");
+    // The agent is `expert.ts` and the lanes under `expert/`.
+    const lanes = (fs.readdirSync(path.join(agents, "expert")) as string[])
+      .filter((f) => !f.endsWith(".test.ts"))
+      .map((f) => path.join("expert", f));
+    expect(lanes.length).toBeGreaterThan(0);
+    for (const file of ["expert.ts", ...lanes]) {
+      const source = fs.readFileSync(path.join(agents, file), "utf8") as string;
+      expect(source, file).not.toContain("ToolExecutor");
+      expect(source, file).not.toContain("HITL_REQUIRED");
+    }
   });
 });

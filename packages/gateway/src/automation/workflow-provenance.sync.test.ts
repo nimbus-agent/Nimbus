@@ -74,7 +74,16 @@ describe("provenance is constructed only by the workflow write step", () => {
   });
 
   test("the model door and the MCP act door build their actions without the owner-workflow shape", () => {
-    for (const door of ["engine/connector-write-agent-tools.ts", "mcp-sink/capture-act.ts"]) {
+    // The model door is its facade and the modules of its folder.
+    const doorModules = files
+      .map((f) => f.rel)
+      .filter((rel) => rel.startsWith("engine/connector-write-agent-tools/"));
+    expect(doorModules.length).toBeGreaterThan(0);
+    for (const door of [
+      "engine/connector-write-agent-tools.ts",
+      ...doorModules,
+      "mcp-sink/capture-act.ts",
+    ]) {
       const code = files.find((f) => f.rel === door)?.code;
       expect(code, door).toBeDefined();
       expect(/\bWorkflowProvenance\b|owner_workflow|\bfieldSources\b/.test(code ?? ""), door).toBe(

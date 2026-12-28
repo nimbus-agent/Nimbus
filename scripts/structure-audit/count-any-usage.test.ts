@@ -40,6 +40,11 @@ describe("stripComments", () => {
 });
 
 describe("countAnyInSource", () => {
+  test("a member called any is not the type", () => {
+    expect(countAnyInSource("AbortSignal.any([a, b]); Promise.any(list);")).toBe(0);
+    expect(countAnyInSource("type T = [...any[]];")).toBe(1);
+  });
+
   test("counts type annotation", () => {
     expect(countAnyInSource("const x: any = 1;")).toBe(1);
   });

@@ -75,17 +75,14 @@ describe("ensureGoogleDriveMcp passes the token's scopes to Gmail only", () => {
     const scopes = [
       "https://www.googleapis.com/auth/gmail.readonly",
       "https://www.googleapis.com/auth/gmail.modify",
+      "https://www.googleapis.com/auth/drive.readonly",
+      "https://www.googleapis.com/auth/meetings.space.readonly",
     ];
     await ensureGoogleDriveMcp(spawnCtx(await sharedGoogleVault(scopes)));
     const s = servers();
-    expect(Object.keys(s).sort()).toEqual([
-      "gmail",
-      "google_drive",
-      "google_meet",
-      "google_photos",
-    ]);
+    expect(Object.keys(s).sort()).toEqual(["gmail", "google_drive", "google_meet"]);
     expect(s["gmail"]?.env?.["GOOGLE_OAUTH_SCOPES"]).toBe(scopes.join(" "));
-    for (const id of ["google_drive", "google_photos", "google_meet"]) {
+    for (const id of ["google_drive", "google_meet"]) {
       expect(Object.hasOwn(s[id]?.env ?? {}, "GOOGLE_OAUTH_SCOPES"), id).toBe(false);
       expect(s[id]?.env?.["GOOGLE_OAUTH_ACCESS_TOKEN"], id).toBe("tok");
     }
@@ -171,7 +168,11 @@ describe("google_calendar is own-key-only at the bundle", () => {
   });
 
   test("no own key: a shared google.oauth holding calendar neither starts Calendar nor lends it scopes", async () => {
-    await ensureGoogleDriveMcp(spawnCtx(await sharedGoogleVault([CALENDAR])));
-    expect(Object.keys(servers())).not.toContain("google_calendar");
+    await ensureGoogleDriveMcp(
+      spawnCtx(
+        await sharedGoogleVault(["https://www.googleapis.com/auth/gmail.readonly", CALENDAR]),
+      ),
+    );
+    expect(Object.keys(servers())).toEqual(["gmail"]);
   });
 });

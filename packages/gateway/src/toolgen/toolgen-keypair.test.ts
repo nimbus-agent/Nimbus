@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { isMatchingKeypair } from "../util/ed25519.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   ensureToolgenKeypair,
+  rotateToolgenKeypair,
   signArtifact,
   TOOLGEN_SIGNING_PRIVKEY,
   TOOLGEN_SIGNING_PUBKEY,
@@ -115,5 +117,32 @@ describe("toolgen-keypair", () => {
     expect(result).toBeDefined();
     expect(result?.privkeyB64).not.toBe(privkeyB64);
     expect(result?.privkeyB64).not.toBe("not-valid-base64-!!!");
+  });
+});
+
+describe("rotateToolgenKeypair", () => {
+  test("replaces a valid pair: an artifact signed before no longer verifies under the new key", async () => {
+    const vault = new FakeVault();
+    const old = await ensureToolgenKeypair(vault);
+    const signed = await signArtifact(vault, "canonical");
+    expect(await rotateToolgenKeypair(vault)).toBe(true);
+    const priv = (await vault.get(TOOLGEN_SIGNING_PRIVKEY)) ?? "";
+    const pub = (await vault.get(TOOLGEN_SIGNING_PUBKEY)) ?? "";
+    expect(priv).not.toBe(old.privkeyB64);
+    expect(pub).not.toBe(old.pubkeyB64);
+    expect(isMatchingKeypair(priv, pub)).toBe(true);
+    expect(verifyArtifactSignature("canonical", signed.sigB64, pub)).toBe(false);
+    const resigned = await signArtifact(vault, "canonical");
+    expect(verifyArtifactSignature("canonical", resigned.sigB64, pub)).toBe(true);
+  });
+  test("returns false when no pair existed, and still writes one", async () => {
+    const vault = new FakeVault();
+    expect(await rotateToolgenKeypair(vault)).toBe(false);
+    expect(
+      isMatchingKeypair(
+        (await vault.get(TOOLGEN_SIGNING_PRIVKEY)) ?? "",
+        (await vault.get(TOOLGEN_SIGNING_PUBKEY)) ?? "",
+      ),
+    ).toBe(true);
   });
 });

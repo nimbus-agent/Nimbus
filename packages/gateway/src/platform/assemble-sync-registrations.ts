@@ -1,3 +1,6 @@
+import type { Database } from "bun:sqlite";
+import type { NimbusMondayToml } from "../config/monday-toml.ts";
+import type { DiscordHistoryDays } from "../config/nimbus-toml-discord.ts";
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
 import { createAirflowSyncable } from "../connectors/airflow-sync.ts";
 import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
@@ -15,9 +18,7 @@ import { createCloudwatchSyncable } from "../connectors/cloudwatch-sync.ts";
 import { createCodemagicSyncable } from "../connectors/codemagic-sync.ts";
 import { createConfluenceSyncable } from "../connectors/confluence-sync.ts";
 import { createDagsterSyncable } from "../connectors/dagster-sync.ts";
-import { createDatabricksSyncable } from "../connectors/databricks-sync.ts";
 import { createDatadogSyncable } from "../connectors/datadog-sync.ts";
-import { createDbtSyncable } from "../connectors/dbt-sync.ts";
 import { createDependencytrackSyncable } from "../connectors/dependencytrack-sync.ts";
 import { createDiscordSyncable } from "../connectors/discord-sync.ts";
 import { createElasticsearchSyncable } from "../connectors/elasticsearch-sync.ts";
@@ -34,7 +35,6 @@ import { createGmailSyncable } from "../connectors/gmail-sync.ts";
 import { createGoogleCalendarSyncable } from "../connectors/google-calendar-sync.ts";
 import { createGoogleDriveSyncable } from "../connectors/google-drive-sync.ts";
 import { createGoogleMeetSyncable } from "../connectors/google-meet-sync.ts";
-import { createGooglePhotosSyncable } from "../connectors/google-photos-sync.ts";
 import { createGrafanaSyncable } from "../connectors/grafana-sync.ts";
 import { createGreenhouseSyncable } from "../connectors/greenhouse-sync.ts";
 import { createHubspotSyncable } from "../connectors/hubspot-sync.ts";
@@ -43,15 +43,12 @@ import { createIntercomSyncable } from "../connectors/intercom-sync.ts";
 import { createJenkinsSyncable } from "../connectors/jenkins-sync.ts";
 import { createJiraSyncable } from "../connectors/jira-sync.ts";
 import { createKubernetesSyncable } from "../connectors/kubernetes-sync.ts";
-import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { createLeverSyncable } from "../connectors/lever-sync.ts";
 import { createLinearSyncable } from "../connectors/linear-sync.ts";
-import { createLookerSyncable } from "../connectors/looker-sync.ts";
 import { createMendeleySyncable } from "../connectors/mendeley-sync.ts";
 import { createMercurySyncable } from "../connectors/mercury-sync.ts";
-import { createMetabaseSyncable } from "../connectors/metabase-sync.ts";
 import { createMiroSyncable } from "../connectors/miro-sync.ts";
-import { createMlflowSyncable } from "../connectors/mlflow-sync.ts";
+import { createMondaySyncable } from "../connectors/monday-sync.ts";
 import { createNetlifySyncable } from "../connectors/netlify-sync.ts";
 import { createNewrelicSyncable } from "../connectors/newrelic-sync.ts";
 import { createNotionSyncable } from "../connectors/notion-sync.ts";
@@ -59,7 +56,6 @@ import { createOneDriveSyncable } from "../connectors/onedrive-sync.ts";
 import { createOutlookSyncable } from "../connectors/outlook-sync.ts";
 import { createPagerdutySyncable } from "../connectors/pagerduty-sync.ts";
 import { createPipedriveSyncable } from "../connectors/pipedrive-sync.ts";
-import { createPowerBiSyncable } from "../connectors/powerbi-sync.ts";
 import { createPrefectSyncable } from "../connectors/prefect-sync.ts";
 import { createRaindropSyncable } from "../connectors/raindrop-sync.ts";
 import { createRampSyncable } from "../connectors/ramp-sync.ts";
@@ -67,13 +63,10 @@ import { createSagemakerSyncable } from "../connectors/sagemaker-sync.ts";
 import { createSalesforceSyncable } from "../connectors/salesforce-sync.ts";
 import { createSentrySyncable } from "../connectors/sentry-sync.ts";
 import { createSlackSyncable } from "../connectors/slack-sync.ts";
-import { createSnowflakeSyncable } from "../connectors/snowflake-sync.ts";
 import { createSnykSyncable } from "../connectors/snyk-sync.ts";
 import { createSonarqubeSyncable } from "../connectors/sonarqube-sync.ts";
 import { createStackOverflowSyncable } from "../connectors/stackoverflow-sync.ts";
 import { createStripeSyncable } from "../connectors/stripe-sync.ts";
-import { createSupersetSyncable } from "../connectors/superset-sync.ts";
-import { createTableauSyncable } from "../connectors/tableau-sync.ts";
 import { createTeamsSyncable } from "../connectors/teams-sync.ts";
 import { createTestflightSyncable } from "../connectors/testflight-sync.ts";
 import { createVercelSyncable } from "../connectors/vercel-sync.ts";
@@ -83,49 +76,50 @@ import { createZendeskSyncable } from "../connectors/zendesk-sync.ts";
 import { createZoomSyncable } from "../connectors/zoom-sync.ts";
 import { createZoteroSyncable } from "../connectors/zotero-sync.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
+import { syncNeedsNoChild } from "../sync/types.ts";
+import { registerDataPlatformSyncables } from "./assemble-sync-registrations-data-platform.ts";
 import { registerLocalDataSyncables } from "./assemble-sync-registrations-local-data.ts";
 import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
 import { registerSecuritySyncables } from "./assemble-sync-registrations-security.ts";
 
 export type ConnectorMeshSyncableOptions = {
+  /** For the one sync that stores no items (I73). */
+  db: Database;
   pagerdutyMaxPagesPerSync: number;
   workdayConfig: NimbusWorkdayToml;
+  /** `[connectors.discord] history_days`. */
+  discordHistoryDays: DiscordHistoryDays;
+  /** `[monday]`, read per sync; absent means the defaults. */
+  mondayConfig?: () => NimbusMondayToml;
   /** `[briefing] snapshot_interval_minutes`, read per sync (Phase 10 MB1); absent means 15. */
   briefingSnapshotIntervalMinutes?: () => number;
   /** `[finops] max_series`, read per sync (Phase 10 FO2); absent means 500. */
   finops?: FinopsSyncOptions;
   /** `[ci.service.*] feature_flags`, read per sync, for Unleash's bound-flag change times. */
-  flagBindings?: Parameters<typeof registerFlagSyncables>[2];
+  flagBindings?: Parameters<typeof registerFlagSyncables>[1];
 };
 
 export function registerConnectorMeshSyncables(
   syncScheduler: Pick<SyncScheduler, "register">,
-  connectorMesh: LazyConnectorMesh,
   options: ConnectorMeshSyncableOptions,
 ): void {
-  const phase3 = () => connectorMesh.ensurePhase3BundleRunning();
   const snapshotInterval =
     options.briefingSnapshotIntervalMinutes === undefined
       ? {}
       : { snapshotIntervalMinutes: options.briefingSnapshotIntervalMinutes };
   syncScheduler.register(
     createGoogleDriveSyncable({
-      ensureGoogleDriveRunning: () => connectorMesh.ensureGoogleDriveRunning(),
+      ensureGoogleDriveRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGmailSyncable({
-      ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createGooglePhotosSyncable({
-      ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
+      ensureGoogleMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGoogleMeetSyncable({
-      ensureGoogleMcpRunning: () => connectorMesh.ensureGoogleDriveRunning(),
+      ensureGoogleMcpRunning: syncNeedsNoChild,
     }),
   );
   // No mesh option: Calendar calls the REST API with its own token, so a 5-minute cadence never
@@ -133,369 +127,348 @@ export function registerConnectorMeshSyncables(
   syncScheduler.register(createGoogleCalendarSyncable());
   syncScheduler.register(
     createOneDriveSyncable({
-      ensureMicrosoftMcpRunning: () => connectorMesh.ensureMicrosoftBundleRunning(),
+      ensureMicrosoftMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createOutlookSyncable({
-      ensureMicrosoftMcpRunning: () => connectorMesh.ensureMicrosoftBundleRunning(),
+      ensureMicrosoftMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGithubSyncable({
-      ensureGithubMcpRunning: () => connectorMesh.ensureGithubRunning(),
+      ensureGithubMcpRunning: syncNeedsNoChild,
       ...snapshotInterval,
     }),
   );
   syncScheduler.register(
     createGithubActionsSyncable({
-      ensureGithubMcpRunning: () => connectorMesh.ensureGithubRunning(),
+      ensureGithubMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGitlabSyncable({
-      ensureGitlabMcpRunning: () => connectorMesh.ensureGitlabRunning(),
+      ensureGitlabMcpRunning: syncNeedsNoChild,
       ...snapshotInterval,
     }),
   );
   syncScheduler.register(
     createBitbucketSyncable({
-      ensureBitbucketMcpRunning: () => connectorMesh.ensureBitbucketRunning(),
+      ensureBitbucketMcpRunning: syncNeedsNoChild,
       ...snapshotInterval,
     }),
   );
   syncScheduler.register(
     createSlackSyncable({
-      ensureSlackMcpRunning: () => connectorMesh.ensureSlackRunning(),
+      ensureSlackMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createTeamsSyncable({
-      ensureMicrosoftMcpRunning: () => connectorMesh.ensureMicrosoftBundleRunning(),
+      ensureMicrosoftMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createLinearSyncable({
-      ensureLinearMcpRunning: () => connectorMesh.ensureLinearRunning(),
+      ensureLinearMcpRunning: syncNeedsNoChild,
       ...snapshotInterval,
     }),
   );
   syncScheduler.register(
+    createMondaySyncable({
+      ensureMondayMcpRunning: syncNeedsNoChild,
+      ...(options.mondayConfig === undefined ? {} : { config: options.mondayConfig }),
+    }),
+  );
+  syncScheduler.register(
     createJiraSyncable({
-      ensureJiraMcpRunning: () => connectorMesh.ensureJiraRunning(),
+      ensureJiraMcpRunning: syncNeedsNoChild,
       ...snapshotInterval,
     }),
   );
   syncScheduler.register(
     createNotionSyncable({
-      ensureNotionMcpRunning: () => connectorMesh.ensureNotionRunning(),
+      ensureNotionMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createMendeleySyncable({
-      ensureMendeleyMcpRunning: () => connectorMesh.ensureMendeleyRunning(),
+      ensureMendeleyMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createWorkdaySyncable({
-      ensureWorkdayMcpRunning: () => connectorMesh.ensureWorkdayRunning(),
+      ensureWorkdayMcpRunning: syncNeedsNoChild,
       loadWorkdayConfig: () => options.workdayConfig,
     }),
   );
   syncScheduler.register(
     createConfluenceSyncable({
-      ensureConfluenceMcpRunning: () => connectorMesh.ensureConfluenceRunning(),
+      ensureConfluenceMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createDiscordSyncable({
-      ensureDiscordMcpRunning: () => connectorMesh.ensureDiscordRunning(),
+      ensureDiscordMcpRunning: syncNeedsNoChild,
+      historyDays: options.discordHistoryDays,
     }),
   );
   syncScheduler.register(
     createJenkinsSyncable({
-      ensureJenkinsMcpRunning: () => connectorMesh.ensureJenkinsRunning(),
+      ensureJenkinsMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createCircleciSyncable({
-      ensureCircleciMcpRunning: () => connectorMesh.ensureCircleciRunning(),
+      ensureCircleciMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createPagerdutySyncable({
-      ensurePagerdutyMcpRunning: () => connectorMesh.ensurePagerdutyRunning(),
+      ensurePagerdutyMcpRunning: syncNeedsNoChild,
       maxPagesPerSync: options.pagerdutyMaxPagesPerSync,
     }),
   );
   syncScheduler.register(
     createKubernetesSyncable({
-      ensureKubernetesMcpRunning: () => connectorMesh.ensureKubernetesRunning(),
+      ensureKubernetesMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createAwsSyncable({
-      ensureAwsMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureAwsMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createAzureSyncable({
-      ensureAzureMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureAzureMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGcpSyncable({
-      ensureGcpMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureGcpMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createBigquerySyncable({
-      ensureBigqueryMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureBigqueryMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createAthenaSyncable({
-      ensureAthenaMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureAthenaMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createCloudwatchSyncable({
-      ensureCloudwatchMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureCloudwatchMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createSagemakerSyncable({
-      ensureSagemakerMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureSagemakerMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createCloudLoggingSyncable({
-      ensureCloudLoggingMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureCloudLoggingMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createVertexAiSyncable({
-      ensureVertexAiMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureVertexAiMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createIacSyncable({
-      ensureIacMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureIacMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGrafanaSyncable({
-      ensureGrafanaMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureGrafanaMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createSentrySyncable({
-      ensureSentryMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureSentryMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createNewrelicSyncable({
-      ensureNewrelicMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureNewrelicMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createDatadogSyncable({
-      ensureDatadogMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureDatadogMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createSnykSyncable({
-      ensureSnykMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureSnykMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createBitriseSyncable({
-      ensureBitriseMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureBitriseMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createCodemagicSyncable({
-      ensureCodemagicMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureCodemagicMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createTestflightSyncable({
-      ensureTestflightMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureTestflightMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createFirebaseSyncable({
-      ensureFirebaseMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureFirebaseMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createSonarqubeSyncable({
-      ensureSonarqubeMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureSonarqubeMcpRunning: syncNeedsNoChild,
     }),
   );
-  registerSecuritySyncables(syncScheduler, phase3);
-  registerFlagSyncables(syncScheduler, phase3, options.flagBindings);
+  registerSecuritySyncables(syncScheduler, options.db);
+  registerFlagSyncables(syncScheduler, options.flagBindings);
   syncScheduler.register(
     createArgocdSyncable({
-      ensureArgocdMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureArgocdMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createFluxSyncable({
-      ensureFluxMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureFluxMcpRunning: syncNeedsNoChild,
     }),
   );
-  syncScheduler.register(
-    createDbtSyncable({
-      ensureDbtMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createMetabaseSyncable({
-      ensureMetabaseMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(createSnowflakeSyncable());
-  syncScheduler.register(createTableauSyncable());
-  syncScheduler.register(createLookerSyncable());
-  syncScheduler.register(createPowerBiSyncable());
-  syncScheduler.register(
-    createSupersetSyncable({
-      ensureSupersetMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createDatabricksSyncable({
-      ensureDatabricksMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createMlflowSyncable({
-      ensureMlflowMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
+  registerDataPlatformSyncables(syncScheduler);
   syncScheduler.register(
     createVercelSyncable({
-      ensureVercelMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureVercelMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createNetlifySyncable({
-      ensureNetlifyMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureNetlifyMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createStripeSyncable({
-      ensureStripeMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureStripeMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createMercurySyncable({
-      ensureMercuryMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureMercuryMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createRaindropSyncable({
-      ensureRaindropMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureRaindropMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createIntercomSyncable({
-      ensureIntercomMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureIntercomMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createZendeskSyncable({
-      ensureZendeskMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureZendeskMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createLeverSyncable({
-      ensureLeverMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureLeverMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createGreenhouseSyncable({
-      ensureGreenhouseMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureGreenhouseMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createPipedriveSyncable({
-      ensurePipedriveMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensurePipedriveMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createStackOverflowSyncable({
-      ensureStackOverflowMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureStackOverflowMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createZoomSyncable({
-      ensureZoomMcpRunning: () => connectorMesh.ensureZoomRunning(),
+      ensureZoomMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createHubspotSyncable({
-      ensureHubspotMcpRunning: () => connectorMesh.ensureHubspotRunning(),
+      ensureHubspotMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createMiroSyncable({
-      ensureMiroMcpRunning: () => connectorMesh.ensureMiroRunning(),
+      ensureMiroMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createCanvaSyncable({
-      ensureCanvaMcpRunning: () => connectorMesh.ensureCanvaRunning(),
+      ensureCanvaMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createFigmaSyncable({
-      ensureFigmaMcpRunning: () => connectorMesh.ensureFigmaRunning(),
+      ensureFigmaMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createSalesforceSyncable({
-      ensureSalesforceMcpRunning: () => connectorMesh.ensureSalesforceRunning(),
+      ensureSalesforceMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createZoteroSyncable({
-      ensureZoteroMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureZoteroMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createDependencytrackSyncable({
-      ensureDependencytrackMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureDependencytrackMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createElasticsearchSyncable({
-      ensureElasticsearchMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureElasticsearchMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createAirflowSyncable({
-      ensureAirflowMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureAirflowMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createPrefectSyncable({
-      ensurePrefectMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensurePrefectMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createDagsterSyncable({
-      ensureDagsterMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureDagsterMcpRunning: syncNeedsNoChild,
     }),
   );
   syncScheduler.register(
     createRampSyncable({
-      ensureRampMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
+      ensureRampMcpRunning: syncNeedsNoChild,
     }),
   );
-  registerMailSyncables(syncScheduler, connectorMesh);
-  registerLocalDataSyncables(syncScheduler, connectorMesh);
+  registerMailSyncables(syncScheduler);
+  registerLocalDataSyncables(syncScheduler);
   registerCatalogAndQualitySyncables(syncScheduler);
   registerFinopsSyncables(syncScheduler, options.finops);
 }

@@ -1,4 +1,13 @@
+import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { parseDurationToMs } from "../lib/parse-duration.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import {
+  runShareCreateInteractive,
+  runShareForwardInteractive,
+  type ShareCreateArgs,
+  type ShareSinkArg,
+  shareInteractiveDeps,
+} from "./share-approval.ts";
 
 /**
  * Render the provenance attribution chip for a received/forwarded share (spec §9.3).
@@ -10,18 +19,7 @@ function formatAttributionChipInline(p: { originLabel: string; hops: number }): 
   return `forwarded from ${p.originLabel}, ${p.hops} ${unit} away`;
 }
 
-export type ShareSinkArg =
-  | { readonly type: "file"; readonly path?: string }
-  | { readonly type: "http" }
-  | { readonly type: "peer"; readonly peerId: string };
-
-export interface ShareCreateArgs {
-  readonly sessionId: string;
-  readonly sink: ShareSinkArg;
-  readonly expiresMs: number | null;
-  readonly redact: readonly string[];
-  readonly asRecipe: boolean;
-}
+export type { ShareCreateArgs, ShareSinkArg } from "./share-approval.ts";
 
 /** Minimal client surface used by the share dispatcher — satisfied by IPCClient. */
 export interface ShareIpc {
@@ -43,13 +41,14 @@ const CREATE_USAGE =
   "Usage: nimbus share create <session-id> [--out <file> | --http | --to-peer <id>]";
 const FORWARD_USAGE = "Usage: nimbus share forward <contentHash> --to-peer <peerId>";
 
-const DURATION = /^(\d+)([smhd])$/;
-function parseDuration(s: string): number | null {
-  const m = DURATION.exec(s);
-  if (m === null) return null;
-  const n = Number.parseInt(m[1] ?? "0", 10);
-  const unit = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] ?? "s"] ?? 1000;
-  return n * unit;
+/**
+ * `--expires` in milliseconds from now. A value that cannot be read, or that is no time at all, is
+ * refused: the gateway takes a missing expiry for "never expires".
+ */
+function parseExpiry(raw: string): number {
+  const ms = parseDurationToMs(raw);
+  if (ms <= 0) throw new Error(`--expires ${raw} is no time at all (use e.g. 12h, 7d)`);
+  return ms;
 }
 
 export function parseShareCreateArgs(args: readonly string[]): ShareCreateArgs {
@@ -87,7 +86,7 @@ export function parseShareCreateArgs(args: readonly string[]): ShareCreateArgs {
   return {
     sessionId,
     sink,
-    expiresMs: exp === undefined ? null : parseDuration(exp),
+    expiresMs: exp === undefined ? null : parseExpiry(exp),
     redact,
     asRecipe: args.includes("--as-recipe"),
   };
@@ -155,22 +154,6 @@ interface ShareRecordRow {
   readonly createdAt: number;
 }
 
-async function runShareCreate(c: ShareIpc, a: ShareCreateArgs): Promise<void> {
-  const r = await c.call<{ status: string; contentHash?: string }>("share.create", {
-    sessionId: a.sessionId,
-    kind: a.asRecipe ? "recipe" : "transcript",
-    sink: a.sink,
-    expiresMs: a.expiresMs,
-    redact: a.redact,
-  });
-  if (r.status === "ok") {
-    console.log(`Shared: ${r.contentHash ?? "(no content hash)"}`);
-  } else {
-    console.log(`Share ${r.status}`);
-    process.exitCode = 1;
-  }
-}
-
 async function runShareList(c: ShareIpc, all: boolean): Promise<void> {
   const { shares } = await c.call<{ shares: ShareRecordRow[] }>("share.list", {
     includeExpired: all,
@@ -203,37 +186,26 @@ async function runShareApproval(c: ShareIpc, approve: boolean, requestId: string
   console.log(r.matched ? `${verb} ${requestId}` : "no pending share request with that id");
 }
 
-async function runShareForward(c: ShareIpc, contentHash: string, peerId: string): Promise<void> {
-  const r = await c.call<{ status: string; delivered?: boolean }>("federation.shareForward", {
-    contentHash,
-    recipient: peerId,
-  });
-  if (r.status === "rejected") {
-    console.log(`rejected ${contentHash} (owner did not approve the forward)`);
-    return;
-  }
-  console.log(
-    r.delivered
-      ? `delivered ${contentHash}`
-      : `queued ${contentHash} (recipient not yet paired — will deliver on first pair)`,
-  );
-}
-
 async function runShareInbox(c: ShareIpc, all: boolean): Promise<void> {
   const { inbox } = await c.call<{
     inbox: Array<{ contentHash: string; kind: string; originLabel: string; hops: number }>;
   }>("share.inbox", { all });
+  if (inbox.length === 0) {
+    console.log("No received shares.");
+    return;
+  }
   for (const row of inbox) {
     const chip = formatAttributionChipInline({ originLabel: row.originLabel, hops: row.hops });
     console.log(`${chip}  ${row.contentHash}  ${row.kind}`);
   }
 }
 
+/** The subcommands that raise no approval; `create` and `forward` answer theirs (share-approval.ts). */
+export type DirectShareCommand = Exclude<ShareCommand, { kind: "create" | "forward" }>;
+
 /** Execute a parsed share subcommand over an injected client (test entry point + runtime path). */
-export async function runShareCommand(client: ShareIpc, cmd: ShareCommand): Promise<void> {
+export async function runShareCommand(client: ShareIpc, cmd: DirectShareCommand): Promise<void> {
   switch (cmd.kind) {
-    case "create":
-      return runShareCreate(client, cmd.create);
     case "list":
       return runShareList(client, cmd.all);
     case "prune":
@@ -242,8 +214,6 @@ export async function runShareCommand(client: ShareIpc, cmd: ShareCommand): Prom
       return runSharePubkey(client);
     case "approval":
       return runShareApproval(client, cmd.approve, cmd.requestId);
-    case "forward":
-      return runShareForward(client, cmd.contentHash, cmd.peerId);
     case "inbox":
       return runShareInbox(client, cmd.all);
   }
@@ -258,7 +228,17 @@ export async function runShare(args: string[]): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  await withGatewayIpc((c) => runShareCommand(c, cmd));
+  if (cmd.kind === "create") return runShareCreateInteractive(shareInteractiveDeps, cmd.create);
+  if (cmd.kind === "forward") {
+    return runShareForwardInteractive(shareInteractiveDeps, cmd.contentHash, cmd.peerId);
+  }
+  await withGatewayIpc((c) => runShareOverClient(c, cmd));
+}
+
+/** Any other share subcommand: declares the connection as the CLI first, then runs it. */
+export async function runShareOverClient(c: ShareIpc, cmd: DirectShareCommand): Promise<void> {
+  await declareCliClientKind(c);
+  await runShareCommand(c, cmd);
 }
 
 interface ReplayStepShape {

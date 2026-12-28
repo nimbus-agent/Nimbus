@@ -6,13 +6,14 @@
 // found". Boots a real gateway subprocess (`gateway-runner.ts`) and drives it with a minimal
 // JSON-RPC client — no mocks at the IPC layer.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { proofKeyFileName } from "../../../src/ipc/proof/ipc-proof-crypto.ts";
 import { proveConnection } from "../../../src/ipc/testing/prove-connection.test-helpers.ts";
+import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
 
 const RUNNER = join(import.meta.dir, "gateway-runner.ts");
 
@@ -152,6 +153,9 @@ export async function startRealGateway(
 }> {
   const tmp = mkdtempSync(join(tmpdir(), `nimbus-e2e-${tag}-`));
   const paths = {
+    runtimeDir: join(tmp, "data"),
+    baseConfigDir: join(tmp, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(tmp, "config"),
     dataDir: join(tmp, "data"),
     logDir: join(tmp, "logs"),
@@ -200,7 +204,7 @@ export async function startRealGateway(
     );
   } catch (e) {
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true });
+    rmDirWithRetry(tmp);
     throw new Error(
       `${e instanceof Error ? e.message : String(e)}\n--- gateway output ---\n${log.slice(-4000)}`,
     );
@@ -221,7 +225,7 @@ export async function startRealGateway(
       } catch {
         // best-effort — the process is being torn down regardless
       }
-      rmSync(tmp, { recursive: true, force: true });
+      rmDirWithRetry(tmp);
     },
   };
 }

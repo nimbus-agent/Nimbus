@@ -15,7 +15,20 @@ import {
 import { INCIDENT_FRESHNESS_HEADING, renderIncidentFreshness } from "./incident-render.ts";
 import { UPDATE_TEXT_HEADING, updateTextBlock } from "./incident-update-brief-render.ts";
 import {
+  ACCESS_BOUNDS_HEADING,
+  ACCESS_NOT_JUDGED_HEADING,
+  ACCESS_UNUSED_HEADING,
+  accessReviewReservedBlocks,
+  DEPS_PULL_REQUESTS_HEADING,
+  DEPS_VERDICT_FACTS_HEADING,
+  depsUpdateReservedBlocks,
   GLOSSARY_TERMS_HEADING,
+  POSTURE_CLOUD_HEADING,
+  POSTURE_COVERAGE_HEADING,
+  POSTURE_IAC_HEADING,
+  POSTURE_RUNTIME_HEADING,
+  POSTURE_TOP_HEADING,
+  postureReservedBlocks,
   renderGaps,
   renderGlossaryTermsSection,
   renderNegotiateEvidenceSection,
@@ -23,9 +36,16 @@ import {
   SECURITY_BY_SERVICE_HEADING,
   SECURITY_COVERAGE_HEADING,
   SECURITY_FIXABLE_HEADING,
+  SECURITY_INCIDENT_HEADINGS,
   SECURITY_TOP_HEADING,
   SECURITY_UNATTRIBUTED_HEADING,
+  SUPPLY_CHANGES_HEADING,
+  SUPPLY_FILES_HEADING,
+  SUPPLY_LICENSES_HEADING,
+  SUPPLY_PROVENANCE_HEADING,
+  securityIncidentReservedBlocks,
   securityReservedBlocks,
+  supplyChainReservedBlocks,
 } from "./render.ts";
 
 /** A disclosure-only section held back from the model and re-attached verbatim (I31). */
@@ -85,6 +105,30 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
       SECURITY_COVERAGE_HEADING,
       GAPS_HEADING,
     ],
+    supply_chain: [
+      SUPPLY_CHANGES_HEADING,
+      SUPPLY_FILES_HEADING,
+      SUPPLY_PROVENANCE_HEADING,
+      SUPPLY_LICENSES_HEADING,
+      GAPS_HEADING,
+    ],
+    access_review: [
+      ACCESS_UNUSED_HEADING,
+      ACCESS_NOT_JUDGED_HEADING,
+      ACCESS_BOUNDS_HEADING,
+      GAPS_HEADING,
+    ],
+    security_incident: [...Object.values(SECURITY_INCIDENT_HEADINGS), GAPS_HEADING],
+    posture: [
+      POSTURE_TOP_HEADING,
+      POSTURE_CLOUD_HEADING,
+      POSTURE_RUNTIME_HEADING,
+      POSTURE_IAC_HEADING,
+      POSTURE_COVERAGE_HEADING,
+      GAPS_HEADING,
+    ],
+    // U9: `## Verdict` is the one rewritable section; the per-PR evidence, the score facts and the gaps are not.
+    deps_update: [DEPS_PULL_REQUESTS_HEADING, DEPS_VERDICT_FACTS_HEADING, GAPS_HEADING],
     briefing: [GAPS_HEADING, BRIEFING_FRESHNESS_HEADING],
     incident: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
     incident_data: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
@@ -194,6 +238,11 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
     );
   }
   if (brief.kind === "security") blocks.push(...securityReservedBlocks(brief));
+  if (brief.kind === "supply_chain") blocks.push(...supplyChainReservedBlocks(brief));
+  if (brief.kind === "access_review") blocks.push(...accessReviewReservedBlocks(brief));
+  if (brief.kind === "posture") blocks.push(...postureReservedBlocks(brief));
+  if (brief.kind === "security_incident") blocks.push(...securityIncidentReservedBlocks(brief));
+  if (brief.kind === "deps_update") blocks.push(...depsUpdateReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {
     // Only in list mode. `term` mode renders one entry as prose the model is meant to improve,
     // and `miss` has no entries at all — reserving a heading neither of them emits would leave

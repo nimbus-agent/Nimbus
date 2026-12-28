@@ -54,6 +54,18 @@ export type SearchRetrieval = {
   readonly partial: "local_timeout" | "remote_timeout" | null;
   /** Present only while a background embedding pass is running; results may then be incomplete. */
   readonly backfill: BackfillPassProgress | null;
+  /**
+   * Set only on a vector-ranked result with at least one item, when no item searched holds a word
+   * of the query: every item shown is then a nearest neighbour by meaning, not a match.
+   */
+  readonly noKeywordMatch?: true;
+  /**
+   * Set only on a vector-ranked result: how many items in scope the keyword arm found (see
+   * `HybridSearchOutcome.keywordMatches`). The vector arm returns nearest neighbours for every
+   * query, so the length of a vector-ranked result says how many were asked for, not how many
+   * match; this is the count of items that hold words of the query.
+   */
+  readonly keywordMatches?: number;
 };
 
 export type SearchRankedResult = {
@@ -106,6 +118,28 @@ export function retrievalFromOutcome(
   };
 }
 
+/**
+ * Adds the keyword arm's facts to a vector-ranked result: {@link SearchRetrieval.keywordMatches}
+ * always, {@link SearchRetrieval.noKeywordMatch} where it is true. A result with no item has
+ * nothing to qualify, and without a query vector there is no nearest neighbour to mistake for a
+ * match, so a keyword-only result is returned as it is.
+ */
+export function withKeywordFacts(
+  r: SearchRetrieval,
+  facts: {
+    readonly noKeywordMatch: boolean;
+    readonly keywordMatches: number;
+    readonly shown: number;
+  },
+): SearchRetrieval {
+  if (!r.vectorRanked) return r;
+  return {
+    ...r,
+    keywordMatches: facts.keywordMatches,
+    ...(facts.noKeywordMatch && facts.shown > 0 ? { noKeywordMatch: true as const } : {}),
+  };
+}
+
 const UNRANKED_NOTES: Readonly<Record<RetrievalUnrankedReason, string | null>> = {
   // The caller asked for no semantic ranking, or there was nothing to embed — not a degradation.
   no_query: null,
@@ -136,6 +170,12 @@ export function describeRetrieval(r: SearchRetrieval): string[] {
     notes.push("semantic ranking used local vectors only (the remote embedding timed out)");
   } else if (r.partial === "local_timeout") {
     notes.push("semantic ranking used remote vectors only (the local embedding timed out)");
+  }
+  if (r.noKeywordMatch === true) {
+    notes.push(
+      "no item searched contains the words of this query — the results are only the nearest by " +
+        "meaning and may be unrelated",
+    );
   }
   // A backfill pass writes VECTORS only, so it can leave a vector-ranked result incomplete but never
   // a keyword-only one: the FTS rows it ranks exist regardless. The structured `backfill` field still

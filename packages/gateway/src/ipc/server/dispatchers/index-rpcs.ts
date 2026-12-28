@@ -1,10 +1,10 @@
-import pino from "pino";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../../config/nimbus-toml.ts";
 import { loadNimbusPreflightRiskFromConfigDir } from "../../../config/preflight-risk-toml.ts";
-import { graphAnnotatedDeployment } from "../../../deployment/graph-annotated.ts";
-import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../../engine/types.ts";
+import {
+  deployEnvironmentsSeam,
+  graphDeploymentSeam,
+} from "../../../deployment/graph-annotated.ts";
+import { scrubbedPino } from "../../../platform/gateway-log-file.ts";
 import { DeploymentRpcError, dispatchDeploymentRpc } from "../../deployment-rpc.ts";
 import { dispatchIndexRebodyRpc, IndexRebodyRpcError } from "../../index-rebody-rpc.ts";
 import { dispatchIndexReembedRpc, IndexReembedRpcError } from "../../index-reembed-rpc.ts";
@@ -18,6 +18,7 @@ import {
   preflightRpcSkipped,
   type ServerCtx,
 } from "../context.ts";
+import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
 export async function tryDispatchMetricsRpc(
@@ -83,9 +84,13 @@ export async function tryDispatchDeploymentRpc(
   }
   try {
     const db = ctx.options.localIndex.getDatabase();
+    const { configDir } = ctx.options;
+    const loadConfigs = () =>
+      configDir === undefined ? new Map() : loadNimbusServiceConfigsFromConfigDir(configDir);
     const out = await dispatchDeploymentRpc(method, params, {
       db,
-      graphDeployment: (itemId) => graphAnnotatedDeployment(db, itemId),
+      graphDeployment: graphDeploymentSeam(db, loadConfigs),
+      deployEnvironmentsFor: deployEnvironmentsSeam(loadConfigs),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {
@@ -105,23 +110,11 @@ export async function tryDispatchReindexRpc(
 ): Promise<unknown> {
   if (method !== "connector.reindex") return phase4RpcSkipped;
   try {
-    const stubDispatcher: ConnectorDispatcher = {
-      dispatch(): Promise<unknown> {
-        return Promise.reject(new Error("IPC-native gate does not dispatch to MCP"));
-      },
-    };
-    // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
+    const index = ctx.options.localIndex;
     const toolExecutor =
-      ctx.options.localIndex === undefined
+      index === undefined
         ? undefined
-        : new ToolExecutor(
-            bindConsentChannel(ctx.consentImpl, clientId),
-            ctx.options.localIndex,
-            stubDispatcher,
-            undefined,
-            NULL_EGRESS_SINK,
-            ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
-          );
+        : buildGateOnlyExecutor(ctx, index, clientId, "IPC-native gate does not dispatch to MCP");
     const out = await dispatchReindexRpc(method, params, {
       index: ctx.options.localIndex,
       ...(toolExecutor === undefined ? {} : { toolExecutor }),
@@ -148,16 +141,15 @@ export async function tryDispatchIndexReembedRpc(
   if (ctx.options.dataDir === undefined) {
     throw new RpcMethodError(-32603, "index.reembed requires dataDir");
   }
+  const { dataDir, runtimeDir = dataDir } = ctx.options;
   try {
     const out = await dispatchIndexReembedRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
       vault: ctx.options.vault,
       // `demo` is only ever assigned `true`, never `undefined` — `exactOptionalPropertyTypes`-safe.
       paths:
-        ctx.options.demo === true
-          ? { dataDir: ctx.options.dataDir, demo: true }
-          : { dataDir: ctx.options.dataDir },
-      logger: pino({ level: "info" }),
+        ctx.options.demo === true ? { dataDir, runtimeDir, demo: true } : { dataDir, runtimeDir },
+      logger: scrubbedPino({ level: "info" }),
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
     });
     if (out.kind === "hit") return out.value;
@@ -184,7 +176,7 @@ export async function tryDispatchIndexRebodyRpc(
   try {
     const out = await dispatchIndexRebodyRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
-      logger: pino({ level: "info" }),
+      logger: scrubbedPino({ level: "info" }),
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
       ...(ctx.options.syncScheduler === undefined
         ? {}

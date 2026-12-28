@@ -3,10 +3,12 @@
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 import * as finops from "./finops-connector-catalog.ts";
 
-export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
+export const SIGN_IN_DETAILS: Partial<Record<ConnectorServiceId, string>> = {
+  google_photos: "was retired",
   github: "uses a PAT",
   github_actions: "uses the same PAT as github",
   github_billing: "uses the same PAT as github",
+  supply_chain: "uses the same PAT as github",
   openai_billing:
     "uses an OpenAI organization admin key (Vault only; read for the costs endpoint alone)",
   statsig: "uses a Statsig Console API key (read-only access to gates, configs and experiments)",
@@ -16,13 +18,16 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   gitlab: "uses a PAT",
   gitlab_billing: "uses the same PAT as gitlab",
   aws_billing: "uses the same AWS credentials as aws",
+  aws_access: "uses the same AWS credentials as aws",
   azure_billing: "uses the same service principal as azure",
   gcp_billing: "uses the same GCP credentials as gcp",
   bigquery_jobs: "uses the same GCP credentials as gcp",
   snowflake_usage: "uses the Snowflake key pair stored by nimbus connector auth snowflake",
   databricks_usage: "uses the same Databricks host and token as databricks",
-  cloudhealth: "uses a CloudHealth API key (read-only cost reports)",
-  flexera: "uses a Flexera One refresh token (read-only cost data)",
+  cloudhealth:
+    "uses a CloudHealth API key (the budget and anomaly feedback writes act as the user it belongs to)",
+  flexera:
+    "uses a Flexera One refresh token (it can do what its user may; the budget and status writes need their own roles)",
   climatiq: "uses a Climatiq API key (estimates carbon from your own spend)",
   cloud_carbon_footprint:
     "reads a self-hosted Cloud Carbon Footprint API by its address (no account)",
@@ -30,6 +35,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   bitbucket_billing: "uses the same credential as bitbucket",
   jenkins_billing: "uses the same credential as jenkins",
   linear: "uses an API key",
+  monday: "uses a personal API token",
   jira: "uses email + API token + base URL",
   confluence: "uses email + API token + base URL",
   discord: "uses a bot token + opt-in",
@@ -55,6 +61,8 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   semgrep: "uses a Semgrep PAT",
   wiz: "uses OAuth client_credentials",
   gitguardian: "uses an API key",
+  okta: "uses an API token",
+  firehydrant: "uses an API key",
   launchdarkly: "uses an API token",
   flagsmith: "uses an admin API token",
   unleash: "uses an admin or personal access token",

@@ -1,11 +1,13 @@
 import type { Database } from "bun:sqlite";
 import {
+  currentPersonId,
+  findPersonByAccount,
   findPersonByCanonicalEmail,
-  findPersonByGithubLogin,
   normalizeEmail,
 } from "../../people/person-store.ts";
+import { githubLoginPersonId } from "./github-login-person.ts";
 
-export type SelfPersonSource = "override" | "git" | "os" | "unresolved";
+export type SelfPersonSource = "override" | "git" | "github" | "os" | "unresolved";
 
 export type SelfPersonResolution = {
   personId: string | null;
@@ -56,20 +58,26 @@ export async function resolveByGitEmail(
 export function resolveByOsUsername(db: Database, deps: { osUsername: string }): string | null {
   const u = deps.osUsername.trim();
   if (u.length === 0) return null;
-  const person = findPersonByGithubLogin(db, u);
+  const person = findPersonByAccount(db, "githubLogin", u);
   return person?.id ?? null;
 }
 
+/**
+ * Who the owner is, strongest evidence first: the configured id, the git e-mail, the account the GitHub
+ * connector is signed in with, then (only where the caller passes one) the OS user name, which is a guess.
+ */
 export async function resolveSelfPerson(
   db: Database,
   input: ResolveSelfPersonInput,
 ): Promise<SelfPersonResolution> {
   if (input.override !== undefined && input.override.length > 0) {
-    return { personId: input.override, source: "override" };
+    return { personId: currentPersonId(db, input.override), source: "override" };
   }
   const runGit = input.runGit ?? defaultRunGitConfigUserEmail;
   const fromGit = await resolveByGitEmail(db, { runGit });
   if (fromGit !== null) return { personId: fromGit, source: "git" };
+  const fromGithub = githubLoginPersonId(db);
+  if (fromGithub !== null) return { personId: fromGithub, source: "github" };
   const osUsername = input.osUsername ?? "";
   const fromOs = resolveByOsUsername(db, { osUsername });
   if (fromOs !== null) return { personId: fromOs, source: "os" };

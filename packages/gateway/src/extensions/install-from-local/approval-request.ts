@@ -20,7 +20,7 @@ import {
   resolveExtensionManifestPath,
 } from "../manifest.ts";
 import { getRegistry } from "../registry/registry-store.ts";
-import { keyChangeNote } from "../trust/publisher-key-decision.ts";
+import { verifiedPublisherFields } from "../registry/verified-dependency-fields.ts";
 import {
   publisherBadgeText,
   type VerifiedPublisher,
@@ -89,26 +89,7 @@ function plannedDetails(
       permissions: installed?.permissions ?? NO_PERMISSIONS,
     };
   }
-  const pc = verified.publisherChange;
-  return {
-    publisher:
-      verified.manifest.publisher === undefined
-        ? null
-        : {
-            id: verified.manifest.publisher.id,
-            fingerprint: publisherKeyFingerprint(verified.publisherKey),
-          },
-    ...(verified.verifiedPublisher === null
-      ? {}
-      : { publisherBadge: publisherBadgeText(verified.verifiedPublisher) }),
-    ...(pc === null
-      ? {}
-      : {
-          publisherChange: { ...pc.change, via: pc.via },
-          publisherChangeNote: keyChangeNote(pc.change, pc.via),
-        }),
-    permissions: verified.manifest.permissions,
-  };
+  return verifiedPublisherFields(verified);
 }
 
 function registryUrlOf(options: InstallFromLocalOptions, source: string): string | null {

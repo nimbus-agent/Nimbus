@@ -14,9 +14,10 @@ import { LocalIndex } from "../index/local-index.ts";
 import { runExpert } from "./expert.ts";
 
 const ISSUE_URL = "https://acme.atlassian.net/browse/PLAT-9";
-const OPENED_GAP = "Issues emit `opened` when the connector records an author — sync it.";
+const OPENED_GAP =
+  "Nimbus records it when the connector gives an issue's author: sync that connector.";
 const RESOLVES_GAP =
-  "A PR emits `resolves` when its body references the item key — reference it, and sync.";
+  "Nimbus records it when a pull request's description names the issue (its number or ticket key): name it there, then sync.";
 
 const openDbs: Database[] = [];
 afterEach(() => {
@@ -157,7 +158,9 @@ describe("runExpert — an item the graph cannot reach", () => {
     const brief = await runExpert({ itemUrl: pageUrl }, ctx(db));
 
     const unreachable = brief.gaps.filter(
-      (g) => g.detail === `\`${pageUrl}\` does not resolve to an indexed item with a graph entity.`,
+      (g) =>
+        g.detail ===
+        `\`${pageUrl}\` is not an indexed item that Nimbus links to people or to other items.`,
     );
     expect(unreachable).toHaveLength(2);
     expect(unreachable[0]?.category).toBe("missing_entity_type");

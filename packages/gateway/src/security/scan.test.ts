@@ -168,6 +168,33 @@ describe("scanItemsForSecrets v2 — fingerprint / mute / blame", () => {
     expect(r.findings[0]?.blame?.author_email).toBe("ada@x.dev");
   });
 
+  test("a code_symbol finding carries its absolute file line", () => {
+    const item = makeItem({
+      ...codeItem(),
+      body_preview: `src/x.ts\n// one\n// two\nconst k = "${AWS}"`,
+    });
+    const r = scanItemsForSecrets([item], SECRET_PATTERNS, NOW, { allowlist: new Set() });
+    // Third excerpt line, excerpt starting at line 10.
+    expect(r.findings[0]?.line).toBe(12);
+  });
+
+  test("a finding with no excerpt start, or in a non-code item, has line: null", () => {
+    const noStart = makeItem({
+      ...codeItem(),
+      metadata: JSON.stringify({ file: "src/x.ts", repoRoot: "/repo" }),
+    });
+    const slackItem = makeItem({
+      id: "slack:msg:9",
+      external_id: "msg:9",
+      service: "slack",
+      body_preview: `key ${AWS}`,
+    });
+    const r = scanItemsForSecrets([noStart, slackItem], SECRET_PATTERNS, NOW, {
+      allowlist: new Set(),
+    });
+    expect(r.findings.map((f) => f.line)).toEqual([null, null]);
+  });
+
   test("non-code_symbol item gets blame: null", () => {
     const slack = makeItem({
       id: "slack:msg:1",

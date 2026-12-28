@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun } from "../db/write.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import {
   deterministicGraphEntityId,
   ensureGraphEntity,
@@ -32,12 +32,12 @@ import {
  */
 
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/;
-const RUN_ID_PATTERN = /^\d{1,20}$/;
+export const RUN_ID_PATTERN = /^\d{1,20}$/;
 const MIN_SHA = 7;
 const MAX_SHA = 64;
 
 /** A deployment provider's CI service and the suffix its run ids carry in a `ci_run` external id. */
-const CI_BY_PROVIDER: Readonly<
+export const CI_BY_PROVIDER: Readonly<
   Record<string, { readonly service: string; readonly token: (runId: string) => string }>
 > = Object.freeze({
   "github-actions": { service: "github_actions", token: (id) => `#run-${id}` },
@@ -159,18 +159,6 @@ function shaPrefixes(fullSha: string): string[] {
   return out;
 }
 
-function parseMeta(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Rebuilds the edges of every CI-annotated deployment whose recorded sha is a prefix of `fullSha`, skipping
  * a deployment that has no graph entity yet (its own sync will link it). One indexed select per call
@@ -194,7 +182,7 @@ function relinkDeploymentsBySha(db: Database, fullSha: string, now: number): voi
     if (exists === null) continue;
     linkDeploymentToChange(
       db,
-      { id: d.id, service: d.service, metadata: parseMeta(d.metadata) },
+      { id: d.id, service: d.service, metadata: parseJsonObject(d.metadata) ?? {} },
       entityId,
       now,
     );

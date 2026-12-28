@@ -1,6 +1,6 @@
 import { parseDurationToMs } from "../../lib/parse-duration.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
-import { getCliPlatformPaths } from "../../paths.ts";
+import { getCliBasePaths } from "../../paths.ts";
 import { parseFlags } from "./flags.ts";
 import {
   fmtNextSync,
@@ -24,6 +24,23 @@ function fmtHealthRetry(ms: number | null | undefined): string {
   return d.toISOString();
 }
 
+/**
+ * A connector nobody set up has no sync to report: the scheduler only looks, at each interval,
+ * whether a credential has appeared. Its STATUS and NEXT SYNC are shown as a dash, so it does not
+ * read as `ok` and about to sync. `--json` prints the gateway's rows unchanged.
+ */
+function isSetUp(r: SyncStatus): boolean {
+  return r.healthState !== "not_configured";
+}
+
+function shownStatus(r: SyncStatus): string {
+  return isSetUp(r) ? r.status : "—";
+}
+
+function shownNextSync(r: SyncStatus): string {
+  return isSetUp(r) ? fmtNextSync(r.nextSyncAt) : "—";
+}
+
 export async function runConnectorList(opts: { json?: boolean } = {}): Promise<void> {
   const rows = await withIpc((c) => c.call<SyncStatus[]>("connector.listStatus"));
   if (opts.json === true) {
@@ -35,9 +52,9 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
   if (rows.length === 0) {
     // In the demo root this is ALWAYS empty — the seeder writes items directly and registers no
     // connector — and `connector auth` is refused there (I41 clause 6), so the real-install hint
-    // would name a refused command. Derived from `CliPlatformPaths.demo`, never the env var.
+    // would name a refused command. Derived from `CliBasePaths.demo`, never the env var.
     console.log(
-      getCliPlatformPaths().demo === true
+      getCliBasePaths().demo === true
         ? "The demo has no connectors — its data is seeded by `nimbus demo`, not synced from a service."
         : "No connectors registered yet. Use: nimbus connector auth <service>",
     );
@@ -45,7 +62,7 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
   }
   const errCap = 40;
   const wService = Math.max(10, "SERVICE".length, ...rows.map((r) => r.serviceId.length));
-  const wStatus = Math.max(8, "STATUS".length, ...rows.map((r) => r.status.length));
+  const wStatus = Math.max(8, "STATUS".length, ...rows.map((r) => shownStatus(r).length));
   const wHealth = Math.max(8, "HEALTH".length, ...rows.map((r) => (r.healthState ?? "—").length));
   const wRetry = Math.max(
     14,
@@ -53,11 +70,7 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
     ...rows.map((r) => fmtHealthRetry(r.healthRetryAfterMs).length),
   );
   const wLast = Math.max(10, "LAST SYNC".length, ...rows.map((r) => relTime(r.lastSyncAt).length));
-  const wNext = Math.max(
-    10,
-    "NEXT SYNC".length,
-    ...rows.map((r) => fmtNextSync(r.nextSyncAt).length),
-  );
+  const wNext = Math.max(10, "NEXT SYNC".length, ...rows.map((r) => shownNextSync(r).length));
   const wItems = Math.max(5, "ITEMS".length, ...rows.map((r) => String(r.itemCount).length));
   const wFail = Math.max(
     4,
@@ -74,7 +87,7 @@ export async function runConnectorList(opts: { json?: boolean } = {}): Promise<v
     const err = truncateText(errRaw, errCap);
     const h = r.healthState ?? "—";
     const ra = fmtHealthRetry(r.healthRetryAfterMs);
-    const line = `${padField(r.serviceId, wService)}  ${padField(r.status, wStatus)}  ${padField(h, wHealth)}  ${padField(ra, wRetry)}  ${padField(relTime(r.lastSyncAt), wLast)}  ${padField(fmtNextSync(r.nextSyncAt), wNext)}  ${padField(String(r.itemCount), wItems)}  ${padField(String(r.consecutiveFailures), wFail)}  ${err}`;
+    const line = `${padField(r.serviceId, wService)}  ${padField(shownStatus(r), wStatus)}  ${padField(h, wHealth)}  ${padField(ra, wRetry)}  ${padField(relTime(r.lastSyncAt), wLast)}  ${padField(shownNextSync(r), wNext)}  ${padField(String(r.itemCount), wItems)}  ${padField(String(r.consecutiveFailures), wFail)}  ${err}`;
     console.log(line);
   }
 }

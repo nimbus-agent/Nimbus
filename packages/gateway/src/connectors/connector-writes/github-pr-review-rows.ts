@@ -1,7 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/github-pr-review-rows.ts
 // The GitHub pull request review (`@nimbus-dev/connectors` 0.19.0): a Wave 2 write offered to the
-// model behind a typed preview, a before-state read and a head-commit guard, kept out of
-// `vcs-ci.ts`, whose size is locked by `audit:file-size`. Spread into the one row table by
+// model behind a typed preview, a before-state read and a head-commit guard, kept apart
+// from the `vcs-ci/` rows with its own guard. Spread into the one row table by
 // `index.ts`.
 import {
   beforeReplyJson,

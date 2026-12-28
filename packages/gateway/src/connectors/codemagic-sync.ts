@@ -2,7 +2,7 @@ import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { runPerAppPollSync } from "./_lib/per-app-poll-sync.ts";
 import { mapCodemagicAppToItem, mapCodemagicBuildToItem } from "./codemagic-build-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { extractRecords, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "codemagic";
 const CURSOR_PREFIX = "nimbus-codemagic1:";
@@ -23,27 +23,6 @@ export type CodemagicSyncableOptions = {
   ensureCodemagicMcpRunning: () => Promise<void>;
 };
 
-function extractRows(parsed: unknown, key: string): Record<string, unknown>[] {
-  const root = asRecord(parsed) ?? {};
-  const data = root[key];
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  const rows: Record<string, unknown>[] = [];
-  for (const entry of data) {
-    const row = asRecord(entry);
-    if (row !== undefined) {
-      rows.push(row);
-    }
-  }
-  return rows;
-}
-
-function appId(row: Record<string, unknown>): string | undefined {
-  const id = stringField(row, "_id");
-  return id === undefined || id === "" ? undefined : id;
-}
-
 export function createCodemagicSyncable(options: CodemagicSyncableOptions): Syncable {
   return {
     serviceId: SERVICE_ID,
@@ -60,11 +39,11 @@ export function createCodemagicSyncable(options: CodemagicSyncableOptions): Sync
         pass1Cursor,
         appsUrl: () => `${CODEMAGIC_API}/apps`,
         makeHeaders: (token) => ({ "x-auth-token": token, Accept: "application/json" }),
-        extractApps: (parsed) => extractRows(parsed, "applications"),
-        getAppId: appId,
+        extractApps: (parsed) => extractRecords(parsed, "applications"),
+        getAppId: (row) => nonEmptyStringField(row, "_id"),
         buildsUrl: (id) =>
           `${CODEMAGIC_API}/builds?appId=${encodeURIComponent(id)}&limit=${String(DEFAULT_BUILDS_PAGE_SIZE)}`,
-        extractBuilds: (parsed) => extractRows(parsed, "builds"),
+        extractBuilds: (parsed) => extractRecords(parsed, "builds"),
         mapApp: (row, now) => mapCodemagicAppToItem(row, now),
         mapBuild: (buildRow, _appRow, id, now) =>
           mapCodemagicBuildToItem(buildRow, { appId: id, syncedAt: now }),

@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
 import {
@@ -7,9 +6,7 @@ import {
   seedErasureScenario,
 } from "../incident/__fixtures__/erasure-seed.ts";
 import { listChatReadMarkers, setChatReadMarkerRows } from "../index/chat-read-marker-store.ts";
-import { INCIDENT_RECORD_V100_SQL } from "../index/incident-record-v100-sql.ts";
 import type { LocalIndex } from "../index/local-index.ts";
-import { ONCALL_PUSH_V64_SQL } from "../index/oncall-push-v64-sql.ts";
 import { upsertBlameLines } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { runDataDelete } from "./data-delete.ts";
@@ -44,6 +41,25 @@ describe("data delete", () => {
   beforeEach(() => {
     vault = memVault();
     idx = newIndex();
+  });
+
+  test("deletion removes the service's guard fingerprints and reveals only", async () => {
+    seed(idx, "stripe", 1);
+    seed(idx, "other", 1);
+    for (const id of ["stripe-0", "other-0"]) {
+      idx.rawDb.run("INSERT INTO guard_fp (hash, kind, item_id) VALUES (x'01', 'email', ?)", [id]);
+      idx.rawDb.run(
+        "INSERT INTO guard_reveal (item_id, expires_at, revealed_at) VALUES (?, 9, 1)",
+        [id],
+      );
+    }
+    await runDataDelete({ service: "stripe", dryRun: false, vault, index: idx });
+    const ids = (t: string) =>
+      (idx.rawDb.query(`SELECT item_id FROM ${t}`).all() as { item_id: string }[]).map(
+        (r) => r.item_id,
+      );
+    expect(ids("guard_fp")).toEqual(["other-0"]);
+    expect(ids("guard_reveal")).toEqual(["other-0"]);
   });
 
   test("deletion removes the service's Slack read markers; a dry run keeps them", async () => {
@@ -272,48 +288,9 @@ describe("data delete", () => {
   });
 
   test("vecRowsForService catch arm returns 0 when vec table is absent", async () => {
-    // Build an index whose DB has never had sqlite-vec loaded (no vec_items_384 table).
-    // The catch arm inside vecRowsForService must fire and return 0.
-    const rawDb = new Database(":memory:");
-    // Only create the bare minimum tables the query needs, WITHOUT the vec extension.
-    rawDb.run(`
-      CREATE TABLE item (
-        id TEXT PRIMARY KEY,
-        service TEXT NOT NULL,
-        type TEXT NOT NULL,
-        external_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        modified_at INTEGER NOT NULL,
-        synced_at INTEGER NOT NULL,
-        pinned INTEGER NOT NULL DEFAULT 0
-      )
-    `);
-    rawDb.run(`
-      CREATE TABLE sync_state (
-        connector_id TEXT PRIMARY KEY
-      )
-    `);
-    rawDb.run("CREATE TABLE item_history (service TEXT NOT NULL)");
-    rawDb.run("CREATE TABLE schema_history (service TEXT NOT NULL)");
-    for (const stmt of INCIDENT_RECORD_V100_SQL) rawDb.run(stmt);
-    for (const stmt of ONCALL_PUSH_V64_SQL) rawDb.run(stmt);
-    const bareIndex = { rawDb } as unknown as LocalIndex;
-    const bareVault = memVault();
-
-    const now = Date.now();
-    rawDb.run(
-      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ["svc-0", "svc", "test", "ext-0", "item-0", now, now, 0],
-    );
-
-    const result = await runDataDelete({
-      service: "svc",
-      dryRun: true,
-      vault: bareVault,
-      index: bareIndex,
-    });
-    // vec table absent → vecRowsForService catch fires → vecRowsToDelete = 0
+    seed(idx, "svc", 1);
+    idx.rawDb.run("DROP TABLE vec_items_384");
+    const result = await runDataDelete({ service: "svc", dryRun: true, vault, index: idx });
     expect(result.preflight.vecRowsToDelete).toBe(0);
     expect(result.preflight.itemsToDelete).toBe(1);
     expect(result.deleted).toBe(false);

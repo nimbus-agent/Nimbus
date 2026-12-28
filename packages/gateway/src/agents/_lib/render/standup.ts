@@ -12,11 +12,14 @@ import { stripLineStructureChars } from "./text.ts";
  * owner-supplied and length-capped by the RPC validator, a display name is CONNECTOR-supplied —
  * it is whatever a Slack profile or Jira account claimed — so a newline in it would end the
  * preamble line and let the remainder render as a `## ` heading of its own, inside the exact
- * region the I31 disclosures live in. The person ID falls back the same way, since
- * `[user] mePersonId` reaches here verbatim (`self-person.ts` short-circuits on it without
- * validation) and the RPC validator caps its length but rejects no control character.
+ * region the I31 disclosures live in. The person ID falls back the same way, since a
+ * `[user] me_person_id` that names nobody reaches here as it was written, and the RPC validator
+ * caps its length but rejects no control character.
  */
-function standupWhoLabel(identity: StandupBrief["identity"]): string {
+export function standupWhoLabel(identity: {
+  readonly displayName: string | null;
+  readonly personId: string;
+}): string {
   const raw = identity.displayName ?? identity.personId;
   return stripLineStructureChars(raw).replaceAll("`", "");
 }
@@ -26,7 +29,7 @@ function standupWhoLabel(identity: StandupBrief["identity"]): string {
  *
  * `source` changes how much an empty section is worth trusting, so it belongs on the page and
  * not only in `findings`: `git` matched a configured email against an indexed person, `override`
- * was taken from `nimbus.toml` and never checked against the index at all, and `os` is a
+ * was taken from `nimbus.toml` whether or not the index has such a person, and `os` is a
  * heuristic that can land on a colleague whose GitHub login equals this machine's username.
  * `unresolved` is unreachable — `emitStandupBrief` refuses before building a brief — but is
  * rendered rather than omitted, because a `TIME_BASIS`-style total map is what keeps a future
@@ -34,8 +37,9 @@ function standupWhoLabel(identity: StandupBrief["identity"]): string {
  */
 const STANDUP_SOURCE_LABEL: Readonly<Record<StandupBrief["identity"]["source"], string>> =
   Object.freeze({
-    override: "pinned by `[user] mePersonId`",
+    override: "pinned by `[user] me_person_id`",
     git: "matched from `git config user.email`",
+    github: "the account GitHub is connected with",
     os: "guessed from your OS username",
     unresolved: "unresolved",
   });
@@ -55,14 +59,32 @@ export function renderStandup(brief: StandupBrief, opts?: RenderOpts): string {
     // exactly that defect; on this brief it would be the common case rather than the edge one.
     `_window: last ${windowLabel(brief.query.nowMs - brief.query.sinceMs)} (${isoMinuteUtc(brief.query.sinceMs)} → ${isoMinuteUtc(brief.query.nowMs)})_`,
     `_for: \`${standupWhoLabel(brief.identity)}\` (${STANDUP_SOURCE_LABEL[brief.identity.source]})_`,
+    ...(brief.identity.githubAccount?.counted === true
+      ? [
+          `_and: \`${standupWhoLabel(brief.identity.githubAccount)}\` (${STANDUP_SOURCE_LABEL.github})_`,
+        ]
+      : []),
     ...standupDisclosures(brief).map((d) => d.line),
   ].join("\n");
+  const { counts } = brief;
   const sections = [
-    renderEntrySection("Pull requests active", brief.prsActive, isoMinuteUtc),
-    renderEntrySection("Pull requests merged", brief.prsMerged, isoMinuteUtc),
-    renderEntrySection("Reviews given", brief.reviews, isoMinuteUtc),
-    renderEntrySection("Tickets opened", brief.ticketsOpened, isoMinuteUtc),
-    renderEntrySection("Incidents responded to", brief.incidents, isoMinuteUtc),
+    renderEntrySection("Pull requests active", brief.prsActive, isoMinuteUtc, {
+      total: counts.prsActive,
+    }),
+    renderEntrySection("Pull requests merged", brief.prsMerged, isoMinuteUtc, {
+      total: counts.prsMerged,
+    }),
+    renderEntrySection("Reviews given", brief.reviewedPrs, isoMinuteUtc, {
+      total: counts.reviewedPrs,
+      tail: (r) =>
+        `${String(r.reviews)} ${plural(r.reviews, "review")}, last ${isoMinuteUtc(r.atMs)}`,
+    }),
+    renderEntrySection("Tickets opened", brief.ticketsOpened, isoMinuteUtc, {
+      total: counts.ticketsOpened,
+    }),
+    renderEntrySection("Incidents responded to", brief.incidents, isoMinuteUtc, {
+      total: counts.incidents,
+    }),
     renderStandupSlackSection(brief),
   ].join("\n");
   return assembleBrief(header, [preamble, sections], brief, opts);
@@ -83,7 +105,9 @@ export function renderStandup(brief: StandupBrief, opts?: RenderOpts): string {
  * every other lane, since the alternative is a section that looks omitted rather than empty.
  */
 function renderStandupSlackSection(brief: StandupBrief): string {
-  const section = renderEntrySection("Slack activity", brief.messages, isoMinuteUtc);
+  const section = renderEntrySection("Slack activity", brief.messages, isoMinuteUtc, {
+    total: brief.counts.messages,
+  });
   if (brief.counts.messages === 0) return section;
   const n = brief.counts.messages;
   const t = brief.threadCount;

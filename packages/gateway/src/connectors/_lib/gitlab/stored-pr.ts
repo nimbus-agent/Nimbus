@@ -1,4 +1,6 @@
+import type { SyncContext } from "../../../sync/types.ts";
 import { canonicalEpochMs, type PrFields } from "../../pr-meta.ts";
+import { asRecord } from "../../unknown-record.ts";
 
 /**
  * The PR fields a GitLab `pr` row already holds, read back from its stored metadata. A write that
@@ -21,4 +23,21 @@ export function storedPrFields(stored: Record<string, unknown> | null): PrFields
     mergedAtMs: canonicalEpochMs(stored["merged_at"]),
     branch: typeof branch === "string" ? branch : undefined,
   };
+}
+
+/** A stored row's metadata; null when there is no row, or none that can be read. */
+export function readStoredMetadata(
+  ctx: SyncContext,
+  itemId: string,
+): Record<string, unknown> | null {
+  const json = ctx.itemMetadata(itemId);
+  if (json === null) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    return asRecord(parsed) ?? null;
+  } catch {
+    return null;
+  }
 }

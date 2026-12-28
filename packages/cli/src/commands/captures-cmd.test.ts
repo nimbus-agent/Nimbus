@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { CAPTURES_USAGE, runCapturesCmd } from "./captures.ts";
 
@@ -96,6 +100,50 @@ describe("runCapturesCmd", () => {
       expect(s.err()).toContain(CAPTURES_USAGE);
     } finally {
       s.restore();
+    }
+  });
+});
+
+describe("runCapturesCmd accept: who answers the approval", () => {
+  test("a person at the prompt, even with a consent script set", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-captures-consent-"));
+    const script = join(dir, "consent.jsonl");
+    writeFileSync(script, '{"approved":true}\n');
+    const saved = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
+    process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = script;
+    const restoreTty = forceOwnerTty(true);
+    const s = streams();
+    const answered: unknown[] = [];
+    let onConsent: ((p: unknown) => unknown) | undefined;
+    try {
+      setFixture({
+        gatewayState: { socketPath: FAKE_SOCKET_PATH },
+        clackAnswer: false,
+        ipcClient: {
+          connect: () => {},
+          disconnect: () => {},
+          onNotification: (method: string, handler: (p: unknown) => unknown) => {
+            if (method === "consent.request") onConsent = handler;
+          },
+          call: async (method: string, params: unknown) => {
+            if (method === "captures.get") return { kind: "decision", payload: {} };
+            if (method === "consent.respond") {
+              answered.push(params);
+              return {};
+            }
+            await onConsent?.({ requestId: "q1", prompt: "Allow?" });
+            return { id: "cap_1", state: "accepted", nativeRef: "capture:x" };
+          },
+        },
+      });
+      await runCapturesCmd(["accept", "cap_1"]);
+      expect(answered).toEqual([{ requestId: "q1", approved: false, answerSource: "human" }]);
+    } finally {
+      s.restore();
+      restoreTty();
+      if (saved === undefined) delete process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
+      else process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = saved;
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

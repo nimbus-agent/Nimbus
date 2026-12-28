@@ -10,12 +10,7 @@
 // (`connector-writes/scope-gated.ts`).
 
 /** The Google services with an OAuth consent of their own. */
-export type GoogleOAuthScopedService =
-  | "google_drive"
-  | "gmail"
-  | "google_photos"
-  | "google_meet"
-  | "google_calendar";
+export type GoogleOAuthScopedService = "google_drive" | "gmail" | "google_meet" | "google_calendar";
 
 /** The default scopes of each Google consent, in the order they are requested. */
 export const GOOGLE_DEFAULT_SCOPES: Readonly<Record<GoogleOAuthScopedService, readonly string[]>> =
@@ -28,10 +23,6 @@ export const GOOGLE_DEFAULT_SCOPES: Readonly<Record<GoogleOAuthScopedService, re
       // deleted). Only a fresh `nimbus connector auth gmail` requests it, and the connector hides
       // the archive tool while the token lacks it.
       "https://www.googleapis.com/auth/gmail.modify",
-    ],
-    google_photos: [
-      "https://www.googleapis.com/auth/photoslibrary.readonly",
-      "https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata",
     ],
     google_meet: ["https://www.googleapis.com/auth/meetings.space.readonly"],
     // Its OWN consent: a user who connected Gmail or Drive is not given calendar access by it, since
@@ -46,3 +37,18 @@ export const GOOGLE_DEFAULT_SCOPES: Readonly<Record<GoogleOAuthScopedService, re
       "https://www.googleapis.com/auth/calendar",
     ],
   });
+
+/**
+ * Services that resolve ONLY their own per-service key, never the shared legacy `google.oauth`.
+ *
+ * The shared key holds whatever the LAST Google consent produced, so a user who connected only
+ * Gmail has it (with Gmail's scopes). Falling back to it for Calendar would make the sync read
+ * "configured", append a `sync` egress row (I29) every run and send a Gmail token to the Calendar
+ * API (403 each time): calendar access the owner never granted. Calendar's own consent
+ * (`nimbus connector auth google_calendar`) is the only way in. The siblings keep their fallback.
+ * One constant, read by the resolver, so the token lookup, `isConnectorConfigured` and the mesh
+ * bundle agree by construction.
+ */
+export const GOOGLE_OWN_KEY_ONLY_SERVICES: ReadonlySet<GoogleOAuthScopedService> = new Set([
+  "google_calendar",
+]);

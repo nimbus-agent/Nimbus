@@ -4,21 +4,23 @@ This page is the canonical inventory of every GitHub Actions secret the Nimbus
 workflows consume: what each one is for, which workflow reads it, whether it is
 required, and exactly how to mint and store it.
 
-**Every secret on this page currently lives at repository scope**, under **repo
-Settings → Secrets and variables → Actions**. The `release`
+**Most secrets on this page live at repository scope**, under **repo
+Settings → Secrets and variables → Actions**. `RELEASE_BOT_*`, `CLA_BOT_*` and `SONAR_TOKEN` are
+organization secrets, and the `release`
 [deployment environment](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment)
-holds **no** environment secrets today.
+holds only `TAURI_SIGNING_PRIVATE_KEY` and its password.
 
 > **Do not move a secret onto the `release` environment without first checking
 > the table below.** An environment secret is invisible to any job that does not
 > declare `environment: release`, and it fails *silently* — the expression
 > resolves to the empty string rather than erroring. Moving `GPG_SIGNING_SUBKEY`
 > today would not break the environment-scoped `publish-release` job; it would
-> break `release.yml`'s `build-gateway` job, which signs the artifacts and does
+> break `publish-linux-repo.yml`, which signs the apt/yum repository and does
 > not declare the environment.
 
-Three jobs declare `environment: release`: `release.yml`'s `publish-release` and
-`update-manifest`, and `secret-health.yml`'s `check`. The environment carries a
+These jobs declare `environment: release`: `release.yml`'s `build-gateway`, `build-cli`,
+`build-pkg`, `publish-release` and `update-manifest`, `release-desktop.yml`'s `build-desktop` and
+`publish-desktop`, `desktop-macos-signing-check.yml`'s `signing-check` and `secret-health.yml`'s `check`. The environment carries a
 **deployment branch policy** admitting only `main` (for the `secret-health` cron)
 and `v*` tags (for `release.yml`), so a workflow added on a feature branch cannot
 deploy to it.
@@ -29,16 +31,16 @@ Which secrets could move to environment scope as the workflows stand:
 | --- | --- |
 | `SECRET_AUDITOR_CLIENT_ID` | — read only by `secret-health:check`; **safe to move** |
 | `SECRET_AUDITOR_PRIVATE_KEY` | — read only by `secret-health:check`; **safe to move** |
-| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo` (`release-desktop:build-desktop` runs in `release` since Phase 9 slice 4a) |
-| `UPDATER_SIGNING_KEY` | `release:build-gateway` |
+| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `publish-linux-repo` (every other reader runs in `release`) |
+| `UPDATER_SIGNING_KEY` | — both readers (`release:build-gateway`, `release:publish-release`) run in `release` |
 | `WINGET_PAT` | `publish-package-managers:winget`, `publish-desktop-channels:winget` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
 | `APPLE_*` (7) | `release:build-gateway`, `release:build-cli`, `release:build-pkg`, `release-desktop:build-desktop`, `desktop-macos-signing-check` (all in `release` since Phase 9 slice 7a) |
-| `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `publish-desktop-channels:cask`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
+| `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `collect-changelog`, `publish-desktop-channels:cask`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
 
 Everything not listed (`SONAR_TOKEN`, `BENCHER_API_KEY`, `NIMBUS_CHECKS_TOKEN`,
-`CLA_BOT_*`, `SCORECARD_TOKEN`) is a CI secret with no release role and belongs
-at repository scope.
+`CLA_BOT_*`, `SCORECARD_TOKEN`) is a CI secret with no release role and does
+not belong on that environment.
 
 > **Token hygiene.** The release/publish path now authenticates as the
 > **Nimbus Release Bot** GitHub App for everything it can (see below) — App
@@ -54,29 +56,29 @@ at repository scope.
 
 | Secret | Required for | Type | Used by |
 | --- | --- | --- | --- |
-| `RELEASE_BOT_CLIENT_ID` | Minting Nimbus Release Bot tokens | GitHub App client ID | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
-| `RELEASE_BOT_PRIVATE_KEY` | Minting Nimbus Release Bot tokens | GitHub App private key (PEM) | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
-| `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml`, `release-desktop.yml` |
-| `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml`, `release-desktop.yml` |
+| `RELEASE_BOT_CLIENT_ID` | Minting Nimbus Release Bot tokens | GitHub App client ID | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `collect-changelog.yml`, `publish-linux-repo.yml`, `secret-health.yml`, `release-desktop.yml`, `publish-desktop-channels.yml`, `org-drift-sweep.yml` |
+| `RELEASE_BOT_PRIVATE_KEY` | Minting Nimbus Release Bot tokens | GitHub App private key (PEM) | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `collect-changelog.yml`, `publish-linux-repo.yml`, `secret-health.yml`, `release-desktop.yml`, `publish-desktop-channels.yml`, `org-drift-sweep.yml` |
+| `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml`, `release-desktop.yml`, `publish-linux-repo.yml` |
+| `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml`, `release-desktop.yml`, `publish-linux-repo.yml` |
 | `UPDATER_SIGNING_KEY` | Signing the auto-updater manifest | Ed25519 private key | `release.yml` |
 | `TAURI_SIGNING_PRIVATE_KEY` (`release` environment) | Signing the desktop app's updater artifacts (Phase 9 slice 4a) | minisign private key file contents (`tauri signer generate`) | `release-desktop.yml` |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (`release` environment) | Unlocking that key | String | `release-desktop.yml` |
 | `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml` |
 | `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml` |
 | `APPLE_CERT_P12_BASE64` | macOS signing: binaries, `.pkg`, desktop app and `.dmg` | base64 of a `.p12` | `release.yml`, `release-desktop.yml` |
-| `APPLE_CERT_PASSWORD` | `.p12` password | String | `release.yml` |
-| `APPLE_TEAM_ID` | macOS signing identity | Apple Team ID | `release.yml` |
-| `APPLE_DEVELOPER_ID_APP` | macOS app signing identity | Cert common-name | `release.yml` |
+| `APPLE_CERT_PASSWORD` | `.p12` password | String | `release.yml`, `release-desktop.yml` |
+| `APPLE_TEAM_ID` | macOS signing identity | Apple Team ID | `release.yml`, `release-desktop.yml` |
+| `APPLE_DEVELOPER_ID_APP` | macOS app signing identity | Cert common-name | `release.yml`, `release-desktop.yml` |
 | `APPLE_DEVELOPER_ID_INSTALLER` | macOS installer signing identity | Cert common-name | `release.yml` |
-| `APPLE_NOTARY_ID` | Apple notarization | Apple ID e-mail | `release.yml` |
-| `APPLE_NOTARY_PASSWORD` | Apple notarization | App-specific password | `release.yml` |
+| `APPLE_NOTARY_ID` | Apple notarization | Apple ID e-mail | `release.yml`, `release-desktop.yml` |
+| `APPLE_NOTARY_PASSWORD` | Apple notarization | App-specific password | `release.yml`, `release-desktop.yml` |
 | `WINGET_PAT` | winget submission PR | **Classic** PAT — `public_repo` + `workflow` scopes | `publish-package-managers.yml`, `publish-desktop-channels.yml` |
-| `VSCE_PAT` | VS Code Marketplace publish | Azure DevOps PAT — Marketplace (Manage) | `publish-vscode.yml` |
-| `OVSX_PAT` | Open VSX publish | Open VSX token | `publish-vscode.yml` |
+| `VSCE_PAT` | VS Code Marketplace publish | Azure DevOps PAT — Marketplace (Manage) | `nimbus-vscode`'s `publish.yml` |
+| `OVSX_PAT` | Open VSX publish | Open VSX token | `nimbus-vscode`'s `publish.yml` |
 | `SONAR_TOKEN` | SonarCloud quality gate (optional) | SonarCloud token | `ci.yml`, `_test-suite.yml`, `release.yml` |
 | ~~`CODECOV_TOKEN`~~ | **Retired 2026-07-21** — uploads use OIDC | — | — |
-| `SCORECARD_TOKEN` | OSSF Scorecard (optional) | Fine-grained PAT — read-only | `scorecard.yml` |
-| `NIMBUS_CHECKS_TOKEN` | Cross-workflow check runs (optional) | Fine-grained PAT — Checks: RW | `ci.yml`, `_test-suite.yml` |
+| `SCORECARD_TOKEN` | OSSF Scorecard (optional) | Fine-grained PAT — read-only | none (commented out in `scorecard.yml`) |
+| `NIMBUS_CHECKS_TOKEN` | Cross-workflow check runs (optional) | Fine-grained PAT — Checks: RW | `ci.yml`, `_test-suite.yml`, `secret-health.yml` |
 | `SECRET_AUDITOR_CLIENT_ID` | Minting the read-only auditor App token | GitHub App client ID | `secret-health.yml` |
 | `SECRET_AUDITOR_PRIVATE_KEY` | Minting the read-only auditor App token | GitHub App private key (PEM) | `secret-health.yml` |
 | `CLA_BOT_CLIENT_ID` | Minting CLA Assistant App tokens | GitHub App client ID | `cla.yml` |
@@ -147,12 +149,12 @@ Each minted token is an **installation access token**: scoped to exactly the
 repos + permissions the `with:` block requests, and it expires in **1 hour**
 — there is no 90-day expiry clock to track, unlike a PAT.
 
-- **Two secrets**, both stored as **plain `Nimbus` repository secrets**, not
+- **Two secrets**, both stored as **organization secrets**, not
   scoped to the `release` environment (`release-please.yml` and
   `publish-package-managers.yml`/`publish-linux-repo.yml` mint a token
   without declaring `environment: release`, so an environment-scoped secret
   would be invisible to them). `create-github-app-token`'s `repositories:`
-  input mints tokens for any *other* installed repo too, so no org-level or
+  input mints tokens for any *other* installed repo too, so no
   per-repo duplicate secrets are needed:
   - `RELEASE_BOT_CLIENT_ID` — the App's client ID (`Iv23li…`). This value is
     **not sensitive** — it is readable from the public `GET /apps/{slug}` —
@@ -160,12 +162,11 @@ repos + permissions the `with:` block requests, and it expires in **1 hour**
     keep it out of workflow diffs.
   - `RELEASE_BOT_PRIVATE_KEY` — the App's private key, PEM, generated once
     from the App's settings page. This one *is* sensitive.
-- **Installed on exactly four repos** (`nimbus-agent` org, *Only select
-  repositories*): `Nimbus`, `homebrew-tap`, `scoop-bucket`, `linux-repo`. A
-  token mint fails for any repo outside this set.
-- **Permissions:** `Contents: Read and write` + `Pull requests: Read and
-  write`. No organization or account permissions, no webhook — the App can
-  push/tag/PR in the four installed repos and nothing else.
+- **Installed on selected repositories** (`nimbus-agent` org, *Only select
+  repositories*): `Nimbus`, `homebrew-tap`, `scoop-bucket`, `linux-repo` and the satellite repos
+  the workflows mint for. A token mint fails for any repo outside the selection.
+- **Permissions:** `Contents`, `Pull requests`, `Issues` and `Workflows`: read and write;
+  `Administration`, organization `Members` and organization `Administration`: read. No webhook.
 - **Who mints it:** `release-please.yml` (contents + pull-requests: write on
   `Nimbus`, replacing the old `RELEASE_PLEASE_PAT` `token:` input),
   `release.yml` (contents: write on `Nimbus`, replacing `RELEASE_PAT` in the
@@ -183,7 +184,7 @@ repos + permissions the `with:` block requests, and it expires in **1 hour**
 > generate a **new** private key from the App's settings page
 > (<https://github.com/organizations/nimbus-agent/settings/apps> → Nimbus
 > Release Bot → Generate a private key), replace the
-> **`RELEASE_BOT_PRIVATE_KEY`** repo secret with the new PEM, then revoke the
+> **`RELEASE_BOT_PRIVATE_KEY`** organization secret with the new PEM, then revoke the
 > old key from the same page. No `RELEASE_BOT_CLIENT_ID` change is needed — the
 > client ID is stable across key rotations.
 
@@ -230,7 +231,7 @@ Seven `release`-environment secrets feed every macOS signing step (Phase 9 slice
 - `APPLE_DEVELOPER_ID_INSTALLER` — `Developer ID Installer: … (TEAMID)` common name.
 - `APPLE_NOTARY_ID` — the Apple ID e-mail used for notarization.
 - `APPLE_NOTARY_PASSWORD` — an **app-specific password** for that Apple ID
-  (<https://appleid.apple.com> → Sign-In and Security → App-Specific Passwords).
+  (<https://account.apple.com> → Sign-In and Security → App-Specific Passwords).
 
 ---
 
@@ -381,7 +382,7 @@ Phase 9 slice 7c-1. No new secret. The `cask` job mints a Release Bot token scop
 package, after the same fork sync (`scripts/release/winget-sync-fork.ps1`), so a PAT missing the
 `workflow` scope fails both jobs with the same message.
 
-## VS Code extension (`publish-vscode.yml`, `release` environment)
+## VS Code extension (`publish.yml` in `nimbus-vscode`, `release` environment)
 
 - `VSCE_PAT` — Azure DevOps Personal Access Token for the `nimbus-agent`
   publisher with the **Marketplace → Manage** scope
@@ -437,15 +438,15 @@ This gate is live in both satellite release workflows as of 2026-07-20
 pre-publish preflight asserts OIDC is available and npm meets the 11.5.1 floor,
 and two post-publish steps fail the release if the published tarball's registry
 signature does not verify, or if provenance is missing or names the wrong
-source. Neither has executed against a real publish yet — the next release of
-either package is the first live exercise.
+source. Both packages have published releases
+since then.
 
 ### Publish PATs that cannot yet be retired
 
 | Secret | Repo | Owner | Notes |
 | --- | --- | --- | --- |
-| `VSCE_PAT` | `nimbus-vscode` | @AsafGolombek | Azure DevOps PAT, **org-scoped to `asafgolombek`** (confirmed in the ADO portal 2026-07-22, nimbus-vscode#34) — the 2026-12-01 *global*-PAT decommission does **not** apply, and no Entra/OIDC migration is needed. ⚠️ The binding date is the token's **own expiry, 2026-12-15** (regenerated 2026-09-16; previously 2026-09-20): publishing breaks then unless it is regenerated, which is routine because it is org-scoped. Stored as a **repository** secret — the `release` environment holds none. Marketplace trusted publishing is unshipped (microsoft/vsmarketplace#1422). |
-| `OVSX_PAT` | `nimbus-vscode` | @AsafGolombek | Open VSX token. **Retireable once open-vsx.org upgrades** (re-checked 2026-09-12): Trusted Publishing landed in server v1.2.0 (eclipse-openvsx/openvsx#1534, COMPLETED 2026-08-21) and in `ovsx` CLI v1.2.0, but `https://open-vsx.org/api/version` still reports `v1.1.2`, so the registration UI does not exist on the instance we publish to and switching would break the next release. Trigger + migration steps: `docs/credential-hygiene.md`. Rotation on the 180-day age policy until then. |
+| `VSCE_PAT` | `nimbus-vscode` | @AsafGolombek | Azure DevOps PAT, **org-scoped to `asafgolombek`** (confirmed in the ADO portal 2026-07-22, nimbus-vscode#34) — the 2026-12-01 *global*-PAT decommission does **not** apply, and no Entra/OIDC migration is needed. ⚠️ The binding date is the token's **own expiry, 2027-12-20** (regenerated 2026-12-20; previously 2026-12-15): publishing breaks then unless it is regenerated, which is routine because it is org-scoped. Stored as a **repository** secret — the `release` environment holds none. Marketplace trusted publishing is unshipped (microsoft/vsmarketplace#1422). |
+| `OVSX_PAT` | `nimbus-vscode` | @AsafGolombek | Open VSX token. **Retireable once open-vsx.org upgrades** (re-checked 2026-09-12): Trusted Publishing landed in server v1.2.0 (eclipse-openvsx/openvsx#1534, COMPLETED 2026-08-21) and in `ovsx` CLI v1.2.0, and `https://open-vsx.org/api/version` reports `v1.5.0-ef.1` on 2026-12-28, so the trigger has fired. Migration steps: `docs/credential-hygiene.md`. Rotation on the 180-day age policy until then. |
 
 Both are probed weekly for liveness by `nimbus-vscode`'s own `secret-health.yml`
 ([PR #35](https://github.com/nimbus-agent/nimbus-vscode/pull/35), merged
@@ -468,8 +469,8 @@ file.
   secrets named in its `secrets:` contract — which lists `SONAR_TOKEN` alone — so
   `secrets.CODECOV_TOKEN` resolved to an empty string there and never reached the
   action. Fork PRs use Codecov's tokenless path and are likewise unaffected.
-- `SCORECARD_TOKEN` — read-only fine-grained PAT used by the OSSF Scorecard
-  workflow to read branch-protection metadata.
+- `SCORECARD_TOKEN` — read-only fine-grained PAT for the OSSF Scorecard workflow to read
+  branch-protection metadata; its `repo_token` line is commented out today.
 - `NIMBUS_CHECKS_TOKEN` — optional fine-grained PAT with **Checks: Read and
   write**, so one workflow can publish check runs attributed to another. Falls
   back to `github.token` when unset.
@@ -514,9 +515,9 @@ controls how far ahead of expiry a certificate is flagged. It checks:
 - **Nimbus Release Bot App-health check**: the workflow itself mints an App
   token (`Mint release-bot token (health probe)` step, `continue-on-error:
   true`) scoped to **all four** installed repos (`Nimbus`, `homebrew-tap`,
-  `scoop-bucket`, `linux-repo`) with `Contents: Read and write` +
-  `Pull requests: Read and write` — a superset of what the individual
-  release jobs request, so a downgrade of either permission on any repo is
+  `scoop-bucket`, `linux-repo`) with write on `Contents`, `Pull requests`,
+  `Issues` and `Workflows` — a superset of what the individual
+  release jobs request, so a downgrade of any of them on any repo is
   caught. Its outcome is passed to the script as `APP_MINT_STATUS`,
   which classifies anything other than a clean mint (`failure`, `skipped`, or
   unset) as `dead` so a missing secret, an uninstalled App, or a downgraded
@@ -540,8 +541,8 @@ controls how far ahead of expiry a certificate is flagged. It checks:
   package degrades that package's row to `indeterminate` rather than aborting
   the job or blanking the other package's probe (see the `versions` step
   comment in the workflow).
-- **The `NPM_TOKEN` absence guard**: asserts the secret stays unset (revoked
-  and deleted 2026-07-19) in this repo's env — a returned value is `present`,
+- **The `NPM_TOKEN` absence guard**: asserts the secret name stays absent (revoked
+  and deleted 2026-07-19) — a listed name is `present`,
   a hard failure, since publishing is meant to be OIDC-only.
 
 > **Caveat — a green probe is not the same as "the real job will work."** A
@@ -649,15 +650,14 @@ org-admin rights:
 
 1. **Create the App.** `nimbus-agent` org → Settings → Developer settings →
    GitHub Apps → New GitHub App. Name it **Nimbus Release Bot**.
-2. **Set repository permissions:** `Contents: Read and write` and
-   `Pull requests: Read and write`. Grant **no** organization or account
-   permissions, and **no** webhook — the App only needs to push commits/tags
-   and open PRs in the repos it's installed on.
+2. **Set permissions:** `Contents`, `Pull requests`, `Issues` and `Workflows` read and write;
+   `Administration`, organization `Members` and organization `Administration` read. Set **no**
+   webhook.
 3. **Install the App** on `nimbus-agent`, *Only select repositories* →
-   `Nimbus`, `homebrew-tap`, `scoop-bucket`, `linux-repo`. These are exactly
-   the four repos the release/publish pipeline writes to.
+   `Nimbus`, `homebrew-tap`, `scoop-bucket`, `linux-repo`, which the release/publish
+   pipeline writes to, plus the satellite repos the org drift sweep reads.
 4. **Generate a private key** from the App's settings page, then add it and
-   the client ID as two **plain repository secrets** on `Nimbus` (not
+   the client ID as two **organization secrets** visible to `Nimbus` (not
    environment-scoped — see the note above):
    - `RELEASE_BOT_CLIENT_ID`
    - `RELEASE_BOT_PRIVATE_KEY` (the full PEM block)
@@ -669,7 +669,7 @@ org-admin rights:
    App.
 6. **Grant the App push access on protected branches, if any.**
    `homebrew-tap`, `scoop-bucket`, and `linux-repo` all receive direct
-   `git push`es from the publish workflows (not PRs). If any of those repos'
+   commits from the publish workflows (not PRs). If any of those repos'
    default branches has branch protection that requires PRs or restricts
    which actors can push, add the Nimbus Release Bot App to that branch's
    bypass/allowlist. `Nimbus` itself needs no change here — release-please

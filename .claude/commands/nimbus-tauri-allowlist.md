@@ -26,25 +26,25 @@ This skill is the rule a contributor consults **before** editing the allowlist.
 | [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) | `ALLOWED_METHODS: &[&str]` — the single sorted, asserted-size array |
 | [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) | `NO_TIMEOUT_METHODS` — subset that bypasses the 30 s default RPC timeout |
 | [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) | `GLOBAL_BROADCAST_METHODS` — notifications that fan out across all Tauri windows |
-| [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) `mod tests` | Allowlist enforcement tests: `allowlist_exact_size`, `allowlist_is_alphabetized`, `allowlist_has_no_duplicates`, `allowlist_oncall_reads_only`, `allowlist_captures_reads_only`, `allowlist_fleet_reads_only`, `allowlist_pack_list_only`, `allowlist_role_pack_desktop_reads`, `allowlist_preflight_and_premortem_removed`, `allowlist_rejects_vault_and_raw_db_writes`, plus per-surface read-only guards (e.g. `allowlist_egress_read_only` — egress reads exposed, `egress.prune` blocked) |
+| [`packages/ui/src-tauri/src/gateway_bridge_tests.rs`](../../packages/ui/src-tauri/src/gateway_bridge_tests.rs), `gateway_bridge_allowlist_surface_tests.rs`, `gateway_bridge_allowlist_owner_tests.rs` | Allowlist enforcement tests: `allowlist_exact_size`, `allowlist_is_alphabetized`, `allowlist_has_no_duplicates`, `allowlist_oncall_reads_only`, `allowlist_captures_reads_only`, `allowlist_fleet_reads_only`, `allowlist_pack_list_and_install_only`, `allowlist_role_pack_desktop_reads`, `allowlist_preflight_and_premortem_removed`, `allowlist_rejects_vault_and_raw_db_writes`, plus per-surface read-only guards (e.g. `allowlist_egress_read_only` — egress reads exposed, `egress.prune` blocked) |
 
 ## The Three Lists
 
 ### `ALLOWED_METHODS`
 
-Every JSON-RPC method the renderer is permitted to call via `rpc_call`. Currently 136 entries (Phase 9 slice 5a removed `data.import`: the shell imports only a file the owner chose in the native dialog, through `data_import_pick` and `data_import_run`; Phase 9 slice 4a removed the four `updater.*` methods: the desktop app updates itself through its own `desktop_update_*` commands; the IaC drift desktop view added `iac.driftLatest`, the only `iac.` entry, pinned by `allowlist_incident_reads_only`'s iac assertion and the by-name test in `i05-lan-method-allowlist.test.ts`; the S4 marketplace tile added `registry.info`, `registry.list` and `registry.search`, the only `registry.` entries, pinned by `allowlist_registry_reads_only`; IC10a added `incident.get`, `incident.list` and `incident.timeline`; IC10b added `incident.proposals` and `incident.findings`; those five are the only `incident.` entries, and `incident.assemble`, `remediate`, `undo`, `advisory` and `advisorySet` stay off, pinned by `allowlist_incident_reads_only`) (the count grows with each renderer-exposed surface — verify the live `ALLOWED_METHODS.len()` constant in `gateway_bridge.rs` rather than trusting this number). The list is:
+Every JSON-RPC method the renderer is permitted to call via `rpc_call`. Currently 139 entries (the Approvals page added `approvals.list`, `approvals.get` and `approvals.decline`; `approvals.approve` stays off and is sent only by the shell's `approve_proposal`, after native dialogs; Phase 9 slice 5a removed `data.import`: the shell imports only a file the owner chose in the native dialog, through `data_import_pick` and `data_import_run`; Phase 9 slice 4a removed the four `updater.*` methods: the desktop app updates itself through its own `desktop_update_*` commands; the IaC drift desktop view added `iac.driftLatest`, the only `iac.` entry, pinned by `allowlist_incident_reads_only`'s iac assertion and the by-name test in `i05-lan-method-allowlist.test.ts`; the S4 marketplace tile added `registry.info`, `registry.list` and `registry.search`, the only `registry.` entries, pinned by `allowlist_registry_reads_only`; IC10a added `incident.get`, `incident.list` and `incident.timeline`; IC10b added `incident.proposals` and `incident.findings`; those five are the only `incident.` entries, and `incident.assemble`, `remediate`, `undo`, `advisory` and `advisorySet` stay off, pinned by `allowlist_incident_reads_only`) (the count grows with each renderer-exposed surface — verify the live `ALLOWED_METHODS.len()` constant in `gateway_bridge.rs` rather than trusting this number). The list is:
 
 - **Alphabetized** — enforced by `allowlist_is_alphabetized`. Insert in order; do not append at the end.
-- **Size-asserted** — `allowlist_exact_size` checks `ALLOWED_METHODS.len() == 136`. **Adding a method requires updating this constant.** Removing a method also requires updating it.
+- **Size-asserted** — `allowlist_exact_size` checks `ALLOWED_METHODS.len() == 139`. **Adding a method requires updating this constant.** Removing a method also requires updating it.
 - **Deduplicated** — `allowlist_has_no_duplicates` covers copy-paste mistakes.
 - **Free of forbidden namespaces** — `allowlist_rejects_vault_and_raw_db_writes` asserts that `vault.*`, `db.put` / `db.delete`, `config.set`, `index.rebuild`, and `index.querySql` are absent. Add to this test if you introduce a new forbidden namespace.
 
 ### `NO_TIMEOUT_METHODS`
 
-Methods that legitimately take many minutes and are tracked for liveness via streamed progress notifications instead of the default 30 s RPC timeout. Currently 6: `data.export`, `identity.login`, `llm.pullModel`, `migration.accept`, `pack.install`, `workflow.run`. `migration.accept` and `pack.install` resolve only once the owner answers their consent prompt (`extension.migrate`, `pack.install`), so a timeout would cut off the owner's read of that prompt. `workflow.run` earns its place for two reasons, not one: the handler resolves only when the run ends, AND a step can trip a HITL gate whose approval the user supplies mid-call, so the bound would double as the user's think time. The list is:
+Methods that legitimately take many minutes and are tracked for liveness via streamed progress notifications instead of the default 30 s RPC timeout. Currently 7: `data.delete`, `data.export`, `identity.login`, `llm.pullModel`, `migration.accept`, `pack.install`, `workflow.run`. `migration.accept` and `pack.install` resolve only once the owner answers their consent prompt (`extension.migrate`, `pack.install`), so a timeout would cut off the owner's read of that prompt. `workflow.run` earns its place for two reasons, not one: the handler resolves only when the run ends, AND a step can trip a HITL gate whose approval the user supplies mid-call, so the bound would double as the user's think time. The list is:
 
 - **A subset of `ALLOWED_METHODS`** — enforced by `no_timeout_methods_are_subset_of_allowlist`.
-- **Size-asserted** — `no_timeout_methods_exact_size` checks `NO_TIMEOUT_METHODS.len() == 6`.
+- **Size-asserted** — `no_timeout_methods_exact_size` checks `NO_TIMEOUT_METHODS.len() == 7`.
 
 A new no-timeout method must (a) emit periodic progress notifications the UI polls for liveness, (b) support cancellation via a partner method (e.g. `llm.cancelPull`), and (c) appear in both lists with both size constants updated.
 
@@ -61,7 +61,7 @@ These namespaces must **never** be reachable from the renderer:
 | `vault.*` (any method) | Credentials are owner-only; renderer XSS must never reach the keystore. Vault access is gateway-internal only. |
 | `db.put`, `db.delete`, raw DB writes | Renderer-controlled DB writes bypass the index integrity contracts in `db/write.ts` (SQLite full handling, audit). Domain operations like `data.delete` go through the Gateway and are gated separately. |
 | `index.querySql` | The raw-SQL escape hatch behind `nimbus query --sql`; arbitrary SELECT from the renderer is an exfiltration channel. |
-| `config.set` | Profile-scoped config changes go through `profile.*` methods, which are HITL-gated and broadcast. |
+| `config.set` | Profile-scoped config changes go through `profile.*` methods, which are not HITL-gated; a switch is broadcast. |
 | `index.rebuild` | High-cost destructive op; CLI-only. |
 | `extension.install` | **Removed for security** — the renderer must never install extensions (B1 chain C1); installs run from the CLI behind the owner's HITL prompt. Do not re-add. |
 | `data.import` | **Removed for security** (B1 S4-F6, Phase 9 slice 5a) — the renderer could name any file as the backup. The shell's `data_import_pick` / `data_import_run` (`data_import.rs`) import only a file the owner chose in the native dialog; the renderer holds a token, never a path. Do not re-add. |
@@ -77,10 +77,10 @@ When the desktop UI needs a new IPC method:
 - [ ] Confirm a Gateway handler already exists for the method id. The Rust bridge does not synthesize handlers; an allowlisted method with no handler fails every renderer call with -32601 (S4-F2 was exactly this, on `connector.startAuth`). The same rule bites on **removal**: when that alias was finally deleted on 2026-09-10 the entry had to be *swapped* for `connector.auth`, which had never been on the list — deleting alone would have left the renderer's only auth path unreachable. Check what the caller will actually invoke, not just what you are taking out.
 - [ ] Confirm the method is **not** in any forbidden category above. If it is destructive, route through a HITL-gated wrapper at the Gateway, not directly.
 - [ ] Insert the method id in `ALLOWED_METHODS` **alphabetically**.
-- [ ] Bump the constant in `allowlist_exact_size` to the new total.
+- [ ] Bump the constant in `allowlist_exact_size` (`gateway_bridge_tests.rs`) to the new total.
 - [ ] If the method can take longer than 30 s and emits progress notifications, also add it to `NO_TIMEOUT_METHODS` and bump `no_timeout_methods_exact_size`. Confirm a partner cancellation method exists.
-- [ ] Run `cargo test` from `packages/ui/src-tauri/`. All four allowlist tests must be green.
-- [ ] Add the method to the [`docs/cli-reference.md`](../../docs/cli-reference.md) IPC section if it is also CLI-callable.
+- [ ] Run `cargo test` from `packages/ui/src-tauri/`. All allowlist tests must be green.
+- [ ] If a CLI command calls the method too, describe the command on its page under `docs/cli/` ([the index](../../docs/cli-reference.md) names the page).
 - [ ] Update [`docs/SECURITY-INVARIANTS.md`](../../docs/SECURITY-INVARIANTS.md) §I7 if the wiring shape changed (it usually does not for a routine add).
 - [ ] Update the "Currently N entries" line in this skill so that AI assistants do not propose stale numbers.
 
@@ -117,7 +117,7 @@ When the desktop UI needs a new IPC method:
 2. Confirm the method id is **not** in any forbidden category.
 3. Insert alphabetically into `ALLOWED_METHODS` and bump the size assertion.
 4. (If long-running) also update `NO_TIMEOUT_METHODS` and its size assertion.
-5. `cargo test` from `packages/ui/src-tauri/` — four allowlist tests pass.
+5. `cargo test` from `packages/ui/src-tauri/` — all allowlist tests pass.
 6. Update this skill's "Currently N entries" count.
 7. All in the same commit.
 
@@ -127,4 +127,4 @@ When the desktop UI needs a new IPC method:
 - [`docs/SECURITY.md`](../../docs/SECURITY.md) §"IPC Surface" — Gateway IPC trust model
 - [`packages/ui/src-tauri/src/gateway_bridge.rs`](../../packages/ui/src-tauri/src/gateway_bridge.rs) — production source of truth
 - `nimbus-ipc` skill — Gateway-side IPC method conventions; pair with this skill when adding a method that is *both* CLI-callable and renderer-callable
-- `nimbus-security-invariants` skill — the invariant triple rule (wiring + docs + test) that every live invariant follows (I1–I49)
+- `nimbus-security-invariants` skill — the invariant triple rule (wiring + docs + test) that every live invariant follows

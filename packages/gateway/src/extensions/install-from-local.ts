@@ -13,6 +13,7 @@ import {
   installPromptBadge,
   planConnectorRequirements,
 } from "./install-from-local/approval-request.ts";
+import { recordSignatureFailure } from "./install-from-local/copy-and-verify.ts";
 import { ExtensionInstallNotApprovedError } from "./install-from-local/errors.ts";
 import { installApprovedPlan } from "./install-from-local/plan-install.ts";
 import {
@@ -39,6 +40,7 @@ import {
   resolveExtensionManifestPath,
 } from "./manifest.ts";
 import { extractPackage } from "./package-extract.ts";
+import { resolvePublisherKey } from "./publisher-keys.ts";
 import { computeExtensionTreeDigest } from "./tree-digest.ts";
 import { assertNotBlocked } from "./trust/trust-blocks.ts";
 
@@ -70,10 +72,8 @@ export type {
 } from "./install-from-local/types.ts";
 export type { PlannedPackage } from "./install-plan-text.ts";
 
-async function installExtensionFromArchive(options: {
-  db: Database;
-  extensionsDir: string;
-  archivePath: string;
+/** The optional inputs an archive install hands on to the directory install, unchanged. */
+type ForwardedOptions = {
   vault?: NimbusVault;
   continuityTable?: readonly ContinuityEntry[];
   publisherKeyPath?: string;
@@ -81,7 +81,32 @@ async function installExtensionFromArchive(options: {
   sourceRegistry?: string;
   rootFingerprint?: string;
   approve?: ExtensionInstallApprover;
-}): Promise<InstallExtensionFromLocalResult | PromotedInstallResult> {
+};
+
+type ArchiveInstallOptions = ForwardedOptions & {
+  db: Database;
+  extensionsDir: string;
+  archivePath: string;
+};
+
+/** Each set input only, so an absent one stays absent. */
+function forwardedOptions(options: ForwardedOptions): ForwardedOptions {
+  return {
+    ...(options.vault !== undefined && { vault: options.vault }),
+    ...(options.continuityTable !== undefined && { continuityTable: options.continuityTable }),
+    ...(options.publisherKeyPath !== undefined && {
+      publisherKeyPath: options.publisherKeyPath,
+    }),
+    ...(options.publisherKey !== undefined && { publisherKey: options.publisherKey }),
+    ...(options.sourceRegistry !== undefined && { sourceRegistry: options.sourceRegistry }),
+    ...(options.rootFingerprint !== undefined && { rootFingerprint: options.rootFingerprint }),
+    ...(options.approve !== undefined && { approve: options.approve }),
+  };
+}
+
+async function installExtensionFromArchive(
+  options: ArchiveInstallOptions,
+): Promise<InstallExtensionFromLocalResult | PromotedInstallResult> {
   const tmp = mkdtempSync(join(tmpdir(), "nimbus-ext-tgz-"));
   try {
     const { sourceRoot: root } = await extractPackage(options.archivePath, tmp);
@@ -89,15 +114,7 @@ async function installExtensionFromArchive(options: {
       db: options.db,
       extensionsDir: options.extensionsDir,
       sourcePath: root,
-      ...(options.vault !== undefined && { vault: options.vault }),
-      ...(options.continuityTable !== undefined && { continuityTable: options.continuityTable }),
-      ...(options.publisherKeyPath !== undefined && {
-        publisherKeyPath: options.publisherKeyPath,
-      }),
-      ...(options.publisherKey !== undefined && { publisherKey: options.publisherKey }),
-      ...(options.sourceRegistry !== undefined && { sourceRegistry: options.sourceRegistry }),
-      ...(options.rootFingerprint !== undefined && { rootFingerprint: options.rootFingerprint }),
-      ...(options.approve !== undefined && { approve: options.approve }),
+      ...forwardedOptions(options),
       displaySourcePath: options.archivePath,
     });
   } finally {
@@ -142,20 +159,12 @@ function buildRootInstallResult(
 function archiveInstallOptions(
   options: InstallFromLocalOptions,
   archivePath: string,
-): Parameters<typeof installExtensionFromArchive>[0] {
+): ArchiveInstallOptions {
   return {
     db: options.db,
     extensionsDir: options.extensionsDir,
     archivePath,
-    ...(options.vault !== undefined && { vault: options.vault }),
-    ...(options.continuityTable !== undefined && { continuityTable: options.continuityTable }),
-    ...(options.publisherKeyPath !== undefined && {
-      publisherKeyPath: options.publisherKeyPath,
-    }),
-    ...(options.publisherKey !== undefined && { publisherKey: options.publisherKey }),
-    ...(options.sourceRegistry !== undefined && { sourceRegistry: options.sourceRegistry }),
-    ...(options.rootFingerprint !== undefined && { rootFingerprint: options.rootFingerprint }),
-    ...(options.approve !== undefined && { approve: options.approve }),
+    ...forwardedOptions(options),
   };
 }
 
@@ -183,6 +192,28 @@ async function requireInstallApproval(
   );
   if (!approved) {
     throw new ExtensionInstallNotApprovedError(manifest.id);
+  }
+}
+
+/** A local install's publisher key can be resolved; the refusal is audited like a failed signature. */
+async function requirePublisherKey(
+  options: InstallFromLocalOptions,
+  manifest: ExtensionManifest,
+): Promise<void> {
+  const { publisher } = manifest;
+  if (publisher === undefined || options.vault === undefined) return;
+  // A registry install brings the key its signed index named.
+  if (options.publisherKey !== undefined) return;
+  try {
+    await resolvePublisherKey({
+      publisherId: publisher.id,
+      explicitKeyPath: options.publisherKeyPath,
+      vault: options.vault,
+      declaredKey: publisher.key,
+    });
+  } catch (err) {
+    recordSignatureFailure(options.db, manifest.id, publisher.id, err);
+    throw err;
   }
 }
 
@@ -266,6 +297,9 @@ export async function installExtensionFromLocalDirectory(
         ? { registry: options.sourceRegistry, rootFingerprint: options.rootFingerprint }
         : null,
   });
+  // A missing or unreadable key fails here, before the owner is asked to approve an install that
+  // could not finish. The signature itself is still verified on the copied bytes afterwards (I16).
+  await requirePublisherKey(options, manifest);
   await requireInstallApproval(
     options,
     manifest,
@@ -276,7 +310,9 @@ export async function installExtensionFromLocalDirectory(
 
   // Stage, install in topological order, check every registry entry hash, record the edges and
   // the audit row — all or nothing.
-  await installApprovedPlan(options, plan, sourceResolved, manifest);
+  const sourceIsWorkingFolder =
+    options.displaySourcePath === undefined && options.sourceRegistry === undefined;
+  await installApprovedPlan({ ...options, sourceIsWorkingFolder }, plan, sourceResolved, manifest);
 
   return buildRootInstallResult(options.extensionsDir, manifest, plan);
 }

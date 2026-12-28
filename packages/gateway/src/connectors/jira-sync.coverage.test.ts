@@ -121,7 +121,7 @@ describe("periodic sync — sparse issues and creators", () => {
   }
 
   test("a creator with no displayName is named by its email, or by its account id when it has no email", async () => {
-    mock.respond("POST", `${BASE}/rest/api/3/search`, {
+    mock.respond("POST", `${BASE}/rest/api/3/search/jql`, {
       issues: [
         {
           id: "1",
@@ -130,7 +130,7 @@ describe("periodic sync — sparse issues and creators", () => {
         },
         { id: "2", key: "ENG-2", fields: { summary: "b", creator: { accountId: "acc-2" } } },
       ],
-      total: 2,
+      isLast: true,
     });
     const db = createMemoryIndexDb();
     const seen: PersonSyncHints[] = [];
@@ -150,12 +150,12 @@ describe("periodic sync — sparse issues and creators", () => {
   });
 
   test("an issue with no summary is titled by its key, and with no id is identified by its key", async () => {
-    mock.respond("POST", `${BASE}/rest/api/3/search`, {
+    mock.respond("POST", `${BASE}/rest/api/3/search/jql`, {
       issues: [
         { key: "ENG-7", fields: { updated: "2026-05-01T10:00:00.000+0000" } },
         { id: "8", key: "ENG-8", fields: { summary: "Has both" } },
       ],
-      total: 2,
+      isLast: true,
     });
     const db = createMemoryIndexDb();
 

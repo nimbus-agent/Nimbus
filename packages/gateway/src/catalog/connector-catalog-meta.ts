@@ -2,7 +2,7 @@
 // category, and one sentence about the SERVICE (never about what Nimbus indexes from it).
 //
 // Presentation only, like `agent-catalog.ts` beside it. The record is keyed by the same id unions
-// the connector catalog (minus the unbundled ids) and the gateway-side syncables use, so a connector
+// the connector catalog (minus the unbundled and retired ids) and the gateway-side syncables use, so a connector
 // added to either fails the build until it is described here.
 
 import type {
@@ -10,6 +10,7 @@ import type {
   UNBUNDLED_CONNECTOR_IDS,
 } from "../connectors/connector-catalog.ts";
 import type { GatewaySyncableServiceId } from "../connectors/gateway-syncable-ids.ts";
+import type { RetiredConnectorId } from "../connectors/retired-connectors.ts";
 
 export type ConnectorCategory =
   | "storage"
@@ -40,11 +41,12 @@ export type ConnectorCategory =
 
 /**
  * A connector the gateway bundles: every catalog id except the unbundled ones (each of those ships
- * as a signed extension and is listed as an installed extension, never as built in), plus the
+ * as a signed extension and is listed as an installed extension, never as built in; a retired one
+ * is not listed at all), plus the
  * gateway-side syncables.
  */
 export type BuiltinConnectorId =
-  | Exclude<ConnectorServiceId, (typeof UNBUNDLED_CONNECTOR_IDS)[number]>
+  | Exclude<ConnectorServiceId, (typeof UNBUNDLED_CONNECTOR_IDS)[number] | RetiredConnectorId>
   | GatewaySyncableServiceId;
 
 export type ConnectorMeta = {
@@ -60,7 +62,6 @@ function m(displayName: string, category: ConnectorCategory, description: string
 export const CONNECTOR_CATALOG_META = Object.freeze({
   google_drive: m("Google Drive", "storage", "Google's cloud file storage and document service"),
   gmail: m("Gmail", "email", "Google's email service"),
-  google_photos: m("Google Photos", "storage", "Google's photo and video storage service"),
   google_meet: m("Google Meet", "meetings", "Google's video meeting service"),
   google_calendar: m("Google Calendar", "calendar", "Google's calendar service"),
   onedrive: m("OneDrive", "storage", "Microsoft's cloud file storage service"),
@@ -98,6 +99,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GitHub's metered usage report for an organization (Actions, Packages, Copilot and more)",
   ),
+  supply_chain: m(
+    "Supply chain",
+    "security",
+    "What changed since a release, who built its files, and where its npm and PyPI packages come from",
+  ),
   gitlab: m("GitLab", "code", "A code hosting and DevOps platform built on Git"),
   gitlab_billing: m(
     "GitLab compute minutes",
@@ -108,6 +114,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "AWS cost",
     "cloud",
     "AWS cost lines from a FOCUS Data Export you create in S3, per billing account and service",
+  ),
+  aws_access: m(
+    "AWS access review",
+    "cloud",
+    "What AWS IAM grants in your account and when each permission was last used (read only)",
   ),
   azure_billing: m(
     "Azure cost",
@@ -162,6 +173,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   ),
   linear: m("Linear", "issues", "An issue and project tracker for software teams"),
   jira: m("Jira", "issues", "Atlassian's issue and project tracker"),
+  monday: m("monday.com", "issues", "Work boards, items and subitems"),
   notion: m("Notion", "docs", "A workspace for notes, documents and databases"),
   confluence: m("Confluence", "docs", "Atlassian's team wiki and documentation tool"),
   discord: m("Discord", "chat", "A chat platform for communities and teams"),
@@ -178,6 +190,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   vantage: m("Vantage", "cloud", "A cloud cost management and reporting platform"),
   opencost: m("OpenCost", "cloud", "An open-source Kubernetes cost monitoring tool"),
   kubecost: m("Kubecost", "cloud", "A Kubernetes cost monitoring and allocation tool"),
+  cloudzero: m("CloudZero", "cloud", "A cloud cost management and unit economics platform"),
   azure: m("Microsoft Azure", "cloud", "Microsoft's cloud computing platform"),
   gcp: m("Google Cloud", "cloud", "Google's cloud computing platform"),
   iac: m(
@@ -202,6 +215,8 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   semgrep: m("Semgrep", "security", "A static analysis tool that finds bugs and security issues"),
   wiz: m("Wiz", "security", "A cloud security platform that finds risks across cloud accounts"),
   gitguardian: m("GitGuardian", "security", "A service that finds secrets leaked in source code"),
+  okta: m("Okta", "security", "A service that signs people in to their work apps"),
+  firehydrant: m("FireHydrant", "security", "A service for running and reviewing incidents"),
   launchdarkly: m("LaunchDarkly", "feature-flags", "A feature flag and rollout management service"),
   flagsmith: m(
     "Flagsmith",

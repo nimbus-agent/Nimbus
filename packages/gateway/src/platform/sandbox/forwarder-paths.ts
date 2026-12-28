@@ -1,7 +1,6 @@
 /**
  * Path spellings for the Linux network forwarder's refusal rules (`linux-forwarder.ts`): a path is
- * compared both as written and as `realpath` resolves it, with trailing slashes trimmed. Moved out
- * of `linux-forwarder.ts` unchanged (file-size baseline).
+ * compared both as written and as `realpath` resolves it, with trailing slashes trimmed.
  */
 import { posix } from "node:path";
 

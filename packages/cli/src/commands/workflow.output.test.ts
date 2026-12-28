@@ -53,7 +53,7 @@ describe("workflow run / resume output", () => {
   it("prints a one-line summary of a finished run", async () => {
     const ipc = createDeclaringMockIpcClient([result]);
     await runWorkflowRun(ipc.client, ["deploy"]);
-    expect(out.stdout).toContain("Workflow run done: 1 steps, 1 ok, 0 failed (run r9)");
+    expect(out.stdout).toContain("Workflow run done: 1 step, 1 ok, 0 failed (run r9)");
     expect(out.stdout).not.toContain("stepResults");
   });
 
@@ -76,10 +76,28 @@ describe("workflow run / resume output", () => {
     expect(out.stdout).toContain('"ok": true');
   });
 
+  it("a failed run exits 1, with --json too, and a finished one does not", async () => {
+    const before = process.exitCode;
+    const failed = { ...result, status: "error", stepResults: [{ status: "error", error: "no" }] };
+    try {
+      for (const [reply, args, code] of [
+        [failed, ["deploy"], 1],
+        [failed, ["deploy", "--json"], 1],
+        [result, ["deploy"], 0],
+      ] as const) {
+        process.exitCode = 0;
+        await runWorkflowRun(createDeclaringMockIpcClient([reply]).client, [...args]);
+        expect(process.exitCode).toBe(code);
+      }
+    } finally {
+      process.exitCode = before ?? 0;
+    }
+  });
+
   it("resume prints the summary, or the raw result with --json", async () => {
     const ipc = createDeclaringMockIpcClient([result, {}, result]);
     await runWorkflowResume(ipc.client, ["r9"]);
-    expect(out.stdout).toContain("Workflow run done: 1 steps");
+    expect(out.stdout).toContain("Workflow run done: 1 step");
     out.reset();
     await runWorkflowResume(ipc.client, ["r9", "--json"]);
     expect(out.stdout).toContain('"stepResults"');

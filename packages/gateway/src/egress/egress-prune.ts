@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
 
 /**
@@ -42,7 +42,7 @@ export function pruneEgress(
   let prunedCount = 0;
   let boundaryHash: string | undefined;
 
-  db.transaction(() => {
+  dbTransaction(db, () => {
     // 1. Identify rows to delete (ordered by id ascending).
     //    row_hash is captured here for the full-prune fallback (no survivors); in the partial-prune
     //    case the correct boundary is the first survivor's prev_hash — see step 4 below.
@@ -96,7 +96,7 @@ export function pruneEgress(
       hitlStatus: "approved",
       resultStatus: "authorized",
     });
-  })();
+  });
 
   return boundaryHash === undefined ? { prunedCount } : { prunedCount, boundaryHash };
 }

@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { ownerGateOf, REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
+import {
+  ownerGateOf,
+  REPO_ROOT,
+  read,
+  readTauriBridge,
+} from "../../test/helpers/security-invariants.ts";
 
 describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
   test("lan-server.ts calls checkLanMethodAllowed before forwarding to onMessage", async () => {
@@ -182,8 +187,8 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     "incident.timeline",
   ];
 
-  test("I7 (IC10a, IC10b): exactly the five incident reads are renderer-callable; the allowlist is 136", async () => {
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+  test("I7 (IC10a, IC10b): exactly the five incident reads are renderer-callable; the allowlist is 139", async () => {
+    const rust = await readTauriBridge();
     const start = rust.indexOf("pub const ALLOWED_METHODS: &[&str] = &[");
     const end = rust.indexOf("];", start);
     const list = rust.slice(start, end);
@@ -206,7 +211,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
       expect(negated || positiveRead || denialLine).toBe(true);
     }
     expect(rust).toMatch(/^\s*"incident\.assemble",\s*$/m); // the Rust denial list names it
-    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*136\s*\)/);
+    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*139\s*\)/);
     // the Rust denial list names the methods that must stay off the renderer
     for (const m of ["assemble", "advisory", "advisorySet", "remediate", "undo"]) {
       expect(rust).toMatch(new RegExp(String.raw`^\s*"incident\.${m}",\s*$`, "m"));
@@ -214,7 +219,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
   });
 
   test("I7 (IaC drift desktop view): exactly iac.driftLatest is renderer-callable; driftCheck stays CLI-only and the namespace off the LAN", async () => {
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     const start = rust.indexOf("pub const ALLOWED_METHODS: &[&str] = &[");
     const end = rust.indexOf("];", start);
     const list = rust.slice(start, end);
@@ -238,7 +243,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
   });
 
   test("I7 (S4 marketplace tile): exactly three registry reads are renderer-callable; install, add, refresh, remove and clone stay off", async () => {
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     const start = rust.indexOf("pub const ALLOWED_METHODS: &[&str] = &[");
     const end = rust.indexOf("];", start);
     const list = rust.slice(start, end);
@@ -264,7 +269,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     // The reads gate on the owner READ kinds first (I63: `cli`, `ui`, `editor`); `assemble` on the WRITE kinds.
     for (const m of INCIDENT_RENDERER_READS) expect(ownerGateOf(rpc, m), m).toBe("read");
     expect(ownerGateOf(rpc, "incident.assemble")).toBe("write");
-    const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = await readTauriBridge();
     expect(rust).toMatch(/"method": "session\.declareKind",\s*"params": \{ "kind": "ui" \}/);
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/^\s*"incident",\s*$/m);
@@ -445,6 +450,19 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     ]) {
       expect(src).toContain(`"${m}"`);
       expect(() => checkLanMethodAllowed(m, peer), m).toThrow(/ERR_METHOD_NOT_ALLOWED/);
+    }
+  });
+});
+
+describe("I5 — consent over LAN", () => {
+  test("consent.respond is refused over LAN by a WHOLE-namespace `consent` entry", async () => {
+    const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
+    expect(src).toMatch(/^\s*"consent",/m);
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      expect(() =>
+        checkLanMethodAllowed("consent.respond", { peerId: "peer:x", writeAllowed }),
+      ).toThrow(/ERR_METHOD_NOT_ALLOWED/);
     }
   });
 });

@@ -5,7 +5,7 @@ import type { ParseStoredOAuthErrors } from "./oauth-vault-payload.ts";
  * read, in their own module rather than in `google-access-token.ts`.
  *
  * They are a shared SSoT, not a private detail: `getValidGoogleAccessToken` throws them, and
- * `classifyGoogleCredentialFailure` in `connectors/lazy-mesh/connector-spawns.ts` matches
+ * `classifyGoogleCredentialFailure` in `connectors/lazy-mesh/connector-spawns/suite-bundles.ts` matches
  * against them to decide whether a credential failed at PARSE time or at REFRESH time.
  *
  * The split exists because `google-access-token.ts` is `mock.module`d — process-globally, by

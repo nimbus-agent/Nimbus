@@ -1,4 +1,5 @@
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
+import { type ConnectorServiceId, credentialsReusedFrom } from "../../connector-catalog.ts";
 import { LAZY_MESH } from "../keys.ts";
 import {
   phase3AddArgocdMcp,
@@ -6,9 +7,14 @@ import {
   phase3AddAzureMcp,
   phase3AddBigeyeMcp,
   phase3AddBitriseMcp,
+  phase3AddCloudhealthMcp,
+  phase3AddCloudzeroMcp,
   phase3AddCodemagicMcp,
+  phase3AddDatadogMcp,
   phase3AddFirebaseMcp,
+  phase3AddFirehydrantMcp,
   phase3AddFlagsmithMcp,
+  phase3AddFlexeraMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
   phase3AddGitguardianMcp,
@@ -19,6 +25,7 @@ import {
   phase3AddMlflowMcp,
   phase3AddMonteCarloMcp,
   phase3AddNetlifyMcp,
+  phase3AddOktaMcp,
   phase3AddOpencostMcp,
   phase3AddPowerBiMcp,
   phase3AddSemgrepMcp,
@@ -55,6 +62,11 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   vantage: phase3AddVantageMcp,
   opencost: phase3AddOpencostMcp,
   kubecost: phase3AddKubecostMcp,
+  cloudzero: phase3AddCloudzeroMcp,
+  // Connectors 0.36.0: the budget writes of all three, and the anomaly and recommendation answers.
+  datadog: phase3AddDatadogMcp,
+  cloudhealth: phase3AddCloudhealthMcp,
+  flexera: phase3AddFlexeraMcp,
   argocd: phase3AddArgocdMcp,
   flux: phase3AddFluxMcp,
   launchdarkly: phase3AddLaunchdarklyMcp,
@@ -81,6 +93,8 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   semgrep: phase3AddSemgrepMcp,
   sonarqube: phase3AddSonarqubeMcp,
   gitguardian: phase3AddGitguardianMcp,
+  okta: phase3AddOktaMcp,
+  firehydrant: phase3AddFirehydrantMcp,
 };
 
 /**
@@ -111,6 +125,7 @@ const WAVE2_LISTING: Readonly<
   slack: { slot: LAZY_MESH.slack, ensure: "ensureSlackRunning" },
   linear: { slot: LAZY_MESH.linear, ensure: "ensureLinearRunning" },
   jira: { slot: LAZY_MESH.jira, ensure: "ensureJiraRunning" },
+  monday: { slot: LAZY_MESH.monday, ensure: "ensureMondayRunning" },
   notion: { slot: LAZY_MESH.notion, ensure: "ensureNotionRunning" },
   confluence: { slot: LAZY_MESH.confluence, ensure: "ensureConfluenceRunning" },
   discord: { slot: LAZY_MESH.discord, ensure: "ensureDiscordRunning" },
@@ -127,6 +142,37 @@ export interface FirstPartyListingEntry {
   configured(): Promise<boolean>;
   /** Ensures exactly {@link slot}; never another slot. */
   ensure(): Promise<void>;
+}
+
+/** The services outside the per-service table above whose server runs in a slot of its own or a suite's. */
+const UNLISTED_SLOTS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    google_meet: LAZY_MESH.googleBundle,
+    google_photos: LAZY_MESH.googleBundle,
+    mendeley: LAZY_MESH.mendeley,
+    workday: LAZY_MESH.workday,
+    zoom: LAZY_MESH.zoom,
+    hubspot: LAZY_MESH.hubspot,
+    miro: LAZY_MESH.miro,
+    canva: LAZY_MESH.canva,
+    figma: LAZY_MESH.figma,
+    salesforce: LAZY_MESH.salesforce,
+  }),
+);
+
+/**
+ * The slot whose process reads `service`'s credential. A service that syncs with another one's
+ * credential answers with that one's slot. Every service without a slot of its own runs in the
+ * phase 3 bundle, which holds more services than {@link PHASE3_LISTING_ADDERS} lists; a service that
+ * runs nowhere is matched to the bundle too, which only costs a needless respawn.
+ */
+export function meshSlotOf(service: string): string {
+  const own = Object.hasOwn(WAVE2_LISTING, service)
+    ? WAVE2_LISTING[service]?.slot
+    : UNLISTED_SLOTS.get(service);
+  if (own !== undefined) return own;
+  const owner = credentialsReusedFrom(service as ConnectorServiceId);
+  return owner === undefined ? LAZY_MESH.phase3Bundle : meshSlotOf(owner);
 }
 
 /**

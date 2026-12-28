@@ -10,7 +10,7 @@
 //   - `claimFire`   only `engine/standing-rule-step.ts`, the last step of the I55 check.
 import type { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
 import type {
   NewStandingRule,
@@ -271,7 +271,7 @@ export function claimFire(
   actionType: string,
   matchedScopeSha256: string,
 ): string | undefined {
-  const claim = db.transaction((): string | undefined => {
+  return dbTransaction(db, (): string | undefined => {
     const updated = dbRun(
       db,
       `UPDATE standing_rule
@@ -290,5 +290,4 @@ export function claimFire(
     );
     return fireId;
   });
-  return claim.immediate();
 }

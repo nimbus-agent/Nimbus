@@ -1,14 +1,8 @@
-import type { Database } from "bun:sqlite";
 import { fanOutProbe } from "../federation/peer-fanout.ts";
 import { describeInvalidResourceRef } from "../federation/resource-probe.ts";
-import type { KnownNamespaceStore } from "../index/known-namespace-store.ts";
-import type { LocalIndex } from "../index/local-index.ts";
-import type { sendFederatedOverWire } from "../ipc/lan-client.ts";
-import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
-import { buildFanoutDeps } from "./_lib/fanout-deps.ts";
+import { buildFanoutDeps, type FederatedAgentContext } from "./_lib/fanout-deps.ts";
 import type { GapNote, JanitorBrief } from "./_lib/findings.ts";
-import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 
 export type JanitorInput = {
   resourceRef: string;
@@ -17,16 +11,7 @@ export type JanitorInput = {
   allowGaps: boolean;
 };
 
-export type JanitorContext = {
-  db: Database;
-  index: LocalIndex;
-  selfIdentity: BoxKeypair;
-  store: KnownNamespaceStore;
-  sendOverWire?: typeof sendFederatedOverWire;
-  runner?: SynthesisRunner;
-  notify: (method: string, params: unknown) => void;
-  sessionId: string;
-};
+export type JanitorContext = FederatedAgentContext;
 
 export async function runJanitor(input: JanitorInput, ctx: JanitorContext): Promise<JanitorBrief> {
   const start = performance.now();

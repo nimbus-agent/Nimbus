@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { computeDeploymentExternalId } from "./external-id.ts";
 import type {
@@ -155,7 +155,8 @@ function validate(input: DeploymentAnnotateInput, nowMs: number): DeploymentAnno
 }
 
 export interface AnnotateOptions {
-  readonly deployEnvironments?: readonly string[];
+  /** The owner's deploy environments for a service; `undefined` means the default. */
+  readonly deployEnvironmentsFor?: (serviceId: string) => readonly string[] | undefined;
 }
 
 export function annotateDeployment(
@@ -167,10 +168,13 @@ export function annotateDeployment(
   const input = validate(rawInput, nowMs);
   const externalId = computeDeploymentExternalId(input);
   const itemId = `deployment:${externalId}`;
-  const deployEnvs = opts.deployEnvironments ?? DEFAULT_DEPLOY_ENVIRONMENTS;
-  const doraEligible = input.status === "success" && deployEnvs.includes(input.environment);
+  const deployEnvs = opts.deployEnvironmentsFor?.(input.service) ?? DEFAULT_DEPLOY_ENVIRONMENTS;
+  // A failed deploy counts too: toward the change failure rate.
+  const doraEligible =
+    (input.status === "success" || input.status === "failure") &&
+    deployEnvs.includes(input.environment);
 
-  const isNew = db.transaction(() => {
+  const isNew = dbTransaction(db, () => {
     const existing = db
       .query("SELECT 1 AS one FROM item WHERE service = ? AND external_id = ? LIMIT 1")
       .get(input.provider, externalId) as { one: number } | null;
@@ -195,6 +199,8 @@ export function annotateDeployment(
     // source — kept in this shape anyway so the two derivations read as one rule.
     const resolveSource = input.workflow_url ?? null;
     const resolveKey = resolveSource === null ? null : canonicalizeUrl(resolveSource);
+    // No guard fingerprint refresh (`refreshItemFingerprints`) here, unlike `upsertIndexedItem`: a deployment
+    // item comes from a CI provider, never a customer service, mail or chat, so it is never customer data.
     dbRun(
       db,
       `INSERT INTO item (id, service, type, external_id, title, body_preview, url, canonical_url, resolve_key, modified_at, author_id, metadata, synced_at, pinned)
@@ -265,7 +271,7 @@ export function annotateDeployment(
       timestamp: nowMs,
     });
     return isNewInner;
-  })();
+  });
 
   return {
     external_id: externalId,

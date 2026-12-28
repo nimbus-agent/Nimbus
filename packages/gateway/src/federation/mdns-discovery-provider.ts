@@ -1,5 +1,6 @@
 import BonjourLib from "bonjour-service";
 import { registerListener } from "../locality/listener-registry.ts";
+import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
 import type { DiscoveredPeer, DiscoveryProvider } from "./discovery.ts";
 
 const SERVICE_TYPE = "nimbus"; // bonjour-service advertises this as _nimbus._tcp
@@ -40,7 +41,15 @@ export class MdnsDiscoveryProvider implements DiscoveryProvider {
   // locality/listener-registry.ts's module doc). Unregisters on every stop() path.
   private unregisterListener: (() => void) | undefined;
 
-  constructor(makeBonjour: BonjourFactory = defaultBonjourFactory) {
+  /**
+   * `panicLatch` (`nimbus panic`, step 1): once tripped, `start()` and `advertise()` refuse with
+   * `panic_latched`, so a panicked gateway never announces itself again; `stop()` always runs.
+   * Absent means never tripped.
+   */
+  constructor(
+    makeBonjour: BonjourFactory = defaultBonjourFactory,
+    private readonly panicLatch?: PanicLatch,
+  ) {
     this.makeBonjour = makeBonjour;
   }
 
@@ -53,6 +62,7 @@ export class MdnsDiscoveryProvider implements DiscoveryProvider {
   // would instead escape into gateway boot or the shutdown drain at the call site.
   start(): Promise<void> {
     return Promise.try(() => {
+      assertNotPanicLatched(this.panicLatch);
       this.bonjour = this.makeBonjour();
       this.browser = this.bonjour.find({ type: SERVICE_TYPE }, (service) => {
         const host = service.addresses?.[0] ?? service.host;
@@ -89,6 +99,7 @@ export class MdnsDiscoveryProvider implements DiscoveryProvider {
 
   advertise(instanceName: string, port: number): Promise<void> {
     return Promise.try(() => {
+      assertNotPanicLatched(this.panicLatch);
       this.bonjour?.publish({ name: instanceName, type: SERVICE_TYPE, port });
     });
   }

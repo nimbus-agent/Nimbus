@@ -5,7 +5,7 @@ import { readGatewayState } from "../../lib/gateway-process.ts";
 import { openHttpsUrl } from "../../lib/open-url.ts";
 import { readLine } from "../../lib/read-line.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
-import { getCliPlatformPaths } from "../../paths.ts";
+import { getCliBasePaths } from "../../paths.ts";
 import { NIMBUS_VERSION } from "../../version.ts";
 import { runExtensionAudit } from "../extension-audit.ts";
 import { runExtensionClone } from "../extension-clone.ts";
@@ -28,7 +28,7 @@ import { runExtensionList } from "./list.ts";
 import { extensionUpdateApplies, runExtensionUpdate } from "./update.ts";
 
 const EXTENSION_USAGE =
-  "Usage: nimbus extension list [--filter needs-reinstall] [--tree] [--json] | info <id> [--deps] [--registry <name> | --remote] [--json] | search <query> [--json] | install <path | id> [--registry <name>] [--version <v>] [--channel beta] [--accept-publisher-key <fingerprint>] [--publisher-key <path>] [--yes] | rehash <id> [--yes] | approve <id> [--model] | revoke <id> | credential set <id> <name> | credential status <id> | enable <id> | disable <id> | remove <id> [--yes] [--force] [--clean-deps] | update [<id>] [--check] [--to <version>] [--accept-publisher-key <fingerprint>] [--json] | downgrade <id> [--json] | report <id> | sponsor <id> [--registry <name>] [--index <n>] | clone <id> [--registry <name>] [--version <v>] [--into <dir>] [--publisher <id>] [--json] | audit [<id>] [--json] | verify-provenance <id> [--json] | pack <dir> --out <file> | publish <dir> --registry-repo <owner/repo> [--clone <path>] [--channel stable|beta] [--statement <file>]... [--no-pr] | key rotate --from <old key file> --to <new key file> --publisher <id> [--out <file>] [--force] | key revoke --key <key file> --publisher <id> --reason <text> [--out <file>] [--force]";
+  "Usage: nimbus extension list [--filter needs-reinstall] [--tree] [--json] | info <id> [--deps] [--registry <name> | --remote] [--json] | search <query> [--json] | install <path | id> [--registry <name>] [--version <v>] [--channel beta] [--accept-publisher-key <fingerprint>] [--publisher-key <path>] [--yes] | rehash <id> [--yes] | approve <id> [--model] [--network <a,b|none>] | revoke <id> | credential set <id> <name> | credential status <id> | enable <id> | disable <id> | remove <id> [--yes] [--force] [--clean-deps] | update [<id>] [--check] [--to <version>] [--accept-publisher-key <fingerprint>] [--json] | downgrade <id> [--json] | report <id> | sponsor <id> [--registry <name>] [--index <n>] | clone <id> [--registry <name>] [--version <v>] [--into <dir>] [--publisher <id>] [--json] | audit [<id>] [--json] | verify-provenance <id> [--json] | pack <dir> --out <file> | publish <dir> --registry-repo <owner/repo> [--clone <path>] [--channel stable|beta] [--statement <file>]... [--no-pr] | key rotate --from <old key file> --to <new key file> --publisher <id> [--out <file>] [--force] | key revoke --key <key file> --publisher <id> --reason <text> [--out <file>] [--force]";
 
 /**
  * Subcommands that need no gateway. `publish`, `key` and `pack` get the RAW args: `stripFlags` drops
@@ -220,7 +220,7 @@ export async function runExtension(args: string[]): Promise<void> {
   }
   const rest = stripFlags(args.slice(1));
 
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));

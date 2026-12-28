@@ -2,12 +2,14 @@
 // INSTALLED `@nimbus-dev/connectors` kubernetes connector (D3a, plan R3-7). Fakes cannot catch a
 // contract mismatch (the wire, not the ends): the kind table, the plan hash domain and the diff
 // hash domain are each pinned here against the connector's own code, not against a copy of it.
+
 import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installedConnectorsPackageRoot } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { K8S_INPUT_REFUSALS } from "./k8s-limits.ts";
 import { K8S_KINDS, k8sDiffHash, k8sPlanHash, parseK8sManifest } from "./k8s-manifest.ts";
 
@@ -318,11 +320,12 @@ describe("the real handlers, in a child process", () => {
   }, 120_000);
 
   test("the connector's plan reply carries the keys the gateway settles on", () => {
-    const source = readFileSync(join(kubeDir, "tools.ts"), "utf8");
-    const plan = source.slice(
-      source.lastIndexOf('"k8s_manifest_plan"'),
-      source.lastIndexOf('"k8s_manifest_apply"'),
-    );
+    const source = installedConnectorSource("kubernetes");
+    const from = source.search(/registerPrepareTool\(\s*"k8s_manifest_plan"/);
+    const to = source.search(/registerWriteTool\(\s*"k8s_manifest_apply"/);
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const plan = source.slice(from, to);
     for (const key of [
       "planSha256: planHash(",
       "diffSha256: plan.diffSha256",

@@ -6,7 +6,12 @@ import { json, notFound, requireScopedSurface } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
 /** The FTS-only `search` behind `POST /v1/clips/related` (synchronous: bun:sqlite). */
-function searchClipRelatedFts(db: Database, query: string, limit: number): RelatedHit[] {
+function searchClipRelatedFts(
+  db: Database,
+  query: string,
+  limit: number,
+  excludeKeys: readonly string[],
+): RelatedHit[] {
   const fts = ftsMatchQuery(query);
   if (fts === "") return [];
   const rows = db
@@ -22,10 +27,11 @@ function searchClipRelatedFts(db: Database, query: string, limit: number): Relat
        FROM item i
        INNER JOIN item_fts ON i.rowid = item_fts.rowid
        WHERE item_fts MATCH ?
+         AND (i.resolve_key IS NULL OR i.resolve_key NOT IN (SELECT value FROM json_each(?)))
        ORDER BY rank
        LIMIT ?`,
     )
-    .all(fts, limit) as Array<{
+    .all(fts, JSON.stringify(excludeKeys), limit) as Array<{
     id: string;
     title: string;
     service: string;
@@ -69,8 +75,8 @@ export async function handleClipRelated(
     {
       // The dep contract is Promise-shaped (a hybrid-search adapter may be async); `Promise.try`
       // keeps a query failure a rejection, as the former `async` arrow did.
-      search: (query: string, limit: number): Promise<RelatedHit[]> =>
-        Promise.try(() => searchClipRelatedFts(db, query, limit)),
+      search: (query, limit, excludeKeys): Promise<RelatedHit[]> =>
+        Promise.try(() => searchClipRelatedFts(db, query, limit, excludeKeys)),
       lookupItem: (id: string): { title: string } | null => {
         // Inline single-row read, the house pattern — see decisions.ts:33 and
         // decision-corroborate.ts:49. Metadata only; never a body.

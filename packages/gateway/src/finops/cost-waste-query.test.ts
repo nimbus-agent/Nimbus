@@ -1,11 +1,12 @@
 // Rows are written by the REAL Vantage mappers and upsert, never hand-built.
+
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  costAllocationItem,
-  mapVantageCostRow,
-  mapVantageRecommendationToItem,
-} from "../connectors/vantage-cost-mapping.ts";
+  mapRawVantageCostRow,
+  mapRawVantageRecommendation,
+} from "../connectors/testing/cost-kit-test-helpers.ts";
+import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import { replaceItemSetRows } from "../index/item-set-store.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
@@ -40,14 +41,14 @@ interface Rec {
 
 function indexRecs(db: Database, recs: readonly Rec[], syncedAt = SYNCED): void {
   for (const r of recs) {
-    const item = mapVantageRecommendationToItem({ provider: "aws", ...r }, { syncedAt });
+    const item = mapRawVantageRecommendation({ provider: "aws", ...r }, { syncedAt });
     if (item === null) throw new Error("mapper refused a fixture");
     upsertIndexedItem(db, item);
   }
 }
 
 function indexOneCostRow(db: Database): void {
-  const p = mapVantageCostRow(
+  const p = mapRawVantageCostRow(
     { accrued_at: "2026-11-10", amount: "5", currency: "USD", service: "EC2" },
     { scopeId: "default", groupBy: ["service"] },
   );
@@ -162,7 +163,7 @@ describe("queryCostWaste", () => {
     const db = freshDb();
     const stale = SYNCED - 3 * 86_400_000;
     indexRecs(db, [{ token: "a", type: "idle_instance" }], stale);
-    const fresh = mapVantageRecommendationToItem(
+    const fresh = mapRawVantageRecommendation(
       { provider: "aws", token: "b", type: "idle_instance" },
       { syncedAt: SYNCED },
     );
@@ -217,7 +218,7 @@ describe("queryCostWaste", () => {
       ["c", "file:///etc/passwd"],
       ["d", "not a url"],
     ] as const) {
-      const item = mapVantageRecommendationToItem(
+      const item = mapRawVantageRecommendation(
         { token, type: "idle_instance", documentation_url: url },
         { syncedAt: SYNCED },
       );
@@ -254,5 +255,21 @@ describe("queryCostWaste", () => {
       ["usd", 3],
       ["usd", 1],
     ]);
+  });
+});
+
+describe("queryCostWaste: a row with damaged metadata", () => {
+  test("it is still listed, with no saving, and does not stop the report", () => {
+    const db = freshDb();
+    indexRecs(db, [
+      { token: "a", type: "idle_instance", potential_savings: "10", currency_code: "USD" },
+      { token: "b", description: "Delete old EBS snapshot", potential_savings: 5 },
+    ]);
+    for (const bad of ["{not json", "[1]", "null", null]) {
+      db.run("UPDATE item SET metadata = ? WHERE title = ?", [bad, "Delete old EBS snapshot"]);
+      const r = queryCostWaste(db, { nowMs: NOW });
+      expect(r.counts, String(bad)).toMatchObject({ waste: 2, noEstimate: 1 });
+      expect(r.totals).toEqual([{ currency: "USD", monthlySavings: 10, count: 1 }]);
+    }
   });
 });

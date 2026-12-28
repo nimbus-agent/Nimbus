@@ -101,50 +101,41 @@ describe("token exchange", () => {
     db.close();
   });
 
-  test("a token response that is not JSON is logged and ends the pass before any data request", async () => {
+  test("a token response that is not JSON is logged and fails the run before any data request", async () => {
     const calls = queuedFetch({ [TOKEN_URL]: [text("<html>maintenance</html>")] });
     const db = createMemoryIndexDb();
     const { run, warnings } = sync(db);
 
-    const r = await run;
+    await expect(run).rejects.toThrow("ramp token exchange: the answer was not JSON");
 
     expect(calls).toEqual([TOKEN_URL]);
-    expect(r.itemsUpserted).toBe(0);
-    // A transport-class failure keeps the caller's cursor.
-    expect(r.cursor).toBe(INCOMING);
     expect(warnings()).toContain("ramp token exchange returned invalid JSON");
     db.close();
   });
 
-  test("a 401 whose re-exchange also fails keeps the caller's cursor and asks for nothing more", async () => {
+  test("a 401 whose re-exchange also fails fails the run and asks for nothing more", async () => {
     const calls = queuedFetch({
       [TOKEN_URL]: [json({ access_token: "first" }), text("down", 500)],
       [TXNS_URL]: [text("expired", 401)],
     });
     const db = createMemoryIndexDb();
 
-    const r = await sync(db).run;
+    await expect(sync(db).run).rejects.toThrow("ramp token exchange: HTTP 500");
 
     expect(calls).toEqual([TOKEN_URL, TXNS_URL, TOKEN_URL]);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toBe(INCOMING);
     db.close();
   });
 });
 
 describe("transaction pages", () => {
-  test("a first page that is not JSON resets the cursor to pass 1", async () => {
+  test("a first page that is not JSON fails the run", async () => {
     queuedFetch({
       [TOKEN_URL]: [json({ access_token: "t" })],
       [TXNS_URL]: [text("not json")],
     });
     const db = createMemoryIndexDb();
 
-    const r = await sync(db).run;
-
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).not.toBe(INCOMING);
-    expect(isPass1(r.cursor)).toBe(true);
+    await expect(sync(db).run).rejects.toThrow("ramp transactions: the answer was not JSON");
     db.close();
   });
 

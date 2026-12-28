@@ -53,3 +53,28 @@ export function insertLanPeer(db: Database, params: LanPeerInsert): void {
     [...values, params.protoVersion],
   );
 }
+
+/** Deletes one peer's `lan_peers` row and the namespaces it advertised (`LocalIndex.removeLanPeer`). */
+export function removeLanPeerRows(db: Database, peerId: string): void {
+  if (typeof peerId !== "string" || peerId === "") {
+    throw new Error("removeLanPeerRows: a non-empty peerId is required (use removeAllLanPeerRows)");
+  }
+  dbRun(db, `DELETE FROM lan_peers WHERE peer_id = ?`, [peerId]);
+  dbRun(db, `DELETE FROM federation_known_namespaces WHERE peer_id = ?`, [peerId]);
+}
+
+/** Deletes every `lan_peers` row and known namespace (`LocalIndex.removeAllLanPeers`); returns the peer count. */
+export function removeAllLanPeerRows(db: Database): number {
+  const n = db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM lan_peers`).get()?.n ?? 0;
+  dbRun(db, `DELETE FROM lan_peers`, []);
+  dbRun(db, `DELETE FROM federation_known_namespaces`, []);
+  return n;
+}
+
+/** Sets `write_allowed` on an inbound peer (`LocalIndex.grantLanWrite` / `revokeLanWrite`). */
+export function setLanWrite(db: Database, peerId: string, allowed: 0 | 1): void {
+  dbRun(db, `UPDATE lan_peers SET write_allowed = ? WHERE peer_id = ? AND direction = 'inbound'`, [
+    allowed,
+    peerId,
+  ]);
+}

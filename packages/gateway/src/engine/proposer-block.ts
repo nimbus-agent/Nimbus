@@ -67,7 +67,7 @@ export function agentVerbatimInputLines(input: unknown): string[] {
 
 /**
  * The structured copy the desktop reads (`details.proposedBy`); its shape is the UI contract
- * (`ConnectorWritePreview.tsx`'s `ProposedBy`). Escaped with the preview sanitiser; the agent's
+ * (`ConnectorWritePreview/ProposedBy.tsx`). Escaped with the preview sanitiser; the agent's
  * summary is only ever `unverifiedSummary`, never the template's own `summary`.
  */
 export function proposerDetails(p: AgentProposer): {

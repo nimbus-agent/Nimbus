@@ -6,9 +6,11 @@
  * inside a per-test `mkdtemp` directory.
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Writable } from "node:stream";
 
 import {
   extractNimbusVaultKeysFromSecretToolSearchOutput,
@@ -16,6 +18,7 @@ import {
   resolveSecretToolExecutable,
   SECRET_TOOL_FALLBACK_PATH,
   type SecretToolCommand,
+  stdinTaken,
 } from "./linux.ts";
 
 /**
@@ -37,19 +40,22 @@ const attr = (name) => {
 if (mode === "fail") {
   process.stderr.write("secret-tool: simulated failure\\n");
   process.exitCode = 3;
+} else if (mode === "exit0") {
+  process.exitCode = 0;
 } else if (cmd === "store") {
   const value = await Bun.stdin.text();
   store[attr("nimbus-key")] = { label: attr("--label"), value };
   writeFileSync(storePath, JSON.stringify(store));
 } else if (cmd === "lookup") {
   const entry = store[attr("nimbus-key")];
-  if (entry === undefined) process.exitCode = 1;
+  if (entry === undefined || entry.locked) process.exitCode = 1;
   else process.stdout.write(entry.value + "\\n");
 } else if (cmd === "clear") {
   delete store[attr("nimbus-key")];
   writeFileSync(storePath, JSON.stringify(store));
 } else if (cmd === "search") {
   for (const [key, entry] of Object.entries(store)) {
+    if ((attr("nimbus-key") ?? key) !== key) continue;
     process.stdout.write("[/org/freedesktop/secrets/collection/login/" + key + "]\\n");
     process.stdout.write("label = " + entry.label + "\\nsecret = " + entry.value + "\\n");
     process.stderr.write("attribute.application = nimbus\\nattribute.nimbus-key = " + key + "\\n");
@@ -65,9 +71,9 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-type FakeStore = Record<string, { label: string; value: string }>;
+type FakeStore = Record<string, { label: string; value: string; locked?: boolean }>;
 
-function fakeSecretTool(mode: "ok" | "fail" = "ok"): {
+function fakeSecretTool(mode: "ok" | "fail" | "exit0" = "ok"): {
   command: SecretToolCommand;
   argvLog: () => string[][];
   store: () => FakeStore;
@@ -169,6 +175,28 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     expect(await vault.listKeys("other.")).toEqual([]);
   });
 
+  test("holdsNothing tells a missing item from a lookup that failed, and never says a value", async () => {
+    const fake = fakeSecretTool();
+    fake.seed({
+      "github.pat": { label: "Nimbus: github.pat", value: "v" },
+      "jira.token": { label: "Nimbus: jira.token", value: "v", locked: true },
+    });
+    const vault = new LinuxSecretToolVault(fake.command);
+    expect(await vault.holdsNothing("github.api_base")).toBe(true);
+    expect(await vault.holdsNothing("github.pat")).toBe(false);
+    // Its unlock was cancelled: a lookup is as silent as for one that is not there.
+    expect(await vault.get("jira.token")).toBeNull();
+    expect(await vault.holdsNothing("jira.token")).toBe(false);
+    const failing = new LinuxSecretToolVault(fakeSecretTool("fail").command);
+    expect(await failing.holdsNothing("github.api_base")).toBe(false);
+    expect(await failing.listKeysOrNull()).toBeNull();
+    const absentTool = new LinuxSecretToolVault(() => [join(tmpdir(), "no-such-secret-tool")]);
+    expect(await absentTool.holdsNothing("github.api_base")).toBe(false);
+    expect(await absentTool.listKeysOrNull()).toBeNull();
+    expect(await vault.listKeysOrNull()).toEqual(await vault.listKeys());
+    expect(await vault.listKeysOrNull()).toContain("github.pat");
+  });
+
   test("a failing secret-tool: set rejects without echoing the secret; reads degrade", async () => {
     const fake = fakeSecretTool("fail");
     const vault = new LinuxSecretToolVault(fake.command);
@@ -187,6 +215,19 @@ describe("LinuxSecretToolVault through a stand-in secret-tool", () => {
     // `clear` failing (e.g. the key is absent) is a no-op, not an error.
     await expect(vault.delete("ci.gamma")).resolves.toBeUndefined();
     expect(fake.argvLog().map((argv) => argv[0])).toEqual(["store", "lookup", "search", "clear"]);
+  });
+
+  test("a store that exits 0 without reading a value larger than the pipe buffer: set rejects", async () => {
+    const vault = new LinuxSecretToolVault(fakeSecretTool("exit0").command);
+    const big = "s".repeat(4 * 1024 * 1024);
+    const err = await vault.set("ci.big", big).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe("Vault operation failed");
+    // A read writes nothing to stdin, so the same early exit is not a write failure.
+    expect(await vault.get("ci.big")).toBe("");
   });
 
   test("an executable that cannot be spawned at all: set rejects, the rest degrade", async () => {
@@ -267,5 +308,90 @@ describe("extractNimbusVaultKeysFromSecretToolSearchOutput (blank keys)", () => 
       "other.key",
       "real.key",
     ]);
+  });
+});
+
+describe("stdinTaken", () => {
+  type Written = (error?: Error | null) => void;
+  const NEVER = 2 ** 30;
+  const broken = (): Error => Object.assign(new Error("broken pipe"), { code: "EPIPE" });
+
+  /** A stream that handles its one chunk as `take` says. */
+  const pipe = (take: (stream: Writable, written: Written) => void): Writable =>
+    new Writable({
+      write(_chunk, _encoding, written) {
+        take(this, written);
+      },
+    });
+
+  /** What `promise` has answered, asked after every callback that is already due has run. */
+  async function answerNow(promise: Promise<boolean>): Promise<boolean | "none yet"> {
+    let answer: boolean | "none yet" = "none yet";
+    void promise.then((taken) => {
+      answer = taken;
+    });
+    await new Promise((done) => setImmediate(done));
+    return answer;
+  }
+
+  test("a value the stream took whole is taken", async () => {
+    const stream = pipe((_stream, written) => written());
+    expect(await stdinTaken(new EventEmitter(), stream, "v", NEVER)).toBe(true);
+  });
+
+  test("a failure only the error event gets counts", async () => {
+    const stream = pipe((self, written) => {
+      written();
+      self.destroy(broken());
+    });
+    expect(await stdinTaken(new EventEmitter(), stream, "v", NEVER)).toBe(false);
+  });
+
+  // What Bun does when the child has gone and the stream was destroyed before the write ended.
+  test("a failure only the write's callback gets counts, however long after the stream's close", async () => {
+    let late: Written | undefined;
+    let events = 0;
+    const child = new EventEmitter();
+    const stream = pipe((self, written) => {
+      late = written;
+      self.destroy();
+    });
+    stream.on("error", () => {
+      events += 1;
+    });
+    const taken = stdinTaken(child, stream, "v", NEVER);
+    child.emit("close");
+    expect(await answerNow(taken)).toBe("none yet");
+    late?.(broken());
+    expect(await answerNow(taken)).toBe(false);
+    expect(events).toBe(0);
+  });
+
+  test("the write's callback alone is not enough: the stream's close is awaited too", async () => {
+    const stream = new Writable({
+      autoDestroy: false,
+      write: (_chunk, _encoding, written) => written(),
+    });
+    const taken = stdinTaken(new EventEmitter(), stream, "v", NEVER);
+    expect(await answerNow(taken)).toBe("none yet");
+    stream.destroy(broken());
+    expect(await taken).toBe(false);
+  });
+
+  test("a read, which writes nothing, has nothing to lose: it waits for the close and an error is heard", async () => {
+    const stream = new Writable({ autoDestroy: false });
+    const taken = stdinTaken(new EventEmitter(), stream, undefined, NEVER);
+    expect(await answerNow(taken)).toBe("none yet");
+    stream.destroy(broken());
+    expect(await taken).toBe(true);
+  });
+
+  test("a stream that never closes holds the call for the bound after the child's close, no longer", async () => {
+    const child = new EventEmitter();
+    const taken = stdinTaken(child, new Writable({ write: () => {} }), "v", 1);
+    await Bun.sleep(20);
+    expect(await answerNow(taken)).toBe("none yet"); // the bound starts with the child's close
+    child.emit("close");
+    expect(await taken).toBe(true);
   });
 });

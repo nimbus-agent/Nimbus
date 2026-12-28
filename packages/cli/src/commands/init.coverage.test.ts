@@ -24,6 +24,9 @@ let dir: string;
 /** Paths pinned inside the test's own temp dir, so nothing here can reach the real install. */
 function fakePaths(): CliPlatformPaths {
   return {
+    runtimeDir: join(dir, "data"),
+    baseConfigDir: join(dir, "config"),
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: join(dir, "config"),
     dataDir: join(dir, "data"),
     logDir: join(dir, "data", "logs"),
@@ -39,6 +42,12 @@ function effects(over: Partial<InitEffects> = {}): InitEffects {
   return {
     runStart: async () => {
       throw new Error("unexpected runStart");
+    },
+    runStop: async () => {
+      throw new Error("unexpected runStop");
+    },
+    identify: async () => {
+      throw new Error("unexpected identify");
     },
     connectorDetectDeps: () => {
       throw new Error("unexpected connectorDetectDeps");
@@ -85,8 +94,10 @@ describe("defaultInitDeps().startGateway -- runStart's own verdict, then the sta
     const deps = defaultInitDeps(
       fakePaths(),
       effects({
-        runStart: async (args) => {
+        runStart: async (args, opts) => {
           calls.push(args);
+          // init shows the fatal error itself; start printing it too would show it twice.
+          expect(opts).toEqual({ printFatal: false });
         },
       }),
     );

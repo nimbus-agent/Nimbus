@@ -223,7 +223,7 @@ No eval suite is generated: evals run with no network, so every call this extens
 fail there. Once you add tools that answer without the network, record a golden suite from their
 replies with \`nimbus eval --package . --record <inputs.json>\`.
 
-${extensionReadmeSteps(publisher)}`;
+${extensionReadmeSteps(id, publisher)}`;
 }
 
 /** The plain extension scaffold's files with the OpenAPI-specific ones replaced and added. */

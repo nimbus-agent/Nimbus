@@ -167,21 +167,21 @@ describe("ImportWizard — navigation and auth", () => {
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
   });
 
-  it("lower-cases seed words and gates Next on all twelve looking like words", async () => {
+  it("lower-cases seed words and gates Next on all 24 looking like words", async () => {
     dataImportMock.mockResolvedValue({ credentialsRestored: 2, oauthEntriesFlagged: 0 });
     vi.stubGlobal("location", { ...globalThis.location, reload: vi.fn() });
     renderWizard();
     await toAuth();
     fireEvent.click(screen.getByRole("radio", { name: /Recovery seed/ }));
 
-    const words = Array.from({ length: 12 }, (_, i) => screen.getByLabelText(`Word ${i + 1}`));
+    const words = Array.from({ length: 24 }, (_, i) => screen.getByLabelText(`Word ${i + 1}`));
     fireEvent.change(words[0] as HTMLElement, { target: { value: "ABANDON" } });
     expect(words[0]).toHaveValue("abandon");
     expect((words[0] as HTMLElement).className).not.toContain("border-[var(--color-danger)]");
 
     fireEvent.change(words[1] as HTMLElement, { target: { value: "ab" } });
     expect((words[1] as HTMLElement).className).toContain("border-[var(--color-danger)]");
-    for (let i = 2; i < 12; i++) {
+    for (let i = 2; i < 24; i++) {
       fireEvent.change(words[i] as HTMLElement, { target: { value: "zoo" } });
     }
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
@@ -189,13 +189,11 @@ describe("ImportWizard — navigation and auth", () => {
     fireEvent.change(words[1] as HTMLElement, { target: { value: "ability" } });
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    // Fake timers keep the post-import reload timer from firing after this test.
-    vi.useFakeTimers();
     await confirmImport();
 
     expect(dataImportMock).toHaveBeenCalledWith({
       token: TOKEN,
-      recoverySeed: "abandon ability zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo",
+      recoverySeed: `abandon ability${" zoo".repeat(22)}`,
     });
   });
 });
@@ -207,7 +205,7 @@ describe("ImportWizard — recovery seed words", () => {
     renderWizard();
     await toAuth();
     fireEvent.click(screen.getByRole("radio", { name: /Recovery seed/ }));
-    return Array.from({ length: 12 }, (_, i) => screen.getByLabelText(`Word ${i + 1}`));
+    return Array.from({ length: 24 }, (_, i) => screen.getByLabelText(`Word ${i + 1}`));
   }
 
   it.each([
@@ -216,7 +214,7 @@ describe("ImportWizard — recovery seed words", () => {
   ])("flags a word with %s and keeps Next disabled", async (_label, word) => {
     const words = await toSeedGrid();
     for (const w of words) fireEvent.change(w, { target: { value: "zoo" } });
-    // Control: twelve plain words are accepted.
+    // Control: 24 plain words are accepted.
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
 
     fireEvent.change(words[0] as HTMLElement, { target: { value: word } });
@@ -394,13 +392,8 @@ describe("ImportWizard — progress and completion", () => {
     expect(screen.queryByText(/OAuth connectors/)).toBeNull();
     expect(useNimbusStore.getState().importFlow.status).toBe("idle");
 
-    act(() => {
-      vi.advanceTimersByTime(2_999);
-    });
     expect(reload).not.toHaveBeenCalled();
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Reload Nimbus" }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

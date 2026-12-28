@@ -6,6 +6,7 @@ import type { BriefRunController } from "../../briefs/brief-run-store.ts";
 import type { PairingWindowController } from "../../clips/pairing-window.ts";
 import type { ClipPdfService } from "../../clips/pdf/clip-pdf-service.ts";
 import type { StatusReaders } from "../../ipc/admin-status-rpc.ts";
+import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../../ipc/http-auth.ts";
 import { type ReadOnlyHttpServerOptions, startReadOnlyHttpServer } from "../../ipc/http-server.ts";
 import type { TeamsEventsSurface } from "../../ipc/http-write-routes.ts";
 import { startMetricsServer } from "../../ipc/metrics-server.ts";
@@ -19,6 +20,8 @@ export interface HttpSidecarOpts {
   resolveScimToken?: () => Promise<string>;
   statusReaders?: StatusReaders;
   resolveAdminToken?: () => Promise<string>;
+  // The I13 bearer for POST /v1/deployments; set with resolveAdminToken by `bindHttpBearerTokens`.
+  resolveDeploymentToken?: () => Promise<string>;
   authorPolicy?: (toml: string) => Promise<AuthorResult>;
   resolveTeamsEventsSurface?: () => Promise<TeamsEventsSurface | undefined>;
   // Web-clipper (Task 7): clipsVault + pairingController + scheduleEmbedding are threaded into
@@ -42,6 +45,22 @@ export interface HttpSidecarOpts {
   clipPdf?: ClipPdfService;
 }
 
+/**
+ * Wires the two static I13 bearers, the admin/policy/metrics one and the `POST /v1/deployments` one.
+ * Both are the Vault key `http_api.deployment_token`, read per request, so a rotation or a panic
+ * deletion takes effect on the next request; "" (key absent) makes `requireBearer` fail closed
+ * (503 `write_surface_disabled`). No dedicated admin token exists, hence the shared key.
+ */
+export function bindHttpBearerTokens(
+  httpOpts: HttpSidecarOpts,
+  vault: Pick<NimbusVault, "get">,
+): void {
+  const resolve = async (): Promise<string> =>
+    (await vault.get(HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY)) ?? "";
+  httpOpts.resolveAdminToken = resolve;
+  httpOpts.resolveDeploymentToken = resolve;
+}
+
 /** Parse a sidecar port from a raw env value: a positive finite integer, else undefined. */
 export function parseSidecarPortEnv(raw: string | undefined): number | undefined {
   if (raw === undefined || raw.trim() === "") {
@@ -60,6 +79,9 @@ function buildAuthAndClipHttpOpts(httpOpts: HttpSidecarOpts): Partial<ReadOnlyHt
     ...(httpOpts.resolveAdminToken === undefined
       ? {}
       : { resolveAdminToken: httpOpts.resolveAdminToken }),
+    ...(httpOpts.resolveDeploymentToken === undefined
+      ? {}
+      : { resolveDeploymentToken: httpOpts.resolveDeploymentToken }),
     ...(httpOpts.authorPolicy === undefined ? {} : { authorPolicy: httpOpts.authorPolicy }),
     ...(httpOpts.resolveTeamsEventsSurface === undefined
       ? {}

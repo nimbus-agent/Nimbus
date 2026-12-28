@@ -18,6 +18,8 @@ export type BriefingRunnerDeps = BriefingDeliveryDeps & {
   /** Builds the brief for the instant it is given (the runtime closes over the db and the config). */
   readonly build: (nowMs: number) => BriefingBrief;
   readonly retentionDays: () => number;
+  /** Open honeytoken alerts: said first in the briefing until the owner acknowledges them (I69). */
+  readonly openHoneytokenAlerts?: () => number;
   readonly onError?: (err: unknown) => void;
 };
 
@@ -55,7 +57,10 @@ async function compose(
   const brief = deps.build(nowMs);
   // NO second argument: without options, `synthesize` returns the deterministic render (OR-10-8).
   const out = await synthesize(brief);
-  return { brief, markdown: out.markdown };
+  const open = deps.openHoneytokenAlerts?.() ?? 0;
+  if (open === 0) return { brief, markdown: out.markdown };
+  const alert = `**${String(open)} honeytoken ${open === 1 ? "alert" : "alerts"}:** a planted credential was used. Run \`nimbus honeytoken alerts\`.`;
+  return { brief, markdown: `${alert}\n\n${out.markdown}` };
 }
 
 function prune(deps: BriefingRunnerDeps, nowMs: number): void {

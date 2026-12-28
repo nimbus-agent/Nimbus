@@ -71,7 +71,7 @@ describe("buildCatalogList", () => {
   test("lists every agent with visible from the snapshot", () => {
     const { db } = setup();
     const r = buildCatalogList({ ...EXTRAS, db, snapshot: snapshotOf('hide = ["decisions"]') });
-    expect(r.agents).toHaveLength(19);
+    expect(r.agents).toHaveLength(24);
     expect(r.agents.find((a) => a.name === "decisions")?.visible).toBe(false);
     expect(r.agents.find((a) => a.name === "oncall")?.visible).toBe(true);
     expect(r.visibility.basis).toBe("all");
@@ -168,6 +168,13 @@ describe("buildCatalogList", () => {
       (c) => c.id === "com.example.run",
     );
     expect(ext).toMatchObject({ serviceId: "ext_run", name: "Runner" });
+  });
+
+  test("the retired google_photos connector is not listed", () => {
+    const { db } = setup();
+    const { connectors } = buildCatalogList({ ...EXTRAS, db, snapshot: snapshotOf("") });
+    expect(connectors.map((c) => c.id)).not.toContain("google_photos");
+    expect(connectors.map((c) => c.id)).toContain("google_drive");
   });
 
   test("an installed unbundled connector is listed once, as an extension, never as built in", () => {

@@ -8,15 +8,15 @@ description: >
   the index, touching `http-server.ts`/`http-write-routes.ts`/`http-auth.ts`/
   `http-rate-limit.ts`, or hitting a 503 `write_surface_disabled` / a wrong
   WRITE_ROUTE_ALLOWLIST count assertion. Consult before any code that lets an external
-  process write into the gateway over HTTP — the API is read-only except the sanctioned
-  `POST /v1/deployments` carve-out.
+  process write into the gateway over HTTP — the API is read-only except the routes on
+  `WRITE_ROUTE_ALLOWLIST`.
 ---
 
 # Nimbus HTTP Write Surface (I13)
 
 ## Why This Skill Exists
 
-Before Phase 5 T4 PR 3b, the read-only HTTP API (`nimbus serve`) was structurally read-only: a single `SQLITE_OPEN_READONLY` handle backed every route. T4 PR 3b carved out a narrow write surface for post-deploy annotation (`POST /v1/deployments`) so CI can feed DORA metrics directly. That carve-out is **the only HTTP write path Nimbus accepts**, and the discipline that keeps it that way is invariant `I13`. Adding a second write route is a security boundary change, not a routine handler addition.
+Before Phase 5 T4 PR 3b, the read-only HTTP API (`nimbus serve`) was structurally read-only: a single `SQLITE_OPEN_READONLY` handle backed every route. T4 PR 3b carved out a narrow write surface for post-deploy annotation (`POST /v1/deployments`) so CI can feed DORA metrics directly. Every write route since has joined one allowlist, and what keeps that list closed is invariant `I13`. Adding a write route is a security boundary change, not a routine handler addition.
 
 This skill is the rule a contributor consults **before** adding any HTTP `POST` / `PUT` / `DELETE` handler.
 
@@ -30,7 +30,7 @@ This skill is the rule a contributor consults **before** adding any HTTP `POST` 
 | [`packages/gateway/src/ipc/http-auth.ts`](../../packages/gateway/src/ipc/http-auth.ts) | `requireBearer` + `tokenFingerprint` — reads the expected token from the `http_api.deployment_token` vault key; constant-time compare via `constantTimeStringEqual` (invariant `I10`) |
 | [`packages/gateway/src/ipc/http-rate-limit.ts`](../../packages/gateway/src/ipc/http-rate-limit.ts) | Per-token sliding-window rate limiter (default 60 req/min); surfaces `X-RateLimit-*` headers |
 | [`packages/gateway/src/security-invariants/i13-http-write-routes.test.ts`](../../packages/gateway/src/security-invariants/i13-http-write-routes.test.ts) | Three I13 sub-assertions — see "Enforcement" below |
-| [`packages/gateway/openapi/v1.yaml`](../../packages/gateway/openapi/v1.yaml) | Hand-authored OpenAPI schema; **the schema must list every allowlisted write route** — see "OpenAPI drift" below |
+| [`packages/gateway/openapi/v1.yaml`](../../packages/gateway/openapi/v1.yaml) | Hand-authored OpenAPI schema; a new write route is added to it (of the write routes it lists only `POST /v1/deployments` today) — see "OpenAPI drift" below |
 
 ## The Allowlist
 
@@ -88,18 +88,18 @@ Every accepted write goes through this pipeline in `dispatchWriteRoute`:
 
 1. **Allowlist lookup** — `"<METHOD> <PATH>"` must be in `WRITE_ROUTE_ALLOWLIST`. Unknown → 404; known path, wrong method → 405.
 2. **Authentication — route-specific, not one shared bearer.** Three families, matching the table above:
-   - **Static bearer** (deployment, SCIM, policy) — `requireBearer(req, { expectedToken })` against that route's own vault key: `http_api.deployment_token` for deployments, `identity.scim.bearer` for SCIM. Three outcomes: `surfaceDisabled` (that route's vault key is not set → 503 `write_surface_disabled`, no audit row, because the surface is structurally off); `!ok` (bad / missing token → 401 `unauthorized` + audit row); `ok` (continue with `auth.fingerprint`, a SHA-256 prefix of the token, for forensic tagging).
+   - **Static bearer** (deployment, SCIM, policy) — `requireBearer(req, { expectedToken })` against that route's own vault key: `http_api.deployment_token` for deployments and `PUT /v1/admin/policy`, `identity.scim.bearer` for SCIM. In a running gateway `bindHttpBearerTokens` (`platform/assemble/http-sidecar.ts`) wires the deployment and admin resolvers, each reading the Vault per request, so a rotation or a `nimbus panic` deletion applies on the next request (until 2026-12-21 the deployment resolver was never wired and the route always answered 503). Three outcomes: `surfaceDisabled` (that route's vault key is not set → 503 `write_surface_disabled`, no audit row, because the surface is structurally off); `!ok` (bad / missing token → 401 `unauthorized` + audit row); `ok` (continue with `auth.fingerprint`, a SHA-256 prefix of the token, for forensic tagging).
    - **Validated JWT** (`POST /v1/messaging/teams/events`) — a Bot Framework JWT verified in-route. Never a static bearer.
    - **Pairing-window token** (clips, the three brief sub-routes, `POST /v1/agents/{agent}`, `POST /v1/items/fetch`, `POST /v1/clips/pdf`) — the labeled web-clipper token, mintable only behind a live owner-opened pairing window (`I30`), Vault-stored and revocable, and scope-checked per route (`agents`, `fetch`, `pdf`).
 
    Reading step 2 as "every write is `requireBearer` against `http_api.deployment_token`" was true when this surface had one route family and has not been true since Slice 5.
 3. **Rate limit** — `ctx.rateLimiter.check(auth.fingerprint, route.maxRequestsPerWindow)`. The limit is **per-route**: `MAX_REQUESTS_PER_WINDOW_DEFAULT` (60/min) for the control-plane routes, `MAX_REQUESTS_PER_WINDOW_CLIP` (20/min) for `POST /v1/clips` (it pays for that route's raised body cap). A route limit may only *tighten* the server-configured limit, never loosen it. On miss → 429 + `Retry-After` + audit row. On hit, the response always carries `X-RateLimit-{Limit,Remaining,Reset}` — reporting the limit that actually applied.
-4. **Body parse** — `Content-Length` is checked against the route's own cap, `route.maxBodyBytes`, **before** the body is read; the streaming length cap then re-checks `bodyBytes.byteLength` against the same value. The cap is `MAX_BODY_BYTES_DEFAULT` (8 KiB) for every control-plane route and `MAX_BODY_BYTES_ARTICLE` (1 MiB) for `POST /v1/clips` alone, which carries the readable text of a whole page. UTF-8 decode is `{ fatal: true }`. JSON parse failures → 400 `invalid_json` + audit row.
+4. **Body parse** — `Content-Length` is checked against the route's own cap, `route.maxBodyBytes`, **before** the body is read; the streaming length cap then re-checks `bodyBytes.byteLength` against the same value. The cap is `MAX_BODY_BYTES_DEFAULT` (8 KiB) for every control-plane route and `MAX_BODY_BYTES_ARTICLE` (1 MiB) for `POST /v1/clips` and `POST /v1/briefs/{id}/sources`, which carry a whole page's text (`POST /v1/briefs` has 64 KiB, `MAX_BODY_BYTES_BRIEF_CREATE`). UTF-8 decode is `{ fatal: true }`. JSON parse failures → 400 `invalid_json` + audit row.
 5. **Service allowlist (per-route)** — for `POST /v1/deployments`, the body's `service` field must be in `ctx.knownServices()`. Unknown → 400 `unknown_service` + audit row (with `known_services` hint truncated to 25 entries).
-6. **Route handler** — currently `dispatchDeploymentRpc("deployment.annotate", parsed, …)`. The handler writes its own success audit (do **not** double-write).
-7. **Rejection audit** — any non-2xx path calls `recordRejection(ctx, { tokenFingerprint, resultCode, reason, … })`, which appends a `deployment.annotation_rejected` row via `appendAuditEntry` (BLAKE3-chained, tamper-evident). The audit write is best-effort — wrapped in `try { … } catch { /* silent */ }` so a corrupted chain or full disk **cannot** fingerprint the rejection path.
+6. **Route handler** — a `switch (route.kind)` picks it; for deployments, `dispatchDeploymentRpc("deployment.annotate", parsed, …)`. The handler writes its own success audit (do **not** double-write).
+7. **Rejection audit** — any non-2xx path calls `recordRejection(ctx, { tokenFingerprint, resultCode, reason, … })`, which appends a row under the route's own `rejectAction` (`deployment.annotation_rejected` for deployments) via `appendAuditEntry` (BLAKE3-chained, tamper-evident). The audit write is best-effort — wrapped in `try { … } catch { /* silent */ }` so a corrupted chain or full disk **cannot** fingerprint the rejection path.
 
-**Reads over POST are not writes.** `POST /v1/clips/related` and `POST /v1/prereview` (Phase 8 S3) are bearer-authed READS: `http-server.ts` routes them before `handleWrite`, they use the read-only handle, and they are NOT on `WRITE_ROUTE_ALLOWLIST` (I13 forbids read routes there). Their scope lives in `HTTP_ROUTE_AUTH` (`http-route-auth.ts`) and is enforced by `requireScopedSurface`; a new one also gets a row in `http-read-gates.test.ts`'s `SCOPED_ROUTES`.
+**Reads over POST are not writes.** `POST /v1/clips/related` and `POST /v1/prereview` (Phase 8 S3) are bearer-authed READS: `http-server.ts` routes them before `handleWrite`, they use the read-only handle, and they are NOT on `WRITE_ROUTE_ALLOWLIST` (I13 forbids read routes there). Their scope lives in `HTTP_ROUTE_AUTH` (`http-route-auth.ts`) and is enforced by `requireScopedSurface`; a new one also gets a row in `SCOPED_ROUTES` (`ipc/__fixtures__/scoped-read-routes.ts`, used by `http-read-gates.test.ts`).
 
 ## Forbidden Categories
 
@@ -118,14 +118,14 @@ When a new POST/PUT/DELETE genuinely needs to live on the HTTP API (not the IPC 
 
 - [ ] Confirm the action is **not** in the forbidden categories above. If destructive, it must go through `ToolExecutor` first and only become an HTTP surface for already-approved automation flows (CI annotation patterns).
 - [ ] Add `"<METHOD> <PATH>"` to `WRITE_ROUTE_ALLOWLIST` in `http-write-routes/allowlist.ts` (and a `ROUTE_*` const beside it).
-- [ ] **Bump the `length` assertion** in `i13-http-write-routes.test.ts` (`expect(WRITE_ROUTE_ALLOWLIST.length).toBe(N)`). The count *is* the integrity check.
-- [ ] Add an `if (key === "<METHOD> <PATH>")` branch in `dispatchWriteRoute` that calls the route's handler. Route handlers throw typed errors (e.g. `DeploymentRpcError`) so the dispatcher can map them to `400 invalid_<field>` audit rows.
+- [ ] **Bump the `length` assertion** in `i13-http-write-routes.test.ts` (`expect(WRITE_ROUTE_ALLOWLIST).toHaveLength(N)`). The count *is* the integrity check.
+- [ ] Add the path to `resolveRoute` (a resolver in `http-write-routes/resolvers.ts`) and a `case` for its `kind` in `dispatchWriteRoute`. Route handlers throw typed errors (e.g. `DeploymentRpcError`) so the dispatcher can map them to `400 invalid_<field>` audit rows.
 - [ ] Decide whether the handler writes its own success audit (current pattern for `dispatchDeploymentRpc`). If yes, **do not double-write** in the dispatcher.
-- [ ] Add the route to [`packages/gateway/openapi/v1.yaml`](../../packages/gateway/openapi/v1.yaml). If you forget, `bun run audit:openapi-drift` (CI gate from Phase 5 T4 PR 1) will fail — the OpenAPI schema is the single source of truth for the published API surface.
+- [ ] Add the route to [`packages/gateway/openapi/v1.yaml`](../../packages/gateway/openapi/v1.yaml). `bun run audit:openapi-drift` compares `v1.yaml` only with `HTTP_ROUTES` (`ipc/http-routes.ts`), so it does not notice a write route that is in neither.
 - [ ] The route must use the existing `ctx.writeDb` — never call `new Database(path, { readonly: false })` from a route handler.
 - [ ] Set both per-route bounds explicitly on the resolver's `ResolvedRoute`: `maxBodyBytes` (use `MAX_BODY_BYTES_DEFAULT` — 8 KiB — unless the payload genuinely can't fit, and raise only with documented justification) and `maxRequestsPerWindow` (use `MAX_REQUESTS_PER_WINDOW_DEFAULT` — 60/min). They are required fields, so a new route can't silently inherit someone else's bounds; a raised cap must come with a tightened rate limit.
 - [ ] Verify the bearer-auth + rate-limit + audit-on-rejection pattern still wraps the new route — `dispatchWriteRoute` does this by construction, but a handler that throws after auth must still surface a `recordRejection` call.
-- [ ] Update [`docs/cli-reference.md`](../../docs/cli-reference.md) §"CI/CD" (or a new section) and [`docs/SECURITY.md`](../../docs/SECURITY.md) §"IPC Surface" if the boundary description changes.
+- [ ] Update the table **Write endpoints** in [`docs/cli/gateway.md`](../../docs/cli/gateway.md) (`audit:status-drift` compares it with the code) and [`docs/SECURITY.md`](../../docs/SECURITY.md) §"IPC Surface" if the boundary description changes.
 - [ ] Update the `WRITE_ROUTE_ALLOWLIST` entry list in this skill and in [`docs/SECURITY-INVARIANTS.md`](../../docs/SECURITY-INVARIANTS.md) §I13.
 
 ## Removing or Renaming a Route
@@ -136,7 +136,7 @@ When a new POST/PUT/DELETE genuinely needs to live on the HTTP API (not the IPC 
 
 ## OpenAPI Drift
 
-[`scripts/structure-audit/check-openapi-drift.ts`](../../scripts/structure-audit/check-openapi-drift.ts) compares `v1.yaml`'s declared paths against `HTTP_ROUTES` (and, by transitivity, against the live handler set). It's wired as `bun run audit:openapi-drift` and runs in the structure-audit CI gate. The write surface is small enough that drift here means *someone added a route and forgot the schema* — easy to fix, but the gate catches it before merge.
+[`scripts/structure-audit/check-openapi-drift.ts`](../../scripts/structure-audit/check-openapi-drift.ts) compares `v1.yaml`'s declared paths against `HTTP_ROUTES` (`ipc/http-routes.ts`); it reads neither the live handlers nor `WRITE_ROUTE_ALLOWLIST`. It's wired as `bun run audit:openapi-drift` and runs in the structure-audit CI gate. Drift there means a route is in one of the two lists and not the other.
 
 ## Anti-Patterns
 

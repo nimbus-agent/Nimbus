@@ -1,3 +1,5 @@
+import { issueType, TRACKERS } from "../trackers/registry.ts";
+
 export const EMBEDDING_DIM_LOCAL = 384 as const;
 export const EMBEDDING_DIM_OPENAI = 1536 as const;
 export const SUPPORTED_EMBEDDING_DIMS: ReadonlySet<number> = new Set([
@@ -18,9 +20,8 @@ export const PROSE_HEAVY_TYPES: ReadonlySet<string> = new Set([
   "confluence:page",
   "obsidian:obsidian_note",
   "pagerduty:incident",
-  "linear:issue",
-  "jira:issue",
-  "github:issue",
+  // Every tracker's tickets (`trackers/registry.ts`), and the forges' issues beside them.
+  ...TRACKERS.map(issueType),
   "gitlab:issue",
   "bitbucket:issue",
   // Reviews and comments left on the owner's pull requests (Phase 8.5, V113): paragraph-shaped review
@@ -105,6 +106,9 @@ export const LOCAL_ONLY_PROSE_TYPES: ReadonlySet<string> = new Set([
   // local MiniLM embedder and are never sent to a remote one. Retrieval quality on long notes is the
   // deliberate price, as for web clips.
   "zotero:note",
+  // An incident's own summary and description can name customers and hold evidence of an attack: the long
+  // cap keeps addresses and hashes late in the text searchable, and the text stays on the local embedder.
+  "firehydrant:response_incident",
   // Stack Overflow for Teams answers (stackoverflow-answer-mapping.ts): the paragraph-shaped half
   // of a private team's Q&A, so they get the long body cap; a 512-character cut would lose most of
   // an answer. They are a team's internal knowledge, written for colleagues and not for a vendor,

@@ -42,8 +42,8 @@ function stub(alertsStatus = 200): { urls: string[] } {
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
     const url = urlFromFetchInput(input);
     urls.push(url);
-    if (url.endsWith("/rest/api/3/search")) {
-      return new Response(JSON.stringify({ issues: [], startAt: 0, total: 0 }));
+    if (url.endsWith("/rest/api/3/search/jql")) {
+      return new Response(JSON.stringify({ issues: [], isLast: true }));
     }
     if (url === `${SITE}/rest/api/3/myself`) return new Response('{"accountId":"a"}');
     if (url === `${OPS}/schedules`) return new Response('{"values":[{"id":"s1","name":"P"}]}');
@@ -116,6 +116,9 @@ describeWithFetchRestore("jira alert pass pacing (Phase 10 IC2)", () => {
       // The cursor rewrite keeps every key the first run recorded, and the issue floor still moves.
       expect(rec(second.cursor)["alAt"]).toBe(rec(first.cursor)["alAt"]);
       expect(rec(second.cursor)["alOpen"]).toEqual(["al-1"]);
+      await syncable().sync({ ...ctxFor(db), forced: true }, first.cursor);
+      expect(alertReqs(urls).length).toBeGreaterThan(0);
+      urls.length = 0;
       const old = encodeNimbusJsonCursor(PREFIX, {
         ...rec(first.cursor),
         alAt: Date.now() - (JSM_ALERT_REFRESH_INTERVAL_MS + MIN),

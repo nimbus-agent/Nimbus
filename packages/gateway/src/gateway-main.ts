@@ -1,5 +1,4 @@
 import type { Agent } from "@mastra/core/agent";
-import pino from "pino";
 import { runWorkflowExecution } from "./automation/workflow-runner.ts";
 import { WorkflowScheduler } from "./automation/workflow-scheduler.ts";
 import { loadNimbusIacDriftFromConfigDir } from "./config/iac-drift-toml.ts";
@@ -13,12 +12,13 @@ import {
   type McpToolListingClient,
   meshDispatcherClient,
 } from "./connectors/index.ts";
-import { listPolicyGatedModelAccessibleOwnerCodeServerIds } from "./connectors/user-mcp-model-capability.ts";
+import { createOwnerCodeToolSource } from "./connectors/user-mcp-model-source.ts";
 import { userMcpWriteGrantsReader } from "./connectors/user-mcp-write-reader.ts";
 import { makeEgressSink } from "./egress/egress-ledger.ts";
-import type { EmbeddingReadiness } from "./embedding/embedding-readiness.ts";
+import { accessReadOptions, buildAccessDraftHandle } from "./engine/access-draft-executor.ts";
 import { createNimbusEngineAgent } from "./engine/agent.ts";
-import { agentRequestContext } from "./engine/agent-request-context.ts";
+import { agentChoiceReport, resolveAgentChoice } from "./engine/agent-choice.ts";
+import { buildDepsReadHandle } from "./engine/deps-read-executor.ts";
 import { personalizationDeps } from "./engine/personalization.ts";
 import {
   buildIacAcceptExecutor,
@@ -27,77 +27,31 @@ import {
   buildSecurityTriageExecutor,
   buildUnattendedWorkflowWriteExecutor,
   buildWorkflowWriteExecutor,
-  type RunAskParams,
   runAsk,
 } from "./engine/run-ask.ts";
+import {
+  emitSandboxPostureBannerIfDegraded,
+  logEmbeddingStateAtBind,
+} from "./gateway-main/boot-lines.ts";
+import { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
 import { createIacDriftRunner } from "./iac-drift/drift-runner.ts";
 import { IacDriftScheduler } from "./iac-drift/drift-scheduler.ts";
 import { humanOnlyConsent, observeAsks } from "./ipc/consent.ts";
 import { ownershipRoots } from "./ownership/ownership-target.ts";
 import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
+import { scrubbedPino } from "./platform/gateway-log-file.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
-import { createPlatformServices } from "./platform/index.ts";
+import { createPlatformServices, type PlatformPaths } from "./platform/index.ts";
 import { showIgnoringFailure } from "./platform/notifications/notifications-runtime.ts";
-import type { SandboxRunner } from "./platform/sandbox/sandbox-runner.ts";
 import { buildLearningConfig } from "./standing/learning-config.ts";
 import { sweepToolgenCredentials } from "./toolgen/toolgen-credential-sweep.ts";
 import { removeAllToolScripts } from "./toolgen/toolgen-script-store.ts";
 import { drainToolgenOnShutdown } from "./toolgen/toolgen-shutdown-drain.ts";
 import { GATEWAY_VERSION } from "./version.ts";
 
-function emitSandboxPostureBannerIfDegraded(runner: SandboxRunner): void {
-  if (runner.isFullyActive()) return;
-  const reason = runner.degradedReason() ?? "unknown";
-  const logger = pino({ name: "sandbox-startup" });
-  logger.warn(
-    {
-      platform: runner.platform,
-      reason,
-      affected: "extensions declaring permissions.network",
-      docs: "docs/sandbox.md#platform-asymmetry",
-    },
-    runner.networkRefused?.() === true
-      ? "sandbox: a child that declares network will be refused"
-      : "sandbox: degraded posture — per-host network filtering is not enforced",
-  );
-  if (process.stderr.isTTY === true) {
-    process.stderr.write(
-      `\n` +
-        `! Nimbus sandbox is in DEGRADED mode (${runner.platform}):\n` +
-        `    ${reason}\n` +
-        `    See: docs/sandbox.md#platform-asymmetry\n` +
-        `\n`,
-    );
-  }
-}
+export { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
 
-/**
- * The ChatOps read path (Slice 5): `@nimbus <question>` answers run through the same `runAsk`
- * pipeline as `agent.invoke` (I11 envelope, HITL gate on any planned action). Unlike the three
- * `ipc/server/inline-handlers.ts` `runAsk`/handler callers (`dispatchAgentInvoke`,
- * `dispatchWorkflowRunRpc`, `dispatchEngineAskStream`), nothing upstream of this binding
- * establishes an `agentRequestContext` request store — ChatOps is not an IPC dispatch, it is a
- * callback the `chatops` module invokes directly. Without a store here,
- * a negation tool's refusal/exclusion disclosure has nowhere to land and is dropped (see
- * `engine/negation-disclosure.ts`'s `store === undefined` branch): this wrapper is that store.
- *
- * `runAskFn` is injected (defaults to the real `runAsk`) so the wiring — does a disclosure
- * recorded during the call reach the returned reply — is unit-testable without a real Gateway.
- */
-export function createChatOpsAskEngine(
-  buildParams: (query: string) => RunAskParams,
-  runAskFn: (params: RunAskParams) => Promise<{ reply: string }> = runAsk,
-): (query: string, namespace: string) => Promise<string> {
-  // No outer `async`: `AsyncLocalStorage.run` returns the callback's own promise, so the async
-  // callback below is already the whole result — wrapping it again only added a second promise.
-  return (query, _namespace) =>
-    agentRequestContext.run({}, async () => {
-      const r = await runAskFn(buildParams(query));
-      return r.reply;
-    });
-}
-
-export async function main(): Promise<void> {
+export async function main(paths: PlatformPaths): Promise<void> {
   // FIRST statement in main(), before any assembly work: from here on, every in-process exit —
   // drain, process.exit(), uncaught error — leaves a record in the daily log. A death that leaves
   // NO record was terminated from outside, which is itself the diagnosis. The scheduler does not
@@ -105,35 +59,34 @@ export async function main(): Promise<void> {
   let syncActivity: (() => readonly string[]) | undefined;
   let heartbeatExtras: (() => Readonly<Record<string, unknown>>) | undefined;
   const lifecycle = armGatewayLifecycleDiagnostics(
+    paths.logDir,
     GATEWAY_VERSION,
     () => syncActivity?.() ?? [],
     () => heartbeatExtras?.() ?? {},
   );
 
   process.stdout.write("[gateway] initializing platform services\n");
-  const platform = await createPlatformServices();
+  const platform = await createPlatformServices(paths);
   syncActivity = (): readonly string[] =>
     platform.syncScheduler
       .getStatus()
       .filter((s) => s.status === "syncing")
       .map((s) => s.serviceId);
-  heartbeatExtras = (): Readonly<Record<string, unknown>> => ({
-    embeddings: platform.embeddingReadiness().state,
-  });
+  heartbeatExtras = () => ({ embeddings: platform.embeddingReadiness().state });
   process.stdout.write("[gateway] platform services ready; wiring engine\n");
   const mcp = platform.connectorMesh;
   const dispatcherClient: McpToolListingClient = meshDispatcherClient(mcp);
   const dispatcher = createConnectorWriteDispatcher(
-    createConnectorDispatcher(dispatcherClient),
+    createConnectorDispatcher(dispatcherClient, accessReadOptions(platform.paths.configDir)),
     platform.connectorWriteDeps,
   );
   // I29: runAsk is the agent-action path (nimbus ask / agent.invoke / the ChatOps read path below)
   // — the most dispatch-capable path in the product. RunAskParams.egressSink is a REQUIRED dep, so
   // it is wired here once and handed to every runAsk call rather than left to an internal fallback.
   const askEgressSink = makeEgressSink(platform.localIndex.getDatabase());
-  const userMcpLogger = pino({ name: "user-mcp-agent-tools" });
-  const connectorWriteLogger = pino({ name: "connector-write-agent-tools" });
-  const oncallNowLogger = pino({ name: "oncall-now-tool" });
+  const userMcpLogger = scrubbedPino({ name: "user-mcp-agent-tools" });
+  const connectorWriteLogger = scrubbedPino({ name: "connector-write-agent-tools" });
+  const oncallNowLogger = scrubbedPino({ name: "oncall-now-tool" });
   // NO ENABLED VENDOR MEANS NO REMOTE INFERENCE ANYWHERE, including the default `nimbus ask`.
   // The agent is not merely refused, it is NOT CONSTRUCTED: `@mastra/core` resolves a vendor key
   // from the ENVIRONMENT on its own the moment an agent exists, so a constructed-but-refusing
@@ -172,16 +125,14 @@ export async function main(): Promise<void> {
           // local owner's non-demo `cli`/`ui` turn); every call asks a person over its input first.
           // Never on a demo-rooted gateway (I41), whatever the request context holds.
           ...(platform.paths.demo === true ? {} : { toolgen: platform.toolgenModelDoor }),
-          userMcp: {
-            listModelAccessibleIds: () =>
-              listPolicyGatedModelAccessibleOwnerCodeServerIds(
-                platform.localIndex.getDatabase(),
-                platform.enforcedPolicy?.(),
-              ),
-            // `ext_*` lists via the extension slot (spawn re-verifies), else as a user MCP server.
-            listTools: (serviceId) => platform.connectorMesh.listOwnerCodeServerTools(serviceId),
+          // A user MCP tool is offered only while its definition is the pinned one (I42).
+          userMcp: createOwnerCodeToolSource({
+            db: platform.localIndex.getDatabase(),
+            enforcedPolicy: () => platform.enforcedPolicy?.(),
+            listOwnerCodeServerTools: (id) => platform.connectorMesh.listOwnerCodeServerTools(id),
+            listUserMcpServer: (id) => platform.connectorMesh.listUserMcpServer(id),
             warn: (bindings, msg) => userMcpLogger.warn(bindings, msg),
-          },
+          }),
           // The model's connector-write door (Phase 9.7, D1): offered only on a turn whose request
           // context carries the delegation-free connector-write executor (the local owner's
           // non-demo `cli`/`ui` turn). Enablement, policy (fail-closed) and offerability are read
@@ -199,22 +150,15 @@ export async function main(): Promise<void> {
         });
 
   function resolveEngineAgent(name: string | undefined): Agent | undefined {
-    if (engine === undefined) {
-      return undefined;
-    }
-    const key = name?.toLowerCase().trim();
-    if (key === "devops") {
-      return engine.agentsByName.devops;
-    }
-    if (key === "research") {
-      return engine.agentsByName.research;
-    }
-    return engine.agentsByName.nimbus;
+    return engine?.agentsByName[resolveAgentChoice(name).name];
   }
 
-  platform.ipc.setAgentInvokeHandler((ctx) =>
-    runAsk({
+  // An unknown agent name answers as the default, and the reply's `agentChoice` says so (engine/agent-choice.ts).
+  platform.ipc.setAgentInvokeHandler(async (ctx) => {
+    const choice = resolveAgentChoice(ctx.agent);
+    const result = await runAsk({
       ...ctx,
+      agentName: choice.name,
       paths: platform.paths,
       consentCoordinator: platform.ipc.consent,
       localIndex: platform.localIndex,
@@ -225,10 +169,7 @@ export async function main(): Promise<void> {
       // Spread-conditional: `conversationalAgent` is OPTIONAL and `run-ask` already handles its
       // absence, but under `exactOptionalPropertyTypes` an explicit `undefined` is a different
       // type from an absent key.
-      ...(() => {
-        const a = resolveEngineAgent(ctx.agent);
-        return a === undefined ? {} : { conversationalAgent: a };
-      })(),
+      ...(engine === undefined ? {} : { conversationalAgent: engine.agentsByName[choice.name] }),
       llmRouter: platform.llmRegistry.llmRouter,
       ...(platform.sessionMemoryStore === undefined
         ? {}
@@ -244,8 +185,7 @@ export async function main(): Promise<void> {
         platform.connectorMesh,
       ),
       userMcpWriteGrants: userMcpWriteGrantsReader(() => platform.localIndex.getDatabase()),
-      // I42 (user-MCP model access): decided at the IPC entry from the live session's kind
-      // (`USER_MCP_OFFER_BY_KIND`); only a literal `true` offers.
+      // I42: decided at the IPC entry from the session's kind (`USER_MCP_OFFER_BY_KIND`); only `true` offers.
       offerUserMcpTools: ctx.offerUserMcpTools === true,
       // The connector-write door: decided at the IPC entry (`CONNECTOR_WRITE_OFFER_BY_KIND`,
       // `cli`/`ui` only); `runAsk` also refuses it on a demo-rooted gateway.
@@ -253,12 +193,15 @@ export async function main(): Promise<void> {
       // I35 (OR-MCU-1): a `cli` turn that named an open session may drive it; resolved by the
       // platform so the binding's approvals go to this connection alone (OR-MCU-2).
       offerComputerUse: ctx.offerComputerUse === true,
+      offerFileSearch: ctx.offerFileSearch === true,
       ...(ctx.computerSessionId === undefined ? {} : { computerSessionId: ctx.computerSessionId }),
       computerUseFor: platform.computerUseFor,
       // B3 (R11): the door's KB-child guards read the same live accessor as the model-write source.
       getTribalKbConfig: () => platform.tribalKbConfig(),
-    }),
-  );
+    });
+    const report = agentChoiceReport(choice);
+    return report === undefined ? result : { ...result, agentChoice: report };
+  });
 
   // ChatOps read path (Slice 5): `@nimbus <question>` runs through the same runAsk pipeline as engine.ask
   // (I11 envelope, HITL gate). It is the only runAsk caller not already inside `agentRequestContext.run`
@@ -296,10 +239,10 @@ export async function main(): Promise<void> {
       // not a registered ClientKind and would read as `unknown` (the plain CLI, an OWNER kind)
       // — which is why the decision is never a kind lookup inside runAsk.
       offerUserMcpTools: false,
-      // Never on a ChatOps turn: a shared room is not the local owner.
+      // Never on a ChatOps turn: a shared room is not the local owner (writes, computer use, files).
       offerConnectorWriteTools: false,
-      // Never on a ChatOps turn: a shared room is not the local owner.
       offerComputerUse: false,
+      offerFileSearch: false,
       // Inert here (no model writes on ChatOps), but required so no construction site forgets it.
       getTribalKbConfig: () => platform.tribalKbConfig(),
     })),
@@ -310,7 +253,7 @@ export async function main(): Promise<void> {
   // inside `assemblePlatformServices` (`bootChatopsAgentInvoker`), where the federation identity is
   // readable, so nothing is left to do here.
 
-  const learningLogger = pino({ name: "standing-learning" });
+  const learningLogger = scrubbedPino({ name: "standing-learning" });
   platform.ipc.setWorkflowRunHandler(async (ctx) => {
     // A `run` step REQUIRES an agent (unlike `runAsk`, no deterministic fallback). With no `[llm.remote.*]`
     // vendor there is none: the runner refuses a `run` step, naming the fix (query/write steps need no model, SA2).
@@ -368,7 +311,7 @@ export async function main(): Promise<void> {
   // that takes a human answer only (`--yes`, a script and an old client become a decline). Built per call, so the
   // capture observer is that call's own. A demo-rooted gateway never binds it (I41): remediate and undo refuse.
   // Phase 12 slice 5 (T8): the owner's security triage on the same terms, through `buildSecurityTriageExecutor`
-  // (the before-state read, no capture observer); a demo-rooted gateway never binds it either (I41).
+  // (the before-state read, no capture observer). Neither it nor the I66 deps read is bound on a demo gateway (I41).
   const ownerWriteArgs = () => ({
     localIndex: platform.localIndex,
     dispatcher,
@@ -395,6 +338,14 @@ export async function main(): Promise<void> {
         clientId,
         consentCoordinator: observeAsks(humanOnlyConsent(platform.ipc.consent, onNonHuman), onAsk),
         ...ownerWriteArgs(),
+      }),
+    );
+    platform.depsRead.bind(buildDepsReadHandle({ ...ownerWriteArgs(), vault: platform.vault }));
+    platform.accessDraft.bind(
+      buildAccessDraftHandle({
+        ...ownerWriteArgs(),
+        vault: platform.vault,
+        humanConsent: (onNonHuman) => humanOnlyConsent(platform.ipc.consent, onNonHuman),
       }),
     );
   }
@@ -517,7 +468,7 @@ export async function main(): Promise<void> {
       } catch {
         /* ignore */
       }
-      removeGatewayStateFile(platform.paths);
+      removeGatewayStateFile(platform.paths, process.pid);
     }
     process.exit(0);
   };
@@ -544,22 +495,4 @@ export async function main(): Promise<void> {
   // it was in at bind time — the previous boot log ended at "starting embedding runtime" with
   // no further output, which made a cold-model fetch indistinguishable from a hang.
   logEmbeddingStateAtBind(platform.embeddingReadiness());
-}
-
-/**
- * The clause that follows the state name: a reassurance while the model is still warming,
- * otherwise the reason the state is what it is (when there is one).
- */
-function embeddingBindDetail(readiness: EmbeddingReadiness): string {
-  if (readiness.state === "warming") {
-    return " — semantic search activates when it finishes; everything else is available now";
-  }
-  return readiness.reason === null ? "" : ` (${readiness.reason})`;
-}
-
-/** One line, at bind time, naming the embedding state the gateway started serving in. */
-function logEmbeddingStateAtBind(readiness: EmbeddingReadiness): void {
-  process.stdout.write(
-    `[gateway] embeddings: ${readiness.state}${embeddingBindDetail(readiness)}\n`,
-  );
 }

@@ -1,6 +1,6 @@
 import type { EpisodicTurnPort } from "../../memory/episodic-memory.ts";
-import type { RunAskParams } from "../run-ask.ts";
 import { shouldUseLocalRouter } from "../run-conversational-agent.ts";
+import type { RunAskParams } from "./param-types.ts";
 
 /**
  * Long-term episodic memory at the ask turn (Phase 10, owner ruling OR-S4-MEM, invariant I61, static D52).
@@ -24,8 +24,15 @@ export type EpisodicTurnGate = Pick<
   | "conversationalAgent"
 >;
 
+/** The local owner's own `cli` or `ui` turn, on a gateway that is not the demo. */
+export function isLocalOwnerTurn(
+  p: Pick<RunAskParams, "offerConnectorWriteTools" | "paths">,
+): boolean {
+  return !(p.offerConnectorWriteTools !== true || p.paths.demo === true);
+}
+
 export function episodicFor(p: EpisodicTurnGate): EpisodicTurnPort | undefined {
-  if (p.offerConnectorWriteTools !== true || p.paths.demo === true) return undefined;
+  if (!isLocalOwnerTurn(p)) return undefined;
   return p.sessionMemoryStore?.episodic;
 }
 

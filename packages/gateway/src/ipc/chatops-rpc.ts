@@ -21,6 +21,8 @@ export interface ChatopsRpcCtx {
   readonly status: () => ChatopsStatus;
   readonly start: () => Promise<void>;
   readonly stop: () => Promise<void>;
+  /** Whether the service was started and not stopped since (`nimbus panic` step 2 reads it). */
+  readonly isRunning: () => boolean;
   readonly testParse: (text: string) => unknown;
 }
 

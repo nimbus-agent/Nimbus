@@ -106,7 +106,6 @@ describe("collectIndexMetrics — real SQLite happy paths", () => {
     // embeddingCoveragePercent: totalItems === 0 → 0 (covers the false arm of totalItems > 0)
     expect(m.embeddingCoveragePercent).toBe(0);
     expect(m.lastSuccessfulSyncByConnector).toEqual({});
-    expect(m.indexSizeBytes).toBeGreaterThanOrEqual(0);
     expect(m.queryLatencyP50Ms).toBe(0);
     expect(m.queryLatencyP95Ms).toBe(0);
     expect(m.queryLatencyP99Ms).toBe(0);
@@ -170,10 +169,11 @@ describe("collectIndexMetrics — real SQLite happy paths", () => {
     expect(m.lastSuccessfulSyncByConnector["slack-connector"]).toBeNull();
   });
 
-  test("indexSizeBytes is a non-negative integer", () => {
-    const m = collectIndexMetrics(db);
-    expect(m.indexSizeBytes).toBeGreaterThanOrEqual(0);
-    expect(Number.isInteger(m.indexSizeBytes)).toBe(true);
+  test("indexSizeBytes is what the database's pages take", () => {
+    const { page_count } = db.query("PRAGMA page_count").get() as { page_count: number };
+    const { page_size } = db.query("PRAGMA page_size").get() as { page_size: number };
+    expect(page_count).toBeGreaterThan(0);
+    expect(collectIndexMetrics(db).indexSizeBytes).toBe(page_count * page_size);
   });
 
   test("index metrics report PR changed-file coverage", () => {

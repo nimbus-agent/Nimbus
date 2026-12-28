@@ -4,6 +4,7 @@ import type { Database } from "bun:sqlite";
 import type { LlmGenerateOptions, LlmGenerateResult, LlmProvider } from "../llm/types.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
 import { redactEgressSummary } from "./egress-record.ts";
+import { refuseHoneytokenEgress } from "./honeytoken-egress.ts";
 
 /**
  * Thrown when the ledger append fails. Distinct from a provider error ON PURPOSE:
@@ -17,8 +18,8 @@ export class EgressAppendFailedError extends Error {
   /**
    * Optional appender-specific diagnostic context — e.g. `egress/chatops-egress.ts` attaches which
    * post kind and (unhashed) channel id was mid-post when the append failed, so a catch far up the
-   * call stack (`chatops/chatops-boot.ts`'s `handleMessage`) can log something actionable without
-   * re-deriving it. Diagnostics only: never read by a gate, never required by a caller that does
+   * call stack (`handleMessage` in `chatops/chatops-boot/message-handler.ts`) can log something
+   * actionable without re-deriving it. Diagnostics only: never read by a gate, never required by a caller that does
    * not need it — every existing throw site omits it and stays exactly as informative as before.
    */
   readonly context?: Readonly<Record<string, unknown>>;
@@ -99,6 +100,13 @@ export function wrapLedgeredProvider(
     listModels: () => provider.listModels(),
     ...(pullModel === undefined ? {} : { pullModel }),
     generate: async (opts: LlmGenerateOptions): Promise<LlmGenerateResult> => {
+      const method = opts.egressMethod ?? `llm.generate.${opts.task}`;
+      refuseHoneytokenEgress(db, opts, {
+        timestamp: now(),
+        sourceId: modelName,
+        destination: provider.providerId,
+        method,
+      });
       // Ledger THEN act. An append that throws aborts the call, so a window with no rows
       // means no prompt left the machine -- never that one left unrecorded.
       try {
@@ -107,7 +115,7 @@ export function wrapLedgeredProvider(
           sourceType: "model",
           sourceId: modelName,
           destination: provider.providerId,
-          method: opts.egressMethod ?? `llm.generate.${opts.task}`,
+          method,
           payloadSummary: redactEgressSummary({ model: modelName, task: opts.task }),
           hitlStatus: "not_required",
           resultStatus: "authorized",

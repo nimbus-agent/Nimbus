@@ -178,19 +178,19 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
     expect(src).toMatch(/createNotificationsRuntime\(\{\s*allowed: bootPolicy\.osNotifications,/);
   });
 
-  test("clause 3 wiring: linux.ts resolves paths before probing the real OS keyring, and skips the probe entirely in demo mode", async () => {
+  test("clause 3 wiring: linux.ts is handed the resolved paths before probing the real OS keyring, and skips the probe entirely in demo mode (decided before the config is read)", async () => {
     const src = await read("packages/gateway/src/platform/linux.ts");
     expect(src.match(/assertLinuxSecretToolAvailable\(\)/g)?.length).toBe(1);
     expect(src).toMatch(
-      /const paths = createLinuxPaths\(\);\s*if \(paths\.demo !== true\) \{\s*assertLinuxSecretToolAvailable\(\);\s*\}/,
+      /create\(paths: PlatformPaths\): Promise<PlatformServices> \{[\s\S]*?if \(paths\.demo !== true && readVaultBackend\(paths\.configDir\)\.kind === "system"\) \{\s*assertLinuxSecretToolAvailable\(\);\s*\}/,
     );
   });
 
   // Clause (5): `demo.*` is claimed only by a demo-rooted gateway; everywhere else the namespace
   // is unclaimed and the request falls through to JSON-RPC `-32601 Method not found`. The live
   // socket-level proof (a real `createIpcServer` answering `demo.seed` one way with `demo: true`
-  // and the other way without it) lives in `ipc/server/server.test.ts` — this is the lighter unit
-  // pin over the sub-dispatcher itself, plus the LAN denylist entry.
+  // and the other way without it) lives in `ipc/server/server.demo-and-disconnect.test.ts` — this
+  // is the lighter unit pin over the sub-dispatcher itself, plus the LAN denylist entry.
 
   function demoDispatchCtx(demo: boolean | undefined): ServerCtx {
     const db = new Database(":memory:");
@@ -393,8 +393,12 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
     // One air-gap switch (spec § 8.8): the daemon and the `registry.*` IPC methods share the SAME
     // registry fetch deps object, whose `enforceAirGap` is the LLM router's.
     expect(updater).toMatch(/fetch: registryFetch,/);
-    expect(src).toMatch(/^\s*registryFetch,$/m);
-    expect(src).toMatch(/enforceAirGap: \(\) => llmRegistry\.llmRouter\.enforcesAirGap\(\),/);
+    const extensions = await read("packages/gateway/src/platform/assemble/extension-boot.ts");
+    expect(extensions).toMatch(/ipcOptions: \(\) => \(\{\s*migrationEngine,\s*registryFetch,/);
+    expect(src).toMatch(/^\s*\.\.\.extensionBoot\.ipcOptions\(\),$/m);
+    expect(extensions).toMatch(
+      /enforceAirGap: \(\) => llmRegistry\.llmRouter\.enforcesAirGap\(\),/,
+    );
   });
 
   test("clause 6: a demo-rooted gateway runs no extension — the runtime predicate is false even with [extensions] runtime = true (negative control: real is true)", async () => {

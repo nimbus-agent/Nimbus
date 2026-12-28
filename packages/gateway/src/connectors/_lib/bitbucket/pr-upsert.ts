@@ -6,7 +6,7 @@ import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 
 /**
  * Bitbucket's `pr` row write, shared by the periodic sync (`bitbucket-sync.ts`) and the review pass
- * (`review-pass.ts`). Moved out of `bitbucket-sync.ts`, which is at its size baseline.
+ * (`review-pass.ts`).
  */
 
 const SERVICE_ID = "bitbucket";

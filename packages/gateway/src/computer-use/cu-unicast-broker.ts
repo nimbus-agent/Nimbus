@@ -46,8 +46,9 @@ export class CuUnicastConsentBroker<TInput extends object> {
 
   /**
    * Like {@link requestFor}, but silence is `no_answer` rather than a denial (OR-P2-NOTTY): a TTL
-   * expiry. A connection that is not live, or went away, is still a plain denial (nobody was shown
-   * or could answer the prompt, and nobody else is asked instead).
+   * expiry, or a connection that went away while it was asked ({@link onClientDisconnect}). A
+   * connection that is not live when it should be asked is a plain denial: nobody was shown the
+   * prompt, and nobody else is asked instead.
    */
   requestVerdictFor(clientId: string, input: TInput, ttlMs: number): Promise<ApprovalVerdict> {
     const requestId = randomUUID();

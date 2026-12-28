@@ -1,4 +1,4 @@
-// `nimbus connector auth <service> --token <api_key>` for a gateway-only connector whose whole credential is one API
+// `nimbus connector auth <service> --token <api_key>` for a connector whose whole credential is one API
 // key (CloudHealth, Phase 8 S5a-4; Climatiq, S5a-2): the key is sent to the gateway, which probes it before storing it
 // in the Vault.
 import { type ConnectorAuthParams, firstEnvTrimmed } from "./auth-env.ts";

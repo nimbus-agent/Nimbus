@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -84,13 +84,18 @@ describe("nimbus pre-mortem (e2e, in-process)", () => {
     // Anchored to this file, not the CWD — mirrors decisions.e2e.test.ts/glossary.e2e.test.ts.
     // A CWD-relative read resolves when the suite starts at the repo root but throws ENOENT
     // under the sharded coverage runner, which starts elsewhere.
-    const src = readFileSync(
-      path.join(__dirname, "..", "..", "..", "src", "agents", "premortem.ts"),
-      "utf8",
-    );
-    expect(src).not.toContain("ToolExecutor");
-    expect(src).not.toContain("HITL_REQUIRED");
-    expect(src).not.toContain("connectors.dispatch");
+    const agents = path.join(__dirname, "..", "..", "..", "src", "agents");
+    // The agent is `premortem.ts` and the modules under `premortem/`.
+    const parts = readdirSync(path.join(agents, "premortem"))
+      .filter((f) => !f.endsWith(".test.ts"))
+      .map((f) => path.join("premortem", f));
+    expect(parts.length).toBeGreaterThan(0);
+    for (const file of ["premortem.ts", ...parts]) {
+      const src = readFileSync(path.join(agents, file), "utf8");
+      expect(src, file).not.toContain("ToolExecutor");
+      expect(src, file).not.toContain("HITL_REQUIRED");
+      expect(src, file).not.toContain("connectors.dispatch");
+    }
   });
 
   test(

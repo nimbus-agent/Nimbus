@@ -242,10 +242,10 @@ export async function draftGeneratedTool(
 }
 
 /**
- * The exact composition `platform/assemble.ts`'s `draftTool` closure is built from —
+ * The exact composition `platform/assemble/toolgen-boot.ts`'s `draftTool` closure is built from —
  * `(req, subject) => draftGeneratedTool(req, deps, subject)` — extracted into one factory so a
- * caller drives the SAME function `assemble.ts` wires into `ToolgenGateDeps.draftTool`, rather
- * than a copy of its shape that could silently drift from it. Reverting `assemble.ts` to build its
+ * caller drives the SAME function `toolgen-boot.ts` wires into `ToolgenGateDeps.draftTool`, rather
+ * than a copy of its shape that could silently drift from it. Reverting `toolgen-boot.ts` to build its
  * closure some other way (or to stop calling this at all) changes what every caller of this
  * factory produces, including a test's.
  *

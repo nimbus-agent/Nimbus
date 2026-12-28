@@ -3,9 +3,11 @@ import { nextPageUrl } from "../../link-header.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
   fetchPagesSameOrigin,
+  fetchReviewJson,
   fetchReviewPage,
   type PageResult,
   REVIEW_PASS_LIMITS,
+  type ReviewPageSpec,
   type ReviewPassRun,
   reconcileChildren,
   reviewPassOrder,
@@ -15,6 +17,7 @@ import {
 import { snapshotDue } from "../work-snapshot-run.ts";
 import { GITLAB_OPEN_MR_LIMIT, type GitlabOpenMr } from "./cursor.ts";
 import { upsertFromMergeRequestEvent } from "./events.ts";
+import { isGitlabProjectPath } from "./project-path.ts";
 import {
   type GitlabMr,
   gitlabMrItemId,
@@ -30,6 +33,8 @@ import {
  *   newest 20) and each listed merge request is upserted as a `pr` row first, through the events feed's own
  *   write path, so a stored field the list payload omits survives (`storedPrFields`). GitLab has no snapshot
  *   pass, so the set is kept in the cursor with each merge request's `fetchedAtMs` for rotation.
+ * - **A merge request that left the open set** (merged or closed, often by somebody else, which the owner's
+ *   event feed never shows) is read once more, so its stored state does not stay `open`.
  * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`.
  * - **Budget:** `tryAcquire` only, through the shared budget, and a whole-pass deadline; every page a `GET`
  *   with `redirect: "manual"`, `next` links followed only on the API's own origin. Any error ends the pass,
@@ -56,7 +61,7 @@ function parseListedMr(raw: unknown): ListedMr | undefined {
   const ref = full === undefined ? undefined : MR_REF_RE.exec(stringField(full, "full") ?? "");
   const path = ref?.[1];
   if (rec === undefined || iid === undefined || path === undefined) return undefined;
-  if (Number(ref?.[2]) !== iid || !/^[\w./-]{1,200}$/.test(path)) return undefined;
+  if (Number(ref?.[2]) !== iid || !isGitlabProjectPath(path)) return undefined;
   const updated = Date.parse(stringField(rec, "updated_at") ?? "");
   return {
     rec,
@@ -83,18 +88,26 @@ function fetchGitlabPage(
   signal: AbortSignal,
   onNotFound?: () => void,
 ): Promise<PageResult<Record<string, unknown>>> {
-  return fetchReviewPage(
-    ctx,
-    {
-      label: "GitLab review pass",
-      service: SERVICE_ID,
-      headers: { "PRIVATE-TOKEN": pat, Accept: "application/json" },
-      nextUrl: (res, current) => nextLink(res, current),
-      signal,
-      ...(onNotFound === undefined ? {} : { onNotFound }),
-    },
-    url,
-  );
+  return fetchReviewPage(ctx, gitlabPageSpec(pat, signal, onNotFound), url);
+}
+
+function gitlabPageSpec(
+  pat: string,
+  signal: AbortSignal,
+  onNotFound: (() => void) | undefined,
+): ReviewPageSpec {
+  return {
+    label: "GitLab review pass",
+    service: SERVICE_ID,
+    headers: { "PRIVATE-TOKEN": pat, Accept: "application/json" },
+    nextUrl: (res, current) => nextLink(res, current),
+    signal,
+    ...(onNotFound === undefined ? {} : { onNotFound }),
+  };
+}
+
+function mrApiUrl(apiBase: string, mr: GitlabMr): string {
+  return `${apiBase}/projects/${encodeURIComponent(mr.path)}/merge_requests/${String(mr.iid)}`;
 }
 
 /** The `Link: rel="next"` URL, else `x-next-page` applied to the current URL. */
@@ -115,9 +128,64 @@ type Fetched = { items: Record<string, unknown>[]; complete: boolean };
  * configured origin and the entry's own reference. `events.ts` warns that a remote-supplied URL could otherwise
  * mint a row at an arbitrary resolve key; one that differs is treated as absent.
  */
-function listedWebUrl(mr: Record<string, unknown>, webOrigin: string, open: GitlabOpenMr) {
+function listedWebUrl(mr: Record<string, unknown>, webOrigin: string, open: GitlabMr) {
   const raw = stringField(mr, "web_url");
   return raw === `${webOrigin}/${open.path}/-/merge_requests/${String(open.iid)}` ? raw : undefined;
+}
+
+/** Writes one merge request resource as its `pr` row, through the events feed's own write path. */
+function upsertMrRecord(
+  ctx: SyncContext,
+  webOrigin: string,
+  open: GitlabMr,
+  mr: Record<string, unknown>,
+  webUrl: string | undefined,
+  now: number,
+): void {
+  const author = asRecord(mr["author"]);
+  upsertFromMergeRequestEvent({
+    ctx,
+    pathWithNamespace: open.path,
+    iid: open.iid,
+    title: stringField(mr, "title") ?? `Merge request !${String(open.iid)}`,
+    actionName: stringField(mr, "state") ?? "opened",
+    createdAt: stringField(mr, "updated_at") ?? stringField(mr, "created_at"),
+    now,
+    webOrigin,
+    ...(webUrl === undefined ? {} : { webUrl }),
+    authorUsername: author === undefined ? undefined : stringField(author, "username"),
+    authorName: author === undefined ? undefined : stringField(author, "name"),
+    mr: {
+      state: stringField(mr, "state"),
+      createdAt: stringField(mr, "created_at"),
+      mergedAt: stringField(mr, "merged_at"),
+      sourceBranch: stringField(mr, "source_branch"),
+    },
+  });
+}
+
+/**
+ * Reads one merge request that left the open list and writes its final state: `later` when the budget ran dry
+ * before the read, `gone` when the server no longer has it (its row stands).
+ */
+async function refreshDeparted(
+  ctx: SyncContext,
+  input: Pick<GitlabReviewPassInput, "pat" | "apiBase" | "webOrigin">,
+  open: GitlabMr,
+  run: ReviewPassRun,
+): Promise<"later" | "gone" | "written"> {
+  if (!(await run.budget.take())) return "later";
+  const spec = gitlabPageSpec(input.pat, run.signal, () => {});
+  const got = await fetchReviewJson(ctx, spec, mrApiUrl(input.apiBase, open));
+  const rec = got === null ? undefined : asRecord(got.parsed);
+  if (rec === undefined || numberField(rec, "iid") !== open.iid) return "gone";
+  // A renamed project answers with another address: the row keeps the one it is found by.
+  const webUrl =
+    listedWebUrl(rec, input.webOrigin, open) ??
+    ctx.itemSource(gitlabMrItemId(open))?.canonicalUrl ??
+    undefined;
+  upsertMrRecord(ctx, input.webOrigin, open, rec, webUrl, Date.now());
+  return "written";
 }
 
 /**
@@ -130,42 +198,24 @@ async function listOpenMrs(
   apiBase: string,
   webOrigin: string,
   run: ReviewPassRun,
-): Promise<GitlabOpenMr[] | null> {
+): Promise<{ readonly open: GitlabOpenMr[]; readonly written: number } | null> {
   if (!(await run.budget.take())) return null;
   const url = `${apiBase}/merge_requests?scope=created_by_me&state=opened&order_by=updated_at&sort=desc&per_page=${String(GITLAB_OPEN_MR_LIMIT)}`;
   const page = await fetchGitlabPage(ctx, pat, url, run.signal);
   const listed = newestFirst(page.items.map(parseListedMr).filter((m) => m !== undefined));
   const now = Date.now();
+  let written = 0;
   ctx.writeBatch(() => {
     for (const { rec: mr, open } of listed) {
       const webUrl = listedWebUrl(mr, webOrigin, open);
-      // Without the list's own browser URL the write would store the constructed fallback as the canonical URL
-      // and overwrite a stored row's resolve key, so `items.resolve` by the browser URL would stop finding it.
-      // A stored row then stands as it is; only a new one is written with the fallback.
+      // Without the list's own browser URL the write would store the constructed one, which could differ from
+      // the URL a stored row resolves by. A stored row then stands as it is; only a new one is written.
       if (webUrl === undefined && ctx.itemExists(gitlabMrItemId(open))) continue;
-      const author = asRecord(mr["author"]);
-      upsertFromMergeRequestEvent({
-        ctx,
-        pathWithNamespace: open.path,
-        iid: open.iid,
-        title: stringField(mr, "title") ?? `Merge request !${String(open.iid)}`,
-        actionName: stringField(mr, "state") ?? "opened",
-        createdAt: stringField(mr, "updated_at") ?? stringField(mr, "created_at"),
-        now,
-        webOrigin,
-        ...(webUrl === undefined ? {} : { webUrl }),
-        authorUsername: author === undefined ? undefined : stringField(author, "username"),
-        authorName: author === undefined ? undefined : stringField(author, "name"),
-        mr: {
-          state: stringField(mr, "state"),
-          createdAt: stringField(mr, "created_at"),
-          mergedAt: stringField(mr, "merged_at"),
-          sourceBranch: stringField(mr, "source_branch"),
-        },
-      });
+      upsertMrRecord(ctx, webOrigin, open, mr, webUrl, now);
+      written += 1;
     }
   });
-  return listed.map((m) => m.open);
+  return { open: listed.map((m) => m.open), written };
 }
 
 /**
@@ -180,7 +230,7 @@ async function passOneMr(
   mr: GitlabMr,
   run: ReviewPassRun,
 ): Promise<void> {
-  const base = `${apiBase}/projects/${encodeURIComponent(mr.path)}/merge_requests/${String(mr.iid)}`;
+  const base = mrApiUrl(apiBase, mr);
   let reviewersMissing = false;
   const pages = (path: string, onNotFound?: () => void): Promise<Fetched> =>
     fetchPagesSameOrigin(
@@ -232,6 +282,8 @@ export type GitlabReviewPassResult = {
   readonly reviewsAt: number | null;
   /** The cursor's next open set; undefined when it was never listed. */
   readonly openMrs: GitlabOpenMr[] | undefined;
+  /** Merge request rows written. */
+  readonly upserted: number;
 };
 
 const keyOf = (m: { path: string; iid: number }): string => `${m.path}!${String(m.iid)}`;
@@ -247,9 +299,10 @@ export async function runGitlabReviewPass(
   const now = Date.now();
   const stored = input.storedOpenMrs?.slice();
   if (!snapshotDue(input.prevReviewsAt, now, input.intervalMs, ctx.forced)) {
-    return { reviewsAt: input.prevReviewsAt, openMrs: stored };
+    return { reviewsAt: input.prevReviewsAt, openMrs: stored, upserted: 0 };
   }
   let openMrs = stored;
+  let upserted = 0;
   const stamped = new Map<string, number>();
   const { spent } = await runReviewPass(SERVICE_ID, ctx, input.deadlineMs, async (run) => {
     // Everything that can throw runs inside the isolation: a limiter or an index read that throws ends the
@@ -257,12 +310,32 @@ export async function runGitlabReviewPass(
     const listed = await listOpenMrs(ctx, input.pat, input.apiBase, input.webOrigin, run);
     if (listed === null) return;
     const fetched = new Map((stored ?? []).map((m) => [keyOf(m), m.fetchedAtMs]));
-    openMrs = listed.map((m) => ({ ...m, fetchedAtMs: fetched.get(keyOf(m)) ?? null }));
+    const open = listed.open.map((m) => ({ ...m, fetchedAtMs: fetched.get(keyOf(m)) ?? null }));
+    upserted = listed.written;
+    const isOpen = new Set(open.map(keyOf));
+    let departed = (stored ?? []).filter((m) => !isOpen.has(keyOf(m)));
+    // Kept in the set until read, so a pass that stops early tries them again; first, so the longest waiting is next.
+    openMrs = [...departed, ...open];
     await runRotatingPass({
       service: SERVICE_ID,
       logger: ctx.logger,
       run,
-      prs: reviewPassOrder(openMrs),
+      prs: departed.slice(),
+      unit: "mr",
+      visit: async (mr) => {
+        const result = await refreshDeparted(ctx, input, mr, run);
+        if (result === "later") return;
+        if (result === "written") upserted += 1;
+        departed = departed.filter((m) => m !== mr);
+        openMrs = [...departed, ...open];
+      },
+      stamp: () => {},
+    });
+    await runRotatingPass({
+      service: SERVICE_ID,
+      logger: ctx.logger,
+      run,
+      prs: reviewPassOrder(open),
       unit: "mr",
       visit: (mr) => passOneMr(ctx, input.pat, input.apiBase, input.webOrigin, mr, run),
       stamp: (mr, at) => stamped.set(keyOf(mr), at),
@@ -270,6 +343,7 @@ export async function runGitlabReviewPass(
   });
   return {
     reviewsAt: spent > 0 ? now : input.prevReviewsAt,
+    upserted,
     openMrs: openMrs?.map((m) => {
       const at = stamped.get(keyOf(m));
       return at === undefined ? m : { ...m, fetchedAtMs: at };

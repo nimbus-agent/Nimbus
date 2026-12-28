@@ -22,6 +22,7 @@ import {
   loadNimbusPagerdutyFromConfigDir,
   loadNimbusServiceConfigsFromConfigDir,
 } from "../../../src/config/nimbus-toml.ts";
+import { loadNimbusDiscordFromConfigDir } from "../../../src/config/nimbus-toml-discord.ts";
 import { loadGlossaryManualFromConfigDir } from "../../../src/config/nimbus-toml-glossary-terms.ts";
 import { loadNimbusWorkdayFromConfigDir } from "../../../src/config/nimbus-toml-workday.ts";
 import { loadMultimodalConfig } from "../../../src/multimodal/multimodal-config.ts";
@@ -59,6 +60,7 @@ describe("loaders whose single-file reader let a read error escape", () => {
     ["ci.service / metrics.dora", loadNimbusServiceConfigsFromConfigDir],
     ["metrics.dora", loadNimbusDoraFromConfigDir],
     ["fleet", loadNimbusFleetFromConfigDir],
+    ["connectors.discord", loadNimbusDiscordFromConfigDir],
     ["connectors.workday", loadNimbusWorkdayFromConfigDir],
     ["connectors", loadNimbusConnectorsFromConfigDir],
   ];

@@ -170,7 +170,7 @@ export function reportRulesPart2(files: readonly FileEntry[], mode: Mode): numbe
     const computerUseBindingViolations = checkComputerUseBindingConfinement(files);
     for (const e of computerUseBindingViolations) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D26(d) the model's computer-use binding left its confinement (rule ${e.rule}) - buildComputerUseTools only from engine/agent.ts, the computerUse slot set only by runAsk, liveSessionLane only in the gate and the resolver, the kind map only at the IPC entry, and the unicast prompt raised only from assemble: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D26(d) the model's computer-use binding left its confinement (rule ${e.rule}) - buildComputerUseTools only from engine/agent.ts, the computerUse slot set only by runAsk, liveSessionLane only in the gate and the resolver, the kind map only at the IPC entry, and the unicast prompt raised only from the computer-use boot: ${e.snippet}`,
       );
     }
     if (computerUseBindingViolations.length > 0) exit = 1;
@@ -184,7 +184,7 @@ export function reportRulesPart2(files: readonly FileEntry[], mode: Mode): numbe
     const doorTableViolations = checkAgentDoorWindowRetired(files);
     for (const e of doorTableViolations) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D49(a) a retired deprecation-window name (the proposability table, actDoorRefusal, the capture legacy flag) is back in production source, or the agent door's constructor is named outside its sites (rule ${e.rule}) — createAgentDoor is built only in platform/assemble.ts: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D49(a) a retired deprecation-window name (the proposability table, actDoorRefusal, the capture legacy flag) is back in production source, or the agent door's constructor is named outside its sites (rule ${e.rule}) — createAgentDoor is built only in platform/assemble/capture-door-boot.ts: ${e.snippet}`,
       );
     }
     if (doorTableViolations.length > 0) exit = 1;
@@ -219,7 +219,7 @@ export function reportRulesPart2(files: readonly FileEntry[], mode: Mode): numbe
     const doorReachViolations = checkUserMcpDoorReach(files);
     for (const e of doorReachViolations) {
       console.error(
-        `::error file=${e.file},line=${e.line}::D49(h) the stripped user-MCP listing or the door-approval delete named outside their sites (rule user-mcp-door-reach-confined) — listUserMcpToolDefinitions only in the mesh, the assembly and the connector RPC, and its injected name listUserMcpDefinitions only in the door runtime, the connector RPC with its agent-writes and model-writes handlers, and the assembly; removeDoorApprovals only in its store and the disable, remove and add handlers: ${e.snippet}`,
+        `::error file=${e.file},line=${e.line}::D49(h) the stripped user-MCP listing or the door-approval delete named outside their sites (rule user-mcp-door-reach-confined) — listUserMcpToolDefinitions only in the mesh, the capture door's boot and the connector RPC, and its injected name listUserMcpDefinitions only in the door runtime, the connector RPC with its agent-writes and model-writes handlers, and the capture door's boot; removeDoorApprovals only in its store and the disable, remove and add handlers: ${e.snippet}`,
       );
     }
     if (doorReachViolations.length > 0) exit = 1;
@@ -264,7 +264,7 @@ export function reportRulesPart2(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of driverImportViolations) {
       console.error(
         e.rule === "D26-lane-constructor"
-          ? `::error file=${e.file},line=${e.line}::D26(c) a computer-use lane constructor (openBrowserLane/openTerminalLane) is named outside its own definition file and platform/assemble.ts — a live lane obtained here can be driven with no envelope, classification, consent or audit row (I35): ${e.snippet}`
+          ? `::error file=${e.file},line=${e.line}::D26(c) a computer-use lane constructor (openBrowserLane/openTerminalLane/createBrowserLane) is named outside the files allowed for it — a live lane obtained here can be driven with no envelope, classification, consent or audit row (I35): ${e.snippet}`
           : `::error file=${e.file},line=${e.line}::D26(b) browser-driving capability (automation library import, or a CDP Domain.method literal) outside computer-use/cu-lanes/ — a second path to the host that never passes the I35 gate: ${e.snippet}`,
       );
     }

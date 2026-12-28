@@ -98,11 +98,20 @@ export async function runConnectorReindex(args: string[]): Promise<void> {
   // user must be the one to answer. The batch budget then covers both the human's
   // think time at that prompt and the re-walk itself, which the Gateway awaits.
   const result = await withIpc(
-    (c) => c.call<{ itemsAffected: number; mode: string }>("connector.reindex", { service, depth }),
+    (c) =>
+      c.call<{ itemsAffected: number; mode: string; depthSaved?: boolean }>("connector.reindex", {
+        service,
+        depth,
+      }),
     { kind: "prompt" },
     BATCH_RPC_TIMEOUT_MS,
   );
   console.log(
     `[ok] ${service} reindex ${result.mode} — ${String(result.itemsAffected)} items affected`,
   );
+  if (result.depthSaved === true) {
+    console.log(`Later syncs of ${service} store text at depth ${depth}.`);
+  } else if (result.depthSaved === false) {
+    console.log(`${service} is not a configured connector, so no depth was saved for later syncs.`);
+  }
 }

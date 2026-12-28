@@ -30,7 +30,7 @@ describe("the Agent kits page", () => {
     expect(PAGE).toContain(`**${NOT_A_BOUNDARY}**`);
   });
 
-  test("lists exactly the steer table's rows and the three owner commands", () => {
+  test("lists exactly the steer table's rows and every owner command", () => {
     for (const row of STEER_ROWS) {
       expect(PAGE).toContain(
         `| \`${steerLabel(row)}\` | \`propose_action\` with type \`${row.actionType}\` |`,

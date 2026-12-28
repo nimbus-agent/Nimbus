@@ -124,17 +124,20 @@ function loadOrCreateEntropy(vaultDir: string): Buffer {
   }
 }
 
-function dpapiEncrypt(plain: Buffer, entropy: Buffer | null): Buffer {
-  const inBlob = Buffer.alloc(DATA_BLOB_LAYOUT_BYTES);
-  const plainPtr = ptr(plain);
-  writeDataBlob(inBlob, plain.length, pointerToBigInt(plainPtr));
+/** A DATA_BLOB that points at `data`. The caller keeps `data` alive for as long as the blob is used. */
+function dataBlobFor(data: Buffer): Buffer {
+  const blob = Buffer.alloc(DATA_BLOB_LAYOUT_BYTES);
+  const dataPtr = ptr(data);
+  writeDataBlob(blob, data.length, pointerToBigInt(dataPtr));
+  return blob;
+}
 
+function dpapiEncrypt(plain: Buffer, entropy: Buffer | null): Buffer {
+  const inBlob = dataBlobFor(plain);
   let entropyArg: ReturnType<typeof ptr> | null = null;
   let entropyBlob: Buffer | undefined;
   if (entropy !== null && entropy.length > 0) {
-    entropyBlob = Buffer.alloc(DATA_BLOB_LAYOUT_BYTES);
-    const entropyPtr = ptr(entropy);
-    writeDataBlob(entropyBlob, entropy.length, pointerToBigInt(entropyPtr));
+    entropyBlob = dataBlobFor(entropy);
     entropyArg = ptr(entropyBlob);
   }
 
@@ -164,16 +167,11 @@ function dpapiEncrypt(plain: Buffer, entropy: Buffer | null): Buffer {
 }
 
 function dpapiDecrypt(encrypted: Buffer, entropy: Buffer | null): Buffer | null {
-  const inBlob = Buffer.alloc(DATA_BLOB_LAYOUT_BYTES);
-  const encPtr = ptr(encrypted);
-  writeDataBlob(inBlob, encrypted.length, pointerToBigInt(encPtr));
-
+  const inBlob = dataBlobFor(encrypted);
   let entropyArg: ReturnType<typeof ptr> | null = null;
   let entropyBlob: Buffer | undefined;
   if (entropy !== null && entropy.length > 0) {
-    entropyBlob = Buffer.alloc(DATA_BLOB_LAYOUT_BYTES);
-    const entropyPtr = ptr(entropy);
-    writeDataBlob(entropyBlob, entropy.length, pointerToBigInt(entropyPtr));
+    entropyBlob = dataBlobFor(entropy);
     entropyArg = ptr(entropyBlob);
   }
 

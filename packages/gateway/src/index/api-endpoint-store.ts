@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import {
   type BodyRow,
   deleteItemByPrimaryKey,
@@ -96,13 +96,13 @@ export function writeApiEndpointsForSpec(
 ): { upserted: number; deleted: number } {
   let upserted = 0;
   let deleted = 0;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     for (const write of input.endpoints) {
       upsertIndexedItemForSync(deps, write.item);
       upsertApiEndpointRow(deps.db, write.endpoint, input.syncedAt);
       upserted++;
     }
     deleted = deleteEndpointsAbsentFromSpec(deps.db, input.specPath, input.keepIds);
-  })();
+  });
   return { upserted, deleted };
 }

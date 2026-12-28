@@ -41,7 +41,7 @@ export function renderChangelog(brief: ChangelogBrief, opts?: RenderOpts): strin
   const preamble = [
     "",
     // `windowLabel`, not `Math.round(span / 86_400_000)`: `--since 6h` is a documented example
-    // in `cli-reference.md`, and a day-only label renders it as "last 0d" — a window the lanes
+    // in `cli/briefs.md`, and a day-only label renders it as "last 0d" — a window the lanes
     // did not query, stated one line above the unconditional "Counts and entries below cover
     // only this window" disclosure. The dates keep the absolute bounds visible either way.
     `_window: last ${windowLabel(brief.query.nowMs - brief.query.sinceMs)} (${isoDay(brief.query.sinceMs)} → ${isoDay(brief.query.nowMs)})_`,

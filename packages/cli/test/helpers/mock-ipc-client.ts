@@ -18,6 +18,8 @@ export function createMockIpcClient(
   const handlers = notificationHandlers ?? new Map<string, (params: unknown) => void>();
   const client = {
     call: async <T>(method: string, params: unknown): Promise<T> => {
+      // `status` and `doctor` ask this beside every other call; the queue is for the calls under test.
+      if (method === "honeytoken.status") throw new Error("Method not found");
       calls.push({ method, params });
       if (idx >= responseQueue.length) {
         throw new Error(

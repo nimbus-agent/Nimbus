@@ -10,6 +10,7 @@
 
 # HITL gate — I2, I3, I4
 /packages/gateway/src/engine/executor.ts                            @asafgolombek
+/packages/gateway/src/engine/executor/hitl-required.ts              @asafgolombek
 
 # Vault — I3 (no plaintext credentials), I12 (DPAPI entropy)
 /packages/gateway/src/vault/                                        @asafgolombek
@@ -21,6 +22,7 @@
 
 # Tauri renderer allowlist — I7, I8
 /packages/ui/src-tauri/src/gateway_bridge.rs                        @asafgolombek
+/packages/ui/src-tauri/src/gateway_bridge*_tests.rs                 @asafgolombek
 /packages/ui/src-tauri/tauri.conf.json                              @asafgolombek
 
 # LAN server method allowlist — I5, I6

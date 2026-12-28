@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { storedClipTags } from "../clips/clip-tags.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 
 /** Candidate lists are capped: rung 3 trims path segments and can match broadly, so an uncapped
@@ -16,6 +17,8 @@ export type ResolveCandidate = {
   readonly type: string;
   readonly title: string;
   readonly url: string | null;
+  /** A clip of exactly this page, with its tags, so the clipper can show what a new clip would keep. */
+  readonly clip?: { readonly mode: "article" | "selection"; readonly tags: readonly string[] };
 };
 
 export type ResolveResponse =
@@ -51,6 +54,8 @@ type Row = {
   url: string | null;
   modified_at: number;
   branch: unknown;
+  /** The metadata of a row Nimbus itself stored (a clip, a brief); null for a connector's row. */
+  own_metadata: string | null;
 };
 
 /**
@@ -64,7 +69,8 @@ function matchesForKey(db: Database, key: string): Row[] {
       `SELECT id, service, type, title, url, modified_at,
               CASE WHEN json_valid(metadata) THEN
                 CASE json_type(metadata, '$.branch') WHEN 'text' THEN json_extract(metadata, '$.branch') END
-              END AS branch
+              END AS branch,
+              CASE WHEN service = 'nimbus' THEN metadata END AS own_metadata
        FROM item
        WHERE resolve_key = ? ORDER BY modified_at DESC, id ASC LIMIT ?`,
     )
@@ -75,12 +81,30 @@ function toCandidate(r: Row): ResolveCandidate {
   return { id: r.id, service: r.service, type: r.type, title: r.title, url: r.url };
 }
 
+/** What `clip` says about a row: a selection clip's external id carries a second hash (`clip:a:b`). */
+function clipOf(r: Row): Pick<ResolveCandidate, "clip"> {
+  if (r.own_metadata === null || r.type !== "web_clip") return {};
+  const mode = r.id.split(":").length > 3 ? "selection" : "article";
+  return { clip: { mode, tags: storedClipTags(r.own_metadata) } };
+}
+
+/** Adds each clip's tags to an answer about exactly the page asked for. */
+function withClips(res: ResolveResponse, rows: readonly Row[]): ResolveResponse {
+  const add = <T extends ResolveCandidate>(c: T): T => {
+    const row = rows.find((r) => r.id === c.id);
+    return row === undefined ? c : { ...c, ...clipOf(row) };
+  };
+  if (res.found) return { ...res, item: add(res.item) };
+  return res.reason === "ambiguous" ? { ...res, candidates: res.candidates.map(add) } : res;
+}
+
 /** Metadata only, NEVER a body — resolve is a resolver; reading is `GET /v1/items/{id}`. This also
  * deliberately avoids the `metadata_only` redaction path and its two unfixed privacy defects.
  *
- * `branch` is the one `metadata` key this reads. It sits here rather than behind the `data` scope
+ * `branch` is one of two `metadata` keys this reads. It sits here rather than behind the `data` scope
  * because a client needs it for `GET /v1/preflight/deploy`'s `target_ref`, and `data` would hand
- * that client every item's body, `/v1/people` and `/v1/audit` to learn one string. */
+ * that client every item's body, `/v1/people` and `/v1/audit` to learn one string. The other key is
+ * a web clip's `tags`, only for a caller that passes `clipTags` (the HTTP route the clipper uses). */
 function hit(r: Row, matchKind: ResolveMatchKind): ResolveResponse {
   return {
     found: true,
@@ -141,7 +165,7 @@ function trimmedKeys(u: URL): string[] {
 export function resolveItemByUrl(
   db: Database,
   rawUrl: string,
-  opts?: { readonly fetchable?: (host: string) => boolean },
+  opts?: { readonly fetchable?: (host: string) => boolean; readonly clipTags?: boolean },
 ): ResolveResponse {
   // Parse FIRST. `canonicalizeUrl` returns unparseable input verbatim, so canonicalizing before
   // this check would let a non-URL string match a row whose stored key is that same string.
@@ -158,11 +182,12 @@ export function resolveItemByUrl(
   const fetchable = opts?.fetchable?.(host) ?? false;
 
   const exact = matchesForKey(db, canonicalizeUrl(rawUrl));
-  if (exact.length === 1) {
-    return hit(exact[0] as Row, "exact");
-  }
-  if (exact.length > 1) {
-    return ambiguous(exact, (exact[0] as Row).service, fetchable);
+  if (exact.length > 0) {
+    const answer =
+      exact.length === 1
+        ? hit(exact[0] as Row, "exact")
+        : ambiguous(exact, (exact[0] as Row).service, fetchable);
+    return opts?.clipTags === true ? withClips(answer, exact) : answer;
   }
 
   const stripped = withoutQuery(parsed);

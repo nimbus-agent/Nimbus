@@ -1,8 +1,10 @@
 {
-  "manifestsWithoutConnector": {
-    "filesystem": "Not a @nimbus-dev/connectors connector. mesh.ts spawns @modelcontextprotocol/server-filesystem through bunx with no network entry."
-  },
+  "manifestsWithoutConnector": {},
   "connectorsWithoutManifest": {
+    "google-photos": {
+      "reason": "Retired (retired-connectors.ts): Google withdrew the Library API read scope. The pinned package still ships the directory; nothing bundles or spawns it. Delete this record with the pin bump that drops it.",
+      "network": ["www.googleapis.com", "photoslibrary.googleapis.com", "oauth2.googleapis.com"]
+    },
     "readwise": {
       "reason": "Ships as the signed extension com.nimbus.readwise (connector-catalog.ts), so its list is its own nimbus.extension.json, enforced through the run grant.",
       "network": ["readwise.io"]
@@ -13,6 +15,60 @@
     }
   },
   "literalGaps": [
+    {
+      "connector": "monday",
+      "host": "monday.com",
+      "kind": "not called",
+      "reason": "The product's name, used as the label of its error messages. The connector calls api.monday.com alone."
+    },
+    {
+      "connector": "flexera",
+      "host": "login.flexera.eu",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the eu region. The manifest names the us hosts; a spawn for a stored eu region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.optima-eu.flexeraeng.com",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the eu region. The manifest names the us hosts; a spawn for a stored eu region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.flexera.eu",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the eu region. The manifest names the us hosts; a spawn for a stored eu region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "login.flexera.au",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the au region. The manifest names the us hosts; a spawn for a stored au region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.optima-apac.flexeraeng.com",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the au region. The manifest names the us hosts; a spawn for a stored au region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "flexera",
+      "host": "api.flexera.au",
+      "kind": "declared at spawn",
+      "reason": "Connectors 0.36.0: a Flexera One host of the au region. The manifest names the us hosts; a spawn for a stored au region names that region's three instead.",
+      "file": "packages/gateway/src/connectors/lazy-mesh/finops-manifests.ts"
+    },
+    {
+      "connector": "okta",
+      "host": "example.okta.com",
+      "kind": "not called",
+      "reason": "The example in the message that refuses a malformed OKTA_ORG_URL; the host is the one the owner stores (org-url.ts)."
+    },
     {
       "connector": "sonarqube",
       "host": "sonarqube.us",
@@ -85,14 +141,14 @@
       "host": "imap.mail.me.com",
       "kind": "declared at spawn",
       "reason": "On a non-443 port, so ensureAppleMcp adds it as imap.mail.me.com:993.",
-      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts"
+      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns/spawn-time-hosts.ts"
     },
     {
       "connector": "apple",
       "host": "smtp.mail.me.com",
       "kind": "declared at spawn",
       "reason": "On a non-443 port, so ensureAppleMcp adds it as smtp.mail.me.com:587.",
-      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts"
+      "file": "packages/gateway/src/connectors/lazy-mesh/connector-spawns/spawn-time-hosts.ts"
     },
     {
       "connector": "datadog",
@@ -141,6 +197,18 @@
       "host": "docs.github.com",
       "kind": "not called",
       "reason": "Connectors 0.8.0: documentation links in the github_pr_merge tool description and a code comment on github_commit_get, never fetched."
+    },
+    {
+      "connector": "gcp",
+      "host": "googleapis.com",
+      "kind": "not called",
+      "reason": "Connectors 0.30.0: the only universe_domain a key file may name (google-api.ts refuses any other value; a file without one is accepted), compared and never fetched."
+    },
+    {
+      "connector": "gcp",
+      "host": "www.googleapis.com",
+      "kind": "not called",
+      "reason": "Connectors 0.30.0: the OAuth scope string https://www.googleapis.com/auth/cloud-platform the key-file token request asks for (google-api.ts), never fetched."
     }
   ],
   "knownUnreachable": [
@@ -155,12 +223,6 @@
       "hosts": "the GKE cluster endpoint",
       "kind": "code-called, cannot declare",
       "reason": "gcp_gke_workload_restart runs kubectl against the address get-credentials writes, which is known only per cluster and usually a bare IP. This tool fails where hosts are enforced."
-    },
-    {
-      "connector": "azure",
-      "hosts": "sovereign-cloud endpoints such as management.usgovcloudapi.net",
-      "kind": "code-called, cannot declare",
-      "reason": "az follows the cloud the owner set in its own config, which the gateway does not read. Only the public cloud is declared, so every azure tool fails on a sovereign cloud where hosts are enforced."
     },
     {
       "connector": "kubernetes",
@@ -219,8 +281,8 @@
       }
     },
     "aws": {
-      "reaches": "aws CLI to ecs, lambda and ec2 at <region>.amazonaws.com; sts for an assume-role profile.",
-      "decision": "Every tool is a regional call and the fixed list named none of them, so the connector would have failed outright. Regional hosts are added at spawn from aws.default_region. With no region stored they are Linux wildcards on amazonaws.com and amazonaws.com.cn; macOS enforces only ports, so 443 reaches them there. Local auth adoption stores the profile's region when it has one, so this needs a profile with no region or a hand-set profile. The fixed list's iam, s3, ec2 and cloudfront hosts are not called by any tool; left in place and reported. An SSO profile's portal.sso.<sso_region> hosts are never declared. Connectors 0.8.0 (D-X PR1): aws_ec2_instance_get runs aws ec2 describe-instances --instance-ids <id>, the same regional EC2 host as start/stop-instances; no new host. Connectors 0.21.0: aws_lambda_get runs aws lambda get-function-configuration and aws_lambda_list aws lambda list-functions, both through one lambdaRead helper (so the bare lambda array is gone), the same regional Lambda host as the invoke; no new host.",
+      "reaches": "aws CLI to ecs, lambda and ec2 at <region>.amazonaws.com; sts for an assume-role profile and for the account id; ce and cost-optimization-hub at us-east-1; budgets at budgets.amazonaws.com.",
+      "decision": "Every tool is a regional call and the fixed list named none of them, so the connector would have failed outright. Regional hosts are added at spawn from aws.default_region. With no region stored they are Linux wildcards on amazonaws.com and amazonaws.com.cn; macOS enforces only ports, so 443 reaches them there. Local auth adoption stores the profile's region when it has one, so this needs a profile with no region or a hand-set profile. The fixed list's iam, s3, ec2 and cloudfront hosts are not called by any tool; left in place and reported. An SSO profile's portal.sso.<sso_region> hosts are never declared. Connectors 0.8.0 (D-X PR1): aws_ec2_instance_get runs aws ec2 describe-instances --instance-ids <id>, the same regional EC2 host as start/stop-instances; no new host. Connectors 0.21.0: aws_lambda_get runs aws lambda get-function-configuration and aws_lambda_list aws lambda list-functions, both through one lambdaRead helper (so the bare lambda array is gone), the same regional Lambda host as the invoke; no new host. Connectors 0.28.0: the cost tools run aws ce and aws cost-optimization-hub with --region us-east-1 (their one endpoint each, so ce.us-east-1.amazonaws.com and cost-optimization-hub.us-east-1.amazonaws.com whatever the stored region), aws budgets at the global budgets.amazonaws.com, and aws sts get-caller-identity for the account id when AWS_ACCOUNT_ID is unset, at the regional sts host awsRegionalHosts already adds. The three cost hosts are added at spawn by phase3-cloud.ts (AWS_COST_HOSTS).",
       "covers": {
         "env": [],
         "cli": [
@@ -228,20 +290,24 @@
           "aws ec2",
           "aws ecs",
           "aws lambda",
+          "budgets",
+          "ce",
+          "cost-optimization-hub",
           "ec2",
           "ecs",
           "get-function-configuration",
-          "list-functions"
+          "list-functions",
+          "sts"
         ],
         "dynamicUrls": []
       }
     },
     "azure": {
-      "reaches": "az CLI to management.azure.com; login.microsoftonline.com for tokens.",
-      "decision": "Both are declared. az webapp and az aks nodepool are ARM calls. az telemetry to other hosts is out of process and does not fail the command. Not run against a live tenant. Connectors 0.8.0 (D-X PR1): azure_aks_node_pool_get runs az aks nodepool show, an ARM call to management.azure.com; no new host. \"count\" is a field name in that read's projection list (AKS_NODE_POOL_KEYS), not a command.",
+      "reaches": "The ARM REST API at management.azure.com, for every tool; login.microsoftonline.com for the token.",
+      "decision": "Both are declared, and they are the only hosts the code names (`ARM_BASE`, `LOGIN_BASE` and the token scope in `arm.ts`); a redirect is refused. Read again 2026-12-28 for connectors 0.39.4: since 0.39.1 the App Service and AKS node pool tools (`resources.ts`) call the ARM REST API too, with the same client, instead of `az`; no new host. The code names the public cloud only, so a subscription in a sovereign cloud (management.usgovcloudapi.net and others) is not reached on any system. `az account get-access-token`, a fixed argv with no caller value, is the token fallback when none of the three service principal variables is set; the gateway never starts the connector without them. The other words the audit reads as commands are words in lists: category, departments and providers are ARM scope and path words, count is a field of the node pool read's projection, and name is an argument name in an input check. Only reads were tried against a live subscription.",
       "covers": {
         "env": [],
-        "cli": ["aks", "az", "az aks", "az webapp", "count", "webapp"],
+        "cli": ["az account", "category", "count", "departments", "name", "providers"],
         "dynamicUrls": []
       }
     },
@@ -372,19 +438,23 @@
       }
     },
     "gcp": {
-      "reaches": "gcloud run to run.googleapis.com and <region>-run.googleapis.com; gcloud container to container.googleapis.com; oauth2.googleapis.com; kubectl to a GKE endpoint.",
-      "decision": "run, container and serviceusage added to the fixed list, and the stored region's Cloud Run host at spawn. A Cloud Run call naming another region, or any call with no stored region, is a Linux wildcard (*-run.googleapis.com); macOS enforces only ports, so 443 reaches it there. Cloud Run's reference says v1 requires locational endpoints; gcloud is not installed here, so no live run confirmed the exact hosts. serviceusage rests on recalled gcloud run deploy behaviour, not on a source read here. Workload-identity credentials would also need sts.googleapis.com, not declared. The GKE endpoint is in knownUnreachable. Connectors 0.8.0 (D-X PR1): gcp_gke_workload_get runs gcloud container clusters get-credentials into a private kubeconfig and then kubectl get deployment, the same GKE endpoint kubectl rollout uses (knownUnreachable); no new host.",
+      "reaches": "gcloud run to run.googleapis.com and <region>-run.googleapis.com; gcloud container to container.googleapis.com; oauth2.googleapis.com; kubectl to a GKE endpoint. Connectors 0.30.0: the cost tools call bigquery.googleapis.com, billingbudgets.googleapis.com and recommender.googleapis.com over HTTPS, with a token from oauth2.googleapis.com or from gcloud config config-helper.",
+      "decision": "run, container and serviceusage added to the fixed list, and the stored region's Cloud Run host at spawn. A Cloud Run call naming another region, or any call with no stored region, is a Linux wildcard (*-run.googleapis.com); macOS enforces only ports, so 443 reaches it there. Cloud Run's reference says v1 requires locational endpoints; gcloud is not installed here, so no live run confirmed the exact hosts. serviceusage rests on recalled gcloud run deploy behaviour, not on a source read here. Workload-identity credentials would also need sts.googleapis.com, not declared. The GKE endpoint is in knownUnreachable. Connectors 0.8.0 (D-X PR1): gcp_gke_workload_get runs gcloud container clusters get-credentials into a private kubeconfig and then kubectl get deployment, the same GKE endpoint kubectl rollout uses (knownUnreachable); no new host. Connectors 0.30.0: the cost tools build https://${service}.googleapis.com, where service is the GoogleService type (billingbudgets, recommender, bigquery) and the request is refused if its origin is not that base; the three hosts are added at spawn by phase3-cloud.ts (GCP_COST_HOSTS). The token comes from a key file (a service account's signed assertion, or an authorized_user refresh token) at oauth2.googleapis.com (declared), or from gcloud config config-helper --format=json, a fixed argv with no caller value, whose token refresh is the same host. Of the new words the audit reads as commands, only gcloud config is one; net is a cost-basis enum value, service a billing-export group key and sign a WebCrypto key usage.",
       "covers": {
         "env": [],
         "cli": [
           "gcloud",
+          "gcloud config",
           "gcloud container",
           "gcloud run",
           "kubectl get",
           "kubectl rollout",
-          "run"
+          "net",
+          "run",
+          "service",
+          "sign"
         ],
-        "dynamicUrls": []
+        "dynamicUrls": ["https://${}.googleapis.com"]
       }
     },
     "github-actions": {
@@ -519,6 +589,15 @@
       "decision": "addUrlAndSecretMcp adds the stored URL's host, labelled the owner's.",
       "covers": {
         "env": ["MLFLOW_HOST"],
+        "cli": [],
+        "dynamicUrls": []
+      }
+    },
+    "okta": {
+      "reaches": "OKTA_ORG_URL only.",
+      "decision": "The mesh adds the stored organization's host, labelled the owner's.",
+      "covers": {
+        "env": ["OKTA_ORG_URL"],
         "cli": [],
         "dynamicUrls": []
       }

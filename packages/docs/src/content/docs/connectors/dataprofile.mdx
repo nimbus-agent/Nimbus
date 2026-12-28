@@ -1,0 +1,51 @@
+---
+title: Local Data Profiling
+description: Index schema metadata from local Parquet, CSV, JSON Lines, and JSON files.
+---
+
+The Local Data Profiling connector indexes schema metadata from files in a directory you choose. You can use it to find which datasets contain a given column or check the estimated row count of an export. The connector works locally and requires no account or credentials.
+
+---
+
+## What's indexed
+
+- **Service id:** `dataprofile`
+- **Item type:** `data_model` (`dataprofile:data_model`)
+
+Supported file types are `.parquet`, `.csv`, `.jsonl`, `.ndjson`, and `.json`. Each profile includes the relative path, file format, column names, column count, and file size. Column types and row-count estimates are included when available. Cell values and row samples are never indexed.
+
+Column names come from the file's schema for `.parquet`, the header line for `.csv`, and the first record only for `.jsonl`, `.ndjson`, and `.json`. A field that first appears in a later record is not indexed.
+
+The index stores up to 512 columns per file, keeping the first 512 when there are more. The indexed column count reflects the number of columns stored.
+
+Sync also has file limits:
+
+- It indexes up to 2,000 supported files and searches up to 12 folder levels below the configured directory. Files beyond either limit are not added.
+- It skips `.json` files larger than 64 MiB.
+- It indexes `.csv`, `.jsonl`, and `.ndjson` files larger than 64 MiB from the first 64 KiB, without a row-count estimate. If the first line is longer than 64 KiB, some or all of the column names are missing.
+
+Sync adds and updates profiles but does not remove them. A profile stays in the index after its file is deleted or falls outside these limits.
+
+## Authenticate
+
+Set `dataprofile.dir` to the directory containing your data files.
+
+```bash
+nimbus vault set dataprofile.dir "/path/to/your/data-files"
+```
+
+The only Vault setting, `dataprofile.dir`, stores a non-secret path. Nimbus grants the connector read access to that directory when it starts. The connector has no network access.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `dataprofile_list` | List profiled files in the configured directory. |
+| `dataprofile_get` | Profile a single file by its path relative to the configured directory. |
+| `dataprofile_search` | Find profiles by matching a substring in the relative path, file format, or column names. |
+
+The connector has no write tools.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)

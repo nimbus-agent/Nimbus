@@ -23,7 +23,7 @@ import type { PortableToolManifest, ToolInputSchema } from "./toolgen-types.ts";
  *
  * **The scope of that claim is the DISK, deliberately — and it is narrower than an earlier draft of
  * this comment said.** `parseCanonicalArtifact` is exported from this module too, and
- * `ipc/toolgen-rpc.ts`'s `toSavedListEntry` calls it, unverified, on the `generated_tool` row's
+ * `ipc/toolgen-rpc/listing.ts`'s `toSavedListEntry` calls it, unverified, on the `generated_tool` row's
  * cached `artifact_json` COLUMN. That is display-only and applies ONLY to a row with no healthy
  * in-memory match — a DISABLED row, which by definition cannot verify, and which `nimbus tool list`
  * must still be able to show a name and hosts for rather than reporting silence. It touches no

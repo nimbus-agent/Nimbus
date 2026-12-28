@@ -45,6 +45,12 @@ export const FORMAT_INVISIBLE_RANGES: ReadonlyArray<CodePointRange> = [
   [0xe0100, 0xe01ef],
 ];
 
+/** The visible form an approval prompt shows a hidden code point as: `\uXXXX`, or `\u{X}` above the BMP. */
+export function escapeCodePoint(cp: number): string {
+  const hex = cp.toString(16).toUpperCase();
+  return cp > 0xffff ? String.raw`\u{${hex}}` : String.raw`\u${hex.padStart(4, "0")}`;
+}
+
 /**
  * A global, code-point (`u`) regex matching any character in `ranges`. One single-range class per
  * alternative, so no class mixes a base character with a combining one. The range ends are inserted

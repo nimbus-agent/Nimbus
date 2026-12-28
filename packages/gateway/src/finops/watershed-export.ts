@@ -14,6 +14,7 @@
 // the market-based header (`ghg_emissions_market_based`, no unit suffix in the docs) are unverified.
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { isCalendarDay } from "./calendar-day.ts";
 import type { CostLine } from "./cost-line.ts";
 import { parseCsv } from "./focus-csv.ts";
 import { knownProvider } from "./provider-alias.ts";
@@ -76,11 +77,8 @@ function monthOf(raw: string | undefined, file: string): string {
       `the ${file} file has a month that is not YYYY-MM or YYYY-MM-DD`,
     );
   }
-  if (d !== undefined) {
-    const ms = Date.parse(`${y}-${mo}-${d}T00:00:00Z`);
-    if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== `${y}-${mo}-${d}`) {
-      throw new WatershedExportError(`the ${file} file has a month that is not a calendar date`);
-    }
+  if (d !== undefined && !isCalendarDay(`${y}-${mo}-${d}`)) {
+    throw new WatershedExportError(`the ${file} file has a month that is not a calendar date`);
   }
   return `${y}-${mo}`;
 }

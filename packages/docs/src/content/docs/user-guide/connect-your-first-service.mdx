@@ -8,16 +8,15 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 import driveConnectedImg from "../../../assets/connectors/drive-connected.png";
 
 Nimbus indexes your data locally — but first it needs permission to read from
-your cloud services. This page walks through adding your first connector,
-using Google Drive as the worked example.
+your cloud services. This page connects GitHub first, then Google Drive.
 
 ---
 
 ## Pick a service
 
-For a first connector, **Google Drive** or **GitHub** are the easiest starting
-points. Both have straightforward OAuth flows and produce visible index activity
-within seconds of authorisation.
+Start with **GitHub**: it takes one command if you use the `gh` CLI, or one token if you do not.
+Services that sign in through the browser (Google, Slack, Microsoft, Notion) take longer, because
+you first create an OAuth client of your own with that vendor.
 
 Nimbus supports the following services:
 
@@ -26,7 +25,6 @@ Nimbus supports the following services:
 | File storage | Google Drive, OneDrive, filesystem (opt-in roots) |
 | Email & calendar | Gmail, Outlook |
 | Messaging | Slack, Microsoft Teams |
-| Photos | Google Photos |
 | Source control | GitHub, GitLab, Bitbucket |
 | Project tracking | Linear, Jira, Notion, Confluence |
 | CI/CD | GitHub Actions, GitLab CI, CircleCI, Jenkins |
@@ -39,49 +37,48 @@ For per-service setup details, scopes, and known limitations, see the
 
 ---
 
-## Worked example: Google Drive
+## GitHub
 
-:::caution[The desktop app is not released yet]
-The Settings steps below describe the desktop app, which has not shipped. Today, connect a
-service from the CLI — the same OAuth flow opens in your browser:
+```bash
+nimbus connector detect --source gh
+```
+
+This finds the login the `gh` CLI already has and asks before it uses it. Without `gh`, create a
+[personal access token](https://github.com/settings/personal-access-tokens) that can read the
+repositories you want indexed:
+
+```bash
+nimbus connector auth github --token <your_PAT>
+```
+
+Nimbus checks the token with GitHub and stores it in the Vault. Then index and look:
+
+```bash
+nimbus connector sync github
+nimbus connector status github
+nimbus why src/auth.ts:42        # the pull request behind a line, once the sync has it
+```
+
+More on what is read: [GitHub connector](/connectors/github/).
+
+---
+
+## Google Drive
+
+Google sign-in needs an OAuth client ID of your own, in `NIMBUS_OAUTH_GOOGLE_CLIENT_ID` where the
+Gateway starts. Run this without one and it prints how to create it:
 
 ```bash
 nimbus connector auth google_drive
 ```
-:::
 
-### 1. Open the Connectors panel
+In the desktop app, sign in on the **Connect your tools** step of onboarding.
+Until a connector is set up, the dashboard links back to it (**Open onboarding**).
 
-In the Nimbus desktop app, click **Settings** in the sidebar (or press `S`),
-then select **Connectors**.
-
-### 2. Add the connector
-
-Click the **Google Drive** tile. If no connector is configured yet, you can
-also reach this from the onboarding wizard on first launch.
-
-### 3. Authenticate
-
-Click **Authenticate**. Nimbus opens your system browser to Google's OAuth
-consent screen. The scopes requested are read-only by default:
-
-| Scope | Purpose |
-|---|---|
-| `drive.readonly` | List files and folders; read metadata |
-| `drive.file` (exported text types only) | Read document text for indexable formats |
-
-Write and delete scopes are **never requested** unless you explicitly enable a
-write tool that triggers a HITL-gated action. Nimbus requests the minimum scope
-set required for the tools you have actually enabled.
-
-### 4. Approve and return
-
-Approve the scopes on the Google consent screen. Your browser will show:
-
-> "You may close this window."
-
-Switch back to Nimbus. The Google Drive connector row now shows a green health
-dot and the status **Enabled**.
+Nimbus opens your system browser on Google's consent screen. Google Drive asks
+for one scope, `drive.readonly`. Gmail and Google Calendar each have their own
+consent, which also asks for write scopes. The tools that use them always ask
+for your approval.
 
 <Image src={driveConnectedImg} alt="Connectors panel with a connected Google Drive row" />
 
@@ -89,23 +86,17 @@ dot and the status **Enabled**.
 
 ## What gets indexed
 
-Once connected, the initial sync starts immediately. The following metadata is
-indexed for every file:
+Once connected, the initial sync starts. For each file changed in the last 30 days, and each later change, Nimbus indexes:
 
-- File path and name
+- Name and description
 - MIME type
 - Last-modified timestamp
 - File size
-- Owner display name
+- Owner
 
-**Text content** is also indexed for indexable types: Markdown, plain text,
-Google Docs (exported as plain text), Google Sheets (cell values), and Google
-Slides (speaker notes + slide text). This is what enables semantic search — "find
-the Q3 planning doc" resolves to the right file even if you don't remember its
-exact name.
-
-For **Google Photos**, only metadata is indexed: album name, capture timestamp,
-and location (if you opt in to location data in the connector settings).
+The text of **Google Docs** is indexed too, exported as plain text. Other files,
+including Sheets, Slides and uploaded text files, are indexed by their details
+only.
 
 ---
 
@@ -115,7 +106,7 @@ and location (if you opt in to location data in the connector settings).
 |---|---|
 | File permissions and sharing settings | Out of scope for the connector surface — Nimbus indexes content and metadata, not access-control lists |
 | Binary file content (images, PDFs, compiled artefacts) | Not text-extractable without a conversion step |
-| Trashed / deleted files | Not surfaced by the Drive API delta feed |
+| Trashed / deleted files | Removed from the index at the next sync |
 | Files in shared drives you do not have read access to | Access is validated at OAuth time |
 
 ---
@@ -125,14 +116,13 @@ and location (if you opt in to location data in the connector settings).
 | Sync type | When |
 |---|---|
 | Initial sync | Runs immediately after a successful OAuth handshake |
-| Incremental sync | Every 60 seconds by default |
+| Incremental sync | Each connector has its own default: 30 minutes for Drive, 1 minute for GitHub |
 | Delta sync | Drive, Gmail, and OneDrive use the API's native change token — only changed items are fetched |
 
 You can adjust the per-connector sync interval with
 `nimbus connector set-interval <service> <duration>` (for example
 `nimbus connector set-interval google_drive 5m`). The desktop app's
-**Settings → Connectors → (connector name) → Sync interval** does the same once
-the desktop app is released.
+**Settings → Connectors** interval field does the same.
 
 ---
 
@@ -146,9 +136,7 @@ last-synced time. There is no limit to the number of connectors you can configur
 
 ## Disconnecting or removing a connector
 
-To remove a connector, run `nimbus connector remove <service>` (the desktop
-app's **Settings → Connectors → (connector name) → Remove** does the same once
-the desktop app is released):
+To remove a connector, run `nimbus connector remove <service>`:
 
 1. `nimbus connector remove google_drive`
 2. Nimbus asks you to confirm before deleting
@@ -158,7 +146,7 @@ the desktop app is released):
    Gateway; the CLI's confirmation is the answer to that consent request, so you
    are asked once. Decline and nothing is sent.
 
-The removal cascade deletes the vault credential first, then the indexed items.
+The removal cascade deletes the indexed items first, then the vault credential.
 If you reconnect the same service later, a fresh initial sync re-populates the
 index.
 

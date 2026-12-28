@@ -5,8 +5,8 @@ import {
 } from "./layered-config.ts";
 import {
   forEachKeyValueInSection,
+  intInRange,
   parseBool,
-  parseIntDec,
   parseString,
   parseStringArray,
 } from "./toml-primitives.ts";
@@ -96,22 +96,6 @@ export const DEFAULT_WATCHER_CHATOPS_CONFIG: NimbusWatcherChatopsToml = Object.f
 
 type Draft = { -readonly [K in keyof NimbusWatcherChatopsToml]: NimbusWatcherChatopsToml[K] };
 
-function intInRange(
-  raw: string,
-  min: number,
-  max: number,
-  label: string,
-  fallback: number,
-  report: (msg: string) => void,
-): number {
-  const n = parseIntDec(raw);
-  if (n !== undefined && n >= min && n <= max) return n;
-  report(
-    `[watcher.chatops].${label} must be an integer ${String(min)}..${String(max)} (got: ${raw}); using ${String(fallback)}`,
-  );
-  return fallback;
-}
-
 /** The ids of a `watchers` array; an entry that is not `*` and not an id is dropped, reported. */
 function watcherIds(values: readonly string[], report: (msg: string) => void): string[] {
   const seen = new Set<string>();
@@ -175,7 +159,7 @@ function applyKey(out: Draft, key: string, valRaw: string, report: (msg: string)
         valRaw,
         WATCHER_CHATOPS_INTERVAL_MIN,
         WATCHER_CHATOPS_INTERVAL_MAX,
-        key,
+        `[watcher.chatops].${key}`,
         DEFAULT_WATCHER_CHATOPS_CONFIG.minIntervalMinutes,
         report,
       );
@@ -185,7 +169,7 @@ function applyKey(out: Draft, key: string, valRaw: string, report: (msg: string)
         valRaw,
         WATCHER_CHATOPS_PER_HOUR_MIN,
         WATCHER_CHATOPS_PER_HOUR_MAX,
-        key,
+        `[watcher.chatops].${key}`,
         DEFAULT_WATCHER_CHATOPS_CONFIG.maxPerHour,
         report,
       );

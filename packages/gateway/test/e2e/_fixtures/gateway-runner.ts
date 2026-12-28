@@ -29,7 +29,8 @@ import { IdentityStore } from "../../../src/identity/identity-store.ts";
 import { upsertIndexedItem } from "../../../src/index/item-store.ts";
 import { assemblePlatformServices } from "../../../src/platform/assemble.ts";
 import type { AssembleCompositionOptions } from "../../../src/platform/migration-boot.ts";
-import type { PlatformPaths } from "../../../src/platform/paths.ts";
+import { openPlatformProfile, type PlatformPaths } from "../../../src/platform/paths.ts";
+import { EphemeralVault } from "../../../src/vault/ephemeral.ts";
 import { createNimbusVault } from "../../../src/vault/factory.ts";
 
 function envJson<T>(name: string): T | undefined {
@@ -38,22 +39,31 @@ function envJson<T>(name: string): T | undefined {
   return JSON.parse(raw) as T;
 }
 
-const paths = envJson<PlatformPaths>("NIMBUS_E2E_PATHS_JSON");
-if (paths === undefined) {
+const injected = envJson<PlatformPaths>("NIMBUS_E2E_PATHS_JSON");
+if (injected === undefined) {
   process.stderr.write("[e2e-runner] NIMBUS_E2E_PATHS_JSON is required\n");
   process.exit(1);
 }
 // A refusal, never a default: a test that omits sandboxDir would otherwise compile (the JSON is
 // cast to PlatformPaths) and crash at the first spawn with join(undefined, ...).
-if (typeof paths.sandboxDir !== "string" || paths.sandboxDir === "") {
+if (typeof injected.sandboxDir !== "string" || injected.sandboxDir === "") {
   process.stderr.write("[e2e-runner] NIMBUS_E2E_PATHS_JSON lacks sandboxDir\n");
   process.exit(1);
 }
 
+// The profile is chosen here, as `src/index.ts` chooses it: from NIMBUS_PROFILE and the marker.
+const paths = openPlatformProfile(injected);
+
 // Seed the vault BEFORE assembly (same backing store the gateway opens).
+//   NIMBUS_E2E_EPHEMERAL_VAULT=1 — the gateway gets one in-process EphemeralVault (seeded here) in
+//   place of the OS store. A test whose gateway DELETES or ROTATES Vault keys (`nimbus panic`) must
+//   set it: on macOS (Keychain, fixed service) and Linux (libsecret) the OS store is shared by every
+//   gateway on the machine, so the real one would wipe the developer's keys and race other suites.
 const vaultSeeds = envJson<Record<string, string>>("NIMBUS_E2E_SEED_VAULT_JSON") ?? {};
+const ephemeralVault =
+  process.env["NIMBUS_E2E_EPHEMERAL_VAULT"] === "1" ? new EphemeralVault() : undefined;
 {
-  const seedVault = await createNimbusVault(paths);
+  const seedVault = ephemeralVault ?? (await createNimbusVault(paths));
   for (const [key, value] of Object.entries(vaultSeeds)) {
     await seedVault.set(key, value);
   }
@@ -71,7 +81,7 @@ const migrationFixture = envJson<NonNullable<AssembleCompositionOptions["migrati
 // Unless the fixture names a built-in registry, the gateway boots with NONE, so no E2E reaches the
 // real official host (github.io) — including a fixture that sets only `continuityTable`, which
 // would otherwise fall back to the baked built-in. A test that wants one names it.
-const services = await assemblePlatformServices(paths, undefined, {
+const services = await assemblePlatformServices(paths, ephemeralVault, {
   migration: { builtin: null, ...migrationFixture },
   // The baked trust feed would be fetched 5 s after boot (a real cloud call and one `registry`
   // ledger row, which can land inside a test's own row-count window).

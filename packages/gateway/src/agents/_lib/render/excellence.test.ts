@@ -85,6 +85,21 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
         { id: "batch", kind: "no_data", unsynced: [] },
       ],
     },
+    security: {
+      ok: true,
+      value: [
+        {
+          id: "pay",
+          kind: "counts",
+          critical: 2,
+          high: 3,
+          oldestCritical: { firstSeenMs: Date.parse("2026-11-01T00:00:00Z"), label: "CVE-2024-1" },
+          shared: [],
+          uncoveredRepos: [],
+        },
+        { id: "web", kind: "no_scanner_data" },
+      ],
+    },
     ...over,
   };
 }
@@ -124,6 +139,25 @@ describe("renderExcellence", () => {
     expect(md).toContain("DORA could not be computed: no recent-change ranking");
     expect(md).toContain("flags could not be computed: launchdarkly not synced");
     expect(md).toContain("incidents could not be computed: no incident data");
+  });
+
+  test("lanes that failed for one reason share one sentence naming them all", () => {
+    const failed = { ok: false as const, reason: "no declared service is in scope" };
+    const b = brief({
+      change: failed,
+      dora: failed,
+      flags: failed,
+      incidents: failed,
+      security: failed,
+    });
+    const md = renderExcellence(b);
+    expect(md).toContain(
+      "recent change, DORA, flags, incidents and security could not be computed: no declared service is in scope",
+    );
+    expect(md.split("could not be computed").length - 1).toBe(1);
+    expect(md.split("_Not computed; the reason is at the top._").length - 1).toBe(5);
+    expect(contractViolations(b, md)).toEqual([]);
+    expect(contractViolations(b, md.replace("DORA, ", ""))).not.toEqual([]);
   });
 
   test("flags: all not judged, and the no-judgeable branch", () => {

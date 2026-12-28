@@ -34,7 +34,7 @@ This skill is the rule a contributor consults **before** touching `PROSE_HEAVY_T
 | [`packages/gateway/src/search/dual-search.ts`](../../packages/gateway/src/search/dual-search.ts) | `vectorSearchChunksDual` — KNN over both `vec_items_*` tables, merged by distance. This is the only correct way to do vector search after T6 PR 3 |
 | [`packages/gateway/src/index/vec-items-1536-v30-sql.ts`](../../packages/gateway/src/index/vec-items-1536-v30-sql.ts) | V30 migration SQL — `vec_items_1536` virtual table + dim-aware delete triggers |
 | [`packages/gateway/src/ipc/index-reembed-rpc.ts`](../../packages/gateway/src/ipc/index-reembed-rpc.ts) | `dispatchIndexReembedRpc` — `index.reembed` / `index.reembedCancel` long-running handler. **CLI-only**: NOT LAN-callable (`I5`), NOT in Tauri allowlist (`I7`) |
-| [`packages/cli/src/commands/index-cmd.ts`](../../packages/cli/src/commands/index-cmd.ts) | `nimbus index reembed` CLI; subscribes to `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications |
+| [`packages/cli/src/commands/index-cmd/reembed.ts`](../../packages/cli/src/commands/index-cmd/reembed.ts) | `nimbus index reembed` CLI; subscribes to `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications |
 
 ## Warm-up (#928) — `null` vs "not yet"
 
@@ -77,11 +77,11 @@ export const PROSE_HEAVY_TYPES: ReadonlySet<string> = new Set([
   "confluence:page",
   "obsidian:obsidian_note",
   "pagerduty:incident",
-  "linear:issue",
-  "jira:issue",
-  "github:issue",
+  ...TRACKERS.map(issueType), // every tracker's tickets, GitHub issues included
   "gitlab:issue",
   "bitbucket:issue",
+  "github:review", "github:review_comment",
+  "gitlab:review_comment", "bitbucket:review_comment",
   "snyk:vulnerability",
   "zoom:transcript",   // transcribed speech — paragraph-shaped natural language
   "imap:email",        // email bodies — same posture as gmail:email
@@ -151,20 +151,20 @@ After T6 PR 3, vector search **must** consult both tables and merge by distance.
 ```typescript
 import { vectorSearchChunksDual } from "../search/dual-search.ts";
 
-const hits = await vectorSearchChunksDual(db, {
-  queryEmbedding384: localEmbedding,    // optional — undefined skips local KNN
-  queryEmbedding1536: openaiEmbedding,  // optional — undefined skips OpenAI KNN
-  k: 50,
+const hits = vectorSearchChunksDual(db, {
+  queryEmbedding384: localEmbedding, model384: localModel,      // either one missing skips local
+  queryEmbedding1536: openaiEmbedding, model1536: openaiModel,  // either one missing skips OpenAI
+  limit: 50,
 });
 ```
 
-The dispatcher computes the query embedding(s) using the same routing decision (the query type is `chat:user_query` by default; pass through both if you want hybrid recall). **Never `SELECT FROM vec_items_384`** in new search code — it silently misses every prose-heavy item.
+The caller embeds the query with both models (`EmbeddingRuntime.embedQueryDual`) and passes both for hybrid recall. **Never `SELECT FROM vec_items_384`** in new search code — it silently misses every prose-heavy item.
 
 ## Hybrid Runtime Factory + Fallback
 
 `tryCreateRoutingEmbeddingRuntime` is the gateway-startup factory. The important property:
 
-> If no OpenAI key resolves but `embedding.provider = "hybrid"` is set in `nimbus.toml`, the factory **falls back to MiniLM-only** and logs one warn-level line (`Hybrid embedding: openai.api_key missing; routing falls back to MiniLM-only`). The gateway never refuses to start because of the missing optional secret. The key resolves from the `OPENAI_API_KEY` environment variable FIRST, then the Vault's `openai.api_key` (`resolveOpenAIApiKey` in `create-routing-runtime.ts`; `create-embedding-runtime.ts` and `ipc/index-reembed-rpc.ts` do the same) — unlike the LLM vendors, whose environment fallback was removed in `v5.0.0`.
+> If no OpenAI key resolves but `embedding.provider = "hybrid"` is set in `nimbus.toml`, the factory **falls back to MiniLM-only** and logs one warn-level line (`Hybrid embedding: openai.api_key missing; routing falls back to MiniLM-only`). The gateway never refuses to start because of the missing optional secret. The key resolves from the `OPENAI_API_KEY` environment variable FIRST, then the Vault's `openai.api_key` (`resolveOpenAIEmbeddingKey` in `embedding/openai-key.ts`; both runtime factories and `ipc/index-reembed-rpc.ts` call it) — unlike the LLM vendors, whose environment fallback was removed in `v5.0.0`.
 
 This is the right default for OSS: hybrid is opt-in via vault key, not config. A user who configures `provider = "hybrid"` but never adds the key gets degraded recall, not a startup failure.
 
@@ -176,7 +176,7 @@ This is the right default for OSS: hybrid is opt-in via vault key, not config. A
 
 | Layer | Surface |
 |---|---|
-| CLI | [`packages/cli/src/commands/index-cmd.ts`](../../packages/cli/src/commands/index-cmd.ts) — `nimbus index reembed --model <id> [--item-type <key>] [--service <name>] [--limit N] [--batch-size N] [--dry-run] [--yes] [--json]` |
+| CLI | [`packages/cli/src/commands/index-cmd/reembed.ts`](../../packages/cli/src/commands/index-cmd/reembed.ts) — `nimbus index reembed --model <id> [--item-type <key>] [--service <name>] [--limit N] [--batch-size N] [--dry-run] [--yes] [--json]` |
 | IPC request | `index.reembed` → `{ jobId }` (returns immediately) |
 | IPC cancellation | `index.reembedCancel { jobId }` → `{ cancelled: boolean }` |
 | IPC notifications | `index.reembedProgress { jobId, done, total, skipped }` per batch · `index.reembedDone { jobId, succeeded, skipped, durationMs }` on completion · `index.reembedError { jobId, code, message }` on fatal abort |

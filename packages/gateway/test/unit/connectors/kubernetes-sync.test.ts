@@ -159,33 +159,36 @@ describe("kubernetes-sync — with shared fixture", () => {
       expect(fixture.spawnMock.calls[0]!.env["KUBECONFIG"]).toBe(KUBECONFIG_PATH);
     });
 
-    test("non-zero exit → preserves prior cursor", async () => {
-      fixture.spawnMock.respond("kubectl", { exitCode: 1, stderr: "AuthError" });
-      const res = await createKubernetesSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("kubernetes"),
-        "preserved-cursor",
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe("preserved-cursor");
+    const failure = (): Promise<string> =>
+      createKubernetesSyncable(ENSURE_MCP)
+        .sync(fixture.createSyncContext("kubernetes"), null)
+        .then(
+          () => "no failure",
+          (e: unknown) => String(e),
+        );
+
+    test("a failing kubectl fails the sync, without repeating its words, and removes nothing", async () => {
+      const stdout = JSON.stringify({ items: [{ metadata: { namespace: "a", name: "b" } }] });
+      let first = true;
+      const once = () => first;
+      fixture.spawnMock.respond("kubectl", { exitCode: 0, stdout }, { argvMatch: once });
+      fixture.spawnMock.respond("kubectl", { exitCode: 1, stderr: "user jane at 10.0.0.1" });
+      expect(await failure()).toBe("no failure");
+      first = false;
+      const text = await failure();
+      expect(text).toContain("kubectl get deployments exited 1");
+      expect(text).not.toContain("jane");
+      expect(fixture.db.query("SELECT COUNT(*) AS n FROM item").get()).toEqual({ n: 1 });
     });
 
-    test("non-zero exit + null cursor → zero-rv cursor fallback", async () => {
-      fixture.spawnMock.respond("kubectl", { exitCode: 1 });
-      const res = await createKubernetesSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("kubernetes"),
-        null,
-      );
-      expect(res.cursor).toBe(ZERO_RV_CURSOR);
-    });
-
-    test("invalid JSON → parse-empty with zero-rv cursor", async () => {
-      fixture.spawnMock.respond("kubectl", { exitCode: 0, stdout: "not-json" });
-      const res = await createKubernetesSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("kubernetes"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(ZERO_RV_CURSOR);
+    test("an answer that is not a list of deployments fails the sync", async () => {
+      let current = "";
+      for (const stdout of ["not-json", "[1,2,3]", '{"items":"x"}', '{"metadata":{}}']) {
+        current = stdout;
+        const argvMatch = () => current === stdout;
+        fixture.spawnMock.respond("kubectl", { exitCode: 0, stdout }, { argvMatch });
+        expect(await failure()).toContain("something other than a list");
+      }
     });
   });
 
@@ -255,31 +258,6 @@ describe("kubernetes-sync — with shared fixture", () => {
       expect(res.cursor).toBe(ZERO_RV_CURSOR);
     });
 
-    test("items absent → 0 upserts; cursor reflects rv if present", async () => {
-      fixture.spawnMock.respond("kubectl", {
-        exitCode: 0,
-        stdout: JSON.stringify({ metadata: { resourceVersion: "9" } }),
-      });
-      const res = await createKubernetesSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("kubernetes"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(encodeCursor({ resourceVersion: "9" }));
-    });
-
-    test("items not an array → 0 upserts", async () => {
-      fixture.spawnMock.respond("kubectl", {
-        exitCode: 0,
-        stdout: JSON.stringify({ items: "not-array" }),
-      });
-      const res = await createKubernetesSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("kubernetes"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-    });
-
     test("deployment missing namespace → skipped", async () => {
       fixture.spawnMock.respond("kubectl", {
         exitCode: 0,
@@ -347,15 +325,91 @@ describe("kubernetes-sync — with shared fixture", () => {
       );
       expect(res.itemsUpserted).toBe(1);
     });
+  });
 
-    test("non-record root (array) → 0 upserts; zero-rv cursor", async () => {
-      fixture.spawnMock.respond("kubectl", { exitCode: 0, stdout: "[1,2,3]" });
-      const res = await createKubernetesSyncable(ENSURE_MCP).sync(
+  describe("workload checks and pruning", () => {
+    let run = 0;
+    const sync = async (items: unknown[]) => {
+      run += 1;
+      const mine = run;
+      const stdout = JSON.stringify({ items });
+      const argvMatch = () => run === mine; // the mock answers with the first match, so each run has its own
+      fixture.spawnMock.respond("kubectl", { exitCode: 0, stdout }, { argvMatch });
+      return createKubernetesSyncable(ENSURE_MCP).sync(
         fixture.createSyncContext("kubernetes"),
         null,
       );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).toBe(ZERO_RV_CURSOR);
+    };
+    const deployment = (name: string, spec?: unknown, labels?: unknown) => ({
+      metadata: { namespace: "shop", name, creationTimestamp: "2026-01-02T03:04:05Z" },
+      ...(spec === undefined ? {} : { spec: { template: { metadata: { labels }, spec } } }),
+    });
+    const row = (name: string): Record<string, unknown> => {
+      const r = fixture.db
+        .query("SELECT metadata, modified_at FROM item WHERE external_id = ?")
+        .get(`deploy:shop/${name}`) as { metadata: string; modified_at: number };
+      return { ...(JSON.parse(r.metadata) as Record<string, unknown>), at: r.modified_at };
+    };
+
+    test("each check, from containers, init containers and the pod", async () => {
+      await fixture.vault.set("kubernetes.context", "prod-eks");
+      const c = (securityContext: unknown) => ({ name: "c", securityContext });
+      const cases: ReadonlyArray<readonly [string, unknown, readonly string[]]> = [
+        ["clean", { containers: [c({ runAsUser: 1000 })] }, []],
+        ["priv", { initContainers: [c({ privileged: true })] }, ["privileged-container"]],
+        ["net", { hostNetwork: true, hostPID: true }, ["host-network", "host-pid"]],
+        ["path", { volumes: [{ hostPath: { path: "/" } }] }, ["host-path-volume"]],
+        ["root", { containers: [c({ runAsUser: 0 })] }, ["runs-as-root"]],
+        ["podroot", { securityContext: { runAsUser: 0 }, containers: [c({})] }, ["runs-as-root"]],
+        [
+          "overridden",
+          { securityContext: { runAsUser: 0 }, containers: [c({ runAsUser: 5 })] },
+          [],
+        ],
+        ...["SYS_ADMIN", "CAP_SYS_ADMIN", "ALL"].map(
+          (cap, i) =>
+            [
+              `cap${String(i)}`,
+              { containers: [c({ capabilities: { add: ["NET_RAW", cap] } })] },
+              ["sys-admin-capability"],
+            ] as const,
+        ),
+        ["odd", { containers: "x", volumes: [null], securityContext: 3 }, []],
+      ];
+      await sync(cases.map(([name, spec]) => deployment(name, spec)));
+      for (const [name, , checks] of cases) expect(row(name)["checks"]).toEqual(checks);
+      expect(row("clean")["context"]).toBe("prod-eks");
+      expect(row("clean")["at"]).toBe(Date.parse("2026-01-02T03:04:05Z"));
+    });
+
+    test("a workload with no pod spec has no checks key, and nothing but the label is stored", async () => {
+      const spec = {
+        containers: [
+          {
+            name: "c",
+            image: "img-x",
+            args: ["--pw=arg-x"],
+            env: [{ name: "PW", value: "env-x" }],
+          },
+        ],
+      };
+      await sync([
+        deployment("bare"),
+        deployment("full", spec, { app: "old", "app.kubernetes.io/name": "pay" }),
+        deployment("empty", spec, { app: "shop", "app.kubernetes.io/name": "" }),
+      ]);
+      expect("checks" in row("bare")).toBe(false);
+      expect(row("bare")["service_label"]).toBeNull();
+      expect(row("full")["service_label"]).toBe("pay");
+      expect(row("empty")["service_label"]).toBe("shop");
+      expect(JSON.stringify(row("full"))).not.toMatch(/img-x|arg-x|env-x/);
+    });
+
+    test("a deleted deployment is removed, but only after a listing read in full", async () => {
+      await sync([deployment("a"), deployment("b")]);
+      expect((await sync([deployment("a"), { metadata: { name: "no-ns" } }])).itemsDeleted).toBe(0);
+      expect((await sync([deployment("a")])).itemsDeleted).toBe(1);
+      expect((await sync([])).itemsDeleted).toBe(1);
     });
   });
 

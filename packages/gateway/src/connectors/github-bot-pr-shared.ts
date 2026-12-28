@@ -146,15 +146,26 @@ export function readLink(s: string): { text: string; url: string; rest: string }
   return { text: s.slice(1, mid), url: s.slice(mid + 2, end), rest: s.slice(end + 1) };
 }
 
+/**
+ * A version string, capped. One longer than the cap keeps its head and ends in `…`, so no version comparator
+ * can read it: a truncated head (`000…1.0` of `000…1.0junk`) must never pass for a whole, comparable version.
+ */
+function cleanVersion(value: string | null | undefined): string | null {
+  const whole = cleanText(value, Number.MAX_SAFE_INTEGER);
+  if (whole === null || whole.length <= MAX_VERSION) return whole;
+  const head = cleanText(whole, MAX_VERSION - 1);
+  return head === null ? null : `${head}…`;
+}
+
 /** Validate, normalize, de-duplicate on (package, from, to) and cap the candidates. */
 export function finalizeBumps(bot: BotName, raws: readonly RawBump[]): DependencyBump[] {
   const out: DependencyBump[] = [];
   const seen = new Set<string>();
   for (const r of raws.slice(0, MAX_RAW_BUMPS)) {
     const pkg = cleanText(r.package, MAX_PACKAGE);
-    const to = cleanText(r.to, MAX_VERSION);
+    const to = cleanVersion(r.to);
     if (pkg === null || to === null) continue;
-    const from = cleanText(r.from, MAX_VERSION);
+    const from = cleanVersion(r.from);
     const key = `${pkg}\u0000${from ?? ""}\u0000${to}`;
     if (seen.has(key)) continue;
     seen.add(key);

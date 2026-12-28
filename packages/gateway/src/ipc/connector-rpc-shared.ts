@@ -5,11 +5,11 @@ import {
 } from "../connectors/connector-catalog.ts";
 import { writeConnectorSecret } from "../connectors/connector-vault.ts";
 import { isGatewaySyncableServiceId } from "../connectors/gateway-syncable-ids.ts";
+import { retiredConnectorReason } from "../connectors/retired-connectors.ts";
 import { USER_MCP_SERVICE_ID_PATTERN } from "../connectors/user-mcp-store.ts";
 import { EXTENSION_SERVICE_ID_PATTERN } from "../extensions/extension-service-id.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
-import { countItemsForService } from "../sync/scheduler-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
 export class ConnectorRpcError extends Error {
@@ -36,6 +36,17 @@ export function requireRegisteredConnector(localIndex: LocalIndex, id: Connector
   if (localIndex.persistedConnectorStatuses(id).length === 0) {
     throw new ConnectorRpcError(-32602, `Unknown connector: ${id}`);
   }
+}
+
+/**
+ * Refuses `sync`, `resume` and enable for a retired connector with the reason. Asked BEFORE the
+ * registration check, so an install with no row hears why, not "Unknown connector".
+ */
+export function refuseRetiredConnector(rec: Record<string, unknown> | undefined): void {
+  const raw = rec !== undefined && typeof rec["serviceId"] === "string" ? rec["serviceId"] : "";
+  const id = normalizeConnectorServiceId(raw.trim());
+  const reason = id === null ? undefined : retiredConnectorReason(id);
+  if (reason !== undefined) throw new ConnectorRpcError(-32602, reason);
 }
 
 export function requireRegisteredSchedulerServiceId(
@@ -83,34 +94,30 @@ export function resolveConnectorListFilterServiceId(raw: string): string | null 
   return null;
 }
 
-export function sumItemsSiblingServices(
-  db: import("bun:sqlite").Database,
-  serviceId: ConnectorServiceId,
-  family: ReadonlySet<string>,
-): number {
-  let n = 0;
-  for (const s of family) {
-    if (s !== serviceId) {
-      n += countItemsForService(db, s);
-    }
-  }
-  return n;
+function rawServiceArg(rec: Record<string, unknown> | undefined): string {
+  if (typeof rec?.["service"] === "string") return rec["service"];
+  return typeof rec?.["serviceId"] === "string" ? rec["serviceId"] : "";
 }
 
-export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
-  let raw = "";
-  if (rec !== undefined) {
-    if (typeof rec["service"] === "string") {
-      raw = rec["service"];
-    } else if (typeof rec["serviceId"] === "string") {
-      raw = rec["serviceId"];
-    }
-  }
-  const id = normalizeConnectorServiceId(raw);
+function requireService<T extends string>(id: T | null): T {
   if (id === null) {
     throw new ConnectorRpcError(-32602, "Invalid or unknown service");
   }
   return id;
+}
+
+/** A connector that can be signed in to. */
+export function parseServiceArg(rec: Record<string, unknown> | undefined): ConnectorServiceId {
+  return requireService(normalizeConnectorServiceId(rawServiceArg(rec)));
+}
+
+/** Anything `connector list` shows, the gateway's own sources too: for a read, not for a sign-in. */
+export function parseListedServiceArg(rec: Record<string, unknown> | undefined): string {
+  const raw = rawServiceArg(rec);
+  const own = raw.trim().toLowerCase();
+  return requireService(
+    isGatewaySyncableServiceId(own) ? own : resolveConnectorListFilterServiceId(raw),
+  );
 }
 
 type AtlassianConnectorAuthMessages = {

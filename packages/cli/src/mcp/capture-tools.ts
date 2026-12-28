@@ -231,7 +231,7 @@ export const CAPTURE_TOOL_SPECS: readonly CaptureToolSpec[] = [
     description:
       "Propose a connector action (post a message, create or update a ticket, comment, create a draft, …) for the " +
       "user to approve. NOTHING is run when you call this: the proposal waits on the user's machine " +
-      "until the owner runs `nimbus approvals <id>` and approves the exact input shown at the prompt. It expires " +
+      "until the owner approves the exact input, with `nimbus approvals <id>` or in the desktop app. It expires " +
       "if not approved in time. Poll its outcome with capture_status. input is the tool's arguments as " +
       "a JSON object. Call describe_actions first: it lists what this machine accepts now (the writes its owner " +
       "approved for outside agents by name; mail sends are never accepted, and a tool of a server the user " +
@@ -258,7 +258,7 @@ export const CAPTURE_TOOL_SPECS: readonly CaptureToolSpec[] = [
           content: [
             {
               type: "text",
-              text: `Proposed action ${id} — expires ${when}. It has NOT run: the owner must approve it with \`nimbus approvals ${id}\` at the prompt. Poll capture_status with this id. Do not tell the user it was sent.`,
+              text: `Proposed action ${id} — expires ${when}. It has NOT run: the owner must approve it with \`nimbus approvals ${id}\` or in the desktop app. Poll capture_status with this id. Do not tell the user it was sent.`,
             },
           ],
         };

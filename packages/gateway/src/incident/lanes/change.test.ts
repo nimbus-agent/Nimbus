@@ -79,7 +79,7 @@ describe("lane 2, change", () => {
     writeMergedPr(d, resolver);
     writeCiRun(d, resolver);
     d.run("DELETE FROM graph_relation WHERE type IN ('deployed','built_by','merged_as')");
-    // annotateDeployment never writes ci_run_external_id; a CI-synced deployment does.
+    // No writer fills this column today, so the test does.
     d.run(
       "UPDATE deployment_items SET ci_run_external_id = 'github_actions:acme/payment-service#run-7412'",
     );
@@ -141,11 +141,24 @@ describe("lane 2, change", () => {
 
   test("a CI run named by the deployment but absent from the index is a missing_connector gap", () => {
     const d = db();
-    writeDeployment(d, resolver);
-    d.run("UPDATE deployment_items SET ci_run_external_id = 'github_actions:acme/other#run-1'");
+    writeDeployment(d, resolver, { runId: "7412" });
     const r = changeLane(d, input("pagerduty:x"));
     expect(r.lane.ci).toBeNull();
-    expect(r.gaps.some((g) => g.category === "missing_connector")).toBe(true);
+    expect(r.gaps).toEqual([
+      {
+        category: "missing_connector",
+        detail: "The CI run behind this deployment is not in the index.",
+      },
+    ]);
+  });
+
+  test("a run of a CI service whose runs cannot be matched is not called missing", () => {
+    const d = db();
+    writeDeployment(d, resolver, { runId: "88", provider: "jenkins" });
+    const r = changeLane(d, input("pagerduty:x"));
+    expect(r.lane.ci).toBeNull();
+    expect(r.gaps.map((g) => g.category)).toEqual(["missing_relation_emit"]);
+    expect(r.gaps[0]?.detail).toStartWith("A run of `jenkins` cannot be matched to a deployment");
   });
 
   test("skippedChange carries the reason", () => {

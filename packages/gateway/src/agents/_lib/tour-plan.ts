@@ -54,11 +54,22 @@ const SUBCOMMAND: Readonly<Record<TourStepKind, string>> = {
 
 /**
  * Chars that never need shell quoting on either a POSIX shell or `cmd.exe`/PowerShell — letters,
- * digits, and the punctuation an absolute path or a flag can carry (`._-/\:=+@`). Anything outside
- * this set (a space, `;`, `|`, `&`, a quote, …) gets wrapped in double quotes so the printed
- * `command` line does the SAME thing when pasted as the tour just did, rather than something else.
+ * digits, and the punctuation an absolute path or a flag can carry (`._-/:=+@`). Anything outside
+ * this set (a space, `;`, `|`, `&`, a quote, a backslash, …) gets wrapped in double quotes so the
+ * printed `command` line does the SAME thing when pasted as the tour just did. A backslash is not
+ * bare-safe: a POSIX shell eats an unquoted one, and the VS Code extension's command allowlist
+ * hides any unquoted backslash, so a bare Windows path made that step's command invisible there.
  */
-const BARE_SAFE_RE = /^[A-Za-z0-9._\-/\\:=+@]+$/;
+const BARE_SAFE_RE = /^[A-Za-z0-9._\-/:=+@]+$/;
+
+/**
+ * A plain Windows drive path: `X:\` then only the bare-safe set, a space, or a SINGLE backslash —
+ * no `$`, backtick, `"`, `%`, `!`, no `\\` run, and no trailing backslash. Wrapped in double quotes
+ * with nothing escaped, it reads as the same path in sh/bash/zsh (a backslash inside double quotes
+ * is literal unless it precedes `$`, backtick, `"`, `\` or a newline — none can follow one here),
+ * PowerShell 5.1/7 (`\` is never an escape, and nothing here expands) and cmd (nothing to expand).
+ */
+const PLAIN_DRIVE_PATH_RE = /^[A-Za-z]:\\(?:[A-Za-z0-9._\-/:=+@ ]|\\(?!\\))*$/;
 
 /**
  * The QUOTED form escapes `\` before `"` — order matters: escaping `"` first would double the
@@ -70,15 +81,15 @@ const BARE_SAFE_RE = /^[A-Za-z0-9._\-/\\:=+@]+$/;
  * hidden: inside double quotes a POSIX shell still expands `$(...)` and backticks, so this is
  * display-safe against metacharacters, not against command substitution in a value an owner
  * already controls; `cmd.exe`/PowerShell do not treat `\` as an escape character at all, so a
- * quoted Windows path shows doubled separators there (`C:\\my dir\\x.ts`) — cosmetic, since
- * Windows path resolution tolerates a doubled `\` except as a leading UNC `\\server` prefix, which
- * a doubled ordinary path never produces. The bare-safe path above is untouched either way: an
- * ordinary Windows path with no spaces (`BARE_SAFE_RE`, which already includes `\`) still prints
- * exactly as typed. This line is a DISPLAY string only — what actually runs is `args`, handed to
- * the runner as an argv array and never re-parsed through a shell.
+ * Windows path that reaches this escaped form (one holding a metacharacter, a `\\` run or a
+ * trailing `\`) shows doubled separators there. A plain drive path never reaches it: it is quoted
+ * as written (`PLAIN_DRIVE_PATH_RE`), which all three shells read the same way. This line is a
+ * DISPLAY string only — what actually runs is `args`, handed to the runner as an argv array and
+ * never re-parsed through a shell.
  */
 function quoteForDisplay(arg: string): string {
   if (BARE_SAFE_RE.test(arg)) return arg;
+  if (PLAIN_DRIVE_PATH_RE.test(arg) && !arg.endsWith("\\")) return `"${arg}"`;
   const escaped = arg.replaceAll("\\", "\\\\").replaceAll('"', String.raw`\"`);
   return `"${escaped}"`;
 }

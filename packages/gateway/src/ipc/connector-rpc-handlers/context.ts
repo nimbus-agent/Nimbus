@@ -1,6 +1,7 @@
 // Type-only module: NO executable runtime logic. It is exact-path-excluded from the coverage floor
 // in scripts/coverage-floor/exclusions.ts (a type-only file emits no SF: lcov record). Adding runtime
 // logic here would silently bypass the floor — put runtime logic in a separate, covered module.
+
 import type { PKCEOptions, PKCEResult } from "../../auth/pkce.ts";
 import type {
   ConnectorOAuthProfile,
@@ -8,6 +9,7 @@ import type {
 } from "../../connectors/connector-catalog.ts";
 import type { ProbeVerdict } from "../../connectors/credential-probe.ts";
 import type { LazyConnectorMesh } from "../../connectors/lazy-mesh/index.ts";
+import type { MondayFetch } from "../../connectors/monday-sync.ts";
 import type { ContinuityEntry } from "../../extensions/continuity/continuity-table.ts";
 import type { ReachRunner } from "../../extensions/extension-reach.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -31,7 +33,7 @@ export interface OAuthClientConfig {
 /**
  * Resolves a provider's OAuth client config.
  *
- * Production uses the `Config`-backed resolver in `auth.ts`. Tests inject one so the
+ * Production uses the `Config`-backed resolver in `auth/oauth.ts`. Tests inject one so the
  * fail-closed guards can be proven directly, instead of depending on `Config`'s
  * module-load env snapshot — which is only blankable by the FIRST test file in a
  * process to import `config.ts`, and therefore silently stops working in a combined
@@ -61,7 +63,7 @@ export type ConnectorRpcHandlerContext = {
    */
   resolveOAuthClientConfig?: OAuthClientConfigResolver;
   /**
-   * Test seam. Omitted in production, where `auth.ts` falls back to the real
+   * Test seam. Omitted in production, where `auth-verify.ts` falls back to the real
    * `runCredentialProbe`. Injected rather than `mock.module`-ed: `mock.module`
    * is process-global and contaminates the combined Linux CI run.
    */
@@ -70,11 +72,13 @@ export type ConnectorRpcHandlerContext = {
     creds: Record<string, string>,
   ) => Promise<ProbeVerdict | null>;
   /**
-   * Test seam. Omitted in production, where `auth.ts` appends one `sync`-class egress row
+   * Test seam. Omitted in production, where `auth-verify.ts` appends one `sync`-class egress row
    * (`method: "connector.credentialProbe"`) through `recordSyncEgress` on the index's database
    * before any probe request (I29). Injected only to prove the fail-closed arm.
    */
   appendProbeEgress?: (serviceId: ConnectorServiceId) => void;
+  /** Test seam: the request `connector.auth monday` makes. */
+  mondayFetch?: MondayFetch;
   /**
    * Test seam. Omitted in production, where `auth.ts` runs the real `runPKCEFlow` — a loopback
    * callback server, the owner's browser, and the provider's token endpoint. Injected so the half

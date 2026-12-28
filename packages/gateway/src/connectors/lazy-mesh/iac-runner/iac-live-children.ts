@@ -3,8 +3,10 @@
 // I15; static D43(d)). Split out of `iac-runner.ts` with no behaviour change: a child a crashed
 // gateway left may still be alive, so its run directories are kept and a run on its workdir is
 // refused; a record that cannot be read refuses every run (fail closed).
+
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { workdirsOverlap } from "../../connector-writes/iac-grants.ts";
 import { IAC_PREFLIGHT_REFUSALS } from "../../connector-writes/iac-limits.ts";
 
 export class IacLiveChildren {
@@ -91,11 +93,12 @@ export class IacLiveChildren {
 
   /**
    * Boot sweep, once: nothing a crashed gateway left under the iac root is worth keeping, EXCEPT
-   * while a child it recorded may still be alive (a macOS child can outlive the gateway; a Linux
-   * child dies with it by `--die-with-parent`, a Windows child by its job object): then the run
-   * directories are left for a later boot, and a run on that child's workdir is refused. A record
-   * that cannot be read fails closed: it is kept as it is, nothing is deleted, and every run is
-   * refused until a later read of it succeeds ({@link liveRecordRefusal}).
+   * while a child it recorded may still be alive (on Linux and macOS nothing tells the sandbox
+   * wrapper, so the child goes on until its own command ends; on Windows it ends with the gateway,
+   * by the job objects): then the run directories are left for a later boot, and a run on that
+   * child's workdir is refused. A record that cannot be read fails closed: it is kept as it is,
+   * nothing is deleted, and every run is refused until a later read of it succeeds
+   * ({@link liveRecordRefusal}).
    */
   sweep(): void {
     if (this.swept) return;
@@ -130,5 +133,21 @@ export class IacLiveChildren {
     this.orphans = recorded.filter((e) => this.pidAlive(e.pid));
     this.writeLive(this.orphans);
     return undefined;
+  }
+
+  /** Is a child that a previous gateway left running still at work in `workdir`, above it or beneath it? */
+  orphanOverlaps(workdir: string, platform: NodeJS.Platform): boolean {
+    this.orphans = this.orphans.filter((o) => this.pidAlive(o.pid));
+    return this.orphans.some(
+      (o) => o.workdir !== undefined && workdirsOverlap(o.workdir, workdir, platform),
+    );
+  }
+
+  /** May a child of an earlier gateway still be running? Yes, too, while the record of them cannot be read. */
+  mayHaveOrphans(): boolean {
+    this.sweep();
+    if (this.liveRecordRefusal() !== undefined) return true;
+    this.orphans = this.orphans.filter((o) => this.pidAlive(o.pid));
+    return this.orphans.length > 0;
   }
 }

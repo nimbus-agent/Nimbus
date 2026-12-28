@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { AgentBriefRouter } from "../lib/agent-brief-router.ts";
-import { type NotifyingClient, supportsNotifications } from "./client-surface.ts";
+import { requestAgentBrief } from "../lib/agent-brief-request.ts";
+import { supportsNotifications } from "./client-surface.ts";
 import {
   type AdapterDeps,
   errorResult,
@@ -21,8 +21,8 @@ const MAX_EXPERT_LIMIT = 25;
 const MAX_SERVICE_LEN = 64;
 
 /**
- * How long to wait for a brief. The default is 60 s rather than the CLI's 30 s because the
- * federation-touching agents (`getPeerContext`, `getTeamHuddle`, `checkResourceUsage`) wait on paired
+ * How long to wait for a brief. The default is 60 s, no shorter, because the federation-touching
+ * agents (`findConflicts`, `getPeerContext`, `getTeamHuddle`, `checkResourceUsage`) wait on paired
  * peers, not just the local index.
  *
  * Configurable by environment because MCP clients impose their own transport timeouts and those
@@ -38,29 +38,6 @@ export function agentTimeoutMs(env: Record<string, string | undefined> = process
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_AGENT_TIMEOUT_MS;
 }
 
-/** One router per client object, so listeners bind once per agent name per connection. */
-const routers = new WeakMap<object, AgentBriefRouter>();
-
-function routerFor(client: NotifyingClient): AgentBriefRouter {
-  const existing = routers.get(client);
-  if (existing !== undefined) {
-    return existing;
-  }
-  // No cast: NotifyingClient structurally satisfies BriefNotificationSource.
-  const created = new AgentBriefRouter(client);
-  routers.set(client, created);
-  return created;
-}
-
-/**
- * Reject every brief in flight on this client. Wired into the adapter's reconnect `invalidate`
- * hook and its `onClose` bridge so a mid-flight transport death fails fast instead of waiting out
- * the timeout.
- */
-export function failBriefsForClient(client: object, err: Error): void {
-  routers.get(client)?.failAll(err);
-}
-
 function briefResult(brief: string, findings: unknown): ToolResult {
   return {
     content: [
@@ -68,32 +45,6 @@ function briefResult(brief: string, findings: unknown): ToolResult {
       { type: "text", text: JSON.stringify(findings, null, 2) },
     ],
   };
-}
-
-/**
- * Invoke an async agent and await its brief.
- *
- * The waiter is registered BEFORE the call so a fast agent cannot emit before anyone is listening,
- * and bound to the returned sessionId immediately after, so a concurrent caller's brief is never
- * mistaken for this one.
- */
-async function runAgent(
-  client: NotifyingClient,
-  agentName: string,
-  ipcMethod: string,
-  params: Record<string, unknown>,
-): Promise<ToolResult> {
-  // No guard: findings are returned verbatim as JSON, so there is nothing to validate against.
-  const pending = routerFor(client).expect<unknown>(agentName, undefined, agentTimeoutMs());
-  try {
-    const { sessionId } = await client.call<{ sessionId: string }>(ipcMethod, params);
-    pending.bindSession(sessionId);
-    const { brief, findings } = await pending.result;
-    return briefResult(brief, findings);
-  } catch (e) {
-    pending.cancel();
-    throw e;
-  }
 }
 
 interface AgentToolDef {
@@ -187,7 +138,7 @@ const DEFS: readonly AgentToolDef[] = [
     tool: "findConflicts",
     agent: "conflicts",
     description:
-      "Warn of work-in-progress collisions before editing a file — teammates with an open PR or assigned ticket touching the same code.",
+      "Warn of work-in-progress collisions before editing a file — paired teammates' recent pull requests, tickets and commits that name it, whether or not they are still open. Reaches the network beyond this machine.",
     schema: { file: z.string() },
     build: (a) => ({ file: str(a, "file") }),
   },
@@ -254,7 +205,7 @@ const DEFS: readonly AgentToolDef[] = [
     tool: "getServiceExcellence",
     agent: "excellence",
     description:
-      "How the declared services are doing, read from the local index: the top 3 by recent change (merged PRs + deploys) with a DORA snapshot each, stale feature flags and open incidents. Pass `service` for one declared service or `team` for the services an owner owns (not both); `windowDays` is 1..90 (default 30). Every metric that cannot be measured says why instead of showing 0.",
+      "How the declared services are doing, read from the local index: the top 3 by recent change (merged PRs + deploys) with a DORA snapshot each, stale feature flags and open incidents. The security lane (open critical/high finding counts) is filled only for the owner's local CLI; here it is always withheld, and the brief says so. Pass `service` for one declared service or `team` for the services an owner owns (not both); `windowDays` is 1..90 (default 30). Every metric that cannot be measured says why instead of showing 0.",
     schema: {
       service: z.string().min(1).max(MAX_SERVICE_LEN).optional(),
       team: z.string().min(1).max(256).optional(),
@@ -342,6 +293,13 @@ async function runAgentTool(
         "Nimbus: this connection cannot receive agent notifications, so no brief can be delivered.",
       );
     }
-    return await runAgent(client, def.agent, `agents.${def.agent}`, def.build(args));
+    const { brief, findings } = await requestAgentBrief<unknown>(client, {
+      agentName: def.agent,
+      callParams: def.build(args),
+      // No guard: the findings are returned verbatim as JSON, so there is nothing to validate against.
+      guard: undefined,
+      timeoutMs: agentTimeoutMs(),
+    });
+    return briefResult(brief, findings);
   });
 }

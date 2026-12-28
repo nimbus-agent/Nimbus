@@ -12,25 +12,15 @@ import {
   readSync,
   rmSync,
 } from "node:fs";
-import { isIP } from "node:net";
 import { join } from "node:path";
-
-import {
-  MAX_ENTRIES,
-  MAX_FILE_BYTES,
-  MAX_FILES,
-  MAX_LABEL_EXTENSION_ID_LENGTH,
-  MAX_LABEL_VERSION_LENGTH,
-  MAX_NAME_LENGTH,
-  OBSERVATION_FILE_VERSION,
-} from "../../platform/sandbox/network-observation-writer.ts";
+import { MAX_FILE_BYTES } from "../../platform/sandbox/network-observation-writer.ts";
 import { deriveExtensionServiceId } from "../extension-service-id.ts";
 import { getRunGrant } from "../run-grant-store.ts";
 import type { ObservationNotifier, TouchedVersion } from "./observation-notifier.ts";
+import { BadFile, bad, parseObservationFile } from "./observation-parse.ts";
 import {
   ageOutObservations,
   applyObservationWindow,
-  type ObservationEntry,
   type ObservationWindow,
 } from "./observation-store.ts";
 
@@ -47,6 +37,8 @@ import {
  * once per (run, seq) whatever happens to the delete (V81 `extension_observation_applied`).
  * Observation is evidence only: nothing here decides a spawn, a grant or a network rule.
  */
+
+export { parseObservationFile } from "./observation-parse.ts";
 
 export const OBSERVATION_DIR_NAME = "extension-observations";
 /** How often the running gateway ingests, beside the pass at boot. */
@@ -81,9 +73,6 @@ export function observationPrefixFor(
 
 /** `<serviceId>.<runStartMs>.<8 hex>.<seq>.json`. */
 const FILE_NAME_RE = /^([A-Za-z0-9_-]{1,128})\.(\d{1,16})\.([0-9a-f]{8})\.(\d{1,5})\.json$/;
-/** What `sanitiseName` can produce: the alphabet plus its `?` replacement. */
-const NAME_RE = /^[A-Za-z0-9._?-]+$/;
-const MAX_PORT = 65_535;
 
 type ParsedName = { name: string; serviceId: string; run: string; seq: number };
 
@@ -130,151 +119,6 @@ export function deleteObservationFilesFor(dir: string, serviceId: string): void 
       /* best-effort: ingest rejects a file whose extension is gone */
     }
   }
-}
-
-const TOP_KEYS = [
-  "v",
-  "label",
-  "seq",
-  "runStart",
-  "os",
-  "networkObserved",
-  "fromMs",
-  "toMs",
-  "final",
-  "entries",
-  "dropped",
-] as const;
-const ENTRY_KEYS = ["o", "h", "p", "n"] as const;
-const LABEL_KEYS = ["extensionId", "version"] as const;
-
-class BadFile extends Error {}
-
-function bad(why: string): never {
-  throw new BadFile(why);
-}
-
-function record(v: unknown, what: string): Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) bad(`${what} is not an object`);
-  return v as Record<string, unknown>;
-}
-
-function exactKeys(
-  o: Record<string, unknown>,
-  keys: readonly string[],
-  optional: readonly string[],
-  what: string,
-): void {
-  for (const k of keys) if (!Object.hasOwn(o, k)) bad(`${what} lacks ${k}`);
-  for (const k of Object.keys(o)) {
-    if (!keys.includes(k) && !optional.includes(k)) bad(`${what} has an unknown key`);
-  }
-}
-
-function int(v: unknown, min: number, max: number, what: string): number {
-  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < min || v > max) {
-    bad(`${what} is out of range`);
-  }
-  return v;
-}
-
-function bool(v: unknown, what: string): boolean {
-  if (typeof v !== "boolean") bad(`${what} is not a boolean`);
-  return v;
-}
-
-function boundedString(v: unknown, max: number, what: string): string {
-  if (typeof v !== "string" || v.length === 0 || v.length > max) bad(`${what} is not valid`);
-  return v;
-}
-
-function parseLabel(
-  v: unknown,
-  isInstalled: (id: string) => boolean,
-): { extensionId: string; version: string } {
-  const o = record(v, "label");
-  exactKeys(o, LABEL_KEYS, [], "label");
-  const extensionId = boundedString(o["extensionId"], MAX_LABEL_EXTENSION_ID_LENGTH, "extensionId");
-  const version = boundedString(o["version"], MAX_LABEL_VERSION_LENGTH, "version");
-  if (!isInstalled(extensionId)) bad("the label names an extension that is not installed");
-  return { extensionId, version };
-}
-
-function parseEntry(v: unknown): ObservationEntry {
-  const o = record(v, "entry");
-  exactKeys(o, ENTRY_KEYS, [], "entry");
-  const outcome = o["o"];
-  if (outcome !== "used" && outcome !== "refused" && outcome !== "unmatched") {
-    bad("entry outcome is not valid");
-  }
-  const destination = boundedString(o["h"], MAX_NAME_LENGTH, "entry name");
-  // An `unmatched` destination is the address a connection reached, which matched no declared host
-  // (Windows, macOS): the writer keeps it verbatim only when it is an IP literal, so nothing else is
-  // accepted here, and a host name never arrives under it. `used` and `refused` carry names, which
-  // the writer sanitised.
-  if (outcome === "unmatched") {
-    if (isIP(destination) === 0) bad("an unmatched entry is not an IP address");
-  } else if (!NAME_RE.test(destination)) {
-    bad("entry name is outside the sanitised alphabet");
-  }
-  return {
-    outcome,
-    destination,
-    port: int(o["p"], 0, MAX_PORT, "entry port"),
-    count: int(o["n"], 1, Number.MAX_SAFE_INTEGER, "entry count"),
-  };
-}
-
-function parseEntries(v: unknown): ObservationEntry[] {
-  if (!Array.isArray(v)) bad("entries is not an array");
-  if (v.length > MAX_ENTRIES) bad("too many entries");
-  return v.map(parseEntry);
-}
-
-function parseOs(v: unknown): ObservationWindow["os"] {
-  if (v !== "linux" && v !== "darwin" && v !== "win32") bad("os is not valid");
-  return v;
-}
-
-/** One window file's body, parsed strictly. Throws `BadFile` on anything the writer never writes. */
-export function parseObservationFile(
-  text: string,
-  isInstalled: (extensionId: string) => boolean,
-): ObservationWindow {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    bad("not JSON");
-  }
-  const o = record(json, "file");
-  exactKeys(o, TOP_KEYS, ["stopped"], "file");
-  if (o["v"] !== OBSERVATION_FILE_VERSION) bad("unknown version");
-  const seq = int(o["seq"], 0, MAX_FILES, "seq");
-  const stopped = Object.hasOwn(o, "stopped");
-  // The writer marks only its last file, at the one-day bound, and only with `true`.
-  if (stopped && (o["stopped"] !== true || seq !== MAX_FILES)) bad("stopped is not valid");
-  const runStart = bool(o["runStart"], "runStart");
-  if (runStart !== (seq === 0)) bad("runStart disagrees with seq");
-  bool(o["final"], "final");
-  const fromMs = int(o["fromMs"], 0, Number.MAX_SAFE_INTEGER, "fromMs");
-  const toMs = int(o["toMs"], fromMs, Number.MAX_SAFE_INTEGER, "toMs");
-  const label = parseLabel(o["label"], isInstalled);
-  return {
-    // The run is the file name's; `readWindow` sets it once the name and the body agree.
-    runKey: "",
-    seq,
-    extensionId: label.extensionId,
-    version: label.version,
-    os: parseOs(o["os"]),
-    networkObserved: bool(o["networkObserved"], "networkObserved"),
-    runStart,
-    fromMs,
-    toMs,
-    entries: parseEntries(o["entries"]),
-    dropped: int(o["dropped"], 0, Number.MAX_SAFE_INTEGER, "dropped"),
-    stopped,
-  };
 }
 
 export type ObservationIngestDeps = {

@@ -3,6 +3,7 @@
 import type { Database } from "bun:sqlite";
 import { appendEgressEntry } from "./egress-ledger.ts";
 import { redactEgressSummary } from "./egress-record.ts";
+import { refuseHoneytokenEgress } from "./honeytoken-egress.ts";
 import { EgressAppendFailedError } from "./model-egress.ts";
 
 /**
@@ -67,6 +68,12 @@ export function wrapLedgeredMastraModel<T extends object>(
         // matches `wrapLedgeredProvider.generate`, so both `model`-class appenders fail the same
         // way.
         return async (...args: unknown[]) => {
+          refuseHoneytokenEgress(db, args, {
+            timestamp: now(),
+            sourceId: meta.modelId,
+            destination: meta.providerId,
+            method,
+          });
           ledger(method);
           return await (Reflect.get(target, prop, target) as (...a: unknown[]) => unknown).apply(
             target,

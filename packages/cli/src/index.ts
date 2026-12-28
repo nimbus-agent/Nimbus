@@ -1,5 +1,5 @@
 import { intro, outro } from "@clack/prompts";
-
+import { runAccessCli } from "./commands/access.ts";
 import {
   printHelp,
   runAdmin,
@@ -26,6 +26,7 @@ import {
   runDecisionsCommand,
   runDemo,
   runDeployCli,
+  runDeps,
   runDesktop,
   runDiag,
   runDoctor,
@@ -40,6 +41,8 @@ import {
   runFleet,
   runGhostCli,
   runGlossaryCommand,
+  runGuard,
+  runHoneytoken,
   runHuddleCli,
   runIacCmd,
   runIdentity,
@@ -59,6 +62,7 @@ import {
   runOncallCommand,
   runOwnersCommand,
   runPack,
+  runPanic,
   runPeople,
   runPolicy,
   runPreflightCli,
@@ -102,12 +106,16 @@ import {
   runWow,
 } from "./commands/index.ts";
 import { printIndexHelp } from "./commands/index-cmd.ts";
+import { runPostureCli } from "./commands/posture.ts";
+import { runSupplyChainCli } from "./commands/supply-chain.ts";
 import { classifyTopLevelError } from "./lib/cli-exit.ts";
 import { createCliFileLogger } from "./lib/cli-logger.ts";
 import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
 import { demoBannerLine, readDemoSeedMarker } from "./lib/demo-banner.ts";
 import { applyDemoFlag } from "./lib/demo-flag.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "./paths.ts";
+import { loggedCommand, withoutValues } from "./lib/logged-command.ts";
+import { unknownCommandText } from "./lib/unknown-command.ts";
+import { type CliBasePaths, cliOwnPaths, getCliBasePaths } from "./paths.ts";
 import { NIMBUS_VERSION } from "./version.ts";
 
 const rawArgv = applyDemoFlag(process.argv.slice(2), process.env);
@@ -163,6 +171,7 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   connector: runConnector,
   cost: runCostCommand,
   data: runData,
+  deps: runDeps,
   deploy: runDeployCli,
   desktop: runDesktop,
   extension: runExtension,
@@ -172,7 +181,10 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   people: runPeople,
   preflight: runPreflightCli,
   search: runSearch,
+  posture: runPostureCli,
+  access: runAccessCli,
   security: runSecurity,
+  "supply-chain": runSupplyChainCli,
   session: runSession,
   workflow: runWorkflowCli,
   watch: runWatch,
@@ -204,6 +216,9 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   identity: runIdentity,
   scim: runScim,
   policy: runPolicy,
+  guard: runGuard,
+  honeytoken: runHoneytoken,
+  panic: runPanic,
   chatops: runChatops,
   tribal: runTribal,
   admin: runAdmin,
@@ -222,13 +237,11 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
 const HELP_ALIASES = new Set(["help", "--help", "-h"]);
 const VERSION_ALIASES = new Set(["--version", "-v", "version"]);
 
+/** Commands dispatched by name below, outside COMMAND_HANDLERS (each returns its own exit code). */
+const UNLISTED: ReadonlySet<string> = new Set(["bench", "fleet", "eval"]);
+
 function isKnownCommand(command: string): boolean {
-  return (
-    Object.hasOwn(COMMAND_HANDLERS, command) ||
-    command === "bench" ||
-    command === "fleet" ||
-    command === "eval"
-  );
+  return Object.hasOwn(COMMAND_HANDLERS, command) || UNLISTED.has(command);
 }
 
 async function dispatchCommand(command: string, args: string[]): Promise<void> {
@@ -266,8 +279,7 @@ async function dispatchCommand(command: string, args: string[]): Promise<void> {
   }
   const handler = COMMAND_HANDLERS[command];
   if (handler === undefined) {
-    console.error(`Unknown command: ${command}`);
-    printHelp();
+    console.error(unknownCommandText(command, [...Object.keys(COMMAND_HANDLERS), ...UNLISTED]));
     process.exitCode = 1;
     return;
   }
@@ -275,9 +287,9 @@ async function dispatchCommand(command: string, args: string[]): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  let paths: CliPlatformPaths;
+  let paths: CliBasePaths;
   try {
-    paths = getCliPlatformPaths();
+    paths = getCliBasePaths();
   } catch (e) {
     // A path-resolution refusal (an ambiguous NIMBUS_DEMO value, or NIMBUS_DEMO combined with a
     // real-root override) must reach the user as a message rather than an unhandled rejection —
@@ -286,14 +298,15 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  const own = cliOwnPaths(paths);
   // Spec § 5: every `--demo` command says, on stderr, that it is looking at synthetic data.
   // `nimbus demo` itself prints its own framing instead.
   if (paths.demo === true && rawArgv[0] !== "demo") {
-    process.stderr.write(`${demoBannerLine(readDemoSeedMarker(paths.dataDir), Date.now())}\n`);
+    process.stderr.write(`${demoBannerLine(readDemoSeedMarker(own.dataDir), Date.now())}\n`);
   }
   if (!shouldSuppressBanner) intro("Nimbus");
-  const { logger } = await createCliFileLogger(paths);
-  logger.info({ event: "cli.invoke", argv: process.argv }, "invoke");
+  const { logger } = await createCliFileLogger(own);
+  logger.info({ event: "cli.invoke", ...loggedCommand(rawArgv, isKnownCommand) }, "invoke");
 
   try {
     if (rawArgv.length === 0 && isInteractiveShell) {
@@ -311,15 +324,16 @@ async function main(): Promise<void> {
       logger.info({ event: "cli.exit", exitCode: cls.code }, "command exited");
       return;
     }
+    const forLog = (text: string): string => withoutValues(text, rawArgv);
     logger.error(
       {
         event: "cli.error",
         err:
           e instanceof Error
-            ? { type: e.name, message: e.message, stack: e.stack }
-            : { message: String(e) },
+            ? { type: e.name, message: forLog(e.message), stack: forLog(e.stack ?? "") }
+            : { message: forLog(String(e)) },
       },
-      cls.message,
+      forLog(cls.message),
     );
     console.error(cls.message);
     process.exitCode = 1;

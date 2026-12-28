@@ -92,6 +92,12 @@ describe("I63 getAuditLog tool offer", () => {
   });
 
   test("ChatOps runs its turns in an empty context, so it is never offered the tool", () => {
-    expect(source("gateway-main.ts")).toContain("agentRequestContext.run({}, async () => {");
+    const engine = source("gateway-main/chatops-ask-engine.ts");
+    const runs = [...engine.matchAll(/agentRequestContext\.run\(\s*([^,]+),/g)].map((m) => m[1]);
+    expect(runs).toEqual(["{}"]);
+    // The entry file binds ChatOps through that wrapper and opens no context of its own.
+    const main = source("gateway-main.ts");
+    expect(main).toContain("createChatOpsAskEngine((query) => ({");
+    expect(main).not.toContain("agentRequestContext.run(");
   });
 });

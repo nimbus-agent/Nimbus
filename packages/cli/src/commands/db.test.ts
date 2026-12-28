@@ -1,5 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -260,7 +268,7 @@ describe("runDb restore", () => {
   it("prints the safety hint when --yes is absent (gateway not running)", async () => {
     setFixture({});
     await runDb(["restore", "/tmp/x.db.gz"]);
-    expect(out.stdout).toContain("Restoring overwrites");
+    expect(out.stdout).toContain("Restoring replaces");
     expect(out.stdout).toContain("/tmp/x.db.gz");
   });
 });
@@ -274,6 +282,9 @@ describe("runDb restore --yes (injected paths, temp root)", () => {
   function pathsUnder(dir: string): CliPlatformPaths {
     const dataDir = join(dir, "data");
     return {
+      runtimeDir: dataDir,
+      baseConfigDir: join(dir, "config"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join(dir, "config"),
       dataDir,
       logDir: join(dataDir, "logs"),
@@ -337,7 +348,16 @@ describe("runDb restore --yes (injected paths, temp root)", () => {
     );
     await runDb(["restore", snap, "--yes"], { getPaths: () => paths });
     expect(new Uint8Array(readFileSync(join(paths.dataDir, "nimbus.db")))).toEqual(original);
-    expect(out.stdout).toBe(`Restored database from ${snap}\n`.repeat(2));
+    // The first had nothing to keep; the second says where the replaced file went, and it is there.
+    const [first, second, kept, ...rest] = out.stdout.trimEnd().split("\n");
+    expect([first, second]).toEqual(Array(2).fill(`Restored database from ${snap}`));
+    expect(rest).toEqual([]);
+    const [aside = ""] = readdirSync(join(paths.dataDir, "backups"));
+    const asidePath = join(paths.dataDir, "backups", aside);
+    expect(kept).toBe(
+      `The previous database is kept as ${asidePath}. Delete it when you no longer need it.`,
+    );
+    expect(readFileSync(asidePath, "utf8")).toBe("a much longer pre-existing database file body");
   });
 
   it("without --yes prints the hint naming the snapshot and writes nothing", async () => {
@@ -345,7 +365,7 @@ describe("runDb restore --yes (injected paths, temp root)", () => {
     setFixture({});
     await runDb(["restore", snap], { getPaths: () => pathsUnder(root) });
     expect(out.stdout).toBe(
-      `Restoring overwrites nimbus.db. Stop the Gateway, then run:\n  nimbus db restore ${snap} --yes\n`,
+      `Restoring replaces nimbus.db. Stop the Gateway, then run:\n  nimbus db restore ${snap} --yes\n`,
     );
     expect(existsSync(join(root, "data"))).toBe(false);
   });

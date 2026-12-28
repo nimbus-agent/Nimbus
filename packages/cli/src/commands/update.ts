@@ -9,6 +9,7 @@ import {
   readMsiInstalledMarker,
   scriptInstallDir,
 } from "../update/install-shape.ts";
+import { readStdinLine } from "./read-stdin-line.ts";
 import { resolveUpdateChannel } from "./update-channel.ts";
 import { runScriptUpdateCommand } from "./update-script.ts";
 
@@ -199,12 +200,13 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
       process.exitCode = 0;
       return;
     }
-    process.exitCode = await runScriptUpdateCommand(shape, args.yes, readLine);
+    process.exitCode = await runScriptUpdateCommand(shape, args.yes, readStdinLine);
     return;
   }
 
   if (!args.yes) {
-    console.log("Check for updates?");
+    // A statement, not a question: nothing is asked here, the check starts at once.
+    console.log("Checking for updates…");
     const checkResult = await withGatewayIpc((c) =>
       c.call<UpdateCheckResult>("updater.checkNow", {}),
     );
@@ -221,7 +223,7 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
     }
 
     process.stdout.write("Apply update now? [y/N] ");
-    const answer = await readLine();
+    const answer = await readStdinLine();
     if (!/^y(es)?$/i.test(answer.trim())) {
       console.log("Aborted.");
       return;
@@ -238,21 +240,4 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
     undefined,
     { requestTimeoutMs: BATCH_RPC_TIMEOUT_MS },
   );
-}
-
-async function readLine(): Promise<string> {
-  return new Promise((resolve) => {
-    if (!process.stdin.isTTY) {
-      resolve("");
-      return;
-    }
-    const chunk = process.stdin.read();
-    if (chunk === null) {
-      process.stdin.once("data", (data) => {
-        resolve((data as Buffer).toString("utf8"));
-      });
-    } else {
-      resolve(chunk.toString("utf8"));
-    }
-  });
 }

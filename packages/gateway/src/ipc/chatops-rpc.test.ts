@@ -9,6 +9,7 @@ const ctx: ChatopsRpcCtx = {
   }),
   start: async () => {},
   stop: async () => {},
+  isRunning: () => false,
   testParse: (text: string) => ({ kind: "read" as const, query: text }),
 };
 
@@ -25,13 +26,14 @@ describe("chatops-rpc", () => {
 
   test("chatops.test parses a message", async () => {
     const r = await dispatchChatopsRpc("chatops.test", { text: "hi" }, ctx);
-    if (r.kind === "hit") expect(r.value).toEqual({ kind: "read", query: "hi" });
+    expect(r).toEqual({ kind: "hit", value: { kind: "read", query: "hi" } });
   });
 
   test("chatops.start / chatops.stop return ok", async () => {
-    expect((await dispatchChatopsRpc("chatops.start", {}, ctx)).kind).toBe("hit");
-    const stop = await dispatchChatopsRpc("chatops.stop", {}, ctx);
-    if (stop.kind === "hit") expect(stop.value).toEqual({ ok: true });
+    for (const method of ["chatops.start", "chatops.stop"]) {
+      const r = await dispatchChatopsRpc(method, {}, ctx);
+      expect(r, method).toEqual({ kind: "hit", value: { ok: true } });
+    }
   });
 
   test("chatops.test without text → throws ERR_INVALID_PARAMS", async () => {

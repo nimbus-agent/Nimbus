@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { type LocalBaseline, PolicyGate } from "../policy/policy-gate.ts";
 import { signPolicy } from "../policy/policy-signing.ts";
@@ -158,7 +159,7 @@ describe("I22 — end to end from a SIGNED policy to a consent prompt", () => {
     const kp = generateEd25519Keypair();
     const toml = `[policy]\nversion=1\norg="acme"\n[policy.hitl]\nrequire=${JSON.stringify(require)}\n`;
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const store = new PolicyStore(db);
     store.pinAnchorPubkey(encodeBase64(kp.pubkey), "manual", 1);
     store.persist({
@@ -211,7 +212,7 @@ describe("I22 — end to end from a SIGNED policy to a consent prompt", () => {
     const sig = signPolicy(good, encodeBase64(kp.privkey));
     const tampered = good.replace("require=[]", `require=["${UNGATED}"]`);
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const store = new PolicyStore(db);
     store.pinAnchorPubkey(encodeBase64(kp.pubkey), "manual", 1);
     store.persist({ toml: tampered, sig, org: "acme", version: 1, source: "peer", fetchedAt: 1 });

@@ -1,5 +1,5 @@
 {
-  "$comment": "Desired org-access config. `settings` and every block under `actions` are audited by check-org-settings-drift.ts (one block per read endpoint — see ORG_SETTING_SOURCES); `team_reachability.exempt` by check-team-reachability.ts. Every key here is a setting whose reversion in the UI would otherwise be undetectable: the org is on the Free plan, so `GET /orgs/{org}/audit-log` is unavailable and a revert cannot be reconstructed after the fact. See docs/infrastructure-roadmap.md.",
+  "$comment": "Desired org-access config. `settings` and every block under `actions` are audited by check-org-settings-drift.ts (one block per read endpoint — see ORG_SETTING_SOURCES); `team_reachability.exempt` by check-team-reachability.ts. Every key here is a setting whose reversion in the UI would otherwise be undetectable: `GET /orgs/{org}/audit-log` needs GitHub Enterprise Cloud, which the org does not have, so a revert cannot be reconstructed after the fact. See docs/infrastructure-roadmap.md.",
   "settings": {
     "members_can_create_repositories": false,
     "members_can_create_public_repositories": false,
@@ -11,7 +11,7 @@
     "members_can_change_repo_visibility": false
   },
   "actions": {
-    "$comment": "The three org Actions policy endpoints, none of which is part of GET /orgs/{org}. `sha_pinning_required` is the highest-value entry: it is the only real-time unpinned-`uses:` control covering the repos outside the weekly sha-pins matrix, and it is a single UI toggle. `approval_policy` records the CURRENT value so a loosening is caught — tightening it to `all_external_contributors` is a deliberate change to this file AND the org setting, in one reviewed diff.",
+    "$comment": "The three org Actions policy endpoints, none of which is part of GET /orgs/{org}. `sha_pinning_required` is the highest-value entry: it is the only control that stops an unpinned `uses:` at once (the sha-pins matrix looks once a week), and it is a single UI toggle. `approval_policy` records the CURRENT value so a loosening is caught — tightening it to `all_external_contributors` is a deliberate change to this file AND the org setting, in one reviewed diff.",
     "permissions": {
       "sha_pinning_required": true
     },

@@ -12,6 +12,7 @@ function setupStub(): StubIpcClient {
       "connector.listStatus": [],
       "watcher.list": [],
       "engine.askStream": { streamId: "s-test" },
+      "engine.cancelStream": { ok: true },
       "consent.respond": { ok: true },
     },
   });
@@ -105,8 +106,8 @@ describe("App state machine", () => {
     stub.emit("engine.streamDone", { streamId: "s-test" });
     await settle();
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("response");
-    expect(frame).toContain("nimbus>");
+    expect(frame).toContain("● response");
+    expect(frame).toContain("│ >");
     teardown();
   });
 
@@ -125,20 +126,21 @@ describe("App state machine", () => {
     teardown();
   });
 
-  test("BUG-004: renders the keybind footer in idle mode", async () => {
+  test("BUG-004: the status line names the way out in idle mode", async () => {
     const stub = setupStub();
     const { lastFrame, teardown } = renderApp(stub);
     await settle();
-    expect(lastFrame() ?? "").toContain("Ctrl+C twice to exit");
+    expect(lastFrame() ?? "").toContain("/ for commands");
     teardown();
   });
 
-  test("BUG-004: right pane is enclosed in a single-line box border", async () => {
+  test("there is no side panel: connectors and watchers are one status line", async () => {
     const stub = setupStub();
     const { lastFrame, teardown } = renderApp(stub);
     await settle();
     const frame = lastFrame() ?? "";
-    expect(frame).toContain("│");
+    expect(frame).toContain("0 connectors ok · 0 need attention");
+    expect(frame).not.toContain("Sub-Tasks");
     teardown();
   });
 
@@ -181,142 +183,17 @@ describe("App state machine", () => {
     teardown();
   });
 
-  test("awaiting-hitl: hitlBatch notification renders consent banner with action JSON", async () => {
-    const stub = setupStub();
-    const { lastFrame, teardown } = renderApp(stub);
-    await settle();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-1",
-      requests: [{ actionId: "a-1", action: "github.create_pr", params: { repo: "acme/api" } }],
-    });
-    await settle();
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("consent required");
-    expect(frame).toContain("github.create_pr");
-    expect(frame).toContain("acme/api");
-    expect(frame).toContain("nimbus[hitl]>");
-    teardown();
-  });
-
-  test("awaiting-hitl: 'a' key approves all requests and emits consent.respond", async () => {
-    const stub = setupStub();
-    const { stdin, lastFrame, teardown } = renderApp(stub);
-    await settle();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-approve",
-      requests: [
-        { actionId: "a-1", action: "github.create_pr", params: { title: "p1" } },
-        { actionId: "a-2", action: "slack.post_message", params: { channel: "#x" } },
-      ],
-    });
-    await settle();
-    stdin.write("a");
-    await settle();
-    stdin.write("a");
-    await settle();
-    const consentCalls = stub.calls.filter((c) => c.method === "consent.respond");
-    expect(consentCalls).toHaveLength(1);
-    const params = consentCalls[0]?.params as {
-      batchId: string;
-      decisions: Array<{ actionId: string; approved: boolean }>;
-    };
-    expect(params.batchId).toBe("b-approve");
-    expect(params.decisions).toHaveLength(2);
-    expect(params.decisions.every((d) => d.approved)).toBe(true);
-    expect(lastFrame() ?? "").toContain("approved all");
-    teardown();
-  });
-
-  test("awaiting-hitl: 'r' key rejects all requests and renders rejected-all outcome", async () => {
-    const stub = setupStub();
-    const { stdin, lastFrame, teardown } = renderApp(stub);
-    await settle();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-reject",
-      requests: [{ actionId: "a-1", action: "github.merge_pr", params: { num: 7 } }],
-    });
-    await settle();
-    stdin.write("r");
-    await settle();
-    const consentCalls = stub.calls.filter((c) => c.method === "consent.respond");
-    expect(consentCalls).toHaveLength(1);
-    const params = consentCalls[0]?.params as {
-      decisions: Array<{ approved: boolean }>;
-    };
-    expect(params.decisions[0]?.approved).toBe(false);
-    expect(lastFrame() ?? "").toContain("rejected all");
-    teardown();
-  });
-
-  test("awaiting-hitl: mixed approve/reject yields 'approved 1, rejected 1' outcome", async () => {
-    const stub = setupStub();
-    const { stdin, lastFrame, teardown } = renderApp(stub);
-    await settle();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-mixed",
-      requests: [
-        { actionId: "a-1", action: "act1", params: {} },
-        { actionId: "a-2", action: "act2", params: {} },
-      ],
-    });
-    await settle();
-    stdin.write("a");
-    await settle();
-    stdin.write("r");
-    await settle();
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("approved 1");
-    expect(frame).toContain("rejected 1");
-    teardown();
-  });
-
-  test("awaiting-hitl: 'd' key is a no-op and 'q' triggers exit + reject", async () => {
-    const stub = setupStub();
-    let exitCalls = 0;
-    const history = makeHistoryPath("nimbus-tui-app-q-");
-    const ink = render(
-      <IpcContext.Provider value={ipcContextFor(stub)}>
-        <App
-          historyPath={history.path}
-          onExit={() => {
-            exitCalls++;
-          }}
-        />
-      </IpcContext.Provider>,
-    );
-    await settle();
-    stub.emit("agent.hitlBatch", {
-      batchId: "b-quit",
-      requests: [{ actionId: "a-1", action: "act1", params: { k: "v" } }],
-    });
-    await settle();
-    ink.stdin.write("d");
-    await settle();
-    expect(stub.calls.some((c) => c.method === "consent.respond")).toBe(false);
-    ink.stdin.write("q");
-    await settle();
-    expect(exitCalls).toBe(1);
-    const consentCalls = stub.calls.filter((c) => c.method === "consent.respond");
-    expect(consentCalls).toHaveLength(1);
-    const params = consentCalls[0]?.params as {
-      decisions: Array<{ approved: boolean }>;
-    };
-    expect(params.decisions.every((d) => d.approved === false)).toBe(true);
-    ink.unmount();
-    history.cleanup();
-  });
-
   test("Ctrl+C in idle shows the press-again cancel hint", async () => {
     const stub = setupStub();
     const { stdin, lastFrame, teardown } = renderApp(stub);
     await settle();
     stdin.write("\x03");
     await settle();
-    expect(lastFrame() ?? "").toContain("Press again within 2s to exit");
+    expect(lastFrame() ?? "").toContain("Press Ctrl+C again to exit");
     teardown();
   });
 
-  test("Ctrl+C during streaming triggers local cancel + 'canceled by user' line", async () => {
+  test("Ctrl+C during streaming stops the model and says 'canceled by user'", async () => {
     const stub = setupStub();
     const { stdin, lastFrame, teardown } = renderApp(stub);
     await settle();
@@ -327,7 +204,9 @@ describe("App state machine", () => {
     await settle();
     const frame = lastFrame() ?? "";
     expect(frame).toContain("canceled by user");
-    expect(frame).toContain("nimbus>");
+    expect(frame).not.toContain("The model could not be stopped");
+    expect(stub.calls.map((c) => c.method)).toContain("engine.cancelStream");
+    expect(frame).toContain("│ >");
     teardown();
   });
 
@@ -355,17 +234,6 @@ describe("App state machine", () => {
     history.cleanup();
   });
 
-  test("renders the right pane with three panes (connector, watcher, subtask)", async () => {
-    const stub = setupStub();
-    const { lastFrame, teardown } = renderApp(stub);
-    await settle();
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("Connectors");
-    expect(frame).toContain("Watchers");
-    expect(frame).toContain("Sub-Tasks");
-    teardown();
-  });
-
   test("malformed engine.streamToken payload is ignored (type-guard returns false)", async () => {
     const stub = setupStub();
     const { stdin, lastFrame, teardown } = renderApp(stub);
@@ -381,23 +249,6 @@ describe("App state machine", () => {
     stub.emit("engine.streamToken", { streamId: "s-test", text: "real" });
     await settle();
     expect(lastFrame() ?? "").toContain("real");
-    teardown();
-  });
-
-  test("malformed agent.hitlBatch payload is ignored", async () => {
-    const stub = setupStub();
-    const { lastFrame, teardown } = renderApp(stub);
-    await settle();
-    stub.emit("agent.hitlBatch", null);
-    stub.emit("agent.hitlBatch", { batchId: 1, requests: [] });
-    stub.emit("agent.hitlBatch", { batchId: "b", requests: "not-array" });
-    stub.emit("agent.hitlBatch", {
-      batchId: "b",
-      requests: [{ actionId: 1, action: "x" }],
-    });
-    await settle();
-    expect(lastFrame() ?? "").not.toContain("consent required");
-    expect(lastFrame() ?? "").toContain("nimbus>");
     teardown();
   });
 });

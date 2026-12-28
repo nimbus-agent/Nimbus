@@ -4,6 +4,7 @@ import {
   loadNimbusLlmFromConfigDir,
   type NimbusLlmLocalRoute,
   type NimbusLlmToml,
+  PREVIOUS_DEFAULT_LOCAL_MODEL,
 } from "../../config/nimbus-toml.ts";
 import { isLoopbackBaseUrl } from "../../llm/base-url-locality.ts";
 import { LlamaCppProvider } from "../../llm/llamacpp-provider.ts";
@@ -49,6 +50,36 @@ function dropUnknownRuntimeEntries(
   return kept;
 }
 
+/** What a route claims that no second route may, and the line logged when a second one does. */
+type RouteClaim = { key: string; dropped: (name: string, existing: string) => string };
+
+/**
+ * Keeps the FIRST route (file order) to claim each key and drops and names every later one. Both
+ * drop rules go through here, so they cannot disagree about which entry survives. A route that
+ * claims nothing is always kept.
+ */
+function keepFirstClaimant(
+  localRoutes: ReadonlyMap<string, NimbusLlmLocalRoute>,
+  logger: RouteValidationLogger,
+  claimOf: (route: NimbusLlmLocalRoute) => RouteClaim | undefined,
+): Map<string, NimbusLlmLocalRoute> {
+  const kept = new Map<string, NimbusLlmLocalRoute>();
+  const claimedBy = new Map<string, string>(); // claimed key -> first entry name
+  for (const [name, route] of localRoutes) {
+    const claim = claimOf(route);
+    if (claim !== undefined) {
+      const existing = claimedBy.get(claim.key);
+      if (existing !== undefined) {
+        logger.warn(claim.dropped(name, existing));
+        continue;
+      }
+      claimedBy.set(claim.key, name);
+    }
+    kept.set(name, route);
+  }
+  return kept;
+}
+
 /**
  * Task 9's validation stage — deliberately NOT in the Task 8 parser, because a throw there is
  * swallowed by `loadTomlSection`'s bare catch and silently reverts the WHOLE `[llm]` section to
@@ -68,26 +99,18 @@ function dropLlamacppBaseUrlCollisions(
   localRoutes: ReadonlyMap<string, NimbusLlmLocalRoute>,
   logger: RouteValidationLogger,
 ): Map<string, NimbusLlmLocalRoute> {
-  const kept = new Map<string, NimbusLlmLocalRoute>();
-  const claimedBy = new Map<string, string>(); // resolved llamacpp base URL -> first entry name
-  for (const [name, route] of localRoutes) {
-    if (route.runtime === "llamacpp") {
-      const resolved = resolveBaseUrl(route.runtime, route.baseUrl);
-      const existing = claimedBy.get(resolved);
-      if (existing !== undefined) {
-        logger.warn(
-          `[llm] dropping [llm.local.${name}]: llamacpp base URL "${resolved}" is already ` +
-            `claimed by [llm.local.${existing}] — a llama.cpp server reports one model for the ` +
-            "whole process, so two routes at the same URL would report different model names " +
-            "against identical weights",
-        );
-        continue;
-      }
-      claimedBy.set(resolved, name);
-    }
-    kept.set(name, route);
-  }
-  return kept;
+  return keepFirstClaimant(localRoutes, logger, (route) => {
+    if (route.runtime !== "llamacpp") return undefined;
+    const resolved = resolveBaseUrl(route.runtime, route.baseUrl);
+    return {
+      key: resolved,
+      dropped: (name, existing) =>
+        `[llm] dropping [llm.local.${name}]: llamacpp base URL "${resolved}" is already ` +
+        `claimed by [llm.local.${existing}] — a llama.cpp server reports one model for the ` +
+        "whole process, so two routes at the same URL would report different model names " +
+        "against identical weights",
+    };
+  });
 }
 
 /**
@@ -107,24 +130,17 @@ function dropDuplicateRouteIds(
   localRoutes: ReadonlyMap<string, NimbusLlmLocalRoute>,
   logger: RouteValidationLogger,
 ): Map<string, NimbusLlmLocalRoute> {
-  const kept = new Map<string, NimbusLlmLocalRoute>();
-  const claimedBy = new Map<string, string>(); // route id -> first entry name
-  for (const [name, route] of localRoutes) {
+  return keepFirstClaimant(localRoutes, logger, (route) => {
     const routeId = makeRouteId(route.runtime === "llamacpp" ? "llamacpp" : "ollama", route.model);
-    const existing = claimedBy.get(routeId);
-    if (existing !== undefined) {
-      logger.warn(
+    return {
+      key: routeId,
+      dropped: (name, existing) =>
         `[llm] dropping [llm.local.${name}]: route id "${routeId}" is already claimed by ` +
-          `[llm.local.${existing}] — a route is keyed on (runtime, model), so two entries ` +
-          "naming the same pair are one route; keeping the first, and the later entry's " +
-          "base_url is NOT used",
-      );
-      continue;
-    }
-    claimedBy.set(routeId, name);
-    kept.set(name, route);
-  }
-  return kept;
+        `[llm.local.${existing}] — a route is keyed on (runtime, model), so two entries ` +
+        "naming the same pair are one route; keeping the first, and the later entry's " +
+        "base_url is NOT used",
+    };
+  });
 }
 
 /**
@@ -198,6 +214,23 @@ function dropUnresolvableRoutePriorityEntries(
   return kept;
 }
 
+/** The built-in Ollama route's models, first choice first; see {@link PREVIOUS_DEFAULT_LOCAL_MODEL}. */
+function builtInOllamaModels(llmToml: NimbusLlmToml, effectiveLocalModel: string): string[] {
+  return llmToml.localModelConfigured === true
+    ? [effectiveLocalModel]
+    : [effectiveLocalModel, PREVIOUS_DEFAULT_LOCAL_MODEL];
+}
+
+/**
+ * The built-in llama.cpp route's model. Only a label (the server answers with the weights it was
+ * started with), so with no `local_model` it keeps the name it has always had: a `route_priority`
+ * or `[llm.tasks]` entry naming `llamacpp/llama3.2` would otherwise be dropped, and the next route
+ * in that list may be a hosted one.
+ */
+function builtInLlamacppModel(llmToml: NimbusLlmToml): string {
+  return llmToml.localModelConfigured === true ? llmToml.localModel : PREVIOUS_DEFAULT_LOCAL_MODEL;
+}
+
 /** Load the [llm] config from the active TOML, apply the model overrides, and build the provider
  *  registry — one route per `[llm.local.<name>]` entry when any are configured, else today's two
  *  built-in Ollama + llama.cpp providers (unchanged behaviour). Also runs the validation Task 8
@@ -242,7 +275,10 @@ export async function buildLlmRegistryFromToml(
       ? [...validatedLocalRoutes.values()].map((route) =>
           makeRouteId(route.runtime === "llamacpp" ? "llamacpp" : "ollama", route.model),
         )
-      : [makeRouteId("ollama", effectiveLocalModel), makeRouteId("llamacpp", effectiveLocalModel)];
+      : [
+          ...builtInOllamaModels(llmToml, effectiveLocalModel).map((m) => makeRouteId("ollama", m)),
+          makeRouteId("llamacpp", builtInLlamacppModel(llmToml)),
+        ];
 
   // REMOTE route ids belong in this set too, and leaving them out was a real bug: the vendor
   // loop registers them AFTER the router is constructed, but `routePriority` is frozen into
@@ -339,10 +375,13 @@ function registerLocalRoutes(
     return;
   }
 
-  llmRegistry.addRoute(
-    new OllamaProvider(OLLAMA_DEFAULT_BASE_URL, effectiveLocalModel, llmToml.localContextTokens),
-    effectiveLocalModel,
-  );
+  for (const model of builtInOllamaModels(llmToml, effectiveLocalModel)) {
+    llmRegistry.addRoute(
+      new OllamaProvider(OLLAMA_DEFAULT_BASE_URL, model, llmToml.localContextTokens),
+      model,
+    );
+  }
+  const llamacppModel = builtInLlamacppModel(llmToml);
   const llamacppBaseUrl = llmToml.llamacppServerPath.trim();
   // The legacy single-route path reaches the same hazard through a different key: an
   // `[llm] llamacpp_server_path` pointed at a LAN box also produces a non-local provider now,
@@ -353,10 +392,17 @@ function registerLocalRoutes(
         "llama.cpp route as REMOTE: it is excluded when [llm] enforce_air_gap is set",
     );
   }
-  llmRegistry.addRoute(
-    new LlamaCppProvider(llamacppBaseUrl === "" ? undefined : llamacppBaseUrl, effectiveLocalModel),
-    effectiveLocalModel,
-  );
+  if (llamacppBaseUrl !== "") {
+    llmRegistry.addRoute(new LlamaCppProvider(llamacppBaseUrl, llamacppModel), llamacppModel);
+    return;
+  }
+  const provider = new LlamaCppProvider(undefined, llamacppModel);
+  const routeId = makeRouteId("llamacpp", llamacppModel);
+  const named =
+    llmToml.routePriority.includes(routeId) ||
+    [...(llmToml.taskPins?.values() ?? [])].includes(routeId);
+  if (named) llmRegistry.addRoute(provider, llamacppModel);
+  else llmRegistry.addUnrequestedRoute(provider, llamacppModel);
 }
 
 /**

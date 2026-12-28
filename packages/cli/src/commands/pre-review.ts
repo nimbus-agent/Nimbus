@@ -2,7 +2,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
 import { safeText } from "./incident-postmortem.ts";
 
@@ -73,7 +73,7 @@ export interface PreReviewDeps {
 }
 
 const DEFAULT_DEPS: PreReviewDeps = {
-  withIpc: (fn) => withGatewayIpc(fn, getCliPlatformPaths()),
+  withIpc: (fn) => withGatewayIpc(fn, getCliBasePaths()),
   stdout: (s) => process.stdout.write(s),
   stderr: (s) => process.stderr.write(s),
 };

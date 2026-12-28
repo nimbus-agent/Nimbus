@@ -1,9 +1,11 @@
 // Rows are written by the REAL mapper, rollup and upsert, never hand-built: a fixture must come from
 // the writer (spec section 5.1).
+
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { costAllocationItem, mapVantageCostRow } from "../connectors/vantage-cost-mapping.ts";
+import { mapRawVantageCostRow } from "../connectors/testing/cost-kit-test-helpers.ts";
+import { costAllocationItem } from "../connectors/vantage-cost-mapping.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
@@ -38,7 +40,7 @@ function vendorRows(service: string, days: readonly number[], amount = 10): unkn
 
 function index(db: Database, rows: readonly unknown[], maxSeries = 500): void {
   const points = rows
-    .map((r) => mapVantageCostRow(r, CTX))
+    .map((r) => mapRawVantageCostRow(r, CTX))
     .filter((p): p is CostPoint => p !== null);
   const rolled = rollUpCostPoints(points, {
     service: "vantage",

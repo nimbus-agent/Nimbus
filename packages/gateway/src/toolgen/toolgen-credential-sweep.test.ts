@@ -126,10 +126,10 @@ describe("sweepToolgenCredentials", () => {
   });
 });
 
-// Fix round 1: the boot call site (`platform/assemble.ts`) awaits `createPlatformServices()`
-// unguarded, so a bare `sweepToolgenCredentials` throwing here would abort the ENTIRE gateway boot
+// Fix round 1: the boot call site (`platform/assemble/toolgen-boot.ts`) runs inside an unguarded
+// `createPlatformServices()`, so a bare `sweepToolgenCredentials` throwing here would abort the ENTIRE gateway boot
 // over a bookkeeping pass. `sweepToolgenCredentialsOrWarn` is the guard, mirroring
-// `assemble.ts`'s `appendBootMarkerOrWarn` / `reconcileOrphanedCuSessionsOrWarn`.
+// `boot-misc.ts`'s `appendBootMarkerOrWarn` / `reconcileOrphanedCuSessionsOrWarn`.
 describe("sweepToolgenCredentialsOrWarn", () => {
   test("a throwing Vault (locked/inaccessible OS keychain) does not propagate — it warns instead", async () => {
     const { logger, warnCalls } = fakeLogger();

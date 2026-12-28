@@ -11,6 +11,8 @@
  * they change on most syncs and carry no state.
  */
 
+import { issueType, TRACKERS } from "../trackers/registry.ts";
+
 /** A tracked key. `always`: the mapper writes it on EVERY upsert, so an absent key means null (a change). */
 export type HistoryKey = { readonly key: string; readonly always?: true };
 
@@ -130,18 +132,13 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
       tracks: false,
     }),
   ],
-  [
-    "github:issue",
-    spec({ keys: [{ key: "state" }, { key: "due_at_ms" }], born: null, tracks: true }),
-  ],
-  [
-    "jira:issue",
-    spec({ keys: TICKET_KEYS, born: { key: "created_at_ms", kind: "ms" }, tracks: true }),
-  ],
-  [
-    "linear:issue",
-    spec({ keys: TICKET_KEYS, born: { key: "created_at_ms", kind: "ms" }, tracks: true }),
-  ],
+  // Every tracker's tickets (`trackers/registry.ts`). Only the shared-key rows carry a creation time.
+  ...TRACKERS.map((t): [string, ItemHistorySpec] => [
+    issueType(t),
+    t.open === "status_category"
+      ? spec({ keys: TICKET_KEYS, born: { key: "created_at_ms", kind: "ms" }, tracks: true })
+      : spec({ keys: [{ key: "state" }, { key: "due_at_ms" }], born: null, tracks: true }),
+  ]),
   [
     "sentry:error_issue",
     spec({
@@ -164,6 +161,12 @@ export const ITEM_HISTORY_SPECS: ReadonlyMap<string, ItemHistorySpec> = new Map(
       born: { key: "firstSeenAt", kind: "iso" },
       tracks: false,
     }),
+  ],
+  [
+    // A package.json entry (Phase 12 slice 8, W9): the sync overwrites it in place on a bump, so `version` is the
+    // only record of its past. No creation time in the manifest; the sync stamps `modifiedAt` every pass.
+    "filesystem:dependency",
+    spec({ keys: [{ key: "version", always: true }], born: null, tracks: false }),
   ],
   [
     "bigeye:data_quality_test",

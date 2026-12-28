@@ -1,9 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { enforceCommonGate } from "./_lib/gate-commons.ts";
-import type { SessionConsentCache } from "./consent-cache.ts";
+import { type CommonGateContext, enforceCommonGate } from "./_lib/gate-commons.ts";
 import { appendFederationAudit } from "./federation-audit.ts";
-import type { NamespaceStore } from "./namespace-store.ts";
-import type { ConsentPrompter } from "./query-gate.ts";
 import type { FederationWireError } from "./types.ts";
 
 export interface FederationAuditEntry {
@@ -36,16 +33,7 @@ export function exportFederationAudit(
   }));
 }
 
-export interface AuditExportGateCtx {
-  readonly db: Database;
-  readonly store: NamespaceStore;
-  readonly consentCache: SessionConsentCache;
-  readonly prompt: ConsentPrompter;
-  readonly consentTimeoutMs: number;
-  readonly now?: () => number;
-  /** I18: when identity is enabled, the answerer's own operator identity must be valid to federate. */
-  readonly identity?: { readonly enabled: boolean; readonly isOperatorValid: () => boolean };
-}
+export type AuditExportGateCtx = CommonGateContext;
 
 export interface InboundAuditExport {
   readonly peerId: string;

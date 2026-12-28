@@ -22,8 +22,8 @@ saw. The security core is one function, `standingRuleStep`, called from one plac
 
 ## Workflow steps (SA2) — `automation/`
 
-A saved workflow (`workflow-store.ts`, V9) holds `run` (model prompt), `query` and `write` steps (`workflow-steps.ts`, types
-`RunWorkflowStep | QueryWorkflowStep | WriteWorkflowStep`). A `query` is a closed declared form (`declared-query.ts`: service, type, bound
+A saved workflow (`workflow-store.ts`, V9) holds `run` (model prompt), `query` and `write` steps (parsed by `workflow-steps.ts`; types
+`RunWorkflowStep | QueryWorkflowStep | WriteWorkflowStep` in `workflow-steps/types.ts`). A `query` is a closed declared form (`declared-query.ts`: service, type, bound
 predicates, plain select column, required limit <= `QUERY_LIMIT_MAX` 500) run as one bound SELECT over the local index. A `write` names ONE
 wave 2 or 3 connector write and takes each input as a constant or an id an earlier query selected, never a `run` step's output. Validated at
 `workflow.save` and again at every run. A workflow with no `run` step needs no model. Every write goes through
@@ -44,14 +44,14 @@ Rule = ONE write step of ONE workflow at one content hash, expiry 1–90 days (3
 are the LOCAL owner's approval on a `cli` connection through an executor with no delegation, honoured only for `answerSource: "human"`
 (`--yes`, scripts and old clients are refused). Pause, revoke and dismiss narrow and need no approval. Store: `standing/standing-rule-store.ts`
 (V88; the only file naming the tables, D44(b)); RPC `ipc/standing-rpc.ts` (whole `standing` namespace off the LAN; renderer allowlist names
-`standing.list|show|fires|pause|revoke|suggestions|dismissSuggestion` only). `[standing]` config: `config/standing-toml.ts` (`standing_approvals` lockoff; absent = off).
+`standing.list|show|fires|pause|revoke|suggestions|dismissSuggestion` only). `[standing] suggest_after`: `config/standing-toml.ts`. The `standing_approvals` lockoff is org policy (`[policy.capabilities.ai_v2]`, `standing/standing-rule-capability.ts`; unreadable policy = off).
 
 `standingRuleStep` runs once in `approvalPhase`, after the confirm phase and BEFORE a delegate or the owner is asked, in nine named steps
 (policy; `owner_workflow` provenance with no `origin`; every row of the type wave 2 or 3 and not bound/typed-confirm/refused/never-offered;
 payload exactly the row's tool and input; every field a constant or declared-query id; a live rule for that workflow id, hash, step, tool, in window;
 scope and constants equal; the shared door refusals `modelWriteRefusal` on the actual input; `claimFire`: one conditional UPDATE plus the fire insert in
 ONE transaction). A hit is recorded `standing_approved` in the audit row and the egress row (both carry rule and fire ids, appended BEFORE dispatch);
-`nimbus audit standing [<rule>]` lists fires. The executor's 8th constructor parameter `ToolExecutorExtras = { beforeState?, standingRules? }`;
+`nimbus audit standing [<rule>]` lists fires. The executor's 8th constructor parameter `ToolExecutorExtras` carries `beforeState` and `standingRules` (among others);
 only the two workflow write executors supply `standingRules` (D44(e)). A failed append after a claim dispatches nothing and the claim stays consumed.
 A rule may cover a guarded write only when every comparison is false at count zero (`guardRequiresPresence`: rule creation, resume, learning).
 
@@ -91,7 +91,7 @@ never creates, widens or approves anything; `nimbus approve add --from-suggestio
 3. Any new executor that approves by rule must be built only in `newWorkflowWriteExecutor` (D44(e)); never pass `standingRules:` elsewhere.
 4. A new `answerSource` or client kind consumer must treat the value as client-reported on the local socket.
 5. New table or column: `nimbus-db-migrations`; writer confined with a D44 clause and a red fixture; `standing` stays LAN-forbidden.
-6. Update `docs/SECURITY-INVARIANTS.md` I55, `docs/cli-reference.md`, `docs/schema-reference.md`, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md` in the same PR.
+6. Update `docs/SECURITY-INVARIANTS.md` I55, `docs/cli/workflows.md`, `docs/cli/coding-agents.md`, `docs/schema-reference.md`, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md` in the same PR.
 
 ## Pitfalls
 

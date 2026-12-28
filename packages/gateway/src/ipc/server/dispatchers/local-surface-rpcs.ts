@@ -1,11 +1,8 @@
-import pino from "pino";
 import { asRecord } from "../../../connectors/unknown-record.ts";
-import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
-import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
-import type { ConnectorDispatcher } from "../../../engine/types.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../../index/local-index.ts";
 import { processListeners } from "../../../locality/listener-registry.ts";
 import { activePackSuggestedConnectors } from "../../../packs/pack-install.ts";
+import { scrubbedPino } from "../../../platform/gateway-log-file.ts";
 import { GATEWAY_VERSION } from "../../../version.ts";
 import { CatalogRpcError, dispatchCatalogRpc } from "../../catalog-rpc.ts";
 import { dispatchChatopsRpc } from "../../chatops-rpc.ts";
@@ -19,11 +16,13 @@ import {
 import { dispatchIndexRegraphRpc, IndexRegraphRpcError } from "../../index-regraph-rpc.ts";
 import { generatePairingCode } from "../../lan-pairing.ts";
 import { dispatchLocalityRpc, LocalityRpcError } from "../../locality-rpc.ts";
+import { dispatchPolicyFreezeRpc } from "../../policy-freeze-rpc.ts";
 import { dispatchPolicyRpc, PolicyRpcError } from "../../policy-rpc.ts";
 import { dispatchProfileRpc, ProfileRpcError } from "../../profile-rpc.ts";
 import { secretResult } from "../../proof/secret-result.ts";
 import { dispatchTourRpc, TourRpcError } from "../../tour-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
+import { buildGateOnlyExecutor } from "../gate-only-executor.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
 export async function tryDispatchIndexDemoSymbolRpc(
@@ -52,8 +51,9 @@ export async function tryDispatchIndexDemoSymbolRpc(
 }
 
 /**
- * `tour.plan` — `nimbus wow`'s guided tour of the real local index. LAN-forbidden (I5) and absent
- * from the Tauri allowlist (I7): it is a CLI onboarding affordance, matching `index.demoSymbol`.
+ * `tour.plan` — `nimbus wow`'s guided tour of the real local index, also read by the VS Code
+ * extension's *Show a Tour…* (which may pass `root`). LAN-forbidden (I5) and absent from the Tauri
+ * allowlist (I7), matching `index.demoSymbol`.
  */
 export async function tryDispatchTourRpc(
   ctx: ServerCtx,
@@ -76,7 +76,7 @@ export async function tryDispatchTourRpc(
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof TourRpcError) {
-      throw new RpcMethodError(e.rpcCode, e.message);
+      throw new RpcMethodError(e.rpcCode, e.message, e.rpcData);
     }
     throw e;
   }
@@ -214,7 +214,7 @@ export async function tryDispatchIndexRegraphRpc(
     const out = await dispatchIndexRegraphRpc(method, params, {
       db: ctx.options.localIndex.getDatabase(),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-      logger: pino({ level: "info" }),
+      logger: scrubbedPino({ level: "info" }),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {
@@ -230,6 +230,7 @@ export async function tryDispatchFilesystemRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId?: string,
 ): Promise<unknown> {
   if (!method.startsWith("filesystem.")) return phase4RpcSkipped;
   if (ctx.options.configDir === undefined) {
@@ -238,6 +239,8 @@ export async function tryDispatchFilesystemRpc(
   try {
     const out = await dispatchFilesystemRpc(method, params, {
       configDir: ctx.options.configDir,
+      db: ctx.options.localIndex?.getDatabase(),
+      clientKind: clientId === undefined ? undefined : ctx.getClientKind(clientId),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {
@@ -292,23 +295,11 @@ export async function tryDispatchDataRpc(
   if (!method.startsWith("data.")) return phase4RpcSkipped;
   try {
     const rpcPlatform = dataRpcPlatform(process.platform);
-    const stubDispatcher: ConnectorDispatcher = {
-      dispatch(): Promise<unknown> {
-        return Promise.reject(new Error("IPC-native gate does not dispatch to MCP"));
-      },
-    };
-    // I29: gate-only executor — local mutation, no connector dispatch, so no egress to ledger.
+    const index = ctx.options.localIndex;
     const toolExecutor =
-      ctx.options.localIndex === undefined
+      index === undefined
         ? undefined
-        : new ToolExecutor(
-            bindConsentChannel(ctx.consentImpl, clientId),
-            ctx.options.localIndex,
-            stubDispatcher,
-            undefined,
-            NULL_EGRESS_SINK,
-            ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
-          );
+        : buildGateOnlyExecutor(ctx, index, clientId, "IPC-native gate does not dispatch to MCP");
     const out = await dispatchDataRpc(method, params, {
       index: ctx.options.localIndex,
       vault: ctx.options.vault,
@@ -351,6 +342,13 @@ function handleLanLocalRpc(ctx: ServerCtx, method: string, params: unknown): unk
   switch (method) {
     case "lan.openPairingWindow": {
       const pw = requireLanPairingWindow(ctx);
+      const { lanServer } = ctx.options;
+      if (lanServer !== undefined && lanServer.listenAddr() === undefined) {
+        throw new RpcMethodError(
+          -32603,
+          "The LAN listener is stopped, so no other computer could use a pairing code. `nimbus panic` stops it; restart the gateway, then run `nimbus lan open` again.",
+        );
+      }
       const pairingCode = generatePairingCode();
       pw.open(pairingCode);
       const expiresAt = pw.getExpiresAt() ?? Date.now();
@@ -416,11 +414,19 @@ export async function tryDispatchPolicyRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   // policy.* + the team.purge GDPR entrypoint share one dependency seam.
   if (!method.startsWith("policy.") && method !== "team.purge") return phase4RpcSkipped;
   if (ctx.options.policyRpcCtx === undefined) return phase4RpcSkipped;
   try {
+    // policy.freeze is an owner write: checked against the CONNECTION's kind, never a param (I63).
+    const freeze = await dispatchPolicyFreezeRpc(
+      method,
+      ctx.getClientKind(clientId),
+      ctx.options.policyRpcCtx,
+    );
+    if (freeze.kind === "hit") return freeze.value;
     const out = await dispatchPolicyRpc(method, params, ctx.options.policyRpcCtx);
     if (out.kind === "hit") return out.value;
   } catch (e) {

@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MCPClient } from "@mastra/mcp";
@@ -9,11 +9,16 @@ import type { NimbusVault } from "../vault/nimbus-vault.ts";
 // The success path of `spawnChatopsBotToolAndCall` constructs a REAL `MCPClient` (no injection
 // seam by design). To cover that construction + the `runBotToolCall` hand-off WITHOUT opening a
 // connector subprocess, mock `@mastra/mcp` — the same canonical pattern used by
-// `test/unit/connectors/lazy-mesh/connector-spawns.test.ts`. The mock captures the constructor
+// `test/unit/connectors/lazy-mesh/connector-spawns.test-helpers.ts`. The mock captures the constructor
 // args (so the spawned id can be asserted) and serves a fixed tool map through `listTools`, keyed
 // the way the real client keys it: `<server>_<tool>`, the bot spawn naming its server `slack` /
 // `teams` — so `slack_chat_post` is listed as `slack_slack_chat_post`.
 const capturedClients: Array<{ id: string; servers: Record<string, ServerSpec> }> = [];
+
+const realMastraMcp = { ...(await import("@mastra/mcp")) };
+afterAll(() => {
+  mock.module("@mastra/mcp", () => realMastraMcp);
+});
 
 mock.module("@mastra/mcp", () => ({
   MCPClient: class MockMCPClient {

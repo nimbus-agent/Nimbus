@@ -20,13 +20,6 @@ const noAppend = (): { rowHash: string } | undefined => undefined;
 
 const driveCandidate: MediaCandidate = BASE;
 
-const photosCandidate: MediaCandidate = {
-  ...BASE,
-  itemId: "google_photos:p1",
-  service: "google_photos",
-  externalId: "p1",
-};
-
 const onedriveCandidate: MediaCandidate = {
   ...BASE,
   itemId: "onedrive:o1",
@@ -37,7 +30,7 @@ const onedriveCandidate: MediaCandidate = {
 describe("resolveCloudByteUrl", () => {
   test("drive needs no round-trip — the URL is constructed from the external id", async () => {
     let called = false;
-    const r = await resolveCloudByteUrl(driveCandidate, false, {
+    const r = await resolveCloudByteUrl(driveCandidate, {
       bearerFor: async () => "tok",
       appendEgress: noAppend,
       fetchFn: async () => {
@@ -53,54 +46,10 @@ describe("resolveCloudByteUrl", () => {
     });
   });
 
-  test("a rendition preference makes no difference to a Drive URL — driveByteUrl takes none", async () => {
-    const deps = {
-      bearerFor: async () => "tok",
-      fetchFn: async () => new Response("{}"),
-      appendEgress: noAppend,
-    };
-    const withRenditions = await resolveCloudByteUrl(driveCandidate, true, deps);
-    const without = await resolveCloudByteUrl(driveCandidate, false, deps);
-    const expected = {
-      kind: "constructed",
-      url: "https://www.googleapis.com/drive/v3/files/1AbC?alt=media&supportsAllDrives=true",
-      bearer: true,
-    } as const;
-    expect(withRenditions).toEqual(expected);
-    expect(without).toEqual(expected);
-  });
-
-  test("photos RE-RESOLVES baseUrl rather than trusting the indexed one, over an authenticated, non-redirect-following request", async () => {
-    let requested = "";
-    let init: RequestInit | undefined;
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
-      bearerFor: async () => "photos-tok",
-      appendEgress: noAppend,
-      fetchFn: async (u, i) => {
-        requested = u;
-        init = i;
-        return new Response(JSON.stringify({ baseUrl: "https://lh3.example/fresh" }));
-      },
-    });
-    expect(requested).toBe("https://photoslibrary.googleapis.com/v1/mediaItems/p1");
-    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer photos-tok");
-    expect(init?.redirect).toBe("manual");
-    expect(r).toEqual({ kind: "provider", url: "https://lh3.example/fresh", bearer: false });
-  });
-
-  test("photos with no baseUrl in the response is a fetch_miss, not a crash", async () => {
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
-      bearerFor: async () => "tok",
-      appendEgress: noAppend,
-      fetchFn: async () => new Response(JSON.stringify({ id: "p1" })),
-    });
-    expect(r).toEqual({ error: "fetch_miss" });
-  });
-
   test("onedrive reads @microsoft.graph.downloadUrl, over an authenticated, non-redirect-following request", async () => {
     let requested = "";
     let init: RequestInit | undefined;
-    const r = await resolveCloudByteUrl(onedriveCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => "od-tok",
       appendEgress: noAppend,
       fetchFn: async (u, i) => {
@@ -118,7 +67,7 @@ describe("resolveCloudByteUrl", () => {
   });
 
   test("onedrive with no downloadUrl in the response is a fetch_miss, not a crash", async () => {
-    const r = await resolveCloudByteUrl(onedriveCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => "tok",
       appendEgress: noAppend,
       fetchFn: async () => new Response(JSON.stringify({ id: "o1" })),
@@ -126,9 +75,21 @@ describe("resolveCloudByteUrl", () => {
     expect(r).toEqual({ error: "fetch_miss" });
   });
 
+  test("an item of the removed google_photos connector resolves nothing", async () => {
+    const r = await resolveCloudByteUrl(
+      { ...onedriveCandidate, itemId: "google_photos:p1", service: "google_photos" },
+      {
+        bearerFor: async () => "tok",
+        appendEgress: noAppend,
+        fetchFn: async () => new Response("{}"),
+      },
+    );
+    expect(r).toEqual({ error: "unresolvable_modality" });
+  });
+
   test("a missing credential is not_configured, and no request is made", async () => {
     let called = false;
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => null,
       appendEgress: noAppend,
       fetchFn: async () => {
@@ -141,16 +102,19 @@ describe("resolveCloudByteUrl", () => {
   });
 
   test("an unknown service resolves nothing rather than guessing", async () => {
-    const r = await resolveCloudByteUrl({ ...photosCandidate, service: "dropbox" }, false, {
-      bearerFor: async () => "tok",
-      appendEgress: noAppend,
-      fetchFn: async () => new Response("{}"),
-    });
+    const r = await resolveCloudByteUrl(
+      { ...onedriveCandidate, service: "dropbox" },
+      {
+        bearerFor: async () => "tok",
+        appendEgress: noAppend,
+        fetchFn: async () => new Response("{}"),
+      },
+    );
     expect(r).toEqual({ error: "unresolvable_modality" });
   });
 
   test("a 429 is reported as rate_limited, distinct from any other failure", async () => {
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => "tok",
       appendEgress: noAppend,
       fetchFn: async () => new Response("rate limited", { status: 429 }),
@@ -159,7 +123,7 @@ describe("resolveCloudByteUrl", () => {
   });
 
   test("a non-429 error status is a fetch_miss", async () => {
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => "tok",
       appendEgress: noAppend,
       fetchFn: async () => new Response("server error", { status: 500 }),
@@ -168,7 +132,7 @@ describe("resolveCloudByteUrl", () => {
   });
 
   test("a 200 whose body is not JSON at all is a fetch_miss, not an uncaught throw", async () => {
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => "tok",
       appendEgress: noAppend,
       fetchFn: async () => new Response("<html>not json</html>"),
@@ -177,7 +141,7 @@ describe("resolveCloudByteUrl", () => {
   });
 
   test("a transport failure from fetchFn itself is a fetch_miss, not an uncaught throw", async () => {
-    const r = await resolveCloudByteUrl(photosCandidate, false, {
+    const r = await resolveCloudByteUrl(onedriveCandidate, {
       bearerFor: async () => "tok",
       appendEgress: noAppend,
       fetchFn: async () => {
@@ -191,7 +155,7 @@ describe("resolveCloudByteUrl", () => {
     test("one row is appended BEFORE the credentialed request fires", async () => {
       const order: string[] = [];
       const rows: Array<{ destination: string; method: string }> = [];
-      const r = await resolveCloudByteUrl(photosCandidate, false, {
+      const r = await resolveCloudByteUrl(onedriveCandidate, {
         bearerFor: async () => "tok",
         appendEgress: (row) => {
           order.push("append");
@@ -200,43 +164,35 @@ describe("resolveCloudByteUrl", () => {
         },
         fetchFn: async () => {
           order.push("fetch");
-          return new Response(JSON.stringify({ baseUrl: "https://lh3.example/fresh" }));
+          return new Response(
+            JSON.stringify({ "@microsoft.graph.downloadUrl": "https://x.sharepoint.test/fresh" }),
+          );
         },
       });
       // Ordering, not merely presence: a row appended AFTER the request would leave a window in
       // which a credentialed call had gone out unrecorded.
       expect(order).toEqual(["append", "fetch"]);
-      expect(rows).toEqual([{ destination: "google_photos", method: "media.resolveByteUrl" }]);
-      expect(r).toEqual({ kind: "provider", url: "https://lh3.example/fresh", bearer: false });
-    });
-
-    test("onedrive's round-trip appends under its own service id", async () => {
-      const rows: Array<{ destination: string; method: string }> = [];
-      await resolveCloudByteUrl(onedriveCandidate, false, {
-        bearerFor: async () => "tok",
-        appendEgress: (row) => {
-          rows.push(row);
-          return { rowHash: "h" };
-        },
-        fetchFn: async () =>
-          new Response(
-            JSON.stringify({ "@microsoft.graph.downloadUrl": "https://x.sharepoint.test/d" }),
-          ),
-      });
       expect(rows).toEqual([{ destination: "onedrive", method: "media.resolveByteUrl" }]);
+      expect(r).toEqual({
+        kind: "provider",
+        url: "https://x.sharepoint.test/fresh",
+        bearer: false,
+      });
     });
 
     test("a throwing appender ABORTS — the request is never made (fail-closed)", async () => {
       let called = false;
       await expect(
-        resolveCloudByteUrl(photosCandidate, false, {
+        resolveCloudByteUrl(onedriveCandidate, {
           bearerFor: async () => "tok",
           appendEgress: () => {
             throw new Error("ledger append failed");
           },
           fetchFn: async () => {
             called = true;
-            return new Response(JSON.stringify({ baseUrl: "https://lh3.example/fresh" }));
+            return new Response(
+              JSON.stringify({ "@microsoft.graph.downloadUrl": "https://x.sharepoint.test/fresh" }),
+            );
           },
         }),
       ).rejects.toThrow("ledger append failed");
@@ -249,7 +205,7 @@ describe("resolveCloudByteUrl", () => {
     test("the Drive arm makes no round-trip and appends NOTHING here", async () => {
       let appends = 0;
       let called = false;
-      const r = await resolveCloudByteUrl(driveCandidate, false, {
+      const r = await resolveCloudByteUrl(driveCandidate, {
         bearerFor: async () => "tok",
         appendEgress: () => {
           appends += 1;
@@ -271,7 +227,7 @@ describe("resolveCloudByteUrl", () => {
 
     test("a missing credential appends nothing — no request was ever possible", async () => {
       let appends = 0;
-      const r = await resolveCloudByteUrl(photosCandidate, false, {
+      const r = await resolveCloudByteUrl(onedriveCandidate, {
         bearerFor: async () => null,
         appendEgress: () => {
           appends += 1;
@@ -285,14 +241,17 @@ describe("resolveCloudByteUrl", () => {
 
     test("an unknown service appends nothing", async () => {
       let appends = 0;
-      const r = await resolveCloudByteUrl({ ...photosCandidate, service: "dropbox" }, false, {
-        bearerFor: async () => "tok",
-        appendEgress: () => {
-          appends += 1;
-          return { rowHash: "h" };
+      const r = await resolveCloudByteUrl(
+        { ...onedriveCandidate, service: "dropbox" },
+        {
+          bearerFor: async () => "tok",
+          appendEgress: () => {
+            appends += 1;
+            return { rowHash: "h" };
+          },
+          fetchFn: async () => new Response("{}"),
         },
-        fetchFn: async () => new Response("{}"),
-      });
+      );
       expect(r).toEqual({ error: "unresolvable_modality" });
       expect(appends).toBe(0);
     });

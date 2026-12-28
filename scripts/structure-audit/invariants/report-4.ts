@@ -3,18 +3,26 @@
 
 import { CO_OWNED_ENTITY_TYPES } from "../../../packages/gateway/src/graph/relationship-graph.ts";
 import type { FileEntry, Mode } from "./_shared.ts";
+import { checkAccessReview } from "./access-review.ts";
 import { checkClipFetchAppenderConfinement } from "./clip-fetch-egress.ts";
 import { checkCostLineConfinement } from "./cost-line.ts";
+import { checkDepsReadConfinement } from "./deps-read.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
+import { checkHoneytokenSites } from "./honeytoken-sites.ts";
+import { checkIacAwsCredentialConfinement } from "./iac-aws-credential.ts";
 import { checkIacCostAppenderConfinement } from "./iac-cost-egress.ts";
+import { checkIdentityEvents } from "./identity-events.ts";
 import {
   checkBrokeredFetchLiteralConfinement,
   checkGeneratedManifestConfinement,
 } from "./migration-capture-toolgen.ts";
 import { checkPdfExtractRoleConfinement } from "./pdf-extract-role.ts";
+import { checkProfilePaths } from "./profile-paths.ts";
 import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
+import { checkSealedVaultConfinement } from "./sealed-vault.ts";
+import { checkServiceErasure } from "./service-erasure.ts";
 import {
   checkFlatUpsertGraphEntityCoOwnedTypes,
   checkListenerRegistryConfinement,
@@ -22,7 +30,9 @@ import {
   checkSqliteRuntimeInit,
   checkToolgenVaultKeyConfinement,
 } from "./sqlite-listeners-egress-graph.ts";
+import { checkSupplyChain } from "./supply-chain.ts";
 import { checkTrivyAppenderConfinement } from "./trivy-egress.ts";
+import { checkWriteTransactions } from "./write-transactions.ts";
 
 export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): number {
   let exit = 0;
@@ -168,6 +178,96 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D24 repo_file written outside its store (rule repo-file-confined) - only servicecatalog/repo-file-store.ts writes it, reached from sync through sync/repo-file-capabilities.ts: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkDepsReadConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D53 the deps-update upstream read built, spelled or wired outside engine/deps-read.ts, agents/_lib/deps-upstream.ts and its executor wiring, the reader reaching the network itself, or the deps-watch pass (agents/_lib/deps-watch*.ts) naming the reader or importing chatops/connectors/egress/federation/share or a network module (rule ${e.rule}); I66 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkIacAwsCredentialConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D54 an iac child's AWS credential or the HashiCorp Vault token read, or a credential request ledgered, outside connectors/lazy-mesh/iac-runner/iac-jit-{aws,vault}.ts (rule ${e.rule}); I68 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkHoneytokenSites(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D55 a place a planted decoy could leave through no longer looks for one, or a gateway logger built without scrubbedPino (rule ${e.rule}); I69 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkSupplyChain(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D56 the supply-chain evidence reached, stored or read outside its one module (rule ${e.rule}); I70 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkSealedVaultConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D57 the sealed vault or the machine key opened outside vault/factory.ts and the setup role, or CREDENTIALS_DIRECTORY read elsewhere (rule ${e.rule}); I71 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkAccessReview(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D58 the access review runs another AWS command, or its rows are written or read outside their one module (rule ${e.rule}); I72 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkIdentityEvents(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D59 Okta's events stored, read or indexed outside their one table and its doors (rule ${e.rule}); I73 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkServiceErasure(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D24 a service's rows are erased outside the one list (rule ${e.rule}) - connector remove and data delete both go through eraseServiceRows (index/service-erasure.ts), and only it deletes a service's items: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkProfilePaths(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::a file outside the list names runtimeDir or baseConfigDir, or works out the active profile outside the path resolver (rule ${e.rule}, scripts/structure-audit/invariants/profile-paths.ts): ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkWriteTransactions(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::a transaction opened on the handle can fail at once with "database is locked"; use dbTransaction, or dbDeferredTransaction when it only reads (rule ${e.rule}, scripts/structure-audit/invariants/write-transactions.ts): ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

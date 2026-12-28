@@ -1,7 +1,6 @@
 // The four agent kits, planned against an in-memory machine (no real home directory).
 import { describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path";
-
 import { AGENT_DOOR_BOUNDS } from "../lib/agent-door-bounds.ts";
 import { applyPlan, pendingEdits } from "./apply.ts";
 import { fakeMachine, HOME, REPO } from "./fake-env.test-helpers.ts";
@@ -20,8 +19,8 @@ const EVERY: Array<[KitId, KitScope]> = KIT_IDS.flatMap((kit) =>
 
 function fileOf(plan: KitPlan, suffix: string) {
   const f = plan.files.find((x) => x.path.endsWith(suffix));
-  if (f === undefined) throw new Error(`no planned file ends with ${suffix}`);
-  return f;
+  if (f !== undefined) return f;
+  throw new Error(`no planned file ends with ${suffix}`);
 }
 
 async function install(m: ReturnType<typeof fakeMachine>, kit: KitId, scope: KitScope) {
@@ -127,7 +126,7 @@ describe("every kit, every scope", () => {
     });
   });
 
-  test("every kit that has an instructions file says the same thing: each steer row, the three owner commands, the bounds", () => {
+  test("every kit that has an instructions file says the same thing: each steer row, every owner command, the bounds", () => {
     const withInstructions: Array<[KitId, KitScope]> = [
       ["codex", "user"],
       ["cursor", "project"],
@@ -145,7 +144,6 @@ describe("every kit, every scope", () => {
 
 describe("claude-code", () => {
   const SETTINGS = join(HOME, ".claude", "settings.json");
-
   test("user scope: the hook and the deny rules go into settings.json; the server is one command the owner runs", () => {
     const plan = planKit("claude-code", fakeMachine().env, "user");
     expect(plan.enforcement).toBe("hook");
@@ -164,24 +162,25 @@ describe("claude-code", () => {
           "Bash(nimbus approvals *)",
           "Bash(nimbus connector writes *)",
           "Bash(nimbus captures *)",
+          "Bash(nimbus guard allow *)",
+          "Bash(nimbus guard reveal *)",
+          "Bash(nimbus guard show *)",
+          "Bash(nimbus guard uninstall *)",
+          "Bash(nimbus honeytoken *)",
+          "Bash(nimbus search *)",
+          "Bash(nimbus ask *)",
+          "Bash(nimbus query *)",
+          "Bash(nimbus people *)",
+          "Bash(nimbus data export *)",
         ],
       },
     });
     expect(plan.manual).toHaveLength(1);
-    expect(plan.manual[0]?.argv).toEqual([
-      "claude",
-      "mcp",
-      "add",
-      "--scope",
-      "user",
-      "nimbus",
-      "--",
-      "nimbus",
-      "mcp-server",
-      "--stdio",
-      "--agent",
-      "claude-code",
-    ]);
+    expect(plan.manual[0]?.argv).toEqual(
+      "claude mcp add --scope user nimbus -- nimbus mcp-server --stdio --agent claude-code".split(
+        " ",
+      ),
+    );
   });
 
   test("CLAUDE_CONFIG_DIR moves the settings file", () => {
@@ -284,7 +283,6 @@ describe("claude-code", () => {
 
 describe("codex", () => {
   const CONFIG = join(HOME, ".codex", "config.toml");
-
   test("the server table, the rules file and the instructions are three owned blocks", () => {
     const plan = planKit("codex", fakeMachine().env, "user");
     expect(plan.enforcement).toBe("rules");
@@ -322,7 +320,9 @@ describe("codex", () => {
       'pattern = ["kubectl", "scale", ["deployment", "deployments", "deploy", "deployment.apps"]],',
     );
     expect(body).toContain('match = ["kubectl scale deployment", "kubectl scale deployment web"],');
-    expect(body).not.toContain('"allow"');
+    // `allow` appears only as a word of `nimbus guard allow`, never as a decision.
+    expect(body).not.toContain('decision = "allow"');
+    expect(body).toContain('pattern = ["nimbus", "guard", "allow"],');
   });
 
   test("the owner's config is kept and the block is appended; CODEX_HOME moves it", async () => {

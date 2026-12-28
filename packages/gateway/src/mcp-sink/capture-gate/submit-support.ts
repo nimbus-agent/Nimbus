@@ -1,6 +1,8 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
 import type { CaptureCapability } from "../capture-capability.ts";
+import { reportActionQueueChanged } from "../capture-queue-changed.ts";
 import {
   type ActionBasis,
   CaptureError,
@@ -82,7 +84,7 @@ export function auditedStep<T>(ctx: SubmitContext, step: () => T): T {
     return step();
   } catch (e) {
     if (e instanceof CaptureError)
-      refuseAudited(ctx.deps, ctx.caller, ctx.kind, ctx.clientLabel, e.code, e.message);
+      refuseAudited(ctx.deps, ctx.caller, ctx.kind, ctx.clientLabel, e.code, e.detail);
     throw e;
   }
 }
@@ -124,13 +126,15 @@ export type SubmitResult = {
   expiresAt?: number;
 };
 
-/** The count-only hook: after commit, and a failing toast never fails a submit. */
+/** The count-only hooks: after commit, and a failing toast or event never fails a submit. */
 export function notifyActionProposed(deps: CaptureGateDeps, now: number): void {
   try {
     deps.onActionProposed?.(deps.store.countPendingActions(now));
   } catch {
     // a missed notification loses nothing: `nimbus approvals` and `nimbus doctor` show the queue
   }
+  // Read at a fresh `now()`: the submit awaited since `now` was taken.
+  reportActionQueueChanged(deps);
 }
 
 /**
@@ -152,7 +156,7 @@ export function writeSubmittedCapture(
   const payloadBytes = Buffer.byteLength(payloadJson, "utf8");
   const state: CaptureState = proposal ? "proposed" : "live";
   const expiresAt = v.kind === "action" ? now + cap.config.actionTtlHours * HOUR_MS : null;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     deps.store.insert({
       id,
       kind,
@@ -203,7 +207,7 @@ export function writeSubmittedCapture(
       timestamp: now,
       sessionId: caller.clientId,
     });
-  })();
+  });
   if (itemId !== null) deps.scheduleEmbedding?.(itemId);
   if (expiresAt === null) return { id, state };
   return { id, state, expiresAt };

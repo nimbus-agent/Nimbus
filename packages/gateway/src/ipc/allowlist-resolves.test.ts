@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import net from "node:net";
 import { platform, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { readTauriBridge } from "../../test/helpers/security-invariants.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { MockVault } from "../vault/mock.ts";
 import { createIpcServer } from "./server/index.ts";
@@ -169,7 +170,7 @@ test("the parsed allowlist matches the Rust size assertion", async () => {
   // Non-vacuity, and it comes first: every assertion below iterates `methods`, so a parse that
   // silently produced an empty or truncated list would report a clean allowlist. The Rust
   // `assert_eq!` is the independent second opinion on the count.
-  const rust = await Bun.file(BRIDGE_RS).text();
+  const rust = await readTauriBridge();
   const asserted = /ALLOWED_METHODS\.len\(\),\s*(\d+)/.exec(rust)?.[1];
   expect(asserted).toBeDefined();
   expect(methods).toHaveLength(Number(asserted));

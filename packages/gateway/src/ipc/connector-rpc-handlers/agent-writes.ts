@@ -6,8 +6,8 @@
 //
 // This module never names the approval table (static D49(b)): every read and write goes through
 // `connectors/connector-writes/door-approval-store.ts`.
-import type { Database } from "bun:sqlite";
 
+import type { Database } from "bun:sqlite";
 import {
   type AgentApprovableRow,
   agentApprovableRows,
@@ -40,6 +40,7 @@ import type {
 } from "../../connectors/connector-writes/types.ts";
 import { USER_MCP_MODEL_ACCESS_CAPABILITY } from "../../connectors/user-mcp-model-capability.ts";
 import { USER_MCP_SERVICE_ID_PATTERN } from "../../connectors/user-mcp-store.ts";
+import { dbTransaction } from "../../db/write.ts";
 import type { ToolExecutor } from "../../engine/executor.ts";
 import { MCP_ACTION_CAPABILITY } from "../../mcp-sink/capture-capability.ts";
 import { APPROVER_BY_KIND } from "../../mcp-sink/capture-client-policy.ts";
@@ -113,14 +114,17 @@ export function refuseAgentWrites(code: string, message: string, rpcCode = -3200
 }
 
 /** Step 1: a gate to ask, and a connection that declared `cli` or `ui` (it says a person is there). */
-export function requireAgentEnableCaller(deps: AgentWritesDeps): ToolExecutor {
+export function requireAgentEnableCaller(
+  deps: AgentWritesDeps,
+  door: "agent" | "model" = "agent",
+): ToolExecutor {
   if (deps.toolExecutor === undefined) {
     throw new ConnectorRpcError(-32603, "connector.writesEnable requires a toolExecutor");
   }
   if (!APPROVER_BY_KIND[deps.clientKind ?? "unknown"]) {
     refuse(
       "ERR_CONNECTOR_WRITES_AGENT_CLIENT",
-      "approving writes for outside agents needs a terminal or desktop connection that declared itself",
+      `approving ${door === "agent" ? "writes for outside agents" : "tools for the model"} needs a terminal or desktop connection that declared itself`,
     );
   }
   return deps.toolExecutor;
@@ -280,11 +284,11 @@ export async function handleAgentWritesEnable(
       : [],
   );
   const now = deps.now();
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     raiseWriteEnablementWave(deps.db, service, maxWave, now);
     if (patterns === undefined) replaceDoorApprovals(deps.db, "agent", service, entries, now);
     else upsertDoorApprovals(deps.db, "agent", service, entries, now);
-  })();
+  });
   return {
     service,
     door: "agent",

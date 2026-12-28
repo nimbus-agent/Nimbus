@@ -3,26 +3,38 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
+import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
 import { buildConnectorWritePreview } from "../connectors/connector-writes/preview.ts";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
 import { consentDisplayPayload, formatConsentPrompt, HITL_REQUIRED } from "../engine/executor.ts";
 import { LocalIndex } from "../index/local-index.ts";
 
+const FROZEN_SET = "packages/gateway/src/engine/executor/hitl-required.ts";
+
 describe("I2 — HITL frozen-set membership", () => {
   test("HITL_REQUIRED is exported from a frozen Object.freeze façade", async () => {
-    const src = await read("packages/gateway/src/engine/executor.ts");
+    const src = await read(FROZEN_SET);
     expect(src).toMatch(/export const HITL_REQUIRED\s*=\s*Object\.freeze\(/);
   });
 
-  test("HITL_REQUIRED_BACKING is module-private (not exported)", async () => {
-    const src = await read("packages/gateway/src/engine/executor.ts");
+  test("HITL_REQUIRED_BACKING is module-private (not exported, under this name or another)", async () => {
+    const src = await read(FROZEN_SET);
+    expect(src).toMatch(/^const HITL_REQUIRED_BACKING = new Set<string>\(\[/m);
     expect(src).not.toMatch(/export\s+(?:const|let|var)\s+HITL_REQUIRED_BACKING/);
+    const frozenSet = await import("../engine/executor/hitl-required.ts");
+    expect(Object.keys(frozenSet).sort()).toEqual(["HITL_REQUIRED", "isOwnerOnlyActionType"]);
+    // No other production file names it, and the gate uses this very set.
+    const naming = (await readDirFiles("packages/gateway/src"))
+      .filter((f) => /\bHITL_REQUIRED_BACKING\b/.test(stripComments(f.contents)))
+      .map((f) => f.rel);
+    expect(naming).toEqual(["engine/executor/hitl-required.ts"]);
+    expect(HITL_REQUIRED).toBe(frozenSet.HITL_REQUIRED);
   });
 
   test("HITL_REQUIRED_BACKING contains T2 PR 3 auto-update action types", async () => {
-    const src = await read("packages/gateway/src/engine/executor.ts");
+    const src = await read(FROZEN_SET);
     expect(src).toMatch(/"extension\.autoUpdate"/);
     expect(src).toMatch(/"extension\.downgrade"/);
   });

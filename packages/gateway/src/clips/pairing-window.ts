@@ -49,6 +49,14 @@ export class PairingWindowController {
     return { code, expiresAtMs };
   }
 
+  /**
+   * Shut the window now, whatever its TTL (`nimbus panic`'s `http_bearers` step): no token can be
+   * minted after it until the owner opens a new window. A no-op when none is open.
+   */
+  cancel(): void {
+    this.window = null;
+  }
+
   isOpen(): boolean {
     const w = this.window;
     if (w === null) return false;

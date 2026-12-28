@@ -1,6 +1,6 @@
 # Coverage Floor — Contributor Guide
 
-This project enforces a **per-file 80% line-coverage floor** for every bun-tested workspace package (gateway, cli, sdk, client). A CI gate fails any PR that introduces a non-exempt source file below 80% or regresses a baselined file below its recorded watermark.
+This project enforces a **per-file floor of 85% line and 80% branch coverage** for every bun-tested workspace package (gateway, cli, registry-format). A CI gate fails any PR that introduces a non-exempt source file below either floor or regresses a baselined file below its recorded watermark.
 
 ## Phase 0 scope
 
@@ -8,6 +8,7 @@ Phase 0 covers the bun-tested packages only:
 
 - `packages/gateway`
 - `packages/cli`
+- `packages/registry-format`
 
 UI (`packages/ui`) uses Vitest, which emits its own `coverage/lcov.info`. That file is not yet merged into the gate's input; the existing Vitest `>=80% lines / >=75% branches` thresholds keep that surface honest. A future phase can extend the floor to UI by merging the Vitest lcov into `coverage/lcov.info` before the gate runs.
 
@@ -17,17 +18,17 @@ UI (`packages/ui`) uses Vitest, which emits its own `coverage/lcov.info`. That f
 
 CI runs `bun run audit:coverage-floor` after the unit-test step in `_test-suite.yml`. The script:
 
-1. Reads `coverage/lcov.info` (the merged workspace lcov produced by the per-package merge earlier in the same CI step).
-2. Walks the bun-tested package source trees independently of the lcov — a source file absent from lcov is treated as 0% covered (Bun's V8 coverage only emits entries for imported files, so untested files would otherwise be invisible).
+1. Reads `coverage/lcov.info` (the lcov merged from the unit-test parts earlier in the same job).
+2. Walks the bun-tested package source trees independently of the lcov — a source file absent from lcov is treated as 0% covered (coverage only has entries for imported files, so untested files would otherwise be invisible).
 3. Filters out exempt paths (see [`scripts/coverage-floor/exclusions.ts`](../../scripts/coverage-floor/exclusions.ts)).
 4. Compares actual coverage against the ratcheting baseline at [`docs/structure-audit/coverage-baseline.json`](../structure-audit/coverage-baseline.json).
 5. Exits non-zero on any violation, surfacing each as a `::error file=...::` annotation so it appears inline on the PR diff.
 
 ## Violation kinds and how to fix them
 
-### `below_floor` — new file is below 80%
+### `below_floor` — new file is below the floor
 
-A non-baseline source file came in below 80%. Add tests until the file reaches >=80%.
+A non-baseline source file came in below the floor. Add tests until it reaches 85% line and 80% branch.
 
 ### `missing_from_lcov` — file has no coverage data
 
@@ -55,7 +56,7 @@ bun run audit:coverage-floor:update-baseline
 
 …then commit the updated `docs/structure-audit/coverage-baseline.json`.
 
-### `must_remove` — baseline file reached 80%
+### `must_remove` — baseline file reached the floor
 
 A baselined file now meets the full floor. The baseline entry must be removed in the same PR. Same fix as `must_raise`:
 
@@ -67,7 +68,7 @@ The script raises must-raise entries and drops must-remove entries in one pass.
 
 ### `below_target` — a flagship 100% file slipped below its pinned ceiling
 
-A handful of security-core files are pinned at **100% line AND branch** via the `targets` section of `docs/structure-audit/coverage-baseline.json` (separate from the `files` debt map). These are the load-bearing invariant sites — e.g. `engine/executor.ts` (the HITL consent gate, I2/I3/I4) and `engine/tool-output-envelope.ts` (the LLM-facing `wrapToolOutput` envelope, I11). The gate flags `below_target` when such a file drops below its required pct on either axis.
+A handful of security-core files are pinned at **100% line AND branch** via the `targets` section of `docs/structure-audit/coverage-baseline.json` (separate from the `files` debt map). These are the load-bearing invariant sites — e.g. `engine/executor.ts` and its `engine/executor/hitl-required.ts` (the HITL consent gate and its set, I2/I3/I4) and `engine/tool-output-envelope.ts` (the LLM-facing `wrapToolOutput` envelope, I11). The gate flags `below_target` when such a file drops below its required pct on either axis.
 
 The fix is **never** to lower the target — add tests until the file is back at 100/100. For a genuinely-unreachable arm, prefer the §5 unreachable-branch policy: a type-safe refactor that removes the dead branch (e.g. replace a provably-dead `?? fallback` with a typed helper), **not** `istanbul ignore` / `biome-ignore`. The `targets` section is hand-curated and is round-tripped untouched by `update-baseline` — a reseed can never silently relax a 100% ceiling. A target path must never also appear in `files` (the two carry contradictory intent; `parseBaseline` rejects it).
 
@@ -79,7 +80,7 @@ The PR gate runs on Ubuntu only. Files with inline `process.platform === "win32"
 
 **Fallback:** add the file to the baseline at its current Ubuntu coverage. Future work (out of scope for the foundation PR) can extend `check.ts` to merge per-OS lcov from the 3-OS push matrix so the cross-OS branch counts as covered.
 
-Comment-based ignores (`/* c8 ignore next */`, `/* istanbul ignore next */`) are **not** supported. Bun's V8 coverage doesn't recognize these markers.
+Comment-based ignores (`/* c8 ignore next */`, `/* istanbul ignore next */`) are **not** allowed: refactor, or request an exclusion.
 
 ## Requesting an exclusion
 
@@ -99,7 +100,7 @@ A §5.3 probe (D3, 2026-06-14) confirmed a worker-realm flush is technically pos
 
 ## Updating the baseline (cross-platform note)
 
-The seeded baseline is **Linux-platform-specific**. CI runs the gate on Ubuntu, and Bun's V8 coverage exercises different code paths on different OSes — a Windows-only `vault/win32.ts` branch is uncovered on Linux, and vice versa. A local `bun run audit:coverage-floor:update-baseline` on macOS or Windows will produce a baseline that disagrees with CI by tens of percent on platform-specific files.
+The seeded baseline is **Linux-platform-specific**. CI runs the gate on Ubuntu, and the tests exercise different code paths on different OSes — a Windows-only `vault/win32.ts` branch is uncovered on Linux, and vice versa. A local `bun run audit:coverage-floor:update-baseline` on macOS or Windows will produce a baseline that disagrees with CI by tens of percent on platform-specific files.
 
 **Canonical workflow:** push your PR, let CI run, then:
 

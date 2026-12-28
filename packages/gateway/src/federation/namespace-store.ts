@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 import type {
   FederationRole,
   NamespaceDefinition,
@@ -40,7 +40,7 @@ export class NamespaceStore {
     nowMs = Date.now(),
   ): NamespaceDefinition {
     const id = namespaceIdFor(name);
-    this.db.transaction(() => {
+    dbTransaction(this.db, () => {
       // UPSERT: re-publishing the same name must NOT abort on the unique constraint — it should
       // refresh the filter set below. `namespace_id` is derived from `name`, so the conflicting
       // row's name already equals excluded.name; the SET is an intentional no-op that merely
@@ -61,7 +61,7 @@ export class NamespaceStore {
           [id, f.kind, f.value],
         );
       }
-    })();
+    });
     const def = this.getByName(name);
     if (def === undefined) throw new Error("federation: namespace publish failed");
     return def;
@@ -153,6 +153,40 @@ export class NamespaceStore {
       [nowMs, peerId],
     );
     return before?.n ?? 0;
+  }
+
+  /**
+   * Revoke EVERY active grant (panic). The peer list comes from `federation_grants` itself, never the
+   * LAN pairing list, so a grant whose peer was already unpaired is revoked too.
+   */
+  revokeAll(nowMs = Date.now()): { peers: string[]; count: number } {
+    return dbTransaction(this.db, () => {
+      const { peers, count } = this.activeGrantSummary();
+      dbRun(this.db, `UPDATE federation_grants SET revoked_at = ? WHERE revoked_at IS NULL`, [
+        nowMs,
+      ]);
+      return { peers, count };
+    });
+  }
+
+  /**
+   * The peers holding an active grant and the number of active grant rows, read-only: what
+   * `revokeAll` would revoke (the panic inventory reads it, so the card and the run agree).
+   */
+  activeGrantSummary(): { peers: string[]; count: number } {
+    const peers = this.db
+      .query<{ peer_id: string }, []>(
+        `SELECT DISTINCT peer_id FROM federation_grants WHERE revoked_at IS NULL ORDER BY peer_id`,
+      )
+      .all()
+      .map((r) => r.peer_id);
+    const count =
+      this.db
+        .query<{ n: number }, []>(
+          `SELECT COUNT(*) AS n FROM federation_grants WHERE revoked_at IS NULL`,
+        )
+        .get()?.n ?? 0;
+    return { peers, count };
   }
 
   /** Live-checked: returns the grant ONLY if it exists and is not revoked. */

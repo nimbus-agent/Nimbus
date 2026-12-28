@@ -59,7 +59,7 @@ function bm25ThenHybridWithEmbedding(
   queryEmbedding: Float32Array,
 ): { bm25: HybridSearchResult[]; hybrid: HybridSearchResult[] } {
   const common = { query, limit: 50, embeddingModel: MODEL, semantic: true as const };
-  const bm25 = hybridSearch(db, common);
+  const bm25 = hybridSearch(db, { ...common, semantic: false });
   const hybrid = hybridSearch(db, { ...common, queryEmbedding });
   return { bm25, hybrid };
 }

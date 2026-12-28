@@ -3,7 +3,7 @@ title: GitLab
 description: Index GitLab merge requests, issues, and CI pipelines. Works against gitlab.com or self-hosted.
 ---
 
-The GitLab connector indexes merge requests, issues, and CI pipeline runs into the local SQLite index and exposes a wide read surface across projects, MRs, issues, pipelines, and job traces, plus three HITL-gated write tools.
+The GitLab connector indexes merge requests, issues, and CI pipeline runs into the local SQLite index and exposes a wide read surface across projects, MRs, issues, pipelines, and job traces, plus HITL-gated write tools.
 
 ---
 
@@ -11,11 +11,13 @@ The GitLab connector indexes merge requests, issues, and CI pipeline runs into t
 
 - **Service id:** `gitlab`
 - **Item types:** `pr`, `issue`, `ci_run`
+- **Where they come from:** your own GitLab activity (the last 30 days on the first sync), your own open merge requests, and the pipelines of every project already in the index. Work you never touched is not indexed.
+- **State:** a merge request of yours is read once more when it leaves the open list, so a merge by somebody else is seen. An issue that somebody else closes keeps its stored state until your next activity on it.
 
 ## Authenticate
 
 ```bash
-nimbus connector auth gitlab
+nimbus connector auth gitlab --token <pat>
 ```
 
 Stored in the Vault as `gitlab.pat` (and optionally `gitlab.api_base` for self-hosted instances) and injected at spawn as `GITLAB_PAT` / `GITLAB_API_BASE_URL`. The MCP server uses the `PRIVATE-TOKEN` header.
@@ -24,6 +26,7 @@ Stored in the Vault as `gitlab.pat` (and optionally `gitlab.api_base` for self-h
 
 | Tool | Purpose |
 |---|---|
+| `gitlab_files_get` | Read files at a branch, tag or commit. |
 | `gitlab_issue_get` | Get a single issue by IID. |
 | `gitlab_issue_list` | List issues for a project. |
 | `gitlab_job_log_tail` | Download job trace text, optionally keeping only the last N characters. |
@@ -44,13 +47,23 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 | `gitlab_issue_assignees_remove` | Remove the named assignees (usernames) from an issue in one atomic call; `projectPath` must be the full path. Offered to the model at wave 2. |
 | `gitlab_issue_labels_remove` | Remove the named labels from an issue; never deletes a label from the project. Offered to the model at wave 2. |
 | `gitlab_issue_update` | Edit an issue's title or description; a description line that starts with a quick action is refused. Offered to the model at wave 2. |
+| `gitlab_branch_create` | Create a branch. |
+| `gitlab_commit_create` | Commit whole text files to a branch as one commit, never forced. |
+| `gitlab_issue_create` | Create an issue. |
+| `gitlab_issue_note_create` | Comment on an issue. |
+| `gitlab_issue_labels_add` | Add labels to an issue; removes none. |
+| `gitlab_issue_assignees_add` | Add assignees to an issue; removes nobody. |
+| `gitlab_issue_state_set` | Close or reopen an issue. |
+| `gitlab_mr_create` | Open a merge request. |
+| `gitlab_mr_update` | Edit a merge request's title, description or target branch. |
+| `gitlab_mr_note_create` | Comment on a merge request. |
 | `gitlab_mr_merge` | Merge a merge request. |
 | `gitlab_pipeline_cancel` | Cancel a pipeline. |
 | `gitlab_pipeline_retry` | Retry failed jobs in a pipeline. |
 
 ## Platform notes
 
-- For **self-hosted GitLab**, set `gitlab.api_base` in the Vault (or pass `--api-base` to `nimbus connector auth gitlab`) (e.g. `https://gitlab.example.com/api/v4`). Defaults to `https://gitlab.com/api/v4`.
+- For **self-hosted GitLab**, set `gitlab.api_base` in the Vault (or pass `--api-base` to `nimbus connector auth gitlab`) (e.g. `https://gitlab.example.com/api/v4`). Defaults to `https://gitlab.com/api/v4`. The URL must be `https`; `http` is accepted only for `localhost`, `127.0.0.1` and `::1`, because the token is sent with every request. With any other `http` URL, sign-in is refused, and a URL stored earlier makes the sync fail and keeps the GitLab tools from starting: run `nimbus connector auth gitlab` again with an `https` URL.
 
 **Remote content in a model-written note or issue is refused.** When the model (or an MCP client's proposal) writes a `gitlab_issue_note_create` or `gitlab_mr_note_create` note or a `gitlab_issue_create` description, Nimbus reads the text as Markdown and refuses it, before it asks you, if viewing it would load remote content: any Markdown image (`![alt](url)`, a reference image, an escaped or entity-spelled `!`), whatever its URL, even a relative upload; raw HTML that loads an external URL (`<img src>`, `<picture><source srcset>`, `<video>`, an `<iframe>`, a CSS `url(`); and a diagram block (`mermaid`, PlantUML, a Kroki type) that names a URL. Plain links (`[text](url)`, a bare URL) are allowed and shown to you verbatim; a raw-HTML `<img>` with a relative `src` such as `/uploads/x.png` is allowed. Code blocks are not exempt, so some code is refused too: a Rust `#![allow(...)]`, code holding `url(`, `@import` or `src="https://`, an unclosed `<` followed by a letter (`if a <b`), an HTML snippet quoted in a code block. Describe the code or link to the file instead. The refusal is the same fixed message every time and repeats nothing from the text.
 

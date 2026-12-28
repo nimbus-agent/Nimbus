@@ -4,8 +4,9 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 import {
   acceptLine,
   type CaptureSummaryView,
@@ -370,11 +371,8 @@ export async function runCapturesWith(
     sink.out(a.json ? `${JSON.stringify(raw, undefined, 2)}\n` : confirmation(a.verb, a.id));
     return 0;
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (a.json) sink.out(`${JSON.stringify({ error: msg })}\n`);
     // A refusal can quote agent text (a term key, an item id): strip it like every other print.
-    else sink.err(`${stripControl(msg)}\n`);
-    return 1;
+    return reportCallFailure(e, a.json, sink, stripControl);
   }
 }
 
@@ -397,7 +395,7 @@ export async function runCapturesCmd(argv: string[]): Promise<void> {
     process.stderr.write(`${CAPTURES_USAGE}\n`);
     throw new CliExit(2);
   }
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   // One connection, one captures.get: the TTY guard lives inside runCapturesWith. An action
   // accept blocks on the executor's HITL prompt (withGatewayIpc's default interactive consent
   // handler), so the call gets the long budget rather than the 30s default.

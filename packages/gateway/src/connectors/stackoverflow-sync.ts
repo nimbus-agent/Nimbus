@@ -260,6 +260,7 @@ async function syncQuestionsThenAnswers(
   let nowSeen = Date.now();
 
   const questions = await runSinglePassPaginatedSync(ctx, cursor, {
+    what: "stackoverflow questions",
     ensureRunning: options.ensureStackOverflowMcpRunning,
     loadCreds: () => loadCreds(ctx),
     pass1Cursor: () => pass1Cursor(answersAfterFromCursor(cursor)),

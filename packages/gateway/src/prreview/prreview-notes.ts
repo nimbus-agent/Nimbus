@@ -43,6 +43,30 @@ export function strOrNull(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
 }
 
+/** At most this many stored spellings of one repository are read (case variants written by different syncs). */
+const SPELLINGS_MAX = 16;
+
+/**
+ * Every spelling of `repo` the index stores for `service`'s pull requests, compared ASCII case-insensitively,
+ * the most recently modified first. A targeted fetch stores `metadata.repo` as the caller wrote the URL and a
+ * periodic sync as the forge's API spells it, so one repository can be split across spellings; the history and
+ * review reads match all of them with `IN (...)`, which keeps the column bare for its expression index.
+ */
+export function repoSpellings(db: Database, service: string, repo: string): string[] {
+  const rows = db
+    .query(
+      `SELECT json_extract(metadata, '$.repo') AS repo, MAX(modified_at) AS last
+         FROM item
+        WHERE service = ? AND type = 'pr' AND json_valid(metadata)
+          AND lower(json_extract(metadata, '$.repo')) = lower(?)
+        GROUP BY json_extract(metadata, '$.repo')
+        ORDER BY last DESC, repo ASC
+        LIMIT ?`,
+    )
+    .all(service, repo, SPELLINGS_MAX) as { repo: unknown }[];
+  return rows.flatMap((r) => (typeof r.repo === "string" && r.repo !== "" ? [r.repo] : []));
+}
+
 type ReviewRow = { body: string | null; modified_at: number; metadata: string | null };
 
 /**
@@ -53,11 +77,12 @@ type ReviewRow = { body: string | null; modified_at: number; metadata: string | 
 // lane-census: scope=review service=github
 export function reviewsFor(
   db: Database,
-  repo: string,
+  repos: readonly string[],
   prs: ReadonlyMap<number, PrereviewPrRef>,
   ownerPersonIds: readonly string[],
 ): PrereviewReviewNote[] {
-  if (prs.size === 0 || ownerPersonIds.length === 0) return [];
+  if (prs.size === 0 || ownerPersonIds.length === 0 || repos.length === 0) return [];
+  const repoMarks = repos.map(() => "?").join(", ");
   const nums = [...prs.keys()];
   const marks = nums.map(() => "?").join(", ");
   const owners = ownerPersonIds.map(() => "?").join(", ");
@@ -65,14 +90,14 @@ export function reviewsFor(
     .query(
       `SELECT body, modified_at, metadata FROM item
         WHERE service = 'github' AND type = 'review' AND author_id IN (${owners})
-          AND json_extract(metadata, '$.repo') = ?
+          AND json_valid(metadata) AND json_extract(metadata, '$.repo') IN (${repoMarks})
           AND CAST(json_extract(metadata, '$.pr_number') AS INTEGER) IN (${marks})
           AND upper(json_extract(metadata, '$.state')) IN ('CHANGES_REQUESTED', 'COMMENTED')
           AND body IS NOT NULL AND trim(body) <> ''
         ORDER BY modified_at DESC, id ASC
         LIMIT ?`,
     )
-    .all(...ownerPersonIds, repo, ...nums, REVIEWS_SCANNED) as ReviewRow[];
+    .all(...ownerPersonIds, ...repos, ...nums, REVIEWS_SCANNED) as ReviewRow[];
   const out: PrereviewReviewNote[] = [];
   for (const r of rows) {
     const meta = parseMeta(r.metadata);

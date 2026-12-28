@@ -9,6 +9,7 @@ import type { PlannedAction } from "../../engine/types.ts";
 import { diffTextLines, type PreviewDiff } from "./diff.ts";
 import type { PlanResource } from "./iac-plan-preview.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
+import { isPlainObject } from "./plain-object.ts";
 import { sanitisePreviewText } from "./sanitise.ts";
 import {
   type ConnectorWriteBeforeState,
@@ -19,6 +20,8 @@ import {
   previewTemplateKeys,
   TEMPLATE_PLACEHOLDER,
 } from "./types.ts";
+
+export { isPlainObject };
 
 /** The desktop collapses a value longer than this behind "Show full"; nothing is ever cut. */
 export const PREVIEW_COLLAPSE_AT = 2000;
@@ -100,13 +103,6 @@ export interface PreviewPlan {
 export { sanitisePreviewText };
 
 const NOT_SET = "(not set)";
-
-/** A plain object (prototype `Object.prototype` or `null`): not an array, class instance or box. */
-export function isPlainObject(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
-}
 
 /** Compact JSON of a non-string value; falls back to String() when it cannot be encoded. */
 function rawJson(v: unknown): string {

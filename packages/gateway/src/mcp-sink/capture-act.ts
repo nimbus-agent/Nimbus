@@ -1,8 +1,10 @@
 import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import { CAPTURE_ROLE_BY_KIND, requireCaptureDecider } from "./capture-client-policy.ts";
 import type { CaptureCaller, CaptureGateDeps } from "./capture-gate.ts";
+import { reportActionQueueChanged } from "./capture-queue-changed.ts";
 import {
   type ActDeps,
   type ActionBasis,
@@ -14,6 +16,7 @@ import {
   type CaptureRow,
   NO_BASIS_CLASS,
 } from "./capture-types.ts";
+import { outcomeRefOf } from "./outcome-ref.ts";
 
 /**
  * Invariant I28's act door (spec 2026-10-15 § 8). The ONE place a proposed connector action leaves
@@ -32,6 +35,7 @@ export type ActGateDeps = Pick<
   | "verifyActionDefinition"
   | "actionDestinationRefusal"
   | "now"
+  | "onActionQueueChanged"
 >;
 
 /** The fixed reason when the destination check itself throws: it cannot be ruled out. */
@@ -67,9 +71,6 @@ export type ActionAcceptResult = {
   readonly reason?: string;
 };
 
-const OUTCOME_FIELDS = ["url", "html_url", "webUrl", "permalink"] as const;
-const OUTCOME_MAX = 512;
-
 function audit(
   deps: Pick<ActGateDeps, "db">,
   actionType: string,
@@ -94,7 +95,7 @@ export function expireDueActionsAudited(
   sessionId: string,
 ): string[] {
   let ids: string[] = [];
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     ids = deps.store.expireDueActions(nowMs);
     for (const id of ids) {
       audit(
@@ -105,7 +106,7 @@ export function expireDueActionsAudited(
         sessionId,
       );
     }
-  })();
+  });
   return ids;
 }
 
@@ -115,7 +116,7 @@ export function reconcileActionsAtBoot(
 ): { expired: number; interrupted: number } {
   const expired = expireDueActionsAudited(deps, nowMs, "gateway-boot");
   let interrupted: string[] = [];
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     interrupted = deps.store.failInterruptedActions(nowMs);
     for (const id of interrupted) {
       audit(
@@ -126,26 +127,22 @@ export function reconcileActionsAtBoot(
         "gateway-boot",
       );
     }
-  })();
+  });
   return { expired: expired.length, interrupted: interrupted.length };
 }
 
+/**
+ * "Never sent" and "timed out" are read only from the gateway's own errors, which are plain `Error`s.
+ * The MCP client throws a connector's error as a class of its own, with text the connector wrote: that
+ * one is a failed call, whatever it says.
+ */
 export function classifyActionError(e: unknown): ActionErrorCode {
-  const msg = e instanceof Error ? e.message : "";
+  const own = e instanceof Error && Object.getPrototypeOf(e) === Error.prototype;
+  const msg = own ? e.message : "";
   if (/ exceeded \d+ms timeout$/.test(msg)) return "ERR_ACTION_TIMEOUT";
   if (msg === "Tool not found" || msg.endsWith(" has no execute implementation"))
     return "ERR_ACTION_TOOL_NOT_FOUND";
   return "ERR_ACTION_DISPATCH";
-}
-
-export function outcomeRefOf(result: unknown): string | undefined {
-  if (typeof result !== "object" || result === null || Array.isArray(result)) return undefined;
-  const r = result as Record<string, unknown>;
-  for (const k of OUTCOME_FIELDS) {
-    const v = r[k];
-    if (typeof v === "string" && v.length <= OUTCOME_MAX && v.startsWith("https:")) return v;
-  }
-  return undefined;
 }
 
 function parseStored(row: CaptureRow): ActionPayload {
@@ -257,6 +254,13 @@ export async function acceptAction(
   //    2b. Accepting an action approves it: not an `editor`, though it is an owner (I63). The gate
   //        checks this first too; it stays here so `acceptAction` never relies on its caller.
   requireCaptureDecider(caller);
+  //    2c. The owner may keep approvals in the desktop app. Before step 4, which can start a connector.
+  if (cap.config.approveIn === "desktop" && caller.kind !== "ui") {
+    throw new CaptureError(
+      "ERR_CAPTURE_APPROVE_IN_DESKTOP",
+      'agent proposals are approved only in the desktop app ([mcp_sink] approve_in = "desktop"): open its Approvals page. An action too long for its dialogs can only be declined. Declining still works here.',
+    );
+  }
   // 3. State + expiry. The row is read ONCE (by the caller) and never re-read after the claim.
   if (row.state !== "proposed") {
     throw new CaptureError(
@@ -299,7 +303,7 @@ export async function acceptAction(
   // 5. Claim: ONE transaction, CAS incl. the expiry predicate (closes the window across step 4's await).
   const claimAt = deps.now();
   let won = false;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     won = deps.store.claimAction(row.id, claimAt);
     if (won)
       audit(
@@ -319,12 +323,14 @@ export async function acceptAction(
         claimAt,
         caller.clientId,
       );
-  })();
+  });
   if (!won)
     throw new CaptureError(
       "ERR_CAPTURE_STATE",
       `capture ${row.id} changed state or expired concurrently`,
     );
+  // The claim is when the proposal leaves the queue: report it now, not after the act.
+  reportActionQueueChanged(deps);
   // 6. Build from the row read in step 3.
   const provenance: ActionProvenance = {
     ...(basis === undefined ? {} : { basis }),
@@ -359,7 +365,7 @@ export async function acceptAction(
   // 8. Finalize: ONE transaction. A failure here leaves `executing` for the boot reconcile.
   const doneAt = deps.now();
   try {
-    deps.db.transaction(() => {
+    dbTransaction(deps.db, () => {
       const ok = deps.store.finalizeAction(
         row.id,
         result.state,
@@ -383,7 +389,7 @@ export async function acceptAction(
         doneAt,
         caller.clientId,
       );
-    })();
+    });
   } catch (e) {
     process.stderr.write(
       `[capture-act] finalize failed for ${row.id} after dispatch (state stays executing; boot marks it failed): ${e instanceof Error ? e.message : String(e)}\n`,

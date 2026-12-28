@@ -2,6 +2,7 @@ mod app_log;
 mod appimage_cli;
 mod appimage_link;
 mod appimage_link_exec;
+mod approve_proposal;
 mod autostart;
 mod bench_marks;
 mod bridge_notifications;
@@ -15,6 +16,7 @@ mod desktop_rollback_run;
 mod desktop_rollback_suggest;
 mod desktop_update;
 mod desktop_update_run;
+mod dialog_text;
 mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
@@ -62,8 +64,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
+        .manage(approve_proposal::ApproveTurn::default())
         .manage(data_import::ImportPick::default())
         .manage(profile_switch::ProfileSwitch::default())
+        .manage(quick_query::HotkeyFailure::default())
         .manage(bench_marks::BenchMarks::from_process())
         .manage(desktop_update_run::DesktopUpdate::default())
         .manage(desktop_rollback_run::DesktopRollback::default())
@@ -73,9 +77,11 @@ pub fn run() {
             bridge_proof::gateway_connection_state,
             supervisor_run::supervisor_start,
             supervisor_run::supervisor_state,
+            approve_proposal::approve_proposal,
             hitl_inbox::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
+            quick_query::hotkey_failure,
             hitl_popup::open_hitl_popup,
             hitl_popup::close_hitl_popup,
             desktop_update_run::desktop_update_status,
@@ -102,7 +108,6 @@ pub fn run() {
                 .plugin(app_log::plugin(cfg!(debug_assertions)))?;
             tray::init_tray(app.handle())?;
 
-            use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
                 Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
             };
@@ -122,7 +127,8 @@ pub fn run() {
                     })
             {
                 log::warn!("quick-query hotkey registration failed: {err}");
-                let _ = app.handle().emit("tray://hotkey-failed", err.to_string());
+                app.state::<quick_query::HotkeyFailure>()
+                    .record(err.to_string());
             }
 
             #[cfg(target_os = "macos")]

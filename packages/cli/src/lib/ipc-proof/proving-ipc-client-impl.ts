@@ -1,7 +1,7 @@
 /**
  * The CLI's only gateway client (design `2026-12-02-ipc-secret-channel-design.md` §5.2, §5.4).
  *
- * Any method in `SECRET_IPC_METHODS` is held until THIS connection has proven the gateway with
+ * Any method `needsProvenConnection` names is held until THIS connection has proven the gateway with
  * the per-start key file (`session.prove` → verify the server's proof → `session.proveClient`).
  * The secret is written to the socket only after both steps resolved; on a server-proof mismatch
  * the client disconnects and sends nothing further. Every CLI connection is built here
@@ -17,8 +17,13 @@ import { join } from "node:path";
 // Straight from the transport package, not `../../ipc-client/index.ts`: CLI unit tests mock that
 // module (and the `proving-ipc-client.ts` facade) process-wide, and a subclass captures its base
 // when it is defined.
-import { IPCClient, type IPCClientOptions, isJsonRpcError } from "@nimbus-dev/client";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../../paths.ts";
+import {
+  type CallOptions,
+  IPCClient,
+  type IPCClientOptions,
+  isJsonRpcError,
+} from "@nimbus-dev/client";
+import { type CliBasePaths, getCliBasePaths } from "../../paths.ts";
 import {
   computeProof,
   newNonce,
@@ -29,7 +34,7 @@ import {
   proofMatches,
   toHex,
 } from "./proof-crypto.ts";
-import { SECRET_IPC_METHODS } from "./secret-ipc-methods.ts";
+import { needsProvenConnection } from "./secret-ipc-methods.ts";
 
 export type GatewayProofErrorKind =
   | "key-missing"
@@ -60,9 +65,9 @@ export class GatewayProofError extends Error {
 
 export function defaultProofKeyPath(
   socketPath: string,
-  paths: CliPlatformPaths = getCliPlatformPaths(),
+  paths: CliBasePaths = getCliBasePaths(),
 ): string {
-  return join(paths.dataDir, proofKeyFileName(socketPath, process.platform));
+  return join(paths.runtimeDir, proofKeyFileName(socketPath, process.platform));
 }
 
 export type ProvingIpcClientOptions = IPCClientOptions & {
@@ -72,7 +77,17 @@ export type ProvingIpcClientOptions = IPCClientOptions & {
   readonly readKeyFile?: (path: string) => string;
   /** The proof calls' timeout (default `PROOF_TIMEOUT_MS`). */
   readonly proofTimeoutMs?: number;
+  /**
+   * The kind this connection declares (`session.declareKind`) right after every connect: `cli`, the default,
+   * or `null` for a caller that declares its own (the MCP adapter declares `mcp`, `mcp/connection.ts`).
+   */
+  readonly clientKind?: "cli" | null;
 };
+
+/** The answer to this connection's own `session.declareKind`, kept so a repeat call is answered locally. */
+type KindOutcome =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: unknown };
 
 export class ProvingIpcClient extends IPCClient {
   private readonly proofSocketPath: string;
@@ -84,10 +99,15 @@ export class ProvingIpcClient extends IPCClient {
   private proof: Promise<void> | undefined;
   /** The connection `proof` was made on: a proof never counts on any other. */
   private proofGeneration = -1;
+  private readonly clientKind: "cli" | null;
+  private kindDeclared: Promise<KindOutcome> | undefined;
+  /** The connection `kindDeclared` was sent on. */
+  private kindGeneration = -1;
 
   constructor(socketPath: string, opts: ProvingIpcClientOptions = {}) {
-    const { keyPath, readKeyFile, proofTimeoutMs, ...base } = opts;
+    const { keyPath, readKeyFile, proofTimeoutMs, clientKind, ...base } = opts;
     super(socketPath, base);
+    this.clientKind = clientKind === undefined ? "cli" : clientKind;
     this.proofSocketPath = socketPath;
     this.keyPathOption = keyPath;
     this.readKeyFile = readKeyFile ?? ((p) => readFileSync(p, "utf8"));
@@ -98,20 +118,75 @@ export class ProvingIpcClient extends IPCClient {
     });
   }
 
-  override async call<T>(method: string, params?: unknown): Promise<T> {
+  /**
+   * Connects, then declares this connection's kind as its FIRST frame (ruling P1): the gateway masks customer
+   * identifiers for every connection that has not declared an owner kind (I67), so a command that never
+   * declared would get stand-ins for the owner's own data. Once per connection; a gateway without
+   * `session.declareKind` ("Method not found"), or no answer within `PROOF_TIMEOUT_MS`, leaves it `unknown`
+   * and never fails the connect.
+   */
+  override async connect(): Promise<void> {
+    await super.connect();
+    if (this.clientKind === null) return;
+    if (this.kindDeclared === undefined || this.kindGeneration !== this.transportGeneration) {
+      this.kindGeneration = this.transportGeneration;
+      this.kindDeclared = this.declareOwnKind(this.clientKind);
+    }
+    await this.kindDeclared;
+  }
+
+  override async call<T>(method: string, params?: unknown, opts?: CallOptions): Promise<T> {
+    // A command that still declares `cli` itself (`declareCliClientKind`) gets the gateway's answer to the connect's
+    // declaration (a result, or an error such as "Method not found"): the gateway keeps the first declaration, so
+    // a second frame would only cost a round trip. When the connect's declaration got no answer (a timeout, a
+    // dropped connection), the explicit one is sent, so the connection still gets the chance to become `cli`.
+    const own = this.ownDeclaration(method, params);
+    if (own !== undefined) {
+      const outcome = await own;
+      if (outcome.ok) return outcome.value as T;
+      if (isJsonRpcError(outcome.error)) throw outcome.error;
+    }
     // Disconnected: the transport says so, with no key read and no proof attempted.
-    if (SECRET_IPC_METHODS.has(method) && this.transportConnected) {
+    if (needsProvenConnection(method) && this.transportConnected) {
       await this.ensureProven();
       // Defence in depth: the proof must belong to the connection the secret is about to use.
       // (Event-loop ordering makes this unreachable today; the check keeps the guarantee local.)
       if (this.proofGeneration !== this.transportGeneration) throw connectionLost();
     }
-    return super.call<T>(method, params);
+    return super.call<T>(method, params, opts);
   }
 
   override async disconnect(): Promise<void> {
     this.proof = undefined;
     await super.disconnect();
+  }
+
+  /** The declaration `connect()` made on this connection, when `method`/`params` repeat it. */
+  private ownDeclaration(method: string, params: unknown): Promise<KindOutcome> | undefined {
+    if (method !== "session.declareKind" || this.clientKind === null) return undefined;
+    if (this.kindGeneration !== this.transportGeneration) return undefined;
+    const kind =
+      typeof params === "object" && params !== null ? Reflect.get(params, "kind") : undefined;
+    return kind === this.clientKind ? this.kindDeclared : undefined;
+  }
+
+  private async declareOwnKind(kind: "cli"): Promise<KindOutcome> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<KindOutcome>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ ok: false, error: new Error("session.declareKind got no answer") }),
+        this.proofTimeoutMs,
+      );
+    });
+    const sent = super.call<unknown>("session.declareKind", { kind }).then(
+      (value): KindOutcome => ({ ok: true, value }),
+      (error: unknown): KindOutcome => ({ ok: false, error }),
+    );
+    try {
+      return await Promise.race([sent, timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private ensureProven(): Promise<void> {

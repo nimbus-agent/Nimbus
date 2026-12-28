@@ -49,7 +49,7 @@ runs:
           ~/.cargo/registry/cache/
           ~/.cargo/git/db/
           packages/ui/src-tauri/target/
-        key: ${{ runner.os }}-cargo-${{ hashFiles('packages/ui/src-tauri/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'packages/ui/src-tauri/Cargo.lock') }}
         restore-keys: |
           ${{ runner.os }}-cargo-
 
@@ -62,7 +62,7 @@ runs:
           ~/.cargo/registry/cache/
           ~/.cargo/git/db/
           packages/ui/src-tauri/target/
-        key: ${{ runner.os }}-cargo-${{ hashFiles('packages/ui/src-tauri/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'packages/ui/src-tauri/Cargo.lock') }}
         restore-keys: |
           ${{ runner.os }}-cargo-
 

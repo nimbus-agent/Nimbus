@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-
-import { SECTION_LOADERS } from "./config-explain.ts";
 import { checkPackFragment, PACK_SETTABLE_KEYS } from "./pack-settable.ts";
+import { SECTION_LOADERS } from "./section-loaders.ts";
 import {
   DEFAULT_WATCHER_CHATOPS_CONFIG,
   parseNimbusTomlWatcherChatops,

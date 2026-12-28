@@ -97,9 +97,9 @@ describe("a run", () => {
     expect(sb.confineCalls[0]).toBe(p as NonNullable<typeof p>);
   });
 
-  test("no install read on win32 or for a system-owned binary", async () => {
+  test("no install read for a system-owned binary (Program Files on Windows)", async () => {
     for (const over of [
-      { platform: "win32" as const },
+      { platform: "win32" as const, resolveBinary: () => "C:\\Program Files\\ic\\infracost.exe" },
       { resolveBinary: () => "/usr/bin/infracost" },
     ]) {
       const sb = fakeSandbox(succeed);

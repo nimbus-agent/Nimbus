@@ -50,6 +50,12 @@ describe("buildVaultRecoveryDiag", () => {
     expect(buildVaultRecoveryDiag(createUnreadableLedger())).toEqual(EMPTY);
   });
 
+  test("a retired connector's key, ledgered on a first read, gets no doctor line", () => {
+    const ledger = createUnreadableLedger();
+    ledger.record("google_photos.oauth");
+    expect(buildVaultRecoveryDiag(ledger)).toEqual(EMPTY);
+  });
+
   test("owner, reinstall and pending regenerate keys are sorted into their lists", () => {
     const ledger = createUnreadableLedger();
     ledger.record("openai.api_key");
@@ -69,7 +75,7 @@ describe("buildVaultRecoveryDiag", () => {
         "github.pat",
         "openai.api_key",
       ],
-      connectors: ["github", "github_actions", "github_billing"],
+      connectors: ["github", "github_actions", "github_billing", "supply_chain"],
       authTargets: ["github"],
       recoveryCommands: ["nimbus connector auth github"],
       reenterKeys: ["openai.api_key"],
@@ -108,7 +114,7 @@ describe("diag.snapshot vaultRecovery", () => {
         expect(v.vaultRecovery).toEqual({
           ...EMPTY,
           unreadableKeys: ["github.pat"],
-          connectors: ["github", "github_actions", "github_billing"],
+          connectors: ["github", "github_actions", "github_billing", "supply_chain"],
           authTargets: ["github"],
           recoveryCommands: ["nimbus connector auth github"],
         });

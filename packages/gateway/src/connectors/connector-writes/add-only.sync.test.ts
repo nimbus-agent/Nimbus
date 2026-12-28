@@ -40,9 +40,9 @@ function githubAddsOnly(call: string): boolean {
   return call.includes('jsonInit("POST"') && !/["'](PUT|DELETE|PATCH)["']/.test(call);
 }
 
-/** GitLab labels: the body (from `jsonBody(`) is a `PUT` carrying `add_labels` only. */
+/** GitLab labels: the body (from `jsonInit(`) is a `PUT` carrying `add_labels` only. */
 function gitlabLabelsAddOnly(call: string): boolean {
-  const at = call.indexOf("jsonBody(");
+  const at = call.indexOf("jsonInit(");
   if (at === -1) return false;
   const body = call.slice(at);
   return (
@@ -85,7 +85,24 @@ function gitlabAssigneesAppendOnly(mutation: string): boolean {
   return /operationMode:\s*APPEND\b/.test(mutation) && !/\b(REPLACE|REMOVE)\b/.test(mutation);
 }
 
+/** The request helper GitHub and GitLab share sends the method and the body it is given. */
+function sharedHelperSendsAsGiven(file: string): boolean {
+  const helper = (constantText(file, "jsonInit") ?? "").split(/\s+/).join(" ");
+  return helper.endsWith(
+    '): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), });',
+  );
+}
+
 describe("the label and assignee writes only add (connector-enforced, pinned here)", () => {
+  test("the shared request helper changes neither the method nor the body (connectors 0.39.4)", () => {
+    const helpers = SOURCES.filter((s) => /\bconst jsonInit =/.test(s.text));
+    expect(helpers.map((s) => s.rel)).toEqual(["shared/rest-tool-kit.ts"]);
+    const file = stripComments(helpers[0]?.text ?? "");
+    expect(sharedHelperSendsAsGiven(file)).toBe(true);
+    expect(sharedHelperSendsAsGiven(file.replace("method,", 'method: "PUT",'))).toBe(false);
+    expect(sharedHelperSendsAsGiven(file.replace("(body)", "({ ...body })"))).toBe(false);
+  });
+
   test("GitHub labels and assignees are POSTs, never PUT, PATCH or DELETE", () => {
     for (const [id, path] of [
       ["github_issue_labels_add", "/labels"],
@@ -123,14 +140,14 @@ describe("the label and assignee writes only add (connector-enforced, pinned her
     expect(githubAddsOnly('(p) => jsonInit("POST", {}), m: "DELETE"')).toBe(false);
     expect(githubAddsOnly("(p) => fetch(url)")).toBe(false);
 
-    expect(gitlabLabelsAddOnly('jsonBody("PUT", { add_labels: parsed.labels.join(",") })')).toBe(
+    expect(gitlabLabelsAddOnly('jsonInit("PUT", { add_labels: parsed.labels.join(",") })')).toBe(
       true,
     );
-    expect(gitlabLabelsAddOnly('jsonBody("PUT", { labels: parsed.labels })')).toBe(false);
+    expect(gitlabLabelsAddOnly('jsonInit("PUT", { labels: parsed.labels })')).toBe(false);
     expect(
-      gitlabLabelsAddOnly('jsonBody("PUT", { add_labels: a, remove_labels: parsed.labels })'),
+      gitlabLabelsAddOnly('jsonInit("PUT", { add_labels: a, remove_labels: parsed.labels })'),
     ).toBe(false);
-    expect(gitlabLabelsAddOnly('jsonBody("POST", { add_labels: a })')).toBe(false);
+    expect(gitlabLabelsAddOnly('jsonInit("POST", { add_labels: a })')).toBe(false);
     expect(gitlabLabelsAddOnly("labels: parsed.labels")).toBe(false);
 
     expect(gitlabAssigneesAppendOnly("issueSetAssignees(input: { operationMode: APPEND })")).toBe(
@@ -172,7 +189,7 @@ function githubRemovesOnly(call: string): boolean {
 
 /** GitLab label remove: the body is a `PUT` carrying `remove_labels` only. */
 function gitlabLabelsRemoveOnly(call: string): boolean {
-  const at = call.indexOf("jsonBody(");
+  const at = call.indexOf("jsonInit(");
   if (at === -1) return false;
   const body = call.slice(at);
   return (
@@ -238,9 +255,9 @@ describe("the 0.19.0 label and assignee changes do only what their previews say"
     expect(githubRemovesOnly('{ method: "DELETE" }')).toBe(true);
     expect(githubRemovesOnly('jsonInit("PUT", { labels: [] }) DELETE')).toBe(false);
     expect(githubRemovesOnly('jsonInit("POST", { assignees: a })')).toBe(false);
-    expect(gitlabLabelsRemoveOnly('jsonBody("PUT", { remove_labels: a })')).toBe(true);
-    expect(gitlabLabelsRemoveOnly('jsonBody("PUT", { labels: a })')).toBe(false);
-    expect(gitlabLabelsRemoveOnly('jsonBody("PUT", { remove_labels: a, add_labels: b })')).toBe(
+    expect(gitlabLabelsRemoveOnly('jsonInit("PUT", { remove_labels: a })')).toBe(true);
+    expect(gitlabLabelsRemoveOnly('jsonInit("PUT", { labels: a })')).toBe(false);
+    expect(gitlabLabelsRemoveOnly('jsonInit("PUT", { remove_labels: a, add_labels: b })')).toBe(
       false,
     );
     expect(gitlabAssigneesRemoveOnly("operationMode: REMOVE")).toBe(true);

@@ -52,7 +52,7 @@ export async function detectKubectl(
       ...base,
       ...none,
       status: "not_logged_in",
-      reason: "the kubeconfig defines no contexts",
+      reason: `the kubeconfig at ${kubeconfig} defines no contexts`,
     };
   }
   const cur = await deps.run(["kubectl", "config", "current-context"], env);

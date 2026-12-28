@@ -29,6 +29,7 @@ import {
 } from "../standup-queries.ts";
 import { pickDemoSymbol } from "./demo-symbol.ts";
 import { selectNewestIncident } from "./oncall-queries.ts";
+import type { TourScope } from "./tour-scope.ts";
 import type { TourStepKind } from "./tour-types.ts";
 
 export interface TourCandidate {
@@ -50,11 +51,18 @@ export interface TourSelectorCtx {
   readonly mapping: SourceMapping;
   /** Resolves "me", or null. MUST NOT throw. */
   readonly resolveSelf: () => Promise<string | null>;
+  /**
+   * `tour.plan({ root })`: narrows `why` and `owners` to one folder. Absent = the whole index.
+   * The other four steps are not about a folder (incidents, your activity, decisions, terms) and
+   * ignore it.
+   */
+  readonly scope?: TourScope;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function selectWhy(ctx: TourSelectorCtx): TourSelectorResult {
+  if (ctx.scope !== undefined) return selectWhyScoped(ctx, ctx.scope);
   for (const root of ctx.fsRoots) {
     const sym = pickDemoSymbol(ctx.db, root);
     if (sym !== null) {
@@ -70,7 +78,32 @@ function selectWhy(ctx: TourSelectorCtx): TourSelectorResult {
   return { skip: "no indexed symbols in configured roots" };
 }
 
+function selectWhyScoped(ctx: TourSelectorCtx, scope: TourScope): TourSelectorResult {
+  for (const { root, under } of scope.whyRoots) {
+    const sym =
+      under === undefined
+        ? pickDemoSymbol(ctx.db, root)
+        : pickDemoSymbol(ctx.db, root, { under, caseFold: scope.caseFold === true });
+    if (sym !== null) {
+      return {
+        ok: {
+          title: "Why this code exists",
+          args: [join(root, sym.file), "--line", String(sym.line)],
+          reason: `symbol \`${sym.name}\``,
+        },
+      };
+    }
+  }
+  return { skip: "no indexed symbols under the requested folder" };
+}
+
 function selectOwners(ctx: TourSelectorCtx): TourSelectorResult {
+  const scope = ctx.scope;
+  // Scoped, `ownershipRoots` holds only the roots the folder touches; none means the folder is
+  // outside every git-aware root — the enumerator's "none configured" would be false here.
+  if (scope !== undefined && ctx.ownershipRoots.length === 0) {
+    return { skip: "the requested folder is not under a git-aware root" };
+  }
   const { subjects, emptyReason } = enumeratePaths(ctx.db, ctx.ownershipRoots, "path", null);
   // No subjects at all: `enumeratePaths` itself already knows WHY (no git-aware roots configured
   // vs. the ownership pass never having run vs. every node lying outside the configured roots) —
@@ -88,8 +121,28 @@ function selectOwners(ctx: TourSelectorCtx): TourSelectorResult {
   // `enumeratePaths` has nothing more specific to say here (its own `emptyReason` is null once
   // subjects is non-empty), so this stays the generic message.
   if (dirs.length === 0 || files.length === 0) return { skip: "no ownership pass data indexed" };
+  if (scope !== undefined) return rankOwners(ctx, scope, files, dirs);
+  return rankOwners(ctx, undefined, files, dirs);
+}
+
+function rankOwners(
+  ctx: TourSelectorCtx,
+  scope: TourScope | undefined,
+  allFiles: readonly string[],
+  allDirs: readonly string[],
+): TourSelectorResult {
+  const files = scope === undefined ? allFiles : allFiles.filter((f) => scope.within(f));
+  const dirs = scope === undefined ? allDirs : allDirs.filter((d) => scope.within(d));
+  if (scope !== undefined && (dirs.length === 0 || files.length === 0)) {
+    return { skip: "no ownership data under the requested folder" };
+  }
+  // A configured root is never the answer when a narrower directory exists, and nor is the
+  // requested folder itself: every file in scope lies under it, so it would always outrank the
+  // busiest directory inside it.
   const roots = new Set(ctx.ownershipRoots);
-  const nonRoot = dirs.filter((d) => !roots.has(d));
+  const nonRoot = dirs.filter(
+    (d) => !roots.has(d) && (scope === undefined || relative(scope.root, d) !== ""),
+  );
   const pool = nonRoot.length > 0 ? nonRoot : dirs;
   // The same containment fence `matchConfiguredRoot` uses — separator-safe on every OS, and
   // `/repo/src` never claims `/repo/src-old/x.ts` the way a `startsWith` would.

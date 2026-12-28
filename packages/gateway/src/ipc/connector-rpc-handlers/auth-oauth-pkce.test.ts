@@ -69,6 +69,7 @@ function fakeFlow(sharedKey: string | undefined): {
     run: async (options) => {
       calls.push(options);
       const key = options.vaultKey ?? sharedKey;
+      await options.beforeSave?.();
       if (key !== undefined) await options.vault.set(key, JSON.stringify(TOKENS));
       return TOKENS;
     },
@@ -127,7 +128,7 @@ describe("connectorAuthOAuthPkce — google_calendar is saved to its own key onl
   });
 
   test("the other Google services still save to the shared key and mirror it to their own", async () => {
-    for (const service of ["google_drive", "gmail", "google_photos", "google_meet"] as const) {
+    for (const service of ["google_drive", "gmail", "google_meet"] as const) {
       const flow = fakeFlow("google.oauth");
       await handleConnectorAuth(ctxFor({ service }, CONFIG, flow.run));
       expect(flow.calls[0]?.vaultKey, service).toBeUndefined();
@@ -138,7 +139,6 @@ describe("connectorAuthOAuthPkce — google_calendar is saved to its own key onl
       "google_drive.oauth",
       "google_gmail.oauth",
       "google_meet.oauth",
-      "google_photos.oauth",
     ]);
   });
 });
@@ -176,12 +176,13 @@ describe("connectorAuthOAuthPkce — after the guards pass", () => {
     expect("redirectPort" in options).toBe(false);
   });
 
-  test("microsoft: the shared Microsoft token is mirrored to onedrive's own key", async () => {
+  test("microsoft: the token is saved to onedrive's own key and no shared key is written", async () => {
     const flow = fakeFlow("microsoft.oauth");
     await handleConnectorAuth(ctxFor({ service: "onedrive" }, CONFIG, flow.run));
     expect(flow.calls[0]?.provider).toBe("microsoft");
     expect(await vault.get("onedrive.oauth")).toBe(JSON.stringify(TOKENS));
-    expect(await storedKeys()).toEqual(["microsoft.oauth", "onedrive.oauth"]);
+    expect(flow.calls[0]?.vaultKey).toBe("onedrive.oauth");
+    expect(await storedKeys()).toEqual(["onedrive.oauth"]);
   });
 
   test("a provider with no shared key (slack) mirrors nothing but still registers", async () => {

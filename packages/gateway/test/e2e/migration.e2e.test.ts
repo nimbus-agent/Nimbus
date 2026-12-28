@@ -35,11 +35,10 @@
 // `build-test-registry.ts`. Nothing depends on the nimbus-mcp-servers repo.
 //
 // Embeddings are skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1); search runs keyword-only.
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  copyFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -49,21 +48,39 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
-
 import {
   type MigrateIo,
   runConnectorMigrate,
 } from "../../../cli/src/commands/connector-migrate.ts";
 import { createIpcClient } from "../../../cli/src/lib/rpc-timeouts.ts";
 import { buildTestRegistry } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
-import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
+import {
+  CLI_ENTRY,
+  canConfineNoNetwork,
+  IS_CI,
+  installDefaultHelper,
+  installedPackageDir,
+  REPO,
+  RUNNER,
+  run,
+} from "./_fixtures/confined-spawn.test-helpers.ts";
+import {
+  ENTRY_TS,
+  HEALTH_SKIPPED,
+  type IndexedItem,
+  MANIFEST_EXTRA,
+  type RowView,
+  type StatusRow,
+} from "./_fixtures/migration-fixture.test-helpers.ts";
 import {
   startRealGateway,
   TEST_TIMEOUT_MS,
   TinyIpcClient,
 } from "./_fixtures/real-gateway-client.ts";
+import { untilResolved } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Part 1 — the namespace is wired through both dispatcher layers
@@ -110,11 +127,6 @@ describe("migration.* over a real socket", () => {
 // Part 2 — an upgrading user's bundled connector moves to its signed extension
 // ---------------------------------------------------------------------------------------------
 
-const RUNNER = join(import.meta.dir, "_fixtures", "gateway-runner.ts");
-const REPO = resolve(import.meta.dir, "..", "..", "..", "..");
-const CLI_ENTRY = join(REPO, "packages", "cli", "src", "index.ts");
-const IS_CI = process.env["CI"] === "true";
-
 const LEGACY = "fixturewise";
 const LEGACY_KEY = "fixturewise.token";
 const EXTENSION_ID = "com.example.fixturewise";
@@ -130,54 +142,7 @@ const SEEDED_ITEMS = [
   { type: "book", externalId: "book/7", title: "old book" },
 ];
 
-const WIN_BUILT_HELPER = join(
-  import.meta.dir,
-  "../../src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe",
-);
-
-/** Self-validating, exactly as in extension-sync.e2e: asked of THIS machine's real sandbox. */
-const sandboxAvailable = await (async () => {
-  const prior = process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  if (process.platform === "win32" && prior === undefined) {
-    process.env["NIMBUS_SANDBOX_HELPER_PATH"] = WIN_BUILT_HELPER;
-  }
-  try {
-    const runner = await createSandboxRunner();
-    return (
-      runner.canConfine({
-        id: "migration-e2e-probe",
-        permissions: { network: [], filesystem: { read: [], write: [] } },
-      }) === null
-    );
-  } catch {
-    return false;
-  } finally {
-    if (prior === undefined) delete process.env["NIMBUS_SANDBOX_HELPER_PATH"];
-  }
-})();
-
-/** As in extension-sync.e2e: the wrapper resolves the helper beside `process.execPath`. */
-function installDefaultHelper(): () => void {
-  if (process.platform !== "win32") return () => {};
-  const defaultHelper = join(dirname(process.execPath), "nimbus-sandbox-helper.exe");
-  if (existsSync(defaultHelper) || !existsSync(WIN_BUILT_HELPER)) return () => {};
-  copyFileSync(WIN_BUILT_HELPER, defaultHelper);
-  return () => {
-    try {
-      rmSync(defaultHelper, { force: true });
-    } catch {
-      /* best-effort -- a locked file here must not mask the test's real outcome */
-    }
-  };
-}
-
-function installedPackageDir(pkg: string, from: string): string {
-  for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", ...pkg.split("/"));
-    if (existsSync(candidate)) return candidate;
-    if (dirname(dir) === dir) throw new Error(`${pkg} is not installed at or above ${from}`);
-  }
-}
+const sandboxAvailable = await canConfineNoNetwork("migration-e2e-probe");
 
 describe.skipIf(sandboxAvailable || !IS_CI)("migration e2e — CI sandbox precondition", () => {
   test("fails loudly instead of silently skipping the confined migration sync", () => {
@@ -190,101 +155,6 @@ describe.skipIf(sandboxAvailable || !IS_CI)("migration e2e — CI sandbox precon
   });
 });
 
-/**
- * The fixture extension's entry: the scaffold's server plus `__nimbus_sync`. It returns the three
- * items the bundled connector indexed, under the SAME external ids, with titles that carry the
- * cursor it was handed and a digest of its credential env var (never the value). The cursor is
- * echoed back, so the stored one stays byte-identical.
- */
-const ENTRY_TS = `import { createHash } from "node:crypto";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { z } from "zod";
-import { createServer } from "./server.ts";
-
-const marker = createHash("sha256")
-  .update(process.env.FIXTUREWISE_TOKEN ?? "<unset>")
-  .digest("hex")
-  .slice(0, 16);
-
-const server = createServer();
-server.registerTool(
-  "__nimbus_sync",
-  {
-    description: "sync v1",
-    inputSchema: {
-      cursor: z.string().nullable(),
-      depth: z.string(),
-      historyFloorMs: z.number().optional(),
-    },
-  },
-  async ({ cursor }) => {
-    const seen = cursor ?? "<none>";
-    const now = Date.now();
-    const item = (type: string, externalId: string) => ({
-      type,
-      externalId,
-      title: "migrated " + externalId + " " + marker + " from " + seen,
-      modifiedAt: now,
-      metadata: {},
-    });
-    const page = {
-      status: "ok",
-      items: [item("highlight", "101"), item("highlight", "102"), item("book", "book/7")],
-      cursor,
-      hasMore: false,
-    };
-    return { content: [{ type: "text", text: JSON.stringify(page) }] };
-  },
-);
-await server.connect(new StdioServerTransport());
-`;
-
-const MANIFEST_EXTRA = {
-  name: "Fixturewise",
-  permissions: { network: [], filesystem: { read: [], write: [] } },
-  credentials: { token: { env: "FIXTUREWISE_TOKEN" } },
-  sync: { contract: "1", intervalSeconds: 3600, itemTypes: ["highlight", "book"] },
-};
-
-async function run(
-  argv: string[],
-  cwd: string,
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  const proc = Bun.spawn(argv, { cwd, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { code, stdout, stderr };
-}
-
-async function until<T>(
-  probe: () => Promise<T | undefined>,
-  what: string,
-  ms = 60_000,
-): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const v = await probe();
-    if (v !== undefined) return v;
-    if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-type RowView = { id: string; state: string; error: string | null; [k: string]: unknown };
-type StatusRow = {
-  serviceId: string;
-  status: string;
-  nextSyncAt: number | null;
-  healthState: string;
-  [k: string]: unknown;
-};
-/** The scheduler's `SKIP_HEALTH_STATES`: a service in one is never dispatched by a tick. */
-const HEALTH_SKIPPED: ReadonlySet<string> = new Set(["rate_limited", "unauthenticated", "paused"]);
-type IndexedItem = { id?: unknown; externalId?: unknown; name?: unknown; title?: unknown };
-
 describe.skipIf(!sandboxAvailable)(
   "an upgrading user's bundled connector moves to its extension",
   () => {
@@ -294,8 +164,7 @@ describe.skipIf(!sandboxAvailable)(
     const bundle = join(tmp, "bundle", "index.js");
     const registryDir = join(tmp, "official");
     const paths = {
-      configDir: join(tmp, "config"),
-      dataDir: join(tmp, "data"),
+      ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
       logDir: join(tmp, "logs"),
       socketPath:
         process.platform === "win32"
@@ -360,7 +229,7 @@ describe.skipIf(!sandboxAvailable)(
 
     /**
      * Every OTHER service whose next run is owed now: due, and neither paused, failed hard nor in
-     * one of the scheduler's health-skip states (`SKIP_HEALTH_STATES` in `src/sync/scheduler.ts`).
+     * one of the scheduler's health-skip states (`SKIP_HEALTH_STATES` in `src/sync/scheduler/health-gate.ts`).
      * A finished run of any kind moves `nextSyncAt` into the future, so these are the runs queued
      * (or about to be) ahead of a service resumed now — `resume()` appends to the BACK of the queue.
      *
@@ -409,7 +278,7 @@ describe.skipIf(!sandboxAvailable)(
       void collect(proc.stderr as ReadableStream<Uint8Array>);
       void collect(proc.stdout as ReadableStream<Uint8Array>);
       try {
-        await until(
+        await untilResolved(
           async () => (gatewayLog.includes("[gateway] ready (e2e)") ? true : undefined),
           "gateway bind",
         );
@@ -530,7 +399,7 @@ describe.skipIf(!sandboxAvailable)(
     test(
       "boot evaluation prepares the migration and `migrate list` shows the row",
       async () => {
-        const row = await until(async () => {
+        const row = await untilResolved(async () => {
           const out = await call<{ migrations: RowView[] }>("migration.list", {});
           const r = out.migrations[0];
           if (r?.state === "failed") throw new Error(`migration failed: ${r.error ?? ""}`);
@@ -589,7 +458,7 @@ describe.skipIf(!sandboxAvailable)(
         // under test is the one accept's resume schedules: the row came due while paused.
         const migrated = (i: IndexedItem): boolean =>
           String(i.name ?? i.title ?? "").startsWith("migrated ");
-        await until(async () => {
+        await untilResolved(async () => {
           const now = await items(LEGACY);
           return now.length > 0 && now.every(migrated) ? true : undefined;
         }, "the resumed sync to update the items").catch(async (e: unknown) => {

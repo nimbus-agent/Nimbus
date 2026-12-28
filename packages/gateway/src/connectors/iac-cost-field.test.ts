@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { SettledWrite } from "../engine/bound-write-capabilities.ts";
 import type { PlanResource } from "./connector-writes/iac-plan-preview.ts";
-import { withCostField } from "./iac-cost-field.ts";
+import { withAwsCredentialField, withCostField } from "./iac-cost-field.ts";
 
 const RES: PlanResource[] = [
   { type: "aws_instance", providerName: "registry.terraform.io/hashicorp/aws", action: "create" },
@@ -62,5 +62,19 @@ describe("withCostField", () => {
   test("cleanup is the original one", () => {
     const s = settled(RES);
     expect(withCostField(s, () => "x").cleanup).toBe(s.cleanup);
+  });
+});
+
+describe("withAwsCredentialField", () => {
+  test("names the role after the fields already there; without a role nothing changes", () => {
+    const s = settled(RES);
+    const out = withAwsCredentialField(s, "temporary, from role arn:aws:iam::123456789012:role/x");
+    expect(out.fields.slice(0, -1)).toEqual([...s.fields]);
+    expect(out.fields.at(-1)).toEqual({
+      label: "AWS credential",
+      value: "temporary, from role arn:aws:iam::123456789012:role/x",
+    });
+    expect(out.cleanup).toBe(s.cleanup);
+    expect(withAwsCredentialField(s, undefined)).toBe(s);
   });
 });

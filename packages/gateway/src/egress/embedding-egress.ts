@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import type { Embedder, EmbedOptions } from "../embedding/types.ts";
 import { appendEgressEntry } from "./egress-ledger.ts";
 import { redactEgressSummary } from "./egress-record.ts";
+import { refuseHoneytokenEgress } from "./honeytoken-egress.ts";
 import { EgressAppendFailedError } from "./model-egress.ts";
 
 /**
@@ -45,6 +46,12 @@ export function wrapLedgeredEmbedder(
       if (texts.length === 0) {
         return [];
       }
+      refuseHoneytokenEgress(db, texts, {
+        timestamp: now(),
+        sourceId: embedder.model,
+        destination,
+        method: "embedding.embed",
+      });
       try {
         appendEgressEntry(db, {
           timestamp: now(),

@@ -4,12 +4,27 @@ import { startAuditShipper } from "../../audit/audit-shipper.ts";
 import { reconcileOrphanedSessions } from "../../computer-use/cu-boot-reconcile.ts";
 import { loadNimbusMcpSinkFromConfigDir } from "../../config/mcp-sink-toml.ts";
 import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
+import { loadDependsOnMap } from "../../config/service-configs.ts";
 import { appendBootMarker } from "../../egress/egress-boot-marker.ts";
 import type { CoverageVector } from "../../egress/egress-coverage.ts";
 import { runPendingRegraph } from "../../graph/regraph-once.ts";
 import { reconcileActionsAtBoot } from "../../mcp-sink/capture-act.ts";
 import { CaptureStore, FINISHED_RETENTION_MS } from "../../mcp-sink/capture-store.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
+
+/**
+ * IC5a: the services' `depends_on` map for the remediation's blast radius. A malformed block degrades to an empty
+ * map here (the listing must still work); the incident IPC context calls `loadDependsOnMap` itself, so it throws.
+ */
+export function loadDependsOnMapOrEmpty(
+  configDir: string | undefined,
+): ReturnType<typeof loadDependsOnMap> {
+  try {
+    return loadDependsOnMap(configDir);
+  } catch {
+    return new Map();
+  }
+}
 
 /**
  * M-1: `loadNimbusServiceConfigsFromConfigDir` throws on any malformed
@@ -130,13 +145,13 @@ export function assignIfPresent<T extends object, K extends keyof T>(
   if (value !== undefined) target[key] = value;
 }
 
-type Stoppable = { stop: () => void } | undefined;
+type Stoppable = { stop: () => unknown } | undefined;
 
 /**
  * Registers the stops of the scheduler-mesh results gateway shutdown runs (`disposeSidecars`,
  * before the scheduler drains), in order. Every key is REQUIRED, so leaving one out at the assemble
- * call site is a compile error, not a shutdown that silently never stops it. `trivyShutdown` kills
- * the live Trivy child so a running pass does not wait it out (Phase 12 slice 3).
+ * call site is a compile error, not a shutdown that silently never stops it. `syncShutdowns` kills
+ * the live Trivy child and ends a supply-chain or access-review run, so the drain does not wait them out (Phase 12).
  */
 export function pushSchedulerMeshStops(
   sidecarStops: Array<() => void>,
@@ -145,9 +160,14 @@ export function pushSchedulerMeshStops(
     readonly decisionsRefresher: Stoppable;
     readonly ownershipRefresher: Stoppable;
     readonly premortemRefresher: Stoppable;
+    readonly depsWatchRefresher: Stoppable;
     /** The live `[oncall.push] enabled` reader's timer must not outlive shutdown. */
     readonly oncallPush: Stoppable;
-    readonly trivyShutdown: Stoppable;
+    readonly syncShutdowns: {
+      readonly trivy: Stoppable;
+      readonly supplyChain: Stoppable;
+      readonly awsAccess: Stoppable;
+    };
   },
 ): void {
   pushStops(sidecarStops, [
@@ -155,8 +175,11 @@ export function pushSchedulerMeshStops(
     s.decisionsRefresher,
     s.ownershipRefresher,
     s.premortemRefresher,
+    s.depsWatchRefresher,
     s.oncallPush,
-    s.trivyShutdown,
+    s.syncShutdowns.trivy,
+    s.syncShutdowns.supplyChain,
+    s.syncShutdowns.awsAccess,
   ]);
 }
 

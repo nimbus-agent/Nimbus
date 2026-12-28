@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { buildPersonListSql, listPersons } from "../people/person-store.ts";
 import type { PersonRecord } from "../people/person-types.ts";
 import { buildItemListSql, type ItemListQueryParams } from "./item-list-query.ts";
-// NOTE: `IndexedItem` is defined in TWO places — `index/local-index.ts:65`
+// NOTE: `IndexedItem` is defined in TWO places — `index/local-index/types.ts`
 // (`NimbusItem & { indexPrimaryKey: string }`, what `listItems` returns) and
 // `embedding/types.ts:1` (a different shape entirely). Import the FORMER. An editor
 // auto-import will offer the latter first.
@@ -21,9 +21,12 @@ import {
   probeCorrelatesWith,
   probePrFileCoverage,
   probeReviewed,
+  type SubstrateProbe,
   toPositionalSubquery,
   validatePathGlob,
 } from "./negation-predicates.ts";
+
+type ComposedSql = Pick<ReturnType<typeof buildItemListSql>, "sql" | "vals">;
 
 /**
  * The shared shape every negation query resolves to: either a refusal (the substrate probe
@@ -42,8 +45,55 @@ export type NegationOutcome<Row, Gaps> =
     };
 
 /**
+ * The probe-first rule every negation query ends in: a failed substrate probe refuses (the rows are
+ * never read), and either answer carries the composed SQL and the probe when `--explain` asked.
+ */
+function probeFirstOutcome<Row, Gaps>(
+  probed: {
+    readonly probe: SubstrateProbe;
+    readonly composed: ComposedSql;
+    readonly explain: boolean | undefined;
+    readonly reason: string;
+    readonly remediation: string;
+  },
+  read: () => { rows: Row[]; gaps: Gaps },
+): NegationOutcome<Row, Gaps> {
+  const { probe, composed } = probed;
+  const explain: NegationExplain | undefined =
+    probed.explain === true
+      ? { sql: composed.sql, params: composed.vals, substrate: probe }
+      : undefined;
+  if (!probe.passed) {
+    return {
+      kind: "refused",
+      refusal: missingSubstrateRefusal(probed.reason, probed.remediation, explain),
+    };
+  }
+  return { kind: "ok", ...read(), ...(explain === undefined ? {} : { explain }) };
+}
+
+/** The caller's own service, type and time filters, shared by the item-row negations. */
+function itemBaseParams(
+  params: {
+    readonly services?: readonly string[];
+    readonly sinceMs?: number;
+    readonly untilMs?: number;
+    readonly limit: number;
+  },
+  types: readonly string[],
+): ItemListQueryParams {
+  return {
+    ...(params.services === undefined ? {} : { services: params.services }),
+    types,
+    ...(params.sinceMs === undefined ? {} : { sinceMs: params.sinceMs }),
+    ...(params.untilMs === undefined ? {} : { untilMs: params.untilMs }),
+    limit: params.limit,
+  };
+}
+
+/**
  * The subset of `LocalIndex` this module needs, so a test can pass a real index and the module
- * does not depend on the class. `LocalIndex.listItems` (`index/local-index.ts:752`) satisfies it
+ * does not depend on the class. `LocalIndex.listItems` (`index/local-index.ts`) satisfies it
  * structurally.
  */
 type ItemLister = { listItems(params: ItemListQueryParams): IndexedItem[] };
@@ -100,13 +150,7 @@ export function runNotTouchingQuery(
   // reproduces the pre-refactor composed SQL exactly: a caller-supplied type disjoint from `pr`
   // still intersects down to zero rows instead of silently being ignored.
   const types = params.types ?? [];
-  const baseParams: ItemListQueryParams = {
-    ...(params.services === undefined ? {} : { services: params.services }),
-    types,
-    ...(params.sinceMs === undefined ? {} : { sinceMs: params.sinceMs }),
-    ...(params.untilMs === undefined ? {} : { untilMs: params.untilMs }),
-    limit: params.limit,
-  };
+  const baseParams = itemBaseParams(params, types);
   const globCheck = validatePathGlob(params.pathGlob);
   if (!globCheck.ok) {
     // Refuse rather than run. These forms cannot match an indexed path at all, so running them
@@ -124,34 +168,27 @@ export function runNotTouchingQuery(
   const probeResult = probePrFileCoverage(db);
   const idInSql = toPositionalSubquery(buildNotTouchingSql(params.pathGlob));
   const composed = buildItemListSql({ ...baseParams, idInSql });
-  if (!probeResult.passed) {
-    return {
-      kind: "refused",
-      refusal: missingSubstrateRefusal(
+  return probeFirstOutcome(
+    {
+      probe: probeResult,
+      composed,
+      explain: params.explain,
+      reason:
         "no PR file-coverage data is indexed, so which PRs do not touch a path cannot be verified",
+      remediation:
         "sync a connector that populates PR changed-file coverage (GitHub/GitLab), then retry",
-        params.explain === true
-          ? { sql: composed.sql, params: composed.vals, substrate: probeResult }
-          : undefined,
-      ),
-    };
-  }
-  const rows = index.listItems({ ...baseParams, idInSql });
-  const gaps = {
-    pathsMatchingGlob: countPathsMatchingGlob(db, params.pathGlob),
-    ...countNotTouchingExclusions(db, {
-      ...(params.services === undefined ? {} : { services: params.services }),
-      types,
+    },
+    () => ({
+      rows: index.listItems({ ...baseParams, idInSql }),
+      gaps: {
+        pathsMatchingGlob: countPathsMatchingGlob(db, params.pathGlob),
+        ...countNotTouchingExclusions(db, {
+          ...(params.services === undefined ? {} : { services: params.services }),
+          types,
+        }),
+      },
     }),
-  };
-  return {
-    kind: "ok",
-    rows,
-    gaps,
-    ...(params.explain === true
-      ? { explain: { sql: composed.sql, params: composed.vals, substrate: probeResult } }
-      : {}),
-  };
+  );
 }
 
 export type NoDownstreamIncidentParams = {
@@ -183,46 +220,32 @@ export function runNoDownstreamIncidentQuery(
   // rather than hardcoded, so it reproduces the pre-refactor composed SQL exactly. The predicate's
   // own `i.type = 'deployment'` restriction lives inside `buildNoDownstreamIncidentSql`.
   const types = params.types ?? [];
-  const baseParams: ItemListQueryParams = {
-    ...(params.services === undefined ? {} : { services: params.services }),
-    types,
-    ...(params.sinceMs === undefined ? {} : { sinceMs: params.sinceMs }),
-    ...(params.untilMs === undefined ? {} : { untilMs: params.untilMs }),
-    limit: params.limit,
-  };
+  const baseParams = itemBaseParams(params, types);
   const probeResult = probeCorrelatesWith(db);
   const idInSql = toPositionalSubquery(buildNoDownstreamIncidentSql());
   const composed = buildItemListSql({ ...baseParams, idInSql });
-  if (!probeResult.passed) {
-    return {
-      kind: "refused",
-      refusal: missingSubstrateRefusal(
+  return probeFirstOutcome(
+    {
+      probe: probeResult,
+      composed,
+      explain: params.explain,
+      reason:
         "no `correlates_with` edges are indexed, so which deployments have no downstream " +
-          "incident cannot be verified",
-        "run a sync that populates deployment-to-incident correlation, then retry",
-        params.explain === true
-          ? { sql: composed.sql, params: composed.vals, substrate: probeResult }
-          : undefined,
-      ),
-    };
-  }
-  const rows = index.listItems({ ...baseParams, idInSql });
-  // The Task 2 -> Task 3 ruling: an ungraphed deployment is silently DROPPED by the predicate's
-  // INNER JOIN — fail-closed and correct — but must not be dropped UNCOUNTED. See
-  // `countNoDownstreamIncidentExclusions`'s doc comment for why it is labelled "no graph entity
-  // of the required type" rather than "not graphed".
-  const gaps = countNoDownstreamIncidentExclusions(db, {
-    ...(params.services === undefined ? {} : { services: params.services }),
-    types,
-  });
-  return {
-    kind: "ok",
-    rows,
-    gaps,
-    ...(params.explain === true
-      ? { explain: { sql: composed.sql, params: composed.vals, substrate: probeResult } }
-      : {}),
-  };
+        "incident cannot be verified",
+      remediation: "run a sync that populates deployment-to-incident correlation, then retry",
+    },
+    () => ({
+      rows: index.listItems({ ...baseParams, idInSql }),
+      // The Task 2 -> Task 3 ruling: an ungraphed deployment is silently DROPPED by the predicate's
+      // INNER JOIN — fail-closed and correct — but must not be dropped UNCOUNTED. See
+      // `countNoDownstreamIncidentExclusions`'s doc comment for why it is labelled "no graph
+      // entity of the required type" rather than "not graphed".
+      gaps: countNoDownstreamIncidentExclusions(db, {
+        ...(params.services === undefined ? {} : { services: params.services }),
+        types,
+      }),
+    }),
+  );
 }
 
 export type NotReviewedParams = {
@@ -249,37 +272,30 @@ export function runNotReviewedQuery(
   const probeResult = probeReviewed(db, effectiveSinceMs);
   const idInSql = toPositionalSubquery(buildNotReviewedSql(effectiveSinceMs));
   const composed = buildPersonListSql({ unlinkedOnly, limit: params.limit, idInSql });
-  if (!probeResult.passed) {
-    return {
-      kind: "refused",
-      refusal: missingSubstrateRefusal(
+  return probeFirstOutcome(
+    {
+      probe: probeResult,
+      composed,
+      explain: params.explain,
+      reason:
         "no `reviewed` edges are indexed within the --since window, so who has not reviewed " +
-          "anything in that window cannot be verified",
-        // B.1 wrote this remediation for the CLI, which was right when the CLI was the only
-        // caller. B.2 breaks that: this same string now reaches a model answering in `nimbus ask`
-        // and an external MCP client, neither of which has a `--since` flag, so telling those
-        // callers to "widen --since" would point them at an option that does not exist where they
-        // are. Fixed here, at the single definition, so no per-surface copy can drift.
+        "anything in that window cannot be verified",
+      // B.1 wrote this remediation for the CLI, which was right when the CLI was the only
+      // caller. B.2 breaks that: this same string now reaches a model answering in `nimbus ask`
+      // and an external MCP client, neither of which has a `--since` flag, so telling those
+      // callers to "widen --since" would point them at an option that does not exist where they
+      // are. Fixed here, at the single definition, so no per-surface copy can drift.
+      remediation:
         "widen the time window (`--since` on the CLI, `sinceDays` on the tool surfaces) to " +
-          "include older reviews, or sync a connector that populates PR review activity and run " +
-          "nimbus index regraph",
-        params.explain === true
-          ? { sql: composed.sql, params: composed.vals, substrate: probeResult }
-          : undefined,
-      ),
-    };
-  }
-  const rows = listPersons(db, { unlinkedOnly, limit: params.limit, idInSql });
-  // The SAME `unlinkedOnly` the query itself used, so the count printed beside a
-  // `unlinkedOnly`-scoped result set describes THAT result set — an unscoped count would include
-  // a linked person who could never have appeared in the result set in the first place.
-  const gaps = countNotReviewedExclusions(db, { unlinkedOnly });
-  return {
-    kind: "ok",
-    rows,
-    gaps,
-    ...(params.explain === true
-      ? { explain: { sql: composed.sql, params: composed.vals, substrate: probeResult } }
-      : {}),
-  };
+        "include older reviews, or sync a connector that populates PR review activity and run " +
+        "nimbus index regraph",
+    },
+    () => ({
+      rows: listPersons(db, { unlinkedOnly, limit: params.limit, idInSql }),
+      // The SAME `unlinkedOnly` the query itself used, so the count printed beside a
+      // `unlinkedOnly`-scoped result set describes THAT result set — an unscoped count would
+      // include a linked person who could never have appeared in the result set in the first place.
+      gaps: countNotReviewedExclusions(db, { unlinkedOnly }),
+    }),
+  );
 }

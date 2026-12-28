@@ -9,7 +9,7 @@
  */
 import { Database } from "bun:sqlite";
 import { readdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import {
   INVARIANTS_ENTRY_REL,
   readInvariantsSource,
@@ -80,6 +80,21 @@ export async function read(relPathFromRepoRoot: string): Promise<string> {
   return readFile(resolve(REPO_ROOT, relPathFromRepoRoot), "utf8");
 }
 
+const TAURI_BRIDGE = "packages/ui/src-tauri/src/gateway_bridge.rs";
+
+/**
+ * The Tauri bridge followed by every test module it declares (`#[path = "..."]`), for a pin that
+ * reads both the lists and the Rust assertions on them. Throws when it declares none, so a pin on an
+ * assertion can never pass on the production file alone.
+ */
+export async function readTauriBridge(): Promise<string> {
+  const bridge = await read(TAURI_BRIDGE);
+  const modules = [...bridge.matchAll(/^#\[path = "(gateway_bridge[a-z_]*_tests\.rs)"\]/gm)];
+  if (modules.length === 0) throw new Error(`no test module declared in ${TAURI_BRIDGE}`);
+  const tests = await Promise.all(modules.map((m) => read(`packages/ui/src-tauri/src/${m[1]}`)));
+  return [bridge, ...tests].join("\n");
+}
+
 /**
  * Concatenate the PRODUCTION TypeScript under a directory, recursively.
  *
@@ -99,6 +114,10 @@ export async function readDirConcat(relDirFromRepoRoot: string): Promise<string>
  * a shape exemption applies to every file in the scan. That is not hypothetical: exempting
  * `wrap-server-spec.ts`'s own env literal by its `{` shape also exempted every multi-line `env: {`
  * anywhere under lazy-mesh, including one spreading `process.env`.
+ *
+ * A `*.test-helpers.ts` file is test support like the tests it serves, so it is left out too. The
+ * `production-no-import-test-support` rule in `.dependency-cruiser.cjs` keeps that name from
+ * becoming a way around these checks: no production file may import one.
  */
 export async function readDirFiles(
   relDirFromRepoRoot: string,
@@ -107,10 +126,42 @@ export async function readDirFiles(
   const entries = await readdir(dir, { recursive: true });
   const tsFiles = entries
     .map((f) => f.replaceAll("\\", "/"))
-    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    .filter((f) => f.endsWith(".ts") && !/\.(?:test|test-helpers)\.ts$/.test(f));
   return Promise.all(
     tsFiles.map(async (rel) => ({ rel, contents: await readFile(resolve(dir, rel), "utf8") })),
   );
+}
+
+/**
+ * A split module read whole: the facade `X.ts`, then every production module under `X/`. An empty
+ * folder throws, so a rename cannot quietly shrink a pin back to the facade.
+ */
+export async function readSplitModule(facadeFromRepoRoot: string): Promise<string> {
+  const folder = facadeFromRepoRoot.replace(/\.ts$/, "");
+  const modules = await readDirFiles(folder);
+  if (modules.length === 0) throw new Error(`no modules under ${folder}`);
+  return [await read(facadeFromRepoRoot), ...modules.map((m) => m.contents)].join("\n");
+}
+
+/**
+ * The files under `agents/_lib/`, its subfolders included, that re-export from `agents/` outside
+ * `_lib/` (D22(d): the import rule matches specifiers and cannot follow a re-export). `scanned`
+ * lets the caller assert the walk was not empty.
+ */
+export async function agentsLibReExports(): Promise<{ offenders: string[]; scanned: number }> {
+  const libDir = resolve(REPO_ROOT, "packages/gateway/src/agents/_lib");
+  const files = await readDirFiles("packages/gateway/src/agents/_lib");
+  const escapes = (from: string, specifier: string): boolean => {
+    const target = resolve(libDir, from, "..", specifier);
+    const inAgents = !relative(resolve(libDir, ".."), target).startsWith("..");
+    return inAgents && relative(libDir, target).startsWith("..");
+  };
+  const offenders = files.filter((f) =>
+    [...f.contents.matchAll(/export\s[^;]*?from\s+["'`](\.[^"'`]*)["'`]/g)].some((m) =>
+      escapes(f.rel, m[1] ?? ""),
+    ),
+  );
+  return { offenders: offenders.map((f) => f.rel), scanned: files.length };
 }
 
 /**

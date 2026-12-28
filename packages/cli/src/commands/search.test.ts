@@ -271,6 +271,67 @@ describe("runSearch — retrieval disclosure", () => {
 // search on a cold machine gets JSON-RPC -32021 instead of results. The CLI had
 // no handler, so `nimbus search` on a first run printed a raw JSON-RPC error —
 // the exact first-run papercut #928 set out to remove.
+describe("runSearch — --pretty", () => {
+  beforeEach(() => {
+    out.reset();
+  });
+  afterEach(() => {
+    clearFixture();
+  });
+
+  const ROW = {
+    id: "github:pr_1",
+    service: "github",
+    itemType: "pr",
+    name: "Add a redis rate limiter",
+    modifiedAt: 1_798_000_000_000,
+    url: "https://example.test/pr/1",
+    rawMeta: { labels: ["infra"] },
+    score: 0.61,
+    matchScore: 1,
+    scoringFormula: "hybrid_rrf",
+  };
+
+  it("prints one card per result instead of JSON, and the notes still on stderr", async () => {
+    const mock = createMockIpcClient([
+      {
+        items: [ROW, { ...ROW, id: "github:pr_2", name: "Second", url: null }],
+        retrieval: { vectorRanked: true, reason: null, partial: null, backfill: null },
+        notes: ["no item searched contains the words of this query"],
+      },
+    ]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+
+    await runSearch(["rate limiter", "--pretty", "--limit", "2"]);
+
+    expect(mock.calls[0]?.params).toMatchObject({ name: "rate limiter", limit: 2 });
+    expect(out.stdout).toContain("1.   Add a redis rate limiter");
+    expect(out.stdout).toContain("     github · pr · ");
+    expect(out.stdout).toContain("     https://example.test/pr/1");
+    expect(out.stdout).toContain("2.   Second");
+    expect(out.stdout).toContain("(2 results · without --pretty the output is JSON)");
+    expect(out.stdout).not.toContain("rawMeta");
+    expect(out.stdout).not.toContain("{");
+    expect(out.stderr).toContain("note: no item searched contains the words of this query");
+  });
+
+  it("says so when there is no result", async () => {
+    const mock = createMockIpcClient([[]]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runSearch(["nothing", "--pretty"]);
+    expect(out.stdout).toBe("(no results)\n");
+  });
+
+  it("prints a row it cannot draw as a card in its JSON form, never dropping it", async () => {
+    const mock = createMockIpcClient([[ROW, "not-a-row"]]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runSearch(["x", "--pretty"]);
+    expect(out.stdout).toContain("1.   Add a redis rate limiter");
+    expect(out.stdout).toContain('2.   "not-a-row"');
+    expect(out.stdout).toContain("(2 results · ");
+  });
+});
+
 describe("runSearch — embedding warm-up", () => {
   beforeEach(() => {
     out.reset();

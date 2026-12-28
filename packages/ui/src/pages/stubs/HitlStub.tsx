@@ -29,9 +29,6 @@ export function HitlStub(): ReactNode {
             Open popup
           </button>
         )}
-        <p className="text-xs text-[var(--color-fg-muted)] mt-6">
-          Full pending list + history lands in a later sub-project.
-        </p>
       </div>
     </>
   );

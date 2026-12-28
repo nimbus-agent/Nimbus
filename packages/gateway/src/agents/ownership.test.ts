@@ -282,7 +282,9 @@ test("each item-resolution failure names itself instead of collapsing to the cov
     metadata: {},
   });
   const page = await runOwnership({ itemUrl: pageUrl }, ctx(), alwaysExists);
-  expect(page.gaps.some((g) => g.detail.includes("has no graph entity"))).toBe(true);
+  expect(page.gaps.some((g) => g.detail.includes("not linked to a service or an owner"))).toBe(
+    true,
+  );
 
   // 3. indexed with an entity, but its repo is bound to no service.
   const unboundUrl = "https://github.com/acme/unbound/issues/1";

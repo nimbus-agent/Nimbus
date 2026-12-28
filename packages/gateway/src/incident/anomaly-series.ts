@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import { BUCKET_MS } from "./anomaly-baseline.ts";
 import type { BaselineBucket } from "./finding-store.ts";
 import { triggerFacts } from "./trigger-facts.ts";
@@ -25,18 +25,6 @@ export function indexSeriesId(metric: IndexMetric, serviceId: string): string {
 }
 
 type Row = { service: string; type: string; metadata: string | null; modified_at: number };
-
-function parseMeta(raw: string | null): Record<string, unknown> | null {
-  if (raw === null) return null;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The query selects only the three trigger pairs: Sentry error issues are errors, the other two are alerts. */
 function metricOfTrigger(service: string): IndexMetric {
@@ -64,7 +52,7 @@ type Resolve = ReturnType<typeof buildServiceIdentityResolver>;
 
 function countTriggers(triggers: readonly Row[], resolve: Resolve, bump: Bump): void {
   for (const r of triggers) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) continue;
     const facts = triggerFacts({ service: r.service as TriggerService, metadata: r.metadata });
     if (facts.openedAtMs === null) continue;
@@ -76,7 +64,7 @@ function countTriggers(triggers: readonly Row[], resolve: Resolve, bump: Bump): 
 
 function countFailedRuns(runs: readonly Row[], resolve: Resolve, bump: Bump): void {
   for (const r of runs) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) continue;
     // lane-census: scope=ci_run
     const conclusion = meta["conclusion"];

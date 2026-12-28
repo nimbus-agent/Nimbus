@@ -15,9 +15,14 @@ import {
   parseUserMcpCommandLine,
 } from "../../connectors/user-mcp-store.ts";
 import { createUserMcpSyncable } from "../../connectors/user-mcp-sync.ts";
+import { dbTransaction } from "../../db/write.ts";
 import { APPROVER_BY_KIND } from "../../mcp-sink/capture-client-policy.ts";
 import { MIN_SYNC_INTERVAL_MS } from "../../sync/constants.ts";
-import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
+import {
+  ConnectorRpcError,
+  refuseRetiredConnector,
+  requireRegisteredSchedulerServiceId,
+} from "../connector-rpc-shared.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 import { emitConfigChanged, pauseConnector, resumeConnector } from "./lifecycle.ts";
 
@@ -249,7 +254,7 @@ export function handleConnectorAddMcp(
     // One transaction: leftover agent approvals of an earlier registration of this id are deleted
     // with the insert (AD5a, D-5), so a re-registered id starts with nothing approved for agents. A
     // duplicate add fails the insert and rolls the delete back: the live registration keeps its own.
-    db.transaction(() => {
+    dbTransaction(db, () => {
       removeDoorApprovals(db, serviceId);
       insertUserMcpConnector(db, {
         service_id: serviceId,
@@ -260,7 +265,7 @@ export function handleConnectorAddMcp(
         model_access: resolved.modelAccess ? 1 : 0,
         write_paths_json: JSON.stringify(resolved.writePaths),
       });
-    })();
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg.includes("UNIQUE") || msg.includes("unique")) {
@@ -286,6 +291,11 @@ export function handleConnectorAddMcp(
   };
 }
 
+function requireAllowedInterval(ms: number): void {
+  if (ms >= MIN_SYNC_INTERVAL_MS) return;
+  throw new ConnectorRpcError(-32602, `intervalMs must be >= ${MIN_SYNC_INTERVAL_MS} (60 seconds)`);
+}
+
 export function handleConnectorSetInterval(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex, syncScheduler, notify } = ctx;
   const id = requireRegisteredSchedulerServiceId(rec, localIndex);
@@ -294,6 +304,7 @@ export function handleConnectorSetInterval(ctx: ConnectorRpcHandlerContext): Con
     throw new ConnectorRpcError(-32602, "Invalid intervalMs");
   }
   const ms = Math.floor(msRaw);
+  requireAllowedInterval(ms);
   localIndex.setConnectorSyncIntervalMs(id, ms, Date.now());
   if (syncScheduler !== undefined) {
     syncScheduler.setInterval(id, ms);
@@ -306,6 +317,8 @@ const VALID_DEPTHS = ["metadata_only", "summary", "full"] as const;
 
 export function handleConnectorSetConfig(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex, syncScheduler, notify } = ctx;
+  // Before the registration check and before depth or interval are written.
+  if (rec?.["enabled"] === true) refuseRetiredConnector(rec);
   const id = requireRegisteredSchedulerServiceId(rec, localIndex);
   const intervalMs = rec?.["intervalMs"];
   const depth = rec?.["depth"];
@@ -315,12 +328,7 @@ export function handleConnectorSetConfig(ctx: ConnectorRpcHandlerContext): Conne
       throw new ConnectorRpcError(-32602, "Invalid intervalMs");
     }
     const ms = Math.floor(intervalMs);
-    if (ms < MIN_SYNC_INTERVAL_MS) {
-      throw new ConnectorRpcError(
-        -32602,
-        `intervalMs must be >= ${MIN_SYNC_INTERVAL_MS} (60 seconds)`,
-      );
-    }
+    requireAllowedInterval(ms);
     localIndex.setConnectorSyncIntervalMs(id, ms, Date.now());
     if (syncScheduler !== undefined) {
       syncScheduler.setInterval(id, ms);

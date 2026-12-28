@@ -1,6 +1,6 @@
 name: Structure audit
 
-# Reusable workflow — fast PR check (≤30 s budget) for the binary subset of
+# Reusable workflow — fast check for the binary subset of
 # audit:* gates: D1/D2/D3 (boundaries), D8 (any-count ratchet), D10/D11
 # (Nimbus invariants), the index lane census (`audit:lane-census --check`:
 # every SQL `json_extract` and bracket-indexed `meta[...]`/`metadata[...]`
@@ -9,6 +9,10 @@ name: Structure audit
 # the agent-param-kinds coercion-map drift check
 # (`audit:agent-param-kinds`), release-please manifest drift, and root
 # `overrides` drift (`audit:override-drift`).
+#
+# It also holds every check that reads documents: `audit:doc-refs`, `audit:status-drift`,
+# `audit:changelog` and the tests of `scripts/structure-audit`. This is the one job of the suite that
+# runs on a documentation-only pull request, so a document check anywhere else does not see one.
 #
 # Ubuntu-only by design: every gate is static analysis with zero OS variance.
 # The platform-equality non-negotiable is a runtime property
@@ -34,7 +38,7 @@ jobs:
   structure:
     name: structure
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions:
       contents: read
 
@@ -83,3 +87,32 @@ jobs:
       # alone would leave the gate unenforced on the merge path.
       - name: Audit root overrides drift
         run: bun run audit:override-drift
+
+      # One bad entry would stop the collection after the next release.
+      - name: Changelog entries are well formed
+        run: bun run audit:changelog
+
+      # Every file path written as a backtick-wrapped repo ref or as a Markdown link target in the
+      # AI-context docs resolves to a real file, and any `:NN` suffix is within the file's bounds.
+      # `scripts/structure-audit/check-doc-references.ts` names the scan surface and the exclusions.
+      - name: Doc references (CLAUDE.md / GEMINI.md / docs / .claude/commands)
+        run: bun run audit:doc-refs
+
+      - name: Status-drift audit (docs invariant/schema vs code)
+        run: bun run audit:status-drift
+
+      # Several of these tests read documents. The suite runs them too, as part of `scripts`.
+      #
+      # Fenced off from workflow-command processing: some drive a gate whose output IS workflow
+      # commands, and each fixture line would become a real annotation on a green job.
+      - name: Structure-audit tests
+        shell: bash
+        run: |
+          fence="$(tr -d '-' < /proc/sys/kernel/random/uuid)"
+          echo "::stop-commands::${fence}"
+          rc=0
+          bun test scripts/structure-audit --parallel || rc=$?
+          echo "::${fence}::"
+          exit "${rc}"
+        env:
+          CI: "true"

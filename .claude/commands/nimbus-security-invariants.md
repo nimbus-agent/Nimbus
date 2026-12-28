@@ -31,7 +31,7 @@ The Phase 4 internal audit found three defenses (`extensionProcessEnv`, `checkLa
 
 ## HITL Invariants
 
-`HITL_REQUIRED` in `packages/gateway/src/engine/executor.ts` is a **module-level `ReadonlySet` frozen with `Object.freeze`**. Rules:
+`HITL_REQUIRED` in `packages/gateway/src/engine/executor/hitl-required.ts` is a **module-level `ReadonlySet` frozen with `Object.freeze`**. Rules:
 
 - Never populated from config files, IPC calls, or extension APIs at runtime.
 - New action types are added by editing the static source declaration only.
@@ -41,7 +41,7 @@ The Phase 4 internal audit found three defenses (`extensionProcessEnv`, `checkLa
 
 ## Extension Integrity Invariants
 
-Manifest SHA-256 is verified **once, at Gateway startup**, via `verifyExtensionsBestEffort` (wired from `platform/assemble.ts`). It hashes every enabled extension and compares against the stored `manifest_hash`/`entry_hash`, hard-disabling any mismatch. For `publisher` extensions it also runs the Ed25519 signature pass (`I16`).
+Manifest SHA-256 is verified **once, at Gateway startup**, via `verifyExtensionsBestEffort` (wired from `platform/assemble/extension-boot.ts`). It hashes every enabled extension and compares against the stored `manifest_hash`/`entry_hash`, hard-disabling any mismatch. For `publisher` extensions it also runs the Ed25519 signature pass (`I16`).
 
 When a connector is later spawned, the verified manifest is reduced to a `SandboxPolicy` (`policyFromManifest`) and serialized into the `NIMBUS_SANDBOX_POLICY_JSON` env var by `wrapServerSpec()` (see `I15` below) — for a first-party connector there is no separate re-verification step immediately before spawn. An installed EXTENSION is different (`I43`): it runs only under a run grant, and `extensions/verified-extension.ts`'s `readVerifiedExtensionForSpawn` re-verifies it immediately before EVERY spawn (strict hashes via `verifyOneExtensionStrict`, the tree digest against row and grant, I16, entry containment, re-resolved grants).
 
@@ -57,23 +57,23 @@ When auditing, confirm the startup call site exists and that the per-extension h
 
 ## ALLOWED_METHODS Invariant
 
-The Rust bridge in `packages/ui/src-tauri/src/gateway_bridge.rs` maintains a **compile-time `ALLOWED_METHODS: &[&str]` array**. A `cargo test allowlist_exact_size` assertion verifies the count.
+The Rust bridge in `packages/ui/src-tauri/src/gateway_bridge.rs` maintains a **compile-time `ALLOWED_METHODS: &[&str]` array**. A `cargo test allowlist_exact_size` assertion (`gateway_bridge_tests.rs`) verifies the count.
 
 When adding new IPC methods accessible from the UI:
 
 - Add them to `ALLOWED_METHODS` **alphabetically**.
 - **Update the count assertion** in the test.
-- Never expose `vault.*`, raw `db.*` writes, `config.set`, `index.rebuild`/`index.querySql`, or `lan.*` pairing methods through this surface — these are RCE-class or pairing-class and must remain Gateway-only. NOTE `updater.*` is deliberately NOT in that set: four methods (`applyUpdate`, `checkNow`, `getStatus`, `rollback`) are renderer-exposed on purpose so the desktop app can drive its own update flow — see `nimbus-tauri-allowlist`.
+- Never expose `vault.*`, raw `db.*` writes, `config.set`, `index.rebuild`/`index.querySql`, or `lan.*` pairing methods through this surface — these are RCE-class or pairing-class and must remain Gateway-only. No `updater.*` method is allowed either: the desktop app updates itself through its own commands — see `nimbus-tauri-allowlist`.
 
 ## I15 — Sandbox Invariant
 
 Every connector child process under `packages/gateway/src/connectors/lazy-mesh/` is executed inside a per-OS sandbox. The architecture is **Option A wrapper-shim**:
 
-1. Every `ServerSpec` literal in lazy-mesh (`mesh.ts`, `connector-spawns.ts`, `phase3-config.ts`, `user-mcp.ts`) is constructed and then immediately routed through `wrapServerSpec(...)` from `connectors/lazy-mesh/wrap-server-spec.ts` before being handed to MCPClient.
-2. `wrapServerSpec` rewrites `ServerSpec.command` to invoke `bun packages/gateway/src/platform/sandbox/sandbox-wrapper.ts`, preserves the original command/args as wrapper arguments, and serializes the manifest-derived `SandboxPolicy` (`policyFromManifest`) into the `NIMBUS_SANDBOX_POLICY_JSON` env var.
+1. Every `ServerSpec` literal in lazy-mesh (`connector-spawns/*.ts`, `phase3-*.ts`, `chatops-bot-spawn.ts`, `user-mcp.ts`) is constructed and then immediately routed through `wrapServerSpec(...)` from `connectors/lazy-mesh/wrap-server-spec.ts` before being handed to MCPClient.
+2. `wrapServerSpec` rewrites `ServerSpec.command` to run the gateway's own `sandbox` role (`platform/sandbox/sandbox-wrapper.ts`), preserves the original command/args as wrapper arguments, and serializes the manifest-derived `SandboxPolicy` (`policyFromManifest`) into the `NIMBUS_SANDBOX_POLICY_JSON` env var.
 3. The wrapper process reads the policy from env, calls `createSandboxRunner()` (which selects `linux.ts` / `darwin.ts` / `win32.ts`), and invokes `runner.spawn(originalCmd, originalArgs, opts)`. **This is the single sandbox-execution boundary** — every extension child process passes through this exact call site.
 
-The rule a contributor follows is the same as the other "intrinsic" invariants (`I2`/`I5`/`I14`): **never construct an MCPClient `ServerSpec` under `connectors/lazy-mesh/` without immediately routing it through `wrapServerSpec(...)`**. Bypassing the wrapper means landlock/seccomp on Linux, seatbelt on macOS, and Job Objects on Windows are all skipped for that child.
+The rule a contributor follows is the same as the other "intrinsic" invariants (`I2`/`I5`/`I14`): **never construct an MCPClient `ServerSpec` under `connectors/lazy-mesh/` without immediately routing it through `wrapServerSpec(...)`**. Bypassing the wrapper means bwrap and seccomp on Linux, seatbelt on macOS, and AppContainer plus a Job Object on Windows are all skipped for that child.
 
 Wiring sites the I15 enforcement test asserts against:
 
@@ -92,7 +92,7 @@ A recent static+runtime defense. Same shape as `I15`: every gated action appends
 
 ## I30 — Web-Clipper Token Minting
 
-**The ceiling is `I65` (2026-12-15).** The two skill sections above cover only a few of them; read the full table in `docs/SECURITY-INVARIANTS.md` rather than a range typed here (this note went stale repeatedly). Later ones worth knowing exist: `I31` (disclosure integrity in synthesized briefs), `I33`/`D23` (sandboxed code execution), `I35`/`D26` (computer-use), `I41` (demo-rooted process), `I42` (user-MCP calls need the owner), `I43`/`D33` (extension spawn), `I44` (registry chain), `I47`/`D36` (role packs), `I53`/`D39`-`D41` (connector writes reach the model only through the owner-turn door), `I54`/`D42` (bound writes), `I55`/`D44` (standing approvals; `standing_approved` is produced only inside `approvalPhase`), `I56`/`D47` (LAN Noise sessions; no v1 wire since FS3), `I57`/`D46` (incident engine: (a) read-only assembly, (b) owner-run proposals, (c) owner runbooks), `I58`/`D49` (the agent door: an outside agent proposes only what the owner approved for agents by name), `I59`/`D50` (signed workflow import), `I60`/`D51` (saved generated tools offered to the model), `I61`/`D52` (episodic memory), `I65`/`D33(e)` (web-clip PDF download and its sandboxed extractor). Static rules run D10–D52; a rule tied to no invariant exists too (D24, D25, D30, D31, D34, D35, D45, D48). Each invariant has a test in `packages/gateway/src/security-invariants/` named `i<NN>-*.test.ts`.
+**The ceiling is `I73` (2026-12-23).** The two skill sections above cover only a few of them; read the full table in `docs/SECURITY-INVARIANTS.md` rather than a range typed here (this note went stale repeatedly). Later ones worth knowing exist: `I31` (disclosure integrity in synthesized briefs), `I33`/`D23` (sandboxed code execution), `I35`/`D26` (computer-use), `I41` (demo-rooted process), `I42` (user-MCP calls need the owner), `I43`/`D33` (extension spawn), `I44` (registry chain), `I47`/`D36` (role packs), `I53`/`D39`-`D41` (connector writes reach the model only through the owner-turn door), `I54`/`D42` (bound writes), `I55`/`D44` (standing approvals; `standing_approved` is produced only inside `approvalPhase`), `I56`/`D47` (LAN Noise sessions; no v1 wire since FS3), `I57`/`D46` (incident engine: (a) read-only assembly, (b) owner-run proposals, (c) owner runbooks), `I58`/`D49` (the agent door: an outside agent proposes only what the owner approved for agents by name), `I59`/`D50` (signed workflow import), `I60`/`D51` (saved generated tools offered to the model), `I61`/`D52` (episodic memory), `I65`/`D33(e)` (web-clip PDF download and its sandboxed extractor), `I66`/`D53` (the deps-update upstream read: one GitHub issue search, never-asked, ledgered), `I67` (customer identifiers masked at the IPC and HTTP write boundaries for every connection that is not the owner's; a reveal only by the owner's typed, human-only `guard.reveal`; a stand-in sent back by an outside origin refused first in `runGateChecks` and last in `modelWriteRefusal`; no static rule, three tests pin the wiring), `I68`/`D54` (a temporary AWS credential for infrastructure children when the owner names a role; never the stored key as a fallback). Static rules run D10–D59; a rule tied to no invariant exists too (D24, D25, D30, D31, D34, D35, D45, D48). Each invariant has a test in `packages/gateway/src/security-invariants/` named `i<NN>-*.test.ts`.
 
 A web-clipper bearer token is minted **only** behind a live, owner-opened, single-use pairing window (`clips/pairing-window.ts`, opened via `nimbus clip pair`): with no window, `POST /v1/clips/pair/confirm` returns HTTP 403 (fail-closed, no mint); the window is in-memory only (a restart drops it) and minted tokens are Vault-stored + revocable. A runtime triple — production wiring (`clips/pairing-window.ts` + `ipc/http-write-routes/clips.ts` + `clips/clip-token-store.ts`) + the `SECURITY-INVARIANTS.md` I30 row + the no-mint-witness `I30` block in `i30-clip-pairing.test.ts`. Unlike `I29`, I30 has **no** static `D`-rule (runtime enforcement only). Deep dive: `docs/SECURITY-INVARIANTS.md` I30 + the web-clip HTTP surface in the `nimbus-http-write-surface` skill.
 

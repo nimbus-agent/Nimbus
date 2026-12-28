@@ -274,6 +274,12 @@ describe("connectorSetConfig — partial patches", () => {
   });
 });
 
+const CONDITION = {
+  graphPredicateJson: '{"relation":"owns"}',
+  conditionType: "incident_opened",
+  sinceMs: 1234,
+};
+
 // Every object-returning wrapper guards with `typeof res !== "object" || res === null`.
 // Both arms are exercised: a string trips the first operand, `null` the second.
 type ObjectWrapperCase = readonly [string, (c: NimbusIpcClient) => Promise<unknown>, string];
@@ -294,7 +300,7 @@ const OBJECT_WRAPPERS: readonly ObjectWrapperCase[] = [
   ],
   [
     "watcher.validateCondition",
-    (c) => c.watcherValidateCondition("{}", 0),
+    (c) => c.watcherValidateCondition(CONDITION),
     "watcher.validateCondition: expected object",
   ],
   ["extension.list", (c) => c.extensionList(), "extension.list: expected object"],
@@ -336,12 +342,12 @@ describe("watcher.listCandidateRelations", () => {
 });
 
 describe("watcher.validateCondition", () => {
-  it("forwards the predicate JSON and window start", async () => {
+  it("forwards the predicate JSON, the condition and the start of the window", async () => {
     invokeMock.mockResolvedValueOnce({ matchCount: 4 });
-    const res = await createIpcClient().watcherValidateCondition('{"relation":"owns"}', 1234);
+    const res = await createIpcClient().watcherValidateCondition(CONDITION);
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "watcher.validateCondition",
-      params: { graphPredicateJson: '{"relation":"owns"}', sinceMs: 1234 },
+      params: CONDITION,
     });
     expect(res).toEqual({ matchCount: 4 });
   });
@@ -418,7 +424,8 @@ describe("data.getExportPreflight — numeric lastExportAt", () => {
   });
 });
 
-// Every data.* wrapper validates the reply before a wizard renders it. Each invalid reply below
+// Every data.* wrapper validates the reply before a wizard renders it (data.export's own cases,
+// whose reply the client normalises, are in client-ws5c-plan5.test.ts). Each invalid reply below
 // breaks exactly ONE field of an otherwise well-formed reply, so every individual check must hold.
 interface ShapeGuardCase {
   readonly method: string;
@@ -428,12 +435,6 @@ interface ShapeGuardCase {
 }
 
 const DELETE_PREFLIGHT = { service: "github", itemCount: 12, embeddingCount: 3, vaultKeyCount: 1 };
-const EXPORTED = {
-  outputPath: "/mock-output/nimbus.tar.gz",
-  recoverySeed: "one two three",
-  recoverySeedGenerated: true,
-  itemsExported: 5,
-};
 const DELETED_PREFLIGHT = { service: "github", itemsToDelete: 4, vaultEntriesToDelete: 1 };
 const DELETED = { deleted: true, preflight: DELETED_PREFLIGHT };
 
@@ -456,18 +457,6 @@ const SHAPE_GUARDS: readonly ShapeGuardCase[] = [
       ["itemCount", { ...DELETE_PREFLIGHT, itemCount: "12" }],
       ["embeddingCount", { ...DELETE_PREFLIGHT, embeddingCount: null }],
       ["vaultKeyCount", { ...DELETE_PREFLIGHT, vaultKeyCount: undefined }],
-    ],
-  },
-  {
-    method: "data.export",
-    run: (c) =>
-      c.dataExport({ output: "/mock-output/nimbus.tar.gz", passphrase: "pw", includeIndex: true }),
-    valid: EXPORTED,
-    invalid: [
-      ["outputPath", { ...EXPORTED, outputPath: null }],
-      ["recoverySeed", { ...EXPORTED, recoverySeed: 7 }],
-      ["recoverySeedGenerated", { ...EXPORTED, recoverySeedGenerated: "true" }],
-      ["itemsExported", { ...EXPORTED, itemsExported: "5" }],
     ],
   },
   {

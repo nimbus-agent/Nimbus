@@ -82,8 +82,8 @@ describe("mediaSourceBytes", () => {
     expect(mediaSourceBytes("onedrive", { size: 4096 })).toBe(4096);
   });
 
-  test("google_photos has no size at all — null, not zero", () => {
-    expect(mediaSourceBytes("google_photos", { width: "4032", height: "3024" })).toBeNull();
+  test("a Drive item with no size is null, not zero", () => {
+    expect(mediaSourceBytes("google_drive", { mimeType: "image/png" })).toBeNull();
   });
 
   test("a non-numeric string is null, not NaN", () => {

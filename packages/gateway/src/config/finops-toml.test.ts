@@ -2,13 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SECTION_LOADERS } from "./config-explain.ts";
 import {
   DEFAULT_FINOPS_CONFIG,
   loadNimbusFinopsFromConfigDir,
   parseNimbusTomlFinops,
 } from "./finops-toml.ts";
 import { initLayeredConfig, resetLayeredConfigsForTests } from "./layered-config.ts";
+import { SECTION_LOADERS } from "./section-loaders.ts";
 
 const dirs: string[] = [];
 afterEach(() => {

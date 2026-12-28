@@ -39,11 +39,23 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
 
 import { ExportWizard } from "../../../../src/components/settings/data/ExportWizard";
 import { dataExportMock } from "../../../../src/ipc/__mocks__/client";
+import type { DataExportResult } from "../../../../src/ipc/data-types";
 import { useNimbusStore } from "../../../../src/store";
 
 const PHRASE = "reasonably-strong-example-phrase!";
 const OUT = "/mock-output/nimbus.tar.gz";
 const SEED = "one two three four five six seven eight nine ten eleven twelve";
+
+/** A `data.export` result as the client returns it (`skippedUnreadable` is always set, #2348). */
+function exported(over: Partial<DataExportResult> = {}): DataExportResult {
+  const base = {
+    outputPath: OUT,
+    recoverySeed: SEED,
+    recoverySeedGenerated: true,
+    itemsExported: 1,
+  };
+  return { ...base, skippedUnreadable: [], ...over };
+}
 
 function fireNotification(method: string, params: unknown): void {
   for (const h of listeners.get("gateway://notification") ?? []) {
@@ -86,12 +98,7 @@ describe("ExportWizard — scope and navigation", () => {
   it("forwards an unchecked include-index box to data.export", async () => {
     saveMock.mockResolvedValue(OUT);
     existsMock.mockResolvedValue(false);
-    dataExportMock.mockResolvedValue({
-      outputPath: OUT,
-      recoverySeed: SEED,
-      recoverySeedGenerated: false,
-      itemsExported: 1,
-    });
+    dataExportMock.mockResolvedValue(exported({ recoverySeedGenerated: false }));
     render(<ExportWizard onClose={() => {}} />);
 
     const box = screen.getByRole("checkbox", { name: /Include search index/ });
@@ -226,12 +233,9 @@ describe("ExportWizard — overwrite prompt", () => {
   });
 
   it("exports to the existing path once the overwrite is confirmed", async () => {
-    dataExportMock.mockResolvedValue({
-      outputPath: "/mock-output/existing.tar.gz",
-      recoverySeed: SEED,
-      recoverySeedGenerated: true,
-      itemsExported: 3,
-    });
+    dataExportMock.mockResolvedValue(
+      exported({ outputPath: "/mock-output/existing.tar.gz", itemsExported: 3 }),
+    );
     render(<ExportWizard onClose={() => {}} />);
     advanceToDestination();
     fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));
@@ -333,12 +337,7 @@ describe("ExportWizard — clipboard ownership on close", () => {
   async function toSeedStep(): Promise<() => void> {
     saveMock.mockResolvedValue(OUT);
     existsMock.mockResolvedValue(false);
-    dataExportMock.mockResolvedValue({
-      outputPath: OUT,
-      recoverySeed: SEED,
-      recoverySeedGenerated: true,
-      itemsExported: 1,
-    });
+    dataExportMock.mockResolvedValue(exported());
     const { unmount } = render(<ExportWizard onClose={() => {}} />);
     advanceToDestination();
     fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));
@@ -393,12 +392,7 @@ describe("ExportWizard — clipboard countdown", () => {
   it("ticks down once per second and scrubs the clipboard at zero", async () => {
     saveMock.mockResolvedValue(OUT);
     existsMock.mockResolvedValue(false);
-    dataExportMock.mockResolvedValue({
-      outputPath: OUT,
-      recoverySeed: SEED,
-      recoverySeedGenerated: true,
-      itemsExported: 1,
-    });
+    dataExportMock.mockResolvedValue(exported());
     render(<ExportWizard onClose={() => {}} />);
     advanceToDestination();
     fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));
@@ -432,12 +426,7 @@ describe("ExportWizard — clipboard countdown", () => {
   it("swallows a failing clipboard scrub, both at the deadline and on unmount", async () => {
     saveMock.mockResolvedValue(OUT);
     existsMock.mockResolvedValue(false);
-    dataExportMock.mockResolvedValue({
-      outputPath: OUT,
-      recoverySeed: SEED,
-      recoverySeedGenerated: true,
-      itemsExported: 1,
-    });
+    dataExportMock.mockResolvedValue(exported());
     // Copying works; clearing the clipboard is refused (e.g. the OS revoked access).
     clipboard.failScrub = true;
     const { unmount } = render(<ExportWizard onClose={() => {}} />);
@@ -471,12 +460,7 @@ describe("ExportWizard — clipboard countdown", () => {
   it("restarts the countdown when Copy is pressed again", async () => {
     saveMock.mockResolvedValue(OUT);
     existsMock.mockResolvedValue(false);
-    dataExportMock.mockResolvedValue({
-      outputPath: OUT,
-      recoverySeed: SEED,
-      recoverySeedGenerated: true,
-      itemsExported: 1,
-    });
+    dataExportMock.mockResolvedValue(exported());
     render(<ExportWizard onClose={() => {}} />);
     advanceToDestination();
     fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));

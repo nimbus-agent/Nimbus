@@ -228,6 +228,16 @@ export class CaptureStore {
     ).n;
   }
 
+  /** Pending actions and the earliest expiry, in ONE read so the two always describe the same set. */
+  pendingActionsSnapshot(nowMs: number): { pending: number; nextExpiresAt: number | null } {
+    const r = this.db
+      .query(
+        "SELECT COUNT(*) AS n, MIN(expires_at) AS e FROM capture WHERE kind = 'action' AND state = 'proposed' AND expires_at > ?",
+      )
+      .get(nowMs) as { n: number; e: number | null };
+    return { pending: r.n, nextExpiresAt: r.e };
+  }
+
   countPendingActionsExpiringBy(nowMs: number, byMs: number): number {
     return (
       this.db

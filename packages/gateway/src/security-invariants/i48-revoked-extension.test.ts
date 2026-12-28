@@ -220,7 +220,12 @@ describe("I48 — revoked or taken-down extension code is never installed, updat
     expect(trustStoreCounts(db).revocations).toBe(1);
     // The store's only DELETE removes the CURRENT verifications (spec R7), never a block.
     // On the source WITH its string literals: the SQL lives in them.
-    const raw = stripComments(await read("packages/gateway/src/extensions/trust/trust-store.ts"));
+    // The store and the modules split out of it (what it admits, and its types).
+    const storeModules = ["trust-store", "trust-admission", "trust-store-types"];
+    const sources = await Promise.all(
+      storeModules.map((m) => read(`packages/gateway/src/extensions/trust/${m}.ts`)),
+    );
+    const raw = stripComments(sources.join("\n"));
     expect(raw).not.toMatch(/\bUPDATE\s+(?:OR\s+\w+\s+)?trust_statement\b/i);
     expect(raw).not.toMatch(/\bINSERT\s+OR\s+REPLACE\s+INTO\s+trust_statement\b/i);
     expect(raw.match(/DELETE FROM trust_statement[^"`]*/g)).toEqual([

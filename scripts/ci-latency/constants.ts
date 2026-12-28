@@ -53,21 +53,3 @@ export const SAMPLE_EVENT = "push";
 
 /** Below this many minutes a worst-observed line is not worth printing. */
 export const MIN_REPORTED_QUEUE_MIN = 1;
-
-/**
- * The org repos audited: the 8-repo `sha-pins` matrix in `org-drift-sweep.yml`
- * plus `Nimbus` itself — that matrix excludes Nimbus because it is the checkout
- * host for the other jobs, not an audit target, but a latency gate that skipped
- * the repo it exists to protect would miss most of what motivates it.
- */
-export const AUDITED_REPOS: readonly string[] = [
-  "Nimbus",
-  "nimbus-client",
-  "nimbus-sdk",
-  "nimbus-vscode",
-  "nimbus-web-clipper",
-  ".github",
-  "linux-repo",
-  "homebrew-tap",
-  "scoop-bucket",
-];

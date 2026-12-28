@@ -91,6 +91,14 @@ describe("the file subject of agents.ghost / agents.conflicts", () => {
     },
   );
 
+  test("a path that names no file is refused, so nobody is asked about it", async () => {
+    for (const file of [".", "/", "../..", ".\\"]) {
+      expect(await invalidParams("agents.conflicts", { file })).toBe(
+        "file must name a file, not only a place such as `.` or `/`",
+      );
+    }
+  });
+
   test("each forge field is type-checked, in the order service, repo, refAndPath", async () => {
     expect(await invalidParams("agents.ghost", { service: 7, repo: 7, refAndPath: 7 })).toBe(
       "service must be a string",

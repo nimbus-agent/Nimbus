@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { freshEgressDb } from "../../../test/helpers/security-invariants.ts";
+import { freshEgressDb, readAssembleFamily } from "../../../test/helpers/security-invariants.ts";
 import { appendEgressEntry } from "../../egress/egress-ledger.ts";
 import type { EgressEntry } from "../../egress/egress-record.ts";
 import { emitGatewayEvent, setGatewayEventBroadcast } from "../../ipc/gateway-events.ts";
@@ -102,6 +102,11 @@ describe("bindGatewayEventStreams", () => {
       "\n",
     );
     expect(src).toContain("sidecarStops.push(bindGatewayEventStreams(ipc, db));");
-    expect(src).not.toContain("setGatewayEventBroadcast(");
+    const callers = Object.entries(await readAssembleFamily()).filter(([, text]) =>
+      text.includes("setGatewayEventBroadcast("),
+    );
+    expect(callers.map(([rel]) => rel)).toEqual([
+      "packages/gateway/src/platform/assemble/gateway-event-binding.ts",
+    ]);
   });
 });

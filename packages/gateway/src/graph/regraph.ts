@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
 
+import { dbTransaction } from "../db/write.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "./graph-populator.ts";
 import { isItemLinkedGraphType } from "./relationship-graph.ts";
 
@@ -116,7 +117,7 @@ function graphOneRow(
 ): boolean {
   if (!isItemLinkedGraphType(r.type)) return false;
   let graphed = false;
-  db.transaction(() => {
+  dbTransaction(db, () => {
     const before = totalChanges(db);
     syncItem(
       db,
@@ -132,7 +133,7 @@ function graphOneRow(
       resolveServiceId,
     );
     graphed = totalChanges(db) > before;
-  })();
+  });
   return graphed;
 }
 
@@ -178,8 +179,8 @@ function regraphSlice(
       .all(...params, lastId, cfg.batchSize) as ItemRow[];
     if (rows.length === 0) return;
 
-    const runBatch = db.transaction((batchRows: ItemRow[]) => {
-      for (const r of batchRows) {
+    dbTransaction(db, () => {
+      for (const r of rows) {
         counters.scanned += 1;
         try {
           if (graphOneRow(db, r, cfg.syncItem, cfg.resolveServiceId)) counters.graphed += 1;
@@ -192,7 +193,6 @@ function regraphSlice(
         }
       }
     });
-    runBatch(rows);
 
     const last = rows.at(-1);
     if (last === undefined) return;
@@ -216,7 +216,7 @@ function regraphSlice(
  * that reviewer touched. A regraph pass is still safe for `reviewed`: each
  * review row re-emits its own edge idempotently via `upsertGraphRelation`'s
  * `ON CONFLICT`, it just never subtracts one that a deleted-upstream review
- * left behind. See `graph-populator.ts`'s `CROSS_ITEM_RELATION_TYPES` comment.
+ * left behind. See `graph-populator/relations.ts`'s `CROSS_ITEM_RELATION_TYPES` comment.
  *
  * A row whose sync throws is skipped (not fatal to the pass) and counted in
  * `skipped`; `graphed` counts only items that actually produced graph writes.

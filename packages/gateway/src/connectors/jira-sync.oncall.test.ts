@@ -37,8 +37,8 @@ function stub(opsStatus = 200): { urls: string[] } {
   globalThis.fetch = (async (input: Parameters<typeof fetch>[0]) => {
     const url = urlFromFetchInput(input);
     urls.push(url);
-    if (url.endsWith("/rest/api/3/search")) {
-      return new Response(JSON.stringify({ issues: [], startAt: 0, total: 0 }));
+    if (url.endsWith("/rest/api/3/search/jql")) {
+      return new Response(JSON.stringify({ issues: [], isLast: true }));
     }
     if (url === `${SITE}/rest/api/3/myself`) return new Response('{"accountId":"a"}');
     if (url === `${OPS}/schedules`) {
@@ -101,6 +101,9 @@ describeWithFetchRestore("jira on-call refresh pacing (MB3)", () => {
       const r = await syncable().sync(ctxFor(db), cur);
       expect(ops(urls)).toHaveLength(0);
       expect(rec(r.cursor)).toMatchObject({ ocAt: now - 5 * MIN, cid: CID, cidSite: SITE });
+      await syncable().sync({ ...ctxFor(db), forced: true }, cur);
+      expect(ops(urls).length).toBeGreaterThan(0);
+      urls.length = 0;
       const old = encodeNimbusJsonCursor(PREFIX, {
         v: 1,
         floorJql: null,

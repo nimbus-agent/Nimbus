@@ -8,6 +8,7 @@ import {
 } from "../connectors/connector-writes/model-write-refusals.ts";
 import { PAGE_PUSH_TOOL_IDS } from "../connectors/connector-writes/page-push-rows.ts";
 import type { ActionResult, PlannedAction } from "../engine/types.ts";
+import { providerReason } from "../incident/failure-text.ts";
 import { mintIncidentLink } from "../incident/incident-link-mint.ts";
 import {
   PostmortemConvertError,
@@ -71,14 +72,6 @@ function rowOf(toolId: string): Row {
 
 const NOTION_PAGE_ID_RE =
   /^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$/;
-const REASON_MAX = 300;
-
-function failureReason(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e);
-  // Control and invisible characters out, cut: the text may carry a provider's words.
-  const flat = text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim();
-  return flat.length > REASON_MAX ? `${flat.slice(0, REASON_MAX)}…` : flat;
-}
 
 function buildAction(
   row: Row,
@@ -99,9 +92,9 @@ async function run(
   try {
     const out = await deps.executor.execute(action);
     if (out.status === "ok") return { ok: true, result: out.result };
-    return { ok: false, reason: failureReason(out.reason) };
+    return { ok: false, reason: providerReason(out.reason) };
   } catch (e) {
-    return { ok: false, reason: failureReason(e) };
+    return { ok: false, reason: providerReason(e) };
   }
 }
 
@@ -220,7 +213,7 @@ export async function pushPostmortem(
       return {
         outcome: "refused",
         code: e.code,
-        reason: failureReason(e.message.replace(/^[A-Z_]+: /, "")),
+        reason: providerReason(e.message.replace(/^[A-Z_]+: /, "")),
       };
     }
     throw e;

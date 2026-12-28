@@ -5,26 +5,25 @@ description: Named multi-step recipes — saved, repeatable, dry-runnable.
 
 import { Aside, CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A **workflow** is a saved sequence of natural-language steps that Nimbus
-executes on your behalf. Think of it as a playbook: write it once, run it
-whenever you need it, and trust that the agent will work through the steps in
-order — prompting for HITL consent where needed, collecting step outputs, and
-streaming progress back to your terminal (or the Tauri UI, once the desktop app is released — it has not been yet).
+A **workflow** is a saved list of steps that Nimbus runs in order: questions in
+plain words, searches of your index, and writes that ask for your approval. Think
+of it as a playbook: write it once and run it whenever you need it. Progress
+streams to your terminal (or the desktop app).
 
-Workflows are stored by name in the local index. They are per-profile, so a
-`work` profile and a `personal` profile have separate workflow libraries.
+Workflows are stored by name in the local index. All
+profiles share them.
 
 ---
 
 ## Concept
 
 A workflow definition is a JSON or YAML file with a `steps` array. Each step
-has a `run` field — a plain-English instruction that the agent executes as
+usually has a `run` field — a plain-English instruction that the agent executes as
 a conversational turn — and an optional `label` and `continueOnError` flag.
 
 ```yaml
 name: yesterday-prs
-description: Summarise yesterday's merged PRs and post a DM to #engineering-updates
+description: Summarise the pull requests merged in the last 24 hours
 
 steps:
   - label: fetch-prs
@@ -36,17 +35,46 @@ steps:
     run: >
       Write a concise Slack-style bullet list summarising the PRs from the
       previous step. Keep it under 400 characters.
-
-  - label: post-dm
-    run: >
-      Send the summary from the previous step as a Slack direct message to
-      the #engineering-updates channel.
-    continueOnError: false
 ```
 
 Each step receives the outputs of all prior steps as context. The agent does
 not re-execute earlier steps; it summarises them and carries the relevant
 information forward.
+
+### Steps that change something
+
+A `run` step only reads and writes text. It has no tool that changes anything, so a
+sentence such as "send this to Slack" sends nothing. To change something, name the
+write: a `query` step selects ids from your index, and a `write` step runs one
+connector write for each of them. Neither uses a model.
+
+```yaml
+name: weekly-cleanup
+
+steps:
+  - kind: query                     # read mail still in the inbox after 60 days
+    label: old-read-mail
+    query:
+      service: gmail
+      type: email
+      where:
+        - { metadata: labelIds, notContains: UNREAD }
+        - { metadata: labelIds, contains: INBOX }
+        - { olderThanDays: 60 }
+      select: metadata.threadId
+      distinct: true
+      limit: 200
+  - kind: write                     # asks you about each thread it would archive
+    tool: gmail_thread_archive
+    input:
+      threadId: { from: old-read-mail, column: metadata.threadId }
+```
+
+Nimbus shows you each write and asks before it runs, unless a standing approval of
+yours covers it. A `write` step takes its input from constants or from an earlier
+`query` step, never from the answer of a `run` step. Conditions (`when`), schedules
+and the full rules are in the
+[CLI reference](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli/workflows.md#nimbus-workflow-save-name---file-path).
 
 ---
 
@@ -105,12 +133,12 @@ nimbus workflow run yesterday-prs --dry-run
 
 Dry run evaluates the workflow plan without calling any tools or firing any
 HITL consent prompts. The result shows each step's label, the step instruction
-text, and a heuristic list of `hitlActions` — the HITL action types the agent
-predicts it would need to call if run for real.
+text, and `hitlActions`: the approvals it would need. For a `write` step that is the
+write itself; for a `run` step it is a guess from the wording.
 
 A dry-run row is written to `workflow_run` with `dry_run = 1` and
 `status = "preview"`. This row is distinguishable from a real run in the
-audit log (and in the Tauri Workflows panel, but the desktop app has not been released yet).
+audit log (and in the desktop app's Workflows panel).
 
 <Aside type="tip">
 Use `--dry-run` before running a new workflow for the first time. Check the
@@ -122,10 +150,9 @@ then decide whether to restructure the workflow or proceed.
 
 ## HITL inside workflows
 
-HITL consent applies step-by-step. If step 3 calls a gated tool (for example,
-sending a Slack message), the executor pauses and surfaces a consent prompt
-before sending. Your approval or rejection is recorded in the audit log and
-on the `workflow_run_step` row.
+HITL consent applies write by write. When a `write` step is reached, the executor
+pauses and shows a consent prompt for each id it would act on. Your approval or
+rejection is recorded in the audit log.
 
 **`--no-ttv` flag:** If you want the workflow to fail fast rather than pause
 for consent, pass `--no-ttv`. The CLI does a dry run first, checks whether
@@ -154,7 +181,8 @@ nimbus workflow delete yesterday-prs
 
 Each run produces a `workflow_run` record in the local index with:
 
-- `status` — `running`, `done`, `error`, `preview` (dry run)
+- `status` — `running`, `done`, `error`, `preview` (dry run), `cancelled`,
+  `blocked_on_approval` or `abandoned`
 - `started_at` / `finished_at` — timestamps
 - `dry_run` — whether this was a preview run
 - Per-step `workflow_run_step` rows tracking label, status, and output
@@ -162,28 +190,25 @@ Each run produces a `workflow_run` record in the local index with:
 The Gateway retains the last **100 runs** per workflow; older runs are pruned
 automatically after each execution.
 
-The CLI does not yet have a `nimbus workflow runs` subcommand, so today run
+The CLI does not yet have a `nimbus workflow runs` subcommand, so in a terminal run
 history is read by querying the index directly with `nimbus query --sql` (the
-`workflow_run` and `workflow_run_step` tables). The **Tauri Workflows panel**
-shows recent runs for each saved workflow with per-step status badges and output
-previews, but the desktop app has not been released yet.
+`workflow_run` and `workflow_run_step` tables). The desktop app's **Workflows panel**
+shows the last 10 runs of each saved workflow, with start time, duration, status and a
+link to the audit entry.
 
 ---
 
 ## Built-in agent commands
 
-Several built-in agents ship as top-level CLI commands. They use the same
-workflow runner and conversational agent under the hood, but do not require
-you to author a YAML file first:
+These commands talk to the agent directly and do not need a workflow file:
 
 | Command | What it does |
 |---|---|
 | `nimbus ask <question>` | Single-turn conversational query |
 | `nimbus repl` | Interactive multi-turn REPL session |
 
-Built-in structured agents (meeting prep, on-call briefing, standups) are
-planned for a future phase and will appear as additional top-level commands.
-Watch the [roadmap](https://nimbus-agent.dev/) for updates.
+Structured [built-in agents](/user-guide/agents/), such as `nimbus standup` and
+`nimbus oncall`, are separate top-level commands.
 
 ---
 
@@ -193,12 +218,12 @@ Watch the [roadmap](https://nimbus-agent.dev/) for updates.
   <LinkCard
     title="Watchers"
     href="/user-guide/watchers/"
-    description="Trigger automated runs when indexed data matches a condition."
+    description="Get notified when indexed data matches a condition."
   />
   <LinkCard
     title="Profiles"
     href="/user-guide/profiles/"
-    description="Separate work and personal contexts with named configuration profiles."
+    description="Switch between named sets of settings."
   />
   <LinkCard
     title="HITL & safety"

@@ -42,7 +42,7 @@ baseline and the expert's "authored a PR" evidence, so those still measure your 
 ## Authenticate
 
 ```bash
-nimbus connector auth github
+nimbus connector auth github --token <pat>
 ```
 
 Stored in the Vault as `github.pat` and injected at spawn as `GITHUB_PAT`. Use a [fine-grained personal access token](https://github.com/settings/personal-access-tokens) scoped to the repositories you want indexed.
@@ -76,6 +76,10 @@ A `gh` login on that host works too: `nimbus connector detect --source gh --host
 |---|---|
 | `github_ci_run_get` | Get a single workflow run including jobs URL reference. |
 | `github_ci_runs` | List GitHub Actions workflow runs for a repository. |
+| `github_commit_get` | Get one commit. |
+| `github_files_get` | Read files at a branch, tag or commit. |
+| `github_issue_search` | Search one repository's issues for a text. |
+| `github_ref_get` | Resolve a branch, tag or commit to its commit sha. |
 | `github_issue_get` | Get a single issue by number. |
 | `github_issue_list` | List issues for a repository. |
 | `github_pr_get` | Get a single pull request by number. |
@@ -89,7 +93,15 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 
 | Tool | Purpose |
 |---|---|
+| `github_branch_create` | Create a branch from a ref. |
 | `github_branch_delete` | Delete a branch by ref name. |
+| `github_file_commit` | Commit whole text files to a branch as one commit, only if its head has not moved. |
+| `github_issue_assignees_add` | Add assignees to an issue or pull request; removes nobody. |
+| `github_issue_comment_create` | Comment on an issue or pull request. |
+| `github_issue_labels_add` | Add labels to an issue or pull request; removes none. |
+| `github_issue_state_set` | Close or reopen an issue or pull request. |
+| `github_pr_create` | Open a pull request. |
+| `github_pr_update` | Edit a pull request's title, body or base branch. |
 | `github_issue_assignees_remove` | Remove the named assignees from an issue or pull request; adds nobody. Offered to the model at wave 2. |
 | `github_issue_create` | Create a new issue in a repository. |
 | `github_issue_labels_remove` | Remove the named labels from an issue or pull request, one request each; never deletes a label from the repository. Offered to the model at wave 2. |

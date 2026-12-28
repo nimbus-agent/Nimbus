@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { profileFilePath } from "./active-profile.ts";
+import { forgetLayeredConfigForTests, initLayeredConfig } from "./layered-config.ts";
 
 import {
   DEFAULT_MCP_SINK_CONFIG,
+  loadNimbusMcpSinkFromConfigDir,
   loadNimbusMcpSinkFromPath,
   McpSinkConfigError,
   parseNimbusTomlMcpSink,
@@ -26,6 +29,7 @@ describe("parseNimbusTomlMcpSink", () => {
       maxPending: 100,
       actionTtlHours: 24,
       actionMaxPending: 10,
+      approveIn: "anywhere",
     });
     expect(Object.isFrozen(c)).toBe(true);
   });
@@ -50,6 +54,7 @@ describe("parseNimbusTomlMcpSink", () => {
       maxPending: 7,
       actionTtlHours: 24,
       actionMaxPending: 10,
+      approveIn: "anywhere",
     });
   });
 
@@ -115,5 +120,52 @@ describe("[mcp_sink] act door keys (PR 3)", () => {
     const c = parseNimbusTomlMcpSink(toml("action_ttl_hours = 168", "action_max_pending = 1"));
     expect(c.actionTtlHours).toBe(168);
     expect(c.actionMaxPending).toBe(1);
+  });
+});
+
+describe("[mcp_sink] approve_in", () => {
+  const line = (v: string): string => `[mcp_sink]\napprove_in = ${v}\n`;
+
+  /** A config dir whose active profile is `work`, with the given base and profile files. */
+  function load(base: string | null, profile: string | null) {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-approve-in-"));
+    dirs.push(dir);
+    if (base !== null) writeFileSync(join(dir, "nimbus.toml"), base);
+    const profilePath = profileFilePath(dir, "work");
+    if (profilePath === null) throw new Error("the profile has no file path");
+    mkdirSync(dirname(profilePath), { recursive: true });
+    if (profile !== null) writeFileSync(profilePath, profile);
+    initLayeredConfig(dir, { explicitProfile: "work" });
+    const out = loadNimbusMcpSinkFromConfigDir(dir);
+    forgetLayeredConfigForTests(dir);
+    return out.ok ? out.config.approveIn : out.error;
+  }
+
+  test("a value other than the two refuses at load", () => {
+    expect(parseNimbusTomlMcpSink(line('"desktop"')).approveIn).toBe("desktop");
+    for (const v of ['"terminal"', '""', "true"]) {
+      expect(() => parseNimbusTomlMcpSink(line(v))).toThrow(/approve_in must be/);
+    }
+  });
+
+  test("a layer can tighten it and none can loosen it", () => {
+    const [any, desk] = [line('"anywhere"'), line('"desktop"')];
+    expect(load(null, null)).toBe("anywhere");
+    expect(load(any, null)).toBe("anywhere");
+    expect(load(any, desk)).toBe("desktop");
+    expect(load(desk, any)).toBe("desktop");
+    expect(load(desk, "[mcp_sink]\nenabled = true\n")).toBe("desktop");
+  });
+
+  test("a bad value under a good one is still an error", () => {
+    expect(load(line('"dekstop"'), line('"anywhere"'))).toMatch(/approve_in must be/);
+  });
+
+  test("a layer that exists and cannot be read counts as desktop", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-approve-in-"));
+    dirs.push(dir);
+    mkdirSync(join(dir, "nimbus.toml")); // a folder in its place: a read error, not "absent"
+    const out = loadNimbusMcpSinkFromConfigDir(dir);
+    expect(out.ok && out.config.approveIn).toBe("desktop");
   });
 });

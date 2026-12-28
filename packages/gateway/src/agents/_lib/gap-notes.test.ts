@@ -85,14 +85,14 @@ describe("detectMissingEntityType", () => {
 });
 
 describe("remediationForEntityType", () => {
-  test("returns a Phase-5 remediation hint for known data warehouse types", () => {
-    expect(remediationForEntityType("dashboard")).toMatch(/Wave D/);
-    expect(remediationForEntityType("data_model")).toMatch(/Wave D/);
+  test("names the connectors to connect for the data warehouse types", () => {
+    expect(remediationForEntityType("dashboard")).toMatch(/connect Grafana, Looker/);
+    expect(remediationForEntityType("data_model")).toMatch(/connect Snowflake or Looker/);
   });
 
-  test("returns a graph-populator hint for alert / pipeline_run", () => {
-    expect(remediationForEntityType("alert")).toMatch(/graph-populator/);
-    expect(remediationForEntityType("pipeline_run")).toMatch(/graph-populator/);
+  test("names a connector for alerts, and says pipelines need nothing configured", () => {
+    expect(remediationForEntityType("alert")).toMatch(/Jira Service Management/);
+    expect(remediationForEntityType("pipeline_run")).toMatch(/Nothing to configure/);
   });
 
   test("returns undefined for unknown types", () => {
@@ -115,14 +115,14 @@ describe("detectMissingRelationEmit", () => {
     const db = withSchema(freshDb());
     const note = detectMissingRelationEmit(db, "reviewed");
     expect(note?.category).toBe("missing_relation_emit");
-    expect(note?.detail).toMatch(/`reviewed`/);
+    expect(note?.detail).toBe("Nothing in the index records who reviewed a pull request.");
     expect(note?.remediation).toBeUndefined();
   });
 
   test("includes the supplied remediation string when provided", () => {
     const db = withSchema(freshDb());
-    const note = detectMissingRelationEmit(db, "reviewed", "graph-populator follow-up");
-    expect(note?.remediation).toBe("graph-populator follow-up");
+    const note = detectMissingRelationEmit(db, "reviewed", "sync the connector");
+    expect(note?.remediation).toBe("sync the connector");
   });
 
   test("returns null when graph_relation has at least one row of the type", () => {
@@ -145,8 +145,7 @@ describe("detectMissingRelationToEntityType", () => {
     const db = withSchema(freshDb());
     const note = detectMissingRelationToEntityType(db, "resolves", "incident");
     expect(note?.category).toBe("missing_relation_emit");
-    expect(note?.detail).toMatch(/`resolves`/);
-    expect(note?.detail).toMatch(/`incident`/);
+    expect(note?.detail).toBe("Nothing in the index records who resolved an incident.");
   });
 
   test("includes the supplied remediation string when provided", () => {
@@ -155,9 +154,9 @@ describe("detectMissingRelationToEntityType", () => {
       db,
       "resolves",
       "incident",
-      "graph-populator follow-up",
+      "sync the connector",
     );
-    expect(note?.remediation).toBe("graph-populator follow-up");
+    expect(note?.remediation).toBe("sync the connector");
   });
 
   test("returns null when an edge of the type targets the given entity type", () => {
@@ -200,15 +199,15 @@ describe("aggregateMissingEntityTypes", () => {
     const notes: GapNote[] = [
       {
         category: "missing_entity_type",
-        detail: "No `data_model` graph entities — 0 data_models considered.",
+        detail: "No `data_model` items in the index could be used here — 0 considered.",
       },
       {
         category: "missing_entity_type",
-        detail: "No `dashboard` graph entities — 0 dashboards considered.",
+        detail: "No `dashboard` items in the index could be used here — 0 considered.",
       },
       {
         category: "missing_entity_type",
-        detail: "No `pipeline_run` graph entities — 0 pipeline_runs considered.",
+        detail: "No `pipeline_run` items in the index could be used here — 0 considered.",
       },
     ];
     const out = aggregateMissingEntityTypes(notes);
@@ -223,7 +222,7 @@ describe("aggregateMissingEntityTypes", () => {
     const notes: GapNote[] = [
       {
         category: "missing_entity_type",
-        detail: "No `incident` graph entities — 0 incidents considered.",
+        detail: "No `incident` items in the index could be used here — 0 considered.",
       },
       { category: "missing_connector", detail: "No sync_state row for `pagerduty`." },
     ];

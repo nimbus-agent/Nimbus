@@ -121,7 +121,37 @@ function importedConst(
     : { statement: statementFrom(host.code, host.at), code: host.code, file: host.rel };
 }
 
-/** `const name` declared in `code` itself, else the one it imports by name ({@link importedConst}). */
+/**
+ * The const `name` that `code` takes out of its registrar kit (`const { reg, name } = kit;`): the one
+ * file under the same connector's `src/` that declares it as a schema. None when two files do.
+ */
+function kitConst(
+  sources: readonly PackageSource[],
+  code: string,
+  file: string,
+  name: string,
+): FollowedConst | undefined {
+  const taken = [...code.matchAll(/\bconst\s*\{([^{}]*)\}\s*=\s*kit\s*;/g)].some((m) =>
+    (m[1] ?? "").split(",").some((part) => part.trim() === name),
+  );
+  const src = /^connectors\/[^/]+\/src\//.exec(file)?.[0];
+  if (!taken || src === undefined) return undefined;
+  const hosts = sources
+    .filter((s) => s.rel.startsWith(src) && s.rel !== file)
+    .flatMap((s) => {
+      const host = stripComments(s.text);
+      const statement = constStatement(host, name);
+      return statement === undefined || schemaConstBase(statement) === undefined
+        ? []
+        : [{ statement, code: host, file: s.rel }];
+    });
+  return hosts.length === 1 ? hosts[0] : undefined;
+}
+
+/**
+ * `const name` declared in `code` itself, else the one it imports by name ({@link importedConst}),
+ * else the one its registrar kit carries ({@link kitConst}).
+ */
 function constFollowed(
   sources: readonly PackageSource[],
   code: string,
@@ -130,7 +160,8 @@ function constFollowed(
 ): FollowedConst | undefined {
   const local = constStatement(code, name);
   if (local !== undefined) return { statement: local, code, file };
-  return file === undefined ? undefined : importedConst(sources, code, file, name);
+  if (file === undefined) return undefined;
+  return importedConst(sources, code, file, name) ?? kitConst(sources, code, file, name);
 }
 
 /**
@@ -218,6 +249,16 @@ export function registrationCallOf(code: string, toolId: string): string | undef
 }
 
 /**
+ * The key of one object-literal entry: `key: value`, or a shorthand `key` (a schema const named by
+ * its key, as `z.object({ monitorArn, name: ... })`). A shorthand carries no modifier here, so
+ * {@link requiredInputKeys} reads it as required: the const's own `.optional()` is not in the text.
+ */
+function entryKey(entry: string): string | undefined {
+  const t = entry.trim();
+  return /^([A-Za-z_$][\w$]*)\s*:/.exec(t)?.[1] ?? /^([A-Za-z_$][\w$]*)$/.exec(t)?.[1];
+}
+
+/**
  * The input keys a tool declares: the top-level keys of every `z.object({ ... })` and
  * `.extend({ ... })` object literal in `declaration` (the text {@link withSchemaArgumentDeclarations}
  * returns for the tool's registering call), sorted and without repeats. Only those two shapes are
@@ -231,7 +272,7 @@ export function declaredInputKeys(declaration: string): string[] {
     const close = matchingClose(declaration, open);
     if (close < 0) continue;
     for (const entry of topLevelArgs(`(${declaration.slice(open + 1, close)})`)) {
-      const key = /^([A-Za-z_$][\w$]*)\s*:/.exec(entry)?.[1];
+      const key = entryKey(entry);
       if (key !== undefined) keys.add(key);
     }
   }
@@ -256,7 +297,7 @@ export function requiredInputKeys(declaration: string): string[] {
     const close = matchingClose(declaration, open);
     if (close < 0) continue;
     for (const entry of topLevelArgs(`(${declaration.slice(open + 1, close)})`)) {
-      const key = /^([A-Za-z_$][\w$]*)\s*:/.exec(entry)?.[1];
+      const key = entryKey(entry);
       if (key === undefined) continue;
       keys.add(key);
       if (NOT_REQUIRED_MODIFIERS.some((mod) => entry.includes(mod))) optional.add(key);

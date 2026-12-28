@@ -12,6 +12,7 @@ import type { PlanResource } from "../../connector-writes/iac-plan-preview.ts";
 import type { K8sGrant } from "../../connector-writes/k8s-grants.ts";
 import type { KubeFs } from "../../connector-writes/kubeconfig-facts.ts";
 import type { InfracostResult } from "../../iac-infracost-parse.ts";
+import type { IacAwsJit } from "./iac-aws-credentials.ts";
 import type { IacChildSpawner } from "./iac-child.ts";
 import type { IacGrantLedger } from "./iac-grant-ledger.ts";
 import type { IacBinary } from "./iac-install-reads.ts";
@@ -23,6 +24,8 @@ export interface IacRunnerDeps {
   /** The owner's V85 approval, read fresh for every call. */
   readonly grants: () => IacGrants;
   readonly pathDeps: IacPathDeps;
+  /** The temporary AWS credential source as read at boot, and the database of its records (I68). Production always gives it. */
+  readonly awsJit?: IacAwsJit;
   /** Test seam; production: `spawnIacChild`. */
   readonly spawnChild?: IacChildSpawner;
   /** Test seam; production: `Bun.which` then realpath. */
@@ -45,11 +48,11 @@ export interface IacRunnerDeps {
    * fails closed (`EXIT_WAIT_MS` when absent).
    */
   readonly exitWaitMs?: number;
-  /** Test seam: the SIGTERM-to-SIGKILL grace for every tool; production: `escalationGraceMs`. */
+  /** Test seam: an overrunning call's grace before SIGTERM, for every tool; production: `escalationGraceMs`. */
   readonly escalateAfterMs?: number;
-  /** `stop()`: how long children get after SIGTERM before SIGKILL (default `STOP_GRACE_MS`). */
+  /** `stop()`: how long children get to finish before SIGTERM (default `STOP_GRACE_MS`). */
   readonly stopGraceMs?: number;
-  /** `stop()`: how long to wait for children after SIGKILL (default `STOP_KILL_WAIT_MS`). */
+  /** `stop()`: how long to wait after SIGTERM, and again after SIGKILL (default `STOP_KILL_WAIT_MS`). */
   readonly stopKillWaitMs?: number;
   /** Test seam: is this process id alive? Production: signal 0. */
   readonly isPidAlive?: (pid: number) => boolean;
@@ -77,10 +80,30 @@ export interface IacHost {
   ): { readonly stagingDir: string; readonly approvedRoot: string } | undefined;
   /** The API server `host:port` the owner approved for exactly this (context, namespace), or `undefined`. */
   k8sServerFor?(context: string, namespace: string): string | undefined;
+  /** What the approval says about the AWS credential its Terraform plan, or change set (no directory), was given (I68). */
+  awsCredentialNote?(workdir?: string): string | undefined;
   /** Phase 8 S5b: the owner's cost history for a plan's resources (`withCostReaders`), or none. */
   costContext?(resources: readonly PlanResource[]): string | undefined;
   /** Phase 8 S5c: a sandboxed Infracost estimate of the verified plan JSON (`withCostReaders`). */
   infracost?(planJson: string): Promise<InfracostResult>;
   /** Phase 8 S5c: the owner's `[iac] cost_estimator`, read per approval. Absent: `history`. */
   costEstimator?(): IacCostEstimator;
+}
+
+/** One Terraform run: its directories and how many of its children are alive. */
+export interface Run {
+  readonly id: string;
+  readonly workdir: string;
+  readonly stagingDir: string;
+  readonly approvedRunDirs: Set<string>;
+  /** Whether its plan child was given an AWS credential. */
+  planGotAws?: boolean;
+  released: boolean;
+  live: number;
+}
+
+/** One in-flight bound Kubernetes apply per (context, namespace), held until its children have exited. */
+export interface KubeRun {
+  released: boolean;
+  live: number;
 }

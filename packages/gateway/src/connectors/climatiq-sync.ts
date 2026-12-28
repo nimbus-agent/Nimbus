@@ -33,7 +33,9 @@ import {
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { isRecord } from "../util/json-object.ts";
 import { type CostMonthOutcome, RESTATEMENT_DAYS, runCostAccounts } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.climatiq;
@@ -86,11 +88,8 @@ type BatchOutcome =
   | { readonly kind: "results"; readonly results: ClimatiqResult[] }
   | { readonly kind: "stop"; readonly outcome: CostMonthOutcome; readonly record?: string };
 
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
-
 function errorCodeOf(v: unknown): string {
-  const code = isObj(v) ? v["error_code"] : undefined;
+  const code = isRecord(v) ? v["error_code"] : undefined;
   return typeof code === "string" && ERROR_CODE_RE.test(code) ? code : "unknown";
 }
 
@@ -114,13 +113,13 @@ function resultOf(
   month: string,
   cfg: NimbusCostClimatiqConfig,
 ): ClimatiqResult | string {
-  if (isObj(v) && v["error"] !== undefined) {
+  if (isRecord(v) && v["error"] !== undefined) {
     const code = errorCodeOf(v);
     return code === "no_emission_factors_found"
       ? CLIMATIQ_GAPS.noFactor(cfg.activityId, cfg.region)
       : CLIMATIQ_GAPS.refused(code);
   }
-  const est = isObj(v) && isObj(v["estimate"]) ? v["estimate"] : undefined;
+  const est = isRecord(v) && isRecord(v["estimate"]) ? v["estimate"] : undefined;
   const co2e = est?.["co2e"];
   if (est === undefined || typeof co2e !== "number" || !Number.isFinite(co2e) || co2e < 0) {
     return CLIMATIQ_GAPS.unreadable(month);
@@ -128,7 +127,7 @@ function resultOf(
   const unit = est["co2e_unit"];
   if (unit !== "kg" && unit !== "t") return CLIMATIQ_GAPS.unit(month);
   const method = est["co2e_calculation_method"];
-  const factor = isObj(est["emission_factor"]) ? est["emission_factor"]["id"] : undefined;
+  const factor = isRecord(est["emission_factor"]) ? est["emission_factor"]["id"] : undefined;
   return {
     kg: unit === "t" ? co2e * 1000 : co2e,
     method: typeof method === "string" ? method.slice(0, 64) : "unknown",
@@ -180,11 +179,7 @@ function rateLimited(run: Run, res: Response, body: unknown): BatchOutcome {
   if (errorCodeOf(body) === "quota_exceeded") {
     return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.quota } };
   }
-  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-  run.ctx.rateLimiter.penalise(
-    CLIMATIQ_SOURCE,
-    Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000,
-  );
+  penaliseForRetryAfter(run.ctx, CLIMATIQ_SOURCE, res);
   return stopRetry;
 }
 
@@ -195,7 +190,7 @@ function failedStatus(res: Response, body: unknown): BatchOutcome {
 }
 
 function readResults(run: Run, body: unknown, month: string, count: number): BatchOutcome {
-  const list = isObj(body) ? body["results"] : undefined;
+  const list = isRecord(body) ? body["results"] : undefined;
   if (!Array.isArray(list) || list.length !== count) {
     return recordedGap(CLIMATIQ_GAPS.unreadable(month));
   }

@@ -69,7 +69,7 @@ async function realDelivery(): Promise<PushDelivery> {
     now: () => nowMs,
     settleImmediately: true,
   });
-  const fired = await fireDemoPage(db, rt, nowMs);
+  const fired = await fireDemoPage(db, rt, configDir, nowMs);
   const row = rt.store.get(fired.incidentId);
   const incident = selectIncidentById(db, fired.incidentId);
   if (row === null || incident === null) throw new Error("fixture: no pushed row");

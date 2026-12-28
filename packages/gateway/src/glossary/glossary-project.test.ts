@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { beforeEach, expect, test } from "bun:test";
+import { plantForTest, unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
@@ -9,7 +10,12 @@ function runMigrations(db: Database): void {
   runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
 }
 
-import { buildProjectedBody, projectTerm, unprojectTerm } from "./glossary-project.ts";
+import {
+  buildProjectedBody,
+  glossaryItemId,
+  projectTerm,
+  unprojectTerm,
+} from "./glossary-project.ts";
 import type { GlossaryTerm } from "./glossary-types.ts";
 
 let db: Database;
@@ -114,4 +120,25 @@ test("a local-only term projects under glossary_term_local with the same item id
   expect(rows).toEqual([{ type: "glossary_term_local" }]);
   unprojectTerm(db, "cdr");
   expect(db.query("SELECT 1 FROM item WHERE id = ?").get(localId)).toBeNull();
+});
+
+test("a term that holds a planted decoy is stored without it, and still found and removed (I69)", () => {
+  const { github } = plantForTest();
+  try {
+    const termKey = `%67${github.slice(1)}`; // its first letter, "g", percent-encoded
+    const id = projectTerm(db, term({ termKey }), 1000, "glossary_term");
+    expect(id).not.toContain(github.slice(1));
+    expect(id).toBe(glossaryItemId(termKey));
+    const ids = () => db.query<{ id: string }, []>("SELECT id FROM item").all();
+    expect(ids()).toEqual([{ id }]);
+    unprojectTerm(db, termKey);
+    expect(ids()).toEqual([]);
+    // One that was stored before the decoy was planted.
+    unplantForTest();
+    projectTerm(db, term({ termKey: github }), 1000, "glossary_term");
+    unprojectTerm(db, github);
+    expect(ids()).toEqual([]);
+  } finally {
+    unplantForTest();
+  }
 });

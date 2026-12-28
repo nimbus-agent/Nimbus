@@ -2,8 +2,8 @@
 // variant of the no-LLM error, and the latency record. Moved out of `run-ask.ts` unchanged (Phase 12 slice 5
 // offsets that baselined file); `run-ask.ts` is the caller.
 import { GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
-import type { RunAskParams } from "../run-ask.ts";
 import { runAskLog } from "./log.ts";
+import type { RunAskParams } from "./param-types.ts";
 
 /**
  * Whether this turn runs on a demo-rooted gateway (I41). DERIVED from the required `paths` — never a second flag a
@@ -42,4 +42,20 @@ export function recordLatencySafely(p: RunAskParams, startedAt: number): void {
       "failed to record agent-invocation latency; the answer is unaffected",
     );
   }
+}
+
+/** Why this turn skips the classifier and answers conversationally, or `undefined` when it does not. */
+export function forcedConversationalReason(
+  p: Pick<RunAskParams, "devil" | "pointInTimeMs" | "computerSessionId">,
+): string | undefined {
+  if (p.devil === true) return "devil mode bypasses the classifier";
+  if (p.pointInTimeMs !== undefined) return "point-in-time mode bypasses the classifier";
+  // A turn that named a computer-use session must reach the agent that drives it, never a plan.
+  if (p.computerSessionId !== undefined) return "a computer-use turn bypasses the classifier";
+  return undefined;
+}
+
+/** Whether anything here can hold a conversation: an agent, or a preferred local model. */
+export function canUseConversation(p: RunAskParams): boolean {
+  return p.conversationalAgent !== undefined || p.llmRouter?.prefersLocal() === true;
 }

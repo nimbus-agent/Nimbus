@@ -26,6 +26,12 @@ export interface PolicySignResult {
   readonly version: number;
 }
 
+/** `policy.freeze`'s answer. `no_anchor_pinned`: nothing is pinned, so there is nothing to freeze. */
+export interface PolicyFreezeResult {
+  readonly frozen: boolean;
+  readonly reason?: "no_anchor_pinned";
+}
+
 export interface PolicyPurgeResult {
   readonly jobId: string;
   readonly localDeleted: number;
@@ -47,6 +53,11 @@ export interface PolicyRpcCtx {
   readonly refetch: () => Promise<PolicyRefetchResult>;
   /** Operator/anchor-only: begin a GDPR purge for the bound user. Throws when not permitted. */
   readonly purge: (input: { externalId: string }) => PolicyPurgeResult | Promise<PolicyPurgeResult>;
+  /**
+   * Owner-only: freeze the pinned anchor (`policy.freeze`). Routed by `policy-freeze-rpc.ts`, which
+   * checks the connection's kind first; deliberately NOT in this file's kind-blind handler map.
+   */
+  readonly freeze?: () => PolicyFreezeResult | Promise<PolicyFreezeResult>;
   /** True for local operator-trusted calls (the local IPC socket is owner-trusted). */
   readonly isAnchor: boolean;
 }

@@ -139,7 +139,7 @@ describe("CODEOWNERS in nimbus owners", () => {
     expect(note).toBe(
       "Blame measures who wrote lines, not who is accountable. CODEOWNERS and on-call rotations " +
         "are not factored into this ranking (CODEOWNERS is shown separately when indexed), and " +
-        "reviewer data (`reviewed` edges from GitHub PR reviews) is not either — so this is " +
+        "reviewer data (who reviewed which GitHub pull request) is not either — so this is " +
         "authorship-derived ownership.",
     );
     expect(note).not.toContain("There is no CODEOWNERS");

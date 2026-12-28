@@ -3,7 +3,12 @@ import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { readDemoSeedMarker } from "../lib/demo-banner.ts";
-import { findRefusalMessage, GatewayLogTailer, truncatePreview } from "../lib/gateway-log-tail.ts";
+import {
+  findRefusalMessage,
+  GatewayLogTailer,
+  readFatalMessage,
+  truncatePreview,
+} from "../lib/gateway-log-tail.ts";
 import {
   ensureGatewayDirs,
   gatewayStatePath,
@@ -17,7 +22,8 @@ import {
 } from "../lib/socket-probe.ts";
 import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
+import { type CliPlatformPaths, requireProfilePaths } from "../paths.ts";
 
 const ONBOARDING_MARKER = ".nimbus-post-start-onboarding";
 const DEFAULT_READY_WAIT_TIMEOUT_MS = 60_000;
@@ -35,8 +41,17 @@ function resolveReadyWaitTimeoutMs(): number {
   return n;
 }
 
+/**
+ * The liveness probe's client: it sends no data request, so it declares no kind (M-7). A declaration would make
+ * `connect()` wait for the gateway's answer, and a gateway busy for longer than the probe's 2 s budget would
+ * read as unreachable.
+ */
+export function startProbeClient(socketPath: string): ProvingIpcClient {
+  return new ProvingIpcClient(socketPath, { clientKind: null });
+}
+
 function probeSocketReachable(socketPath: string, timeoutMs: number): Promise<boolean> {
-  return probeClientReachable(new ProvingIpcClient(socketPath), timeoutMs);
+  return probeClientReachable(startProbeClient(socketPath), timeoutMs);
 }
 
 export type ReadyWaitDeps = {
@@ -74,6 +89,33 @@ export async function waitForGatewayReady(
     await deps.sleep(READY_POLL_INTERVAL_MS); // NOSONAR S9382: readiness poll — each probe must wait out the interval after the previous one, and the early returns end it
   }
   return false;
+}
+
+export type NotReadyOutcome =
+  | { readonly kind: "another"; readonly pid: number }
+  | { readonly kind: "failed"; readonly ownsState: boolean };
+
+/**
+ * Why the gateway we spawned never became ready. Another launcher (the desktop app, an editor) can
+ * bind the socket first: then a live gateway that answers and owns gateway.json is already running,
+ * and the file is its, not ours to clear. Otherwise the start failed, and the file is ours to clear
+ * only when it names the pid we spawned.
+ */
+export async function classifyNotReady(
+  socketPath: string,
+  pid: number,
+  deps: Pick<ReadyWaitDeps, "isAlive" | "probe" | "statePid">,
+): Promise<NotReadyOutcome> {
+  const owner = await deps.statePid();
+  if (owner === pid) return { kind: "failed", ownsState: true };
+  if (
+    owner !== undefined &&
+    deps.isAlive(owner) &&
+    (await deps.probe(socketPath, SOCKET_PROBE_TIMEOUT_MS))
+  ) {
+    return { kind: "another", pid: owner };
+  }
+  return { kind: "failed", ownsState: false };
 }
 
 export function wantsNoWizard(args: readonly string[]): boolean {
@@ -143,9 +185,7 @@ export function printDemoSeedHintIfUnseeded(dataDir: string): void {
   console.log("Seed the synthetic org with: nimbus demo");
 }
 
-async function maybePrintFirstRunHints(
-  paths: ReturnType<typeof getCliPlatformPaths>,
-): Promise<void> {
+async function maybePrintFirstRunHints(paths: CliPlatformPaths): Promise<void> {
   if (!process.stdout.isTTY || process.env["CI"] === "true") {
     return;
   }
@@ -180,7 +220,7 @@ async function maybePrintFirstRunHints(
 }
 
 async function handleExistingGatewayState(
-  paths: ReturnType<typeof getCliPlatformPaths>,
+  paths: CliPlatformPaths,
   existing: { pid: number; socketPath: string },
 ): Promise<"reuse" | "start-fresh"> {
   const pidAlive = isProcessAlive(existing.pid);
@@ -206,12 +246,14 @@ async function handleExistingGatewayState(
   return "start-fresh";
 }
 
-async function reportGatewayNotReady(
-  paths: ReturnType<typeof getCliPlatformPaths>,
+export async function reportGatewayNotReady(
+  paths: CliPlatformPaths,
   pid: number,
   logPath: string | undefined,
   logStartOffset: number,
   readyTimeoutMs: number,
+  ownsState: boolean,
+  printFatal: boolean,
 ): Promise<void> {
   const stillAlive = isProcessAlive(pid);
   console.error(
@@ -219,13 +261,17 @@ async function reportGatewayNotReady(
       ? `Gateway pid ${String(pid)} is still running but never bound ${paths.socketPath} within ${String(readyTimeoutMs / 1000)}s.`
       : `Gateway pid ${String(pid)} exited before binding ${paths.socketPath}.`,
   );
-  console.error(`Log: ${logPath}`);
-  if (!stillAlive && logPath !== undefined) {
-    // Last line on purpose: the desktop banner shows the CLI's last output line.
-    const refusal = findRefusalMessage(logPath, logStartOffset);
-    if (refusal !== null) {
-      console.error(refusal);
+  const exitedLog = stillAlive ? undefined : logPath;
+  const refusal = exitedLog === undefined ? null : findRefusalMessage(exitedLog, logStartOffset);
+  if (exitedLog !== undefined && refusal === null && printFatal) {
+    for (const line of readFatalMessage(exitedLog, logStartOffset) ?? []) {
+      console.error(line);
     }
+  }
+  console.error(`Log: ${logPath}`);
+  if (refusal !== null) {
+    // Last line on purpose: the desktop banner shows the CLI's last output line.
+    console.error(refusal);
   }
   if (stillAlive) {
     try {
@@ -234,11 +280,88 @@ async function reportGatewayNotReady(
       /* best-effort */
     }
   }
-  await unlink(gatewayStatePath(paths)).catch(() => {});
+  if (ownsState) await unlink(gatewayStatePath(paths)).catch(() => {});
 }
 
-export async function runStart(args: string[]): Promise<void> {
-  const paths = getCliPlatformPaths();
+/** Our spawned gateway lost the race to another launcher's: stop ours, keep theirs. */
+function reportAnotherGateway(ownPid: number, otherPid: number): void {
+  if (isProcessAlive(ownPid)) {
+    try {
+      process.kill(ownPid, "SIGTERM");
+    } catch {
+      /* best-effort */
+    }
+  }
+  console.log(
+    `Gateway already running (pid ${String(otherPid)}): another launcher started it first.`,
+  );
+}
+
+/**
+ * Waits until the gateway just spawned answers. A gateway that could not open its vault exits before
+ * that, so nothing may call it started sooner. Reports why, and sets the exit code, when it failed.
+ */
+export async function awaitSpawnedGateway(
+  paths: CliPlatformPaths,
+  spawned: Awaited<ReturnType<typeof spawnGateway>>,
+  s: ReturnType<typeof statusSpinner>,
+  printFatal = true,
+): Promise<"ready" | "another" | "failed"> {
+  const { pid, logPath, logStartOffset } = spawned;
+  s.message("Waiting for Gateway IPC");
+  const readyTimeoutMs = resolveReadyWaitTimeoutMs();
+  const tailer = new GatewayLogTailer(logStartOffset);
+  let lastPreview = "";
+  const readyDeps = {
+    isAlive: isProcessAlive,
+    probe: probeSocketReachable,
+    statePid: async () => (await readGatewayState(paths))?.pid,
+  };
+  const ready = await waitForGatewayReady(
+    paths.socketPath,
+    pid,
+    readyTimeoutMs,
+    (elapsedMs) => {
+      const next = tailer.pollLatest(logPath);
+      if (next !== null && next.length > 0) {
+        lastPreview = next;
+      }
+      const elapsedSec = Math.round(elapsedMs / 1000);
+      const suffix = lastPreview === "" ? "" : ` — ${truncatePreview(lastPreview)}`;
+      s.message(`Waiting for Gateway IPC (${String(elapsedSec)}s)${suffix}`);
+    },
+    { ...readyDeps, sleep, now: Date.now },
+  );
+  if (!ready) {
+    const outcome = await classifyNotReady(paths.socketPath, pid, readyDeps);
+    if (outcome.kind === "another") {
+      s.stop("Gateway already running");
+      reportAnotherGateway(pid, outcome.pid);
+      return "another";
+    }
+    s.stop("Gateway did not become ready");
+    await reportGatewayNotReady(
+      paths,
+      pid,
+      logPath,
+      logStartOffset,
+      readyTimeoutMs,
+      outcome.ownsState,
+      printFatal,
+    );
+    process.exitCode = 1;
+    return "failed";
+  }
+  return "ready";
+}
+
+export type RunStartOptions = {
+  /** Print the error that stopped the gateway. False for a caller that prints it itself. */
+  readonly printFatal?: boolean;
+};
+
+export async function runStart(args: string[], opts: RunStartOptions = {}): Promise<void> {
+  const paths = requireProfilePaths();
   await ensureGatewayDirs(paths);
 
   const existing = await readGatewayState(paths);
@@ -246,17 +369,21 @@ export async function runStart(args: string[]): Promise<void> {
     return;
   }
 
+  let passphrase: string | undefined;
+  try {
+    passphrase = await readUnlockPassphrase(paths);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exitCode = 1;
+    return;
+  }
+
   const s = statusSpinner();
   s.start("Starting Gateway");
 
-  let pid: number | undefined;
-  let logPath: string | undefined;
-  let logStartOffset = 0;
+  let spawned: Awaited<ReturnType<typeof spawnGateway>>;
   try {
-    const spawned = await spawnGateway(paths);
-    pid = spawned.pid;
-    logPath = spawned.logPath;
-    logStartOffset = spawned.logStartOffset;
+    spawned = await spawnGateway(paths, { passphrase });
   } catch (e) {
     s.stop("Could not start Gateway");
     const msg = e instanceof Error ? e.message : String(e);
@@ -265,42 +392,11 @@ export async function runStart(args: string[]): Promise<void> {
     return;
   }
 
-  s.message("Waiting for Gateway IPC");
-  const readyTimeoutMs = resolveReadyWaitTimeoutMs();
-  const tailer = new GatewayLogTailer(logStartOffset);
-  let lastPreview = "";
-  const tailedLogPath = logPath;
-  const ready = await waitForGatewayReady(
-    paths.socketPath,
-    pid,
-    readyTimeoutMs,
-    (elapsedMs) => {
-      const next = tailer.pollLatest(tailedLogPath);
-      if (next !== null && next.length > 0) {
-        lastPreview = next;
-      }
-      const elapsedSec = Math.round(elapsedMs / 1000);
-      const suffix = lastPreview === "" ? "" : ` — ${truncatePreview(lastPreview)}`;
-      s.message(`Waiting for Gateway IPC (${String(elapsedSec)}s)${suffix}`);
-    },
-    {
-      isAlive: isProcessAlive,
-      probe: probeSocketReachable,
-      statePid: async () => (await readGatewayState(paths))?.pid,
-      sleep,
-      now: Date.now,
-    },
-  );
-  if (!ready) {
-    s.stop("Gateway did not become ready");
-    await reportGatewayNotReady(paths, pid, logPath, logStartOffset, readyTimeoutMs);
-    process.exitCode = 1;
-    return;
-  }
+  if ((await awaitSpawnedGateway(paths, spawned, s, opts.printFatal ?? true)) !== "ready") return;
 
-  s.stop(`Gateway started (pid ${String(pid)})`);
+  s.stop(`Gateway started (pid ${String(spawned.pid)})`);
   console.log(`Socket: ${paths.socketPath}`);
-  console.log(`Log:    ${logPath}`);
+  console.log(`Log:    ${spawned.logPath}`);
   if (!wantsNoWizard(args)) {
     await maybePrintFirstRunHints(paths);
   }

@@ -21,6 +21,7 @@
 // another run's key. The cached key is evicted afterwards.
 //
 // Embeddings are skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1); nothing here needs the index.
+
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -32,123 +33,21 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectPackage } from "@nimbus-dev/registry-format";
-
 import { evictPublisherKey } from "../../src/extensions/publisher-keys.ts";
 import {
   buildTestRegistry,
   resignIndex,
 } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
+import { testProfileFolders } from "../../src/testing/platform-folders.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
 import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
+import { RUNNER } from "./_fixtures/confined-spawn.test-helpers.ts";
+import { TestIpcClient, until } from "./_fixtures/scripted-ipc-client.test-helpers.ts";
 
-// --- TestIpcClient + until, as in extension-runtime.e2e.test.ts ---
-
-type NotificationHandler = (params: Record<string, unknown>) => void;
-
-class TestIpcClient {
-  private sock: net.Socket | undefined;
-  private buffer = "";
-  private nextId = 1;
-  private readonly pending = new Map<number, (v: { result?: unknown; error?: unknown }) => void>();
-  private readonly notifyHandlers = new Map<string, NotificationHandler>();
-
-  private failAllPending(reason: string): void {
-    for (const [, cb] of this.pending) cb({ error: { message: reason } });
-    this.pending.clear();
-  }
-
-  async connect(socketPath: string): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      const sock = net.createConnection(socketPath);
-      sock.on("connect", () => resolve());
-      sock.on("error", (e) => {
-        reject(e);
-        this.failAllPending(`socket error: ${e.message}`);
-      });
-      sock.on("close", () => this.failAllPending("socket closed"));
-      sock.on("data", (chunk) => {
-        this.buffer += chunk.toString("utf8");
-        let idx = this.buffer.indexOf("\n");
-        while (idx !== -1) {
-          const line = this.buffer.slice(0, idx).trim();
-          this.buffer = this.buffer.slice(idx + 1);
-          if (line !== "") this.onLine(line);
-          idx = this.buffer.indexOf("\n");
-        }
-      });
-      this.sock = sock;
-    });
-  }
-
-  onNotification(method: string, handler: NotificationHandler): void {
-    this.notifyHandlers.set(method, handler);
-  }
-
-  private onLine(line: string): void {
-    let msg: Record<string, unknown>;
-    try {
-      msg = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    const id = msg["id"];
-    if (typeof id !== "number") {
-      const method = msg["method"];
-      if (typeof method === "string") {
-        const handler = this.notifyHandlers.get(method);
-        if (handler !== undefined) {
-          handler((msg["params"] as Record<string, unknown> | undefined) ?? {});
-        }
-      }
-      return;
-    }
-    const cb = this.pending.get(id);
-    if (cb === undefined) return;
-    this.pending.delete(id);
-    cb(msg as { result?: unknown; error?: unknown });
-  }
-
-  call<T>(method: string, params: unknown): Promise<T> {
-    const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, (msg) => {
-        if (msg.error !== undefined) {
-          reject(new Error(`${method}: ${JSON.stringify(msg.error)}`));
-          return;
-        }
-        resolve(msg.result as T);
-      });
-      this.sock?.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
-    });
-  }
-
-  clearNotificationHandlers(): void {
-    this.notifyHandlers.clear();
-  }
-
-  close(): void {
-    this.sock?.destroy();
-  }
-}
-
-async function until<T>(probe: () => T | undefined, what: string, ms = 30_000): Promise<T> {
-  const start = Date.now();
-  for (;;) {
-    const v = probe();
-    if (v !== undefined) return v;
-    if (Date.now() - start > ms) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-}
-
-// --- end copied section ---
-
-const RUNNER = join(import.meta.dir, "_fixtures", "gateway-runner.ts");
 const EXTENSION_ID = "com.example.accept";
 /** Published only for the clone step; never installed from the registry. */
 const CLONE_ID = "com.example.cloneme";
@@ -203,8 +102,7 @@ describe("registry acceptance: add, search, install, approve, update, tamper", (
   const regDir = join(tmp, "registry");
   const publisherId = `e2e-acc-${randomUUID().slice(0, 8)}`;
   const paths: PlatformPaths = {
-    configDir: join(tmp, "config"),
-    dataDir: join(tmp, "data"),
+    ...testProfileFolders(join(tmp, "config"), join(tmp, "data")),
     logDir: join(tmp, "logs"),
     socketPath:
       process.platform === "win32"

@@ -22,25 +22,40 @@
  * Statements already in the index are never removed.
  */
 import { codeUnitCompare } from "./code-unit-compare.ts";
-import { publisherKeyFingerprint } from "./fingerprint.ts";
-import type { RegistryExtensionEntry, RegistryIndex } from "./index-format.ts";
-import { ancestorsOf, type RotationEdge, successorsOf } from "./rotation-graph.ts";
+import type { RegistryExtensionEntry } from "./index-format.ts";
+import {
+  admitForPublisher,
+  type Budget,
+  type Parsed,
+  type Skip,
+} from "./publisher-statements/admission-rounds.ts";
+import {
+  boundKeys,
+  indexedPublisherStatements,
+  type StatementIndex,
+  stateOf,
+} from "./publisher-statements/key-graph.ts";
+import { MAX_REGISTRY_STATEMENTS } from "./publisher-statements/limits.ts";
 import { readStatementList } from "./trust-feed.ts";
 import {
-  type KeyRevokeStatement,
-  type KeyRotateStatement,
   parseTrustStatement,
   type TrustStatement,
   trustStatementId,
   verifyTrustStatement,
 } from "./trust-statement.ts";
 
-/** At most this many statements in one index (the gateway stores at most 1000 per source). */
-export const MAX_REGISTRY_STATEMENTS = 1000;
-/** At most this many admitted rotations per publisher, so one publisher cannot fill the index. */
-export const MAX_ROTATIONS_PER_PUBLISHER = 20;
-/** At most this many admitted statements of any kind per publisher, across the index. */
-export const MAX_STATEMENTS_PER_PUBLISHER = 50;
+export {
+  currentPublisherKeys,
+  isPublisherKeyRevoked,
+  type PublisherKeyStanding,
+  publisherKeyStanding,
+  type StatementIndex,
+} from "./publisher-statements/key-graph.ts";
+export {
+  MAX_REGISTRY_STATEMENTS,
+  MAX_ROTATIONS_PER_PUBLISHER,
+  MAX_STATEMENTS_PER_PUBLISHER,
+} from "./publisher-statements/limits.ts";
 
 /**
  * The publisher an index entry binds after a version signed by `signer` is added: unchanged for the
@@ -54,9 +69,6 @@ export function publisherAfterPublish(
   return existing?.publisher.key === signer.key ? existing.publisher : signer;
 }
 
-/** The parts of an index this module reads; a signed or an unsigned index both qualify. */
-export type StatementIndex = Pick<RegistryIndex, "extensions" | "statements">;
-
 export interface StatementAdmission<T extends StatementIndex> {
   /**
    * `index` with every admitted statement appended to `statements` (the SAME object when nothing
@@ -68,154 +80,6 @@ export interface StatementAdmission<T extends StatementIndex> {
   admitted: TrustStatement[];
   skipped: Array<{ id: string | undefined; reason: string }>;
 }
-
-type PublisherStatement = KeyRotateStatement | KeyRevokeStatement;
-
-/** The publisher-signed rotations and revocations an index carries, by publisher id. */
-function indexedPublisherStatements(index: StatementIndex): PublisherStatement[] {
-  return readStatementList(index.statements).statements.filter(
-    (s): s is PublisherStatement =>
-      (s.kind === "key.rotate" || s.kind === "key.revoke") &&
-      verifyTrustStatement(s, {}) === "publisher",
-  );
-}
-
-function boundKeys(index: StatementIndex, publisherId: string): Set<string> {
-  const out = new Set<string>();
-  for (const e of Object.values(index.extensions)) {
-    if (e.publisher.id === publisherId) out.add(e.publisher.key);
-  }
-  return out;
-}
-
-const rotationsOf = (list: readonly PublisherStatement[]): KeyRotateStatement[] =>
-  list.filter((s): s is KeyRotateStatement => s.kind === "key.rotate");
-
-const edgesOf = (rotations: readonly KeyRotateStatement[]): RotationEdge[] =>
-  rotations.map((r) => ({
-    from: publisherKeyFingerprint(r.fromKey),
-    to: publisherKeyFingerprint(r.toKey),
-  }));
-
-/** The key whose holder signed `s` — the authority it carries. */
-const signingKey = (s: PublisherStatement): string =>
-  s.kind === "key.rotate" ? s.fromKey : s.signerKey;
-
-/** One publisher's state over the index's statements. */
-interface PublisherState {
-  bound: Set<string>;
-  rotations: KeyRotateStatement[];
-  revokedFps: Set<string>;
-}
-
-function stateOf(
-  index: StatementIndex,
-  publisherId: string,
-  list = indexedPublisherStatements(index),
-  bound = boundKeys(index, publisherId),
-): PublisherState {
-  const mine = list.filter((s) => s.publisherId === publisherId);
-  return {
-    bound: new Set(bound),
-    rotations: rotationsOf(mine),
-    revokedFps: new Set(
-      mine
-        .filter((s): s is KeyRevokeStatement => s.kind === "key.revoke")
-        .map((s) => s.keyFingerprint),
-    ),
-  };
-}
-
-function revokedIn(state: PublisherState, fp: string): boolean {
-  if (state.revokedFps.has(fp)) return true;
-  for (const a of ancestorsOf(edgesOf(state.rotations), fp)) {
-    if (state.revokedFps.has(a)) return true;
-  }
-  return false;
-}
-
-function currentOf(state: PublisherState): Set<string> {
-  const keyByFp = new Map<string, string>();
-  for (const k of state.bound) keyByFp.set(publisherKeyFingerprint(k), k);
-  for (const r of state.rotations) {
-    keyByFp.set(publisherKeyFingerprint(r.fromKey), r.fromKey);
-    keyByFp.set(publisherKeyFingerprint(r.toKey), r.toKey);
-  }
-  const edges = edgesOf(state.rotations);
-  const usable = (fp: string): boolean => !state.revokedFps.has(fp);
-  // A key that rotated away is superseded for good: revoking its successor never revives it.
-  const rotatedAway = new Set(edges.map((e) => e.from));
-  const current = new Set<string>();
-  for (const k of state.bound) {
-    const fp = publisherKeyFingerprint(k);
-    if (!usable(fp)) continue;
-    const { reachable } = successorsOf(edges, fp, usable);
-    for (const n of [fp, ...reachable]) {
-      if (!rotatedAway.has(n)) current.add(keyByFp.get(n) as string);
-    }
-  }
-  return current;
-}
-
-/** The keys (base64) publisher `publisherId` may publish with next: the terminals of its chains. */
-export function currentPublisherKeys(index: StatementIndex, publisherId: string): Set<string> {
-  return currentOf(stateOf(index, publisherId));
-}
-
-/** True when `key` is revoked in the index, itself or through a revoked ancestor (R4). */
-export function isPublisherKeyRevoked(
-  index: StatementIndex,
-  publisherId: string,
-  key: string,
-): boolean {
-  return revokedIn(stateOf(index, publisherId), publisherKeyFingerprint(key));
-}
-
-export type PublisherKeyStanding =
-  | { ok: true }
-  | { ok: false; reason: "revoked" | "superseded" | "fork" | "unrelated"; current: string[] };
-
-/**
- * May `publisherId` publish with `key` in this index? A new publisher (no bound key) may, unless the
- * key is revoked. Otherwise the key must be the publisher's ONE current key and not revoked.
- */
-export function publisherKeyStanding(
-  index: StatementIndex,
-  publisherId: string,
-  key: string,
-): PublisherKeyStanding {
-  const state = stateOf(index, publisherId);
-  const current = [...currentOf(state)].sort(codeUnitCompare);
-  const refuse = (
-    reason: "revoked" | "superseded" | "fork" | "unrelated",
-  ): PublisherKeyStanding => ({
-    ok: false,
-    reason,
-    current,
-  });
-  if (revokedIn(state, publisherKeyFingerprint(key))) return refuse("revoked");
-  if (state.bound.size === 0) return { ok: true };
-  if (current.length === 1 && current[0] === key) return { ok: true };
-  if (current.length > 1) return refuse("fork");
-  const known = new Set([...state.bound, ...state.rotations.map((r) => r.fromKey)]);
-  if (known.has(key)) return refuse("superseded");
-  // No current key although a bound key is live: its rotations loop back on themselves.
-  const looped =
-    current.length === 0 &&
-    [...state.bound].some((k) => !state.revokedFps.has(publisherKeyFingerprint(k)));
-  return refuse(looped ? "fork" : "unrelated");
-}
-
-/* ------------------------------------------------------------------------------------------------ */
-/* Admission                                                                                         */
-/* ------------------------------------------------------------------------------------------------ */
-
-interface Parsed {
-  id: string;
-  s: PublisherStatement;
-}
-
-type Skip = (id: string | undefined, reason: string) => void;
 
 /**
  * Who admits: a registry (the default — a publisher's bound keys are its index entries' keys, at
@@ -277,191 +141,6 @@ function structural(at: Admitter, raw: unknown, skip: Skip): Parsed | undefined 
     return undefined;
   }
   return { id, s };
-}
-
-/** Every key reachable from `bound` over `rotations`, revocations ignored. */
-function reachOf(
-  bound: ReadonlySet<string>,
-  rotations: readonly KeyRotateStatement[],
-): Set<string> {
-  const reach = new Set(bound);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const r of rotations) {
-      if (reach.has(r.fromKey) && !reach.has(r.toKey)) {
-        reach.add(r.toKey);
-        grew = true;
-      }
-    }
-  }
-  return reach;
-}
-
-/** The index-wide and per-publisher room left for new statements. */
-interface Budget {
-  total: number;
-  /** This publisher's admitted publisher statements, index and new. */
-  publisher: number;
-  cap: number;
-  where: string;
-}
-
-function hasRoom(budget: Budget, id: string, publisherId: string, skip: Skip): boolean {
-  if (budget.total >= budget.cap) {
-    skip(id, `${budget.where} is at its statement cap (${String(budget.cap)})`);
-    return false;
-  }
-  if (budget.publisher >= MAX_STATEMENTS_PER_PUBLISHER) {
-    skip(
-      id,
-      `publisher ${publisherId} is at its statement cap (${String(MAX_STATEMENTS_PER_PUBLISHER)})`,
-    );
-    return false;
-  }
-  return true;
-}
-
-function spend(budget: Budget): void {
-  budget.total++;
-  budget.publisher++;
-}
-
-/** Rotations among `pending` that fork: another candidate or an admitted rotation leaves the same key elsewhere. */
-function forks(pending: readonly Parsed[], admitted: readonly KeyRotateStatement[]): Set<string> {
-  const targets = new Map<string, Set<string>>();
-  const add = (from: string, to: string): void => {
-    const set = targets.get(from) ?? new Set<string>();
-    set.add(to);
-    targets.set(from, set);
-  };
-  for (const r of admitted) add(r.fromKey, r.toKey);
-  for (const p of pending) if (p.s.kind === "key.rotate") add(p.s.fromKey, p.s.toKey);
-  const out = new Set<string>();
-  for (const p of pending) {
-    if (p.s.kind === "key.rotate" && (targets.get(p.s.fromKey)?.size ?? 0) > 1) out.add(p.id);
-  }
-  return out;
-}
-
-/** One publisher's admission run: what is still pending, and the shared state it updates. */
-interface Run {
-  state: PublisherState;
-  budget: Budget;
-  skip: Skip;
-  revocations: Map<string, Parsed>;
-  rotations: Map<string, Parsed>;
-  admitted: Parsed[];
-}
-
-/** A rotation's source is revoked here, itself or through a revoked ancestor (R3, R4). */
-const fromRevoked = (run: Run, r: KeyRotateStatement): boolean =>
-  revokedIn(run.state, publisherKeyFingerprint(r.fromKey));
-
-/** Revocations of keys the bound keys reach over ADMITTED rotations; one per key. */
-function admitRevocationRound(run: Run, reach: ReadonlySet<string>): boolean {
-  let progressed = false;
-  for (const [id, p] of run.revocations) {
-    const r = p.s as KeyRevokeStatement;
-    if (!reach.has(r.signerKey)) continue;
-    run.revocations.delete(id);
-    if (run.state.revokedFps.has(r.keyFingerprint)) {
-      run.skip(id, `redundant: key ${r.keyFingerprint} is already revoked`);
-      continue;
-    }
-    if (!hasRoom(run.budget, id, r.publisherId, run.skip)) continue;
-    run.state.revokedFps.add(r.keyFingerprint);
-    spend(run.budget);
-    run.admitted.push(p);
-    progressed = true;
-  }
-  return progressed;
-}
-
-/**
- * Rotations from a reached, unrevoked key to a key not reached yet (a loop is refused). `reach` is
- * this round's snapshot: a key reached in this round becomes a source only in the NEXT round, after
- * that round's revocations, so a rotation from a key revoked in the same batch is refused whatever
- * the statement ids (R3).
- */
-function admitRotationRound(run: Run, reach: ReadonlySet<string>): boolean {
-  let progressed = false;
-  const reachedNow = new Set<string>();
-  for (const [id, p] of run.rotations) {
-    const r = p.s as KeyRotateStatement;
-    if (!reach.has(r.fromKey) || fromRevoked(run, r)) continue;
-    run.rotations.delete(id);
-    if (reach.has(r.toKey) || reachedNow.has(r.toKey)) {
-      run.skip(
-        id,
-        `key ${publisherKeyFingerprint(r.toKey)} is already reached: a loop or a repeat`,
-      );
-      continue;
-    }
-    if (run.state.rotations.length >= MAX_ROTATIONS_PER_PUBLISHER) {
-      run.skip(
-        id,
-        `publisher ${r.publisherId} is at its rotation cap (${String(MAX_ROTATIONS_PER_PUBLISHER)})`,
-      );
-      continue;
-    }
-    if (!hasRoom(run.budget, id, r.publisherId, run.skip)) continue;
-    run.state.rotations.push(r);
-    reachedNow.add(r.toKey);
-    spend(run.budget);
-    run.admitted.push(p);
-    progressed = true;
-  }
-  return progressed;
-}
-
-/** Why a statement left pending at the fixed point was not admitted. */
-function leftoverReason(run: Run, p: Parsed, publisherId: string): string {
-  if (p.s.kind === "key.rotate" && fromRevoked(run, p.s)) {
-    return `from revoked key ${publisherKeyFingerprint(p.s.fromKey)}`;
-  }
-  return `signing key ${publisherKeyFingerprint(signingKey(p.s))} is not bound to publisher ${publisherId} in ${run.budget.where} (directly or through an admitted rotation)`;
-}
-
-/**
- * One publisher's candidates, to a joint fixed point. Each round first admits revocations of keys
- * the bound keys reach over ADMITTED rotations — so a refused rotation never lets its target's
- * revocation in — then rotations from reached, unrevoked keys. Revocations go first in every round,
- * so a rotation from a key revoked in the same batch is refused whatever the ids (R3).
- */
-function admitForPublisher(
-  publisherId: string,
-  mine: readonly Parsed[],
-  state: PublisherState,
-  budget: Budget,
-  skip: Skip,
-): Parsed[] {
-  const pendingRotations = mine.filter((p) => p.s.kind === "key.rotate");
-  const forked = forks(pendingRotations, state.rotations);
-  for (const p of pendingRotations) {
-    if (!forked.has(p.id)) continue;
-    const from = publisherKeyFingerprint((p.s as KeyRotateStatement).fromKey);
-    skip(p.id, `fork: key ${from} already rotates, or is asked to rotate, to a different key`);
-  }
-  const run: Run = {
-    state,
-    budget,
-    skip,
-    revocations: new Map(mine.filter((p) => p.s.kind === "key.revoke").map((p) => [p.id, p])),
-    rotations: new Map(pendingRotations.filter((p) => !forked.has(p.id)).map((p) => [p.id, p])),
-    admitted: [],
-  };
-  let progressed = true;
-  while (progressed) {
-    const reach = reachOf(state.bound, state.rotations);
-    const revoked = admitRevocationRound(run, reach);
-    const rotated = admitRotationRound(run, reach);
-    progressed = revoked || rotated;
-  }
-  for (const p of [...run.revocations.values(), ...run.rotations.values()]) {
-    skip(p.id, leftoverReason(run, p, publisherId));
-  }
-  return run.admitted;
 }
 
 /** Candidates that passed the structural checks, deduplicated, minus those already in the index. */

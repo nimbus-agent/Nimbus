@@ -203,8 +203,10 @@ describe("I63 the payload-bearing audit reads (step 2)", () => {
       expect(src.slice(bodyStart).trimStart()).toMatch(first);
     }
     // Each export alias names itself, so the refusal says which method was asked.
-    expect(src).toContain(`"audit.exportAll": (_p, c) => handleAuditExport("audit.exportAll", c),`);
-    expect(src).toContain(`"audit.export": (_p, c) => handleAuditExport("audit.export", c),`);
+    expect(src).toContain(
+      `"audit.exportAll": (p, c) => handleAuditExport("audit.exportAll", p, c),`,
+    );
+    expect(src).toContain(`"audit.export": (p, c) => handleAuditExport("audit.export", p, c),`);
     expect(src).toContain(`"audit.list": handleAuditList,`);
   });
 
@@ -289,7 +291,7 @@ describe("I63 diag.snapshot's audit tail carries no payload, for any caller", ()
         .replaceAll("\r\n", "\n")
         .replaceAll(/\/\*[\s\S]*?\*\//g, "")
         .replaceAll(/\/\/[^\n]*/g, "");
-    expect(code("diagnostics-rpc.ts")).toContain(
+    expect(code("diagnostics-rpc/snapshot.ts")).toContain(
       "auditLogTail: requireLocalIndex(ctx).listAudit(10).map(diagAuditTailRow),",
     );
     const tail = code("diag-audit-tail.ts");

@@ -1,13 +1,15 @@
 import { Database } from "bun:sqlite";
 import { applyWritablePragmas } from "../db/writable-pragmas.ts";
 import { dbRun } from "../db/write.ts";
+import { httpHandlerFailedResponse, maskedHttpFetch } from "../guard/mask-boundaries.ts";
+import { withoutHoneytokenRequests } from "../honeytoken/http-check.ts";
 import { IdentityStore } from "../identity/identity-store.ts";
 import { dispatchScimRead, isScimPath } from "../identity/scim-http-routes.ts";
 import { registerListener } from "../locality/listener-registry.ts";
 import { rejectNonLoopbackHost } from "../locality/loopback-host-guard.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 import { HttpWriteRateLimiter } from "./http-rate-limit.ts";
-import { json, notFound } from "./http-server/_shared.ts";
+import { answeringInvalidParams, json, notFound } from "./http-server/_shared.ts";
 import { handleAdminConsole, handleAdminStatus, handleMetrics } from "./http-server/admin-reads.ts";
 import { handleClipRelated } from "./http-server/clip-related.ts";
 import {
@@ -99,7 +101,7 @@ async function dispatchAdminGet(
     return handleMetrics(req, opts);
   }
   if (path === "/admin" || path.startsWith("/admin/")) {
-    return handleAdminConsole(req, url, opts);
+    return handleAdminConsole(url, opts);
   }
   return null;
 }
@@ -263,50 +265,65 @@ export function startReadOnlyHttpServer(
   // ingest's budget, and a busy clipper must not make proving fail. See PROVE_RATE_LIMIT.
   const proveRateLimiter = new HttpWriteRateLimiter(PROVE_RATE_LIMIT);
 
+  /** Routing proper; `fetch` below runs the I45 Host check before it and the I67 mask after it. */
+  async function fetchUnmasked(req: Request): Promise<Response> {
+    const url = new URL(req.url);
+    // SCIM roster read (spec §6) — bearer-checked GET; reads stay off the I13 write surface.
+    if (
+      writeDb !== null &&
+      opts.resolveScimToken !== undefined &&
+      isScimPath(url) &&
+      req.method === "GET"
+    ) {
+      const scimToken = await opts.resolveScimToken();
+      return dispatchScimRead(req, { identity: new IdentityStore(writeDb), scimToken });
+    }
+    // POST /v1/clips/related — bearer-authed read route (no mutation); intercept before the
+    // I13 write dispatcher so it never appears on the write surface allowlist.
+    if (req.method === "POST" && url.pathname === "/v1/clips/related") {
+      return handleClipRelated(req, db, opts);
+    }
+    // POST /v1/prereview — the same: a scoped read (Phase 8 S3); any other method answers 405.
+    if (url.pathname === "/v1/prereview") return handlePrereviewRead(req, db, opts);
+    if (url.pathname === "/v1/incidents") return handleIncidentRead(req, url, db, opts);
+    const authedGet = await answeringInvalidParams(() =>
+      tryBearerAuthedGet(req, url, db, opts, proveRateLimiter),
+    );
+    if (authedGet !== null) return authedGet;
+    // All writes (deployment POST + SCIM POST/PATCH/DELETE + policy PUT) → the single I13 dispatcher.
+    if (
+      req.method === "POST" ||
+      req.method === "PATCH" ||
+      req.method === "DELETE" ||
+      req.method === "PUT"
+    ) {
+      return handleWrite(req, writeDb, rateLimiter, opts);
+    }
+    if (req.method !== "GET") {
+      const allow = writeDb === null ? "GET" : "GET, POST";
+      return new Response("Method Not Allowed", { status: 405, headers: { Allow: allow } });
+    }
+    return handleGet(req, url, db, opts);
+  }
+
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port,
+    // I45 first: the DNS-rebinding guard runs before ANY routing, since the unauthenticated data GETs would
+    // otherwise answer a rebound page (see loopback-host-guard.ts); its 403 is fixed text. I67: every routed
+    // response leaves through the customer-data mask (which passes health, OpenAPI and non-text through), and
+    // a handler that throws becomes a fixed 500 that is masked too (ruling F-2). I69: a request that holds a
+    // planted decoy is refused before routing, and no answer carries one.
     async fetch(req: Request): Promise<Response> {
-      // DNS-rebinding guard: before ANY routing, since the unauthenticated data GETs below would
-      // otherwise answer a rebound page (see loopback-host-guard.ts).
-      const badHost = rejectNonLoopbackHost(req);
-      if (badHost !== null) return badHost;
-      const url = new URL(req.url);
-      // SCIM roster read (spec §6) — bearer-checked GET; reads stay off the I13 write surface.
-      if (
-        writeDb !== null &&
-        opts.resolveScimToken !== undefined &&
-        isScimPath(url) &&
-        req.method === "GET"
-      ) {
-        const scimToken = await opts.resolveScimToken();
-        return dispatchScimRead(req, { identity: new IdentityStore(writeDb), scimToken });
-      }
-      // POST /v1/clips/related — bearer-authed read route (no mutation); intercept before the
-      // I13 write dispatcher so it never appears on the write surface allowlist.
-      if (req.method === "POST" && url.pathname === "/v1/clips/related") {
-        return handleClipRelated(req, db, opts);
-      }
-      // POST /v1/prereview — the same: a scoped read (Phase 8 S3); any other method answers 405.
-      if (url.pathname === "/v1/prereview") return handlePrereviewRead(req, db, opts);
-      if (url.pathname === "/v1/incidents") return handleIncidentRead(req, url, db, opts);
-      const authedGet = await tryBearerAuthedGet(req, url, db, opts, proveRateLimiter);
-      if (authedGet !== null) return authedGet;
-      // All writes (deployment POST + SCIM POST/PATCH/DELETE + policy PUT) → the single I13 dispatcher.
-      if (
-        req.method === "POST" ||
-        req.method === "PATCH" ||
-        req.method === "DELETE" ||
-        req.method === "PUT"
-      ) {
-        return handleWrite(req, writeDb, rateLimiter, opts);
-      }
-      if (req.method !== "GET") {
-        const allow = writeDb === null ? "GET" : "GET, POST";
-        return new Response("Method Not Allowed", { status: 405, headers: { Allow: allow } });
-      }
-      return handleGet(req, url, db, opts);
+      const refused = rejectNonLoopbackHost(req);
+      if (refused !== null) return refused;
+      return withoutHoneytokenRequests(req, (checked) =>
+        maskedHttpFetch(db, checked, fetchUnmasked),
+      );
     },
+    // Never Bun's own error page (its development mode shows the message and stack): a fixed body.
+    development: false,
+    error: httpHandlerFailedResponse,
   });
 
   const actualPort = server.port;

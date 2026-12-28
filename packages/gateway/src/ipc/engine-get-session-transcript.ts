@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 import { RpcMethodError } from "./server/rpc-error.ts";
@@ -26,7 +27,6 @@ export type TranscriptTurn = {
   readonly role: "user" | "assistant";
   readonly text: string;
   readonly timestamp: number;
-  readonly auditLogId?: number;
 };
 
 export type SessionTranscriptResult = {
@@ -46,23 +46,18 @@ function clampLimit(raw: unknown): number {
   return Math.trunc(raw);
 }
 
-function actionToRole(actionType: string): "user" | "assistant" | undefined {
-  if (actionType === "engine.askUser") return "user";
-  if (actionType === "engine.askAssistant") return "assistant";
-  return undefined;
-}
+/** `session_memory` arrived in schema V10; an older index has no session to read. */
+const SESSION_MEMORY_SCHEMA_VERSION = 10;
 
-function parseDetailsText(actionJson: string | null): string {
-  if (actionJson === null) return "[redacted]";
-  try {
-    const parsed = JSON.parse(actionJson) as { text?: unknown };
-    if (typeof parsed.text === "string") return parsed.text;
-  } catch {
-    // fall through
-  }
-  return "[redacted]";
-}
-
+/**
+ * A session's turns, read from `session_memory`: the store `runAsk` saves each question and answer
+ * in (`persistConversationTurn`), the one the session list counts, and the one `session.clear`
+ * empties, so a cleared session has no transcript left. The `tool` rows of a session are notes the
+ * agent kept, not turns, and are left out before the limit is applied.
+ *
+ * With more turns than `limit`, the most recent `limit` are returned, oldest first, and `hasMore`
+ * says older ones exist. `id` breaks a tie between turns saved in the same millisecond.
+ */
 function readSessionTranscript(db: Database, params: unknown): SessionTranscriptResult {
   if (typeof params !== "object" || params === null) {
     throw new RpcMethodError(-32602, "engine.getSessionTranscript requires params object");
@@ -72,20 +67,18 @@ function readSessionTranscript(db: Database, params: unknown): SessionTranscript
     throw new RpcMethodError(-32602, "engine.getSessionTranscript requires non-empty sessionId");
   }
   const limit = clampLimit((params as { limit?: unknown }).limit);
+  if (readIndexedUserVersion(db) < SESSION_MEMORY_SCHEMA_VERSION) {
+    return { sessionId: sid, turns: [], hasMore: false };
+  }
 
   const stmt = db.prepare(
-    `SELECT id, action_type, timestamp, action_json
-     FROM audit_log
-     WHERE session_id = ?
-     ORDER BY timestamp ASC, id ASC
+    `SELECT role, chunk_text AS text, created_at AS createdAt
+     FROM session_memory
+     WHERE session_id = ? AND role IN ('user', 'assistant')
+     ORDER BY created_at DESC, id DESC
      LIMIT ?`,
   );
-  type Row = {
-    id: number;
-    action_type: string;
-    timestamp: number;
-    action_json: string | null;
-  };
+  type Row = { role: "user" | "assistant"; text: string; createdAt: number };
   // db.prepare() statements are not released by db.close() (#969).
   let rows: Row[];
   try {
@@ -95,19 +88,9 @@ function readSessionTranscript(db: Database, params: unknown): SessionTranscript
   }
 
   const hasMore = rows.length > limit;
-  const used = hasMore ? rows.slice(0, limit) : rows;
-
-  const turns: TranscriptTurn[] = [];
-  for (const r of used) {
-    const role = actionToRole(r.action_type);
-    if (role === undefined) continue;
-    turns.push({
-      role,
-      text: parseDetailsText(r.action_json),
-      timestamp: r.timestamp,
-      auditLogId: r.id,
-    });
-  }
+  const turns = (hasMore ? rows.slice(0, limit) : rows)
+    .reverse()
+    .map((r): TranscriptTurn => ({ role: r.role, text: r.text, timestamp: r.createdAt }));
   return { sessionId: sid, turns, hasMore };
 }
 

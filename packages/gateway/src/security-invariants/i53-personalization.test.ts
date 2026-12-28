@@ -6,7 +6,7 @@
 import { Database } from "bun:sqlite";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { toStandardSchema } from "@mastra/core/schema";
-import { read } from "../../test/helpers/security-invariants.ts";
+import { read, readDirConcat } from "../../test/helpers/security-invariants.ts";
 import { parseNimbusTomlPersonalization } from "../config/personalization-toml.ts";
 import { row, textField, withPreview } from "../connectors/connector-writes/types.ts";
 import { createNimbusEngineAgent, type NimbusEngineAgentDeps } from "../engine/agent.ts";
@@ -127,7 +127,11 @@ describe("I53 (OR-S4-PERS) — personalization only removes or reorders", () => 
     const agent = await read("packages/gateway/src/engine/agent.ts");
     expect(agent).toMatch(/applyToolPreferences\(await assembleTools\(\)/);
     // `tools: toolsFor` is the only thing the Agents are given.
-    expect(agent.match(/tools: toolsFor,/g)?.length).toBe(3);
-    expect(agent).not.toMatch(/tools: assembleTools/);
+    // Counted and excluded over `engine/agent.ts` and the modules under `engine/agent/`.
+    const agentModules = await readDirConcat("packages/gateway/src/engine/agent");
+    expect(agentModules).not.toBe("");
+    const whole = `${agent}\n${agentModules}`;
+    expect(whole.match(/tools: toolsFor,/g)?.length).toBe(3);
+    expect(whole).not.toMatch(/tools: assembleTools/);
   });
 });

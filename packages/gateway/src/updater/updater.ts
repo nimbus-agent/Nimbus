@@ -163,7 +163,7 @@ export class Updater {
       return await this.downloadAsset(url);
     } catch (err) {
       this.state = "failed";
-      this.lastError = err instanceof Error ? err.message : String(err);
+      this.lastError = redactUrlUserinfo(err instanceof Error ? err.message : String(err));
       this.opts.emit("updater.rolledBack", { reason: "download_failed" });
       this.opts.recordUpdateEvent?.("system.update.failed", {
         toVersion,

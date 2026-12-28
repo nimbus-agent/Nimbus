@@ -1,9 +1,49 @@
 // packages/gateway/src/connectors/connector-writes/model-offerable.ts
 import type { ConnectorWriteRow } from "./types.ts";
 
-/** The reason of the four cloud rows whose only before-state readers are CLI reads (OR-97-1). */
+/** The reason of the two Google Cloud rows whose only before-state readers are CLI reads (OR-97-1). */
 const CLI_READ_ONLY =
-  "the only readers are `az` / `gcloud` reads, which are code-execution class (OR-D1-1), and a Wave 4 model write needs a before-state: a stated exclusion at the Phase 9.7 close (OR-97-1)";
+  "the only readers are `gcloud` reads, which are code-execution class (OR-D1-1), and a Wave 4 model write needs a before-state: a stated exclusion at the Phase 9.7 close (OR-97-1)";
+
+/** The reason of the two Azure rows: the same ruling, whose readers no longer run `az` (0.39.1). */
+const AZURE_READ_REFUSED =
+  "the only readers ran `az` when they were put in the code-execution class (OR-D1-1), and a Wave 4 model write needs a before-state: a stated exclusion at the Phase 9.7 close (OR-97-1), which holds although they call Azure's API since connectors 0.39.1";
+
+/** The reason of the three AWS cost creates (owner ruling, connectors 0.28.0). */
+const AWS_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget, monitor or subscription stays the owner's to make (connectors 0.28.0 ruling)";
+
+/** The reason of the Azure budget create (owner ruling, connectors 0.29.0). */
+const AZURE_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.29.0 ruling)";
+
+/** The reason of the GCP budget create (owner ruling, connectors 0.30.0). */
+const GCP_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.30.0 ruling)";
+
+/** The reason of the Vantage budget create (owner ruling, connectors 0.31.0). */
+const VANTAGE_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.31.0 ruling)";
+
+/** The reason of the Kubecost budget create (owner ruling, connectors 0.32.0). */
+const KUBECOST_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.32.0 ruling)";
+
+/** The reason of the CloudZero budget create (owner ruling, connectors 0.33.0). */
+const CLOUDZERO_COST_CREATE =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.33.0 ruling)";
+
+/** The reason of the Datadog, CloudHealth and Flexera budget creates (owner ruling, connectors 0.36.0). */
+const COST_CREATE_0_36 =
+  "a create has no before-state to show (nothing exists yet to read), and a Wave 4 model write needs one: a new budget stays the owner's to make (connectors 0.36.0 ruling)";
+
+const CLOUDHEALTH_FEEDBACK =
+  "whether a cost anomaly was expected is the owner's judgement, and CloudHealth has no way to take the answer back (connectors 0.36.0 ruling)";
+
+const OKTA_ACCOUNT =
+  "taking a colleague's access away, or giving it back, stays the owner's own act (Phase 12 security incident)";
+const FIREHYDRANT_END =
+  "declaring an incident over stays the owner's own act (Phase 12 security incident)";
 
 /**
  * Why a row is never offered to the model, keyed by tool id (a row's identity). The seven mail
@@ -34,11 +74,27 @@ export const MODEL_NEVER_OFFERED_REASONS: Readonly<Record<string, string>> = Obj
     "only the gateway's own cleanup of a change set it created may discard one",
   iac_terraform_init:
     "an init fetches and runs remote provider and module code into the working directory, so which code is trusted there stays the owner's call (connectors 0.21.0 ruling)",
-  azure_app_service_restart: CLI_READ_ONLY,
-  azure_aks_node_pool_scale: CLI_READ_ONLY,
+  azure_app_service_restart: AZURE_READ_REFUSED,
+  azure_aks_node_pool_scale: AZURE_READ_REFUSED,
   gcp_cloud_run_deploy: CLI_READ_ONLY,
   gcp_gke_workload_restart: CLI_READ_ONLY,
   k8s_pod_delete: "a pod delete stays an owner action (destroy-class, OR-D2-2 spirit; OR-97-1)",
+  aws_budget_create: AWS_COST_CREATE,
+  aws_cost_anomaly_monitor_create: AWS_COST_CREATE,
+  aws_cost_anomaly_subscription_create: AWS_COST_CREATE,
+  azure_budget_create: AZURE_COST_CREATE,
+  gcp_budget_create: GCP_COST_CREATE,
+  vantage_budget_create: VANTAGE_COST_CREATE,
+  kubecost_budget_create: KUBECOST_COST_CREATE,
+  cloudzero_budget_create: CLOUDZERO_COST_CREATE,
+  datadog_budget_create: COST_CREATE_0_36,
+  cloudhealth_budget_create: COST_CREATE_0_36,
+  flexera_budget_create: COST_CREATE_0_36,
+  cloudhealth_cost_anomaly_feedback_update: CLOUDHEALTH_FEEDBACK,
+  okta_user_suspend: OKTA_ACCOUNT,
+  okta_user_unsuspend: OKTA_ACCOUNT,
+  firehydrant_incident_resolve: FIREHYDRANT_END,
+  firehydrant_incident_close: FIREHYDRANT_END,
 });
 
 /** The tool ids of {@link MODEL_NEVER_OFFERED_REASONS}: a row in this set is never offered. */

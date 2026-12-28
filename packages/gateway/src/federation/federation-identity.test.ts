@@ -3,6 +3,7 @@ import { boxKeypairFromSecretKey } from "../ipc/lan-crypto.ts";
 import {
   FEDERATION_IDENTITY_VAULT_KEY,
   loadOrCreateFederationIdentity,
+  rotateFederationIdentity,
 } from "./federation-identity.ts";
 
 function fakeVault() {
@@ -43,5 +44,19 @@ test("regenerates if the stored secret is corrupt (wrong length)", async () => {
   );
   expect(Buffer.from(again.publicKey).toString("hex")).toBe(
     Buffer.from(kp.publicKey).toString("hex"),
+  );
+});
+
+test("rotateFederationIdentity replaces a valid identity; the next load returns the new one", async () => {
+  const v = fakeVault();
+  const old = await loadOrCreateFederationIdentity(v);
+  await rotateFederationIdentity(v);
+  const next = await loadOrCreateFederationIdentity(v);
+  expect(next.secretKey).toHaveLength(32);
+  expect(Buffer.from(next.secretKey).toString("hex")).not.toBe(
+    Buffer.from(old.secretKey).toString("hex"),
+  );
+  expect(Buffer.from(next.publicKey).toString("hex")).not.toBe(
+    Buffer.from(old.publicKey).toString("hex"),
   );
 });

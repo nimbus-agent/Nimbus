@@ -3,7 +3,11 @@ import type { NimbusPreflightRiskToml } from "../config/preflight-risk-toml.ts";
 import { unevaluableCiServices } from "../metrics/ci-evaluability.ts";
 import { ciRunHeadSha, repoLikeMatchesUrn } from "../metrics/dora.ts";
 import type { ParsedDoraRepoUrn, ServiceConfig } from "../metrics/dora-config.ts";
-import { distinctCiServiceColumns, distinctPrServiceColumns } from "../metrics/dora-config.ts";
+import {
+  distinctCiServiceColumns,
+  distinctPrServiceColumns,
+  providerServiceColumns,
+} from "../metrics/dora-config.ts";
 import { computeDeployRisk, type DeployRisk } from "./deploy-risk.ts";
 
 export type PreflightGap =
@@ -85,15 +89,14 @@ function repoFilterClause(repos: readonly ParsedDoraRepoUrn[]): {
   clause: string;
   params: string[];
 } {
-  const repoIds = repos
-    .filter((r) => r.provider === "github" || r.provider === "bitbucket" || r.provider === "gitlab")
-    .map((r) => r.providerId);
-  if (repoIds.length === 0) return { clause: "1=0", params: [] };
-  const placeholders = repoIds.map(() => "?").join(",");
-  return {
-    clause: `(json_extract(metadata, '$.repo') IN (${placeholders}) OR json_extract(metadata, '$.project') IN (${placeholders}))`,
-    params: [...repoIds, ...repoIds],
-  };
+  // Each repository together with its own host's service: the same name on two hosts is two repositories.
+  const pairs = repos.flatMap((r) =>
+    providerServiceColumns(r.provider).prServices.map((service) => [service, r.providerId]),
+  );
+  if (pairs.length === 0) return { clause: "1=0", params: [] };
+  const one =
+    "(service = ? AND ? IN (json_extract(metadata, '$.repo'), json_extract(metadata, '$.project')))";
+  return { clause: `(${pairs.map(() => one).join(" OR ")})`, params: pairs.flat() };
 }
 
 // lane-census: scope=incident service=pagerduty
@@ -181,7 +184,7 @@ function selectFailingCiRuns(
   const sql = `
     WITH ranked AS (
       SELECT
-        id, external_id, title, url, modified_at, metadata,
+        id, service, external_id, title, url, modified_at, metadata,
         ROW_NUMBER() OVER (
           PARTITION BY service,
             COALESCE(json_extract(metadata, '$.repo'), ''),
@@ -194,13 +197,14 @@ function selectFailingCiRuns(
         AND json_valid(metadata)
         AND json_extract(metadata, '$.branch') = ?
     )
-    SELECT id, external_id, title, url, modified_at, metadata FROM ranked
+    SELECT id, service, external_id, title, url, modified_at, metadata FROM ranked
      WHERE rn = 1
        AND json_extract(metadata, '$.conclusion') IN (${conclusionPlaceholders})
   `;
   const params = [...ciServices, targetRef, ...FAILED_CONCLUSIONS];
   const rows = db.query(sql).all(...params) as {
     id: string;
+    service: string;
     external_id: string;
     title: string;
     url: string | null;
@@ -211,7 +215,8 @@ function selectFailingCiRuns(
   // shares the CI service and a branch name cannot fail this service's deploy gate.
   const allLatest = rows.filter((r) => {
     const meta = JSON.parse(r.metadata) as Record<string, unknown>;
-    return cfg.repos.some((u) => repoLikeMatchesUrn(meta, r.external_id, u));
+    const item = { service: r.service, externalId: r.external_id, metadata: meta };
+    return cfg.repos.some((u) => repoLikeMatchesUrn(item, u));
   });
   const count = allLatest.length;
   const findings: CiFinding[] = allLatest

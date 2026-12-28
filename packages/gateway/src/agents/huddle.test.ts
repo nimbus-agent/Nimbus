@@ -141,6 +141,30 @@ describe("runHuddle", () => {
     db.close();
   });
 
+  it("lists an item shared in two namespaces once", async () => {
+    const db = freshDb();
+    const index = seedAlice(db);
+    const item = { id: "p1", service: "github", type: "pr", title: "x", snippet: "" };
+    const brief = await runHuddle(
+      { namespaces: ["project:a", "project:b"] },
+      {
+        db,
+        index,
+        selfIdentity: SELF,
+        sendOverWire: async () => ({
+          kind: "ok",
+          response: { items: [{ ...item, modifiedAt: 1000 }] },
+        }),
+        store: new KnownNamespaceStore(db),
+        sessionId: "s1",
+        notify: () => {},
+        now: () => 2000,
+      },
+    );
+    expect(brief.contributions.map((c) => c.prs.length)).toEqual([1]);
+    db.close();
+  });
+
   it("drops peers with no activity in the window (empty contribution)", async () => {
     const db = freshDb();
     const index = seedAlice(db);

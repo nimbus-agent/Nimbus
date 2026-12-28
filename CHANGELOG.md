@@ -2,6 +2,367 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.25.0](https://github.com/nimbus-agent/Nimbus/compare/v12.24.0...v12.25.0) (2026-12-28)
+
+
+### Features
+
+* **cli:** a standup that is short enough to paste ([#2726](https://github.com/nimbus-agent/Nimbus/issues/2726)) ([0aa535e](https://github.com/nimbus-agent/Nimbus/commit/0aa535e16c9995a4486036905779f5eb5d1b5eaf))
+* **cli:** nimbus db compact gives empty space back to the disk ([#2782](https://github.com/nimbus-agent/Nimbus/issues/2782)) ([64361a5](https://github.com/nimbus-agent/Nimbus/commit/64361a55e696880921409d3e4ffd641d9c87060c))
+* **cli:** nimbus tui in one column, with readable answers and safer approvals ([#2727](https://github.com/nimbus-agent/Nimbus/issues/2727)) ([c228974](https://github.com/nimbus-agent/Nimbus/commit/c228974ae36c451e31697c97c60da954c17e4a3c))
+* **cli:** slash commands in nimbus tui, and a gateway that goes away is noticed ([#2729](https://github.com/nimbus-agent/Nimbus/issues/2729)) ([2773130](https://github.com/nimbus-agent/Nimbus/commit/277313039b45dca86f5aa6ed309234bdb43d526a))
+* **cli:** status shows the database size, and upgrade backups are kept to three ([#2783](https://github.com/nimbus-agent/Nimbus/issues/2783)) ([4e34add](https://github.com/nimbus-agent/Nimbus/commit/4e34add513292c4efccf5bfab9be535f547223f8))
+* **config:** say when a setting does not exist ([#2723](https://github.com/nimbus-agent/Nimbus/issues/2723)) ([81fdb84](https://github.com/nimbus-agent/Nimbus/commit/81fdb8450483db0b41d55bd0a1ad7c507ed2afe3))
+* **connectors:** connectors 0.39.4: Azure tools act as the saved app, command-line tools start on every Windows version ([#2793](https://github.com/nimbus-agent/Nimbus/issues/2793)) ([af74d51](https://github.com/nimbus-agent/Nimbus/commit/af74d5145a13825a6f455096b2b3f454846355ce))
+* **engine:** an answer names an item that speaks to an assistant ([#2791](https://github.com/nimbus-agent/Nimbus/issues/2791)) ([7e2dfcf](https://github.com/nimbus-agent/Nimbus/commit/7e2dfcf1b241b29a08f782883cd0fb0c925eb11b))
+* **engine:** an answer shows the stored status of the tickets it names ([#2777](https://github.com/nimbus-agent/Nimbus/issues/2777)) ([9c97269](https://github.com/nimbus-agent/Nimbus/commit/9c972690928208bd9e2f23c1c94ded8823df2d61))
+
+
+### Bug Fixes
+
+* **agents:** nimbus ghost and nimbus conflicts find teammates' work on a file again ([#2796](https://github.com/nimbus-agent/Nimbus/issues/2796)) ([cc87a73](https://github.com/nimbus-agent/Nimbus/commit/cc87a731ab6afcb4a40d8aba496ce0f2b03bd1bc))
+* **agents:** nimbus negotiate can count Google Docs, and a check finds item types nobody stores ([#2798](https://github.com/nimbus-agent/Nimbus/issues/2798)) ([d583273](https://github.com/nimbus-agent/Nimbus/commit/d5832731ebc8cede8774792fd426008fff8639ac))
+* **audit:** the export holds the whole log, not its oldest 10,000 records ([#2784](https://github.com/nimbus-agent/Nimbus/issues/2784)) ([7789ab1](https://github.com/nimbus-agent/Nimbus/commit/7789ab15c241b6047b9f214b351d48ae4934c2eb))
+* **automation:** a watcher for one person's incidents fires ([#2779](https://github.com/nimbus-agent/Nimbus/issues/2779)) ([3abd913](https://github.com/nimbus-agent/Nimbus/commit/3abd9136402909a7dc9579042d23a35686d892fe))
+* **cli:** a command shows the brief it asked for, not the first that arrives ([#2744](https://github.com/nimbus-agent/Nimbus/issues/2744)) ([ab30bf8](https://github.com/nimbus-agent/Nimbus/commit/ab30bf83a7396cf5dc2ad938cf95313459b7f97a))
+* **cli:** a failed `nimbus run` exits 1, and two commands no longer write through a broken link ([#2715](https://github.com/nimbus-agent/Nimbus/issues/2715)) ([f661a10](https://github.com/nimbus-agent/Nimbus/commit/f661a103a43f42b909420287415d47232a0444e1))
+* **cli:** an error in the CLI's own output code no longer cuts its connection ([#2803](https://github.com/nimbus-agent/Nimbus/issues/2803)) ([db61f1b](https://github.com/nimbus-agent/Nimbus/commit/db61f1bd9dd6b01658306879966edc5ca75165c3))
+* **cli:** pair with another gateway on any port ([#2751](https://github.com/nimbus-agent/Nimbus/issues/2751)) ([1d29b7d](https://github.com/nimbus-agent/Nimbus/commit/1d29b7d154fe3827a1e4b8aecc48f63b9a289efe))
+* **cli:** restore a snapshot correctly after a crash ([#2755](https://github.com/nimbus-agent/Nimbus/issues/2755)) ([fcb24b9](https://github.com/nimbus-agent/Nimbus/commit/fcb24b9327e7fd5edd0f971c47b174ecd2d19d48))
+* **cli:** the log never holds the values of a command line ([#2750](https://github.com/nimbus-agent/Nimbus/issues/2750)) ([1262670](https://github.com/nimbus-agent/Nimbus/commit/12626701774dd936ed356c729d21a136e75fe83f))
+* **connectors:** a connector's program stops when it is idle, also with a frequent sync ([#2728](https://github.com/nimbus-agent/Nimbus/issues/2728)) ([f20be91](https://github.com/nimbus-agent/Nimbus/commit/f20be913bb94996898241ccf6b3b66a944fbc68d))
+* **connectors:** an approval starts only its own connector ([#2686](https://github.com/nimbus-agent/Nimbus/issues/2686)) ([1c7202b](https://github.com/nimbus-agent/Nimbus/commit/1c7202b3bf119124abc14788ede43d7b05db82ac))
+* **connectors:** connector reindex saves the depth, so erased text does not come back ([#2746](https://github.com/nimbus-agent/Nimbus/issues/2746)) ([24fa5b8](https://github.com/nimbus-agent/Nimbus/commit/24fa5b8e42e79c3622cc88640b1d8d31be789eda))
+* **connectors:** Jira and Confluence syncs do not depend on a time zone ([#2753](https://github.com/nimbus-agent/Nimbus/issues/2753)) ([e9f8a84](https://github.com/nimbus-agent/Nimbus/commit/e9f8a8456bbe8ecf91bf2f0612b3e11fb532887b))
+* **connectors:** read all SonarQube projects and issues, or say what was left out ([#2693](https://github.com/nimbus-agent/Nimbus/issues/2693)) ([749754a](https://github.com/nimbus-agent/Nimbus/commit/749754a1779710dd4ed6cbb0e3befd99846d2026))
+* **db:** repair keeps the search vectors of saved conversations ([#2770](https://github.com/nimbus-agent/Nimbus/issues/2770)) ([9835379](https://github.com/nimbus-agent/Nimbus/commit/9835379aac80b024788466bfd7f3172d8cb08e78))
+* **demo:** each sample pull request has its own number ([#2718](https://github.com/nimbus-agent/Nimbus/issues/2718)) ([731bd8e](https://github.com/nimbus-agent/Nimbus/commit/731bd8e5d58dcba43d4c6a3a80307e613c791a8a))
+* **deps:** use SDK 4.2 and client 0.34 ([#2704](https://github.com/nimbus-agent/Nimbus/issues/2704)) ([9430b22](https://github.com/nimbus-agent/Nimbus/commit/9430b2295f7ee84c5369b200adfa4ec9c5d90ba8))
+* **embedding:** embed only what changed, and replace vectors in place ([#2772](https://github.com/nimbus-agent/Nimbus/issues/2772)) ([79447ea](https://github.com/nimbus-agent/Nimbus/commit/79447eac6b3e7856c2e3d4d57fb87a65f183c50a))
+* **engine:** a question about mails or issues is not a file search ([#2752](https://github.com/nimbus-agent/Nimbus/issues/2752)) ([e15c264](https://github.com/nimbus-agent/Nimbus/commit/e15c2641bf059ae52fd4dca2280471aebef92aad))
+* **engine:** an answer passes on no stranger's links or pictures ([#2775](https://github.com/nimbus-agent/Nimbus/issues/2775)) ([309afdb](https://github.com/nimbus-agent/Nimbus/commit/309afdbf1d42d8a89ce5b6c13ca1ad99372b2d0a))
+* **engine:** the name of a source in a question is not what to search for ([#2778](https://github.com/nimbus-agent/Nimbus/issues/2778)) ([84b0b0f](https://github.com/nimbus-agent/Nimbus/commit/84b0b0fc7c14a7d8fe0af1c33cd2c5732ec54941))
+* **finops:** a very large cost export is imported, not refused ([#2721](https://github.com/nimbus-agent/Nimbus/issues/2721)) ([e449596](https://github.com/nimbus-agent/Nimbus/commit/e4495961c796d9712571029f17dcd2dc38aa323c))
+* **gateway:** a locally reported deployment belongs to its service, and a deleted shared key stops its connectors ([#2689](https://github.com/nimbus-agent/Nimbus/issues/2689)) ([5759872](https://github.com/nimbus-agent/Nimbus/commit/57598721113f9b511fdb778636665c75b0d02644))
+* **gateway:** delete old log files, wait for a program that is stopping, and answer sooner during a rebuild ([#2788](https://github.com/nimbus-agent/Nimbus/issues/2788)) ([89f010b](https://github.com/nimbus-agent/Nimbus/commit/89f010b933a1ce9ca2f4744a70992c58563b0ecc))
+* **gateway:** deleting a service's data takes its people and graph nodes too ([#2742](https://github.com/nimbus-agent/Nimbus/issues/2742)) ([c340873](https://github.com/nimbus-agent/Nimbus/commit/c340873cc7e44738602768c2785bbb4f701eda32))
+* **gateway:** each Microsoft connector uses the sign-in that was made for it ([#2696](https://github.com/nimbus-agent/Nimbus/issues/2696)) ([0e9edde](https://github.com/nimbus-agent/Nimbus/commit/0e9edde2f323d37ec075997cc3adc6d82e755867))
+* **gateway:** every writing transaction takes the lock first ([#2692](https://github.com/nimbus-agent/Nimbus/issues/2692)) ([dacf74a](https://github.com/nimbus-agent/Nimbus/commit/dacf74a0a0a033f9521e715e6c89b5ff86bf83fc))
+* **gateway:** small wrong behaviours and wrong texts found by the document check ([#2741](https://github.com/nimbus-agent/Nimbus/issues/2741)) ([a8ef169](https://github.com/nimbus-agent/Nimbus/commit/a8ef1699fdbd769315f257499d9cad4471a98f03))
+* **gateway:** watchers and the knowledge passes no longer miss items that arrive late ([#2695](https://github.com/nimbus-agent/Nimbus/issues/2695)) ([53a050b](https://github.com/nimbus-agent/Nimbus/commit/53a050b4d41a0050414cb31883d0548bcdf0567d))
+* **graph:** a function that is gone leaves the graph, and merging two people keeps what both did ([#2743](https://github.com/nimbus-agent/Nimbus/issues/2743)) ([525d3c3](https://github.com/nimbus-agent/Nimbus/commit/525d3c3cdac53b2620a01e4e5ac802d6db012339))
+* **install:** the Windows installer survives a program that ends during its check ([#2705](https://github.com/nimbus-agent/Nimbus/issues/2705)) ([9ae4e56](https://github.com/nimbus-agent/Nimbus/commit/9ae4e56a90e40eb5ab8764a2a4c05542e984dba0))
+* invalid profile names, desktop approvals and connector history in the terminal ([#2698](https://github.com/nimbus-agent/Nimbus/issues/2698)) ([3c4788f](https://github.com/nimbus-agent/Nimbus/commit/3c4788f9b178c4ed86b3eb335d49bfa4f08ad2fb))
+* **ipc:** on Windows only the pipe's owner can open the gateway's pipe ([#2731](https://github.com/nimbus-agent/Nimbus/issues/2731)) ([383ff94](https://github.com/nimbus-agent/Nimbus/commit/383ff94ea76f1b14a99fe93ff7a042087a09fa7b))
+* **oncall:** the report shows the CI run behind a deployment ([#2804](https://github.com/nimbus-agent/Nimbus/issues/2804)) ([f210073](https://github.com/nimbus-agent/Nimbus/commit/f210073a38c35e7f2b7d07c73c078ffd631c68a5))
+* received shares can be forwarded, and nimbus share says when nothing was sent ([#2792](https://github.com/nimbus-agent/Nimbus/issues/2792)) ([263d207](https://github.com/nimbus-agent/Nimbus/commit/263d207f5a69a288c10207433b59325d66d01804))
+* **sandbox:** stopping a sandboxed process ends all it started, and an apply may finish first ([#2700](https://github.com/nimbus-agent/Nimbus/issues/2700)) ([3cdc57b](https://github.com/nimbus-agent/Nimbus/commit/3cdc57b04e72de8866697f8df22516a9584eb267))
+* **sync:** a pause given while a connector syncs holds ([#2719](https://github.com/nimbus-agent/Nimbus/issues/2719)) ([0c7c33a](https://github.com/nimbus-agent/Nimbus/commit/0c7c33a41027617ec121d8a591905459a1b39bda))
+* **sync:** clean the sync and connector health logs daily ([#2748](https://github.com/nimbus-agent/Nimbus/issues/2748)) ([0db77dc](https://github.com/nimbus-agent/Nimbus/commit/0db77dc881f8071ccdc5e9b8d63cf8f8cd3c90aa))
+* temporary folders are removed when Windows still holds them ([#2702](https://github.com/nimbus-agent/Nimbus/issues/2702)) ([9ffb788](https://github.com/nimbus-agent/Nimbus/commit/9ffb788c0979ad778c1c17b4246e9690c1d0cfb0))
+* the release check and the pre-commit hook no longer pass without checking ([#2739](https://github.com/nimbus-agent/Nimbus/issues/2739)) ([ad93d32](https://github.com/nimbus-agent/Nimbus/commit/ad93d323e799ee462841944cfc3f9ec7124130a5))
+* **tui:** holding Ctrl+C does not close the app on a busy computer ([#2767](https://github.com/nimbus-agent/Nimbus/issues/2767)) ([dc80645](https://github.com/nimbus-agent/Nimbus/commit/dc8064525a51ca196b026f3516582b64fc84d9de))
+* **ui:** Quick Query closes on Esc, shows errors, and survives an approval ([#2717](https://github.com/nimbus-agent/Nimbus/issues/2717)) ([2a3774b](https://github.com/nimbus-agent/Nimbus/commit/2a3774b50acef7dd18401fb2d85c3a48c0cdfeae))
+* **ui:** say that an approved action is still running ([#2725](https://github.com/nimbus-agent/Nimbus/issues/2725)) ([0135868](https://github.com/nimbus-agent/Nimbus/commit/0135868690724e81170f113573989214f6001178))
+* **ui:** the desktop workflow editor no longer destroys workflows ([#2740](https://github.com/nimbus-agent/Nimbus/issues/2740)) ([13575e8](https://github.com/nimbus-agent/Nimbus/commit/13575e88e3100ccb42618d20825556b771caca9a))
+* **vault:** a credential the Linux keyring never took is refused ([#2699](https://github.com/nimbus-agent/Nimbus/issues/2699)) ([374f2d8](https://github.com/nimbus-agent/Nimbus/commit/374f2d890bad9b41a60bb48443364270f3cd3301))
+
+
+### Performance Improvements
+
+* **embedding:** move the vectors of mostly empty blocks together ([#2780](https://github.com/nimbus-agent/Nimbus/issues/2780)) ([658bd6b](https://github.com/nimbus-agent/Nimbus/commit/658bd6b88261c106162d1e7801dd0184da6a2e74))
+
+## [12.24.0](https://github.com/nimbus-agent/Nimbus/compare/v12.23.1...v12.24.0) (2026-12-27)
+
+
+### Features
+
+* **connectors:** Discord reads 90 days of messages, and history_days changes how many ([#2668](https://github.com/nimbus-agent/Nimbus/issues/2668)) ([c1c300b](https://github.com/nimbus-agent/Nimbus/commit/c1c300bf105521ec86eb665e928cbb6e7407db06))
+* **index:** index Python and Go code, and up to 2,000 files per folder ([#2566](https://github.com/nimbus-agent/Nimbus/issues/2566)) ([e35fe6f](https://github.com/nimbus-agent/Nimbus/commit/e35fe6fabb2b122c0ad3f0f8cfbdc63f2d4cfc96))
+* nimbus ask finds files by name in your own folders ([#2642](https://github.com/nimbus-agent/Nimbus/issues/2642)) ([0794413](https://github.com/nimbus-agent/Nimbus/commit/0794413b7d57d1d3d64b52c4e1cd9c7a76a3714c))
+* **ui:** approve an outside agent's proposal in the desktop app ([#2558](https://github.com/nimbus-agent/Nimbus/issues/2558)) ([692900c](https://github.com/nimbus-agent/Nimbus/commit/692900c367305d0527d1aae9318ff971b3bb7bd5))
+
+
+### Bug Fixes
+
+* **cli:** Ctrl+C in the terminal app stops the model ([#2681](https://github.com/nimbus-agent/Nimbus/issues/2681)) ([d55e577](https://github.com/nimbus-agent/Nimbus/commit/d55e57799f36959e3030fa573af5803cf647d539))
+* **connectors:** a manual sync refreshes the tickets assigned to you ([#2671](https://github.com/nimbus-agent/Nimbus/issues/2671)) ([cfedf92](https://github.com/nimbus-agent/Nimbus/commit/cfedf928df88ba2861cdf4a88e6a2cdfbd62723a))
+* **connectors:** a new sign-in reaches a connector process that is already running ([#2669](https://github.com/nimbus-agent/Nimbus/issues/2669)) ([67d46ca](https://github.com/nimbus-agent/Nimbus/commit/67d46cad7e98d101ec42f22f2690387d7b6089fe))
+* **connectors:** GitHub Actions keeps your runs, and unfinished ones get their end ([#2679](https://github.com/nimbus-agent/Nimbus/issues/2679)) ([f3fe00a](https://github.com/nimbus-agent/Nimbus/commit/f3fe00ac08c22a585a9275605f3b3277fe846fce))
+* **connectors:** removing one Google or Microsoft connector signs out that one only ([#2680](https://github.com/nimbus-agent/Nimbus/issues/2680)) ([b9f1878](https://github.com/nimbus-agent/Nimbus/commit/b9f18785a73c702632d379a285a861f2286db117))
+* **gateway:** no terminal window when the background gateway starts on Windows, and no shared console for a sandboxed child ([#2590](https://github.com/nimbus-agent/Nimbus/issues/2590)) ([c9cfbfc](https://github.com/nimbus-agent/Nimbus/commit/c9cfbfc8e59bd2ace8c4e5c029306ee93efa5aa2))
+* **mcp:** an approved action says what it made, with its link ([#2682](https://github.com/nimbus-agent/Nimbus/issues/2682)) ([c5d7c40](https://github.com/nimbus-agent/Nimbus/commit/c5d7c406fc18b8e4db4e0575d79b555a3e1a2686))
+* **standup:** count the signed-in GitHub account when the index holds it as another person ([#2683](https://github.com/nimbus-agent/Nimbus/issues/2683)) ([b4a1f5a](https://github.com/nimbus-agent/Nimbus/commit/b4a1f5a6ae4695c75e23d018152f2e533621f5f2))
+
+## [12.23.1](https://github.com/nimbus-agent/Nimbus/compare/v12.23.0...v12.23.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **connectors:** a fixed SonarQube issue no longer stays open ([#2664](https://github.com/nimbus-agent/Nimbus/issues/2664)) ([2eddbaa](https://github.com/nimbus-agent/Nimbus/commit/2eddbaa8ea797b9c1ca8e7a3542cc364e107e002))
+* **connectors:** date Discord messages by when they were sent, and read them once ([#2666](https://github.com/nimbus-agent/Nimbus/issues/2666)) ([93823ee](https://github.com/nimbus-agent/Nimbus/commit/93823ee4fbda68291c19bea74649beaca77614aa))
+* **github:** pull requests keep their title, link and state, and closed work leaves the open list ([#2670](https://github.com/nimbus-agent/Nimbus/issues/2670)) ([27a9f00](https://github.com/nimbus-agent/Nimbus/commit/27a9f0083a724f0724d80755de5f765f4ee2d58e))
+
+## [12.23.0](https://github.com/nimbus-agent/Nimbus/compare/v12.22.0...v12.23.0) (2026-12-26)
+
+
+### Features
+
+* **connectors:** a rate-limited connector says why it waits and when it goes on ([#2645](https://github.com/nimbus-agent/Nimbus/issues/2645)) ([2e6b69b](https://github.com/nimbus-agent/Nimbus/commit/2e6b69b30a8e73f0025c2d4d416a41badee91129))
+* **connectors:** connect monday.com, reading only ([#2647](https://github.com/nimbus-agent/Nimbus/issues/2647)) ([61ab507](https://github.com/nimbus-agent/Nimbus/commit/61ab5078b954669c3cf726d0b0545e72c366dfd8))
+* **connectors:** monday.com in the briefing, pre-mortem, decisions and pull request links ([#2650](https://github.com/nimbus-agent/Nimbus/issues/2650)) ([5c51f18](https://github.com/nimbus-agent/Nimbus/commit/5c51f18601ae575a818868f906edfe4ed7552c6f))
+* **connectors:** monday.com writes, each approved by you ([#2652](https://github.com/nimbus-agent/Nimbus/issues/2652)) ([d39e20d](https://github.com/nimbus-agent/Nimbus/commit/d39e20db90e4de70aff171f5cefbd2f4690d8c17))
+
+
+### Bug Fixes
+
+* **ask:** give a question about commits or dependencies the newest of them, with a date ([#2603](https://github.com/nimbus-agent/Nimbus/issues/2603)) ([12c6af7](https://github.com/nimbus-agent/Nimbus/commit/12c6af7ea8a14d0d0c8eb96c7ebbb282a28e6061))
+* **connectors:** a SonarQube link opens the issue ([#2662](https://github.com/nimbus-agent/Nimbus/issues/2662)) ([9d2b1d3](https://github.com/nimbus-agent/Nimbus/commit/9d2b1d35354c8951ba35eb12c2d66592e9d7ea45))
+* **connectors:** remove the Google Photos connector ([#2665](https://github.com/nimbus-agent/Nimbus/issues/2665)) ([d6f58dd](https://github.com/nimbus-agent/Nimbus/commit/d6f58dd16d31f6b02c8bcf7a814248029b3d53ff))
+* **connectors:** show a sync whose request failed as failed (part 2) ([#2660](https://github.com/nimbus-agent/Nimbus/issues/2660)) ([cdb1496](https://github.com/nimbus-agent/Nimbus/commit/cdb1496291e3bba6ba445f2a8be86838ef9923ef))
+* **connectors:** the Azure sync signs in as the saved app, without the az command ([#2661](https://github.com/nimbus-agent/Nimbus/issues/2661)) ([baa90d8](https://github.com/nimbus-agent/Nimbus/commit/baa90d80593f2d0d5ddb1614cd10cc10f2f955c5))
+* **connectors:** wait when Google says too fast, instead of failing ([#2659](https://github.com/nimbus-agent/Nimbus/issues/2659)) ([1dcab8c](https://github.com/nimbus-agent/Nimbus/commit/1dcab8c064f343e98391063fb987f53269e94271))
+* **sync:** a new sign-in starts a stopped connector again ([#2663](https://github.com/nimbus-agent/Nimbus/issues/2663)) ([c495f36](https://github.com/nimbus-agent/Nimbus/commit/c495f368b56d984080fbea9cee670c79aa5820d4))
+* **sync:** an overdue sync runs within five minutes of a start ([#2657](https://github.com/nimbus-agent/Nimbus/issues/2657)) ([29698eb](https://github.com/nimbus-agent/Nimbus/commit/29698eb8400346ef9f35fe87ad64051bcc36a65f))
+* **sync:** show a sync whose request failed as failed (part 1) ([#2658](https://github.com/nimbus-agent/Nimbus/issues/2658)) ([1e02e62](https://github.com/nimbus-agent/Nimbus/commit/1e02e62ef73b0a5fb89155fcb0b3f9fc46d8aa33))
+* **sync:** take the write lock first, so a sync waits instead of failing ([#2667](https://github.com/nimbus-agent/Nimbus/issues/2667)) ([adc576d](https://github.com/nimbus-agent/Nimbus/commit/adc576d3ce12b1484b71e9f61d80c618f70c208c))
+
+## [12.22.0](https://github.com/nimbus-agent/Nimbus/compare/v12.21.0...v12.22.0) (2026-12-26)
+
+
+### Features
+
+* **metrics:** annotated deployments count for lead time and change failure rate ([#2641](https://github.com/nimbus-agent/Nimbus/issues/2641)) ([21ecc4a](https://github.com/nimbus-agent/Nimbus/commit/21ecc4a4f223f99778896f8e664b8bc40b596956))
+* **security:** withhold a user MCP server's changed tools from the model until re-approved ([#2577](https://github.com/nimbus-agent/Nimbus/issues/2577)) ([30acdda](https://github.com/nimbus-agent/Nimbus/commit/30acdda37136f8a0e5ef575b4b5972b1eecc6dd5))
+
+## [12.21.0](https://github.com/nimbus-agent/Nimbus/compare/v12.20.1...v12.21.0) (2026-12-26)
+
+
+### Features
+
+* **cli:** nimbus init offers to restart a running gateway ([#2619](https://github.com/nimbus-agent/Nimbus/issues/2619)) ([6883556](https://github.com/nimbus-agent/Nimbus/commit/688355638d57227ca1f92dc44a0377b252056d2a))
+
+
+### Bug Fixes
+
+* a removed source can be connected again without a restart ([#2638](https://github.com/nimbus-agent/Nimbus/issues/2638)) ([8ac7f6f](https://github.com/nimbus-agent/Nimbus/commit/8ac7f6f572348ec1ef9f5e4a4b056cf0b2c3824c))
+* **ask:** keep to the source a question names, and know what is open ([#2640](https://github.com/nimbus-agent/Nimbus/issues/2640)) ([0288dd2](https://github.com/nimbus-agent/Nimbus/commit/0288dd230b0ba22a06ad1d9af31df2c6439de71d))
+* **connectors:** index real GitLab activity ([#2634](https://github.com/nimbus-agent/Nimbus/issues/2634)) ([6a16060](https://github.com/nimbus-agent/Nimbus/commit/6a160600dd7c33d7171fb280e4d5aab9cc5dfaff))
+* **gateway:** stopping an answer stops the model ([#2636](https://github.com/nimbus-agent/Nimbus/issues/2636)) ([2efefd4](https://github.com/nimbus-agent/Nimbus/commit/2efefd4a47834b9c80d712d980253283ee7d17e6))
+* **gateway:** tell same-name GitHub and GitLab repositories apart ([#2635](https://github.com/nimbus-agent/Nimbus/issues/2635)) ([fdc2233](https://github.com/nimbus-agent/Nimbus/commit/fdc223305747d9477d5894c4d29c112bf4c30447))
+* refuse a watcher that could never fire, and close windows with Escape ([#2637](https://github.com/nimbus-agent/Nimbus/issues/2637)) ([3438c37](https://github.com/nimbus-agent/Nimbus/commit/3438c370ba33b8d3b5e8f19fb34727ad8d9b0fdf))
+
+## [12.20.1](https://github.com/nimbus-agent/Nimbus/compare/v12.20.0...v12.20.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** stop the Windows installer from closing other programs ([#2630](https://github.com/nimbus-agent/Nimbus/issues/2630)) ([438f632](https://github.com/nimbus-agent/Nimbus/commit/438f6327501dcafdd1b4ceb35bf1001e87671198))
+
+## [12.20.0](https://github.com/nimbus-agent/Nimbus/compare/v12.19.2...v12.20.0) (2026-12-25)
+
+
+### Features
+
+* **cli:** add nimbus ask --json, and accept --json where the output is already JSON ([#2617](https://github.com/nimbus-agent/Nimbus/issues/2617)) ([70431f0](https://github.com/nimbus-agent/Nimbus/commit/70431f07a420cfd7b748c563745dcdcf568deed5))
+
+
+### Bug Fixes
+
+* **clips:** keep a clip's tags when it is saved again, and leave the page out of its own Related list ([#2618](https://github.com/nimbus-agent/Nimbus/issues/2618)) ([3973888](https://github.com/nimbus-agent/Nimbus/commit/39738884180762e46b27403e75a8315b64e40e3d))
+* let doctor pass when it cannot read disk encryption, and drop noise from llm status and excellence ([#2616](https://github.com/nimbus-agent/Nimbus/issues/2616)) ([ce7b268](https://github.com/nimbus-agent/Nimbus/commit/ce7b26853d62b3af4bb17bb833ec623c194db28c))
+* **workflows:** a failed run says why, and asks only when a write can work ([#2625](https://github.com/nimbus-agent/Nimbus/issues/2625)) ([f0e3d5f](https://github.com/nimbus-agent/Nimbus/commit/f0e3d5f3c362d31d548269bf046677a3fc2df36d))
+
+## [12.19.2](https://github.com/nimbus-agent/Nimbus/compare/v12.19.1...v12.19.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **cli:** say what went wrong, and how to bring the configured local model back ([#2614](https://github.com/nimbus-agent/Nimbus/issues/2614)) ([612a528](https://github.com/nimbus-agent/Nimbus/commit/612a5286e0b57f65bb2087749c82801c042db8c8))
+* **connectors:** move the bundled connectors to 0.37.3 ([#2615](https://github.com/nimbus-agent/Nimbus/issues/2615)) ([29bf8b1](https://github.com/nimbus-agent/Nimbus/commit/29bf8b1a27d97452284a09cc06d1b6e63cd1b9d2))
+* **gateway:** install a folder without node_modules, and ask for the publisher key before the approval ([#2612](https://github.com/nimbus-agent/Nimbus/issues/2612)) ([ad47485](https://github.com/nimbus-agent/Nimbus/commit/ad47485c3ab7fe4275ce81ac155b5f372223ed0f))
+* **gateway:** report a refused write as failed, and ask for each workflow approval once ([#2608](https://github.com/nimbus-agent/Nimbus/issues/2608)) ([18cd5b0](https://github.com/nimbus-agent/Nimbus/commit/18cd5b017c665ce1c961d7107ea0f155003957e0))
+* **gateway:** run approved code and generated tools in a released build ([#2609](https://github.com/nimbus-agent/Nimbus/issues/2609)) ([1100709](https://github.com/nimbus-agent/Nimbus/commit/1100709ab61eb0114f1e3c8bc9064818075559f4))
+* **gateway:** save each session turn once, open the admin console in a browser, and name the SCIM switches ([#2610](https://github.com/nimbus-agent/Nimbus/issues/2610)) ([deaf213](https://github.com/nimbus-agent/Nimbus/commit/deaf213137c5000cee864c602c8ae8af42ce99f9))
+* **ui:** restore takes the 24-word recovery seed, and the HTTP API refuses unreadable query parameters ([#2613](https://github.com/nimbus-agent/Nimbus/issues/2613)) ([689559f](https://github.com/nimbus-agent/Nimbus/commit/689559fd2bff31455f07690e44b87fb5d5bfa095))
+
+## [12.19.1](https://github.com/nimbus-agent/Nimbus/compare/v12.19.0...v12.19.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **agents:** keep inventory out of catchup, and word Gaps notes for the reader ([#2599](https://github.com/nimbus-agent/Nimbus/issues/2599)) ([3a46bdb](https://github.com/nimbus-agent/Nimbus/commit/3a46bdb2387f371706e0ba1b3811c2fe5b1de128))
+* **cli:** a connector nobody set up is no longer listed as connected ([#2586](https://github.com/nimbus-agent/Nimbus/issues/2586)) ([9d5fc47](https://github.com/nimbus-agent/Nimbus/commit/9d5fc47d843f702ae716a39af426f26bd93900ab))
+* **cli:** ask for the data archive passphrase instead of taking it on the command line ([#2601](https://github.com/nimbus-agent/Nimbus/issues/2601)) ([2c031a1](https://github.com/nimbus-agent/Nimbus/commit/2c031a1a617a4143b4637769134655d4fd7125aa))
+* **cli:** help that works without a source checkout, and clearer small texts ([#2600](https://github.com/nimbus-agent/Nimbus/issues/2600)) ([d98402c](https://github.com/nimbus-agent/Nimbus/commit/d98402ca7a2373d68086cb7096c07d52b8d9aae4))
+* **cli:** nimbus team says federation is not enabled instead of a raw IPC error ([#2592](https://github.com/nimbus-agent/Nimbus/issues/2592)) ([9ebba4b](https://github.com/nimbus-agent/Nimbus/commit/9ebba4b75c70c8a42aaa674310ce5ead2ae30bae))
+* **cli:** refuse vault get with no terminal instead of waiting for ever ([#2591](https://github.com/nimbus-agent/Nimbus/issues/2591)) ([336d1b0](https://github.com/nimbus-agent/Nimbus/commit/336d1b0178f3925fe933047261eff48f5eedc662))
+* **cli:** report the whole ledger for nimbus prove with no query and no window, and honour --json ([#2598](https://github.com/nimbus-agent/Nimbus/issues/2598)) ([02c0dee](https://github.com/nimbus-agent/Nimbus/commit/02c0dee02442da8bf80b9dc84f8eb563f598c50b))
+* **cli:** run a workflow file written the way the CLI reference shows ([#2593](https://github.com/nimbus-agent/Nimbus/issues/2593)) ([7dc6f8c](https://github.com/nimbus-agent/Nimbus/commit/7dc6f8ccc9e0b3d267b9dd3538106ac580167877))
+* **connectors:** move the bundled connectors to 0.37.2 ([#2604](https://github.com/nimbus-agent/Nimbus/issues/2604)) ([5d70dea](https://github.com/nimbus-agent/Nimbus/commit/5d70dea554309beb6d1b02f062c73ae907264f11))
+* **gateway:** a saved chat session has a transcript again ([#2587](https://github.com/nimbus-agent/Nimbus/issues/2587)) ([b87a4f6](https://github.com/nimbus-agent/Nimbus/commit/b87a4f691c396e362efb43f16d9ea3616bced642))
+* **gateway:** refuse a clip with an impossible capture time, a script address or oversized tags ([#2589](https://github.com/nimbus-agent/Nimbus/issues/2589)) ([536ee73](https://github.com/nimbus-agent/Nimbus/commit/536ee738e410292bc06f58a9200ead4229ed6afa))
+* **gateway:** say that a workflow prompt step needs a remote model ([#2595](https://github.com/nimbus-agent/Nimbus/issues/2595)) ([3986c73](https://github.com/nimbus-agent/Nimbus/commit/3986c731d0623a18ae6cda423a5db3c36fbc9459))
+* **gateway:** stop warning about a schema_version key that nothing reads ([#2594](https://github.com/nimbus-agent/Nimbus/issues/2594)) ([0f7b657](https://github.com/nimbus-agent/Nimbus/commit/0f7b6573d2bda313100564dc0c239f96c62852f3))
+* **search:** say when no item holds the words, and count only matches under an ask answer ([#2596](https://github.com/nimbus-agent/Nimbus/issues/2596)) ([1aad5b3](https://github.com/nimbus-agent/Nimbus/commit/1aad5b3364494d48bd97399a266b6e9d8b0102c6))
+* **sync:** do not record an unconfigured connector's skipped run as a sync ([#2597](https://github.com/nimbus-agent/Nimbus/issues/2597)) ([97557dc](https://github.com/nimbus-agent/Nimbus/commit/97557dc1245888a3fc3c21a4d7b56fa9e474de7c))
+
+## [12.19.0](https://github.com/nimbus-agent/Nimbus/compare/v12.18.0...v12.19.0) (2026-12-23)
+
+
+### Features
+
+* **agents:** nimbus incident security, what is known around one security incident ([#2575](https://github.com/nimbus-agent/Nimbus/issues/2575)) ([222cd9c](https://github.com/nimbus-agent/Nimbus/commit/222cd9c233665ec2c21706374d9e6b0ddcd196ed))
+* **cost:** make a budget or answer a cost anomaly from the terminal ([#2576](https://github.com/nimbus-agent/Nimbus/issues/2576)) ([9840b42](https://github.com/nimbus-agent/Nimbus/commit/9840b42881a8961c387b9c00281c433c48b25f0b))
+* **search:** count items that hold only some of the words in semantic search ([#2573](https://github.com/nimbus-agent/Nimbus/issues/2573)) ([66faebd](https://github.com/nimbus-agent/Nimbus/commit/66faebde5fdc7205346641a975f6077633c8a7a9))
+
+## [12.18.0](https://github.com/nimbus-agent/Nimbus/compare/v12.17.0...v12.18.0) (2026-12-23)
+
+
+### Features
+
+* **access:** nimbus access draft, a pull request that takes unused AWS permissions away ([#2559](https://github.com/nimbus-agent/Nimbus/issues/2559)) ([f40ddc3](https://github.com/nimbus-agent/Nimbus/commit/f40ddc3a84061e14b992155982c28f358c735e3b))
+* **security:** Okta security events, FireHydrant incidents and approval-gated responses ([#2565](https://github.com/nimbus-agent/Nimbus/issues/2565)) ([2db80ec](https://github.com/nimbus-agent/Nimbus/commit/2db80ec9e881fc7ea539dc4288359f49532ed0d9))
+
+
+### Bug Fixes
+
+* **access:** the draft wrapper forwards the dispatcher the way the census asks ([#2564](https://github.com/nimbus-agent/Nimbus/issues/2564)) ([8cb9a47](https://github.com/nimbus-agent/Nimbus/commit/8cb9a4710edeaab1d9d63120a097eab61911f17b))
+
+
+### Performance Improvements
+
+* **index:** seek to a file's symbols and read no cursors on each sync tick ([#2560](https://github.com/nimbus-agent/Nimbus/issues/2560)) ([b8c8924](https://github.com/nimbus-agent/Nimbus/commit/b8c8924677b5756db5e97e56e15fdfd9b5087e6b))
+
+## [12.17.0](https://github.com/nimbus-agent/Nimbus/compare/v12.16.0...v12.17.0) (2026-12-23)
+
+
+### Features
+
+* **access:** nimbus access unused, the AWS permissions nobody used ([#2552](https://github.com/nimbus-agent/Nimbus/issues/2552)) ([5da21bf](https://github.com/nimbus-agent/Nimbus/commit/5da21bf7caf3957f75c9caab99659203872b8c3e))
+* **llm:** default to a local model that can answer questions ([#2556](https://github.com/nimbus-agent/Nimbus/issues/2556)) ([9bac8bd](https://github.com/nimbus-agent/Nimbus/commit/9bac8bd3aa52b6d7301cacdffb828921015be7ab))
+* **vault:** open the encrypted credential file with a passphrase, and change its key ([#2547](https://github.com/nimbus-agent/Nimbus/issues/2547)) ([367e29e](https://github.com/nimbus-agent/Nimbus/commit/367e29e8d3e10cdf7741ef53565b455d7888b9ed))
+
+
+### Bug Fixes
+
+* **cli:** make the first five minutes work as written ([#2548](https://github.com/nimbus-agent/Nimbus/issues/2548)) ([fe9651e](https://github.com/nimbus-agent/Nimbus/commit/fe9651ed3399def9c8a8b859c844f230b1839193))
+* **connectors:** never send the GitLab token over plain http ([#2539](https://github.com/nimbus-agent/Nimbus/issues/2539)) ([4262143](https://github.com/nimbus-agent/Nimbus/commit/42621435dcc2af105ff7bbd6d9e42d5020e29454))
+* **ui:** drop an approval prompt the gateway gave up on ([#2554](https://github.com/nimbus-agent/Nimbus/issues/2554)) ([269a0a3](https://github.com/nimbus-agent/Nimbus/commit/269a0a3b31645b544116d6a3ed409f0bcdcfed3b))
+
+## [12.16.0](https://github.com/nimbus-agent/Nimbus/compare/v12.15.1...v12.16.0) (2026-12-23)
+
+
+### Features
+
+* **access:** what AWS IAM grants, and when each permission was last used ([#2545](https://github.com/nimbus-agent/Nimbus/issues/2545)) ([7dc7e14](https://github.com/nimbus-agent/Nimbus/commit/7dc7e14ac65a317593b1634e9af2825eb101bd4d))
+* **agents:** nimbus posture, the open cloud, runtime and IaC risks of one target, ranked ([#2536](https://github.com/nimbus-agent/Nimbus/issues/2536)) ([1bcf457](https://github.com/nimbus-agent/Nimbus/commit/1bcf457334132f4fe46f9ee1c0d8dac7056765eb))
+* **agents:** nimbus supply-chain, what changed since the last release and who vouches for it ([#2541](https://github.com/nimbus-agent/Nimbus/issues/2541)) ([3dde758](https://github.com/nimbus-agent/Nimbus/commit/3dde75802c5f18a16327f30ea95286d0b4de09e0))
+* **guard:** ask for typed approval when a mail sends customer data to someone else (customer-data guard, slice 4) ([#2526](https://github.com/nimbus-agent/Nimbus/issues/2526)) ([aed3375](https://github.com/nimbus-agent/Nimbus/commit/aed337545c082320ad05d04f5ae6076c82741976))
+* **honeytoken:** plant fake credentials and be told when one is used ([#2535](https://github.com/nimbus-agent/Nimbus/issues/2535)) ([e66e930](https://github.com/nimbus-agent/Nimbus/commit/e66e930477829adbe7cd30c47c114f35e9bd9509))
+* **iac:** AWS credentials for infrastructure runs from HashiCorp Vault (just-in-time credentials, slice 2) ([#2534](https://github.com/nimbus-agent/Nimbus/issues/2534)) ([d9b98c9](https://github.com/nimbus-agent/Nimbus/commit/d9b98c9b447f646f521910a9c876cabd4e78a50f))
+* **iac:** temporary AWS credentials for infrastructure runs (just-in-time credentials, slice 1) ([#2529](https://github.com/nimbus-agent/Nimbus/issues/2529)) ([b1f0b88](https://github.com/nimbus-agent/Nimbus/commit/b1f0b88df7bde1c9129ada1615f68e5e48f6d0e5))
+* **ipc:** say which stream a consent request interrupts ([#2543](https://github.com/nimbus-agent/Nimbus/issues/2543)) ([6eabb1f](https://github.com/nimbus-agent/Nimbus/commit/6eabb1f15406f28200d9ae33139498f833fcd7b5))
+* **supply-chain:** who vouches for what you ship, a daily sync (slice 1) ([#2537](https://github.com/nimbus-agent/Nimbus/issues/2537)) ([23ac94b](https://github.com/nimbus-agent/Nimbus/commit/23ac94b6f4ffbc0011824cfba0f8669dbb7aa352))
+* **vault:** keep credentials in one encrypted file on Linux with no keyring ([#2542](https://github.com/nimbus-agent/Nimbus/issues/2542)) ([cf2a134](https://github.com/nimbus-agent/Nimbus/commit/cf2a134051bd1d153347059bdd3af3d9f528d89d))
+
+
+### Bug Fixes
+
+* **cli:** show a headless Linux first run a fix that works ([#2540](https://github.com/nimbus-agent/Nimbus/issues/2540)) ([562a998](https://github.com/nimbus-agent/Nimbus/commit/562a9985cfcbde1424eb861b38e9f71efb64c8bc))
+* **cli:** show and answer approval prompts in nimbus tui ([#2538](https://github.com/nimbus-agent/Nimbus/issues/2538)) ([9e80efd](https://github.com/nimbus-agent/Nimbus/commit/9e80efd4bf5a63d87b85a934915267da0601e0ac))
+* **connectors:** Wiz and Kubernetes syncs report their failures and index what posture needs ([#2532](https://github.com/nimbus-agent/Nimbus/issues/2532)) ([9c0a9a8](https://github.com/nimbus-agent/Nimbus/commit/9c0a9a8cee95766743e21bdae6ea45d50baf72b7))
+* **deps:** move four packages past advisories published today ([#2528](https://github.com/nimbus-agent/Nimbus/issues/2528)) ([1ba100c](https://github.com/nimbus-agent/Nimbus/commit/1ba100cef2182515879284b66be75ed8a5564654))
+
+## [12.15.1](https://github.com/nimbus-agent/Nimbus/compare/v12.15.0...v12.15.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* remove leaked temp directories from gateway test suites ([#2237](https://github.com/nimbus-agent/Nimbus/issues/2237)) ([6ae0395](https://github.com/nimbus-agent/Nimbus/commit/6ae039557091b404b4dc79e065a64dfe2dd4abb9))
+
+## [12.15.0](https://github.com/nimbus-agent/Nimbus/compare/v12.14.0...v12.15.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** CloudZero, with its cost, budgets, insights and recommendations and five writes behind your approval (connectors 0.33.0) ([#2510](https://github.com/nimbus-agent/Nimbus/issues/2510)) ([dee728d](https://github.com/nimbus-agent/Nimbus/commit/dee728d90c2e56c78baaa8ea7f50cd0698039fc3))
+* **guard:** block commits that add customer data, with an owner-approved override (customer-data guard, slice 3) ([#2511](https://github.com/nimbus-agent/Nimbus/issues/2511)) ([3298de9](https://github.com/nimbus-agent/Nimbus/commit/3298de950d648ab9038e268a19c445aa66be51df))
+* **guard:** hide customer identifiers from agents (I67) ([#2497](https://github.com/nimbus-agent/Nimbus/issues/2497)) ([d0baf78](https://github.com/nimbus-agent/Nimbus/commit/d0baf780b3b672d5e18cfe804f10e2e6119cf34f))
+
+## [12.14.0](https://github.com/nimbus-agent/Nimbus/compare/v12.13.0...v12.14.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** the Kubecost budgets, with three writes behind your approval (connectors 0.32.0) ([#2498](https://github.com/nimbus-agent/Nimbus/issues/2498)) ([56a006d](https://github.com/nimbus-agent/Nimbus/commit/56a006dcd35a42004783ddd245814b276c4075ac))
+* **connectors:** the Vantage budgets, with three writes behind your approval (connectors 0.31.0) ([#2486](https://github.com/nimbus-agent/Nimbus/issues/2486)) ([765dc4d](https://github.com/nimbus-agent/Nimbus/commit/765dc4d1d5ef7aa83ecb4495a1f5475f3d5872a5))
+* **demo:** give incident debt something to list on the demo ([#2500](https://github.com/nimbus-agent/Nimbus/issues/2500)) ([5ef97b4](https://github.com/nimbus-agent/Nimbus/commit/5ef97b41cc3344c16785564c59b5cbcf14a8bbad))
+* **gateway:** a secret scan that acknowledges, can be cancelled and scoped ([#2495](https://github.com/nimbus-agent/Nimbus/issues/2495)) ([5358f3d](https://github.com/nimbus-agent/Nimbus/commit/5358f3da1a1e25f651f83908d8f152eece41a6c0))
+* **gateway:** approvals.changed, so a reader need not poll the queue ([#2490](https://github.com/nimbus-agent/Nimbus/issues/2490)) ([12f95c0](https://github.com/nimbus-agent/Nimbus/commit/12f95c0e6d724e88f229bc12eaf0917a4736ff37))
+* **gateway:** pre-review a local branch before its pull request is indexed ([#2494](https://github.com/nimbus-agent/Nimbus/issues/2494)) ([71668b6](https://github.com/nimbus-agent/Nimbus/commit/71668b6ee5ab4397f3b49b8876680fe7b615ecb5))
+* **gateway:** tour.plan takes a root, and quotes plain Windows paths ([#2485](https://github.com/nimbus-agent/Nimbus/issues/2485)) ([ae4c366](https://github.com/nimbus-agent/Nimbus/commit/ae4c36629f4987c12088d590d84206f23d633723))
+
+
+### Bug Fixes
+
+* **gateway:** name the [user] key as it is read, and let negotiate use it ([#2484](https://github.com/nimbus-agent/Nimbus/issues/2484)) ([81b66e0](https://github.com/nimbus-agent/Nimbus/commit/81b66e045de1aa7ccf0affe7aa09088cada91632))
+* **gateway:** the secret scan's results reach only the connection that asked ([#2491](https://github.com/nimbus-agent/Nimbus/issues/2491)) ([c7581cb](https://github.com/nimbus-agent/Nimbus/commit/c7581cb71c1ebc00d4f3e4087114be984f8d5d1d))
+
+
+### Performance Improvements
+
+* **gateway:** index item(author_id) (schema V120) ([#2488](https://github.com/nimbus-agent/Nimbus/issues/2488)) ([89bcb9a](https://github.com/nimbus-agent/Nimbus/commit/89bcb9a41516eb57245976068758b51f12b2cabf))
+
+## [12.13.0](https://github.com/nimbus-agent/Nimbus/compare/v12.12.0...v12.13.0) (2026-12-22)
+
+
+### Features
+
+* **connectors:** the GCP cost tools, with seven writes behind your approval (connectors 0.30.1) ([#2475](https://github.com/nimbus-agent/Nimbus/issues/2475)) ([6dc20de](https://github.com/nimbus-agent/Nimbus/commit/6dc20dedc834c79c83200d1b99e8d153e4c7b080))
+* **guard:** record salted fingerprints of customer data (customer-data guard, slice 1) ([#2477](https://github.com/nimbus-agent/Nimbus/issues/2477)) ([26736c3](https://github.com/nimbus-agent/Nimbus/commit/26736c37fb95d1b997c848d89b75d721a73844a2))
+
+
+### Bug Fixes
+
+* **gateway:** share consent reaches its caller; incident proposals list without storing ([#2483](https://github.com/nimbus-agent/Nimbus/issues/2483)) ([a38250a](https://github.com/nimbus-agent/Nimbus/commit/a38250a80aaccd7d06d929abf4826c308fc69f41))
+
+## [12.12.0](https://github.com/nimbus-agent/Nimbus/compare/v12.11.0...v12.12.0) (2026-12-21)
+
+
+### Features
+
+* **connectors:** the AWS cost tools, with ten writes behind your approval (connectors 0.28.0) ([#2460](https://github.com/nimbus-agent/Nimbus/issues/2460)) ([0edef58](https://github.com/nimbus-agent/Nimbus/commit/0edef58be5a5b9c1e4b208bdfc353f3637e31786))
+* **connectors:** the Azure cost tools, with six writes behind your approval (connectors 0.29.0) ([#2470](https://github.com/nimbus-agent/Nimbus/issues/2470)) ([ca24e05](https://github.com/nimbus-agent/Nimbus/commit/ca24e057e1cb90a8798cdfe1b63f26cd35f1e901))
+* **doctor:** report whether the data folder's disk is encrypted ([#2472](https://github.com/nimbus-agent/Nimbus/issues/2472)) ([5bb8929](https://github.com/nimbus-agent/Nimbus/commit/5bb8929855f83ae3c1d38c29440d5505bd5a4495))
+* **filesystem:** prune stale code_symbol rows per root ([#2457](https://github.com/nimbus-agent/Nimbus/issues/2457)) ([6de067e](https://github.com/nimbus-agent/Nimbus/commit/6de067ecc25c0677de3178d02a32ad19bd162746))
+* **finops:** read the connectors' shared cost shapes; pin @nimbus-dev/connectors ^0.27.0 ([#2456](https://github.com/nimbus-agent/Nimbus/issues/2456)) ([0af20cb](https://github.com/nimbus-agent/Nimbus/commit/0af20cbc7d578fc7468d738efe09bb852de39398))
+* **panic:** nimbus panic, the emergency revoke, and nimbus team revoke-peer ([#2465](https://github.com/nimbus-agent/Nimbus/issues/2465)) ([4ba5189](https://github.com/nimbus-agent/Nimbus/commit/4ba51895570ed3d7df824119c4ba68845c847c3c))
+
+
+### Bug Fixes
+
+* **cli:** nimbus start keeps the state file of a gateway another launcher started first ([#2471](https://github.com/nimbus-agent/Nimbus/issues/2471)) ([64fcea9](https://github.com/nimbus-agent/Nimbus/commit/64fcea99c0b9a8dc808b1f9e8b959990a1deb994))
+* **connectors:** enabling iac takes effect without a gateway restart ([#2467](https://github.com/nimbus-agent/Nimbus/issues/2467)) ([fbddf49](https://github.com/nimbus-agent/Nimbus/commit/fbddf49f7bedae4dbe01d26a8357ee44932d051c))
+* **connectors:** sync Jira on the enhanced JQL search ([#2462](https://github.com/nimbus-agent/Nimbus/issues/2462)) ([aa69e8f](https://github.com/nimbus-agent/Nimbus/commit/aa69e8f540fd32d18b3e37ff47c66106f61b1575))
+* **engine:** agent.invoke says which agent answered, and the local model answers as it ([#2463](https://github.com/nimbus-agent/Nimbus/issues/2463)) ([6ae12da](https://github.com/nimbus-agent/Nimbus/commit/6ae12da62ae3e33ed6a014aec74c654490ab3a58))
+* **iac:** run a per-user Terraform on Windows, and report a failed prepare read as failed ([#2468](https://github.com/nimbus-agent/Nimbus/issues/2468)) ([9dcea42](https://github.com/nimbus-agent/Nimbus/commit/9dcea42efd80b32276e5b8f980ca55f92843ecd2))
+* **ipc:** a reply too large for one frame fails that call, not the connection ([#2464](https://github.com/nimbus-agent/Nimbus/issues/2464)) ([a9719ba](https://github.com/nimbus-agent/Nimbus/commit/a9719baff03d34c8591d0d7171b15927f21b9df2))
+
+## [12.11.0](https://github.com/nimbus-agent/Nimbus/compare/v12.10.0...v12.11.0) (2026-12-21)
+
+
+### Features
+
+* **agents:** nimbus deps update — what a dependency-bot PR changes for you, scored ([#2449](https://github.com/nimbus-agent/Nimbus/issues/2449)) ([4aa8ff1](https://github.com/nimbus-agent/Nimbus/commit/4aa8ff112a423bbe7e909f213a34824623f930b2))
+* **deps:** deps-watch puts risky dependency-bot PRs in the morning briefing; nimbus deps audit-history ([#2452](https://github.com/nimbus-agent/Nimbus/issues/2452)) ([292dcdb](https://github.com/nimbus-agent/Nimbus/commit/292dcdb3284d072afaa5a6051d56805bb0a0b7da))
+* **excellence:** a local-only security lane; nimbus security and deps update declare their CLI connection ([#2453](https://github.com/nimbus-agent/Nimbus/issues/2453)) ([34cb7f0](https://github.com/nimbus-agent/Nimbus/commit/34cb7f0616723afcd8c4f5466594987deaa9a043))
+
+
+### Bug Fixes
+
+* **desktop:** the export wizard names the secrets the backup left out ([#2446](https://github.com/nimbus-agent/Nimbus/issues/2446)) ([cc4963c](https://github.com/nimbus-agent/Nimbus/commit/cc4963c6026e1845a5e47d947501bc182cf38995))
+
 ## [12.10.0](https://github.com/nimbus-agent/Nimbus/compare/v12.9.0...v12.10.0) (2026-12-15)
 
 

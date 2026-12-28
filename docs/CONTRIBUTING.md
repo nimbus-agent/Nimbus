@@ -65,7 +65,7 @@ codesign --force -s - --identifier dev.nimbus.gateway /path/to/nimbus-gateway
 codesign --force -s - --identifier dev.nimbus.cli /path/to/nimbus
 ```
 
-`bun run build` in `packages/cli` signs whatever a forwarded `--outfile` names. Never add a step between the compile and that re-sign that changes the binary's bytes, and never move the re-sign before a step that does (`scripts/ci/release-macos-adhoc-sign.test.ts` pins the order). Developer ID signing replaces it in Phase 9 slice 7.
+`bun run build` in `packages/cli` signs whatever a forwarded `--outfile` names. Never add a step between the compile and that re-sign that changes the binary's bytes, and never move the re-sign before a step that does (`scripts/ci/release-macos-adhoc-sign.test.ts` pins the order). Developer ID signing replaces it in a release once the `APPLE_*` secrets are set.
 
 ### 3. Find Something to Work On
 
@@ -111,6 +111,10 @@ Scope is the package or area touched, e.g. `feat(gateway):`, `fix(cli):`, `docs(
 
 Because pull requests are squash-merged, what actually lands on `main` is the **PR title**, not your individual commit messages — so that is where the format matters. The `Validate PR title` check enforces it (scope must be lowercase); you can fix a failing title by editing it on the PR, no new push needed. Individual commit messages inside your branch are not checked.
 
+### Changelog entry
+
+A pull request that changes behaviour, a command or the docs of one adds a file to `docs/changelog.d/`; [its README](./changelog.d/README.md) has the format. Do not edit `docs/CHANGELOG.md`: the release bot moves the entries there after each release.
+
 ### Running Tests
 
 ```bash
@@ -146,7 +150,7 @@ expect(sidecarPath("/opt/nimbus/bin/nimbus-gateway", "linux"))
 
 The same rule applies to production helpers that accept a `platform` argument and run on a host where `process.platform` differs — branch on the argument, not on `process.platform`.
 
-The `pr-quality-cross-platform` job (`.github/workflows/ci.yml`) runs the same whole-repo test paths on macOS and Windows at PR time as the push matrix — `packages/gateway packages/cli scripts` with `--parallel`, so unit, integration and e2e alike, each file isolated in its own worker — and this class of regression is therefore caught before merge rather than on `main`. Only the flags differ (the PR legs shard, and read the per-file timings the push leg writes). Both run through `scripts/ci/test-with-retry.ts`, which retries once and re-runs only the failed files when it can attribute every failure, and kills an attempt that has printed nothing for 5 minutes as hung; coverage and packaging stay Ubuntu-only.
+The `pr-quality-cross-platform` job (`.github/workflows/ci.yml`) runs the same whole-repo test paths on macOS and Windows at PR time as the push matrix — `packages/gateway packages/cli packages/registry-format scripts` with `--parallel`, so unit, integration and e2e alike, each file isolated in its own worker — and this class of regression is therefore caught before merge rather than on `main`. Only the number of shards differs: a pull request cuts both systems in two, `main` cuts only Windows. Both run through `scripts/ci/test-with-retry.ts`, which retries once and re-runs only the failed files when it can attribute every failure, and kills an attempt that has printed nothing for 5 minutes as hung; coverage and packaging stay Ubuntu-only.
 
 Those macOS and Windows legs retry a failed suite once, so a test that fails and then passes leaves the leg green with only a warning annotation behind. The nightly [`flaky-tests.yml`](../.github/workflows/flaky-tests.yml) workflow gathers those annotations into one `Flaky tests on CI` issue (label `flaky-tests`), worst first: fix what it lists rather than leaning on the retry. `bun scripts/ci/flaky-tests-report.ts --days 3` prints the same report locally and writes nothing.
 
@@ -227,7 +231,7 @@ bunx create-nimbus-connector --spec ./your-service.spec.json --standalone
 ```
 
 **`nimbus scaffold mcp` is not the tool for a first-party connector either.** It emits a standalone
-user MCP server (`nimbus scaffold extension` is an alias for it) with no connector manifest, and every connector gate —
+user MCP server (its sibling `nimbus scaffold extension` scaffolds a publishable extension) with no connector manifest, and every connector gate —
 `audit:connector-registry-drift` here, `audit:connector-entrypoints` and `audit:connector-deps` in
 the connectors repository — keys off that file, so its output is invisible to all three. They report
 clean, which is not the same as done.
@@ -315,7 +319,7 @@ Dependabot **alerts** stay on, so a vulnerable dependency still appears under th
 2. **Read before you take a major.** That includes a 0.x minor (`0.9` → `0.10`), which semver treats as breaking and which a `^0.9` range will not pick up anyway. Land each major as its own commit within the pass, so it can be reverted alone.
 3. **Edit the range by hand in every workspace manifest that declares the package**, then run `bun install`. `git grep -n '"<pkg>"' -- '*package.json'` finds every declaration. Never run `bun update <pkg>` at the repository root: in a workspace repo it adds `<pkg>` to the **root** `package.json` as a new direct dependency instead of bumping the workspace that declares it. Bumping one workspace and not another leaves two copies installed. Two copies of a peer dependency surface as a type error at your own call site that names neither copy; `ls node_modules/.bun | grep '^<pkg>@'` lists every installed copy, one entry per version (a scoped package is spelled `@scope+name` there, e.g. `@types+react@`).
 4. **Keep root `overrides` consistent with the ranges.** An override outranks every declared range, so moving a declaration past its pin changes nothing that is installed: move the pin in the same change. `audit:override-drift` fails on a pin that contradicts a declared range, and on a pin for a directly declared package that nothing in `bun.lock` depends on transitively, since such a pin lifts nothing. After any change to `overrides`, run `bun install --force`. That includes a rebase onto a `main` whose overrides moved. A plain `bun install` against a lockfile that already satisfies every range does not apply a changed override, and still reports "no changes".
-5. **Rust:** run `cargo update` in `packages/ui/src-tauri` to refresh `Cargo.lock` within the ranges `packages/ui/src-tauri/Cargo.toml` allows; edit `Cargo.toml` itself for a deliberate minor or major move. Two advisory ignore lists move with it: `packages/ui/src-tauri/deny.toml` ignores every accepted advisory, including the unmaintained and unsound ones, while the `cargo audit --ignore` flags in `.github/workflows/security.yml` carry only the accepted vulnerabilities (today the two `quick-xml` advisories), because `cargo audit` only warns on the other kinds. Re-check both whenever Tauri moves, and drop an ignore from both once the advisory no longer applies.
+5. **Rust:** run `cargo update` in `packages/ui/src-tauri` to refresh `Cargo.lock` within the ranges `packages/ui/src-tauri/Cargo.toml` allows; edit `Cargo.toml` itself for a deliberate minor or major move. Two advisory ignore lists move with it: `packages/ui/src-tauri/deny.toml` ignores every accepted advisory, including the unmaintained and unsound ones, while the `cargo audit --ignore` flags in `.github/workflows/security.yml` carry only the accepted vulnerabilities (today one, for `zbus`), because `cargo audit` only warns on the other kinds. Re-check both whenever Tauri moves, and drop an ignore from both once the advisory no longer applies.
 6. **GitHub Actions:** every third-party `uses:` is pinned to a full 40-character commit SHA, which `audit:action-sha-pins` enforces, with the tag kept as a trailing comment (`uses: <owner>/<action>@<sha> # vX.Y.Z`). To move a pin, resolve the release **tag** to its **commit**: `gh api repos/<owner>/<repo>/commits/<tag> --jq .sha` peels an annotated tag, where reading the tag ref returns the SHA of the tag object instead. Replace the pin in every workflow under `.github/workflows` and every composite action under `.github/actions` that uses that action.
 7. **First-party packages** follow the same steps. `@nimbus-dev/connectors` publishes from its own repository without touching the gateway, so nothing fails when it is ahead of the pin; `bun run report:connector-version-skew` says what is published but not pinned. Moving the pin is a gateway PR, and that PR is gated: the frozen lockfile, regenerating the bundled registry (`bun run gen:connector-registry`, checked by `audit:connector-registry-drift`), the connector-writes manifest sync and row tests, and the compiled binary's connector boot.
 8. **Verify the whole pass.** Run `bun run preflight`, which is the full CI-parity set. Then run `bun audit` and `bun run audit:advisories`, which only CI runs (they need the npm registry). Add `cd packages/ui && bunx vitest run` when a UI dependency moved, and `bun run docs:build` when anything in `packages/docs` moved (it needs Node >= 22.12). CI runs `cargo audit` and `cargo deny` on every PR that touches `packages/ui/src-tauri`.
@@ -329,7 +333,7 @@ Title the PR `chore(deps): …`, or `fix(deps): …` when the pass clears an adv
 - **`vitest` and every `@vitest/*` package.** `@vitest/coverage-v8` declares the exact `vitest` version as its peer.
 - **The `github/codeql-action` sub-actions.** `init`, `autobuild` and `analyze` (`.github/workflows/codeql.yml`) and `upload-sarif` (`.github/workflows/security.yml`, `.github/workflows/scorecard.yml`) are one action at one version, so pin all of them to the same SHA.
 - **`@biomejs/biome` and the `$schema` URL in `biome.json`.** Set the URL to the version that actually installed (`node_modules/@biomejs/biome/package.json`), not the range you typed. A mismatch is reported only as an info diagnostic, so `bun run lint` stays green while editors validate the config against a stale schema.
-- **`sharp` and its libvips license pins.** A `sharp` bump usually moves its prebuilt `@img/sharp-libvips-*` binaries, whose LGPL exception in `scripts/structure-audit/check-js-licenses.ts` is pinned to exact versions on purpose. Move those pins and the matching line in `docs/license-policy.md` together. The pinned packages are Linux-only, so `audit:js-licenses` passes no matter what on Windows and macOS: confirm it with `bun run verify:docker`, or on CI.
+- **`sharp` and its libvips license pins.** A `sharp` bump usually moves its prebuilt `@img/sharp-libvips-*` binaries, whose LGPL exception in `scripts/structure-audit/check-js-licenses.ts` is pinned to exact versions on purpose. Move those pins and the matching line in `docs/license-policy.md` together. The pins cover the ten macOS and Linux packages in `bun.lock`; Windows bundles libvips inside its sharp platform package. Run `bun test scripts/structure-audit/check-js-licenses.test.ts` to check the locked packages on any host, and confirm `audit:js-licenses` on macOS and Linux (for Linux, use `bun run verify:docker` or CI if needed).
 
 ### Majors that are held back
 
@@ -390,7 +394,7 @@ Circular dependencies are forbidden. The linter will catch cross-package source 
 1. Open an issue or discussion first for anything non-trivial
 2. Fill in the pull request template completely — incomplete PRs will be returned
 3. Sign the CLA if this is your first PR (see [below](#contributor-license-agreement-cla)); the `cla` check stays red until you do
-4. All required CI checks must be green before merge. To run optional desktop E2E (Tauri + Playwright) on a PR, add the `ci:e2e-desktop` label (that retriggers CI so the E2E job can run). After merge, the 3-OS desktop E2E runs on `main` when the push changed `packages/ui/`, and nightly either way.
+4. All required CI checks must be green before merge. To run the optional desktop build check on a PR, add the `ci:e2e-desktop` label (that retriggers CI so the E2E job can run). After merge, the 3-OS desktop build check runs on `main` when the push changed `packages/ui/`, and nightly either way.
 5. The maintainer reviews and merges. Pull requests are **squash-merged** — the only merge method enabled — so the PR title becomes the commit subject on `main`: write it in the Conventional Commits format above.
 
 **CI on your first pull request waits for a maintainer.** GitHub does not run workflows on a pull request from a first-time contributor's fork until a maintainer approves the run, and that approval is needed again for each push until your first PR merges. If your PR shows checks as "waiting for approval", that is on us, not you — it counts toward the 72-hour first response below, and a nudge is welcome.

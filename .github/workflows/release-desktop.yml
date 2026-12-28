@@ -240,6 +240,27 @@ jobs:
       - name: Clear stale bundles
         run: rm -rf "packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
 
+      # The Linux packaging scripts come from this workflow's commit, not the tag, so a dispatch
+      # rebuilding an older tag gets them too: the tool fetch below and the repack after the build.
+      - name: Checkout the Linux packaging scripts (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-scripts
+          sparse-checkout: |
+            scripts/desktop/fetch-appimage-tools.sh
+            scripts/desktop/repack-appimage.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # tauri build downloads linuxdeploy, its AppImage plugin (from a release republished in place)
+      # and AppRun with no checksum, and skips any already in its tool cache; this puts pinned,
+      # SHA-256-checked copies there first.
+      - name: Fetch the pinned AppImage build tools (Linux)
+        if: runner.os == 'Linux'
+        run: bash .workflow-scripts/scripts/desktop/fetch-appimage-tools.sh --triple "$TRIPLE"
+
       # NO_STRIP: linuxdeploy strips every ELF it puts in the AppImage, and the gateway and CLI are
       # Bun-compiled binaries whose program is appended to the ELF — stripping would cut it off.
       # Linux (Phase 9 slice 3c): the staged overlay carries the deb's versioned Conflicts/Replaces/
@@ -261,18 +282,7 @@ jobs:
           bunx tauri build --target "$TRIPLE" ${config[@]+"${config[@]}"}
 
       # linuxdeploy patchelfs every ELF in the AppImage's usr/bin, and a patched Bun-compiled binary
-      # segfaults; the repack puts the staged binaries back. The script comes from this workflow's
-      # commit, not the tag, so a dispatch rebuilding an older tag gets it too.
-      - name: Checkout the AppImage repack script (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: .workflow-scripts
-          sparse-checkout: scripts/desktop/repack-appimage.sh
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
+      # segfaults; the repack puts the staged binaries back.
       - name: Put the staged binaries back into the AppImage (Linux)
         if: runner.os == 'Linux'
         run: bash .workflow-scripts/scripts/desktop/repack-appimage.sh --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" --staged packages/ui/src-tauri/binaries --triple "$TRIPLE"

@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { EmbeddingDualVectors } from "../embedding/types.ts";
 import type { HybridSearchOptions } from "../search/hybrid-types.ts";
 import { buildAtClause } from "./item-history-at.ts";
+import type { ServiceFilter } from "./service-filter.ts";
 
 /**
  * The options of one hybrid (keyword + vector) search, built from the caller's query and the query's
@@ -11,7 +12,7 @@ import { buildAtClause } from "./item-history-at.ts";
 export function buildHybridSearchOptions(
   db: Database,
   query: {
-    readonly service?: string;
+    readonly service?: ServiceFilter;
     readonly itemType?: string;
     readonly limit?: number;
     readonly atMs?: number;

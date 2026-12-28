@@ -4,12 +4,20 @@ import type { LaneExemption } from "./exemption-types.ts";
 
 export const AGENTS_LANE_EXEMPTIONS: readonly LaneExemption[] = [
   {
-    file: "packages/gateway/src/agents/_lib/cost-why-query.ts",
+    file: "packages/gateway/src/agents/_lib/deployment-links.ts",
     key: "merge_commit_sha",
     category: "disclosed",
     reads: 1,
     reason:
-      "Only the GitHub connector writes merge_commit_sha, so selectPr joins no pull request on GitLab/Bitbucket; contextFor adds the gap 'service <id>: a deploy is matched to its pull request by merge commit, which only the GitHub connector records' for any service with a non-GitHub repo.",
+      "Only the GitHub connector writes merge_commit_sha, so selectChangeForDeployment finds nothing on GitLab/Bitbucket. Each caller says so: agents/oncall/gaps.ts runtimeGaps ('No pull request could be matched to the deployment below ...'), incident/lanes/change.ts forgeGap ('The pull request behind a deployment is found only on GitHub ...') and cost-why-query.ts contextFor ('service <id>: a deploy is matched to its pull request by merge commit, which only the GitHub connector records').",
+  },
+  {
+    file: "packages/gateway/src/agents/_lib/deployment-links.ts",
+    key: "run_id",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "annotateDeployment in deployment/annotate.ts writes the deployment item's metadata (run_id among it) as an inline JSON.stringify object inside a db.transaction, a shape the writer scan does not trace; whyNoCiRun reads it only to say why no CI run was found.",
   },
   {
     file: "packages/gateway/src/agents/_lib/cost-why-query.ts",
@@ -26,14 +34,6 @@ export const AGENTS_LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reads: 1,
     reason:
       "annotateDeployment in deployment/annotate.ts writes the deployment item's metadata (run_id among it) as an inline JSON.stringify object inside a db.transaction, a shape the writer scan does not trace; selectDeploys reads it only after deployment_items.ci_run_external_id, and a deploy with neither shows no run id.",
-  },
-  {
-    file: "packages/gateway/src/agents/_lib/oncall-queries.ts",
-    key: "merge_commit_sha",
-    category: "disclosed",
-    reads: 1,
-    reason:
-      "Only the GitHub connector writes merge_commit_sha, so selectChangeForDeployment is empty on GitLab/Bitbucket; agents/oncall.ts runtimeGaps discloses it as a missing_connector gap ('A deployment is matched to its change by merge commit, which only the GitHub connector records').",
   },
   {
     file: "packages/gateway/src/agents/changelog-queries.ts",
@@ -76,19 +76,19 @@ export const AGENTS_LANE_EXEMPTIONS: readonly LaneExemption[] = [
       "PR size stats are written by GitHub alone; read only on rows counted in statsCoverage, which agents/_lib/render/negotiate.ts renderNegotiateAuthoredPrs prints as '(stats coverage N/M)'.",
   },
   {
-    file: "packages/gateway/src/agents/premortem.ts",
+    file: "packages/gateway/src/agents/premortem/pr-timings.ts",
     key: "merged_at",
     category: "disclosed",
     reads: 5,
     reason:
-      "Bitbucket never records a merge time (and GitLab only inside the synced window), so such PRs drop out of the review-drag medians; agents/premortem.ts repoForgesMissingTiming adds the forges of such merged BASELINE PRs, and premortem/risks.ts computeReviewDrag appends leftOutSentence ('Pull requests without both timestamps are left out of both medians.' plus the per-forge reason from forgeTimingReasons).",
+      "Bitbucket never records a merge time (and GitLab only inside the synced window), so such PRs drop out of the review-drag medians; agents/premortem/pr-timings.ts repoForgesMissingTiming adds the forges of such merged BASELINE PRs, and premortem/risks.ts computeReviewDrag appends leftOutSentence ('Pull requests without both timestamps are left out of both medians.' plus the per-forge reason from forgeTimingReasons).",
   },
   {
-    file: "packages/gateway/src/agents/why.ts",
+    file: "packages/gateway/src/agents/why/resolve-arms.ts",
     key: "number",
     category: "by-design",
     reads: 1,
     reason:
-      "resolveItemArm reads number for ANY URL-resolved item type into WhyItemSubject.number, a nullable display field the published SDK type documents as 'Null when the indexed item carried no number — an incident usually has none'. The PR reads in this file (prResolvingItem, findPrForSha) are annotated scope=pr and covered by the canonical PR contract.",
+      "resolveItemArm reads number for ANY URL-resolved item type into WhyItemSubject.number, a nullable display field the published SDK type documents as 'Null when the indexed item carried no number — an incident usually has none'. The PR reads of the why lanes (prResolvingItem, findPrForSha) are annotated scope=pr and covered by the canonical PR contract.",
   },
 ];

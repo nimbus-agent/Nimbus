@@ -3,6 +3,7 @@ import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapCanvaDesignToItem } from "./canva-design-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { oauthAccessToken } from "./oauth-access-token.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "canva";
@@ -19,24 +20,6 @@ function pass1Cursor(): string {
 export type CanvaSyncableOptions = {
   ensureCanvaMcpRunning: () => Promise<void>;
 };
-
-interface CanvaCreds {
-  readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<CanvaCreds | null> {
-  const raw = await ctx.getSecret("oauth");
-  if (raw === null || raw === "") {
-    return null;
-  }
-  let token: string;
-  try {
-    token = await ctx.accessToken();
-  } catch {
-    return null;
-  }
-  return token === "" ? null : { token };
-}
 
 function designsPath(continuation: string): string {
   const params = new URLSearchParams();
@@ -86,15 +69,15 @@ export function createCanvaSyncable(options: CanvaSyncableOptions): Syncable {
     initialSyncDepthDays: 30,
     sync: (ctx, cursor) =>
       runSinglePassPaginatedSync(ctx, cursor, {
+        what: "canva designs",
         ensureRunning: options.ensureCanvaMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => oauthAccessToken(ctx, "canva sign-in"),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,
-        fetchPage: (creds, _page, pageCursor) =>
-          canvaGet(ctx, creds.token, designsPath(pageCursor)),
+        fetchPage: (token, _page, pageCursor) => canvaGet(ctx, token, designsPath(pageCursor)),
         parsePage: (parsed) => parseCanvaPage(parsed),
-        map: (raw, _creds, now) => mapCanvaDesignToItem(raw, { syncedAt: now }),
+        map: (raw, _token, now) => mapCanvaDesignToItem(raw, { syncedAt: now }),
       }),
   };
 }

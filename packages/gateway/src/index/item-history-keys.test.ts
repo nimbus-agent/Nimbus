@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { gitlabMrMetadata } from "../connectors/_lib/gitlab/events.ts";
 import { mapBigeyeIssueToItem } from "../connectors/bigeye-dq-mapping.ts";
@@ -8,10 +11,12 @@ import {
   createStubVault,
   syncTestContext,
 } from "../connectors/connector-sync-test-helpers.ts";
+import { createFilesystemV2Syncable } from "../connectors/filesystem-v2-sync.ts";
 import { extractPrMetadataForIndex, processEvent } from "../connectors/github-sync.ts";
 import { createJiraSyncable } from "../connectors/jira-sync.ts";
 import { mapJsmAlertToItem } from "../connectors/jsm-alert-mapping.ts";
 import { createLinearSyncable } from "../connectors/linear-sync.ts";
+import { upsertMondayItem } from "../connectors/monday-sync/item-row.ts";
 import { mapMonteCarloIncidentToItem } from "../connectors/monte-carlo-dq-mapping.ts";
 import { encodeNimbusJsonCursor } from "../connectors/nimbus-json-cursor.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
@@ -193,6 +198,40 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
     );
     return storedMetadata(db, "linear");
   },
+  "monday:issue": async () => {
+    const db = createMemoryIndexDb();
+    upsertMondayItem(
+      syncTestContext(db, createStubVault({}), "monday"),
+      {
+        id: "1",
+        name: "t",
+        created_at: "2026-03-01T12:00:00Z",
+        updated_at: "2026-04-01T12:00:00Z",
+        column_values: [
+          {
+            id: "s",
+            label: "Done",
+            is_done: true,
+            label_id: 1,
+            updated_at: "2026-04-01T12:00:00Z",
+          },
+          { id: "d", value: JSON.stringify({ date: "2026-04-05" }) },
+        ],
+      },
+      {
+        id: "2",
+        name: "Board",
+        choice: {
+          status: { id: "s", title: "Status", type: "status" },
+          due: { id: "d", title: "Due", type: "date" },
+          longText: [],
+          missing: [],
+        },
+      },
+      Date.parse("2026-04-02T00:00:00Z"),
+    );
+    return storedMetadata(db, "monday");
+  },
   "jira:alert": async () =>
     (mapJsmAlertToItem(
       {
@@ -225,6 +264,31 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       { incidentId: "i", status: "open", severity: "SEV1", firstSeenAt: "2026-11-11T09:00:00Z" },
       { syncedAt: 1 },
     )?.metadata ?? {}) as Meta,
+  "filesystem:dependency": async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-history-dep-"));
+    try {
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ dependencies: { lodash: "^4.17.21" } }),
+      );
+      const db = createMemoryIndexDb();
+      await createFilesystemV2Syncable({
+        roots: [
+          {
+            path: dir,
+            gitAware: false,
+            codeIndex: false,
+            dependencyGraph: true,
+            mediaIndex: false,
+            exclude: [],
+          },
+        ],
+      }).sync(syncTestContext(db, createStubVault({}), "filesystem"), null);
+      return storedMetadata(db, "filesystem");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
   "bigeye:data_quality_test": async () =>
     (mapBigeyeIssueToItem({ issueId: "i", slaStatus: "ok", anomaly: "a" }, { syncedAt: 1 })
       ?.metadata ?? {}) as Meta,

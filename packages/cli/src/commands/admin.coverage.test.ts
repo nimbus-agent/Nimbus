@@ -21,6 +21,9 @@ class ExitCalled extends Error {
 
 const ROOT = join(tmpdir(), "nimbus-admin-cov-never-created");
 const PATHS: CliPlatformPaths = {
+  runtimeDir: join(ROOT, "data"),
+  baseConfigDir: join(ROOT, "config"),
+  profile: { name: "default", separate: false, source: "default" as const },
   configDir: join(ROOT, "config"),
   dataDir: join(ROOT, "data"),
   logDir: join(ROOT, "data", "logs"),
@@ -92,7 +95,7 @@ describe("runAdmin", () => {
     const r = recorder();
     await expect(runAdmin(["bogus"], r.deps)).rejects.toEqual(new ExitCalled(1));
     expect(r.err).toEqual([
-      "Unknown subcommand: bogus\nUsage: nimbus admin [status|console|token]\n",
+      "Unknown subcommand: bogus\nUsage: nimbus admin [status [--json]|console|token]\n",
     ]);
     expect(r.events).toEqual([]);
   });
@@ -191,7 +194,7 @@ describe("runAdmin — production defaults", () => {
       restoreEnv();
     }
     expect(exitCap.stderrChunks.join("")).toBe(
-      "Unknown subcommand: bogus\nUsage: nimbus admin [status|console|token]\n",
+      "Unknown subcommand: bogus\nUsage: nimbus admin [status [--json]|console|token]\n",
     );
   });
 });

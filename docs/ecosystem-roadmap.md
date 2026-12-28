@@ -130,12 +130,12 @@ Every row below was verified against the tree on 2026-08-02; the Extension syste
 | Capability | State | Evidence |
 |---|---|---|
 | Extension system | `install` copies, hashes, Ed25519-verifies (I16), rows and enables. **Spawning shipped 2026-10-17 (extension runtime PR 3):** an owner-approved extension runs sandboxed from a verified per-spawn copy and is invoked with `nimbus connector call ext_<id>`; **model access shipped 2026-10-17 (PR 4):** `nimbus extension approve <id> --model` offers its tools to the model behind the shared `user_mcp_model_access` lock-off | An extension spawn is built in exactly one place, `extensions/extension-runtime.ts`'s `prepareSpawn` (re-verify, stage, then `wrapServerSpecInCwd`, I43), reached only from the lazy mesh's `mesh:ext:` slot; `nimbus connector call ext_<id>` is its one caller |
-| Desktop app | Code-complete Tauri app — a 116-method Rust allowlist, `tauri build` runs in CI — that has never shipped a binary. The FAQ and `cli-reference.md` now say it is not released (2026-10-07) | `tauri build` runs only in `ci.yml`; no release workflow publishes a desktop artifact |
-| Admin console | **Repaired.** The console's three files are embedded in the compiled gateway (`ipc/embedded-assets.ts`, #1058) and built before every compile (`compile-gateway.ts`, release.yml's "Build the admin console" step). `install-smoke.yml` asserts `GET /admin` → 200 with the console's `index.html` on the installed binary, behind the `http_api.deployment_token` bearer (2026-10-07) | `EMBEDDED_CONSOLE_ASSETS`; the install-smoke `/admin` assertion |
+| Desktop app | **Shipped.** In each release since v12.5.0 (2026-12), unsigned and labelled experimental | [`roadmap.md` § Phase 9](./roadmap.md#phase-9--desktop-distribution) |
+| Admin console | **Repaired.** The console's three files are embedded in the compiled gateway (`ipc/embedded-assets.ts`, #1058) and built before every compile (`compile-gateway.ts`, release.yml's "Build the admin console" step). `install-smoke.yml` asserts `GET /admin` → 200 with the console's `index.html` on the installed binary; the page needs no token, its data needs the `http_api.deployment_token` bearer (2026-10-07) | `EMBEDDED_CONSOLE_ASSETS`; the install-smoke `/admin` assertion |
 | OS notifications | **Delivered (2026-10-10, pre-S3 item E).** Real toasts on Windows, macOS and Linux for sync failure, lost authentication, a fired watcher, an on-call pushed brief, and a fixed-text consent hop while a HITL approval is pending. Default on, full body by default (`[notifications] content = "title_only"` hides it), 5 per rolling 60 s then one summary. Verified live on Windows 11; macOS and Linux by tests only. The non-delivering `createUnimplementedNotifications()` remains the fallback for a demo-rooted gateway, an unsupported platform, or an invalid `[notifications]` section, and still logs `notification.dropped` | `packages/gateway/src/platform/notifications/` (`createNotificationsRuntime`, wired in `assemblePlatformServices`); `nimbus notifications status\|test` |
-| Voice subsystem | Dark: no production code constructs a `VoiceService`, so every `voice.*` method is `Method not found` and there is no CLI or desktop entry point. The user-facing claims are retracted (the docs-site Voice page, the README prerequisite rows, `nimbus doctor`'s voice section — 2026-10-07); the code remains | `ctx.options.voiceService` is never set outside tests (`ipc/server/dispatchers.ts` `tryDispatchVoiceRpc`) |
+| Voice subsystem | Dark: no production code constructs a `VoiceService`, so every `voice.*` method is `Method not found` and there is no CLI or desktop entry point. The user-facing claims are retracted (the docs-site Voice page, the README prerequisite rows, `nimbus doctor`'s voice section — 2026-10-07); the code remains | `ctx.options.voiceService` is never set outside tests (`ipc/server/dispatchers/core-rpcs.ts` `tryDispatchVoiceRpc`) |
 | Portability layer | `data export/import/delete`, `db snapshot/restore`, recovery seeds, backup manifests and signed deletion records all ship, with no coherent story on top | `packages/gateway/src/db/`, `ipc/data-rpc.ts` |
-| Profile isolation | `profile.list/create/switch/delete` ships and is correctly LAN-forbidden, but nothing proves it is an isolation *boundary* | `ipc/profile-rpc.ts` |
+| Profile isolation | `profile.list/create/switch/delete` ships and is correctly LAN-forbidden, but a profile changes settings and role packs only: credentials, index and audit log are shared by all profiles, and the docs say so since 2026-12-26 | `ipc/profile-rpc.ts` |
 
 The strategic read: a marketplace is not the missing piece. A *runtime* is. Finishing Track 0
 converts sunk cost into surface area, and several rows here are repairs to claims the product
@@ -145,7 +145,7 @@ already makes.
 
 Ranked by how many downstream ecosystem items each one unblocks.
 
-| Primitive | Unblocks | State today |
+| Primitive | Unblocks | State on 2026-08-02 |
 |---|---|---|
 | **Extension execution path** — build a `ServerSpec` from an extension row and spawn it through the existing sandbox | the entire third-party author story | absent; the sandbox, manifest parser, integrity chain and a working template all ship |
 | **Cross-client HITL queue** — a listable pending-approval set plus approval routing | every "approve from a second surface" idea | `requestConsent` writes to exactly one session; a foreign responder is rejected; no list exists |
@@ -335,7 +335,7 @@ connector-authenticated. This track serves before, around, under and beside that
 
 ## The commercial surface
 
-The tier table in [`roadmap.md`](./roadmap.md) is feature-gated, which the license makes
+The tier table that [`roadmap.md`](./roadmap.md) carried until 2026-11-12 was feature-gated, which the license makes
 structurally unsellable: with an AGPL core and an MIT SDK and client, any withheld feature can
 be rebuilt or forked.
 

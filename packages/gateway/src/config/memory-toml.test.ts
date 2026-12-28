@@ -2,13 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import { SECTION_LOADERS } from "./config-explain.ts";
 import {
   DEFAULT_MEMORY_CONFIG,
   loadNimbusMemoryFromConfigDir,
   parseNimbusTomlMemory,
 } from "./memory-toml.ts";
+import { SECTION_LOADERS } from "./section-loaders.ts";
 
 describe("[memory] section", () => {
   test("absent section: off, 90 days", () => {

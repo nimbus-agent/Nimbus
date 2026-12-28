@@ -6,15 +6,13 @@
 // currencies. Unassigned cost (no rule, or a refused value) is stated beside the total, never inside it.
 import type { CostReportDef, CostReportScope } from "../config/cost-report-toml.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { DAY_MS } from "./cost-item-contract.ts";
 import type { CostLine } from "./cost-line.ts";
 import { allocate, type CostAllocation, type CostRule } from "./cost-rules.ts";
 import {
-  COST_PROVISIONAL_DAYS,
   type CostFreshness,
   type CostWindow,
   costFreshness,
-  dayText,
+  provisionalFromOf,
 } from "./cost-views.ts";
 import { rulesInForce } from "./cost-why.ts";
 
@@ -106,7 +104,6 @@ const newAcc = (): Acc => ({
   breakdown: new Map(),
 });
 const inRange = (day: string, w: CostWindow): boolean => day >= w.fromDay && day <= w.toDay;
-const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
 
 /** Every scope key given must match the line's allocation (`provider` matches the line itself). */
 function inScope(l: CostLine, a: CostAllocation, scope: CostReportScope): boolean {
@@ -190,11 +187,6 @@ function finish(acc: Acc): CostReportCurrency {
     unassigned: acc.unassigned,
     unassignedPct: acc.allInRange === 0 ? null : (acc.unassigned / acc.allInRange) * 100,
   };
-}
-
-function provisionalFromOf(range: CostWindow, nowMs: number): string | null {
-  const from = dayText(dayMs(dayText(nowMs)) - (COST_PROVISIONAL_DAYS - 1) * DAY_MS);
-  return range.toDay >= from ? from : null;
 }
 
 export function buildCostReport(input: BuildCostReportInput): CostReportModel {

@@ -31,6 +31,12 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/incident/remediation.ts", // D46(c) -- the one builder of an engine-proposed action; the D46(a) carve-out
   "packages/gateway/src/incident/finding-store.ts", // D46(f) -- the one writer of the IC8 finding and baseline tables
   "packages/gateway/src/investigation/investigation-live.ts", // D46(h) -- the one live investigation read (owner ruling 9)
+  "packages/gateway/src/agents/_lib/deps-upstream.ts", // D53 -- the one builder of the deps-update upstream read (I66)
+  "packages/gateway/src/honeytoken/match.ts", // D55 -- the matcher every site calls (I69)
+  "packages/gateway/src/access/aws-iam.ts", // D58 -- the one module with IAM commands, four reads (I72)
+  "packages/gateway/src/identity-events/store.ts", // D59 -- the one writer of Okta's events (I73)
+  "packages/gateway/src/supplychain/fetch.ts", // D56 -- the one module that asks npm, PyPI and GitHub's storage (I70)
+  "packages/gateway/src/vault/sealed-file/open-sealed-vault.ts", // D57 -- the gateway's one way into the sealed vault (I71)
   "packages/gateway/src/runbook/runbook-run.ts", // D46(g) -- the one builder of a runbook step (IC6)
   "packages/gateway/src/incident-update/update-send.ts", // D46(e) -- the owner's incident update post, a linked owner action (IC9b)
   "packages/gateway/src/finops/cost-series.ts", // D48 — FinOps cost code is inert
@@ -38,6 +44,8 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/index/schema-history.ts", // D24 (schema-history-confined) - the only writer of the schema history
   "packages/gateway/src/finops/cost-line-store.ts", // D24 (cost-line-confined) - the only writer of the cost lines
   "packages/gateway/src/connectors/lazy-mesh/iac-cost-runner.ts", // D22 (iac-cost) - the one caller of the iac_cost appender
+  "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-jit-aws.ts", // D54 - the one reader of an iac child's stored AWS credential (I68)
+  "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-jit-vault.ts", // D54 - the one reader of the HashiCorp Vault token (I68)
   "packages/gateway/src/connectors/lazy-mesh/trivy-runner.ts", // D22 (trivy) - the one caller of the Trivy download appender
   "packages/gateway/src/clips/pdf/pdf-fetch.ts", // D22 (clip-fetch) - the one caller of the clip_fetch appender
   "packages/gateway/src/clips/pdf/pdf-extract-runner.ts", // D33(e) - the one spawner of the PDF extraction role
@@ -46,6 +54,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/ipc/lan-session.ts", // D47 — the only record sealer of the LAN wire (Noise); no v1 path exists
   "packages/gateway/src/platform/sandbox/write-grant-check.ts", // D10 user-write — a file the rule reads and then permits
   "packages/gateway/src/engine/executor.ts", // D22 — connectors.dispatch chokepoint
+  "packages/gateway/src/engine/executor/hitl-required.ts", // D21, D34, D43(c), D50, D51 — the HITL frozen set
   "packages/gateway/src/ipc/agents-rpc.ts", // D22(d) — agent emitter confinement
   "packages/gateway/src/db/write.ts", // D12 — bound-param SQL writes
   "packages/gateway/src/federation/query-gate.ts", // D13
@@ -62,7 +71,8 @@ export const RULE_ANCHORS: readonly string[] = [
   // graph-entity-flat-coowned. Anchored on a file the rule SCANS, not on relationship-graph.ts:
   // that file is the rule's own skip target (GRAPH_ENTITY_FLAT_DEFINITION_SITE), so its presence
   // in the scanned set proves nothing about whether the rule can see anything. ownership-pass.ts
-  // is one of the two converted co-owned writers and is scanned normally.
+  // (with ownership-pass/root-pass.ts, which makes its writes) is one of the two converted co-owned
+  // writers and is scanned normally.
   "packages/gateway/src/ownership/ownership-pass.ts",
   // D23 — anchored on the confined-spawn primitive's own home, a file the rule SCANS (it is on the
   // allow-list, so it is read and then permitted) rather than on some file the rule skips. Without
@@ -209,6 +219,9 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/ipc/approvals-rpc.ts",
   "packages/gateway/src/ipc/connector-rpc-handlers/agent-writes.ts",
   // D49(g), (h) (Phase 28 AD5a) -- the sites the new clauses read by name.
+  "packages/gateway/src/connectors/connector-writes/agent-door-runtime/describe.ts",
+  "packages/gateway/src/connectors/connector-writes/agent-door-runtime/types.ts",
+  "packages/gateway/src/connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts",
   "packages/gateway/src/engine/types.ts",
   "packages/gateway/src/engine/user-mcp-call-block.ts",
   "packages/gateway/src/connectors/lazy-mesh/mesh/user-mcp-layer.ts",
@@ -216,6 +229,9 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/ipc/connector-rpc-handlers/model-writes.ts",
   "packages/gateway/src/ipc/connector-rpc-handlers/removal.ts",
   "packages/gateway/src/ipc/connector-rpc-handlers/config.ts",
+  // profile-folder-readers / profile-resolved-once: the two path resolvers.
+  "packages/gateway/src/platform/paths.ts",
+  "packages/cli/src/paths.ts",
 ];
 
 /** Fail loudly when the scanned set cannot support the rules about to run. */

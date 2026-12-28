@@ -1,3 +1,5 @@
+import { OWNER_ONLY_AGENT_METHODS } from "../agents/_lib/owner-only-agents.ts";
+
 export class LanError extends Error {
   readonly rpcCode: number;
   constructor(rpcCode: number, message: string) {
@@ -12,6 +14,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   "updater",
   "lan",
   "profile",
+  "consent", // only the local owner answers a consent prompt
   "filesystem", // Stage 2a — local-only blame-root registration, never over LAN (I5 defense-in-depth)
   "chatops", // Slice 5 — local/Tauri-read-only bot lifecycle; never answerable over the wire
   "tribal", // Slice 6c — local/Tauri-read-only knowledge extraction + owner-HITL capture; never over the wire
@@ -37,6 +40,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   // the owner's cloud credentials in an approved workdir with no prompt; the ruling confines it to the
   // owner's CLI, so a paired peer may neither start one nor read the findings (`iac.driftLatest`).
   "iac",
+  // I72 (f): the whole namespace. `access.draft` writes to the owner's repository on their approval.
+  "access",
   // Phase 10 long-term episodic memory (OR-S4-MEM, I61) - the WHOLE namespace. `memory.list` returns digests of
   // the owner's private conversations and `memory.forget` deletes them; both are the owner's own CLI and
   // desktop, so a paired peer may neither read nor erase them.
@@ -79,6 +84,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `services.list` / `services.show` (Phase 8 S1d-1): the owner's service catalog (declared services, catalog-info
   // owners, CODEOWNERS), from the local index. CLI-only; a peer has no reason to enumerate the owner's services.
   "services",
+  // `deps.auditHistory` (Phase 12 slice 8): the owner's package version history per repository, with the incidents
+  // that followed each version, from the local index. The whole namespace: a peer has no reason to read it.
+  "deps",
   // `items.resolve` / `items.fetch` (Phase 8.5) - the WHOLE namespace: resolve reveals what the owner's index holds,
   // and fetch makes a credentialed outbound call with the owner's connector tokens. Owner surfaces only.
   "items",
@@ -129,9 +137,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   "audit", // exfiltration-class namespace
   "data", // exfiltration-class namespace
   "security", // exfiltration-class — credential locations must not leak to LAN peers
-  // Phase 12 slice 2: a full-method entry (the `agents` namespace stays admitted). A ranked map of
-  // exploitable weaknesses is exfiltration-class, for the reason the `security` namespace is.
-  "agents.security",
+  // Full methods (the `agents` namespace stays admitted): exfiltration-class, as `security` is.
+  ...OWNER_ONLY_AGENT_METHODS,
   "connector.addMcp", // full method — arbitrary command execution over network
   // CLI-only: lists/calls an owner-registered user MCP (I42)
   "connector.userMcpTools",
@@ -175,6 +182,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   "migration.accept",
   "migration.decline",
   "migration.retry",
+  // The owner's own SQL reads any table, those included whose namespace is refused here by name (I61, I72, I73).
+  // The LAN server routes federation methods only; naming it keeps that true if it ever routes more.
+  "index.querySql",
   "index.reembed", // T6 PR 3 — write-class index method (writes embedding_chunk + vec_items_*)
   "index.reembedCancel", // T6 PR 3 — paired cancel for the long-running reembed job
   // index.rebody is a STRONGER case than reembed: reembed only recomputes local embeddings
@@ -222,6 +232,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // THIS machine's index). A paired peer has no use for it, so it is local/CLI-only
   // rather than riding the `index.*` default-allow for reads (I5 defense-in-depth).
   "index.demoSymbol",
+  // `nimbus init`'s question before it restarts the gateway: how busy this machine is, and whether a
+  // folder is indexed here. Local owner only.
+  "gateway.restartCheck",
   // Federation: management methods and local asker entrypoints are local/Tauri-only.
   //
   // This is a DENYLIST, so the admitted set is "every served handler minus what is listed here"
@@ -258,8 +271,22 @@ const FORBIDDEN_OVER_LAN = new Set([
   // free/busy prompt: admitting it over the wire would let a paired peer approve its own request. The answering
   // method itself, `federation.freeBusy`, is admitted and goes through the gate in `federation/free-busy-gate.ts`.
   "scheduling",
-  "team", // team.auditMerged — local-only asker entrypoint (fans out federation.auditExport); not answerable over LAN
+  "team", // team.auditMerged (local-only asker; fans out federation.auditExport) and team.revokePeer (owner write); never over LAN
   "teamvault", // teamvault.put/delete/grant/revoke/list — secret + RBAC management, never over LAN
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `policy.freeze` stops this peer trusting
+  // a possibly stolen anchor, and `policy.trust`/`sign`/`refetch` decide which anchor is trusted: a
+  // paired peer (possibly the suspect laptop itself) must do none of them. Nothing dispatches
+  // `policy.*` over the LAN today (the LAN server answers federation methods only), so the forbid
+  // costs nothing and keeps a future LAN dispatcher from admitting them by default.
+  "policy",
+  // Phase 12 Wave 5 (`nimbus panic`) — the WHOLE namespace. `panic.run` stops the LAN listener and
+  // rotates the identity key a paired peer (possibly the stolen laptop) authenticates with, and
+  // `panic.plan` names every peer and credential; the owner's CLI and desktop only.
+  "panic",
+  // Customer-data guard (Phase 12 Wave 5) - the WHOLE namespace. `guard.rebuild` rewrites every fingerprint
+  // and `guard.status` describes what the owner holds about customers: the owner's CLI and desktop only.
+  "guard",
+  "honeytoken", // which decoys are planted, and where: it would tell a thief what not to use
   "hitl", // hitl.delegate/revokeDelegation/listDelegations/pendingQueue — local owner control only
   // Identity & SCIM (Slice 3): all management/read methods are local/CLI/Tauri-only — never over LAN.
   "identity.login",

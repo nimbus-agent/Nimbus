@@ -140,8 +140,7 @@ test("quoting: shell metacharacters are quoted, safe paths and flags stay bare",
   expect(command).toContain('"a b"');
   expect(command).toContain('"a;rm -rf x.ts"');
   expect(command).toContain(String.raw`"foo\"bar"`);
-  expect(command).toContain(winPath);
-  expect(command).not.toContain(`"${winPath}"`);
+  expect(command).toContain(`"${winPath}"`);
   expect(command).toContain(posixPath);
   expect(command).not.toContain(`"${posixPath}"`);
   expect(command).toContain("--line");
@@ -171,20 +170,33 @@ test("quoting: an existing backslash and double quote together — backslash dou
   expect(step?.command).toBe(`nimbus oncall "${String.raw`a\\b\"`} c"`);
 });
 
-test("quoting: a Windows path WITH a space doubles every backslash", async () => {
+// A plain drive path is wrapped in double quotes with NOTHING escaped: no `$`, backtick, `"`, `%`,
+// `!` or `\\` run can occur in it, so `"C:\repo\a.ts"` means the same path in sh/bash/zsh
+// (`\r` is literal inside double quotes), PowerShell and cmd — and the editor's command allowlist,
+// which hides an unquoted backslash, accepts it.
+test("quoting: a Windows path WITH a space is quoted, its backslashes left as they are", async () => {
   const arg = String.raw`C:\my dir\x.ts`;
   const p = await buildTourPlan(ctx, { steps: 6, demo: false, selectors: all(() => ok([arg])) });
   const step = p.steps[0];
   expect(step?.args).toEqual([arg]);
-  expect(step?.command).toBe(`nimbus oncall "${String.raw`C:\\my dir\\x.ts`}"`);
+  expect(step?.command).toBe(`nimbus oncall "${arg}"`);
 });
 
-test("quoting: a Windows path WITHOUT a space stays bare and unmodified", async () => {
+test("quoting: a Windows path WITHOUT a space is quoted too, never left bare", async () => {
   const arg = String.raw`C:\repo\src\auth.ts`;
   const p = await buildTourPlan(ctx, { steps: 6, demo: false, selectors: all(() => ok([arg])) });
   const step = p.steps[0];
   expect(step?.args).toEqual([arg]);
-  expect(step?.command).toBe(`nimbus oncall ${arg}`);
+  expect(step?.command).toBe(`nimbus oncall "${arg}"`);
+});
+
+test("quoting: a drive path holding a shell metacharacter or a doubled separator keeps the escaped form", async () => {
+  for (const arg of [String.raw`C:\a$b\x.ts`, String.raw`C:\a\\b`, String.raw`C:\a%b%`]) {
+    const p = await buildTourPlan(ctx, { steps: 6, demo: false, selectors: all(() => ok([arg])) });
+    expect(p.steps[0]?.command).toBe(
+      `nimbus oncall "${arg.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`,
+    );
+  }
 });
 
 test("TOUR_KIND_AGENT names only catalog agents", () => {

@@ -3,7 +3,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 /**
  * `nimbus memory list [--json]` and `nimbus memory forget <id> | --all` - the owner's view of long-term
@@ -133,7 +133,7 @@ export interface MemoryCommandIo {
 }
 
 const DEFAULT_IO: MemoryCommandIo = {
-  withIpc: (fn) => withGatewayIpc(fn, getCliPlatformPaths()),
+  withIpc: (fn) => withGatewayIpc(fn, getCliBasePaths()),
   sink: { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
 };
 

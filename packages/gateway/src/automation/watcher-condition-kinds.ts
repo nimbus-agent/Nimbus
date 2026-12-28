@@ -26,7 +26,7 @@ export type WatcherConditionKind = {
    * the service the event is ABOUT: every PagerDuty incident in the index has
    * `item.service = 'pagerduty'`, so `filter.service` can only ever scope a
    * watcher to a whole connector. The affected service lives one hop away, on
-   * the graph entity `graph/graph-populator.ts`'s `syncTimelineEventGraph`
+   * the graph entity `syncTimelineEventGraph` (`graph/graph-populator/incident-sync.ts`)
    * writes for `incident` and `deployment` items: `metadata.affectedService`,
    * resolved through `[metrics.dora.<id>]` / `[ci.service.<id>]` to a config
    * service id (falling back to the item's own `metadata.service`). That is
@@ -107,17 +107,14 @@ export const WATCHER_CONDITION_KINDS = [
     itemType: "deployment",
     extraSql: "AND json_valid(metadata) AND json_extract(metadata, '$.conclusion') = 'failure'",
     // The ENGINE supports the filter here — `syncTimelineEventGraph` writes `affectedService` for
-    // `deployment` entities exactly as it does for incidents. The DATA does not follow yet, and
-    // that gap is stated rather than papered over: `deployment/annotate.ts`, the only writer of
-    // the `metadata.conclusion` this kind matches, INSERTs its `item` row directly instead of
-    // going through `index/item-store.ts`, so no `deployment` graph entity is created at
-    // annotation time. Such a deployment only becomes matchable after `nimbus index regraph`
-    // (which does route it through the populator). So a service-scoped `deploy_failed` watcher is
-    // expressible and correct, and matches nothing on an index that has never been regraphed.
+    // `deployment` entities exactly as it does for incidents. `deployment/annotate.ts`, the only
+    // writer of the `metadata.conclusion` this kind matches, INSERTs its `item` row directly; both
+    // its doors then graph it (`graphDeploymentSeam`), so the entity exists at annotation time.
+    // The service is bound only when `[ci.service.<id>]` names it and lists its environment.
     affectedServiceEntityType: "deployment",
   },
   // `as const` keeps each `extraSql` a literal type rather than widening it to `string`. That
-  // matters because the engine binds exactly four positional parameters around this fragment: an
+  // matters because the engine binds positional parameters around this fragment: an
   // `extraSql` containing a `?` would silently shift every one of them. The table test pins the
   // absence of `?`; `satisfies` keeps the shape checked without widening.
 ] as const satisfies readonly WatcherConditionKind[];

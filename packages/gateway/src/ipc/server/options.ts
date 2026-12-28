@@ -19,6 +19,7 @@ import type { TrustFeedHandle } from "../../extensions/trust/trust-feed-boot.ts"
 import type { DiscoveryProvider } from "../../federation/discovery.ts";
 import type { PeerPairing } from "../../federation/peer-pairing.ts";
 import type { GlossaryRefresher } from "../../glossary/glossary-refresh.ts";
+import type { HoneytokenService } from "../../honeytoken/service.ts";
 import type { IdentityStore } from "../../identity/identity-store.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { LiveInvestigator } from "../../investigation/investigation-live.ts";
@@ -26,9 +27,13 @@ import type { LlmRegistry } from "../../llm/registry.ts";
 import type { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import type { OwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import type { PackLayerStore } from "../../packs/pack-layer-store.ts";
+import type { PanicLatch } from "../../panic/panic-latch.ts";
+import type { AccessDraftSlot } from "../../platform/access-draft-slot.ts";
+import type { DepsReadExecutorSlot } from "../../platform/deps-read-executor-slot.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
 import type { SecurityTriageExecutorSlot } from "../../platform/security-triage-executor-slot.ts";
-import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
+import type { EnforcedPolicy, PolicyGate } from "../../policy/policy-gate.ts";
+import type { PolicyStore } from "../../policy/policy-store.ts";
 import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import type { ForwardShareDeps, ReceiveShareDeps } from "../../share/share-forward.ts";
@@ -76,6 +81,8 @@ export type CreateIpcServerOptions = {
   /** macOS Vault recovery: keys this build could not read this run (`vault.get`, doctor). */
   vaultLedger?: UnreadableVaultLedger;
   version: string;
+  /** The planted decoys (I69); absent only in tests that do not need them. */
+  honeytokens?: HoneytokenService;
   localIndex?: LocalIndex;
   // Targeted fetch-on-miss over IPC (`items.fetch`) and the `fetchable` predicate for `items.resolve`:
   // the SAME closures the HTTP sidecar gets (see `wireTargetedFetch`). Absent => items.fetch answers -32001.
@@ -98,6 +105,8 @@ export type CreateIpcServerOptions = {
   workflowRun?: WorkflowRunHandler;
   sessionMemoryStore?: SessionMemoryStore;
   dataDir?: string;
+  /** Where the proof key file goes, for clients to find; `dataDir` when absent (tests). */
+  runtimeDir?: string;
   configDir?: string;
   // `locality.report`'s on-disk size claim (B7, "nimbus wow"). The SAME path
   // `openGatewaySqlite` opened `db` from — never recomputed from `dataDir`, so this can never
@@ -111,7 +120,7 @@ export type CreateIpcServerOptions = {
   onClientConnected?: (clientId: string) => void;
   /**
    * Called when a connection goes away. The computer-use brokers settle that connection's open prompts
-   * as denials at once (I35, OR-MCU-2), so a closed terminal never holds a session's action queue
+   * at once, as not answered (I35, OR-MCU-2), so a closed terminal never holds a session's action queue
    * until the prompt's deadline.
    */
   onClientDisconnected?: (clientId: string) => void;
@@ -132,6 +141,13 @@ export type CreateIpcServerOptions = {
   updaterUnavailableReason?: string;
   lanServer?: LanServer;
   lanPairingWindow?: PairingWindow;
+  /**
+   * The gateway's one panic latch (`platform/assemble/panic-latch-boot.ts`). The LAN and ChatOps
+   * boots read it from here, so both obey the instance the outbound LAN client is bound to.
+   */
+  panicLatch?: PanicLatch;
+  /** The org-policy store and gate `panic.run` rotates the policy anchor through (step 8). */
+  panicPolicy?: { readonly store: PolicyStore; readonly gate: PolicyGate };
   profileManager?: ProfileManager;
   sandboxRunner?: SandboxRunner;
   /** Where sandboxed children get their per-run cwd; `extension.eval` stages under it. */
@@ -174,7 +190,7 @@ export type CreateIpcServerOptions = {
   continuityTable?: readonly ContinuityEntry[];
   /**
    * The connector migration engine (connector-unbundling spec § 7.2), built once by
-   * `platform/assemble.ts`, which also runs its boot `evaluate()`. Serves `migration.*` (LAN-forbidden;
+   * `platform/assemble/extension-boot.ts`, which also runs its boot `evaluate()`. Serves `migration.*` (LAN-forbidden;
    * `list` and `accept` are also renderer-callable, I46). Absent means those methods are not served (tests).
    */
   migrationEngine?: Pick<MigrationEngine, "list" | "accept" | "decline" | "retry">;
@@ -269,6 +285,11 @@ export type CreateIpcServerOptions = {
   // Phase 12 slice 5: the owner's security triage executor (`security.triage`), late-bound by `gateway-main.ts` and never
   // on a demo gateway (I41), where `ready()` stays false. cli/ui only (checked per call, I63); LAN-forbidden (I5), not Tauri (I7).
   securityTriage?: Pick<SecurityTriageExecutorSlot, "make" | "ready">;
+  // Phase 12 slice 7 (I66): the deps-update upstream read's handle, late-bound by `gateway-main.ts` and never on a demo
+  // gateway (I41), where `current()` stays undefined and the reader makes no call. Read only by `agents.depsUpdate`.
+  depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
+  /** I72 (f): the executors of `access.draft`; unbound on a demo gateway (I41), where it refuses. */
+  accessDraft?: Pick<AccessDraftSlot, "current">;
   // `nimbus incident investigate --live` (owner ruling 9): the live Sentry reader. Bound by `gateway-main.ts`; unset on a
   // demo gateway (I41). `cli` connections only (checked per call); LAN-forbidden (I5), not Tauri-exposed (I7).
   investigationLive?: LiveInvestigator;

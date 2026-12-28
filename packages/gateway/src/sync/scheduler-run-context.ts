@@ -1,4 +1,7 @@
 import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
+import { reloadGuardOwnDomains } from "../guard/guard-context.ts";
+import { scheduleOwnAddressRefresh } from "../guard/own-address-refresh.ts";
+import { recordOwnAddress } from "../guard/own-domains.ts";
 import { buildSyncCapabilities } from "./sync-capabilities.ts";
 import type { SyncContext, SyncRuntimeContext } from "./types.ts";
 
@@ -38,6 +41,18 @@ export function buildServiceContext(
   return {
     ...ctx,
     ...caps,
+    recordOwnAddress: (address, source) => {
+      const added = recordOwnAddress(ctx.db, address, source);
+      // A new own address changes who is customer data: reload it, then re-fingerprint the stored mail
+      // sent from it (in the background, in pages), so the owner's own mail indexed before it was known
+      // (the first sync after the upgrade) does not stay marked as a customer's.
+      if (added) {
+        reloadGuardOwnDomains(ctx.db);
+        // Not awaited: the sync never waits on it; a failure is logged and marks the guard stale.
+        void scheduleOwnAddressRefresh(ctx.db, address, (m) => ctx.logger.warn(m));
+      }
+      return added;
+    },
     depth,
     ...(extras.historyFloorMs === undefined ? {} : { historyFloorMs: extras.historyFloorMs }),
     ...(extras.forced === true ? { forced: true } : {}),

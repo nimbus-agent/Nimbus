@@ -4,25 +4,27 @@ import {
   clearSchedulerCursor,
   countItemsForService,
   insertSyncTelemetry,
-  listAllSchedulerStates,
+  listSchedulerDueRows,
   loadSchedulerState,
-  type PersistedSchedulerStatus,
+  recordSchedulerRun,
+  type SchedulerDueRow,
+  type SchedulerRunRecord,
   type SchedulerStateRow,
   setIntervalMs,
   setNextSyncAt,
   setPaused,
   setSchedulerCursor,
-  updateSchedulerState,
   upsertSchedulerRegistration,
 } from "./scheduler-store.ts";
 
-export type { SchedulerStateRow } from "./scheduler-store.ts";
+export type { SchedulerDueRow, SchedulerStateRow } from "./scheduler-store.ts";
 
 export type SchedulerTelemetryInsert = Parameters<typeof insertSyncTelemetry>[1];
 
 export interface SchedulerStateRepository {
   loadState(serviceId: string): SchedulerStateRow | null;
-  listAllStates(): SchedulerStateRow[];
+  /** Every service without its cursor: the dispatcher reads this on each tick. */
+  listDueRows(): SchedulerDueRow[];
   upsertRegistration(
     serviceId: string,
     intervalMs: number,
@@ -36,17 +38,8 @@ export interface SchedulerStateRepository {
   writeCursor(serviceId: string, cursor: string): void;
   /** The cursor back to NULL: a `connector.sync --full` run starts from nothing. */
   clearCursor(serviceId: string): void;
-  updateState(params: {
-    serviceId: string;
-    cursor: string | null;
-    intervalMs: number;
-    lastSyncAt: number | null;
-    nextSyncAt: number | null;
-    status: PersistedSchedulerStatus;
-    errorMsg: string | null;
-    consecutiveFailures: number;
-    paused: boolean;
-  }): void;
+  /** A finished run's record; never the pause or the interval, which are the owner's. */
+  recordRun(params: SchedulerRunRecord): void;
   insertSyncTelemetry(row: SchedulerTelemetryInsert): void;
   countItemsForService(serviceId: string): number;
 }
@@ -58,8 +51,8 @@ export class SqliteSchedulerStateRepository implements SchedulerStateRepository 
     return loadSchedulerState(this.db, serviceId);
   }
 
-  listAllStates(): SchedulerStateRow[] {
-    return listAllSchedulerStates(this.db);
+  listDueRows(): SchedulerDueRow[] {
+    return listSchedulerDueRows(this.db);
   }
 
   upsertRegistration(
@@ -91,18 +84,8 @@ export class SqliteSchedulerStateRepository implements SchedulerStateRepository 
     clearSchedulerCursor(this.db, serviceId);
   }
 
-  updateState(params: {
-    serviceId: string;
-    cursor: string | null;
-    intervalMs: number;
-    lastSyncAt: number | null;
-    nextSyncAt: number | null;
-    status: PersistedSchedulerStatus;
-    errorMsg: string | null;
-    consecutiveFailures: number;
-    paused: boolean;
-  }): void {
-    updateSchedulerState(this.db, params);
+  recordRun(params: SchedulerRunRecord): void {
+    recordSchedulerRun(this.db, params);
   }
 
   insertSyncTelemetry(row: SchedulerTelemetryInsert): void {

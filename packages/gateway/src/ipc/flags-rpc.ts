@@ -6,7 +6,6 @@
 //   flags.show { key }                                     -> { flag | null }
 
 import type { Database } from "bun:sqlite";
-
 import { DEFAULT_NIMBUS_FLAGS_TOML, loadNimbusFlagsFromConfigDir } from "../config/flags-toml.ts";
 import { loadServiceConfigsOrEmpty } from "../config/service-configs.ts";
 import {
@@ -20,6 +19,7 @@ import {
 } from "../flags/stale-flags.ts";
 import type { FeatureFlagBinding } from "../metrics/dora-config.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { namedParamReaders } from "./_lib/named-params.ts";
 
 export class FlagsRpcError extends Error {
   constructor(
@@ -39,7 +39,6 @@ export interface FlagsRpcCtx {
 
 export const FLAGS_LIST_DEFAULT_LIMIT = 100;
 export const FLAGS_LIST_MAX_LIMIT = 500;
-const MAX_TEXT = 256;
 
 export type FlagView = {
   readonly id: string;
@@ -73,26 +72,7 @@ function bad(message: string): FlagsRpcError {
   return new FlagsRpcError(-32602, message);
 }
 
-function objectParams(method: string, params: unknown, allowed: readonly string[]) {
-  if (params === undefined) return {} as Record<string, unknown>;
-  if (params === null || typeof params !== "object" || Array.isArray(params)) {
-    throw bad(`${method} requires an object payload`);
-  }
-  const p = params as Record<string, unknown>;
-  for (const key of Object.keys(p)) {
-    if (!allowed.includes(key)) throw bad(`${method}: unknown parameter "${key}"`);
-  }
-  return p;
-}
-
-function optText(method: string, p: Record<string, unknown>, name: string): string | undefined {
-  const raw = p[name];
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string" || raw.trim() === "" || raw.length > MAX_TEXT) {
-    throw bad(`${method}: ${name} must be a non-empty string up to ${String(MAX_TEXT)} characters`);
-  }
-  return raw.trim();
-}
+const { objectParams, optText } = namedParamReaders(bad);
 
 function staleAfterDays(ctx: FlagsRpcCtx): number {
   return (

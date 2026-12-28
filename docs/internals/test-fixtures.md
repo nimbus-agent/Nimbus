@@ -15,7 +15,7 @@ The `subscribeHitl` node-compat test intentionally stops at verifying that the r
 
 ### Auto-approving ToolExecutor stub in data-rpc tests
 
-**Source:** `packages/gateway/src/ipc/data-rpc.test.ts:25` — added 2026-05-28
+**Source:** `packages/gateway/src/ipc/testing/data-rpc.test-helpers.ts:10` — added 2026-05-28
 **Original comment (excerpt):** `Auto-approving stub executor that bypasses HITL for tests that just want to exercise the post-gate code path.`
 
 `data-rpc` tests need to reach the code that runs after HITL approval without wiring a full consent round-trip. The `approvingExecutor` stub short-circuits `gate()` to always return `"proceed"`, allowing the test to focus on the data-export/import logic rather than the consent channel. Tests that verify the HITL gate itself live in `packages/gateway/src/engine/` — `executor.test.ts` and its siblings, co-located with the gate.
@@ -33,7 +33,7 @@ Bun inherits Node's mutable `process.exitCode` field. Tests that exercise the up
 
 ### Routing-runtime test injects embedder via parameter, not `mock.module`
 
-**Source:** `packages/gateway/src/embedding/create-routing-runtime.test.ts:35` — added 2026-05-28
+**Source:** `packages/gateway/src/embedding/testing/create-routing-runtime.test-helpers.ts:115` — added 2026-05-28
 **Original comment (excerpt):** `The local MiniLM embedder is injected into tryCreateRoutingEmbeddingRuntime via its createEmbedder param (not mock.module) — a process-global model.ts mock would leak a fake into the sibling model.test.ts.`
 
 `mock.module` operates at process-global scope in Bun. Because `create-routing-runtime.test.ts` and `model.test.ts` run in the same process during combined-suite execution, a `mock.module("./model.ts")` call in either file contaminates the other. The fix is dependency injection: `tryCreateRoutingEmbeddingRuntime` accepts a `createEmbedder` factory parameter, so tests supply a fake without touching the module registry.
@@ -42,7 +42,7 @@ Bun inherits Node's mutable `process.exitCode` field. Tests that exercise the up
 
 ### Lazy-scheduler failure-path test injects embedder factory via parameter
 
-**Source:** `packages/gateway/src/embedding/lazy-scheduler.test.ts:462` — added 2026-05-28
+**Source:** `packages/gateway/src/embedding/lazy-scheduler.test.ts:122` — added 2026-05-28
 **Original comment (excerpt):** `The embedder factory is injected via the 6th param (after the optional preloadedEmbedder) — not mock.module(model.ts), which would leak a process-global fake into the sibling model.test.ts.`
 
 Same isolation rationale as the routing-runtime test above. The lazy-scheduler failure-path cases need a `throwingCreateEmbedder` factory that simulates a `createLocalEmbedder` crash; the factory is threaded through as a positional parameter rather than via `mock.module` to avoid the cross-test leak.

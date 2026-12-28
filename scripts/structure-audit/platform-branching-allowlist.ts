@@ -119,7 +119,12 @@ export const PLATFORM_BRANCHING_ALLOWLIST: readonly PlatformFileEntry[] = [
   {
     file: "packages/cli/src/commands/doctor-core.ts",
     gate: "Doctor",
-    why: "`if (platform() === 'linux')` gates the secret-tool probe",
+    why: "hands the host platform to the `--fix-keyring` fixer and the bubblewrap probe",
+  },
+  {
+    file: "packages/cli/src/commands/doctor-core/vault-probe.ts",
+    gate: "Doctor",
+    why: "the host platform decides whether the secret-tool probe runs",
   },
   {
     file: "packages/gateway/src/vault/factory.ts",

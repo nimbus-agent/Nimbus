@@ -12,7 +12,7 @@
 import type { Database } from "bun:sqlite";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { recordIacCostEgress } from "../../egress/iac-cost-egress.ts";
@@ -25,6 +25,7 @@ import type { VaultReader } from "../../vault/nimbus-vault.ts";
 import { type InfracostResult, parseInfracostOutput, unavailable } from "../iac-infracost-parse.ts";
 import { scrubPlanForPricing } from "../iac-plan-scrub.ts";
 import { iacProtectedRootsFor, installReads } from "./iac-runner.ts";
+import { removeRunDir, sweepStale } from "./run-dirs.ts";
 
 export const INFRACOST_HOST = "pricing.api.infracost.io";
 const POLICY_PREFIX = "com.nimbus.iac-cost.";
@@ -33,7 +34,6 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_KILL_GRACE_MS = 3_000;
 /** Plans are capped at 4 MiB (`iac-limits.ts`); Infracost's JSON for one stays well under this. */
 const DEFAULT_MAX_STDOUT_BYTES = 8 * 1024 * 1024;
-const STALE_RUN_MS = 10 * 60_000;
 const SECCOMP_EXIT = 159;
 
 export interface IacCostRunnerDeps {
@@ -87,32 +87,6 @@ function childEnvExtras(key: string, home: string): Record<string, string> {
     APPDATA: home,
     LOCALAPPDATA: home,
   };
-}
-
-/** Removes run dirs older than ten minutes (a crash's leftovers). Best effort. */
-function sweepStale(runRoot: string, nowMs: number): void {
-  let names: string[];
-  try {
-    names = readdirSync(runRoot);
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    const dir = join(runRoot, name);
-    try {
-      if (nowMs - statSync(dir).mtimeMs > STALE_RUN_MS) removeRunDir(dir);
-    } catch {
-      // gone already, or not ours to stat
-    }
-  }
-}
-
-function removeRunDir(dir: string): void {
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  } catch {
-    // a Windows grant-release race can hold it; the next run's sweep removes it
-  }
 }
 
 function outcomeToResult(o: ChildOutcome, platform: NodeJS.Platform): InfracostResult {

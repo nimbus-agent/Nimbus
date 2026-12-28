@@ -1,4 +1,5 @@
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { dbTransaction } from "../db/write.ts";
 import { serviceOf } from "../engine/service-of.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { type ActionAcceptResult, acceptAction, actionDestinationVerdict } from "./capture-act.ts";
@@ -31,6 +32,7 @@ import {
   resolveLinkEndpoints,
   writeCaptureNative,
 } from "./capture-native.ts";
+import { reportActionQueueChanged } from "./capture-queue-changed.ts";
 import { FINISHED_RETENTION_MS } from "./capture-store.ts";
 import {
   type ActDeps,
@@ -423,7 +425,7 @@ export function acceptCapture(
   const itemId = itemPrimaryKey(CAPTURE_ITEM_SERVICE, id);
   const text = renderAcceptedItem(v);
   let nativeRef = "";
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     nativeRef = writeCaptureNative(deps.db, { captureId: id, itemId, v, link, nowMs: now });
     if (!deps.store.markAccepted(id, itemId, nativeRef, now)) {
       throw new CaptureError("ERR_CAPTURE_STATE", `capture ${id} changed state concurrently`);
@@ -453,7 +455,7 @@ export function acceptCapture(
       timestamp: now,
       sessionId: caller.clientId,
     });
-  })();
+  });
   deps.scheduleEmbedding?.(itemId);
   return { id, state: "accepted", nativeRef };
 }
@@ -477,7 +479,7 @@ export function rejectCapture(
   }
   const now = deps.now();
   let won = false;
-  deps.db.transaction(() => {
+  dbTransaction(deps.db, () => {
     won = deps.store.markRejected(id, now);
     if (!won) return;
     appendAuditEntry(deps.db, {
@@ -487,8 +489,9 @@ export function rejectCapture(
       timestamp: now,
       sessionId: caller.clientId,
     });
-  })();
+  });
   if (!won) throw new CaptureError("ERR_CAPTURE_STATE", `capture ${id} changed state concurrently`);
+  if (row.kind === "action") reportActionQueueChanged(deps);
   deps.store.pruneFinished(now - FINISHED_RETENTION_MS);
   return { id, state: "rejected" };
 }

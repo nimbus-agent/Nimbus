@@ -1,12 +1,13 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { servePolicy } from "./policy-distribution.ts";
 import { PolicyStore } from "./policy-store.ts";
 
 function db36(): Database {
   const db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, 36);
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   return db;
 }
 

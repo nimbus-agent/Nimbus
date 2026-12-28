@@ -15,6 +15,8 @@ import {
 } from "../config/briefing-toml.ts";
 import { DEFAULT_NIMBUS_FLAGS_TOML, loadNimbusFlagsFromConfigDir } from "../config/flags-toml.ts";
 import { loadServiceConfigsOrEmpty } from "../config/service-configs.ts";
+import { flushHoneytokenSightings } from "../honeytoken/report.ts";
+import { openHoneytokenAlertCount } from "../honeytoken/store.ts";
 import type { BriefingReadyPayload } from "../ipc/gateway-events.ts";
 import type { ToastOutcome } from "../platform/notifications/notifications-runtime.ts";
 import { gatewayZone } from "../util/zoned-time.ts";
@@ -144,6 +146,10 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
               ...(deps.readUnreadChat === undefined ? {} : { readUnreadChat: deps.readUnreadChat }),
             }),
           retentionDays: () => cfg.retentionDays,
+          openHoneytokenAlerts: () => {
+            flushHoneytokenSightings();
+            return openHoneytokenAlertCount(deps.db);
+          },
           emit: deps.emit,
           toast: deps.toast,
           onError: (e) => deps.logger?.warn({ err: String(e) }, "briefing run problem"),

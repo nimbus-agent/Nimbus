@@ -1,16 +1,24 @@
-import { render as inkRender } from "ink";
+import type { Instance } from "ink";
 import { createCliFileLogger } from "../lib/cli-logger.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { requireProfilePaths } from "../paths.ts";
 import { App } from "../tui/App.tsx";
 import { currentFallbackEnv, detectFallbackReason } from "../tui/detect-fallback.ts";
 import { IpcContext } from "../tui/ipc-context.ts";
+import { renderTui } from "../tui/render-tui.ts";
 import { runRepl } from "./repl.ts";
 
 function printFallback(reason: string): void {
   process.stderr.write(`Unsuitable terminal detected (${reason}) — falling back to REPL.\n`);
+}
+
+/** Written directly on every way out: React's own cleanup is not certain to run there. */
+function pasteModeOff(): void {
+  if (process.stdout.isTTY) {
+    process.stdout.write("\x1b[?2004l");
+  }
 }
 
 export async function runTui(args: string[]): Promise<void> {
@@ -23,7 +31,7 @@ export async function runTui(args: string[]): Promise<void> {
     return;
   }
 
-  const paths = getCliPlatformPaths();
+  const paths = requireProfilePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
@@ -44,40 +52,58 @@ export async function runTui(args: string[]): Promise<void> {
 
   const historyPath = `${paths.dataDir}/tui-query-history.json`;
 
-  let exited = false;
-  const cleanup = async (): Promise<void> => {
-    if (exited) {
-      return;
-    }
-    exited = true;
+  let ink: Instance | undefined;
+  let closing: Promise<void> | undefined;
+  const close = async (): Promise<void> => {
+    // Gives the terminal back out of raw mode, also when a signal ends the app.
+    ink?.unmount();
+    pasteModeOff();
     try {
       await client.disconnect();
     } catch {
       // best-effort
     }
   };
+  /** Closes once; every caller waits for that one close. */
+  const cleanup = (): Promise<void> => {
+    closing ??= close();
+    return closing;
+  };
+
+  let exitCode: number | undefined;
+  /** The first reason to exit decides the code; a later one only waits for the same close. */
+  const exitWith = (code: number): void => {
+    exitCode ??= code;
+    // Unmounting lets `runTui` return, which must not end the process with another code first.
+    process.exitCode = exitCode;
+    void cleanup().then(() => {
+      process.exit(exitCode);
+    });
+  };
 
   const handleSignal = (signal: NodeJS.Signals): void => {
-    void cleanup().then(() => {
-      const code = signal === "SIGTERM" ? 143 : 130;
-      process.exit(code);
-    });
+    exitWith(signal === "SIGTERM" ? 143 : 130);
   };
   process.on("SIGINT", handleSignal);
   process.on("SIGTERM", handleSignal);
   process.on("exit", () => {
+    pasteModeOff();
     void cleanup();
   });
 
-  const ink = inkRender(
+  /** For `/clear`. What is above the screen stays: it may be the user's own shell history. */
+  const clearScreen = (): void => {
+    ink?.clear();
+    process.stdout.write("\x1b[2J\x1b[H");
+  };
+
+  ink = renderTui(
     <IpcContext.Provider value={{ client, logger }}>
       <App
         historyPath={historyPath}
+        clearScreen={clearScreen}
         onExit={() => {
-          ink.unmount();
-          void cleanup().then(() => {
-            process.exit(0);
-          });
+          exitWith(0);
         }}
       />
     </IpcContext.Provider>,

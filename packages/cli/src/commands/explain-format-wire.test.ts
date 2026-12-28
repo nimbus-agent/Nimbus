@@ -42,6 +42,45 @@ describe("ask.explainLast wire round-trip (fix-wave CRITICAL 2)", () => {
     expect(out).toMatch(/index was empty/i);
   });
 
+  test("a question limited to sources: the limit and the listed items are shown", () => {
+    const item = { service: "gitlab", indexedType: "pr", title: "Basket", outcome: "shown" };
+    const res = parseExplainLastResult({
+      record: {
+        ...baseRaw,
+        sources: { services: ["gitlab", "bitbucket"], strict: true, missing: ["bitbucket"] },
+        route: "local_context",
+        searchTerms: "",
+        truncation: { shown: 3, total: 3, atLeast: false },
+        discardedTail: [],
+        pool: [
+          { ...item, sourceId: "a", pass: { kind: "listed", slug: "acme/shop", state: "open" } },
+          { ...item, sourceId: "b", pass: { kind: "listed", state: "open" } },
+          { ...item, sourceId: "c", pass: { kind: "listed", slug: "acme/shop" } },
+        ],
+      },
+    });
+    if (res.record === null) throw new Error("expected a record");
+    const out = formatExplain(res.record);
+    expect(out).toContain(
+      "Asked of:    gitlab, bitbucket — only these (nothing indexed from bitbucket)",
+    );
+    expect(out).toContain("Pass: list of open issues and pull requests in acme/shop —");
+    expect(out).toContain("Pass: list of open issues and pull requests —");
+    expect(out).toContain("Pass: list of issues and pull requests in acme/shop —");
+  });
+
+  test("sources searched first, and a malformed limit", () => {
+    const record = { ...baseRaw, route: "empty_index" };
+    const first = { services: ["jira"], strict: false, missing: [] };
+    const res = parseExplainLastResult({ record: { ...record, sources: first } });
+    if (res.record === null) throw new Error("expected a record");
+    expect(formatExplain(res.record)).toContain("Asked of:    jira — these first\n");
+    expect(() =>
+      parseExplainLastResult({ record: { ...record, sources: { ...first, strict: "yes" } } }),
+    ).toThrow();
+    expect(() => parseExplainLastResult({ record: { ...record, sources: "jira" } })).toThrow();
+  });
+
   test("local_context round-trips, including a mixed-formula pool and a score-less repo-slug row", () => {
     const raw = {
       ...baseRaw,
@@ -287,6 +326,66 @@ describe("ask.explainLast wire round-trip (fix-wave CRITICAL 2)", () => {
     if (res.record === null) return;
     const out = formatExplain(res.record);
     expect(out).toMatch(/quoted-phrase match "rate limiting"/);
+  });
+
+  test("an item-kind pass round-trips through the real parser, one group per kind", () => {
+    const commit = (sourceId: string, title: string) => ({
+      sourceId,
+      service: "filesystem",
+      indexedType: "git_commit",
+      title,
+      pass: { kind: "item-kind", type: "git_commit" },
+      outcome: "shown",
+    });
+    const raw = {
+      ...baseRaw,
+      route: "local_context",
+      searchTerms: "last commit",
+      truncation: { shown: 3, total: 3, atLeast: false },
+      discardedTail: [],
+      pool: [
+        commit("c1", "Speed up the importer"),
+        commit("c2", "Update the readme"),
+        {
+          sourceId: "d1",
+          service: "filesystem",
+          indexedType: "dependency",
+          title: "zod@4.1.0",
+          pass: { kind: "item-kind", type: "dependency" },
+          outcome: "shown",
+        },
+      ],
+    };
+    const res = parseExplainLastResult({ record: raw });
+    expect(res.record).not.toBeNull();
+    if (res.record === null) return;
+    const out = formatExplain(res.record);
+    // Two kinds are two groups: the label is printed once per kind, not once per item.
+    expect(out.split("git_commit items (the question named them)")).toHaveLength(2);
+    expect(out.split("dependency items (the question named them)")).toHaveLength(2);
+    expect(out).toContain("Speed up the importer");
+    expect(out).toContain("zod@4.1.0");
+  });
+
+  test("bad() refusal: an item-kind pass with no type throws", () => {
+    const raw = {
+      ...baseRaw,
+      route: "local_context",
+      searchTerms: "last commit",
+      truncation: { shown: 1, total: 1, atLeast: false },
+      discardedTail: [],
+      pool: [
+        {
+          sourceId: "c1",
+          service: "filesystem",
+          indexedType: "git_commit",
+          title: "Speed up the importer",
+          pass: { kind: "item-kind" },
+          outcome: "shown",
+        },
+      ],
+    };
+    expect(() => parseExplainLastResult({ record: raw })).toThrow(/malformed response/i);
   });
 
   test("a null paramsJson round-trips through the real parser", () => {

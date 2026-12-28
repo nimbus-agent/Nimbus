@@ -1,7 +1,8 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import { isSafeCliArg, runSinglePassCliShellSync } from "./_lib/cli-shell-sync.ts";
+import { isSafeCliArg } from "./_lib/cli-shell-sync.ts";
+import { runGcloudListSync } from "./_lib/gcloud-list-sync.ts";
 import { runGcloudCommand } from "./_lib/gcloud-runner.ts";
-import { type GcpAuth, resolveGcpAuth } from "./_lib/gcp-auth.ts";
+import { type GcpAuth, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { mapVertexAiModelToItem } from "./vertex-ai-model-mapping.ts";
 
@@ -27,9 +28,8 @@ function pass1Cursor(): string {
  * CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE, not the ADC variable; for the owner's own
  * `gcloud auth login`, no credential variable is set at all). Shells `gcloud ai models
  * list --region <r> --project <p> --format json` and returns the raw stdout. Returns
- * `{ ok: false }` when gcloud is missing or exits non-zero — the caller degrades
- * gracefully (no throw past the Syncable boundary), mirroring cloud-logging-sync's
- * posture. The `<region>` is guarded by the caller before this runs.
+ * `{ ok: false }` when gcloud is missing or exits non-zero — the caller then fails
+ * the run, as cloud-logging-sync does. The `<region>` is guarded by the caller before this runs.
  */
 function gcloudAiModelsList(
   auth: GcpAuth,
@@ -75,12 +75,8 @@ interface VertexAiCreds {
 }
 
 async function loadCreds(ctx: SyncContext): Promise<VertexAiCreds | null> {
-  const auth = resolveGcpAuth(
-    await ctx.getSharedSecret("gcp", "credentials_json_path"),
-    await ctx.getSharedSecret("gcp", "auth_source"),
-  );
-  const project = (await ctx.getSharedSecret("gcp", "project_id"))?.trim() ?? "";
-  if (auth === null || project === "") {
+  const creds = await loadGcpProjectCreds(ctx);
+  if (creds === null) {
     return null;
   }
   // Region is an OPTIONAL non-secret gcp config key; default + flag-guard it.
@@ -89,7 +85,7 @@ async function loadCreds(ctx: SyncContext): Promise<VertexAiCreds | null> {
   if (!isSafeCliArg(region)) {
     return null;
   }
-  return { auth, project, region };
+  return { ...creds, region };
 }
 
 export function createVertexAiSyncable(options: VertexAiSyncableOptions): Syncable {
@@ -98,33 +94,16 @@ export function createVertexAiSyncable(options: VertexAiSyncableOptions): Syncab
     serviceId: SERVICE_ID,
     defaultIntervalMs: 10 * 60 * 1000,
     initialSyncDepthDays: 30,
-    async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
-      return runSinglePassCliShellSync(ctx, cursor, {
+    sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
+      return runGcloudListSync(ctx, cursor, {
+        serviceId: SERVICE_ID,
+        what: "gcloud ai models list",
         ensureRunning: () => options.ensureVertexAiMcpRunning(),
         loadCreds: () => loadCreds(ctx),
         pass1Cursor,
-        maxPages: 1,
-        runCliPage: async (creds) => {
-          await ctx.rateLimiter.acquire(SERVICE_ID);
-          const res = await run(creds.auth, creds.project, creds.region);
-          if (!res.ok) {
-            ctx.logger.warn(
-              { serviceId: SERVICE_ID },
-              "vertex_ai sync: gcloud ai models list failed",
-            );
-          }
-          return { ok: res.ok, text: res.text };
-        },
-        parsePage: (text) => {
-          let items: unknown[] = [];
-          try {
-            const parsed = JSON.parse(text) as unknown;
-            items = Array.isArray(parsed) ? parsed.slice(0, MAX_MODELS) : [];
-          } catch {
-            // empty
-          }
-          return { items, hasMore: false };
-        },
+        maxItems: MAX_MODELS,
+        list: (creds) => run(creds.auth, creds.project, creds.region),
+        failureMessage: "vertex_ai sync: gcloud ai models list failed",
         map: (raw, creds, now) =>
           mapVertexAiModelToItem(raw, {
             project: creds.project,

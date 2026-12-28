@@ -1,30 +1,25 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { DB_COMPACT_SPAWN, runDbCompact } from "../lib/db-compact-spawn.ts";
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { restoreDbFromSnapshot } from "../lib/restore-db-from-snapshot.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
+import { type CliPlatformPaths, requireProfilePaths } from "../paths.ts";
 
 /**
- * The outside world `runDb` reaches that a test must be able to redirect. Only `restore` reads it:
+ * The outside world `runDb` reaches that a test must be able to redirect. `getPaths` is for `restore`:
  * that is the one subcommand that resolves the platform paths ITSELF — to overwrite `nimbus.db` —
  * rather than inside `withGatewayIpc`, so it is the one a test must never let resolve the real data
  * directory. The default is the real thing; production callers pass nothing.
  */
 export interface RunDbDeps {
   readonly getPaths: () => CliPlatformPaths;
+  readonly compact?: () => Promise<number>;
 }
 
-const defaultRunDbDeps: RunDbDeps = { getPaths: getCliPlatformPaths };
-
-function takeFlag(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) {
-    return undefined;
-  }
-  return args[i + 1];
-}
+const defaultRunDbDeps: RunDbDeps = { getPaths: requireProfilePaths };
 
 /** Mirrors the gateway's `VerifyFinding` (packages/gateway/src/db/verify.ts). */
 type VerifyFinding = { label: string; status: "ok" | "fail"; detail?: string };
@@ -104,7 +99,7 @@ async function dbCmdSnapshotsPrune(tail: string[]): Promise<void> {
   if (!yes) {
     throw new Error("Usage: nimbus db snapshots prune --yes [--keep-last N]");
   }
-  const keepRaw = takeFlag(tail, "--keep-last");
+  const keepRaw = flagValueAfter(tail, "--keep-last");
   const keepLast = keepRaw === undefined ? Number.NaN : Number.parseInt(keepRaw, 10);
   const params: { confirm: true; keepLast?: number } = { confirm: true };
   if (Number.isFinite(keepLast) && keepLast > 0) {
@@ -134,15 +129,26 @@ async function dbCmdRestore(tail: string[], getPaths: () => CliPlatformPaths): P
   }
   if (!yes) {
     console.log(
-      "Restoring overwrites nimbus.db. Stop the Gateway, then run:\n" +
+      "Restoring replaces nimbus.db. Stop the Gateway, then run:\n" +
         `  nimbus db restore ${snap} --yes`,
     );
     return;
   }
   const dbPath = join(paths.dataDir, "nimbus.db");
   mkdirSync(paths.dataDir, { recursive: true });
-  restoreDbFromSnapshot(snap, dbPath);
+  const previous = restoreDbFromSnapshot(snap, dbPath);
   console.log(`Restored database from ${snap}`);
+  if (previous !== undefined) {
+    console.log(
+      `The previous database is kept as ${previous}. Delete it when you no longer need it.`,
+    );
+  }
+}
+
+async function dbCmdCompact(tail: string[], compact: RunDbDeps["compact"]): Promise<void> {
+  if (tail.length > 0) throw new Error("Usage: nimbus db compact");
+  console.log("Compacting the database. This can take a few minutes on a large index.");
+  process.exitCode = await (compact?.() ?? runDbCompact(DB_COMPACT_SPAWN));
 }
 
 export async function runDb(args: string[], deps: RunDbDeps = defaultRunDbDeps): Promise<void> {
@@ -197,6 +203,11 @@ export async function runDb(args: string[], deps: RunDbDeps = defaultRunDbDeps):
     return;
   }
 
+  if (sub === "compact") {
+    await dbCmdCompact(tail, deps.compact);
+    return;
+  }
+
   throw new Error(`Unknown db subcommand: ${sub}. Try: nimbus db help`);
 }
 
@@ -210,6 +221,7 @@ Usage:
   nimbus db snapshots list
   nimbus db snapshots prune --yes [--keep-last N]
   nimbus db backups list
+  nimbus db compact                          (requires Gateway stopped; gives empty space back to the disk)
   nimbus db restore <path-to.db.gz> [--yes]   (requires Gateway stopped; destructive)
 `);
 }

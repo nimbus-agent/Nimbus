@@ -6,9 +6,10 @@ import type { FileEntry, Violation } from "./_shared.ts";
 
 // D21 (I27) extension: `createShare` — the share-gate chokepoint that runs the owner-HITL approval +
 // sign + persist — may be CALLED only from share-gate.ts (its home) and the single wiring file
-// share-rpc.ts. AND the boot site that builds createShare's `requestApproval` dependency
-// (platform/assemble.ts) MUST supply the owner consent broker (`shareConsent.request`) — not an
-// arbitrary always-true approval thunk. This binds the HITL set-membership (the executor frozen set,
+// share-rpc.ts. AND the share consent wiring (platform/assemble/share-consent-wiring.ts) MUST bind the
+// approval to the origin-aware owner broker (`requestFrom`) and the answer to `respondIf` — not an
+// arbitrary always-true approval thunk, nor an answer any connection may give — and the boot sites
+// (assemble.ts, federation-boot.ts) MUST use that wiring with the `shareConsent` singleton. This binds the HITL set-membership (the executor frozen set,
 // I2) to the actual gating call so they cannot silently drift: the share-gate's requestApproval IS
 // the owner-HITL approval (a broadcast to the local owner), distinct from the executor gate() path.
 // Mirrors D18 (PREFLIGHT_RUNNER_ALLOWED) / D19 (TRIBAL_KB_WRITE_ALLOWED). Test files are exempt.
@@ -17,25 +18,59 @@ const D21_CREATESHARE_ALLOWED = [
   "packages/gateway/src/ipc/share-rpc.ts",
 ];
 const D21_CREATESHARE_RE = /\bcreateShare\b/;
-const D21_CONSENT_WIRING_FILE = "packages/gateway/src/platform/assemble.ts";
-// Require `shareConsent.request` to be wired AS the `requestApproval` dependency (not merely
-// mentioned somewhere) — so an unrelated/dead `shareConsent.request` reference can't satisfy the
-// check while the real approval thunk is an always-true stub.
-const D21_CONSENT_RE = /requestApproval\s*:[\s\S]{0,400}?shareConsent\.request\b/;
+// Each file must wire its part AS the dependency (not merely mention it somewhere), so a dead
+// reference can't satisfy the check while the real approval thunk is an always-true stub.
+const D21_CONSENT_WIRING: ReadonlyMap<string, readonly RegExp[]> = new Map([
+  [
+    "packages/gateway/src/platform/assemble/share-consent-wiring.ts",
+    [
+      /\bsetTargetedSend\s*\(/,
+      /requestApproval\s*:[\s\S]{0,400}?\.requestFrom\s*\(/,
+      /respondApproval\s*:[\s\S]{0,200}?\.respondIf\s*\(/,
+      /\bdenyFrom\s*\(/,
+    ],
+  ],
+  [
+    "packages/gateway/src/platform/assemble.ts",
+    [/\bshareApprovalDeps\s*\(\s*shareConsent\b/, /\bbindShareConsentSend\s*\(\s*shareConsent\b/],
+  ],
+  [
+    "packages/gateway/src/platform/assemble/federation-boot.ts",
+    [/requestApproval\s*:\s*forwardShareApproval\s*\(\s*shareConsent\b/],
+  ],
+]);
+
+// The share broker never broadcasts: its requests go only through the origin-aware targeted send, so a
+// preview never reaches another connection (an outside agent included). Its broadcast methods may not be
+// named outside tests.
+const D21_SHARE_BROADCAST_RE = /\bshareConsent\s*\.\s*(?:setBroadcast|request|requestVerdict)\s*\(/;
 
 export function checkShareConsentBrokerConfinement(files: readonly FileEntry[]): Violation[] {
   const out: Violation[] = [];
   for (const f of files) {
     if (f.relPath.endsWith(".test.ts")) continue;
-    // (B) the boot site must feed the owner broker, not an arbitrary approval thunk.
-    if (f.relPath === D21_CONSENT_WIRING_FILE) {
-      if (!D21_CONSENT_RE.test(stripComments(f.contents))) {
+    const plain = stripComments(f.contents).split("\n");
+    for (let i = 0; i < plain.length; i++) {
+      if (D21_SHARE_BROADCAST_RE.test(plain[i] ?? "")) {
+        out.push({
+          rule: "D21-share-consent-broadcast",
+          file: f.relPath,
+          line: i + 1,
+          snippet: (f.contents.split("\n")[i] ?? "").trim(),
+        });
+      }
+    }
+    // (B) the wiring must feed the origin-aware owner broker, not an arbitrary approval thunk.
+    const required = D21_CONSENT_WIRING.get(f.relPath);
+    if (required !== undefined) {
+      const code = stripComments(f.contents);
+      const missing = required.filter((re) => !re.test(code));
+      if (missing.length > 0) {
         out.push({
           rule: "D21-share-consent-broker",
           file: f.relPath,
           line: 1,
-          snippet:
-            "assemble.ts must supply shareConsent.request as createShare's requestApproval (I27)",
+          snippet: `share consent must be wired through the origin-aware shareConsent broker (I27); missing ${missing.map((re) => re.source).join(", ")}`,
         });
       }
       continue;
@@ -169,8 +204,8 @@ export function checkWorkSnapshotConfinement(files: readonly FileEntry[]): Viola
 // Rule `chat-read-marker-confined`. A WRITE verb on `chat_read_marker` may appear only in the store
 // (`index/chat-read-marker-store.ts`) and the V92 DDL file; the store's upsert `setChatReadMarkerRows`
 // may be NAMED only by the store and `sync/sync-capabilities.ts`, and its removal
-// `deleteChatReadMarkersForService` only by the store and the two paths that delete a service's items
-// (`index/local-index.ts`, `commands/data-delete.ts`). Reads are unrestricted (the briefing reads the
+// `deleteChatReadMarkersForService` only by the store and the one list both owner erasures go through
+// (`index/service-erasure.ts`, rule `service-erasure`). Reads are unrestricted (the briefing reads the
 // table). So no syncable, agent, RPC or other store writes a marker: a syncable reaches it only
 // through the `setChatReadMarkers` capability, which binds the service (and only `slack` may call it).
 //
@@ -179,10 +214,7 @@ export function checkWorkSnapshotConfinement(files: readonly FileEntry[]): Viola
 // scan never visits the DDL file; it stays in the allow-list only so a synthetic file set can carry it.
 const D24_CRM_STORE = `${D24_WS_SRC}index/chat-read-marker-store.ts`;
 const D24_CRM_DDL = `${D24_WS_SRC}index/chat-read-marker-v92-sql.ts`;
-const D24_CRM_REMOVERS: readonly string[] = [
-  `${D24_WS_SRC}index/local-index.ts`,
-  `${D24_WS_SRC}commands/data-delete.ts`,
-];
+const D24_CRM_REMOVER = `${D24_WS_SRC}index/service-erasure.ts`;
 const D24_CRM_WRITE_RE =
   /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|DROP\s+TABLE|ALTER\s+TABLE)\s+(?:["'`[]?\w+["'`\]]?\s*\.\s*)?["'`[]?chat_read_marker\b/gi;
 const D24_CRM_SET_RE = /\bsetChatReadMarkerRows\b/g;
@@ -209,7 +241,7 @@ export function checkChatReadMarkerConfinement(files: readonly FileEntry[]): Vio
     if (f.relPath !== D24_CRM_STORE && f.relPath !== D24_WS_CAPABILITY) {
       for (const m of commentFree.matchAll(D24_CRM_SET_RE)) add(f, commentFree, m.index);
     }
-    if (f.relPath !== D24_CRM_STORE && !D24_CRM_REMOVERS.includes(f.relPath)) {
+    if (f.relPath !== D24_CRM_STORE && f.relPath !== D24_CRM_REMOVER) {
       for (const m of commentFree.matchAll(D24_CRM_DELETE_RE)) add(f, commentFree, m.index);
     }
   }
@@ -220,9 +252,8 @@ export function checkChatReadMarkerConfinement(files: readonly FileEntry[]): Vio
 // Rule `item-history-confined`. A WRITE verb on `item_history` may appear only in `index/item-history.ts`
 // (and the V94 DDL file); `recordItemUpsertHistory` / `recordItemDeleteHistory` are named only there and in
 // `index/item-store.ts` (`upsertIndexedItem`, `deleteItemByPrimaryKey`); `deleteItemHistoryForService` only
-// there, in `index/item-store.ts` (`deleteAllItemsForService`, which `LocalIndex.removeConnectorIndexData`
-// calls) and in `commands/data-delete.ts` (an owner erasure); `pruneItemHistory` only there and in
-// `index/item-history-retention.ts`. Reads are unrestricted (the reconstruction and the incident assembly
+// there and in `index/item-store.ts` (`deleteAllItemsForService`, which both owner erasures reach, rule
+// `service-erasure`); `pruneItemHistory` only there and in `index/item-history-retention.ts`. Reads are unrestricted (the reconstruction and the incident assembly
 // read the table). D46 has sub-rules (a), (b) and (d) after IC3: (a) confines `incident/**` (below, next to
 // D48), (d) confines the incident record tables, and (c) is reserved by the incident-engine spec for IC5.
 //
@@ -235,7 +266,6 @@ const D46_STORE = `${D46_SRC}index/item-history.ts`;
 const D46_DDL = `${D46_SRC}index/item-history-v94-sql.ts`;
 const D46_ITEM_STORE = `${D46_SRC}index/item-store.ts`;
 const D46_RETENTION = `${D46_SRC}index/item-history-retention.ts`;
-const D46_ERASERS: readonly string[] = [D46_ITEM_STORE, `${D46_SRC}commands/data-delete.ts`];
 const D46_WRITE_RE =
   /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|DELETE\s+FROM|UPDATE(?:\s+OR\s+\w+)?|DROP\s+TABLE(?:\s+IF\s+EXISTS)?|ALTER\s+TABLE)\s+(?:["'`[]?\w+["'`\]]?\s*\.\s*)?["'`[]?item_history\b/gi;
 const D46_RECORD_RE = /\brecordItem(?:Upsert|Delete)History\b/g;
@@ -263,7 +293,7 @@ export function checkItemHistoryConfinement(files: readonly FileEntry[]): Violat
     if (f.relPath !== D46_STORE && f.relPath !== D46_ITEM_STORE) {
       for (const m of commentFree.matchAll(D46_RECORD_RE)) add(f, commentFree, m.index);
     }
-    if (f.relPath !== D46_STORE && !D46_ERASERS.includes(f.relPath)) {
+    if (f.relPath !== D46_STORE && f.relPath !== D46_ITEM_STORE) {
       for (const m of commentFree.matchAll(D46_ERASE_RE)) add(f, commentFree, m.index);
     }
     if (f.relPath !== D46_STORE && f.relPath !== D46_RETENTION) {
@@ -278,8 +308,8 @@ export function checkItemHistoryConfinement(files: readonly FileEntry[]): Violat
 // in `incident/incident-store.ts` and the V100 DDL file; `upsertIncidentRecord` only there and in
 // `incident/assemble.ts` (the one assembler); `markRecordChecked` only there and in `incident/incident-engine.ts`;
 // `eraseIncidentRecordsForService` and `pruneIncidentRecords` only there and in `incident/incident-erasure.ts`;
-// `eraseIncidentDataForService` only in `incident/incident-erasure.ts` (its definition), `index/local-index.ts`
-// (`removeConnectorIndexData`) and `commands/data-delete.ts` (the two owner erasures);
+// `eraseIncidentDataForService` only in `incident/incident-erasure.ts` (its definition) and
+// `index/service-erasure.ts` (the one list both owner erasures go through);
 // `pruneIncidentRecordsWithBriefs` only there and in `incident/incident-retention.ts`. The pushed briefs built from
 // a record are deleted only through `deletePushedBriefsForErasure` (and counted through
 // `countPushedBriefsForErasure`), named only in `oncall-push/push-store.ts` and `incident/incident-erasure.ts`, and a
@@ -308,11 +338,7 @@ const D46D_IDENTIFIERS: readonly { readonly re: RegExp; readonly allowed: readon
   { re: /\bpruneIncidentRecords\b/g, allowed: [D46D_STORE, D46D_ERASURE] },
   {
     re: /\beraseIncidentDataForService\b/g,
-    allowed: [
-      D46D_ERASURE,
-      `${D46D_SRC}index/local-index.ts`,
-      `${D46D_SRC}commands/data-delete.ts`,
-    ],
+    allowed: [D46D_ERASURE, `${D46D_SRC}index/service-erasure.ts`],
   },
   { re: /\bpruneIncidentRecordsWithBriefs\b/g, allowed: [D46D_ERASURE, D46D_RETENTION] },
   { re: /\b(?:delete|count)PushedBriefsForErasure\b/g, allowed: [D46D_PUSH_STORE, D46D_ERASURE] },

@@ -11,35 +11,7 @@ import {
   urlFromFetchInput,
 } from "./connector-sync-test-helpers.ts";
 import { createDiscordSyncable } from "./discord-sync.ts";
-
-const ENABLED_VAULT = { "discord.enabled": "1", "discord.bot_token": "bot-tok" };
-
-/** A routing fetch fake: dispatch on the request path to a queued JSON response. */
-type RouteResponse = { status?: number; body: unknown };
-function routedFetch(routes: {
-  guilds?: RouteResponse;
-  channels?: (guildId: string) => RouteResponse;
-  messages?: (channelId: string) => RouteResponse;
-}): typeof fetch {
-  return (async (input: SyncTestFetchParams[0]): Promise<Response> => {
-    const u = urlFromFetchInput(input);
-    if (u.includes("/users/@me/guilds")) {
-      const r: RouteResponse = routes.guilds ?? { body: [] };
-      return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
-    }
-    const chMatch = u.match(/\/guilds\/([^/]+)\/channels/);
-    if (chMatch) {
-      const r: RouteResponse = (routes.channels ?? (() => ({ body: [] })))(chMatch[1] ?? "");
-      return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
-    }
-    const msgMatch = u.match(/\/channels\/([^/]+)\/messages/);
-    if (msgMatch) {
-      const r: RouteResponse = (routes.messages ?? (() => ({ body: [] })))(msgMatch[1] ?? "");
-      return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
-    }
-    return new Response("[]", { status: 200 });
-  }) as typeof fetch;
-}
+import { ENABLED_VAULT, routedFetch } from "./testing/discord-sync.test-helpers.ts";
 
 function authorFixture(
   id: string,
@@ -116,48 +88,6 @@ describeWithFetchRestore("discord-sync", () => {
     expect(row).toBeDefined();
   });
 
-  test("guild list 429 throws (rate-limit penalise path)", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { status: 429, body: { retry_after: 2 } } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
-  });
-
-  test("guild list non-ok status throws", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { status: 500, body: { message: "boom" } } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds 500/);
-  });
-
-  test("channel list 429 throws", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({
-      guilds: { body: [{ id: "g1" }] },
-      channels: () => ({ status: 429, body: {} }),
-    });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord channels 429/);
-  });
-
-  test("channel list non-ok status throws", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({
-      guilds: { body: [{ id: "g1" }] },
-      channels: () => ({ status: 403, body: {} }),
-    });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord channels 403/);
-  });
-
   test("channel list with a non-record entry skips it (filters to text channels only)", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = routedFetch({
@@ -181,19 +111,6 @@ describeWithFetchRestore("discord-sync", () => {
     expect(r.itemsUpserted).toBe(0);
   });
 
-  test("messages 429 throws", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({
-      guilds: { body: [{ id: "g1" }] },
-      channels: () => ({ body: [{ id: "c1", type: 0 }] }),
-      messages: () => ({ status: 429, body: {} }),
-    });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord messages 429/);
-  });
-
   test("messages non-ok status advances channel index without throwing", async () => {
     const db = createMemoryIndexDb();
     globalThis.fetch = routedFetch({
@@ -206,26 +123,14 @@ describeWithFetchRestore("discord-sync", () => {
     expect(r.itemsUpserted).toBe(0);
   });
 
-  test("messages non-array body advances channel index without throwing", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({
-      guilds: { body: [{ id: "g1" }] },
-      channels: () => ({ body: [{ id: "c1", type: 0 }] }),
-      messages: () => ({ body: { not: "an array" } }),
-    });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    const r = await sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null);
-    expect(r.itemsUpserted).toBe(0);
-  });
-
-  test("resumes from a saved cursor with an `after` watermark and clears it on empty page", async () => {
+  test("resumes from a saved cursor with an `after` watermark", async () => {
     const db = createMemoryIndexDb();
     let messagesUrl = "";
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
       if (u.includes("/channels/c1/messages")) {
         messagesUrl = u;
-        return new Response("[]", { status: 200 }); // empty page → clears lastMsgByChannel
+        return new Response("[]", { status: 200 });
       }
       return new Response("[]", { status: 200 });
     }) as typeof fetch;
@@ -245,159 +150,6 @@ describeWithFetchRestore("discord-sync", () => {
     );
     expect(r.itemsUpserted).toBe(0);
     expect(messagesUrl).toContain("after=999");
-  });
-
-  test("malformed cursor falls back to a fresh fetch", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { body: [] } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"),
-      "nimbus-dsc1:!!!not-base64-json",
-    );
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-dsc1:");
-  });
-
-  // ─── decodeCursor: each invalid-shape arm falls back to a fresh fetch ────────
-  const badCursorStates: Array<{ name: string; state: unknown }> = [
-    {
-      name: "guildIds not an array",
-      state: {
-        guildIds: "x",
-        guildIndex: 0,
-        channelIds: [],
-        channelIndex: 0,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "guildIds has a non-string",
-      state: {
-        guildIds: [1],
-        guildIndex: 0,
-        channelIds: [],
-        channelIndex: 0,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "guildIndex negative",
-      state: {
-        guildIds: [],
-        guildIndex: -1,
-        channelIds: [],
-        channelIndex: 0,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "guildIndex not integer",
-      state: {
-        guildIds: [],
-        guildIndex: 1.5,
-        channelIds: [],
-        channelIndex: 0,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "channelIds not an array",
-      state: {
-        guildIds: [],
-        guildIndex: 0,
-        channelIds: "x",
-        channelIndex: 0,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "channelIds has a non-string",
-      state: {
-        guildIds: [],
-        guildIndex: 0,
-        channelIds: [2],
-        channelIndex: 0,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "channelIndex negative",
-      state: {
-        guildIds: [],
-        guildIndex: 0,
-        channelIds: [],
-        channelIndex: -2,
-        lastMsgByChannel: {},
-      },
-    },
-    {
-      name: "lastMsgByChannel is an array (ignored)",
-      state: { guildIds: [], guildIndex: 0, channelIds: [], channelIndex: 0, lastMsgByChannel: [] },
-    },
-    {
-      name: "lastMsgByChannel has non-string value (skipped)",
-      state: {
-        guildIds: [],
-        guildIndex: 0,
-        channelIds: [],
-        channelIndex: 0,
-        lastMsgByChannel: { c: 5 },
-      },
-    },
-    { name: "payload is an array (not an object)", state: ["not", "an", "object"] },
-  ];
-
-  for (const bc of badCursorStates) {
-    test(`decodeCursor falls back to fresh fetch: ${bc.name}`, async () => {
-      const db = createMemoryIndexDb();
-      globalThis.fetch = routedFetch({ guilds: { body: [] } });
-      const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-      const encoded = `nimbus-dsc1:${Buffer.from(JSON.stringify(bc.state)).toString("base64")}`;
-      const r = await sync.sync(
-        syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"),
-        encoded,
-      );
-      expect(r.itemsUpserted).toBe(0);
-      expect(r.cursor).toContain("nimbus-dsc1:");
-    });
-  }
-
-  test("retry_after as a numeric string is honored on a guilds 429", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { status: 429, body: { retry_after: "3.5" } } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
-  });
-
-  test("retry_after as a non-numeric string defaults to 1s on a guilds 429", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { status: 429, body: { retry_after: "soon" } } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
-  });
-
-  test("guilds 429 with a non-object body defaults retry to 1s", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { status: 429, body: "plain text" } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
-  });
-
-  test("non-JSON guilds body still surfaces as a non-array error", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = (async (): Promise<Response> =>
-      new Response("not json at all", { status: 200 })) as unknown as typeof fetch;
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds/);
   });
 
   test("message with an author lacking names titles as 'unknown' display name", async () => {
@@ -437,72 +189,6 @@ describeWithFetchRestore("discord-sync", () => {
     const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
     const r = await sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null);
     expect(r.itemsUpserted).toBeGreaterThanOrEqual(1);
-  });
-
-  test("empty guildId in cursor is skipped (advances guildIndex)", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ channels: () => ({ body: [] }) });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    const cursorState = {
-      guildIds: ["", "g2"],
-      guildIndex: 0,
-      channelIds: [],
-      channelIndex: 0,
-      lastMsgByChannel: {},
-    };
-    const encoded = `nimbus-dsc1:${Buffer.from(JSON.stringify(cursorState)).toString("base64")}`;
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"),
-      encoded,
-    );
-    expect(r.itemsUpserted).toBe(0);
-  });
-
-  test("empty channelId in cursor is skipped (advances channelIndex)", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ messages: () => ({ body: [] }) });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    const cursorState = {
-      guildIds: ["g1"],
-      guildIndex: 0,
-      channelIds: ["", "c2"],
-      channelIndex: 0,
-      lastMsgByChannel: {},
-    };
-    const encoded = `nimbus-dsc1:${Buffer.from(JSON.stringify(cursorState)).toString("base64")}`;
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"),
-      encoded,
-    );
-    expect(r.itemsUpserted).toBe(0);
-  });
-
-  test("channelIndex past the end of channelIds advances the guild", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ channels: () => ({ body: [] }) });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    const cursorState = {
-      guildIds: ["g1"],
-      guildIndex: 0,
-      channelIds: ["c1"],
-      channelIndex: 5, // past end
-      lastMsgByChannel: {},
-    };
-    const encoded = `nimbus-dsc1:${Buffer.from(JSON.stringify(cursorState)).toString("base64")}`;
-    const r = await sync.sync(
-      syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"),
-      encoded,
-    );
-    expect(r.itemsUpserted).toBe(0);
-  });
-
-  test("guilds 429 with a boolean retry_after defaults retry to 1s", async () => {
-    const db = createMemoryIndexDb();
-    globalThis.fetch = routedFetch({ guilds: { status: 429, body: { retry_after: true } } });
-    const sync = createDiscordSyncable({ ensureDiscordMcpRunning: async () => {} });
-    await expect(
-      sync.sync(syncTestContext(db, createStubVault(ENABLED_VAULT), "discord"), null),
-    ).rejects.toThrow(/Discord guilds 429/);
   });
 
   test("message with non-string content + an over-long author display name", async () => {

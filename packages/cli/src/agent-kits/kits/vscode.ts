@@ -23,7 +23,14 @@ import {
   overrideDir,
   serverArgs,
 } from "../kit-types.ts";
-import { childObject, editJsonFile, hasBlock, jsonAt, upsertBlock } from "../plan-files.ts";
+import {
+  childObject,
+  editJsonFile,
+  hasBlock,
+  hasNimbusMcpServer,
+  jsonAt,
+  upsertBlock,
+} from "../plan-files.ts";
 import { renderInstructions, STEER_TABLE_VERSION } from "../steer-table.ts";
 import { NO_USER_STEERING } from "./cursor.ts";
 
@@ -56,7 +63,7 @@ export function planVscode(env: KitEnv, scope: KitScope): KitPlan {
                 tools: ["*"],
               };
             }),
-          (b) => jsonAt(b, ["mcpServers", "nimbus"]) !== undefined,
+          hasNimbusMcpServer,
         ),
       ],
       manual: [],

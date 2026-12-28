@@ -57,6 +57,12 @@ export interface CaptureGateDeps {
    * nothing else, so no request-derived string can reach the owner's toast. A throw is swallowed.
    */
   onActionProposed?(pending: number): void;
+  /**
+   * Called after the action queue changed and the change committed: an action queued, declined,
+   * or claimed by an approval. A count and the earliest expiry only; a throw is swallowed. Feeds
+   * `approvals.changed`, sent to the connections that may read the queue.
+   */
+  onActionQueueChanged?(snapshot: { pending: number; nextExpiresAt: number | null }): void;
 }
 
 /** The answer of {@link CaptureGateDeps.verifyActionDefinition}. */
@@ -105,6 +111,7 @@ export interface CaptureStatus {
   readonly proposableActionTypes: readonly string[];
   readonly actionPending: number;
   readonly actionMaxPending: number;
+  readonly approveIn: "anywhere" | "desktop";
   readonly actionTtlHours: number;
   readonly actionExpiringWithinHour: number;
   readonly disabledReason?: string;

@@ -1,12 +1,17 @@
 // Phase 10 FO2 acceptance (spec section 1), over real SQLite, the real SyncScheduler and a fake
 // connector session. The reply rows are documentation-shaped fixtures: nothing here calls the real
 // Vantage API and the "token" is a made-up string.
+
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import pino from "pino";
 import { runDataDelete } from "../../../src/commands/data-delete.ts";
 import { clearConnectorVaultSecretKeys } from "../../../src/connectors/connector-secrets-manifest.ts";
 import { __setFinopsSessionRunnerForTest } from "../../../src/connectors/finops-sync-transport.ts";
+import {
+  vantageCostKitRecommendations,
+  vantageCostKitRows,
+} from "../../../src/connectors/testing/cost-kit-test-helpers.ts";
 import { createVantageSyncable } from "../../../src/connectors/vantage-sync.ts";
 import { SqliteEmbeddingPipeline } from "../../../src/embedding/pipeline.ts";
 import { DAY_MS, seriesKeyOf, startOfUtcDay } from "../../../src/finops/cost-item-contract.ts";
@@ -54,7 +59,13 @@ function fakeConnector(replies: () => { costs: unknown[]; recommendations: unkno
       call: async (toolId, args) => {
         seen.push({ toolId, args: args as Record<string, unknown> });
         const r = replies();
-        const items = toolId === "vantage_cost_list" ? r.costs : r.recommendations;
+        // The connector (0.27) converts Vantage's rows before they reach the gateway; this test keeps
+        // writing vendor-shaped rows, so convert them as the connector would with `vantage.group_by = service`,
+        // the grouping every test here configures.
+        const items =
+          toolId === "vantage_cost_list"
+            ? vantageCostKitRows(r.costs, ["service"])
+            : vantageCostKitRecommendations(r.recommendations);
         return { content: [{ type: "text", text: JSON.stringify({ items, nextCursor: null }) }] };
       },
     }),

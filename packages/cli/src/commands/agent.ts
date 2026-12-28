@@ -49,7 +49,7 @@ export const NOT_A_BOUNDARY =
  * that no kit prevents.
  */
 export const OUTSIDE_THE_DOOR =
-  "An agent with a shell can run `nimbus approvals <id>` itself and, until desktop approval ships, can still approve its own proposals. " +
+  "An agent with a shell can run `nimbus approvals <id>` itself and approve its own proposals there. " +
   "It can also run any command its harness allows with the credentials already on this machine (gh, aws, kubectl, cloud logins, SSH keys, tokens in the environment), write files and reach the network. " +
   "A rule that matches a command's first words does not see the same command inside a script, under another spelling, behind an alias or as an HTTP call from a language runtime.";
 

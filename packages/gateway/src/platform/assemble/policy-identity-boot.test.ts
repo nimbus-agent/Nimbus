@@ -8,6 +8,7 @@ import { makeInMemoryVault } from "../../../test/helpers/in-memory-vault.ts";
 import { rmDirWithRetry } from "../../../test/helpers/rm-dir-with-retry.ts";
 import { loadNimbusAuditFromConfigDir } from "../../config/nimbus-toml.ts";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
+import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
@@ -22,6 +23,7 @@ import { generateEd25519Keypair } from "../../util/ed25519.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { HttpSidecarOpts } from "./http-sidecar.ts";
 import {
+  bindPolicyIpc,
   bootIdentityIntoIpcOpts,
   bootPolicyGateWithConnectorAllowlist,
   buildPolicyRpcCtx,
@@ -125,9 +127,10 @@ describe("bootPolicyGateWithConnectorAllowlist (I22)", () => {
     expect(boot.isConnectorAllowed("slack")).toBe(false);
     expect(boot.policyGate.enforced().retentionDays).toBe(365);
 
-    // Every catalog connector but github, plus the gateway's own Trivy connector (I22).
+    // Every catalog connector but github and the retired google_photos, plus the gateway's own
+    // Trivy connector (I22).
     expect(auditCount("policy.connector.blocked")).toBe(
-      CONNECTOR_SERVICE_IDS.filter((id) => id !== "github").length + 1,
+      CONNECTOR_SERVICE_IDS.filter((id) => id !== "github" && !isRetiredConnector(id)).length + 1,
     );
     const rows = db
       .query("SELECT action_json FROM audit_log WHERE action_type = 'policy.connector.blocked'")
@@ -278,6 +281,24 @@ describe("bootIdentityIntoIpcOpts", () => {
       }),
     ).toBeUndefined();
     expect(httpOpts.resolveScimToken).toBeUndefined();
+  });
+});
+
+describe("bindPolicyIpc", () => {
+  test("sets the policy RPC seam and hands panic the SAME store and gate the gateway enforces with", () => {
+    const boot = bootPolicyGateWithConnectorAllowlist(db, root, loadNimbusAuditFromConfigDir(root));
+    const ipcOpts = {} as unknown as IpcOpts;
+    bindPolicyIpc(ipcOpts, {
+      db,
+      vault,
+      localIndex: new LocalIndex(db),
+      policyStore: boot.policyStore,
+      policyGate: boot.policyGate,
+      identityBoot: undefined,
+    });
+    expect(ipcOpts.policyRpcCtx?.isAnchor).toBe(true);
+    expect(ipcOpts.panicPolicy?.store).toBe(boot.policyStore);
+    expect(ipcOpts.panicPolicy?.gate).toBe(boot.policyGate);
   });
 });
 

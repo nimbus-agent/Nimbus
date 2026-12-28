@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import type { QuorumRule } from "../config/nimbus-toml.ts";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { encodeBase64 } from "../util/base64.ts";
 import { generateEd25519Keypair } from "../util/ed25519.ts";
@@ -97,7 +98,7 @@ describe("computeEnforced — monotonic stricter", () => {
 
   test("an UNGOVERNED gate reports a zero floor, not its local baseline", () => {
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     const gate = new PolicyGate(new PolicyStore(db), baseline);
     expect(gate.enforced().retentionDays).toBe(7);
     expect(gate.enforced().retentionMinDays).toBe(0);
@@ -248,7 +249,7 @@ describe("computeEnforced — monotonic stricter", () => {
 describe("PolicyGate", () => {
   function freshStore(): PolicyStore {
     const db = new Database(":memory:");
-    runIndexedSchemaMigrations(db, 36);
+    runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
     return new PolicyStore(db);
   }
 

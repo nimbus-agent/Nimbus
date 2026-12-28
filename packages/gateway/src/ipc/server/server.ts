@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { existsSync, unlinkSync } from "node:fs";
 import type net from "node:net";
 import { platform } from "node:os";
+import { maskOutbound } from "../../guard/mask-boundaries.ts";
+import { redactHoneytokensIn } from "../../honeytoken/match.ts";
+import { caughtHoneytoken } from "../../honeytoken/report.ts";
 import type { Updater } from "../../updater/updater.ts";
+import { isOwnerReadKind, isOwnerWriteKind } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
@@ -16,6 +20,7 @@ import {
   isRequest,
   type JsonRpcId,
   type JsonRpcNotification,
+  type JsonRpcOutbound,
   type JsonRpcRequest,
 } from "../jsonrpc.ts";
 import { channelUnproven } from "../proof/channel-unproven.ts";
@@ -24,7 +29,7 @@ import {
   defaultProofKeyPublisher,
   stderrProofLog,
 } from "../proof/ipc-proof-server.ts";
-import { SECRET_IPC_METHODS } from "../proof/secret-ipc-methods.ts";
+import { needsProvenConnection } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
@@ -43,6 +48,7 @@ import {
 } from "./context.ts";
 import { demoRefusal } from "./demo-gate.ts";
 import {
+  cancelSecurityScansOf,
   tryDispatchAutomationRpc,
   tryDispatchConnectorRpc,
   tryDispatchDiagnosticsRpc,
@@ -62,12 +68,14 @@ import {
 } from "./inline-handlers.ts";
 import type { BunSessionData, CreateIpcServerOptions } from "./options.ts";
 import { RpcMethodError } from "./rpc-error.ts";
+import { RunningRequests } from "./running-requests.ts";
 import {
   chmodListenSocketBestEffort,
   ensureListenFolderPrivate,
   removeStaleUnixSocketIfPresent,
   startBunUnixListener,
   startWin32NetServer,
+  win32FaultText,
 } from "./socket-listeners.ts";
 import { rpcVaultOrMethodNotFound } from "./vault-dispatch.ts";
 
@@ -105,7 +113,8 @@ export function createIpcServer(
   const clientKinds = options.clientKinds ?? new ClientKindStore();
   const proofLog = options.proofLog ?? stderrProofLog;
   const proof = createIpcProofServer(
-    options.proofKey ?? defaultProofKeyPublisher(options.dataDir, options.listenPath, proofLog),
+    options.proofKey ??
+      defaultProofKeyPublisher(options.runtimeDir ?? options.dataDir, options.listenPath, proofLog),
     proofLog,
   );
   const consentImpl = new ConsentCoordinatorImpl((clientId) => {
@@ -114,6 +123,7 @@ export function createIpcServer(
   });
 
   const streamRegistry = createStreamRegistry();
+  const runningRequests = new RunningRequests();
 
   let bunListener: ReturnType<typeof Bun.listen<BunSessionData>> | undefined;
   let netServer: net.Server | undefined;
@@ -148,8 +158,13 @@ export function createIpcServer(
     let sent = 0;
     for (const [clientId, session] of sessions) {
       if (clientKinds.get(clientId) !== kind) continue;
-      session.writeNotification({ jsonrpc: "2.0", method, params });
-      sent += 1;
+      // One dying socket must not stop the send to the rest of that kind.
+      try {
+        session.writeNotification({ jsonrpc: "2.0", method, params });
+        sent += 1;
+      } catch {
+        // that connection is going away; its close handler cleans up
+      }
     }
     return sent;
   }
@@ -168,20 +183,50 @@ export function createIpcServer(
     broadcastNotification,
     notifyClient,
     notifyClientsOfKind,
+    countClientsOfKind: (kind) => clientKinds.count(kind),
+    runningRequests,
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,
     getClientKind: (clientId: string) => clientKinds.get(clientId),
   };
 
+  /**
+   * I67: the kind is read when the frame is written, so a connection that has not declared an owner kind
+   * (`unknown`) is masked, and one that declares `cli`/`ui`/`editor` is served as is from then on. With no
+   * local index there are no fingerprints, and boot sets the guard context only from the index.
+   */
+  function outboundFor(clientId: string, msg: JsonRpcOutbound): JsonRpcOutbound {
+    const kind = clientKinds.get(clientId);
+    // I69: only the owner's own proven client may be shown a planted decoy (a local file they indexed).
+    const isOwner = isOwnerWriteKind(kind) && proof.isProven(clientId);
+    const shown = isOwner ? msg : redactHoneytokensIn(msg);
+    if (isOwnerReadKind(kind)) return shown;
+    const db = options.localIndex?.rawDb;
+    return db === undefined ? shown : maskOutbound(db, shown);
+  }
+
   function attachSession(write: SessionWrite): ClientSession {
     const clientId = randomUUID();
-    const session = new ClientSession(clientId, write, handleRpc, (cid) => {
-      sessions.delete(cid);
-      clientKinds.forget(cid);
-      proof.forget(cid);
-      consentImpl.onClientDisconnect(cid);
-      options.onClientDisconnected?.(cid);
-    });
+    const session = new ClientSession(
+      clientId,
+      write,
+      handleRpc,
+      (cid) => {
+        sessions.delete(cid);
+        clientKinds.forget(cid);
+        proof.forget(cid);
+        consentImpl.onClientDisconnect(cid);
+        cancelSecurityScansOf(cid);
+        options.onClientDisconnected?.(cid);
+      },
+      // The method name is the gateway's own; the notification's content is never logged.
+      (method, reason) => {
+        const why = reason === "frame-limit" ? "over the frame limit" : "that could not be masked";
+        process.stderr.write(`ipc: a ${method} notification ${why} was not sent\n`);
+      },
+    );
+    // I67: every outbound frame of this session passes through `outboundFor`, from its first byte.
+    session.setOutboundTransform((msg) => outboundFor(clientId, msg));
     sessions.set(clientId, session);
     options.onClientConnected?.(clientId);
     return session;
@@ -204,7 +249,9 @@ export function createIpcServer(
     const id: JsonRpcId = req.id;
 
     try {
-      const result = await dispatchMethod(clientId, session, req);
+      const result = await runningRequests.track(clientId, req.method, () =>
+        dispatchMethod(clientId, session, req),
+      );
       session.writeOutbound({ jsonrpc: "2.0", id, result });
     } catch (e) {
       if (e instanceof RpcMethodError) {
@@ -226,6 +273,11 @@ export function createIpcServer(
     const { method } = req;
     const params = req.params;
 
+    // I69: refused with nothing said. The commit check looks at its own lines, so it can name them.
+    if (method !== "guard.checkStaged" && caughtHoneytoken({ method, params }, "ipc", method)) {
+      throw new RpcMethodError(-32603, "Internal error");
+    }
+
     // I41 clause (6): a demo-rooted gateway refuses writes that would bring real credentials or
     // real data into a root labelled "not your data". The one routing choke point: the refused
     // methods are spread across four dispatchers.
@@ -244,7 +296,7 @@ export function createIpcServer(
 
     // I62: a secret-carrying method runs only on a connection that completed the key-file proof.
     // Before any routing, so no dispatcher below can be reached unproven.
-    if (SECRET_IPC_METHODS.has(method) && !proof.isProven(clientId)) {
+    if (needsProvenConnection(method) && !proof.isProven(clientId)) {
       throw channelUnproven();
     }
 
@@ -373,7 +425,7 @@ export function createIpcServer(
             event: `pipe_server_${fault.event}`,
             listenPath: options.listenPath,
             err: fault.error === undefined ? null : String(fault.error.stack ?? fault.error),
-            msg: `IPC named-pipe server ${fault.event} after listen — clients will see ENOENT`,
+            msg: win32FaultText(fault),
           })}\n`,
         );
       });
@@ -411,10 +463,10 @@ export function createIpcServer(
       broadcastNotification(method, params);
     },
     notify(clientId: string, method: string, params: Record<string, unknown>): boolean {
-      const session = sessions.get(clientId);
-      if (session === undefined) return false;
-      session.writeNotification({ jsonrpc: "2.0", method, params });
-      return true;
+      return notifyClient(clientId, method, params);
+    },
+    notifyKind(kind: ClientKind, method: string, params: Record<string, unknown>): number {
+      return notifyClientsOfKind(kind, method, params);
     },
     async start(): Promise<void> {
       // The key is staged before the bind and moved into place right after it (design §5.1): a

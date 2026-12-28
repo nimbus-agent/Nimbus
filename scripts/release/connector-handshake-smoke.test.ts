@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { installedConnectorSource } from "../../packages/gateway/src/connectors/testing/installed-connector-source.ts";
 import {
   DUMMY_ENV,
   EXPECTED_SERVER_NAME,
@@ -101,6 +102,17 @@ describe("explainNoAnswer", () => {
     expect(why).toContain("GITHUB_PAT is not set");
   });
 
+  test("a refusal that names several variables at once is a credential refusal too", () => {
+    // The form connectors 0.37.2 print when a connector reads its variables together.
+    const why = explainNoAnswer(
+      "initialize",
+      "nimbus-gateway: IMAP_HOST, IMAP_USERNAME and IMAP_PASSWORD are not set\n",
+      2,
+      false,
+    );
+    expect(why).toContain("missing credential");
+  });
+
   test("distinguishes a timeout, a silent exit and a crash", () => {
     expect(explainNoAnswer("initialize", "", null, true)).toContain("no initialize response");
     expect(explainNoAnswer("initialize", "", 0, false)).toBe(
@@ -118,21 +130,14 @@ describe("main", () => {
   });
 
   test("the github dummy env var is the one the INSTALLED connector package actually reads", () => {
-    // Resolved from the gateway workspace, which is the package that depends on the connectors.
-    const pkgJson = Bun.resolveSync(
-      "@nimbus-dev/connectors/package.json",
-      join(import.meta.dir, "..", "..", "packages", "gateway"),
-    );
-    const src = readFileSync(
-      join(dirname(pkgJson), "connectors", "github", "src", "tools.ts"),
-      "utf8",
-    );
+    const src = installedConnectorSource("github");
     for (const name of Object.keys(DUMMY_ENV["github"] ?? {})) {
       expect(src).toContain(`requireProcessEnv("${name}")`);
     }
   });
 
   test("the expected github server name is the one the INSTALLED connector package declares", () => {
+    // Resolved from the gateway workspace, which is the package that depends on the connectors.
     const pkgJson = Bun.resolveSync(
       "@nimbus-dev/connectors/package.json",
       join(import.meta.dir, "..", "..", "packages", "gateway"),

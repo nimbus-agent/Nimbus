@@ -1,4 +1,5 @@
 // packages/gateway/src/share/share-forward.ts
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import type { ShareFile } from "./share-format.ts";
 import { verifyShareBytes } from "./share-format.ts";
 import { appendForwardingHop } from "./share-forwarding.ts";
@@ -14,7 +15,12 @@ export interface ForwardShareDeps {
   readonly label: string;
   readonly loadShare: (contentHash: string) => ShareFile | undefined;
   readonly shareKeypair: () => Promise<{ privkeyB64: string; pubkeyB64: string }>;
-  readonly requestApproval: (preview: unknown, redactionSet: readonly string[]) => Promise<boolean>;
+  /** The owner's approval; `destination` is the recipient as the owner named it. */
+  readonly requestApproval: (
+    preview: unknown,
+    redactionSet: readonly string[],
+    share: { readonly contentHash: string; readonly destination: string },
+  ) => Promise<boolean>;
   readonly lookupPeer: (recipientPubkey: string) => ForwardPeer | undefined;
   readonly deliver: (share: ShareFile, peer: ForwardPeer) => Promise<void>;
   readonly queuePending: (recipientPubkey: string, share: ShareFile) => void;
@@ -27,6 +33,8 @@ export interface ForwardShareDeps {
 }
 
 export type ForwardOutcome =
+  /** No share with this content hash is stored here: the owner was not asked, nothing was sent. */
+  | { readonly status: "unknown_share" }
   | { readonly status: "rejected" }
   | { readonly status: "ok"; readonly delivered: boolean; readonly contentHash: string };
 
@@ -38,11 +46,15 @@ export type ForwardOutcome =
  * a not-yet-paired recipient is queued in `share_inbox` (drained on first pair, spec §9.4).
  */
 export async function forwardShare(
-  req: { contentHash: string; recipientPubkey: string },
+  req: { contentHash: string; recipientPubkey: string; recipientLabel?: string },
   deps: ForwardShareDeps,
 ): Promise<ForwardOutcome> {
   const share = deps.loadShare(req.contentHash);
-  if (share === undefined) return { status: "rejected" };
+  if (share === undefined) return { status: "unknown_share" };
+  // I69: the hop this gateway adds holds its own label.
+  if (caughtHoneytoken([share, deps.label], "share", "share.forward")) {
+    return { status: "rejected" };
+  }
 
   const preview = {
     contentHash: share.contentHash,
@@ -50,7 +62,10 @@ export async function forwardShare(
     hops: share.forwarding.hops,
     recipientPubkey: req.recipientPubkey,
   };
-  const approved = await deps.requestApproval(preview, share.body.redactionSet);
+  const approved = await deps.requestApproval(preview, share.body.redactionSet, {
+    contentHash: share.contentHash,
+    destination: req.recipientLabel ?? req.recipientPubkey,
+  });
   const ts = deps.now();
   if (!approved) {
     deps.recordAudit({
@@ -75,23 +90,26 @@ export async function forwardShare(
 
   const peer = deps.lookupPeer(req.recipientPubkey);
   let delivered = false;
-  if (peer === undefined) {
-    deps.queuePending(req.recipientPubkey, forwarded);
-  } else {
-    await deps.deliver(forwarded, peer);
-    delivered = true;
+  try {
+    if (peer === undefined) {
+      deps.queuePending(req.recipientPubkey, forwarded);
+    } else {
+      await deps.deliver(forwarded, peer);
+      delivered = true;
+    }
+  } finally {
+    // Also when the peer cannot be reached: the approval and the attempt stay on record.
+    deps.recordAudit({
+      actionType: "share.publish",
+      hitlStatus: "approved",
+      actionJson: JSON.stringify({
+        forward: preview,
+        delivered,
+        hops: forwarded.forwarding.hops,
+      }),
+      timestamp: ts,
+    });
   }
-
-  deps.recordAudit({
-    actionType: "share.publish",
-    hitlStatus: "approved",
-    actionJson: JSON.stringify({
-      forward: preview,
-      delivered,
-      hops: forwarded.forwarding.hops,
-    }),
-    timestamp: ts,
-  });
   return { status: "ok", delivered, contentHash: share.contentHash };
 }
 

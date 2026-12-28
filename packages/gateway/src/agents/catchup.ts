@@ -56,9 +56,27 @@ function unresolvedIdentityGap(): GapNote {
   return {
     category: "missing_user_identity",
     detail:
-      "Could not resolve the current user — no override / git email / OS username matched a known person.",
+      "Could not resolve the current user — no override / git email / connected GitHub account / OS username matched a known person.",
     remediation:
       "Set `[user] me_person_id` in your active profile's nimbus.toml, or run `nimbus people search <you>` to find your person id.",
+  };
+}
+
+/** Named when `--service` is no source with indexed items: an empty digest would read as a quiet week. */
+function unknownSourceGap(db: Database, service: string): GapNote | null {
+  if (db.query("SELECT 1 FROM item WHERE service = ? LIMIT 1").get(service) !== null) return null;
+  const known = db.query("SELECT DISTINCT service FROM item ORDER BY service").all() as {
+    service: string;
+  }[];
+  return {
+    category: "missing_connector",
+    detail:
+      `\`${service}\` is not a source with indexed items, so nothing can be listed. Here \`--service\` ` +
+      "names a connected source, not a `[ci.service.<id>]` entry of `nimbus.toml`.",
+    remediation:
+      known.length === 0
+        ? "Connect a source first: `nimbus connector auth <name>`."
+        : `Use one of: ${known.map((k) => k.service).join(", ")}.`,
   };
 }
 
@@ -170,6 +188,8 @@ export async function runCatchup(input: CatchupInput, ctx: CatchupContext): Prom
   let sections = scoreAndGroup(windowItems, involvement);
   if (input.service !== undefined) {
     sections = sections.filter((s) => s.serviceId === input.service);
+    const gap = unknownSourceGap(ctx.db, input.service);
+    if (gap !== null) preflightGaps.push(gap);
   }
 
   return {
@@ -360,6 +380,15 @@ function subCollaborators(db: Database, selfPersonId: string | null): SubAgentRe
   return { collaboratorPersonIds: rows.map((r) => r.person_id) };
 }
 
+/**
+ * Item types that describe what a repository HOLDS, not something that happened. The local code
+ * index stamps a dependency with the time of each sync, and a symbol or an import with its file's
+ * modification time, so they always fall inside the window, and a digest of "what happened while you were away"
+ * listed `typescript@^7.0.2` and `childExitCode (function)` as activity. A commit is the event
+ * that changed them, and commits stay.
+ */
+const INVENTORY_TYPES: readonly string[] = ["code_import", "code_symbol", "dependency"];
+
 function subWindowItems(db: Database, sinceMs: number): SubAgentResult {
   const sinceCutoff = Date.now() - sinceMs;
   const rows = db
@@ -371,9 +400,10 @@ function subWindowItems(db: Database, sinceMs: number): SubAgentResult {
               author_id
          FROM item
          WHERE modified_at >= ?
+           AND type NOT IN (${INVENTORY_TYPES.map(() => "?").join(", ")})
          ORDER BY service ASC, modified_at DESC`,
     )
-    .all(sinceCutoff) as Array<{
+    .all(sinceCutoff, ...INVENTORY_TYPES) as Array<{
     id: string;
     service: string;
     title: string;

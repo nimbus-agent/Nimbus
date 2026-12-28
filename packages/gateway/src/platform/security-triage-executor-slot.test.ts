@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readSplitModule } from "../../test/helpers/security-invariants.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import {
   createSecurityTriageExecutorSlot,
@@ -36,11 +37,13 @@ describe("the security triage executor slot", () => {
     expect(asm).toContain("securityTriageExecutor: securityTriage.make,");
   });
 
-  test("gateway-main binds it only on a non-demo gateway, with human-only consent on the asking client (I41, I20)", () => {
+  test("gateway-main binds it only on a non-demo gateway, with human-only consent on the asking client (I41, I20)", async () => {
     const main = read("gateway-main.ts");
     const bind = main.indexOf("platform.bindSecurityTriageExecutor(");
     expect(bind).toBeGreaterThan(-1);
-    expect(main.split("platform.bindSecurityTriageExecutor(")).toHaveLength(2);
+    // Once over the entry file and every module split out of it.
+    const whole = await readSplitModule("packages/gateway/src/gateway-main.ts");
+    expect(whole.split("platform.bindSecurityTriageExecutor(")).toHaveLength(2);
     // The enclosing block is the demo guard (the last `if (` before the binding).
     const guard = main.lastIndexOf("if (", bind);
     expect(main.slice(guard, guard + 40)).toContain("if (platform.paths.demo !== true) {");

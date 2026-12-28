@@ -1,6 +1,8 @@
+import type { AccessReviewBrief } from "./access-review-types.ts";
 import type { BriefingBrief } from "./briefing-types.ts";
 import type { ChangelogBrief } from "./changelog-types.ts";
 import type { DecisionsBrief } from "./decisions-types.ts";
+import type { DepsUpdateBrief } from "./deps-types.ts";
 import type { ExcellenceBrief } from "./excellence-types.ts";
 import type {
   CatchupBrief,
@@ -23,9 +25,12 @@ import type {
 import type { NegotiateBrief } from "./negotiate-types.ts";
 import type { OncallBrief } from "./oncall-types.ts";
 import type { OwnershipBrief } from "./ownership-types.ts";
+import type { PostureBrief } from "./posture-types.ts";
 import type { PremortemBrief } from "./premortem-types.ts";
+import type { SecurityIncidentBrief } from "./security-incident-types.ts";
 import type { SecurityBrief } from "./security-types.ts";
 import type { StandupBrief } from "./standup-types.ts";
+import type { SupplyChainBrief } from "./supply-chain-types.ts";
 import type { WhyBrief } from "./why-types.ts";
 
 export type SynthInput =
@@ -48,6 +53,11 @@ export type SynthInput =
   | OncallBrief
   | ExcellenceBrief
   | SecurityBrief
+  | SupplyChainBrief
+  | AccessReviewBrief
+  | PostureBrief
+  | SecurityIncidentBrief
+  | DepsUpdateBrief
   | BriefingBrief
   | IncidentBrief
   | IncidentDataBrief

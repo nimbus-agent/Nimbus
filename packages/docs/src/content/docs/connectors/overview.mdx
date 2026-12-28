@@ -5,13 +5,13 @@ sidebar:
   order: 0
 ---
 
-Nimbus ships its first-party MCP servers inside the Gateway binary. They are developed in their own repository, [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers), and published as the `@nimbus-dev/connectors` package that the Gateway bundles. Each connector syncs metadata into your local SQLite index; the Engine talks to connectors **only over MCP** (never direct cloud SDK calls from the Gateway).
+Nimbus ships its first-party MCP servers inside the Gateway binary. They are developed in their own repository, [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers), and published as the `@nimbus-dev/connectors` package that the Gateway bundles. Each connector syncs metadata and text into your local SQLite index; the Engine talks to connectors **only over MCP** (never direct cloud SDK calls from the Gateway).
 
 ### Authenticate
 
 ```bash
-nimbus connector auth github      # PAT → Vault
-nimbus connector auth google      # OAuth PKCE
+nimbus connector auth github --token <pat>   # PAT → Vault
+nimbus connector auth google_drive  # OAuth PKCE
 nimbus connector list
 nimbus connector sync github
 ```
@@ -20,16 +20,16 @@ nimbus connector sync github
 
 | Area | `service` id | Auth |
 |------|----------------|------|
-| Google | `google_drive`, `gmail`, `google_photos`, `google_calendar` | OAuth |
+| Google | `google_drive`, `gmail`, `google_calendar` | OAuth |
 | Microsoft | `onedrive`, `outlook`, `teams` | OAuth |
-| Dev | `github`, `gitlab`, `bitbucket` | PAT / OAuth |
+| Dev | `github`, `gitlab`, `bitbucket` | PAT / API token |
 | Work tracking | `linear`, `jira`, `notion`, `confluence` | API key / OAuth |
 | Chat | `slack`, `discord` (opt-in) | OAuth / bot token |
-| Security | `snyk`, `semgrep`, `sonarqube`, `wiz`, [`gitguardian`](/connectors/gitguardian/), … | API token / client credentials |
+| Security | `snyk`, `semgrep`, `sonarqube`, `wiz`, [`gitguardian`](/connectors/gitguardian/), [`okta`](/connectors/okta/), [`firehydrant`](/connectors/firehydrant/), … | API token / client credentials |
 | CI / cloud | `jenkins`, `github_actions`, `circleci`, `gitlab` (CI), `aws`, `azure`, `gcp`, `iac`, `kubernetes`, … | Tokens / CLI |
 
 Use `nimbus connector help` for the full command surface. Each connector's MCP server lives at `connectors/<name>/` in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers); the sync and indexing logic that fills your local index stays in the Gateway, under `packages/gateway/src/connectors/` in the main repository.
 
 ### Health
 
-Connectors report **health** (`healthy`, `degraded`, `error`, `rate_limited`, `unauthenticated`, `paused`). When you filter index search by `service`, the agent tools may include a **`connectorHealthCaveat`** field so the assistant can warn you if results may be incomplete. When search is **not** scoped to a single service, **`connectorHealthCaveats`** (a short list) may appear if several connectors in the result set are non-healthy.
+Connectors report **health** (`healthy`, `degraded`, `error`, `rate_limited`, `unauthenticated`, `paused`, `not_configured`). When you filter index search by `service`, the agent tools may include a **`connectorHealthCaveat`** field so the assistant can warn you if results may be incomplete. When search is **not** scoped to a single service, **`connectorHealthCaveats`** (a short list) may appear if several connectors in the result set are non-healthy.

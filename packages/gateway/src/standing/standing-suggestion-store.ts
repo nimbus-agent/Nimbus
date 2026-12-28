@@ -6,7 +6,7 @@
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 
-import { dbRun } from "../db/write.ts";
+import { dbRun, dbTransaction } from "../db/write.ts";
 
 /** The unit a streak counts: one write step of one workflow at one content hash. */
 export type StepKey = {
@@ -85,7 +85,7 @@ export function applyStepRun(
   now: number,
 ): number {
   if (verdict === "no_change") return streakOf(db, key);
-  const apply = db.transaction((): number => {
+  return dbTransaction(db, (): number => {
     const next = verdict === "counts" ? streakOf(db, key) + 1 : 0;
     dbRun(
       db,
@@ -98,7 +98,6 @@ export function applyStepRun(
     );
     return next;
   });
-  return apply.immediate();
 }
 
 export function getSuggestion(db: Database, id: string): StandingSuggestion | undefined {
@@ -134,7 +133,7 @@ export function openSuggestion(
   streak: number,
   now: number,
 ): StandingSuggestion | undefined {
-  const open = db.transaction((): StandingSuggestion | undefined => {
+  return dbTransaction(db, (): StandingSuggestion | undefined => {
     const blocking = db
       .query(
         `SELECT 1 AS x FROM standing_suggestion
@@ -152,7 +151,6 @@ export function openSuggestion(
     );
     return getSuggestion(db, id);
   });
-  return open.immediate();
 }
 
 /** The owner dismissed an open suggestion. `false` when it was not open. */
@@ -171,7 +169,7 @@ export function dismissSuggestion(db: Database, id: string, now: number): boolea
  * step's streak, so the next suggestion is again N approvals by hand. `false` when it was not open.
  */
 export function markAccepted(db: Database, id: string, ruleId: string, now: number): boolean {
-  const accept = db.transaction((): boolean => {
+  return dbTransaction(db, (): boolean => {
     const s = getSuggestion(db, id);
     const changed =
       dbRun(
@@ -188,7 +186,6 @@ export function markAccepted(db: Database, id: string, ruleId: string, now: numb
     }
     return changed;
   });
-  return accept.immediate();
 }
 
 /** Closes one open suggestion as stale (its workflow changed). `false` when it was not open. */
@@ -212,7 +209,7 @@ export function markStaleFor(
   currentSha: string,
   now: number,
 ): number {
-  const close = db.transaction((): number => {
+  return dbTransaction(db, (): number => {
     const closed = dbRun(
       db,
       `UPDATE standing_suggestion SET status = 'stale', closed_at = ?
@@ -225,5 +222,4 @@ export function markStaleFor(
     ]);
     return closed;
   });
-  return close.immediate();
 }

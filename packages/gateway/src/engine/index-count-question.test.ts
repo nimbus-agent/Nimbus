@@ -2,7 +2,12 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../index/local-index.ts";
-import { countQuestionType, indexCountFor, indexCountLine } from "./index-count-question.ts";
+import {
+  asksForEveryItem,
+  countQuestionType,
+  indexCountFor,
+  indexCountLine,
+} from "./index-count-question.ts";
 
 /**
  * F23 — `nimbus ask "how many PRs are in the index?"` answered "3", then "2.2 PRs: Wingetbot PR
@@ -80,7 +85,16 @@ describe("indexCountFor", () => {
       { id: "a", type: "pr" },
       { id: "b", type: "ci_run" },
     ]);
-    expect(indexCountFor(db, "how many things are indexed?")).toEqual({ itemType: null, total: 2 });
+    expect(indexCountFor(db, "how many things are indexed?")).toEqual({
+      itemType: null,
+      total: 2,
+      everyItemAsked: true,
+    });
+  });
+
+  test("a question about a kind Nimbus cannot count is not marked as asking for every item", () => {
+    const db = dbWith([{ id: "a", type: "pr" }]);
+    expect(indexCountFor(db, "how many files are indexed?")).toEqual({ itemType: null, total: 1 });
   });
 
   test("an unreadable index says nothing rather than asserting 0", () => {
@@ -92,11 +106,48 @@ describe("indexCountFor", () => {
     expect(indexCountFor(db, "how many PRs?")).toBeUndefined();
   });
 
+  test("commits are counted whichever connector indexed them", () => {
+    // A local repository's commits are `git_commit` items; "how many commits" counted only the
+    // `commit` type and answered 0 on an index holding 25 of them.
+    const db = dbWith([
+      { id: "a", type: "git_commit" },
+      { id: "b", type: "git_commit" },
+      { id: "c", type: "commit" },
+      { id: "d", type: "code_symbol" },
+    ]);
+    expect(indexCountFor(db, "how many commits are there?")).toEqual({
+      itemType: "commit",
+      total: 3,
+    });
+  });
+
   test("zero is a real answer and is reported", () => {
     expect(indexCountFor(dbWith([{ id: "c", type: "ci_run" }]), "how many PRs?")).toEqual({
       itemType: "pr",
       total: 0,
     });
+  });
+});
+
+describe("asksForEveryItem", () => {
+  test.each([
+    "how many things are indexed?",
+    "how many items are in the index",
+    "number of items in my index",
+    "how many entries does the index hold?",
+    "total number of indexed items",
+  ])("%s asks for the size of the index", (q) => {
+    expect(asksForEveryItem(q)).toBe(true);
+  });
+
+  test.each([
+    ["how many files are indexed?", "names a kind Nimbus cannot count"],
+    ["how many items mention billing?", "asks which items say something, not how many there are"],
+    ["how many people are on the team?", "is not about the index"],
+    ["how many PRs are indexed?", "names a kind that is counted on its own"],
+    ["list the items in the index", "is not a count question"],
+  ])("%s does not (%s)", (q) => {
+    expect(asksForEveryItem(q)).toBe(false);
   });
 });
 
@@ -107,11 +158,39 @@ describe("indexCountLine", () => {
     expect(line).toContain("not the model's estimate");
   });
 
-  test("the all-items line names no type", () => {
+  test("the all-items line names no type, and says it does not answer the question", () => {
+    // "How many files are in this repository?" got "Counted from the index: 36 indexed items.
+    // This number is a direct query, not the model's estimate": the size of the index, presented
+    // as the answer. The repository had 40 files.
     const line = indexCountLine({ itemType: null, total: 13183 });
-    expect(line).toContain("13183");
-    expect(line).toContain("indexed items.");
+    expect(line).toContain("Counted from the index: **13183** indexed items of every type");
+    expect(line).toContain("not a count of what was asked");
     expect(line).not.toContain("`");
+  });
+
+  test("the all-items line is the answer when the question asked for the size of the index", () => {
+    // "How many things are indexed?" was answered with the total and then told that the total
+    // "is not a count of what was asked".
+    const line = indexCountLine({ itemType: null, total: 36, everyItemAsked: true });
+    expect(line).toContain("Counted from the index: **36** indexed items of every type");
+    expect(line).toContain("not the model's estimate");
+    expect(line).not.toContain("not a count of what was asked");
+  });
+
+  test("a word counted over several storage types is named by the word, with its types", () => {
+    // "3 indexed `commit` items" for one `commit` row and two `git_commit` rows.
+    const line = indexCountLine({ itemType: "commit", total: 3 });
+    expect(line).toContain(
+      "**3** indexed commits (items of type `commit` or `git_commit`). This number",
+    );
+    expect(line).not.toContain("`commit` items");
+    expect(indexCountLine({ itemType: "commit", total: 1 })).toContain("**1** indexed commit (");
+  });
+
+  test("the all-items line reads correctly for one item", () => {
+    expect(indexCountLine({ itemType: null, total: 1 })).toContain(
+      "**1** indexed item of every type",
+    );
   });
 
   test("singular reads correctly", () => {

@@ -15,6 +15,16 @@ export interface IpcCallable {
 }
 
 /**
+ * How the adapter builds its client. Always called with `clientKind: null`: the adapter declares `mcp` itself
+ * (`connection.ts`, with its own deadline and degraded mode), so the client must not declare `cli` on connect
+ * as every other CLI connection does (I67: an `mcp` connection gets customer identifiers as stand-ins).
+ */
+export type McpIpcClientCtor = new (
+  socketPath: string,
+  opts: { readonly clientKind: null },
+) => IpcCallable & { connect(): Promise<void> };
+
+/**
  * A client that can also deliver gateway notifications.
  *
  * Not folded into `IpcCallable` as a required member on purpose: every `ConnectionEnv.connect`

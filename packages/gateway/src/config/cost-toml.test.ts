@@ -233,3 +233,35 @@ describe("[cost.github] orgs (Phase 7 slice 5)", () => {
     }
   });
 });
+
+describe("[cost] refusals that keep a wrong figure out of the views", () => {
+  const rule = '[[cost.rule]]\nmatch = {}\nset = { product = "p" }\n';
+
+  test("an authoritative source that is not a source id is refused, naming the provider", () => {
+    for (const v of ["3", '"two words"']) {
+      const c = base(`[cost]\nauthoritative = { aws = ${v} }\n`);
+      expect(c.error).toBe("[cost].authoritative.aws must be a source id");
+      expect(c.authoritative).toEqual({});
+    }
+  });
+
+  test("500 rules are accepted and 501 refuse the config, so none is silently left out", () => {
+    expect(base(rule.repeat(500)).rules).toHaveLength(500);
+    const over = base(rule.repeat(501));
+    expect(over.error).toBe("at most 500 [[cost.rule]] blocks");
+    expect(over.rules).toEqual([]);
+  });
+
+  test("[[cost]] as an array is refused, not read as the [cost] table", () => {
+    const c = base('[[cost]]\ninternal_envs = ["x"]\n');
+    expect(c.error).toBe("unknown section [[cost]]");
+    expect(c.internalEnvs).toEqual(DEFAULT_COST_INTERNAL_ENVS);
+  });
+
+  test("a report block that is not TOML refuses only the reports", () => {
+    const c = base(`${rule}\n[[cost.report]]\nname = \n`);
+    expect(c.error).toBeNull();
+    expect(c.rules).toHaveLength(1);
+    expect(c.reportsError).toContain("[[cost.report]] 1: not valid TOML");
+  });
+});

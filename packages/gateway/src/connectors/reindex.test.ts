@@ -1,5 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { refreshStoredItemFingerprints } from "../guard/fingerprints.ts";
+import { setGuardContext } from "../guard/guard-context.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { reindexConnector } from "./reindex.ts";
 
@@ -33,6 +35,32 @@ describe("connector reindex", () => {
     expect(row.body_preview).toBeNull();
     const audit = idx.listAuditWithChain(10);
     expect(audit.some((r) => r.actionType === "data.minimization.prune")).toBe(true);
+  });
+
+  test("metadata_only drops the fingerprints made from the erased body", () => {
+    const idx = makeIdx();
+    setGuardContext({
+      salt: new Uint8Array(32).fill(2),
+      own: { domains: new Set(), addresses: new Set() },
+    });
+    try {
+      idx.rawDb.run(
+        `INSERT INTO item (id, service, type, external_id, title, body, body_preview, modified_at, synced_at, pinned)
+         VALUES ('zendesk-1', 'zendesk', 'ticket', '1', 'Help', 'call jane@cust.com about the invoice', 'x', 1, 1, 0)`,
+      );
+      refreshStoredItemFingerprints(idx.rawDb, ["zendesk-1"]);
+      const emails = (): number =>
+        (
+          idx.rawDb.query("SELECT COUNT(*) AS n FROM guard_fp WHERE kind = 'email'").get() as {
+            n: number;
+          }
+        ).n;
+      expect(emails()).toBe(1);
+      reindexConnector({ index: idx, service: "zendesk", depth: "metadata_only" });
+      expect(emails()).toBe(0);
+    } finally {
+      setGuardContext(undefined);
+    }
   });
 
   test("deepen leaves existing rows in place and does not write a prune audit entry", () => {

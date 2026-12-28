@@ -1,156 +1,35 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
-import { PR_FILES_PAGE_SIZE, runPrFilePass } from "../prfiles/pr-file-fetch.ts";
-import { mapBitbucketPrFiles } from "../prfiles/pr-file-mapping.ts";
 import {
   FETCH_ONE_TIMEOUT_MS,
   type FetchOneResult,
-  RateLimitError,
-  retryAfterDateFromHeader,
   type Syncable,
   type SyncContext,
   type SyncResult,
   syncNoopResult,
 } from "../sync/types.ts";
-import {
-  type BitbucketReviewCursor,
-  decodeBitbucketReviewCursor,
-  encodeBitbucketReviewCursor,
-} from "./_lib/bitbucket/cursor.ts";
+import type { BitbucketReviewCursor } from "./_lib/bitbucket/cursor.ts";
 import { bitbucketPrExternalId, upsertFromPullRequest } from "./_lib/bitbucket/pr-upsert.ts";
 import { runBitbucketReviewPass } from "./_lib/bitbucket/review-pass.ts";
 import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import { readBitbucketCredential } from "./bitbucket-credential.ts";
-import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
-import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { asRecord, numberField, stringField } from "./unknown-record.ts";
+import { API_ROOT, SERVICE_ID } from "./bitbucket-sync/api.ts";
+import { type BitbucketCursorV1, decodeCursor, encodeCursor } from "./bitbucket-sync/cursor.ts";
+import {
+  type BitbucketTick,
+  maxIso,
+  noteWorkspace,
+  refillPendingRepos,
+  resumeActiveRepoPagination,
+  scanPendingRepos,
+} from "./bitbucket-sync/phases.ts";
+import { runBitbucketPrFilePassBestEffort } from "./bitbucket-sync/pr-files.ts";
+import { fetchOneRecord } from "./fetch-one-record.ts";
+import { numberField } from "./unknown-record.ts";
 
 // Re-exported: the PR metadata contract tests import it from here.
 export { bitbucketPrMetadata } from "./_lib/bitbucket/pr-upsert.ts";
-
-const SERVICE_ID = "bitbucket";
-const CURSOR_PREFIX = "nimbus-bbkt1:";
-const API_ROOT = "https://api.bitbucket.org/2.0";
-
-const MAX_REPOS_PER_SYNC = 3;
-const MAX_PR_PAGES_PER_REPO = 6;
-const MAX_REPO_LIST_PAGES_PER_SYNC = 1;
-
-type BitbucketCursorV1 = {
-  since: string;
-  pendingRepos: string[];
-  reposNext: string | null;
-  activeRepo: string | null;
-  prNext: string | null;
-  repositoryPagesExhausted: boolean;
-  /** The review pass's own fields (`_lib/bitbucket/review-pass.ts`); kept apart from the phase machine. */
-  review?: BitbucketReviewCursor;
-};
-
-function encodeCursor(c: BitbucketCursorV1, review: BitbucketReviewCursor): string {
-  const { review: _carried, ...phase } = c;
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, {
-    ...phase,
-    ...encodeBitbucketReviewCursor(review),
-  });
-}
-
-function decodeCursor(raw: string | null): BitbucketCursorV1 | null {
-  const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
-  if (rec === null) {
-    return null;
-  }
-  const since = rec["since"];
-  if (typeof since !== "string" || since === "") {
-    return null;
-  }
-  const pendingRepos = rec["pendingRepos"];
-  const pending: string[] = [];
-  if (Array.isArray(pendingRepos)) {
-    for (const x of pendingRepos) {
-      if (typeof x === "string" && x.includes("/")) {
-        pending.push(x);
-      }
-    }
-  }
-  const reposNext = rec["reposNext"];
-  const activeRepo = rec["activeRepo"];
-  const prNext = rec["prNext"];
-  const repositoryPagesExhausted = rec["repositoryPagesExhausted"] === true;
-  return {
-    since,
-    pendingRepos: pending,
-    reposNext: typeof reposNext === "string" ? reposNext : null,
-    activeRepo: typeof activeRepo === "string" ? activeRepo : null,
-    prNext: typeof prNext === "string" ? prNext : null,
-    repositoryPagesExhausted,
-    review: decodeBitbucketReviewCursor(rec),
-  };
-}
-
-function maxIso(a: string, b: string): string {
-  return a > b ? a : b;
-}
-
-function parseRepositoryFullNames(body: unknown): string[] {
-  const rec = asRecord(body);
-  if (rec === undefined) {
-    return [];
-  }
-  const values = rec["values"];
-  if (!Array.isArray(values)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const v of values) {
-    const r = asRecord(v);
-    const fn = r === undefined ? undefined : stringField(r, "full_name");
-    if (fn?.includes("/")) {
-      out.push(fn);
-    }
-  }
-  return out;
-}
-
-function stringFieldFromBody(body: unknown, key: string): string | undefined {
-  const r = asRecord(body);
-  return r === undefined ? undefined : stringField(r, key);
-}
-
-type BitbucketPrPageIngest = {
-  maxUpdated: string;
-  upsertedDelta: number;
-  nextPrUrl: string | null;
-};
-
-function ingestBitbucketPullRequestPage(
-  ctx: SyncContext,
-  repoFull: string,
-  json: unknown,
-  now: number,
-  priorMaxUpdated: string,
-): BitbucketPrPageIngest {
-  const rec = asRecord(json);
-  const values = rec !== undefined && Array.isArray(rec["values"]) ? rec["values"] : [];
-  let maxUpdated = priorMaxUpdated;
-  let upsertedDelta = 0;
-  for (const v of values) {
-    const pr = asRecord(v);
-    if (pr === undefined) {
-      continue;
-    }
-    const uo = stringField(pr, "updated_on");
-    if (uo !== undefined) {
-      maxUpdated = maxIso(maxUpdated, uo);
-    }
-    if (upsertFromPullRequest(ctx, repoFull, pr, now)) {
-      upsertedDelta += 1;
-    }
-  }
-  const next = stringFieldFromBody(json, "next");
-  const nextPrUrl = next !== undefined && next !== "" ? next : null;
-  return { maxUpdated, upsertedDelta, nextPrUrl };
-}
+export { bitbucketDiffstatHasMore, prDiffstatUrl } from "./bitbucket-sync/pr-files.ts";
 
 /**
  * `https://<host>/<workspace>/<repo>/pull-requests/<n>` — the only shape targeted fetch supports.
@@ -219,38 +98,21 @@ async function fetchOnePullRequest(ctx: SyncContext, url: string): Promise<Fetch
   }
   const repoFull = `${workspace}/${repoSlug}`;
   const detailUrl = `${API_ROOT}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repoSlug)}/pullrequests/${requestedNum}`;
-  let res: Response;
-  try {
-    res = await fetch(detailUrl, {
+  const fetched = await fetchOneRecord(() =>
+    fetch(detailUrl, {
       headers: {
         Authorization: basicAuthHeader(cred.user, cred.secret),
         Accept: "application/json",
       },
       // Bounds this single-item fetch so `POST /v1/items/fetch` can never hang on a stalled
-      // upstream response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`). Covers
-      // the body read below too — an abort mid-stream rejects `res.text()`, caught by the same
-      // handler.
+      // upstream response (see `FETCH_ONE_TIMEOUT_MS`'s doc comment in `sync/types.ts`).
       signal: AbortSignal.timeout(FETCH_ONE_TIMEOUT_MS),
-    });
-  } catch {
-    // A DNS/TLS/connect failure can carry the request URL in its message. Swallow it entirely
-    // rather than let it propagate — mirrors gitlab-sync.ts/jenkins-sync.ts/jira-sync.ts, whose
-    // fetchOne already reports not_found (never a 500) for the same offline condition.
-    return { status: "not_found", reason: "unreachable" };
+    }),
+  );
+  if (!fetched.ok) {
+    return fetched.miss;
   }
-  if (!res.ok) {
-    return fetchOneMissForResponse(res.status);
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await res.text()) as unknown;
-  } catch {
-    return { status: "not_found", reason: "upstream_error" };
-  }
-  const pr = asRecord(parsed);
-  if (pr === undefined) {
-    return { status: "not_found", reason: "upstream_error" };
-  }
+  const pr = fetched.record;
   // The returned itemId MUST reflect the row `upsertFromPullRequest` actually wrote, which keys
   // off the API response's own `id` field (normalized, e.g. `007` -> `7`) — never the raw regex
   // capture from the caller's URL, which can differ from it (leading zeros, etc.).
@@ -265,90 +127,73 @@ async function fetchOnePullRequest(ctx: SyncContext, url: string): Promise<Fetch
   };
 }
 
-/**
- * `/repositories/:workspace/:repo_slug/pullrequests/:id/diffstat` — Bitbucket's PR file-diff
- * endpoint. `pagelen` is Bitbucket's own page-size parameter (GitHub/GitLab both call theirs
- * `per_page`).
- */
-export function prDiffstatUrl(repoFull: string, id: number, page: number): string {
-  const segments = repoFull.split("/");
-  const workspace = segments[0] ?? "";
-  const repoSlug = segments.slice(1).join("/");
-  return `${API_ROOT}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(
-    repoSlug,
-  )}/pullrequests/${String(id)}/diffstat?pagelen=${String(PR_FILES_PAGE_SIZE)}&page=${String(page)}`;
+/** Where a tick starts: the stored cursor, or the initial-depth window when there is none. */
+function startingState(prev: BitbucketCursorV1 | null, defaultSince: string): BitbucketCursorV1 {
+  return prev === null
+    ? {
+        since: defaultSince,
+        pendingRepos: [],
+        reposNext: null,
+        activeRepo: null,
+        prNext: null,
+        repositoryPagesExhausted: false,
+      }
+    : {
+        ...prev,
+        repositoryPagesExhausted: prev.repositoryPagesExhausted === true,
+      };
 }
 
 /**
- * Bitbucket paginates via a `next` URL in the envelope rather than a full-length page — a short
- * final page can still carry `pagelen` items when the total is an exact multiple, so a length
- * check would be wrong in both directions. Extracted so the pagination signal is testable in
- * isolation from the network.
+ * The cursor after all three phases ran: the same watermark while repositories are still waiting,
+ * an advanced one once the cycle is complete.
  */
-export function bitbucketDiffstatHasMore(payload: unknown): boolean {
-  const rec = asRecord(payload);
-  const next = rec?.["next"];
-  // `!== ""` matters, and matches how this same envelope field is read for the PR list itself
-  // (`nextPrUrl`, earlier in this file). An empty `next` is not a page — treating it as one keeps
-  // the driver requesting pages to `MAX_PAGES_PER_PR`, so `pagesExhausted` never becomes true and
-  // the PR is recorded `truncated`. Truncated PRs are excluded from negation entirely, so a PR
-  // whose files we hold IN FULL would be permanently unanswerable: still fail-closed, but the
-  // coverage is lost silently.
-  return typeof next === "string" && next !== "";
-}
-
-/**
- * Mirrors `github-sync.ts`'s `runPrFilePassBestEffort` — same try/catch, same rethrow of
- * `RateLimitError`, same warn. Bitbucket PRs key as `<repoFull>#<id>`, so the id is parsed from
- * after the LAST `#`.
- *
- * As with `gitlab-sync.ts`, it does NOT carry GitHub's `UnauthenticatedError` rethrow: no
- * Bitbucket codepath raises that error, so the branch would be unreachable.
- */
-async function runBitbucketPrFilePassBestEffort(
-  ctx: SyncContext,
-  auth: string,
-  now: number,
-): Promise<void> {
-  try {
-    await runPrFilePass(ctx, {
-      service: SERVICE_ID,
-      nowMs: now,
-      // GitLab/Bitbucket rows carry no GitHub-instance concept; the selector refuses this for github.
-      scope: { anyOrigin: true },
-      fetchPage: async (c, page) => {
-        const cut = c.externalId.lastIndexOf("#");
-        if (cut < 0) return null;
-        const id = Number(c.externalId.slice(cut + 1));
-        if (!Number.isFinite(id)) return null;
-        const res = await fetch(prDiffstatUrl(c.repoFull, id, page), {
-          headers: { Authorization: auth, Accept: "application/json" },
-        });
-        if (res.status === 429) {
-          const retryAt = retryAfterDateFromHeader(res.headers.get("retry-after"), 60);
-          ctx.rateLimiter.penalise("bitbucket", Math.max(1000, retryAt.getTime() - Date.now()));
-          throw new RateLimitError(retryAt, "Bitbucket PR diffstat: rate limited (429)");
-        }
-        if (!res.ok) {
-          return null;
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(await res.text()) as unknown;
-        } catch {
-          return null;
-        }
-        const rows = mapBitbucketPrFiles(parsed);
-        return { rows, hasMore: bitbucketDiffstatHasMore(parsed) };
+function closingState(
+  tick: BitbucketTick,
+  syncStartedIso: string,
+): { state: BitbucketCursorV1; hasMore: boolean } {
+  const { state, maxUpdated } = tick;
+  const cycleIncomplete =
+    state.pendingRepos.length > 0 || state.reposNext !== null || !state.repositoryPagesExhausted;
+  if (cycleIncomplete) {
+    return {
+      state: {
+        since: state.since,
+        pendingRepos: state.pendingRepos,
+        reposNext: state.reposNext,
+        activeRepo: null,
+        prNext: null,
+        repositoryPagesExhausted: state.repositoryPagesExhausted,
       },
-    });
-  } catch (err) {
-    if (err instanceof RateLimitError) throw err; // honor backoff
-    ctx.logger.warn(
-      { service: SERVICE_ID, err: String(err) },
-      "PR changed-file pass failed (non-fatal)",
-    );
+      hasMore: true,
+    };
   }
+  return {
+    state: {
+      since: maxIso(state.since, maxUpdated > state.since ? maxUpdated : syncStartedIso),
+      pendingRepos: [],
+      reposNext: null,
+      activeRepo: null,
+      prNext: null,
+      repositoryPagesExhausted: false,
+    },
+    hasMore: false,
+  };
+}
+
+/** The three pagination phases; a repository cut off at the page cap ends the tick early. */
+async function runPhases(
+  tick: BitbucketTick,
+  syncStartedIso: string,
+): Promise<{ state: BitbucketCursorV1; hasMore: boolean }> {
+  if (await resumeActiveRepoPagination(tick)) {
+    return { state: tick.state, hasMore: true };
+  }
+  await refillPendingRepos(tick);
+  if (await scanPendingRepos(tick)) {
+    return { state: tick.state, hasMore: true };
+  }
+  return closingState(tick, syncStartedIso);
 }
 
 export type BitbucketSyncableOptions = {
@@ -377,246 +222,40 @@ export function createBitbucketSyncable(options: BitbucketSyncableOptions): Sync
       const prev = decodeCursor(cursor);
       const nowMs = Date.now();
       const defaultSince = new Date(nowMs - initialSyncDepthDays * 86_400_000).toISOString();
+      const state = startingState(prev, defaultSince);
 
-      let state: BitbucketCursorV1 =
-        prev === null
-          ? {
-              since: defaultSince,
-              pendingRepos: [],
-              reposNext: null,
-              activeRepo: null,
-              prNext: null,
-              repositoryPagesExhausted: false,
-            }
-          : {
-              ...prev,
-              repositoryPagesExhausted: prev.repositoryPagesExhausted === true,
-            };
-
-      // The review pass's cursor fields, and the workspaces seen so far: the connector keeps no list of
-      // its own, so they are collected from the repo names it lists and scans.
-      let review: BitbucketReviewCursor = prev?.review ?? {};
-      const workspaces = new Set<string>(review.workspaces ?? []);
-      const noteWorkspace = (repoFull: string): void => {
-        const [ws = "", slug = ""] = repoFull.split("/");
-        if (ws !== "" && slug !== "") workspaces.add(ws);
+      // The review pass's cursor fields, and the workspaces seen so far.
+      const review: BitbucketReviewCursor = prev?.review ?? {};
+      const tick: BitbucketTick = {
+        ctx,
+        auth,
+        state,
+        workspaces: new Set<string>(review.workspaces ?? []),
+        upserted: 0,
+        bytesTransferred: 0,
+        maxUpdated: state.since,
       };
-      for (const r of state.pendingRepos) noteWorkspace(r);
+      for (const r of state.pendingRepos) noteWorkspace(tick, r);
 
-      let upserted = 0;
-      let bytesTransferred = 0;
-      let maxUpdated = state.since;
-      let reposScannedThisSync = 0;
+      const end = await runPhases(tick, syncStartedIso);
 
-      // Returned by every exit below (all four `return syncResult(...)` sites), whose promise
-      // `sync` adopts, so the changed-file pass runs on every tick regardless of which
-      // pagination branch is hit — the same "run it on every exit" shape as `github-sync.ts`'s
-      // two call sites (changed AND unchanged/304 paths).
-      const syncResult = async (
-        nextState: BitbucketCursorV1,
-        hasMore: boolean,
-      ): Promise<SyncResult> => {
-        await runBitbucketPrFilePassBestEffort(ctx, auth, Date.now());
-        // Last, and isolated inside: an error here ends the review pass only, never this tick.
-        review = await runBitbucketReviewPass(ctx, {
-          auth,
-          workspaces: [...workspaces],
-          stored: { ...review, workspaces: [...workspaces] },
-          intervalMs: snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
-        });
-        return {
-          cursor: encodeCursor(nextState, review),
-          itemsUpserted: upserted,
-          itemsDeleted: 0,
-          hasMore,
-          durationMs: Math.round(performance.now() - t0),
-          bytesTransferred,
-        };
+      // The changed-file pass runs on every tick, whichever phase ended it.
+      await runBitbucketPrFilePassBestEffort(ctx, auth, Date.now());
+      // Last, and isolated inside: an error here ends the review pass only, never this tick.
+      const reviewed = await runBitbucketReviewPass(ctx, {
+        auth,
+        workspaces: [...tick.workspaces],
+        stored: { ...review, workspaces: [...tick.workspaces] },
+        intervalMs: snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
+      });
+      return {
+        cursor: encodeCursor(end.state, reviewed),
+        itemsUpserted: tick.upserted,
+        itemsDeleted: 0,
+        hasMore: end.hasMore,
+        durationMs: Math.round(performance.now() - t0),
+        bytesTransferred: tick.bytesTransferred,
       };
-
-      const drainPenalty = (res: Response, text: string): void => {
-        if (res.status === 429) {
-          const ra = res.headers.get("retry-after");
-          let sec: number;
-          if (ra === null) {
-            sec = 60;
-          } else {
-            sec = Number.parseInt(ra, 10);
-          }
-          const ms = Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000;
-          ctx.rateLimiter.penalise("bitbucket", ms);
-          throw new Error(`Bitbucket 429: ${text.slice(0, 200)}`);
-        }
-      };
-
-      async function fetchJson(
-        url: string,
-      ): Promise<{ res: Response; text: string; json: unknown }> {
-        await ctx.rateLimiter.acquire("bitbucket");
-        const res = await fetch(url, {
-          headers: { Authorization: auth, Accept: "application/json" },
-        });
-        const text = await res.text();
-        bytesTransferred += text.length;
-        drainPenalty(res, text);
-        if (!res.ok) {
-          throw new Error(`Bitbucket ${String(res.status)}: ${text.slice(0, 200)}`);
-        }
-        let json: unknown;
-        try {
-          json = JSON.parse(text) as unknown;
-        } catch {
-          throw new Error("Bitbucket: invalid JSON");
-        }
-        return { res, text, json };
-      }
-
-      async function resumeActiveRepoPagination(): Promise<SyncResult | null> {
-        if (state.activeRepo === null || state.prNext === null) {
-          return null;
-        }
-        let prUrl: string | null = state.prNext;
-        let prPages = 0;
-        const active = state.activeRepo;
-        while (prUrl !== null && prPages < MAX_PR_PAGES_PER_REPO) {
-          const { json } = await fetchJson(prUrl); // NOSONAR S9382: paginated - each request needs the previous page's `next` URL
-          prPages += 1;
-          const now = Date.now();
-          const page = ingestBitbucketPullRequestPage(ctx, active, json, now, maxUpdated);
-          maxUpdated = page.maxUpdated;
-          upserted += page.upsertedDelta;
-          prUrl = page.nextPrUrl;
-        }
-        state = {
-          ...state,
-          prNext: prUrl,
-          activeRepo: prUrl === null ? null : active,
-        };
-        if (state.prNext !== null || state.activeRepo !== null) {
-          return syncResult(state, true);
-        }
-        return null;
-      }
-
-      async function refillPendingReposFromWorkspace(): Promise<void> {
-        let repoListPagesFetched = 0;
-        while (
-          state.pendingRepos.length === 0 &&
-          repoListPagesFetched < MAX_REPO_LIST_PAGES_PER_SYNC
-        ) {
-          if (state.reposNext === null && state.repositoryPagesExhausted) {
-            break;
-          }
-          const listUrl =
-            state.reposNext ??
-            `${API_ROOT}/repositories?${new URLSearchParams({ role: "member", pagelen: "30" })}`;
-          const { json } = await fetchJson(listUrl);
-          repoListPagesFetched += 1;
-          const names = parseRepositoryFullNames(json);
-          for (const n of names) noteWorkspace(n);
-          const nextLink = stringFieldFromBody(json, "next") ?? null;
-          state = {
-            ...state,
-            pendingRepos: [...state.pendingRepos, ...names],
-            reposNext: nextLink,
-            repositoryPagesExhausted: nextLink === null,
-          };
-          if (nextLink === null) {
-            break;
-          }
-        }
-      }
-
-      async function scanPullRequestsForPendingRepos(): Promise<SyncResult | null> {
-        while (reposScannedThisSync < MAX_REPOS_PER_SYNC && state.pendingRepos.length > 0) {
-          const repoFull = state.pendingRepos.shift();
-          if (repoFull === undefined) {
-            break;
-          }
-          reposScannedThisSync += 1;
-          noteWorkspace(repoFull);
-          const segments = repoFull.split("/");
-          const workspace = segments[0] ?? "";
-          const repoSlug = segments.slice(1).join("/");
-          if (workspace === "" || repoSlug === "") {
-            continue;
-          }
-          const q = `updated_on>${state.since}`;
-          const qs = new URLSearchParams();
-          qs.set("pagelen", "50");
-          qs.set("sort", "-updated_on");
-          qs.set("q", q);
-          const firstUrl = `${API_ROOT}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(repoSlug)}/pullrequests?${qs.toString()}`;
-
-          let prUrl: string | null = firstUrl;
-          let prPages = 0;
-          while (prUrl !== null && prPages < MAX_PR_PAGES_PER_REPO) {
-            const { json } = await fetchJson(prUrl);
-            prPages += 1;
-            const now = Date.now();
-            const page = ingestBitbucketPullRequestPage(ctx, repoFull, json, now, maxUpdated);
-            maxUpdated = page.maxUpdated;
-            upserted += page.upsertedDelta;
-            prUrl = page.nextPrUrl;
-            if (prUrl !== null && prPages >= MAX_PR_PAGES_PER_REPO) {
-              state = {
-                since: state.since,
-                pendingRepos: state.pendingRepos,
-                reposNext: state.reposNext,
-                activeRepo: repoFull,
-                prNext: prUrl,
-                repositoryPagesExhausted: state.repositoryPagesExhausted,
-              };
-              return syncResult(state, true);
-            }
-          }
-        }
-        return null;
-      }
-
-      const resumed = await resumeActiveRepoPagination();
-      if (resumed !== null) {
-        return resumed;
-      }
-
-      await refillPendingReposFromWorkspace();
-
-      const mid = await scanPullRequestsForPendingRepos();
-      if (mid !== null) {
-        return mid;
-      }
-
-      const cycleIncomplete =
-        state.pendingRepos.length > 0 ||
-        state.reposNext !== null ||
-        !state.repositoryPagesExhausted;
-      const advancedSince = maxIso(
-        state.since,
-        maxUpdated > state.since ? maxUpdated : syncStartedIso,
-      );
-
-      if (cycleIncomplete) {
-        state = {
-          since: state.since,
-          pendingRepos: state.pendingRepos,
-          reposNext: state.reposNext,
-          activeRepo: null,
-          prNext: null,
-          repositoryPagesExhausted: state.repositoryPagesExhausted,
-        };
-        return syncResult(state, true);
-      }
-
-      state = {
-        since: advancedSince,
-        pendingRepos: [],
-        reposNext: null,
-        activeRepo: null,
-        prNext: null,
-        repositoryPagesExhausted: false,
-      };
-
-      return syncResult(state, false);
     },
   };
 }

@@ -26,22 +26,14 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { join } from "node:path";
 import type { PreflightOutcome } from "../../engine/bound-write-capabilities.ts";
-import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
-import {
-  IAC_TERRAFORM_INIT_HOSTS,
-  iacCfnHosts,
-  iacTerraformHosts,
-} from "../connector-writes/iac-clouds.ts";
 import {
   gateRefusalText,
   gateWorkdirChecked,
   gitScanRefusal,
-  type IacCloud,
-  type IacGrants,
   workdirsOverlap,
 } from "../connector-writes/iac-grants.ts";
 import { IAC_PREFLIGHT_REFUSALS, IAC_TOOL_TIMEOUTS_MS } from "../connector-writes/iac-limits.ts";
@@ -52,30 +44,36 @@ import {
   kubeconfigMatchesGrant,
   nodeKubeFs,
 } from "../connector-writes/kubeconfig-facts.ts";
-import { manifestForFirstParty } from "./first-party-manifests.ts";
+import { IacAwsCredentials } from "./iac-runner/iac-aws-credentials.ts";
 import { CFN_READ_TOOLS, cfnRefusal, cfnRegionFor } from "./iac-runner/iac-cfn.ts";
 import {
   callChildTool,
   EXIT_WAIT_MS,
   escalationGraceMs,
+  exitedWithin,
   type IacChild,
   type IacChildSpawner,
   iacChildFromProcess,
-  STOP_GRACE_MS,
-  STOP_KILL_WAIT_MS,
+  stopChildren,
 } from "./iac-runner/iac-child.ts";
-import { loadIacCloudEnv } from "./iac-runner/iac-cloud-env.ts";
+import { type IacCloudEnv, loadIacCloudEnv, NO_CLOUD_ENV } from "./iac-runner/iac-cloud-env.ts";
 import { IacWindowsGrants } from "./iac-runner/iac-grant-ledger.ts";
-import { type IacBinary, installReads } from "./iac-runner/iac-install-reads.ts";
-import { listOf, setEnvIfDefined, uniq } from "./iac-runner/iac-list-util.ts";
+import {
+  binaryPathEnv,
+  findIacBinary,
+  type IacBinary,
+  installReads,
+} from "./iac-runner/iac-install-reads.ts";
+import { uniq } from "./iac-runner/iac-list-util.ts";
 import { IacLiveChildren } from "./iac-runner/iac-live-children.ts";
 import { initSucceeded, moduleGitKeys, removeInitModuleGits } from "./iac-runner/iac-module-git.ts";
+import { buildIacProfile } from "./iac-runner/iac-profile.ts";
+import type { IacProfile, IacProfileKind } from "./iac-runner/iac-profile-types.ts";
 import { IAC_RUNNER_REFUSALS } from "./iac-runner/iac-refusals.ts";
-import { iacRootFor, isOurChangeSet } from "./iac-runner/iac-roots.ts";
-import type { IacHost, IacRunnerDeps } from "./iac-runner/iac-runner-types.ts";
+import { approvedRunDirOf, iacRootFor, isOurChangeSet } from "./iac-runner/iac-roots.ts";
+import type { IacHost, IacRunnerDeps, KubeRun, Run } from "./iac-runner/iac-runner-types.ts";
 import { defaultRemoveTree } from "./iac-runner/iac-tree.ts";
 import { connectorSpawn } from "./keys.ts";
-import { loadAwsCreds } from "./phase3-shared.ts";
 import { mcpClientToolKey } from "./tool-map.ts";
 import { wrapIacServerSpec } from "./wrap-server-spec.ts";
 
@@ -102,14 +100,15 @@ export {
   installReads,
   isSystemOwnedDir,
 } from "./iac-runner/iac-install-reads.ts";
+export { buildIacProfile, iacProfileId } from "./iac-runner/iac-profile.ts";
+export type {
+  IacProfile,
+  IacProfileKind,
+  IacProfileRequest,
+} from "./iac-runner/iac-profile-types.ts";
 export { IAC_RUNNER_REFUSALS } from "./iac-runner/iac-refusals.ts";
 export { iacProtectedRootsFor, iacRootFor } from "./iac-runner/iac-roots.ts";
 export type { IacHost, IacRunnerDeps } from "./iac-runner/iac-runner-types.ts";
-
-// ---------------------------------------------------------------------------------------------
-// Routing: which tool runs in which profile.
-
-export type IacProfileKind = "plan" | "init" | "show" | "apply" | "cfn" | "kube";
 
 /**
  * The tools the runner executes (fourteen). Everything else the `iac` slot lists stays in it. The
@@ -157,177 +156,6 @@ export function iacRoutedKeys(): readonly string[] {
   ];
 }
 
-// ---------------------------------------------------------------------------------------------
-// Profiles (pure).
-
-export interface IacProfileRequest {
-  readonly kind: IacProfileKind;
-  /** Random per run: the policy id, hence the Windows AppContainer, is new every time. */
-  readonly runId: string;
-  readonly platform: NodeJS.Platform;
-  /** The approved canonical workdir (plan, show, apply). */
-  readonly workdir?: string;
-  /** This run's plan staging directory (plan). */
-  readonly stagingDir?: string;
-  /** `approved/<runId>`: what the show and apply children may read (never write). */
-  readonly approvedRunDir?: string;
-  /** This call's scratch directory (cfn). */
-  readonly scratchDir?: string;
-  readonly clouds: readonly IacCloud[];
-  /** The AWS region the cfn child talks to. */
-  readonly region?: string;
-  /** Owner-typed extra hosts. */
-  readonly net: readonly string[];
-  /** CLI install trees to read (POSIX only, see {@link installTreeReads}). */
-  readonly installTrees: readonly string[];
-  /** A credential file the child must read (GCP key file). */
-  readonly credentialFiles?: readonly string[];
-  /** kube: the one approved API server as `host:port`. */
-  readonly server?: string;
-  /** kube: the pinned context (`KUBE_CONTEXT`). */
-  readonly context?: string;
-  /** kube: the gateway-built single-context kubeconfig FILE the child reads. */
-  readonly kubeconfigFile?: string;
-}
-
-export interface IacProfile {
-  readonly manifest: ExtensionManifest;
-  /** The non-credential environment of the child. */
-  readonly env: Readonly<Record<string, string>>;
-}
-
-const PROFILE_ID_PREFIX = "com.nimbus.iac-";
-
-/** The profile id of a run: new on every run. */
-export function iacProfileId(kind: IacProfileKind, runId: string): string {
-  return `${PROFILE_ID_PREFIX}${kind}.${runId}`;
-}
-
-/** What one profile kind may reach, read and write, before the manifest is assembled. */
-interface KindGrants {
-  readonly network: readonly string[];
-  readonly declaredRead: readonly string[];
-  readonly write: readonly string[];
-}
-
-/** Phase 1 of a profile: the network, reads and writes of its kind (and the env they need). */
-function kindGrants(
-  req: IacProfileRequest,
-  wd: readonly string[],
-  env: Record<string, string>,
-): KindGrants {
-  let network: string[] = [];
-  let declaredRead: string[] = [];
-  let write: string[] = [];
-  switch (req.kind) {
-    case "plan":
-      network = [...iacTerraformHosts(req.clouds), ...req.net];
-      declaredRead = [...req.installTrees, ...(req.credentialFiles ?? [])];
-      write = [...wd, ...(req.stagingDir === undefined ? [] : [req.stagingDir])];
-      setEnvIfDefined(env, "NIMBUS_IAC_PLAN_DIR", req.stagingDir);
-      break;
-    case "init":
-      // The plan's hosts (a backend such as S3 is read at init) plus the registry the providers
-      // and registry modules come from; it writes `.terraform/` and the lock file, nothing else.
-      network = [...iacTerraformHosts(req.clouds), ...IAC_TERRAFORM_INIT_HOSTS, ...req.net];
-      declaredRead = [...req.installTrees, ...(req.credentialFiles ?? [])];
-      write = [...wd];
-      break;
-    case "show":
-      // No network, no credential, no write: it renders one saved plan and nothing else.
-      declaredRead = [...wd, ...listOf(req.approvedRunDir), ...req.installTrees];
-      setEnvIfDefined(env, "NIMBUS_IAC_PLAN_DIR", req.approvedRunDir);
-      break;
-    case "apply":
-      network = [...iacTerraformHosts(req.clouds), ...req.net];
-      declaredRead = [
-        ...listOf(req.approvedRunDir),
-        ...req.installTrees,
-        ...(req.credentialFiles ?? []),
-      ];
-      write = [...wd];
-      setEnvIfDefined(env, "NIMBUS_IAC_PLAN_DIR", req.approvedRunDir);
-      break;
-    case "cfn":
-      network = iacCfnHosts(req.region ?? "");
-      declaredRead = [...req.installTrees];
-      write = req.scratchDir === undefined ? [] : [req.scratchDir];
-      setEnvIfDefined(env, "NIMBUS_CONNECTOR_SCRATCH_DIR", req.scratchDir);
-      break;
-    case "kube":
-      return kubeGrants(req, env);
-  }
-  return { network, declaredRead, write };
-}
-
-/**
- * The kube profile's grants (D3a). One owner-approved API server (an owner-configured entry: a
- * private or loopback cluster is reachable because the owner chose it; no wildcard). The ONLY
- * credential is the gateway's copy; the ONLY writable path is this call's scratch directory.
- */
-function kubeGrants(req: IacProfileRequest, env: Record<string, string>): KindGrants {
-  const network = req.server === undefined ? [] : [req.server];
-  const declaredRead = [
-    ...req.installTrees,
-    ...(req.kubeconfigFile === undefined ? [] : [dirname(req.kubeconfigFile)]),
-  ];
-  const write = req.scratchDir === undefined ? [] : [req.scratchDir];
-  if (req.kubeconfigFile !== undefined) env["KUBECONFIG"] = req.kubeconfigFile;
-  if (req.context !== undefined) env["KUBE_CONTEXT"] = req.context;
-  if (req.scratchDir !== undefined) {
-    env["NIMBUS_CONNECTOR_SCRATCH_DIR"] = req.scratchDir;
-    env["KUBECACHEDIR"] = join(req.scratchDir, "cache");
-  }
-  return { network, declaredRead, write };
-}
-
-/**
- * The hosts the owner configured (rather than the first-party table): the kube server, a terraform
- * plan's or apply's owner-typed extra hosts; none for show and cfn.
- */
-function ownerConfiguredHosts(
-  req: IacProfileRequest,
-  network: readonly string[],
-): readonly string[] {
-  if (req.kind === "kube") return network;
-  return req.kind === "show" || req.kind === "cfn" ? [] : req.net;
-}
-
-/**
- * The profile of one call, per the plan's table (section 2.7 as corrected by the Task 0 probe).
- * PURE: `show` has no network and writes nothing; `read` is always (declared reads) UNION (writes).
- * Two phases in order: the kind's grants (`kindGrants`), then the manifest built from them.
- */
-export function buildIacProfile(req: IacProfileRequest): IacProfile {
-  const { kind } = req;
-  const env: Record<string, string> = {};
-  const terraform = kind !== "cfn" && kind !== "kube";
-  if (terraform) {
-    env["TF_IN_AUTOMATION"] = "1";
-    env["TF_INPUT"] = "0";
-    env["CHECKPOINT_DISABLE"] = "1";
-  }
-  const { network, declaredRead, write } = kindGrants(req, listOf(req.workdir), env);
-  const writes = uniq(write);
-  const reads = uniq([...declaredRead, ...writes]);
-  const base = manifestForFirstParty(
-    kind === "kube" ? "kubernetes" : "iac",
-    terraform && kind !== "show" ? req.clouds.map((c) => `iac_${c}`) : [],
-  );
-  const owned = ownerConfiguredHosts(req, network);
-  const manifest: ExtensionManifest = {
-    ...base,
-    id: iacProfileId(kind, req.runId),
-    permissions: {
-      network: uniq(network),
-      filesystem: { read: reads, write: writes },
-    },
-    ...(owned.length === 0 ? {} : { ownerConfiguredNetwork: uniq(owned) }),
-    canonicalWritePaths: writes,
-  };
-  return { manifest, env };
-}
-
 /** The production spawner: a hidden child process with the wrapped spec's own environment. */
 export const spawnIacChild: IacChildSpawner = (spec) =>
   iacChildFromProcess(
@@ -339,21 +167,6 @@ export const spawnIacChild: IacChildSpawner = (spec) =>
       windowsHide: true,
     }),
   );
-
-interface Run {
-  readonly id: string;
-  readonly workdir: string;
-  readonly stagingDir: string;
-  readonly approvedRunDirs: Set<string>;
-  released: boolean;
-  live: number;
-}
-
-/** One in-flight bound Kubernetes apply per (context, namespace), held until its children have exited. */
-interface KubeRun {
-  released: boolean;
-  live: number;
-}
 
 const K8S_APPLY_ROW = "k8s_manifest_apply";
 /** The two tools of a bound run: they run only inside a run the preflight opened. */
@@ -378,8 +191,6 @@ const TERRAFORM_ROWS: ReadonlySet<string> = new Set(
   ),
 );
 const CFN_ROW = "iac_cloudformation_deploy";
-const HEX32 = /^[0-9a-f]{32}$/;
-const PLAN_NAMES = new Set(["plan.tfplan", "destroy.tfplan", "refresh.tfplan"]);
 
 export class IacRunner implements IacHost {
   private readonly runs = new Map<string, Run>();
@@ -396,6 +207,7 @@ export class IacRunner implements IacHost {
   private readonly removeTree: (p: string) => void;
   private readonly live: IacLiveChildren;
   private readonly winGrants: IacWindowsGrants;
+  private readonly aws: IacAwsCredentials;
 
   constructor(private readonly deps: IacRunnerDeps) {
     this.iacRoot = iacRootFor(deps.paths);
@@ -403,6 +215,13 @@ export class IacRunner implements IacHost {
     this.removeTree = deps.removeTree ?? defaultRemoveTree;
     this.live = new IacLiveChildren(this.iacRoot, (p) => this.removeTree(p), deps.isPidAlive);
     this.winGrants = new IacWindowsGrants(deps);
+    this.aws = new IacAwsCredentials({
+      ...deps,
+      jit: deps.awsJit,
+      iacRoot: this.iacRoot,
+      resolve: (name) => this.resolve(name),
+      mayHaveOrphans: () => this.live.mayHaveOrphans(),
+    });
   }
 
   /** `<iacRoot>/approved`: where the settler moves an approved plan. */
@@ -459,16 +278,13 @@ export class IacRunner implements IacHost {
     );
     if (!gated.ok) return { ok: false, reason: gateRefusalText(gated) };
     const workdir = gated.path;
+    // Awaited before the lock's check: an await between that and its taking would let two runs in.
+    const noAws = await this.aws.refusal();
+    if (noAws !== undefined) return { ok: false, reason: noAws };
     // One run per workdir, held until its children have exited (not merely until the gate returns).
     // A child a previous gateway left running may still be writing this directory.
-    this.live.orphans = this.live.orphans.filter((o) => this.live.pidAlive(o.pid));
-    for (const o of this.live.orphans) {
-      if (
-        o.workdir !== undefined &&
-        workdirsOverlap(o.workdir, workdir, this.deps.pathDeps.platform)
-      ) {
-        return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.busy };
-      }
+    if (this.live.orphanOverlaps(workdir, this.deps.pathDeps.platform)) {
+      return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.busy };
     }
     // Nested directories overlap too: a plan child writing `/a` can edit `/a/b` between its plan and apply.
     for (const live of this.runs.keys()) {
@@ -550,44 +366,30 @@ export class IacRunner implements IacHost {
     const grants = this.deps.grants();
     if (!grants.clouds.includes("aws"))
       return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.noCloudCredential };
-    const creds = await loadAwsCreds(this.deps.vault);
-    if (!creds.ok) return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.noCloudCredential };
-    if (cfnRegionFor(creds.region, grants.regions) === undefined) {
+    const stored = await this.aws.facts();
+    if (!stored.ok) return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.noCloudCredential };
+    const region = cfnRegionFor(stored.region, grants.regions);
+    if (region === undefined)
       return { ok: false, reason: IAC_PREFLIGHT_REFUSALS.regionNotApproved };
-    }
-    return { ok: true, release: () => undefined };
+    const noAws = await this.aws.refusal(region);
+    return noAws === undefined
+      ? { ok: true, release: () => undefined }
+      : { ok: false, reason: noAws };
   }
 
   /**
-   * Gateway stop (the mesh's `disconnect`): refuse new work, ask every live child to finish
-   * (SIGTERM), give it {@link STOP_GRACE_MS} to write its state, kill it hard, wait for the process to
-   * be gone, then free every run whose children are gone. A child that will not die keeps its run
+   * Gateway stop (the mesh's `disconnect`): refuse new work, give every live child `STOP_GRACE_MS` to
+   * finish and write its state, end it (SIGTERM, then SIGKILL), wait for the process to be gone, then
+   * free every run whose children are gone. A child that will not die keeps its run
    * (and its directories): nothing is freed under a process that may still be writing. Never rejects.
    */
   async stop(): Promise<void> {
     this.stopped = true;
+    this.aws.beginStop();
     const live = [...this.liveChildren];
-    const wait = async (ms: number): Promise<boolean> => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<boolean>((r) => {
-        timer = setTimeout(() => r(false), ms);
-      });
-      try {
-        return await Promise.race([
-          Promise.all(live.map((l) => l.exited)).then(() => true),
-          timedOut,
-        ]);
-      } finally {
-        if (timer !== undefined) clearTimeout(timer);
-      }
-    };
-    for (const l of live) {
-      l.child.closeInput();
-      l.child.kill(false);
-    }
-    if (live.length > 0 && !(await wait(this.deps.stopGraceMs ?? STOP_GRACE_MS))) {
-      for (const l of live) l.child.kill(true);
-      await wait(this.deps.stopKillWaitMs ?? STOP_KILL_WAIT_MS);
+    // Awaited only with a child to stop: with none, the runs are released before `stop` yields.
+    if (live.length > 0) {
+      await stopChildren(live, this.deps.stopGraceMs, this.deps.stopKillWaitMs);
     }
     for (const run of this.runs.values()) {
       run.released = true;
@@ -597,6 +399,7 @@ export class IacRunner implements IacHost {
       run.released = true;
       this.maybeFreeKube(key, run);
     }
+    await this.aws.settle();
   }
 
   private release(run: Run): void {
@@ -754,7 +557,7 @@ export class IacRunner implements IacHost {
       const kubeconfigFile = join(kubeDir, "config");
       writeFileSync(kubeconfigFile, built.text, { mode: 0o600 });
       mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-      const profile = buildIacProfile({
+      const bare = buildIacProfile({
         kind: "kube",
         runId: callId,
         platform: this.deps.platform,
@@ -769,6 +572,7 @@ export class IacRunner implements IacHost {
         context,
         kubeconfigFile,
       });
+      const profile = this.withBinaryOnPath(bare, kubectl);
       const timeoutText =
         toolId === K8S_APPLY_ROW
           ? "timed out; the cluster may be partly changed; check it with kubectl"
@@ -778,7 +582,7 @@ export class IacRunner implements IacHost {
       handedOff = true;
       return await this.spawnAndCall(
         profile,
-        {},
+        NO_CLOUD_ENV,
         { toolId, args: { ...args, context }, budget, timeoutText },
         onExited,
         { service: "kubernetes" },
@@ -795,8 +599,7 @@ export class IacRunner implements IacHost {
     args: Record<string, unknown>,
     budget: number,
   ): Promise<unknown> {
-    // Defence in depth: the workdir is re-checked against a FRESH read of the owner's grants for
-    // every child, and must belong to a run the preflight opened.
+    // Defence in depth: every child's workdir is re-checked against a FRESH read of the grants, and is in an open run.
     const gated = gateWorkdirChecked(
       args["workingDirectory"],
       this.deps.grants(),
@@ -811,7 +614,7 @@ export class IacRunner implements IacHost {
 
     let approvedRunDir: string | undefined;
     if (kind === "show" || kind === "apply") {
-      approvedRunDir = this.approvedRunDirOf(args["planFile"]);
+      approvedRunDir = approvedRunDirOf(args["planFile"], () => this.realApprovedRoot());
       if (approvedRunDir === undefined) throw new Error(IAC_RUNNER_REFUSALS.badPlanFile);
       run.approvedRunDirs.add(approvedRunDir);
     }
@@ -822,13 +625,14 @@ export class IacRunner implements IacHost {
       run.live -= 1;
       this.maybeFree(run);
     };
-    let cloudEnv: { env: Record<string, string>; files: string[] };
+    let cloudEnv: IacCloudEnv = NO_CLOUD_ENV;
     let profile: IacProfile;
     try {
-      cloudEnv =
-        kind === "show"
-          ? { env: {}, files: [] as string[] }
-          : await this.cloudEnv(this.deps.grants());
+      if (kind !== "show") {
+        const call = { toolId, budgetMs: budget };
+        cloudEnv = await loadIacCloudEnv(this.deps.vault, this.aws, this.deps.grants(), call);
+      }
+      if (kind === "plan") run.planGotAws = cloudEnv.env["AWS_ACCESS_KEY_ID"] !== undefined;
       profile = this.terraformProfile(
         kind,
         run,
@@ -838,6 +642,7 @@ export class IacRunner implements IacHost {
         cloudEnv.files,
       );
     } catch (e) {
+      cloudEnv.release();
       onExited();
       throw e;
     }
@@ -845,15 +650,11 @@ export class IacRunner implements IacHost {
       kind === "apply"
         ? `timed out after ${String(Math.round(budget / 60_000))} minutes; the infrastructure may be partly changed; check the Terraform state`
         : "iac: the call exceeded its time limit";
-    // The run stays alive until the child has actually exited (onExited), whatever the call did.
-    // A plan writes the file the gateway will move, hash and show: its process must be gone first.
-    return this.spawnAndCall(
-      profile,
-      { ...cloudEnv.env },
-      { toolId, args, budget, timeoutText },
-      onExited,
-      { awaitExit: kind === "plan" || kind === "init", workdir },
-    );
+    // The run lives until the child has exited (onExited); a plan's must be gone before its file is moved and hashed.
+    return this.spawnAndCall(profile, cloudEnv, { toolId, args, budget, timeoutText }, onExited, {
+      awaitExit: kind === "plan" || kind === "init",
+      workdir,
+    });
   }
 
   private terraformProfile(
@@ -866,7 +667,7 @@ export class IacRunner implements IacHost {
   ): IacProfile {
     const callId = this.hex(8);
     if (kind === "plan") mkdirSync(run.stagingDir, { recursive: true, mode: 0o700 });
-    return buildIacProfile({
+    const bare = buildIacProfile({
       kind,
       runId: callId,
       platform: this.deps.platform,
@@ -881,6 +682,7 @@ export class IacRunner implements IacHost {
       ],
       credentialFiles,
     });
+    return this.withBinaryOnPath(bare, terraform);
   }
 
   private async runCfn(
@@ -896,47 +698,60 @@ export class IacRunner implements IacHost {
     if (!grants.clouds.includes("aws")) throw new Error(cfnRefusal(toolId, "noCloud"));
     const aws = this.resolve("aws");
     if (aws === undefined) throw new Error(IAC_RUNNER_REFUSALS.noBinary);
-    const creds = await loadAwsCreds(this.deps.vault);
-    if (!creds.ok) throw new Error(cfnRefusal(toolId, "noCredential"));
-    const region = cfnRegionFor(creds.region, grants.regions);
+    const stored = await this.aws.facts();
+    if (!stored.ok) throw new Error(cfnRefusal(toolId, "noCredential"));
+    const region = cfnRegionFor(stored.region, grants.regions);
     if (region === undefined) throw new Error(cfnRefusal(toolId, "regionNotApproved"));
     if (toolId === "iac_cloudformation_changeset_discard" && !isOurChangeSet(args, region)) {
       throw new Error(IAC_RUNNER_REFUSALS.notOurChangeSet);
     }
+    // After every local refusal, so no credential is asked for a call that will not run.
+    const own = await this.aws.forRun({ toolId, budgetMs: budget, region });
+    if (own === undefined) throw new Error(cfnRefusal(toolId, "noCredential"));
     const callId = this.hex(8);
     // A read is handed no scratch directory: it writes nothing (CFN_READ_TOOLS).
     const scratchDir = CFN_READ_TOOLS.has(toolId)
       ? undefined
       : join(this.iacRoot, "scratch", callId);
-    if (scratchDir !== undefined) mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-    const profile = buildIacProfile({
-      kind: "cfn",
-      runId: callId,
-      platform: this.deps.platform,
-      ...(scratchDir === undefined ? {} : { scratchDir }),
-      clouds: ["aws"],
-      region,
-      net: [],
-      installTrees: [
-        ...installReads(aws, this.deps.platform, "aws", this.deps.pathDeps),
-        ...(this.deps.extraReadPaths ?? []),
-      ],
-    });
+    const onExited = (): void => {
+      if (scratchDir !== undefined) this.safeRemove(scratchDir);
+    };
+    let profile: IacProfile;
+    try {
+      if (scratchDir !== undefined) mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
+      const bare = buildIacProfile({
+        kind: "cfn",
+        runId: callId,
+        platform: this.deps.platform,
+        ...(scratchDir === undefined ? {} : { scratchDir }),
+        clouds: ["aws"],
+        region,
+        net: [],
+        installTrees: [
+          ...installReads(aws, this.deps.platform, "aws", this.deps.pathDeps),
+          ...(this.deps.extraReadPaths ?? []),
+        ],
+      });
+      profile = this.withBinaryOnPath(bare, aws);
+    } catch (e) {
+      own.release();
+      onExited();
+      throw e;
+    }
     return this.spawnAndCall(
       profile,
       // The approved region, always: a profile-only credential would otherwise use its own.
-      { ...creds.env, AWS_DEFAULT_REGION: region, AWS_REGION: region },
+      { ...own, env: { ...own.env, AWS_DEFAULT_REGION: region, AWS_REGION: region } },
       { toolId, args, budget, timeoutText: "iac: the call exceeded its time limit" },
-      () => {
-        if (scratchDir !== undefined) this.safeRemove(scratchDir);
-      },
+      onExited,
     );
   }
 
   /** Spawns the profile's child, makes the one call, and calls `onExited` once the child is dead. */
   private async spawnAndCall(
     profile: IacProfile,
-    credentialEnv: Record<string, string>,
+    /** Released once the child is gone, or never was. */
+    credential: Pick<IacCloudEnv, "env" | "release">,
     callSpec: {
       readonly toolId: string;
       readonly args: Record<string, unknown>;
@@ -969,7 +784,7 @@ export class IacRunner implements IacHost {
       const wrapped = wrapIacServerSpec(
         {
           ...connectorSpawn(opts.service ?? "iac"),
-          env: extensionProcessEnv({ ...profile.env, ...credentialEnv }),
+          env: extensionProcessEnv({ ...profile.env, ...credential.env }),
         },
         manifest,
         cwd,
@@ -977,6 +792,7 @@ export class IacRunner implements IacHost {
       child = (this.deps.spawnChild ?? spawnIacChild)(wrapped);
     } catch (e) {
       // A spawn that failed after its grants were recorded releases them like a child that exited.
+      credential.release();
       if (prepared) await this.winGrants.afterExit(manifest.id, paths);
       this.safeRemove(cwd);
       onExited();
@@ -1001,32 +817,24 @@ export class IacRunner implements IacHost {
       child.kill(true);
     }
     const done = call.exited.then(async () => {
+      credential.release();
       this.liveChildren.delete(live);
       if (pid !== undefined) this.live.forgetLive(pid);
-      await this.winGrants.afterExit(manifest.id, paths);
-      this.safeRemove(cwd);
-      onExited();
+      try {
+        await this.winGrants.afterExit(manifest.id, paths);
+      } finally {
+        this.safeRemove(cwd);
+        onExited();
+      }
     });
+    done.catch(() => undefined); // a plan or init still awaits `done` itself, below
     if (!awaitExit) return call.result;
     // The connector's answer is not the end of the process: a descendant holding a writable handle
     // on the plan file could still rewrite it after it was hashed and shown. Wait for the child to be
     // reaped (on Linux the namespace teardown takes its tree with it) BEFORE the settler moves,
     // reads and hashes the file. A child that will not go away fails the plan; the run stays locked.
     const out = await call.result;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        done,
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("iac: the plan process did not exit")),
-            this.deps.exitWaitMs ?? EXIT_WAIT_MS,
-          );
-        }),
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+    await exitedWithin(done, this.deps.exitWaitMs ?? EXIT_WAIT_MS);
     return out;
   }
 
@@ -1038,37 +846,21 @@ export class IacRunner implements IacHost {
     }
   }
 
-  /** The approved run directory a plan file lives in, or `undefined` when it is not under ours. */
-  private approvedRunDirOf(planFile: unknown): string | undefined {
-    if (typeof planFile !== "string") return undefined;
-    let real: string;
-    try {
-      real = realpathSync.native(planFile);
-    } catch {
-      return undefined;
-    }
-    const approvedRoot = this.realApprovedRoot();
-    const rel = relative(approvedRoot, real).split(sep);
-    // <runId>/<planId>/<plan|destroy|refresh>.tfplan, and nothing else.
-    if (rel.length !== 3 || rel.some((s) => s === "" || s === "..")) return undefined;
-    const [runId, planId, name] = rel as [string, string, string];
-    if (!HEX32.test(planId) || !HEX32.test(runId) || !PLAN_NAMES.has(name)) return undefined;
-    return join(approvedRoot, runId);
+  /** `profile` with the binary's folder first on the child's PATH on Windows ({@link binaryPathEnv}). */
+  private withBinaryOnPath(profile: IacProfile, binary: string): IacProfile {
+    const extra = binaryPathEnv(binary, this.deps.platform, process.env["PATH"]);
+    return { ...profile, env: { ...profile.env, ...extra } };
   }
 
   private resolve(name: IacBinary): string | undefined {
-    if (this.deps.resolveBinary !== undefined) return this.deps.resolveBinary(name);
-    const found = Bun.which(name);
-    if (found === null) return undefined;
-    try {
-      return realpathSync(found);
-    } catch {
-      return found;
-    }
+    return this.deps.resolveBinary !== undefined
+      ? this.deps.resolveBinary(name)
+      : findIacBinary(name);
   }
 
-  private cloudEnv(grants: IacGrants): Promise<{ env: Record<string, string>; files: string[] }> {
-    return loadIacCloudEnv(this.deps.vault, grants);
+  awsCredentialNote(workdir?: string): string | undefined {
+    const gotAws = workdir === undefined || this.runs.get(workdir)?.planGotAws === true;
+    return gotAws ? this.aws.note() : undefined;
   }
 }
 
@@ -1079,7 +871,7 @@ export class IacRunner implements IacHost {
  */
 export function routeIacTools(
   merged: Record<string, { execute?: (input: unknown, context?: unknown) => Promise<unknown> }>,
-  runner: Pick<IacRunner, "execute">,
+  runner: { execute(toolId: string, input: unknown): Promise<unknown> },
 ): void {
   const routed: ReadonlyArray<readonly [string, string]> = [
     ...Object.keys(IAC_TOOL_PROFILE).map((id) => ["iac", id] as const),

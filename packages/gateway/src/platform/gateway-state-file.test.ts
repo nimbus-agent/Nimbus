@@ -18,6 +18,9 @@ const FAKE_SOCK = join(FAKE_DIR, "sock");
 
 function makePaths(dir: string): PlatformPaths {
   return {
+    runtimeDir: dir,
+    baseConfigDir: dir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: dir,
     dataDir: dir,
     logDir: join(dir, "logs"),
@@ -29,8 +32,8 @@ function makePaths(dir: string): PlatformPaths {
 }
 
 describe("gatewayStateFilePath", () => {
-  test("returns dataDir/gateway.json", () => {
-    const paths = makePaths(FAKE_DIR);
+  test("is gateway.json in runtimeDir, whatever the data folder of the profile is", () => {
+    const paths = { ...makePaths(FAKE_DIR), dataDir: join(FAKE_DIR, "profile") };
     expect(gatewayStateFilePath(paths)).toBe(join(FAKE_DIR, "gateway.json"));
   });
 });
@@ -134,14 +137,51 @@ describe("removeGatewayStateFile", () => {
 
   test("deletes the gateway.json when present", () => {
     const paths = makePaths(dir);
-    writeFileSync(gatewayStateFilePath(paths), "{}");
+    writeFileSync(gatewayStateFilePath(paths), JSON.stringify({ pid: 4242, socketPath: "s" }));
     expect(existsSync(gatewayStateFilePath(paths))).toBe(true);
-    removeGatewayStateFile(paths);
+    removeGatewayStateFile(paths, 4242);
     expect(existsSync(gatewayStateFilePath(paths))).toBe(false);
   });
 
   test("silently no-ops when the file is absent", () => {
     const paths = makePaths(dir);
-    expect(() => removeGatewayStateFile(paths)).not.toThrow();
+    expect(() => removeGatewayStateFile(paths, 4242)).not.toThrow();
+  });
+
+  // Another launcher's gateway can bind the socket first and write its own state; a gateway that
+  // lost that race and is then stopped must not delete the winner's file (seen 2026-12-15).
+  test("leaves a file that names another gateway's pid", () => {
+    const paths = makePaths(dir);
+    const winner = `${JSON.stringify({ pid: 7, socketPath: "s" })}\n`;
+    writeFileSync(gatewayStateFilePath(paths), winner);
+    removeGatewayStateFile(paths, 4242);
+    expect(readFileSync(gatewayStateFilePath(paths), "utf8")).toBe(winner);
+  });
+
+  test("leaves a file it cannot read as a state file", () => {
+    const paths = makePaths(dir);
+    writeFileSync(gatewayStateFilePath(paths), "not json");
+    removeGatewayStateFile(paths, 4242);
+    expect(existsSync(gatewayStateFilePath(paths))).toBe(true);
+  });
+});
+
+describe("the profile in the state file", () => {
+  test("records the profile name and its data folder, in runtimeDir", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-gw-state-profile-"));
+    try {
+      const paths: PlatformPaths = {
+        ...makePaths(dir),
+        dataDir: join(dir, "work-data"),
+        profile: { name: "work", separate: false, source: "marker" },
+      };
+      writeGatewayStateFile(paths, { pid: 7, socketPath: FAKE_SOCK });
+      expect(JSON.parse(readFileSync(join(dir, "gateway.json"), "utf8"))).toMatchObject({
+        profile: "work",
+        dataDir: join(dir, "work-data"),
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

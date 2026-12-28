@@ -17,7 +17,7 @@ describe("I9 — bound SQL parameters; identifiers go through escapeIdentifier",
     // with it) — that is precisely the two-copies-of-a-security-primitive
     // drift this consolidation exists to prevent, so this test must fail in
     // that case rather than pass on the name alone.
-    expect(src).toMatch(/import \{ dbRun, escapeIdentifier \} from "\.\/write\.ts"/);
+    expect(src).toMatch(/import \{ dbRun, dbTransaction, escapeIdentifier \} from "\.\/write\.ts"/);
     expect(src).toMatch(/escapeIdentifier\(table\)/);
     // The implementation itself must NOT be present in this file.
     expect(src).not.toMatch(/replaceAll\('"', '""'\)/);
@@ -26,7 +26,9 @@ describe("I9 — bound SQL parameters; identifiers go through escapeIdentifier",
 
   test("connectors/reindex.ts imports escapeIdentifier from db/write.ts rather than defining its own copy", async () => {
     const src = await read("packages/gateway/src/connectors/reindex.ts");
-    expect(src).toMatch(/import \{ dbRun, escapeIdentifier \} from "\.\.\/db\/write\.ts"/);
+    expect(src).toMatch(
+      /import \{ dbRun, dbTransaction, escapeIdentifier \} from "\.\.\/db\/write\.ts"/,
+    );
     expect(src).toMatch(/escapeIdentifier\(vecTable\)/);
     expect(src).not.toMatch(/replaceAll\('"', '""'\)/);
     expect(src).not.toMatch(/(?:const|function)\s+escapeIdentifier\s*[=(]/);
@@ -51,7 +53,7 @@ describe("I9 — bound SQL parameters; identifiers go through escapeIdentifier",
 
   test("people/person-store.ts binds caller values via dbRun placeholders, never string-built SQL", async () => {
     const src = await read("packages/gateway/src/people/person-store.ts");
-    expect(src).toMatch(/import \{ dbRun \} from "\.\.\/db\/write\.ts"/);
+    expect(src).toMatch(/import \{[^}]*\bdbRun\b[^}]*\} from "\.\.\/db\/write\.ts"/);
     expect(src).toMatch(/WHERE id = \?/);
     // S5-F5: no caller-supplied value is interpolated into an UPDATE/SET clause.
     expect(src).not.toMatch(/SET\s+\w+\s*=\s*\$\{/);

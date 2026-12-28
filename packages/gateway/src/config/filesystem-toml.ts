@@ -7,7 +7,7 @@ import {
   layerReadError,
   sectionFallbackSink,
 } from "./layered-config.ts";
-import { parseBool, parseString, stripComment } from "./toml-primitives.ts";
+import { parseBool, parseIntDec, parseString, stripComment } from "./toml-primitives.ts";
 
 export type NimbusFilesystemRootToml = {
   path: string;
@@ -16,7 +16,12 @@ export type NimbusFilesystemRootToml = {
   dependencyGraph: boolean;
   mediaIndex: boolean;
   exclude: string[];
+  /** The most code files the symbol and import passes index in this root; absent = 2,000. */
+  codeMaxFiles?: number;
 };
+
+/** The highest `code_max_files`; a larger number is lowered to it. */
+export const CODE_MAX_FILES_LIMIT = 5_000;
 
 function applyOptionalBool(valRaw: string, set: (b: boolean) => void): void {
   const b = parseBool(valRaw);
@@ -52,8 +57,12 @@ function parseExcludeList(raw: string): string[] {
     .filter((s) => s !== "");
 }
 
-function pushExpandedRoot(cur: NimbusFilesystemRootToml, roots: NimbusFilesystemRootToml[]): void {
-  if (cur.path.trim() !== "") {
+/** Ends the block being read, if there is one; a block that names no path is left out. */
+function pushExpandedRoot(
+  cur: NimbusFilesystemRootToml | undefined,
+  roots: NimbusFilesystemRootToml[],
+): void {
+  if (cur !== undefined && cur.path.trim() !== "") {
     roots.push({
       ...cur,
       path: expandPath(cur.path),
@@ -76,6 +85,12 @@ function applyFilesystemRootKey(cur: NimbusFilesystemRootToml, key: string, valR
       applyOptionalBool(valRaw, (b) => {
         cur.codeIndex = b;
       });
+      break;
+    }
+    case "code_max_files": {
+      // Below 1 or not a number: the key is ignored and the default stands.
+      const n = parseIntDec(valRaw);
+      if (n !== undefined && n >= 1) cur.codeMaxFiles = Math.min(n, CODE_MAX_FILES_LIMIT);
       break;
     }
     case "media_index": {
@@ -109,10 +124,14 @@ export function parseNimbusTomlFilesystemRoots(source: string): NimbusFilesystem
       continue;
     }
     if (trimmed === "[[filesystem.roots]]") {
-      if (cur !== undefined) {
-        pushExpandedRoot(cur, roots);
-      }
+      pushExpandedRoot(cur, roots);
       cur = defaultRoot();
+      continue;
+    }
+    if (trimmed.startsWith("[")) {
+      // Any other table ends the block: its keys are not the folder's.
+      pushExpandedRoot(cur, roots);
+      cur = undefined;
       continue;
     }
     if (cur === undefined) {
@@ -126,9 +145,7 @@ export function parseNimbusTomlFilesystemRoots(source: string): NimbusFilesystem
     const valRaw = trimmed.slice(eq + 1).trim();
     applyFilesystemRootKey(cur, key, valRaw);
   }
-  if (cur !== undefined) {
-    pushExpandedRoot(cur, roots);
-  }
+  pushExpandedRoot(cur, roots);
   return roots;
 }
 

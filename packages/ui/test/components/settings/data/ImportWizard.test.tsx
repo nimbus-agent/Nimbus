@@ -41,7 +41,7 @@ async function toConfirmStep(
   if (method === "recoverySeed") {
     await user.click(screen.getByRole("radio", { name: /Recovery seed/ }));
     const inputs = screen.getAllByRole("textbox");
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       await user.type(inputs[i] as HTMLElement, "abandon");
     }
   } else {
@@ -56,7 +56,7 @@ describe("ImportWizard — happy path + reload", () => {
     resetStore();
   });
 
-  it("shows oauthEntriesFlagged copy when > 0 and triggers reload after 3 s", async () => {
+  it("shows oauthEntriesFlagged copy when > 0 and reloads only when asked", async () => {
     vi.useFakeTimers();
     const reload = vi.fn();
     vi.stubGlobal("location", { ...globalThis.location, reload });
@@ -79,8 +79,11 @@ describe("ImportWizard — happy path + reload", () => {
       expect(screen.getByText(/Restore complete/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/2 OAuth connectors need re-authorization/i)).toBeInTheDocument();
-    vi.advanceTimersByTime(3000);
-    expect(reload).toHaveBeenCalled();
+    expect(screen.getByText("nimbus.<profile>.toml")).toBeInTheDocument();
+    vi.advanceTimersByTime(60_000);
+    expect(reload).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Reload Nimbus" }));
+    expect(reload).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 });
@@ -219,7 +222,7 @@ describe("ImportWizard — recovery seed auth method", () => {
     resetStore();
   });
 
-  it("accepts a 12-word recovery seed and submits import", async () => {
+  it("accepts a 24-word recovery seed and submits import", async () => {
     dataImportMock.mockResolvedValue({ credentialsRestored: 1, oauthEntriesFlagged: 0 });
     const user = userEvent.setup();
     await toConfirmStep(user, "recoverySeed");

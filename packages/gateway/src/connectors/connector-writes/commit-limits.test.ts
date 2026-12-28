@@ -1,7 +1,9 @@
 // packages/gateway/src/connectors/connector-writes/commit-limits.test.ts
+
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { installedConnectorsPackageRoot } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import {
   COMMIT_INPUT_REFUSALS,
   COMMIT_LIMITS,
@@ -286,9 +288,8 @@ describe("commitInputRefusal: only the keys the row takes (review fix 2)", () =>
   }
 
   test("the key lists are the installed connector schemas' keys, less the bound head", async () => {
-    const root = installedConnectorsPackageRoot();
-    const gh = await Bun.file(join(root, "connectors", "github", "src", "tools.ts")).text();
-    const gl = await Bun.file(join(root, "connectors", "gitlab", "src", "tools.ts")).text();
+    const gh = installedConnectorSource("github");
+    const gl = installedConnectorSource("gitlab");
     const ghKeys = [
       ...literalKeys(gh, "const repoSlugArgs = z.object({"),
       ...literalKeys(gh, "const githubCommitInputSchema = repoSlugArgs.extend({"),

@@ -1,195 +1,74 @@
-import type { Agent } from "@mastra/core/agent";
-import type {
-  ConnectorWriteRow,
-  PreviewCredentialResolver,
-  TribalKbConfig,
-} from "../connectors/connector-writes/types.ts";
-import type { EgressSink } from "../egress/egress-ledger.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
-import type { LocalIndex } from "../index/local-index.ts";
-import type { ConsentCoordinator } from "../ipc/consent.ts";
-import type { LlmRouter } from "../llm/router.ts";
-import type { SessionMemoryStore } from "../memory/session-memory-store.ts";
-import type { PlatformPaths } from "../platform/paths.ts";
-import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { throwIfAskStopped } from "../llm/ask-stopped.ts";
 import { createStandingRuleDeps } from "../standing/standing-rule-capability.ts";
-import type { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
-import {
-  agentRequestContext,
-  type ComputerUseBinding,
-  getAgentRequestSessionId,
-} from "./agent-request-context.ts";
-import type { AskExplainRecorder } from "./ask-explain-recorder.ts";
-import { type BeforeStateRunnerOptions, createBeforeStateRunner } from "./before-state.ts";
-import { type CaptureVet, vettedBeforeStateRunner } from "./before-state-vet.ts";
+import { agentRequestContext, getAgentRequestSessionId } from "./agent-request-context.ts";
+import { createBeforeStateRunner } from "./before-state.ts";
+import { vettedBeforeStateRunner } from "./before-state-vet.ts";
 import { COMPUTER_USE_TURN_REFUSALS, ComputerUseTurnError } from "./computer-use-turn-error.ts";
 import {
   bindConsentChannel,
   type ExecutorDelegationDep,
-  type ExecutorPolicyDep,
   NO_POLICY_OVERLAY,
   ToolExecutor,
   type ToolExecutorExtras,
 } from "./executor.ts";
 import { GatewayAgentUnavailableError } from "./gateway-agent-error.ts";
-import { indexCountFor, indexCountLine } from "./index-count-question.ts";
 import { createOwnerOnlyAsk } from "./owner-only-approval.ts";
-import { type PlanResult, planFromIntent } from "./planner.ts";
-import type { ClassifiedIntent } from "./router.ts";
-import { classifyIntentForAskWithLocalFallback } from "./run-ask/classify.ts";
-import { conversationalAgentParams, noteConversationalOutcome } from "./run-ask/conversational.ts";
+import { planFromIntent } from "./planner.ts";
+import {
+  classifierExplain,
+  classifyIntentForAskWithLocalFallback,
+  offeredIntent,
+} from "./run-ask/classify.ts";
+import {
+  conversationalAgentParams,
+  noteConversationalOutcome,
+  retrieveForTurn,
+} from "./run-ask/conversational.ts";
 import type { RunAskResult } from "./run-ask/empty-index.ts";
 import { countIndexedItems, emptyIndexGuidanceIfNeeded } from "./run-ask/empty-index.ts";
 import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
-import { buildLocalIndexedContext } from "./run-ask/local-context.ts";
-import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
-import { demoAwareAskError, isDemo, recordLatencySafely } from "./run-ask/turn-guards.ts";
+import { answerFileSearch, fileSearchOnEmptyIndex, isFileSearch } from "./run-ask/file-search.ts";
+import type {
+  AgentWriteExecutorParams,
+  ExecutorBuildParams,
+  IacDriftExecutorParams,
+  ModelWriteExecutorParams,
+  OwnerPushExecutorParams,
+  RemediationExecutorParams,
+  RunAskParams,
+  SecurityTriageExecutorParams,
+  UnattendedWorkflowWriteExecutorParams,
+  WorkflowWriteExecutorParams,
+} from "./run-ask/param-types.ts";
 import {
-  formatResultSummary,
-  loadRecentConversationHistory,
-  persistConversationTurn,
-} from "./run-ask/turn-helpers.ts";
+  canUseConversation,
+  demoAwareAskError,
+  forcedConversationalReason,
+  isDemo,
+  recordLatencySafely,
+} from "./run-ask/turn-guards.ts";
+import { loadRecentConversationHistory, persistConversationTurn } from "./run-ask/turn-helpers.ts";
 import { runConversationalAgent } from "./run-conversational-agent.ts";
-import type { NotifyGasLimit } from "./step-budget.ts";
-import type { AuditSink, ConnectorDispatcher, ConsentChannel, PlannedAction } from "./types.ts";
+import type { AuditSink, ConsentChannel } from "./types.ts";
 
 export type { RunAskResult } from "./run-ask/empty-index.ts";
 // The split's facade: every name `run-ask.ts` exported before the split is still exported from here.
 export { resolveLocalContextItemLimit } from "./run-ask/local-context.ts";
-
-/** The arguments every turn executor is built from; `RunAskParams` carries them all. */
-export type ExecutorBuildParams = Pick<
+export type {
+  AgentWriteExecutorParams,
+  ExecutorBuildParams,
+  IacDriftExecutorParams,
+  ModelWriteExecutorParams,
+  OwnerPushExecutorParams,
+  RemediationExecutorParams,
   RunAskParams,
-  | "clientId"
-  | "consentCoordinator"
-  | "localIndex"
-  | "dispatcher"
-  | "egressSink"
-  | "policyHitl"
-  | "previewCredentialFor"
-  | "userMcpWriteGrants"
->;
-
-export type RunAskParams = {
-  input: string;
-  stream: boolean;
-  clientId: string;
-  paths: PlatformPaths;
-  consentCoordinator: ConsentCoordinator;
-  localIndex: LocalIndex;
-  dispatcher: ConnectorDispatcher;
-  /**
-   * I29 egress ledger: appends one row before every connector dispatch. This is the agent-action
-   * path (`nimbus ask` / `agent.invoke` / the ChatOps read path) — the most dispatch-capable path
-   * in the product, and the one `nimbus prove` itself exercises. The sink is therefore REQUIRED —
-   * production wires a real one (`makeEgressSink(db)`, see `index.ts`); a caller that genuinely
-   * wants no ledger (e.g. a test exercising a gate-only path) must pass `NULL_EGRESS_SINK`
-   * explicitly so that choice is visible at the call site instead of silently defaulted.
-   */
-  egressSink: EgressSink;
-  sendChunk: (text: string) => void;
-  conversationalAgent?: Agent;
-  llmRouter?: LlmRouter;
-  /**
-   * Devil's-advocate mode (`nimbus ask --devil`). Forces the conversational route — the mode
-   * argues in prose, and plan dispatch has nothing to argue with — and threads the directive
-   * through to `runConversationalAgent`. See `engine/devil-advocate.ts`.
-   */
-  devil?: boolean;
-  /**
-   * `nimbus ask --at`: answer as the index stood at this instant (Phase 10 IC1). Forces the conversational
-   * route (the classifier and plan dispatch are skipped, as `--devil` does), withdraws every live read and
-   * write from the turn, and appends the deterministic as-of block. Parsed and bounds-checked at the IPC
-   * entry (`dispatchAgentInvoke`); never read from the model.
-   */
-  pointInTimeMs?: number;
-  sessionMemoryStore?: SessionMemoryStore;
-  classify?: (input: string) => Promise<ClassifiedIntent>;
-  // Owner-side delegated HITL (Slice 2, I20). When present, the executor gate routes a HITL action's
-  // approval to an active in-scope delegate over federation before falling back to the local prompt.
-  delegation?: ExecutorDelegationDep;
-  // I22 — the tighten-only HITL overlay from a signature-verified org policy. Absent means
-  // "frozen set only". This is the path agent-PLANNED actions take, so it is the one an org's
-  // `[policy.hitl] require` list most needs to reach.
-  policyHitl?: ExecutorPolicyDep;
-  /** Names the credential kind in a connector write's consent preview (config-derived). */
-  previewCredentialFor?: PreviewCredentialResolver;
-  /**
-   * I15 (AD5b): what a registered user MCP server may write, for the prompt of a call to it. An
-   * executor built without it refuses every `mcp_*` call before any prompt (fail closed).
-   */
-  userMcpWriteGrants?: (serviceId: string) => readonly string[] | undefined;
-  /**
-   * Test seam ONLY (pinned by the I53 block): the rows the door executor previews and reads with.
-   * Production never sets it, so the runner uses the write table.
-   */
-  beforeStateRows?: readonly ConnectorWriteRow[];
-  /**
-   * The tribal knowledge-base destinations, read live (B3, R11): the door runner's KB-child guards
-   * read them through a frozen per-read snapshot. REQUIRED, so a construction site cannot forget
-   * it; ChatOps never offers model writes, so its value there is inert.
-   */
-  getTribalKbConfig: () => TribalKbConfig | undefined;
-  /**
-   * `nimbus explain last` (spec §4). Absent means "no recorder wired" — a test double or a
-   * gate-only caller that has no use for it — in which case `runAsk` records nothing rather than
-   * fabricating a recorder. Recording happens exactly once per call, success or throw (spec
-   * §4.2): a caller that only recorded on success would leave `explain last` showing the
-   * PREVIOUS successful ask at the moment the user most needs the truth.
-   */
-  explainRecorder?: AskExplainRecorder;
-  /**
-   * Telemetry `agent_invocation_latency_p50_ms`/`_p95_ms`: one DURATION per call, recorded at the
-   * same two exits as the explain entry (success and throw), so the timed population is exactly
-   * the one `nimbus explain last` sees. Only the number is recorded — no question, no client id.
-   * Absent means nothing is recorded.
-   */
-  agentLatencyRecorder?: AgentLatencyRecorder;
-  /**
-   * Offer the owner-registered user-MCP tools (`connector add --mcp --model`, I42) on this turn.
-   * Only `=== true` offers: `runAsk` then puts this turn's dispatching executor into the request
-   * context, and its PRESENCE is what `engine/agent.ts` reads as the offer signal.
-   *
-   * An explicit flag decided by the CALLER, never a kind lookup in here: the IPC entry decides it
-   * from the live session's `ClientKind` (`USER_MCP_OFFER_BY_KIND`), while ChatOps calls `runAsk`
-   * with clientId `"chatops"`, which is not a registered kind and would read as `unknown` — i.e.
-   * as the local owner — if this function looked it up.
-   */
-  offerUserMcpTools?: boolean;
-  /**
-   * Offer the model's connector-write door (Phase 9.7) on this turn. Only `=== true` offers, and
-   * never on a demo-rooted gateway: `runAsk` then puts a delegation-free executor into the request
-   * context (`connectorWriteExecutor`), whose PRESENCE `engine/agent.ts` reads as the offer signal.
-   * Decided by the CALLER from the live session's `ClientKind` (`CONNECTOR_WRITE_OFFER_BY_KIND`,
-   * only `cli` / `ui`); ChatOps passes a literal `false`.
-   */
-  offerConnectorWriteTools?: boolean;
-  /**
-   * Whether this turn may drive a computer-use session (I35, OR-MCU-1): decided by the CALLER from
-   * the live session's `ClientKind` (`COMPUTER_USE_OFFER_BY_KIND`, `cli` only). Only `=== true`
-   * offers, never on a demo-rooted gateway and never on a point-in-time turn.
-   */
-  offerComputerUse?: boolean;
-  /** The session the owner named with `nimbus ask --computer <id>`. */
-  computerSessionId?: string;
-  /**
-   * Resolves a session this process holds OPEN to its binding (run deps only; every action prompt
-   * goes to the connection that opened it), or `undefined` when it is not open or computer-use is off.
-   */
-  computerUseFor?: (sessionId: string) => ComputerUseBinding | undefined;
-  /**
-   * Told when the agent step budget cut this turn short (`engine/step-budget.ts`). Only the IPC
-   * entry supplies it, as a UNICAST `agent.gasLimitReached` to the acting session; every other
-   * caller (ChatOps, workflow) relies on the deterministic disclosure line in the reply.
-   */
-  notifyGasLimit?: NotifyGasLimit;
+  SecurityTriageExecutorParams,
+  UnattendedWorkflowWriteExecutorParams,
+  WorkflowWriteExecutorParams,
 };
-
-function canUseConversation(p: RunAskParams): boolean {
-  return p.conversationalAgent !== undefined || p.llmRouter?.prefersLocal() === true;
-}
 
 /**
  * Put this turn's dispatching executor into the request context when — and only when — the
@@ -289,6 +168,7 @@ async function answerConversationally(
   p: RunAskParams,
   partial: ExplainPartial,
 ): Promise<RunAskResult> {
+  throwIfAskStopped(p.signal);
   const atMs = p.pointInTimeMs;
   markPointInTimeTurn(atMs);
   if (atMs === undefined) {
@@ -306,54 +186,31 @@ async function answerConversationally(
   partial.stage = "retrieval";
   const memoryBlock = await recallBlockFor(p, atMs);
   const searchedFacts: PointInTimeFacts[] = [];
-  const localContext = shouldBuildLocalContext(p)
-    ? await buildLocalIndexedContext(p.localIndex, p.input, atMs, searchedFacts)
-    : undefined;
-
-  // Same guard as `countIndexedItems`: `localIndex.getDatabase` is optional on the interface, and
-  // a test stub without it must not take the whole turn down over a disclosure line.
-  const countDb =
-    typeof p.localIndex.getDatabase === "function" ? p.localIndex.getDatabase() : undefined;
-  // The "N indexed" line is a CURRENT count: omitted on a point-in-time turn.
-  const count =
-    countDb === undefined || atMs !== undefined ? undefined : indexCountFor(countDb, p.input);
-  const countLine = count === undefined ? undefined : indexCountLine(count);
+  const retrieved = await retrieveForTurn(p, atMs, searchedFacts, partial);
 
   partial.stage = "model";
   const result = await runConversationalAgent(
     conversationalAgentParams(p, {
       priorTurns,
-      localContext,
+      ...retrieved,
       memoryBlock,
-      countLine,
       atMs,
       searchedFacts,
-      countDb,
     }),
   );
-  noteConversationalOutcome(partial, result, localContext);
-
+  noteConversationalOutcome(partial, result, retrieved.localContext);
+  let saved: { turnSaved?: true } = {};
   if (atMs === undefined) {
-    await persistConversationTurn(p.sessionMemoryStore, sessionId, p.input, result.reply);
-    recordEpisodicTurn(p, sessionId, result.reply);
+    saved = await persistConversationTurn(p, sessionId, result.storedReply);
+    recordEpisodicTurn(p, sessionId, result.storedReply);
   }
-
   return {
+    ...saved,
     reply: result.reply,
     ...(result.modelMeta === undefined ? {} : { modelMeta: result.modelMeta }),
     // Echoed so a client can tell a gateway that honoured `at` from an older one that ignored it.
     ...(atMs === undefined ? {} : { asOfMs: atMs }),
   };
-}
-
-function shouldBuildLocalContext(p: RunAskParams): boolean {
-  if (p.llmRouter === undefined) {
-    return false;
-  }
-  if (p.conversationalAgent === undefined) {
-    return true;
-  }
-  return p.llmRouter.prefersLocal();
 }
 
 function shouldAnswerFromLocalIndexedContext(p: RunAskParams): boolean {
@@ -363,11 +220,9 @@ function shouldAnswerFromLocalIndexedContext(p: RunAskParams): boolean {
   );
 }
 /**
- * The ONE place an ask turn builds its dispatching `ToolExecutor` — used by the plan path and, on
- * an owner turn, by the user-MCP agent tools — so the two cannot drift apart on consent, egress,
- * delegation or policy. Consent is bound to THIS turn's client, so an I42 prompt reaches the
- * session that asked. Delegation (I20) is passed for the plan path; the executor itself never
- * consults it for a user-MCP type (I42).
+ * The ONE place an ask turn builds its dispatching `ToolExecutor`, which the user-MCP agent tools
+ * use on an owner turn. Consent is bound to THIS turn's client, so an I42 prompt reaches the session
+ * that asked. Delegation (I20) is passed; the executor never consults it for a user-MCP type (I42).
  */
 function buildAskExecutor(p: RunAskParams): ToolExecutor {
   return newTurnExecutor(p, p.delegation);
@@ -394,7 +249,7 @@ function newTurnExecutor(
 }
 
 /** The shared construction behind every executor here: the same arguments, on the consent channel named. */
-function newExecutorOnChannel(
+export function newExecutorOnChannel(
   p: Omit<ExecutorBuildParams, "clientId" | "consentCoordinator" | "localIndex">,
   consent: ConsentChannel,
   delegation: ExecutorDelegationDep | undefined,
@@ -430,24 +285,6 @@ export function buildModelWriteExecutor(p: ModelWriteExecutorParams): ToolExecut
   return newDoorExecutor(p, bindConsentChannel(p.consentCoordinator, p.clientId), p.localIndex);
 }
 
-/** What the model door builds its executor from: the turn's shared arguments. */
-export type ModelWriteExecutorParams = Omit<ExecutorBuildParams, "localIndex"> &
-  Pick<RunAskParams, "beforeStateRows" | "getTribalKbConfig"> & {
-    /** The audit sink (production: the turn's `LocalIndex`). */
-    readonly localIndex: AuditSink;
-  };
-
-/**
- * What the MCP act door (Phase 28 AD1) builds its executor from, per accept: the ACCEPTING
- * session's client and consent coordinator, the wiring's dispatcher, egress sink, audit sink and
- * policy, and the KB accessor the guards read. `getTribalKbConfig` is REQUIRED: an absent KB config
- * would let the KB-child guards pass (fail open).
- */
-export type AgentWriteExecutorParams = Omit<ExecutorBuildParams, "localIndex"> &
-  Pick<RunAskParams, "beforeStateRows" | "getTribalKbConfig"> & {
-    readonly audit: AuditSink;
-  };
-
 /**
  * The MCP act door's executor (static D39(e)): the SAME door maker as {@link buildModelWriteExecutor}
  * (no delegation, the before-state runner), so the two doors cannot drift. The action it runs
@@ -460,11 +297,6 @@ export type AgentWriteExecutorParams = Omit<ExecutorBuildParams, "localIndex"> &
 export function buildAgentWriteExecutor(p: AgentWriteExecutorParams): ToolExecutor {
   return newDoorExecutor(p, bindConsentChannel(p.consentCoordinator, p.clientId), p.audit);
 }
-
-/** What the owner's post-mortem push builds its executor from (Phase 10 IC7a): the shared turn arguments. */
-export type OwnerPushExecutorParams = Omit<ExecutorBuildParams, "localIndex"> & {
-  readonly audit: AuditSink;
-};
 
 /**
  * The owner's own push executor (Phase 10 IC7a, D-IC-3): NOT a door. No delegation (I20), EMPTY extras (no
@@ -511,10 +343,6 @@ function newDoorExecutor(
   );
 }
 
-/** What the owner's security triage builds its executor from (Phase 12 slice 5): consent already human-only. */
-export type SecurityTriageExecutorParams = ExecutorBuildParams &
-  Pick<RunAskParams, "beforeStateRows" | "getTribalKbConfig">;
-
 /**
  * The owner's security triage executor (static D39(e), D40(b)): consent bound to the CLI client that asked, NO
  * delegation (I20), the before-state runner reading for every origin (a triage carries none) so the prompt shows the
@@ -538,15 +366,6 @@ function newSecurityTriageExecutor(
   return newExecutorOnChannel(p, consent, undefined, { beforeState }, p.localIndex);
 }
 
-/** What a workflow run needs to build its write executor: the ask turn's shared executor arguments. */
-export type WorkflowWriteExecutorParams = ExecutorBuildParams &
-  Pick<RunAskParams, "beforeStateRows" | "getTribalKbConfig"> & {
-    /** The LIVE enforced policy (I22); absent = standing approvals are locked off (fail closed). */
-    readonly enforcedPolicy?: (() => EnforcedPolicy | undefined) | undefined;
-    /** Test seam: the I55 check's clock. */
-    readonly standingNow?: () => number;
-  };
-
 /**
  * The workflow write step's executor (Phase 10 SA2): {@link buildModelWriteExecutor}'s shape for
  * the owner's OWN saved workflow. Consent is bound to the run's client, no delegation (only the
@@ -561,12 +380,6 @@ export function buildWorkflowWriteExecutor(p: WorkflowWriteExecutorParams): Tool
   return newWorkflowWriteExecutor(p, bindConsentChannel(p.consentCoordinator, p.clientId), false);
 }
 
-/** What a scheduled run needs: {@link WorkflowWriteExecutorParams} without a client to ask. */
-export type UnattendedWorkflowWriteExecutorParams = Omit<
-  WorkflowWriteExecutorParams,
-  "clientId" | "consentCoordinator"
->;
-
 /**
  * The scheduler's executor (Phase 10 SA4, static D44(d)): the workflow write executor with no one
  * to ask. Its consent channel denies every request without asking anyone (defence in depth: the
@@ -579,9 +392,6 @@ export function buildUnattendedWorkflowWriteExecutor(
 ): ToolExecutor {
   return newWorkflowWriteExecutor(p, NEVER_ASKED_CONSENT, true);
 }
-
-/** What the IaC drift check's executor is built from: the shared arguments, with no client and no consent. */
-export type IacDriftExecutorParams = Omit<ExecutorBuildParams, "clientId" | "consentCoordinator">;
 
 /**
  * The IaC drift check's executor (OR-DRIFT-1, static D42(h)): the ONE executor that may run
@@ -609,7 +419,7 @@ export function buildIacAcceptExecutor(p: ExecutorBuildParams): ToolExecutor {
 }
 
 /** A consent channel that is never answered by a person: every request is denied, nobody is asked. */
-const NEVER_ASKED_CONSENT: ConsentChannel = {
+export const NEVER_ASKED_CONSENT: ConsentChannel = {
   requestApproval: () => Promise.resolve({ approved: false, answerSource: "none" }),
 };
 
@@ -644,20 +454,6 @@ function newWorkflowWriteExecutor(
     p.localIndex,
   );
 }
-
-/**
- * What the incident engine's remediation builds its executor from (Phase 10 IC5a, I57 (b)): the shared executor
- * arguments, the before-state rows and KB accessor the guards read, the observer told what a reversible row's reader
- * captured, and an undo's fresh-state vet. `consentCoordinator` is already wrapped to accept a human answer only.
- */
-export type RemediationExecutorParams = ExecutorBuildParams &
-  Pick<RunAskParams, "beforeStateRows" | "getTribalKbConfig"> & {
-    readonly onCaptured: NonNullable<BeforeStateRunnerOptions["onCaptured"]>;
-    /** An undo of a conditionally reversible row: its FRESH capture may refuse the write before any prompt. */
-    readonly vetCapture?: CaptureVet;
-    /** Phase 17: the executor is built for a dry run, so it may run `readBeforeOnly` (static D46(c)). */
-    readonly dryRun?: boolean;
-  };
 
 /**
  * The incident remediation executor (static D46(c), D40(b)): consent bound to the CLI client that asked, NO
@@ -697,36 +493,6 @@ function newRemediationExecutor(
   );
 }
 
-async function runActionsPlan(
-  p: RunAskParams,
-  actions: PlannedAction[],
-): Promise<{ reply: string }> {
-  const executor = buildAskExecutor(p);
-  const summaries: string[] = [];
-  const structured: unknown[] = [];
-
-  for (const action of actions) {
-    if (p.stream) {
-      p.sendChunk(`Running: ${action.type}…\n`);
-    }
-    const out = await executor.execute(action);
-    if (out.status === "rejected") {
-      summaries.push(`Rejected: ${out.reason}`);
-      structured.push(out);
-      break;
-    }
-    structured.push(out.result);
-    summaries.push(`OK: ${action.type}`);
-  }
-
-  const summaryText = formatResultSummary(structured);
-  const reply = `${summaries.join("\n")}\n\n${summaryText}`;
-  if (p.stream) {
-    p.sendChunk(`\n${summaryText}\n`);
-  }
-  return { reply };
-}
-
 function handleReplyPlan(p: RunAskParams, text: string): { reply: string } {
   if (p.stream) {
     p.sendChunk(text);
@@ -734,27 +500,17 @@ function handleReplyPlan(p: RunAskParams, text: string): { reply: string } {
   return { reply: text };
 }
 
-async function dispatchPlan(p: RunAskParams, plan: PlanResult): Promise<{ reply: string }> {
-  if (plan.kind === "reply") {
-    return handleReplyPlan(p, plan.text);
-  }
-  return await runActionsPlan(p, plan.actions);
-}
-
-/** Why this turn skips the classifier and answers conversationally, or `undefined` when it does not. */
-function forcedConversationalReason(p: RunAskParams): string | undefined {
-  if (p.devil === true) return "devil mode bypasses the classifier";
-  if (p.pointInTimeMs !== undefined) return "point-in-time mode bypasses the classifier";
-  // A turn that named a computer-use session must reach the agent that drives it, never a plan.
-  if (p.computerSessionId !== undefined) return "a computer-use turn bypasses the classifier";
-  return undefined;
-}
-
 async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<RunAskResult> {
+  const forcedReason = forcedConversationalReason(p);
   const indexed = countIndexedItems(p.localIndex);
+  if (indexed === 0) {
+    const eligible = !isDemo(p) && forcedReason === undefined;
+    const searched = await fileSearchOnEmptyIndex(p, partial, eligible);
+    if (searched !== undefined) return searched;
+  }
   const empty = emptyIndexGuidanceIfNeeded(p, isDemo(p), indexed);
   if (empty !== undefined) {
-    partial.classifier = { called: false, reason: "index is empty" };
+    partial.classifier ??= { called: false, reason: "index is empty" };
     partial.route = { kind: "empty_index" };
     return empty;
   }
@@ -763,7 +519,6 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   // read) force the conversational route REGARDLESS of intent, through ONE helper so they cannot
   // drift. The classifier is skipped rather than called and ignored: its verdict cannot change the
   // route and it costs an LLM round-trip.
-  const forcedReason = forcedConversationalReason(p);
   if (forcedReason !== undefined) {
     partial.classifier = { called: false, reason: forcedReason };
     if (!canUseConversation(p)) {
@@ -774,18 +529,11 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
     return await answerConversationally(p, partial);
   }
 
-  const { classified, classifierDestination, classifierSkipReason, classifierRoute } =
-    await classifyIntentForAskWithLocalFallback(p);
-  partial.classifier =
-    classifierDestination === undefined
-      ? { called: false, reason: classifierSkipReason ?? "classifier produced no destination" }
-      : {
-          called: true,
-          intent: classified.intent,
-          confidence: classified.confidence,
-          entities: classified.entities,
-          destination: classifierDestination,
-        };
+  const classification = await classifyIntentForAskWithLocalFallback(p);
+  const { classifierRoute } = classification;
+  throwIfAskStopped(p.signal);
+  partial.classifier = classifierExplain(classification);
+  const classified = offeredIntent(classification.classified, p.offerFileSearch);
 
   const shouldUseConversational =
     shouldAnswerFromLocalIndexedContext(p) ||
@@ -797,17 +545,15 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   }
 
   if (classifierRoute !== undefined) partial.modelRoute = classifierRoute;
+  if (!shouldUseConversational && isFileSearch(classified)) {
+    const fallback = canUseConversation(p) ? () => answerConversationally(p, partial) : undefined;
+    const found = await answerFileSearch(p, partial, classified.entities, fallback);
+    return withClassifierFailoverNote(p, classifierRoute, found);
+  }
   partial.stage = "model";
-  const plan = planFromIntent(classified, p.paths);
+  const plan = planFromIntent(classified);
   partial.route = { kind: "plan_dispatch", plan: describePlan(plan) };
-  // Distinct from "model": above this line is classification + plan construction. A throw from
-  // `dispatchPlan` onward is a connector/executor failure, not a model failure (fix wave "IMPORTANT 3").
-  partial.stage = "dispatch";
-  const out = await dispatchWithToolFallback(plan, partial, p, () => dispatchPlan(p, plan), {
-    canConverse: canUseConversation(p),
-    answer: () => answerConversationally(p, partial),
-  });
-  return withClassifierFailoverNote(p, classifierRoute, out);
+  return withClassifierFailoverNote(p, classifierRoute, handleReplyPlan(p, plan.text));
 }
 
 export async function runAsk(p: RunAskParams): Promise<RunAskResult> {

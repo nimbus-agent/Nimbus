@@ -12,7 +12,9 @@ describe("I49 — the eval graph with the handshake wrapper in it", () => {
     expect(rel).toContain("extensions/eval/eval-spawn-spec.ts");
     expect(rel).toContain("extensions/handshake-spec.ts");
     expect(rel.filter((f) => /(^|\/)(db|vault|ipc|egress)\//.test(f))).toEqual([]);
-    expect(rel.filter((f) => f === "engine/executor.ts" || f === "gateway-main.ts")).toEqual([]);
+    expect(
+      rel.filter((f) => f === "engine/executor.ts" || /^gateway-main(\.ts$|\/)/.test(f)),
+    ).toEqual([]);
     expect(rel).not.toContain("extensions/extension-runtime.ts");
   });
 });

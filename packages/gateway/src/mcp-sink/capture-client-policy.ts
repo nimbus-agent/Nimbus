@@ -34,7 +34,7 @@ export const APPROVER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   mcp: false,
   cli: true,
   ui: true,
-  // The product rule: the editor shows proposals read-only; approval stays at the terminal (I63).
+  // The product rule: the editor shows proposals read-only; approval stays at the terminal or the desktop (I63).
   editor: false,
   unknown: false,
   http: false,

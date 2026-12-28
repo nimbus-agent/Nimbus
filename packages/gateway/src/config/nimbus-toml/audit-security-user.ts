@@ -1,5 +1,6 @@
 import { parseDoraRepoUrn } from "../../metrics/dora-config.ts";
 import { parseForgeRepoUrn } from "../../security/findings/normalize.ts";
+import { assertLayersReadable, layeredConfigText } from "../layered-config.ts";
 import {
   hasUnterminatedString,
   isTableHeader,
@@ -179,6 +180,13 @@ export function loadNimbusSecurityFromPath(tomlPath: string): NimbusSecurityToml
   return loadTomlSection(tomlPath, DEFAULT_NIMBUS_SECURITY_TOML, parseNimbusSecurityToml);
 }
 
+/** `[security.project_repos]` for a caller that must not take what it could not read for an empty table: it throws. */
+export function readSecurityProjectRepos(configDir: string): Readonly<Record<string, string>> {
+  assertLayersReadable(configDir);
+  const text = layeredConfigText(configDir);
+  return text === null ? {} : parseNimbusSecurityToml(text).securityProjectRepos;
+}
+
 export function loadNimbusSecurityFromConfigDir(configDir: string): NimbusSecurityToml {
   return loadTomlSectionFromConfig(
     configDir,
@@ -196,12 +204,19 @@ export const DEFAULT_NIMBUS_USER_TOML: NimbusUserToml = {};
 
 function parseNimbusTomlUserSection(source: string): Partial<NimbusUserToml> {
   const out: Partial<NimbusUserToml> = {};
+  let legacy: string | undefined;
   forEachSectionEntry(source, "[user]", (key, valRaw) => {
     if (key === "me_person_id") {
       const v = parseString(valRaw);
       if (v.length > 0) out.mePersonId = v;
+    } else if (key === "mePersonId") {
+      // The identity refusals once advised this spelling, which was never read; a file that
+      // followed that advice is honoured. `me_person_id` wins when both are present.
+      const v = parseString(valRaw);
+      if (v.length > 0) legacy = v;
     }
   });
+  if (out.mePersonId === undefined && legacy !== undefined) out.mePersonId = legacy;
   return out;
 }
 

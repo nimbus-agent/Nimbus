@@ -16,9 +16,12 @@ export function registerAgentChunkStdout(client: IPCClient, onText?: (text: stri
   });
 }
 
-type ConfirmFn = (opts: { message: string }) => Promise<boolean | symbol>;
+/** `output` is where the prompt is drawn; absent means stdout. */
+type PromptOptions = { message: string; output?: NodeJS.WriteStream };
 
-type TextFn = (opts: { message: string }) => Promise<string | symbol>;
+type ConfirmFn = (opts: PromptOptions) => Promise<boolean | symbol>;
+
+type TextFn = (opts: PromptOptions) => Promise<string | symbol>;
 
 /**
  * Printed when a request that needs a typed confirmation reaches a handler that cannot collect
@@ -40,6 +43,39 @@ function confirmTextOf(p: { confirmText?: unknown }): string | undefined {
 export const NO_TERMINAL_DECLINED_LINE =
   "[consent] this action needs an interactive terminal for owner approval; declined without prompting. Run it in a terminal.\n";
 
+/** A `consent.request` this process can answer: the id is the one field it cannot do without. */
+interface ConsentRequest {
+  readonly requestId: string;
+  readonly prompt?: string;
+  readonly confirmText?: unknown;
+}
+
+/** What goes back with the request's id. `typed` belongs to a type-to-confirm answer alone. */
+interface ConsentAnswer {
+  readonly approved: boolean;
+  readonly typed?: string;
+  readonly answerSource: "human" | "auto" | "script";
+}
+
+type Respond = (answer: ConsentAnswer) => Promise<unknown>;
+
+/** Registers a `consent.request` answerer. A request with no id cannot be answered and is ignored. */
+function onConsentRequest(
+  client: IPCClient,
+  answer: (request: ConsentRequest, respond: Respond) => Promise<void>,
+): void {
+  client.onNotification("consent.request", async (params: unknown) => {
+    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
+    const { requestId } = p;
+    if (typeof requestId !== "string") {
+      return;
+    }
+    await answer({ ...p, requestId }, (reply) =>
+      client.call("consent.respond", { requestId, ...reply }),
+    );
+  });
+}
+
 /**
  * Answer the Gateway's `consent.request` by asking the person at this terminal.
  *
@@ -53,45 +89,31 @@ export function registerConsentPromptHandler(
   confirmFn: ConfirmFn = confirm,
   textFn: TextFn = text,
   tty: TtyState = processTty(),
+  transcript?: "stderr",
 ): void {
   const realPrompts = confirmFn === confirm && textFn === text;
-  client.onNotification("consent.request", async (params: unknown) => {
-    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
-    if (typeof p.requestId !== "string") {
-      return;
-    }
+  const drawOn = transcript === "stderr" ? { output: process.stderr } : {};
+  onConsentRequest(client, async (p, respond) => {
     if (realPrompts && !hasOwnerTerminal(tty)) {
       process.stderr.write(NO_TERMINAL_DECLINED_LINE);
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: false,
-        answerSource: "auto",
-      });
+      await respond({ approved: false, answerSource: "auto" });
       return;
     }
     const message = typeof p.prompt === "string" ? p.prompt : "Approve action?";
     const confirmText = confirmTextOf(p);
     if (confirmText !== undefined) {
-      process.stdout.write(`${message}\n`);
+      (drawOn.output ?? process.stdout).write(`${message}\n`);
       const answer = await textFn({
+        ...drawOn,
         message: `Type exactly ${confirmText} to approve (compared exactly as typed: no trimming, case matters; leave empty to decline):`,
       });
       const typed = isCancel(answer) || typeof answer !== "string" ? "" : answer;
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: typed !== "",
-        typed,
-        answerSource: "human",
-      });
+      await respond({ approved: typed !== "", typed, answerSource: "human" });
       return;
     }
-    const ok = await confirmFn({ message });
+    const ok = await confirmFn({ message, ...drawOn });
     const approved = !isCancel(ok) && ok === true;
-    await client.call("consent.respond", {
-      requestId: p.requestId,
-      approved,
-      answerSource: "human",
-    });
+    await respond({ approved, answerSource: "human" });
   });
 }
 
@@ -107,27 +129,15 @@ export function registerConsentPromptHandler(
  * the request dies on the client's 30s timeout.
  */
 export function registerAutoApproveConsentHandler(client: IPCClient, sourceLabel = "--yes"): void {
-  client.onNotification("consent.request", async (params: unknown) => {
-    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
-    if (typeof p.requestId !== "string") {
-      return;
-    }
+  onConsentRequest(client, async (p, respond) => {
     if (confirmTextOf(p) !== undefined) {
       process.stderr.write(CONFIRM_TEXT_DENIED_LINE);
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: false,
-        answerSource: "auto",
-      });
+      await respond({ approved: false, answerSource: "auto" });
       return;
     }
     const detail = typeof p.prompt === "string" && p.prompt.length > 0 ? p.prompt : p.requestId;
     process.stderr.write(`[${sourceLabel}] auto-approving HITL request: ${detail}\n`);
-    await client.call("consent.respond", {
-      requestId: p.requestId,
-      approved: true,
-      answerSource: "auto",
-    });
+    await respond({ approved: true, answerSource: "auto" });
   });
 }
 
@@ -136,7 +146,15 @@ interface ScriptDecision {
   readonly note?: string;
 }
 
-export function registerScriptConsentHandler(client: IPCClient, source: string): void {
+/**
+ * `transcript` says where the line naming each scripted decision goes. It is stdout unless the
+ * command keeps stdout for a machine-read reply (`--json`), where one extra line breaks the parse.
+ */
+export function registerScriptConsentHandler(
+  client: IPCClient,
+  source: string,
+  transcript: "stdout" | "stderr" = "stdout",
+): void {
   let decisions: ReadonlyArray<ScriptDecision>;
   try {
     const text = readFileSync(source, "utf8");
@@ -175,19 +193,11 @@ export function registerScriptConsentHandler(client: IPCClient, source: string):
     throw err;
   }
   let cursor = 0;
-  client.onNotification("consent.request", async (params: unknown) => {
-    const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
-    if (typeof p.requestId !== "string") {
-      return;
-    }
+  onConsentRequest(client, async (p, respond) => {
     if (confirmTextOf(p) !== undefined) {
       // Denied without consuming a scripted decision: a script line cannot carry typed text.
       process.stderr.write(CONFIRM_TEXT_DENIED_LINE);
-      await client.call("consent.respond", {
-        requestId: p.requestId,
-        approved: false,
-        answerSource: "script",
-      });
+      await respond({ approved: false, answerSource: "script" });
       return;
     }
     if (cursor >= decisions.length) {
@@ -205,14 +215,10 @@ export function registerScriptConsentHandler(client: IPCClient, source: string):
     const promptText = typeof p.prompt === "string" ? p.prompt : "(no prompt)";
     const decisionWord = decision.approved ? "approve" : "reject";
     const noteSuffix = decision.note === undefined ? "" : ` — ${decision.note}`;
-    process.stdout.write(
+    (transcript === "stderr" ? process.stderr : process.stdout).write(
       `[consent.request] ${promptText}\n[scripted: ${decisionWord}]${noteSuffix}\n`,
     );
-    await client.call("consent.respond", {
-      requestId: p.requestId,
-      approved: decision.approved,
-      answerSource: "script",
-    });
+    await respond({ approved: decision.approved, answerSource: "script" });
   });
 }
 
@@ -248,7 +254,8 @@ export function selectConsentHandler(client: IPCClient, opts: SelectConsentHandl
  *
  *  - `prompt` — ask the operator on this terminal. The default, and what an interactive
  *    `nimbus vault set` wants. Honours `NIMBUS_SCRIPT_CONSENT_SOURCE` so a scripted run does
- *    not need every command to thread a flag through.
+ *    not need every command to thread a flag through. `transcript: "stderr"` is for a command
+ *    whose stdout is a machine-read reply: the prompt and the scripted decision line go to stderr there.
  *  - `human` — ask the operator on this terminal and ONLY there: `NIMBUS_SCRIPT_CONSENT_SOURCE`
  *    is ignored, so the answer is always `answerSource: "human"` (or a decline). For an approval
  *    that must be given by a person, such as `nimbus approvals <id>` (agent door AD2).
@@ -258,7 +265,7 @@ export function selectConsentHandler(client: IPCClient, opts: SelectConsentHandl
  *  - `flags` — resolve from the command's own `--yes` / `--script-consent-source` flags.
  */
 export type ConsentChoice =
-  | { readonly kind: "prompt" }
+  | { readonly kind: "prompt"; readonly transcript?: "stderr" }
   | { readonly kind: "human" }
   | { readonly kind: "auto"; readonly sourceLabel?: string }
   | { readonly kind: "flags"; readonly yes: boolean; readonly scriptConsentSource?: string };
@@ -297,9 +304,15 @@ export function registerConsentFor(
     case "prompt": {
       const scriptSource = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
       if (scriptSource !== undefined && scriptSource.length > 0) {
-        registerScriptConsentHandler(client, scriptSource);
+        registerScriptConsentHandler(client, scriptSource, choice.transcript);
       } else {
-        registerConsentPromptHandler(client);
+        registerConsentPromptHandler(
+          client,
+          prompts.confirm,
+          prompts.text,
+          undefined,
+          choice.transcript,
+        );
       }
       return;
     }

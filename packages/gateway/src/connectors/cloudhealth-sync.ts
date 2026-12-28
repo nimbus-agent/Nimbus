@@ -1,4 +1,4 @@
-// Phase 8 S5a-4: CloudHealth's daily AWS cost report as cost lines (service `cloudhealth`, gateway-only).
+// Phase 8 S5a-4: CloudHealth's daily AWS cost report as cost lines (service `cloudhealth`, a sync of the gateway's own).
 //
 // One request per run: `GET /olap_reports/cost/history?interval=daily` with the time, AWS-Account and
 // AWS-Service-Category dimensions and the cost measure, no time filter (CloudHealth returns its own daily window).
@@ -21,6 +21,7 @@ import {
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { own } from "./cost-month-sync.ts";
+import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export const CLOUDHEALTH_ORIGIN = "https://chapi.cloudhealthtech.com";
@@ -83,8 +84,7 @@ async function fetchReport(
     return { kind: "retry" };
   }
   if (res.status === 429) {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    ctx.rateLimiter.penalise("cloudhealth", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+    penaliseForRetryAfter(ctx, "cloudhealth", res);
     return { kind: "retry" };
   }
   if (res.status === 401 || res.status === 403)

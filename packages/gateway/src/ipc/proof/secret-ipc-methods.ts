@@ -1,9 +1,9 @@
 /**
- * IPC methods that carry a secret in their params or their result (design
- * `2026-12-02-ipc-secret-channel-design.md` §4). A client proves the gateway before calling one
- * (`session.prove` / `session.proveClient`); the CLI keeps an equal copy, held equal by
- * `scripts/ci/ipc-proof-parity.test.ts`. The gateway-side refusal of unproven calls and the drift
- * guard over handler sources land in slice 4.
+ * IPC methods that carry a secret in their params or their result (I62). A client proves the
+ * gateway before calling one (`session.prove` / `session.proveClient`); the CLI keeps an equal copy,
+ * held equal by `scripts/ci/ipc-proof-parity.test.ts`. `ipc/server/server.ts` refuses an unproven
+ * call before any routing, and `scripts/structure-audit/secret-ipc-drift.ts` finds a handler whose
+ * method is missing here.
  */
 export const SECRET_IPC_METHODS: ReadonlySet<string> = new Set([
   "connector.auth",
@@ -21,3 +21,11 @@ export const SECRET_IPC_METHODS: ReadonlySet<string> = new Set([
   "data.import",
   "federation.pair",
 ]);
+
+/**
+ * Whether `method` runs only on a proven connection: the secret-carrying ones, and all of `honeytoken.*`, which say
+ * which local files hold planted decoys and can remove them, so they would disarm the detector (I69).
+ */
+export function needsProvenConnection(method: string): boolean {
+  return SECRET_IPC_METHODS.has(method) || method.startsWith("honeytoken.");
+}

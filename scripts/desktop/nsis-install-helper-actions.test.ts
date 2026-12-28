@@ -154,6 +154,29 @@ ConvertTo-Json -Compress -InputObject @(
     expect(decided).toEqual([true, true, true, false, false, false]);
   });
 
+  // Restart Manager closes every program that holds one of the MSI's files open: a virus scanner,
+  // a backup client, or the hosted runner's own agent, which took the CI machine offline.
+  test("Invoke-MsiUninstall turns Restart Manager off, so no other program is closed", async () => {
+    // A PowerShell function named msiexec.exe is called instead of the real program.
+    const out = await ps.run(
+      ["Write-NimbusLog", "Test-MsiExitAccepted", "Invoke-MsiUninstall"],
+      `$script:NimbusLogPath = $null
+$script:seen = @()
+function msiexec.exe { $script:seen = @($args); $global:LASTEXITCODE = 0 }
+Invoke-MsiUninstall -ProductCode '{00000000-0000-0000-0000-000000000000}' -MsiLogPath 'C:\\none.log'
+ConvertTo-Json -Compress -InputObject @($script:seen)`,
+    );
+    expect(out).toEqual([
+      "/x",
+      "{00000000-0000-0000-0000-000000000000}",
+      "/qn",
+      "/norestart",
+      "MSIRESTARTMANAGERCONTROL=Disable",
+      "/l*v",
+      "C:\\none.log",
+    ]);
+  });
+
   test("Assert-NoNimbusSurvivors throws only when a watched process remains", async () => {
     const out = await ps.run(
       ["Assert-NoNimbusSurvivors"],

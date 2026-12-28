@@ -1,8 +1,15 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { readFolderNotices } from "../lib/folder-notice.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import {
+  type HoneytokenNotice,
+  honeytokenNoticeLines,
+  readHoneytokenNotice,
+} from "../lib/honeytoken-notice.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { storageLines } from "../lib/storage-lines.ts";
+import { getCliBasePaths } from "../paths.ts";
 
 type ConnectorHealthRow = {
   connectorId?: unknown;
@@ -27,6 +34,14 @@ type DiagSnapshot = {
 function printEmbeddingBackfill(emb: { done: number; total: number } | null | undefined): void {
   if (emb !== undefined && emb !== null && emb.total > 0) {
     console.log(`Embedding backfill: ${String(emb.done)} / ${String(emb.total)}`);
+  }
+}
+
+function printAgentLimits(limits: GatewayPing["agentLimits"] | null): void {
+  if (limits !== undefined && typeof limits === "object" && limits !== null) {
+    console.log(
+      `Agent limits: depth=${String(limits.maxAgentDepth)}  tool-calls/session=${String(limits.maxToolCallsPerSession)}`,
+    );
   }
 }
 
@@ -110,9 +125,11 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
   if (m === null) {
     return;
   }
+  // One decimal: the gateway's figure is a float (`17.629540000003164`), and the digits past the
+  // first are noise in a line a person reads.
   const p95 =
     typeof m.queryLatencyP95Ms === "number" && Number.isFinite(m.queryLatencyP95Ms)
-      ? m.queryLatencyP95Ms
+      ? m.queryLatencyP95Ms.toFixed(1)
       : "—";
   const total =
     typeof m.totalItems === "number" && Number.isFinite(m.totalItems) ? m.totalItems : "—";
@@ -127,7 +144,15 @@ function printVerboseIndexMetrics(snap: DiagSnapshot): void {
   }
 }
 
-function formatConnectorHealthLine(row: unknown): string | null {
+/** The health state of a connector that has no credentials or configuration yet. */
+const NOT_CONFIGURED = "not_configured";
+
+/**
+ * One connector's line, and whether "not configured" is all it says. That second fact is read from
+ * the row's fields, never from the text: `lastError` is the provider's own words and ends the
+ * line, so a text match would hide an error that happened to end with the state's name.
+ */
+function formatConnectorHealthLine(row: unknown): { text: string; onlyNotSetUp: boolean } | null {
   if (row === null || typeof row !== "object" || Array.isArray(row)) {
     return null;
   }
@@ -144,7 +169,8 @@ function formatConnectorHealthLine(row: unknown): string | null {
       : "";
   const err = typeof r.lastError === "string" ? r.lastError : "";
   const errSuffix = err === "" ? "" : ` err=${err}`;
-  return `  ${id}: ${st}${ra}${bu}${errSuffix}`;
+  const detail = `${ra}${bu}${errSuffix}`;
+  return { text: `  ${id}: ${st}${detail}`, onlyNotSetUp: st === NOT_CONFIGURED && detail === "" };
 }
 
 function printVerboseConnectorHealth(snap: DiagSnapshot): void {
@@ -154,11 +180,18 @@ function printVerboseConnectorHealth(snap: DiagSnapshot): void {
   }
   console.log("");
   console.log("Connector health:");
+  // A connector nobody set up has nothing to report, and a fresh install has about a hundred of
+  // them: they are counted in one line, so the connectors that do have a state can be seen.
+  let notSetUp = 0;
   for (const row of ch) {
     const line = formatConnectorHealthLine(row);
-    if (line !== null) {
-      console.log(line);
-    }
+    if (line === null) continue;
+    if (line.onlyNotSetUp) notSetUp += 1;
+    else console.log(line.text);
+  }
+  if (notSetUp > 0) {
+    const noun = notSetUp === 1 ? "connector is" : "connectors are";
+    console.log(`  ${String(notSetUp)} ${noun} not set up (nimbus connector list names them)`);
   }
 }
 
@@ -215,6 +248,7 @@ export type StatusJson = {
   drift: { lines: string[] } | null;
   index: unknown;
   connectorHealth: unknown;
+  honeytokens: HoneytokenNotice | null;
   error: string | null;
 };
 
@@ -231,6 +265,7 @@ function baseStatusJson(state?: GatewayState): StatusJson {
     drift: null,
     index: null,
     connectorHealth: null,
+    honeytokens: null,
     error: null,
   };
 }
@@ -251,6 +286,7 @@ async function runStatusJson(
       opts.wantDrift ? { includeDrift: true } : {},
     );
     payload.running = true;
+    payload.honeytokens = await readHoneytokenNotice(client);
     payload.version = ping.version;
     payload.uptimeMs = ping.uptime;
     payload.agentLimits = ping.agentLimits ?? null;
@@ -269,6 +305,14 @@ async function runStatusJson(
   printJson(payload);
 }
 
+function printSnapshot(snap: DiagSnapshot, verbose: boolean): void {
+  printPrFileCoverage(indexMetricsOf(snap)?.prFileCoverage);
+  for (const line of storageLines(snap.index)) console.log(line);
+  if (!verbose) return;
+  printVerboseIndexMetrics(snap);
+  printVerboseConnectorHealth(snap);
+}
+
 export async function runStatusImpl(
   client: IPCClient,
   state: GatewayState,
@@ -284,27 +328,15 @@ export async function runStatusImpl(
       "gateway.ping",
       wantDrift ? { includeDrift: true } : {},
     );
+    for (const line of honeytokenNoticeLines(await readHoneytokenNotice(client))) console.log(line);
     console.log(`Gateway: running (pid ${String(state.pid)})`);
     console.log(`Version: ${ping.version}`);
     console.log(`Uptime:  ${String(Math.round(ping.uptime / 1000))}s`);
-    if (
-      ping.agentLimits !== undefined &&
-      typeof ping.agentLimits === "object" &&
-      ping.agentLimits !== null
-    ) {
-      console.log(
-        `Agent limits: depth=${String(ping.agentLimits.maxAgentDepth)}  tool-calls/session=${String(ping.agentLimits.maxToolCallsPerSession)}`,
-      );
-    }
+    printAgentLimits(ping.agentLimits);
     printEmbeddingBackfill(ping.embeddingBackfill);
     const snap = await fetchDiagSnapshot(client, verbose);
-    if (snap !== null) {
-      printPrFileCoverage(indexMetricsOf(snap)?.prFileCoverage);
-      if (verbose) {
-        printVerboseIndexMetrics(snap);
-        printVerboseConnectorHealth(snap);
-      }
-    }
+    if (snap !== null) printSnapshot(snap, verbose);
+    for (const notice of await readFolderNotices(client)) console.log(notice.line);
     if (wantDrift && ping.drift !== undefined && Array.isArray(ping.drift.lines)) {
       printDriftHints(ping.drift.lines);
     }
@@ -320,7 +352,7 @@ export async function runStatusImpl(
 
 export async function runStatus(args: string[]): Promise<void> {
   const json = args.includes("--json");
-  const paths = getCliPlatformPaths();
+  const paths = getCliBasePaths();
   const state = await readGatewayState(paths);
   if (state === undefined) {
     if (json) {

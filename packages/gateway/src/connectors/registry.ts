@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
-import pino from "pino";
+import {
+  ACCESS_READ_TOOL_ID,
+  type AccessReadFiles,
+  isAccessReadActionType,
+  isListedAccessRead,
+} from "../engine/access-read.ts";
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { BoundWriteCapabilities } from "../engine/bound-write-capabilities.ts";
+import { DEPS_READ_TOOL_ID, isDepsReadActionType } from "../engine/deps-read.ts";
 import { nodeSettleFs, settleCfnChangeSet, settleTerraformPlan } from "../engine/iac-settle.ts";
 import { isOwnServiceReadStepType } from "../engine/investigate-read.ts";
 import { settleK8sManifest } from "../engine/k8s-settle.ts";
@@ -13,30 +19,29 @@ import {
 import { serviceOf } from "../engine/service-of.ts";
 import { extractToolInput } from "../engine/tool-input.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
+import { scrubbedPino } from "../platform/gateway-log-file.ts";
 import type { PlatformPaths } from "../platform/paths.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { MCP_TOOL_RESULT_MAX_BYTES } from "./_lib/mcp-tool-result.ts";
 import { isConnectorWriteToolId } from "./connector-write-registry.ts";
-import {
-  IAC_DISCARD,
-  IAC_TOOL_TIMEOUTS_MS,
-  type IacDispatchTiming,
-  iacDispatchTimeoutMs,
-} from "./connector-writes/iac-limits.ts";
+import { IAC_DISCARD, type IacDispatchTiming } from "./connector-writes/iac-limits.ts";
 import { CONNECTOR_WRITE_ROWS } from "./connector-writes/index.ts";
 import { isPrepareToolId, PREPARE_TOOL_IDS } from "./connector-writes/prepare-tools.ts";
-import { withCostField } from "./iac-cost-field.ts";
+import { withAwsCredentialField, withCostField } from "./iac-cost-field.ts";
+import { iacToolTimeoutMs } from "./iac-dispatch-timeout.ts";
 import { capturePlanJson, infracostWanted, withInfracostField } from "./iac-infracost-field.ts";
 import type { IacHost } from "./lazy-mesh/iac-runner.ts";
 import { createLazyConnectorMesh, type LazyConnectorMesh } from "./lazy-mesh/index.ts";
 import { mcpClientToolKey, meshServerForToolKey, resolveServerTool } from "./lazy-mesh/tool-map.ts";
+import { ownConnectorServiceOf } from "./own-connector-service.ts";
 import {
   isOwnerCodeServerToolKey,
   ownerCodeServerToolKeyForActionType,
 } from "./owner-code-server.ts";
+import { runToolCall } from "./run-tool-call.ts";
 
-const registryLog = pino({
+const registryLog = scrubbedPino({
   name: "connector-registry",
   level: process.env["NIMBUS_LOG_LEVEL"] ?? "info",
 });
@@ -46,9 +51,9 @@ export { createLazyConnectorMesh, LazyConnectorMesh } from "./lazy-mesh/index.ts
 export { extractToolInput };
 
 /**
- * Filesystem MCP (always) + lazy Google bundle (Drive, Gmail, Photos) when any Google OAuth vault key exists +
+ * Filesystem MCP (always) + lazy Google bundle (Drive, Gmail, Meet, Calendar) when any Google OAuth vault key exists +
  * audit-ignore-next-line D11-vault-key (JSDoc reference, not vault-key construction)
- * lazy Microsoft bundle (OneDrive, Outlook, Teams) when `microsoft.oauth` exists.
+ * lazy Microsoft bundle (OneDrive, Outlook, Teams) when one of them is signed in.
  */
 export async function buildConnectorMesh(
   paths: PlatformPaths,
@@ -86,6 +91,11 @@ export type McpToolListingClient = {
     service: string,
   ) => Promise<Readonly<Record<string, unknown>> | undefined>;
   /**
+   * ONE first-party server's tools, to run (a write, its read, its prepare step). `{}` is final: the
+   * service has no such tool now. `undefined` (iac, kubernetes, an unmapped service): list the mesh.
+   */
+  listFirstPartyToolsForDispatcher?: (service: string) => Promise<DispatcherToolMap | undefined>;
+  /**
    * The iac runner (D2): when present the dispatcher carries the bound-write capabilities of the
    * plan-bound iac rows. Only this module turns it into {@link BoundWriteCapabilities} (D42(h)).
    */
@@ -103,7 +113,10 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
     preflight: (rowToolId, input) => host.preflight(rowToolId, input),
     async settle(rowToolId, ctx) {
       if (ctx.settle === "iac-cfn") {
-        return settleCfnChangeSet({ input: ctx.input, reply: ctx.reply });
+        return withAwsCredentialField(
+          settleCfnChangeSet({ input: ctx.input, reply: ctx.reply }),
+          host.awsCredentialNote?.(),
+        );
       }
       if (ctx.settle === "k8s-manifest") {
         // A pure settle (D3a): the API server shown beside the context is the one the OWNER approved
@@ -130,7 +143,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
         throw new PrepareRefusedError(PREPARE_REFUSALS.unbound);
       }
       const shown = capturePlanJson(ctx.showPlan);
-      const settled = await settleTerraformPlan(
+      const plan = await settleTerraformPlan(
         {
           fs: nodeSettleFs(),
           show: shown.show,
@@ -146,6 +159,7 @@ export function buildBoundWriteCapabilities(host: IacHost): BoundWriteCapabiliti
           ...(ctx.driftCheck === true ? { allowNoChanges: true } : {}),
         },
       );
+      const settled = withAwsCredentialField(plan, host.awsCredentialNote?.(ctx.workingDirectory));
       // Phase 8 S5b: the owner's cost history as one Prepared field; the plan text is untouched.
       const costed = withCostField(settled, host.costContext?.bind(host));
       // Phase 8 S5c: the opted-in Infracost estimate of the verified JSON, after it.
@@ -175,48 +189,33 @@ type DispatcherToolMap = Record<
 >;
 
 /**
- * The dispatcher client every production mesh dispatcher uses: the whole merged map for a
- * first-party action, the action's OWN server for an owner code server (user MCP or extension).
+ * The dispatcher client every production mesh dispatcher uses: the action's OWN server for an owner
+ * code server (user MCP or extension) and for a connector write, the whole merged map otherwise.
  */
 export function meshDispatcherClient(mesh: {
   listToolsForDispatcher(): Promise<DispatcherToolMap>;
   getToolsEpoch(): number;
   listOwnerCodeServerToolsForDispatcher(serviceId: string): Promise<DispatcherToolMap | undefined>;
+  listFirstPartyToolsForDispatcher?(service: string): Promise<DispatcherToolMap | undefined>;
   iacHost?(): IacHost | undefined;
 }): McpToolListingClient {
   return {
     listTools: () => mesh.listToolsForDispatcher(),
     getToolsEpoch: () => mesh.getToolsEpoch(),
     listUserMcpTools: (serviceId) => mesh.listOwnerCodeServerToolsForDispatcher(serviceId),
+    listFirstPartyToolsForDispatcher: async (s) => await mesh.listFirstPartyToolsForDispatcher?.(s),
     iacHost: () => mesh.iacHost?.(),
   };
 }
 
 export const DEFAULT_TOOL_TIMEOUT_MS = 60_000;
 
-/**
- * The race for the tool the dispatcher resolved: a longer one for the iac tools (a plan or an apply
- * outlives the generic 60 s), otherwise the default. It is the runner's budget PLUS its escalation
- * grace and a margin ({@link iacDispatchTimeoutMs}), so the runner settles first and its message
- * reaches the caller. Matched on the resolved mesh key itself, never on the payload, and only for
- * the `iac` and `kubernetes` servers.
- */
-export function iacToolTimeoutMs(
-  resolvedKey: string,
-  timing?: IacDispatchTiming,
-): number | undefined {
-  for (const id of Object.keys(timing?.budgetsMs ?? IAC_TOOL_TIMEOUTS_MS)) {
-    if (
-      resolvedKey === id ||
-      resolvedKey === mcpClientToolKey("iac", id) ||
-      resolvedKey === mcpClientToolKey("kubernetes", id)
-    ) {
-      return iacDispatchTimeoutMs(id, timing);
-    }
-  }
-  return undefined;
-}
 export const MAX_TOOL_RESULT_BYTES = MCP_TOOL_RESULT_MAX_BYTES;
+
+function toolIdOf(action: PlannedAction): string {
+  const named = action.payload?.["mcpToolId"];
+  return typeof named === "string" && named.length > 0 ? named : action.type;
+}
 
 export function createConnectorDispatcher(
   client: McpToolListingClient,
@@ -227,6 +226,8 @@ export function createConnectorDispatcher(
     prepareToolIds?: ReadonlySet<string>;
     /** Test seam: the runner's injected budgets and graces, so the race stays above them. */
     iacTiming?: IacDispatchTiming;
+    /** I72 (f): the files an access draft may read; without it, none. */
+    accessReadFiles?: () => readonly AccessReadFiles[];
   },
 ): ConnectorDispatcher {
   const prepareToolIds = options?.prepareToolIds ?? PREPARE_TOOL_IDS;
@@ -257,7 +258,12 @@ export function createConnectorDispatcher(
     const expected = ownerCodeServerToolKeyForActionType(action.type);
     const listOne = client.listUserMcpTools;
     if (expected === undefined || listOne === undefined) {
-      return tools();
+      const service = isPrepareActionType(action.type)
+        ? serviceOf(action.type)
+        : ownConnectorServiceOf(action.type);
+      const own =
+        service === undefined ? undefined : client.listFirstPartyToolsForDispatcher?.(service);
+      return (await own) ?? tools();
     }
     const serviceId = serviceOf(action.type);
     if (toolId !== expected && mcpClientToolKey(serviceId, toolId) !== expected) {
@@ -271,10 +277,11 @@ export function createConnectorDispatcher(
     ...(iacHost === undefined
       ? {}
       : { boundWriteCapabilities: buildBoundWriteCapabilities(iacHost) }),
+    async ready(action?: PlannedAction): Promise<void> {
+      await (action === undefined ? tools() : toolsFor(action, toolIdOf(action)));
+    },
     async dispatch(action: PlannedAction): Promise<unknown> {
-      const fromPayload = action.payload?.["mcpToolId"];
-      const toolId =
-        typeof fromPayload === "string" && fromPayload.length > 0 ? fromPayload : action.type;
+      const toolId = toolIdOf(action);
       const map = await toolsFor(action, toolId);
       // The mesh lists every tool as `<server>_<tool>`, so a bare id (the tribal KB capture's
       // `mcpToolId`) is resolved on the server of the action type the HITL gate approved (I3:
@@ -294,6 +301,7 @@ export function createConnectorDispatcher(
         : mcpClientToolKey(serviceOf(action.type), toolId);
       assertUserMcpKeyMatchesActionType(action.type, resolvedKey);
       assertBeforeReadIsOwnRead(action.type, resolvedKey);
+      assertDepsReadIsIssueSearch(action.type, resolvedKey);
       assertPrepareIsOwnPrepare(action.type, resolvedKey, prepareToolIds);
       assertWriteKeyMatchesActionType(action.type, resolvedKey);
       assertDiscardIsOwnDiscard(action.type, resolvedKey);
@@ -302,19 +310,10 @@ export function createConnectorDispatcher(
         throw new Error(`MCP tool "${toolId}" has no execute implementation`);
       }
       const input = extractToolInput(action);
+      assertAccessReadIsListed(action.type, resolvedKey, input, options?.accessReadFiles);
       const toolTimeoutMs = toolTimeoutFor(resolvedKey);
 
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const result = await Promise.race([
-        execute(input, {}),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => {
-            reject(new Error(`Tool ${toolId} exceeded ${toolTimeoutMs}ms timeout`));
-          }, toolTimeoutMs);
-        }),
-      ]).finally(() => {
-        if (timer !== undefined) clearTimeout(timer);
-      });
+      const result = await runToolCall(toolId, execute, input, toolTimeoutMs);
 
       const serialized = JSON.stringify(result);
       if (serialized !== undefined && serialized.length > maxResultBytes) {
@@ -336,8 +335,16 @@ export function createConnectorDispatcher(
  * dispatcher actually resolved, before the tool is called; any other type is untouched.
  */
 function assertBeforeReadIsOwnRead(actionType: string, resolvedKey: string): void {
-  // IC6 and `--live`: a runbook or investigation read (`<service>.runbook.read`, `.investigate.read`) is held to it too.
-  if (!isBeforeReadActionType(actionType) && !isOwnServiceReadStepType(actionType)) return;
+  // IC6 and `--live`: a runbook or investigation read (`<service>.runbook.read`, `.investigate.read`) is held to it too,
+  // and so is the deps-update upstream read (I66), which is ALSO pinned to one tool below.
+  if (
+    !isBeforeReadActionType(actionType) &&
+    !isOwnServiceReadStepType(actionType) &&
+    !isDepsReadActionType(actionType) &&
+    !isAccessReadActionType(actionType)
+  ) {
+    return;
+  }
   const shown = `action type ${JSON.stringify(actionType)} may not dispatch tool ${JSON.stringify(resolvedKey)}`;
   if (meshServerForToolKey(resolvedKey) !== serviceOf(actionType)) {
     throw new Error(`ERR_BEFORE_READ_SERVICE_MISMATCH: ${shown}`);
@@ -345,6 +352,41 @@ function assertBeforeReadIsOwnRead(actionType: string, resolvedKey: string): voi
   if (!isReadOnlyToolId(resolvedKey) || isConnectorWriteToolId(resolvedKey)) {
     throw new Error(`ERR_BEFORE_READ_NOT_A_READ: ${shown}`);
   }
+}
+
+/**
+ * I66 at the dispatcher: the deps-update upstream read (`github.deps.read`, built only by
+ * `agents/_lib/deps-upstream.ts`) resolves ONLY to the GitHub connector's issue search, bare or as its
+ * mesh key, so the type's never-asked, non-HITL path can never be spent on another GitHub read, a
+ * write or another connector. Checked on the key the dispatcher actually resolved, before the tool is
+ * called; the own-read check above holds it to a read of the GitHub server as well.
+ */
+function assertDepsReadIsIssueSearch(actionType: string, resolvedKey: string): void {
+  if (!isDepsReadActionType(actionType)) return;
+  if (
+    resolvedKey === DEPS_READ_TOOL_ID ||
+    resolvedKey === mcpClientToolKey("github", DEPS_READ_TOOL_ID)
+  ) {
+    return;
+  }
+  throw new Error(
+    `ERR_DEPS_READ_NOT_ISSUE_SEARCH: action type ${JSON.stringify(actionType)} may not dispatch tool ${JSON.stringify(resolvedKey)}`,
+  );
+}
+
+/** I72 (f) at the dispatcher: the access draft's read reaches the file reader, for one listed entry, and nothing else. */
+function assertAccessReadIsListed(
+  actionType: string,
+  resolvedKey: string,
+  input: unknown,
+  files: (() => readonly AccessReadFiles[]) | undefined,
+): void {
+  if (!isAccessReadActionType(actionType)) return;
+  const isReader =
+    resolvedKey === ACCESS_READ_TOOL_ID ||
+    resolvedKey === mcpClientToolKey("github", ACCESS_READ_TOOL_ID);
+  if (isReader && isListedAccessRead(input, files?.() ?? [])) return;
+  throw new Error("ERR_ACCESS_READ_NOT_LISTED: an access draft reads only the files listed for it");
 }
 
 /**

@@ -1,9 +1,6 @@
-import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../../sync/pass-cursor-sync-result.ts";
+import { syncPassCursorSuccess } from "../../sync/pass-cursor-sync-result.ts";
 import type { Provider } from "../../sync/rate-limiter.ts";
+import { requestFailed } from "../../sync/request-failed.ts";
 import { type SyncContext, type SyncResult, syncNoopResult } from "../../sync/types.ts";
 import { connectorFetch } from "./fetch-outcome.ts";
 import type { SyncUpsertRow } from "./paginated-sync.ts";
@@ -65,7 +62,7 @@ export interface PerAppPollSpec<C> {
  *
  * Skeleton shared by Bitrise, Codemagic, and TestFlight:
  *   ensure-running → load creds (noop if missing) →
- *   fetch apps (http/parse error → empty pass cursor) →
+ *   fetch apps (a failed request fails the run) →
  *   for each app: map+upsert app, get id, fetch builds (non-ok → continue),
  *   map+upsert builds → pass-1 success.
  */
@@ -84,11 +81,8 @@ export async function runPerAppPollSync<C>(
   const headers = spec.makeHeaders(creds);
 
   const appsOutcome = await connectorFetch(ctx, spec.serviceId, spec.appsUrl(), { headers });
-  if (appsOutcome.kind === "http_error") {
-    return syncPassCursorHttpEmpty(t0, appsOutcome.bytes, cursor, spec.pass1Cursor());
-  }
-  if (appsOutcome.kind === "parse_error") {
-    return syncPassCursorParseEmpty(t0, appsOutcome.bytes, spec.pass1Cursor());
+  if (appsOutcome.kind !== "ok") {
+    throw requestFailed(`${spec.serviceId} apps`, appsOutcome);
   }
 
   const apps = spec.extractApps(appsOutcome.parsed);

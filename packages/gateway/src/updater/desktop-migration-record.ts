@@ -10,6 +10,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 
 import { OWNER_ONLY_FILE_MODE } from "../platform/owner-only-mode.ts";
+import { isRecord } from "../util/json-object.ts";
 
 /**
  * Phase 9 slice 4c-2: the desktop app's update state (`update-state.json`, written by the app's
@@ -39,6 +40,9 @@ export type DesktopMigrationRecord = {
 };
 
 export type RecordDesktopMigrationInput = {
+  /** Where the desktop app keeps its update record. */
+  runtimeDir: string;
+  /** Where the migrated index and its backups are. */
   dataDir: string;
   gatewayVersion: string;
   fromVersion: number;
@@ -47,10 +51,6 @@ export type RecordDesktopMigrationInput = {
 };
 
 export type RecordDesktopMigrationResult = "written" | "not-desktop-update" | "kept-earlier";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** Reads the state; null only when the file does not exist (not a desktop update). */
 function readState(path: string): Record<string, unknown> | null {
@@ -100,10 +100,17 @@ function writeStateAtomically(path: string, state: Record<string, unknown>): voi
   }
 }
 
+/** The backup that a rollback of the desktop app would restore. Throws when the record is unreadable. */
+export function rollbackBackup(runtimeDir: string): string | null {
+  const migration = readState(join(runtimeDir, UPDATE_STATE_FILE))?.["migration"];
+  const name = isRecord(migration) ? migration["backup"] : null;
+  return typeof name === "string" ? name : null;
+}
+
 export function recordDesktopMigration(
   input: RecordDesktopMigrationInput,
 ): RecordDesktopMigrationResult {
-  const path = join(input.dataDir, UPDATE_STATE_FILE);
+  const path = join(input.runtimeDir, UPDATE_STATE_FILE);
   const state = readState(path);
   if (state === null) return "not-desktop-update";
   const rollback = state["rollback"];

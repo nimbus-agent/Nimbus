@@ -4,7 +4,9 @@
 // `db`, like `startCuSnapshotRetention`, because a syncable context cannot list rows. Deletion goes
 // through `deleteItemByPrimaryKey`, the function `deleteItemByServiceExternal` itself calls, so the
 // graph cleanup stays on one path. `cost_recommendation` rows are not pruned by age.
+
 import type { Database } from "bun:sqlite";
+import { dbTransaction } from "../db/write.ts";
 import { deleteItemByPrimaryKey } from "../index/item-store.ts";
 import { COST_SERVICE_IDS, DAY_MS } from "./cost-item-contract.ts";
 import { pruneCostLinesBefore } from "./cost-line-store.ts";
@@ -44,11 +46,11 @@ export function pruneCostRows(db: Database, opts: PruneCostRowsOptions): number 
     if (rows.length === 0) {
       return total;
     }
-    db.transaction(() => {
+    dbTransaction(db, () => {
       for (const row of rows) {
         del(db, row.id);
       }
-    })();
+    });
     total += rows.length;
   }
 }

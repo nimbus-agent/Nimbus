@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-
 import type { Expectation } from "../config/incident-predict-toml.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import type { LastEvent } from "./radar.ts";
 
 /**
@@ -13,18 +13,6 @@ import type { LastEvent } from "./radar.ts";
  */
 
 export const CI_SCAN_CAP = 5000;
-
-function parseMeta(raw: string | null): Record<string, unknown> | null {
-  if (raw === null) return null;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function maxOf(row: unknown): number | null {
   const m = (row as { m: number | null } | null)?.m;
@@ -46,7 +34,7 @@ function newestCiSuccess(
   const resolve = buildServiceIdentityResolver(configs);
   const byService = new Map<string, number>();
   for (const r of rows.slice(0, CI_SCAN_CAP)) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null) continue;
     // lane-census: scope=ci_run
     const conclusion = meta["conclusion"];

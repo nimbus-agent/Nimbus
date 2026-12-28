@@ -50,5 +50,7 @@ export function createRecoveringVault(
   };
   const probe = inner.probeReadable?.bind(inner);
   if (probe !== undefined) vault.probeReadable = (key) => probe(key);
+  const holdsNothing = inner.holdsNothing?.bind(inner);
+  if (holdsNothing !== undefined) vault.holdsNothing = (key) => holdsNothing(key);
   return vault;
 }

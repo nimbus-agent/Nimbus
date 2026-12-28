@@ -15,6 +15,7 @@ import { readBitbucketVaultCredential } from "../../connectors/bitbucket-credent
 import { createBlameIndexSyncable } from "../../connectors/blame-index-sync.ts";
 import { defaultSyncIntervalMsForService } from "../../connectors/connector-catalog.ts";
 import { readConnectorSecret } from "../../connectors/connector-vault.ts";
+import { correctDiscordMessageDates } from "../../connectors/discord-message-dates.ts";
 import { createFilesystemV2Syncable } from "../../connectors/filesystem-v2-sync.ts";
 import { createObsidianSyncable } from "../../connectors/obsidian-sync.ts";
 import {
@@ -32,6 +33,7 @@ import {
   embedQueryDualOutcome,
 } from "../../embedding/embedding-readiness.ts";
 import type { EmbeddingRuntime as ConcreteEmbeddingRuntime } from "../../embedding/embedding-runtime.ts";
+import { dropSymbolsWithoutItemOnce } from "../../graph/item-nodes.ts";
 import {
   LocalIndex,
   type LocalIndexOptions,
@@ -47,7 +49,7 @@ import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { backfillSecurityFindings } from "../../security/findings/finding-backfill.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
-import { recordDesktopMigration } from "../../updater/desktop-migration-record.ts";
+import { recordDesktopMigration, rollbackBackup } from "../../updater/desktop-migration-record.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
 import type { HostActivity } from "../host-activity.ts";
@@ -89,11 +91,31 @@ export function runSecurityFindingsBackfill(
   }
 }
 
+/** What earlier versions stored wrong, and what to log when correcting it fails. */
+const CORRECTIONS: readonly (readonly [failed: string, correct: (db: Database) => unknown])[] = [
+  ["Discord message dates were not corrected", correctDiscordMessageDates],
+  ["functions gone from the code were not dropped from the graph", dropSymbolsWithoutItemOnce],
+];
+
+/** A correction that fails waits for the next start. */
+function correctOlderRows(db: Database, logger?: Pick<Logger, "error">): void {
+  for (const [failed, correct] of CORRECTIONS) {
+    try {
+      correct(db);
+    } catch (err) {
+      logger?.error(`${failed}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
 export function openGatewaySqlite(
-  dataDir: string,
+  where: string | Pick<PlatformPaths, "dataDir" | "runtimeDir">,
   sidecarStops: Array<() => void>,
   logger?: Pick<Logger, "info" | "error">,
 ): { db: Database; dbPath: string } {
+  // One folder for both unless the caller's paths say otherwise.
+  const { dataDir, runtimeDir } =
+    typeof where === "string" ? { dataDir: where, runtimeDir: where } : where;
   const dbPath = join(dataDir, "nimbus.db");
   // A backup import stages its index for this moment: nothing holds nimbus.db yet.
   const restore = applyPendingIndexRestore(dataDir);
@@ -133,10 +155,12 @@ export function openGatewaySqlite(
     LocalIndex.ensureSchema(db, {
       backupDir: join(dataDir, "backups"),
       dbPath,
+      neededBackup: () => rollbackBackup(runtimeDir),
       // Phase 9 slice 4c-2: after a desktop update, tell the app which backup undoes this
       // version's schema change. Throws (and so migrates nothing) when it cannot be recorded.
       beforeFirstStep: ({ fromVersion, backupPath }) => {
         recordDesktopMigration({
+          runtimeDir,
           dataDir,
           gatewayVersion: GATEWAY_VERSION,
           fromVersion,
@@ -150,6 +174,7 @@ export function openGatewaySqlite(
     throw err;
   }
   runSecurityFindingsBackfill(db, logger);
+  correctOlderRows(db, logger);
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());

@@ -8,7 +8,7 @@ import { GdprPurgeStore } from "./gdpr-purge-store.ts";
 /** Default cadence for the purge-retry sidecar (5 min). */
 export const GDPR_PURGE_RETRY_INTERVAL_MS = 5 * 60 * 1000;
 
-export interface StartGdprPurgeRetryOptions {
+export interface GdprPurgeRetryDepsOptions {
   /**
    * Send `federation.purge` to a peer; returns the signed deletion record string,
    * or null if the peer is unreachable / has not yet approved. Defaults to a no-op
@@ -23,6 +23,16 @@ export interface StartGdprPurgeRetryOptions {
   readonly nowMs?: () => number;
 }
 
+export interface StartGdprPurgeRetryOptions
+  extends Omit<GdprPurgeRetryDepsOptions, "anchorPrivkeyB64"> {
+  /**
+   * Resolve the anchor Ed25519 seed (base64) from the Vault. Called once per cycle that has an open
+   * job, never cached, so a rotation (`nimbus panic`) takes effect at the next cycle instead of the
+   * old, possibly stolen, seed signing until restart. The seed never leaves the cycle.
+   */
+  readonly anchorPrivkeyB64: () => Promise<string>;
+}
+
 export interface GdprPurgeRetryHandle {
   stop(): void;
 }
@@ -33,7 +43,7 @@ export interface GdprPurgeRetryHandle {
  * job summary; when a job closes, a `team.purge.completed` audit entry is appended
  * with that aggregate signature so the compliance ledger records the closure.
  */
-export function buildGdprPurgeRetryDeps(db: Database, opts: StartGdprPurgeRetryOptions): RetryDeps {
+export function buildGdprPurgeRetryDeps(db: Database, opts: GdprPurgeRetryDepsOptions): RetryDeps {
   const clock = opts.nowMs ?? Date.now;
   const store = new GdprPurgeStore(db);
   const requestPurge = opts.requestPurge ?? (() => Promise.resolve(null));
@@ -67,15 +77,21 @@ export function startGdprPurgeRetry(
   db: Database,
   opts: StartGdprPurgeRetryOptions,
 ): GdprPurgeRetryHandle {
-  const deps = buildGdprPurgeRetryDeps(db, opts);
   const interval = opts.intervalMs ?? GDPR_PURGE_RETRY_INTERVAL_MS;
+  const store = new GdprPurgeStore(db);
+  const cycle = async (): Promise<void> => {
+    // No open job, no keychain read.
+    if (store.openJobIds().length === 0) return;
+    const anchorPrivkeyB64 = await opts.anchorPrivkeyB64();
+    await retryPendingPurges(buildGdprPurgeRetryDeps(db, { ...opts, anchorPrivkeyB64 }));
+  };
   let inFlight = false;
   const tick = (): void => {
     // Skip this tick if a previous async pass is still running — overlapping passes
     // could duplicate peer requests and race completion/audit writes.
     if (inFlight) return;
     inFlight = true;
-    void retryPendingPurges(deps)
+    void cycle()
       .catch(() => {
         // Best-effort maintenance — never crash the scheduler.
       })

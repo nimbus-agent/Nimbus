@@ -11,6 +11,7 @@ import {
   loadNimbusDecisionsFromConfigDir,
   loadNimbusNegotiateFromConfigDir,
   loadNimbusServiceConfigsFromConfigDir,
+  loadNimbusUserFromConfigDir,
 } from "../../config/nimbus-toml.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
 import { ownershipRoots } from "../../ownership/ownership-target.ts";
@@ -120,7 +121,13 @@ export async function handleNegotiate(
   params: unknown,
   ctx: AgentsRpcContext,
 ): Promise<{ sessionId: string }> {
-  const input = requireNegotiateParams(params);
+  const parsed = requireNegotiateParams(params);
+  // `[user] me_person_id` pins who "me" is, as it does for standup, catchup and on-call.
+  const userToml = ctx.configDir === undefined ? {} : loadNimbusUserFromConfigDir(ctx.configDir);
+  const input =
+    userToml.mePersonId === undefined
+      ? parsed
+      : { ...parsed, mePersonIdOverride: userToml.mePersonId };
   return await emitNegotiateBrief(input, {
     db: ctx.db,
     notify: ctx.notify,

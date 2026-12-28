@@ -1,8 +1,7 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { argon2id } from "@noble/hashes/argon2.js";
+import { randomBytes } from "node:crypto";
 
-export type KdfParams = { t: number; m: number; p: number };
-const DEFAULT_KDF: KdfParams = { t: 3, m: 64 * 1024, p: 1 };
+import { aesGcmDecrypt, aesGcmEncrypt, AES_GCM_IV_LEN as IV_LEN } from "../util/aes-gcm.ts";
+import { DEFAULT_KDF, deriveArgon2Key, isAcceptedKdf, type KdfParams } from "../util/argon2-kdf.ts";
 
 export type VaultManifestBlob = {
   version: 1;
@@ -16,8 +15,6 @@ export type VaultManifestBlob = {
 };
 
 const DEK_LEN = 32;
-const IV_LEN = 12;
-const TAG_LEN = 16;
 
 function toB64(b: Uint8Array | Buffer): string {
   return Buffer.from(b).toString("base64");
@@ -28,28 +25,7 @@ function fromB64(s: string): Uint8Array {
 }
 
 function kdf(secret: string, salt: Uint8Array, p: KdfParams): Uint8Array {
-  return argon2id(new TextEncoder().encode(secret), salt, {
-    t: p.t,
-    m: p.m,
-    p: p.p,
-    dkLen: DEK_LEN,
-  });
-}
-
-function aesGcmEncrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array {
-  const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_LEN });
-  const out = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-  return new Uint8Array(Buffer.concat([out, cipher.getAuthTag()]));
-}
-
-function aesGcmDecrypt(key: Uint8Array, iv: Uint8Array, ctWithTag: Uint8Array): Uint8Array {
-  const ct = ctWithTag.subarray(0, ctWithTag.length - TAG_LEN);
-  const tag = ctWithTag.subarray(ctWithTag.length - TAG_LEN);
-  // Pin the GCM tag length: without authTagLength, Node accepts truncated
-  // (4..16-byte) auth tags at setAuthTag; pinning to TAG_LEN rejects them.
-  const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: TAG_LEN });
-  decipher.setAuthTag(tag);
-  return new Uint8Array(Buffer.concat([decipher.update(ct), decipher.final()]));
+  return deriveArgon2Key(new TextEncoder().encode(secret), salt, p);
 }
 
 /**
@@ -105,22 +81,17 @@ export function encryptVaultManifestWithKey(input: {
   return { blob, dek };
 }
 
-const ACCEPTED_KDF_PROFILES_BACKING: KdfParams[] = [{ t: 3, m: 64 * 1024, p: 1 }];
-
-function isAcceptedKdf(p: KdfParams): boolean {
-  return ACCEPTED_KDF_PROFILES_BACKING.some(
-    (profile) => profile.t === p.t && profile.m === p.m && profile.p === p.p,
-  );
-}
-
-export function _addTestKdfProfile(profile: KdfParams): () => void {
-  ACCEPTED_KDF_PROFILES_BACKING.push(profile);
-  return () => {
-    const idx = ACCEPTED_KDF_PROFILES_BACKING.findIndex(
-      (p) => p.t === profile.t && p.m === profile.m && p.p === profile.p,
+/**
+ * The passphrase (or recovery seed) given does not unwrap the archive's data key. The same failure
+ * comes from a wrap that was altered after export; the message says the likely cause first.
+ */
+export class WrongArchiveKeyError extends Error {
+  constructor(readonly keyKind: "passphrase" | "recovery seed") {
+    super(
+      `Wrong ${keyKind}: it does not open this archive. (An archive that was changed after it was written fails the same way.)`,
     );
-    if (idx > 0) ACCEPTED_KDF_PROFILES_BACKING.splice(idx, 1);
-  };
+    this.name = "WrongArchiveKeyError";
+  }
 }
 
 /** Synchronous for the same reason as {@link encryptVaultManifest}; every failure is a throw. */
@@ -142,20 +113,18 @@ export function decryptVaultManifestWithKey(
     );
   }
   const { passphrase, seed } = key;
+  if (passphrase === undefined && seed === undefined) {
+    throw new Error("decryptVaultManifest: either passphrase or seed must be provided");
+  }
+  const wrap = passphrase === undefined ? blob.wraps.seed : blob.wraps.passphrase;
+  const kek = kdf(passphrase ?? seed ?? "", fromB64(wrap.salt), blob.kdf);
   let dek: Uint8Array;
-  if (passphrase === undefined) {
-    if (seed === undefined) {
-      throw new Error("decryptVaultManifest: either passphrase or seed must be provided");
-    }
-    const kek = kdf(seed, fromB64(blob.wraps.seed.salt), blob.kdf);
-    dek = aesGcmDecrypt(kek, fromB64(blob.wraps.seed.iv), fromB64(blob.wraps.seed.wrapped));
-  } else {
-    const kek = kdf(passphrase, fromB64(blob.wraps.passphrase.salt), blob.kdf);
-    dek = aesGcmDecrypt(
-      kek,
-      fromB64(blob.wraps.passphrase.iv),
-      fromB64(blob.wraps.passphrase.wrapped),
-    );
+  try {
+    dek = aesGcmDecrypt(kek, fromB64(wrap.iv), fromB64(wrap.wrapped));
+  } catch {
+    // The cipher's own text for a key that does not fit is "Unsupported state or unable to
+    // authenticate data", which tells the person at the prompt nothing they can act on.
+    throw new WrongArchiveKeyError(passphrase === undefined ? "recovery seed" : "passphrase");
   }
   const plaintext = aesGcmDecrypt(dek, fromB64(blob.iv), fromB64(blob.ciphertext));
   return { plaintext: new TextDecoder().decode(plaintext), dek };

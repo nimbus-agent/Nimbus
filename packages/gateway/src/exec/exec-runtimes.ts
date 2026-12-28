@@ -67,7 +67,7 @@ const BUN_RUNTIME: ExecRuntime = {
     // its own support files. Windows must NOT get it: `~/.bun` carries `install/cache` with
     // thousands of entries, and the helper writes one ACE per granted path -- granting it there
     // made every spawn hang until the harness killed it. Measured in
-    // `test/integration/platform/sandbox/sandbox-wrapper-spawn.test.ts`; do not "simplify" this
+    // `test/integration/platform/sandbox/sandbox-wrapper-spawn.test-helpers.ts`; do not "simplify" this
     // into an unconditional parent grant.
     return process.platform === "darwin" ? [binDir, dirname(binDir)] : [binDir];
   },

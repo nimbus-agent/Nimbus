@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExportWizard } from "../../../../src/components/settings/data/ExportWizard";
@@ -124,11 +124,17 @@ describe("ExportWizard — destination + overwrite", () => {
   it("shows overwrite sub-step when exists() returns true", async () => {
     saveMock.mockResolvedValue("/mock-output/existing.tar.gz");
     existsMock.mockResolvedValue(true);
-    render(<ExportWizard onClose={() => {}} />);
+    const onClose = vi.fn();
+    render(<ExportWizard onClose={onClose} />);
     await advanceToDestination();
     await vi.waitFor(() => {
       expect(screen.getByText(/already exists/i)).toBeInTheDocument();
     });
+    // Escape is the step's Cancel: back to the destination, with the wizard still open.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByText(/already exists/i)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dataExportMock).not.toHaveBeenCalled();
   });
 });
 
@@ -199,15 +205,20 @@ describe("ExportWizard — seed branching", () => {
     existsMock.mockResolvedValue(false);
   });
 
-  async function stepToSeed(generated: boolean) {
+  async function stepToSeed(
+    generated: boolean,
+    skippedUnreadable: readonly string[] = [],
+    onClose: () => void = () => {},
+  ) {
     dataExportMock.mockResolvedValue({
       outputPath: "/mock-output/nimbus.tar.gz",
       recoverySeed:
         "abandon ability able about above absent absorb abstract absurd abuse access accident",
       recoverySeedGenerated: generated,
       itemsExported: 7,
+      skippedUnreadable,
     });
-    render(<ExportWizard onClose={() => {}} />);
+    render(<ExportWizard onClose={onClose} />);
     await advanceToDestination();
   }
 
@@ -223,6 +234,17 @@ describe("ExportWizard — seed branching", () => {
     expect(done).not.toBeDisabled();
   });
 
+  it("Escape closes the first-time step only once the seed is acknowledged", async () => {
+    const onClose = vi.fn();
+    await stepToSeed(true, [], onClose);
+    const box = await screen.findByRole("checkbox");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(box);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("re-export: shows reminder card without mnemonic", async () => {
     await stepToSeed(false);
     await vi.waitFor(() => {
@@ -230,6 +252,54 @@ describe("ExportWizard — seed branching", () => {
     });
     expect(screen.getByText(/Your recovery seed hasn't changed/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Done" })).not.toBeDisabled();
+  });
+});
+
+// #2348 (macOS Vault recovery): the gateway leaves out secrets this build cannot read and names
+// them in `skippedUnreadable`; the wizard must say so instead of reporting a complete backup.
+describe("ExportWizard — secrets left out of the backup", () => {
+  beforeEach(() => {
+    saveMock.mockResolvedValue("/mock-output/nimbus.tar.gz");
+    existsMock.mockResolvedValue(false);
+  });
+
+  async function finishExport(generated: boolean, skippedUnreadable: readonly string[]) {
+    dataExportMock.mockResolvedValue({
+      outputPath: "/mock-output/nimbus.tar.gz",
+      recoverySeed: "one two three four five six seven eight nine ten eleven twelve",
+      recoverySeedGenerated: generated,
+      itemsExported: 4,
+      skippedUnreadable,
+    });
+    render(<ExportWizard onClose={() => {}} />);
+    await advanceToDestination();
+    await screen.findByRole("button", { name: "Done" });
+  }
+
+  it("names the skipped keys and the remedy on the reminder step", async () => {
+    await finishExport(false, ["github.pat", "openai.api_key"]);
+    const notice = screen.getByTestId("export-skipped-unreadable");
+    expect(notice).toHaveTextContent(
+      "2 secrets were left out of this backup because this build of Nimbus cannot read them:",
+    );
+    expect(notice).toHaveTextContent("github.pat, openai.api_key");
+    expect(notice).toHaveTextContent(
+      "Run nimbus doctor for the command that replaces each one, then export again.",
+    );
+  });
+
+  it("names a single skipped key in the singular on the first-time seed step", async () => {
+    await finishExport(true, ["github.pat"]);
+    expect(screen.getByTestId("recovery-seed")).toBeInTheDocument();
+    expect(screen.getByTestId("export-skipped-unreadable")).toHaveTextContent(
+      "1 secret was left out of this backup",
+    );
+  });
+
+  it("shows nothing when no secret was skipped", async () => {
+    await finishExport(false, []);
+    expect(screen.getByText(/Your recovery seed hasn't changed/i)).toBeInTheDocument();
+    expect(screen.queryByTestId("export-skipped-unreadable")).toBeNull();
   });
 });
 
@@ -249,6 +319,7 @@ describe("ExportWizard — clipboard countdown and unmount scrubs", () => {
       recoverySeed: "one two three four five six seven eight nine ten eleven twelve",
       recoverySeedGenerated: true,
       itemsExported: 1,
+      skippedUnreadable: [],
     });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<ExportWizard onClose={() => {}} />);
@@ -270,6 +341,7 @@ describe("ExportWizard — clipboard countdown and unmount scrubs", () => {
       recoverySeed: "one two three four five six seven eight nine ten eleven twelve",
       recoverySeedGenerated: true,
       itemsExported: 1,
+      skippedUnreadable: [],
     });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { unmount } = render(<ExportWizard onClose={() => {}} />);

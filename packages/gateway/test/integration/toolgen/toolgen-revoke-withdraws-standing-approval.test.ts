@@ -27,7 +27,7 @@ import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
 
 /**
  * `nimbus tool revoke` is the WITHDRAWAL PATH for this codebase's first standing approval (I40).
- * The save prompt (`packages/cli/src/commands/tool.ts`'s `formatToolSaveApprovalPrompt`) tells the
+ * The save prompt (`formatToolSaveApprovalPrompt`, `packages/cli/src/commands/tool/approval.ts`) tells the
  * owner in as many words that an approved tool "will run, unattended, in every future gateway
  * session until you `nimbus tool revoke` it" — and that sentence is what obtains the consent, so
  * it has to be true.
@@ -165,7 +165,7 @@ function rpcCtx(
     // as `gateDeps` above, now that `ToolgenRpcCtx` carries it (Task 4).
     invokeDeps: undefined as unknown as ToolgenRpcCtx["invokeDeps"],
     saveDeps: deps,
-    // The REAL production closures, bound exactly as `platform/assemble.ts` binds them.
+    // The REAL production closures, bound exactly as `platform/assemble/toolgen-boot.ts` binds them.
     removeScript: (toolId) => removeToolScript(configDir, toolId),
     removeSavedDir: (toolId) => removeSavedTool(configDir, toolId),
     revokeCredentialsForTool: (toolId) => deleteCredentialsForTool(vault, toolId),
@@ -173,7 +173,7 @@ function rpcCtx(
 }
 
 /** A second gateway boot over the same durable state: fresh handle, fresh registry, the two real
- * boot passes in the order `platform/assemble.ts` runs them. */
+ * boot passes in the order `platform/assemble/toolgen-boot.ts` runs them. */
 async function rebootAndLoad(
   configDir: string,
   vault: NimbusVault,

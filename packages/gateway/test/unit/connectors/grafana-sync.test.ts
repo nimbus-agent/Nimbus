@@ -118,28 +118,18 @@ describe("grafana-sync — with shared fixture", () => {
       );
     });
 
-    test("non-200 → no upserts, returns http-empty pass cursor", async () => {
+    test("a non-200 answer fails the run", async () => {
       fixture.fetchMock.respond("GET", SEARCH_RE, { error: "boom" }, { status: 500 });
-      const res = await createGrafanaSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("grafana"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
-      if (res.cursor === null) throw new Error("unexpected null cursor");
-      expect(res.cursor.startsWith(CURSOR_PREFIX)).toBe(true);
+      await expect(
+        createGrafanaSyncable(ENSURE_MCP).sync(fixture.createSyncContext("grafana"), null),
+      ).rejects.toThrow("grafana dashboards: HTTP 500");
     });
 
-    test("invalid JSON → returns parse-empty pass cursor", async () => {
+    test("invalid JSON fails the run", async () => {
       fixture.fetchMock.respondWithText("GET", SEARCH_RE, "<html>not json</html>");
-      const res = await createGrafanaSyncable(ENSURE_MCP).sync(
-        fixture.createSyncContext("grafana"),
-        null,
-      );
-      expect(res.itemsUpserted).toBe(0);
-      expect(res.cursor).not.toBeNull();
-      if (res.cursor === null) throw new Error("unexpected null cursor");
-      expect(res.cursor.startsWith(CURSOR_PREFIX)).toBe(true);
+      await expect(
+        createGrafanaSyncable(ENSURE_MCP).sync(fixture.createSyncContext("grafana"), null),
+      ).rejects.toThrow("grafana dashboards: the answer was not JSON");
     });
 
     test("non-array JSON body → 0 upserts, success pass cursor", async () => {

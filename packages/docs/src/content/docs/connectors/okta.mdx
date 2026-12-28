@@ -1,0 +1,41 @@
+---
+title: Okta
+description: Keep the security events of your Okta System Log on your machine, apart from the search index, and suspend an account behind a typed approval.
+---
+
+The Okta connector reads the security events of your organization's System Log. They are about your colleagues, so they do not become search results: they go to a table of their own, which search, `nimbus ask`, shares, other people's gateways and outside agents do not read.
+
+---
+
+## What's kept
+
+- **Service id:** `okta`
+- **Items:** none
+
+Every ten minutes the Gateway asks Okta for these events and no others: threats and breached credentials Okta reports, risk changes, locked accounts, suspicious activity a user reported, sign-in factors that were reset, removed or denied, admin rights given or taken, API tokens created or revoked, policy changes, suspensions, and sign-ins that **failed**. A sign-in that worked is never read.
+
+Of an event it keeps the time, the type, the outcome with its reason, the severity, who did it (id, type and login), the IP address, country and network, whether it came through a proxy, whether Okta suspected a threat, and the ids and types of its targets. The rows are deleted 90 days after the event, and at once when you remove the connector or point it at another organization. The first run reads the last seven days.
+
+## Authenticate
+
+```bash
+nimbus vault set okta.org_url
+nimbus vault set okta.token
+```
+
+`okta.org_url` is your organization's address, for example `https://example.okta.com`, or your custom domain. It must be `https`, with no path. The token is an Okta API token. One of an account with the Read-only or the Report administrator role is enough to read; the two writes need a role that may suspend users. OAuth service apps are not supported.
+
+## Suspend an account: two writes behind your approval
+
+```bash
+nimbus security respond suspend 00u118oQYT4TBGuay0g4 --login dana@example.com
+nimbus security respond unsuspend 00u118oQYT4TBGuay0g4 --login dana@example.com
+```
+
+Nimbus reads the account first and shows its login, its status and its last sign-in; you approve at the terminal by typing the login. The connector refuses when the login is not that of the user id, when the account to suspend is not active, or when the account to unsuspend is not suspended. No model and no outside agent can propose either.
+
+## Limits
+
+- Not run against a real Okta organization yet.
+- Okta documents that a suspension ends the account's Okta sessions. Whether tokens and sessions already open in other apps end with it is not confirmed.
+- The table is in Nimbus's database file, so a full local backup contains it.

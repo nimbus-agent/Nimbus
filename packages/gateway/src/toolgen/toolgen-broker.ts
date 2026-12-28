@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { recordToolEgress } from "../egress/tool-egress.ts";
+import { caughtHoneytoken } from "../honeytoken/report.ts";
 import {
   assertAllowedScheme,
   isForbiddenAddress,
@@ -228,7 +229,23 @@ export class ToolgenBroker {
     return binding;
   }
 
+  /** I69: a planted decoy never leaves. The row names no host: the decoy may be in the host itself. */
+  #refuseHoneytoken(toolId: string, value: unknown): void {
+    if (!caughtHoneytoken(value, "tool_request", "tool.fetch")) return;
+    recordToolEgress(this.#deps.db, {
+      toolId,
+      destination: "redacted",
+      method: "tool.fetch",
+      resultStatus: "blocked",
+      now: this.#deps.now(),
+      requestMethod: "redacted",
+      requestBytes: 0,
+    });
+    throw new ToolgenError("ERR_CONTENT_REFUSED", "the request was refused");
+  }
+
   async handleFetch(toolId: string, params: unknown): Promise<BrokeredFetchResponse> {
+    this.#refuseHoneytoken(toolId, params);
     const req = parseParams(params);
     let url: URL;
     try {
@@ -270,7 +287,10 @@ export class ToolgenBroker {
 
     const headers = { ...req.headers };
     const binding = await this.#resolveCredential(toolId, host, refuse);
-    if (binding !== null) applyCredential(headers, binding);
+    if (binding !== null) {
+      this.#refuseHoneytoken(toolId, binding);
+      applyCredential(headers, binding);
+    }
 
     // Ledger BEFORE the request. A throw here aborts without fetching — fail-closed.
     ledger("authorized");

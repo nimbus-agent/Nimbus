@@ -29,6 +29,7 @@ import { submitCapture } from "../mcp-sink/capture-gate.ts";
 import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
 import { CaptureStore } from "../mcp-sink/capture-store.ts";
 import type { ActionBasis } from "../mcp-sink/capture-types.ts";
+import { outcomeRefOf } from "../mcp-sink/outcome-ref.ts";
 import { type AgentDoorActWiring, buildActDeps, type CaptureActWiring } from "./capture-rpc.ts";
 import type { ConsentCoordinator } from "./consent.ts";
 
@@ -206,6 +207,29 @@ describe("the consent-side veto (approved basis only)", () => {
     const out = await h.act.execute("github.issue.create", { title: "t" }, PROV("approved"));
     expect(out.status).toBe("ok");
     expect(writesOf(h.dispatched)).toHaveLength(1);
+  });
+
+  test("the connector's own answer is taken out of its MCP envelope, so the outcome can be named", async () => {
+    const answer = { id: "10006", key: "ENG-6", self: "https://acme.example/rest/api/3/issue/6" };
+    const text = (t: string) => ({ content: [{ type: "text", text: t }] });
+    const run = async (reply: unknown): Promise<unknown> => {
+      const h = harness({
+        reply: (a) => {
+          if (isBeforeReadActionType(a.type)) throw new Error("no read in this fixture");
+          return reply;
+        },
+      });
+      const out = await h.act.execute("jira.issue.create", { summary: "s" }, PROV("approved"));
+      if (out.status !== "ok") throw new Error(out.reason);
+      return out.result;
+    };
+    const result = await run(text(JSON.stringify(answer)));
+    expect(result).toEqual(answer);
+    expect(outcomeRefOf(result)).toBe("https://acme.example/browse/ENG-6");
+    // The write is done: an answer that cannot be read is still a success, only without a link.
+    for (const unread of [text("Created."), { content: [] }, "done", null]) {
+      expect(await run(unread)).toEqual(unread);
+    }
   });
 
   test("the veto passes the stored proposal's createdAt to the door's check (so a proposal older than a user-MCP registration is vetoed)", async () => {

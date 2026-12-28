@@ -13,6 +13,8 @@ export interface DeletePreflightResult {
   readonly vaultKeyCount: number;
   /** `git_blame_line` rows, for `blame` and `filesystem` only (absent from older gateways). */
   readonly blameLineCount?: number;
+  /** The people no other service knows, who go with this one (absent from older gateways). */
+  readonly peopleCount?: number;
 }
 
 export interface DataExportResult {
@@ -20,6 +22,12 @@ export interface DataExportResult {
   readonly recoverySeed: string;
   readonly recoverySeedGenerated: boolean;
   readonly itemsExported: number;
+  /**
+   * Vault key NAMES the gateway left out of the backup because this build cannot read them (macOS
+   * Vault recovery). Always an array here: the client turns an older gateway's missing field, or a
+   * malformed one, into `[]`.
+   */
+  readonly skippedUnreadable: readonly string[];
 }
 
 /** A backup the owner chose in the shell's native dialog: a token for it, and its file name. */
@@ -46,10 +54,33 @@ export interface DataDeletePreflight {
   readonly syncTokensToDelete: number;
   readonly vaultEntriesToDelete: number;
   readonly vaultKeys: readonly string[];
-  readonly peopleUnlinked: number;
+  readonly peopleToDelete?: number;
 }
 
 export interface DataDeleteResult {
   readonly preflight: DataDeletePreflight;
   readonly deleted: boolean;
+}
+
+export interface DataExportProgressPayload {
+  readonly stage: string;
+  readonly bytesWritten: number;
+  readonly totalBytes?: number;
+}
+
+export interface DataImportProgressPayload {
+  readonly stage: string;
+  readonly bytesRead: number;
+  readonly totalBytes?: number;
+}
+
+export interface DataImportCompletedPayload {
+  readonly credentialsRestored: number;
+}
+
+export interface DataImportVersionIncompatibleData {
+  readonly kind: "version_incompatible";
+  readonly archiveSchemaVersion: number;
+  readonly currentSchemaVersion: number;
+  readonly relation: "archive_newer" | "archive_older_unsupported";
 }

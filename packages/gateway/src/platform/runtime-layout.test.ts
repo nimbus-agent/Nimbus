@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEFAULT_RUNTIME_LAYOUT,
+  inlineCodeEnv,
   isCompiledBinary,
   isProductionRuntime,
   ROLE_SENTINELS,
@@ -44,6 +45,29 @@ describe("isProductionRuntime", () => {
     expect(isProductionRuntime({ layout: COMPILED_WIN, env: { NODE_ENV: "development" } })).toBe(
       true,
     );
+  });
+});
+
+describe("inlineCodeEnv", () => {
+  test("tells a compiled binary to run the code it is given, on both OS roots", () => {
+    for (const layout of [COMPILED_POSIX, COMPILED_WIN]) {
+      expect(inlineCodeEnv(layout.execPath, ["-e", "1"], layout)).toEqual({ BUN_BE_BUN: "1" });
+    }
+  });
+
+  test("adds nothing in a dev tree, where the executable already is bun", () => {
+    expect(inlineCodeEnv(DEV.execPath, ["-e", "1"], DEV)).toEqual({});
+  });
+
+  test("never turns a gateway role into bun: that would drop the sandbox around the child", () => {
+    for (const sentinel of Object.values(ROLE_SENTINELS)) {
+      const args = [sentinel, COMPILED_POSIX.execPath, "-e", "1"];
+      expect(inlineCodeEnv(COMPILED_POSIX.execPath, args, COMPILED_POSIX)).toEqual({});
+    }
+  });
+
+  test("leaves any other program alone", () => {
+    expect(inlineCodeEnv("/usr/bin/node", ["-e", "1"], COMPILED_POSIX)).toEqual({});
   });
 });
 
@@ -106,9 +130,9 @@ describe("selfSpawn", () => {
     });
   });
 
-  test("the six sentinels are distinct and namespaced", () => {
+  test("every sentinel is distinct and namespaced", () => {
     const all = Object.values(ROLE_SENTINELS);
-    expect(new Set(all).size).toBe(6);
+    expect(new Set(all).size).toBe(9);
     for (const s of Object.values(ROLE_SENTINELS)) {
       expect(s.startsWith("__nimbus-")).toBe(true);
     }

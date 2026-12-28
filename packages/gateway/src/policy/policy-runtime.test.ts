@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { encodeBase64 } from "../util/base64.ts";
 import { generateEd25519Keypair } from "../util/ed25519.ts";
@@ -17,7 +18,7 @@ const baseline: LocalBaseline = {
 
 function setup() {
   const db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, 36);
+  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   const store = new PolicyStore(db);
   const gate = new PolicyGate(store, baseline);
   return { db, store, gate };

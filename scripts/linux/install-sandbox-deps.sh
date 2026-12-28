@@ -63,7 +63,7 @@ sysctl -w kernel.unprivileged_userns_clone=1 > /dev/null 2>&1 || true
 # Assert the dependency WORKS, not merely that it is installed. Without this,
 # an unusable bwrap surfaces four assertions deep inside
 # sandbox-wrapper-spawn.test.ts with no reason attached; here it is named at
-# the step that owns it. The bind set mirrors buildBwrapArgv (linux.ts) so the
+# the step that owns it. The bind set mirrors buildBwrapArgv (linux/bwrap-argv.ts) so the
 # smoke run exercises the same namespace setup the product uses for a policy with no
 # network. A policy that declares hosts nests a second bwrap behind nimbus-sandbox-helper
 # (no setcap, no libcap: the helper is a plain static binary); that nested start is not

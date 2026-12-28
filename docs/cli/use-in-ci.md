@@ -14,13 +14,13 @@ jobs:
     steps:
       - name: Block on active P1 incident
         env:
-          SERVICE: payment-service
+          SERVICE: PSVC123
         run: |
           set -euo pipefail
           count=$(nimbus query --service pagerduty --type incident \
                               --since 24h --json \
                   | jq --arg svc "$SERVICE" \
-                      '[ .[] | select(.metadata.severity == "p1" and .metadata.service == $svc) ] | length')
+                      '[ .[] | select((.rawMeta.severity // "" | ascii_downcase) == "p1" and .rawMeta.status != "resolved" and .rawMeta.pagerduty_service_id == $svc) ] | length')
           if [ "$count" -gt 0 ]; then
             echo "::error::Active P1 incident on $SERVICE — blocking deploy."
             exit 1
@@ -42,7 +42,7 @@ deploy:
       failures=$(nimbus query --service github_actions --type ci_run \
                               --since 4h --json \
                   | jq --arg branch "$CI_COMMIT_REF_NAME" \
-                      '[ .[] | select(.metadata.headBranch == $branch and .metadata.conclusion == "failure") ] | length')
+                      '[ .[] | select(.rawMeta.headBranch == $branch and .rawMeta.conclusion == "failure") ] | length')
       if [ "$failures" -gt 0 ]; then
         echo "WARNING: $failures recent CI failures on $CI_COMMIT_REF_NAME"
       fi
@@ -60,7 +60,7 @@ pipeline {
         sh '''
           conflicted=$(nimbus query --service github --type pr \
                                     --json \
-                       | jq '[ .[] | select(.metadata.mergeable == false) ] | length')
+                       | jq '[ .[] | select(.rawMeta.mergeable == false) ] | length')
           if [ "$conflicted" -gt 0 ]; then
             echo "ERROR: $conflicted PRs in merge-conflict state — resolve before deploy."
             exit 1
@@ -78,7 +78,7 @@ pipeline {
 ## Notes
 
 - `nimbus query --json` emits an array of indexed-item rows; `jq` filters cleanly without extra dependencies.
-- The `metadata.*` field names follow the connector's chosen shape — check [`docs/schema-reference.md`](../schema-reference.md) or the connector source for the exact set.
+- The `rawMeta.*` field names follow the connector's chosen shape — check [`docs/schema-reference.md`](../schema-reference.md) or the connector source for the exact set.
 - For typed access from a Node/Bun CI script, prefer `@nimbus-dev/client` (published to npm) over raw `nimbus query`.
 - The runner needs the `nimbus` binary on `PATH`. On a fresh runner, install once via `bun run package:headless` output and `cp` the binary into `/usr/local/bin/`.
 
@@ -86,7 +86,7 @@ pipeline {
 
 The patterns above are minimal demos. The examples below are full-fidelity, copy-paste-ready CI snippets that cover the most common real-world uses: gating deploys, surfacing incident context on a PR, and generating release notes from indexed PRs.
 
-> **Flag reminder.** `nimbus query` accepts `--service`, `--type`, `--since` (e.g. `1h`, `24h`, `7d`, `2w`), `--limit` (default 50, capped at 1000), `--json`, `--pretty`, and the read-only-guarded `--sql`. No other flags exist — filter further with `jq`. See [`packages/cli/src/commands/query.ts`](../../packages/cli/src/commands/query.ts) for the canonical surface.
+> **Flag reminder.** `nimbus query` accepts `--service`, `--type`, `--since` (e.g. `1h`, `24h`, `7d`, `2w`), `--limit` (default 50, capped at 1000), `--json`, `--pretty`, and the read-only-guarded `--sql`. It also takes `--at`, `--explain`, `--not-touching` and `--no-downstream-incident` (`nimbus query help`); filter further with `jq`. See [`packages/cli/src/commands/query.ts`](../../packages/cli/src/commands/query.ts) for the canonical surface.
 
 ### Worked Example A — GitHub Actions: gate a deploy on an active P1 incident
 
@@ -121,9 +121,9 @@ jobs:
             --json \
             | jq --arg pd "$PD_SERVICE_ID" '
                 [ .[]
-                  | select(.metadata.pagerduty_service_id == $pd)
-                  | select(.metadata.status != "resolved")
-                  | select((.metadata.severity // "" | ascii_downcase) == "p1")
+                  | select(.rawMeta.pagerduty_service_id == $pd)
+                  | select(.rawMeta.status != "resolved")
+                  | select((.rawMeta.severity // "" | ascii_downcase) == "p1")
                 ] | length')
 
           if [ "$active" -gt 0 ]; then
@@ -176,9 +176,9 @@ incident-gate:
         --json \
         | jq --arg pd "$PD_SERVICE_ID" '
             [ .[]
-              | select(.metadata.pagerduty_service_id == $pd)
-              | select(.metadata.status != "resolved")
-              | select((.metadata.severity // "" | ascii_downcase) == "p1")
+              | select(.rawMeta.pagerduty_service_id == $pd)
+              | select(.rawMeta.status != "resolved")
+              | select((.rawMeta.severity // "" | ascii_downcase) == "p1")
             ] | length')
       if [ "$active" -gt 0 ]; then
         echo "Active P1 on $PD_SERVICE_ID — deploy blocked."
@@ -201,9 +201,9 @@ stale-pr-warning:
         --json \
         | jq --argjson cutoff "$cutoff" '
             [ .[]
-              | select(.metadata.state == "open")
-              | select(.metadata.draft == false)
-              | select(.modified_at < $cutoff)
+              | select(.rawMeta.state == "open")
+              | select(.rawMeta.draft == false)
+              | select(.modifiedAt < $cutoff)
             ] | length')
       if [ "$stale" -gt 5 ]; then
         echo "WARNING: $stale PRs are >14d stale — review the backlog before shipping."
@@ -217,7 +217,7 @@ deploy:
     - ./scripts/deploy.sh
 ```
 
-The arithmetic `$(date +%s%3N) - 14*86400000` yields a unix-ms cutoff so `select(.modified_at < $cutoff)` matches the millisecond-precision timestamps that `nimbus query` returns on indexed rows.
+The arithmetic `$(date +%s%3N) - 14*86400000` yields a unix-ms cutoff so `select(.modifiedAt < $cutoff)` matches the millisecond-precision timestamps that `nimbus query` returns on indexed rows.
 
 ### Worked Example C — Jenkins: declarative + scripted pipeline variants
 
@@ -248,9 +248,9 @@ pipeline {
             --json \
             | jq --arg pd "$PD_SERVICE_ID" '
                 [ .[]
-                  | select(.metadata.pagerduty_service_id == $pd)
-                  | select(.metadata.status != "resolved")
-                  | select((.metadata.severity // "" | ascii_downcase) == "p1")
+                  | select(.rawMeta.pagerduty_service_id == $pd)
+                  | select(.rawMeta.status != "resolved")
+                  | select((.rawMeta.severity // "" | ascii_downcase) == "p1")
                 ] | length')
           if [ "$active" -gt 0 ]; then
             echo "BLOCKED: $active active P1 on $PD_SERVICE_ID"
@@ -287,9 +287,9 @@ node('nimbus') {
           --json \\
         | jq --arg pd "${pdServiceId}" '
             [ .[]
-              | select(.metadata.pagerduty_service_id == \$pd)
-              | select(.metadata.status != "resolved")
-              | select((.metadata.severity // "" | ascii_downcase) == "p1")
+              | select(.rawMeta.pagerduty_service_id == \$pd)
+              | select(.rawMeta.status != "resolved")
+              | select((.rawMeta.severity // "" | ascii_downcase) == "p1")
             ] | length'
       """
     ).trim().toInteger()
@@ -343,10 +343,10 @@ jobs:
             --json \
             | jq --arg pd "$PD_SERVICE_ID" '
                 [ .[]
-                  | select(.metadata.pagerduty_service_id == $pd)
-                  | select(.metadata.status != "resolved")
-                  | select((.metadata.severity // "" | ascii_downcase) == "p1")
-                  | { title, url, status: .metadata.status, opened_at_ms: .metadata.opened_at_ms }
+                  | select(.rawMeta.pagerduty_service_id == $pd)
+                  | select(.rawMeta.status != "resolved")
+                  | select((.rawMeta.severity // "" | ascii_downcase) == "p1")
+                  | { title: .name, url, status: .rawMeta.status, opened_at_ms: .rawMeta.opened_at_ms }
                 ]')
           count=$(echo "$incidents_json" | jq 'length')
 
@@ -385,7 +385,7 @@ Behaviour:
 
 ### Worked Example E — Release notes from indexed PRs (last 7 days, merged only)
 
-`nimbus query` does not have a `--merged` flag — filter on `.metadata.merged == true` in `jq` instead (the field is set by `extractPrMetadataForIndex` in [`packages/gateway/src/connectors/github-sync.ts`](../../packages/gateway/src/connectors/github-sync.ts)). The script below writes a date-sorted `RELEASE_NOTES.md` grouped by repository.
+`nimbus query` does not have a `--merged` flag — filter on `.rawMeta.merged == true` in `jq` instead (the field is set by `extractPrMetadataForIndex` in [`packages/gateway/src/connectors/github-sync/pr-row.ts`](../../packages/gateway/src/connectors/github-sync/pr-row.ts)). The script below writes a date-sorted `RELEASE_NOTES.md` grouped by repository.
 
 ```bash
 #!/usr/bin/env bash
@@ -406,14 +406,14 @@ SINCE="${SINCE:-7d}"          # any duration nimbus query accepts: 7d / 24h / 30
     --limit 500 \
     --json \
   | jq -r '
-      [ .[] | select(.metadata.merged == true) ]
-      | sort_by(-(.metadata.merged_at // .modified_at // 0))
-      | group_by(.metadata.repo // "unknown")[]
-      | "## " + (.[0].metadata.repo // "unknown") + "\n\n"
+      [ .[] | select(.rawMeta.merged == true) ]
+      | sort_by(-(.rawMeta.merged_at // .modifiedAt // 0))
+      | group_by(.rawMeta.repo // "unknown")[]
+      | "## " + (.[0].rawMeta.repo // "unknown") + "\n\n"
         + (map(
-            "- " + (.title // "(untitled)")
-            + " ([#" + ((.metadata.number // 0)|tostring) + "](" + (.url // "#") + "))"
-            + " — @" + (.metadata.user // "unknown")
+            "- " + (.name // "(untitled)")
+            + " ([#" + ((.rawMeta.number // 0)|tostring) + "](" + (.url // "#") + "))"
+            + " — @" + (.rawMeta.user // "unknown")
           ) | join("\n"))
         + "\n"
   '
@@ -441,6 +441,6 @@ Use it from a release workflow (any CI system). Example GitHub Actions step:
 Notes:
 
 - `--limit 500` caps the JSON payload; the underlying IPC enforces a hard cap of 1000. Bump `--since` rather than `--limit` if your repo merges more than 500 PRs per window.
-- `group_by(.metadata.repo)` keeps multi-repo workspaces readable — drop the grouping for a single-repo flow.
-- `metadata.merged_at` is unix-ms when present; the `// .modified_at // 0` fallback orders rows that lack a `merged_at` for any reason.
+- `group_by(.rawMeta.repo)` keeps multi-repo workspaces readable — drop the grouping for a single-repo flow.
+- `rawMeta.merged_at` is unix-ms when present; the `// .modifiedAt // 0` fallback orders rows that lack a `merged_at` for any reason.
 - No `GH_TOKEN` is needed inside the script — only the Gateway talks to GitHub, and the PAT lives in the local Vault.

@@ -1,15 +1,18 @@
 import type { Database } from "bun:sqlite";
 import type { GapNote } from "@nimbus-dev/sdk";
+import { joinWords, STATUS_CATEGORY_TRACKERS } from "../trackers/registry.ts";
 
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
+import { githubLoginPersonId } from "./_lib/github-login-person.ts";
+import { standupWhoLabel } from "./_lib/render.ts";
 import { type GitRunner, resolveSelfPerson } from "./_lib/self-person.ts";
+import { groupReviews } from "./_lib/standup-reviews.ts";
 import { basisCanBeMisplaced } from "./_lib/standup-time-basis.ts";
 import type { StandupBrief, StandupIdentity } from "./_lib/standup-types.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 import {
   countMessageThreads,
   nonGithubMergedPrCount,
-  type StandupRow,
   selectActivePrs,
   selectIncidentsResponded,
   selectMergedPrs,
@@ -18,11 +21,12 @@ import {
   selectPersonExists,
   selectReviews,
   selectTicketsOpened,
+  type Who,
   type Window,
 } from "./standup-queries.ts";
 
 /**
- * Per-lane display cap. Keeps a busy Slack day out of the synthesis prompt wholesale.
+ * The highest per-lane display cap, and the default. Keeps a busy Slack day out of the synthesis prompt wholesale.
  *
  * Lower than `changelog`'s 50 would under-serve the one lane that routinely exceeds it
  * (messages); higher would put a thousand-line prompt in front of the model on a chatty day.
@@ -50,8 +54,8 @@ export class StandupIdentityUnresolvedError extends Error {
   constructor() {
     super(
       "ERR_STANDUP_IDENTITY_UNRESOLVED: could not resolve which indexed person you are, so no " +
-        "activity can be attributed. Nimbus tried `git config user.email` against indexed " +
-        "people, then your OS username against indexed GitHub logins. Set `[user] mePersonId` " +
+        "activity can be attributed. Nimbus tried `git config user.email` and the account " +
+        "GitHub is connected with against indexed people; it does not guess from your OS username. Set `[user] me_person_id` " +
         'in nimbus.toml (find yours with `nimbus people list`), or run `git config user.email "…"` ' +
         "with the address your commits use.",
     );
@@ -82,6 +86,8 @@ export type BuildStandupArgs = {
    * argument resolution and publishes ~0 ms in a footer the reader sees.
    */
   readonly startedAtMs: number;
+  /** Entries per lane, 1 to {@link STANDUP_CATEGORY_CAP}; that many when absent. */
+  readonly perSection?: number;
 };
 
 /**
@@ -90,18 +96,66 @@ export type BuildStandupArgs = {
  *
  * `total` is not `kept.length` — that difference is the whole point. See `StandupCounts`.
  */
-function cap(rows: readonly StandupRow[]): {
-  kept: readonly StandupRow[];
-  dropped: number;
-  total: number;
-} {
-  return rows.length <= STANDUP_CATEGORY_CAP
-    ? { kept: rows, dropped: 0, total: rows.length }
-    : {
-        kept: rows.slice(0, STANDUP_CATEGORY_CAP),
-        dropped: rows.length - STANDUP_CATEGORY_CAP,
-        total: rows.length,
-      };
+function cap<T>(
+  rows: readonly T[],
+  most: number,
+): { kept: readonly T[]; dropped: number; total: number } {
+  const kept = rows.slice(0, most);
+  return { kept, dropped: rows.length - kept.length, total: rows.length };
+}
+
+/** A person id inside a code span: `[user] me_person_id` reaches here as the owner wrote it. */
+const idText = (personId: string): string => standupWhoLabel({ displayName: null, personId });
+
+/** Which accounts the sections cover, and what a further one would mean. Always one note. */
+function accountGap(identity: StandupIdentity): GapNote {
+  const category = "missing_user_identity";
+  const other = identity.githubAccount;
+  if (other === undefined) {
+    return {
+      category,
+      detail:
+        "Every section is attributed through the single indexed person this standup resolved " +
+        "to, so anything your connectors recorded under a different account or email address " +
+        "is absent. Where one human appears in the index as two people — a work email on " +
+        "commits and a different address on tickets, say — this brief covers whichever half " +
+        "was resolved and says nothing about the other.",
+      remediation:
+        "Check `nimbus people list` for a second record that is also you, and pin the one you " +
+        "want with `[user] me_person_id` in nimbus.toml.",
+    };
+  }
+  const name = `\`${standupWhoLabel(other)}\``;
+  const link = `\`nimbus people link ${idText(identity.personId)} ${idText(other.personId)}\``;
+  const refused =
+    "It refuses two people with different email addresses; then pin the one you want with `[user] me_person_id`.";
+  if (!other.counted && !identity.personRowExists) {
+    return {
+      category,
+      detail:
+        `${name}, the account GitHub is connected with, is not counted: \`[user] me_person_id\` is set, ` +
+        "and the person it names is not in the index.",
+      remediation: `If ${name} is you, set \`me_person_id\` in nimbus.toml to \`${idText(other.personId)}\`, or remove it.`,
+    };
+  }
+  if (!other.counted) {
+    return {
+      category,
+      detail:
+        `${name}, the account GitHub is connected with, is not counted: the index holds it as ` +
+        "another person than the one pinned by `[user] me_person_id`, so its pull requests and " +
+        "reviews are absent.",
+      remediation: `If both are you, ${link} makes them one person. ${refused}`,
+    };
+  }
+  return {
+    category,
+    detail:
+      `The index holds you as two people, and both are counted: \`${standupWhoLabel(identity)}\` and ` +
+      `${name}, the account GitHub is connected with. Anything recorded under a further account or ` +
+      "email address of yours is absent.",
+    remediation: `${link} makes them one person, for every other command too. ${refused}`,
+  };
 }
 
 /**
@@ -127,49 +181,41 @@ function cap(rows: readonly StandupRow[]): {
  *   issues only, never Jira or Linear tickets, so assignment is not a fallback either.
  *
  * The third is not a substrate hole but a standing property of the attribution itself, and it
- * lives here for the same reason: every section is scoped to ONE person id, so a split identity
- * silently halves the brief. `resolveSelfPerson` picks whichever half its git-email lookup lands
- * on (`catchup.test.ts` records this as F26), and the other half's PRs, reviews and messages are
- * simply absent with nothing on the page suggesting a second account exists.
+ * lives here for the same reason (`accountGap`): every section is scoped to the owner's person id, and
+ * a split identity silently halves the brief. The one other record known to be the owner is the
+ * GitHub account Nimbus is signed in with, so that one is counted too (B97: a standup with every ticket
+ * and no pull request). Any further account is still absent.
  *
  * All three sit in `## Gaps` rather than the preamble deliberately. A reserved section is
  * withheld from the model and re-attached verbatim, so a rewrite cannot drop it BY CONSTRUCTION
  * (I31) — strictly stronger than the anchor-phrase check an interleaved sentence gets. See
  * `standupDisclosures` for what stays in the preamble and why.
  */
-function substrateGaps(): GapNote[] {
+function substrateGaps(identity: StandupIdentity): GapNote[] {
   return [
-    {
-      category: "missing_user_identity",
-      detail:
-        "Every section is attributed through the single indexed person this standup resolved " +
-        "to, so anything your connectors recorded under a different account or email address " +
-        "is absent. Where one human appears in the index as two people — a work email on " +
-        "commits and a different address on tickets, say — this brief covers whichever half " +
-        "was resolved and says nothing about the other.",
-      remediation:
-        "Check `nimbus people list` for a second record that is also you, and pin the one you " +
-        "want with `[user] mePersonId` in nimbus.toml.",
-    },
+    accountGap(identity),
     {
       category: "missing_relation_emit",
       detail:
-        "Deployments you triggered are absent and cannot be listed: no connector records who " +
-        "started a deployment. Every `ci_run` row is indexed with no author, an annotated " +
-        "deployment posted to `POST /v1/deployments` carries none either, and the relationship " +
-        "graph holds no person-to-deployment edge. Their absence here says nothing about " +
-        "whether you deployed.",
+        "Deployments you triggered are absent and cannot be listed: nothing in the index links " +
+        "a person to a deployment. A CI run is indexed without the person who started it, a " +
+        "deployment a CI job reports to Nimbus names nobody, and where a connector does keep " +
+        "who started one (Vercel keeps the username) that name is stored as text and is not " +
+        "matched to a person. Their absence here says nothing about whether you deployed.",
       remediation:
-        "No action available today — the attribution is missing at the connector, not in your " +
-        "configuration. `nimbus changelog` lists deployments without attributing them.",
+        "No action available today — Nimbus does not make this link, and no setting of yours " +
+        "changes it. `nimbus changelog` lists deployments without saying who started them.",
     },
     {
       category: "missing_entity_type",
       detail:
         "Tickets you moved or commented on are absent and cannot be listed: ticket comments are " +
-        "not indexed as items, and Jira and Linear are indexed with only a ticket's current " +
+        `not indexed as items, and ${joinWords(
+          STATUS_CATEGORY_TRACKERS.map((t) => t.label),
+          "and",
+        )} are indexed with only a ticket's current ` +
         "status rather than its transitions, so there is no record of a status change. Only " +
-        "tickets you OPENED in the window appear below.",
+        "tickets you OPENED in the window appear above.",
       remediation:
         "No action available today — no connector indexes ticket comments or status transitions " +
         "as their own item type.",
@@ -195,12 +241,12 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
     out.push({
       category: "missing_user_identity",
       detail:
-        `No indexed person record carries the id \`${identity.personId}\`, so every section ` +
-        "below is empty because nothing can match it, not because nothing happened.",
+        `No indexed person record carries the id \`${idText(identity.personId)}\`, so every section ` +
+        "above is empty because nothing can match it, not because nothing happened.",
       remediation:
         identity.source === "override"
-          ? "`[user] mePersonId` in nimbus.toml is used verbatim and is never checked against " +
-            "the index. Confirm the id with `nimbus people list`."
+          ? "`[user] me_person_id` in nimbus.toml names nobody in the index. Find your id with " +
+            "`nimbus people list`."
           : "Check that your connectors have synced and that your account appears in " +
             "`nimbus people list`.",
     });
@@ -214,7 +260,7 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
         "heuristic: where a colleague's GitHub login equals your OS username, this standup is " +
         "about them.",
       remediation:
-        "Set `[user] mePersonId` in nimbus.toml, or set `git config user.email` to the address " +
+        "Set `[user] me_person_id` in nimbus.toml, or set `git config user.email` to the address " +
         "your commits use.",
     });
   }
@@ -235,7 +281,8 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
   // THE one conversion from duration to absolute bounds. Doing it anywhere else — or twice — is
   // the defect `BuildStandupArgs.lookbackMs`'s naming exists to prevent.
   const w: Window = { fromMs: args.nowMs - args.lookbackMs, toMs: args.nowMs };
-  const me = args.identity.personId;
+  const { personId, githubAccount } = args.identity;
+  const me: Who = githubAccount?.counted === true ? [personId, githubAccount.personId] : [personId];
 
   const activeRows = selectActivePrs(args.db, w, me);
   const mergedRows = selectMergedPrs(args.db, w, me);
@@ -246,12 +293,14 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
   const threadCount = countMessageThreads(args.db, w, me);
   const nonGithub = nonGithubMergedPrCount(args.db, w, me);
 
-  const active = cap(activeRows);
-  const merged = cap(mergedRows);
-  const reviews = cap(reviewRows);
-  const tickets = cap(ticketRows);
-  const incidents = cap(incidentRows);
-  const messages = cap(messageRows);
+  const perSection = args.perSection ?? STANDUP_CATEGORY_CAP;
+  const active = cap(activeRows, perSection);
+  const merged = cap(mergedRows, perSection);
+  const reviews = cap(reviewRows, perSection);
+  const reviewedPrs = cap(groupReviews(reviewRows), perSection);
+  const tickets = cap(ticketRows, perSection);
+  const incidents = cap(incidentRows, perSection);
+  const messages = cap(messageRows, perSection);
 
   // EVERY matched row, not just the listed ones — `approximateCount` is a claim about what the
   // WINDOW held, on the same basis as `counts`. Counting only the kept rows would make the
@@ -266,7 +315,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     ...messageRows,
   ];
 
-  const gaps: GapNote[] = [...substrateGaps(), ...identityGaps(args.identity)];
+  const gaps: GapNote[] = [...substrateGaps(args.identity), ...identityGaps(args.identity)];
 
   // Conditional on the two lanes it describes actually having entries — unlike the standing
   // notes above, this one has nothing to qualify on a brief with no reviews and no messages, and
@@ -314,6 +363,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     prsActive: active.kept,
     prsMerged: merged.kept,
     reviews: reviews.kept,
+    reviewedPrs: reviewedPrs.kept,
     ticketsOpened: tickets.kept,
     incidents: incidents.kept,
     messages: messages.kept,
@@ -322,6 +372,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
       prsActive: active.total,
       prsMerged: merged.total,
       reviews: reviews.total,
+      reviewedPrs: reviewedPrs.total,
       ticketsOpened: tickets.total,
       incidents: incidents.total,
       messages: messages.total,
@@ -329,10 +380,11 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     threadCount,
     approximateCount: allRows.filter((r) => basisCanBeMisplaced(r.timeBasis)).length,
     nonGithubMergedPrs: nonGithub,
+    perSection,
     truncatedCount:
       active.dropped +
       merged.dropped +
-      reviews.dropped +
+      reviewedPrs.dropped +
       tickets.dropped +
       incidents.dropped +
       messages.dropped,
@@ -344,7 +396,9 @@ export type EmitStandupOpts = {
   readonly sessionId: string;
   /** A lookback DURATION — see `BuildStandupArgs.lookbackMs`. */
   readonly lookbackMs: number;
-  /** `[user] mePersonId`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
+  /** See `BuildStandupArgs.perSection`. */
+  readonly perSection?: number;
+  /** `[user] me_person_id`, read from `nimbus.toml` by the caller. It comes before every other clue. */
   readonly mePersonIdOverride?: string;
   /** Injected in tests so no `git` subprocess runs; production passes nothing. */
   readonly runGit?: GitRunner;
@@ -357,11 +411,13 @@ export type EmitStandupOpts = {
 /**
  * Resolve who the owner is, then build and emit the brief.
  *
- * Identity resolution is `resolveSelfPerson` UNCHANGED (`_lib/self-person.ts`): the
- * `[user] mePersonId` override, else `git config user.email` matched against indexed canonical
- * emails, else the OS username matched against indexed GitHub logins. Reused rather than
- * reimplemented so `nimbus standup` and `nimbus catchup` can never disagree about who "me" is —
- * the failure that would produce is two briefs about two different people with nothing saying so.
+ * Identity resolution is `resolveSelfPerson` (`_lib/self-person.ts`) with three of its tiers: the
+ * `[user] me_person_id` override, `git config user.email` matched against indexed canonical emails, and
+ * the account the GitHub connector is signed in with. Production passes no OS username, so the last tier (the OS username against
+ * indexed GitHub logins) never runs here: the standup ends at a refusal rather than a guess, which
+ * is what `FLEET_ELIGIBILITY["agents.standup"]` relies on. `catchup` and `negotiate` do feed that
+ * last tier, so on a machine resolved only by the OS username they can name someone the standup
+ * refuses to — never two different people, since the other tiers are shared.
  *
  * Resolution happens BEFORE `emitBriefWithSynthesis`, so a refusal is a JSON-RPC error the CLI
  * exits on rather than a `standup.briefError` notification carrying an empty brief.
@@ -380,11 +436,22 @@ export async function emitStandupBrief(opts: EmitStandupOpts): Promise<{ session
   });
   if (resolution.personId === null) throw new StandupIdentityUnresolvedError();
 
+  const githubPersonId = githubLoginPersonId(opts.db);
   const identity: StandupIdentity = {
     personId: resolution.personId,
     source: resolution.source,
     displayName: selectPersonDisplayName(opts.db, resolution.personId),
     personRowExists: selectPersonExists(opts.db, resolution.personId),
+    ...(githubPersonId === null || githubPersonId === resolution.personId
+      ? {}
+      : {
+          githubAccount: {
+            personId: githubPersonId,
+            displayName: selectPersonDisplayName(opts.db, githubPersonId),
+            // A pinned person is the owner's own choice, so it is used alone.
+            counted: resolution.source !== "override",
+          },
+        }),
   };
 
   return await emitBriefWithSynthesis<StandupBrief>({
@@ -401,6 +468,7 @@ export async function emitStandupBrief(opts: EmitStandupOpts): Promise<{ session
         lookbackMs: opts.lookbackMs,
         identity,
         startedAtMs,
+        ...(opts.perSection === undefined ? {} : { perSection: opts.perSection }),
       }),
   });
 }

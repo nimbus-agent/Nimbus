@@ -23,7 +23,9 @@ afterEach(async () => {
 async function setup(opts: Parameters<typeof startFakeProofGateway>[0]) {
   const fake = await startFakeProofGateway(opts);
   fakes.push(fake);
-  const client = new ProvingIpcClient(fake.socketPath, { keyPath: fake.keyPath });
+  // The connect-time `cli` declaration has its own tests (`proving-ipc-client-kind.test.ts`); here every
+  // frame the fake sees belongs to the proof.
+  const client = new ProvingIpcClient(fake.socketPath, { keyPath: fake.keyPath, clientKind: null });
   clients.push(client);
   await client.connect();
   return { fake, client };
@@ -77,6 +79,17 @@ describe("ProvingIpcClient", () => {
     expect(fake.received()).not.toContain(SECRET);
     expect(fake.methods()).toEqual(["session.prove"]);
   });
+
+  test.each([null, { proven: false }, { proven: "true" }, {}])(
+    "a proveClient answer that is not proven:true (%j) → refused, and the secret is not sent",
+    async (proveClientResult) => {
+      const { fake, client } = await setup({ serverKey: newNonce(), proveClientResult });
+      const e = await proofError(client.call("vault.set", { key: "k", value: SECRET }));
+      expect(e.kind).toBe("refused");
+      expect(fake.methods()).toEqual(["session.prove", "session.proveClient"]);
+      expect(fake.received()).not.toContain(SECRET);
+    },
+  );
 
   test("a gateway with no proof key → unavailable, pointing at its log", async () => {
     const { fake, client } = await setup({
@@ -284,6 +297,19 @@ describe("ProvingIpcClient", () => {
     expect(reads).toBe(0);
   });
 
+  test("a call's own timeout reaches the transport", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, {
+      clientKind: null,
+      requestTimeoutMs: 1_500,
+    });
+    clients.push(client);
+    await client.connect();
+    // The one method this fake never answers, sent as any other call.
+    await expect(client.call("session.prove", {}, { timeoutMs: 50 })).rejects.toThrow(/\b50\s?ms/);
+  });
+
   test("a request timeout shorter than the proof's still reads as no answer", async () => {
     const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
     fakes.push(fake);
@@ -335,6 +361,9 @@ describe("ProvingIpcClient", () => {
   test("demo paths resolve the demo gateway's key", () => {
     const sock = join("x", "s.sock");
     const real = {
+      runtimeDir: join("r", "d"),
+      baseConfigDir: join("r", "c"),
+      profile: { name: "default", separate: false, source: "default" as const },
       configDir: join("r", "c"),
       dataDir: join("r", "d"),
       logDir: join("r", "l"),

@@ -49,6 +49,22 @@ export async function ensureChannelSalt(vault: NimbusVault): Promise<string> {
 }
 
 /**
+ * Replace the channel-hash salt with a fresh one, whatever is stored (`nimbus panic`), so a thief
+ * holding the old salt cannot link future hashed channel ids to past ones. Reads it back to check
+ * the write landed. Returns whether a salt was stored before (a fresh one is written either way).
+ * The salt value never appears in a thrown message or the result.
+ */
+export async function rotateChannelSalt(vault: NimbusVault): Promise<boolean> {
+  const existing = await vault.get(CHATOPS_CHANNEL_SALT);
+  const salt = Buffer.from(crypto.getRandomValues(new Uint8Array(SALT_BYTES))).toString("base64");
+  await vault.set(CHATOPS_CHANNEL_SALT, salt);
+  if ((await vault.get(CHATOPS_CHANNEL_SALT)) !== salt) {
+    throw new Error(`the rotated "${CHATOPS_CHANNEL_SALT}" did not read back as written`);
+  }
+  return existing !== null;
+}
+
+/**
  * `BLAKE3(salt ‖ channelId)` as lowercase hex.
  *
  * The salt is REQUIRED, not defence in depth. Slack and Teams channel ids come from a small,

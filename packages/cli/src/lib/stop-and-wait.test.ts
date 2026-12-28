@@ -14,6 +14,9 @@ import { BOOT_TIME_SKEW_MS, StopTimeoutError, stopAndWaitForExit } from "./stop-
 
 function fakePaths(dataDir: string): CliPlatformPaths {
   return {
+    runtimeDir: dataDir,
+    baseConfigDir: dataDir,
+    profile: { name: "default", separate: false, source: "default" as const },
     configDir: dataDir,
     dataDir,
     logDir: join(dataDir, "logs"),

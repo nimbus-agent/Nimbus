@@ -4,7 +4,7 @@ import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { runPerAppPollSync } from "./_lib/per-app-poll-sync.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { mapTestflightAppToItem, mapTestflightBuildToItem } from "./testflight-build-mapping.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, extractRecords, nonEmptyStringField, stringField } from "./unknown-record.ts";
 
 /** App Store Connect Bearer auth headers — a fresh ES256 JWT per sync pass. */
 function testflightAuthHeaders(params: AppStoreConnectJwtParams): Record<string, string> {
@@ -30,28 +30,6 @@ export type TestflightSyncableOptions = {
   ensureTestflightMcpRunning: () => Promise<void>;
 };
 
-/** Read the JSON:API top-level `data` array as an array of resource records. */
-function extractData(parsed: unknown): Record<string, unknown>[] {
-  const root = asRecord(parsed) ?? {};
-  const data = root["data"];
-  if (!Array.isArray(data)) {
-    return [];
-  }
-  const rows: Record<string, unknown>[] = [];
-  for (const entry of data) {
-    const row = asRecord(entry);
-    if (row !== undefined) {
-      rows.push(row);
-    }
-  }
-  return rows;
-}
-
-function resourceId(row: Record<string, unknown>): string | undefined {
-  const id = stringField(row, "id");
-  return id === undefined || id === "" ? undefined : id;
-}
-
 async function readJwtParams(ctx: SyncContext): Promise<AppStoreConnectJwtParams | null> {
   const issuerId = (await ctx.getSecret("issuer_id"))?.trim() ?? "";
   const keyId = (await ctx.getSecret("key_id"))?.trim() ?? "";
@@ -75,11 +53,11 @@ export function createTestflightSyncable(options: TestflightSyncableOptions): Sy
         pass1Cursor,
         appsUrl: () => `${APPSTORECONNECT_API}/v1/apps`,
         makeHeaders: testflightAuthHeaders,
-        extractApps: extractData,
-        getAppId: resourceId,
+        extractApps: (parsed) => extractRecords(parsed, "data"),
+        getAppId: (row) => nonEmptyStringField(row, "id"),
         buildsUrl: (id) =>
           `${APPSTORECONNECT_API}/v1/builds?filter[app]=${encodeURIComponent(id)}&sort=-uploadedDate&limit=${String(DEFAULT_BUILDS_PAGE_SIZE)}`,
-        extractBuilds: extractData,
+        extractBuilds: (parsed) => extractRecords(parsed, "data"),
         mapApp: (row, now) => mapTestflightAppToItem(row, now),
         mapBuild: (buildRow, appRow, id, now) => {
           const appName = stringField(asRecord(appRow["attributes"]) ?? {}, "name");

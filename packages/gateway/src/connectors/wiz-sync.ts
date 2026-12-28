@@ -1,12 +1,16 @@
+import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import {
-  syncPassCursorHttpEmpty,
-  syncPassCursorParseEmpty,
-  syncPassCursorSuccess,
-} from "../sync/pass-cursor-sync-result.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+  RateLimitError,
+  retryAfterDateFromHeader,
+  type Syncable,
+  type SyncContext,
+  type SyncResult,
+  syncNoopResult,
+  UnauthenticatedError,
+} from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 import { mapWizIssueToItem } from "./wiz-issue-mapping.ts";
 
@@ -16,39 +20,62 @@ const DEFAULT_API = "https://api.app.wiz.io/graphql";
 const DEFAULT_AUTH = "https://auth.app.wiz.io/oauth/token";
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_CYCLE = 20;
-// Resolved and rejected issues are fetched too, so an issue closed upstream stops being an open finding.
-const ISSUE_STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED"];
+// Two walks, so that old closed issues can never crowd out open ones. Closed issues are read too, so an issue closed
+// upstream stops being an open finding.
+const OPEN_STATUSES = ["OPEN", "IN_PROGRESS"];
+const CLOSED_STATUSES = ["RESOLVED", "REJECTED"];
+const ERROR_TEXT_MAX = 200;
 
+// Wiz's schema is not public. These are the fields that three published clients of it all ask for: Palo Alto's Cortex
+// XSOAR, Elastic's and Port's Wiz integrations.
 const ISSUES_QUERY = `
-query Issues($first: Int!, $after: String, $filterBy: IssueFilters) {
-  issues(first: $first, after: $after, filterBy: $filterBy) {
+query IssuesTable($first: Int, $after: String, $filterBy: IssueFilters) {
+  issues: issuesV2(first: $first, after: $after, filterBy: $filterBy) {
     nodes {
       id
-      sourceRule { id name }
-      severity
-      status
       type
+      status
+      severity
       createdAt
       updatedAt
-      resolvedAt
-      description
-      remediation
-      entity { id name type }
-      projects { id name slug }
+      sourceRule {
+        __typename
+        ... on Control { id name description resolutionRecommendation }
+        ... on CloudEventRule { id name description sourceType type }
+        ... on CloudConfigurationRule { id name description remediationInstructions serviceType }
+      }
+      entitySnapshot {
+        id
+        type
+        nativeType
+        name
+        cloudPlatform
+        providerId
+        region
+        subscriptionExternalId
+        subscriptionName
+        tags
+      }
+      projects { id name slug riskProfile { businessImpact } }
     }
     pageInfo { hasNextPage endCursor }
   }
 }
 `;
 
-type WizCursorV1 = { pass: number };
+type WizCursorV1 = { pass: number; openTruncated: boolean };
 
 function encodeCursor(c: WizCursorV1): string {
   return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
 }
 
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
+/**
+ * Whether the last successful sync stopped before the end of the open issues. `undefined`: not known (no sync yet, or one
+ * from before this was recorded), which a reader must treat like a cut one.
+ */
+export function wizOpenIssuesTruncated(cursor: string | null): boolean | undefined {
+  const cut = decodeNimbusJsonCursorObject(cursor, CURSOR_PREFIX)?.["openTruncated"];
+  return typeof cut === "boolean" ? cut : undefined;
 }
 
 export type WizSyncableOptions = {
@@ -78,10 +105,26 @@ async function loadWizCreds(ctx: SyncContext): Promise<WizCreds | null> {
   };
 }
 
+/** What a failed request throws, so that the scheduler records it: "nothing found" must never mean "nothing read". */
+function failureOf(what: string, outcome: Exclude<FetchOutcome, { kind: "ok" }>): Error {
+  if (outcome.kind === "parse_error") return new Error(`wiz: the ${what} answer could not be read`);
+  const { status } = outcome;
+  if (status === 401 || status === 403) {
+    return new UnauthenticatedError(`wiz: the ${what} was refused (HTTP ${String(status)})`);
+  }
+  if (status === 429) {
+    return new RateLimitError(
+      retryAfterDateFromHeader(outcome.retryAfter ?? null, 60),
+      "wiz: rate limited",
+    );
+  }
+  return new Error(`wiz: the ${what} failed (HTTP ${String(status)})`);
+}
+
 async function fetchAccessToken(
   ctx: SyncContext,
   creds: WizCreds,
-): Promise<{ token: string | null; bytes: number; kind: "ok" | "http_error" | "parse_error" }> {
+): Promise<{ token: string; bytes: number }> {
   const body = new URLSearchParams({
     grant_type: "client_credentials",
     client_id: creds.clientId,
@@ -93,17 +136,19 @@ async function fetchAccessToken(
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
   });
-  if (outcome.kind === "http_error") {
-    return { token: null, bytes: outcome.bytes, kind: "http_error" };
+  if (outcome.kind !== "ok") throw failureOf("login", outcome);
+  const token = asRecord(outcome.parsed)?.["access_token"];
+  if (typeof token !== "string" || token === "") {
+    throw new Error("wiz: the login answer has no access token");
   }
-  if (outcome.kind === "parse_error") {
-    return { token: null, bytes: outcome.bytes, kind: "parse_error" };
-  }
-  const parsed = outcome.parsed as { access_token?: string };
-  if (typeof parsed.access_token !== "string" || parsed.access_token === "") {
-    return { token: null, bytes: outcome.bytes, kind: "parse_error" };
-  }
-  return { token: parsed.access_token, bytes: outcome.bytes, kind: "ok" };
+  return { token, bytes: outcome.bytes };
+}
+
+/** The first GraphQL error's own message, made safe to log and show. */
+function graphqlErrorText(errors: unknown): string {
+  const first = Array.isArray(errors) ? asRecord(errors[0] as unknown) : undefined;
+  const text = stringField(first ?? {}, "message") ?? "no message";
+  return text.replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").slice(0, ERROR_TEXT_MAX);
 }
 
 async function wizGraphql(
@@ -111,7 +156,7 @@ async function wizGraphql(
   creds: WizCreds,
   token: string,
   variables: Record<string, unknown>,
-): Promise<FetchOutcome> {
+): Promise<{ data: unknown; bytes: number }> {
   const outcome = await connectorFetch(ctx, SERVICE_ID, creds.apiUrl, {
     method: "POST",
     headers: {
@@ -121,33 +166,28 @@ async function wizGraphql(
     },
     body: JSON.stringify({ query: ISSUES_QUERY, variables }),
   });
-  if (outcome.kind !== "ok") {
-    return outcome;
+  if (outcome.kind !== "ok") throw failureOf("issues query", outcome);
+  const envelope = asRecord(outcome.parsed);
+  if (envelope?.["errors"] !== undefined) {
+    throw new Error(`wiz: the issues query was refused: ${graphqlErrorText(envelope["errors"])}`);
   }
-  const envelope = outcome.parsed as { data?: unknown; errors?: unknown };
-  if (envelope.errors !== undefined) {
-    ctx.logger.warn({ serviceId: SERVICE_ID, errors: envelope.errors }, "wiz graphql errors");
-    return { kind: "parse_error", bytes: outcome.bytes };
-  }
-  return { kind: "ok", parsed: envelope.data ?? {}, bytes: outcome.bytes };
+  return { data: envelope?.["data"], bytes: outcome.bytes };
 }
 
 function extractIssueNodes(parsed: unknown): {
   readonly nodes: unknown[];
   readonly endCursor: string | null;
-  readonly hasNextPage: boolean;
+  /** Undefined: the answer does not say. */
+  readonly hasNextPage: boolean | undefined;
 } {
   const root = asRecord(parsed) ?? {};
   const issues = asRecord(root["issues"]) ?? {};
   const nodes = issues["nodes"];
+  if (!Array.isArray(nodes)) throw new Error("wiz: the issues answer has no list of issues");
   const pageInfo = asRecord(issues["pageInfo"]) ?? {};
   const endCursor = stringField(pageInfo, "endCursor") ?? null;
-  const hasNextPageRaw = pageInfo["hasNextPage"];
-  return {
-    nodes: Array.isArray(nodes) ? nodes : [],
-    endCursor,
-    hasNextPage: hasNextPageRaw === true,
-  };
+  const more = pageInfo["hasNextPage"];
+  return { nodes, endCursor, hasNextPage: typeof more === "boolean" ? more : undefined };
 }
 
 function upsertWizIssues(
@@ -159,6 +199,48 @@ function upsertWizIssues(
   return upsertMapped(ctx, nodes, (node) =>
     mapWizIssueToItem(node, { apiBaseUrl: creds.apiUrl, syncedAt: now }),
   );
+}
+
+interface Walk {
+  readonly bytes: number;
+  readonly upserted: number;
+  /** The page cap was reached with more to read. */
+  readonly truncated: boolean;
+}
+
+/** Every page of the issues with these statuses, up to the cap. A page that fails throws; earlier pages stay indexed. */
+async function walkIssues(
+  ctx: SyncContext,
+  creds: WizCreds,
+  token: string,
+  status: readonly string[],
+  now: number,
+): Promise<Walk> {
+  let bytes = 0;
+  let upserted = 0;
+  let after: string | null = null;
+  for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
+    const answer = await wizGraphql(ctx, creds, token, {
+      first: PAGE_SIZE,
+      after,
+      filterBy: { status },
+    });
+    bytes += answer.bytes;
+    const { nodes, endCursor, hasNextPage } = extractIssueNodes(answer.data);
+    upserted += upsertWizIssues(ctx, creds, nodes, now);
+    if (hasNextPage === undefined) {
+      throw new Error("wiz: a page of issues does not say whether more follow");
+    }
+    if (!hasNextPage) return { bytes, upserted, truncated: false };
+    if (endCursor === null) throw new Error("wiz: a page of issues names no next page");
+    after = endCursor;
+  }
+  return { bytes, upserted, truncated: true };
+}
+
+function truncationOf(open: Walk, closed: Walk): { truncated?: string } {
+  if (open.truncated) return { truncated: "wiz_open_cap" };
+  return closed.truncated ? { truncated: "wiz_closed_cap" } : {};
 }
 
 export function createWizSyncable(options: WizSyncableOptions): Syncable {
@@ -173,38 +255,19 @@ export function createWizSyncable(options: WizSyncableOptions): Syncable {
       if (creds === null) {
         return syncNoopResult(cursor, t0);
       }
-
-      const authResult = await fetchAccessToken(ctx, creds);
-      let totalBytes = authResult.bytes;
-      if (authResult.kind === "http_error" || authResult.token === null) {
-        return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
-      }
-      if (authResult.kind === "parse_error") {
-        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
-      }
-
+      const login = await fetchAccessToken(ctx, creds);
       const now = Date.now();
-      let totalUpserted = 0;
-      let pageCursor: string | null = null;
-      for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
-        const outcome = await wizGraphql(ctx, creds, authResult.token, {
-          first: PAGE_SIZE,
-          after: pageCursor,
-          filterBy: { status: ISSUE_STATUSES },
-        });
-        totalBytes += outcome.bytes;
-        if (outcome.kind !== "ok") {
-          break;
-        }
-        const { nodes, endCursor, hasNextPage } = extractIssueNodes(outcome.parsed);
-        totalUpserted += upsertWizIssues(ctx, creds, nodes, now);
-        if (!hasNextPage || endCursor === null || nodes.length < PAGE_SIZE) {
-          break;
-        }
-        pageCursor = endCursor;
-      }
-
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      const open = await walkIssues(ctx, creds, login.token, OPEN_STATUSES, now);
+      const closed = await walkIssues(ctx, creds, login.token, CLOSED_STATUSES, now);
+      return {
+        ...syncPassCursorSuccess(
+          t0,
+          login.bytes + open.bytes + closed.bytes,
+          encodeCursor({ pass: 1, openTruncated: open.truncated }),
+          open.upserted + closed.upserted,
+        ),
+        ...truncationOf(open, closed),
+      };
     },
   };
 }

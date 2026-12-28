@@ -1,149 +1,101 @@
 import type { Database } from "bun:sqlite";
-import {
-  type ConnectorServiceId,
-  GOOGLE_CONNECTOR_SERVICES,
-  MICROSOFT_CONNECTOR_SERVICES,
-  normalizeConnectorServiceId,
-} from "../../connectors/connector-catalog.ts";
+import { normalizeConnectorServiceId } from "../../connectors/connector-catalog.ts";
 import {
   clearConnectorVaultSecretKeys,
   clearSnowflakeUsageVaultKeys,
 } from "../../connectors/connector-secrets-manifest.ts";
-import {
-  ALL_GOOGLE_OAUTH_VAULT_KEYS,
-  clearOAuthVaultIfProviderUnused,
-  sharedOAuthKey,
-} from "../../connectors/connector-vault.ts";
 import { removeDoorApprovals } from "../../connectors/connector-writes/door-approval-store.ts";
 import { extensionIdBackingServiceId } from "../../connectors/extension-sync/extension-identity.ts";
+import { COPYING } from "../../connectors/oauth-service-sign-in.ts";
+import {
+  clearOAuthVaultIfProviderUnused,
+  deleteKeys,
+  lookUpKey,
+  oauthFamilyKeys,
+  removalWrites,
+} from "../../connectors/oauth-sign-out.ts";
 import {
   clearRemoveIntent,
   getPendingRemoveIntents,
   writeRemoveIntent,
 } from "../../connectors/remove-intent.ts";
+import { isRetiredConnector } from "../../connectors/retired-connectors.ts";
 import {
   deleteUserMcpConnector,
   USER_MCP_SERVICE_ID_PATTERN,
 } from "../../connectors/user-mcp-store.ts";
+import { dbTransaction } from "../../db/write.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
-import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { pruneOrphanedMedia } from "../../multimodal/orphan-prune.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
-import {
-  ConnectorRpcError,
-  requireRegisteredSchedulerServiceId,
-  sumItemsSiblingServices,
-} from "../connector-rpc-shared.ts";
+import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
+import { withCompanions } from "./companions.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
+import { retireChildrenFor } from "./sign-in-restart.ts";
 
-async function snapshotGoogleOAuthIfLastFamilyMember(
+/**
+ * The provider's OAuth keys before a Google or Microsoft removal, put back when a later step fails.
+ * Always taken: which of them the removal deletes is decided after the items are gone. `null`: the
+ * Vault holds none, so a copy the removal wrote there is deleted again. Another build's key is left
+ * out. A failed lookup stops the removal here: the undo could not tell its own writes later.
+ */
+async function snapshotOAuthKeys(
   vault: NimbusVault,
-  db: Database,
-  normalizedForFamily: ConnectorServiceId | null,
-): Promise<Record<string, string> | null> {
-  if (
-    normalizedForFamily === null ||
-    !GOOGLE_CONNECTOR_SERVICES.has(normalizedForFamily) ||
-    sumItemsSiblingServices(db, normalizedForFamily, GOOGLE_CONNECTOR_SERVICES) !== 0
-  ) {
-    return null;
-  }
-  // Independent per-key lookups over a short fixed key list, so they run concurrently; `snap` is
-  // still filled in key order.
+  serviceId: string,
+): Promise<readonly (readonly [string, string | null])[]> {
+  // Independent per-key lookups over a short fixed key list, so they run concurrently.
   const entries = await Promise.all(
-    ALL_GOOGLE_OAUTH_VAULT_KEYS.map(async (k) => [k, await vault.get(k)] as const),
+    oauthFamilyKeys(serviceId).map(async (k) => {
+      const value = await lookUpKey(vault, k);
+      return value === undefined ? undefined : ([k, value === "" ? null : value] as const);
+    }),
   );
-  const snap: Record<string, string> = {};
-  for (const [k, v] of entries) {
-    if (v !== null && v !== "") {
-      snap[k] = v;
-    }
-  }
-  return Object.keys(snap).length > 0 ? snap : null;
+  return entries.filter((entry) => entry !== undefined);
 }
 
-async function snapshotMicrosoftOAuthIfLastFamilyMember(
-  vault: NimbusVault,
-  db: Database,
-  normalizedForFamily: ConnectorServiceId | null,
-): Promise<string | null> {
-  if (
-    normalizedForFamily === null ||
-    !MICROSOFT_CONNECTOR_SERVICES.has(normalizedForFamily) ||
-    sumItemsSiblingServices(db, normalizedForFamily, MICROSOFT_CONNECTOR_SERVICES) !== 0
-  ) {
-    return null;
-  }
-  return await vault.get(sharedOAuthKey("microsoft"));
-}
-
-function unregisterConnectorFromSyncScheduler(
-  syncScheduler: SyncScheduler | undefined,
-  id: string,
-): void {
-  if (syncScheduler === undefined) {
-    return;
-  }
-  if (id === "github") {
-    syncScheduler.unregister("github_actions");
-    syncScheduler.unregister("github_billing");
-  }
-  if (id === "gitlab") syncScheduler.unregister("gitlab_billing");
-  if (id === "bitbucket") syncScheduler.unregister("bitbucket_billing");
-  if (id === "jenkins") syncScheduler.unregister("jenkins_billing");
-  if (id === "aws") syncScheduler.unregister("aws_billing");
-  if (id === "azure") syncScheduler.unregister("azure_billing");
-  if (id === "gcp") {
-    syncScheduler.unregister("gcp_billing");
-    syncScheduler.unregister("bigquery_jobs");
-  }
-  if (id === "snowflake") syncScheduler.unregister("snowflake_usage");
-  if (id === "databricks") syncScheduler.unregister("databricks_usage");
-  syncScheduler.unregister(id);
-}
-
+/**
+ * Deletes what the connector and its companions stored: items, cost lines, supply-chain rows, the access review.
+ */
 function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number {
   let itemsDeleted = 0;
-  if (id === "github") {
-    itemsDeleted += localIndex.removeConnectorIndexData("github_actions");
-    // Phase 7 slice 5: the GitHub billing cost lines (`deleteCostLinesBySource("github_billing")`).
-    itemsDeleted += localIndex.removeConnectorIndexData("github_billing");
+  for (const service of withCompanions(id)) {
+    itemsDeleted += localIndex.removeConnectorIndexData(service);
   }
-  // Phase 7 slice 8: the GitLab compute-minute cost lines go with the GitLab connector.
-  if (id === "gitlab") itemsDeleted += localIndex.removeConnectorIndexData("gitlab_billing");
-  // Phase 7 slice 9: the Bitbucket Pipelines cost lines go with the Bitbucket connector.
-  if (id === "bitbucket") itemsDeleted += localIndex.removeConnectorIndexData("bitbucket_billing");
-  // Phase 7 slice 10: the Jenkins build-minute cost lines go with the Jenkins connector.
-  if (id === "jenkins") itemsDeleted += localIndex.removeConnectorIndexData("jenkins_billing");
-  // Phase 7 slice 11a: the AWS cost lines go with the AWS connector.
-  if (id === "aws") itemsDeleted += localIndex.removeConnectorIndexData("aws_billing");
-  // Phase 7 slice 12a: the Azure cost lines go with the Azure connector.
-  if (id === "azure") itemsDeleted += localIndex.removeConnectorIndexData("azure_billing");
-  // Phase 7 slice 13: the GCP cost lines go with the GCP connector.
-  if (id === "gcp") {
-    itemsDeleted += localIndex.removeConnectorIndexData("gcp_billing");
-    itemsDeleted += localIndex.removeConnectorIndexData("bigquery_jobs");
-  }
-  // Phase 8 S4b: the Snowflake usage lines go with the Snowflake connector (its keys are in snowflake's manifest).
-  if (id === "snowflake") itemsDeleted += localIndex.removeConnectorIndexData("snowflake_usage");
-  // Phase 8 S4c: the Databricks usage lines go with the Databricks connector.
-  if (id === "databricks") itemsDeleted += localIndex.removeConnectorIndexData("databricks_usage");
-  itemsDeleted += localIndex.removeConnectorIndexData(id);
   return itemsDeleted;
 }
 
-async function restoreGoogleAndMicrosoftOAuthBackups(
+/**
+ * A retired connector's items leave the media pass nothing to run for, so the captions and grants
+ * of the removed items are swept here rather than at the next pass.
+ */
+function pruneRetiredMedia(db: Database, serviceId: string): void {
+  if (isRetiredConnector(serviceId)) pruneOrphanedMedia(db, Date.now());
+}
+
+/**
+ * Undoes what a failed removal did to the sign-ins. A key that holds anything the removal could not
+ * have written has a sign-in made, or a token refreshed, since the snapshot: it is left alone. When a
+ * lookup fails nothing is undone, and the next start finishes the removal from where it stopped.
+ */
+async function restoreOAuthKeys(
   vault: NimbusVault,
-  googleOAuthBackup: Record<string, string> | null,
-  microsoftOAuthBackup: string | null,
+  snapshot: readonly (readonly [string, string | null])[],
 ): Promise<void> {
-  if (googleOAuthBackup !== null) {
-    for (const [k, v] of Object.entries(googleOAuthBackup)) {
-      await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
-    }
+  const written = removalWrites(snapshot.map(([, v]) => v));
+  const now = await Promise.all(snapshot.map(([k]) => lookUpKey(vault, k)));
+  const undo = snapshot.filter(([, v], i) => {
+    const held = now[i];
+    if (held === undefined) return false;
+    return held !== v && (held === null || written.has(held));
+  });
+  // Sign-ins back first, own keys before the shared one (which alone would serve every connector), then
+  // the copies away, and last the mark that says others may still wait for theirs.
+  for (const [k, v] of undo.toReversed()) {
+    if (v !== null) await vault.set(k, v); // NOSONAR S9382: sequential by design - the macOS vault's set() read-modify-writes one shared key index, so concurrent restores would drop entries
   }
-  if (microsoftOAuthBackup !== null) {
-    await vault.set(sharedOAuthKey("microsoft"), microsoftOAuthBackup);
-  }
+  const added = undo.filter(([, v]) => v === null).map(([k]) => k);
+  const isMark = (key: string): boolean => now[snapshot.findIndex(([k]) => k === key)] === COPYING;
+  await deleteKeys(vault, [...added.filter((k) => !isMark(k)), ...added.filter(isMark)]);
 }
 
 /**
@@ -183,6 +135,8 @@ export function refuseExtensionBackedRemoval(ctx: ConnectorRpcHandlerContext): v
   if (refusal !== undefined) throw refusal;
 }
 
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
 export async function handleConnectorRemove(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
@@ -196,40 +150,50 @@ export async function handleConnectorRemove(
 
   writeRemoveIntent(db, id);
 
-  const normalizedForFamily = normalizeConnectorServiceId(id);
-  const [googleOAuthBackup, microsoftOAuthBackup] = await Promise.all([
-    snapshotGoogleOAuthIfLastFamilyMember(vault, db, normalizedForFamily),
-    snapshotMicrosoftOAuthIfLastFamilyMember(vault, db, normalizedForFamily),
-  ]);
+  const builtinId = normalizeConnectorServiceId(id);
+  const oauthSnapshot = await snapshotOAuthKeys(vault, id);
 
-  // A run in flight that writes at its end (Trivy) is stopped first, so it cannot write back the
-  // items deleted below.
-  await syncScheduler?.syncableFor(id)?.abortForRemoval?.();
-  unregisterConnectorFromSyncScheduler(syncScheduler, id);
+  // Unregistered first, so the scheduler records nothing for a run that is stopped here. Then a run
+  // in flight that writes at its end (Trivy) is stopped, so it cannot write back the items deleted
+  // below.
+  const services = withCompanions(id);
+  const syncables = services.map((s) => syncScheduler?.syncableFor(s));
+  for (const service of services) syncScheduler?.unregister(service);
+  await Promise.all(syncables.map(async (s) => await s?.abortForRemoval?.()));
   // A user MCP server's agent approvals live and die with its registration (AD5a, D-5): the row and
   // its approvals go in ONE transaction, so a row that cannot be deleted leaves them. A first-party
   // connector's approvals are the owner's, not the registration's, and stay.
-  db.transaction(() => {
+  dbTransaction(db, () => {
     deleteUserMcpConnector(db, id);
     if (USER_MCP_SERVICE_ID_PATTERN.test(id)) removeDoorApprovals(db, id);
-  })();
+  });
   if (ctx.connectorMesh !== undefined && USER_MCP_SERVICE_ID_PATTERN.test(id)) {
     // Stops the child and deletes its sandbox leaf; never throws (a locked leaf is logged).
     await ctx.connectorMesh.removeUserMcpSandbox(id);
   }
   const itemsDeleted = removeConnectorIndexEntries(localIndex, id);
+  pruneRetiredMedia(db, id);
 
   let vaultKeys: string[] = [];
   try {
     vaultKeys = await clearOAuthVaultIfProviderUnused(vault, db, id);
-    const normalizedBuiltin = normalizeConnectorServiceId(id);
-    if (normalizedBuiltin !== null) {
-      vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, normalizedBuiltin)));
+    if (builtinId !== null) {
+      vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, builtinId)));
     }
     if (id === "snowflake_usage") vaultKeys.push(...(await clearSnowflakeUsageVaultKeys(vault)));
   } catch (removeErr) {
-    await restoreGoogleAndMicrosoftOAuthBackups(vault, googleOAuthBackup, microsoftOAuthBackup);
+    try {
+      await restoreOAuthKeys(vault, oauthSnapshot);
+    } catch (undoErr) {
+      throw new Error(
+        `${messageOf(removeErr)} (undoing it failed too: ${messageOf(undoErr)} The next gateway start finishes the removal.)`,
+        { cause: removeErr },
+      );
+    }
     throw removeErr;
+  } finally {
+    // A built-in connector's child read the credential at spawn, and would go on using it.
+    if (builtinId !== null) retireChildrenFor(ctx.connectorMesh, services);
   }
 
   clearRemoveIntent(db, id);
@@ -246,15 +210,14 @@ export async function resumePendingRemovals(
   const completed: string[] = [];
   for (const serviceId of pending) {
     try {
-      localIndex.removeConnectorIndexData(serviceId);
+      removeConnectorIndexEntries(localIndex, serviceId);
+      pruneRetiredMedia(db, serviceId);
       await clearOAuthVaultIfProviderUnused(vault, db, serviceId); // NOSONAR S9382: sequential by design - the provider-unused check counts index rows that the previous pending removal just deleted
       const normalizedBuiltin = normalizeConnectorServiceId(serviceId);
       if (normalizedBuiltin !== null) {
         await clearConnectorVaultSecretKeys(vault, normalizedBuiltin); // NOSONAR S9382: sequential by design - each pending removal completes (index, OAuth, secrets, intent) before the next one's provider-unused check
       }
       if (serviceId === "snowflake_usage") await clearSnowflakeUsageVaultKeys(vault); // NOSONAR S9382: sequential by design, as above
-      if (serviceId === "snowflake") localIndex.removeConnectorIndexData("snowflake_usage");
-      if (serviceId === "databricks") localIndex.removeConnectorIndexData("databricks_usage");
       clearRemoveIntent(db, serviceId);
       completed.push(serviceId);
     } catch {

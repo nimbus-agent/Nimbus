@@ -28,7 +28,6 @@ import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
 import { appendPreflightAudit, defaultRunCommand } from "../../federation/preflight-gate.ts";
 import { scheduleConsent } from "../../federation/schedule-consent-broker.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
-import { isOperatorValid } from "../../identity/verifier.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { createIpcServer } from "../../ipc/index.ts";
 import { sendFederatedOverWire } from "../../ipc/lan-client.ts";
@@ -39,6 +38,7 @@ import { shareConsent } from "../../share/share-consent-broker.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import {
   drainPending,
+  getReceivedShare,
   insertPendingForward,
   insertReceivedShare,
   markDelivered,
@@ -48,10 +48,14 @@ import type { ShareRecord } from "../../share/share-store.ts";
 import { getShareRecord } from "../../share/share-store.ts";
 import { invokeTeamTool } from "../../teamvault/team-tool-invoke.ts";
 import { spawnTeamToolAndCall } from "../../teamvault/team-tool-spawn.ts";
+import { OWNER_PROMPT_TIMEOUT_MS } from "../../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../../version.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { oldWireNotices } from "./lan-old-wire-notice.ts";
+import { type AdvertiseLog, advertiseUnlessPanicked } from "./mdns-advertise.ts";
+import { isBootedOperatorValid } from "./operator-validity.ts";
+import { forwardShareApproval } from "./share-consent-wiring.ts";
 
 export function asBroadcastParams(params: unknown): Record<string, unknown> {
   return typeof params === "object" && params !== null ? (params as Record<string, unknown>) : {};
@@ -87,6 +91,8 @@ interface BootFederationOpts {
   // `buildTeamCredentialContexts` already does for the team-credential contexts.
   identityEnabled: boolean;
   identityBootRefHolder: { current: ReturnType<typeof buildIdentityBoot> | undefined };
+  /** The boot logger (`platform/assemble.ts`'s `syncLogger`): an mDNS advertise failure goes here. */
+  log: AdvertiseLog;
 }
 
 /** Boot the federation LAN server + discovery into ipcOpts when enabled. Returns true if booted
@@ -106,6 +112,7 @@ export async function bootFederationIntoIpcOpts(
     isConnectorAllowed,
     identityEnabled,
     identityBootRefHolder,
+    log,
   } = opts;
   if (!federationCfg.enabled) return undefined;
   const identity = await loadOrCreateFederationIdentity(vault);
@@ -192,6 +199,8 @@ export async function bootFederationIntoIpcOpts(
     localIndex,
     identity,
     drainOnPair,
+    // `nimbus panic` step 1: the shared latch stops mDNS from announcing this gateway again.
+    ipcOpts.panicLatch,
   );
   if (federationRuntime === undefined) return undefined;
   void federationRuntime.discovery.start();
@@ -269,6 +278,8 @@ export async function bootFederationIntoIpcOpts(
       lockoutSeconds: lanCfg.lockoutSeconds,
       onOldWireRefused: oldWire.refused,
     },
+    // `nimbus panic` step 1: the shared latch refuses any restart of this listener once tripped.
+    panicLatch: ipcOpts.panicLatch,
     // I18 — the operator-validity guard for answers served OVER THE WIRE.
     //
     // Every federated gate already reads it (`gate-commons.ts`, `invoke-gate.ts`,
@@ -287,13 +298,7 @@ export async function bootFederationIntoIpcOpts(
       ? {
           identityGuard: {
             enabled: true,
-            isOperatorValid: (): boolean => {
-              const ref = identityBootRefHolder.current;
-              const store = ref?.store;
-              const issuer = ref?.issuer;
-              if (store === undefined || issuer === undefined) return false; // unbooted → invalid
-              return isOperatorValid(store, issuer, Date.now(), ref?.graceSeconds ?? 0);
-            },
+            isOperatorValid: (): boolean => isBootedOperatorValid(identityBootRefHolder.current),
           },
         }
       : {}),
@@ -338,7 +343,13 @@ export async function bootFederationIntoIpcOpts(
   await built.lanServer.start();
   const addr = built.lanServer.listenAddr();
   if (addr !== undefined && federationCfg.mdnsEnabled) {
-    void federationRuntime.discovery.advertise(`nimbus-${GATEWAY_VERSION}`, addr.port);
+    // Never an unhandled rejection: a panic between start() and here is expected (logged at debug).
+    void advertiseUnlessPanicked(
+      federationRuntime.discovery,
+      `nimbus-${GATEWAY_VERSION}`,
+      addr.port,
+      () => log,
+    );
   }
   ipcOpts.lanServer = built.lanServer;
   ipcOpts.lanPairingWindow = built.pairingWindow;
@@ -348,17 +359,15 @@ export async function bootFederationIntoIpcOpts(
   ipcOpts.federationForwardShareDeps = {
     now: () => Date.now(),
     label: os.hostname(),
+    // Our own shares and the ones we received live in different tables; both can be forwarded.
     loadShare: (h) => {
-      const r = getShareRecord(db, h);
-      return r === undefined ? undefined : shareFileFromRecord(r);
+      const own = getShareRecord(db, h);
+      return own === undefined ? getReceivedShare(db, h) : shareFileFromRecord(own);
     },
     shareKeypair: () => ensureShareKeypair(vault),
     // SAME owner consent broker as createShare (D21 extension: second outbound-share chokepoint).
-    requestApproval: (preview, redactionSet) =>
-      shareConsent.request(
-        { sessionId: "", kind: "forward", preview, redactionSet, sink: "peer" },
-        (ipcOpts.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000,
-      ),
+    // No origin (the federation dispatch knows no connection): reaches `cli` connections only.
+    requestApproval: forwardShareApproval(shareConsent, OWNER_PROMPT_TIMEOUT_MS),
     lookupPeer: lookupForwardPeer,
     deliver: deliverShareToPeer,
     queuePending: (recipientPubkey, share) =>

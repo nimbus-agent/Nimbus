@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { useModal } from "../../hooks/useModal";
 import { createIpcClient } from "../../ipc/client";
+import type { WorkflowRunResult } from "../../ipc/types";
 
 interface RunWithParamsDialogProps {
   readonly workflowName: string;
   readonly dryRun: boolean;
   readonly onClose: () => void;
-  readonly onRan: () => void;
+  readonly onRan: (result: WorkflowRunResult) => void;
 }
 
 export function RunWithParamsDialog({
@@ -17,6 +19,7 @@ export function RunWithParamsDialog({
   const [json, setJson] = useState("{}");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const dialogRef = useModal(onClose);
 
   async function handleConfirm() {
     setError(null);
@@ -33,12 +36,12 @@ export function RunWithParamsDialog({
     }
     setSubmitting(true);
     try {
-      await createIpcClient().workflowRun({
+      const result = await createIpcClient().workflowRun({
         name: workflowName,
         dryRun,
         paramsOverride: parsed,
       });
-      onRan();
+      onRan(result);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -49,7 +52,9 @@ export function RunWithParamsDialog({
 
   return (
     <dialog
+      ref={dialogRef}
       open
+      aria-modal="true"
       aria-label={`Run ${workflowName} with params override`}
       className="fixed inset-0 flex items-center justify-center bg-black/40 z-50 w-full h-full max-w-none max-h-none"
     >

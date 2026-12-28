@@ -116,6 +116,11 @@ export class TerminalLineBuffer {
     return this.#pending;
   }
 
+  /** Puts back what `pending()` held before an append that the gate then refused (I69). */
+  restore(pending: string): void {
+    this.#pending = pending;
+  }
+
   /**
    * Append `text`. WHOLESALE: a refusal changes nothing, so the caller can never end up having
    * partially composed a command it did not intend. That is the same reasoning

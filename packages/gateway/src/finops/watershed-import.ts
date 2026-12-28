@@ -12,10 +12,12 @@
 // are written only through the store's `replaceCostLines` and the ledger through `recordCostImport`, in ONE
 // transaction (D24, `cost-line-confined` allowlist): per month the files hold, every provider present is replaced, and
 // a provider the store holds for that month but the files do not is cleared. A refused file pair writes nothing.
+
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { extname, join } from "node:path";
+import { dbTransaction } from "../db/write.ts";
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { COST_IMPORT_MAX_BYTES, CostImportError, readCapped } from "./cost-import.ts";
@@ -135,12 +137,9 @@ function findFiles(dir: string, maxBytes: number): { footprint: Found; cloud: Fo
     // Classified by a bounded read of its first line, so an unrelated large or non-UTF-8 CSV beside the export
     // never blocks it; only the two matched files are read in full (cap and strict UTF-8 below).
     const header = headerOf(firstLineOf(path));
-    const fp = isFootprintHeader(header);
-    const cl = isCloudHeader(header);
-    if (fp && cl)
-      throw new WatershedImportError(`${n} looks like both a footprint and a cloud activity file`);
-    if (fp) footprints.push(n);
-    if (cl) clouds.push(n);
+    // Never both: each header check refuses the other file's join key.
+    if (isFootprintHeader(header)) footprints.push(n);
+    else if (isCloudHeader(header)) clouds.push(n);
   }
   const one = (list: string[], what: string): Found => {
     const n = list[0];
@@ -255,7 +254,7 @@ export function importWatershedExport(
   }
   let lines = 0;
   try {
-    db.transaction(() => {
+    dbTransaction(db, () => {
       lines = writeMonths(db, parsed);
       recordCostImport(db, {
         importId,
@@ -270,7 +269,7 @@ export function importWatershedExport(
         importedAtMs: opts.now ?? Date.now(),
       });
       if (opts.dryRun === true) throw ROLLBACK;
-    })();
+    });
   } catch (e) {
     if (e !== ROLLBACK) throw e;
     return report("dry_run", lines);

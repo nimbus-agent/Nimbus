@@ -1,4 +1,5 @@
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { inlineCodeEnv } from "../platform/runtime-layout.ts";
 import type { SandboxPolicy } from "../platform/sandbox/sandbox-policy.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import { trimPartialUtf8 } from "../util/utf8-trim.ts";
@@ -46,7 +47,7 @@ export function runConfined(
       // invariant-governed scoping every spawned MCP child already uses, and its BASELINE_KEYS
       // carries `SYSTEMROOT`/`PATH`/`TEMP` and nothing secret. Reusing it beats a second, private
       // answer to a question this tree has already answered once.
-      env: extensionProcessEnv({}),
+      env: extensionProcessEnv(inlineCodeEnv(cmd, args)),
       cwd: opts.cwd,
       stdio: ["ignore", "pipe", "pipe"],
       // `exec-<executionId>` is new on every run, so no concurrent spawn shares this policy's

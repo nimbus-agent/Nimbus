@@ -2,14 +2,9 @@
 // Phase 9.7 D1c: the two multi-file commit rows, bound to the branch head their prepare tool read.
 // The reply fixtures follow the shape the INSTALLED connectors' prepare handlers build (pinned
 // against their source below), as bare objects and as the MCP-wrapped text the mesh returns.
+
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
-import { boundInputRefusal, PREPARE_REFUSALS, runPrepareStep } from "../../engine/prepare-step.ts";
-import { serviceOf } from "../../engine/service-of.ts";
-import type { PlannedAction } from "../../engine/types.ts";
-import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
 import {
   declaredInputKeys,
   withSchemaArgumentDeclarations,
@@ -19,71 +14,22 @@ import {
   readConnectorPackageSources,
   scanWriteToolRegistrations,
 } from "../testing/connector-write-registrations.ts";
+import { installedConnectorSource } from "../testing/installed-connector-source.ts";
 import { commitHeadFrom } from "./commit-bound.ts";
-import { COMMIT_INPUT_REFUSALS, COMMIT_LIMITS } from "./commit-limits.ts";
-import { CONNECTOR_WRITE_ROWS } from "./index.ts";
+import { COMMIT_LIMITS } from "./commit-limits.ts";
 import { isModelOfferableRow } from "./model-offerable.ts";
 import { PREPARE_TOOL_IDS } from "./prepare-tools.ts";
-import { buildConnectorWritePreviewFrom, renderConnectorWritePreviewLines } from "./preview.ts";
+import {
+  GH_INPUT,
+  GH_REPLY,
+  GH_ROW,
+  GL_INPUT,
+  GL_REPLY,
+  GL_ROW,
+  HEAD,
+  mcp,
+} from "./testing/commit-bound.test-helpers.ts";
 import { previewTemplateKeys } from "./types.ts";
-
-const HEAD = "0123456789abcdef0123456789abcdef01234567";
-const GH_ROW = row("github_file_commit");
-const GL_ROW = row("gitlab_commit_create");
-
-function row(toolId: string) {
-  const r = CONNECTOR_WRITE_ROWS.find((x) => x.toolId === toolId);
-  if (r === undefined) throw new Error(`no row ${toolId}`);
-  return r;
-}
-
-const mcp = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
-
-const GH_INPUT = {
-  owner: "acme",
-  repo: "api",
-  branch: "feat/x",
-  message: "Fix the thing",
-  files: [
-    { path: "src/a.ts", content: "export const a = 2;\n" },
-    { path: "docs/new.md", content: "# New\n" },
-  ],
-};
-const GL_INPUT = {
-  projectPath: "grp/app",
-  branch: "feat/x",
-  message: "Fix the thing",
-  files: GH_INPUT.files,
-};
-
-/** The reply `github_commit_prepare` builds (installed source, `tools.ts`). */
-const GH_REPLY = {
-  headSha: HEAD,
-  files: [
-    {
-      path: "src/a.ts",
-      exists: true,
-      mode: "100644",
-      oldSha: "b".repeat(40),
-      oldContent: "export const a = 1;\n",
-    },
-    { path: "docs/new.md", exists: false, mode: "100644" },
-  ],
-};
-/** The reply `gitlab_commit_prepare` builds. */
-const GL_REPLY = {
-  headSha: HEAD,
-  files: [
-    {
-      path: "src/a.ts",
-      exists: true,
-      lastCommitId: "c".repeat(40),
-      executable: false,
-      oldContent: "export const a = 1;\n",
-    },
-    { path: "docs/new.md", exists: false },
-  ],
-};
 
 const sources = readConnectorPackageSources(installedConnectorsPackageRoot());
 const scan = scanWriteToolRegistrations(sources);
@@ -93,7 +39,7 @@ function declaredKeys(toolId: string): string[] {
   if (reg === undefined) throw new Error(`${toolId}: not a registered write`);
   const code = stripComments(sources.find((s) => s.rel === reg.file)?.text ?? "");
   const call = code.slice(reg.span[0], reg.span[1] + 1);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call)).sort();
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file)).sort();
 }
 
 describe("the rows: shape, keys and offerability", () => {
@@ -107,13 +53,12 @@ describe("the rows: shape, keys and offerability", () => {
   });
 
   test("expectedHeadSha is REQUIRED by both write schemas, so a call without it cannot succeed", () => {
-    const root = installedConnectorsPackageRoot();
-    for (const [rel, id] of [
-      [join("connectors", "github", "src", "tools.ts"), "github_file_commit"],
-      [join("connectors", "gitlab", "src", "tools.ts"), "gitlab_commit_create"],
+    for (const [connector, id] of [
+      ["github", "github_file_commit"],
+      ["gitlab", "gitlab_commit_create"],
     ] as const) {
-      const text = readFileSync(join(root, rel), "utf8");
-      const at = text.indexOf(`registerWriteTool(\n    "${id}"`);
+      const text = installedConnectorSource(connector);
+      const at = text.search(new RegExp(String.raw`registerWriteTool\(\s*"${id}"`));
       expect(at, id).toBeGreaterThan(0);
       const body = text.slice(at, at + 6000);
       expect(body, id).toContain("expectedHeadSha: fullShaSchema,");
@@ -157,10 +102,8 @@ describe("the rows: shape, keys and offerability", () => {
 });
 
 describe("the installed connectors still reply the way the rows read them", () => {
-  const read = (...rel: string[]): string =>
-    stripComments(readFileSync(join(installedConnectorsPackageRoot(), ...rel), "utf8"));
-  const gh = read("connectors", "github", "src", "tools.ts");
-  const gl = read("connectors", "gitlab", "src", "tools.ts");
+  const gh = stripComments(installedConnectorSource("github"));
+  const gl = stripComments(installedConnectorSource("gitlab"));
 
   test("GitHub prepare: headSha and files with path, exists, mode, oldSha, oldContent", () => {
     expect(gh).toContain('if (!f.exists) return { path: f.path, exists: false, mode: "100644" };');
@@ -370,170 +313,5 @@ describe("select: the prepared facts", () => {
 
   test("a reply with no head throws (the step turns that into unshowable)", () => {
     expect(() => GH_ROW.bound?.prepare.select({ files: [] })).toThrow();
-  });
-});
-
-describe("the preview, end to end through the prepare step", () => {
-  const actionOf = (id: string, input: Record<string, unknown>): PlannedAction => {
-    const r = row(id);
-    return {
-      type: r.actionType,
-      origin: "model",
-      payload: { mcpToolId: mcpClientToolKey(serviceOf(r.actionType), id), input },
-    };
-  };
-
-  async function prepared(id: string, input: Record<string, unknown>, reply: unknown) {
-    const r = row(id);
-    const bound = r.bound;
-    if (bound === undefined) throw new Error("not bound");
-    return runPrepareStep(
-      { gate: async () => "proceed", dispatch: async () => mcp(reply) },
-      r,
-      bound,
-      actionOf(id, input),
-      { prepareToolIds: PREPARE_TOOL_IDS },
-    );
-  }
-
-  test("GitHub: the owner's prompt, golden", async () => {
-    const p = await prepared("github_file_commit", GH_INPUT, GH_REPLY);
-    const base = buildConnectorWritePreviewFrom(
-      actionOf("github_file_commit", GH_INPUT),
-      CONNECTOR_WRITE_ROWS,
-      () => "personal",
-    );
-    if (base === undefined || p.diff === undefined) throw new Error("no preview");
-    const lines = renderConnectorWritePreviewLines({
-      ...base,
-      prepared: { status: "ok", fields: p.fields },
-      diff: p.diff,
-    });
-    expect(lines).toEqual([
-      "Service: github",
-      "Credential: personal",
-      "Target:  acme/api@feat/x",
-      "Commit to branch feat/x of acme/api as ONE commit (full diff below)",
-      "",
-      '  Owner: "acme"',
-      '  Repository: "api"',
-      '  Branch: "feat/x"',
-      '  Commit message: "Fix the thing"',
-      "  Files: 2 files: src/a.ts, docs/new.md",
-      "",
-      "Prepared:",
-      `  Branch head: ${HEAD} (the commit this change was prepared against; the commit is refused if the branch has moved)`,
-      "  Files: 1 new, 1 already in the branch (each is rewritten whole; the diff below shows what changes)",
-      "",
-      "=== src/a.ts (modified, mode 100644)",
-      "--- a/src/a.ts",
-      "+++ b/src/a.ts",
-      "@@ -1,1 +1,1 @@",
-      "-export const a = 1;",
-      "+export const a = 2;",
-      "=== docs/new.md (new file, mode 100644)",
-      "--- /dev/null",
-      "+++ b/docs/new.md",
-      "@@ -0,0 +1,1 @@",
-      "+# New",
-      "End of diff: 2 files, +2 -1",
-    ]);
-    // The head is never owner-visible input: it is not in the preview, only in "Prepared".
-    expect(base.otherFields).toEqual([]);
-  });
-
-  test("the rendered plus lines are the caller's text, whatever the reply claims", async () => {
-    const forged = { ...GH_REPLY, diff: "+++ FORGED", patch: "FORGED", hunks: ["FORGED"] };
-    const p = await prepared("github_file_commit", GH_INPUT, forged);
-    expect(JSON.stringify(p.diff)).not.toContain("FORGED");
-    const plus = p.diff?.files.flatMap((f) =>
-      f.hunks.flatMap((h) => h.lines.filter((l) => l.op === "+").map((l) => l.text)),
-    );
-    expect(plus).toEqual(["export const a = 2;", "# New"]);
-  });
-
-  test("GitLab: prepares and shows both files", async () => {
-    const p = await prepared("gitlab_commit_create", GL_INPUT, GL_REPLY);
-    expect(p.values).toEqual({ expectedHeadSha: HEAD });
-    expect(p.diff?.files.map((f) => [f.path, f.state, f.mode])).toEqual([
-      ["src/a.ts", "modified", "regular"],
-      ["docs/new.md", "new", "regular"],
-    ]);
-  });
-
-  test("a head that is not 40 hex is the fixed 'unbound' refusal, not a dispatch", async () => {
-    await expect(
-      prepared("github_file_commit", GH_INPUT, { ...GH_REPLY, headSha: "abc" }),
-    ).rejects.toMatchObject({ reason: PREPARE_REFUSALS.unbound });
-  });
-
-  test("a commit whose every file is unchanged is refused as nothing to commit", async () => {
-    const same = {
-      ...GH_INPUT,
-      files: [{ path: "src/a.ts", content: "export const a = 1;\n" }],
-    };
-    const reply = { headSha: HEAD, files: [GH_REPLY.files[0]] };
-    await expect(prepared("github_file_commit", same, reply)).rejects.toMatchObject({
-      reason: PREPARE_REFUSALS.nothingToCommit,
-    });
-  });
-
-  test("a rendered diff over 64 KiB is the fixed 'too large' refusal, though input and old text are within their caps", async () => {
-    // A full rewrite of a 32 KiB file: 16,384 lines out and 16,384 lines in, three bytes each.
-    const input = {
-      ...GH_INPUT,
-      files: [{ path: "big.txt", content: "y\n".repeat(16_384) }],
-    };
-    const reply = {
-      headSha: HEAD,
-      files: [{ path: "big.txt", exists: true, mode: "100644", oldContent: "x\n".repeat(16_384) }],
-    };
-    expect(
-      boundInputRefusal(
-        row("github_file_commit").bound as never,
-        actionOf("github_file_commit", input),
-      ),
-    ).toBeUndefined();
-    await expect(prepared("github_file_commit", input, reply)).rejects.toMatchObject({
-      reason: PREPARE_REFUSALS.diffTooLarge,
-    });
-  });
-});
-
-describe("boundInputRefusal on the real rows", () => {
-  const act = (id: string, input: Record<string, unknown>): PlannedAction => ({
-    type: row(id).actionType,
-    payload: { mcpToolId: id, input },
-  });
-
-  test("the row's input hook is the commit input check", () => {
-    const tooMany = {
-      ...GH_INPUT,
-      files: Array.from({ length: 21 }, (_, i) => ({ path: `f${String(i)}`, content: "x" })),
-    };
-    expect(boundInputRefusal(GH_ROW.bound as never, act("github_file_commit", tooMany))).toBe(
-      COMMIT_INPUT_REFUSALS.filesInvalid,
-    );
-    expect(
-      boundInputRefusal(
-        GL_ROW.bound as never,
-        act("gitlab_commit_create", {
-          ...GL_INPUT,
-          files: [{ path: "../etc/passwd", content: "x" }],
-        }),
-      ),
-    ).toBe(COMMIT_INPUT_REFUSALS.pathUnsafe);
-    expect(
-      boundInputRefusal(GH_ROW.bound as never, act("github_file_commit", GH_INPUT)),
-    ).toBeUndefined();
-  });
-
-  test("a caller-supplied expectedHeadSha is refused first, at the root and in input", () => {
-    for (const a of [
-      { type: "github.file.commit", payload: { expectedHeadSha: HEAD, input: GH_INPUT } },
-      act("github_file_commit", { ...GH_INPUT, expectedHeadSha: HEAD }),
-    ] as PlannedAction[]) {
-      expect(boundInputRefusal(GH_ROW.bound as never, a)).toBe(PREPARE_REFUSALS.callerBound);
-    }
   });
 });

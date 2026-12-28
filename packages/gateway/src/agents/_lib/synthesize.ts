@@ -16,10 +16,12 @@ import {
 } from "./markdown-sections.ts";
 import {
   type RenderOpts,
+  renderAccessReview,
   renderCatchup,
   renderChangelog,
   renderConflict,
   renderDecisions,
+  renderDepsUpdate,
   renderExcellence,
   renderExpert,
   renderGhost,
@@ -30,10 +32,13 @@ import {
   renderNegotiate,
   renderOncall,
   renderOwnership,
+  renderPosture,
   renderPreflight,
   renderPremortem,
   renderSecurity,
+  renderSecurityIncident,
   renderStandup,
+  renderSupplyChain,
   renderWhy,
 } from "./render.ts";
 import {
@@ -169,6 +174,16 @@ function deterministicRender(brief: SynthInput, opts?: RenderOpts): string {
       return renderExcellence(brief, opts);
     case brief.kind === "security":
       return renderSecurity(brief, opts);
+    case brief.kind === "supply_chain":
+      return renderSupplyChain(brief, opts);
+    case brief.kind === "access_review":
+      return renderAccessReview(brief, opts);
+    case brief.kind === "posture":
+      return renderPosture(brief, opts);
+    case brief.kind === "security_incident":
+      return renderSecurityIncident(brief, opts);
+    case brief.kind === "deps_update":
+      return renderDepsUpdate(brief, opts);
     case brief.kind === "briefing":
       return renderBriefing(brief, opts);
     case brief.kind === "incident":

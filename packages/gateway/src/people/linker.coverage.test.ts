@@ -45,6 +45,7 @@ function insertFullPerson(
     slackHandle: "old-slack",
     linearMemberId: "old-linear",
     jiraAccountId: "old-jira",
+    mondayUserId: "monday-1",
     notionUserId: "old-notion",
     bitbucketUuid: "old-bb",
     microsoftUserId: "old-ms",
@@ -114,6 +115,7 @@ describe("resolvePersonForSync — email arrives for a person known only by hand
       slackHandle: "new-slack",
       linearMemberId: "new-linear",
       jiraAccountId: "new-jira",
+      mondayUserId: "monday-1",
       notionUserId: "new-notion",
       bitbucketUuid: "new-bb",
       microsoftUserId: "new-ms",
@@ -131,6 +133,7 @@ describe("resolvePersonForSync — email arrives for a person known only by hand
       slackHandle: "new-slack",
       linearMemberId: "new-linear",
       jiraAccountId: "new-jira",
+      mondayUserId: "monday-1",
       notionUserId: "new-notion",
       bitbucketUuid: "new-bb",
       microsoftUserId: "new-ms",
@@ -152,6 +155,7 @@ describe("resolvePersonForSync — email arrives for a person known only by hand
       slackHandle: null,
       linearMemberId: null,
       jiraAccountId: null,
+      mondayUserId: null,
       notionUserId: null,
       discordUserId: "d-42",
       linked: false,
@@ -235,8 +239,8 @@ describe("mergePeople — edge cases", () => {
   test("an unknown id on either side throws and deletes nothing", () => {
     const db = openDb();
     insertFullPerson(db, "p-real");
-    expect(() => mergePeople(db, "p-real", "p-missing")).toThrow("mergePeople: unknown person id");
-    expect(() => mergePeople(db, "p-missing", "p-real")).toThrow("mergePeople: unknown person id");
+    expect(() => mergePeople(db, "p-real", "p-missing")).toThrow('unknown person id "p-missing"');
+    expect(() => mergePeople(db, "p-missing", "p-real")).toThrow('unknown person id "p-missing"');
     expect(getPersonById(db, "p-real")).not.toBeNull();
     db.close();
   });
@@ -252,6 +256,7 @@ describe("mergePeople — edge cases", () => {
       slackHandle: null,
       linearMemberId: null,
       jiraAccountId: null,
+      mondayUserId: null,
       notionUserId: null,
       linked: false,
       metadata: {},
@@ -269,13 +274,14 @@ describe("mergePeople — edge cases", () => {
       slackHandle: "old-slack",
       linearMemberId: "old-linear",
       jiraAccountId: "old-jira",
+      mondayUserId: "monday-1",
       notionUserId: "old-notion",
       bitbucketUuid: "old-bb",
       microsoftUserId: "old-ms",
       discordUserId: "old-discord",
       // Both inputs were unlinked; a canonical email is what links the survivor.
       linked: true,
-      metadata: {},
+      metadata: { formerIds: ["p-b"] },
     });
     db.close();
   });

@@ -116,11 +116,11 @@ Design of record (archived on delivery — read via
 
 | | Sub-program | Status | Gate |
 | --- | --- | --- | --- |
-| P1 | Org CI Foundation | ✅ done | The scheduled sweep goes red on drift: SHA-pins across the 8 public org repos, ruleset shape across the 5 active code repos — proven green end-to-end (run 30060920603) |
+| P1 | Org CI Foundation | ✅ done | The scheduled sweep goes red on drift: SHA-pins across the public org repos, ruleset shape across the active code repos — proven green end-to-end (run 30060920603) |
 | P2 | Release Train | ✅ done — both phases (run 30231918767) | `audit:release-staleness` goes red when a channel (brew/scoop/linux/winget) lags the published Release past the grace window, when a release phantoms, when an npm package is tagged but unpublished, or when a consumer's **lockfile-resolved** dependency lags npm `@latest`. Red-proved on a real phantom and on three real dependency edges; green after both, `OK (12 edges current)`. |
-| P3 | Review Layer | ✅ done — `review-coverage` green in sweep run 30518344699 | The monorepo carries a tuned `.coderabbit.yaml` whose `path_instructions` encoded I1–I30 as of this delivery, the triple rule and the PAL ban (#846), and `audit:review-coverage` now fails when any gated repo's `.coderabbit.yaml` goes missing, stops parsing, or goes **inert** (`auto_review.enabled` off, `base_branches` no longer covering `main`, or empty `path_instructions`). **Note:** the previously-stated gate ("an invariant violation is caught in CI") was already met — `_structure.yml` runs `audit:invariants` and all 17 static checks execute there; the one branch `--binary-only` excludes is a census that always exits 0. The real gap was that only *this* repo's review config was validated. |
+| P3 | Review Layer | ✅ done — `review-coverage` green in sweep run 30518344699 | The monorepo carries a tuned `.coderabbit.yaml` whose `path_instructions` encoded I1–I30 as of this delivery, the triple rule and the PAL ban (#846), and `audit:review-coverage` now fails when any gated repo's `.coderabbit.yaml` goes missing, stops parsing, or goes **inert** (`auto_review.enabled` off, `base_branches` no longer covering `main`, or empty `path_instructions`). **Note:** the previously-stated gate ("an invariant violation is caught in CI") was already met — `_structure.yml` runs `audit:invariants` and every static check executes there; the one branch `--binary-only` excludes is a census that always exits 0. The real gap was that only *this* repo's review config was validated. |
 | P4a | Main-CI concurrency | ✅ shipped | Every commit on `main` has a completed CI run |
-| P4b | Latency | ✅ done — `ci-latency` green in sweep run `30356357605` | `audit:ci-latency` tracks per-job execution, runner queue and DAG wait across the 9 org repos and fails when a job's execution regresses beyond its own measured noise band. Tuning followed the measurement, not the design of record's hunch: a push run demanded ~105 job slots against a pool granting 12-17, so the fix was cutting the fan-out (coverage gates 72 → 42 jobs, Linux-only except the 9 PAL-touching ones) and narrowing E2E's dependency edge — not the proposed cache tuning or sharding, which would have added jobs to the constrained pool. **Measured after, re-measured at n>1 on 2026-07-30: 105 → 77 jobs (4/4 runs), DAG wait 60.5 → 3.0 min median (n=15, and all 45 sampled E2E legs now gated by `ci-rust` — the edge the slice rewrote), non-macOS wall 23-89 → 16-38 min.** Wall clock measured as *last job in the run* did not improve (45 → 67 min median over 20+20 runs); instrumented, that tail is entirely the nine macOS PAL coverage gates queuing for scarce macOS runners, and it is unchanged at like congestion — see the progress log. `audit:coverage-gate-pal` keeps the platform classification honest, co-gates included. |
+| P4b | Latency | ✅ done — `ci-latency` green in sweep run `30356357605` | `audit:ci-latency` tracks per-job execution, runner queue and DAG wait across the organization's active repos and fails when a job's execution regresses beyond its own measured noise band. Tuning followed the measurement, not the design of record's hunch: a push run demanded ~105 job slots against a pool granting 12-17, so the fix was cutting the fan-out (coverage gates 72 → 42 jobs, Linux-only except the 9 PAL-touching ones) and narrowing E2E's dependency edge — not the proposed cache tuning or sharding, which would have added jobs to the constrained pool. **Measured after, re-measured at n>1 on 2026-07-30: 105 → 77 jobs (4/4 runs), DAG wait 60.5 → 3.0 min median (n=15, and all 45 sampled E2E legs now gated by `ci-rust` — the edge the slice rewrote), non-macOS wall 23-89 → 16-38 min.** Wall clock measured as *last job in the run* did not improve (45 → 67 min median over 20+20 runs); instrumented, that tail is entirely the nine macOS PAL coverage gates queuing for scarce macOS runners, and it is unchanged at like congestion — see the progress log. `audit:coverage-gate-pal` keeps the platform classification honest, co-gates included. |
 | P5 | Org Legibility | ✅ done — both gates green (run 30231918767); dashboard decided against 2026-07-30 | `audit:secret-inventory` fails on any workflow secret missing from the credential registry **or** `ci-secrets.md`; `audit:actions-allowlist` fails on an unpermitted action **or** any workflow whose latest run ended in `startup_failure`. The second found a live nightly outage on its first correct run. |
 | P6 | Access & Contribution Model | ✅ done — `bypass-attestation` green in sweep run 30530210861 | Every repo reachable through a team + org settings gated (both in the sweep); contributor-two switches recorded in checked-in config; CLA live and **actually executing** on all 6 repos; bypass actors gated by the owner-run `audit:bypass-actors` + the sweep's `audit:bypass-attestation` |
 
@@ -187,6 +187,22 @@ moves to P6).
   Grace is measured from the target COMMIT's date rather than the release's,
   because a rolling major tag like `v1` was published years ago and would
   otherwise report a wildly misleading age.
+- **A red sweep opens an issue (2026-12-28).** All 22 scheduled runs from
+  2026-08-03 to 2026-12-28 were red, for changing reasons, and nobody was told:
+  the gates worked and their result went nowhere. The job `weekly-health` now
+  keeps one issue open while the sweep is red and closes it on the next green run
+  (`scripts/ci/report-ci-health.ts`).
+- **The sweep takes its repositories from GitHub (2026-12-28).** Each audit kept
+  a list of its own; `nimbus-mcp-servers` and `nimbus-trust` stood in none of
+  them, and `nimbus-mcp` only in some. `sha-pins`, `cla-coverage`,
+  `review-coverage` and `ci-latency` now read every active repository, so a new
+  one is checked from its first week. The five without a CLA check and review
+  settings are named with the reason in `scripts/structure-audit/_org-repos.ts`.
+  Two App tokens are gone with the lists: everything these four read is public.
+  **Left:** `ruleset-drift` still takes its list from
+  `.github/rulesets/general-branch.json`, because a name added there also needs
+  the owner's attestation of the bypass actors. `nimbus-mcp-servers` is missing
+  from it; its ruleset has the declared shape (compared by hand on 2026-12-28).
 
 ### P6a progress log
 
@@ -264,7 +280,7 @@ moves to P6).
   the gate proves *a green attestation was committed recently and still agrees with
   declared intent*, not *the org is clean now*. The control is that the file is
   PR-visible and diff-reviewed. Residual exposure is bounded by the grace window.
-- **Deferred:** private-repo ruleset protection stays **blocked-on-Team** (Free plan).
+- **Deferred:** private-repo ruleset protection stays **blocked-on-Team** (Free plan then; the org is on the Team plan now).
 
 ### CLA progress log
 
@@ -681,6 +697,14 @@ moves to P6).
   OSes) have aged out of the sampling window
   (`MAX_RUNS_PER_WORKFLOW`). Regenerating sooner is a no-op: the window still
   holds pre-change runs carrying those keys.
+- **New baseline (2026-12-28): 126 keys from 1260 observations.** The old one was
+  five months old, and the job was red on a dozen keys for growth nobody was going
+  to undo. Most of it is code and tests that were added since (macOS tests on
+  `main` 4.9 → 18.3 min, CodeQL for TypeScript 3.5 → 11.9 min, the Linux
+  integration tests 1.2 → 4.0 min). One is a choice: the link check on `main`
+  asks for every link anew (0.7 → 7.9 min), so that a pull request can take the
+  answers from its cache. The new numbers accept this state; they do not say that
+  it is good. The longest job of a push is now the macOS test run.
 
 ### P3 progress log
 
@@ -819,7 +843,7 @@ was genuinely missing was the *review* layer, in two halves.
   *"the remaining runway is now shorter than the time a replacement takes to
   arrange"*, and `VSCE_PAT`'s expiry is encoded as a `hardDeadline`
   producing `hard deadline <date> in Nd` (2026-09-20 when this was written;
-  2026-12-15 since the 2026-09-16 regeneration).
+  2027-12-20 since the 2026-12-20 regeneration).
 
   **The argument against building it is this file's own operating principle.** A
   page that displays what two mechanisms already escalate is a control nobody is
@@ -834,8 +858,8 @@ was genuinely missing was the *review* layer, in two halves.
     a different thing with a different audience — an outward-facing "is this
     project maintained" signal — and should be scoped as that, not resurrected
     as this row.
-- **Known inventory item with a deadline:** `VSCE_PAT` expires **2026-12-15**
-  (regenerated 2026-09-16; the first expiry was 2026-09-20),
+- **Known inventory item with a deadline:** `VSCE_PAT` expires **2027-12-20**
+  (regenerated 2026-12-20; earlier expiries 2026-09-20 and 2026-12-15),
   and three release PATs retired during the App migration were never deleted.
   The date is the token's **own expiry**, per
   `scripts/release/credential-registry.ts`, which is the SSoT. It is *not*

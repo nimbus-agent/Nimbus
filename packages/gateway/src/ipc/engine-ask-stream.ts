@@ -1,5 +1,8 @@
+import type { AskStreamRun } from "../engine/agent-request-context.ts";
+import { MaskedChunkStream } from "../guard/masked-chunks.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import type { AgentInvokeResult } from "./agent-invoke.ts";
+import { isWorkflowRegistryKey } from "./workflow-cancel.ts";
 
 export type StreamNotification = {
   jsonrpc: "2.0";
@@ -18,7 +21,7 @@ export type AgentInvokeContextLike = {
   devil?: boolean;
 };
 
-export type RequestContextLike = { sessionId?: string };
+export type RequestContextLike = { sessionId?: string; askStream: AskStreamRun };
 
 export type StreamRegistry = {
   register(streamId: string, ac: AbortController): void;
@@ -35,6 +38,8 @@ export type StreamRegistry = {
   unregisterIf(streamId: string, ac: AbortController): void;
   has(streamId: string): boolean;
   size(): number;
+  /** The answers being streamed; a workflow run in here is a request of its own. */
+  askCount(): number;
 };
 
 export type AskStreamHandlerDeps = {
@@ -43,6 +48,11 @@ export type AskStreamHandlerDeps = {
   sessionWriteNotification: (n: StreamNotification) => void;
   runWithRequestContext: <T>(ctx: RequestContextLike, fn: () => Promise<T>) => Promise<T>;
   agentInvokeHandler: (ctx: AgentInvokeContextLike) => Promise<AgentInvokeResult>;
+  /**
+   * Whether the connection is the owner's (`isOwnerReadKind` of its kind), read at every token. For any other
+   * connection the tokens are held and sent in masked chunks (`MaskedChunkStream`, I67 ruling F-1).
+   */
+  isOwnerConnection: () => boolean;
 };
 
 export type AskStreamParams = {
@@ -76,19 +86,23 @@ function startAskStream(
   const ac = new AbortController();
   deps.registry.register(streamId, ac);
 
-  const sendChunk = (text: string): void => {
-    if (ac.signal.aborted) return;
+  const chunks = new MaskedChunkStream((text) => {
     deps.sessionWriteNotification({
       jsonrpc: "2.0",
       method: "engine.streamToken",
       params: { streamId, text },
     });
+  }, deps.isOwnerConnection);
+  const sendChunk = (text: string): void => {
+    if (ac.signal.aborted) return;
+    chunks.push(text);
   };
 
   void (async (): Promise<void> => {
     try {
       let modelMeta: LlmGenerateResult | undefined;
-      const ctx: RequestContextLike = {};
+      let turnSaved: true | undefined;
+      const ctx: RequestContextLike = { askStream: { streamId, clientId } };
       if (params.sessionId !== undefined) ctx.sessionId = params.sessionId;
       await deps.runWithRequestContext(ctx, async () => {
         const payload: AgentInvokeContextLike = {
@@ -102,7 +116,9 @@ function startAskStream(
         if (params.devil === true) payload.devil = true;
         const invokeResult = await deps.agentInvokeHandler(payload);
         modelMeta = invokeResult.modelMeta;
+        turnSaved = invokeResult.turnSaved;
       });
+      chunks.end();
       if (ac.signal.aborted) {
         deps.sessionWriteNotification({
           jsonrpc: "2.0",
@@ -115,6 +131,8 @@ function startAskStream(
           method: "engine.streamDone",
           params: {
             streamId,
+            // The client must not append this turn to the session (see `AgentInvokeResult`).
+            ...(turnSaved === undefined ? {} : { turnSaved }),
             meta:
               modelMeta === undefined
                 ? { modelUsed: "default", isLocal: false, provider: "remote" }
@@ -125,6 +143,7 @@ function startAskStream(
     } catch (e) {
       const message = e instanceof Error ? e.message : "Stream error";
       const code = ac.signal.aborted ? "cancelled" : "stream_error";
+      chunks.end();
       deps.sessionWriteNotification({
         jsonrpc: "2.0",
         method: "engine.streamError",
@@ -172,6 +191,9 @@ export function createStreamRegistry(): StreamRegistry {
     },
     size(): number {
       return map.size;
+    },
+    askCount(): number {
+      return [...map.keys()].filter((id) => !isWorkflowRegistryKey(id)).length;
     },
   };
 }

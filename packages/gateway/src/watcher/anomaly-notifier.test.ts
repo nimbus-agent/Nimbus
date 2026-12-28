@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DEFAULT_ANOMALY_CONFIG, parseNimbusTomlAnomaly } from "../config/anomaly-toml.ts";
-import { SECTION_LOADERS } from "../config/config-explain.ts";
+import { SECTION_LOADERS } from "../config/section-loaders.ts";
 import {
   anomalyNotificationText,
   createAnomalyNotifyHandler,

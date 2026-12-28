@@ -32,7 +32,7 @@ bun run verify:docker --full    # + build, test:ci, coverage floor   (--rebuild 
 bun run verify:docker --changed # ONLY the tests your branch touched, in the CI Linux image — the fast way to reproduce a Linux-only test failure (NOT a substitute for --full)
 bun run verify:pr               # reads the PR's real check state via gh; a conflicted or still-pending PR is never reported green
 bun run audit:platform-test-gaps # advisory (in preflight:fast): names tests in your diff that CANNOT run on your OS — skipIf(platform) is invisible locally
-bun run audit:lane-census --check # GATE form (in preflight:fast + _structure.yml, read-only): an unmatched `item` read (every SQL `json_extract` and bracket-indexed `meta[...]`/`metadata[...]` read; accessor-helper and dotted reads are NOT collected) needs a writer, a verified `// lane-census:` annotation, or a counted exemption; plain `audit:lane-census` is report mode and rewrites docs/structure-audit/index-lane-census.json
+bun run audit:lane-census --check # GATE form (in preflight:fast + _structure.yml, read-only): an unmatched `item` read (every type in SQL or in a list such as `const X_TYPES = [...]`, every SQL `json_extract` and bracket-indexed `meta[...]`/`metadata[...]` read; accessor-helper and dotted reads are NOT collected) needs a writer, a verified `// lane-census:` annotation, or a counted exemption; plain `audit:lane-census` is report mode and rewrites docs/structure-audit/index-lane-census.json
 ```
 
 ## Test
@@ -40,7 +40,7 @@ bun run audit:lane-census --check # GATE form (in preflight:fast + _structure.ym
 ```bash
 bun test                                  # all unit tests (workspace + scripts/)
 bun run test:scripts                      # only scripts/**/*.test.ts (regen-slo, structure-audit, package-linux-installers, nimbus-verify)
-bun run test:coverage                     # all packages with coverage
+bun run test:coverage                     # gateway + CLI tests with --coverage
 bun run test:integration                  # integration suite
 bun run test:e2e:cli                      # E2E CLI scenarios
 
@@ -59,11 +59,11 @@ still opt-in and outside every CI gate.
 
 ## Pre-flight (what to actually run before pushing)
 
-**`test:ci` is not the full gate set — `preflight` is.** `test:ci` is `bun scripts/run-tests.ts`: the test suite and nothing else. `preflight` is `bun scripts/preflight.ts`, which drives the gate manifest in `scripts/lib/preflight-gates.ts` (40 gates when last counted on 2026-10-03: 34 `tier: "fast"` + 6 `tier: "full"`, plus 27 `CI_ONLY_GATES` that preflight intentionally skips — derive the count from the manifest rather than trusting this one). Running only `test:ci` is the historical #1 cause of PRs that fail on gates the author never ran locally.
+**`test:ci` is not the full gate set — `preflight` is.** `test:ci` is `bun scripts/run-tests.ts`: the test suite and nothing else. `preflight` is `bun scripts/preflight.ts`, which drives the gate manifest in `scripts/lib/preflight-gates.ts` (a `fast` tier and a `full` tier; `CI_ONLY_GATES` lists what preflight intentionally skips). Running only `test:ci` is the historical #1 cause of PRs that fail on gates the author never ran locally.
 
 ```bash
 bun run preflight                         # full CI parity — every gate in PREFLIGHT_GATES
-bun run preflight:fast                    # the 34 fast static gates (~2-3 min); catches most PR failures
+bun run preflight:fast                    # the fast static gates (~2-3 min); catches most PR failures
 ```
 
 Derive gate commands from `PREFLIGHT_GATES` rather than retyping them — several gates are no-ops without their exact flags (`audit:any` without `--check` always exits 0). Depth: the `nimbus-preflight` skill.
@@ -184,7 +184,7 @@ bun run audit:exclusion-parity               # sonar.coverage.exclusions <-> loc
 bun run audit:any                       # D8 any-count print
 bun run audit:file-size                 # new files < 500 lines; baseline files never grow (--update after a split)
 bun run audit:split-privacy             # a split folder X/ is imported only via its facade X.ts, its own folder and tests
-bun run audit:invariants                # static invariant complement D10–D52 (spawn rule, vault-key allow-list, SQL writes, federation/identity/team-vault gates, policy, chatops, preflight, tribal, connector writes, share, egress dispatch chokepoint, exec runConfined, computer-use actuation/driver/lane, remote-VLM constructor + media_grant table, fleet and push ClientKinds, extension self-role sentinel + run-grant table + grant writers (D33(a)–(c)), toolgen brokered-fetch literal/generated-manifest/vault-key-prefix confinement, full-SQLite init before any bun:sqlite Database construction, listener-registry registration, and D25's hidden connector spawns) — derive the range from `check-nimbus-invariants.ts`; see CLAUDE.md § Security Invariants
+bun run audit:invariants                # static invariant complement D10–D59 (spawn rule, vault-key allow-list, SQL writes, federation/identity/team-vault gates, policy, chatops, preflight, tribal, connector writes, share, egress dispatch chokepoint, exec runConfined, computer-use actuation/driver/lane, remote-VLM constructor + media_grant table, fleet and push ClientKinds, extension self-role sentinel + run-grant table + grant writers (D33(a)–(c)), toolgen brokered-fetch literal/generated-manifest/vault-key-prefix confinement, full-SQLite init before any bun:sqlite Database construction, listener-registry registration, and D25's hidden connector spawns) — derive the range from `check-nimbus-invariants.ts`; see CLAUDE.md § Security Invariants
 bun run audit:openapi-drift             # OpenAPI ↔ HTTP_ROUTES drift (Phase 5 T4 PR 1)
 bun run audit:trust-snapshot            # baked trust-feed snapshot verifies against the baked root; module = generator output (offline, preflight:fast + _test-suite.yml); --live compares with the live feed (daily, release-channel-drift.yml)
 bun run trust:refresh-snapshot          # regenerate packages/gateway/src/extensions/trust/trust-snapshot.ts from the live feed (verified, refuses rollback/equivocation); run before a release when the feed moved
@@ -195,12 +195,13 @@ bun scripts/structure-audit/count-any-usage.ts --update    # rewrite docs/struct
 bun run audit:doc-refs                  # doc-ref drift (broken markdown links + backtick paths) across
                                         # CLAUDE/GEMINI, all of docs/ and .claude/{commands,agents}/*.md.
                                         # Excluded, each with a reason in the script: docs/CHANGELOG.md,
-                                        # docs/roadmap.md, docs/ci-secrets.md,
-                                        # docs/structure-audit/baseline.md
+                                        # docs/changelog.d/, docs/roadmap.md, docs/ci-secrets.md,
+                                        # docs/structure-audit/baseline.md. Links to a `#section` are checked in
+                                        # all of them but the dated record, and in the documentation site
 bun run audit:workflow-run-triggers      # workflow_run upstreams must be write-access-only (pwn-request premise)
 bun run audit:workflow-lint              # workflow YAML validity + column-0 heredoc escapes + `bash -n` on every
                                          # bash body + every job with `steps:` declares `timeout-minutes`
-bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md AND docs/cli-reference.md is
+bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md, docs/cli-reference.md and docs/cli/ is
                                          # a registered command (docs/roadmap.md is deliberately not gated)
 bun run audit:status-drift               # doc status surfaces vs canonical I<N>/V<N>, plus three derived claims:
                                          # the I13 write-route surface (incl. the two skills), I7 allowlist size,
@@ -212,7 +213,7 @@ CI gate (reusable workflow): `.github/workflows/_structure.yml`.
 
 ## Mutation testing (dev-only, advisory — True Coverage Sub-project C)
 
-StrykerJS over `packages/gateway/src/` (non-test `.ts` only). Advisory, not a blocking CI gate; run it to find weak assertions in well-covered code.
+StrykerJS, configured for `engine/executor.ts`, `engine/executor/hitl-required.ts` and `engine/tool-output-envelope.ts` only. Advisory, not a blocking CI gate; run it to find weak assertions in well-covered code.
 
 ```bash
 bun run mutation          # stryker run — full configured scope (stryker.conf.*)
@@ -259,7 +260,7 @@ These are runtime CLI commands, not bun scripts.
 
 ```bash
 nimbus query --service github --type pr --since 7d --json
-nimbus query --sql "SELECT title FROM items WHERE pinned = 1" --pretty
+nimbus query --sql "SELECT title FROM item WHERE pinned = 1" --pretty
 nimbus config get <key> / set <key> <value> / list / validate / edit
 nimbus catalog [agents|connectors] [--json]  # agents (shown/hidden per [agents] show/hide + pack visible; presentation only) and connectors
 nimbus pack list [--json]                      # bundled packs available + installed ones (active profile)
@@ -271,11 +272,11 @@ nimbus diag [--json]
 nimbus diag slow-queries [--limit N] [--since <duration>]
 nimbus doctor
 nimbus db verify
-nimbus db repair [--yes]
+nimbus db repair --yes                        # --yes is required; no preview, run `db verify` first
 nimbus db snapshot
 nimbus db restore <snapshot>
 nimbus db snapshots list / backups list
-nimbus db prune [--yes]
+nimbus db snapshots prune --yes [--keep-last N]
 nimbus telemetry show
 nimbus telemetry disable
 nimbus serve [--port 7474]
@@ -286,12 +287,22 @@ nimbus connector reindex <name> [--depth <metadata_only|summary|full>]
 ### Phase 4 WS3 — Data Sovereignty
 
 ```bash
-nimbus data export --output <path.tar.gz> --passphrase <pw> [--no-index]
-nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>]
+nimbus data export --output <path.tar.gz> [--passphrase <pw>] [--no-index]   # without --passphrase: hidden prompt (twice), or stdin when piped
+nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>]   # with neither: hidden prompt, or stdin when piped
 nimbus data delete --service <name> [--dry-run] [--yes]
 nimbus audit verify [--full] [--since <id>]
 nimbus audit export --output <path.json>
 ```
+
+### Search quality
+
+```bash
+bun run bench:search-quality             # 50 known-answer questions over the demo data, real model, one score
+bun run bench:search-quality --misses    # also lists the questions whose answer was not first
+```
+
+Not in CI. Run it before and after a change to ranking, chunking or the embedding model. Set
+`NIMBUS_EMBEDDING_MODEL_DIR` to a folder that already holds the model to avoid the download.
 
 ### Phase 4 B2 — Perf bench
 
@@ -314,10 +325,10 @@ NIMBUS_BENCH_DESKTOP_APP=<app executable> nimbus bench --surface S3|S5 --gha
 
 # LAN remote access
 nimbus lan [status]                    # default; enabled / pairing-open / listen addr
-nimbus lan open [--allow-pairing]      # start LAN server; open 5-min pairing window
+nimbus lan open                        # open a 5-min pairing window (the server itself needs [federation] enabled)
 nimbus lan close                       # close the pairing window
-nimbus lan peers                       # list connected peers
-nimbus lan grant <peerId>              # allow peer to call write/HITL methods
+nimbus lan peers                       # list paired peers
+nimbus lan grant <peerId>              # records a write flag; it unlocks nothing today
 nimbus lan revoke <peerId>
 nimbus lan remove <peerId>
 ```
@@ -395,6 +406,12 @@ Each predicate **refuses** — exit `1` with a structured `missing_substrate` do
 nimbus changelog [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.changelog
 nimbus standup [--since <duration>] [--format markdown|slack|plain] [--json]                        # IPC: agents.standup
 nimbus security [<target>] [--service <id>|--repo <repo>|--team <owner>] [--severity <level>] [--limit <n>] [--include-suppressed] [--json]   # IPC: agents.security (scan/help/triage are reserved words)
+nimbus posture [<target>] [--severity <level>] [--limit <n>] [--json]   # IPC: agents.posture ([posture.target.<id>], else a Wiz account, else the cluster context)
+nimbus supply-chain <owner/name|service|release file> [--json]   # IPC: agents.supplyChain (repositories listed in [supply_chain] repos)
+nimbus access unused [<policy|user|role|group>] [--json]         # IPC: agents.accessReview (needs [access_review] aws = true)
+nimbus incident security <id> [--since <1h..90d>] [--json]       # IPC: agents.securityIncident (FireHydrant, PagerDuty, Jira, Wiz, GitGuardian or Okta event id)
+nimbus access draft <policy> [--only <permission>]... [--json]   # IPC: access.draft (terminal only; three approvals; [[access_review.terraform]])
+nimbus deps update [<pkg>] [--service <id>] [--offline] [--json]   # IPC: agents.depsUpdate (≤5 github.deps.read searches, I66; --offline makes none)
 nimbus oncall [--incident <item-id>] [--service <name>] [--since <duration>] [--format markdown|slack|plain] [--json]   # IPC: agents.oncall
 nimbus oncall pushed [list] [--json] | nimbus oncall pushed <incident-id> [--retry] [--json]       # IPC: oncall.pushedList/pushedGet/pushedRetry
 nimbus tail [--filter connector,watcher,sync,extension,hitl,oncall] [--json]                       # follow-only gateway event stream
@@ -474,10 +491,11 @@ nimbus extension downgrade <id> --to <version> [--json]
 ### S3 extension runtime (PRs 1–4, 2026-10-11 → 2026-10-17; invariant I43)
 
 ```bash
-nimbus extension approve <id> [--model]   # TTY only, no --yes; HITL `extension.run`; writes V70 extension_run_grant
+nimbus extension approve <id> [--model] [--network <a,b|none>]  # TTY only, no --yes; HITL `extension.run`; writes V70 extension_run_grant
 # --model also offers its tools to the engine agent as <serviceId>__<tool> (local owner only, each call
 # behind the I42 prompt; shared org lockoff `user_mcp_model_access`). Every approval states the WHOLE
-# grant: re-approving without --model turns model access off.
+# grant: re-approving without --model turns model access off,
+# and without --network grants the whole declared network.
 nimbus extension revoke <id>              # withdraw the grant; stops the extension if running
 nimbus extension rehash <id> [--yes]      # adopt the on-disk tree digest as trusted (HITL, like install)
 nimbus extension list [--json]            # every extension, with its runState
@@ -563,10 +581,10 @@ nimbus chatops test "<message>"                       # post a test message thro
 ### Phase 6 Slice 8 + S1 — Share, recipes, and the egress ledger
 
 ```bash
-nimbus share <session-id> [--as-recipe]               # redacted, owner-HITL-gated, signed outbound share (I27)
+nimbus share create <session-id> [--as-recipe]        # redacted, owner-HITL-gated, signed outbound share (I27)
 nimbus share list | prune                             # list / prune share records
 nimbus share inbox [--all]                            # inbound forwarded shares (8d)
-nimbus share forward <contentHash> --to-peer <id>     # forward a received share to a peer (8d)
+nimbus share forward <contentHash> --to-peer <id>     # send a stored share, own or received, to a peer (8d)
 nimbus verify-share <file|url> [--replay]             # verify signature/hash; --replay re-runs read-only tool calls (8c)
 nimbus prove "<query>"                                # run a query + prove its outbound egress count is 0 (I29)
 nimbus egress [verify] [--since <dur>] [--json] [--sign]            # egress report / offline BLAKE3-chain verify
@@ -583,7 +601,7 @@ nimbus clip list [--tag <tag>] [--limit <n>] [--json]  # list indexed nimbus:web
 nimbus clip delete <id|url> | --all [--yes]           # delete clips
 ```
 
-The browser extension lives in the satellite repo `nimbus-agent/nimbus-web-clipper` and reaches the gateway over HTTP only (`POST /v1/clips`, `/v1/clips/pair/confirm`, `/v1/clips/related`).
+The browser extension lives in the satellite repo `nimbus-agent/nimbus-web-clipper` and reaches the gateway over HTTP only (for example `POST /v1/clips`, `/v1/clips/pair/confirm`, `/v1/clips/related`).
 
 ### Spine S2 — local compute (all DEFAULT OFF; `exec.*` / `computer.*` / `media.*` / `fleet.*` / `toolgen.*` are LAN-forbidden and off the Tauri allowlist, except the two fleet reads `fleet.briefs`/`fleet.show`)
 
@@ -721,7 +739,7 @@ When all three checks pass, include the package's published age and maintainer i
 
 `nimbus agent hook claude-code` is the pure `PreToolUse` hook the Claude Code kit installs (no gateway, fails open).
 
-## S4 CLI surface (Phase 10, 17, 28; full syntax in `docs/cli-reference.md`)
+## S4 CLI surface (Phase 10, 17, 28; full syntax on the pages that `docs/cli-reference.md` lists)
 
 ```bash
 nimbus approvals [show <id> | <id>]       # outside-agent proposals queue; approve one in a single owner step (AD2)

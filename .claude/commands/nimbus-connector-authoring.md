@@ -44,7 +44,7 @@ Every mutating tool registers through `createWriteToolRegistrar` in that reposit
 | `syncInterval` | seconds | default sync cadence |
 | `minNimbusVersion` | semver | gating |
 
-The `hitlRequired` field is a manifest declaration of which write/delete permissions need consent (it must be an array; leave it empty if all tools are read-only). It is NOT what the gateway gates on: omitting an entry does not bypass the gateway's gate. Connector writes are gated by `HITL_REQUIRED_BACKING` (module-private in `packages/gateway/src/engine/executor.ts`) and by `CONNECTOR_WRITE_ROWS` (`packages/gateway/src/connectors/connector-writes/index.ts`); a write tool with no row is refused. See § Write tools on the gateway side.
+The `hitlRequired` field is a manifest declaration of which write/delete permissions need consent (it must be an array; leave it empty if all tools are read-only). It is NOT what the gateway gates on: omitting an entry does not bypass the gateway's gate. Connector writes are gated by `HITL_REQUIRED_BACKING` (module-private in `packages/gateway/src/engine/executor/hitl-required.ts`) and by `CONNECTOR_WRITE_ROWS` (`packages/gateway/src/connectors/connector-writes/index.ts`); a write tool with no row is refused. See § Write tools on the gateway side.
 
 ### Sandbox declaration
 
@@ -61,25 +61,29 @@ if (!token) throw new Error("GITHUB_TOKEN not set");
 
 ## Sync Handler Contract
 
-Implement `ConnectorSyncHandler`:
+Implement `Syncable` (`packages/gateway/src/sync/types.ts`):
 
 ```typescript
-interface ConnectorSyncHandler {
-  connectorId: string;
-  syncInterval: number;
-  sync(db: Database, lastSyncToken: string | null): Promise<SyncResult>;
+interface Syncable {
+  serviceId: string;
+  defaultIntervalMs: number; initialSyncDepthDays: number;
+  sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult>;
 }
 
 interface SyncResult {
-  upserted: IndexedItem[];
-  deleted: string[];
-  nextSyncToken: string;
-  hasMore?: boolean;
+  cursor: string | null;
+  itemsUpserted: number; itemsDeleted: number;
+  hasMore: boolean;
+  durationMs: number;
+  nextSyncAt?: number;
 }
 ```
 
 - `hasMore: true` causes the scheduler to re-queue immediately.
-- Always return a `nextSyncToken` even on first sync — use a timestamp string if the API has no native token.
+- `nextSyncAt` (epoch ms) names the next run's time instead of the interval, and wins over `hasMore`: for a connector that must spread its calls over a day.
+- The message of a thrown `RateLimitError` is shown as the reason in the connector's status, and its retry time as the next sync.
+- **A run whose main request fails throws, it never returns an empty result.** Build the error with a factory from `packages/gateway/src/sync/request-failed.ts` (`httpFailed`, `notJson`, `unexpectedAnswer`, `awsCliFailed`, `gcloudFailed`, `signInFailed`, ...) with a literal `what`: the message is shown to the owner and may be read by a model, so it holds no URL, stderr, account id, address or body. The run is then recorded as failed, keeps its cursor and last sync time, and is tried again after its usual interval. A later page or a secondary pass that fails stays a warning; a sync made only of parts fails when every part failed (`failWhenEveryPartFailed`); when its round can take several runs, judge it at the end of the round and use `roundFailed`.
+- Return the `cursor` the next run starts from, even on first sync — use a timestamp string if the API has no native token.
 
 ## Item ID Format
 
@@ -93,11 +97,10 @@ There is no `server.assertHitlRequired()`. A write tool gets its consent gate st
 
 ## Contract Tests
 
-Run `nimbus test` from the connector directory before submitting. This executes `runContractTests()` from `@nimbus-dev/sdk` which checks:
+Run `bun run check` in nimbus-mcp-servers before submitting. Its connector contract test (`connector-tool-contract.test.ts`) checks, among other things:
 
-- Manifest schema validity.
-- Item ID format on returned items.
-- `SyncResult` shape.
+- Each connector serves at least one tool.
+- A tool refuses by name, before sending anything, when its credential is missing.
 
 **All must pass** before a PR is ready for review.
 
@@ -121,10 +124,10 @@ Adding a connector touches both repositories. The connector half is in nimbus-mc
 - The generated bundled registry: `packages/gateway/src/connectors/bundled-connector-registry.ts`, produced by `bun run gen:connector-registry` (`scripts/gen-bundled-connector-registry.ts`); do not hand-edit it.
 - `packages/gateway/src/connectors/connector-catalog.ts`
 - `packages/gateway/src/connectors/connector-secrets-manifest.ts`
-- `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, and the enumerated list in `first-party-manifests.test.ts` beside it.
-- Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it.
+- `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, or the `*-manifests.ts` file of the connector's family beside it, and the enumerated list in `first-party-manifests.test.ts`.
+- Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it. A connector with a slot of its own gets a key in `LAZY_MESH` (`keys.ts`) instead: the type check then asks how it starts (`credential-orchestration.ts`), and `mesh/listing-table.test.ts` which service it belongs to.
 - The docs page `packages/docs/src/content/docs/connectors/<id>.mdx`.
-- Sync/indexing (a `ConnectorSyncHandler`) is an owner decision; raise it, do not build it unasked.
+- Sync/indexing (a `Syncable`) is an owner decision; raise it, do not build it unasked.
 
 ## A gateway-only connector (no MCP server)
 
@@ -132,7 +135,7 @@ A read-only connector whose only job is to sync can live in the gateway alone, b
 
 - `connectors/connector-catalog.ts` (`CONNECTOR_SERVICE_IDS`, `CONNECTOR_SYNC_INTERVAL_MS`), `connectors/connector-secrets-manifest.ts`, `catalog/connector-catalog-meta.ts` (a `ConnectorCategory`), `connectors/connector-oauth-unsupported.ts` (without it the auth tests expect an OAuth profile), `sync/rate-limiter.ts` (`Provider`, `DEFAULT_QUOTAS`).
 - `platform/assemble-sync-registrations.ts`: `syncScheduler.register(createXSyncable())`. Do not add it to `gateway-syncable-ids.ts` (that list is local-only syncables with no vault keys).
-- Auth: a `PAT_CONNECTOR_AUTH_HANDLERS` entry. `ipc/connector-rpc-handlers/auth.ts` is baselined, so put the handler in its own file and use `auth-verify.ts` (`verifyBeforeStore`, `registerAndSucceed`). Add a `CREDENTIAL_PROBES` entry (`connectors/credential-probe.ts`) or `verifyBeforeStore` silently skips the probe and its egress row. Then the CLI applier (`packages/cli/src/commands/connector/auth-appliers*.ts`) and `TOKEN_CONNECTOR_AUTH_FLAGS` (`extensions/connector-requirements.ts`).
+- Auth: a `PAT_CONNECTOR_AUTH_HANDLERS` entry in `ipc/connector-rpc-handlers/auth.ts`. A connector that stores one token is one row there (`auth/token-only.ts` builds its handler); any other handler goes in its family's file under `ipc/connector-rpc-handlers/auth/` or in its own file, and uses `auth-verify.ts` (`verifyBeforeStore`, `registerAndSucceed`). Add a `CREDENTIAL_PROBES` entry (`connectors/credential-probe.ts`) or `verifyBeforeStore` silently skips the probe and its egress row. Then the CLI applier (`packages/cli/src/commands/connector/auth-appliers*.ts`) and `TOKEN_CONNECTOR_AUTH_FLAGS` (`extensions/connector-requirements.ts`).
 - A user-supplied base URL goes through `connectors/safe-base-url.ts` and every request through `fetchSameOriginOnly`; read secrets with `ctx.getSecret("<key>")`, never a quoted `"<id>.<key>"` literal (static rule D11).
 - A full-snapshot sync that deletes what disappeared needs a `REPLACE_ITEM_SET_TYPES` entry (`index/item-set-store.ts`) and must prune only after a complete, validated read.
 
@@ -146,9 +149,9 @@ A connector write tool is never reachable by itself: the gateway classifies ever
 - [ ] `nimbus.extension.json` populated with `id`, `displayName`, `version`, `entrypoint`, `runtime: "bun"`, `permissions`, `hitlRequired`, `syncInterval`, `minNimbusVersion`.
 - [ ] Every write tool registered through `createWriteToolRegistrar` (nimbus-mcp-servers `shared/consent-kit.ts`), and given a row in `CONNECTOR_WRITE_ROWS`.
 - [ ] Credentials read from `process.env` only; no Vault API calls.
-- [ ] If the owner decided the connector is indexed: `ConnectorSyncHandler` implemented; `SyncResult.nextSyncToken` always populated.
+- [ ] If the owner decided the connector is indexed: `Syncable` implemented; `SyncResult.cursor` set for the next run.
 - [ ] Item IDs follow `"<service>:<native_id>"` — no UUIDs.
-- [ ] `nimbus test` passes (contract tests green).
+- [ ] `bun run check` passes in nimbus-mcp-servers (contract tests green).
 - [ ] Gateway half done (see § Gateway half of a new connector): catalog, secrets manifest, first-party manifests, spawn wiring, regenerated bundled registry, docs page.
 - [ ] Line coverage ≥ 85% and branch coverage ≥ 80%.
 

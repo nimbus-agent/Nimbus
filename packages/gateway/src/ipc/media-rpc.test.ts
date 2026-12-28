@@ -167,41 +167,11 @@ describe("dispatchMediaRpc", () => {
     ).rejects.toThrow(/budgetBytes/);
   });
 
-  test("renditions:true resolves preferRenditions to true", async () => {
+  test("the removed renditions/originals params are accepted and forwarded nowhere", async () => {
     let seen: unknown = null;
     await dispatchMediaRpc(
       "media.understand",
-      { renditions: true },
-      {
-        runPass: async (o) => {
-          seen = o;
-          return SUMMARY;
-        },
-      },
-    );
-    expect(seen).toMatchObject({ preferRenditions: true });
-  });
-
-  test("originals:true resolves preferRenditions to false", async () => {
-    let seen: unknown = null;
-    await dispatchMediaRpc(
-      "media.understand",
-      { originals: true },
-      {
-        runPass: async (o) => {
-          seen = o;
-          return SUMMARY;
-        },
-      },
-    );
-    expect(seen).toMatchObject({ preferRenditions: false });
-  });
-
-  test("omits preferRenditions entirely when neither flag is set", async () => {
-    let seen: unknown = null;
-    await dispatchMediaRpc(
-      "media.understand",
-      {},
+      { renditions: true, originals: false },
       {
         runPass: async (o) => {
           seen = o;
@@ -210,22 +180,7 @@ describe("dispatchMediaRpc", () => {
       },
     );
     expect(seen).not.toHaveProperty("preferRenditions");
-  });
-
-  test("rejects renditions and originals together rather than resolving by precedence", async () => {
-    await expect(
-      dispatchMediaRpc(
-        "media.understand",
-        { renditions: true, originals: true },
-        { runPass: async () => SUMMARY },
-      ),
-    ).rejects.toThrow(/mutually exclusive/);
-  });
-
-  test("rejects a non-boolean renditions value", async () => {
-    await expect(
-      dispatchMediaRpc("media.understand", { renditions: "yes" }, { runPass: async () => SUMMARY }),
-    ).rejects.toThrow(/renditions/);
+    expect(seen).not.toHaveProperty("renditions");
   });
 
   test("media.understand throws a clear error when runPass is not wired, rather than a TypeError", async () => {

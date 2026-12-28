@@ -3,7 +3,17 @@ import { join, relative } from "node:path";
 
 import { compareCodeUnits } from "../security/findings/normalize.ts";
 import type { SyncContext } from "../sync/types.ts";
-import { CODE_EXT, isExcluded } from "./filesystem-v2-code-files.ts";
+import {
+  CODE_EXT,
+  CODE_MAX_FILES_DEFAULT,
+  FILES_PER_YIELD,
+  inNameOrder,
+  isExcludedEntry,
+  isThirdPartyCodeDir,
+  isThirdPartyCodeDirName,
+} from "./filesystem-v2-code-files.ts";
+import { wholeLinesWithin } from "./filesystem-v2-code-symbols.ts";
+import type { CountMaps, NumberMap } from "./folder-counts.ts";
 
 /**
  * The `code_import` pass of filesystem v2 (Phase 12 slice 6, U10–U11): one item per code file
@@ -17,7 +27,7 @@ import { CODE_EXT, isExcluded } from "./filesystem-v2-code-files.ts";
  * unreadable, not a directory, dropped at boot (`mergeRoots` skips a missing folder), switched to
  * `codeIndex = false` or removed from config is never walked, so its items are never touched.
  *
- * Stated bounds: at most 200 files per root (the rest are not indexed, and leave the index) and
+ * Stated bounds: at most `code_max_files` files per root, 2,000 by default (the rest are not indexed, and leave the index) and
  * 200 modules per file; comments and string contents are not parsed, so an import inside a comment
  * counts; Python module names are stored as written, which is not always the distribution name; a
  * schemed specifier is dropped, Deno's `npm:` and `jsr:` included; the items of a root removed from
@@ -26,7 +36,6 @@ import { CODE_EXT, isExcluded } from "./filesystem-v2-code-files.ts";
 
 const SERVICE_ID = "filesystem";
 const ITEM_TYPE = "code_import";
-export const IMPORT_MAX_FILES_PER_ROOT = 200;
 export const IMPORT_MAX_MODULES_PER_FILE = 200;
 const IMPORT_MAX_DEPTH = 10;
 /** The same read cap the symbol extractor applies. */
@@ -106,7 +115,7 @@ function finishModules(found: ReadonlySet<string>): string[] {
 
 /** The third-party packages a JS/TS source imports: sorted, unique, at most 200. */
 export function extractJsImports(source: string): string[] {
-  const slice = source.slice(0, IMPORT_READ_CAP_CHARS);
+  const slice = wholeLinesWithin(source, IMPORT_READ_CAP_CHARS);
   const found = new Set<string>();
   for (const re of [JS_FROM, JS_BARE_IMPORT, JS_CALL]) {
     for (const m of slice.matchAll(re)) {
@@ -125,7 +134,7 @@ function pythonTopLevel(dotted: string): string | null {
 /** The top-level modules a Python source imports: sorted, unique, at most 200; relative dropped. */
 export function extractPythonImports(source: string): string[] {
   const found = new Set<string>();
-  for (const line of source.slice(0, IMPORT_READ_CAP_CHARS).split("\n")) {
+  for (const line of wholeLinesWithin(source, IMPORT_READ_CAP_CHARS).split("\n")) {
     for (const top of pythonLineModules(line)) found.add(top);
   }
   return finishModules(found);
@@ -174,6 +183,9 @@ export interface ImportRun {
   readonly readers: ImportFsReaders;
   readonly prev: Readonly<Record<string, Record<string, number>>>;
   readonly next: Record<string, Record<string, number>>;
+  /** Per root and file, 1 when the file holds an item: the previous run's, and this run's. */
+  readonly prevCounts: Readonly<CountMaps>;
+  readonly counts: CountMaps;
   /** `rootKey` → state, for the roots walked this run only. */
   readonly roots: Map<string, RootImportState>;
 }
@@ -181,8 +193,9 @@ export interface ImportRun {
 export function createImportRun(
   prev: Readonly<Record<string, Record<string, number>>>,
   readers: ImportFsReaders = NODE_IMPORT_FS_READERS,
+  prevCounts: Readonly<CountMaps> = {},
 ): ImportRun {
-  return { readers, prev, next: {}, roots: new Map() };
+  return { readers, prev, next: {}, prevCounts, counts: {}, roots: new Map() };
 }
 
 function attempt<T>(state: RootImportState, read: () => T): T | undefined {
@@ -199,23 +212,45 @@ interface ImportWalk {
   readonly state: RootImportState;
   readonly root: string;
   readonly exclude: readonly string[];
+  readonly maxFiles: number;
   readonly found: string[];
+  /** Set when one more import file was seen past `maxFiles`. */
+  capped: boolean;
+}
+
+/**
+ * The entries of a folder that the walk goes through, in name order: none for a folder that cannot
+ * be read, which marks the root incomplete, and none for one that holds somebody else's code.
+ */
+function importEntriesToWalk(
+  walk: ImportWalk,
+  dir: string,
+  depth: number,
+): readonly ImportDirEntry[] {
+  const entries = attempt(walk.state, () => walk.readers.readdir(dir));
+  if (entries === undefined) return [];
+  if (depth > 0 && isThirdPartyCodeDir(dir, entries)) return [];
+  return inNameOrder(entries);
+}
+
+/** Lists the file, or records that the limit left one out. */
+function addImportFile(walk: ImportWalk, full: string): void {
+  if (walk.found.length >= walk.maxFiles) walk.capped = true;
+  else walk.found.push(full);
 }
 
 function walkImportFiles(walk: ImportWalk, dir: string, depth: number): void {
-  if (walk.found.length >= IMPORT_MAX_FILES_PER_ROOT || depth > IMPORT_MAX_DEPTH) return;
-  const entries = attempt(walk.state, () => walk.readers.readdir(dir));
-  if (entries === undefined) return;
-  for (const ent of entries) {
-    if (walk.found.length >= IMPORT_MAX_FILES_PER_ROOT) return;
+  if (walk.capped || depth > IMPORT_MAX_DEPTH) return;
+  for (const ent of importEntriesToWalk(walk, dir, depth)) {
+    if (walk.capped) return;
     const name = String(ent.name);
-    if (walk.exclude.includes(name)) continue;
     const full = join(dir, name);
-    if (isExcluded(relative(walk.root, full), walk.exclude)) continue;
+    if (isExcludedEntry(walk.root, full, name, walk.exclude)) continue;
     if (ent.isDirectory()) {
+      if (isThirdPartyCodeDirName(name)) continue;
       walkImportFiles(walk, full, depth + 1);
     } else if (ent.isFile() && isImportFile(name)) {
-      walk.found.push(full);
+      addImportFile(walk, full);
     }
   }
 }
@@ -253,43 +288,82 @@ function importIdPrefix(rk: string): string {
   return `imp:${rk}:`;
 }
 
+/** One root's import files, with a warning when the limit left some out. */
+function listImportFiles(
+  ctx: SyncContext,
+  walkOf: Omit<ImportWalk, "found" | "capped">,
+): readonly string[] {
+  const walk: ImportWalk = { ...walkOf, found: [], capped: false };
+  walkImportFiles(walk, walk.root, 0);
+  if (walk.capped) {
+    ctx.logger.warn(
+      { maxFiles: walk.maxFiles },
+      "filesystem: a root has more files with imports than code_max_files; the rest are not indexed",
+    );
+  }
+  return walk.found;
+}
+
+function importsOf(relNorm: string, source: string): string[] {
+  return relNorm.toLowerCase().endsWith(".py")
+    ? extractPythonImports(source)
+    : extractJsImports(source);
+}
+
 /**
  * One root's imports. A file whose mtime matches the previous run is skipped and kept; a changed
  * file is read and written when it imports at least one module. A failed readdir, stat or read
  * records nothing for that file (the next run retries it) and marks the ROOT incomplete.
  */
-export function syncFilesystemImportsForRoot(
+export async function syncFilesystemImportsForRoot(
   ctx: SyncContext,
   run: ImportRun,
-  root: { readonly path: string; readonly exclude: readonly string[]; readonly rk: string },
+  root: {
+    readonly path: string;
+    readonly exclude: readonly string[];
+    readonly rk: string;
+    readonly maxFiles?: number;
+  },
   now: number,
-): { upserted: number; bytes: number } {
+): Promise<{ upserted: number; bytes: number }> {
   const state: RootImportState = { keep: [], emptied: [], failed: false };
   run.roots.set(root.rk, state);
-  const found: string[] = [];
-  const walk = { readers: run.readers, state, root: root.path, exclude: root.exclude, found };
-  walkImportFiles(walk, root.path, 0);
+  const found = listImportFiles(ctx, {
+    readers: run.readers,
+    state,
+    root: root.path,
+    exclude: root.exclude,
+    maxFiles: root.maxFiles ?? CODE_MAX_FILES_DEFAULT,
+  });
   const prev = run.prev[root.rk] ?? {};
   const mtimes: Record<string, number> = {};
+  const prevCounts = run.prevCounts[root.rk] ?? {};
+  const counts: NumberMap = {};
   let upserted = 0;
   let bytes = 0;
+  let read = 0;
   for (const fp of found) {
     const relNorm = relative(root.path, fp).replaceAll("\\", "/");
     const extId = `${importIdPrefix(root.rk)}${relNorm}`;
+    counts[relNorm] = prevCounts[relNorm] ?? 0; // kept when the file cannot be read
     const mtime = attempt(state, () => run.readers.mtimeMs(fp));
     if (mtime === undefined) continue;
-    if (prev[relNorm] === mtime) {
+    const known = prevCounts[relNorm];
+    // An older cursor recorded no count, so its files are read once more to have one.
+    if (prev[relNorm] === mtime && known !== undefined) {
       mtimes[relNorm] = mtime;
       state.keep.push(extId);
+      counts[relNorm] = known;
       continue;
     }
+    read += 1;
+    if (read % FILES_PER_YIELD === 0) await Bun.sleep(0);
     const src = attempt(state, () => run.readers.readText(fp));
     if (src === undefined) continue;
     bytes += Math.min(src.length, IMPORT_READ_CAP_CHARS);
-    const modules = relNorm.toLowerCase().endsWith(".py")
-      ? extractPythonImports(src)
-      : extractJsImports(src);
+    const modules = importsOf(relNorm, src);
     mtimes[relNorm] = mtime;
+    counts[relNorm] = Math.min(modules.length, 1);
     if (modules.length === 0) {
       state.emptied.push(relNorm);
       continue;
@@ -299,6 +373,8 @@ export function syncFilesystemImportsForRoot(
     upserted += 1;
   }
   run.next[root.rk] = mtimes;
+  // An incomplete walk prunes nothing, so what it did not reach still has its items.
+  run.counts[root.rk] = state.failed ? { ...prevCounts, ...counts } : counts;
   return { upserted, bytes };
 }
 

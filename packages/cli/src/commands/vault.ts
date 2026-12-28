@@ -9,6 +9,7 @@ import {
   type SecretInputIo,
 } from "../lib/secret-input.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { runVaultChangeKey, runVaultUse } from "./vault-use.ts";
 
 const VAULT_SET_USAGE =
   "Usage: nimbus vault set <key> (the value is read from a hidden prompt, or from stdin when stdin is not a terminal)";
@@ -19,6 +20,16 @@ const VAULT_SET_USAGE =
  */
 export const VAULT_SET_ARGV_DEPRECATION =
   "Warning: a value given on the command line is kept in shell history and shown in the process list. Run `nimbus vault set <key>` without it to be prompted (input is hidden), or pipe it on stdin. The value argument will be removed in a future major release.";
+
+/**
+ * `vault get` prints a secret, and asks at the terminal before it does. With no terminal on stdin
+ * nobody can answer, and the prompt waited for ever; so it is refused before the gateway is
+ * reached. (`vault set` and `vault delete` ask through the gateway's approval instead, which is
+ * declined without a terminal unless `NIMBUS_SCRIPT_CONSENT_SOURCE` answers it. This prompt is the
+ * CLI's own and has no scripted answer.)
+ */
+export const VAULT_GET_NEEDS_TERMINAL =
+  "nimbus vault get prints a secret and asks before it does, so it needs an interactive terminal; refused without prompting. Run it in a terminal.";
 
 /** `vault.set` waits on the owner's approval prompt, which the default 30s bound cuts off. */
 const VAULT_SET_IPC = { requestTimeoutMs: INTERACTIVE_RPC_TIMEOUT_MS } as const;
@@ -86,6 +97,9 @@ export async function runVault(
       if (key === undefined) {
         throw new Error("Usage: nimbus vault get <key>");
       }
+      if (!io.stdinIsTty) {
+        throw new Error(VAULT_GET_NEEDS_TERMINAL);
+      }
       await withGatewayIpc((c) => runVaultGet(c, key));
       return;
     }
@@ -102,6 +116,12 @@ export async function runVault(
       await withGatewayIpc((c) => runVaultList(c, prefix));
       return;
     }
+    case "use":
+      await runVaultUse(rest);
+      return;
+    case "change-key":
+      await runVaultChangeKey(rest);
+      return;
     default:
       throw new Error(`Unknown vault subcommand: ${sub ?? "(none)"}`);
   }

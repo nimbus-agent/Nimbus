@@ -118,13 +118,21 @@ function samePackRead(a: PackLayersRead, b: PackLayersRead): boolean {
 export class LayeredConfig {
   readonly configDir: string;
   readonly profile: ResolvedProfile;
+  /** The folder the profile marker is in. */
+  private readonly markerDir: string;
   private readonly packs: PackLayerSource;
   private cached: Cached | null = null;
   private version = 0;
   private fallbacks = new Map<string, string>();
 
-  constructor(opts: { configDir: string; profile: ResolvedProfile; packs?: PackLayerSource }) {
+  constructor(opts: {
+    configDir: string;
+    profile: ResolvedProfile;
+    packs?: PackLayerSource;
+    markerDir?: string;
+  }) {
     this.configDir = opts.configDir;
+    this.markerDir = opts.markerDir ?? opts.configDir;
     this.profile = opts.profile;
     this.packs = opts.packs ?? EMPTY_PACK_LAYERS;
   }
@@ -197,6 +205,19 @@ export class LayeredConfig {
   }
 
   /**
+   * The text of the base and profile files as the current snapshot read them, low to high; a file
+   * that is absent or cannot be read is left out. Raw text, so never send it to a client.
+   */
+  userLayerTexts(): readonly { readonly layer: LayerRef; readonly text: string }[] {
+    this.snapshot();
+    const reads = this.cached?.reads ?? [];
+    return this.userLayerRefs().flatMap((layer, i) => {
+      const text = reads[i]?.text;
+      return typeof text === "string" ? [{ layer, text }] : [];
+    });
+  }
+
+  /**
    * The source's read for the pinned profile, with its arrays copied so a source that mutates
    * them cannot alter the cached read; a throwing source becomes a list error with no packs.
    */
@@ -228,7 +249,7 @@ export class LayeredConfig {
 
   /** The live marker, which may differ from the pinned profile; an unreadable one reads as absent. */
   markerProfile(): string {
-    return tryReadProfileMarker(this.configDir) ?? "default";
+    return tryReadProfileMarker(this.markerDir) ?? "default";
   }
 
   recordSectionFallback(header: string, message: string): void {
@@ -244,15 +265,25 @@ export class LayeredConfig {
 
 const registry = new Map<string, LayeredConfig>();
 
+/**
+ * `boot` is what the gateway's path resolver found, and the gateway always passes it: the profile is
+ * not decided twice. Without it (a reader for a folder with no booted paths) it is resolved here.
+ */
 export function initLayeredConfig(
   configDir: string,
-  opts: { explicitProfile?: string; packs?: PackLayerSource } = {},
+  opts: {
+    explicitProfile?: string;
+    packs?: PackLayerSource;
+    boot?: { readonly profile: ResolvedProfile; readonly baseConfigDir: string };
+  } = {},
 ): LayeredConfig {
   const key = resolve(configDir);
-  const profile = resolveActiveProfile({
-    configDir,
-    ...(opts.explicitProfile !== undefined ? { explicit: opts.explicitProfile } : {}),
-  });
+  const profile =
+    opts.boot?.profile ??
+    resolveActiveProfile({
+      configDir,
+      ...(opts.explicitProfile !== undefined ? { explicit: opts.explicitProfile } : {}),
+    });
   const existing = registry.get(key);
   if (existing !== undefined) {
     if (existing.profile.name !== profile.name) {
@@ -273,6 +304,7 @@ export function initLayeredConfig(
     configDir,
     profile,
     ...(opts.packs !== undefined ? { packs: opts.packs } : {}),
+    ...(opts.boot !== undefined ? { markerDir: opts.boot.baseConfigDir } : {}),
   });
   registry.set(key, created);
   return created;

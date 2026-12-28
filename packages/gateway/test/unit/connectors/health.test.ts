@@ -4,8 +4,6 @@ import {
   DEFAULT_MAX_BACKOFF_ATTEMPTS,
   getConnectorHealth,
   getConnectorHealthHistory,
-  type HealthHistoryRow,
-  pruneConnectorHealthHistory,
   transitionHealth,
 } from "../../../src/connectors/health.ts";
 import { LocalIndex } from "../../../src/index/local-index.ts";
@@ -43,6 +41,18 @@ describe("transitionHealth — basic transitions", () => {
     expect(snap.state).toBe("rate_limited");
     expect(snap.retryAfter).toBeDefined();
     expect(snap.retryAfter?.getTime()).toBeCloseTo(retryAfter.getTime(), -2);
+  });
+
+  test("rate_limited keeps its own reason, and never an earlier error", () => {
+    const retryAfter = new Date(Date.now() + 60_000);
+    transitionHealth(db, "github", { type: "persistent_error", error: "HTTP 500" });
+    expect(
+      transitionHealth(db, "github", { type: "rate_limited", retryAfter }).lastError,
+    ).toBeUndefined();
+    const reason = "today's calls are used up";
+    const snap = transitionHealth(db, "github", { type: "rate_limited", retryAfter, reason });
+    expect(snap.lastError).toBe(reason);
+    expect(transitionHealth(db, "github", { type: "sync_success" }).lastError).toBeUndefined();
   });
 
   test("unauthenticated sets state and records error", () => {
@@ -124,42 +134,6 @@ describe("transitionHealth — basic transitions", () => {
   });
 });
 
-describe("LocalIndex.markConnectorReauthenticated — guarded transition", () => {
-  test("from unauthenticated → becomes healthy", () => {
-    const idx = new LocalIndex(db);
-    transitionHealth(db, "github", { type: "unauthenticated" });
-    expect(getConnectorHealth(db, "github").state).toBe("unauthenticated");
-
-    idx.markConnectorReauthenticated("github");
-
-    expect(getConnectorHealth(db, "github").state).toBe("healthy");
-  });
-
-  test("from paused → stays paused", () => {
-    const idx = new LocalIndex(db);
-    transitionHealth(db, "github", { type: "paused" });
-    expect(getConnectorHealth(db, "github").state).toBe("paused");
-
-    idx.markConnectorReauthenticated("github");
-
-    expect(getConnectorHealth(db, "github").state).toBe("paused");
-  });
-
-  test("from rate_limited → stays rate_limited and retryAfter is unchanged", () => {
-    const idx = new LocalIndex(db);
-    const retryAfter = new Date(Date.now() + 60_000);
-    transitionHealth(db, "github", { type: "rate_limited", retryAfter });
-    const before = getConnectorHealth(db, "github");
-    expect(before.state).toBe("rate_limited");
-
-    idx.markConnectorReauthenticated("github");
-
-    const after = getConnectorHealth(db, "github");
-    expect(after.state).toBe("rate_limited");
-    expect(after.retryAfter?.getTime()).toBe(before.retryAfter?.getTime());
-  });
-});
-
 describe("transitionHealth — skipped_offline", () => {
   test("does not change health_state", () => {
     transitionHealth(db, "github", {
@@ -222,28 +196,6 @@ describe("history", () => {
     }
     const history = getConnectorHealthHistory(db, "github", 2);
     expect(history).toHaveLength(2);
-  });
-});
-
-describe("pruneConnectorHealthHistory", () => {
-  test("removes rows older than maxAgeDays", () => {
-    const oldMs = Date.now() - 10 * 24 * 60 * 60 * 1000;
-    db.run(
-      `INSERT INTO connector_health_history (connector_id, from_state, to_state, reason, occurred_at)
-       VALUES ('github', 'healthy', 'degraded', 'old', ?)`,
-      [oldMs],
-    );
-    transitionHealth(db, "github", { type: "sync_success" });
-
-    const removed = pruneConnectorHealthHistory(db, 7);
-    expect(removed).toBe(1);
-
-    const remaining = getConnectorHealthHistory(db, "github");
-    expect(
-      remaining.every(
-        (r: HealthHistoryRow) => r.occurredAt.getTime() >= Date.now() - 8 * 24 * 60 * 60 * 1000,
-      ),
-    ).toBe(true);
   });
 });
 
