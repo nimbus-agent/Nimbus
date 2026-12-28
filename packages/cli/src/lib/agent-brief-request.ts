@@ -97,10 +97,13 @@ export async function requestAgentBrief<T>(
   const onClose = (err: Error): void => pending.fail(err);
   client.onClose?.(onClose);
   try {
-    const { sessionId } = await client.call<{ sessionId: string }>(
+    const reply = await client.call<{ sessionId?: unknown } | null>(
       `agents.${req.agentName}`,
       req.callParams,
     );
+    const sessionId = reply?.sessionId;
+    // No brief could ever be matched to it: say so now, not after the whole timeout.
+    if (typeof sessionId !== "string") throw new Error(`Malformed agents.${req.agentName} reply`);
     pending.bindSession(sessionId);
     return await pending.result;
   } finally {
