@@ -95,6 +95,27 @@ function missingVecTableIsProblem(db: Database, uv: number, sinceVersion: number
   );
 }
 
+/** Every vector of a table must belong to one chunk or to one saved conversation entry. */
+function vecCountProblems(db: Database, table: string, dims: number): string[] {
+  const problems: string[] = [];
+  const vectors = scalarCount(db, `SELECT COUNT(*) AS c FROM ${table}`);
+  const chunks = scalarCount(db, "SELECT COUNT(*) AS c FROM embedding_chunk WHERE dims = ?", dims);
+  // Saved conversations keep their vectors in the 384 table too.
+  const sessions = dims === 384 ? countSessionVectors(db) : { own: 0, lost: 0 };
+  if (sessions.lost > 0) {
+    problems.push(`${String(sessions.lost)} conversation entries have no vector of their own`);
+  }
+  const diff = vectors - chunks - sessions.own;
+  if (diff !== 0) {
+    const entries = sessions.own > 0 ? `, ${String(sessions.own)} conversation entries` : "";
+    const difference = diff > 0 ? `+${String(diff)}` : String(diff);
+    problems.push(
+      `${String(vectors)} ${table} rows, ${String(chunks)} ${String(dims)}-dim embedding_chunk rows${entries} (${difference})`,
+    );
+  }
+  return problems;
+}
+
 function collectVecProblems(db: Database, uv: number): { problems: string[]; checked: number } {
   const problems: string[] = [];
   let checked = 0;
@@ -108,24 +129,7 @@ function collectVecProblems(db: Database, uv: number): { problems: string[]; che
       continue;
     }
     checked += 1;
-    const vecCount = scalarCount(db, `SELECT COUNT(*) AS c FROM ${table}`);
-    const chunkCount = scalarCount(
-      db,
-      "SELECT COUNT(*) AS c FROM embedding_chunk WHERE dims = ?",
-      dims,
-    );
-    // Saved conversations keep their vectors in the 384 table too.
-    const sessions = dims === 384 ? countSessionVectors(db) : { own: 0, lost: 0 };
-    if (sessions.lost > 0) {
-      problems.push(`${String(sessions.lost)} conversation entries have no vector of their own`);
-    }
-    if (vecCount !== chunkCount + sessions.own) {
-      const diff = vecCount - chunkCount - sessions.own;
-      const sign = diff > 0 ? "+" : "";
-      problems.push(
-        `${String(vecCount)} ${table} rows, ${String(chunkCount)} ${String(dims)}-dim embedding_chunk rows${sessions.own > 0 ? `, ${String(sessions.own)} conversation entries` : ""} (${sign}${String(diff)})`,
-      );
-    }
+    problems.push(...vecCountProblems(db, table, dims));
   }
   return { problems, checked };
 }
