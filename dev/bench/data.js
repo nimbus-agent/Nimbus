@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798437264595,
+  "lastUpdate": 1798437954933,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7f5bbe5795a4e4e965539d9bc8feddf15f9faae4",
-          "message": "ci(sonar): give the scanner's JS/TS analysis 8 GB, and fail the gate when the scan uploaded nothing (#2082)\n\n## Summary\n\nSince 2026-11-18 every SonarCloud scan, on `main` pushes and on PRs, has\nrun out of memory: \"Node.js process running out of memory (heap size\nlimit 4288 MB)\". Without an explicit setting, Node sets the heap for the\nscanner's JS/TS analysis process at about 4288 MB on the `ubuntu-24.04`\nrunner, and the analysis of this tree no longer fits.\n\nWhen the scan crashes it uploads nothing. The \"SonarQube quality gate\n(enforced)\" step in `_test-suite.yml` then finds no\n`.scannerwork/report-task.txt` and skips the gate (fail-open). So the\njob stays green, and no change since the 11-19 analysis has been scored.\nThat includes the Sonar fixes made in #2077 and #2078.\n\nThis PR does two things. It sets `sonar.javascript.node.maxspace=8192`\nin `sonar-project.properties`. The runner has 16 GB of RAM, and the\ncoverage tests have finished by the time the scan runs. 8192 is an\nestimate with headroom, not a measured need.\n\n## How to verify\n\nOn this PR's `Unit + Coverage` job:\n- the \"SonarQube Cloud analysis\" step has no out-of-memory line in its\nlog;\n- the gate step reads a real verdict instead of the \"No Sonar\nreport-task.txt\" warning;\n- a `SonarCloud Code Analysis` check appears on the head commit.\n\n## The gate now fails closed when the scan uploaded nothing\n\nThe gate step used to pass with a warning when there was no\n`.scannerwork/report-task.txt`. That is how an out-of-memory scan went\nunnoticed for days. Now:\n\n- **no `report-task.txt`, or one with no `ceTaskUrl`:** the job fails.\nThe error names the scan step's outcome and says what to do: raise\n`maxspace` for an out-of-memory crash, re-run for a network or\nSonarCloud failure.\n- **upload happened, then SonarCloud's Compute Engine task failed or\ntimed out, or the verdict is indeterminate:** still warns and passes.\nThat is SonarCloud's server side, not our scan.\n- **no `SONAR_TOKEN`:** both steps are still skipped by their `if:`.\n\nThe scan step gets `id: sonar-scan` so the gate can read its outcome.\nThe step stays `continue-on-error: true`, so the gate step makes the\ndecision.\n\nThe trade-off: a SonarCloud outage during upload now blocks PRs until a\nre-run succeeds, where before it let them through unscored.\n\n`docs/sonar-local.md`, the `nimbus-preflight` skill and the\n`nimbus-sonar-gate` agent brief now describe the new policy.\n\nThe five core docs are unchanged: this is a CI configuration change with\nno product, command or roadmap effect.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Quality checks now fail when a scan does not produce a usable report,\nincluding when the report is missing required task information.\n* Increased the memory available to JavaScript and TypeScript analysis\nto reduce scan failures.\n* **Documentation**\n* Updated guidance to clarify how scan upload failures differ from\nserver-side processing failures and how each affects the quality-check\nresult.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-22T18:48:38Z",
-          "tree_id": "d58e44795c7c93a473deafa52207171e0c2415fa",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7f5bbe5795a4e4e965539d9bc8feddf15f9faae4"
-        },
-        "date": 1795373771007,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 179.85431505000014,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.89058160000477,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 290.80696140000254,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f20be913bb94996898241ccf6b3b66a944fbc68d",
+          "message": "fix(connectors): a connector's program stops when it is idle, also with a frequent sync (#2728)\n\n## Problem\n\nA connector's program (its MCP server, about 130 MB) should stop after\nfive minutes without use. Every sync called the connector's\n`ensure…Running()` first, and with a running program that pushes the\ntime-out back. So a connector that syncs more often than every five\nminutes never stopped once a question or an approval had started it.\nMeasured on a real install: 28 programs, 36 minutes after the last use.\n\nThe syncs don't use the program. They read the service in the gateway,\nover HTTP, with a vendor's command line program or from a local file. No\nsync module imports the mesh or an MCP client, and their context has no\nway to call one.\n\n## Change\n\n- The built-in syncs get one shared function that does nothing\n(`syncNeedsNoChild`). The functions that register them no longer receive\nthe mesh, so a sync can't be wired to it again by accident; a test\nchecks the files for it.\n- A tool call now counts as use. Before, only listing the tools did, and\nthe syncs hid that: a long question to a local model could have lost a\nconnector between two of its calls. The end of a call starts the idle\ntime again, and a program with a call in progress is not stopped for\nbeing idle.\n- Stops for another reason (a revoked extension, a tightened policy, a\nnew sign-in, shutdown) are unchanged.\n\nUser MCP servers and extensions keep their syncs as they are: there the\nprogram does the reading.\n\n## Effect\n\nMemory comes back about five minutes after the last use. The first\nquestion after a pause starts the program again, as it already did for\nconnectors that sync rarely.\n\nThe tests for the idle time fail with the old code.\n\n## Who must act\n\nNobody. No schema, invariant or IPC change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connector activity during tool calls now keeps the connection\navailable until calls finish. The five-minute idle timeout starts after\nthe final call ends; built-in syncs no longer reset it.\n* **Documentation**\n* Clarified which connector activity counts toward the idle timeout and\ndocumented the data indexed by supported feature-flag integrations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T07:54:55+02:00",
+          "tree_id": "acf6f88bfa912873d4d51985c918f67f6b74329e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f20be913bb94996898241ccf6b3b66a944fbc68d"
+        },
+        "date": 1798437947522,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 302.2919312499991,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 296.7901229999952,
             "unit": "ms"
           }
         ]
