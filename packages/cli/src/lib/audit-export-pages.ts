@@ -8,7 +8,7 @@ export async function fetchAuditLog(client: Pick<IPCClient, "call">): Promise<un
     const page = await client.call<unknown>("audit.exportAll", { afterId });
     const { rows, nextAfterId } = (page ?? {}) as { rows?: unknown; nextAfterId?: unknown };
     if (!Array.isArray(rows)) {
-      throw new Error(
+      throw new TypeError(
         "The running Gateway is older than this command and cannot export the whole log. Restart it: nimbus stop, then nimbus start",
       );
     }
