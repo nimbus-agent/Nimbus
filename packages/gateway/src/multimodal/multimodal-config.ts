@@ -29,13 +29,13 @@
  * and fail-off for actually malformed TOML.
  */
 import {
-  fallbackMessage,
   layeredConfigText,
   layerReadError,
   sectionFallbackSink,
 } from "../config/layered-config.ts";
 import { stripComment } from "../config/toml-primitives.ts";
 import { isLoopbackBaseUrl } from "../llm/base-url-locality.ts";
+import { errorText } from "../util/error-text.ts";
 import { isRemoteVlmVendor, REMOTE_VLM_VENDORS, type RemoteVlmVendor } from "./media-types.ts";
 
 /** Loopback, so `isLoopbackBaseUrl` derives `isLocal === true` for the default (I34). */
@@ -124,7 +124,7 @@ export function loadMultimodalConfig(configDir: string | undefined): MultimodalC
   try {
     parsed = parseSection(text);
   } catch (err) {
-    sectionFallbackSink(configDir, "multimodal")(fallbackMessage(err));
+    sectionFallbackSink(configDir, "multimodal")(errorText(err));
     return defaults();
   }
   // Deliberately OUTSIDE the try/catch above. `parseSection` throwing means the TOML itself could

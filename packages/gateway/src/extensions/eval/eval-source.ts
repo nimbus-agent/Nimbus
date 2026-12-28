@@ -26,6 +26,7 @@ import {
 } from "@nimbus-dev/registry-format";
 
 import { EXTENSION_STAGE_DIR_NAME } from "../../platform/sandbox/sandbox-cwd.ts";
+import { errorText } from "../../util/error-text.ts";
 import { isSameOrInside } from "../../util/path-overlap.ts";
 import { removeBestEffort } from "../extension-stage.ts";
 import {
@@ -106,10 +107,6 @@ function invalid(message: string): EvalRunError {
   return new EvalRunError("ERR_EVAL_PACKAGE_INVALID", message);
 }
 
-export function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** Reads each listed package file ONCE; a parameter only so a test can act between the read and its uses. */
 export type EvalPackageReader = (
   dir: string,
@@ -160,7 +157,7 @@ async function verifySigned(raw: SignedManifestShape): Promise<void> {
   try {
     await verifyManifestSignature(raw, decodeBase64(raw.publisher.key));
   } catch (e) {
-    throw new EvalRunError("ERR_EVAL_SIGNATURE_INVALID", `manifest signature: ${messageOf(e)}`);
+    throw new EvalRunError("ERR_EVAL_SIGNATURE_INVALID", `manifest signature: ${errorText(e)}`);
   }
 }
 
@@ -224,7 +221,7 @@ export async function loadEvalPackage(
     };
   } catch (e) {
     if (e instanceof EvalRunError) throw e;
-    throw invalid(messageOf(e));
+    throw invalid(errorText(e));
   }
 }
 
@@ -300,7 +297,7 @@ export function stageEvalPackage(src: EvalPackageSource, sandboxDir: string): Ev
   } catch (e) {
     removeBestEffort(stagePath);
     if (e instanceof EvalRunError) throw e;
-    throw invalid(`the staged copy could not be made: ${messageOf(e)}`);
+    throw invalid(`the staged copy could not be made: ${errorText(e)}`);
   }
 }
 

@@ -33,6 +33,7 @@ import { TEAM_VAULT_PREFIX } from "../teamvault/team-vault-keys.ts";
 import type { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { listToolCredentials } from "../toolgen/toolgen-credentials.ts";
 import { TOOLGEN_SIGNING_PRIVKEY, TOOLGEN_SIGNING_PUBKEY } from "../toolgen/toolgen-keypair.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   GENERIC_ROTATE_AT,
@@ -105,12 +106,6 @@ async function selfFingerprint(vault: NimbusVault): Promise<string | null> {
   return peerFingerprint(boxKeypairFromSecretKey(secret).publicKey);
 }
 
-/** Plain code-unit order: the same on every machine, whatever its locale. */
-function compareText(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 const present = async (vault: NimbusVault, key: string): Promise<boolean> =>
   (await vault.get(key)) !== null;
 
@@ -157,7 +152,7 @@ function collectPeers(deps: PanicInventoryDeps, grantPeers: readonly string[]) {
     // A grant whose peer is no longer paired: no pinned key is left to fingerprint.
     if (!byId.has(peerId)) byId.set(peerId, { peerId, name: peerId, fingerprint: "" });
   }
-  return [...byId.values()].sort((a, b) => compareText(a.peerId, b.peerId));
+  return [...byId.values()].sort((a, b) => codeUnitCompare(a.peerId, b.peerId));
 }
 
 /** The OAuth grant each Vault key belongs to: the provider key and its per-service mirrors. */
@@ -178,13 +173,13 @@ function connectorAndOauthEntries(keys: ReadonlySet<string>): RotationEntry[] {
   const providers = new Set<OAuthProvider>();
   for (const [key, provider] of owners) if (keys.has(key)) providers.add(provider);
   const out: RotationEntry[] = [...providers]
-    .sort(compareText)
+    .sort(codeUnitCompare)
     .map((p) => ({ source: "oauth", service: p, ...OAUTH_ROTATION_TABLE[p] }));
 
   const services = Object.entries(CONNECTOR_VAULT_SECRET_KEYS)
     .filter(([, list]) => (list as readonly string[]).some((k) => !owners.has(k) && keys.has(k)))
     .map(([id]) => id)
-    .sort(compareText);
+    .sort(codeUnitCompare);
   for (const service of services) {
     const info = ROTATION_TABLE[service];
     if (info === undefined || info.credential === NO_CREDENTIAL) continue;
@@ -196,7 +191,7 @@ function connectorAndOauthEntries(keys: ReadonlySet<string>): RotationEntry[] {
 async function toolgenEntries(vault: NimbusVault): Promise<RotationEntry[]> {
   const creds = await listToolCredentials(vault);
   return creds
-    .toSorted((a, b) => compareText(a.toolId, b.toolId) || compareText(a.host, b.host))
+    .toSorted((a, b) => codeUnitCompare(a.toolId, b.toolId) || codeUnitCompare(a.host, b.host))
     .map(({ toolId, host }) => ({
       source: "toolgen",
       service: toolId,
@@ -216,9 +211,9 @@ async function teamVaultEntries(vault: NimbusVault): Promise<RotationEntry[]> {
     services.set(entry, set);
   }
   return [...services.entries()]
-    .sort(([a], [b]) => compareText(a, b))
+    .sort(([a], [b]) => codeUnitCompare(a, b))
     .map(([entry, set]) => {
-      const svc = [...set].sort(compareText);
+      const svc = [...set].sort(codeUnitCompare);
       const info = svc.length === 1 ? ROTATION_TABLE[svc[0] ?? ""] : undefined;
       return {
         source: "teamvault",

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
+import { errorText } from "../../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   layerReadError,
   type SectionFallbackSink,
@@ -90,9 +90,9 @@ function loadNimbusPagerdutyFromText(
   try {
     return parseNimbusPagerdutyToml(text);
   } catch (err) {
-    onFallback?.(fallbackMessage(err));
+    onFallback?.(errorText(err));
     process.stderr.write(
-      `nimbus: [pagerduty] config in ${where} rejected, using defaults: ${fallbackMessage(err)}\n`,
+      `nimbus: [pagerduty] config in ${where} rejected, using defaults: ${errorText(err)}\n`,
     );
     return structuredClone(DEFAULT_NIMBUS_PAGERDUTY_TOML);
   }

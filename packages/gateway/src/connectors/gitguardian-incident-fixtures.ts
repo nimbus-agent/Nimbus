@@ -1,5 +1,6 @@
 // Fixtures shared by the GitGuardian incident mapping tests.
-import { compareCodeUnits } from "../security/findings/normalize.ts";
+
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   type GitguardianOccurrenceFields,
   mapGitguardianIncidentToItem,
@@ -32,7 +33,7 @@ export const G2_KEYS = [
   "occurrence_url",
   "occurrence_date",
   "occurrence_synced_count",
-].sort(compareCodeUnits);
+].sort(codeUnitCompare);
 
 export function incident(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {

@@ -11,9 +11,9 @@ import type {
   PrereviewTerm,
 } from "../agents/_lib/prreview-types.ts";
 import { resolveItemByUrl } from "../index/resolve-by-url.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { prereviewGaps } from "./prreview-gaps.ts";
 import {
-  byString,
   numOrNull,
   parseMeta,
   recurringTerms,
@@ -137,7 +137,7 @@ function filesOf(db: Database, itemId: string): string[] {
   const rows = db.query("SELECT path FROM pr_changed_file WHERE item_id = ?").all(itemId) as Array<{
     path: string;
   }>;
-  return rows.map((r) => r.path).sort(byString);
+  return rows.map((r) => r.path).sort(codeUnitCompare);
 }
 
 function coverageOf(db: Database, itemId: string): CoverageRow | null {
@@ -214,7 +214,7 @@ export function areasOf(files: readonly string[]): { areas: string[]; total: num
     counts.set(a, (counts.get(a) ?? 0) + 1);
   }
   const ordered = [...counts.entries()]
-    .sort((x, y) => y[1] - x[1] || byString(x[0], y[0]))
+    .sort((x, y) => y[1] - x[1] || codeUnitCompare(x[0], y[0]))
     .map(([a]) => a);
   return { areas: ordered.slice(0, AREAS_MAX), total: ordered.length };
 }
@@ -282,8 +282,8 @@ function rankCoChanges(a: PrereviewCoChange, b: PrereviewCoChange): number {
   return (
     b.count / b.cohort - a.count / a.cohort ||
     b.cohort - a.cohort ||
-    byString(a.companion, b.companion) ||
-    byString(a.area, b.area)
+    codeUnitCompare(a.companion, b.companion) ||
+    codeUnitCompare(a.area, b.area)
   );
 }
 

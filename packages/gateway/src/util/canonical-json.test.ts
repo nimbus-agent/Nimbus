@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { byCodeUnit, canonicalJson } from "./canonical-json.ts";
+import { canonicalJson } from "./canonical-json.ts";
 
 describe("canonicalJson", () => {
   test("sorts object keys by code unit at every depth, with no whitespace", () => {
@@ -24,12 +24,5 @@ describe("canonicalJson", () => {
     expect(canonicalJson(0.5)).toBe("0.5");
     expect(canonicalJson("x")).toBe('"x"');
     expect(canonicalJson(undefined)).toBe("null");
-  });
-});
-
-describe("byCodeUnit", () => {
-  test("orders by UTF-16 code unit, not locale", () => {
-    expect(["b", "B", "a"].sort(byCodeUnit)).toEqual(["B", "a", "b"]);
-    expect(byCodeUnit("a", "a")).toBe(0);
   });
 });

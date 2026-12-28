@@ -3,7 +3,7 @@
 // OR-10-5 / OR-10-6, spec § 5.2). Pure: no I/O, no clock of its own (callers pass `now`).
 
 import { sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
-import { byCodeUnit } from "../util/canonical-json.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { ScopeEntry, StandingScope, StandingWindow } from "./standing-rule-types.ts";
 import {
   DAY_MS,
@@ -236,7 +236,7 @@ export function renderRuleText(r: RuleTextInput, now: number): string[] {
     ...(r.workflowEdited === true ? [WORKFLOW_EDITED_LINE] : []),
     "Inputs:",
     ...Object.keys(r.scope)
-      .sort(byCodeUnit)
+      .sort(codeUnitCompare)
       .map((f) => scopeLine(f, r.scope[f] as ScopeEntry)),
     `When: ${r.window === undefined ? "any time" : windowLabel(r.window)}`,
     `Expires: ${new Date(r.expiresAt).toISOString()} (${String(Math.max(1, Math.round((r.expiresAt - now) / DAY_MS)))} days from now)`,

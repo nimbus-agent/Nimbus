@@ -1,13 +1,8 @@
 /** Read side of the normalized findings store: read-time repo attribution and cross-scanner merging (Phase 12). */
 
 import type { Database } from "bun:sqlite";
-import {
-  compareCodeUnits,
-  type FindingKind,
-  type FindingSeverity,
-  type FindingSource,
-  type FindingStatus,
-} from "./normalize.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import type { FindingKind, FindingSeverity, FindingSource, FindingStatus } from "./normalize.ts";
 import type { SecurityFindingProjection } from "./projections.ts";
 
 /** A projection as stored: with its row's identity, times and the repo it is attributed to. */
@@ -187,7 +182,7 @@ function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   return [...clusters.values()];
 }
 
-const cmp = compareCodeUnits;
+const cmp = codeUnitCompare;
 
 function buildGroup(groupKey: string, rows: readonly FindingRow[]): FindingGroup {
   const members = [...rows].sort((a, b) => cmp(a.source, b.source) || cmp(a.itemId, b.itemId));

@@ -13,7 +13,8 @@ import type { Database } from "bun:sqlite";
 
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { type FindingGroup, listFindingGroups } from "../../security/findings/finding-query.ts";
-import { compareCodeUnits, forgeRepoUrns } from "../../security/findings/normalize.ts";
+import { forgeRepoUrns } from "../../security/findings/normalize.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type { SecurityLaneRow } from "./excellence-types.ts";
 import { hardenedPlain } from "./render.ts";
 import { reposWithoutFindings } from "./security-coverage.ts";
@@ -52,7 +53,7 @@ function titleOf(db: Database, itemId: string): string | undefined {
  * always hardened, since every one of them is scanner-supplied text.
  */
 export function oldestCriticalLabel(db: Database, g: FindingGroup): string {
-  const ids = [...new Set(g.members.flatMap((m) => m.advisoryIds))].sort(compareCodeUnits);
+  const ids = [...new Set(g.members.flatMap((m) => m.advisoryIds))].sort(codeUnitCompare);
   const first = g.members[0];
   const advisory = ids.find((a) => a.startsWith("CVE-")) ?? ids[0];
   const title =
@@ -75,7 +76,7 @@ export function oldestCritical(groups: readonly FindingGroup[]): FindingGroup | 
     if (
       best === undefined ||
       g.firstSeen < best.firstSeen ||
-      (g.firstSeen === best.firstSeen && compareCodeUnits(g.groupKey, best.groupKey) < 0)
+      (g.firstSeen === best.firstSeen && codeUnitCompare(g.groupKey, best.groupKey) < 0)
     ) {
       best = g;
     }
@@ -124,7 +125,7 @@ function rowFor(c: ServiceConfig, input: LaneInput): SecurityLaneRow {
       oldest === undefined
         ? null
         : { firstSeenMs: oldest.firstSeen, label: oldestCriticalLabel(input.db, oldest) },
-    shared: [...shared].sort(compareCodeUnits),
+    shared: [...shared].sort(codeUnitCompare),
     uncoveredRepos: uncovered.map((r) => hardenedPlain(r, REPO_MAX)),
   };
 }

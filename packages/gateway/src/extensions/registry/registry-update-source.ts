@@ -14,6 +14,7 @@ import {
   type RegistryIndex,
   type RegistryVersionEntry,
 } from "@nimbus-dev/registry-format";
+import { errorText } from "../../util/error-text.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import { diffPermissions } from "../auto-update-permissions-diff.ts";
 import type {
@@ -71,10 +72,6 @@ type CollectedOut = CollectedRegistryUpdates & {
   requires: Map<string, readonly string[]>;
   indexes: Map<string, RegistryIndex>;
 };
-
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /**
  * A `stable` install is offered `stable` only; a `beta` install the newest across stable ∪ beta.
@@ -234,7 +231,7 @@ export async function collectRegistryUpdates(
       // deterministic order, and one failing registry is recorded without blocking the next.
       index = await fetchVerifiedIndex(deps.fetch, reg, signal); // NOSONAR S9382: deterministic per-registry order (see above)
     } catch (e) {
-      out.errors.push({ registry: name, error: message(e) });
+      out.errors.push({ registry: name, error: errorText(e) });
       continue;
     }
     out.indexes.set(sourceKey(reg.name, reg.rootFingerprint), index);
@@ -242,7 +239,7 @@ export async function collectRegistryUpdates(
       try {
         await detectOne(deps, reg, index, row, signal, out); // NOSONAR S9382: one manifest fetch at a time per registry
       } catch (e) {
-        out.errors.push({ registry: name, error: `${row.id}: ${message(e)}` });
+        out.errors.push({ registry: name, error: `${row.id}: ${errorText(e)}` });
       }
     }
   }

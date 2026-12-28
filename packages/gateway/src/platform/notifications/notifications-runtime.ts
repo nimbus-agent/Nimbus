@@ -32,6 +32,7 @@ import {
   type NotificationsEnvGet,
   notificationsDisabledByEnv,
 } from "../../config/notifications-toml.ts";
+import { errorText } from "../../util/error-text.ts";
 import { processEnvGet } from "../env-access.ts";
 import type { NotificationService } from "../types.ts";
 import {
@@ -99,10 +100,6 @@ export type CreateNotificationsRuntimeOptions = {
   readonly createBackend?: (platform: NodeJS.Platform) => NotificationBackend | undefined;
 };
 
-function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 function inactiveRuntime(
   fallback: NotificationService,
   st: Omit<NotificationsStatus, "delivers" | "rateLimitedTotal">,
@@ -169,7 +166,7 @@ export function createNotificationsRuntime(
   try {
     config = loadNimbusNotificationsFromConfigDir(opts.configDir, envGet);
   } catch (e) {
-    const message = errMessage(e);
+    const message = errorText(e);
     safeLog(
       logger,
       "error",
@@ -260,7 +257,7 @@ export function createNotificationsRuntime(
         await svc.show(TEST_NOTIFICATION_TITLE, TEST_NOTIFICATION_BODY);
         return { delivered: true, status: project(svc.status()) };
       } catch (e) {
-        return { delivered: false, reason: errMessage(e), status: project(svc.status()) };
+        return { delivered: false, reason: errorText(e), status: project(svc.status()) };
       }
     },
     close: () => svc.close(),

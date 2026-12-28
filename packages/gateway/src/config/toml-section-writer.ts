@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { errorText } from "../util/error-text.ts";
 
 function stripComment(line: string): string {
   const hash = line.indexOf("#");
@@ -23,23 +24,6 @@ function formatTomlScalar(value: string): string {
   if (/^-?\d+$/.test(t)) return t;
   const esc = t.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`);
   return `"${esc}"`;
-}
-
-// Atomic (temp file in a fresh mkdtemp'd sibling dir, then rename over the target) so a
-// crash mid-write never leaves a truncated nimbus.toml. Mirrors
-// `packages/cli/src/lib/nimbus-toml-config.ts`'s `writeUtf8FileAtomicReplace`, and also syncs the
-// text before the rename, so a power cut cannot leave the new name on an empty file.
-//
-// The retry path used to UNLINK `path` before retrying the rename — meaning a crash, or a
-// second `renameSync` failure, right after that unlink left `path` (a user's live nimbus.toml,
-// for every caller of this module) permanently ABSENT. Losing the whole config to a failed pin
-// write is far worse than the write simply failing, so the original is preserved: it is moved
-// ASIDE (a rename, not a copy — atomic and near-instant, and same-filesystem because `swap` is a
-// sibling of `path`) rather than deleted, the retry rename is attempted, and if that ALSO fails
-// the aside is renamed straight back so the original file is exactly as it was before this call.
-/** An unknown throw as text, without asserting it is an `Error`. */
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /**
@@ -84,7 +68,7 @@ function retryReplacePreservingOriginal(
         throw new Error(
           `failed to replace ${path}, and the original could NOT be restored. ` +
             `Your previous file is intact at ${aside} — move it back to ${path} by hand. ` +
-            `Write error: ${errText(secondErr)}. Restore error: ${errText(restoreErr)}.`,
+            `Write error: ${errorText(secondErr)}. Restore error: ${errorText(restoreErr)}.`,
           { cause: secondErr },
         );
       }
@@ -102,6 +86,18 @@ function retryReplacePreservingOriginal(
   }
 }
 
+// Atomic (temp file in a fresh mkdtemp'd sibling dir, then rename over the target) so a
+// crash mid-write never leaves a truncated nimbus.toml. Mirrors
+// `packages/cli/src/lib/nimbus-toml-config.ts`'s `writeUtf8FileAtomicReplace`, and also syncs the
+// text before the rename, so a power cut cannot leave the new name on an empty file.
+//
+// The retry path used to UNLINK `path` before retrying the rename — meaning a crash, or a
+// second `renameSync` failure, right after that unlink left `path` (a user's live nimbus.toml,
+// for every caller of this module) permanently ABSENT. Losing the whole config to a failed pin
+// write is far worse than the write simply failing, so the original is preserved: it is moved
+// ASIDE (a rename, not a copy — atomic and near-instant, and same-filesystem because `swap` is a
+// sibling of `path`) rather than deleted, the retry rename is attempted, and if that ALSO fails
+// the aside is renamed straight back so the original file is exactly as it was before this call.
 /**
  * @internal test seam: lets a test force BOTH `renameSync(tmp, path)` attempts to fail
  * deterministically, without mocking `node:fs` (which is process-global and would leak into

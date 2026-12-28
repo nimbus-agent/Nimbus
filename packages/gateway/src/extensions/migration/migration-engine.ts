@@ -35,6 +35,7 @@ import { join, resolve } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import { listExtensions } from "../../automation/extension-store.ts";
 import { BUNDLED_CONNECTORS } from "../../connectors/bundled-connector-registry.ts";
+import { errorText } from "../../util/error-text.ts";
 import { approveMigratedExtensionRun, type ExtensionRunGate } from "../approve-run.ts";
 import { CONTINUITY_TABLE, type ContinuityEntry } from "../continuity/continuity-table.ts";
 import { extensionSpawnPolicyForGrants } from "../extension-runtime.ts";
@@ -67,7 +68,6 @@ import { createMigrationEvaluator } from "./migration-evaluate.ts";
 import { createMigrationInstallEffects } from "./migration-install-effects.ts";
 import { createInstalledCheck } from "./migration-installed.ts";
 import {
-  errorText,
   failedReason,
   notOfficialText,
   pauseLegacyService,

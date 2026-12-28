@@ -15,11 +15,8 @@ import {
   type NimbusFilesystemRootToml,
 } from "../../config/filesystem-toml.ts";
 import { loadRegisteredRootsChecked, mergeRoots } from "../../index/registered-roots-store.ts";
-import {
-  compareCodeUnits,
-  parseForgeRepoUrn,
-  repoUrnFromUrl,
-} from "../../security/findings/normalize.ts";
+import { parseForgeRepoUrn, repoUrnFromUrl } from "../../security/findings/normalize.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 
 export const TRIVY_MAX_REPOS_PER_ROOT = 50;
 export const TRIVY_MAX_REPOS = 200;
@@ -169,7 +166,7 @@ function walkRoot(root: NimbusFilesystemRootToml, io: WalkIo): RootWalk {
 
 /** Sorts by code unit and keeps the first `cap`; reports whether anything was cut. */
 function sortAndCap(paths: Iterable<string>, cap: number): { kept: string[]; cut: boolean } {
-  const sorted = [...paths].sort(compareCodeUnits);
+  const sorted = [...paths].sort(codeUnitCompare);
   return { kept: sorted.slice(0, cap), cut: sorted.length > cap };
 }
 
@@ -238,7 +235,7 @@ const CASE_FOLDING_PLATFORMS: ReadonlySet<NodeJS.Platform> = new Set(["win32", "
 function uniqueRepos(paths: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const p of [...paths].sort(compareCodeUnits)) {
+  for (const p of [...paths].sort(codeUnitCompare)) {
     const id = repoIdentity(p);
     if (seen.has(id)) continue;
     seen.add(id);

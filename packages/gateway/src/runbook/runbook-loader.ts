@@ -16,6 +16,7 @@ import { mcpClientToolKey, meshServerForToolKey } from "../connectors/lazy-mesh/
 import { RUNBOOK_MAX_STEPS, RUNBOOK_NAME_RE } from "../engine/incident-link.ts";
 import { isTriggerService } from "../incident/trigger-sources.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { untypedPlaceholder } from "./runbook-interpolate.ts";
 import type {
   Runbook,
@@ -341,12 +342,6 @@ function readRunbookFile(path: string): string {
   return text;
 }
 
-/** Code-unit order, so the order of the files never depends on a locale. */
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 /**
  * Every runbook under `<configDir>/runbooks/`, read fresh per call. Only regular `*.toml` files are read (a link,
  * a directory and anything else are skipped and reported); a later file whose name repeats an earlier one is
@@ -367,7 +362,7 @@ export function loadRunbooks(
       errors: [{ file: RUNBOOK_DIR, reason: "the runbooks folder could not be read" }],
     };
   }
-  names.sort(byCodeUnit);
+  names.sort(codeUnitCompare);
   const runbooks: Runbook[] = [];
   const errors: RunbookLoadError[] = [];
   if (names.length > RUNBOOK_MAX_FILES) {

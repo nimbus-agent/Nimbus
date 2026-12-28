@@ -1,6 +1,6 @@
 import { normalizeTerm } from "../glossary/term-normalize.ts";
+import { errorText } from "../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   layeredHasUserLayer,
   layerReadError,
@@ -243,7 +243,7 @@ export function loadGlossaryManualFromConfigDir(configDir: string): GlossaryManu
   try {
     return parseGlossaryManualToml(text);
   } catch (err) {
-    sectionFallbackSink(configDir, "glossary.terms")(fallbackMessage(err));
+    sectionFallbackSink(configDir, "glossary.terms")(errorText(err));
     return { loaded: false };
   }
 }

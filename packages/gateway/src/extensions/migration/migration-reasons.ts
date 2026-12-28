@@ -12,6 +12,7 @@ import {
 import { transitionHealth } from "../../connectors/health.ts";
 import { reapproveSuffix } from "../../platform/register-extension-sync.ts";
 import { setPaused, upsertSchedulerRegistration } from "../../sync/scheduler-store.ts";
+import { errorText } from "../../util/error-text.ts";
 import type { ContinuityEntry } from "../continuity/continuity-table.ts";
 
 // ---- paused reasons ------------------------------------------------------------------------------
@@ -47,11 +48,6 @@ export function notOfficialText(entry: ContinuityEntry): string {
 export function staleGrantText(entry: ContinuityEntry): string {
   const name = displayNameOf(entry);
   return `${entry.extensionId} is installed, but its run approval is missing or out of date (given before this release or before an update); your ${name} items are untouched — ${reapproveSuffix(entry.extensionId)}`;
-}
-
-/** An error's message, or the thrown value as text. */
-export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** The text a failed prepare records: an install that raced the fetch, else the error's message. */

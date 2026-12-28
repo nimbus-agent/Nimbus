@@ -8,14 +8,7 @@
  * numbers, which would hide a one-byte change and throw on a schema holding `0.5`.
  */
 
-/**
- * Code-unit order, NOT `localeCompare`: a hash must be the same on every machine and in every locale,
- * so the key order cannot depend on collation.
- */
-export function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
+import { codeUnitCompare } from "./code-unit-compare.ts";
 
 /** One `"key":value` member of a canonical object. */
 function canonicalMember(rec: Record<string, unknown>, k: string): string {
@@ -28,6 +21,6 @@ export function canonicalJson(v: unknown): string {
   const rec = v as Record<string, unknown>;
   const keys = Object.keys(rec)
     .filter((k) => rec[k] !== undefined)
-    .sort(byCodeUnit);
+    .sort(codeUnitCompare);
   return `{${keys.map((k) => canonicalMember(rec, k)).join(",")}}`;
 }

@@ -5,8 +5,8 @@ import {
   DEFAULT_CAPTURE_KINDS,
   isCaptureKind,
 } from "../mcp-sink/capture-types.ts";
+import { errorText } from "../util/error-text.ts";
 import {
-  fallbackMessage,
   getLayeredConfig,
   type SectionFallbackSink,
   sectionFallbackSink,
@@ -170,7 +170,7 @@ export function loadNimbusMcpSinkFromConfigDir(configDir: string): McpSinkConfig
       ? { ok: true, config: Object.freeze({ ...load.config, approveIn: "desktop" }) }
       : load;
   } catch (e) {
-    onFallback(fallbackMessage(e));
+    onFallback(errorText(e));
     if (e instanceof McpSinkConfigError) return { ok: false, error: e.message };
     throw e;
   }
@@ -184,7 +184,7 @@ function loadNimbusMcpSinkFromText(
   try {
     return { ok: true, config: parseNimbusTomlMcpSink(raw ?? "") };
   } catch (e) {
-    onFallback?.(fallbackMessage(e));
+    onFallback?.(errorText(e));
     if (e instanceof McpSinkConfigError) return { ok: false, error: e.message };
     throw e;
   }

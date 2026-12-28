@@ -4,8 +4,8 @@
  * Must NOT use `localeCompare` (locale-dependent → would break the cross-machine stability of any
  * signed canonical form). Matches the default `Array.prototype.sort()` lexicographic order.
  *
- * Shared by the share canonicalizer (`share/share-format.ts`) and the redaction-set ordering
- * (`share/share-redaction.ts`) so the comparison lives in exactly one place.
+ * Shared by the hashes, the signed forms and the listings whose order must be the same on every
+ * machine, so the comparison lives in exactly one place.
  */
 export function codeUnitCompare(a: string, b: string): number {
   if (a < b) {

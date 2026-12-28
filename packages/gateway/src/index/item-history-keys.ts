@@ -12,6 +12,7 @@
  */
 
 import { issueType, TRACKERS } from "../trackers/registry.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /** A tracked key. `always`: the mapper writes it on EVERY upsert, so an absent key means null (a change). */
 export type HistoryKey = { readonly key: string; readonly always?: true };
@@ -205,11 +206,6 @@ function capCodePoints(s: string): string {
   return out;
 }
 
-function compareCodeUnits(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 function isScalar(v: unknown): v is string | number | boolean {
   return typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 }
@@ -233,7 +229,7 @@ export function normalizeHistoryValue(v: unknown): string | null | undefined {
   if (isScalar(v)) return capCodePoints(String(v));
   if (Array.isArray(v)) {
     if (!v.every(isScalar)) return null;
-    return capCodePoints(v.map(String).sort(compareCodeUnits).join(","));
+    return capCodePoints(v.map(String).sort(codeUnitCompare).join(","));
   }
   if (typeof v === "object") {
     const text = normalizeObject(v as Record<string, unknown>);

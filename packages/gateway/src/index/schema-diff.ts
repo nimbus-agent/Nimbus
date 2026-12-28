@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { SchemaColumn } from "./schema-history-source.ts";
 
 /**
@@ -20,11 +20,6 @@ export type SchemaChange = {
   readonly fromNullable: boolean | null;
   readonly toNullable: boolean | null;
 };
-
-function codeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
 
 /** Changes sorted by column name, then kind, so two runs over one history are byte-identical. */
 export function diffColumns(
@@ -80,7 +75,7 @@ export function diffColumns(
     });
   }
   return out.sort((a, b) =>
-    a.column === b.column ? codeUnit(a.kind, b.kind) : codeUnit(a.column, b.column),
+    a.column === b.column ? codeUnitCompare(a.kind, b.kind) : codeUnitCompare(a.column, b.column),
   );
 }
 

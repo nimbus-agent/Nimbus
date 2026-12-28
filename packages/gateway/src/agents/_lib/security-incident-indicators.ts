@@ -1,8 +1,7 @@
 // Addresses, links and SHA-256 hashes in the text of an incident (Phase 12 Wave 3). Pure. SHA-1 and MD5 are left out
 // because commit ids look the same, and bare domains because file names do.
 import { isIP } from "node:net";
-
-import { compareCodeUnits } from "../../security/findings/normalize.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { isPrivateAddress } from "../../util/safe-fetch.ts";
 import type {
   IndicatorKind,
@@ -99,8 +98,8 @@ export class IndicatorTally {
   /** `internal`: private, loopback and reserved addresses. `external`: everything else. */
   split(): { external: IndicatorRow[]; internal: IndicatorRow[] } {
     const rows = [...this.#rows.values()]
-      .map((r) => ({ ...r.row, count: r.count, seenIn: [...r.seenIn].sort(compareCodeUnits) }))
-      .sort((a, b) => b.count - a.count || compareCodeUnits(a.value, b.value));
+      .map((r) => ({ ...r.row, count: r.count, seenIn: [...r.seenIn].sort(codeUnitCompare) }))
+      .sort((a, b) => b.count - a.count || codeUnitCompare(a.value, b.value));
     const inside = (r: IndicatorRow): boolean => r.kind === "ip" && isPrivateAddress(r.value);
     return { external: rows.filter((r) => !inside(r)), internal: rows.filter(inside) };
   }

@@ -1,4 +1,5 @@
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../../../sync/types.ts";
+import { codeUnitCompare } from "../../../util/code-unit-compare.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
   fetchPagesSameOrigin,
@@ -60,9 +61,6 @@ const PAGE_SIZE = 100;
 const CHILD_TYPES = ["reviewer_state", "review_comment"] as const;
 
 type Listed = { readonly rec: Record<string, unknown>; readonly open: BitbucketOpenPr };
-
-/** Plain UTF-16 code-unit order, the order a bare `sort()` gives strings. */
-const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 const nextOfBody = (_res: Response, _current: string, parsed: unknown): string | null => {
   const next = asRecord(parsed)?.["next"];
@@ -289,7 +287,7 @@ export async function runBitbucketReviewPass(
 ): Promise<BitbucketReviewCursor> {
   const now = Date.now();
   const next: BitbucketReviewCursor = { ...input.stored };
-  const workspaces = [...new Set(input.workspaces)].sort(compareCodeUnits);
+  const workspaces = [...new Set(input.workspaces)].sort(codeUnitCompare);
   if (
     workspaces.length === 0 ||
     !snapshotDue(input.stored.reviewsAt ?? null, now, input.intervalMs, ctx.forced)

@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { NimbusFilesystemRootToml } from "../../config/filesystem-toml.ts";
-import { compareCodeUnits } from "../../security/findings/normalize.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import {
   discoverTrivyRepos,
   TRIVY_MAX_REPOS,
@@ -151,7 +151,7 @@ describe("discoverTrivyRepos", () => {
     // (Windows, macOS), both spellings reach one folder and one is kept.
     const folds = existsSync(upper);
     const d = discoverTrivyRepos(inputs([root(join(base, "ws"))], [root(upper)]));
-    expect(d.repos).toEqual(folds ? [[upper, a].sort(compareCodeUnits)[0] as string] : [a]);
+    expect(d.repos).toEqual(folds ? [[upper, a].sort(codeUnitCompare)[0] as string] : [a]);
     expect(d.resolvedRoots).toBe(folds ? 2 : 1);
   });
 

@@ -18,12 +18,12 @@ import {
 import { extensionServerKey } from "../../connectors/lazy-mesh/server-key.ts";
 import type { ServerSpec } from "../../connectors/lazy-mesh/slot.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
+import { errorText } from "../../util/error-text.ts";
 import { replyFromMcpResult } from "./eval-reply.ts";
 import {
   discardEvalStage,
   type EvalPackageSource,
   EvalRunError,
-  messageOf,
   stageEvalPackage,
   sweepStaleEvalStages,
 } from "./eval-source.ts";
@@ -163,7 +163,7 @@ function connectClient(run: EvalRun, stage: EvalStagedPackage): EvalServer {
     });
     return { client, stage, tools: {} };
   } catch (e) {
-    throw startFailed(messageOf(e));
+    throw startFailed(errorText(e));
   }
 }
 
@@ -174,7 +174,7 @@ async function listServerTools(run: EvalRun, client: EvalMcpClient): Promise<Eva
     remainingMs(run),
   );
   if (settled.kind === "timeout") throw runTimeout(run);
-  if (settled.kind === "threw") throw startFailed(messageOf(settled.error));
+  if (settled.kind === "threw") throw startFailed(errorText(settled.error));
   const listing = settled.value as Awaited<ReturnType<EvalMcpClient["listToolsWithErrors"]>>;
   const failed = Object.keys(listing.errors);
   if (failed.length > 0) throw startFailed(`listing tools failed for ${failed.join(", ")}`);

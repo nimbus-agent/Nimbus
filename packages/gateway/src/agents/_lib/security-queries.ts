@@ -6,13 +6,13 @@ import { graphRootsForRepo } from "../../debt/debt-evidence.ts";
 import { findFileEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { listFindingGroups, SEVERITY_RANK } from "../../security/findings/finding-query.ts";
 import {
-  compareCodeUnits,
   type FindingSeverity,
   forgeRepoUrns,
   parseForgeRepoUrn,
 } from "../../security/findings/normalize.ts";
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
   coverageGaps,
@@ -72,7 +72,7 @@ function repoUrnOf(raw: string): string | null {
  * A view's valid repo URNs, lower-cased; an invalid one is skipped (see `invalidRepoGaps`). Through
  * `forgeRepoUrns` (Phase 12 slice 9, shared with the excellence lane) they also come deduplicated and
  * sorted. The brief's output is unchanged: every caller already put them through a `Set` (and the
- * scopes a `compareCodeUnits` sort), and `claimantsByRepo` is only read by key, its per-repo lists
+ * scopes a `codeUnitCompare` sort), and `claimantsByRepo` is only read by key, its per-repo lists
  * still in view order.
  */
 function repoUrnsOf(view: ServiceView): string[] {
@@ -85,7 +85,7 @@ function serviceScope(views: readonly ServiceView[], id: string): Resolved | nul
     return fail(`service '${plain(id)}' matches more than one service by case; use the exact id`);
   }
   if (found === null) return null;
-  const repos = [...new Set(repoUrnsOf(found))].sort(compareCodeUnits);
+  const repos = [...new Set(repoUrnsOf(found))].sort(codeUnitCompare);
   return { ok: true, scope: { kind: "service", serviceId: plain(found.id) }, repos };
 }
 
@@ -102,7 +102,7 @@ function repoScope(raw: string): Resolved {
 function teamScope(views: readonly ServiceView[], team: string): Resolved {
   const owned = filterServiceViews(views, { ownedBy: team });
   if (owned.length === 0) return fail(`no service is owned by team '${plain(team)}'`);
-  const repos = [...new Set(owned.flatMap(repoUrnsOf))].sort(compareCodeUnits);
+  const repos = [...new Set(owned.flatMap(repoUrnsOf))].sort(codeUnitCompare);
   return { ok: true, scope: { kind: "team", team: plain(team) }, repos };
 }
 
@@ -276,7 +276,7 @@ function byServiceCounts(
     }
   }
   return [...by.entries()]
-    .sort(([a], [b]) => compareCodeUnits(a, b))
+    .sort(([a], [b]) => codeUnitCompare(a, b))
     .map(([serviceId, counts]) => ({
       serviceId: plain(serviceId),
       inScope: scoped.get(serviceId) === true,

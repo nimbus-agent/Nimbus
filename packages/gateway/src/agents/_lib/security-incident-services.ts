@@ -5,13 +5,10 @@ import type { Database } from "bun:sqlite";
 
 import { getByTriggerItem, type RecordRow } from "../../incident/incident-store.ts";
 import { listFindingGroups } from "../../security/findings/finding-query.ts";
-import {
-  compareCodeUnits,
-  type FindingSeverity,
-  forgeRepoUrns,
-} from "../../security/findings/normalize.ts";
+import { type FindingSeverity, forgeRepoUrns } from "../../security/findings/normalize.ts";
 import { sourceLabel } from "../../security/findings/rank.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { connectorState } from "./posture-sources.ts";
 import { hardenedPlain } from "./render.ts";
 import { projectedSources } from "./security-coverage.ts";
@@ -119,7 +116,7 @@ export function affectedServices(
   const record = getByTriggerItem(db, subject.ref);
   const named = namedBy(db, subject, views, declared, projectRepos, record);
   if (named.length === 0) return { state: "none_named", ...none };
-  const ids = [...new Set(named.flatMap((n) => n.ids))].sort(compareCodeUnits);
+  const ids = [...new Set(named.flatMap((n) => n.ids))].sort(codeUnitCompare);
   const unmatched = named.filter((n) => n.ids.length === 0).map((n) => plain(n.name));
   const viewOf = new Map(views.map((v) => [v.id, v]));
   return {
@@ -261,6 +258,6 @@ export function riskyDeploys(
       });
     }
   }
-  out.sort((a, b) => b.startedAt - a.startedAt || compareCodeUnits(a.key, b.key));
+  out.sort((a, b) => b.startedAt - a.startedAt || codeUnitCompare(a.key, b.key));
   return out.map(({ key: _, ...row }) => row);
 }

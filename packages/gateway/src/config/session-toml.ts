@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
+import { errorText } from "../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   type SectionFallbackSink,
   sectionFallbackSink,
@@ -80,7 +80,7 @@ function loadNimbusSessionFromText(
   try {
     return { ...DEFAULT_NIMBUS_SESSION_TOML, ...parseNimbusTomlSessionSection(raw) };
   } catch (err) {
-    onFallback?.(fallbackMessage(err));
+    onFallback?.(errorText(err));
     return { ...DEFAULT_NIMBUS_SESSION_TOML };
   }
 }

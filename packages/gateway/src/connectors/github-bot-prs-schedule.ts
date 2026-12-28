@@ -2,7 +2,8 @@
  * The bot-PR pass's schedule (`github-bot-prs.ts`): which repos are due and in what order, the state
  * carried from the cursor, and each run's searches. Pure: no request is made here.
  */
-import { compareCodeUnits } from "../security/findings/normalize.ts";
+
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { BotName } from "./github-bot-pr-parse.ts";
 import type { BotPrRun } from "./github-sync-cursor.ts";
 
@@ -39,7 +40,7 @@ export function dueRepos(
   state: ReadonlyMap<string, BotPrRun>,
   nowMs: number,
 ): string[] {
-  const names = watched.toSorted(compareCodeUnits);
+  const names = watched.toSorted(codeUnitCompare);
   const shift = Math.floor(nowMs / BOT_PR_RUN_INTERVAL_MS) % Math.max(1, names.length);
   const rank = (repo: string): number =>
     (names.indexOf(repo) - shift + names.length) % Math.max(1, names.length);

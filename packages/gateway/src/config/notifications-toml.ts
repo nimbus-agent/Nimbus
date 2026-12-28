@@ -28,8 +28,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { processEnvGet } from "../platform/env-access.ts";
+import { errorText } from "../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   type SectionFallbackSink,
   sectionFallbackSink,
@@ -163,7 +163,7 @@ function loadNimbusNotificationsFromText(
   try {
     return parseNimbusTomlNotifications(raw ?? "", envGet);
   } catch (err) {
-    onFallback?.(`refused: ${fallbackMessage(err)}`);
+    onFallback?.(`refused: ${errorText(err)}`);
     throw err;
   }
 }

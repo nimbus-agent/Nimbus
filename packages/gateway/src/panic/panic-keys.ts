@@ -11,10 +11,9 @@ import type { PolicyGate } from "../policy/policy-gate.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
 import { rotateShareKeypair } from "../share/share-keypair.ts";
 import { rotateToolgenKeypair } from "../toolgen/toolgen-keypair.ts";
+import { errorText } from "../util/error-text.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { StepResult } from "./panic-types.ts";
-
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**
  * Step 7: a new `federation` identity secret, used from the next gateway start. Always `done` with
@@ -26,7 +25,7 @@ export async function rotateIdentityKey(vault: NimbusVault): Promise<StepResult>
     await rotateFederationIdentity(vault);
     return { outcome: "done", count: 1 };
   } catch (e) {
-    return { outcome: "failed", count: 0, error: `identity key: ${errText(e)}` };
+    return { outcome: "failed", count: 0, error: `identity key: ${errorText(e)}` };
   }
 }
 
@@ -36,7 +35,7 @@ export async function rotateChatopsSalt(vault: NimbusVault): Promise<StepResult>
     const existed = await rotateChannelSalt(vault);
     return existed ? { outcome: "done", count: 1 } : { outcome: "nothing_to_do", count: 0 };
   } catch (e) {
-    return { outcome: "failed", count: 0, error: `ChatOps salt: ${errText(e)}` };
+    return { outcome: "failed", count: 0, error: `ChatOps salt: ${errorText(e)}` };
   }
 }
 
@@ -81,13 +80,13 @@ export async function rotateSigningKeys(
       count++;
     }
   } catch (e) {
-    errors.push(`share key: ${errText(e)}`);
+    errors.push(`share key: ${errorText(e)}`);
   }
 
   try {
     if (await rotateToolgen(vault)) count++;
   } catch (e) {
-    errors.push(`generated-tool key: ${errText(e)}`);
+    errors.push(`generated-tool key: ${errorText(e)}`);
   }
 
   try {
@@ -105,7 +104,7 @@ export async function rotateSigningKeys(
       errors.push(`policy anchor key: ${anchor.error ?? "failed"}`);
     }
   } catch (e) {
-    errors.push(`policy anchor key: ${errText(e)}`);
+    errors.push(`policy anchor key: ${errorText(e)}`);
   }
 
   const fp = shareOldFingerprint === undefined ? {} : { shareOldFingerprint };

@@ -4,6 +4,7 @@
 // detector reads cost data only through this function. It reads `item` rows through the
 // `json_extract` form the index-lane census can see.
 import type { Database } from "bun:sqlite";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { COST_SERVICE_IDS, DAY_MS, isCostServiceId, startOfUtcDay } from "./cost-item-contract.ts";
 
 export interface CostSeriesQuery {
@@ -177,7 +178,5 @@ export function readCostSeriesWindow(db: Database, query: CostWindowQuery): Cost
     if (r.currency !== null) cur.currencies.add(r.currency);
     cur.points.push({ dayMs: r.day, amount: r.amount, finalized: r.finalized === 1 });
   }
-  // Code-unit order (what a bare `.sort()` gives), spelled out: deterministic, locale-independent.
-  const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
-  return out.map((s) => ({ ...s, currencies: [...s.currencies].sort(byCodeUnit) }));
+  return out.map((s) => ({ ...s, currencies: [...s.currencies].sort(codeUnitCompare) }));
 }

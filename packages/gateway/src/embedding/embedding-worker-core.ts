@@ -1,3 +1,4 @@
+import { errorText } from "../util/error-text.ts";
 import { isEmbeddingExcludedType } from "./embedding-exclusions.ts";
 import type { IndexedItem } from "./types.ts";
 
@@ -248,7 +249,7 @@ export class EmbeddingWorkerCore {
       this.sendToMain({ type: "ready" });
       await this.runBackfill(pipeline);
     } catch (err) {
-      this.sendToMain({ type: "init_error", message: errMessage(err) });
+      this.sendToMain({ type: "init_error", message: errorText(err) });
     }
   }
 
@@ -259,7 +260,7 @@ export class EmbeddingWorkerCore {
       });
     } catch (err) {
       // Best-effort, but never silent: the reason rides on `backfill_done` so the bridge can log it.
-      this.sendToMain({ type: "backfill_done", success: false, error: errMessage(err) });
+      this.sendToMain({ type: "backfill_done", success: false, error: errorText(err) });
       return;
     }
     this.sendToMain({ type: "backfill_done", success: true });
@@ -286,7 +287,7 @@ export class EmbeddingWorkerCore {
       });
     } catch (err) {
       if (this.takeCancelled(id)) return;
-      this.sendToMain({ type: "embed_texts_result", id, ok: false, error: errMessage(err) });
+      this.sendToMain({ type: "embed_texts_result", id, ok: false, error: errorText(err) });
     }
   }
 
@@ -298,8 +299,4 @@ export class EmbeddingWorkerCore {
   private takeCancelled(id: string): boolean {
     return this.cancelled.delete(id);
   }
-}
-
-function errMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

@@ -3,7 +3,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "pino";
-import { errorText } from "./migration-reasons.ts";
+import { errorText } from "../../util/error-text.ts";
 
 export type StageCheck =
   | { readonly kind: "intact"; readonly root: string }

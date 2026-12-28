@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { resolve } from "node:path";
 
 import { fileExternalId } from "../ownership/ownership-pass.ts";
-import { byCodeUnit } from "../util/canonical-json.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   type Evidence,
   type EvidenceRow,
@@ -121,7 +121,7 @@ function compareSymbols(a: DebtSymbol, b: DebtSymbol): number {
   if (at !== bt) return at - bt;
   if (a.name !== b.name) return a.name < b.name ? -1 : 1;
   if (a.file !== b.file) return a.file < b.file ? -1 : 1;
-  return byCodeUnit(a.root, b.root);
+  return codeUnitCompare(a.root, b.root);
 }
 
 /** The gaps the incident evidence itself discloses (records cut, unreadable, or pointing at no file). */

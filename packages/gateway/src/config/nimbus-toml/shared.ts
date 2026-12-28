@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
+import { errorText } from "../../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   layerReadError,
   type SectionFallbackSink,
@@ -31,7 +31,7 @@ function loadTomlSectionFromText<T>(
   try {
     return parse(text);
   } catch (err) {
-    onFallback?.(fallbackMessage(err));
+    onFallback?.(errorText(err));
     return structuredClone(fallback);
   }
 }

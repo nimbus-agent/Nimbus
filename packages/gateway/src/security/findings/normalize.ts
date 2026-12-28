@@ -1,5 +1,7 @@
 /** Pure normalization helpers for security findings (Phase 12). */
 
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+
 export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
 export type FindingStatus = "open" | "resolved" | "suppressed";
 export type FindingKind = "vuln" | "code" | "secret" | "misconfig" | "license";
@@ -88,12 +90,6 @@ function sonarStatus(status: string, resolution: string): FindingStatus {
 function resolvedOrSuppressed(status: string, suppressing: string): FindingStatus {
   if (status === "resolved") return "resolved";
   return status === suppressing ? "suppressed" : "open";
-}
-
-/** Code-unit order: the same on every machine and locale, unlike `localeCompare`. */
-export function compareCodeUnits(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
 }
 
 const ECOSYSTEM_ALIASES: Readonly<Record<string, string>> = {
@@ -225,5 +221,5 @@ export function parseForgeRepoUrn(raw: string): string | null {
  * repo-resolution rule the security brief and the excellence security lane share.
  */
 export function forgeRepoUrns(raw: readonly string[]): string[] {
-  return [...new Set(raw.flatMap((r) => parseForgeRepoUrn(r) ?? []))].sort(compareCodeUnits);
+  return [...new Set(raw.flatMap((r) => parseForgeRepoUrn(r) ?? []))].sort(codeUnitCompare);
 }

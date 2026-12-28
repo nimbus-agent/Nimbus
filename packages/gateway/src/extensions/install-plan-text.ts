@@ -5,6 +5,8 @@
  * through `oneLine` first: a control, line-break, invisible or bidi character is shown as an escape,
  * never rendered, and cannot forge a line of the prompt.
  */
+
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { escapeCodePoint, FORMAT_INVISIBLE_RANGES } from "../util/invisible-text.ts";
 import type { ConnectorRequirementStatus } from "./connector-requirements.ts";
 import type { ExtensionManifest } from "./manifest.ts";
@@ -60,14 +62,8 @@ function permissionsLine(p: Permissions): string {
   return `network: ${listOrNone(p.network)} · read: ${listOrNone(p.filesystem.read)} · write: ${listOrNone(p.filesystem.write)}`;
 }
 
-/** Code-unit order: the same on every machine, whatever its locale. */
-function byCodeUnit(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
-}
-
 function sortedUnique(values: Iterable<string>): string[] {
-  return [...new Set(values)].sort(byCodeUnit);
+  return [...new Set(values)].sort(codeUnitCompare);
 }
 
 /** The permissions every NEWLY installed package of `plan` declares together, sorted and deduplicated. */

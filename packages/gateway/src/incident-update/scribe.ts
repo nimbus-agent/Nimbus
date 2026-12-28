@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /**
  * The incident scribe (Phase 10 IC9b, incident-engine spec § 5.9). With `[incident.scribe] enabled = true`,
@@ -62,12 +63,6 @@ function fileName(recordId: string, version: number): string {
   return `${recordId}.v${String(version)}.json`;
 }
 
-/** Code-unit order, so the listing does not depend on the locale. */
-function compareIds(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
-}
-
 function readEntries(dir: string): QueuedDraft[] {
   let names: string[];
   try {
@@ -96,7 +91,9 @@ function readEntries(dir: string): QueuedDraft[] {
   // Newest first; ties broken by id and version so the order is total.
   out.sort(
     (a, b) =>
-      b.queuedAtMs - a.queuedAtMs || compareIds(a.recordId, b.recordId) || b.version - a.version,
+      b.queuedAtMs - a.queuedAtMs ||
+      codeUnitCompare(a.recordId, b.recordId) ||
+      b.version - a.version,
   );
   return out;
 }

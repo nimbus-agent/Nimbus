@@ -1,4 +1,5 @@
 import type { OncallBriefPushedPayload } from "../ipc/gateway-events.ts";
+import { errorText } from "../util/error-text.ts";
 import { allPagerduty, oneLine, renderPushHeadline, renderPushSummary } from "./push-headline.ts";
 import type { PushDelivery } from "./push-runner.ts";
 import type { PushStore, SinkOutcome } from "./push-store.ts";
@@ -53,10 +54,6 @@ function bodyFor(d: PushDelivery): string {
     : `${title} — brief could not be assembled: nimbus oncall pushed ${id}`;
 }
 
-function errText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 type Attempt = Omit<SinkOutcome, "at">;
 
 /** The outcome comes from the sink attempt ALONE; recording it is a separate, guarded step. */
@@ -65,7 +62,7 @@ async function attempt(run: () => void | Promise<void>): Promise<Attempt> {
     await run();
     return { outcome: "delivered" };
   } catch (e) {
-    return { outcome: "failed", reason: errText(e) };
+    return { outcome: "failed", reason: errorText(e) };
   }
 }
 
@@ -75,7 +72,7 @@ function attemptSync(run: () => void): Attempt {
     run();
     return { outcome: "delivered" };
   } catch (e) {
-    return { outcome: "failed", reason: errText(e) };
+    return { outcome: "failed", reason: errorText(e) };
   }
 }
 
@@ -90,7 +87,7 @@ async function chatAttempt(
     text = render();
   } catch (e) {
     // Nothing was posted, so this is not a partial delivery.
-    return { outcome: "failed", reason: `could not render: ${errText(e)}` };
+    return { outcome: "failed", reason: `could not render: ${errorText(e)}` };
   }
   try {
     const sent = await post(text);
@@ -98,7 +95,7 @@ async function chatAttempt(
       ? { outcome: "skipped", reason: noChannelsReason(ns) }
       : { outcome: "delivered" };
   } catch (e) {
-    return { outcome: "failed", reason: `${errText(e)} (delivery may be partial)` };
+    return { outcome: "failed", reason: `${errorText(e)} (delivery may be partial)` };
   }
 }
 

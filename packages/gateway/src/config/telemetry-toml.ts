@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { processEnvGet } from "../platform/env-access.ts";
+import { errorText } from "../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   type SectionFallbackSink,
   sectionFallbackSink,
@@ -122,7 +122,7 @@ function loadNimbusTelemetryFromText(
       ...parseNimbusTomlTelemetrySection(raw),
     });
   } catch (err) {
-    onFallback?.(fallbackMessage(err));
+    onFallback?.(errorText(err));
     return applyTelemetryEnvOverrides({ ...DEFAULT_NIMBUS_TELEMETRY_TOML });
   }
 }

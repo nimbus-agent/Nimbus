@@ -1,4 +1,5 @@
 import type { SandboxPermissions } from "@nimbus-dev/registry-format";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { PermissionDiff } from "./auto-update-types.ts";
 
 function diffArrays(
@@ -11,13 +12,8 @@ function diffArrays(
   const removed: string[] = [];
   for (const v of a) if (!b.has(v)) added.push(v);
   for (const v of b) if (!a.has(v)) removed.push(v);
-  const byByteOrder = (x: string, y: string): number => {
-    if (x < y) return -1;
-    if (x > y) return 1;
-    return 0;
-  };
-  added.sort(byByteOrder);
-  removed.sort(byByteOrder);
+  added.sort(codeUnitCompare);
+  removed.sort(codeUnitCompare);
   return { added, removed };
 }
 
@@ -42,17 +38,12 @@ export function isWidened(diff: PermissionDiff): boolean {
   );
 }
 
-function byCodeUnit(x: string, y: string): number {
-  if (x < y) return -1;
-  return x > y ? 1 : 0;
-}
-
 function applyList(
   before: readonly string[],
   d: { added: readonly string[]; removed: readonly string[] },
 ): string[] {
   const gone = new Set(d.removed);
-  return [...new Set([...before.filter((v) => !gone.has(v)), ...d.added])].sort(byCodeUnit);
+  return [...new Set([...before.filter((v) => !gone.has(v)), ...d.added])].sort(codeUnitCompare);
 }
 
 /** The permissions an extension declares once an update's diff is applied: sorted, deduplicated. */

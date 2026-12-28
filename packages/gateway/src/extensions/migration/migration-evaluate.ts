@@ -6,6 +6,7 @@
 
 import type { Database } from "bun:sqlite";
 import type { Logger } from "pino";
+import { errorText } from "../../util/error-text.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { ContinuityEntry } from "../continuity/continuity-table.ts";
 import type { ExtensionRunGrantEnv } from "../extension-run-grants.ts";
@@ -21,7 +22,6 @@ import type { InstalledCheck } from "./migration-installed.ts";
 import {
   awaitingApprovalReason,
   displayNameOf,
-  errorText,
   failedReason,
   notOfficialText,
   pauseLegacyService,
