@@ -7,6 +7,8 @@ import {
   type IacChild,
   iacChildFromProcess,
   type LiveIacChild,
+  STOP_GRACE_MS,
+  STOP_KILL_WAIT_MS,
   stopChildren,
 } from "./iac-child.ts";
 
@@ -28,6 +30,24 @@ function scripted() {
     closeInput: () => void ends.push("close"),
   };
   return { child, sent, ends, line: (l: string) => line(l), exit: () => exit(0) };
+}
+
+/** Timers that fire when the test says so, told apart by their length. */
+function handTimers() {
+  const waiting = new Map<number, () => void>();
+  const timers = {
+    set: ((fn: () => void, ms: number) => {
+      waiting.set(ms, fn);
+      return ms;
+    }) as unknown as typeof setTimeout,
+    clear: ((ms: number) => void waiting.delete(ms)) as unknown as typeof clearTimeout,
+  };
+  const fire = (ms: number): void => {
+    const fn = waiting.get(ms);
+    waiting.delete(ms);
+    fn?.();
+  };
+  return { timers, fire, waiting: () => [...waiting.keys()] };
 }
 
 /** Lets the call's own promise chain run up to its next request. */
@@ -63,13 +83,32 @@ describe("callChildTool", () => {
     await exited;
   });
 
-  test("on an expired budget the child is asked to stop, then killed", async () => {
+  test("on an expired budget the child may finish inside its grace; only then is it ended", async () => {
     const c = scripted();
-    const { result } = callChildTool(c.child, "iac_plan", {}, 1, "too slow", undefined, 1);
+    const t = handTimers();
+    const { result, exited } = callChildTool(c.child, "t", {}, 1_000, "too slow", t.timers, 60_000);
+    t.fire(1_000);
     await expect(result).rejects.toThrow("too slow");
-    await Bun.sleep(30);
+    // A sandbox ends hard on SIGTERM, an apply inside it too: nothing is sent before the grace is over.
+    expect(c.ends).toEqual(["close"]);
+    t.fire(60_000);
+    expect(c.ends).toEqual(["close", "term"]);
+    t.fire(3_000);
     expect(c.ends).toEqual(["close", "term", "kill"]);
     c.exit();
+    await exited;
+  });
+
+  test("a child that finishes inside its grace is never signalled", async () => {
+    const c = scripted();
+    const t = handTimers();
+    const { result, exited } = callChildTool(c.child, "t", {}, 1_000, "too slow", t.timers, 60_000);
+    t.fire(1_000);
+    await expect(result).rejects.toThrow("too slow");
+    c.exit();
+    await exited;
+    expect(t.waiting()).toEqual([]);
+    expect(c.ends).toEqual(["close"]);
   });
 });
 
@@ -96,11 +135,33 @@ describe("iacChildFromProcess", () => {
 });
 
 describe("stopChildren", () => {
-  test("a child that exits is asked once and never killed, with the default waits", async () => {
+  test("a child that finishes inside the grace is not signalled, with the default waits", async () => {
     const c = scripted();
     const live: LiveIacChild[] = [{ child: c.child, exited: Promise.resolve() }];
     await stopChildren(live);
+    expect(c.ends).toEqual(["close"]);
+  });
+
+  test("a child that ends on SIGTERM is not killed", async () => {
+    const c = scripted();
+    let gone: () => void = () => undefined;
+    const exited = new Promise<void>((resolve) => {
+      gone = resolve;
+    });
+    const kill = c.child.kill;
+    const child: IacChild = {
+      ...c.child,
+      kill: (force) => {
+        kill(force);
+        gone();
+      },
+    };
+    await stopChildren([{ child, exited }], 1);
     expect(c.ends).toEqual(["close", "term"]);
+  });
+
+  test("the default waits end before `nimbus stop` gives up on the gateway (10 s)", () => {
+    expect(STOP_GRACE_MS + 2 * STOP_KILL_WAIT_MS).toBeLessThan(9_000);
   });
 
   test("a child that will not exit is killed, and the stop still returns", async () => {

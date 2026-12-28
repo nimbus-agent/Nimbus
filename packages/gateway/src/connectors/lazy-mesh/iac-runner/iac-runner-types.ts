@@ -48,11 +48,11 @@ export interface IacRunnerDeps {
    * fails closed (`EXIT_WAIT_MS` when absent).
    */
   readonly exitWaitMs?: number;
-  /** Test seam: the SIGTERM-to-SIGKILL grace for every tool; production: `escalationGraceMs`. */
+  /** Test seam: an overrunning call's grace before SIGTERM, for every tool; production: `escalationGraceMs`. */
   readonly escalateAfterMs?: number;
-  /** `stop()`: how long children get after SIGTERM before SIGKILL (default `STOP_GRACE_MS`). */
+  /** `stop()`: how long children get to finish before SIGTERM (default `STOP_GRACE_MS`). */
   readonly stopGraceMs?: number;
-  /** `stop()`: how long to wait for children after SIGKILL (default `STOP_KILL_WAIT_MS`). */
+  /** `stop()`: how long to wait after SIGTERM, and again after SIGKILL (default `STOP_KILL_WAIT_MS`). */
   readonly stopKillWaitMs?: number;
   /** Test seam: is this process id alive? Production: signal 0. */
   readonly isPidAlive?: (pid: number) => boolean;
