@@ -47,13 +47,15 @@ function makeClient(callFn: (method: string) => Promise<unknown>): IPCClient {
 function Harness({
   stub: _stub,
   method,
+  intervalMs = 50,
   onData,
 }: {
   readonly stub: StubIpcClient;
   readonly method: string;
+  readonly intervalMs?: number;
   readonly onData: (data: unknown) => void;
 }): React.JSX.Element {
-  const state = useIpcPoll<unknown>(method, 50, false);
+  const state = useIpcPoll<unknown>(method, intervalMs, false);
   React.useEffect(() => {
     if (state.data !== undefined) {
       onData(state.data);
@@ -71,6 +73,8 @@ describe("useIpcPoll", () => {
         <Harness
           stub={stub}
           method="test.method"
+          // Longer than the test may take: an answer can only come from the call made on mount.
+          intervalMs={60_000}
           onData={() => {
             calls++;
           }}
@@ -78,11 +82,9 @@ describe("useIpcPoll", () => {
       </IpcContext.Provider>
     );
     const { unmount } = render(harness);
-    await new Promise((r) => setTimeout(r, 10));
-    expect(stub.calls.length).toBeGreaterThanOrEqual(1);
-    expect(stub.calls[0]?.method).toBe("test.method");
+    await waitFor(() => calls === 1);
     unmount();
-    expect(calls).toBeGreaterThanOrEqual(1);
+    expect(stub.calls.map((c) => c.method)).toEqual(["test.method"]);
   });
 
   test("re-fires on interval", async () => {
@@ -92,9 +94,8 @@ describe("useIpcPoll", () => {
         <Harness stub={stub} method="test.method" onData={() => undefined} />
       </IpcContext.Provider>,
     );
-    await new Promise((r) => setTimeout(r, 350));
+    await waitFor(() => stub.calls.length >= 3);
     unmount();
-    expect(stub.calls.length).toBeGreaterThanOrEqual(3);
   });
 
   test("paused when mode is 'disconnected'", async () => {
@@ -126,8 +127,7 @@ describe("useIpcPoll", () => {
         <ErrorHarness />
       </IpcContext.Provider>,
     );
-    await new Promise((r) => setTimeout(r, 150));
-    expect(lastFrame()).toContain("error");
+    await waitFor(() => lastFrame() === "error");
     unmount();
   });
 
@@ -158,10 +158,10 @@ describe("useIpcPoll", () => {
       </IpcContext.Provider>,
     );
 
-    await new Promise((r) => setTimeout(r, 200));
+    const error = await waitFor((): Error | null => capturedError);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe("network-failure-string");
     expect(lastFrame()).toContain("network-failure-string");
-    expect(capturedError).toBeInstanceOf(Error);
-    expect(capturedError?.message).toBe("network-failure-string");
     unmount();
   });
 
@@ -227,7 +227,7 @@ describe("useIpcPoll", () => {
       </IpcContext.Provider>,
     );
 
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => capturedStale !== null);
     expect(lastFrame()).toContain("fresh");
     expect(capturedStale).toBe(false);
     unmount();
@@ -241,8 +241,7 @@ describe("useIpcPoll", () => {
         <Harness stub={stub} method="test.method" onData={() => undefined} />
       </IpcContext.Provider>,
     );
-    // Let the immediate call fire
-    await new Promise((r) => setTimeout(r, 20));
+    await waitFor(() => stub.calls.length >= 1);
     const callsAtUnmount = stub.calls.length;
     unmount();
     // Wait longer than two intervals — if timer was cleared, no new calls arrive
@@ -250,82 +249,59 @@ describe("useIpcPoll", () => {
     expect(stub.calls).toHaveLength(callsAtUnmount);
   });
 
-  test("unmount while in-flight success: setData is not called after unmount", async () => {
-    // Use a slow-resolving client so we can unmount before the call resolves.
-    // The mountedRef guard prevents setState on an unmounted component.
-    let resolveCall: ((value: unknown) => void) | null = null;
-    const slowClient = makeClient(
-      (_method) =>
-        new Promise((resolve) => {
-          resolveCall = resolve;
-        }),
-    );
-
-    let dataWasSet = false;
-
-    function SlowHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("slow.method", 10000, false);
-      React.useEffect(() => {
-        if (r.data !== undefined) {
-          dataWasSet = true;
-        }
-      }, [r.data]);
-      return <Text>{r.data === undefined ? "waiting" : "got-data"}</Text>;
+  test("an answer that comes after the question changed is dropped", async () => {
+    const answers = new Map<string, (value: unknown) => void>();
+    const client = makeClient((method) => new Promise((resolve) => answers.set(method, resolve)));
+    function Shown({ method }: { readonly method: string }): React.JSX.Element {
+      return <Text>{useIpcPoll<string>(method, 60_000, false).data ?? "waiting"}</Text>;
     }
-
-    const { unmount } = render(
-      <IpcContext.Provider value={rawCtxValue(slowClient)}>
-        <SlowHarness />
-      </IpcContext.Provider>,
+    const tree = (method: string): React.JSX.Element => (
+      <IpcContext.Provider value={rawCtxValue(client)}>
+        <Shown method={method} />
+      </IpcContext.Provider>
     );
+    const { lastFrame, rerender, unmount } = render(tree("first"));
+    await waitFor(() => answers.has("first"));
+    rerender(tree("second"));
+    await waitFor(() => answers.has("second"));
+    answers.get("second")?.("new");
+    await waitFor(() => lastFrame() === "new");
 
-    // Give the effect time to launch the async call, then unmount before it resolves
-    await new Promise((r) => setTimeout(r, 10));
+    answers.get("first")?.("late");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lastFrame()).toBe("new");
     unmount();
-
-    // Resolve the in-flight call — mountedRef.current is false, so setData must not run
-    resolveCall?.({ payload: "late-data" });
-    await new Promise((r) => setTimeout(r, 20));
-
-    expect(dataWasSet).toBe(false);
   });
 
-  test("unmount while in-flight error: setError is not called after unmount", async () => {
-    // Similar to the success case but exercises the error-path mountedRef guard.
+  test("a call that fails after the unmount is not reported", async () => {
     let rejectCall: ((reason: unknown) => void) | null = null;
-    const slowErrorClient = makeClient(
-      (_method) =>
+    const client = makeClient(
+      () =>
         new Promise((_resolve, reject) => {
           rejectCall = reject;
         }),
     );
+    const reported: unknown[] = [];
+    const value = rawCtxValue(client);
+    value.logger.debug = ((entry: unknown) => {
+      reported.push(entry);
+    }) as typeof value.logger.debug;
 
-    let errorWasSet = false;
-
-    function SlowErrorHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("slow.method", 10000, false);
-      React.useEffect(() => {
-        if (r.error !== null) {
-          errorWasSet = true;
-        }
-      }, [r.error]);
-      return <Text>{r.error === null ? "no-error" : "error"}</Text>;
+    function Shown(): React.JSX.Element {
+      return (
+        <Text>{useIpcPoll<unknown>("slow.method", 60_000, false).error?.message ?? "ok"}</Text>
+      );
     }
-
     const { unmount } = render(
-      <IpcContext.Provider value={rawCtxValue(slowErrorClient)}>
-        <SlowErrorHarness />
+      <IpcContext.Provider value={value}>
+        <Shown />
       </IpcContext.Provider>,
     );
-
-    await new Promise((r) => setTimeout(r, 10));
+    const reject = await waitFor((): ((reason: unknown) => void) | null => rejectCall);
     unmount();
-
-    // Reject the in-flight call — mountedRef.current is false, so setError must not run
-    rejectCall?.(new Error("late-error"));
-    await new Promise((r) => setTimeout(r, 20));
-
-    expect(errorWasSet).toBe(false);
+    reject(new Error("late-error"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reported).toEqual([]);
   });
 
   test("error state is cleared after subsequent successful poll", async () => {
@@ -360,8 +336,7 @@ describe("useIpcPoll", () => {
       </IpcContext.Provider>,
     );
 
-    // Wait for first (error) + second (success) polls — immediate + 100ms interval
-    await new Promise((r) => setTimeout(r, 400));
+    await waitFor(() => lastData);
     unmount();
 
     // After the second call succeeds, error should be null and data should be set

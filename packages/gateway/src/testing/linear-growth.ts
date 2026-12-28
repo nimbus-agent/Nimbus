@@ -3,29 +3,39 @@ import { expect } from "bun:test";
 /**
  * Shared measurement for the "costs linear, not quadratic, time" tests.
  *
- * Those tests time a batch of calls at four input sizes (three doublings) and assert that the
- * end-to-end ratio stays far below the quadratic ~64x. Each size used to be timed ONCE, so a single
- * batch that lost the CPU — a GC pause, or another `bun test --parallel` worker on a runner with no
- * spare core — inflated one sample and could push the ratio past the bound with nothing wrong in
- * the code. windows-2025 hit exactly that on the cue-mining test, failing in 83 ms total.
+ * Each test times a call at four input sizes (three doublings) and compares what one unit of input
+ * costs at the largest size with what it costs at the smallest: the same when the work is linear,
+ * 8x as much when it is quadratic.
  *
- * Each size is now timed over several TRIALS and the fastest one is kept. Interference only ever
- * ADDS time, so the minimum is the closest estimate of the work itself; a quadratic regression is
- * slow on every trial, so it still fails.
+ * Interference — a GC pause, or another `bun test --parallel` worker on a runner with no spare
+ * core — only ever ADDS time, so the best of several batches is kept for each size. That alone is
+ * not enough. A busy runner takes the core away in slices: a long batch loses it every time, a
+ * short one often not at all, and a linear scan has measured 4.6x that way (macOS, 2026-12-28). So:
+ *
+ * - every batch works through the same amount of input (a smaller size is called more often), and
+ *   linear batches lose the core alike;
+ * - the sizes take turns, so a slow second hits all of them and not only the one being timed;
+ * - a curve that is not under the bound yet is timed for more rounds. A quadratic one is over it in
+ *   every round.
  */
 
-/** Trials per size. The best is kept, so one preempted trial cannot set the sample. */
-const TRIALS = 5;
+/** One round can be all noise. */
+const MIN_ROUNDS = 3;
+const MAX_ROUNDS = 10;
+
+/** Then a curve is reported with its numbers, instead of being cut off by the test's own limit. */
+const MEASURING_LIMIT_MS = 10_000;
+
+/** The limit of a test that measures growth: the asserted bounds decide, not Bun's default of 5 s. */
+export const GROWTH_TEST_TIMEOUT_MS = 30_000;
 
 /**
- * Largest allowed ratio between the last and first size's best trial, over three doublings.
+ * Largest allowed ratio between the best batch of the largest size and that of the smallest.
  *
- * Ideal linear growth is 8x and quadratic is 64x. 16 was the bound when each test carried its own
- * copy, and it is too close to linear on a contended runner: with best-of-trials, eight processes
- * sharing four cores still measured linear forms at 17.1–17.7x (a larger input stops fitting in a
- * cache that other processes are also using). 32 keeps a 2x margin from quadratic on both sides.
+ * Linear growth is 1x, about 2x when the larger input no longer fits a cache that other processes
+ * use too, and quadratic growth is 8x.
  */
-export const LINEAR_GROWTH_MAX_END_TO_END = 32;
+export const LINEAR_GROWTH_MAX_RATIO = 4;
 
 /**
  * Floor for the smallest size's sample, so a fast machine measuring near the clock's resolution
@@ -33,14 +43,20 @@ export const LINEAR_GROWTH_MAX_END_TO_END = 32;
  */
 const BASELINE_FLOOR_MS = 0.5;
 
+/** How often a batch looks at the clock, to end once it is over the ceiling. */
+const CALLS_PER_CLOCK_READ = 16;
+
 export interface GrowthCase {
-  /** Input sizes, smallest first. Four sizes = three doublings: linear ~8x, quadratic ~64x. */
+  /** Input sizes, smallest first, each twice the one before. Four sizes = three doublings. */
   readonly sizes: readonly number[];
-  /** Calls per trial, so a linear trial lasts milliseconds rather than clock noise. */
+  /**
+   * Calls per batch at the LARGEST size, so a linear batch lasts milliseconds rather than clock
+   * noise. A smaller size gets as many more as it is smaller.
+   */
   readonly repeats: number;
   /**
-   * Upper bound on the best trial at any size. A quadratic form blows it within the first sizes, so
-   * a regression fails fast instead of hanging the suite.
+   * Upper bound on the best batch at any size. A steep regression is over it at a small size
+   * already, so it fails fast instead of hanging the suite.
    */
   readonly perSizeCeilingMs: number;
   /**
@@ -48,35 +64,61 @@ export interface GrowthCase {
    * JIT, which is also where a caller can assert the call's result.
    */
   readonly makeCall: (n: number) => () => void;
+  /** The clock in ms; only this helper's own tests replace it. */
+  readonly now?: () => number;
 }
 
-/** Best-of-{@link TRIALS} batch time, in ms, for each size in order. */
-export function bestTimingsAcrossSizes(c: GrowthCase): number[] {
-  const timings: number[] = [];
-  for (const n of c.sizes) {
-    const call = c.makeCall(n);
-    call();
-    let best = Number.POSITIVE_INFINITY;
-    for (let t = 0; t < TRIALS; t += 1) {
-      const startedAt = performance.now();
-      for (let i = 0; i < c.repeats; i += 1) call();
-      best = Math.min(best, performance.now() - startedAt);
-      // Every trial runs on the healthy path: a preempted FIRST trial is the very sample this
-      // exists to discard, so stopping on a "fast enough" one would keep it. The only early exit is
-      // a regression — two trials both over the ceiling — so a quadratic form still fails fast.
-      if (t >= 1 && best >= c.perSizeCeilingMs) break;
+/** Each run of the returned function times one batch of size `n` and gives the best time so far. */
+function batchTimer(c: GrowthCase, n: number, now: () => number): () => number {
+  const calls = Math.round((c.repeats * (c.sizes.at(-1) ?? n)) / n);
+  let call: (() => void) | undefined;
+  let best = Number.POSITIVE_INFINITY;
+  const timeBatch = (run: () => void): number => {
+    const startedAt = now();
+    for (let i = 1; i <= calls; i += 1) {
+      run();
+      // A regression can make a batch of cheap calls last for minutes, so it is cut short.
+      if (i % CALLS_PER_CLOCK_READ === 0 && now() - startedAt >= c.perSizeCeilingMs) break;
     }
+    return now() - startedAt;
+  };
+  return () => {
+    if (call === undefined) {
+      // Not before its first turn: a smaller size over the ceiling ends the test before this one runs.
+      call = c.makeCall(n);
+      call();
+    }
+    best = Math.min(best, timeBatch(call));
+    // One batch over the ceiling may have lost the core and is timed again. Two are a regression.
+    if (best >= c.perSizeCeilingMs) best = Math.min(best, timeBatch(call));
     expect(best).toBeLessThan(c.perSizeCeilingMs);
-    timings.push(best);
+    return best;
+  };
+}
+
+/** The best batch time of each size in ms, in order. More rounds are timed until `isClear`. */
+export function bestTimingsAcrossSizes(
+  c: GrowthCase,
+  isClear: (best: readonly number[]) => boolean = () => true,
+): number[] {
+  const now = c.now ?? (() => performance.now());
+  const timers = c.sizes.map((n) => batchTimer(c, n, now));
+  const stopAt = now() + MEASURING_LIMIT_MS;
+  let best: number[] = [];
+  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+    best = timers.map((timeBatch) => timeBatch());
+    if (round >= MIN_ROUNDS && (isClear(best) || now() >= stopAt)) break;
   }
-  return timings;
+  return best;
+}
+
+function growthRatio(best: readonly number[]): number {
+  return (best.at(-1) ?? 0) / Math.max(best[0] ?? 0, BASELINE_FLOOR_MS);
 }
 
 /** Asserts the curve described by `c` is linear, and returns the per-size timings for inspection. */
 export function expectLinearGrowth(c: GrowthCase): number[] {
-  const timings = bestTimingsAcrossSizes(c);
-  const first = timings[0] ?? 0;
-  const last = timings.at(-1) ?? 0;
-  expect(last / Math.max(first, BASELINE_FLOOR_MS)).toBeLessThan(LINEAR_GROWTH_MAX_END_TO_END);
-  return timings;
+  const best = bestTimingsAcrossSizes(c, (b) => growthRatio(b) < LINEAR_GROWTH_MAX_RATIO);
+  expect(growthRatio(best)).toBeLessThan(LINEAR_GROWTH_MAX_RATIO);
+  return best;
 }

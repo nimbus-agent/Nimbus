@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { expectLinearGrowth } from "../testing/linear-growth.ts";
+import { expectLinearGrowth, GROWTH_TEST_TIMEOUT_MS } from "../testing/linear-growth.ts";
 import {
   decisionRowId,
   mineableText,
@@ -115,14 +115,14 @@ test("row id ignores edits outside the cue sentence", () => {
 //     than reproducing that specific curve.
 // ---------------------------------------------------------------------------
 
-/** Four sizes = three doublings. Linear predicts ~8x end to end, quadratic ~64x. */
+/** Four sizes = three doublings. */
 const GROWTH_SIZES = [4_000, 8_000, 16_000, 32_000] as const;
-/** Repeats per trial, so the linear timings are milliseconds rather than noise. */
-const GROWTH_REPEATS = 100;
+/** Calls per batch at the largest size, so the linear timings are milliseconds rather than noise. */
+const GROWTH_REPEATS = 50;
 /**
- * Per-size ceiling. The linear form runs the whole batch in ~120 ms at the
- * largest size; either quadratic form blows this within the first two sizes,
- * so a regression fails fast instead of hanging the suite.
+ * Per-size ceiling. The linear form runs a whole batch in ~60 ms; either
+ * quadratic form blows this within the first two sizes, so a regression fails
+ * fast instead of hanging the suite.
  */
 const GROWTH_PER_SIZE_CEILING_MS = 1000;
 
@@ -140,23 +140,31 @@ function expectMineCuesLinear(build: (n: number) => string): void {
   });
 }
 
-test("a long punctuation run in a cue sentence costs linear, not quadratic, time", () => {
-  const build = (n: number): string => `We decided to ship${".".repeat(n)}x`;
-  // Correctness first: the run is interior, so nothing is stripped from the
-  // end, and the sentence still mines as an explicit cue.
-  const sample = mineCues("We decided to ship...x");
-  expect(sample).toHaveLength(1);
-  expect(sample[0]?.normalized).toBe("we decided to ship...x");
+test(
+  "a long punctuation run in a cue sentence costs linear, not quadratic, time",
+  () => {
+    const build = (n: number): string => `We decided to ship${".".repeat(n)}x`;
+    // Correctness first: the run is interior, so nothing is stripped from the
+    // end, and the sentence still mines as an explicit cue.
+    const sample = mineCues("We decided to ship...x");
+    expect(sample).toHaveLength(1);
+    expect(sample[0]?.normalized).toBe("we decided to ship...x");
 
-  expectMineCuesLinear(build);
-});
+    expectMineCuesLinear(build);
+  },
+  GROWTH_TEST_TIMEOUT_MS,
+);
 
-test("a heading-shaped sentence padded with whitespace costs linear, not quadratic, time", () => {
-  const build = (n: number): string => `#${" ".repeat(n)}x`;
-  expect(mineCues("#   x")).toEqual([]);
+test(
+  "a heading-shaped sentence padded with whitespace costs linear, not quadratic, time",
+  () => {
+    const build = (n: number): string => `#${" ".repeat(n)}x`;
+    expect(mineCues("#   x")).toEqual([]);
 
-  expectMineCuesLinear(build);
-});
+    expectMineCuesLinear(build);
+  },
+  GROWTH_TEST_TIMEOUT_MS,
+);
 
 test("a title that is a truncated copy of the body mines ONE decision, not a short one and a whole one", () => {
   const body =

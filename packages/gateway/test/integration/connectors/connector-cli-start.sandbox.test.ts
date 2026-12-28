@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { rmDirWithRetry } from "../../helpers/rm-dir-with-retry.ts";
 import {
   createWrapperTree,
   IS_WIN,
@@ -71,7 +72,7 @@ function inSandbox(tool: readonly string[]): ProbeResult {
 }
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  rmDirWithRetry(root); // Windows holds the program that just ran a moment longer
 });
 
 // On CI a missing prerequisite fails instead of skipping: the two look the same in a summary.

@@ -101,27 +101,14 @@ describe("runEvalSession", () => {
   });
 
   test("a LAST case cut short by the run deadline ⇒ ERR_EVAL_RUN_TIMEOUT, not a score", async () => {
-    const signals: AbortSignal[] = [];
-    const { createClient, created } = fakeFactory([{ tools: { slow: hanging(signals) } }]);
-    const code = await codeOf(
-      runEvalSession(
-        source([exactCase("slow", "slow", "x")]),
-        deps(createClient, { caseTimeoutMs: 60_000, runTimeoutMs: 30 }),
-      ),
-    );
-    expect(code).toBe("ERR_EVAL_RUN_TIMEOUT");
-    expect(signals[0]?.aborted).toBe(true);
-    expect(created[0]?.disconnects).toBe(1);
-    expect(stageEntries()).toEqual([]);
-  });
-
-  test("the binding limit is decided BEFORE the call: a run-bound cut is a run timeout", async () => {
-    // The fake clock never moves during the call, so a check made AFTER the timer fires would still
-    // see 10 ms left and score the cut as the extension's case timeout.
+    // The binding limit is decided BEFORE the call. The fake clock never moves during it, so a check
+    // made AFTER the timer fires would still see 10 ms left and score the cut as the extension's case
+    // timeout. It also stands still until the case starts, however slow the machine is.
     let clock = 0;
-    const { createClient } = fakeFactory([
+    const signals: AbortSignal[] = [];
+    const { createClient, created } = fakeFactory([
       {
-        tools: { slow: hanging([]) },
+        tools: { slow: hanging(signals) },
         onList: () => {
           clock = 990; // 10 ms of run left; the 60 s case timeout cannot be the binding limit
         },
@@ -134,6 +121,8 @@ describe("runEvalSession", () => {
       ),
     );
     expect(code).toBe("ERR_EVAL_RUN_TIMEOUT");
+    expect(signals[0]?.aborted).toBe(true);
+    expect(created[0]?.disconnects).toBe(1);
     expect(stageEntries()).toEqual([]);
   });
 

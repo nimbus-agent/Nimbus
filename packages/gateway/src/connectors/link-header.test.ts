@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { expectLinearGrowth } from "../testing/linear-growth.ts";
+import { expectLinearGrowth, GROWTH_TEST_TIMEOUT_MS } from "../testing/linear-growth.ts";
 import { nextPageUrl, parseLinkHeader } from "./link-header.ts";
 
 describe("parseLinkHeader", () => {
@@ -45,38 +45,42 @@ describe("parseLinkHeader", () => {
     expect(link?.params).toEqual({});
   });
 
-  // Each link-value was once split by a super-linear regex; this keeps the scan linear. `repeats`
-  // puts the smallest size's linear trial well above the clock floor.
+  // Each link-value was once split by a super-linear regex; this keeps the scan linear. The last
+  // number is the calls per batch at the largest size, enough to be well above the clock floor.
   const SHAPES: ReadonlyArray<readonly [string, (n: number) => string, number]> = [
-    ["unclosed <", (n) => `<${"a".repeat(n)}`, 2000],
+    ["unclosed <", (n) => `<${"a".repeat(n)}`, 1000],
     [
       "whitespace and newlines after the URL",
       (n) => `<u>${" \n\t".repeat(Math.floor(n / 3))}`,
-      400,
+      200,
     ],
-    ["a long run of spaces before the params", (n) => `<u>${" ".repeat(n)}x`, 400],
+    ["a long run of spaces before the params", (n) => `<u>${" ".repeat(n)}x`, 200],
     [
       "many separators",
       (n) =>
         Array.from({ length: Math.floor(n / 20) }, (_, i) => `<u${String(i)}>; rel="next"`).join(
           ", ",
         ),
-      10,
+      5,
     ],
-    ["nested angle brackets", (n) => `<${"<>".repeat(Math.floor(n / 2))}>`, 4000],
+    ["nested angle brackets", (n) => `<${"<>".repeat(Math.floor(n / 2))}>`, 2000],
   ];
 
-  test.each(SHAPES)("stays linear on an adversarial header: %s", (_label, build, repeats) => {
-    expectLinearGrowth({
-      sizes: [10_000, 20_000, 40_000, 80_000],
-      repeats,
-      perSizeCeilingMs: 1_000,
-      makeCall: (n) => {
-        const header = build(n);
-        return () => parseLinkHeader(header);
-      },
-    });
-  });
+  test.each(SHAPES)(
+    "stays linear on an adversarial header: %s",
+    (_label, build, repeats) => {
+      expectLinearGrowth({
+        sizes: [10_000, 20_000, 40_000, 80_000],
+        repeats,
+        perSizeCeilingMs: 1_000,
+        makeCall: (n) => {
+          const header = build(n);
+          return () => parseLinkHeader(header);
+        },
+      });
+    },
+    GROWTH_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("nextPageUrl", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { installedConnectorSource } from "../connectors/testing/installed-connector-source.ts";
-import { expectLinearGrowth } from "../testing/linear-growth.ts";
+import { expectLinearGrowth, GROWTH_TEST_TIMEOUT_MS } from "../testing/linear-growth.ts";
 import { type BoundWriteCapabilities, settleCfnChangeSet } from "./iac-settle.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step.ts";
 import { setupIacSettleTests, sha } from "./testing/iac-settle.test-helpers.ts";
@@ -247,21 +247,25 @@ describe("settleCfnChangeSet", () => {
     ).resolves.toBeUndefined();
   });
 
-  test("the change text costs linear time in the size of the change list", () => {
-    expectLinearGrowth({
-      sizes: [25_000, 50_000, 100_000, 200_000],
-      repeats: 3,
-      perSizeCeilingMs: 3000,
-      makeCall: (n) => {
-        // one change whose logical id is n escapable characters; the cap is lifted for the timing
-        const evil = { ...CHANGE, logicalId: `\u202E\n`.repeat(Math.ceil(n / 2)).slice(0, n) };
-        const reply = cfnReply({ changes: [evil] });
-        return () => {
-          settleCfnChangeSet({ input: cfnInput(), reply }, { maxRenderedBytes: 1_000_000_000 });
-        };
-      },
-    });
-  });
+  test(
+    "the change text costs linear time in the size of the change list",
+    () => {
+      expectLinearGrowth({
+        sizes: [25_000, 50_000, 100_000, 200_000],
+        repeats: 1,
+        perSizeCeilingMs: 3000,
+        makeCall: (n) => {
+          // one change whose logical id is n escapable characters; the cap is lifted for the timing
+          const evil = { ...CHANGE, logicalId: `\u202E\n`.repeat(Math.ceil(n / 2)).slice(0, n) };
+          const reply = cfnReply({ changes: [evil] });
+          return () => {
+            settleCfnChangeSet({ input: cfnInput(), reply }, { maxRenderedBytes: 1_000_000_000 });
+          };
+        },
+      });
+    },
+    GROWTH_TEST_TIMEOUT_MS,
+  );
 });
 
 describe("the connector's writers (source pins, so the fixtures cannot drift from them)", () => {
