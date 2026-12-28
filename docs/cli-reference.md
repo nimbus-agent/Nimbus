@@ -6774,7 +6774,7 @@ nimbus db repair --yes --json
 
 **`--json` shape.** The structured repair report: `{ outcomes: [{ action, status: "applied" | "skipped" | "error", detail? }], repairedAt: string }`, where `action` is one of `vec_orphan_delete` / `fts5_rebuild` / `orphaned_sync_tokens_delete` / `foreign_key_cascade_delete` and `repairedAt` is an ISO timestamp. The pre-rendered human report is dropped, not embedded.
 
-**Repair actions:** Delete orphaned vec rows + re-queue resync, FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
+**Repair actions:** Delete vec rows that belong to no item and no saved conversation + re-queue resync, detach conversation entries that had lost their vector (their text stays, but they are not found by meaning any more), FTS5 rebuild, delete unrecoverable rows, remove orphaned sync tokens.
 
 ---
 
