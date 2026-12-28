@@ -6,11 +6,15 @@ import { expectAllowed, expectRefused, LF } from "./testing/remote-content.test-
 // Linear time (adversarial review). Each input is run at N/2, N and 2N, and the best times are
 // compared (see `growsLinearly`). That RATIO is the quadratic detector: a quadratic scan of four
 // times the input costs 16x, and a catastrophic regex does not finish at all. The absolute bound
-// is a loose 3 s (final review item 6), only a backstop, because CI runners are slow and contended.
+// is a loose 3 s (final review item 6; 6 s where coverage is counted), only a backstop, because CI
+// runners are slow and contended.
 // ---------------------------------------------------------------------------------------------
 
+/** Set when this run counts coverage, which makes a scan about ten times as slow. */
+const COUNTS_COVERAGE = (globalThis as { __coverage__?: unknown }).__coverage__ !== undefined;
+
 /** The absolute backstop for one scan of the largest input (the ratio is the real check). */
-const ABSOLUTE_BOUND_MS = 3000;
+const ABSOLUTE_BOUND_MS = COUNTS_COVERAGE ? 6000 : 3000;
 
 /** Generous: only the asserted bounds decide; a slow runner must not trip the default 5 s. */
 const TIMING_TEST_TIMEOUT_MS = 30_000;
@@ -252,8 +256,8 @@ describe("B3w: linear time (3 s cap, 2N under 4x N, 2N under 8x N/2)", () => {
       6_000,
     ],
     // Every fence unclosed and no URL: each opener must not rescan to the end. The slowest of
-    // these, so half the size of the others.
-    ["every fence unclosed, no URL", (n) => `${FENCE}mermaid${LF}`.repeat(n), 7_000],
+    // these; at half the size a cheap rescan stays under the bounds.
+    ["every fence unclosed, no URL", (n) => `${FENCE}mermaid${LF}`.repeat(n), 14_000],
   ];
   const FORGE_REFUSED_GROWTH: readonly (readonly [string, (n: number) => string, number])[] = [
     // Every fence unclosed (the B3r cursor case), with a URL at the very end.
