@@ -277,6 +277,17 @@ the runner **refuses to spawn unconfined** and the extension does not
 start — the same fail-closed posture the pre-implementation stub had,
 now conditional on a measured fact instead of permanent.
 
+#### The null device {#windows-null-device}
+
+On some Windows versions a process inside an AppContainer may not open `NUL`.
+Measured 2026-12-28 in the real sandbox: refused with access denied on Windows
+Server 2025 (10.0.26100), allowed on Windows 11 (10.0.26300). A handle to it that
+is inherited works on both, so the empty input Nimbus gives a sandboxed child is
+fine. What fails is code in the sandbox that opens it: `stdio: "ignore"` in Node
+and Bun, `Bun.spawn` without a `stdin` option (its default is "ignore"), or
+`> nul` in a batch file. Start a process from sandboxed code with a pipe that is
+closed at once, or let it inherit.
+
 #### Consoles {#windows-consoles}
 
 A process on a console can send Ctrl+C or Ctrl+Break to every other process on
