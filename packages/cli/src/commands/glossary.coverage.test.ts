@@ -8,6 +8,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import type { AgentBriefCliSpec } from "./_agent-brief-cli.ts";
 import { type GlossaryCommandDeps, readRebuildPreview, runGlossaryCommand } from "./glossary.ts";
+import { previewReady } from "./testing/glossary.test-helpers.ts";
 
 /**
  * Branches `glossary.test.ts` leaves unexercised, all through the command's own DI seam: in-place
@@ -214,18 +215,18 @@ describe("runGlossaryCommand — brief parameters", () => {
 });
 
 describe("rebuild preview — remaining failure shapes", () => {
-  test("a briefError whose params are null still rejects, with the generic message", async () => {
-    const fake = fakeClient(async () => ({ sessionId: "s" }));
+  test("a briefError whose params are null still rejects, naming the channel", async () => {
+    const fake = fakeClient(async () => ({ sessionId: "s1" }));
     const pending = readRebuildPreview(fake.client, 5_000);
     fake.fire("glossary.briefError", null);
-    await expect(pending).rejects.toThrow(new Error("Agent failed"));
+    await expect(pending).rejects.toThrow(new Error("Malformed glossary.briefError payload"));
   });
 
   test("a briefReady whose findings are null or not an object is malformed", async () => {
     for (const findings of [null, 42]) {
-      const fake = fakeClient(async () => ({ sessionId: "s" }));
+      const fake = fakeClient(async () => ({ sessionId: "s1" }));
       const pending = readRebuildPreview(fake.client, 5_000);
-      fake.fire("glossary.briefReady", { findings });
+      fake.fire("glossary.briefReady", previewReady(findings));
       await expect(pending).rejects.toThrow(new Error("Malformed glossary.briefReady payload"));
     }
   });

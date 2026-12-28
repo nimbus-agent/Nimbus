@@ -1235,6 +1235,8 @@ The plain path of `index.queryItems` takes `cursor: { modifiedAt, indexPrimaryKe
 
 **The read.** `items.reviews { id }` (`ipc/items-rpc.ts`, mapping in `ipc/items-reviews.ts`) returns the newest 100 `review` / `reviewer_state` children, oldest first, with `reviewsTruncated` when more exist, and the newest 500 comments the same way with `truncated`; both queries order `modified_at DESC, id DESC` with one extra row read to know, then reverse (`index/item-children.ts`). It is served to `isOwnerReadKind` connections only and refused before any query otherwise (I63); the `items` namespace stays LAN-forbidden. A comment's `inReplyTo` is the item id of the comment it answers: every writer derives `review_comment` external ids from `index/review-comment-id.ts`, and the read maps the stored `in_reply_to` number back through it. `prreview/prreview-notes.ts` filters `review` rows to `author_id IN` the owner set (`prreview/prreview-owner.ts`: the self person and the person whose `github_login` is the GitHub connector's authenticated login, read from its cursor by `agents/_lib/github-login-person.ts`) and fails closed when the set is empty.
 
+**Rejected.** The parent kept in the item's metadata alone (the read becomes a JSON scan with no index, slower as the index grows); a `pr_review` table of its own (comments would be invisible to search and Ask, and need their own retention and erasure).
+
 ### Consent history (Phase 8.5, 2026-12-04)
 
 **Rows.** `audit.consentHistory` reads the decided rows of `audit_log` (`hitl_status` of `approved`, `rejected` or `standing_approved`), newest first by audit id, with a cursor `{ id }` and a page of 1 to 100 rows (default 100, out of range is `-32602`), optionally windowed by `sinceMs` / `untilMs` and filtered by `decision`. `not_required` rows are excluded: the read is about decisions a person or a delegation made, and the rows it would add are reads, narrowing writes and two decision-shaped markers (a discarded change set, `hitl.delegate.answered`). `standing_approved` is included because the owner decided it in advance by creating the rule.
@@ -3159,6 +3161,10 @@ role's stderr line in the gateway log. The role's three env keys
 wrapper-only, so the extension never sees them. A manifest that declares nothing spawns exactly the
 chain it did before, with no handshake process: this departs from the spec's §4, under which an
 absent field means `["1"]`, because the literal reading would break every installed extension.
+Rejected: replacing `MCPClient` with the MCP SDK's client on a transport of our own (it rewrites the
+slot's tool listing, error mapping and stop order), running the handshake inside the
+`__nimbus-sandbox` wrapper (protocol logic in the confinement boundary, which would then have to pipe
+the stdio it hands on today), and patching `@mastra/mcp`'s stdio transport.
 
 A dev tree runs the role inline via `bun --no-env-file --no-install -e`; a compiled build runs
 `nimbus-gateway.exe __nimbus-extension <entry>`. The compiled path is reasoned from a probe, not
