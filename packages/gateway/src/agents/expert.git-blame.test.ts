@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { commitAll, initGitRepo } from "../../test/helpers/git-repo.ts";
 import {
   createMemoryIndexDb,
   EMPTY_NIMBUS_VAULT,
@@ -124,21 +125,9 @@ describe("runExpert — subBlame over a real git repo synced by the filesystem c
     const dir = mkdtempSync(join(tmpdir(), "nimbus-expert-git-"));
     const db = createMemoryIndexDb();
     try {
-      const git = async (...args: string[]): Promise<number> => {
-        const proc = Bun.spawn(["git", "-C", dir, ...args], {
-          env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-          stdout: "pipe",
-          stderr: "pipe",
-          windowsHide: true,
-        });
-        return await proc.exited;
-      };
-      await git("init", "-q", "-b", "main");
-      await git("config", "user.email", "grace@example.com");
-      await git("config", "user.name", "Grace");
+      initGitRepo(dir, { name: "Grace", email: "grace@example.com" });
       writeFileSync(join(dir, "README.md"), "hello\n");
-      await git("add", "README.md");
-      await git("commit", "-q", "-m", "stabilise zebra scheduler");
+      commitAll(dir, "stabilise zebra scheduler");
 
       const sync = createFilesystemV2Syncable({
         roots: [

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { commitAll, initGitRepo } from "../../test/helpers/git-repo.ts";
 import {
   createMemoryIndexDb,
   EMPTY_NIMBUS_VAULT,
@@ -30,20 +31,9 @@ function fakeSpawn(opts: { code: number; stdout: string; throws?: boolean }): Sp
 
 test("gitAware=true on a real git repo records git_commit items (covers gitLogRecords path)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-git-"));
-  const git = async (...args: string[]): Promise<number> => {
-    const proc = Bun.spawn(["git", "-C", dir, ...args], {
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    return await proc.exited;
-  };
-  await git("init", "-q", "-b", "main");
-  await git("config", "user.email", "test@example.com");
-  await git("config", "user.name", "Test");
+  initGitRepo(dir);
   writeFileSync(join(dir, "README.md"), "hello\n");
-  await git("add", "README.md");
-  await git("commit", "-q", "-m", "initial commit");
+  commitAll(dir, "initial commit");
 
   const sync = createFilesystemV2Syncable({
     roots: [
@@ -212,22 +202,11 @@ describe("gitLogRecords (injected spawn)", () => {
 
 test("git_commit title is truncated to 200 chars when subject is very long", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-longsubj-"));
-  const git = async (...args: string[]): Promise<number> => {
-    const proc = Bun.spawn(["git", "-C", dir, ...args], {
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    return await proc.exited;
-  };
-  await git("init", "-q", "-b", "main");
-  await git("config", "user.email", "test@example.com");
-  await git("config", "user.name", "Test");
+  initGitRepo(dir);
   writeFileSync(join(dir, "f.txt"), "x\n");
-  await git("add", "f.txt");
   // subject is 250 chars → should be truncated to 200 in the title
   const longSubject = "X".repeat(250);
-  await git("commit", "-q", "-m", longSubject);
+  commitAll(dir, longSubject);
 
   const sync = createFilesystemV2Syncable({
     roots: [
@@ -247,50 +226,6 @@ test("git_commit title is truncated to 200 chars when subject is very long", asy
     .query(`SELECT title FROM item WHERE service = 'filesystem' AND type = 'git_commit' LIMIT 1`)
     .get() as { title: string } | null;
   expect(row?.title).toHaveLength(200);
-});
-
-// ── gitAware + codeIndex: blameIndexedExcerptRanges path (gitAware && blameRanges.length > 0) ──
-
-test("gitAware=true with codeIndex=true triggers blameIndexedExcerptRanges for a file with exports", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-blame-"));
-  const git = async (...args: string[]): Promise<number> => {
-    const proc = Bun.spawn(["git", "-C", dir, ...args], {
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    return await proc.exited;
-  };
-  await git("init", "-q", "-b", "main");
-  await git("config", "user.email", "test@example.com");
-  await git("config", "user.name", "Test");
-  mkdirSync(join(dir, "src"), { recursive: true });
-  writeFileSync(join(dir, "src", "api.ts"), "export function myApi() { return 42; }\n");
-  await git("add", "src/api.ts");
-  await git("commit", "-q", "-m", "add api");
-
-  const sync = createFilesystemV2Syncable({
-    roots: [
-      {
-        path: dir,
-        gitAware: true,
-        codeIndex: true,
-        dependencyGraph: false,
-        mediaIndex: false,
-        exclude: [".git"],
-      },
-    ],
-  });
-  const db = createMemoryIndexDb();
-  const r = await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), null);
-  // At least the code_symbol for myApi was indexed
-  expect(r.itemsUpserted).toBeGreaterThanOrEqual(1);
-  const symApi = db
-    .query(
-      `SELECT title FROM item WHERE service = 'filesystem' AND type = 'code_symbol' AND title LIKE '%myApi%'`,
-    )
-    .get() as { title: string } | null;
-  expect(symApi?.title).toBeTruthy();
 });
 
 // ── gitBlameLinePorcelain: valid porcelain output ─────────────────────────────
@@ -323,25 +258,14 @@ test("gitBlameLinePorcelain: parses valid porcelain blame output and returns row
   expect(rows[0]?.authorName).toBe("Test User");
 });
 
-// ── blameIndexedExcerptRanges: rows.length > 0 → upsertBlameLines is called ───
+// ── blameIndexedExcerptRanges ─────────────────────────────────────────────────
 
-test("gitAware + codeIndex: blame rows are persisted when git blame succeeds with rows", async () => {
+test("gitAware + codeIndex: the lines of an exported function are blamed to the commit's author", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-blamerows-"));
-  const git = async (...args: string[]): Promise<number> => {
-    const proc = Bun.spawn(["git", "-C", dir, ...args], {
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    return await proc.exited;
-  };
-  await git("init", "-q", "-b", "main");
-  await git("config", "user.email", "test@example.com");
-  await git("config", "user.name", "Test");
-  // Write a file with exported symbols so blame ranges are produced
-  writeFileSync(join(dir, "lib.ts"), "export function blamedFn() {\n  return 1;\n}\n");
-  await git("add", "lib.ts");
-  await git("commit", "-q", "-m", "add lib");
+  initGitRepo(dir);
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "lib.ts"), "export function blamedFn() {\n  return 1;\n}\n");
+  commitAll(dir, "add lib");
 
   const sync = createFilesystemV2Syncable({
     roots: [
@@ -358,17 +282,16 @@ test("gitAware + codeIndex: blame rows are persisted when git blame succeeds wit
   const db = createMemoryIndexDb();
   await sync.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), null);
 
-  // Verify: the git_blame_line table should have at least one row if blame succeeded
-  // (it only has rows when rows.length > 0 → upsertBlameLines is called)
-  // If git blame isn't available or returns no rows, the test still passes (no crash)
-  const blameCount = db.query("SELECT COUNT(*) AS c FROM git_blame_line").get() as { c: number };
-  // We just assert no exception was thrown and the sync completed
-  expect(blameCount.c).toBeGreaterThanOrEqual(0);
-  // The code_symbol should be indexed regardless
-  const symBlamed = db
-    .query(
-      `SELECT title FROM item WHERE service = 'filesystem' AND type = 'code_symbol' AND title LIKE '%blamedFn%'`,
-    )
-    .get() as { title: string } | null;
-  expect(symBlamed?.title).toBeTruthy();
+  expect(db.query("SELECT title FROM item WHERE type = 'code_symbol'").all()).toEqual([
+    { title: "blamedFn (function)" },
+  ]);
+  expect(
+    db.query("SELECT file_path, line_no, author_email FROM git_blame_line ORDER BY line_no").all(),
+  ).toEqual(
+    [1, 2, 3].map((line_no) => ({
+      file_path: "src/lib.ts",
+      line_no,
+      author_email: "test@example.com",
+    })),
+  );
 });

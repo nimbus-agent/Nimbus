@@ -25,6 +25,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { initGitRepo } from "../helpers/git-repo.ts";
 import { TinyIpcClient } from "./_fixtures/real-gateway-client.ts";
 
 const REPO_ROOT = join(import.meta.dir, "..", "..", "..", "..");
@@ -128,8 +129,7 @@ describe("nimbus honeytoken e2e (real gateway subprocess + real CLI)", () => {
     mkdirSync(HOME, { recursive: true });
     mkdirSync(REPO, { recursive: true });
     writeFileSync(join(REPO, ".gitignore"), ".env.local\n");
-    const init = Bun.spawnSync(["git", "init", "-q", REPO], { env });
-    if (init.exitCode !== 0) throw new Error(`git init failed: ${init.stderr.toString()}`);
+    initGitRepo(REPO);
     dataDir = await childDataDir();
     mkdirSync(dataDir, { recursive: true });
     socketPath =
