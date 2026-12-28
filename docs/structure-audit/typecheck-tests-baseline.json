@@ -401,9 +401,6 @@
     "packages/ui/test/components/settings/model/PullDialog.test.tsx": {
       "TS2349": 1
     },
-    "packages/ui/test/e2e/desktop-smoke.e2e.test.ts": {
-      "TS2307": 1
-    },
     "packages/ui/test/pages/QuickQuery.test.tsx": {
       "TS2345": 1
     },

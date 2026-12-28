@@ -114,4 +114,4 @@ See [`docs/SECURITY.md`](../docs/SECURITY.md) for other Scorecard items (fuzzing
 ## Why both PR quality and CI matrix?
 
 - **PR quality** (Ubuntu, plus macOS and Windows test legs) gives fast feedback on every PR.
-- **CI matrix** (Ubuntu, macOS, Windows) runs on **push** after merge to prove cross-platform behavior before release and for `e2e-desktop` gating on `main`.
+- **CI matrix** (Ubuntu, macOS, Windows) runs on **push** after merge to prove cross-platform behavior before release and for `e2e-desktop` gating on `main` (that job builds the desktop app and checks that its sidecars are present and its packaged CLI and gateway run).
