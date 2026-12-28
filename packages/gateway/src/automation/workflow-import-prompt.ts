@@ -15,7 +15,7 @@
 // from the bundle, which has no free-text field except `description` and `author`, both shown escaped
 // and labelled.
 import { escapeDiffText } from "../connectors/connector-writes/sanitise.ts";
-import { byCodeUnit } from "../util/canonical-json.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { JsonValue, WorkflowGuard, WorkflowStep, WriteValue } from "./workflow-steps.ts";
 import type { WriteToolInfo } from "./workflow-write-info.ts";
 
@@ -52,7 +52,7 @@ export function renderConst(v: JsonValue): string {
   if (typeof v === "number" || typeof v === "boolean") return JSON.stringify(v);
   if (Array.isArray(v)) return `[${(v as readonly JsonValue[]).map(renderConst).join(", ")}]`;
   const rec = v as { readonly [key: string]: JsonValue };
-  const keys = Object.keys(rec).sort(byCodeUnit);
+  const keys = Object.keys(rec).sort(codeUnitCompare);
   const members = keys.map((k) => `${q(k)}: ${renderConst(rec[k] as JsonValue)}`);
   return `{${members.join(", ")}}`;
 }
@@ -99,7 +99,7 @@ export function renderStepsVerbatim(steps: readonly WorkflowStep[]): string[] {
       out.push(
         `  ${n} write ${label}  tool: ${q(step.tool)}  continueOnError: ${String(step.continueOnError === true)}  when: ${when}`,
       );
-      for (const field of Object.keys(step.input).sort(byCodeUnit)) {
+      for (const field of Object.keys(step.input).sort(codeUnitCompare)) {
         out.push(
           `       input.${escapeBundleText(field)}: ${renderWriteValue(step.input[field] as WriteValue)}`,
         );
@@ -141,7 +141,7 @@ export function renderCapabilities(
   });
   steps.forEach((s, i) => {
     if (s.kind !== "write") return;
-    for (const field of Object.keys(s.input).sort(byCodeUnit)) {
+    for (const field of Object.keys(s.input).sort(codeUnitCompare)) {
       const v = s.input[field] as WriteValue;
       if ("from" in v) {
         const j = labels.get(v.from);

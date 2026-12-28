@@ -8,6 +8,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import type { Logger } from "pino";
 import { deleteExtensionById } from "../../automation/extension-store.ts";
+import { errorText } from "../../util/error-text.ts";
 import type { ContinuityEntry } from "../continuity/continuity-table.ts";
 import { clearDeps } from "../dependency-store.ts";
 import { deriveExtensionServiceId } from "../extension-service-id.ts";
@@ -17,7 +18,6 @@ import {
   parseExtensionManifestJson,
   resolveExtensionManifestPath,
 } from "../manifest.ts";
-import { errorText } from "./migration-reasons.ts";
 import { MISSING, type StageCheck, TAMPERED } from "./migration-stage.ts";
 import type { MigrationRow } from "./migration-store.ts";
 

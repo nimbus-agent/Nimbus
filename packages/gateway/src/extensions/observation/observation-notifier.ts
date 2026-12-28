@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { selectExtensionVersion } from "../../automation/extension-store.ts";
+import { errorText } from "../../util/error-text.ts";
 import { declaredNetworkFor } from "./declared-network.ts";
 import { type FindingRow, observationFindings } from "./observation-findings.ts";
 import {
@@ -101,10 +102,6 @@ export function observationFindingsFor(
   }
   const newestLastSeen = findingRows.reduce((max, r) => Math.max(max, r.last_seen), 0);
   return { os: coverage.os, count: finding.count, newestLastSeen };
-}
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** Whether this version is due a notice now; `undefined` when it is not. */

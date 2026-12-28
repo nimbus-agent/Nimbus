@@ -1,5 +1,6 @@
 /** The project list, and which projects one run reads. */
 import { requestFailed } from "../sync/request-failed.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { MAX_PAGES, PAGE_SIZE, pagingTotal, type Truncation } from "./sonarqube-limits.ts";
@@ -21,11 +22,6 @@ export interface ProjectList {
 function extractComponents(parsed: unknown): unknown[] {
   const components = asRecord(parsed)?.["components"];
   return Array.isArray(components) ? components : [];
-}
-
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
 }
 
 interface ListWalk extends ProjectList {
@@ -73,7 +69,13 @@ async function walkProjects(
     total = pagingTotal(asRecord(outcome.parsed)?.["paging"]);
     if (components.length < PAGE_SIZE || pages * PAGE_SIZE >= total) break;
   }
-  return { keys: [...keys].sort(byCodeUnit), listed: tally.completeKeys(), bytes, total, pages };
+  return {
+    keys: [...keys].sort(codeUnitCompare),
+    listed: tally.completeKeys(),
+    bytes,
+    total,
+    pages,
+  };
 }
 
 function sameKeys(a: readonly string[], b: readonly string[]): boolean {

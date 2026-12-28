@@ -27,6 +27,7 @@ import {
 import { dbTransaction } from "../../db/write.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import { pruneOrphanedMedia } from "../../multimodal/orphan-prune.ts";
+import { errorText } from "../../util/error-text.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { ConnectorRpcError, requireRegisteredSchedulerServiceId } from "../connector-rpc-shared.ts";
 import { withCompanions } from "./companions.ts";
@@ -135,8 +136,6 @@ export function refuseExtensionBackedRemoval(ctx: ConnectorRpcHandlerContext): v
   if (refusal !== undefined) throw refusal;
 }
 
-const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
 export async function handleConnectorRemove(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
@@ -186,7 +185,7 @@ export async function handleConnectorRemove(
       await restoreOAuthKeys(vault, oauthSnapshot);
     } catch (undoErr) {
       throw new Error(
-        `${messageOf(removeErr)} (undoing it failed too: ${messageOf(undoErr)} The next gateway start finishes the removal.)`,
+        `${errorText(removeErr)} (undoing it failed too: ${errorText(undoErr)} The next gateway start finishes the removal.)`,
         { cause: removeErr },
       );
     }

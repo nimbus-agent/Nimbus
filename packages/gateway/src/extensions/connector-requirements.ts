@@ -20,6 +20,7 @@ import {
 import { getConnectorHealth } from "../connectors/health.ts";
 import { connectorAuthUnavailableMessage } from "../ipc/connector-rpc-handlers/auth.ts";
 import { isConnectorConfigured } from "../sync/connector-configured.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   bindingInputFor,
@@ -139,12 +140,6 @@ function continuityOwners(deps: ConnectorRequirementDeps): ContinuityScan {
     owners.set(entry.legacyServiceId, { extensionId: manifest.id, entry, row: null, manifest });
   }
   return { owners, installedIds, table };
-}
-
-/** Code-unit order: the same on every machine, whatever its locale. */
-function byConnector(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
 }
 
 type Computed = Pick<ConnectorRequirementStatus, "state" | "owner" | "fix" | "interactive">;
@@ -411,7 +406,7 @@ export async function connectorRequirementStatuses(
       requiredBy: [...slot.requiredBy].sort((a, b) => (a < b ? -1 : 1)),
     });
   }
-  return out.sort((a, b) => byConnector(a.connector, b.connector));
+  return out.sort((a, b) => codeUnitCompare(a.connector, b.connector));
 }
 
 /** One entry of `connectorRequirementStatuses`' `required` list. */
@@ -483,7 +478,7 @@ export async function connectorRequirementStatusesByExtension(
       }
       out.set(
         req.extensionId,
-        [...own.values()].sort((a, b) => byConnector(a.connector, b.connector)),
+        [...own.values()].sort((a, b) => codeUnitCompare(a.connector, b.connector)),
       );
     }
   } catch {

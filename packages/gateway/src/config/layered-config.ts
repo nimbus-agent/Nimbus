@@ -331,11 +331,6 @@ export function resetLayeredConfigsForTests(): void {
 /** Called with the error message when a loader swallows, logs or converts a section error. */
 export type SectionFallbackSink = (message: string) => void;
 
-/** The message of a caught value, for a section fallback record. */
-export function fallbackMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /** A sink recording into the layered reader for `configDir` under `sectionId` (unbracketed). */
 export function sectionFallbackSink(configDir: string, sectionId: string): SectionFallbackSink {
   return (message) => getLayeredConfig(configDir).recordSectionFallback(sectionId, message);

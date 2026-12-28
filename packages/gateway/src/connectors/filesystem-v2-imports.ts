@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { compareCodeUnits } from "../security/findings/normalize.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   CODE_EXT,
   CODE_MAX_FILES_DEFAULT,
@@ -110,7 +110,7 @@ function normalizeJsSpecifier(raw: string): string | null {
 }
 
 function finishModules(found: ReadonlySet<string>): string[] {
-  return [...found].sort(compareCodeUnits).slice(0, IMPORT_MAX_MODULES_PER_FILE);
+  return [...found].sort(codeUnitCompare).slice(0, IMPORT_MAX_MODULES_PER_FILE);
 }
 
 /** The third-party packages a JS/TS source imports: sorted, unique, at most 200. */

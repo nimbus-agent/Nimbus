@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 
 import type { PrereviewBrief, PrereviewTarget } from "../agents/_lib/prreview-types.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { briefFrom } from "./prreview-build.ts";
-import { byString, repoSpellings } from "./prreview-notes.ts";
+import { repoSpellings } from "./prreview-notes.ts";
 
 /**
  * A pre-review of a LOCAL BRANCH that is not (yet) an indexed pull request: `prreview.run { draft }`. The editor
@@ -113,7 +114,7 @@ function filesOf(v: unknown): string[] {
   if (chars > DRAFT_FILES_CHARS_MAX) {
     throw new DraftParamError(`files: at most ${String(DRAFT_FILES_CHARS_MAX)} characters in all`);
   }
-  return [...new Set(v as string[])].sort(byString);
+  return [...new Set(v as string[])].sort(codeUnitCompare);
 }
 
 function countOf(v: unknown, key: string): number {

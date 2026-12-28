@@ -55,6 +55,7 @@ import { isModelOfferableRow } from "../connectors/connector-writes/model-offera
 import { isPlainObject, sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
 import type { ConnectorWriteRow } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { errorText } from "../util/error-text.ts";
 import { describeFor, type K8sPair } from "./connector-write-agent-tools/description.ts";
 import { classifyDoorRejection } from "./door-rejection.ts";
 import type { ExecuteOptions, ToolExecutor } from "./executor.ts";
@@ -145,10 +146,6 @@ function warnUnlistedOnce(source: ConnectorWriteToolSource, service: string): vo
 
 type Wrap = <T>(service: string, tool: string, def: T) => T;
 
-function errText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /**
  * `<service>__<toolId>`, or `undefined` when the result would carry a character outside
  * `[A-Za-z0-9_-]` or exceed {@link CONNECTOR_WRITE_TOOL_NAME_MAX}. Never truncated.
@@ -208,7 +205,7 @@ function destinationRefusal(
 
 function errorResult(err: unknown): { error: string } {
   return {
-    error: [...sanitisePreviewText(errText(err))].slice(0, CONNECTOR_WRITE_ERROR_MAX).join(""),
+    error: [...sanitisePreviewText(errorText(err))].slice(0, CONNECTOR_WRITE_ERROR_MAX).join(""),
   };
 }
 
@@ -445,7 +442,10 @@ export async function buildConnectorWriteAgentTools(
   try {
     rows = source.offerableEnabledRows();
   } catch (err) {
-    source.warn({ err: errText(err) }, "connector write rows unavailable; none offered this turn");
+    source.warn(
+      { err: errorText(err) },
+      "connector write rows unavailable; none offered this turn",
+    );
     return out;
   }
   for (const [service, serviceRows] of groupByService(rows)) {
@@ -466,7 +466,7 @@ export async function buildConnectorWriteAgentTools(
       offerService({ source, executor, wrap, taken, out, service, listing, epoch }, serviceRows);
     } catch (err) {
       source.warn(
-        { service, err: errText(err) },
+        { service, err: errorText(err) },
         "connector write listing failed; its writes are not offered this turn",
       );
     }

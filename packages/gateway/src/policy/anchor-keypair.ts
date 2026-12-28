@@ -4,6 +4,7 @@ import {
   generateEd25519Keypair,
   isMatchingKeypair,
 } from "../util/ed25519.ts";
+import { errorText } from "../util/error-text.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { type PolicyGate, verifyCandidate } from "./policy-gate.ts";
 import { signPolicy } from "./policy-signing.ts";
@@ -74,8 +75,6 @@ async function restoreVaultValue(
   if (old === null) await vault.delete(key);
   else await vault.set(key, old);
 }
-
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /** What the machine held before the rotation: what a failure puts back. */
 interface AnchorBefore {
@@ -160,7 +159,7 @@ async function undoRotation(
     try {
       await fn();
     } catch (e) {
-      problems.push(`restoring ${what} failed: ${errText(e)}`);
+      problems.push(`restoring ${what} failed: ${errorText(e)}`);
     }
   };
   await undo("the anchor privkey", () =>
@@ -228,6 +227,6 @@ export async function rotateAnchorKeypair(deps: RotateAnchorDeps): Promise<Rotat
     return { outcome: "done" };
   } catch (e) {
     const problems = await undoRotation(deps, before, moved);
-    return { outcome: "failed", error: [errText(e), ...problems].join("; ") };
+    return { outcome: "failed", error: [errorText(e), ...problems].join("; ") };
   }
 }

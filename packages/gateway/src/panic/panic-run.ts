@@ -13,6 +13,7 @@
  */
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import { errorText } from "../util/error-text.ts";
 import type { PanicInventory, RotationEntry } from "./panic-inventory.ts";
 import { PANIC_STEP_ORDER, type PanicStepName, type StepResult } from "./panic-types.ts";
 
@@ -73,8 +74,6 @@ export type PanicResult = {
   notes: string[];
 };
 
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 function assertStepOrder(steps: readonly PanicStep[]): void {
   const names = steps.map((s) => s.name);
   const ok =
@@ -91,7 +90,7 @@ async function runOne(
   try {
     return await step.run(prior);
   } catch (e) {
-    return { outcome: "failed", count: 0, error: errText(e) };
+    return { outcome: "failed", count: 0, error: errorText(e) };
   }
 }
 
@@ -156,7 +155,7 @@ export async function runPanic(
         timestamp: now(),
       });
     } catch (e) {
-      const auditError = `audit append failed: ${errText(e)}`;
+      const auditError = `audit append failed: ${errorText(e)}`;
       reported = {
         outcome: "failed",
         count: reported.count,

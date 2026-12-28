@@ -8,7 +8,8 @@ import { CREATED_KEY } from "../index/item-history.ts";
 import { loadServiceHistoryStarts } from "../index/item-history-at.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
-import { byCodeUnit, canonicalJson } from "../util/canonical-json.ts";
+import { canonicalJson } from "../util/canonical-json.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import { erasureGeneration } from "./erasure-generation.ts";
 import {
@@ -189,7 +190,7 @@ export function citedServicesOf(record: IncidentRecordV1): string[] {
     for (const p of record.data.prs) out.add(p.service);
     if ((record.data.totals.dbtTests ?? 0) > 0) out.add("dbt");
   }
-  return [...out].sort(byCodeUnit);
+  return [...out].sort(codeUnitCompare);
 }
 
 function freshnessOf(
@@ -213,7 +214,7 @@ function freshnessOf(
     if (connectedChat.length === 0) ids.add("slack");
   }
   if (record.trigger.service === "pagerduty") ids.add("pagerduty");
-  const rows = serviceFreshness(db, [...ids].sort(byCodeUnit)).map((f) => ({
+  const rows = serviceFreshness(db, [...ids].sort(codeUnitCompare)).map((f) => ({
     service: f.id,
     connected: f.connected,
     lastSyncMs: f.lastSyncMs,

@@ -1,5 +1,5 @@
 import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
-import { byCodeUnit } from "../util/canonical-json.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { normalizeDataModelKey } from "./data-model-key.ts";
 import type { MappedRow } from "./mapped-row.ts";
@@ -107,7 +107,7 @@ export function indexDbtManifest(
     const keys = parentKeys(test, nodes, sources);
     out.set(uid, {
       name: stringField(test, "name") ?? null,
-      modelKeys: [...keys].sort(byCodeUnit).slice(0, MAX_KEYS_PER_TEST),
+      modelKeys: [...keys].sort(codeUnitCompare).slice(0, MAX_KEYS_PER_TEST),
     });
   }
   return out;

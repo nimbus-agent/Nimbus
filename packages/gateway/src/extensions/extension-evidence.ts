@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { SandboxPermissions } from "@nimbus-dev/registry-format";
 import { listExtensions } from "../automation/extension-store.ts";
 import { scrubbedPino } from "../platform/gateway-log-file.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { permissionsAfterUpdate } from "./auto-update-permissions-diff.ts";
 import type { AvailableUpdate } from "./auto-update-types.ts";
 import { previewFileGrants } from "./extension-file-preview.ts";
@@ -103,13 +104,8 @@ export function approvalFields(e: AccessEvidence): Record<string, unknown> {
   };
 }
 
-function byCodeUnit(x: string, y: string): number {
-  if (x < y) return -1;
-  return x > y ? 1 : 0;
-}
-
 function union(a: readonly string[], b: readonly string[]): string[] {
-  return [...new Set([...a, ...b])].sort(byCodeUnit);
+  return [...new Set([...a, ...b])].sort(codeUnitCompare);
 }
 
 function unionPermissions(a: SandboxPermissions, b: SandboxPermissions): SandboxPermissions {

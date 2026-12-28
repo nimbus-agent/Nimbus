@@ -1,8 +1,9 @@
 /** Deterministic ranking of finding groups for the `nimbus security` brief (Phase 12). */
 
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type { FindingGroup } from "./finding-query.ts";
 import { SEVERITY_RANK } from "./finding-query.ts";
-import { compareCodeUnits, type FindingSeverity, type FindingSource } from "./normalize.ts";
+import type { FindingSeverity, FindingSource } from "./normalize.ts";
 
 export const SEVERITY_WEIGHT: Readonly<Record<FindingSeverity, number>> = {
   critical: 10,
@@ -85,8 +86,8 @@ function compareRanked(a: RankedGroup, b: RankedGroup): number {
     b.score - a.score ||
     SEVERITY_RANK[b.group.severity] - SEVERITY_RANK[a.group.severity] ||
     a.group.firstSeen - b.group.firstSeen ||
-    compareCodeUnits(a.group.members[0]?.itemId ?? "", b.group.members[0]?.itemId ?? "") ||
-    compareCodeUnits(a.group.groupKey, b.group.groupKey)
+    codeUnitCompare(a.group.members[0]?.itemId ?? "", b.group.members[0]?.itemId ?? "") ||
+    codeUnitCompare(a.group.groupKey, b.group.groupKey)
   );
 }
 

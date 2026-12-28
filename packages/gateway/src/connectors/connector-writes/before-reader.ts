@@ -4,6 +4,7 @@
 // the structure when a row is built; this module adds the checks that need the classifiers and is
 // run over every row by its test.
 import { isReadOnlyToolId } from "../../share/read-tool-registry.ts";
+import { errorText } from "../../util/error-text.ts";
 import { isConnectorWriteToolId } from "../connector-write-registry.ts";
 import {
   type BeforeGuardContext,
@@ -25,10 +26,6 @@ const PROBE_GUARD_CONTEXT: BeforeGuardContext = Object.freeze({
     confluence: Object.freeze({ spaceKey: "PROBE", parentPageId: "1" }),
   }),
 });
-
-function errText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 /**
  * A frozen-shape probe pick answering only `keys` (each `probe:<key>`) and throwing on any other
@@ -69,7 +66,7 @@ export function beforeReaderArgsProblem(read: BeforeStateRead): string | undefin
   } catch (err) {
     const stray = probe.stray();
     return stray === undefined
-      ? `before reader args threw on its own argKeys: ${errText(err)}`
+      ? `before reader args threw on its own argKeys: ${errorText(err)}`
       : `before reader args reads ${stray}, which is not an argKey`;
   }
   return undefined;

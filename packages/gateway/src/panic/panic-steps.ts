@@ -17,6 +17,7 @@ import type { PolicyGate } from "../policy/policy-gate.ts";
 import type { PolicyStore } from "../policy/policy-store.ts";
 import type { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import { rotateToolgenKeypair } from "../toolgen/toolgen-keypair.ts";
+import { errorText } from "../util/error-text.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { PANIC_HTTP_BEARER_KEYS } from "./panic-inventory.ts";
 import {
@@ -57,8 +58,6 @@ export interface PanicStepsDeps {
   readonly rotate?: SigningKeyDeps["rotate"];
 }
 
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-
 const RESTART_LAN =
   "Restart the gateway to start the LAN listener again: it stays off until this gateway process ends.";
 const RESTART_CHATOPS =
@@ -93,7 +92,7 @@ async function attempt(errors: string[], what: string, fn: () => unknown): Promi
   try {
     await fn();
   } catch (e) {
-    errors.push(`${what}: ${errText(e)}`);
+    errors.push(`${what}: ${errorText(e)}`);
   }
 }
 
@@ -180,7 +179,7 @@ function storeStep(
       const count = run();
       return outcomeOf(count, [], count > 0 ? { restore: [restore] } : {});
     } catch (e) {
-      return { outcome: "failed", count: 0, error: `${what}: ${errText(e)}` };
+      return { outcome: "failed", count: 0, error: `${what}: ${errorText(e)}` };
     }
   };
 }
@@ -200,7 +199,7 @@ function federationGrants(deps: PanicStepsDeps): PanicStepOutput {
       restore.push("Re-grant namespaces to the peers you still trust, once they are re-paired.");
     }
   } catch (e) {
-    errors.push(`federation grants: ${errText(e)}`);
+    errors.push(`federation grants: ${errorText(e)}`);
   }
   try {
     const n = deps.teamVaultGrants.revokeAll(deps.now());
@@ -211,7 +210,7 @@ function federationGrants(deps: PanicStepsDeps): PanicStepOutput {
       );
     }
   } catch (e) {
-    errors.push(`team-vault grants: ${errText(e)}`);
+    errors.push(`team-vault grants: ${errorText(e)}`);
   }
   return outcomeOf(count, errors, { restore });
 }

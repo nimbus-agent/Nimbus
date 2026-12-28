@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
+import { errorText } from "../util/error-text.ts";
 import {
-  fallbackMessage,
   layeredConfigText,
   type SectionFallbackSink,
   sectionFallbackSink,
@@ -65,7 +65,7 @@ function loadStandingFromText(
   try {
     return { ok: true, config: parseNimbusTomlStanding(raw ?? "") };
   } catch (e) {
-    onFallback?.(fallbackMessage(e));
+    onFallback?.(errorText(e));
     if (e instanceof StandingConfigError) return { ok: false, error: e.message };
     throw e;
   }

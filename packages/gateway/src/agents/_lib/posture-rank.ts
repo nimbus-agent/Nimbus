@@ -2,8 +2,8 @@
 // is printed as unknown, so a missing service tag never reads as "small blast radius".
 
 import { SEVERITY_RANK } from "../../security/findings/finding-query.ts";
-import { compareCodeUnits } from "../../security/findings/normalize.ts";
 import { SEVERITY_WEIGHT } from "../../security/findings/rank.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type {
   PostureFactor,
   PostureFinding,
@@ -108,7 +108,7 @@ function compare(a: RankedPosture, b: RankedPosture): number {
     b.score - a.score ||
     SEVERITY_RANK[b.finding.severity] - SEVERITY_RANK[a.finding.severity] ||
     a.finding.firstSeen - b.finding.firstSeen ||
-    compareCodeUnits(a.finding.id, b.finding.id)
+    codeUnitCompare(a.finding.id, b.finding.id)
   );
 }
 

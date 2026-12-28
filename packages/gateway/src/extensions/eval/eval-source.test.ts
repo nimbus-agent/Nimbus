@@ -18,7 +18,7 @@ import {
   MAX_MANIFEST_BYTES,
   readEvalPackageFiles,
 } from "@nimbus-dev/registry-format";
-
+import { errorText } from "../../util/error-text.ts";
 import { encodeBase64, generateEd25519Keypair, signManifest } from "../verify-signature.ts";
 import {
   discardEvalStage,
@@ -28,7 +28,6 @@ import {
   type EvalRunErrorCode,
   evalFilesDigest,
   loadEvalPackage,
-  messageOf,
   stageEvalPackage,
   sweepStaleEvalStages,
 } from "./eval-source.ts";
@@ -230,7 +229,7 @@ describe("loadEvalPackage", () => {
     const messageFrom = (readFiles: EvalPackageReader): Promise<string> =>
       loadEvalPackage(pkg, { readFiles }).then(
         () => "no error",
-        (e: unknown) => `${(e as EvalRunError).code}: ${messageOf(e)}`,
+        (e: unknown) => `${(e as EvalRunError).code}: ${errorText(e)}`,
       );
 
     test("a listed file left out is refused", async () => {
@@ -404,13 +403,5 @@ describe("sweepStaleEvalStages", () => {
 
   test("no stage root yet is not an error", () => {
     expect(() => sweepStaleEvalStages(join(root, "nowhere"), Date.now())).not.toThrow();
-  });
-});
-
-describe("messageOf", () => {
-  test("uses an Error's message and stringifies anything else", () => {
-    expect(messageOf(new Error("boom"))).toBe("boom");
-    expect(messageOf("plain")).toBe("plain");
-    expect(messageOf(42)).toBe("42");
   });
 });

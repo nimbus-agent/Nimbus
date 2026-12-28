@@ -11,6 +11,7 @@ import {
 } from "../config/layered-merge.ts";
 import { parseAgentNameList } from "../config/pack-settable.ts";
 import { parseStringArray } from "../config/toml-primitives.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { CATALOG_AGENT_NAMES } from "./agent-catalog.ts";
 
 export type AgentVisibilityOverride = {
@@ -131,13 +132,6 @@ function decide(shows: readonly Names[], hides: readonly Names[]): Map<string, D
   return decisions;
 }
 
-/** Plain code-unit order (not locale order), so the overrides list is stable on every machine. */
-function compareCodeUnits(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
-
 export function resolveAgentVisibility(
   snapshot: Pick<ConfigSnapshot, "doc">,
   known: readonly string[],
@@ -161,7 +155,7 @@ export function resolveAgentVisibility(
     else visible.delete(agent);
     overrides.push({ agent, visible: d.visible, layer: d.layer });
   }
-  overrides.sort((a, b) => compareCodeUnits(a.agent, b.agent));
+  overrides.sort((a, b) => codeUnitCompare(a.agent, b.agent));
   return {
     visible,
     basis: packLists.length === 0 ? "all" : "packs",

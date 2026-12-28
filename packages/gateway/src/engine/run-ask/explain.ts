@@ -1,5 +1,6 @@
 import { resolvePersona } from "../../config/persona.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
+import { errorText } from "../../util/error-text.ts";
 import { getExplainToolCalls } from "../agent-request-context.ts";
 import type { AskExplainRecorder } from "../ask-explain-recorder.ts";
 import type {
@@ -135,10 +136,6 @@ const CLASSIFIER_NOT_CALLED_DEFAULT: BaseExplainRecord["classifier"] = {
   reason: "classification did not run before this ask concluded",
 };
 
-function describeExplainError(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** What a turn may have recorded, each field only when it did. */
 function recordedFields(
   p: ExplainPartial,
@@ -195,7 +192,7 @@ function buildExplainRecord(
       ...base,
       route: "failed",
       stage: partial.stage,
-      error: describeExplainError(error),
+      error: errorText(error),
       ...(plan === undefined ? {} : { plan }),
     };
   }

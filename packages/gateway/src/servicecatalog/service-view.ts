@@ -19,7 +19,7 @@
 // Component is a catalog-only service named after it, and same-named ones merge. Ids are unique.
 
 import type { Database } from "bun:sqlite";
-
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { parseCatalogInfo } from "./catalog-info.ts";
 import { normalizeCatalogRef } from "./catalog-ref.ts";
 import {
@@ -253,7 +253,7 @@ function backstageComponents(db: Database): BackstageComponent[] {
     });
   }
   const rank = (c: BackstageComponent): number => (c.namespace.toLowerCase() === "default" ? 0 : 1);
-  return out.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.ref, b.ref));
+  return out.sort((a, b) => rank(a) - rank(b) || codeUnitCompare(a.ref, b.ref));
 }
 
 function absorbBackstage(d: Draft, c: BackstageComponent): void {
@@ -333,12 +333,6 @@ function applyBackstage(
   }
 }
 
-/** Code-unit order (the default `Array.prototype.sort` order), spelled out. */
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 /** `RepoFacts` for every repo a draft names (declared or Backstage-only) and every fetched repo. */
 function collectRepoFacts(db: Database, drafts: readonly Draft[]): Map<string, RepoFacts> {
   const stored = db.query("SELECT DISTINCT repo_urn FROM repo_file").all() as {
@@ -348,7 +342,7 @@ function collectRepoFacts(db: Database, drafts: readonly Draft[]): Map<string, R
   for (const d of drafts) for (const u of d.repos) urns.add(u);
   for (const r of stored) urns.add(r.repo_urn);
   const facts = new Map<string, RepoFacts>();
-  for (const urn of [...urns].sort(byCodeUnit)) facts.set(urn, repoFacts(db, urn));
+  for (const urn of [...urns].sort(codeUnitCompare)) facts.set(urn, repoFacts(db, urn));
   return facts;
 }
 
@@ -408,7 +402,7 @@ function placeComponent(c: RepoFacts["components"][number], p: ComponentPlacemen
 
 function compareViews(a: ServiceView, b: ServiceView): number {
   if (a.declared !== b.declared) return a.declared ? -1 : 1;
-  return byCodeUnit(a.id, b.id);
+  return codeUnitCompare(a.id, b.id);
 }
 
 export function buildServiceViews(db: Database): ServiceView[] {

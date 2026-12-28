@@ -13,6 +13,7 @@
  */
 
 import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
+import { errorText } from "../../../util/error-text.ts";
 import { dotted, formatIpv6, portFromDword } from "./address.ts";
 import type { ConnectionSource, ObservedConnection } from "./types.ts";
 
@@ -143,10 +144,6 @@ function closeAll(libs: readonly { close(): void }[]): void {
   }
 }
 
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 /** A pointer-sized value read out of a buffer the OS wrote. User-mode addresses fit in 2^53. */
 function readPointer(buf: Buffer, offset: number): Pointer | null {
   const v = Number(buf.readBigUInt64LE(offset));
@@ -206,7 +203,7 @@ export function openWin32ConnectionSource(opts: {
   try {
     libs = openLibraries(opts.dlopen ?? dlopen);
   } catch (e) {
-    return { error: `cannot load the Windows connection-table libraries: ${message(e)}` };
+    return { error: `cannot load the Windows connection-table libraries: ${errorText(e)}` };
   }
   const sid = deriveSid(libs, opts.profileName);
   if ("error" in sid) {
@@ -230,7 +227,7 @@ function deriveSid(libs: Libraries, profileName: string): { sid: Pointer } | { e
     }
     return { sid };
   } catch (e) {
-    return { error: `DeriveAppContainerSidFromAppContainerName threw: ${message(e)}` };
+    return { error: `DeriveAppContainerSidFromAppContainerName threw: ${errorText(e)}` };
   }
 }
 

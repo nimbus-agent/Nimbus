@@ -5,7 +5,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { PostureTarget } from "../../config/posture-toml.ts";
-import { compareCodeUnits } from "../../security/findings/normalize.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { indexedAccounts, indexedClusters } from "./posture-sources.ts";
 import type { PostureScope } from "./posture-types.ts";
 import { hardenedPlain } from "./render.ts";
@@ -48,7 +48,7 @@ export function resolvePostureScope(
   wanted: string | undefined,
 ): ResolvedPostureScope {
   if (wanted === undefined) {
-    const repos = [...new Set(targets.flatMap((t) => t.repos))].sort(compareCodeUnits);
+    const repos = [...new Set(targets.flatMap((t) => t.repos))].sort(codeUnitCompare);
     return {
       ok: true,
       scope: { kind: "all", name: null, cloud: "all", cluster: true, repos, criticality: null },

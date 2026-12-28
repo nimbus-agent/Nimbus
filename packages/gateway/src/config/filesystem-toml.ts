@@ -1,12 +1,7 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-
-import {
-  fallbackMessage,
-  layeredConfigText,
-  layerReadError,
-  sectionFallbackSink,
-} from "./layered-config.ts";
+import { errorText } from "../util/error-text.ts";
+import { layeredConfigText, layerReadError, sectionFallbackSink } from "./layered-config.ts";
 import { parseBool, parseIntDec, parseString, stripComment } from "./toml-primitives.ts";
 
 export type NimbusFilesystemRootToml = {
@@ -178,7 +173,7 @@ export function loadNimbusFilesystemRootsChecked(configDir: string): {
   try {
     return { roots: parseNimbusTomlFilesystemRoots(raw) };
   } catch (err) {
-    const message = fallbackMessage(err);
+    const message = errorText(err);
     sectionFallbackSink(configDir, "filesystem.roots")(message);
     return { roots: [], error: message };
   }

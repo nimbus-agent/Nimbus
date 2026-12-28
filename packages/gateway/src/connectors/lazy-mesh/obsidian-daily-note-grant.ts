@@ -16,7 +16,7 @@ import {
   openSync,
   realpathSync,
 } from "node:fs";
-
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { pathApiFor } from "../../util/path-overlap.ts";
 import { dailyNotesSettings, resolveDailyNotePath } from "../obsidian-daily-note.ts";
 import {
@@ -242,11 +242,6 @@ function verifiedRealPath(
   }
 }
 
-function compareStrings(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 /**
  * The Obsidian sandbox write grant: today's daily note (UTC) of every vault
  * `obsidianWriteGrantPaths` keeps, each prepared on the host by {@link prepareDailyNote}. Creates
@@ -266,7 +261,7 @@ export function obsidianDailyNoteGrant(
     if ("file" in r) files.push(r.file);
     else skippedNotes.push({ vault, path: r.path, reason: r.reason });
   }
-  files.sort(compareStrings);
+  files.sort(codeUnitCompare);
   return { day: utcDay(date), files, skippedVaults: vaults.skipped, skippedNotes };
 }
 

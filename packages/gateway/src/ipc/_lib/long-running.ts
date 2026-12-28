@@ -1,3 +1,5 @@
+import { errorText } from "../../util/error-text.ts";
+
 export type LongRunningEmit = (method: string, payload: Record<string, unknown>) => void;
 
 export interface LongRunningJobSpec<R> {
@@ -23,10 +25,6 @@ function rpcCodeOf(err: unknown): number {
     return err.rpcCode;
   }
   return -32603;
-}
-
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function buildJobId(prefix: string): string {
@@ -71,7 +69,7 @@ export class LongRunningJobRegistry {
         spec.emit(spec.errorMethod, {
           jobId,
           code: rpcCodeOf(err),
-          message: messageOf(err),
+          message: errorText(err),
         });
       } finally {
         runningJobs -= 1;

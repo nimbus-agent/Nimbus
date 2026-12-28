@@ -2,6 +2,8 @@
 // Which Obsidian vaults the sandbox write grant may consider (I15, Phase 9.7 B4b). Pure: every
 // filesystem fact arrives through `deps`. No vault is ever granted write: since the owner's
 // file-only ruling, `obsidian-daily-note-grant.ts` grants each kept vault's daily-note FILE alone.
+
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { findProtectedOverlap, isSameOrInside, pathApiFor } from "../../util/path-overlap.ts";
 
 /**
@@ -38,11 +40,6 @@ export interface ObsidianWriteGrant {
   readonly paths: readonly string[];
   /** Each discovered vault that is not granted, as discovered, with its reason. */
   readonly skipped: readonly { readonly path: string; readonly reason: ObsidianGrantSkip }[];
-}
-
-function compareStrings(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
 }
 
 function sameRealPath(platform: NodeJS.Platform, a: string, b: string): boolean {
@@ -143,7 +140,7 @@ export function obsidianWriteGrantPaths(
   }
   // Outermost first, so a nested vault always meets the vault that covers it; a duplicate (two
   // roots reaching the same vault, or win32 case variants) is dropped silently.
-  candidates.sort((a, b) => a.length - b.length || compareStrings(a, b));
+  candidates.sort((a, b) => a.length - b.length || codeUnitCompare(a, b));
   const kept: string[] = [];
   for (const c of candidates) {
     if (kept.some((k) => sameRealPath(deps.platform, k, c))) continue;
@@ -153,6 +150,6 @@ export function obsidianWriteGrantPaths(
     }
     kept.push(c);
   }
-  kept.sort(compareStrings);
+  kept.sort(codeUnitCompare);
   return { paths: kept, skipped };
 }

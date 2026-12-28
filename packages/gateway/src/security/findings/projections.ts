@@ -1,7 +1,7 @@
 /** Per-source projections of indexed scanner items into normalized security findings (Phase 12). */
 
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import {
-  compareCodeUnits,
   type FindingKind,
   type FindingSeverity,
   type FindingSource,
@@ -75,7 +75,7 @@ function advisoryIdsOf(meta: Meta): readonly string[] {
     const cve = str(meta, "cve_id");
     if (cve !== null) ids.push(cve);
   }
-  return [...new Set(ids.map(normalizeAdvisoryId))].sort(compareCodeUnits);
+  return [...new Set(ids.map(normalizeAdvisoryId))].sort(codeUnitCompare);
 }
 
 const BASE: SecurityFindingProjection = {
@@ -292,7 +292,7 @@ function trivyAdvisoryIds(meta: Meta): readonly string[] {
   const ids = [str(meta, "vulnerability_id"), ...(Array.isArray(vendor) ? vendor : [])].filter(
     (x): x is string => typeof x === "string" && x.trim() !== "",
   );
-  return [...new Set(ids.map(normalizeAdvisoryId))].sort(compareCodeUnits);
+  return [...new Set(ids.map(normalizeAdvisoryId))].sort(codeUnitCompare);
 }
 
 function trivyRepoUrn(meta: Meta): string | null {

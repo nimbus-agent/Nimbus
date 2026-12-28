@@ -35,6 +35,7 @@ import {
 import { writeUtf8FileAtomicReplace } from "../config/toml-section-writer.ts";
 import type { SourceKind } from "../sources/source-kinds.ts";
 import { sourceMapFromList } from "../sources/source-mapping.ts";
+import { errorText } from "../util/error-text.ts";
 import { checkPackFleetJobs } from "./pack-job-check.ts";
 
 const ACTIVE_FILE = "active.json";
@@ -151,10 +152,6 @@ function hasCode(err: unknown, code: string): boolean {
 
 function isEnoent(err: unknown): boolean {
   return hasCode(err, "ENOENT");
-}
-
-function errMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function isActiveDoc(v: unknown): v is { version: number; packs: unknown } {
@@ -331,7 +328,7 @@ export function createPackLayerStore(opts: {
 
   function readFailure(read: Exclude<RegularRead, { ok: true }>, maxBytes: number): string {
     if (read.reason === "too large") return `larger than ${maxBytes} bytes`;
-    if (read.reason === "error") return safe(errMessage(read.err));
+    if (read.reason === "error") return safe(errorText(read.err));
     return read.reason;
   }
 
@@ -415,7 +412,7 @@ export function createPackLayerStore(opts: {
         const { layers, skipped, listError } = readDetailed(profile);
         return { layers, skipped, ...(listError !== undefined ? { listError } : {}) };
       } catch (err) {
-        return { layers: [], skipped: [], listError: safe(errMessage(err)) };
+        return { layers: [], skipped: [], listError: safe(errorText(err)) };
       }
     },
 

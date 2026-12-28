@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { wrapServerSpecInCwd } from "../connectors/lazy-mesh/wrap-server-spec.ts";
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
+import { errorText } from "../util/error-text.ts";
 import type { ToolgenBroker } from "./toolgen-broker.ts";
 import { BROKERED_FETCH_METHOD, type ToolgenEnvelope } from "./toolgen-types.ts";
 
@@ -161,10 +162,6 @@ function parseInboundLine(line: string): InboundMessage | null {
   return out;
 }
 
-function errorMessageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /**
  * Drive the hand-rolled line-delimited JSON protocol a generated tool speaks, over an already
  * spawned child.
@@ -233,7 +230,7 @@ export function wireToolProtocol(
       void broker
         .handleFetch(envelope.artifact.toolId, msg.params)
         .then((result) => send({ id, result }))
-        .catch((err: unknown) => send({ id, error: errorMessageOf(err) }));
+        .catch((err: unknown) => send({ id, error: errorText(err) }));
       return;
     }
 

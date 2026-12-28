@@ -1,12 +1,13 @@
 // `config explain`: where each effective value comes from (pack -> base -> profile -> env override).
 
 import { processEnvGet } from "../platform/env-access.ts";
+import { errorText } from "../util/error-text.ts";
 import type { ProfileSource } from "./active-profile.ts";
 import { CONFIG_ENV_OVERRIDES, isPolicyConstrainedPath } from "./config-env-overrides.ts";
 import { fleetJobNotes } from "./config-explain-fleet.ts";
 import type { ExplainEntry, ExplainResult } from "./config-explain-types.ts";
 import type { FleetJobChecker } from "./fleet-toml.ts";
-import { type ConfigSnapshot, fallbackMessage, type LayeredConfig } from "./layered-config.ts";
+import type { ConfigSnapshot, LayeredConfig } from "./layered-config.ts";
 import {
   type EffectiveEntry,
   type EffectiveSection,
@@ -27,7 +28,7 @@ export function probeSection(reader: LayeredConfig, sectionId: string): string |
     try {
       load(reader.configDir);
     } catch (err) {
-      reader.recordSectionFallback(sectionId, `refused: ${fallbackMessage(err)}`);
+      reader.recordSectionFallback(sectionId, `refused: ${errorText(err)}`);
     }
   }
   return reader.sectionFallback(sectionId);

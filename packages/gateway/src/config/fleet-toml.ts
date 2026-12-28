@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { errorText } from "../util/error-text.ts";
 import { parseNimbusTomlFleet } from "./fleet-toml/fleet-section.ts";
 import {
   type FleetJobChecker,
@@ -7,7 +8,6 @@ import {
 } from "./fleet-toml/resolve-jobs.ts";
 import { DEFAULT_FLEET_CONFIG, type NimbusFleetToml } from "./fleet-toml/schema.ts";
 import {
-  fallbackMessage,
   getLayeredConfig,
   layerReadError,
   type SectionFallbackSink,
@@ -67,7 +67,7 @@ function loadNimbusFleetFromText(
   try {
     config = parseNimbusTomlFleet(raw);
   } catch (err) {
-    onFallback?.(`refused: ${fallbackMessage(err)}`);
+    onFallback?.(`refused: ${errorText(err)}`);
     throw err;
   }
   return { config, ...resolveFleetJobs(sections(), check) };

@@ -11,6 +11,7 @@ import { computeDoraMetrics, deploymentFrequency } from "../../metrics/dora.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { computeStatsSeries } from "../../metrics/stats.ts";
 import { buildServiceViews, filterServiceViews } from "../../servicecatalog/service-view.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { serviceFreshness } from "./briefing-sources.ts";
 import type {
   ChangeRow,
@@ -93,12 +94,6 @@ export function resolveScope(
   return { services, declared };
 }
 
-/** Code-unit order (the default `.sort()` order), stated explicitly. */
-function compareCodeUnits(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 /** A lane's count: the sample when there is one, else null when unmeasurable, else 0. */
 function countOrNull(sample: number, gap: string | null): number | null {
   if (sample > 0) return sample;
@@ -139,7 +134,7 @@ export function changeLane(
   const rows = declared.map((c) => changeRow(db, c, now, windowMs));
   const top = rows
     .flatMap((r) => (r.kind === "active" ? [r] : []))
-    .sort((a, b) => b.total - a.total || compareCodeUnits(a.id, b.id))
+    .sort((a, b) => b.total - a.total || codeUnitCompare(a.id, b.id))
     .slice(0, 3)
     .map((r) => r.id);
   return { rows, top };
@@ -179,7 +174,7 @@ export function flagsLane(
   const bindings = declared.flatMap((c) => c.featureFlags);
   if (bindings.length === 0) return { kind: "unbound" };
   const rows = selectFlagRows(db, { bindings });
-  const providers = [...new Set(bindings.map((b) => b.service))].sort(compareCodeUnits);
+  const providers = [...new Set(bindings.map((b) => b.service))].sort(codeUnitCompare);
   const withRows = new Set(rows.map((r) => r.service));
   const empty = providers.filter((p) => !withRows.has(p));
   const unsynced = empty.filter((p) => !isSynced(db, p));

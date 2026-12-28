@@ -16,6 +16,7 @@
  */
 
 import { dlopen, FFIType, ptr } from "bun:ffi";
+import { errorText } from "../../../util/error-text.ts";
 import { formatIpv6, portFromDword } from "./address.ts";
 import type { ConnectionSource, ObservedConnection } from "./types.ts";
 
@@ -105,17 +106,13 @@ function openLibrary(open: typeof dlopen) {
     try {
       return open(path, SYMBOLS);
     } catch (e) {
-      errors.push(`${path}: ${message(e)}`);
+      errors.push(`${path}: ${errorText(e)}`);
     }
   }
   throw new Error(errors.join("; "));
 }
 
 type Library = ReturnType<typeof openLibrary>;
-
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 // --- Decoding ------------------------------------------------------------------------------------
 
@@ -177,7 +174,7 @@ export function openDarwinConnectionSource(opts: {
   try {
     return new DarwinConnectionSource(openLibrary(opts.dlopen ?? dlopen), opts.rootPid);
   } catch (e) {
-    return { error: `cannot load libproc: ${message(e)}` };
+    return { error: `cannot load libproc: ${errorText(e)}` };
   }
 }
 

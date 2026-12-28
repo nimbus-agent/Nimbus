@@ -15,8 +15,9 @@ import {
 
 import type { ServerSpec } from "../../connectors/lazy-mesh/slot.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
+import { errorText } from "../../util/error-text.ts";
 import type { EvalBaselineDeps, EvalMcpClient, EvalRuntimeDeps } from "./eval-runtime.ts";
-import { EvalRunError, loadEvalPackage, messageOf } from "./eval-source.ts";
+import { EvalRunError, loadEvalPackage } from "./eval-source.ts";
 
 /**
  * The `__nimbus-eval` role: runs one eval and prints EXACTLY ONE JSON document to stdout.
@@ -424,7 +425,7 @@ export async function defaultEvalRecordRun(
 
 function toErrorDocument(e: unknown): { ok: false; error: { code: string; message: string } } {
   if (e instanceof EvalRunError) return { ok: false, error: { code: e.code, message: e.message } };
-  return { ok: false, error: { code: "ERR_EVAL_INTERNAL", message: messageOf(e) } };
+  return { ok: false, error: { code: "ERR_EVAL_INTERNAL", message: errorText(e) } };
 }
 
 /** The slice of a writable stream `exitAfterFlush` needs. */

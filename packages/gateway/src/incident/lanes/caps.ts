@@ -31,7 +31,7 @@ export function oneLine(s: string, max: number = TITLE_MAX_CODEPOINTS): string {
 }
 
 /** Compare by code unit (never by locale), the one comparator every lane sort uses. */
-export { byCodeUnit as codeUnitCompare } from "../../util/canonical-json.ts";
+export { codeUnitCompare } from "../../util/code-unit-compare.ts";
 
 export type GapCategory = GapNote["category"];
 

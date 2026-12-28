@@ -1,8 +1,7 @@
 import type { Dirent } from "node:fs";
 import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-
-import { compareCodeUnits } from "../security/findings/normalize.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { isScannedCodeFile, wholeLinesWithin } from "./filesystem-v2-code-symbols.ts";
 
 /**
@@ -53,7 +52,7 @@ export function isThirdPartyCodeDir(dir: string, entries: readonly { name: strin
  * file limit it would decide which files are indexed.
  */
 export function inNameOrder<T extends { readonly name: string }>(entries: readonly T[]): T[] {
-  return [...entries].sort((a, b) => compareCodeUnits(String(a.name), String(b.name)));
+  return [...entries].sort((a, b) => codeUnitCompare(String(a.name), String(b.name)));
 }
 
 export function readDirectoryDirentsOrUndefined(dir: string): Dirent[] | undefined {

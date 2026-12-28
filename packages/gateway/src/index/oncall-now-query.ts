@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   ONCALL_SHIFT_ITEM_TYPE,
   ONCALL_STALE_MS,
@@ -79,11 +79,6 @@ type Row = {
   fetchedMs: number | null;
   mapComplete: boolean;
 };
-
-function cmp(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
 
 function str(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
@@ -193,7 +188,9 @@ function orderKey(v: OncallShiftView): string {
 
 function compareViews(a: OncallShiftView, b: OncallShiftView): number {
   return (
-    cmp(orderKey(a), orderKey(b)) || (a.level ?? 0) - (b.level ?? 0) || cmp(a.userName, b.userName)
+    codeUnitCompare(orderKey(a), orderKey(b)) ||
+    (a.level ?? 0) - (b.level ?? 0) ||
+    codeUnitCompare(a.userName, b.userName)
   );
 }
 
@@ -220,7 +217,7 @@ function knownNames(rows: readonly Row[]): string[] {
       if (n !== null) names.add(n);
     }
   }
-  return [...names].sort(cmp).slice(0, ONCALL_NOW_MAX_KNOWN);
+  return [...names].sort(codeUnitCompare).slice(0, ONCALL_NOW_MAX_KNOWN);
 }
 
 function sourceAges(rows: readonly Row[], now: number): OncallSourceAge[] {
@@ -232,7 +229,7 @@ function sourceAges(rows: readonly Row[], now: number): OncallSourceAge[] {
     else if (prev !== null) by.set(r.view.source, Math.min(prev, r.fetchedMs));
   }
   return [...by.entries()]
-    .sort((a, b) => cmp(a[0], b[0]))
+    .sort((a, b) => codeUnitCompare(a[0], b[0]))
     .map(([source, oldest]) => ({
       source,
       oldestFetchedMs: oldest,

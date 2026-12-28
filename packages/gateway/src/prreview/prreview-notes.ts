@@ -5,6 +5,7 @@ import type {
   PrereviewReviewNote,
   PrereviewTerm,
 } from "../agents/_lib/prreview-types.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 /**
  * The owner's own review text and the small pure helpers of `prreview-build.ts` (Phase 10 "Automated PR
@@ -15,13 +16,6 @@ export const REVIEWS_SCANNED = 200;
 export const TERMS_MAX = 8;
 export const MIN_REVIEWS_FOR_TERM = 2;
 const REVIEW_STATES = new Set(["CHANGES_REQUESTED", "COMMENTED"]);
-
-/** Code-unit order: deterministic and locale-free. */
-export function byString(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
 
 export function parseMeta(raw: string | null): Record<string, unknown> {
   if (raw === null) return {};
@@ -131,7 +125,7 @@ export function recurringTerms(bodies: readonly string[]): PrereviewTerm[] {
   }
   return [...seen.entries()]
     .filter(([, n]) => n >= MIN_REVIEWS_FOR_TERM)
-    .sort((a, b) => b[1] - a[1] || byString(a[0], b[0]))
+    .sort((a, b) => b[1] - a[1] || codeUnitCompare(a[0], b[0]))
     .slice(0, TERMS_MAX)
     .map(([term, reviews]) => ({ term, reviews }));
 }

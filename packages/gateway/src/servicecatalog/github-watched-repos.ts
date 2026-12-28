@@ -6,7 +6,7 @@
 import type { Database } from "bun:sqlite";
 import { loadNimbusGithubFromConfigDir } from "../config/nimbus-toml.ts";
 import { listGithubReposFromIndex } from "../connectors/github-index-repos.ts";
-import { compareCodeUnits } from "../security/findings/normalize.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { isValidRepoId } from "./repo-file-fetch.ts";
 
 /** Every repo URN a declared service binds, from the `service` items' `metadata.repos`. */
@@ -63,7 +63,7 @@ export function listAllWatchedGithubRepos(db: Database, configDir: string | unde
     const key = id.toLowerCase();
     if (!byKey.has(key)) byKey.set(key, id);
   }
-  return [...byKey.entries()].toSorted(([a], [b]) => compareCodeUnits(a, b)).map(([, id]) => id);
+  return [...byKey.entries()].toSorted(([a], [b]) => codeUnitCompare(a, b)).map(([, id]) => id);
 }
 
 /**

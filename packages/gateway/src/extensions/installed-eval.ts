@@ -2,15 +2,11 @@ import type { Database } from "bun:sqlite";
 import type { EvalReport } from "@nimbus-dev/registry-format";
 
 import type { SandboxPolicy } from "../platform/sandbox/sandbox-policy.ts";
+import { errorText } from "../util/error-text.ts";
 import type { NimbusVault } from "../vault/index.ts";
 import { loadEvalClientFactory } from "./eval/eval-role.ts";
 import { type EvalRuntimeDeps, runEvalSession } from "./eval/eval-runtime.ts";
-import {
-  type EvalPackageSource,
-  EvalRunError,
-  loadEvalPackage,
-  messageOf,
-} from "./eval/eval-source.ts";
+import { type EvalPackageSource, EvalRunError, loadEvalPackage } from "./eval/eval-source.ts";
 import type { ExtensionRunGrantEnv } from "./extension-run-grants.ts";
 import { ExtensionRunGrantError } from "./run-grant-error.ts";
 import { readVerifiedExtensionForEval } from "./verified-extension.ts";
@@ -92,7 +88,7 @@ function errorOf(e: unknown): { code: string; message: string } {
   ) {
     return { code: e.code, message: e.message };
   }
-  return { code: "ERR_EVAL_INTERNAL", message: messageOf(e) };
+  return { code: "ERR_EVAL_INTERNAL", message: errorText(e) };
 }
 
 function failure(id: string, version: string | null, e: unknown): InstalledEvalResult {

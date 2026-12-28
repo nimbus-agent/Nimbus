@@ -1,4 +1,5 @@
 import type { NimbusComputerUseToml } from "../../config/nimbus-toml.ts";
+import { errorText } from "../../util/error-text.ts";
 import { normalizeOrigin } from "../cu-request-policy.ts";
 import type {
   CuBrowserLaunchPolicy,
@@ -82,10 +83,6 @@ function codeOf(e: unknown, fallback: string): string {
   return fallback;
 }
 
-function messageOf(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
 function prepareBrowser(req: OpenBrowserSessionRequest, deps: CuGateDeps): PreparedLane {
   // Launch confinement — asserted over the EXACT object this session will spawn with.
   //
@@ -163,7 +160,7 @@ function prepareTerminal(
       cwd: req.cwd,
     });
   } catch (e) {
-    throw new CuGateError(codeOf(e, "ERR_CU_BAD_LAUNCH"), messageOf(e));
+    throw new CuGateError(codeOf(e, "ERR_CU_BAD_LAUNCH"), errorText(e));
   }
 
   // The REAL confinement assertion, over the policy that will actually spawn. Unlike the browser

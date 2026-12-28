@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { MAX_FILE_BYTES } from "../../platform/sandbox/network-observation-writer.ts";
+import { errorText } from "../../util/error-text.ts";
 import { deriveExtensionServiceId } from "../extension-service-id.ts";
 import { getRunGrant } from "../run-grant-store.ts";
 import type { ObservationNotifier, TouchedVersion } from "./observation-notifier.ts";
@@ -301,10 +302,6 @@ function ingestOne(deps: ObservationIngestDeps, name: string): IngestResult {
     outcome: "applied",
     label: { extensionId: window.extensionId, version: window.version },
   };
-}
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /**

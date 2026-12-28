@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { withoutTemplateText } from "../audit-bodies.ts";
 import { withoutFileText } from "../audit-files.ts";
 import { isAgentOrigin } from "../outside-origin.ts";
@@ -98,15 +99,9 @@ function auditedBody(action: PlannedAction): PlannedAction {
  */
 export function boundValuesDigest(values: Readonly<Record<string, string>>): string {
   const pairs = Object.keys(values)
-    .sort(byCodeUnit)
+    .sort(codeUnitCompare)
     .map((k) => [k, values[k]]);
   return createHash("sha256").update(JSON.stringify(pairs)).digest("hex");
-}
-
-/** UTF-16 code-unit order: the same on every machine, whatever its locale. Object keys are
- * distinct, so two keys never compare equal. */
-function byCodeUnit(a: string, b: string): number {
-  return a < b ? -1 : 1;
 }
 
 /** What a type-to-confirm approval came to, for the audit row (never the typed text itself). */

@@ -13,6 +13,7 @@ import {
 } from "../../sync/configured-probe.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { errorText } from "../../util/error-text.ts";
 import { createNimbusVault } from "../../vault/factory.ts";
 import type { NimbusVault, VaultProbe } from "../../vault/nimbus-vault.ts";
 import { createRecoveringVault } from "../../vault/recovering-vault.ts";
@@ -46,10 +47,6 @@ export interface VaultRecoverySweepDeps {
   logger: { info(msg: string): void; warn(msg: string): void };
   /** For the `[connectors.<id>]` credential pins; omitted, every connector reads personal. */
   paths?: Pick<PlatformPaths, "configDir">;
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /**
