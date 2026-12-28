@@ -115,7 +115,7 @@ Used by the incident engine's remediation (see `nimbus-incident-engine`).
 ## Checklist: adding or changing a write row
 
 1. Bump/verify the `@nimbus-dev/connectors` pin; run `bun run gen:connector-write-manifest`; the tool id must be the bare id the connector registers.
-2. Add the row in the family file with `wave`, `actionType` (a HITL type; new types join the frozen set in `engine/executor.ts`, I2).
+2. Add the row in the family file with `wave`, `actionType` (a HITL type; new types join the frozen set in `engine/executor/hitl-required.ts`, I2).
 3. Typed `preview` (`withPreview`; `preview.ts`); mark secret-ish fields so `isSensitiveFieldName` hides them.
 4. Wave 4: a `before` reader or `bound` step AND `withConfirm`; otherwise `isModelOfferableRow` is false.
 5. Destinations/free text: put a new refusal in the module of `model-write-refusals/` that looks for the same kind of thing (or in a sibling helper) and call it in its place in the order that `model-write-refusals.ts` keeps, and extend the `*.sync.test.ts` scans instead of a door-specific check.

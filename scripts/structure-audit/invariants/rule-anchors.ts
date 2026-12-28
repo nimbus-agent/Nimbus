@@ -54,6 +54,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/ipc/lan-session.ts", // D47 — the only record sealer of the LAN wire (Noise); no v1 path exists
   "packages/gateway/src/platform/sandbox/write-grant-check.ts", // D10 user-write — a file the rule reads and then permits
   "packages/gateway/src/engine/executor.ts", // D22 — connectors.dispatch chokepoint
+  "packages/gateway/src/engine/executor/hitl-required.ts", // D21, D34, D43(c), D50, D51 — the HITL frozen set
   "packages/gateway/src/ipc/agents-rpc.ts", // D22(d) — agent emitter confinement
   "packages/gateway/src/db/write.ts", // D12 — bound-param SQL writes
   "packages/gateway/src/federation/query-gate.ts", // D13

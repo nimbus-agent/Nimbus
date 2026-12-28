@@ -167,7 +167,7 @@ The OS-native keystore is **not a barrier against malware running at the user's 
 
 ### Human-in-the-Loop (HITL) Consent Gate
 
-Every destructive, outgoing, or irreversible action — delete, send, move, merge, deploy, apply — is blocked at the executor by a **compile-time constant set** (`HITL_REQUIRED` in `packages/gateway/src/engine/executor.ts`). Key properties:
+Every destructive, outgoing, or irreversible action — delete, send, move, merge, deploy, apply — is blocked at the executor by a **compile-time constant set** (`HITL_REQUIRED` in `packages/gateway/src/engine/executor/hitl-required.ts`). Key properties:
 
 - **Not a prompt instruction.** The gate is a function call in the executor. A model that generates a plan to "skip confirmation" produces a plan that does not execute — there is no code path to bypass.
 - **Not runtime-configurable.** The set is declared as a module-level constant and is not writable via configuration files, IPC calls, or extension APIs.
@@ -176,7 +176,7 @@ Every destructive, outgoing, or irreversible action — delete, send, move, merg
 
 Every action Nimbus takes under a HITL approval is recorded with the action type, payload, decision, and timestamp. The audit log is append-only and locally stored in SQLite.
 
-> **Current state of the HITL whitelist:** The set covers cloud storage, email, calendar, source control (merge, push, branch delete), CI/CD (trigger, cancel), infrastructure (apply, destroy, scale), Kubernetes, monitoring/incident actions, and outbound shares. See the constant in `executor.ts` for the full list. Every `ext_*` and `mcp_*` tool call needs approval whatever an extension's manifest says (I42); `hitlRequired` in a manifest does not decide this.
+> **Current state of the HITL whitelist:** The set covers cloud storage, email, calendar, source control (merge, push, branch delete), CI/CD (trigger, cancel), infrastructure (apply, destroy, scale), Kubernetes, monitoring/incident actions, and outbound shares. See the constant in `engine/executor/hitl-required.ts` for the full list. Every `ext_*` and `mcp_*` tool call needs approval whatever an extension's manifest says (I42); `hitlRequired` in a manifest does not decide this.
 >
 > **Outbound share gate (invariant `I27`).** The one deliberate *outbound* data path — `nimbus share` — leaves the machine only through `share/share-gate.ts`, behind the `share.publish` HITL action: the local owner approves the exact redacted preview, the body is signed with the Vault-only `share.signing.privkey`, and the applied redaction-set is audit-logged. A denied or timed-out approval emits nothing (fail-closed).
 

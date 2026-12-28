@@ -18,7 +18,8 @@ import { checkTableConfinement, sqlTableReferenceRe } from "./vlm-media-capture-
 // (c) the `extension.migrate` consent is raised only by the engine and the RPC path:
 //     `migrationConsentViaGate` and `EXTENSION_MIGRATE_ACTION_TYPE` are named only by the engine and
 //     `ipc/migration-rpc.ts`; the `"extension.migrate"` literal only by the engine, the I2 frozen set
-//     (`engine/executor.ts`, which is what gates it); `createMigrationEngine` only by the
+//     (`engine/executor/hitl-required.ts`, which is what gates it) and the prompt's display copy
+//     (`engine/executor/consent-display.ts`); `createMigrationEngine` only by the
 //     engine and `platform/migration-boot.ts`, the one production constructor; and the
 //     `migrationEngine` option that carries the built instance only by `platform/assemble.ts` (which
 //     sets it), `ipc/server/options.ts` (which types it) and `ipc/server/dispatchers/migration-rpcs.ts` (which hands
@@ -70,7 +71,8 @@ const D34_IDENTIFIER_SCANS: ReadonlyArray<
 const D34_LITERAL_RE = /["'`]extension\.migrate["'`]/g;
 const D34_LITERAL_ALLOWED: readonly string[] = [
   D34_ENGINE,
-  "packages/gateway/src/engine/executor.ts",
+  // The HITL frozen set (split out of the executor).
+  "packages/gateway/src/engine/executor/hitl-required.ts",
   // The consent prompt's display copy of an `extension.migrate` payload (split out of the executor).
   "packages/gateway/src/engine/executor/consent-display.ts",
 ];

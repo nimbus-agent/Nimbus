@@ -32,7 +32,7 @@ describe("D50 - the signed workflow import stays inside its confinement (I59)", 
     file(PROMPT, 'import { escapeDiffText } from "../connectors/connector-writes/sanitise.ts";'),
     file(`${SRC}ipc/automation-rpc/workflow.ts`, "upsertWorkflowByName(); listSources();"),
     file(`${SRC}ipc/standing-rpc.ts`, "readImportSource();"),
-    file(`${SRC}engine/executor.ts`, 'const t = "workflow.import";'),
+    file(`${SRC}engine/executor/hitl-required.ts`, 'const t = "workflow.import";'),
     file(`${SRC}ipc/lan-rpc.ts`, 'const t = "workflow.export";'),
     file(`${SRC}engine/standing-rule-step.ts`, "export function standingRuleStep() {}"),
   ];

@@ -312,7 +312,9 @@ describe("I54 — a bound connector write is dispatched only with the values its
     // reaches it through `boundWriteCapabilities.settle` and never by name.
     const registry = stripComments(await read("packages/gateway/src/connectors/registry.ts"));
     expect(registry.match(/\bsettleK8sManifest\(/g) ?? []).toHaveLength(1);
-    const executor = stripComments(await read("packages/gateway/src/engine/executor.ts"));
+    const executor = stripComments(
+      await readSplitModule("packages/gateway/src/engine/executor.ts"),
+    );
     expect(executor).not.toMatch(/settleK8sManifest/);
     // The settler computes both hashes itself and compares the reply's to them in constant time.
     const settle = stripComments(await read("packages/gateway/src/engine/k8s-settle.ts"));

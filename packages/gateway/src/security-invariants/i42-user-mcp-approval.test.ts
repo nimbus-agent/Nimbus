@@ -14,7 +14,9 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
     expect(src).toMatch(
       /const requiresHITL =\s*HITL_REQUIRED\.has\(action\.type\)\s*\|\|\s*isUserMcpActionType\(action\.type\)\s*\|\|\s*this\.requiredByPolicy\(action\.type\);/,
     );
-    expect(src).not.toMatch(/isUserMcpActionType\(\s*action\.payload/);
+    expect(await readSplitModule("packages/gateway/src/engine/executor.ts")).not.toMatch(
+      /isUserMcpActionType\(\s*action\.payload/,
+    );
   });
 
   test('tryDelegatedApproval returns "fallback" for a user-MCP type before consulting any delegate (I20 not consulted)', async () => {
@@ -131,8 +133,9 @@ describe("I42 — every user-MCP tool call needs the local owner's approval", ()
     expect(body).toMatch(/\bofferUserMcpTools: false,/);
     // And runAsk itself never derives the decision from a client kind.
     const runAsk = stripComments(await read("packages/gateway/src/engine/run-ask.ts"));
-    expect(runAsk).not.toMatch(/getClientKind|ClientKind|USER_MCP_OFFER_BY_KIND/);
     expect(runAsk).toMatch(/if \(p\.offerUserMcpTools === true\) \{/);
+    const whole = stripComments(await readSplitModule("packages/gateway/src/engine/run-ask.ts"));
+    expect(whole).not.toMatch(/getClientKind|ClientKind|USER_MCP_OFFER_BY_KIND/);
   });
 
   test("the IPC offer table refuses every non-owner kind", async () => {

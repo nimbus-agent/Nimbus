@@ -102,7 +102,8 @@ describe("I59 - a workflow from outside this install enters only through importW
     expect(prompts).toBe(1);
     const src = stripComments(await read("packages/gateway/src/engine/executor.ts"));
     expect(src).toMatch(/isOwnerOnlyActionType\(action\.type\)/);
-    expect(src).toMatch(/type === "workflow\.import"/);
+    const predicate = await read("packages/gateway/src/engine/executor/hitl-required.ts");
+    expect(stripComments(predicate)).toMatch(/type === "workflow\.import"/);
   });
 
   test("a prompt-text type is shown and recorded the same way at all three sites (usesPromptText)", async () => {

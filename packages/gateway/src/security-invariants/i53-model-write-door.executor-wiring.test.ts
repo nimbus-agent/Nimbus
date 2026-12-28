@@ -75,7 +75,10 @@ describe("I53 — a first-party connector write reaches the model only through t
     const arg = call.slice(0, call.indexOf("\n      }),"));
     expect(arg).toMatch(/guardContext:\s*\(\)\s*=>\s*\(\{\s*kb:\s*p\.getTribalKbConfig\(\)\s*\}\)/);
     // A required parameter: a construction site that forgets it fails typecheck.
-    expect(src).toMatch(/\n {2}getTribalKbConfig: \(\) => TribalKbConfig \| undefined;\n/);
+    const params = await read("packages/gateway/src/engine/run-ask/param-types.ts");
+    expect(stripComments(params)).toMatch(
+      /\n {2}getTribalKbConfig: \(\) => TribalKbConfig \| undefined;\n/,
+    );
   });
 
   test("B3 (R11): gateway-main passes the platform KB accessor to BOTH runAsk construction sites", async () => {
