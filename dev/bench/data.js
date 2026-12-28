@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798489960951,
+  "lastUpdate": 1798490492514,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "651f5445973789297d34ddce7df286c97867fde8",
-          "message": "feat(gateway): opt-in long-term episodic memory from the owner's own turns (#2130)\n\n## What\n\nPhase 10 Core row \"Long-term episodic memory\", built to owner ruling\n**OR-S4-MEM** (2026-11-23).\n\nOff by default (`[memory] episodic = false`). When the owner opts in:\n\n- A turn the **local owner** asked (a `cli` or `ui` connection, not a\ndemo gateway, not point-in-time, with a session id) keeps ONE pair: the\nrequest's own `input` and the final `reply`. That pair, and nothing\nelse, goes to a new pending table.\n- A session idle for 30 minutes is summarised by the **local model\nonly** (a provider whose `isLocal` is false is never called, I34) from\nthose pairs alone, embedded with the **local embedder only**\n(`embedQuery`, the MiniLM; never `embedQueryDual` or the remote\nembedder), and stored.\n- At question time the nearest summaries (cosine at least 0.35, at most\n3) are placed in the prompt as a fixed UNTRUSTED preamble plus an I11\n`<tool_output service=\"memory\" tool=\"episodic_recall\">` envelope, before\nthe indexed context, never in session history.\n- `nimbus memory list [--json]` and `nimbus memory forget <id>|--all`\n(`memory.list`, `memory.forget`: `cli`/`ui` connections only, `memory`\nin `FORBIDDEN_OVER_LAN`, not in the Tauri allowlist). `[memory]\nretention_days` (default 90, 7 to 365) prunes daily and at boot.\n- A demo gateway attaches no memory, so it neither stores nor recalls\n(I41).\n\n## The safety property, and how it is enforced\n\nAn attacker's text in a tool result, an indexed page or an MCP client's\nmessage must not become persistent memory.\n\n- **By type.** `PendingTurn` is `{ ownerText, answerText }`;\n`buildSummaryPrompt` takes `readonly PendingTurn[]`. There is no\nparameter through which a tool result, a connector item, a retrieved\nchunk or MCP text could arrive. The only producer is\n`engine/run-ask/episodic.ts` `recordEpisodicTurn`, fed the request's own\n`p.input` and `result.reply`.\n- **Why not `session_memory`.** `session.append` and the agent's\n`appendSessionMemory` tool write any role into it, so its rows are not\nthe owner's words by construction. The memory has its own typed channel\ninstead of reading that table.\n- **Test.** `engine/run-ask/episodic.test.ts` runs `runAsk` with an\nindexed item whose body carries an injection canary: the canary reaches\nthe answering model's prompt (the scenario is live) and never the\nsummariser's prompt, the pending rows or the stored summary.\n`security-invariants/i61-episodic-memory.test.ts` repeats it through\n`session.append` with `tool` and `user` roles.\n\n## New invariant I61 and static rule D52\n\nI could not extend an existing invariant: I11 covers what reaches the\nLLM from tools, I34 covers provider locality, I41 covers the demo root,\nand none of them says that a durable store of model output may be fed\nonly from the owner's words. I61 states that and ties it to the\nlocal-only model and embedder, the untrusted envelope and the owner-kind\nexposure. Triple rule: wiring (`engine/run-ask/episodic.ts`,\n`platform/assemble/episodic-boot.ts`), `docs/SECURITY-INVARIANTS.md`\n(I61 + D52), and `security-invariants/i61-episodic-memory.test.ts`. D52\n(`episodic-memory-confined`) is a static rule: the two tables only in\nthe store; `recordOwnerTurn` / `recordEpisodicTurn` only at their sites;\n`new EpisodicMemory`, `createEpisodicLlm` and `.episodic =` only at\nboot; no remote-embedder route,\nChatOps/egress/federation/share/connectors import or network primitive\nin the memory modules; the owner-turn gate keeps both its signals.\n\n## Design decisions\n\n- **Embeddings are a BLOB in the memory table, recall is a cosine scan**\n(newest 2,000 rows), not a `vec_items_384` row. That table is shared\nwith the index and a KNN there is crowded out by index chunks; a\nseparate table also leaves nothing orphaned on a delete. V107 has no\nforeign key and no trigger.\n- **Session end = 30 minutes of silence** (swept every 5 minutes). There\nis no end event in the gateway; the idle time is a constant, not a\nconfig key.\n- **Wiring seam.** The memory hangs off `SessionMemoryStore.episodic`,\nattached by one call in `platform/assemble.ts`; `runAsk`, the RPC\ndispatcher and `gateway-main.ts` reach it with no new option.\n`run-ask.ts`, `assemble.ts`, `runner.ts` and `config-explain.ts` did not\ngrow (the file-size ratchet): comments were condensed to offset the new\nlines.\n- **Migration.** V107, chained after the incident stream's V106 (now on\n`main`; rebased). `runner-v105/v106` tests now assert \"at least\" their\nown version, so a later migration does not break them.\n\n## Stated bounds\n\n- The final assistant answer is model output and can be steered by what\nthe model read that turn; the answer is summarised. Defenses: local\nsummariser told to treat the text as data, caps (4,000 chars per stored\nmessage, 40 turns per session, 1,200 per summary), control-character\nstrip, and the untrusted envelope at recall. Not a guarantee that no\ninjected phrase survives.\n- A recalled summary reaches a remote model only with `[memory]\nrecall_remote = true` (see the section below).\n- Only turns with a session id and the conversational route are\nremembered (not plan dispatch).\n- \"Session end\" is silence, not an event; a gateway that stops keeps the\npending turns (bounded) until the next pass or retention.\n- Owner turn = the connection's declared kind on the local socket (a\nclaim).\n\n## Recall into a remote model (owner ruling OR-S4-MEM-RECALL)\n\nRecalled memory is added to a prompt only when every destination that\nprompt can reach is a local provider, decided from `provider.isLocal`\nthrough the new `LlmRouter.answersOnlyLocally` (I34; never a vendor id\nor `prefer_local`). The Mastra agent, or a possible fallback to it\nwithout `enforce_air_gap`, counts as remote. `[memory] recall_remote`\n(default `false`, read from the config on every turn, not a settable\nflag) lifts this. With the default and a remote answering model, no\nrecall runs and nothing about memory enters the prompt. Conservative\nbound: a config that registers both a local and a remote provider\nrecalls nothing until the key is set.\n\n## Security notes\n\nLAN: `memory` namespace added to `FORBIDDEN_OVER_LAN` (I5). Tauri: no\n`memory.*` in `ALLOWED_METHODS` (I7); the list is a digest of private\nconversations, so it is not renderer-callable. Egress (I29): nothing new\nleaves the machine (local model, local embedder); a recalled block rides\nthe turn's existing `model` ledger row. HITL: no connector write, no new\naction type. Invariants touched: I61 new; I11, I34, I41 relied on, text\nunchanged.\n\n## Tests\n\n`memory/episodic-{store,summarise,memory}.test.ts`,\n`engine/run-ask/episodic.test.ts`, `ipc/memory-rpc.test.ts`,\n`ipc/server/dispatchers/memory-rpcs.test.ts`,\n`platform/assemble/episodic-boot.test.ts`, `config/memory-toml.test.ts`,\n`index/migrations/runner-v107.test.ts`,\n`security-invariants/i61-episodic-memory.test.ts`,\n`scripts/structure-audit/invariants/episodic-memory.test.ts`,\n`packages/cli/src/commands/memory.test.ts`.\n\n## For the batch-docs PR\n\n**Roadmap row.** Phase 10 Core, \"Long-term episodic memory\": mark\ndelivered 2026-11-23 (owner ruling OR-S4-MEM; invariant I61; static D52;\nV107): opt-in `[memory] episodic`, local-model summaries of the owner's\nown turns only, local embedder, recall as untrusted enveloped data,\n`nimbus memory list|forget`, 90-day default retention, no memory on a\ndemo gateway.\n\n**CHANGELOG draft.**\n\n> 2026-11-23, Phase 10 long-term episodic memory (owner ruling\nOR-S4-MEM; migration V107; new invariant I61, static D52; no allowlist\nchange, no HITL type, no egress class): off by default (`[memory]\nepisodic`, `retention_days` 7 to 365, default 90). A conversational turn\nthe local owner asks on a `cli` or `ui` connection keeps its own message\nand the final answer; after 30 minutes of silence the LOCAL model\nsummarises the session from those alone (a non-local provider is never\ncalled), the LOCAL embedder indexes it, and a later close question gets\nthe note in its prompt as an UNTRUSTED I11 envelope. Tool output,\nconnector content, retrieved items and MCP client text are never\nsummarised (the memory has its own typed input channel; `session_memory`\nis not the source). `nimbus memory list [--json]` and `nimbus memory\nforget <id>|--all` (`memory.*`: owner kinds only, LAN-forbidden, not\nrenderer-callable). A demo gateway stores and recalls nothing. Stated\nbounds: the answer is model output; a recalled note goes to whatever\nmodel answers the turn; session-id conversational turns only; session\nend is silence.\n\n**CLAUDE.md / GEMINI.md status sentence** (append to the Status\nparagraph; the numeric ceilings I1-I61, D10-D52, schema V107 are already\nbumped in this PR so `audit:status-drift` passes):\n\n> Phase 10 long-term episodic memory ✅ 2026-11-23 (owner ruling\nOR-S4-MEM; migration V107; new invariant I61 and static D52; no\nallowlist change): `[memory] episodic = true` (default off) keeps the\nlocal owner's own conversational turns (the request's input and the\nfinal answer, never tool output, connector content, retrieved items or\nMCP text), has the LOCAL model summarise an idle session, embeds it with\nthe LOCAL embedder, and recalls the nearest notes into later prompts as\nan UNTRUSTED I11 envelope; `nimbus memory list|forget`; `[memory]\nretention_days` 7 to 365 (default 90); a demo gateway keeps nothing.\nStated bounds: the final answer is model output; a recalled note goes to\nthe answering model; only session-id conversational turns; session end\nis 30 minutes of silence. Invariants I1-I61; schema V107.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added optional episodic memory that summarizes eligible conversations\nafter 30 minutes of inactivity and can surface relevant notes in later\nprompts. Summaries and embeddings are processed locally; memory is off\nby default.\n* Added controls to list saved memories and forget individual memories\nor all memories.\n* Added configurable retention, defaulting to 90 days, with settings\nfrom 7 to 365 days. Remote recall is off by default.\n* **Security**\n* Episodic memory excludes demo gateways and non-conversation content.\nRecalled notes are marked as untrusted context, and memory controls are\nlimited to CLI and UI connections.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T11:36:32Z",
-          "tree_id": "b099c9f4bb15b64edc836d78240af989b3b2cab6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/651f5445973789297d34ddce7df286c97867fde8"
-        },
-        "date": 1795520659695,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.92000169999883,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.48262005000342,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.42154854999862,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ecf1ca903c365ee226cfce195d039ecb82713ffb",
+          "message": "fix(ui): readable in light mode, and Approvals in the tray menu (#2818)\n\nFound while testing the 12.25.0 desktop app on Windows in light mode.\n\n**Light text on white panels.** The app is always dark, but `dark:` classes follow the system. With the system in light mode, the workflow and watcher editors, the marketplace, pending updates and parts of the audit page showed near-white text on white or pale panels. All of them now use the app's own colour variables. Fields keep a visible edge, and other lines no longer take the text colour.\n\nA test refuses `dark:` and the fixed light colours, so this cannot return unseen.\n\n**Approvals in the tray menu.** A new entry below Open Dashboard opens the Approvals page. It shows how many proposals wait, for example \"Approvals (2)\"; the menu is rebuilt only when that number changes. The page's allowed tray routes grow by exactly `/approvals`. The entry only opens the page and approves nothing.\n\n**Tests:** 1,574 desktop tests and `preflight:fast` pass. The workflow editor was photographed before and after in a headless browser with light mode simulated. The tray menu itself has not been clicked by hand yet.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T22:35:34+02:00",
+          "tree_id": "1b78e1bd6b3351c52e082fe91d4cc01a426ee86b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ecf1ca903c365ee226cfce195d039ecb82713ffb"
+        },
+        "date": 1798490485996,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 202.72126804999988,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 208.9815813999936,
             "unit": "ms"
           }
         ]
