@@ -39,9 +39,13 @@ describe("parseShareCreateArgs", () => {
     expect(r.asRecipe).toBe(true);
   });
 
-  test("null expiry when --expires is absent or malformed", () => {
+  test("without --expires the share never expires", () => {
     expect(parseShareCreateArgs(["s-1"]).expiresMs).toBeNull();
-    expect(parseShareCreateArgs(["s-1", "--expires", "nope"]).expiresMs).toBeNull();
+  });
+
+  // Reading these as "no expiry" made a share that never expires out of a mistyped limit.
+  test.each(["nope", "7days", "7", "0d"])("refuses --expires %s", (value) => {
+    expect(() => parseShareCreateArgs(["s-1", "--expires", value])).toThrow(value);
   });
 
   test("rejects an option whose value is missing or is another flag", () => {

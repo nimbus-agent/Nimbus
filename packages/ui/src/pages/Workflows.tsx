@@ -10,7 +10,7 @@ import { useNimbusStore } from "../store";
 
 /** Why a run that answered did not succeed: its last failed step is the one that stopped it. */
 function failedRunReason(result: WorkflowRunResult): string {
-  const failed = result.stepResults?.filter((s) => s.status === "error").at(-1);
+  const failed = result.stepResults?.findLast((s) => s.status === "error");
   return failed?.error ?? "no reason was given";
 }
 

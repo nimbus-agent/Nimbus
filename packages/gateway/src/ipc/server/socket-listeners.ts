@@ -147,12 +147,12 @@ export async function startWin32NetServer(
   listenPath: string,
   attachSession: AttachSessionFn,
   onFault?: (fault: Win32ServerFault) => void,
-  ownerOnly: PipeOwnerOptions = { rule: pipeOwnerRule() },
+  ownerOnly?: PipeOwnerOptions,
 ): Promise<Win32ListenerHandle> {
   const winSockets = new Set<net.Socket>();
   const quietStart = createQuietStart(
     listenPath,
-    ownerOnly,
+    ownerOnly ?? { rule: pipeOwnerRule() },
     winSockets,
     (sock, first) => attachWin32Socket(attachSession, winSockets, sock, first),
     (error) => onFault?.({ event: "rule_not_set", error }),

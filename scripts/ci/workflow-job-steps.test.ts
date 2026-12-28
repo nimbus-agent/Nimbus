@@ -119,7 +119,7 @@ describe("the Codecov upload", () => {
     );
     expect(upload?.if).toBe("runner.os == 'Linux'");
     expect(upload?.with?.["files"]).toBe("coverage/lcov.info,packages/ui/coverage/lcov.info");
-    expect(upload?.with?.["disable_search"]).toBe(true);
+    expect(String(upload?.with?.["disable_search"])).toBe("true");
   });
 });
 

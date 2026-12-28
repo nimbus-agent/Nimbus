@@ -626,6 +626,13 @@ marker for each on 2026-12-11. Each is a loop that is serial by design; the reas
 `connectors/split-sync.ts`'s existing marker sat on the line above the flagged `await`, where Sonar ignores it;
 PR #2383 moved the statement onto one line so the same marker now applies.
 
+## 2026-12-28 — one finding accepted again on the board, owner-approved
+
+`typescript:S1313` in `gateway/src/platform/sandbox/linux-forwarder/start-probe.ts` came back under a new key
+once more. It is **Accepted** on the board with the reason of 2026-11-10: the forwarder's first-party address
+rule passes only a public address, and `1.1.1.1` is never dialed. The other four open findings on `main` were
+fixed in code.
+
 If you disable a rule, record:
 
 - Rule key (e.g., `typescript:S1135`)
