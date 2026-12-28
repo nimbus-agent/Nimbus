@@ -318,6 +318,13 @@ export class SyncRequestFailedError extends Error {
   }
 }
 
+/**
+ * What the built-in syncs get for their `ensure…McpRunning`: they read the service themselves and never
+ * call the connector's program. Starting it, or only pushing its idle time-out back, would keep it
+ * running for as long as the sync is on.
+ */
+export async function syncNeedsNoChild(): Promise<void> {}
+
 export function syncNoopResult(cursor: string | null, t0: number): SyncResult {
   return {
     cursor,
