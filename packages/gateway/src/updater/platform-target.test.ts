@@ -30,12 +30,7 @@ describe("derivePlatformTarget", () => {
     expect(derivePlatformTarget("freebsd", "x64")).toBeUndefined();
   });
 
-  test("with no arguments uses process.platform + process.arch (smoke)", () => {
-    const result = derivePlatformTarget();
-    if (result !== undefined) {
-      expect(["darwin-x86_64", "darwin-aarch64", "linux-x86_64", "windows-x86_64"]).toContain(
-        result,
-      );
-    }
+  test("with no arguments uses process.platform + process.arch", () => {
+    expect(derivePlatformTarget()).toBe(derivePlatformTarget(process.platform, process.arch));
   });
 });

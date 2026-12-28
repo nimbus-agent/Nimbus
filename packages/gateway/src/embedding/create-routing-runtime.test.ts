@@ -121,27 +121,17 @@ describe("tryCreateRoutingEmbeddingRuntime — null-return branches", () => {
   });
 
   test.skipIf(!VEC_AVAILABLE)(
-    "returns null when ensureSqliteVecForConnection is false (schema >= v6, vec not loaded)",
+    "loads sqlite-vec itself on a connection that does not have it yet",
     async () => {
       const h = makeHarness({ migrateTo: 30, setApiKey: true });
       h.db.close();
       const freshDb = new Database(h.db.filename);
       try {
-        let vecOnFresh = true;
-        try {
-          freshDb.query("SELECT vec_version()").get();
-        } catch {
-          vecOnFresh = false;
-        }
-        if (vecOnFresh) {
-          return;
-        }
+        expect(isVecLoaded(freshDb)).toBe(false);
         const factory = await importFactory();
         const runtime = await factory(freshDb, h.paths, silentLogger, h.toml, h.vault);
-        const stillVec = isVecLoaded(freshDb);
-        if (!stillVec) {
-          expect(runtime).toBeNull();
-        }
+        expect(isVecLoaded(freshDb)).toBe(true);
+        expect(runtime).not.toBeNull();
       } finally {
         freshDb.close();
         try {

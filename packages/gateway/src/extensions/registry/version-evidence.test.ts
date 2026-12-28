@@ -89,7 +89,7 @@ describe("versionEvidence tested", () => {
     });
     expect(e.tested.text).not.toContain("\n");
     expect(e.history.text).not.toContain("\n");
-    if (e.tested.state === "scored") expect(e.tested.measuredBy).not.toContain("\n");
+    expect(e.tested).toMatchObject({ state: "scored", measuredBy: "r\\u000ATested: 100" });
   });
 });
 
@@ -182,7 +182,7 @@ describe("versionEvidence baseline", () => {
   test("a hostile registry name stays on one line", () => {
     const r = baselineOf(pass(3), { registry: "r\nTested: 100" });
     expect(r.text).not.toContain("\n");
-    if (r.state === "checked") expect(r.checkedBy).not.toContain("\n");
+    expect(r).toMatchObject({ state: "checked", checkedBy: "r\\u000ATested: 100" });
   });
   test("tested is identical with and without a baseline", () => {
     const q = quality(9, 10);

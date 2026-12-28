@@ -36,6 +36,5 @@ export function startIndexRetentionSidecars(args: {
   });
   sidecarStops.push(() => runs.stop());
   const syncLogs = startSyncLogRetention(db);
-  sidecarStops.push(() => syncLogs.stop());
-  sidecarStops.push(startLogFileRetention(paths.logDir));
+  sidecarStops.push(() => syncLogs.stop(), startLogFileRetention(paths.logDir));
 }

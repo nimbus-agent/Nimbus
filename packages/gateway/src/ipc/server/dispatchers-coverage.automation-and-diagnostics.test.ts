@@ -77,31 +77,28 @@ describe("tryDispatchAutomationRpc — buildAutoUpdateDeps branches", () => {
     expect(Array.isArray(out)).toBe(true);
   });
 
-  test("extension.update with extensionsAutoUpdate + localIndex (another matching method)", async () => {
+  test("extension.update with nothing cached changes nothing and says why", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const ctx = makeCtx({
       localIndex,
       extensionsAutoUpdate: makeAutoUpdateBag(),
     });
-    try {
-      await tryDispatchAutomationRpc(ctx, "c1", fakeSession, "extension.update", {});
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    expect(await tryDispatchAutomationRpc(ctx, "c1", fakeSession, "extension.update", {})).toEqual({
+      applied: false,
+      reason: "cache_miss",
+    });
   });
 
-  test("dispatchExtensionAutomationRpc with extensionsDir spread (covers branch on line 802)", async () => {
+  test("extension.list answers for a gateway with an extensions folder", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-ext-"));
     const ctx = makeCtx({ localIndex, extensionsDir: tmp });
-    try {
-      const out = await tryDispatchAutomationRpc(ctx, "c1", fakeSession, "extension.list", {});
-      expect(out).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    expect(await tryDispatchAutomationRpc(ctx, "c1", fakeSession, "extension.list", {})).toEqual({
+      extensions: [],
+      runtimeEnabled: true,
+    });
   });
 
   test("AutomationRpcError catch: remaps to RpcMethodError (covers line 819)", async () => {
@@ -245,12 +242,8 @@ describe("tryDispatchConnectorRpc — hit path + error remapping", () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const ctx = makeCtx({ localIndex });
-    const out = (await tryDispatchConnectorRpc(ctx, "connector.listStatus", {}, "c1")) as Record<
-      string,
-      unknown
-    >;
-    // connector.listStatus returns an array of connector status records
-    expect(out).toBeDefined();
+    // One record per configured connector, so none on an empty index.
+    expect(await tryDispatchConnectorRpc(ctx, "connector.listStatus", {}, "c1")).toEqual([]);
   });
 
   test("ConnectorRpcError from inner dispatch remaps to RpcMethodError (connector.addMcp without toolExecutor)", async () => {
@@ -298,7 +291,7 @@ describe("tryDispatchConnectorRpc — hit path + error remapping", () => {
 // Diagnostics RPC — sandboxRunner + extensionsAutoUpdateDiag spreads
 // ---------------------------------------------------------------------------
 describe("tryDispatchDiagnosticsRpc — optional spread branches", () => {
-  test("sandboxRunner spread: with sandboxRunner wired", async () => {
+  test("diag.snapshot reports the sandbox of the runner it was given", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-diag-"));
@@ -313,11 +306,16 @@ describe("tryDispatchDiagnosticsRpc — optional spread branches", () => {
       dataDir: tmp,
       sandboxRunner: fakeSandboxRunner,
     });
-    const out = await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {});
-    expect(out).toBeDefined();
+    // Without a runner the same section says "sandbox runner unavailable".
+    expect(await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {})).toMatchObject({
+      sandbox: {
+        platform_capabilities: { network: "per_host", reason: null },
+        linux_helper: { available: true, reason: null },
+      },
+    });
   });
 
-  test("extensionsAutoUpdateDiag spread: with autoUpdateDiag wired", async () => {
+  test("diag.snapshot reports the extension update check it was given", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-diag2-"));
@@ -330,11 +328,14 @@ describe("tryDispatchDiagnosticsRpc — optional spread branches", () => {
         airGapBlocked: false,
       },
     });
-    const out = await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {});
-    expect(out).toBeDefined();
+    expect(await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {})).toMatchObject({
+      extensions: {
+        auto_update: { cached_updates_count: 0, interval_hours: 24, air_gap_blocked: false },
+      },
+    });
   });
 
-  test("DiagnosticsRpcError from inner dispatch remaps to RpcMethodError", async () => {
+  test("an error that is not a DiagnosticsRpcError passes through unchanged", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const badCtx = {
@@ -352,20 +353,20 @@ describe("tryDispatchDiagnosticsRpc — optional spread branches", () => {
         listenPath: "",
       },
     };
-    await expect(tryDispatchDiagnosticsRpc(badCtx, "diag.snapshot", {})).rejects.toBeDefined();
+    await expect(tryDispatchDiagnosticsRpc(badCtx, "diag.snapshot", {})).rejects.toThrow(
+      /^raw diag error$/,
+    );
   });
 
-  test("index.metrics falls into wantsDiagnostics path with localIndex", async () => {
+  test("index.metrics is routed to the diagnostics dispatcher and counts the index", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-diag3-"));
     const ctx = makeCtx({ localIndex, dataDir: tmp });
-    try {
-      const out = await tryDispatchDiagnosticsRpc(ctx, "index.metrics", {});
-      expect(out).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    expect(await tryDispatchDiagnosticsRpc(ctx, "index.metrics", {})).toMatchObject({
+      totalItems: 0,
+      itemCountByService: {},
+    });
   });
 
   test("index.health is ROUTED to the diagnostics dispatcher, not skipped", async () => {
@@ -385,28 +386,22 @@ describe("tryDispatchDiagnosticsRpc — optional spread branches", () => {
     expect(out).toHaveProperty("confidence");
   });
 
-  test("db.* method falls into wantsDiagnostics path", async () => {
+  test("db.* is routed to the diagnostics dispatcher; an unknown db method is skipped", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-diag4-"));
     const ctx = makeCtx({ localIndex, dataDir: tmp });
-    try {
-      const out = await tryDispatchDiagnosticsRpc(ctx, "db.tables", {});
-      expect(out).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    expect(await tryDispatchDiagnosticsRpc(ctx, "db.verify", {})).toMatchObject({ clean: true });
+    // Skipped means "not my method": the caller then answers -32601.
+    expect(await tryDispatchDiagnosticsRpc(ctx, "db.tables", {})).toBe(diagnosticsRpcSkipped);
   });
 
-  test("diag.snapshot without localIndex: uses ctxBase path (not ctxBase+localIndex)", async () => {
+  test("diag.snapshot is refused without a local index, even with a data folder", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-diag5-"));
     const ctx = makeCtx({ dataDir: tmp });
-    // wantsDiagnostics but no localIndex → ctxBase branch (no localIndex spread)
-    try {
-      const out = await tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {});
-      expect(out).not.toBe(diagnosticsRpcSkipped);
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    await expect(tryDispatchDiagnosticsRpc(ctx, "diag.snapshot", {})).rejects.toMatchObject({
+      rpcCode: -32603,
+      message: "Diagnostics require local index and dataDir",
+    });
   });
 });

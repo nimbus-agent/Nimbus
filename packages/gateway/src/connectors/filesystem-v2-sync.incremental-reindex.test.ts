@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { commitAll, initGitRepo } from "../../test/helpers/git-repo.ts";
 import type { BlameRow } from "../security/blame-store.ts";
 import {
   createMemoryIndexDb,
@@ -149,21 +150,9 @@ describe("code index re-runs only what changed", () => {
     // The directly-relevant assertion. `itemsUpserted === 0` is indirect evidence; this counts
     // the blame writes, which is what the `git blame` subprocess per file was there to produce.
     const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-mtime-blame-"));
-    const git = async (...args: string[]): Promise<number> => {
-      const proc = Bun.spawn(["git", "-C", dir, ...args], {
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-      });
-      return await proc.exited;
-    };
-    await git("init", "-q", "-b", "main");
-    await git("config", "user.email", "test@example.com");
-    await git("config", "user.name", "Test");
+    initGitRepo(dir);
     writeFileSync(join(dir, "a.ts"), "export function alpha() {}\n");
-    await git("add", "a.ts");
-    await git("commit", "-q", "-m", "add a");
+    commitAll(dir, "add a");
 
     const sync = createFilesystemV2Syncable({
       roots: [{ ...codeRoot(dir), gitAware: true }],
@@ -196,21 +185,9 @@ describe("code index re-runs only what changed", () => {
      * the run still reported 40 upserts.
      */
     const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-tips-"));
-    const git = async (...args: string[]): Promise<number> => {
-      const proc = Bun.spawn(["git", "-C", dir, ...args], {
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } as Record<string, string>,
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-      });
-      return await proc.exited;
-    };
-    await git("init", "-q", "-b", "main");
-    await git("config", "user.email", "test@example.com");
-    await git("config", "user.name", "Test");
+    initGitRepo(dir);
     writeFileSync(join(dir, "f.txt"), "one\n");
-    await git("add", "f.txt");
-    await git("commit", "-q", "-m", "first");
+    commitAll(dir, "first");
 
     const sync = createFilesystemV2Syncable({
       roots: [
@@ -234,8 +211,7 @@ describe("code index re-runs only what changed", () => {
     expect(second.itemsUpserted).toBe(0);
 
     writeFileSync(join(dir, "f.txt"), "two\n");
-    await git("add", "f.txt");
-    await git("commit", "-q", "-m", "second");
+    commitAll(dir, "second");
 
     const third = await sync.sync(ctx, second.cursor);
     expect(third.itemsUpserted).toBe(2);

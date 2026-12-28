@@ -232,14 +232,13 @@ describe("ProviderRateLimiter – deterministic (clock-injected)", () => {
   });
 
   test("penalise with float retryAfterMs floors the value", async () => {
-    // retryAfterMs=9.9 → floor(9.9)=9 ms penalty
-    const limiter = new ProviderRateLimiter({ google: fastQuota });
+    let t = 1_000;
+    const limiter = new ProviderRateLimiter({ google: fastQuota }, () => t);
     limiter.penalise("google", 9.9);
-    await new Promise<void>((r) => setTimeout(r, 5));
-    const t0 = performance.now();
-    await limiter.acquire("google", 1);
-    // Penalty should have been ~9ms; acquire completes after it
-    expect(performance.now() - t0).toBeGreaterThanOrEqual(0);
+    // 9.9 counts as 9 ms: refused now and after 8 ms, served after 9.
+    const served: boolean[] = [];
+    for (t of [1_000, 1_008, 1_009]) served.push(await limiter.tryAcquire("google", 1));
+    expect(served).toEqual([false, false, true]);
   });
 
   test("wait-for-refill branch: a token deficit sleeps, then a later refill satisfies it", async () => {

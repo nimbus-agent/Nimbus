@@ -74,7 +74,7 @@ describe("I36 — a browser-reachable file question never reaches the federation
     for (const extra of [{ namespaces: [TEAM_SPACE] }, { namespace: TEAM_SPACE }]) {
       await expect(ask(method, { ...COORD, ...extra })).rejects.toThrow(/locally only/);
     }
-    expect(bob.asked.length).toBe(before);
+    expect(bob.asked).toHaveLength(before);
   });
 
   test.each(AGENTS)("%s: a forge coordinate alone asks nobody, and says so", async (method) => {
@@ -82,7 +82,7 @@ describe("I36 — a browser-reachable file question never reaches the federation
     expect(await ask(method, COORD)).toEqual([
       expect.stringContaining("no teammate was asked: a file named by its page on a code host"),
     ]);
-    expect(bob.asked.length).toBe(before);
+    expect(bob.asked).toHaveLength(before);
   });
 
   test.each(AGENTS)("%s: the bound is on the SHAPE: a local path does ask", async (method) => {

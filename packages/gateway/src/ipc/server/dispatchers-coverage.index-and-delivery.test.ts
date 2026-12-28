@@ -190,33 +190,24 @@ describe("tryDispatchReindexRpc — error remapping", () => {
 // IndexReembed RPC — error catch
 // ---------------------------------------------------------------------------
 describe("tryDispatchIndexReembedRpc — error remapping", () => {
-  test("index.reembed with valid wiring and missing params → error remapping (inner hits)", async () => {
+  test("index.reembedCancel for a job that does not exist cancels nothing", async () => {
     const localIndex = new LocalIndex(trackedDb());
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-reembed-"));
     const ctx = makeCtx({ localIndex, dataDir: tmp });
-    // index.reembedCancel with unknown jobId → covers dispatch path
-    try {
-      const out = await tryDispatchIndexReembedRpc(ctx, "index.reembedCancel", {
-        jobId: "unknown-job",
-      });
-      expect(out).toBeDefined();
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    expect(
+      await tryDispatchIndexReembedRpc(ctx, "index.reembedCancel", { jobId: "unknown-job" }),
+    ).toEqual({ cancelled: false });
   });
 
-  test("miss path for index.reembed with valid wiring covers skip return", async () => {
-    // index.reembed itself with valid wiring (we need the dispatch to proceed)
-    // With no running job it should still return something or a typed error
+  test("index.reembed without a model → IndexReembedRpcError remapped to RpcMethodError", async () => {
     const localIndex = new LocalIndex(trackedDb());
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-reembed2-"));
     const ctx = makeCtx({ localIndex, dataDir: tmp });
-    try {
-      await tryDispatchIndexReembedRpc(ctx, "index.reembed", {});
-    } catch (e) {
-      // typed error from the inner dispatcher is fine
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    const refused = await tryDispatchIndexReembedRpc(ctx, "index.reembed", {}).catch(
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(RpcMethodError);
+    expect(refused).toMatchObject({ rpcCode: -32602, message: "params.model is required" });
   });
 });
 

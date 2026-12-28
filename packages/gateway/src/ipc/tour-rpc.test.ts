@@ -113,6 +113,7 @@ describe("dispatchTourRpc", () => {
       if (scoped.kind === "hit")
         expect((scoped.value as { root?: string }).root).toBe(resolve(dir, "src"));
       const whole = await dispatchTourRpc("tour.plan", {}, { ...ctx, configDir: dir });
+      expect(whole.kind).toBe("hit");
       if (whole.kind === "hit") expect("root" in (whole.value as object)).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });

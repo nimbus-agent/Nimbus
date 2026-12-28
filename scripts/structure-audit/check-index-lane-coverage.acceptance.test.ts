@@ -165,8 +165,9 @@ describe("lane census over the real tree", () => {
     expect(graphInUnmatched).toHaveLength(0);
   });
 
-  test("ambiguity is disclosed, not hidden", () => {
-    expect(census.ambiguousReadCount).toBeGreaterThanOrEqual(0);
+  test("ambiguity is disclosed, not hidden: every read counted as ambiguous is named", () => {
+    expect(census.unscopedReads.length).toBeGreaterThan(0);
+    expect(census.ambiguousReadCount).toBe(census.unscopedReads.length);
   });
 
   test("the corpus is non-trivial — a magnitude bound, not an exact count", () => {
