@@ -58,7 +58,7 @@ export const FLAG_SIGN_IN_HELP: Readonly<Record<FlagSignInService, string>> = {
   gcp: `Google Cloud (gcp): --gcp-credentials-json <path of a key file> [--gcp-project-id <id>]
   or env NIMBUS_GCP_CREDENTIALS_JSON, NIMBUS_GCP_PROJECT_ID. Without a project id, the project the key file names is used.`,
   kubernetes: `Kubernetes: --kubeconfig <path> [--context <name>] or env NIMBUS_KUBECONFIG / KUBECONFIG (vault keys kubernetes.kubeconfig, optional kubernetes.context). Indexes cluster deployments.`,
-  iac: `Infrastructure as code (iac): --enable. It runs the terraform, tofu, pulumi and aws commands you have installed, and is off until you pass --enable.`,
+  iac: `Infrastructure as code (iac): --enable. It runs the terraform, pulumi and aws commands you have installed, and is off until you pass --enable.`,
   snowflake: `Snowflake usage attribution: --account <account identifier> --user <name> --private-key-file <unencrypted RSA key>
   (vault keys snowflake.account, snowflake.user, snowflake.private_key; the user needs the SNOWFLAKE.USAGE_VIEWER
   database role and USAGE on the [cost.snowflake] warehouse). The MCP snowflake connector still needs its own

@@ -4,5 +4,5 @@
   the sign-in help again, but only with no other flag, because `--token --help` would be read as a token. The 27 services
   that sign in with flags each have an entry with their flags and environment variables, there and in
   `nimbus connector help`; 13 of them (AWS, Azure, Google Cloud, Datadog, Sentry and others) had none. Stated bound: for
-  the other services the help says that `nimbus connector auth <service>` itself names what is needed. Who must act:
-  nobody.
+  the other services the help says that `nimbus connector auth <service>` itself names what is needed. The page of the
+  infrastructure connector no longer promises OpenTofu: the connector calls only `terraform`. Who must act: nobody.
