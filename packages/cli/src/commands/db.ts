@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { runDbCompact } from "../lib/db-compact-spawn.ts";
+import { DB_COMPACT_SPAWN, runDbCompact } from "../lib/db-compact-spawn.ts";
 import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { restoreDbFromSnapshot } from "../lib/restore-db-from-snapshot.ts";
@@ -200,7 +200,7 @@ export async function runDb(args: string[], deps: RunDbDeps = defaultRunDbDeps):
   if (sub === "compact") {
     if (tail.length > 0) throw new Error("Usage: nimbus db compact");
     console.log("Compacting the database. This can take a few minutes on a large index.");
-    process.exitCode = await (deps.compact ?? runDbCompact)();
+    process.exitCode = await (deps.compact?.() ?? runDbCompact(DB_COMPACT_SPAWN));
     return;
   }
 

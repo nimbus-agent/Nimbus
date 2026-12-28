@@ -100,6 +100,28 @@ describe("compactDatabase", () => {
     expect(statSync(dbPath).size).toBe(size);
   });
 
+  test("while another connection reads it says that the file gets smaller later", () => {
+    fill();
+    const reader = new Database(dbPath);
+    reader.run("BEGIN");
+    reader.query("SELECT COUNT(*) FROM item").get();
+    try {
+      expect(() => compactDatabase(dbPath, { ...roomy, busyTimeoutMs: 50 })).toThrow(
+        /was compacted, but another program has it open/,
+      );
+    } finally {
+      reader.run("ROLLBACK");
+      reader.close();
+    }
+  });
+
+  test("a database without a text search index is only compacted", () => {
+    const db = new Database(dbPath);
+    db.run("CREATE TABLE t (x)");
+    db.close();
+    expect(compactDatabase(dbPath, roomy).searchIndexRebuilt).toBe(false);
+  });
+
   test("a missing file is not created", () => {
     expect(() => compactDatabase(join(dir, "none.db"), roomy)).toThrow();
     expect(() => statSync(join(dir, "none.db"))).toThrow();
@@ -140,6 +162,7 @@ describe("free space", () => {
 
 test("the temporary folder is the one SQLite takes", () => {
   const all = () => true;
+  expect(statSync(sqliteTempDir()).isDirectory()).toBe(true);
   expect(sqliteTempDir("win32", { TMPDIR: "/x" }, all)).toBe(tmpdir());
   expect(sqliteTempDir("linux", { SQLITE_TMPDIR: "/a", TMPDIR: "/b" }, all)).toBe("/a");
   expect(sqliteTempDir("linux", { TMPDIR: "/b" }, all)).toBe("/b");

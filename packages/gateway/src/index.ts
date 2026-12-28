@@ -44,7 +44,10 @@ if (sentinel === ROLE_SENTINELS.sandbox) {
   await runVaultSetupRole(roleArgs);
 } else if (sentinel === ROLE_SENTINELS.dbCompact) {
   const { runDbCompactRole } = await import("./platform/db-compact-role.ts");
-  await runDbCompactRole();
+  const { createPlatformFoldersForCurrentOs } = await import("./platform/paths.ts");
+  process.exitCode = await runDbCompactRole(createPlatformFoldersForCurrentOs(), (stream, line) => {
+    process[stream].write(`${line}\n`);
+  });
 } else if (sentinel === ROLE_SENTINELS.consoleHolder) {
   const { runConsoleHolderRole } = await import("./platform/console-holder-role.ts");
   await runConsoleHolderRole();
