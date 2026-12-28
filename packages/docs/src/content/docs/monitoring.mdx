@@ -56,7 +56,7 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:8787/metrics
 | `nimbus_hitl_pending` | gauge | — | delegated and ChatOps approval requests waiting; not prompts in your CLI or app |
 | `nimbus_audit_chain_length` | gauge | — | entries in the local audit chain |
 | `nimbus_connector_enabled` | gauge | `connector` | `1` if enabled and not blocked by policy |
-| `nimbus_peer_reachable` | gauge | `peer` | `1` if a federated peer is reachable |
+| `nimbus_peer_reachable` | gauge | `peer` | meant to be `1` if a federated peer is reachable; always `0` today ([#2734](https://github.com/nimbus-agent/Nimbus/issues/2734)) |
 | `nimbus_sync_freshness_ms` | gauge | — | ms since the last successful sync |
 
 The bearer is the same vault-held token that guards the HTTP write surface

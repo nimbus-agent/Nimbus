@@ -78,7 +78,7 @@ not belong on that environment.
 | `SONAR_TOKEN` | SonarCloud quality gate (optional) | SonarCloud token | `ci.yml`, `_test-suite.yml`, `release.yml` |
 | ~~`CODECOV_TOKEN`~~ | **Retired 2026-07-21** — uploads use OIDC | — | — |
 | `SCORECARD_TOKEN` | OSSF Scorecard (optional) | Fine-grained PAT — read-only | none (commented out in `scorecard.yml`) |
-| `NIMBUS_CHECKS_TOKEN` | Cross-workflow check runs (optional) | Fine-grained PAT — Checks: RW | `ci.yml`, `_test-suite.yml` |
+| `NIMBUS_CHECKS_TOKEN` | Cross-workflow check runs (optional) | Fine-grained PAT — Checks: RW | `ci.yml` |
 | `SECRET_AUDITOR_CLIENT_ID` | Minting the read-only auditor App token | GitHub App client ID | `secret-health.yml` |
 | `SECRET_AUDITOR_PRIVATE_KEY` | Minting the read-only auditor App token | GitHub App private key (PEM) | `secret-health.yml` |
 | `CLA_BOT_CLIENT_ID` | Minting CLA Assistant App tokens | GitHub App client ID | `cla.yml` |

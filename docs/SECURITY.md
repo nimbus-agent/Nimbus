@@ -138,7 +138,7 @@ Swap, a hibernation image and a core dump can hold a decrypted credential, as wi
 
 On Windows, every `CryptProtectData` / `CryptUnprotectData` call passes a per-installation entropy value loaded (or generated on first use) from `<configDir>/vault/.entropy`. The entropy raises the bar for an attacker who already has access to the user's DPAPI master key (e.g. via a same-user malware foothold) — without the entropy, even a copied vault blob cannot be decrypted off-host.
 
-**Backup contract.** `nimbus data export` does not copy the `.entropy` file: it reads each credential and encrypts it again into the archive, and `nimbus data import` writes them into the Vault of the machine it runs on, which has its own entropy. Deleting `.entropy` is destructive — it invalidates every existing vault entry on that machine. The file is created with restrictive ACLs so it cannot be read by other users on a shared host.
+**Backup contract.** `nimbus data export` does not copy the `.entropy` file: it reads each credential and encrypts it again into the archive, and `nimbus data import` writes them into the Vault of the machine it runs on, which has its own entropy. Deleting `.entropy` is destructive — it invalidates every existing vault entry on that machine. The file is hidden and has no access list of its own: it inherits the folder's, which inside a Windows user profile lets in only that user, SYSTEM and the administrators.
 
 #### Data export / import (passphrase-wrapped portability)
 
