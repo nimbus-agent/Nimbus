@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798463388999,
+  "lastUpdate": 1798463752218,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "479cfc0650b109f55d0cde832bf702d7abf61aa6",
-          "message": "refactor(gateway): split lazy-mesh/iac-runner.ts around the profile builders (no behaviour change) (#2108)\n\n## Why\nOwner's 500-line ruling (2026-11-23).\n`connectors/lazy-mesh/iac-runner.ts` was 1,747 lines. It is named by\ninvariant I15 and static rule D43: the five per-run sandbox profiles\n(`plan`, `show`, `apply`, `cfn`, `kube`), the `wrapIacServerSpec` call\nand the Linux `pidfd_send_signal` ENOSYS wiring are \"built only in\n`iac-runner.ts`\". That confinement is kept: nothing that builds a\nprofile or a `ServerSpec` moved.\n\n## Layout (no behaviour change)\n| file | lines | holds |\n|---|---|---|\n| `lazy-mesh/iac-runner.ts` | 1,110 (was 1,747) | routing tables\n(`IAC_TOOL_PROFILE`, `KUBE_TOOL_PROFILE`),\n`buildIacProfile`/`kindGrants`/`kubeGrants`, `iacProfileId`\n(`com.nimbus.iac-`), `spawnIacChild`, the `IacRunner` class (the one the\none `wrapIacServerSpec` spawn call with its `extensionProcessEnv` env\ncall), `routeIacTools`, and re-exports of every moved public name |\n| `iac-runner/iac-child.ts` | 212 | `IacChild`, `iacChildFromProcess`,\n`callChildTool` (per-call budget, SIGTERM-to-SIGKILL grace timers),\nstop-grace constants |\n| `iac-runner/iac-grant-ledger.ts` | 139 | Windows persisted-grants\nledger and the `IacWindowsGrants` chain (serialised DACL rewrites) |\n| `iac-runner/iac-live-children.ts` | 134 | live-children record, boot\nsweep, `liveRecordRefusal` (fail closed) |\n| `iac-runner/iac-install-reads.ts` | 101 | `installReads`,\n`isSystemOwnedDir`, vetted-install-root rules |\n| `iac-runner/iac-runner-types.ts` | 76 | `IacRunnerDeps`, `IacHost`\n(types only) |\n| `iac-runner/iac-cloud-env.ts` | 41 | granted clouds' credential\nenvironment (a function now, was a private method) |\n| `iac-runner/iac-refusals.ts`, `iac-tree.ts` | 24, 22 | fixed refusal\ntexts; tree removal |\n| `iac-runner/iac-live-children.test.ts` | 121 | new tests (module was\n79% branch) |\n\n## What stayed whole and why\n`iac-runner.ts` stays over 500 names, and the `IacRunner` class that\nholds the single spawn call and the run-lock / budget logic. This is the\nallowed gate exception; baseline entry hand-set to 1,110 (shrunk from\n1,747). I did not widen D43(d) to move any of it.\n\n## Pins and rules: none repointed\nEvery pin still reads `iac-runner.ts`, and every claim they make is\nstill true there. Red-proofs (change made, pin fails, change reverted):\n- D43(d) `iac-spawn-confined`, `wrapIacServerSpec` mention appended to\n`iac-runner/iac-child.ts`: `check-nimbus-invariants` exit 1.\n- Same rule, `KUBE_TOOL_PROFILE` appended to `iac-live-children.ts`:\nexit 1.\n- Same rule, `\"com.nimbus.iac-x\"` appended to `iac-tree.ts`: exit 1.\n- Same rule, `{ iacProfile: true }` appended to `iac-child.ts`: exit 1.\n- I1 (`i01-child-env-scoping.test.ts`, pins the one `wrapIacServerSpec`\nspawn call and its `extensionProcessEnv` env): replaced with a plain env\nobject in `iac-runner.ts`: test fails.\n- I15 (`i15-sandbox-runner.test.ts`, pins the exact `write =` list of\nevery profile): `write = [...wd]` widened to `[...wd, \"/x\"]`: test\nfails.\n- D10/policy rules and the D20 allowlist naming `iac-runner.ts` are\nunaffected (the file keeps its path and its names).\n\nTo keep two scanners green without widening them: `spawnIacChild` stays\nin `iac-runner.ts` (I1's per-file `env:` scan), and a parameter `env` of\n`installReads` was renamed `installEnv` (I1's `env:` regex).\n`IacLiveChildren` takes a `(p) => this.removeTree(p)` closure so a test\nthat replaces the runner's private `removeTree` still works.\n\n## Proof\n1. `bun run typecheck`, `typecheck:tests` (469 baselined, 0 new): pass.\n2. Public surface: every name exported from `iac-runner.ts` is still\nexported from it (re-exports from `./iac-runner/*`); `typecheck` covers\nall importers (`mesh.ts`, `registry.ts`, `user-mcp-write-deps.ts`, the\ntests).\n3. Tests (lazy-mesh, registry, `test/integration/iac`,\n`security-invariants`, `scripts/structure-audit`; 3,504 tests, 159\nfiles): JUnit before/after compared by (classname, name, status): 3,498\nvs 3,498 cases, identical, except one I1 test that failed in the\n\"before\" run only because my untracked new files were present while the\nold file was stashed (it passes after). After: 3,486 pass, 18 skip, 0\nfail.\n4. `check-nimbus-invariants.ts` exit 0; `audit:file-size` OK;\n`audit:doc-refs` and `audit:status-drift` pass inside `preflight:fast`,\nwhich passes.\n5. Istanbul coverage (line/branch): iac-runner.ts 99/91, iac-child\n100/84, iac-cloud-env 100/100, iac-grant-ledger 100/91,\niac-install-reads 95/89, iac-live-children 100/96 (was 93/79, fixed with\nthe new test file), iac-refusals 100, iac-tree 100/100.\n\nDocs: no doc names a moved function, so none changed. No release note,\nroadmap row or CHANGELOG entry (internal refactor).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-23T15:42:12Z",
-          "tree_id": "575d97a4ac20e5ead9060ce6fa94d927f23895d0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/479cfc0650b109f55d0cde832bf702d7abf61aa6"
-        },
-        "date": 1795449561269,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 187.16091704999744,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.85182709999972,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 261.3597358999974,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "658bd6b88261c106162d1e7801dd0184da6a2e74",
+          "message": "perf(embedding): move the vectors of mostly empty blocks together (#2780)\n\nContains #2772, which stops the growth; after that is merged, only the last commit is left here. Part 2 of the storage plan (B122).\n\nsqlite-vec fills only its newest block of 1,024 slots and frees a block only when its last vector is gone, but a search reads every block. The owner's index has 287 blocks where 34 would hold its vectors, and a search takes 212 ms (median).\n\n**What it does**\n\n- The embedding worker looks every 10 minutes whether it is idle, and at most once a day starts a pass. The time of the last one is kept in `_meta`.\n- A pass runs only when it can free at least 8 blocks and a quarter of all blocks. It moves the vectors of blocks that are at most 75% full into the newest one, each under the same rowid.\n- 50 vectors per immediate transaction, then a pause as long as the work took. A vector that was deleted or replaced meanwhile is skipped.\n- It checks the columns of sqlite-vec's internal tables first and does nothing on another layout.\n\n**Measured** on made-up data (15,751 vectors in 120 blocks, file database, Windows): 16 blocks after 2.6 s; median search 97 ms → 14 ms with the same 50 results; another connection that wrote all the while waited 46 ms at most.\n\n**Bounds:** `vec_items_384` and the local embedder only, because the other providers have no worker. The database file does not shrink; giving space back to the disk is a later part.\n\n**Tests:** `packages/gateway/src/embedding` (390 pass) and `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-28T15:06:54+02:00",
+          "tree_id": "e2f23cfeb90d947f4fd2ae25e476b86df504be1b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/658bd6b88261c106162d1e7801dd0184da6a2e74"
+        },
+        "date": 1798463746371,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 203.91887214999895,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.0266215999989,
             "unit": "ms"
           }
         ]
