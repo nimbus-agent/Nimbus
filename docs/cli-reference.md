@@ -382,6 +382,8 @@ nimbus status --json            # One JSON object; `--verbose` / `--drift` add k
 nimbus status --json | jq -r '.version'
 ```
 
+It also shows the size of the database, how much of it is empty when that is 100 MB or more, and any old database that a restore put aside in the backups folder. Above 2 GB, or with less than 2 GB free on the disk, it names `nimbus db compact` when that would help.
+
 `nimbus status` reads exactly three flags — `--verbose`, `--drift`, and `--json`. Any other dash-argument is silently ignored.
 
 **Folders that add nothing.** `status` names a configured folder when every pass over it found nothing, with the setting that would help (`code_index` is off by default), and names a missing folder as missing. `--json` does not carry this.

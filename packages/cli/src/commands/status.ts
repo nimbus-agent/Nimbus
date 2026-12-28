@@ -8,6 +8,7 @@ import {
   readHoneytokenNotice,
 } from "../lib/honeytoken-notice.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { storageLines } from "../lib/storage-lines.ts";
 import { getCliBasePaths } from "../paths.ts";
 
 type ConnectorHealthRow = {
@@ -328,6 +329,7 @@ export async function runStatusImpl(
     const snap = await fetchDiagSnapshot(client, verbose);
     if (snap !== null) {
       printPrFileCoverage(indexMetricsOf(snap)?.prFileCoverage);
+      for (const line of storageLines(snap.index)) console.log(line);
       if (verbose) {
         printVerboseIndexMetrics(snap);
         printVerboseConnectorHealth(snap);
