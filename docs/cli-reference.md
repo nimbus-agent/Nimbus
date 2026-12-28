@@ -1175,6 +1175,7 @@ The sixteenth built-in agent: your own activity over a window, assembled entirel
 ```bash
 nimbus standup
 nimbus standup --since 3d
+nimbus standup --all
 nimbus standup --format slack
 nimbus standup --json
 ```
@@ -1184,6 +1185,7 @@ nimbus standup --json
 | Flag | Description |
 |---|---|
 | `--since <duration>` | Lookback window (default: `24h`); accepts `<n>h` / `<n>d`, etc. Capped at **90 days** by `agents.standup` — a longer window parses locally and is then refused by the gateway. |
+| `--all` | List up to 50 entries per section instead of the newest 10. |
 | `--format <markdown\|slack\|plain>` | A text transform over the brief's own Markdown (default `markdown`) — never a re-render from the typed findings, so a synthesized rewrite's prose survives the transform. |
 | `--json` | Print the typed findings instead of the brief. |
 
@@ -1212,7 +1214,9 @@ nimbus standup --json
 
 **Slack activity is summarised by THREAD as well as by message** (`N messages across M threads`), because eleven replies in one thread is one conversation rather than eleven items of work. Only Slack messages are counted; Discord messages are not.
 
-**Entry lists are capped at 50 per lane**, so a chatty day is not handed wholesale to the synthesis model. `counts` (visible via `--json`) always carries the true pre-cap total per lane, so the truncation is recoverable.
+**Each section lists its newest 10 entries** and says how many more there are (`_and 25 more_`); `--all` lists up to 50, and so does `--json`. When the default of 10 left something out, a line on stderr names `--all`, so it is not pasted with the text; `--all` and `--json` print no such line. Other callers of `agents.standup` set the number with `perSection` (1 to 50, default 50).
+
+**`## Reviews given` lists pull requests**, each once, with the number of your reviews and the time of the newest. GitHub stores every reply in a review as a review of its own, so one pull request can have many. The single reviews are in `reviews` of `--json`. `counts` (visible via `--json`) always carries the true pre-cap total per lane, so the truncation is recoverable.
 
 **Read-only:** never triggers HITL, never makes a live connector API call. Not reachable over the local HTTP API, nor as an MCP tool, nor from ChatOps — `agents.standup` is served on the local IPC socket and is on the Tauri `ALLOWED_METHODS` allowlist (I7, since the role-packs desktop change), where the caller is the local owner. Unlike `nimbus changelog`'s exclusion, the external exclusion is not a sequencing decision: this brief is owner-scoped by construction, so an external caller cannot ask about *itself* and would instead receive the gateway owner's day. An external surface for it needs a way to establish who is asking first. It **is** eligible for `nimbus fleet`, which is a different principal — owner-configured in advance, running in-process, and about its own owner.
 

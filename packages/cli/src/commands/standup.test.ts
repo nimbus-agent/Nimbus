@@ -10,6 +10,7 @@ import {
   runStandupCommand,
   type StandupBriefLike,
   type StandupCommandDeps,
+  type StandupFetchParams,
 } from "./standup.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,6 +64,7 @@ describe("parseStandupArgs", () => {
       sinceMs: DAY_MS,
       format: "markdown",
       json: false,
+      all: false,
     });
   });
 
@@ -118,6 +120,7 @@ describe("parseStandupArgs", () => {
       sinceMs: 2 * DAY_MS,
       format: "slack",
       json: true,
+      all: false,
     });
   });
 });
@@ -127,6 +130,7 @@ describe("runStandupCommand", () => {
 
   beforeEach(() => {
     out.stdoutChunks.length = 0;
+    out.stderrChunks.length = 0;
     out.install();
   });
   afterEach(() => {
@@ -134,7 +138,7 @@ describe("runStandupCommand", () => {
   });
 
   function recordingDeps(
-    sink: { params?: { sinceMs: number } },
+    sink: { params?: StandupFetchParams },
     findings: StandupBriefLike = SAMPLE_FINDINGS,
     brief = "## Reviews given\n\n- [Review on org/web#12](https://x/1) **approved**",
   ): StandupCommandDeps {
@@ -146,19 +150,43 @@ describe("runStandupCommand", () => {
     };
   }
 
-  test("sends only sinceMs — never a person parameter", async () => {
-    const sink: { params?: { sinceMs: number } } = {};
+  test("sends the window and the list length — never a person parameter", async () => {
+    const sink: { params?: StandupFetchParams } = {};
     await runStandupCommand([], recordingDeps(sink));
     // `toStrictEqual` on the whole object, not a property check: this asserts what is ABSENT.
     // A `personId` riding along would turn an owner-scoped brief into a dossier request, which
     // is the premise `agents.standup`'s external exclusion rests on.
-    expect(sink.params).toStrictEqual({ sinceMs: DAY_MS });
+    expect(sink.params).toStrictEqual({ sinceMs: DAY_MS, perSection: 10 });
   });
 
   test("--since reaches the gateway as a duration", async () => {
-    const sink: { params?: { sinceMs: number } } = {};
+    const sink: { params?: StandupFetchParams } = {};
     await runStandupCommand(["--since", "3d"], recordingDeps(sink));
-    expect(sink.params).toStrictEqual({ sinceMs: 3 * DAY_MS });
+    expect(sink.params).toStrictEqual({ sinceMs: 3 * DAY_MS, perSection: 10 });
+  });
+
+  test.each([[["--all"]], [["--json"]], [["--all", "--json"]]])(
+    "%j asks for the gateway's own limit, and says nothing about shortening",
+    async (args) => {
+      const sink: { params?: StandupFetchParams } = {};
+      const cut = { ...SAMPLE_FINDINGS, perSection: 50, truncatedCount: 4 };
+      await runStandupCommand(args, recordingDeps(sink, cut));
+      expect(sink.params).toStrictEqual({ sinceMs: DAY_MS });
+      expect(out.stderrChunks.join("")).toBe("");
+    },
+  );
+
+  test("says on stderr that lists are shortened, only when something was left out", async () => {
+    const cut = { ...SAMPLE_FINDINGS, perSection: 10, truncatedCount: 4 };
+    await runStandupCommand([], recordingDeps({}, cut));
+    expect(out.stderrChunks.join("")).toContain("nimbus standup --all");
+    expect(out.stdoutChunks.join("")).not.toContain("--all");
+
+    out.stderrChunks.length = 0;
+    await runStandupCommand([], recordingDeps({}, { ...cut, truncatedCount: 0 }));
+    // A gateway that does not know the setting sends its long form without `perSection`.
+    await runStandupCommand([], recordingDeps({}, { ...SAMPLE_FINDINGS, truncatedCount: 4 }));
+    expect(out.stderrChunks.join("")).toBe("");
   });
 
   test("--json prints the findings object, not the brief", async () => {
