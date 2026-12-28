@@ -74,6 +74,7 @@ export function CreateWatcherDialog({ onClose, onCreated }: Readonly<CreateDialo
 
       {form.useGraphPredicate && (
         <GraphConditionBuilder
+          conditionType={form.conditionType}
           value={form.graphFields}
           onChange={form.setGraphFields}
           candidateRelations={form.candidateRelations}

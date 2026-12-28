@@ -157,10 +157,9 @@ The engine looks at the `item` rows of the condition's type that arrived or
 changed in your index since the watcher's last check, optionally filtered by
 `service`. What counts is when an item reached the index, not the item's own
 time, so an incident that is indexed late still fires. Two limits apply to the
-item's own time: it must be later than the creation of the watcher, and at most
-seven days old. A watcher fires once for each time an item has. Up
 to five matching items are returned; the first becomes the fire's summary line,
-stored on the `watcher_event` row.
+stored on the `watcher_event` row. A graph predicate is applied before the five
+are counted, so an item that satisfies it is found among any number of others.
 
 ### Graph predicates
 
@@ -181,27 +180,32 @@ people / cross-service graph (schema version 22+).
 
 ## Graph predicate example
 
-Suppose you want to be notified only about alerts that originate from items
-**owned by a specific person** in your graph — for example, alerts related to
-a repository owned by a team lead. The graph predicate JSON looks like this:
+Suppose you want to be notified only about incidents **assigned to one person**,
+for example yourself. Give an `incident_opened` watcher this graph predicate:
 
 ```json
 {
   "relation": "owned_by",
   "target": {
     "type": "person",
-    "externalId": "github:user:alice"
+    "externalId": "3fa2c1d0-…"
   }
 }
 ```
 
+`externalId` is the id the person has in your index. `nimbus people search <name>` prints it
+first on each line.
+
 The three supported `relation` values are:
 
-| Value | Meaning |
-|---|---|
-| `owned_by` | The alert item was authored, opened, or posted by the target person |
-| `upstream_of` | The alert item has a direct outgoing edge to the target entity |
-| `downstream_of` | The target entity has a direct outgoing edge to the alert item |
+| Value | Meaning | Which watchers can fire with it |
+|---|---|---|
+| `owned_by` | The item is assigned to the target person, or was authored, opened or posted by them | `incident_opened`, for the people PagerDuty names as assigned. An alert and a deployment have no such person in the index |
+| `upstream_of` | The item has a direct outgoing edge to the target entity | None: no alert, incident or deployment has such an edge |
+| `downstream_of` | The target entity has a direct outgoing edge to the item | None, for the same reason |
+
+If two people in your index are later merged into one, a watcher that names either of them
+goes on working.
 
 A graph predicate that does not parse is refused when the watcher is created. If a
 stored one fails to parse, the watcher fires closed (no
