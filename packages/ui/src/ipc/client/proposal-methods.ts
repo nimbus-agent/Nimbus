@@ -7,6 +7,8 @@ import { parseError } from "./replies";
 
 const REFUSALS: Readonly<Record<string, string>> = {
   ERR_APPROVE_BUSY: "Another approval is open. Finish that one first.",
+  ERR_APPROVE_RUNNING:
+    "The action you approved before is not finished yet. Answer its confirmation if one is open, or wait until it is done.",
   ERR_APPROVE_NOT_WAITING: "This proposal is no longer waiting. Nothing was run.",
   ERR_APPROVE_TOO_LONG:
     "This action is too long to read in the app's dialogs. Approve it in a terminal, or decline it. With approve_in set to desktop it can only be declined.",

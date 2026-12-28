@@ -109,9 +109,9 @@ mutex is taken over. Proven by `test/integration/platform/sandbox/win32-dacl-loc
   moot). The grant policy is now exactly the leaf plus explicit `--grant-read`/
   `--grant-write` paths; ancestors of `--cwd` are never touched.
 
-  **Consequence, measured rather than assumed: Bun cannot currently run as a sandboxed
-  child through this helper at all**, independent of where `--cwd` lives or whether a
-  `package.json` sits in the leaf. A `--cwd` nested under `%LOCALAPPDATA%`
+  **Consequence: a sandboxed Bun child loads code only from a path it may write**, because Bun
+  opens each module asking for `FILE_WRITE_ATTRIBUTES` (`docs/sandbox.md`, known limitation).
+  The error below was first read as a startup failure, which that section records as wrong: A `--cwd` nested under `%LOCALAPPDATA%`
   (`...\Nimbus\extensions\<ext>\workdir`, the production shape — not a shallow path, which
   hid this from an earlier design spike), with a minimal `package.json` placed directly in
   that leaf and zero ancestor grants, produced this from a real spawn:
@@ -136,7 +136,7 @@ mutex is taken over. Proven by `test/integration/platform/sandbox/win32-dacl-loc
   only a single command-line string that the child's CRT re-splits. Naive
   `"arg1" "arg2"` quoting corrupts two reachable cases: an argument containing a literal
   double quote (a user-registered MCP server's `args_json` can carry one — see
-  `connectors/lazy-mesh/user-mcp-store.ts`), and an argument ending in a backslash (any
+  `connectors/user-mcp-store.ts`), and an argument ending in a backslash (any
   Windows directory path, e.g. `C:\dir\`), which would otherwise escape the closing quote
   and swallow the next argument. The helper implements the exact inverse of
   `CommandLineToArgvW`'s parsing rules: a run of backslashes is literal unless it precedes
@@ -202,4 +202,4 @@ honors the analogous env var the same way (`linux.ts`'s `HELPER_PATH`).
 
 ## Design
 
-See `docs/sandbox.md` and the PR 1 design spec §4 Windows.
+See `docs/sandbox.md` § Windows.

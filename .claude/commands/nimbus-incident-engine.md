@@ -61,8 +61,8 @@ themselves (b), runbooks run one owner-asked step at a time (c). Most mistakes a
 `ipc/incident-rpc.ts` (params in `incident-rpc-params.ts`) serves `incident.list|get|assemble|timeline|investigate|proposals|remediate|dryRun|undo|advisory|advisorySet|debt|findings|runbooks|runbookRun|runbookDone`;
 `incident-update-rpc.ts` `incident.update|updateSend|updateQueue`, `investigation-rpc.ts` `incident.investigateLive`. Every handler serves only a connection that DECLARED `cli` or `ui`; the `incident`
 namespace is off the LAN (`FORBIDDEN_OVER_LAN`) and mostly off the Tauri allowlist (renderer: the five reads only, I7). CLI:
-`packages/cli/src/commands/incident*.ts` (`incident.ts`, `incident-remediate.ts`, `incident-runbook.ts`, `incident-update.ts`, `incident-postmortem.ts`, `incident-debt.ts`), `oncall-pushed.ts`.
-Config: `[incident]` (`enabled`, `severities`, `bigeye_sla_statuses`, `retention_days`, `anomaly_z`, scribe) in `config/incident-toml.ts`; docs `docs/cli-reference.md` § `nimbus incident`.
+`packages/cli/src/commands/incident*.ts` (`incident.ts`, `incident-remediate.ts`, `incident-runbook.ts`, `incident-update.ts`, `incident-postmortem.ts`, `incident-debt-format.ts`), `oncall-pushed.ts`.
+Config: `[incident]` (`enabled`, `severities`, `bigeye_sla_statuses`, `retention_days`, `anomaly_z`, scribe) in `config/incident-toml.ts`, `incident-predict-toml.ts` (`anomaly_z`) and `incident-scribe-toml.ts` (scribe); docs `docs/cli-reference.md` § `nimbus incident`.
 
 ## Static D46
 

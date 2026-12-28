@@ -319,3 +319,37 @@ describe("investigateRecord", () => {
     expect(JSON.stringify(run(d, recordId))).toBe(JSON.stringify(run(d, recordId)));
   });
 });
+
+describe("what investigate says it did not see", () => {
+  test("a window with as many Sentry issues as the scan reads says older ones may be missing", async () => {
+    const { d, recordId } = await seed();
+    d.run("BEGIN");
+    for (let i = 0; i < INVESTIGATE_SENTRY_SCAN_CAP; i += 1) {
+      writeSentryIssue(d, { id: `S${String(i)}`, firstSeenMs: T0, lastSeenMs: T0 + i });
+    }
+    d.run("COMMIT");
+    const inv = run(d, recordId);
+    expect(inv?.sentry.scanCapped).toBe(true);
+    expect(inv?.gaps.find((g) => g.code === "sentry_scan_capped")?.detail).toContain(
+      "older ones may be missing",
+    );
+  });
+
+  test("the window of a closed incident ends when it closed, not now", async () => {
+    const d = createMemoryIndexDb();
+    dbs.push(d);
+    const closedAt = T0 + HOUR;
+    const item = writePagerdutyIncident(
+      d,
+      { id: "DONE", openedAtMs: T0, priority: "P1", status: "resolved", resolvedAtMs: closedAt },
+      resolver,
+    );
+    await engineFor(d).assembleNow(item);
+    const recordId = (d.query("SELECT id FROM incident_record").get() as { id: string }).id;
+    writeSentryIssue(d, { id: "DURING", firstSeenMs: T0, lastSeenMs: closedAt });
+    writeSentryIssue(d, { id: "AFTER", firstSeenMs: T0, lastSeenMs: closedAt + 1 });
+    const inv = run(d, recordId);
+    expect(inv?.span.toMs).toBe(closedAt);
+    expect(inv?.sentry.rows.map((r) => r.itemId)).toEqual(["sentry:DURING"]);
+  });
+});

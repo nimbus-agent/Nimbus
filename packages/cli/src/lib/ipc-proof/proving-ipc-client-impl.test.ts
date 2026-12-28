@@ -80,6 +80,17 @@ describe("ProvingIpcClient", () => {
     expect(fake.methods()).toEqual(["session.prove"]);
   });
 
+  test.each([null, { proven: false }, { proven: "true" }, {}])(
+    "a proveClient answer that is not proven:true (%j) → refused, and the secret is not sent",
+    async (proveClientResult) => {
+      const { fake, client } = await setup({ serverKey: newNonce(), proveClientResult });
+      const e = await proofError(client.call("vault.set", { key: "k", value: SECRET }));
+      expect(e.kind).toBe("refused");
+      expect(fake.methods()).toEqual(["session.prove", "session.proveClient"]);
+      expect(fake.received()).not.toContain(SECRET);
+    },
+  );
+
   test("a gateway with no proof key → unavailable, pointing at its log", async () => {
     const { fake, client } = await setup({
       serverKey: newNonce(),

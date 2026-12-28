@@ -12,15 +12,15 @@ One-liner that downloads the verify helper, **unblocks the Zone.Identifier** (se
 
 ```powershell
 # Replace <ver>
-Invoke-WebRequest -Uri https://github.com/nimbus-agent/Nimbus/releases/download/v<ver>/nimbus-headless-windows-x64.zip -OutFile nimbus-headless.zip
+Invoke-WebRequest -Uri https://github.com/nimbus-agent/Nimbus/releases/download/v<ver>/nimbus-headless-windows-x64.zip -OutFile nimbus-headless-windows-x64.zip
 Invoke-WebRequest -Uri https://github.com/nimbus-agent/Nimbus/releases/download/v<ver>/nimbus-verify.ps1       -OutFile nimbus-verify.ps1
 Unblock-File -Path .\nimbus-verify.ps1                              # removes the Zone.Identifier marker from the downloaded .ps1
 .\nimbus-verify.ps1 -Version <ver>                                  # ✅ signature + hash
-Expand-Archive -Path nimbus-headless.zip -DestinationPath .\nimbus  # extract binaries + README + LICENSE
+Expand-Archive -Path nimbus-headless-windows-x64.zip -DestinationPath .\nimbus  # extract binaries + README + LICENSE
 cd nimbus
-.\nimbus-gateway-windows-x64.exe                                    # Start the Gateway
+.\nimbus-gateway.exe                                                # Start the Gateway
 # In a new PowerShell window:
-.\nimbus-cli-windows-x64.exe --help
+.\nimbus.exe --help
 ```
 
 **About `Unblock-File`:** Windows attaches a Zone.Identifier NTFS alternate-data-stream to any `.ps1` downloaded from the internet. With the default `RemoteSigned` execution policy, PowerShell refuses to run such scripts until they're unblocked. `Unblock-File` removes the marker for one specific file without changing any global policy — preferred over `Set-ExecutionPolicy Bypass`, which lowers the guard more broadly than needed.
@@ -33,16 +33,16 @@ If you prefer clicking through the UI:
 
 1. Download the `.zip` from the [GitHub Release page](https://github.com/nimbus-agent/Nimbus/releases).
 2. Right-click the downloaded `.zip` → **Extract All…** → pick a destination → **Extract**.
-3. In the extracted folder, **double-click** `nimbus-gateway-windows-x64.exe`.
+3. In the extracted folder, **double-click** `nimbus-gateway.exe`.
 4. SmartScreen shows: *"Windows protected your PC. Microsoft Defender SmartScreen prevented an unrecognized app from starting."* → **More info** → **Run anyway**.
 5. A terminal window launches the Gateway. Leave it running.
-6. Open a new PowerShell window: `.\nimbus-cli-windows-x64.exe --help`.
+6. Open a new PowerShell window: `.\nimbus.exe --help`.
 
 **Why "More info → Run anyway"?** SmartScreen's default primary button is "Don't run" — designed to protect users who clicked a phishing link. The "More info" disclosure reveals the bypass button for the case where you intentionally downloaded an unsigned binary you trust.
 
 ## Defender Exclusion Guidance
 
-Microsoft Defender's heuristic engine **may** flag `nimbus-gateway-windows-x64.exe` on first run. This is because the Bun compiler produces a **single-file packed executable** — a characteristic shared with some malware families, which Defender's heuristics pattern-match on. There is nothing malicious about the binary; you can confirm this by verifying its hash against `SHA256SUMS.asc`.
+Microsoft Defender's heuristic engine **may** flag `nimbus-gateway.exe` on first run. This is because the Bun compiler produces a **single-file packed executable** — a characteristic shared with some malware families, which Defender's heuristics pattern-match on. There is nothing malicious about the binary; you can confirm this by verifying its archive's hash against `SHA256SUMS` (signed by `SHA256SUMS.asc`).
 
 Two options:
 
@@ -55,7 +55,7 @@ Two options:
 
 ### "This app can't run on your PC"
 
-Wrong architecture. Nimbus v0.1.0 only ships a Windows x64 binary. On Windows on ARM, you can use the x64 binary under emulation (included on Windows 11 ARM).
+Wrong architecture. Nimbus only ships a Windows x64 binary. On Windows on ARM, you can use the x64 binary under emulation (included on Windows 11 ARM).
 
 ### PowerShell execution policy blocks `nimbus-verify.ps1`
 

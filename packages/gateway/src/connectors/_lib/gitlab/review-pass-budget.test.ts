@@ -5,7 +5,6 @@ import { registerConnectorMeshSyncables } from "../../../platform/assemble-sync-
 import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
 import type { Syncable, SyncContext } from "../../../sync/types.ts";
 import { createGitlabSyncable } from "../../gitlab-sync.ts";
-import type { LazyConnectorMesh } from "../../lazy-mesh/index.ts";
 import {
   child,
   cursor,
@@ -332,21 +331,20 @@ describe("the snapshot interval", () => {
 
   test("the production registration hands the interval to the GitLab syncable", async () => {
     const out: Syncable[] = [];
-    const mesh = new Proxy(
-      {},
-      { get: () => () => Promise.resolve() },
-    ) as unknown as LazyConnectorMesh;
     let asked = 0;
-    registerConnectorMeshSyncables({ register: (s) => void out.push(s) }, mesh, {
-      db: new Database(":memory:"),
-      pagerdutyMaxPagesPerSync: 1,
-      workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
-      discordHistoryDays: 90,
-      briefingSnapshotIntervalMinutes: () => {
-        asked += 1;
-        return 240;
+    registerConnectorMeshSyncables(
+      { register: (s) => void out.push(s) },
+      {
+        db: new Database(":memory:"),
+        pagerdutyMaxPagesPerSync: 1,
+        workdayConfig: DEFAULT_NIMBUS_WORKDAY_TOML,
+        discordHistoryDays: 90,
+        briefingSnapshotIntervalMinutes: () => {
+          asked += 1;
+          return 240;
+        },
       },
-    });
+    );
     const gitlab = out.find((s) => s.serviceId === "gitlab");
     const { ctx } = setup();
     route([mrHit(9)]);

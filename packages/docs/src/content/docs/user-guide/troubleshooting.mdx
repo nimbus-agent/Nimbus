@@ -19,18 +19,16 @@ nimbus doctor
 
 **What it checks:**
 
-- **Bun version** — confirms Bun ≥ 1.2 is installed.
+- **Bun version** — only when you run Nimbus from source: confirms Bun ≥ 1.2. An installed binary carries its own Bun and prints nothing here.
 - **Vault** — on Linux, verifies `secret-tool` is on PATH; on Windows and macOS, confirms the OS-native store is reachable.
 - **Gateway process** — checks that the Gateway is running and that the IPC socket is reachable.
-- **Config** — calls `config.validate` to surface any schema errors or warnings in `nimbus.toml`.
+- **Config** — reports a `nimbus.toml` that is missing or cannot be read. It also warns about tables and keys that nothing reads; those warnings do not change the exit code.
 - **Index** — reports the total number of indexed items; warns if the count is zero (meaning the initial sync has not yet completed).
 - **Connector health** — lists every registered connector with its current health state.
 
 **Representative output:**
 
 ```
-Runtime: Bun 1.2.14
-[ok] Bun version meets minimum.
 Data dir: C:\Users\alice\AppData\Local\Nimbus\data
 Gateway state file: C:\Users\alice\AppData\Local\Nimbus\data\gateway.json
 [ok] Vault: OS-native store (win32) — no Linux secret-tool check.
@@ -43,7 +41,7 @@ Connector health:
   [warn] jira: degraded
 ```
 
-Exit code 0 = all green. 1 = warnings only. 2 = at least one failure.
+Exit code 0 = all green. 1 = warnings, or a connector shown as `[fail]`. 2 = at least one other failure.
 
 ---
 
@@ -56,7 +54,7 @@ nimbus diag             # pretty-printed JSON to stdout
 nimbus diag --json      # same (explicit flag)
 ```
 
-The snapshot includes vault status, active profile, the full connector list with health state and last-sync timestamp, index metrics (item counts, embedding coverage, DB size on disk), and recent errors.
+The snapshot includes the Gateway version and uptime, each connector's health, index metrics, embedding and vector-search status, pending approvals, watchers, the last ten audit rows (without their payloads), extension and sandbox status, and the configuration layers.
 
 **For bug reports:**
 
@@ -70,11 +68,11 @@ Attach `diag.json` when filing an issue at [github.com/nimbus-agent/Nimbus/issue
 
 ```bash
 nimbus diag slow-queries                   # last 50 queries that exceeded the threshold
-nimbus diag slow-queries --limit 20        # top 20
+nimbus diag slow-queries --limit 20        # at most 20
 nimbus diag slow-queries --since 24h       # last 24 hours only
 ```
 
-The default slow-query threshold is 100 ms. Queries are logged to the `query_latency_log` table in the index. If you see recurring slow queries, run `nimbus db verify` next.
+The slow-query threshold is 500 ms. Slow queries are logged to the `slow_query_log` table in the index. If you see recurring slow queries, run `nimbus db verify` next.
 
 ---
 
@@ -92,7 +90,7 @@ nimbus db verify
 |---|---|
 | `integrity_check` | SQLite page-level corruption (`PRAGMA integrity_check`) |
 | `fts5_consistency` | FTS5 shadow table consistency (the internal `integrity-check` command) |
-| `vec_rowid_mismatch` | `vec_items_384` row count vs `embedding_chunk` row count |
+| `vec_rowid_mismatch` | Rows in each vector table vs `embedding_chunk` rows of the same dimension |
 | `orphaned_sync_tokens` | `sync_state` rows with no matching `scheduler_state` entry |
 | `schema_version` | Latest `_schema_migrations` row vs expected target version |
 | `foreign_key_integrity` | `PRAGMA foreign_key_check` |
@@ -105,23 +103,22 @@ Run `nimbus db verify` after any unexpected shutdown or if `nimbus doctor` repor
 
 ## Repair: `nimbus db repair`
 
-When `nimbus db verify` reports findings, `nimbus db repair` runs targeted recovery actions. It will not make destructive changes without explicit confirmation.
+When `nimbus db verify` reports findings, `nimbus db repair` runs targeted recovery actions. It changes the index, so it needs `--yes`. There is no preview: run `nimbus db verify` first.
 
 ```bash
-nimbus db repair          # shows what would be done, prompts before each action
-nimbus db repair --yes    # runs all applicable actions without prompting
+nimbus db repair --yes    # runs every applicable action
 ```
 
 **Repair actions:**
 
 | Finding | Action taken |
 |---|---|
-| `vec_rowid_mismatch` | Deletes orphaned `vec_items_384` rows; resets affected connector cursors so embeddings re-queue |
+| `vec_rowid_mismatch` | Deletes orphaned vector rows; resets every connector's sync cursor |
 | `fts5_consistency` | Rebuilds the FTS5 index (`INSERT INTO item_fts(item_fts) VALUES('rebuild')`) |
 | `orphaned_sync_tokens` | Deletes `sync_state` rows whose connector is no longer registered |
 | `foreign_key_integrity` | Cascade-deletes rows that violate foreign-key constraints |
 
-Every repair action is written to the `audit_log` table with `action = 'db.repair'`. You can review repair history with `nimbus audit verify`.
+Each repair run is written to the `audit_log` table with `action_type = 'db.repair'`. `nimbus audit` lists recent rows.
 
 ---
 
@@ -133,9 +130,8 @@ The Gateway takes an automatic pre-migration backup before it upgrades the schem
 nimbus db snapshot                  # take a manual snapshot now
 nimbus db snapshots list            # list manual snapshots
 nimbus db backups list              # list automatic pre-migration backups
-nimbus db restore <snapshot-path>   # restore from a snapshot file
-nimbus db prune                     # remove old snapshots (prompts before deleting)
-nimbus db prune --yes               # prune without prompting
+nimbus db restore <snapshot-path> --yes    # restore from a snapshot file (run `nimbus stop` first)
+nimbus db snapshots prune --yes            # remove old snapshots (--keep-last N)
 ```
 
 Snapshots live in `<dataDir>/snapshots/` and pre-migration backups in `<dataDir>/backups/`. See [Log locations](#log-locations) below for the platform-specific `dataDir`.
@@ -179,8 +175,11 @@ The desktop app keeps its own plain-text log, `Nimbus.log`: what the app did aro
 Log lines are newline-delimited JSON (Pino format). To read them in a readable form:
 
 ```bash
-# macOS / Linux
-cat "$(nimbus diag --json | jq -r '.logDir')/gateway-$(date +%Y-%m-%d).log" | npx pino-pretty
+# macOS
+cat ~/Library/Application\ Support/Nimbus/logs/gateway-$(date +%Y-%m-%d).log | npx pino-pretty
+
+# Linux
+cat ~/.local/share/nimbus/logs/gateway-$(date +%Y-%m-%d).log | npx pino-pretty
 
 # Windows PowerShell
 Get-Content "$env:LOCALAPPDATA\Nimbus\data\logs\gateway-$(Get-Date -Format 'yyyy-MM-dd').log"
@@ -208,7 +207,7 @@ Include the output of:
 nimbus diag --json > diag.json
 ```
 
-The JSON snapshot contains vault status, connector health, index metrics, and recent errors — everything needed to diagnose most problems without back-and-forth.
+The JSON snapshot contains connector health, index metrics and configuration layers, which answers most first questions.
 
 Do **not** include log files in a public issue unless you have reviewed them for sensitive data; the logger redacts credentials, but your log lines may contain file paths or message previews that you prefer to keep private.
 

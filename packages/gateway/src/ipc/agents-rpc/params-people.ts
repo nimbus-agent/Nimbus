@@ -1,5 +1,6 @@
 import type { OwnershipInput } from "../../agents/_lib/ownership-types.ts";
 import { MAX_SINCE_MS as MAX_NEGOTIATE_SINCE_MS } from "../../agents/negotiate.ts";
+import { STANDUP_CATEGORY_CAP } from "../../agents/standup.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 import { AgentsRpcError } from "./_shared.ts";
 import { MAX_FILE_LEN, MAX_SERVICE_LEN, MAX_SINCE_MS, MIN_FILE_LEN } from "./limits.ts";
@@ -11,18 +12,33 @@ import {
 } from "./params-common.ts";
 
 /**
- * `agents.standup` takes only a window. There is deliberately no `--person`/`personId` parameter:
+ * `agents.standup` takes a window and a list length. There is deliberately no `--person`/`personId` parameter:
  * the brief is scoped to the LOCAL OWNER, resolved from local state, and a caller-supplied person
  * would turn a personal standup into `negotiate --person` — the dossier-builder shape that keeps
  * `agents.negotiate` off every external surface and out of the fleet. `[user] me_person_id` is the
  * one way to change who this is about, and it is owner-written config rather than a request field.
  */
-export function requireStandupParams(params: unknown): { sinceMs?: number } {
+export function requireStandupParams(params: unknown): { sinceMs?: number; perSection?: number } {
   requireObjectPayload(params, "agents.standup");
-  const p = params as { sinceMs?: unknown };
-  const out: { sinceMs?: number } = {};
+  const p = params as { sinceMs?: unknown; perSection?: unknown };
+  const out: { sinceMs?: number; perSection?: number } = {};
   const sinceMs = optionalSinceMs(p.sinceMs, MAX_SINCE_MS, "90 days");
   if (sinceMs !== undefined) out.sinceMs = sinceMs;
+  const { perSection } = p;
+  if (perSection !== undefined) {
+    if (
+      typeof perSection !== "number" ||
+      !Number.isInteger(perSection) ||
+      perSection < 1 ||
+      perSection > STANDUP_CATEGORY_CAP
+    ) {
+      throw new AgentsRpcError(
+        -32602,
+        `perSection must be an integer from 1 to ${String(STANDUP_CATEGORY_CAP)}`,
+      );
+    }
+    out.perSection = perSection;
+  }
   return out;
 }
 

@@ -19,7 +19,7 @@ profiles share them.
 ## Concept
 
 A workflow definition is a JSON or YAML file with a `steps` array. Each step
-has a `run` field — a plain-English instruction that the agent executes as
+usually has a `run` field — a plain-English instruction that the agent executes as
 a conversational turn — and an optional `label` and `continueOnError` flag.
 
 ```yaml
@@ -124,8 +124,7 @@ then decide whether to restructure the workflow or proceed.
 
 HITL consent applies step-by-step. If step 3 calls a gated tool (for example,
 sending a Slack message), the executor pauses and surfaces a consent prompt
-before sending. Your approval or rejection is recorded in the audit log and
-on the `workflow_run_step` row.
+before sending. Your approval or rejection is recorded in the audit log.
 
 **`--no-ttv` flag:** If you want the workflow to fail fast rather than pause
 for consent, pass `--no-ttv`. The CLI does a dry run first, checks whether
@@ -154,7 +153,8 @@ nimbus workflow delete yesterday-prs
 
 Each run produces a `workflow_run` record in the local index with:
 
-- `status` — `running`, `done`, `error`, `preview` (dry run)
+- `status` — `running`, `done`, `error`, `preview` (dry run), `cancelled`,
+  `blocked_on_approval` or `abandoned`
 - `started_at` / `finished_at` — timestamps
 - `dry_run` — whether this was a preview run
 - Per-step `workflow_run_step` rows tracking label, status, and output
@@ -172,18 +172,15 @@ link to the audit entry.
 
 ## Built-in agent commands
 
-Several built-in agents ship as top-level CLI commands. They use the same
-workflow runner and conversational agent under the hood, but do not require
-you to author a YAML file first:
+These commands talk to the agent directly and do not need a workflow file:
 
 | Command | What it does |
 |---|---|
 | `nimbus ask <question>` | Single-turn conversational query |
 | `nimbus repl` | Interactive multi-turn REPL session |
 
-Built-in structured agents (meeting prep, on-call briefing, standups) are
-planned for a future phase and will appear as additional top-level commands.
-Watch the [roadmap](https://nimbus-agent.dev/) for updates.
+Structured [built-in agents](/user-guide/agents/), such as `nimbus standup` and
+`nimbus oncall`, are separate top-level commands.
 
 ---
 
@@ -193,7 +190,7 @@ Watch the [roadmap](https://nimbus-agent.dev/) for updates.
   <LinkCard
     title="Watchers"
     href="/user-guide/watchers/"
-    description="Trigger automated runs when indexed data matches a condition."
+    description="Get notified when indexed data matches a condition."
   />
   <LinkCard
     title="Profiles"

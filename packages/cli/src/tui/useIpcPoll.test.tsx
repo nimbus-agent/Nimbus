@@ -6,6 +6,7 @@ import React from "react";
 
 import { IpcContext, type IpcContextValue } from "./ipc-context.ts";
 import { StubIpcClient } from "./test-helpers/stub-client.ts";
+import { waitFor } from "./testing/wait-for.ts";
 import { useIpcPoll } from "./useIpcPoll.ts";
 
 function ctxValue(client: StubIpcClient): IpcContextValue {
@@ -52,13 +53,13 @@ function Harness({
   readonly method: string;
   readonly onData: (data: unknown) => void;
 }): React.JSX.Element {
-  const state = useIpcPoll<unknown>(method, 50, "idle");
+  const state = useIpcPoll<unknown>(method, 50, false);
   React.useEffect(() => {
-    if (state.data !== null) {
+    if (state.data !== undefined) {
       onData(state.data);
     }
   }, [state.data, onData]);
-  return <Text>{state.data === null ? "loading" : "ok"}</Text>;
+  return <Text>{state.data === undefined ? "loading" : "ok"}</Text>;
 }
 
 describe("useIpcPoll", () => {
@@ -99,7 +100,7 @@ describe("useIpcPoll", () => {
   test("paused when mode is 'disconnected'", async () => {
     const stub = new StubIpcClient({ results: { "test.method": { ok: true } } });
     function PausedHarness(): React.JSX.Element {
-      useIpcPoll<unknown>("test.method", 50, "disconnected");
+      useIpcPoll<unknown>("test.method", 50, true);
       return <Text>paused</Text>;
     }
     const { unmount } = render(
@@ -117,7 +118,7 @@ describe("useIpcPoll", () => {
       errors: { "test.method": new Error("socket down") },
     });
     function ErrorHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("test.method", 50, "idle");
+      const r = useIpcPoll<unknown>("test.method", 50, false);
       return <Text>{r.error === null ? "no-error" : "error"}</Text>;
     }
     const { lastFrame, unmount } = render(
@@ -142,7 +143,7 @@ describe("useIpcPoll", () => {
     let capturedError: Error | null = null;
 
     function NonErrorHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("any.method", 50, "idle");
+      const r = useIpcPoll<unknown>("any.method", 50, false);
       React.useEffect(() => {
         if (r.error !== null) {
           capturedError = r.error;
@@ -164,27 +165,47 @@ describe("useIpcPoll", () => {
     unmount();
   });
 
-  test("stale is true when mode is disconnected", async () => {
-    const stub = new StubIpcClient({ results: { "test.method": { ok: true } } });
-    let capturedStale: boolean | null = null;
-
+  test("stale needs data: with none, a disconnected gateway is not stale", () => {
+    const stub = new StubIpcClient();
     function StaleHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("test.method", 50, "disconnected");
-      React.useEffect(() => {
-        capturedStale = r.stale;
-      }, [r.stale]);
+      const r = useIpcPoll<unknown>("test.method", 50, true);
       return <Text>{r.stale ? "stale" : "fresh"}</Text>;
     }
-
     const { lastFrame, unmount } = render(
       <IpcContext.Provider value={ctxValue(stub)}>
         <StaleHarness />
       </IpcContext.Provider>,
     );
+    expect(lastFrame()).toContain("fresh");
+    unmount();
+  });
 
-    await new Promise((r) => setTimeout(r, 20));
-    expect(lastFrame()).toContain("stale");
-    expect(capturedStale).toBe(true);
+  test("data is stale once the gateway is gone, and when a later call fails", async () => {
+    let fail = false;
+    const client = makeClient(async () => {
+      if (fail) throw new Error("down");
+      return null;
+    });
+    function Gone({ gone }: { readonly gone: boolean }): React.JSX.Element {
+      const r = useIpcPoll<unknown>("test.method", 10, gone);
+      // An answer of `null` is an answer: it is not "still loading".
+      const data = r.data === undefined ? "no-data" : "data";
+      return <Text>{`${data} ${r.stale ? "stale" : "fresh"}`}</Text>;
+    }
+    const tree = (gone: boolean): React.JSX.Element => (
+      <IpcContext.Provider value={rawCtxValue(client)}>
+        <Gone gone={gone} />
+      </IpcContext.Provider>
+    );
+    const { lastFrame, rerender, unmount } = render(tree(false));
+    await waitFor(() => lastFrame() === "data fresh");
+    rerender(tree(true));
+    await waitFor(() => lastFrame() === "data stale");
+    rerender(tree(false));
+    await waitFor(() => lastFrame() === "data fresh");
+    fail = true;
+    await waitFor(() => lastFrame() === "data stale");
+    expect(lastFrame()).toBe("data stale");
     unmount();
   });
 
@@ -193,7 +214,7 @@ describe("useIpcPoll", () => {
     let capturedStale: boolean | null = null;
 
     function FreshHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("test.method", 200, "idle");
+      const r = useIpcPoll<unknown>("test.method", 200, false);
       React.useEffect(() => {
         capturedStale = r.stale;
       }, [r.stale]);
@@ -243,13 +264,13 @@ describe("useIpcPoll", () => {
     let dataWasSet = false;
 
     function SlowHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("slow.method", 10000, "idle");
+      const r = useIpcPoll<unknown>("slow.method", 10000, false);
       React.useEffect(() => {
-        if (r.data !== null) {
+        if (r.data !== undefined) {
           dataWasSet = true;
         }
       }, [r.data]);
-      return <Text>{r.data === null ? "waiting" : "got-data"}</Text>;
+      return <Text>{r.data === undefined ? "waiting" : "got-data"}</Text>;
     }
 
     const { unmount } = render(
@@ -282,7 +303,7 @@ describe("useIpcPoll", () => {
     let errorWasSet = false;
 
     function SlowErrorHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("slow.method", 10000, "idle");
+      const r = useIpcPoll<unknown>("slow.method", 10000, false);
       React.useEffect(() => {
         if (r.error !== null) {
           errorWasSet = true;
@@ -323,14 +344,14 @@ describe("useIpcPoll", () => {
     let lastData: unknown = null;
 
     function ToggleHarness(): React.JSX.Element {
-      const r = useIpcPoll<unknown>("toggle.method", 100, "idle");
+      const r = useIpcPoll<unknown>("toggle.method", 100, false);
       React.useEffect(() => {
         lastError = r.error;
       }, [r.error]);
       React.useEffect(() => {
         lastData = r.data;
       }, [r.data]);
-      return <Text>{r.error !== null ? "err" : r.data !== null ? "ok" : "wait"}</Text>;
+      return <Text>{r.error !== null ? "err" : r.data !== undefined ? "ok" : "wait"}</Text>;
     }
 
     const { unmount } = render(

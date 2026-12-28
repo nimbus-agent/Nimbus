@@ -17,7 +17,7 @@ This is a **filesystem-only** connector — no network call, no remote credentia
 
 ## Authenticate
 
-No credential. The Gateway discovers vaults by walking each `[[filesystem.roots]]` path for a `.obsidian/` marker directory and exposes the discovered vault list to the MCP server as `OBSIDIAN_VAULT_PATHS_JSON` (a JSON array of absolute paths).
+No credential. The Gateway discovers vaults by walking each `[[filesystem.roots]]` path for a `.obsidian/` marker directory and passes the configured root paths to the MCP server as `OBSIDIAN_VAULT_PATHS_JSON` (a JSON array), which finds the vaults under them.
 
 ## Read tools (no HITL)
 

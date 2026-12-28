@@ -89,6 +89,7 @@ describe("parseLivenessFile", () => {
       { generatedAt: "2026-11-01" },
       { generatedAt: "2026-11-01T00:00:00+02:00" },
       { generatedAt: "2026-02-30T00:00:00Z" },
+      { generatedAt: "2026-13-01T00:00:00Z" },
       { generatedAt: "2026-11-01T00:00:00.1234Z" },
       { nimbusVersion: "10.15" },
       { nimbusVersion: "v10.15.0" },

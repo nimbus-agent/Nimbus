@@ -9,6 +9,7 @@ import {
   linearProjectMetadata,
   PROJECTS_QUERY,
   parseProjectsConnection,
+  runLinearProjectsPass,
   upsertLinearProject,
 } from "./linear-projects.ts";
 import { TICKET_META_VERSION } from "./ticket-depth.ts";
@@ -139,5 +140,30 @@ describe("parseProjectsConnection", () => {
     ["a node without a name", ok([{ id: "i" }])],
   ])("refuses %s", (_label, data) => {
     expect(() => parseProjectsConnection(data)).toThrow();
+  });
+});
+
+describe("runLinearProjectsPass time budget", () => {
+  test("out of time after a page: that page is kept and nothing is deleted", async () => {
+    const db = createMemoryIndexDb();
+    const ctx = syncTestContext(db, createStubVault({ "linear.api_key": "k" }), "linear");
+    upsertLinearProject(ctx, { ...BASE, id: "older" }, 5);
+    let clock = 0;
+    let pages = 0;
+    const result = await runLinearProjectsPass(
+      ctx,
+      async () => {
+        pages += 1;
+        clock += 24 * 60 * 60 * 1000;
+        return { projects: { nodes: [BASE], pageInfo: { hasNextPage: true, endCursor: "c" } } };
+      },
+      () => clock,
+    );
+    expect(result).toEqual({ upserted: 1, complete: false });
+    expect(pages).toBe(1);
+    expect(db.query("SELECT external_id FROM item ORDER BY external_id").all()).toEqual([
+      { external_id: BASE.id },
+      { external_id: "older" },
+    ]);
   });
 });
