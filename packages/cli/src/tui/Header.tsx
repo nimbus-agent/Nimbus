@@ -11,7 +11,8 @@ interface Props {
 
 function modelText(model: ModelName): string {
   const place = placeOf(model);
-  return ` · ${stripTerminalText(model.name)}${place === undefined ? "" : ` (${place})`}`;
+  const where = place === undefined ? "" : ` (${place})`;
+  return ` · ${stripTerminalText(model.name)}${where}`;
 }
 
 export function Header({ version, model }: Props): React.JSX.Element {

@@ -1,11 +1,25 @@
 /** Where a running answer can be cut: after a blank line outside code, and after a closed fence. */
 
-const OPENING = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/u;
+const OPENING = /^ {0,3}(`{3,}|~{3,})/u;
 
 /** The marker a line opens a code fence with, or `null`. */
 export function fenceOpening(line: string): string | null {
   const found = OPENING.exec(line);
-  return found === null ? null : (found[1] ?? found[2] ?? null);
+  const marker = found?.[1];
+  if (found === null || marker === undefined) {
+    return null;
+  }
+  // A backtick after the marker makes it code inside a line.
+  const inline = marker.startsWith("`") && line.includes("`", found[0].length);
+  return inline ? null : marker;
+}
+
+export function withoutLastNewlines(text: string): string {
+  let end = text.length;
+  while (text.charAt(end - 1) === "\n") {
+    end -= 1;
+  }
+  return text.slice(0, end);
 }
 
 export function closesFence(line: string, fence: string): boolean {
