@@ -48,7 +48,7 @@ Closes #
 
 <!-- Describe what you tested and how. Include platform(s) tested if relevant. -->
 
-<!-- Desktop E2E (Tauri + Playwright) on PRs: add the `ci:e2e-desktop` label to run the optional Ubuntu job after `pr-quality`. -->
+<!-- Desktop build check on PRs: add the `ci:e2e-desktop` label to run the optional Ubuntu job after `pr-quality`. It builds the app and checks that the sidecars are in it and the packaged CLI and gateway run. It opens no window. -->
 
 ## Screenshots / Output
 

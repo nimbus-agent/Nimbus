@@ -15,7 +15,7 @@ The New Relic connector indexes APM applications into the local SQLite index and
 ## Authenticate
 
 ```bash
-nimbus connector auth newrelic
+nimbus connector auth newrelic --token <api_key>
 ```
 
 Stored in the Vault as `newrelic.api_key` and injected at spawn as `NEW_RELIC_API_KEY`. The MCP server uses the `X-Api-Key` header.

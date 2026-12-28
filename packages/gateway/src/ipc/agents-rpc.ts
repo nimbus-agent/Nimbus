@@ -1,4 +1,5 @@
 import { timeBriefSettlement } from "../agents/_lib/brief-latency.ts";
+import { OWNER_ONLY_AGENT_METHODS } from "../agents/_lib/owner-only-agents.ts";
 import { recordAgentBriefEgress } from "../egress/agent-brief-egress.ts";
 import { egressSourceTypeForClientKind } from "../egress/egress-bearing-kinds.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -167,20 +168,9 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.changelog",
   // Owner-scoped by construction, which is the reason — see the doc comment above.
   "agents.standup",
-  // Phase 12 slice 2: a ranked map of the owner's exploitable weaknesses (and, from a later
-  // slice, secret locations) is exfiltration-class; every reason above is stronger in a shared
-  // channel. Local socket only: not HTTP, ChatOps or MCP, and refused over LAN (`FORBIDDEN_OVER_LAN`).
-  "agents.security",
-  // Phase 12 Wave 2: the same, for cloud accounts, clusters and the code that builds them.
-  "agents.posture",
-  // Phase 12 Wave 3 (I73): the sign-ins of colleagues. Local socket only.
-  "agents.securityIncident",
-  // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages. Local socket only.
-  "agents.supplyChain",
-  "agents.accessReview",
-  // Phase 12 slice 7: it makes live GitHub searches (I66) and maps which of the owner's files import a package;
-  // a network caller must not be able to spend the owner's GitHub quota or read that map. Local socket only.
-  "agents.depsUpdate",
+  // Exfiltration-class, and every reason above is stronger in a shared channel. Local socket only: refused
+  // over LAN too (`FORBIDDEN_OVER_LAN`).
+  ...OWNER_ONLY_AGENT_METHODS,
 ]);
 
 /**

@@ -214,7 +214,7 @@ describe("I53 — a first-party connector write reaches the model only through t
     expect(naming).not.toContain("platform/assemble.ts");
   });
 
-  test("the door executor alone carries the before-state runner, as argument 8", async () => {
+  test("the ask executor carries no before-state runner; extras and the write table end the constructor", async () => {
     const runAsk = stripComments(await read("packages/gateway/src/engine/run-ask.ts"));
     const askAt = runAsk.indexOf("function buildAskExecutor(");
     const askBody = runAsk.slice(askAt, runAsk.indexOf("\n}\n", askAt));

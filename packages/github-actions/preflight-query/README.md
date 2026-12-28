@@ -11,7 +11,7 @@ First-party GitHub Action for the Nimbus pre-deploy index check. Calls the local
 
 ```yaml
 - name: Pre-deploy index check
-  uses: nimbus-agent/query-action@v0.1.0
+  uses: nimbus-agent/Nimbus/packages/github-actions/preflight-query@v12.24.0
   with:
     service: payment-service
     mode: warn          # use 'block' once you trust the signal
@@ -45,10 +45,10 @@ First-party GitHub Action for the Nimbus pre-deploy index check. Calls the local
 
 ## Versioning
 
-This release uses **fully-pinned tags** (`v0.1.0`, `v0.1.1`, …). Users should reference specific versions while the Action is in v0.x:
+The Action has no repository or tags of its own: use it from this repository, pinned to a Nimbus release tag or commit:
 
 ```yaml
-uses: nimbus-agent/query-action@v0.1.0
+uses: nimbus-agent/Nimbus/packages/github-actions/preflight-query@v12.24.0
 ```
 
 A `v0` major-version moving tag is **intentionally not provided yet** — the Action's input contract may still evolve before v1.0.0. Once v1.0.0 ships, the project will adopt the `actions/checkout@v1`-style major tag pattern.

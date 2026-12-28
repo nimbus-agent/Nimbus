@@ -57,8 +57,12 @@ function parseExcludeList(raw: string): string[] {
     .filter((s) => s !== "");
 }
 
-function pushExpandedRoot(cur: NimbusFilesystemRootToml, roots: NimbusFilesystemRootToml[]): void {
-  if (cur.path.trim() !== "") {
+/** Ends the block being read, if there is one; a block that names no path is left out. */
+function pushExpandedRoot(
+  cur: NimbusFilesystemRootToml | undefined,
+  roots: NimbusFilesystemRootToml[],
+): void {
+  if (cur !== undefined && cur.path.trim() !== "") {
     roots.push({
       ...cur,
       path: expandPath(cur.path),
@@ -120,17 +124,13 @@ export function parseNimbusTomlFilesystemRoots(source: string): NimbusFilesystem
       continue;
     }
     if (trimmed === "[[filesystem.roots]]") {
-      if (cur !== undefined) {
-        pushExpandedRoot(cur, roots);
-      }
+      pushExpandedRoot(cur, roots);
       cur = defaultRoot();
       continue;
     }
     if (trimmed.startsWith("[")) {
       // Any other table ends the block: its keys are not the folder's.
-      if (cur !== undefined) {
-        pushExpandedRoot(cur, roots);
-      }
+      pushExpandedRoot(cur, roots);
       cur = undefined;
       continue;
     }
@@ -145,9 +145,7 @@ export function parseNimbusTomlFilesystemRoots(source: string): NimbusFilesystem
     const valRaw = trimmed.slice(eq + 1).trim();
     applyFilesystemRootKey(cur, key, valRaw);
   }
-  if (cur !== undefined) {
-    pushExpandedRoot(cur, roots);
-  }
+  pushExpandedRoot(cur, roots);
   return roots;
 }
 

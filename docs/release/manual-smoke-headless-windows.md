@@ -4,7 +4,7 @@ Companion to [`manual-smoke-headless.md`](./manual-smoke-headless.md). The check
 
 Assumes the four connectors `google_drive`, `gmail`, `google_calendar`, and `github` are authenticated. HITL triggers in §1.3 and §2.8 use Gmail and GitHub. On a different connector mix, swap to whatever HITL-gated write tool you have available — the gating behavior is connector-agnostic.
 
-The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and gate the desktop app's publish for a release, not its headless binaries.
+The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and belong to the desktop app's smoke pass, not the headless one.
 
 ---
 
@@ -17,31 +17,30 @@ nimbus status
 nimbus connector list
 # verify: 4 connectors, all 'healthy'
 
-# 0.2 Pause one connector to exercise the degraded Connector Health pane
+# 0.2 Pause one connector to exercise the counts in the status line
 nimbus connector pause google_drive
 nimbus connector list
 # verify: google_drive shows non-healthy
 
-# 0.3 Note the canonical Windows log dir (hardcoded in paths.ts:33-37)
+# 0.3 Note the canonical Windows log dir (set in platform/paths.ts)
 $logDir = Join-Path $env:LOCALAPPDATA 'Nimbus\data\logs'
 Get-ChildItem $logDir
 
 # 0.4 [SKIP] No backup file is needed for the trimmed v0.1.0 smoke — the
 # Data panel import/export tests moved to manual-smoke-desktop.md.
 #
-# DO NOT run `nimbus data export` here today: it deadlocks waiting for HITL
-# consent because the CLI does not register a consent handler. (BUG-002 in
-# the v0.1.0 smoke run; verify it has been fixed in the build under test.)
+# `nimbus data export` asks for your approval at the terminal (the BUG-002
+# deadlock of the v0.1.0 smoke run is fixed).
 ```
 
-> **Note on `diag --json`:** the current build wraps JSON output with an ANSI banner header (`T  Nimbus`) and a `Done.` footer, which breaks `ConvertFrom-Json`. Banner-stripping idiom:
+> **Note on `diag --json`:** the output carries no banner or `Done.` footer, so it pipes into `ConvertFrom-Json` as is. Older builds wrapped it; for those, strip the banner like this:
 >
 > ```powershell
 > $raw  = (& nimbus diag --json) -join "`n"
 > $json = $raw.Substring($raw.IndexOf('{'), $raw.LastIndexOf('}') - $raw.IndexOf('{') + 1) | ConvertFrom-Json
 > ```
 >
-> Top-level keys: `gateway`, `connectorHealth`, `hitl`, `index`, `watchers`, `auditLogTail`. There is no `paths` key — use the hardcoded `$logDir` from §0.3.
+> Top-level keys include `gateway`, `connectorHealth`, `hitl`, `index`, `watchers`, `auditLogTail`. There is no `paths` key — use the hardcoded `$logDir` from §0.3.
 
 ---
 
@@ -51,27 +50,27 @@ Get-ChildItem $logDir
 
 ```powershell
 nimbus tui
-# verify: 5-pane layout (Query / ResultStream / ConnectorHealth / Watchers / SubTask)
-# verify: google_drive shows degraded in ConnectorHealth pane
+# verify: one column: header, input box, status line counting connectors
+# verify: google_drive is counted under 'need attention'
 # verify: no stack traces
 
 # In a second PowerShell window:
 $log = Join-Path $env:LOCALAPPDATA "Nimbus\data\logs\cli-$(Get-Date -Format yyyy-MM-dd).log"
 Select-String 'cli.invoke' $log | Select-Object -Last 1
 Select-String '\x1b\[' $log
-# first should match a row with argv=["nimbus","tui"]
+# first should match a row with "command":"tui" (values of a command line are never logged)
 # second should return zero hits (no raw ANSI in the log file)
 ```
 
 ### 1.2 Streaming (inside TUI)
 
-Type at the `nimbus>` prompt:
+Type into the input box:
 
 ```text
 summarize the last 100 commits across my github repos
 ```
 
-Verify: tokens flow continuously, prior `nimbus> ...` line does not redraw, the next prompt is usable when streaming finishes.
+Verify: the working line counts seconds, the answer appears formatted above the input box, printed text does not redraw, and a dim line with the model and the seconds follows the answer.
 
 ### 1.3 Inline HITL (inside TUI)
 
@@ -81,13 +80,15 @@ Type:
 draft a gmail to my own address summarising what I did this week
 ```
 
-Verify: `--[ consent required ]--` banner appears mid-stream, prompt becomes `nimbus[hitl]>` with the `[a]pprove [r]eject [d]etails [q]uit` hint. Press `r` to reject. Outcome line `rejected all` flushes into static.
+Verify: the whole prompt is printed, with a box under it (`Approve (a)`, `Reject (r)` selected). Press `r`. The line `✗ rejected <action>` is printed.
 
 If `gmail.draft.create` is not gated on your config, substitute and reject:
 
 ```text
 open a github issue titled "smoke-test" in <your-test-repo>
 ```
+
+Also in the TUI: type `/` (the commands are listed), run `/connectors`, `/watchers`, `/standup` and `/clear` (the screen is erased and the header and box come back), then an unknown command (it is not sent).
 
 Quit the TUI (Ctrl+C twice) before the next subsection.
 
@@ -118,19 +119,20 @@ nimbus tui
 
 # Terminal B (within 30s)
 nimbus stop
-# in Terminal A: disconnect banner appears, input dimmed, '(stale)' on poll panes
+# in Terminal A: the disconnect line appears at once, the input still takes text, '(stale)' in the status line
 
 nimbus start
-# in Terminal A: 'Reconnected' fade, input re-enables
+# in Terminal A: the line goes away and a question can be sent
 ```
 
-### 1.6 Layout adaptation
+### 1.6 Terminal size
 
 ```powershell
-mode con cols=80  lines=40   # narrow, single-column collapse
-mode con cols=120 lines=40   # wide, 5-pane restored
-mode con cols=120 lines=10   # short, one-line notice, Ink unmounts, exit code 0
+mode con cols=80  lines=40   # the boxes follow the width
+mode con cols=120 lines=40
+mode con cols=120 lines=10   # short: Ink unmounts, exit code 0
 mode con cols=120 lines=40   # restore
+nimbus tui                   # it has exited: launch it again for 1.7
 ```
 
 ### 1.7 Cancel semantics (inside TUI)
@@ -141,10 +143,10 @@ summarize every commit, PR, and email I touched in the last 30 days
 
 While tokens stream:
 
-- Press Ctrl+C once. State flips to idle, `(canceled by user — LLM may continue in the background)` appended, `^C Press again within 2s to exit` hint visible ~1.5s.
-- Press Ctrl+C again within 2s. Clean exit.
-
-Relaunch `nimbus tui`, at idle press Ctrl+C once, hint visible. Ctrl+C again, exit.
+- Press Ctrl+C once. `(canceled by user)` is printed and the status line says `Stopped. Press Ctrl+C twice to exit`.
+- Ask again and hold Ctrl+C: the answer stops and the app stays open.
+- Ask again and press `Esc`: the answer stops.
+- With nothing running press Ctrl+C twice within 2s. Clean exit.
 
 ### 1.8 Signal handling
 
@@ -152,7 +154,9 @@ Skip on Windows. The smoke checklist explicitly limits this to Linux + macOS. Wi
 
 ### 1.9 Paste safety (inside TUI)
 
-Paste this 5-paragraph block (~2 KB) into `QueryInput`:
+The last check of 1.7 closed the app: launch `nimbus tui` again.
+
+Paste this 5-paragraph block (~2 KB) into the input box:
 
 ```text
 Paragraph one. Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.
@@ -166,7 +170,7 @@ Paragraph four. Nullam varius, turpis et commodo pharetra, est eros bibendum eli
 Paragraph five. Integer in mauris eu nibh euismod gravida. Duis ac tellus et risus vulputate vehicula. Donec lobortis risus a elit.
 ```
 
-Verify: input stays single-line with horizontal scroll, right-column panes do not shift, Enter submits the full text, the `ResultStream` echo line shows the full paste.
+Verify: the paste is not sent, the box shows at most six lines around the cursor, Enter sends the full text, and the conversation shows all of it.
 
 ### 1.10 Low-color readability
 
@@ -174,7 +178,7 @@ Verify: input stays single-line with horizontal scroll, right-column panes do no
 $env:TERM='xterm'; nimbus tui; Remove-Item Env:TERM
 ```
 
-Verify the health glyphs and yellow banners are still readable.
+Verify the `✻ ● ❯` glyphs, the box borders and the yellow lines are still readable.
 
 ---
 
@@ -249,7 +253,7 @@ VS Code Settings:
 
 ### 2.10 Output channel + logs
 
-`F1` → `Nimbus: Open Logs`. Verify the Nimbus output channel reveals. Toggle `nimbus.logLevel` between `info` and `debug` and verify verbosity changes on the next request.
+`F1` → `Nimbus: Show Logs`. Verify the Nimbus output channel reveals. Toggle `nimbus.logLevel` between `info` and `debug` and verify verbosity changes on the next request.
 
 ---
 
@@ -257,7 +261,7 @@ VS Code Settings:
 
 ```powershell
 # Restore paused connector
-nimbus connector unpause google_drive
+nimbus connector resume google_drive
 
 # Reset any settings toggled in VS Code (autoStartGateway, statusBarPollMs, askAgent, logLevel)
 ```

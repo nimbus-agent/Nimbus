@@ -23,7 +23,7 @@ function extractFunction(name: string): string {
   throw new Error(`${name}: unbalanced braces`);
 }
 
-async function runPs(script: string): Promise<{ out: string; code: number }> {
+async function runPs(script: string): Promise<{ out: string; err: string; code: number }> {
   const proc = Bun.spawn([pwsh ?? "pwsh", "-NoProfile", "-Command", script], {
     stdout: "pipe",
     stderr: "pipe",
@@ -39,6 +39,7 @@ async function runPs(script: string): Promise<{ out: string; code: number }> {
         ? out.trim()
         : `${out}
 ${err}`.trim(),
+    err,
     code,
   };
 }
@@ -168,7 +169,8 @@ test.skipIf(skip || !isWin)(
     try {
       const fake = join(install, "nimbus-gateway.exe");
       copyFileSync(join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "cmd.exe"), fake);
-      const { out, code } = await runPs(`${stopFns()}
+      const { out, err, code } = await runPs(`$ErrorActionPreference = "Stop"
+${stopFns()}
 $p = Start-Process -FilePath ${psq(fake)} -ArgumentList '/c','ping -n 120 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
 try {
   Start-Sleep -Milliseconds 800
@@ -178,8 +180,8 @@ try {
   "$before $after $($r.GatewayWasRunning) $($r.Stopped)"
 } finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
 exit 0`);
-      expect(code).toBe(0);
-      expect(out.split("\n").pop()?.trim()).toBe("1 0 True 1");
+      expect(code, out).toBe(0);
+      expect(out.split("\n").pop()?.trim(), `${out}\n${err}`).toBe("1 0 True 1");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -200,6 +202,29 @@ $r = Stop-NimbusForInstall -InstallDir ${psq(install)}
     }
   },
 );
+
+// A program that ends between two reads of its path has none at the second read.
+test.skipIf(skip)("a program that ends during the scan does not break it", async () => {
+  const { root, install } = stageDirs();
+  try {
+    const { out, code } = await runPs(`$ErrorActionPreference = 'Stop'
+${stopFns()}
+$script:reads = 0
+function Get-Process {
+  [CmdletBinding()] param()
+  $ending = [pscustomobject]@{ Id = 1 }
+  $ending | Add-Member -MemberType ScriptProperty -Name Path -Value {
+    $script:reads++
+    if ($script:reads -eq 1) { 'ending.exe' }
+  }
+  $ending
+}
+@(Get-NimbusInstallProcesses -InstallDir ${psq(install)}).Count`);
+    expect({ out, code }).toEqual({ out: "0", code: 0 });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 // CodeRabbit on #2225: two installers for one directory share the .new/.old paths, so the
 // install section is serialised by an exclusive lock taken BEFORE the stop step.

@@ -225,7 +225,10 @@ export interface SyncResult {
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
   dropped?: { undeclaredType: number; malformed: number; oversized: number };
-  /** Set when the run stopped before the end of the source (a fixed reason); nothing was pruned. */
+  /**
+   * Set when the run stopped before the end of the source (a fixed reason); nothing was pruned for
+   * the part that was cut off.
+   */
   truncated?: string;
 }
 
@@ -313,6 +316,15 @@ export class SyncRequestFailedError extends Error {
     this.resumeCursor = options?.resumeCursor;
     this.name = "SyncRequestFailedError";
   }
+}
+
+/**
+ * What the built-in syncs get for their `ensure…McpRunning`: they read the service themselves and never
+ * call the connector's program. Starting it, or only pushing its idle time-out back, would keep it
+ * running for as long as the sync is on.
+ */
+export function syncNeedsNoChild(): Promise<void> {
+  return Promise.resolve();
 }
 
 export function syncNoopResult(cursor: string | null, t0: number): SyncResult {

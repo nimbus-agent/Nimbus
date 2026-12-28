@@ -142,7 +142,7 @@ export function noAffectedServicesGap(
 }
 
 export function unminedRefreshCaveat(tracker: EpicTracker): string {
-  return `\`--refresh\` mines only ${tracker.epicNoun}s updated after the theme pass's watermark.`;
+  return `\`--refresh\` mines only ${tracker.epicNoun}s indexed after the last theme pass.`;
 }
 
 export function unminedEpicsGap(tracker: EpicTracker, n: number): GapNote {
@@ -150,7 +150,7 @@ export function unminedEpicsGap(tracker: EpicTracker, n: number): GapNote {
     category: "missing_connector",
     detail:
       `Up to ${String(n)} closed ${tracker.label}(s) may not have been mined for themes: each was ` +
-      "last updated at or before the theme pass's watermark and has no theme evidence, which is " +
+      "indexed before the last theme pass and has no theme evidence, which is " +
       `also what ${tracker.epicNoun === "epic" ? "an" : "a"} ${tracker.epicNoun} that was mined and produced no theme looks like. ${unminedRefreshCaveat(tracker)}`,
   };
 }

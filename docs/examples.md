@@ -1,6 +1,6 @@
-# Example sessions
+# Examples
 
-Real `nimbus` queries from on-call, security, platform, and data-engineering work. The hero cast in the [README](./README.md) covers incident response; this page collects everything else.
+Questions and commands for on-call, security, platform and data-engineering work. What a question returns depends on the services you connected, so the questions stand here without an answer. To see real output without connecting anything, run `nimbus demo`; the [README](./README.md#what-it-does) shows a part of it.
 
 ## Release readiness
 
@@ -16,21 +16,6 @@ nimbus ask "Which of my open PRs have failing CI and are blocking the release br
 nimbus ask "Which repos have critical Dependabot alerts with open PRs touching the affected packages?"
 ```
 
-**Example session:**
-
-```text
-$ nimbus ask "Critical CVE dropped for lodash — what's our exposure?"
-
-Scanning local index: 47 repos indexed, 12 have lodash as a direct dependency
-Active PRs touching lodash: 3 open PRs across payment-service, auth-gateway, api-proxy
-Sentry: 2 production errors last 24h in lodash code paths (payment-service)
-Jira: No active tickets for this CVE yet
-
-Suggested next step: Create Jira tickets for affected repos?
-CONSENT REQUIRED — Create 3 Jira tickets and assign to component owners.
-   Proceed? [y/n]: y  Created PLAT-1847, PLAT-1848, PLAT-1849.
-```
-
 ## Infrastructure — Terraform drift
 
 ```bash
@@ -43,23 +28,6 @@ nimbus ask "What Terraform drift has been detected since last week's deployment?
 ```bash
 # Data lineage — answered from the local index, no warehouse query
 nimbus ask "The Q1 revenue dashboard shows zeroes — which upstream model broke?"
-```
-
-**Example session:**
-
-```text
-$ nimbus ask "The Q1 revenue dashboard shows zeroes — which upstream model broke?"
-
-Tableau: dashboard "Q1 Revenue" — last refresh failed 12 minutes ago
-Upstream Looker view: revenue_daily → dbt model revenue_daily_agg
-dbt Cloud: revenue_daily_agg — last run failed 14 minutes ago
-Airflow: DAG daily_revenue_etl — task load_fact_orders failed with SQL error
-GitHub PR #842 "Rename order_amount → gross_amount" — merged by @priya 28 minutes ago
-   No downstream dbt model updated to match the rename.
-
-Suggested next step: Revert PR #842 and rerun the DAG?
-CONSENT REQUIRED — Revert PR #842 and trigger Airflow DAG rerun.
-   Proceed? [y/n]: n  Aborted. No changes made.
 ```
 
 ## Expert routing
@@ -78,30 +46,58 @@ nimbus ask "what services depend on src/billing/retry.ts, and which dashboards o
 
 ## Consent-gated automation
 
-```bash
-# Consent-gated automation — full plan preview before anything executes
-nimbus run ./incident-response.yml
-```
+A workflow file lists the steps to run. This one archives read mail that is still in the inbox after 60 days:
 
 ```yaml
 # weekly-cleanup.yml
 name: weekly-cleanup
 steps:
-  - Find all PDF files in Google Drive not opened in 90 days
-  - Summarize them by project folder
-  - Move the ones from the Zurich project to /Archive/2025
-  - Send me an email with the summary
+  - kind: query                     # read mail still in the inbox after 60 days
+    label: old-read-mail
+    query:
+      service: gmail
+      type: email
+      where:
+        - { metadata: labelIds, notContains: UNREAD }
+        - { metadata: labelIds, contains: INBOX }
+        - { olderThanDays: 60 }
+      select: metadata.threadId
+      distinct: true
+      limit: 200
+  - kind: write                     # asks you about each thread it would archive
+    tool: gmail_thread_archive
+    input:
+      threadId: { from: old-read-mail, column: metadata.threadId }
 ```
 
-Before executing, Nimbus shows a full plan preview identifying every step that will require consent:
+Look at it first. This shows what would run and changes nothing:
+
+```bash
+nimbus run ./weekly-cleanup.yml --dry-run
+```
 
 ```text
-Script: weekly-cleanup (4 steps)
-
-  Step 1  Find PDFs not opened in 90 days       READ — no approval needed
-  Step 2  Summarize by project folder            READ — no approval needed
-  Step 3  Move 12 files to /Archive/2025         REQUIRES APPROVAL
-  Step 4  Send summary email                     REQUIRES APPROVAL
-
-Proceed? [y/n]:
+{
+  "runId": "38150e5d-5b49-4217-b9a5-86ab449c8308",
+  "status": "preview",
+  "dryRun": true,
+  "stepResults": [
+    {
+      "label": "old-read-mail",
+      "status": "preview",
+      …
+      "hitlActions": []
+    },
+    {
+      "label": "step-2",
+      "status": "preview",
+      "output": "write gmail_thread_archive {\"threadId\":{\"from\":\"old-read-mail\",\"column\":\"metadata.threadId\"}}",
+      "hitlActions": [
+        "gmail.thread.archive"
+      ]
+    }
+  ]
+}
 ```
+
+`hitlActions` names what will ask for your approval. A real run, without `--dry-run`, starts at once and stops at each write for your approval, unless a standing rule of yours covers it.

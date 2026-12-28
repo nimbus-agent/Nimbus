@@ -31,7 +31,7 @@ const KEYS = ["repos", "registries", "private_packages", "license_deny", "licens
 /** A package name with `*` allowed anywhere; a scope is optional. */
 const PACKAGE_PATTERN = /^(?:@[\w.~*-]{1,100}\/)?[\w.~*-]{1,214}$/;
 /** An SPDX licence id, `*` at its end allowed, with an optional exception. */
-const LICENSE_RULE = /^[A-Za-z0-9.-]{1,80}(?:\*|\+)?(?: WITH [A-Za-z0-9.-]{1,80})?$/;
+const LICENSE_RULE = /^[A-Za-z0-9.-]{1,80}[*+]?(?: WITH [A-Za-z0-9.-]{1,80})?$/;
 
 export interface LicenseRule {
   readonly kind: "deny" | "allow";

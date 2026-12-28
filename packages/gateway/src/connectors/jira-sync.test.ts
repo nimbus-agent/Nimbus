@@ -242,7 +242,7 @@ describeWithFetchRestore("jira-sync", () => {
     const cursor = encodeNimbusJsonCursor("nimbus-jra1:", { v: 1, floorJql: "2026/04/01 12:00" });
     const sync = createJiraSyncable({ ensureJiraMcpRunning: async () => {} });
     await sync.sync(ctx, cursor);
-    expect(capturedJql).toContain('updated > "2026/04/01 12:00"');
+    expect(capturedJql).toMatch(/^updated >= -\d+m /);
     expect(capturedJql).toContain("ORDER BY updated ASC");
   });
 

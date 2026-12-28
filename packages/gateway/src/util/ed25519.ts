@@ -2,8 +2,8 @@
  * Ed25519 keypair generation and Vault-backed keypair resolution, owned by the gateway.
  *
  * `@nimbus-dev/sdk` exports the same keygen function and this is the same implementation, but the
- * SDK deprecated it in 1.32.0 alongside its flat manifest-signature contract, pointing at a
- * `@nimbus-dev/sdk/signing` replacement that has not shipped. Keygen is not part of the envelope
+ * SDK deprecated it in 1.32.0 alongside its flat manifest-signature contract, pointing at
+ * `@nimbus-dev/sdk/signing`, which has shipped as a different contract. Keygen is not part of the envelope
  * being replaced — the share keypair (I27), the policy anchor (I22) and the toolgen signing seed
  * (I40) all need Ed25519 keys and none of them signs a manifest — so the gateway owns it.
  *

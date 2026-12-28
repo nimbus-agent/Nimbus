@@ -1,6 +1,6 @@
 /**
  * Child-process probe for `createProductionDeps` (`src/mcp/adapter.ts`), driven by
- * `src/mcp/adapter.coverage.test.ts`.
+ * `src/mcp/adapter.production-deps-probe.test.ts`.
  *
  * It runs in a FRESH bun process because the production deps read `lib/gateway-process.ts` and
  * `ipc-client/index.ts`, and `test/helpers/cli-mocks.ts` replaces both with a process-global

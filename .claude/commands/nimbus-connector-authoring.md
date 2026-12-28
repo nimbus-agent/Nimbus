@@ -61,20 +61,20 @@ if (!token) throw new Error("GITHUB_TOKEN not set");
 
 ## Sync Handler Contract
 
-Implement `ConnectorSyncHandler`:
+Implement `Syncable` (`packages/gateway/src/sync/types.ts`):
 
 ```typescript
-interface ConnectorSyncHandler {
-  connectorId: string;
-  syncInterval: number;
-  sync(db: Database, lastSyncToken: string | null): Promise<SyncResult>;
+interface Syncable {
+  serviceId: string;
+  defaultIntervalMs: number; initialSyncDepthDays: number;
+  sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult>;
 }
 
 interface SyncResult {
-  upserted: IndexedItem[];
-  deleted: string[];
-  nextSyncToken: string;
-  hasMore?: boolean;
+  cursor: string | null;
+  itemsUpserted: number; itemsDeleted: number;
+  hasMore: boolean;
+  durationMs: number;
   nextSyncAt?: number;
 }
 ```
@@ -83,7 +83,7 @@ interface SyncResult {
 - `nextSyncAt` (epoch ms) names the next run's time instead of the interval, and wins over `hasMore`: for a connector that must spread its calls over a day.
 - The message of a thrown `RateLimitError` is shown as the reason in the connector's status, and its retry time as the next sync.
 - **A run whose main request fails throws, it never returns an empty result.** Build the error with a factory from `packages/gateway/src/sync/request-failed.ts` (`httpFailed`, `notJson`, `unexpectedAnswer`, `awsCliFailed`, `gcloudFailed`, `signInFailed`, ...) with a literal `what`: the message is shown to the owner and may be read by a model, so it holds no URL, stderr, account id, address or body. The run is then recorded as failed, keeps its cursor and last sync time, and is tried again after its usual interval. A later page or a secondary pass that fails stays a warning; a sync made only of parts fails when every part failed (`failWhenEveryPartFailed`); when its round can take several runs, judge it at the end of the round and use `roundFailed`.
-- Always return a `nextSyncToken` even on first sync — use a timestamp string if the API has no native token.
+- Return the `cursor` the next run starts from, even on first sync — use a timestamp string if the API has no native token.
 
 ## Item ID Format
 
@@ -97,11 +97,10 @@ There is no `server.assertHitlRequired()`. A write tool gets its consent gate st
 
 ## Contract Tests
 
-Run `nimbus test` from the connector directory before submitting. This executes `runContractTests()` from `@nimbus-dev/sdk` which checks:
+Run `bun run check` in nimbus-mcp-servers before submitting. Its connector contract test (`connector-tool-contract.test.ts`) checks, among other things:
 
-- Manifest schema validity.
-- Item ID format on returned items.
-- `SyncResult` shape.
+- Each connector serves at least one tool.
+- A tool refuses by name, before sending anything, when its credential is missing.
 
 **All must pass** before a PR is ready for review.
 
@@ -126,9 +125,9 @@ Adding a connector touches both repositories. The connector half is in nimbus-mc
 - `packages/gateway/src/connectors/connector-catalog.ts`
 - `packages/gateway/src/connectors/connector-secrets-manifest.ts`
 - `packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts`, or the `*-manifests.ts` file of the connector's family beside it, and the enumerated list in `first-party-manifests.test.ts`.
-- Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it.
+- Spawn wiring in `packages/gateway/src/connectors/lazy-mesh/`: add the connector to a `phase3-*.ts` group and to `phase3-config.ts`. Without it the gateway bundles the connector and never starts it. A connector with a slot of its own gets a key in `LAZY_MESH` (`keys.ts`) instead: the type check then asks how it starts (`credential-orchestration.ts`), and `mesh/listing-table.test.ts` which service it belongs to.
 - The docs page `packages/docs/src/content/docs/connectors/<id>.mdx`.
-- Sync/indexing (a `ConnectorSyncHandler`) is an owner decision; raise it, do not build it unasked.
+- Sync/indexing (a `Syncable`) is an owner decision; raise it, do not build it unasked.
 
 ## A gateway-only connector (no MCP server)
 
@@ -150,9 +149,9 @@ A connector write tool is never reachable by itself: the gateway classifies ever
 - [ ] `nimbus.extension.json` populated with `id`, `displayName`, `version`, `entrypoint`, `runtime: "bun"`, `permissions`, `hitlRequired`, `syncInterval`, `minNimbusVersion`.
 - [ ] Every write tool registered through `createWriteToolRegistrar` (nimbus-mcp-servers `shared/consent-kit.ts`), and given a row in `CONNECTOR_WRITE_ROWS`.
 - [ ] Credentials read from `process.env` only; no Vault API calls.
-- [ ] If the owner decided the connector is indexed: `ConnectorSyncHandler` implemented; `SyncResult.nextSyncToken` always populated.
+- [ ] If the owner decided the connector is indexed: `Syncable` implemented; `SyncResult.cursor` set for the next run.
 - [ ] Item IDs follow `"<service>:<native_id>"` — no UUIDs.
-- [ ] `nimbus test` passes (contract tests green).
+- [ ] `bun run check` passes in nimbus-mcp-servers (contract tests green).
 - [ ] Gateway half done (see § Gateway half of a new connector): catalog, secrets manifest, first-party manifests, spawn wiring, regenerated bundled registry, docs page.
 - [ ] Line coverage ≥ 85% and branch coverage ≥ 80%.
 

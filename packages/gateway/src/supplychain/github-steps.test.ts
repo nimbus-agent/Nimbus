@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { unplantForTest } from "../honeytoken/testing/planted.test-helpers.ts";
 import { GAPS } from "./gaps.ts";
+import { nextLinkAddress } from "./github-steps.ts";
 import { decodeSnappy } from "./snappy.ts";
 import { readRepoStates } from "./store.ts";
 import {
@@ -37,6 +38,42 @@ const evidenceOf = (h: Harness, purl: string) =>
   h.rows<{ state: string; reason: string | null; repository: string | null }>(
     `SELECT state, reason, repository, files_asked, files_total FROM package_evidence WHERE purl = '${purl}'`,
   )[0];
+
+describe("the next address of a Link header", () => {
+  test.each([
+    ['<https://a/1>; rel="next"', "https://a/1"],
+    ['<https://a/1>;rel="next"', "https://a/1"],
+    ['<https://a/1> \n ; rel="next"', "https://a/1"],
+    [
+      '<https://a/0>; rel="prev", <https://a/2>; rel="next", <https://a/9>; rel="last"',
+      "https://a/2",
+    ],
+    ['noise > <https://a/3>; rel="next"', "https://a/3"],
+    ['<<https://a/4>; rel="next"', "<https://a/4"],
+    ['<https://a/<5>; rel="next"', "https://a/<5"],
+  ])("reads %j", (link, address) => {
+    expect(nextLinkAddress(link)).toBe(address);
+  });
+
+  test.each([
+    "",
+    '<https://a/1>; rel="prev"',
+    '<>; rel="next"',
+    'https://a/1>; rel="next"',
+    '<https://a/1; rel="next"',
+    '<https://a/1>> ; rel="next"',
+    '<https://a/1>, rel="next"',
+    '<https://a/1>; type="x"; rel="next"',
+  ])("reads none from %j", (link) => {
+    expect(nextLinkAddress(link)).toBeUndefined();
+  });
+
+  test("a header built to make a pattern backtrack is read once", () => {
+    for (const part of ["<", "<>", "<a>; ", "> ", "<a> "]) {
+      expect(nextLinkAddress(part.repeat(200_000))).toBeUndefined();
+    }
+  }, 20_000);
+});
 
 describe("the list of dependency changes", () => {
   test("follows pages of the same address only, and says when it is cut", async () => {

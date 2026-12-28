@@ -246,6 +246,24 @@ async function runReplayTool(
   }
 }
 
+/**
+ * What the caller limits the share to: an expiry in milliseconds from now, as an absolute time, and
+ * literals to redact, as escaped patterns for the gate's redaction pass.
+ */
+function parseLimits(
+  rec: Record<string, unknown>,
+  now: number,
+): Pick<CreateShareRequest, "expiresAt" | "callerPatterns"> {
+  const ms = rec["expiresMs"];
+  const literals = rec["redact"];
+  return {
+    expiresAt: typeof ms === "number" && Number.isFinite(ms) && ms > 0 ? now + ms : null,
+    callerPatterns: Array.isArray(literals)
+      ? literals.filter((x): x is string => typeof x === "string").map(literalToRegExp)
+      : [],
+  };
+}
+
 const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
   // CREATE — the I27 outbound-share chokepoint: collect → redact → owner HITL → sign+persist → emit.
   "share.create": async (params, ctx) => {
@@ -255,23 +273,16 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
     const kind: "transcript" | "recipe" = rec["kind"] === "recipe" ? "recipe" : "transcript";
     const { sink, filePath } = parseSink(params);
 
-    // Relative expiry (ms from now) → absolute expiresAt; caller redaction literals → escaped
-    // global patterns threaded into the gate's redaction pass (no longer silent no-ops).
-    const expiresMsRaw = rec["expiresMs"];
-    const expiresAt =
-      typeof expiresMsRaw === "number" && Number.isFinite(expiresMsRaw) && expiresMsRaw > 0
-        ? ctx.now() + expiresMsRaw
-        : null;
-    const redactRaw = rec["redact"];
-    const callerPatterns = Array.isArray(redactRaw)
-      ? redactRaw.filter((x): x is string => typeof x === "string").map(literalToRegExp)
-      : [];
-
-    // Only the transcript path consumes `content`; the recipe path builds from tool_call_log via
-    // buildRecipe, so skip the session-memory read entirely for recipes (no wasted DB query).
+    // Each kind reads only its own source: a recipe comes from tool_call_log, not session memory.
     const content =
       kind === "transcript" ? await ctx.collectSession(sessionId) : { turns: [], toolCalls: [] };
-    const req: CreateShareRequest = { sessionId, kind, sink, expiresAt, callerPatterns };
+    const recipe =
+      kind === "recipe" ? buildRecipeFromSession(ctx.db, sessionId, ctx.now) : undefined;
+    // A mistyped or expired session: refused before the owner is asked to sign an empty share.
+    if (content.turns.length + content.toolCalls.length + (recipe?.steps.length ?? 0) === 0) {
+      throw new ShareRpcError(-32602, `There is nothing to share in session "${sessionId}".`);
+    }
+    const req: CreateShareRequest = { sessionId, kind, sink, ...parseLimits(rec, ctx.now()) };
 
     const result = await createShare(req, {
       db: ctx.db,
@@ -279,7 +290,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
       label: ctx.label,
       now: ctx.now,
       collectSession: () => content,
-      buildRecipe: (sid) => buildRecipeFromSession(ctx.db, sid, ctx.now),
+      buildRecipe: (sid) => recipe ?? buildRecipeFromSession(ctx.db, sid, ctx.now),
       requestApproval: (preview, redactionSet) =>
         ctx.requestApproval(sessionId, kind, sink.type, preview, redactionSet, {
           destination: destinationOf(sink, filePath, ctx),

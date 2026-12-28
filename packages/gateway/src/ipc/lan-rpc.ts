@@ -1,3 +1,5 @@
+import { OWNER_ONLY_AGENT_METHODS } from "../agents/_lib/owner-only-agents.ts";
+
 export class LanError extends Error {
   readonly rpcCode: number;
   constructor(rpcCode: number, message: string) {
@@ -12,6 +14,7 @@ const FORBIDDEN_OVER_LAN = new Set([
   "updater",
   "lan",
   "profile",
+  "consent", // only the local owner answers a consent prompt
   "filesystem", // Stage 2a — local-only blame-root registration, never over LAN (I5 defense-in-depth)
   "chatops", // Slice 5 — local/Tauri-read-only bot lifecycle; never answerable over the wire
   "tribal", // Slice 6c — local/Tauri-read-only knowledge extraction + owner-HITL capture; never over the wire
@@ -134,18 +137,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   "audit", // exfiltration-class namespace
   "data", // exfiltration-class namespace
   "security", // exfiltration-class — credential locations must not leak to LAN peers
-  // Phase 12 slice 2: a full-method entry (the `agents` namespace stays admitted). A ranked map of
-  // exploitable weaknesses is exfiltration-class, for the reason the `security` namespace is.
-  "agents.security",
-  // Phase 12 Wave 2: the same, for cloud accounts and clusters.
-  "agents.posture",
-  // Phase 12 Wave 3 (I73): the sign-ins of colleagues.
-  "agents.securityIncident",
-  // Phase 12 Wave 4 (I70): what is shipped unsigned, and the names of private packages.
-  "agents.supplyChain",
-  "agents.accessReview",
-  // Phase 12 slice 7: live GitHub searches on the owner's token (I66) and a map of the owner's importing files.
-  "agents.depsUpdate",
+  // Full methods (the `agents` namespace stays admitted): exfiltration-class, as `security` is.
+  ...OWNER_ONLY_AGENT_METHODS,
   "connector.addMcp", // full method — arbitrary command execution over network
   // CLI-only: lists/calls an owner-registered user MCP (I42)
   "connector.userMcpTools",

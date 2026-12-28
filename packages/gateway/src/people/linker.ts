@@ -98,6 +98,7 @@ export function resolvePersonForSync(db: Database, hints: PersonSyncHints): stri
       return handleMatch.id;
     }
     const id = uuidV5(`email:${email}`, NIMBUS_PERSON_NAMESPACE_UUID);
+    if (rejoinPerson(db, id, hints)) return id;
     insertPerson(db, {
       id,
       displayName: hints.displayName ?? null,
@@ -177,6 +178,23 @@ function mergeHintsIntoPerson(
   updatePersonHandles(db, id, patch);
 }
 
+/**
+ * An id is derived from the account or address a person was first known by, and stays theirs. So whoever has it
+ * already is that person, even when the account was taken off them since (its service was removed) or replaced by a
+ * newer one. What they have now stays; the hints fill only what is missing. False when nobody has the id.
+ */
+function rejoinPerson(db: Database, id: string, hints: PersonSyncHints): boolean {
+  const known = getPersonById(db, id);
+  if (known === null) return false;
+  const patch: Parameters<typeof updatePersonHandles>[2] = {};
+  for (const handle of HANDLES) {
+    const v = handleValue(hints, handle);
+    if (known[handle.field] === null && v !== undefined) patch[handle.field] = v;
+  }
+  updatePersonHandles(db, id, patch);
+  return true;
+}
+
 function resolveHandleOnlyPerson(db: Database, hints: PersonSyncHints): string | null {
   const existing = findExistingPersonByHandles(db, hints);
   if (existing !== null) {
@@ -190,6 +208,7 @@ function resolveHandleOnlyPerson(db: Database, hints: PersonSyncHints): string |
       continue;
     }
     const id = uuidV5(`${handle.source}:${v}`, NIMBUS_PERSON_NAMESPACE_UUID);
+    if (rejoinPerson(db, id, hints)) return id;
     insertPerson(db, {
       id,
       displayName: hints.displayName ?? v,
@@ -220,12 +239,12 @@ export function mergePeople(db: Database, personIdA: string, personIdB: string):
   const a = getPersonById(db, personIdA);
   const b = getPersonById(db, personIdB);
   if (a === null || b === null) {
-    throw new Error("mergePeople: unknown person id");
+    throw new Error(`unknown person id "${a === null ? personIdA : personIdB}"`);
   }
   const emailA = a.canonicalEmail;
   const emailB = b.canonicalEmail;
   if (emailA !== null && emailB !== null && emailA !== emailB) {
-    throw new Error("mergePeople: conflicting canonical emails");
+    throw new Error("the two people have conflicting canonical emails");
   }
   const mergedEmail = emailA ?? emailB;
   const linked = mergedEmail === null ? a.linked || b.linked : true;

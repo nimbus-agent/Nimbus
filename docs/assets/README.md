@@ -1,6 +1,6 @@
 # `docs/assets/` — README asset regeneration
 
-Every artifact here is a committed render — CI verifies the OG card stays in sync ([`.github/workflows/docs-quality.yml`](../../.github/workflows/docs-quality.yml) `og-card-render` job), and the hero cast SVGs are checked in alongside their source recording. Nothing here is regenerated on every build.
+Every artifact here is a committed render — CI verifies the OG card stays in sync ([`.github/workflows/docs-quality.yml`](../../.github/workflows/docs-quality.yml) `Docs checks` job), and the hero cast SVGs are checked in alongside their source recording. Nothing here is regenerated on every build.
 
 ## Hero cast (`hero-cast-{light,dark}.svg`)
 
@@ -21,7 +21,7 @@ Every artifact here is a committed render — CI verifies the OG card stays in s
 > gateway. The fake gateway is fine as a transport; the brief it replays is not fine
 > as prose someone wrote.
 
-Rendered from [`../demos/zero-config.cast`](../demos/zero-config.cast) (an [asciinema](https://asciinema.org/) recording) into two animated standalone SVGs. The README embeds them via `<picture>` with `prefers-color-scheme` to switch between solarized-light and solarized-dark palettes.
+Rendered from [`../demos/zero-config.cast`](../demos/zero-config.cast) (an [asciinema](https://asciinema.org/) recording) into two animated standalone SVGs. The README embedded them via `<picture>` with `prefers-color-scheme` to switch between solarized-light and solarized-dark palettes.
 
 ### Rerendering
 
@@ -71,7 +71,7 @@ Regenerate after editing `og-card.svg`:
 bun run render:og-card
 ```
 
-The `og-card-render` CI job runs the same command and fails if the committed PNG drifts.
+The `Docs checks` CI job runs the same command and fails if the committed PNG drifts.
 
 ## Fonts (`fonts/`)
 

@@ -12,6 +12,9 @@ describe("maskQuoted", () => {
     ['an unclosed "quote here', 'an unclosed "quote here'],
     ["(`x y`) and \u201cp q\u201d", "(_____) and _____"],
     ["", ""],
+    // A quote mark inside a blanked quote opens nothing, and the next one after it does.
+    [`"a 'b" c' d`, "______ c' d"],
+    ['"a" "b"', "___ ___"],
   ])("%s", (text, expected) => {
     expect(masked(text)).toBe(expected);
   });

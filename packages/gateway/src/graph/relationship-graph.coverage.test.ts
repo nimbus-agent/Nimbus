@@ -44,6 +44,15 @@ describe("deleteGraphEntitiesForItemKeys", () => {
     );
   });
 
+  test("takes more keys than one statement may have parameters", () => {
+    const db = makeDb();
+    const last = "gmail:250000";
+    upsertGraphEntity(db, { type: "message", externalId: last, label: "x", service: "gmail" });
+    const keys = Array.from({ length: 250_001 }, (_, i) => `gmail:${String(i)}`);
+    deleteGraphEntitiesForItemKeys(db, keys);
+    expect(db.query("SELECT COUNT(*) AS n FROM graph_entity").get()).toEqual({ n: 0 });
+  });
+
   test("a non-empty list deletes only the item-linked entities it names (positive control)", () => {
     const db = makeDb();
     upsertGraphEntity(db, { type: "pr", externalId: "github:acme/app#1", label: "PR 1" });

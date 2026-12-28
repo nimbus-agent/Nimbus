@@ -18,8 +18,8 @@ const PREPARE_TOOL_ID_BACKING: ReadonlySet<string> = new Set<string>([
   "iac_terraform_plan_refresh_only",
   "iac_terraform_show_json",
   "iac_cloudformation_changeset_create",
-  // D3's: classified here because the equality test pins this list to the connector's own; no row
-  // uses it until the Kubernetes apply lands.
+  // D3's: classified here because the equality test pins this list to the connector's own;
+  // `k8s_manifest_apply` is bound to it.
   "k8s_manifest_plan",
 ]);
 

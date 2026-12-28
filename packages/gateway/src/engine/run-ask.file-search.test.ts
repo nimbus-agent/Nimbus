@@ -191,9 +191,20 @@ describe("runAsk — find files by name", () => {
     expect(out.reply).toContain(docs);
   });
 
-  test("no folder set: says how to add one", async () => {
+  test("no folder set: one line, then the normal answer from the index", async () => {
     writeFileSync(join(configDir, "nimbus.toml"), "");
-    const out = await run(turn());
+    const t = turn({ input: "Which mails mention a refund?" });
+    const out = await run(t);
+    expect(out.reply).toBe(
+      "No folder is set up for file search (add a [[filesystem.roots]] block to nimbus.toml), so this answer comes from the index.\n\nagent reply",
+    );
+    expect(t.prompts).toHaveLength(1);
+    expect(t.prompts[0]).toContain("Which mails mention a refund?");
+  });
+
+  test("no folder set and no model: says how to add one", async () => {
+    writeFileSync(join(configDir, "nimbus.toml"), "");
+    const out = await run(turn({ noModel: true }));
     expect(out.reply).toContain("[[filesystem.roots]]");
     expect(out.reply).toContain("git repositories only");
   });

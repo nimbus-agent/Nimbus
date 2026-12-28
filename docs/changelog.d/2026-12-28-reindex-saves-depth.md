@@ -1,0 +1,4 @@
+- **2026-12-28: `nimbus connector reindex` saves the depth it is given (`connector.reindex`; no schema change).**
+  What changed: `--depth metadata_only` erased a connector's stored text once and did not save the depth, so later syncs stored text again, although the reference said that it was saved. It is saved now, in the same transaction as the erasure. `--depth summary` did nothing; it now cuts stored text to 512 code units and drops the search data made from the longer text, which the background pass makes again. The command says what later syncs do.
+  Stated bounds: a sync that is already running keeps the depth it started with. A name that is no configured connector loses its stored text, and nothing is saved for it. The depth set in the desktop app still leaves stored text as it is.
+  Who must act: whoever lowered a connector with this command should run it once more after updating.

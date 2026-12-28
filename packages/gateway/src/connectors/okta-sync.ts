@@ -172,7 +172,9 @@ async function readPass(run: Run, from: OktaCursor | null): Promise<Pass> {
   let page = await openFirst(run, from);
   let bytes = page.bytes;
   const { origin } = run;
-  for (let read = 1; page.events.length > 0; read += 1) {
+  let read = 0;
+  while (page.events.length > 0) {
+    read += 1;
     run.store.save(page.events.flatMap((e) => mapOktaEvent(e) ?? []));
     if (read === OKTA_MAX_PAGES) {
       const readTo = from?.readTo ?? startedAt - FIRST_RUN_MS;

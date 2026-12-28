@@ -10,7 +10,6 @@ import {
   getAllConnectorHealth,
   getConnectorHealth,
   getConnectorHealthHistory,
-  pruneConnectorHealthHistory,
   transitionHealth,
 } from "./health.ts";
 
@@ -142,19 +141,6 @@ describe("health reads and housekeeping", () => {
     expect(two[0]?.toState).toBe("healthy");
     expect(two[0]?.fromState).toBe("error");
     expect(two[1]?.toState).toBe("error");
-  });
-
-  test("pruning deletes only history older than the cutoff", () => {
-    const db = fresh();
-    transitionHealth(db, "svc", { type: "sync_success" });
-    transitionHealth(db, "svc", { type: "resumed" });
-    const old = Date.now() - 40 * 24 * 60 * 60 * 1000;
-    db.query(
-      "UPDATE connector_health_history SET occurred_at = ? WHERE id = (SELECT MIN(id) FROM connector_health_history)",
-    ).run(old);
-    expect(pruneConnectorHealthHistory(db, 30)).toBe(1);
-    expect(getConnectorHealthHistory(db, "svc")).toHaveLength(1);
-    expect(pruneConnectorHealthHistory(db, 30)).toBe(0);
   });
 
   test("deleting the health row leaves history and resets the state", () => {

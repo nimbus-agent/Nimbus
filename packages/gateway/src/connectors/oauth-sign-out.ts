@@ -167,9 +167,10 @@ function usesShared(
 }
 
 /**
- * Microsoft's running code reads only the shared key. When its token covers no kept connector (the
- * removed one signed in last), a kept one's own sign-in takes its place: one whose scopes cover it,
- * else one that records none. Returns whether the token is of no use to any kept one, and must go.
+ * The shared key stays only while it can serve a kept connector. When its token covers none (the
+ * removed one signed in last under it), a kept one's own sign-in takes its place: one whose scopes
+ * cover it, else one that records none. Returns whether the token is of no use to any kept one, and
+ * must go.
  */
 async function keepMicrosoftToken(
   vault: NimbusVault,
@@ -187,12 +188,46 @@ async function keepMicrosoftToken(
   return false;
 }
 
+/** What removing one connector finds: the provider's sign-ins, and the connectors that stay. */
+interface Removal {
+  readonly provider: SharedOAuthProvider;
+  /** The removed connector's own key. */
+  readonly own: string;
+  /** The shared token, `""` when there is none or it is `unreadable`. */
+  readonly shared: string;
+  readonly unreadable: boolean;
+  readonly beforeOwnKeys: boolean;
+  readonly siblings: readonly Sibling[];
+  readonly viaShared: readonly Sibling[];
+  readonly kept: readonly Sibling[];
+}
+
+/** Gives each kept connector that used the shared key its own copy; returns the keys none of them needs. */
+async function handOverToKept(vault: NimbusVault, r: Removal): Promise<string[]> {
+  if (r.provider === "microsoft" && r.beforeOwnKeys) await vault.set(r.own, COPYING);
+  for (const s of r.viaShared) {
+    // sequential: the macOS vault rewrites one key index per set
+    const now = await lookUpKey(vault, s.key);
+    if ((now ?? "") !== s.payload) continue; // signed in meanwhile
+    await vault.set(s.key, r.shared);
+  }
+  const deletes = [r.own];
+  if (r.provider === "microsoft") {
+    if (await keepMicrosoftToken(vault, r.shared, r.kept)) deletes.push(sharedOAuthKey(r.provider));
+    // Copies that earlier versions made of another connector's sign-in.
+    deletes.push(...r.siblings.filter((s) => s.held && !r.kept.includes(s)).map((s) => s.key));
+  } else if (r.shared !== "" || r.unreadable) {
+    deletes.push(sharedOAuthKey(r.provider));
+  }
+  return deletes;
+}
+
 /**
  * Removing a Google or Microsoft connector signs it out, also after a restart, and leaves the
  * provider's other connectors signed in. With none of those left, every key of the provider goes.
  * Otherwise a Google connector that used the shared key gets its own copy and the shared key goes;
- * Microsoft's stays, because the kept ones read it, and the missing own key says the removed one is
- * signed out (`isMicrosoftSignedIn`). Every write comes before the first delete, so an interrupted
+ * Microsoft's stays, because a kept one may still be served by it (`resolveMicrosoftKey`), and the
+ * missing own key says the removed one is signed out. Every write comes before the first delete, so an interrupted
  * removal, which the next start finishes, never leaves a kept connector without its sign-in.
  * Returns the deleted keys.
  */
@@ -208,7 +243,6 @@ export async function clearOAuthVaultIfProviderUnused(
   const { provider } = family;
   const sharedKey = sharedOAuthKey(provider);
   const stored = await lookUpKey(vault, sharedKey);
-  const unreadable = stored === undefined;
   const shared = stored ?? "";
   const removedOwn = await readOwnKey(vault, removed);
   const siblings = await Promise.all(
@@ -232,20 +266,16 @@ export async function clearOAuthVaultIfProviderUnused(
     // connector, also one that was removed earlier.
     deletes = [sharedKey, own, ...ownKeysOf(family.services).filter((key) => key !== own)];
   } else {
-    if (provider === "microsoft" && beforeOwnKeys) await vault.set(own, COPYING);
-    for (const s of viaShared) {
-      // sequential: the macOS vault rewrites one key index per set
-      const now = await lookUpKey(vault, s.key);
-      if ((now ?? "") !== s.payload) continue; // signed in meanwhile
-      await vault.set(s.key, shared);
-    }
-    if (provider === "microsoft") {
-      if (await keepMicrosoftToken(vault, shared, kept)) deletes.push(sharedKey);
-      // Copies that earlier versions made of another connector's sign-in.
-      deletes.push(...siblings.filter((s) => s.held && !kept.includes(s)).map((s) => s.key));
-    } else if (shared !== "" || unreadable) {
-      deletes.push(sharedKey);
-    }
+    deletes = await handOverToKept(vault, {
+      provider,
+      own,
+      shared,
+      unreadable: stored === undefined,
+      beforeOwnKeys,
+      siblings,
+      viaShared,
+      kept,
+    });
   }
   return await deleteUnlessChanged(vault, deletes, read);
 }

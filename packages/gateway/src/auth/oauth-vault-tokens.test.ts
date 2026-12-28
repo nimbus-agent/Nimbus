@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
+import { Config } from "../config.ts";
 import { MockVault } from "../vault/mock.ts";
+import { getValidMicrosoftAccessToken } from "./microsoft-access-token.ts";
 import {
   getValidVaultOAuthAccessToken,
   microsoftOAuthAccessFromConfig,
@@ -96,9 +98,11 @@ describe("parseStoredOAuthTokens", () => {
 });
 
 describe("microsoftOAuthAccessFromConfig", () => {
-  it("returns a typed config bundle with the microsoft.oauth vault key", () => {
-    const cfg = microsoftOAuthAccessFromConfig();
-    expect(cfg.vaultKey).toBe("microsoft.oauth");
+  it("returns a typed config bundle for the key it is given", () => {
+    const cfg = microsoftOAuthAccessFromConfig("outlook", "outlook.oauth");
+    expect(cfg.vaultKey).toBe("outlook.oauth");
+    expect(cfg.parseErrors.invalidJson).toBe("Invalid outlook.oauth vault payload");
+    expect(cfg.notConfiguredError).toEndWith("nimbus connector auth outlook");
     expect(cfg.provider).toBe("microsoft");
     expect(cfg.notConfiguredError).toContain("Microsoft");
     expect(cfg.parseErrors.invalidJson.length).toBeGreaterThan(0);
@@ -247,5 +251,36 @@ describe("readMicrosoftOAuthScopesForOutlookEnv", () => {
   it("returns the space-joined scopes when present", async () => {
     await vault.set("microsoft.oauth", JSON.stringify({ scopes: ["User.Read", "Mail.Read"] }));
     expect(await readMicrosoftOAuthScopesForOutlookEnv(vault)).toBe("User.Read Mail.Read");
+  });
+});
+
+describe("getValidMicrosoftAccessToken", () => {
+  const originalFetch = globalThis.fetch;
+  const originalClientId = Object.getOwnPropertyDescriptor(Config, "oauthMicrosoftClientId");
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    if (originalClientId !== undefined) {
+      Object.defineProperty(Config, "oauthMicrosoftClientId", originalClientId);
+    }
+  });
+
+  it("writes a refresh to the key it read", async () => {
+    Object.defineProperty(Config, "oauthMicrosoftClientId", { value: "cid", configurable: true });
+    const vault = new MockVault();
+    const shared = JSON.stringify({ accessToken: "s", refreshToken: "r", expiresAt: 0 });
+    await vault.set("microsoft.oauth", shared);
+    await vault.set("onedrive.oauth", shared);
+    await vault.set("outlook.oauth", shared);
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ access_token: "fresh", expires_in: 3600 }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+
+    expect(await getValidMicrosoftAccessToken(vault, "outlook")).toBe("fresh");
+    expect(await vault.get("outlook.oauth")).toContain("fresh");
+    expect(await vault.get("onedrive.oauth")).toBe(shared);
+    expect(await vault.get("microsoft.oauth")).toBe(shared);
   });
 });

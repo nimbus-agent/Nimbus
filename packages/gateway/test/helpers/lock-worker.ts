@@ -2,6 +2,7 @@
  * The other connection of the lock tests: a worker with its own handle on the same file.
  * `hold` keeps the write lock for a while, `write` commits one transaction, and `keepWriting` commits
  * one after another until the shared flag is set, as the embedding worker does during a sync.
+ * `close` releases the handle, so the folder can be removed.
  */
 import { Database } from "bun:sqlite";
 import { applyWritablePragmas } from "../../src/db/writable-pragmas.ts";
@@ -13,10 +14,11 @@ export type LockWorkerRequest =
   | { readonly op: "open"; readonly path: string }
   | { readonly op: "hold"; readonly ms: number }
   | { readonly op: "write" }
+  | { readonly op: "close" }
   | { readonly op: "keepWriting"; readonly stop: SharedArrayBuffer };
 
 export type LockWorkerReply =
-  | { readonly event: "opened" | "held" | "writing" | "started" }
+  | { readonly event: "opened" | "held" | "writing" | "started" | "closed" }
   | { readonly event: "done"; readonly writes: number; readonly waitedMs: number };
 
 let db: Database | undefined;
@@ -31,6 +33,12 @@ self.onmessage = (event: MessageEvent<LockWorkerRequest>): void => {
     applyWritablePragmas(db);
     db.run("CREATE TABLE IF NOT EXISTS lock_probe (id INTEGER PRIMARY KEY, writer TEXT)");
     reply({ event: "opened" });
+    return;
+  }
+  if (request.op === "close") {
+    db?.close();
+    db = undefined;
+    reply({ event: "closed" });
     return;
   }
   if (db === undefined) throw new Error("open first");

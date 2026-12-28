@@ -13,7 +13,7 @@ Your index and your credentials stay on your machine. Before you connect anythin
 
 After that, traffic comes from what you set up: sign-in and sync for each service you connect, and your questions if you choose a hosted model. `nimbus prove` reports the outbound actions recorded in the egress ledger. The model download and the update check are not recorded there; the trust list is.
 
-Telemetry is **opt-in and disabled by default** (`[telemetry] enabled = false` in `nimbus.toml`). When enabled it sends aggregate counters only — sync durations, error rates, query latency percentiles. No content, no file names, no identifiers are ever included in telemetry payloads.
+Telemetry is **opt-in and disabled by default** (`[telemetry] enabled = false` in `nimbus.toml`). When enabled it sends aggregate counters only — sync durations, error rates, query latency percentiles. No content and no file names are included. The payload does carry a random id kept in the data folder, the Nimbus version and platform, connector names, and the ids of enabled extensions.
 
 Air-gap mode (`[llm] enforce_air_gap = true`) refuses every remote LLM call on the `ask` path. The intent classifier and the provider router both decline rather than reach a vendor, so your question text does not leave the machine. A local LLM (Ollama or llama.cpp) is what makes the mode useful — without one, `ask` answers from the already-indexed context alone instead of falling back to a remote provider.
 
@@ -33,7 +33,7 @@ Nimbus uses an LLM (local or remote) as its reasoning engine, but the agent loop
 
 The AGPL-3.0 license applies to the Gateway, CLI, and first-party MCP connectors. If your company modifies those components and runs them as a network-accessible service — internal or external — you must publish the modified source under AGPL-3.0. Using an unmodified build of Nimbus internally (the normal case) does not trigger any AGPL publication obligation.
 
-The SDK (`@nimbus-dev/sdk`) and client library (`@nimbus-dev/client`) are MIT-licensed. Extensions, integrations, and tools built against those packages can be released under any license, including proprietary. The [LICENSE](https://github.com/nimbus-agent/nimbus/blob/main/LICENSE) file in the repository root has the full text for both licenses.
+The SDK (`@nimbus-dev/sdk`) and client library (`@nimbus-dev/client`) are MIT-licensed. Extensions, integrations, and tools built against those packages can be released under any license, including proprietary. The [LICENSE](https://github.com/nimbus-agent/nimbus/blob/main/LICENSE) file in the repository root has the AGPL text; the MIT text is in the [SDK repository](https://github.com/nimbus-agent/nimbus-sdk).
 
 ---
 
@@ -52,7 +52,7 @@ nimbus connector auth <service>
 
 ### What data does Nimbus store locally?
 
-Metadata only in SQLite (titles, paths, IDs, sync cursors, audit entries, embeddings metadata). **Raw email bodies and full file contents are not bulk-stored** in the index by design — see the repository `docs/architecture.md` for the exact boundary.
+SQLite holds titles, paths, IDs, sync cursors, audit entries, embeddings and, by default, item text: email and message bodies and document text, up to 16,384 characters each for prose types (512 for others). Lower a connector's [indexing depth](/user-guide/connectors/#indexing-depth) to keep less.
 
 ### How do I uninstall completely?
 

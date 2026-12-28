@@ -6,7 +6,7 @@
  * A `null` group value means "the row does not carry this tag"; only a `tag:<key>` group may have
  * one.
  */
-import { startOfUtcDay } from "../finops/cost-item-contract.ts";
+import { isCalendarDay } from "../finops/calendar-day.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,14 +26,10 @@ export interface CostKitRow {
 
 /** A calendar-valid `YYYY-MM-DD` as its UTC midnight, or null (2026-02-30 is refused, not rolled). */
 export function dayMsOf(value: unknown): number | null {
-  if (typeof value !== "string" || !DAY.test(value)) {
+  if (typeof value !== "string" || !DAY.test(value) || !isCalendarDay(value)) {
     return null;
   }
-  const ms = Date.parse(`${value}T00:00:00Z`);
-  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value) {
-    return null;
-  }
-  return startOfUtcDay(ms);
+  return Date.parse(`${value}T00:00:00Z`);
 }
 
 function groupOf(raw: unknown): CostKitGroup | null {

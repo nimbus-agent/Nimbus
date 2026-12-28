@@ -180,6 +180,17 @@ export function findHoneytokensIn(value: unknown): readonly string[] {
   return [...found];
 }
 
+/** `wanted`, or `wanted#2`, `wanted#3`, ...: the first of them `taken` has no property of. */
+function freeKey(taken: object, wanted: string): string {
+  let key = wanted;
+  let copy = 1;
+  while (Object.hasOwn(taken, key)) {
+    copy += 1;
+    key = `${wanted}#${String(copy)}`;
+  }
+  return key;
+}
+
 function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
   if (typeof value === "string") return redactHoneytokens(value);
   // Its text is on no property of its own, and it is written as its address wherever it is written.
@@ -200,11 +211,8 @@ function redactedCopy(value: unknown, copies: Map<object, unknown>): unknown {
     // An error can list its name, message or stack a second time.
     if (read.has(k)) continue;
     read.add(k);
-    const clean = redactHoneytokens(k);
-    let key = clean;
-    for (let n = 2; Object.hasOwn(out, key); n += 1) key = `${clean}#${String(n)}`;
     // Defined, not assigned: a key named `__proto__` stays a key.
-    Object.defineProperty(out, key, {
+    Object.defineProperty(out, freeKey(out, redactHoneytokens(k)), {
       value: redactedCopy(v, copies),
       enumerable: true,
       configurable: true,

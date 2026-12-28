@@ -159,8 +159,17 @@ describe("runDoctor — the sandbox line and the running gateway", () => {
     isProcessAlive: () => true,
   };
   const sandboxLines = (): string[] => out.stdout.split("\n").filter((l) => l.includes("Sandbox:"));
+  let origExitCode: typeof process.exitCode;
 
-  beforeEach(() => out.reset());
+  beforeEach(() => {
+    out.reset();
+    origExitCode = process.exitCode;
+    process.exitCode = 0;
+  });
+  afterEach(() => {
+    process.exitCode = 0;
+    if (origExitCode !== undefined) process.exitCode = origExitCode;
+  });
 
   it("a gateway that refuses outranks a local probe that passed, and the check prints once", async () => {
     const mock = createMockIpcClient([

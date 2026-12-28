@@ -35,7 +35,7 @@ export type { MigrationBackupOptions };
  * the database's `user_version` reaches that target — so a step registered above the constant is
  * inert in production even though it runs fine in a test that passes an explicit target. Derived
  * here (not hand-written) so the two can never silently drift apart again; see
- * `runner.test.ts`'s drift-guard test. Does not expose `apply`, so a caller cannot use this to
+ * `runner.backfills.test.ts`'s drift-guard test. Does not expose `apply`, so a caller cannot use this to
  * run steps out of band — it is read-only version bookkeeping.
  */
 export function maxRegisteredIndexedSchemaVersion(): number {
@@ -82,8 +82,9 @@ const BACKFILL_LABELS: readonly string[] = [
   "gdpr_purge_job + gdpr_purge_request (gdpr purge ledger v37) (backfilled)",
   // NOTE: BACKFILL_LABELS intentionally stops at v37. The ledger has existed since v18, so any DB
   // at v38+ already has populated `_schema_migrations` rows and backfill short-circuits before the
-  // loop — newer migrations need no backfill label. (runner.test.ts pins the missing-label throw to
-  // v38.) Do NOT append a label per new migration or that error branch becomes unreachable.
+  // loop — newer migrations need no backfill label. (runner.backup-and-rollback.test.ts pins the
+  // missing-label throw to v38.) Do NOT append a label per new migration or that error branch
+  // becomes unreachable.
 ];
 
 function backfillMigrationsLedger(db: Database): void {

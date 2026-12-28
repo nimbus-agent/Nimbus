@@ -1,0 +1,2 @@
+- **2026-12-28: a damaged index database is named as such, and `nimbus audit verify` says what it did not check (`packages/gateway/src/platform/start-failure.ts`, `packages/cli/src/commands/audit.ts`; no schema, invariant or IPC change).**
+  What changed: a gateway that cannot open its database printed a stack of minified code; it now prints one sentence with the file, the folders with copies and the restore command. `nimbus audit verify` checks only the rows added since the last check, but its answer read as if it covered the whole log; it now says so and names `--full`.

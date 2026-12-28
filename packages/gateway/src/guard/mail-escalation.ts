@@ -211,7 +211,7 @@ const decodeEntities = (text: string): string =>
 /** `%40` and the like, as a client decodes them in a link; only printable ASCII, which is all an address needs. */
 const decodePercent = (text: string): string =>
   text.replace(/%([2-7][\da-f])/gi, (whole, hex: string) =>
-    hex.toLowerCase() === "7f" ? whole : String.fromCharCode(Number.parseInt(hex, 16)),
+    hex.toLowerCase() === "7f" ? whole : String.fromCodePoint(Number.parseInt(hex, 16)),
   );
 
 /**

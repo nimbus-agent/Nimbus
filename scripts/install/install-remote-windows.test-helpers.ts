@@ -1,12 +1,11 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const pwsh = Bun.which("pwsh");
 export const skip = !pwsh;
 
-// Every test in this file spawns `pwsh` at least twice (createZip and/or
-// runInstallPs1, plus cleanupUserPathContaining in every `finally`) — pwsh
+// Every test here spawns `pwsh` once or twice (createZip, runInstallPs1) — pwsh
 // cold start on the Linux `pr-quality` runner is slow enough to blow past
 // bun's 5000ms default test timeout even though nothing is actually hung
 // (two tests timed out there while passing locally in a faster container).
@@ -14,7 +13,7 @@ export const skip = !pwsh;
 export const PWSH_TEST_TIMEOUT_MS = 60_000;
 
 export const ASSET_NAME = "nimbus-headless-windows-x64.zip";
-export const INSTALL_PS1 = join("scripts", "install", "windows", "install.ps1");
+const INSTALL_PS1 = join("scripts", "install", "windows", "install.ps1");
 
 /**
  * Builds a zip from a payload directory using PowerShell's own
@@ -35,6 +34,37 @@ export async function createZip(payloadDir: string, destZip: string): Promise<vo
   if (exitCode !== 0) throw new Error(`Compress-Archive failed (exit ${exitCode}): ${stderr}`);
 }
 
+const quoted = (value: string): string => `'${value.replaceAll("'", "''")}'`;
+
+const DESKTOP_APP_KEY = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nimbus";
+
+/**
+ * PowerShell that runs install.ps1 with `HKCU:` standing for a new key of its own, removed at the
+ * end. The script edits the user PATH and refuses to run beside the desktop app, and both live under
+ * HKCU: on the real one, a test would change the PATH of whoever runs it, and fail if they use the app.
+ */
+function inPrivateHkcu(args: string[], desktopApp: boolean, pathFile: string): string {
+  const hive = `Registry::HKEY_CURRENT_USER\\Software\\NimbusTest-${crypto.randomUUID()}`;
+  const app = quoted(`${hive}\\${DESKTOP_APP_KEY}`);
+  const call = args.map((arg) => (/^-\w+$/.test(arg) ? arg : quoted(arg))).join(" ");
+  return `
+    $ErrorActionPreference = 'Stop'
+    try {
+      $null = New-Item -Path ${quoted(`${hive}\\Environment`)} -Force
+      ${desktopApp ? `$null = New-Item -Path ${app} -Force; Set-ItemProperty -LiteralPath ${app} -Name UninstallString -Value 'uninstall.exe'` : ""}
+      Remove-PSDrive -Name HKCU -Force
+      $null = New-PSDrive -Name HKCU -PSProvider Registry -Root ${quoted(hive)} -Scope Global
+      . ${quoted(INSTALL_PS1)} ${call}
+    } finally {
+      [IO.File]::WriteAllText(
+        ${quoted(pathFile)},
+        (Get-Item -LiteralPath ${quoted(`${hive}\\Environment`)}).GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+      )
+      Remove-Item -LiteralPath ${quoted(hive)} -Recurse -Force
+    }
+  `;
+}
+
 /**
  * Runs install.ps1 as a child process. Deliberately async `Bun.spawn`, not
  * `Bun.spawnSync`: the fake release server in this file runs on this same
@@ -52,51 +82,31 @@ export async function createZip(payloadDir: string, destZip: string): Promise<vo
  * exactly this reason. Once gpg's directory is correctly excluded (the C1
  * fix above), that can be /usr/bin on Linux, which is also where `pwsh`
  * lives on Ubuntu — an unresolved "pwsh" would then fail to spawn at all.
+ *
+ * `userPath` is the user PATH the script left in its own HKCU, empty off Windows (no registry).
  */
-export async function runInstallPs1(args: string[], env: Record<string, string | undefined>) {
-  const proc = Bun.spawn([pwsh ?? "pwsh", "-NoProfile", "-File", INSTALL_PS1, ...args], {
-    env,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-  return { stdout, stderr, exitCode };
-}
-
-/**
- * install.ps1 writes the real HKCU\Environment `Path` (REG_EXPAND_SZ) whatever
- * LOCALAPPDATA a test passes; off Windows, or with no such key, there is nothing
- * to clean. A unique LOCALAPPDATA per test means this removes only ITS segment,
- * reading raw and writing REG_EXPAND_SZ: .NET's `SetEnvironmentVariable` would
- * expand every `%VAR%` entry for good.
- */
-export async function cleanupUserPathContaining(fragment: string): Promise<void> {
-  if (process.platform !== "win32") return;
-  const script = `
-    $ErrorActionPreference = 'Stop'
-    $k = 'HKCU:\\Environment'
-    if (-not (Test-Path -LiteralPath $k)) { return }
-    $p = [string](Get-Item -LiteralPath $k).GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
-    if ($p) {
-      $clean = ($p -split ';' | Where-Object { $_ -notlike '*${fragment}*' }) -join ';'
-      if ($clean -ne $p) { Set-ItemProperty -LiteralPath $k -Name Path -Value $clean -Type ExpandString }
-    }
-  `;
-  const proc = Bun.spawn([pwsh ?? "pwsh", "-NoProfile", "-Command", script], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-  // This is the one helper in this file that mutates the REAL, machine-wide
-  // HKCU\Environment PATH on a Windows dev box — a silently-swallowed
-  // failure here leaves a test-fixture segment behind in a real user's
-  // shell PATH forever. Fail loudly instead.
-  if (exitCode !== 0) {
-    throw new Error(`cleanupUserPathContaining failed (exit ${exitCode}): ${stderr}`);
+export async function runInstallPs1(
+  args: string[],
+  env: Record<string, string | undefined>,
+  { shell = pwsh ?? "pwsh", desktopApp = false } = {},
+) {
+  const dir = await mkdtemp(join(tmpdir(), "nimbus-ps1-hkcu-"));
+  const pathFile = join(dir, "user-path.txt");
+  await writeFile(pathFile, "");
+  try {
+    const run =
+      process.platform === "win32"
+        ? ["-ExecutionPolicy", "Bypass", "-Command", inPrivateHkcu(args, desktopApp, pathFile)]
+        : ["-File", INSTALL_PS1, ...args];
+    const proc = Bun.spawn([shell, "-NoProfile", ...run], { env, stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return { stdout, stderr, exitCode, userPath: await readFile(pathFile, "utf8") };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }
 

@@ -1,20 +1,18 @@
-import { useCallback, useState } from "react";
-import { useIpcSubscription } from "../hooks/useIpcSubscription";
+import { useState } from "react";
+import { useShellValue } from "../hooks/useShellValue";
+
+interface HotkeyFailure {
+  /** As a person on this system reads it: `Cmd+Shift+N` on macOS. */
+  readonly hotkey: string;
+  readonly error: string;
+}
 
 export function HotkeyFailedBanner() {
-  const [error, setError] = useState<string | null>(null);
+  // Asked for, not listened to: the shell registers the hotkey before any page has loaded.
+  const { value: failure } = useShellValue<HotkeyFailure | null>("hotkey_failure");
   const [dismissed, setDismissed] = useState(false);
 
-  // Subscribed through the shared hook, like every other Tauri event in the app, rather than a
-  // hand-rolled `listen`: the inline version left `listen`'s promise floating, and leaked the
-  // listener when the component unmounted before that promise resolved (its cleanup ran while
-  // `stop` was still null). The hook unlistens a late-resolving subscription on its own.
-  const onHotkeyFailed = useCallback((payload: unknown) => {
-    setError(typeof payload === "string" ? payload : "Unknown error");
-  }, []);
-  useIpcSubscription<unknown>("tray://hotkey-failed", onHotkeyFailed);
-
-  if (!error || dismissed) return null;
+  if (!failure?.error || dismissed) return null;
   return (
     <div
       role="alert"
@@ -30,8 +28,8 @@ export function HotkeyFailedBanner() {
       }}
     >
       <span>
-        Quick-query hotkey (<strong>Ctrl+Shift+N</strong>) could not be registered — it may be bound
-        by another app. Details: {error}
+        Quick-query hotkey (<strong>{failure.hotkey}</strong>) could not be registered — it may be
+        bound by another app. Details: {failure.error}
       </span>
       <button
         type="button"

@@ -103,9 +103,11 @@ export function readWorkflowFile(file: string): string {
   try {
     return readFileSync(file, "utf8");
   } catch (e) {
-    if (e instanceof Error && "code" in e && e.code === "ENOENT") {
-      throw new Error(`There is no workflow file at ${file}.`);
-    }
+    if (e instanceof Error && "code" in e && e.code === "ENOENT") throw noWorkflowFile(file);
     throw e;
   }
+}
+
+export function noWorkflowFile(file: string): Error {
+  return new Error(`There is no workflow file at ${file}.`);
 }

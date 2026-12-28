@@ -19,7 +19,7 @@ describe("what an unknown command prints", () => {
     expect(text).toBe(
       "Unknown command: no-such-command\nRun `nimbus help` for the list of commands.",
     );
-    expect(text.split("\n").length).toBe(2);
+    expect(text.split("\n")).toHaveLength(2);
   });
 });
 

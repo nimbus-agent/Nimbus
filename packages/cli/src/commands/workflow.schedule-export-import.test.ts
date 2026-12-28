@@ -205,6 +205,15 @@ describe("runWorkflowExport and runWorkflowImport (I59)", () => {
     expect(out.stdout).toContain("nothing was written");
   });
 
+  it("import says so when there is no such file, and sends nothing", async () => {
+    const file = join(tmp(), "no-such-bundle.json");
+    const ipc = createMockIpcClient([]);
+    await expect(runWorkflowImport(ipc.client, [file])).rejects.toThrow(
+      `There is no workflow file at ${file}.`,
+    );
+    expect(ipc.calls).toEqual([]);
+  });
+
   it("import refuses --yes and -y before any call, and --tz without --schedule", async () => {
     const file = join(tmp(), "b.json");
     writeFileSync(file, "B");
@@ -239,6 +248,16 @@ describe("runWorkflowExport and runWorkflowImport (I59)", () => {
     await expect(
       runWorkflowExport(ipc.client, ["weekly", "--out", "f.json", "--author"]),
     ).rejects.toThrow("--author needs a value");
+    expect(ipc.allCalls).toHaveLength(0);
+  });
+
+  it("import refuses a folder in plain words, and sends nothing", async () => {
+    const folder = tmp();
+    const ipc = createDeclaringMockIpcClient([]);
+    // Windows cannot open a folder; elsewhere it opens and is then no regular file.
+    await expect(runWorkflowImport(ipc.client, [folder])).rejects.toThrow(
+      /: (could not be opened|not a regular file)$/,
+    );
     expect(ipc.allCalls).toHaveLength(0);
   });
 

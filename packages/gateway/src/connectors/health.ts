@@ -15,7 +15,6 @@ import type { ConnectorHealthSnapshot, HealthEvent } from "./health/types.ts";
 export {
   getConnectorHealthHistory,
   type HealthHistoryRow,
-  pruneConnectorHealthHistory,
 } from "./health/history.ts";
 export type { ConnectorHealthSnapshot, ConnectorHealthState, HealthEvent } from "./health/types.ts";
 

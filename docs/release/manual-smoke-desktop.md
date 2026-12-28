@@ -6,7 +6,7 @@ This consolidates the three Tauri-only per-workstream checklists (WS5-A app shel
 
 ## Release vehicle
 
-There is no separate desktop tag (the `desktop-v*` tag was retired 2026-12-06). The desktop app carries the same version as the gateway and CLI and ships with each `vX.Y.Z` release: `.github/workflows/release-desktop.yml` builds it on the four release targets after the Release workflow, separately, so a failing desktop leg never blocks the headless release. When every leg passes, its `publish-desktop` job attaches the `nimbus-desktop-*` files, `SHA256SUMS-desktop` (and `.asc`) and `desktop-latest.json` to the release (Phase 9 slice 4b-1); a prerelease tag (one with a `-`) publishes nothing. Publishing does not wait for this checklist: it runs against the published files, and what it finds is fixed on `main` and checked again on the next release. Until slice 7 signs the app, the release notes label it experimental.
+There is no separate desktop tag (the `desktop-v*` tag was retired 2026-12-06). The desktop app carries the same version as the gateway and CLI and ships with each `vX.Y.Z` release: `.github/workflows/release-desktop.yml` builds it on the four release targets after the Release workflow, separately, so a failing desktop leg never blocks the headless release. When every leg passes, its `publish-desktop` job attaches the `nimbus-desktop-*` files, `SHA256SUMS-desktop` (and `.asc`) and `desktop-latest.json` to the release (Phase 9 slice 4b-1); a prerelease tag (one with a `-`) publishes nothing. Publishing does not wait for this checklist: it runs against the published files, and what it finds is fixed on `main` and checked again on the next release. Until the app is signed, the release notes label it experimental.
 
 CI already runs parts of this on disposable runners for every release (and on PRs that touch them): the install-over-headless flows (`scripts/desktop/windows-upgrade-smoke.ps1`, `linux-upgrade-smoke.sh`, `macos-upgrade-smoke.sh`) and, on macOS, a gateway killed with SIGKILL being restarted by the app (Phase 9 slice 6). The rows below check what CI cannot: dialogs, Gatekeeper and SmartScreen, the tray, real logins and real data.
 
@@ -40,6 +40,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 ### 1.1 First-run onboarding (fresh install)
 
 - [ ] App opens to `/onboarding/welcome` when no `onboarding_completed` meta exists.
+- [ ] It still does after the gateway has run for some minutes with no connector set up (its connector rows then all read `not_configured`).
 - [ ] Welcome page renders heading + Continue / Skip.
 - [ ] **Skip** → navigates to `/`; relaunch does **not** show onboarding again.
 - [ ] **Continue** → navigates to `/onboarding/connect` showing 6 connector cards (Google Drive, GitHub, Slack, Linear, Notion, Gmail).
@@ -47,6 +48,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] **Authenticate** is disabled with no selection; with ≥ 1 selected it shows "Authenticating…" per card.
 - [ ] A connector that completes OAuth flips to "Connected"; once any connector connects, app navigates to `/onboarding/syncing`.
 - [ ] Syncing page shows live item-count incrementing every ~5 s.
+- [ ] Syncing page counts only the connectors that are set up as syncing (one after the first connector, not about 100).
 - [ ] **Open Dashboard** navigates to `/`.
 
 ### 1.2 Returning-user routing
@@ -69,8 +71,12 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] Input auto-focused on open.
 - [ ] Typing a prompt + Enter streams tokens into the response area.
 - [ ] Model label appears bottom-right after stream completes.
-- [ ] Popup auto-closes ≈ 2 s after stream finishes.
-- [ ] `Esc` closes the popup immediately; clicking outside closes after 150 ms debounce.
+- [ ] The answer stays on screen after it finished; one longer than the popup scrolls.
+- [ ] `Esc` closes the popup immediately; clicking outside closes after 150 ms debounce. Up to 12.24.0 `Esc` did nothing: the page had no permission to close its window.
+- [ ] `Esc` while the answer is still arriving closes the popup and stops the model (with Ollama, its processor use drops).
+- [ ] With no model to reach, the popup says why, in the error colour, instead of staying empty.
+- [ ] Stopping the gateway while an answer is arriving (`nimbus stop`) → the popup says that the connection was lost.
+- [ ] A question whose answer needs an approval → the approval window opens over the popup and the popup stays open; after the decision the popup has the focus again and shows the rest of the answer. Up to 12.24.0 the popup closed as soon as the approval window opened.
 - [ ] Pressing the hotkey while the popup is open **focuses** the existing popup (no second instance).
 - [ ] The popup shows its page (the prompt box), never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/quick`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
 
@@ -79,7 +85,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 - [ ] With the app running, `nimbus stop` in a terminal: the status banner shows the gateway restarting and clears once the app has started it again (the app owns the gateway; **Quit Nimbus** in the tray is the way to stop it).
 - [ ] The app never starts anything from `PATH` (only the bundled CLI, by absolute path). Crashes and the failed state after three failures are §1.5g.
 - [ ] Start an older gateway by hand, then launch the app: the app stops it and starts the bundled one (once per owner cycle). Start a newer one: it is left running and the banner says so; stop that newer gateway and the banner shows the failed state with **Start Gateway** (the app does not start its older gateway on its own); **Quit Nimbus** while the newer one runs leaves it running.
-- [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the toolbar shows the conflict banner; **Dismiss** hides it for the session.
+- [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the main window shows the conflict banner with the hotkey as this system writes it; **Dismiss** hides it for the session. Up to 12.24.0 it never appeared: the shell announced the failure before the page was there to hear it.
 
 ### 1.5b Tray, window lifecycle and start-at-login (Phase 9 slice 2)
 
@@ -166,6 +172,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 - [ ] Main window opens to Dashboard within 2 s.
 - [ ] Metric strip shows non-zero values (items, embeddings, p95, size).
 - [ ] Connector tiles render with health dot + last-sync time.
+- [ ] With no connector set up, "No connectors configured. Open onboarding." shows above the tiles; it goes away once one is set up.
 - [ ] Hovering a degraded tile shows `degradationReason` in a tooltip.
 - [ ] Audit feed lists recent entries newest-first.
 - [ ] Switching away for 1 minute → no network activity (verify in DevTools Network tab); return → immediate refetch.
@@ -190,6 +197,15 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 - [ ] Reject → action aborts; audit row shows `rejected`.
 - [ ] Close popup (X) without responding → the tray tooltip reads "Nimbus (1 pending)" and the sidebar's **HITL** entry shows the badge; its page says "1 pending action." with **Open popup**, which reopens the popup on the same request.
 - [ ] Trigger a `file.delete` consent request → Approve does **not** receive initial focus (deny-list).
+
+### 2.4 Workflows page
+
+- [ ] **New workflow** with one prompt step saves; `nimbus workflow list --json` shows `[{"run": "..."}]`, and **Run** runs it.
+- [ ] Save a workflow with the CLI that has a label, `continueOnError` and a query step. Open it in the app and save without a change: `nimbus workflow list --json` shows the same steps.
+- [ ] A step that cannot be saved (an empty prompt, broken JSON) shows which step and why; the stored workflow is unchanged.
+- [ ] **New workflow** with the name of an existing one is refused, and the existing one is unchanged.
+- [ ] Edit a scheduled workflow: the dialog names the schedule, and after Save `nimbus schedule list` still shows it.
+- [ ] A run that fails shows the workflow's name and the reason on the page.
 
 ---
 

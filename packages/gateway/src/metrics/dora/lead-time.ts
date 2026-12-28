@@ -108,6 +108,26 @@ function prLeadTime(
   };
 }
 
+/** The lead times that could be measured, ascending, and what kept any pull request from being one. */
+function measureLeadTimes(
+  prRows: readonly PrRow[],
+  deploys: readonly Deploy[],
+  mergeShas: readonly string[],
+  excludePrLabels: readonly string[],
+) {
+  const leadTimes: number[] = [];
+  const flags = { approximate: false, mergeTimeUnknown: false, labelsUnknown: false };
+  for (const pr of prRows) {
+    const r = prLeadTime(pr, deploys, mergeShas, excludePrLabels);
+    flags.approximate ||= r.approximate;
+    flags.mergeTimeUnknown ||= r.mergeTimeUnknown;
+    flags.labelsUnknown ||= r.labelsUnknown;
+    if (r.leadTime !== null) leadTimes.push(r.leadTime);
+  }
+  leadTimes.sort((a, b) => a - b);
+  return { leadTimes, flags };
+}
+
 export function leadTimeForChanges(
   db: Database,
   cfg: ServiceConfig,
@@ -141,22 +161,7 @@ export function leadTimeForChanges(
   // Only a short sha is ever compared with them.
   const anyShort = deploys.some((d) => d.sha !== null && d.sha.length < 40);
   const mergeShas = anyShort ? allMergeShas(db, prServices) : [];
-  const leadTimes: number[] = [];
-  let anyApproximate = false;
-  let anyMergeTimeUnknown = false;
-  let anyLabelsUnknown = false;
-  for (const pr of prRows) {
-    const r = prLeadTime(pr, deploys, mergeShas, cfg.excludePrLabels);
-    if (r.approximate) anyApproximate = true;
-    if (r.mergeTimeUnknown) anyMergeTimeUnknown = true;
-    if (r.labelsUnknown) anyLabelsUnknown = true;
-    if (r.leadTime !== null) leadTimes.push(r.leadTime);
-  }
-  const flags = {
-    approximate: anyApproximate,
-    mergeTimeUnknown: anyMergeTimeUnknown,
-    labelsUnknown: anyLabelsUnknown,
-  };
+  const { leadTimes, flags } = measureLeadTimes(prRows, deploys, mergeShas, cfg.excludePrLabels);
   if (leadTimes.length === 0) {
     return {
       value: null,
@@ -165,7 +170,6 @@ export function leadTimeForChanges(
       gap: leadTimeGap(flags, false, sourceGap(all)),
     };
   }
-  leadTimes.sort((a, b) => a - b);
   const median = medianOfSorted(leadTimes);
   return gapOrNull({
     value: median,

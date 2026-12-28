@@ -57,6 +57,27 @@ export class StubIpcClient {
     }
   }
 
+  offNotification(method: string, handler: (params: unknown) => void): void {
+    this.handlers.get(method)?.delete(handler);
+  }
+
+  private readonly closeHandlers = new Set<(err: Error) => void>();
+
+  onClose(handler: (err: Error) => void): void {
+    this.closeHandlers.add(handler);
+  }
+
+  offClose(handler: (err: Error) => void): void {
+    this.closeHandlers.delete(handler);
+  }
+
+  /** The gateway goes away, as the transport reports it. */
+  close(): void {
+    for (const h of new Set(this.closeHandlers)) {
+      h(new Error("IPC connection closed"));
+    }
+  }
+
   asClient(): IPCClient {
     return this as unknown as IPCClient;
   }

@@ -5,13 +5,13 @@ description: Cloud services Nimbus indexes — and how to connect them.
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
-A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fetch data from a third-party service. Each connector handles its own authentication (OAuth PKCE or a stored API key / PAT), exposes the standard `list` / `get` / `search` tool surface (write tools such as `create`, `update`, `move`, and `delete` are available on some connectors but are always gated by HITL consent), and writes its results into your local SQLite index. **The Gateway never calls cloud APIs directly** — every cloud touchpoint goes through a connector process.
+A **connector** is an MCP server that the Nimbus Gateway spawns on demand to fetch data from a third-party service. Each connector handles its own authentication (OAuth PKCE or a stored API key / PAT), exposes its own read tools (write tools such as `create`, `update`, `move`, and `delete` are available on some connectors but are always gated by HITL consent), and writes its results into your local SQLite index. **The Gateway never calls cloud APIs directly** — every cloud touchpoint goes through a connector process.
 
 ---
 
 ## Supported services
 
-The table below covers every connector that ships in the current release. The **Sync interval** column shows the default cadence; you can override it per connector with `nimbus connector set-interval <service> <duration>`. The **Auth** column summarises how credentials are stored — all of them end up in the OS-native Vault (DPAPI on Windows, Keychain on macOS, libsecret on Linux) and are never written to disk in plaintext.
+The tables below list common connectors, not all of them. The **Sync interval** column shows the default cadence; you can override it per connector with `nimbus connector set-interval <service> <duration>`. The **Auth** column summarises how credentials are stored — all of them end up in the Vault (DPAPI on Windows, Keychain on macOS, libsecret or the sealed file you choose on Linux) and are never written to disk in plaintext.
 
 ### File and mail
 
@@ -70,7 +70,7 @@ The table below covers every connector that ships in the current release. The **
 | Service | Default sync | Auth | Per-connector docs |
 |---|---|---|---|
 | Kubernetes | 2 min | kubeconfig file path | [Connectors overview](/connectors/overview/) |
-| AWS | 2 min | Access key + secret + region (or named profile) | [Connectors overview](/connectors/overview/) |
+| AWS | 10 min | Access key + secret + region (or named profile) | [Connectors overview](/connectors/overview/) |
 | Azure | 2 min | Service principal (tenant + client ID + secret) | [Connectors overview](/connectors/overview/) |
 | GCP | 2 min | Service account JSON key path | [Connectors overview](/connectors/overview/) |
 | IaC (Terraform / Pulumi) | 2 min | Opt-in for local CLI detection | [Connectors overview](/connectors/overview/) |
@@ -85,7 +85,7 @@ The table below covers every connector that ships in the current release. The **
 
 | Service | Default sync | Auth | Per-connector docs |
 |---|---|---|---|
-| Filesystem | On change | None (opt-in via `[[filesystem.roots]]`) | [Connectors overview](/connectors/overview/) |
+| Filesystem | 10 min | None (opt-in via `[[filesystem.roots]]`) | [Connectors overview](/connectors/overview/) |
 
 The filesystem connector is disabled by default. Enable it by adding one or more `[[filesystem.roots]]` blocks to `nimbus.toml`.
 
@@ -95,8 +95,8 @@ The filesystem connector is disabled by default. Enable it by adding one or more
 
 Nimbus follows a strict **credential-injection model**:
 
-1. You authenticate a service via `nimbus connector auth <service>` (or the desktop app's Settings → Connectors → Connect). Nimbus runs the OAuth PKCE flow in a browser window or prompts you for a PAT / API key at the terminal.
-2. The Gateway stores the credential in the OS-native Vault under a service-scoped key. **No credential is ever written to disk in plaintext or included in a log line.**
+1. You authenticate a service with `nimbus connector auth <service>` (or during the desktop app's onboarding). Nimbus runs the OAuth PKCE flow in a browser window, or takes the token or API key you pass, for example with `--token`.
+2. The Gateway stores the credential in the Vault under a service-scoped key. **No credential is ever written to disk in plaintext or included in a log line.**
 3. When the Gateway spawns a connector process, it reads the credential from the Vault and injects it as an environment variable into the connector's process environment. The connector reads `process.env` — it has no Vault access of its own.
 4. Credentials are shared by all [profiles](/user-guide/profiles/): a profile changes settings and role packs, not accounts.
 
@@ -141,8 +141,8 @@ Override the interval per connector with `nimbus connector set-interval <service
 ## Indexing depth
 
 Each connector has an **indexing depth** that controls how much of an item's text is written to your
-local index. It is set per connector and enforced on **every** sync — not only when you run
-`reindex` — so a connector below `full` never accumulates bodies between reindexes.
+local index. It is set per connector and enforced on **every** sync, so a connector below `full` never
+accumulates bodies.
 
 | Depth | What lands in the index |
 |---|---|
@@ -161,16 +161,24 @@ nimbus connector reindex slack --depth metadata_only
 nimbus connector reindex gmail --depth full
 ```
 
+This saves the depth for later syncs and takes away stored text that is above it. You can also set
+the depth in the desktop app, under **Settings → Connectors**; that applies from the next sync on and
+leaves the text that is already stored. A sync that is running keeps the depth it started with: run
+`reindex` again when it is done.
+
+:::caution[Nimbus 12.24.0 and older]
+There, `reindex` erased the stored text once and did not save the depth, so later syncs stored text
+again, and `--depth summary` did nothing. After updating, run the command again for each connector
+that you lowered this way.
+:::
+
 Two behaviours worth knowing before you choose:
 
-- **There are two different "defaults" here — do not confuse them.** A newly added connector
-  persists **`full`**, so it indexes bodies from its first sync. But `nimbus connector reindex`
-  persists **`metadata_only`** when you omit `--depth` — the CLI passes that explicitly rather than
-  leaving the setting alone. So running `reindex` without the flag *lowers* a connector from its
-  starting point. Pass `--depth full` to reindex without changing the setting.
-- **Deepening is not retroactive.** Lowering the depth strips or clamps existing rows immediately;
-  raising it cannot bring back text that was never stored, so it reports `0` items affected and
-  applies to future syncs only. To recover discarded bodies, force a fresh sync
+- **`reindex` without `--depth` erases.** A newly added connector starts at **`full`**, so it
+  indexes bodies from its first sync. But `nimbus connector reindex <name>` means
+  `--depth metadata_only` when you omit the flag: it erases the stored text and lowers the depth.
+- **Deepening is not retroactive.** Raising the depth cannot bring back text that was never stored,
+  so it reports `0` items affected and applies to future syncs only. To recover discarded bodies, force a fresh sync
   (`nimbus connector sync <name> --full`) or run `nimbus index rebody --service <name>` on the
   connectors that support it.
 
@@ -192,13 +200,13 @@ See [Connect your first service](/user-guide/connect-your-first-service/) for th
 
 ## Removing a connector
 
-Run `nimbus connector remove <service>` (or, in the desktop app, **Settings → Connectors → Remove**). The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
+Run `nimbus connector remove <service>`. The remove action is HITL-gated — you will be prompted to approve it before anything is deleted. On approval, Nimbus:
 
-1. Removes the connector's Vault credentials (OAuth tokens or API keys). Your other Google or Microsoft connectors stay signed in, and the removed one stays signed out after a restart.
-2. Deletes all indexed items that came from that service.
+1. Deletes all indexed items that came from that service.
+2. Removes the connector's Vault credentials (OAuth tokens or API keys). Your other Google or Microsoft connectors stay signed in, and the removed one stays signed out after a restart.
 3. Removes the connector's sync state and scheduler entry.
 
-The action is logged in the audit log and can be reviewed with `nimbus audit verify`.
+The action is logged in the audit log. `nimbus audit` lists recent entries.
 
 ---
 

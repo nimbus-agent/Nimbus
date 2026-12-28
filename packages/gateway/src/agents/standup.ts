@@ -6,13 +6,13 @@ import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import { githubLoginPersonId } from "./_lib/github-login-person.ts";
 import { standupWhoLabel } from "./_lib/render.ts";
 import { type GitRunner, resolveSelfPerson } from "./_lib/self-person.ts";
+import { groupReviews } from "./_lib/standup-reviews.ts";
 import { basisCanBeMisplaced } from "./_lib/standup-time-basis.ts";
 import type { StandupBrief, StandupIdentity } from "./_lib/standup-types.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
 import {
   countMessageThreads,
   nonGithubMergedPrCount,
-  type StandupRow,
   selectActivePrs,
   selectIncidentsResponded,
   selectMergedPrs,
@@ -26,7 +26,7 @@ import {
 } from "./standup-queries.ts";
 
 /**
- * Per-lane display cap. Keeps a busy Slack day out of the synthesis prompt wholesale.
+ * The highest per-lane display cap, and the default. Keeps a busy Slack day out of the synthesis prompt wholesale.
  *
  * Lower than `changelog`'s 50 would under-serve the one lane that routinely exceeds it
  * (messages); higher would put a thousand-line prompt in front of the model on a chatty day.
@@ -86,6 +86,8 @@ export type BuildStandupArgs = {
    * argument resolution and publishes ~0 ms in a footer the reader sees.
    */
   readonly startedAtMs: number;
+  /** Entries per lane, 1 to {@link STANDUP_CATEGORY_CAP}; that many when absent. */
+  readonly perSection?: number;
 };
 
 /**
@@ -94,18 +96,12 @@ export type BuildStandupArgs = {
  *
  * `total` is not `kept.length` — that difference is the whole point. See `StandupCounts`.
  */
-function cap(rows: readonly StandupRow[]): {
-  kept: readonly StandupRow[];
-  dropped: number;
-  total: number;
-} {
-  return rows.length <= STANDUP_CATEGORY_CAP
-    ? { kept: rows, dropped: 0, total: rows.length }
-    : {
-        kept: rows.slice(0, STANDUP_CATEGORY_CAP),
-        dropped: rows.length - STANDUP_CATEGORY_CAP,
-        total: rows.length,
-      };
+function cap<T>(
+  rows: readonly T[],
+  most: number,
+): { kept: readonly T[]; dropped: number; total: number } {
+  const kept = rows.slice(0, most);
+  return { kept, dropped: rows.length - kept.length, total: rows.length };
 }
 
 /** A person id inside a code span: `[user] me_person_id` reaches here as the owner wrote it. */
@@ -219,7 +215,7 @@ function substrateGaps(identity: StandupIdentity): GapNote[] {
           "and",
         )} are indexed with only a ticket's current ` +
         "status rather than its transitions, so there is no record of a status change. Only " +
-        "tickets you OPENED in the window appear below.",
+        "tickets you OPENED in the window appear above.",
       remediation:
         "No action available today — no connector indexes ticket comments or status transitions " +
         "as their own item type.",
@@ -246,7 +242,7 @@ function identityGaps(identity: StandupIdentity): GapNote[] {
       category: "missing_user_identity",
       detail:
         `No indexed person record carries the id \`${idText(identity.personId)}\`, so every section ` +
-        "below is empty because nothing can match it, not because nothing happened.",
+        "above is empty because nothing can match it, not because nothing happened.",
       remediation:
         identity.source === "override"
           ? "`[user] me_person_id` in nimbus.toml is used verbatim and is never checked against " +
@@ -297,12 +293,14 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
   const threadCount = countMessageThreads(args.db, w, me);
   const nonGithub = nonGithubMergedPrCount(args.db, w, me);
 
-  const active = cap(activeRows);
-  const merged = cap(mergedRows);
-  const reviews = cap(reviewRows);
-  const tickets = cap(ticketRows);
-  const incidents = cap(incidentRows);
-  const messages = cap(messageRows);
+  const perSection = args.perSection ?? STANDUP_CATEGORY_CAP;
+  const active = cap(activeRows, perSection);
+  const merged = cap(mergedRows, perSection);
+  const reviews = cap(reviewRows, perSection);
+  const reviewedPrs = cap(groupReviews(reviewRows), perSection);
+  const tickets = cap(ticketRows, perSection);
+  const incidents = cap(incidentRows, perSection);
+  const messages = cap(messageRows, perSection);
 
   // EVERY matched row, not just the listed ones — `approximateCount` is a claim about what the
   // WINDOW held, on the same basis as `counts`. Counting only the kept rows would make the
@@ -365,6 +363,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     prsActive: active.kept,
     prsMerged: merged.kept,
     reviews: reviews.kept,
+    reviewedPrs: reviewedPrs.kept,
     ticketsOpened: tickets.kept,
     incidents: incidents.kept,
     messages: messages.kept,
@@ -373,6 +372,7 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
       prsActive: active.total,
       prsMerged: merged.total,
       reviews: reviews.total,
+      reviewedPrs: reviewedPrs.total,
       ticketsOpened: tickets.total,
       incidents: incidents.total,
       messages: messages.total,
@@ -380,10 +380,11 @@ export function buildStandupBrief(args: BuildStandupArgs): StandupBrief {
     threadCount,
     approximateCount: allRows.filter((r) => basisCanBeMisplaced(r.timeBasis)).length,
     nonGithubMergedPrs: nonGithub,
+    perSection,
     truncatedCount:
       active.dropped +
       merged.dropped +
-      reviews.dropped +
+      reviewedPrs.dropped +
       tickets.dropped +
       incidents.dropped +
       messages.dropped,
@@ -395,6 +396,8 @@ export type EmitStandupOpts = {
   readonly sessionId: string;
   /** A lookback DURATION — see `BuildStandupArgs.lookbackMs`. */
   readonly lookbackMs: number;
+  /** See `BuildStandupArgs.perSection`. */
+  readonly perSection?: number;
   /** `[user] me_person_id`, read from `nimbus.toml` by the caller. Used VERBATIM when present. */
   readonly mePersonIdOverride?: string;
   /** Injected in tests so no `git` subprocess runs; production passes nothing. */
@@ -465,6 +468,7 @@ export async function emitStandupBrief(opts: EmitStandupOpts): Promise<{ session
         lookbackMs: opts.lookbackMs,
         identity,
         startedAtMs,
+        ...(opts.perSection === undefined ? {} : { perSection: opts.perSection }),
       }),
   });
 }

@@ -1,6 +1,9 @@
 import { loadNimbusServiceConfigsFromConfigDir } from "../../../config/nimbus-toml.ts";
 import { loadNimbusPreflightRiskFromConfigDir } from "../../../config/preflight-risk-toml.ts";
-import { graphAnnotatedDeployment } from "../../../deployment/graph-annotated.ts";
+import {
+  deployEnvironmentsSeam,
+  graphDeploymentSeam,
+} from "../../../deployment/graph-annotated.ts";
 import { scrubbedPino } from "../../../platform/gateway-log-file.ts";
 import { DeploymentRpcError, dispatchDeploymentRpc } from "../../deployment-rpc.ts";
 import { dispatchIndexRebodyRpc, IndexRebodyRpcError } from "../../index-rebody-rpc.ts";
@@ -81,9 +84,13 @@ export async function tryDispatchDeploymentRpc(
   }
   try {
     const db = ctx.options.localIndex.getDatabase();
+    const { configDir } = ctx.options;
+    const loadConfigs = () =>
+      configDir === undefined ? new Map() : loadNimbusServiceConfigsFromConfigDir(configDir);
     const out = await dispatchDeploymentRpc(method, params, {
       db,
-      graphDeployment: (itemId) => graphAnnotatedDeployment(db, itemId),
+      graphDeployment: graphDeploymentSeam(db, loadConfigs),
+      deployEnvironmentsFor: deployEnvironmentsSeam(loadConfigs),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

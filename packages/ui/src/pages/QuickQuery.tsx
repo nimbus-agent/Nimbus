@@ -1,30 +1,40 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type SyntheticEvent, useEffect, useRef, useState } from "react";
-import { createIpcClient } from "../ipc/client";
+import { type SyntheticEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useQuickAnswer } from "../hooks/useQuickAnswer";
 import { useNimbusStore } from "../store";
 
-interface StreamTokenParams {
-  streamId: string;
-  text: string;
-  meta?: { modelUsed?: string; isLocal?: boolean };
-}
-interface StreamDoneParams {
-  streamId: string;
-  model?: string;
-  meta?: { modelUsed?: string; isLocal?: boolean };
+/** How long closing waits for the gateway to hear that the answer is no longer wanted. */
+const STOP_GRACE_MS = 300;
+
+/** The answer so far, what went wrong, or a word about what belongs here. */
+function AnswerText() {
+  const tokens = useNimbusStore((s) => s.tokens);
+  const error = useNimbusStore((s) => s.answerError);
+  const waiting = useNimbusStore((s) => s.streamId !== null && s.doneAt === null);
+  if (tokens.length === 0 && error === null) {
+    return (
+      <span style={{ opacity: 0.4 }}>
+        {waiting ? "Waiting for the answer…" : "Streaming response appears here…"}
+      </span>
+    );
+  }
+  return (
+    <>
+      {tokens.join("")}
+      {error === null ? null : (
+        <p role="alert" style={{ color: "var(--color-error)" }}>
+          {error}
+        </p>
+      )}
+    </>
+  );
 }
 
 export function QuickQuery() {
   const [prompt, setPrompt] = useState("");
   const streamId = useNimbusStore((s) => s.streamId);
-  const tokens = useNimbusStore((s) => s.tokens);
   const modelLabel = useNimbusStore((s) => s.modelLabel);
-  const doneAt = useNimbusStore((s) => s.doneAt);
-  const startStream = useNimbusStore((s) => s.startStream);
-  const appendToken = useNimbusStore((s) => s.appendToken);
-  const markDone = useNimbusStore((s) => s.markDone);
-
-  const unsubRef = useRef<(() => void) | null>(null);
+  const { ask, stop } = useQuickAnswer();
   const promptRef = useRef<HTMLInputElement>(null);
 
   // Focused imperatively rather than with the `autoFocus` attribute. This window exists only to
@@ -35,54 +45,23 @@ export function QuickQuery() {
     promptRef.current?.focus();
   }, []);
 
+  const close = useCallback(async () => {
+    // Nobody reads the rest of the answer, so the model stops; a silent gateway holds up nothing.
+    await Promise.race([stop(), new Promise((done) => setTimeout(done, STOP_GRACE_MS))]);
+    await getCurrentWindow().close();
+  }, [stop]);
+
   useEffect(() => {
-    const onKey = async (e: KeyboardEvent) => {
-      if (e.key === "Escape") await getCurrentWindow().close();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") void close();
     };
     globalThis.addEventListener("keydown", onKey);
     return () => globalThis.removeEventListener("keydown", onKey);
-  }, []);
+  }, [close]);
 
-  useEffect(() => {
-    if (!doneAt) return;
-    const t = setTimeout(async () => {
-      await getCurrentWindow().close();
-    }, 2000);
-    return () => clearTimeout(t);
-  }, [doneAt]);
-
-  useEffect(
-    () => () => {
-      unsubRef.current?.();
-    },
-    [],
-  );
-
-  const onSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
+  const onSubmit = (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!prompt.trim()) return;
-    const client = createIpcClient();
-    const res = await client.call<{ streamId: string }>("engine.askStream", {
-      input: prompt,
-    });
-    startStream(res.streamId);
-    unsubRef.current?.();
-    unsubRef.current = await client.subscribe((n) => {
-      if (n.method === "engine.streamToken") {
-        const p = n.params as StreamTokenParams;
-        if (p.streamId === res.streamId) appendToken(res.streamId, p.text);
-      } else if (n.method === "engine.streamDone") {
-        const p = n.params as StreamDoneParams;
-        if (p.streamId === res.streamId) {
-          const label =
-            p.model ??
-            (p.meta?.isLocal
-              ? `local · ${p.meta.modelUsed ?? "unknown"}`
-              : (p.meta?.modelUsed ?? "remote"));
-          markDone(res.streamId, label);
-        }
-      }
-    });
+    if (prompt.trim()) void ask(prompt);
   };
 
   return (
@@ -115,6 +94,9 @@ export function QuickQuery() {
       <div
         style={{
           flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          whiteSpace: "pre-wrap",
           padding: "14px 18px",
           fontSize: 13,
           lineHeight: 1.55,
@@ -122,11 +104,7 @@ export function QuickQuery() {
           opacity: 0.9,
         }}
       >
-        {tokens.length > 0 ? (
-          tokens.join("")
-        ) : (
-          <span style={{ opacity: 0.4 }}>Streaming response appears here…</span>
-        )}
+        <AnswerText />
       </div>
       <div
         style={{
@@ -140,7 +118,7 @@ export function QuickQuery() {
         }}
       >
         <span>⏎ submit · Esc close{streamId ? ` · ${streamId}` : ""}</span>
-        <span>{modelLabel ?? "local"}</span>
+        <span>{modelLabel ?? ""}</span>
       </div>
     </div>
   );

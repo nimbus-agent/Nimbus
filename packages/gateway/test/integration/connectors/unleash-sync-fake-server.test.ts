@@ -356,11 +356,9 @@ describe("unleash-sync against a Bun.serve fake Admin API", () => {
     });
     await connect(h);
     const got: Syncable[] = [];
-    registerFlagSyncables(
-      { register: (s) => got.push(s) },
-      async () => {},
-      () => [{ service: "unleash", project: "web", flag: "checkout" }],
-    );
+    registerFlagSyncables({ register: (s) => got.push(s) }, () => [
+      { service: "unleash", project: "web", flag: "checkout" },
+    ]);
     await got.find((s) => s.serviceId === "unleash")?.sync(h.ctx, null);
     expect(eventPaths(h).map((r) => r.path)).toEqual(["/api/admin/events/checkout"]);
   });

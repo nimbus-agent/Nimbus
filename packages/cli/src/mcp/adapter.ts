@@ -8,9 +8,10 @@ import {
 import { z } from "zod";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
-import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
 import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
 import { NIMBUS_VERSION } from "../version.ts";
+import { INDEX_TOOL_SPECS, optString } from "./adapter/index-tools.ts";
+import { asRecord } from "./adapter/project-items.ts";
 import { AGENT_TOOL_SPECS } from "./agent-tools.ts";
 import {
   type CaptureToolSpec,
@@ -18,141 +19,28 @@ import {
   captureToolsFor,
   kitLabel,
 } from "./capture-tools.ts";
-import type { IpcCallable, McpIpcClientCtor } from "./client-surface.ts";
+import type { McpIpcClientCtor } from "./client-surface.ts";
 import { createDeps } from "./connection.ts";
-import { connectorStatusRows } from "./connector-status-rows.ts";
 import {
   type AdapterDeps,
   errorResult,
   jsonResult,
   runAgentClassifiedTool,
-  runTool,
   type ToolResult,
   type ToolSpec,
 } from "./tool-runtime.ts";
 
+export { clampLimit, projectRankedItem, projectRankedItems } from "./adapter/project-items.ts";
 export type { ClosableClient, IpcCallable, NotifyingClient } from "./client-surface.ts";
 // `export … from`, not import-then-export, for every pure pass-through (Sonar S7763). The
 // declarations live in `errors.ts` / `connection.ts` / `tool-runtime.ts` to keep `agent-tools.ts`
 // free of a runtime import back into this module; importers (and tests) keep reaching them through
-// `adapter.ts`. `createDeps` stays import-bound because this module calls it.
+// `adapter.ts`. `createDeps` and `INDEX_TOOL_SPECS` stay import-bound because this module uses both.
 export type { ConnectionEnv } from "./connection.ts";
 export { GATEWAY_DOWN_MESSAGE, GatewayUnavailableError, isDisconnectError } from "./errors.ts";
 export type { AdapterDeps, ToolResult, ToolSpec } from "./tool-runtime.ts";
 export { AGENT_TOOLS_UNSUPPORTED_MESSAGE } from "./tool-runtime.ts";
-export { createDeps };
-
-const MCP_LIMIT_DEFAULT = 20;
-const MCP_LIMIT_MAX = 50;
-// Whitelisted rawMeta keys, verified against real connector item mappings (e.g. github-sync.ts
-// stores a PR's author under `user`, plus `labels`/`merged`/`draft`/`repo`; pagerduty incidents
-// use `status`/`severity`/`urgency`). Keep this tight — it is the only rawMeta that reaches the
-// editor LLM (see the spec's security checklist).
-const META_WHITELIST = [
-  "state",
-  "status",
-  "number",
-  "user",
-  "author",
-  "labels",
-  "merged",
-  "draft",
-  "priority",
-  "severity",
-  "urgency",
-  "environment",
-  "conclusion",
-  "repo",
-  "agentAuthored",
-] as const;
-const META_STRING_MAX = 200;
-
-/** Defense-in-depth: truncate long string values (including inside arrays) so a whitelisted key can't smuggle a large blob. */
-function clampMetaValue(v: unknown): unknown {
-  if (typeof v === "string") {
-    return v.length > META_STRING_MAX ? v.slice(0, META_STRING_MAX) : v;
-  }
-  if (Array.isArray(v)) {
-    return v.map(clampMetaValue);
-  }
-  return v;
-}
-
-/** Clamp an MCP-tool limit to [1, 50], defaulting to 20. Independent of the Gateway's own 1–500 clamp. */
-export function clampLimit(limit: number | undefined): number {
-  if (limit === undefined || !Number.isFinite(limit)) {
-    return MCP_LIMIT_DEFAULT;
-  }
-  return Math.min(MCP_LIMIT_MAX, Math.max(1, Math.floor(limit)));
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-/** Pick the whitelisted `rawMeta` fields into a compact object, or undefined if none survive. */
-function pickMeta(meta: unknown): Record<string, unknown> | undefined {
-  if (typeof meta !== "object" || meta === null) {
-    return undefined;
-  }
-  const m = meta as Record<string, unknown>;
-  const picked: Record<string, unknown> = {};
-  for (const k of META_WHITELIST) {
-    const val = m[k];
-    if (val !== undefined && val !== null) {
-      picked[k] = clampMetaValue(val);
-    }
-  }
-  return Object.keys(picked).length > 0 ? picked : undefined;
-}
-
-/** Project one ranked index item to a compact, whitelisted shape for an editor LLM. */
-export function projectRankedItem(item: unknown): Record<string, unknown> {
-  const r = asRecord(item);
-  const out: Record<string, unknown> = {};
-  // The index primary key: the only id `capture_note`'s relatesTo (and PR 2's evidence/link
-  // endpoints) can name. Conditional, so rows without one project exactly as before.
-  if (typeof r["indexPrimaryKey"] === "string") {
-    out["id"] = r["indexPrimaryKey"];
-  }
-  if (typeof r["name"] === "string") {
-    out["name"] = r["name"];
-  }
-  if (typeof r["service"] === "string") {
-    out["service"] = r["service"];
-  }
-  // Prefer indexedType (the real type, e.g. "pr"); itemType collapses unknown types to "file".
-  const type = typeof r["indexedType"] === "string" ? r["indexedType"] : r["itemType"];
-  if (typeof type === "string") {
-    out["type"] = type;
-  }
-  const url = typeof r["url"] === "string" ? r["url"] : r["canonicalUrl"];
-  if (typeof url === "string") {
-    out["url"] = url;
-  }
-  if (typeof r["score"] === "number") {
-    out["score"] = r["score"];
-  }
-  if (typeof r["modifiedAt"] === "number") {
-    out["modifiedAt"] = r["modifiedAt"];
-  }
-  if (typeof r["semanticSnippet"] === "string") {
-    out["semanticSnippet"] = r["semanticSnippet"];
-  }
-  const picked = pickMeta(r["rawMeta"]);
-  if (picked !== undefined) {
-    out["meta"] = picked;
-  }
-  return out;
-}
-
-/** Project a ranked-items array; tolerates a non-array input by returning []. */
-export function projectRankedItems(rows: unknown): Array<Record<string, unknown>> {
-  if (!Array.isArray(rows)) {
-    return [];
-  }
-  return rows.map(projectRankedItem);
-}
+export { createDeps, INDEX_TOOL_SPECS };
 
 /**
  * The real I/O `createProductionDeps` composes: the CLI paths resolver, the gateway-state read and
@@ -199,214 +87,6 @@ export function createProductionDeps(io: ProductionIo = productionIo()): Adapter
     demo: io.paths().demo === true,
   });
 }
-
-function optString(o: Record<string, unknown>, k: string): string | undefined {
-  const v = o[k];
-  return typeof v === "string" ? v : undefined;
-}
-
-function optNumber(o: Record<string, unknown>, k: string): number | undefined {
-  const v = o[k];
-  return typeof v === "number" ? v : undefined;
-}
-
-function optBool(o: Record<string, unknown>, k: string): boolean | undefined {
-  const v = o[k];
-  return typeof v === "boolean" ? v : undefined;
-}
-
-/** Build index.searchRanked params, omitting undefined optionals so they don't appear in the request. */
-function searchParams(opts: {
-  name: string;
-  itemType: string | undefined;
-  service: string | undefined;
-  limit: number;
-  semantic: boolean;
-}): Record<string, unknown> {
-  const p: Record<string, unknown> = {
-    name: opts.name,
-    limit: opts.limit,
-    semantic: opts.semantic,
-    contextChunks: 0,
-    // Ask for the retrieval disclosure; an older gateway ignores the flag and answers a bare array.
-    envelope: true,
-  };
-  if (opts.itemType !== undefined) {
-    p["itemType"] = opts.itemType;
-  }
-  if (opts.service !== undefined) {
-    p["service"] = opts.service;
-  }
-  return p;
-}
-
-async function searchAndProject(
-  client: IpcCallable,
-  params: Record<string, unknown>,
-): Promise<ToolResult> {
-  const { items, notes } = parseSearchRankedResponse(
-    await client.call<unknown>("index.searchRanked", params),
-  );
-  const result = jsonResult(projectRankedItems(items));
-  // A SEPARATE text block, only when there is something to disclose: the rows block keeps its exact
-  // shape for every caller, and a keyword-only or mid-backfill result cannot read as complete.
-  if (notes.length > 0) {
-    result.content.push({ type: "text", text: notes.map((n) => `note: ${n}`).join("\n") });
-  }
-  return result;
-}
-
-/** A browse tool pinned to one itemType (recent items, recency-ranked). */
-function browseTool(itemType: string) {
-  return (deps: AdapterDeps, args: Record<string, unknown>): Promise<ToolResult> =>
-    runTool(deps, (c) =>
-      searchAndProject(
-        c,
-        searchParams({
-          name: "",
-          itemType,
-          service: optString(args, "service"),
-          limit: clampLimit(optNumber(args, "limit")),
-          semantic: false,
-        }),
-      ),
-    );
-}
-
-const limitArg = z.number().int().positive().optional();
-const serviceArg = z.string().optional();
-
-/**
- * The read-only index tools. These read the local index directly and hand the caller projected
- * rows; they have never appended an egress row and have never claimed to, so they stay available on
- * a gateway too old to attribute MCP-served output (see `AGENT_TOOLS_UNSUPPORTED_MESSAGE`).
- */
-export const INDEX_TOOL_SPECS: ToolSpec[] = [
-  {
-    name: "searchIndex",
-    description:
-      "Search the Nimbus local index across all connected services (Drive, GitHub, Slack, Jira, etc.). Returns ranked items. Optionally filter by service or itemType.",
-    schema: {
-      query: z.string(),
-      service: serviceArg,
-      itemType: z.string().optional(),
-      limit: limitArg,
-      semantic: z.boolean().optional(),
-    },
-    run: (deps, args) =>
-      runTool(deps, (c) =>
-        searchAndProject(
-          c,
-          searchParams({
-            name: optString(args, "query") ?? "",
-            itemType: optString(args, "itemType"),
-            service: optString(args, "service"),
-            limit: clampLimit(optNumber(args, "limit")),
-            semantic: optBool(args, "semantic") !== false,
-          }),
-        ),
-      ),
-  },
-  {
-    name: "getConnectorStatus",
-    description: "List Nimbus connector health and sync state for every configured connector.",
-    schema: {},
-    run: (deps) => runTool(deps, async (c) => jsonResult(await connectorStatusRows(c))),
-  },
-  {
-    name: "getRecentIncidents",
-    description:
-      "List recent incidents from the local index (most recent first). Optionally filter by service.",
-    schema: { limit: limitArg, service: serviceArg },
-    run: browseTool("incident"),
-  },
-  {
-    name: "getRecentPullRequests",
-    description:
-      "List recent pull requests from the local index (most recent first). Each item carries its state (open/closed/merged) under meta.state when the connector recorded it — filter on that; the index cannot pre-filter by PR state.",
-    schema: { limit: limitArg, service: serviceArg },
-    run: browseTool("pr"),
-  },
-  {
-    name: "getRecentDeployments",
-    description:
-      "List recent deployments from the local index (most recent first). Optionally filter by service.",
-    schema: { limit: limitArg, service: serviceArg },
-    run: browseTool("deployment"),
-  },
-  {
-    name: "getDoraMetrics",
-    description:
-      "Get DORA metrics (deployment frequency, lead time for changes, change failure rate, MTTR) for a configured service. `since` accepts values like '30d'.",
-    schema: { service: z.string(), since: z.string().optional() },
-    run: (deps, args) =>
-      runTool(deps, async (c) => {
-        // `service` is a required zod field, so the SDK guarantees a string before `run` is
-        // reached. The `?? ""` is kept only because `run` is exported and called directly in
-        // unit tests (which bypass zod); an empty string is then safely rejected by the
-        // Gateway's metrics.dora handler ("service must be a string"/length check), not crashed on.
-        const params: Record<string, unknown> = { service: optString(args, "service") ?? "" };
-        const since = optString(args, "since");
-        if (since !== undefined) {
-          params["since"] = since;
-        }
-        return jsonResult(await c.call("metrics.dora", params));
-      }),
-  },
-  {
-    name: "findPrsNotTouching",
-    description:
-      "findPrsNotTouching(pathGlob, service?, limit?) — pull requests with NO indexed changed-file path matching pathGlob (a GLOB such as 'tests/**'; required). Use this, never searchIndex, when the question is which PRs do NOT touch something: it proves its substrate first and REFUSES (status 'refused' in the returned JSON) when PR file coverage is not indexed, because an unfetched PR is indistinguishable from one that never touched the path — do not fall back to searchIndex on a refusal, and do not answer the negation from a ranked search instead. When it returns rows (not a refusal), it also reports how many PRs were excluded as unverifiable; report that count to the caller. service is optional; omitting it searches every indexed forge. limit is optional (default 20, max 50).",
-    schema: { pathGlob: z.string(), service: serviceArg, limit: limitArg },
-    run: (deps, args) =>
-      runTool(deps, async (c) => {
-        const service = optString(args, "service");
-        return jsonResult(
-          await c.call("index.queryItems", {
-            types: ["pr"],
-            notTouching: optString(args, "pathGlob") ?? "",
-            ...(service === undefined ? {} : { services: [service] }),
-            limit: clampLimit(optNumber(args, "limit")),
-          }),
-        );
-      }),
-  },
-  {
-    name: "findDeploymentsWithoutIncident",
-    description:
-      "findDeploymentsWithoutIncident(service?, limit?) — deployments with NO outgoing correlates_with edge to a downstream incident. Use this, never searchIndex, when the question is which deployments had NO incident: it proves its substrate first and REFUSES (status 'refused' in the returned JSON) when deployment-to-incident correlation is not indexed — do not fall back to searchIndex on a refusal, and do not answer the negation from a ranked search instead. The correlation window is fixed at the time the correlation edge was written, not at query time, so there is deliberately no window argument here. service is optional; omitting it searches every indexed service. limit is optional (default 20, max 50).",
-    schema: { service: serviceArg, limit: limitArg },
-    run: (deps, args) =>
-      runTool(deps, async (c) => {
-        const service = optString(args, "service");
-        return jsonResult(
-          await c.call("index.queryItems", {
-            types: ["deployment"],
-            noDownstreamIncident: true,
-            ...(service === undefined ? {} : { services: [service] }),
-            limit: clampLimit(optNumber(args, "limit")),
-          }),
-        );
-      }),
-  },
-  {
-    name: "findPeopleWithoutReviews",
-    description:
-      "findPeopleWithoutReviews(sinceDays?, limit?) — people with NO outgoing reviewed edge newer than sinceDays days ago. Use this, never searchIndex, when the question is who has NOT reviewed anything: it proves its substrate first and REFUSES (status 'refused' in the returned JSON) when review activity is not indexed for the window — do not fall back to searchIndex on a refusal, and do not answer the negation from a ranked search instead. sinceDays is a whole number of days back from now (e.g. 7 for the last week); omitting it means ever. There is no service argument: a person spans services by construction, so people.list has no service dimension to filter on. limit is optional (default 20, max 50).",
-    schema: { sinceDays: z.number().int().nonnegative().optional(), limit: limitArg },
-    run: (deps, args) =>
-      runTool(deps, async (c) => {
-        const sinceDays = optNumber(args, "sinceDays");
-        return jsonResult(
-          await c.call("people.list", {
-            notReviewed: true,
-            ...(sinceDays === undefined ? {} : { sinceMs: Date.now() - sinceDays * 86_400_000 }),
-            limit: clampLimit(optNumber(args, "limit")),
-          }),
-        );
-      }),
-  },
-];
 
 /**
  * The agent-classified tools: everything that serves gateway-SYNTHESISED output to the caller's

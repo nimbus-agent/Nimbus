@@ -20,6 +20,8 @@ nimbus connector auth onedrive
 
 OAuth (Microsoft Graph). The Gateway resolves a short-lived access token via the Microsoft OAuth flow (`getValidMicrosoftAccessToken`) and injects it into the connector spawn as `MICROSOFT_OAUTH_ACCESS_TOKEN`.
 
+OneDrive has its own sign-in (`nimbus connector auth onedrive`), with its own permissions. Signing in to another Microsoft connector does not change it.
+
 ## Read tools (no HITL)
 
 | Tool | Purpose |
