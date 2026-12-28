@@ -92,6 +92,7 @@ export async function runTeamFederationRpc(client: TeamRpcClient, cmd: TeamComma
     case "pair": {
       const r = await client.call<unknown>("federation.pair", {
         host: cmd.host,
+        ...(cmd.port === undefined ? {} : { port: cmd.port }),
         code: cmd.code,
       });
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);

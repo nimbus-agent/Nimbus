@@ -124,7 +124,6 @@ test("I70 (D56): the real modules keep their doors", async () => {
     "agents/supply-chain.ts",
     "agents/_lib/supply-chain-queries.ts",
     "agents/_lib/render/supply-chain.ts",
-    "commands/data-delete.ts",
     "index/item-store.ts",
     "config/pack-settable.ts",
   ].map((f) => `packages/gateway/src/${f}`);

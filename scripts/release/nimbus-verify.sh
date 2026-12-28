@@ -25,8 +25,9 @@ fi
 
 usage() {
   cat <<EOF
-Usage: nimbus-verify [<artifact-path>]
-       nimbus-verify --version <ver>
+Usage: nimbus-verify [--version <ver>] [--keyserver <url>] [--fingerprint <fp>] [--no-fetch]
+
+Checks every release file in the current folder. It takes no file name.
 
 Flags:
   --version <ver>       Download SHA256SUMS + .asc for <ver> from the GitHub
@@ -43,8 +44,9 @@ Exit codes:
   1  at least one verification failed
   2  usage error / missing prerequisite (gpg, sha256sum, curl)
 
-See docs/verify-release-integrity.md for a full walkthrough, and docs/SECURITY.md
-for the authoritative project GPG fingerprint.
+See docs/verify-release-integrity.md for a full walkthrough. Compare the project
+GPG fingerprint with docs/release/signing-keys.md, docs/README.md,
+docs/release/SIGNING-KEY.asc and keys.openpgp.org.
 EOF
   return 0
 }
@@ -64,7 +66,10 @@ while [[ $# -gt 0 ]]; do
     --no-fetch)         NO_FETCH=1; shift ;;
     --help|-h)          usage; exit 0 ;;
     -*)                 echo "unknown flag: $1" >&2; usage >&2; exit 2 ;;
-    *)                  shift ;;
+    *)
+      echo "nimbus-verify takes no file name: it checks every release file in the current folder. Change to the folder that holds $1 and run it again." >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -152,8 +157,8 @@ echo ""
 echo "Imported/found GPG fingerprint: $IMPORTED_FP"
 echo ""
 echo "Cross-check this fingerprint against ALL FOUR sources before trusting it:"
-echo "  1. docs/SECURITY.md in the Nimbus repo"
-echo "  2. README.md 'Verify any download' section"
+echo "  1. docs/release/signing-keys.md in the Nimbus repo"
+echo "  2. docs/README.md, 'Verifying what you downloaded' (the repository's front page)"
 echo "  3. docs/release/SIGNING-KEY.asc (ASCII-armored public key block)"
 echo "  4. The same fingerprint on $KEYSERVER"
 echo ""
@@ -168,7 +173,7 @@ VERIFY_OUT="$(gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS 2>&1 || true)
 # $3 is the signing-key FP (a sign-only subkey under standard hygiene); the
 # last field is the PRIMARY (master) FP. We trust the primary because subkeys
 # rotate every ~2 years per docs/release/v0.1.0-prerequisites.md and the
-# trust anchor published in docs/release/SIGNING-KEY.asc and README.md is
+# trust anchor published in docs/release/SIGNING-KEY.asc and docs/README.md is
 # the primary fingerprint. When a key has no subkey, signing-fp == primary-fp
 # and this still works.
 SIGNING_FP="$(echo "$VERIFY_OUT" | awk '/^\[GNUPG:\] VALIDSIG/ {print $3; exit}')"

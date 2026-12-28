@@ -346,7 +346,10 @@ export async function runApproveWith(
   }
 }
 
-export async function runApproveCmd(argv: string[]): Promise<void> {
+export async function runApproveCmd(
+  argv: string[],
+  withIpc: typeof withGatewayIpc = withGatewayIpc,
+): Promise<void> {
   if (argv.includes("--yes") || argv.includes("-y")) {
     const verb = argv[0] ?? "";
     if (verb === "add" || verb === "resume") {
@@ -361,7 +364,7 @@ export async function runApproveCmd(argv: string[]): Promise<void> {
   }
   const json = "json" in a && a.json;
   const widening = a.verb === "add" || a.verb === "resume";
-  const code = await withGatewayIpc(
+  const code = await withIpc(
     async (c) => {
       // The gateway only creates or resumes a rule for a `cli` connection: every CLI connection
       // declares it on connect.

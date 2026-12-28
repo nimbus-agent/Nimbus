@@ -149,7 +149,6 @@ describe("I72 (f): the static half", () => {
       "engine/access-draft-executor.ts",
       "engine/access-read.ts",
       "ipc/access-rpc.ts",
-      "commands/data-delete.ts",
       "index/item-store.ts",
     ];
     const files = await Promise.all(

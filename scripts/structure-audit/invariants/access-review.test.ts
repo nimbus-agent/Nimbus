@@ -4,10 +4,7 @@ import { checkAccessReview } from "./access-review.ts";
 
 const G = "packages/gateway/src/";
 const erase = "eraseAccessReviewForService(db, id);";
-const clean = [
-  { relPath: `${G}commands/data-delete.ts`, contents: erase },
-  { relPath: `${G}index/item-store.ts`, contents: erase },
-];
+const clean = [{ relPath: `${G}index/item-store.ts`, contents: erase }];
 const rulesWith = (path: string, contents: string): string[] =>
   checkAccessReview([...clean, { relPath: G + path, contents }]).map((v) => v.rule);
 
@@ -56,6 +53,6 @@ describe("D58 - the access review only reads AWS", () => {
   });
 
   test("an erasure that is gone", () => {
-    expect(checkAccessReview([]).map((v) => v.rule)).toEqual(["access-erase", "access-erase"]);
+    expect(checkAccessReview([]).map((v) => v.rule)).toEqual(["access-erase"]);
   });
 });

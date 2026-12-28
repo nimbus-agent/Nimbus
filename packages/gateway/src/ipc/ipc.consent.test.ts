@@ -8,7 +8,12 @@ import { LocalIndex } from "../index/local-index.ts";
 import { MockVault } from "../vault/mock.ts";
 import { ConsentDisconnectedError } from "./consent.ts";
 import { createIpcServer } from "./server/index.ts";
-import { appendAndTakeFirstLine, rpcCall, testListenPath } from "./testing/ipc.test-helpers.ts";
+import {
+  appendAndTakeFirstLine,
+  pingFirst,
+  rpcCall,
+  testListenPath,
+} from "./testing/ipc.test-helpers.ts";
 
 describe("ipc server integration", () => {
   test("consent.request and consent.respond for same client", async () => {
@@ -32,7 +37,7 @@ describe("ipc server integration", () => {
           sock.on("connect", () => resolve());
           sock.on("error", reject);
         });
-        await new Promise<void>((r) => setImmediate(r));
+        await pingFirst(sock);
         expect(clientIds).toHaveLength(1);
         const idA = clientIds[0];
         if (idA === undefined) {
@@ -193,7 +198,7 @@ describe("ipc server integration", () => {
           sock.on("connect", () => resolve());
           sock.on("error", reject);
         });
-        await new Promise<void>((r) => setImmediate(r));
+        await pingFirst(sock);
         const idA = clientIds[0];
         if (idA === undefined) {
           throw new Error("expected client id");

@@ -1,8 +1,9 @@
 // packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-tree.ts
 // Removing a run's directory tree (invariant I15; static D43(d)). Split out of `iac-runner.ts` with
 // no behaviour change.
-import { chmodSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { rmDirWithRetry } from "../../../util/rm-dir-with-retry.ts";
 
 /** An approved plan directory is read-only (0500): make a tree removable before removing it. */
 function makeTreeWritable(p: string): void {
@@ -18,5 +19,5 @@ function makeTreeWritable(p: string): void {
 
 export function defaultRemoveTree(p: string): void {
   makeTreeWritable(p);
-  rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  rmDirWithRetry(p, { attempts: 5, delayMs: 50 });
 }

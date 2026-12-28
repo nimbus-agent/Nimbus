@@ -93,11 +93,12 @@ export class IacLiveChildren {
 
   /**
    * Boot sweep, once: nothing a crashed gateway left under the iac root is worth keeping, EXCEPT
-   * while a child it recorded may still be alive (a macOS child can outlive the gateway; a Linux
-   * child dies with it by `--die-with-parent`, a Windows child by its job object): then the run
-   * directories are left for a later boot, and a run on that child's workdir is refused. A record
-   * that cannot be read fails closed: it is kept as it is, nothing is deleted, and every run is
-   * refused until a later read of it succeeds ({@link liveRecordRefusal}).
+   * while a child it recorded may still be alive (on Linux and macOS nothing tells the sandbox
+   * wrapper, so the child goes on until its own command ends; on Windows it ends with the gateway,
+   * by the job objects): then the run directories are left for a later boot, and a run on that
+   * child's workdir is refused. A record that cannot be read fails closed: it is kept as it is,
+   * nothing is deleted, and every run is refused until a later read of it succeeds
+   * ({@link liveRecordRefusal}).
    */
   sweep(): void {
     if (this.swept) return;

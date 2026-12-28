@@ -47,6 +47,24 @@ describe("runConnector reindex", () => {
     expect(out.stdout).toContain("7 items affected");
   });
 
+  it.each([
+    [true, "Later syncs of github store text at depth summary."],
+    [false, "github is not a configured connector, so no depth was saved for later syncs."],
+    [undefined, "[ok] github reindex shallow — 2 items affected"],
+  ])("says what later syncs do (depthSaved %p)", async (depthSaved, last) => {
+    const ipc = createMockIpcClient([{ itemsAffected: 2, mode: "shallow", depthSaved }]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: {
+        call: ipc.client.call,
+        connect: () => {},
+        disconnect: () => {},
+      },
+    });
+    await runConnector(["reindex", "github", "--depth", "summary"]);
+    expect(out.stdout.trimEnd().split("\n").at(-1)).toBe(last);
+  });
+
   it("passes --depth full", async () => {
     const ipc = createMockIpcClient([{ itemsAffected: 0, mode: "full" }]);
     setFixture({

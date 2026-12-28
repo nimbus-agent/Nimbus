@@ -12,9 +12,9 @@ import { stripLineStructureChars } from "./text.ts";
  * owner-supplied and length-capped by the RPC validator, a display name is CONNECTOR-supplied —
  * it is whatever a Slack profile or Jira account claimed — so a newline in it would end the
  * preamble line and let the remainder render as a `## ` heading of its own, inside the exact
- * region the I31 disclosures live in. The person ID falls back the same way, since
- * `[user] me_person_id` reaches here verbatim (`self-person.ts` short-circuits on it without
- * validation) and the RPC validator caps its length but rejects no control character.
+ * region the I31 disclosures live in. The person ID falls back the same way, since a
+ * `[user] me_person_id` that names nobody reaches here as it was written, and the RPC validator
+ * caps its length but rejects no control character.
  */
 export function standupWhoLabel(identity: {
   readonly displayName: string | null;
@@ -29,7 +29,7 @@ export function standupWhoLabel(identity: {
  *
  * `source` changes how much an empty section is worth trusting, so it belongs on the page and
  * not only in `findings`: `git` matched a configured email against an indexed person, `override`
- * was taken from `nimbus.toml` and never checked against the index at all, and `os` is a
+ * was taken from `nimbus.toml` whether or not the index has such a person, and `os` is a
  * heuristic that can land on a colleague whose GitHub login equals this machine's username.
  * `unresolved` is unreachable — `emitStandupBrief` refuses before building a brief — but is
  * rendered rather than omitted, because a `TIME_BASIS`-style total map is what keeps a future

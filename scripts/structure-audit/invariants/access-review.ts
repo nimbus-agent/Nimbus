@@ -2,7 +2,7 @@
 //   `access-aws-command`: an `iam` command, one of its three verbs or the Region list, is written in `access/aws-iam.ts` only
 //       (`sts get-caller-identity` also in the cost reader), and that file runs these, the Region list and no other.
 //   `access-writer`: the seven tables are written in `access/store.ts` only.
-//   `access-erase`: both ways a connector's data goes away call the one erasure function.
+//   `access-erase`: deleting a service's items, which both owner erasures do (rule `service-erasure`), erases them.
 //   `access-rules-pure`: the modules that decide what is unused, read the rows, watch and build the brief reach no network and no connector.
 //   `access-pack`: a role pack cannot set `[access_review]`.
 //   `access-draft`: the draft's executors are built in `engine/access-draft-executor.ts`, bound by `gateway-main.ts`
@@ -29,7 +29,7 @@ const TERRAFORM = /^packages\/gateway\/src\/access\/terraform\/[\w-]+\.ts$/;
 /** The brief too: it is handed what `read.ts` read. */
 const BRIEF =
   /^packages\/gateway\/src\/agents\/(?:access-review|_lib\/access-review-[\w-]+|_lib\/render\/access-review)\.ts$/;
-const ERASERS = [`${G}commands/data-delete.ts`, `${G}index/item-store.ts`];
+const ERASER = `${G}index/item-store.ts`;
 const PACK = `${G}config/pack-settable.ts`;
 
 const VERBS = new Set([
@@ -102,17 +102,11 @@ function inFile(file: FileEntry): Violation[] {
 
 export function checkAccessReview(files: readonly FileEntry[]): Violation[] {
   const scanned = files.filter((f) => f.relPath.startsWith(G) && !isTest(f.relPath));
-  const source = new Map(scanned.map((f) => [f.relPath, stripComments(f.contents)]));
-  const silent = ERASERS.filter(
-    (file) => !(source.get(file) ?? "").includes("eraseAccessReviewForService("),
-  );
-  return [
-    ...scanned.flatMap(inFile),
-    ...silent.map((file) => ({
-      rule: "access-erase",
-      file,
-      line: 1,
-      snippet: "eraseAccessReviewForService( is not called",
-    })),
-  ];
+  const eraser = scanned.find((f) => f.relPath === ERASER);
+  const found = scanned.flatMap(inFile);
+  if (!stripComments(eraser?.contents ?? "").includes("eraseAccessReviewForService(")) {
+    const snippet = "eraseAccessReviewForService( is not called";
+    found.push({ rule: "access-erase", file: ERASER, line: 1, snippet });
+  }
+  return found;
 }

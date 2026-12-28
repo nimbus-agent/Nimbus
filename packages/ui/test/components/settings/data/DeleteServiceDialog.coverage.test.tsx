@@ -31,7 +31,7 @@ function deleteResult(deleted: boolean, itemsToDelete = 12) {
       syncTokensToDelete: 0,
       vaultEntriesToDelete: 1,
       vaultKeys: [],
-      peopleUnlinked: 0,
+      peopleToDelete: 0,
     },
   };
 }
@@ -142,11 +142,25 @@ describe("DeleteServiceDialog — picking", () => {
     expect(screen.getByText(/Deleted 0 items and 5 blame lines from/)).toBeInTheDocument();
   });
 
-  it("shows no blame line for a service without any", async () => {
-    dataGetDeletePreflightMock.mockResolvedValue({ ...preflightFor("github"), blameLineCount: 0 });
+  it("shows no blame line and no people for a service without any", async () => {
+    dataGetDeletePreflightMock.mockResolvedValue({
+      ...preflightFor("github"),
+      blameLineCount: 0,
+      peopleCount: 0,
+    });
     render(<DeleteServiceDialog onClose={() => {}} />);
     await toPreview();
     expect(screen.queryByTestId("preflight-blame-lines")).toBeNull();
+    expect(screen.queryByTestId("preflight-people")).toBeNull();
+  });
+
+  it("names the people that go with the service in the preview", async () => {
+    dataGetDeletePreflightMock.mockResolvedValue({ ...preflightFor("github"), peopleCount: 4 });
+    render(<DeleteServiceDialog onClose={() => {}} />);
+    await toPreview();
+    expect(screen.getByTestId("preflight-people")).toHaveTextContent(
+      "Deletes 4 records of people no other service knows",
+    );
   });
 
   it("shows a calculating hint while the preflight is loading", async () => {

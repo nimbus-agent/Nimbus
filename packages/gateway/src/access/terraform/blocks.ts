@@ -61,6 +61,29 @@ function readAttribute(tokens: readonly Token[], from: number, to: number): Attr
   return { expression, start: first.start, end: last.end };
 }
 
+/** Reads the attribute or the nested block that starts at `at` into the body; returns the index after it. */
+function readItem(
+  tokens: readonly Token[],
+  at: number,
+  depth: number,
+  attributes: Map<string, Attribute>,
+  blocks: Block[],
+): number {
+  const name = tokens[at];
+  if (name?.kind !== "ident") throw notUnderstood();
+  if (isPunct(tokens[at + 1], "=")) {
+    if (attributes.has(name.text)) throw notUnderstood();
+    const end = expressionEnd(tokens, at + 2);
+    attributes.set(name.text, readAttribute(tokens, at + 2, end));
+    return end;
+  }
+  const labels = readLabels(tokens, at + 1);
+  const body = readBody(tokens, at + labels.length + 2, depth + 1);
+  if (!isPunct(tokens[body.next], "}")) throw notUnderstood();
+  blocks.push({ type: name.text, labels, attributes: body.attributes, blocks: body.blocks });
+  return body.next + 1;
+}
+
 function readBody(tokens: readonly Token[], from: number, depth: number): Body {
   if (depth > MAX_DEPTH) throw notUnderstood();
   const attributes = new Map<string, Attribute>();
@@ -68,26 +91,9 @@ function readBody(tokens: readonly Token[], from: number, depth: number): Body {
   let at = from;
   for (;;) {
     while (tokens[at]?.kind === "newline") at += 1;
-    const name = tokens[at];
-    if (name === undefined || isPunct(name, "}")) return { attributes, blocks, next: at };
-    if (name.kind !== "ident") throw notUnderstood();
-    if (isPunct(tokens[at + 1], "=")) {
-      if (attributes.has(name.text)) throw notUnderstood();
-      const end = expressionEnd(tokens, at + 2);
-      attributes.set(name.text, readAttribute(tokens, at + 2, end));
-      at = end;
-    } else {
-      const labels = readLabels(tokens, at + 1);
-      const body = readBody(tokens, at + labels.length + 2, depth + 1);
-      if (!isPunct(tokens[body.next], "}")) throw notUnderstood();
-      blocks.push({
-        type: name.text,
-        labels,
-        attributes: body.attributes,
-        blocks: body.blocks,
-      });
-      at = body.next + 1;
-    }
+    const first = tokens[at];
+    if (first === undefined || isPunct(first, "}")) return { attributes, blocks, next: at };
+    at = readItem(tokens, at, depth, attributes, blocks);
     const after = tokens[at];
     if (after !== undefined && after.kind !== "newline" && !isPunct(after, "}")) {
       throw notUnderstood();

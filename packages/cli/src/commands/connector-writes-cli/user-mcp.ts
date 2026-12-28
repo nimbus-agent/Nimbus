@@ -28,6 +28,46 @@ const USER_MCP_STATE_TEXT: Readonly<Record<string, string>> = {
   reapproved_changed: "approved before, definition changed (approving again replaces it)",
 };
 
+function logNotApprovable(
+  d: ConnectorWritesDeps,
+  service: string,
+  names: unknown[],
+  door: Door,
+): void {
+  if (names.length === 0) return;
+  // The model is offered `<server>__<tool>`, which no model accepts past 64 characters.
+  const length =
+    door === "model" ? `, and ${service}__<tool> may be at most 64 characters long` : "";
+  d.log(
+    `Not approvable (a name may use letters, digits, _ and - only${length}): ${names.map(clean).join(", ")}`,
+  );
+}
+
+function logOmitted(d: ConnectorWritesDeps, raw: unknown): void {
+  const omitted = typeof raw === "number" && raw > 0 ? raw : 0;
+  if (omitted === 0) return;
+  d.log(
+    `${String(omitted)} more ${omitted === 1 ? "tool is" : "tools are"} listed but not shown. A tool can still be approved by its exact name with --approve <tool>.`,
+  );
+}
+
+/** The exact command for the tools still to approve, or that there is none left. */
+function logApprovalCommand(
+  d: ConnectorWritesDeps,
+  service: string,
+  tools: UserMcpListedTool[],
+  door: Door,
+): void {
+  const todo = tools.filter((t) => t.state !== "already_approved");
+  if (todo.length > 0) {
+    d.log(`To approve tools for ${DOOR_TEXT[door]}, name each one:`);
+    const approveFlags = todo.map((t) => `--approve ${clean(t.toolId)}`).join(" ");
+    d.log(`  nimbus connector writes enable ${service} --door ${door} ${approveFlags}`);
+  } else if (tools.length > 0) {
+    d.log(`Every listed tool is approved for ${DOOR_TEXT[door]} already.`);
+  }
+}
+
 /** The list-only reply: each tool with its state and hash prefix, then the exact command. Asks nothing. */
 function logUserMcpTools(
   d: ConnectorWritesDeps,
@@ -49,32 +89,13 @@ function logUserMcpTools(
     const text = USER_MCP_STATE_TEXT[String(t.state)] ?? clean(t.state);
     d.log(`  ${clean(t.toolId).padEnd(width)}  ${clean(t.sha12)}  ${text}`);
   }
-  if (notApprovable.length > 0) {
-    // The model is offered `<server>__<tool>`, which no model accepts past 64 characters.
-    const length =
-      door === "model" ? `, and ${service}__<tool> may be at most 64 characters long` : "";
-    d.log(
-      `Not approvable (a name may use letters, digits, _ and - only${length}): ${notApprovable.map(clean).join(", ")}`,
-    );
-  }
-  const omitted = typeof r["omitted"] === "number" && r["omitted"] > 0 ? r["omitted"] : 0;
-  if (omitted > 0) {
-    d.log(
-      `${String(omitted)} more ${omitted === 1 ? "tool is" : "tools are"} listed but not shown. A tool can still be approved by its exact name with --approve <tool>.`,
-    );
-  }
+  logNotApprovable(d, service, notApprovable, door);
+  logOmitted(d, r["omitted"]);
   if (r["firstUse"] === true) {
     d.log("Your model has not used this server yet. Its first use approves the tools listed then.");
     return;
   }
-  const todo = tools.filter((t) => t.state !== "already_approved");
-  if (todo.length > 0) {
-    d.log(`To approve tools for ${DOOR_TEXT[door]}, name each one:`);
-    const approveFlags = todo.map((t) => `--approve ${clean(t.toolId)}`).join(" ");
-    d.log(`  nimbus connector writes enable ${service} --door ${door} ${approveFlags}`);
-  } else if (tools.length > 0) {
-    d.log(`Every listed tool is approved for ${DOOR_TEXT[door]} already.`);
-  }
+  logApprovalCommand(d, service, tools, door);
 }
 
 /**

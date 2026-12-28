@@ -2,10 +2,8 @@
  * Base64 codec owned by the gateway.
  *
  * `@nimbus-dev/sdk` exports `encodeBase64`/`decodeBase64` too, and this is byte-for-byte the
- * same implementation — but the SDK deprecated both in 1.32.0, pointing at a
- * `@nimbus-dev/sdk/signing` replacement whose detached-JWS envelope has not shipped. The
- * deprecation is real (they are slated for removal in SDK 2.0.0) and the migration target does
- * not exist, so every gateway call site was carrying a warning it had no way to clear.
+ * same implementation. The SDK deprecated both in 1.32.0 in favour of `@nimbus-dev/sdk/signing`,
+ * whose pair is strict base64url and so no replacement for the standard base64 used here.
  *
  * Base64 is not part of the signing envelope being replaced — it is a codec the gateway uses for
  * Vault-stored key material, signature wire format, salts and digests — so the gateway owns it

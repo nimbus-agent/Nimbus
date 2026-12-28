@@ -187,6 +187,8 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
     `${SRC}ipc/connector-rpc-handlers/agent-writes.ts`,
     `${SRC}ipc/connector-rpc-handlers/agent-writes-user-mcp.ts`,
     `${SRC}connectors/connector-writes/agent-door-runtime.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime/describe.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts`,
     `${SRC}ipc/capture-rpc.ts`,
     `${SRC}engine/run-ask.ts`,
   ])("(h) the stripped user-MCP lister named in %s is refused", (path) => {
@@ -201,6 +203,8 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
     `${SRC}mcp-sink/capture-act.ts`,
     `${SRC}ipc/approvals-rpc.ts`,
     `${SRC}connectors/connector-writes/agent-door-describe.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime/constants.ts`,
   ])("(h) the injected user-MCP lister named in %s is refused", (path) => {
     expect(
       checkUserMcpDoorReach(add(path, "await deps.listUserMcpDefinitions?.(id);")).map(
@@ -210,7 +214,9 @@ describe("D49(g), (h) - the user-MCP call facts and the door's reach into user s
   });
 
   test.each([
-    `${SRC}connectors/connector-writes/agent-door-runtime.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime/describe.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime/types.ts`,
+    `${SRC}connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts`,
     `${SRC}ipc/connector-rpc-handlers/agent-writes.ts`,
     `${SRC}ipc/connector-rpc-handlers/agent-writes-user-mcp.ts`,
     `${SRC}ipc/connector-rpc-handlers/model-writes.ts`,

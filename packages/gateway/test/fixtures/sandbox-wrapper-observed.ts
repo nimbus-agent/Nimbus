@@ -12,9 +12,14 @@
  * fake resolver through its test-only deps: the source reports its connections only once the child
  * has exited, so they reach the final file only if the wrapper stops the poller (its last poll)
  * before `process.exit` closes the writer. The resolver appends each name it is asked for to
- * `<ready>.resolved`. With `poll-fail` the source fails to open; with `poll-load-fail` loading
- * the platform's opener throws, as a failed dynamic import would; with `poll-start-fail` the source
- * opens but starting the poller throws, and the source's `close` writes `<ready>.closed`.
+ * `<ready>.resolved`, and in `poll` with a declared host the child stays until that file exists, so
+ * the poller has started and asked before the child is gone.
+ *
+ * With `poll-fail` the source fails to open; with `poll-load-fail` loading the platform's opener
+ * throws, as a failed dynamic import would; with `poll-start-fail` the source opens but starting the
+ * poller throws, and the source's `close` writes `<ready>.closed`.
+ *
+ * The stand-in's `spawn` writes to `<ready>.signals` the stop signals that already have a handler.
  *
  * With `exit-first` (alone or as `poll-exit-first`) the child's `spawn` event is never delivered, as
  * when Bun queues a fast child's `exit` ahead of its `spawn`: the run must still be counted.
@@ -22,11 +27,12 @@
  * Test-only: it confines nothing and must never be reachable from production code.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import type { ConnectionSource } from "../../src/platform/sandbox/observe/types.ts";
 import {
   SANDBOX_OBSERVATION_FILE_ENV,
   SANDBOX_OBSERVATION_LABEL_ENV,
+  SANDBOX_POLICY_ENV,
 } from "../../src/platform/sandbox/sandbox-policy.ts";
 import type {
   SandboxRunner,
@@ -51,11 +57,29 @@ const polled =
   mode === "poll-start-fail";
 if (ready === undefined) throw new Error("usage: sandbox-wrapper-observed.ts <ready-file>");
 
+const policy = JSON.parse(process.env[SANDBOX_POLICY_ENV] ?? "null") as {
+  permissions: { network: string[] };
+} | null;
+const declaresHost = (policy?.permissions.network.length ?? 0) > 0;
+
+/** Stays until the resolver has been asked (or 20 s have passed), then exits. */
+const exitOnceResolved = [
+  "const deadline = Date.now() + 20_000;",
+  'setInterval(() => { if (fs.existsSync(ready + ".resolved") || Date.now() > deadline) process.exit(0); }, 20);',
+].join("\n");
+
+function childEnd(): string {
+  if (stay) return "setInterval(() => {}, 1000);";
+  return mode === "poll" && declaresHost ? exitOnceResolved : "process.exit(0);";
+}
+
+/** The child's code. Its one argument is the ready file. */
 const childScript = [
   'const fs = require("fs");',
+  "const ready = process.argv[1];",
   `const seen = [${JSON.stringify(SANDBOX_OBSERVATION_FILE_ENV)}, ${JSON.stringify(SANDBOX_OBSERVATION_LABEL_ENV)}].some((k) => k in process.env);`,
-  `fs.writeFileSync(${JSON.stringify(ready)}, seen ? "present" : "absent");`,
-  stay ? "setInterval(() => {}, 1000);" : "process.exit(0);",
+  'fs.writeFileSync(ready, seen ? "present" : "absent");',
+  childEnd(),
 ].join("\n");
 
 /** Set by the stand-in's own exit listener, which runs before the wrapper's. */
@@ -72,6 +96,10 @@ function dropSpawnEvent(child: ChildProcess): void {
 const standIn: SandboxRunner = {
   platform: polled ? "win32" : "linux",
   spawn(cmd: string, args: string[], opts: SandboxSpawnOptions): ChildProcess {
+    const handled = (["SIGTERM", "SIGINT", "SIGHUP"] as const).filter(
+      (s) => process.listenerCount(s) > 0,
+    );
+    writeFileSync(`${ready}.signals`, handled.join(","));
     if (mode === "refuse") throw new Error("the policy was refused");
     const command = mode === "error" ? `${cmd}-does-not-exist` : cmd;
     const child = spawn(command, args, {
@@ -137,7 +165,7 @@ const loadFailDeps: SandboxWrapperDeps = {
   loadConnectionSourceOpener: () => Promise.reject(new Error("the source module did not load")),
 };
 
-await runSandboxWrapper([process.execPath, "-e", childScript], {
+await runSandboxWrapper([process.execPath, "-e", childScript, ready], {
   createRunner: () => Promise.resolve(standIn),
   ...(mode === "poll-load-fail" ? loadFailDeps : polled ? pollDeps : {}),
 });

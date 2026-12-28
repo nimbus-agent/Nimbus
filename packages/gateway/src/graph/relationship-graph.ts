@@ -282,22 +282,6 @@ export function upsertGraphRelation(
   );
 }
 
-export function deleteGraphEntitiesForItemKeys(db: Database, itemPrimaryKeys: string[]): void {
-  if (itemPrimaryKeys.length === 0) {
-    return;
-  }
-  const placeholders = itemPrimaryKeys.map(() => "?").join(",");
-  const types = [...ITEM_LINKED_ENTITY_TYPES];
-  const typePlaceholders = types.map(() => "?").join(",");
-  dbRun(
-    db,
-    `DELETE FROM graph_entity
-     WHERE external_id IN (${placeholders})
-       AND type IN (${typePlaceholders})`,
-    [...itemPrimaryKeys, ...types],
-  );
-}
-
 function graphRelationDedupeKey(r: GraphRelationRow): string {
   return `${r.from_id}|${r.type}|${r.to_id}`;
 }
@@ -449,17 +433,6 @@ export function traverseGraph(
     entities,
     relations: relationsOut,
   };
-}
-
-/** The graph entity an indexed item is linked to, or undefined when the populator never graphed it. */
-export function resolveItemGraphEntityId(db: Database, itemId: string): string | undefined {
-  const placeholders = ITEM_LINKED_ENTITY_TYPES.map(() => "?").join(", ");
-  const r = db
-    .query(
-      `SELECT id FROM graph_entity WHERE external_id = ? AND type IN (${placeholders}) ORDER BY type LIMIT 1`,
-    )
-    .get(itemId, ...ITEM_LINKED_ENTITY_TYPES) as { id: string } | null;
-  return r?.id;
 }
 
 export function graphRelationExists(

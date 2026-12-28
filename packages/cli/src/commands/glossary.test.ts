@@ -8,7 +8,7 @@ import {
   renderPassOutcome,
   runGlossaryCommand,
 } from "./glossary.ts";
-import { makeFakeIpcClient } from "./testing/glossary.test-helpers.ts";
+import { makeFakeIpcClient, previewReady } from "./testing/glossary.test-helpers.ts";
 
 test("no arguments yields a list request", () => {
   const a = parseGlossaryArgs([]);
@@ -257,9 +257,13 @@ describe("runGlossaryCommand — dispatch (DI, no mock.module)", () => {
           briefCliCalled = true;
         },
       });
-      fire("glossary.briefReady", {
-        findings: { stats: { total: 5, pending: 1, manual: 0 }, entries: [{ term: "CDR" }] },
-      });
+      fire(
+        "glossary.briefReady",
+        previewReady({
+          stats: { total: 5, pending: 1, manual: 0 },
+          entries: [{ term: "CDR" }],
+        }),
+      );
       await resultPromise;
     } finally {
       process.stdout.write = origStdoutWrite;

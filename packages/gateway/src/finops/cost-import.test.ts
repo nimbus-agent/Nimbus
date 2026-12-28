@@ -74,6 +74,19 @@ describe("importFocusPath", () => {
     expect(count()).toBe(5);
   });
 
+  test("totals too large for an exact sum still reconcile: rounding is not a mismatch", () => {
+    const row = (service: string, cost: string, currency = "IDR"): string =>
+      `${cost},111,${currency},2026-11-01T00:00:00Z,2026-11-01T00:00:00Z,AWS,${service}`;
+    const large = [row("A", "10000000000.1"), row("B", "3333333333.3"), row("A", "7777777777.7")];
+    // The two large amounts cancel inside one stored line, so only the file's own rows show their size.
+    const cancelled = [row("A", "0.1", "JPY"), row("B", "3e12", "JPY"), row("B", "-3e12", "JPY")];
+    writeFileSync(join(dir, "a.csv"), [HEADER, ...large, ...cancelled].join("\n"));
+    const [file] = importFocusPath(db, dir, { dryRun: false, now: NOW }).files;
+    expect(file?.error).toBeUndefined();
+    expect(file?.status).toBe("imported");
+    expect(file?.totals["IDR"]).toBeCloseTo(21_111_111_111.1, 3);
+  });
+
   test("--dry-run writes nothing but reports what would change", () => {
     const p = join(dir, "a.csv");
     writeFileSync(p, mtd(3));

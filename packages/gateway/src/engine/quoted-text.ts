@@ -28,7 +28,8 @@ export function maskQuoted(text: string): string {
   for (let i = 0; i < text.length; i++) {
     const open = text[i] ?? "";
     const close = PAIRS[open];
-    if (close === undefined || unclosed.has(open)) continue;
+    // `i < done`: inside the quote that was just blanked.
+    if (i < done || close === undefined || unclosed.has(open)) continue;
     if (i > 0 && !OPENS.test(text[i - 1] ?? "")) continue;
     const end = closingAt(text, close, i + 1);
     if (end === -1) {
@@ -37,7 +38,6 @@ export function maskQuoted(text: string): string {
     }
     out += text.slice(done, i) + "\0".repeat(end + 1 - i);
     done = end + 1;
-    i = end;
   }
   return out + text.slice(done);
 }

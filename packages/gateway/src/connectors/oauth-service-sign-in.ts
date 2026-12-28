@@ -47,8 +47,8 @@ export function payloadCovers(
 ): boolean | undefined {
   const scopes = oauthScopesFromVaultPayload(payload);
   if (scopes === undefined) return undefined;
-  const granted = scopes.split(/\s+/).map(scopeFamily);
-  return familiesOf(service).some((family) => granted.includes(family));
+  const granted = new Set(scopes.split(/\s+/).map(scopeFamily));
+  return familiesOf(service).some((family) => granted.has(family));
 }
 
 /**
@@ -129,7 +129,7 @@ export async function restoreUnreadableMicrosoftKeys(vault: NimbusVault): Promis
   if (shared === null || shared === "") return;
   const covered = MICROSOFT_SERVICES.filter((s) => payloadCovers(s, shared) !== false);
   const keys = covered.map(perServiceOAuthVaultKey).filter((key) => key !== undefined);
-  const probes = await Promise.all(keys.map((key) => vault.probeReadable?.(key)));
+  const probes = await Promise.all(keys.map(async (key) => await vault.probeReadable?.(key)));
   for (const key of keys.filter((_, i) => probes[i] === "unreadable")) {
     await vault.set(key, shared); // NOSONAR S9382: vault writes stay sequential - the macOS Keychain backend updates `.keyindex.json` with an unlocked read-modify-write, so concurrent set() calls lose index entries
   }

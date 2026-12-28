@@ -67,6 +67,6 @@ if (sentinel === ROLE_SENTINELS.sandbox) {
     await main(paths);
   } catch (err: unknown) {
     const { explainStartFailure } = await import("./platform/start-failure.ts");
-    fatal(explainStartFailure(err, paths.socketPath), paths.logDir);
+    fatal(explainStartFailure(err, paths), paths.logDir);
   }
 }

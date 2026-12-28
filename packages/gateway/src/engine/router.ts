@@ -85,9 +85,9 @@ const CLASSIFIER_SYSTEM_PROMPT = `You classify user requests for a local-first a
   "confidence": number
 }
 Rules:
-- file_search: user wants to find/list/search files by name or pattern. Put glob or substring in entities.pattern; optional entities.path for root directory.
-- file_organize: user wants to move or rename a file/dir. Put entities.source and entities.destination (full or relative paths under the allowed sandbox).
-- unknown: chit-chat, unclear, or unsupported. Keep entities empty or minimal.
+- file_search: user wants to find or list files on this computer by their NAME, type or folder. Put glob or substring in entities.pattern; optional entities.path for root directory.
+- file_organize: user wants to move or rename a file/dir on this computer. Put entities.source and entities.destination (full or relative paths under the allowed sandbox). Writing, adding to or deleting a file is unknown.
+- unknown: everything else, and the choice when in doubt. Always unknown: a request about something in an app or service (Notion, Slack, Jira, GitHub, a calendar); about mails, messages, chats, issues, tickets, pull requests, meetings, notes, pages or people; and a question about what a document says or mentions. Keep entities empty or minimal.
 - requiresHITL: true for file_organize (destructive path change), false for file_search.
 - confidence: 0–1.`;
 

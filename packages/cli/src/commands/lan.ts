@@ -43,19 +43,26 @@ export function parseLanArgs(argv: string[]): LanSubcommand {
   }
 }
 
+function formatAddr(addr: { host: string; port: number }): string {
+  const host = addr.host.includes(":") ? `[${addr.host}]` : addr.host;
+  return `${host}:${String(addr.port)}`;
+}
+
 async function lanStatus(): Promise<void> {
   const result = await withGatewayIpc((c) =>
     c.call<{
       enabled: boolean;
       pairingOpen: boolean;
-      listenAddr: string | null;
+      listenAddr: { host: string; port: number } | null;
       peers?: Array<{ peerId: string; direction: string; protoVersion: 1 | 2 }>;
       peersByProtocol?: { v1: number; v2: number };
     }>("lan.getStatus", {}),
   );
   console.log(`LAN enabled:  ${String(result.enabled)}`);
   console.log(`Pairing open: ${String(result.pairingOpen)}`);
-  console.log(`Listen addr:  ${result.listenAddr ?? "(none)"}`);
+  console.log(
+    `Listen addr:  ${result.listenAddr === null ? "(none)" : formatAddr(result.listenAddr)}`,
+  );
   const by = result.peersByProtocol ?? { v1: 0, v2: 0 };
   console.log(
     `Peers:        ${String(by.v2)} on v2 (forward secret), ${String(by.v1)} on v1 (cannot connect)`,

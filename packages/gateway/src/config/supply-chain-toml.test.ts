@@ -41,6 +41,15 @@ license_deny = ["AGPL-3.0-*", "GPL-2.0-only WITH Classpath-exception-2.0"]
     });
   });
 
+  test("one `*` or `+` may end a licence id, never two, and never an alternative mark", () => {
+    for (const id of ["MPL-2.0+", "LGPL-*", "GPL-2.0+ WITH Classpath-exception-2.0"]) {
+      expect(read(`[supply_chain]\nlicense_deny = ["${id}"]`).licenseRule?.ids).toEqual([id]);
+    }
+    for (const id of ["MPL-2.0++", "MPL-2.0*+", "MPL-2.0|", "+"]) {
+      expect(() => read(`[supply_chain]\nlicense_deny = ["${id}"]`)).toThrow("is not an SPDX");
+    }
+  });
+
   test("anything wrong refuses the whole section", () => {
     const refused: ReadonlyArray<readonly [string, string]> = [
       ['repos = "acme/api"', "must be a list"],

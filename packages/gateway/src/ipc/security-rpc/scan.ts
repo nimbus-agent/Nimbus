@@ -216,10 +216,8 @@ interface ScanPlan {
 }
 
 function scanPlan(opts: RunSecurityScanOptions): ScanPlan {
-  const scope =
-    opts.root === undefined
-      ? undefined
-      : scanScopeFor(opts.root, opts.pathApi === undefined ? path : path[opts.pathApi]);
+  const pathRules = opts.pathApi === undefined ? path : path[opts.pathApi];
+  const scope = opts.root === undefined ? undefined : scanScopeFor(opts.root, pathRules);
   const service = opts.service === "" ? undefined : opts.service;
   const filter: ScanFilter = {
     ...(opts.service === undefined ? {} : { service: opts.service }),

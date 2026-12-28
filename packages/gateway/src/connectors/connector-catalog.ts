@@ -1,5 +1,5 @@
 import type { OAuthProvider } from "../auth/pkce.ts";
-import { OAUTH_UNSUPPORTED_DETAILS } from "./connector-oauth-unsupported.ts";
+import { SIGN_IN_DETAILS } from "./connector-oauth-unsupported.ts";
 import * as finops from "./finops-connector-catalog.ts";
 import { GOOGLE_DEFAULT_SCOPES } from "./google-oauth-scopes.ts";
 
@@ -361,11 +361,11 @@ export function credentialsReusedFrom(
  * command that applies depends on which setup path the service has, and the IPC layer decides that.
  */
 export function oauthUnsupportedDetail(serviceId: ConnectorServiceId): string | undefined {
-  return OAUTH_UNSUPPORTED_DETAILS[serviceId];
+  return SIGN_IN_DETAILS[serviceId];
 }
 
 export function oauthProfileForService(serviceId: ConnectorServiceId): ConnectorOAuthProfile {
-  const unsupported = OAUTH_UNSUPPORTED_DETAILS[serviceId];
+  const unsupported = SIGN_IN_DETAILS[serviceId];
   if (unsupported !== undefined) {
     oauthUnsupported(serviceId, unsupported);
   }

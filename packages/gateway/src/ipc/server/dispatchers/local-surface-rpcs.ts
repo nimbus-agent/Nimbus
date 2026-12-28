@@ -342,6 +342,13 @@ function handleLanLocalRpc(ctx: ServerCtx, method: string, params: unknown): unk
   switch (method) {
     case "lan.openPairingWindow": {
       const pw = requireLanPairingWindow(ctx);
+      const { lanServer } = ctx.options;
+      if (lanServer !== undefined && lanServer.listenAddr() === undefined) {
+        throw new RpcMethodError(
+          -32603,
+          "The LAN listener is stopped, so no other computer could use a pairing code. `nimbus panic` stops it; restart the gateway, then run `nimbus lan open` again.",
+        );
+      }
       const pairingCode = generatePairingCode();
       pw.open(pairingCode);
       const expiresAt = pw.getExpiresAt() ?? Date.now();

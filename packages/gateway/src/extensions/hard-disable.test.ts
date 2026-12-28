@@ -198,7 +198,9 @@ describe("hardDisablePreT2Extensions", () => {
     const msg = preT2DisableMessage("acme.foo", "3.1.4");
     expect(msg).toContain("Extension acme.foo v3.1.4 was installed before sandbox hardening");
     expect(msg).toContain("(T2 PR 1, 2026-05-16)");
-    expect(msg).toContain("Reinstall to enable: nimbus extension reinstall acme.foo");
+    expect(msg).toContain(
+      "Remove it with nimbus extension remove acme.foo, then install a version whose manifest declares permissions as an object, not as a list.",
+    );
   });
 });
 
