@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798487949808,
+  "lastUpdate": 1798489551052,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a45c1f3ab3b2b5866f71caac6f9a6e8c678c6a43",
-          "message": "feat(gateway): local notice of a new cost anomaly, off by default (#2118)\n\n## What and why\nPhase 10 FinOps: the notification half of cost anomaly detection. The\ndetector (`nimbus cost anomalies`) shipped on 2026-11-16 as \"detection\nonly\". With `[finops] notify = true` (default OFF) the gateway now shows\nONE local OS notice when a new anomaly appears, following the\nsync-anomaly notice pattern.\n\n## Design\n- Config: `[finops] notify` (bool, default false) and\n`notify_min_interval_minutes` (5 to 1440, default 360); a bad value\nfalls back to its default and is reported (`config explain`).\n- `finops/cost-anomaly-notice.ts` (pure decision, D48-clean): each pass\nruns `queryCostAnomalies` for the newest complete day, drops anomalies\nalready announced (in-memory set of series key and day), holds a new one\nback inside the interval in a bounded pending set of 500 (kept even\nafter the newest day moves on, and announced by the first pass after the\ninterval; a notice that is not accepted returns them to pending), and\nbuilds ONE text of counts and a connector id that matches a fixed shape\n(`2 unusual cost jumps on vantage`). Never a series name, amount or\nvendor string.\n- Wiring is in `platform/assemble/finops-sidecars.ts` (outside\n`finops/`, since D48 bars notification modules there): a 15-minute\ntimer, config re-read each tick, `showIgnoringFailure`, no timer on a\ndemo gateway (I41). It also starts the existing retention pass and\nreplaces the direct call in `assemble.ts`, so that file shrinks (1999 to\n1993; baseline lowered).\n\n## NOT built: per-tag attribution (owner/vendor question)\nThe row lists per-team and per-tag attribution. FO2 refuses a `tag:`\ngrouping because where Vantage returns a tag value in its cost reply is\nundocumented; I did not guess a shape. Options: (a) owner supplies a\nsample reply from a live Vantage account, (b) ask Vantage support, (c)\nattribute by a documented grouping only (for example a cost-report or\nprovider-account grouping) and call that \"team\". Recommendation: (a).\nThe roadmap row therefore stays open for attribution.\n\n## Security notes\nNo invariant, HITL type, egress class, IPC method, Tauri or LAN change,\nno migration. Local index read plus a local toast. Static D48 unchanged\nand still true (verified by the full invariants check).\n\n## Stated bounds\nA restart forgets what it announced (a still-open anomaly can be\nannounced once more); only the newest complete day is judged; vendor\namounts are unverified against a live account; no real toast was checked\non any OS in this change.\n\n## Tests\nNew: `finops/cost-anomaly-notice.test.ts`,\n`platform/assemble/finops-sidecars.test.ts`, `[finops] notify keys` in\n`config/finops-toml.test.ts`. `bun test` over finops, the toml test, the\nsidecar test and `security-invariants` pass; typecheck, typecheck:tests,\ncheck-nimbus-invariants, audit:file-size, split-privacy, doc-refs,\nstatus-drift and `preflight:fast` pass.\n\n## For the batch-docs PR\nRoadmap (Phase 10, Cost anomaly detection row): append \"*Progress\n(2026-11-23, the notice slice):* `[finops] notify` (default off) raises\none local, counts-only OS notice when a new cost anomaly appears\n(`notify_min_interval_minutes`, 5 to 1440, default 360), never on a demo\ngateway. *Not built:* per-team and per-tag attribution (where Vantage\nreturns a tag value is undocumented; owner question), detection on\nplatforms whose connectors do not exist.\" Keep the box unchecked.\n\nCHANGELOG draft: \"Cost anomaly notice: with `[finops] notify = true`\nNimbus shows one local notification (counts and the connector id only)\nwhen `nimbus cost anomalies` would list a new anomaly, at most one per\n`notify_min_interval_minutes` (default 360). Off by default, never on a\ndemo gateway. Per-tag attribution is not built yet.\"\n\nCLAUDE.md/GEMINI.md sentence (after the cost anomaly detection slice):\n\"Phase 10 cost anomaly notice ✅ 2026-11-23 (no schema change, no new\ninvariant, HITL type, egress class or IPC method; `[finops] notify`,\ndefault off, one local counts-only notice per\n`notify_min_interval_minutes`; wired in\n`platform/assemble/finops-sidecars.ts`, static D48 unchanged). Stated\nbounds: a restart can re-announce an open anomaly; per-tag attribution\nnot built (Vantage tag-value location undocumented).\"\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Optional local notifications can alert you to newly detected cost\nanomalies. They’re off by default and aren’t started on demo gateways.\n* Configure a minimum interval of 5 minutes to 24 hours between notices;\nthe default is 6 hours. Notices are checked every 15 minutes, and\ndelayed anomalies may be announced later.\n* Notices include anomaly counts and connector IDs. Notification history\nlasts only while the gateway process is running, so a restart may allow\na notice to repeat.\n* **Documentation**\n  * Added details on notification settings, behavior, and limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T11:14:23Z",
-          "tree_id": "ea82beb279d9eebc07066087e5fe0fcc96de0b7a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a45c1f3ab3b2b5866f71caac6f9a6e8c678c6a43"
-        },
-        "date": 1795519436620,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.9716459000001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.23717055000088,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.16377305000532,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "47aeeb73cfd2c3abdd8157e88646dfb7ddd4942f",
+          "message": "fix(connectors): Outlook reads the inbox, and a sign-in without permission says so (#2815)\n\nTwo bugs found with a real account on 12.25.0.\n\n**Outlook never synced.** The mail step asked `GET /me/messages/delta`. Microsoft Graph documents delta for messages only per folder (`/me/mailFolders/{id}/messages/delta`; \"Delta query is a per-folder operation\"), so every run ended with `Outlook sync failed: 400`. The mail step runs first, so the calendar did not sync either. It now reads the inbox. The unit tests used the same wrong address, so they could not notice.\n\n- **Stated bounds:** sent mail and other folders are not indexed yet, and a mail that leaves the inbox leaves the index. All folders need one cursor per folder; that is a separate change with a design.\n- An error of a Microsoft connector now names Graph's own error code when the body has one. Only a short code of letters, digits and underscores is shown, never the message.\n\n**Teams with a personal account.** Microsoft completes the sign-in but grants no Teams permission, and offers `joinedTeams` to work or school accounts only. Nimbus saved the token, reported success, and the connector stayed at \"not configured\". The sign-in is now refused with the reason, before anything is saved, so an earlier working sign-in stays. The same check covers Outlook and OneDrive.\n\n**Tests:** the new ones fail on the old code. 904 tests of the touched parts and `preflight:fast` pass. Not yet confirmed against the real service.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n  * Outlook now syncs messages from the inbox rather than across the entire mailbox. Messages that leave the inbox are reflected in sync results.\n  * Microsoft connector sign-in now checks whether the granted permissions cover the requested service. If they don’t, sign-in is rejected without replacing an existing sign-in.\n  * Teams sign-in now explains when a personal account can’t provide the required work-or-school permissions.\n  * Microsoft connector errors may include Microsoft’s error code to help identify the issue.\n* **Documentation**\n  * Updated Outlook and Teams guidance to describe sync coverage and account requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+          "timestamp": "2026-12-28T22:16:08+02:00",
+          "tree_id": "fac4530e36247675ccad7d2a13a74ddf6e791421",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/47aeeb73cfd2c3abdd8157e88646dfb7ddd4942f"
+        },
+        "date": 1798489542135,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 310.03393339999786,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 304.21648194999216,
             "unit": "ms"
           }
         ]
