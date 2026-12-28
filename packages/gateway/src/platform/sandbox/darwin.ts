@@ -212,7 +212,7 @@ export function generateSbplProfile(opts: SbplOpts): string {
   //
   // An entry naming `localhost` or a loopback literal gets the same rule: `*` is every remote address,
   // loopback included, so a second `localhost` rule would add nothing. "sandbox-exec: ports only, for
-  // real" in `sandbox-wrapper-spawn.test.ts` holds this under a real `sandbox-exec`.
+  // real" in `sandbox-wrapper-spawn.darwin-ports.test.ts` holds this under a real `sandbox-exec`.
   //
   // Per-host filtering on macOS is a later project (docs/sandbox.md#platform-asymmetry).
   if (ports.length > 0) {
