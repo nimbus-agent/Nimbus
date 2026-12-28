@@ -5,17 +5,13 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapArgocdApplicationToItem } from "./argocd-application-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "argocd";
 const CURSOR_PREFIX = "nimbus-argocd1:";
 
-type ArgocdCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies ArgocdCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type ArgocdSyncableOptions = {
   ensureArgocdMcpRunning: () => Promise<void>;

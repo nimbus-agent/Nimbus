@@ -4,7 +4,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type GcpAuth, gcloudPrintAccessToken, loadGcpProjectCreds } from "./_lib/gcp-auth.ts";
 import { mapBigqueryTableToItem } from "./bigquery-table-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, extractArray, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "bigquery";
@@ -19,11 +19,7 @@ const PAGE_SIZE = 100;
 // Tables beyond this cap per dataset are emitted from the list-response metadata.
 const MAX_TABLE_DETAIL = 50;
 
-type BigqueryCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies BigqueryCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /** Injectable token-mint — defaults to the gcloud spawn; tests pass a stub. */
 export type MintAccessToken = (auth: GcpAuth) => Promise<string | null>;

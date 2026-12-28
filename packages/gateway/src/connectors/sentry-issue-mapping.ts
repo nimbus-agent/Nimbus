@@ -1,4 +1,5 @@
 import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 // `sentry:error_issue` deliberately stays OFF `PROSE_HEAVY_TYPES` (local
@@ -35,12 +36,6 @@ export type SentryIssueMappedRow = {
   readonly syncedAt: number;
   readonly pinned: false;
 };
-
-function parseIsoMs(v: string | undefined): number | null {
-  if (v === undefined) return null;
-  const ms = Date.parse(v);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 /** `metadata.value` over `culprit`, either side omitted when absent. */
 function buildBody(row: Record<string, unknown>): string {

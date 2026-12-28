@@ -1,4 +1,5 @@
 import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -33,18 +34,6 @@ const ID_MAX = 256;
 
 /** 2^32: the clamped-id hash is reduced by it at every step, keeping `h` an exact integer. */
 const HASH_MODULUS = 2 ** 32;
-
-/**
- * RFC3339 / ISO-8601 timestamp → epoch ms, else null. Mirrors the other
- * connectors' local `parseIsoMs`.
- */
-function parseIsoMs(v: string | null): number | null {
-  if (v === null || v.trim() === "") {
-    return null;
-  }
-  const n = Date.parse(v);
-  return Number.isFinite(n) ? n : null;
-}
 
 /**
  * Extract the observed value ONLY when it is a scalar (number / string /

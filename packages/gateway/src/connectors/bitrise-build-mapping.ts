@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -14,14 +15,6 @@ function appCanonicalUrl(slug: string): string {
 
 function buildCanonicalUrl(buildSlug: string): string {
   return `https://app.bitrise.io/build/${buildSlug}`;
-}
-
-function parseIsoMs(value: unknown): number | null {
-  if (typeof value !== "string" || value === "") {
-    return null;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : null;
 }
 
 function pickBoolean(value: unknown): boolean | null {

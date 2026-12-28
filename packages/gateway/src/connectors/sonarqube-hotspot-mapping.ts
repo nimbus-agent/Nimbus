@@ -1,8 +1,7 @@
-import { pickEnum, pickIntField } from "./_lib/field-helpers.ts";
+import { parseIsoMs, pickEnum, pickIntField } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import {
   extractFilePath,
-  parseIsoMs,
   type SonarMappingContext,
   stripTrailingSlashes,
 } from "./sonarqube-issue-mapping.ts";

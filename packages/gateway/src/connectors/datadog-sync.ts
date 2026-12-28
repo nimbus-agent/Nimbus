@@ -1,21 +1,13 @@
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { httpFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "datadog";
 const CURSOR_PREFIX = "nimbus-dd1:";
 
-type DdCursorV1 = { pass: number };
-
-function encodeCursor(c: DdCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 function siteHost(site: string): string {
   const s = site.trim() === "" ? "datadoghq.com" : site.trim();

@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -15,15 +16,6 @@ export interface PrefectMappingContext {
 export type PrefectMappedRow = MappedRow<"prefect", "deployment">;
 
 const TITLE_MAX = 200;
-
-/** Parse an ISO-8601 timestamp string into unix ms, or null if absent/unparseable. */
-export function parseIsoMs(raw: unknown): number | null {
-  if (typeof raw !== "string" || raw === "") {
-    return null;
-  }
-  const ms = Date.parse(raw);
-  return Number.isNaN(ms) ? null : ms;
-}
 
 /** Prefect deployment tags are a bare string array. */
 function tags(raw: unknown): string[] {

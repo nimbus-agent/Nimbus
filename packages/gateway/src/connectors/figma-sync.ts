@@ -3,7 +3,7 @@ import { requestFailed, requireAccessToken } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { mapFigmaFileToItem } from "./figma-file-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "figma";
@@ -15,11 +15,7 @@ const BASE = "https://api.figma.com";
 const MAX_PROJECTS = 200;
 const MAX_FILES = 2000;
 
-type FigmaCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies FigmaCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type FigmaSyncableOptions = {
   ensureFigmaMcpRunning: () => Promise<void>;

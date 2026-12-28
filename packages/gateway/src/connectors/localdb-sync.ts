@@ -4,7 +4,7 @@ import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { collectFiles } from "./_lib/collect-files.ts";
 import { type LocalDbQueryInput, mapLocalDbQueryToItem } from "./localdb-query-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 // Local-only filesystem connector: indexes saved `.sql` files from a local DB
 // tool's scripts/console dir (DBeaver/DataGrip/pgAdmin). No network, no DB conn.
@@ -16,11 +16,7 @@ const MAX_FILES = 2000;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_WALK_DEPTH = 12;
 
-type LocalDbCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies LocalDbCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type LocalDbSyncableOptions = {
   ensureLocaldbMcpRunning: () => Promise<void>;

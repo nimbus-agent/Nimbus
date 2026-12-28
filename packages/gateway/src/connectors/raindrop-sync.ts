@@ -7,7 +7,7 @@ import {
 } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type ParsedPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapRaindropBookmarkToItem } from "./raindrop-bookmark-mapping.ts";
 import { mapRaindropCollectionToItem } from "./raindrop-collection-mapping.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -28,11 +28,7 @@ const MAX_PAGES = 20;
 const ROOT_COLLECTIONS_PATH = "/rest/v1/collections";
 const CHILD_COLLECTIONS_PATH = "/rest/v1/collections/childrens";
 
-type RaindropCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies RaindropCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type RaindropSyncableOptions = {
   ensureRaindropMcpRunning: () => Promise<void>;

@@ -2,7 +2,7 @@ import { type AppStoreConnectJwtParams, signAppStoreConnectJwt } from "@nimbus-d
 
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { runPerAppPollSync } from "./_lib/per-app-poll-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapTestflightAppToItem, mapTestflightBuildToItem } from "./testflight-build-mapping.ts";
 import { asRecord, extractRecords, nonEmptyStringField, stringField } from "./unknown-record.ts";
 
@@ -16,15 +16,7 @@ const CURSOR_PREFIX = "nimbus-testflight1:";
 const APPSTORECONNECT_API = "https://api.appstoreconnect.apple.com";
 const DEFAULT_BUILDS_PAGE_SIZE = 50;
 
-type TestflightCursorV1 = { pass: number };
-
-function encodeCursor(c: TestflightCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type TestflightSyncableOptions = {
   ensureTestflightMcpRunning: () => Promise<void>;

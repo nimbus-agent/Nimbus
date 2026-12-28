@@ -6,17 +6,13 @@ import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapMetabaseCardToItem } from "./metabase-card-mapping.ts";
 import { mapMetabaseDashboardToItem } from "./metabase-dashboard-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "metabase";
 const CURSOR_PREFIX = "nimbus-metabase1:";
 
-type MetabaseCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies MetabaseCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type MetabaseSyncableOptions = {
   ensureMetabaseMcpRunning: () => Promise<void>;

@@ -4,21 +4,13 @@ import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-
 import { gcloudFailed, notJson } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { type GcpAuth, gcloudAuthEnv, resolveGcpAuth } from "./_lib/gcp-auth.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "gcp";
 const CURSOR_PREFIX = "nimbus-gcp1:";
 
-type GcpCursorV1 = { pass: number };
-
-function encodeCursor(c: GcpCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 async function gcloudJson(auth: GcpAuth, args: string[]): Promise<{ ok: boolean; text: string }> {
   // `spawnCapture`, not `Bun.spawn`: the Gateway runs detached, so on Windows an unhidden

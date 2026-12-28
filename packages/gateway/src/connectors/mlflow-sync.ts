@@ -3,7 +3,7 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapMlflowModelToItem } from "./mlflow-model-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "mlflow";
@@ -11,11 +11,7 @@ const CURSOR_PREFIX = "nimbus-mlflow1:";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type MlflowCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies MlflowCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type MlflowSyncableOptions = {
   ensureMlflowMcpRunning: () => Promise<void>;

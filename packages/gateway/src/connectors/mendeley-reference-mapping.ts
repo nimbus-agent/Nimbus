@@ -1,3 +1,4 @@
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -9,10 +10,6 @@ export type MendeleyMappedRow = MappedRow<"mendeley", "reference">;
 
 const TITLE_MAX = 120;
 const ABSTRACT_MAX = 500;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 function authorNames(raw: unknown): string[] {
   if (!Array.isArray(raw)) {

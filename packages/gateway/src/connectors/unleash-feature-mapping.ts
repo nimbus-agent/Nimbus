@@ -1,4 +1,5 @@
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -19,10 +20,6 @@ export type UnleashMappedRow = MappedRow<"unleash", "feature_flag", string>;
 
 /** Tags shown per flag; Unleash tags are `{ type, value }`, kept as `type:value`. */
 const MAX_TAGS = 50;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 /** The environment names on a project's feature list row, sorted. */
 function environmentNames(value: unknown): string[] {

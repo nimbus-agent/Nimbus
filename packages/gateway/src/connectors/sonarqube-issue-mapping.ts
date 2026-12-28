@@ -1,4 +1,4 @@
-import { pickEnum, pickIntField, pickStringArray } from "./_lib/field-helpers.ts";
+import { parseIsoMs, pickEnum, pickIntField, pickStringArray } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -42,14 +42,6 @@ export function issueUrl(baseUrl: string, projectKey: string, issueKey: string):
     return `${base}/project/issues?id=${encodeURIComponent(projectKey)}&issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
   }
   return `${base}/project/issues?issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
-}
-
-export function parseIsoMs(value: unknown): number | null {
-  if (typeof value !== "string" || value === "") {
-    return null;
-  }
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : null;
 }
 
 /**

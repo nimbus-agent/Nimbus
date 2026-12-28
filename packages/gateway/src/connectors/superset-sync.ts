@@ -10,7 +10,7 @@ import {
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapSupersetDashboardToItem } from "./superset-dashboard-mapping.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -19,11 +19,7 @@ const CURSOR_PREFIX = "nimbus-superset1:";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type SupersetCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies SupersetCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type SupersetSyncableOptions = {
   ensureSupersetMcpRunning: () => Promise<void>;

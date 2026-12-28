@@ -3,7 +3,7 @@ import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapSnykAggregatedIssueToItem, type SnykMappingContext } from "./snyk-issue-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -18,15 +18,7 @@ const DEFAULT_AGG_ISSUES_BODY = {
   },
 };
 
-type SnykCursorV1 = { pass: number };
-
-function encodeCursor(c: SnykCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type SnykSyncableOptions = {
   ensureSnykMcpRunning: () => Promise<void>;

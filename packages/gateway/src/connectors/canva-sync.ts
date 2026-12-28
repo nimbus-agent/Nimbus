@@ -2,7 +2,7 @@ import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapCanvaDesignToItem } from "./canva-design-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { oauthAccessToken } from "./oauth-access-token.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -11,11 +11,7 @@ const CURSOR_PREFIX = "nimbus-canva1:";
 const BASE = "https://api.canva.com";
 const MAX_PAGES = 20;
 
-type CanvaCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies CanvaCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type CanvaSyncableOptions = {
   ensureCanvaMcpRunning: () => Promise<void>;

@@ -2,7 +2,7 @@ import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapHubspotDealToItem } from "./hubspot-deal-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { oauthAccessToken } from "./oauth-access-token.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -14,11 +14,7 @@ const MAX_PAGES = 20;
 const DEAL_PROPERTIES =
   "dealname,amount,dealstage,pipeline,closedate,createdate,hs_lastmodifieddate";
 
-type HubspotCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies HubspotCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type HubspotSyncableOptions = {
   ensureHubspotMcpRunning: () => Promise<void>;

@@ -1,4 +1,4 @@
-import { namedTags } from "./_lib/field-helpers.ts";
+import { namedTags, parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -15,10 +15,6 @@ const SKIP_ITEM_TYPES: ReadonlySet<string> = new Set(["attachment", "note"]);
 
 const TITLE_MAX = 120;
 const ABSTRACT_MAX = 500;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 export function creatorNames(raw: unknown): string[] {
   if (!Array.isArray(raw)) {

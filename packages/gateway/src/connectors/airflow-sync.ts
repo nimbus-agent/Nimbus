@@ -5,18 +5,14 @@ import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapAirflowDagToItem } from "./airflow-dag-mapping.ts";
 import { syncAirflowRuns } from "./airflow-runs.ts";
 import { basicAuthHeader } from "./basic-auth.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "airflow";
 const CURSOR_PREFIX = "nimbus-airflow1:";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type AirflowCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies AirflowCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type AirflowSyncableOptions = {
   ensureAirflowMcpRunning: () => Promise<void>;

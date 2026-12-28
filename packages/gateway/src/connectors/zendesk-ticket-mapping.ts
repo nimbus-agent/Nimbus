@@ -1,4 +1,4 @@
-import { pickStringArray, trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { parseIsoMs, pickStringArray, trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -11,10 +11,6 @@ export interface ZendeskMappingContext {
 }
 
 export type ZendeskMappedRow = MappedRow<"zendesk", "ticket">;
-
-function parseIsoMs(v: unknown): number | null {
-  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
-}
 
 function numericIdString(row: Record<string, unknown>, key: string): string | undefined {
   const n = numberField(row, key);

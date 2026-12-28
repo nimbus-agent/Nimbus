@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { runPerAppPollSync } from "./_lib/per-app-poll-sync.ts";
 import { mapCodemagicAppToItem, mapCodemagicBuildToItem } from "./codemagic-build-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { extractRecords, nonEmptyStringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "codemagic";
@@ -9,15 +9,7 @@ const CURSOR_PREFIX = "nimbus-codemagic1:";
 const CODEMAGIC_API = "https://api.codemagic.io";
 const DEFAULT_BUILDS_PAGE_SIZE = 50;
 
-type CodemagicCursorV1 = { pass: number };
-
-function encodeCursor(c: CodemagicCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
-}
-
-function pass1Cursor(): string {
-  return encodeCursor({ pass: 1 });
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type CodemagicSyncableOptions = {
   ensureCodemagicMcpRunning: () => Promise<void>;

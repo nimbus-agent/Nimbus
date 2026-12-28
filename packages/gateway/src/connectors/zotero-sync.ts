@@ -1,7 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 import { mapZoteroNoteToItem } from "./zotero-note-mapping.ts";
 import { mapZoteroReferenceToItem } from "./zotero-reference-mapping.ts";
@@ -12,11 +12,7 @@ const BASE = "https://api.zotero.org";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type ZoteroCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies ZoteroCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 /** References and notes share one items feed; route each raw item to the mapper for its `itemType`. */
 function mapZoteroItem(raw: unknown, syncedAt: number) {

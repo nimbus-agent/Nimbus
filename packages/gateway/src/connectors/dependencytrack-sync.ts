@@ -3,18 +3,14 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapDependencyTrackProjectToItem } from "./dependencytrack-project-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "dependencytrack";
 const CURSOR_PREFIX = "nimbus-dependencytrack1:";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type DependencyTrackCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies DependencyTrackCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type DependencyTrackSyncableOptions = {
   ensureDependencytrackMcpRunning: () => Promise<void>;

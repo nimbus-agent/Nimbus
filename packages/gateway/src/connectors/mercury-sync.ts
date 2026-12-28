@@ -5,7 +5,7 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapMercuryAccountToItem } from "./mercury-account-mapping.ts";
 import { mapMercuryTransactionToItem } from "./mercury-transaction-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "mercury";
@@ -26,11 +26,7 @@ const TRANSACTIONS_PAGE_SIZE = 500;
 const MAX_TRANSACTION_PAGES_PER_ACCOUNT = 4;
 const MAX_TRANSACTION_PAGES = 20;
 
-type MercuryCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies MercuryCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type MercurySyncableOptions = {
   ensureMercuryMcpRunning: () => Promise<void>;

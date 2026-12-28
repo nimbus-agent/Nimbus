@@ -2,7 +2,7 @@ import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapNetlifySiteToItem } from "./netlify-site-mapping.ts";
-import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
 const SERVICE_ID = "netlify";
 const CURSOR_PREFIX = "nimbus-netlify1:";
@@ -10,11 +10,7 @@ const BASE = "https://api.netlify.com";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 20;
 
-type NetlifyCursorV1 = { pass: number };
-
-function pass1Cursor(): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, { pass: 1 } satisfies NetlifyCursorV1);
-}
+const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 
 export type NetlifySyncableOptions = {
   ensureNetlifyMcpRunning: () => Promise<void>;
