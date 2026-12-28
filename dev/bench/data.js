@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798419792121,
+  "lastUpdate": 1798423768496,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ae1560c794b06eba69cec900c6cd616f5a5bec24",
-          "message": "chore: release main (#2074)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.10.0</summary>\n\n##\n[11.10.0](https://github.com/nimbus-agent/Nimbus/compare/v11.9.0...v11.10.0)\n(2026-11-18)\n\n\n### Features\n\n* **gateway:** installed extensions keep their offline-verified build\nprovenance, with nimbus extension verify-provenance (V105)\n([#2073](https://github.com/nimbus-agent/Nimbus/issues/2073))\n([f6fce1a](https://github.com/nimbus-agent/Nimbus/commit/f6fce1a380f6e61f37c77b01ff3317dade475db9))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-18T19:27:57Z",
-          "tree_id": "080c38b91042291aa1bafec124add29d4014542e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ae1560c794b06eba69cec900c6cd616f5a5bec24"
-        },
-        "date": 1795030593833,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 196.72354384999923,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 195.23628924999576,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.57637379999906,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "81fdb8450483db0b41d55bd0a1ad7c507ed2afe3",
+          "message": "feat(config): say when a setting does not exist (#2723)\n\nA setting with a typing mistake was never reported. `nimbus config set\nllm.nosuchkey 1` said \"Updated\", `nimbus config validate` said nothing,\nand the setting had no effect.\n\n- `nimbus config validate` and `nimbus doctor` list each table and key\nthat nothing reads as a warning, with the nearest known name:\n`nimbus.toml: [llm] has no setting \"local_modle\"; did you mean\n\"local_model\"?`. A warning never changes the exit code, because the key\nmay come from a newer Nimbus.\n- `nimbus config set` still writes the key and says at once, on stderr,\nthat nothing reads it. It needs no gateway.\n- A line that starts with `[` and is no section header is reported,\nbecause the lines under it are not read.\n- No message carries a value. An odd name is shown as `(unreadable\nname)`.\n\nThe list of settings and the check are pure code in\n`packages/registry-format`, which both programs already use, under their\nown import path so that the registry action's bundle does not change\nwith every new setting. Tests derive the names from the code that reads\nsettings, from the section loaders, from the pack lists and from the\n`toml` examples in the docs, so a new setting that is not listed fails a\ntest.\n\nA pure warning in `nimbus doctor` for the config now leaves its exit\ncode at 0. That list was always empty before, so nobody's result changes\nunless they had such a setting; those get the line and no failure.\n\nAlso: two documents named the telemetry endpoint as `/v1/collect`; the\ncode uses `/v1/ingest`. One example showed `[filesystem] roots`, which\nnothing reads.\n\nBounds: a wrong value of a known key is not reported, pack and team\nfiles are not judged, and every key of `[[fleet.job]]` is accepted\nbecause it can be a parameter of the job's agent.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Configuration validation now warns about unknown settings and\nmalformed section headers, with suggestions for likely matches. Warnings\nidentify the source file and are limited in number.\n* Setting an unknown name still saves it and succeeds, while displaying\na warning.\n* **Bug Fixes**\n* Configuration warnings no longer change the doctor command’s exit\ncode; unreadable or invalid configuration still reports errors.\n* **Documentation**\n* Updated command guidance and configuration examples to reflect\nvalidation behavior and the telemetry endpoint.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-28T02:01:18Z",
+          "tree_id": "bf1f628ff76774c51a6196fadbb65809004f91dd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/81fdb8450483db0b41d55bd0a1ad7c507ed2afe3"
+        },
+        "date": 1798423761548,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 239.89151830000372,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 243.15449669998708,
             "unit": "ms"
           }
         ]
