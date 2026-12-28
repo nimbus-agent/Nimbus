@@ -38,7 +38,8 @@ export function countSyncStateOfService(db: Database, service: string): number {
 
 /**
  * Erases the service's items and all that hangs on them, its read markers, incident records, blame lines and
- * sync state, and then the people and graph nodes that only it led to. One transaction: all of it or nothing.
+ * sync state, and then the people no other service knows and the graph nodes that only it led to. One transaction:
+ * all of it or nothing.
  * Its schedule, its call budget and its credentials are the caller's to keep or to delete.
  */
 export function eraseServiceRows(db: Database, service: string): void {

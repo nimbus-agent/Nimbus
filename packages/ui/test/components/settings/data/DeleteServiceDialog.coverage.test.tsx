@@ -159,7 +159,7 @@ describe("DeleteServiceDialog — picking", () => {
     render(<DeleteServiceDialog onClose={() => {}} />);
     await toPreview();
     expect(screen.getByTestId("preflight-people")).toHaveTextContent(
-      "Deletes 4 records of people known only through this service",
+      "Deletes 4 records of people no other service knows",
     );
   });
 

@@ -36,6 +36,22 @@ describe("service-erasure", () => {
     expect(found([...clean, file("ipc/x.test.ts", call)])).toEqual([]);
   });
 
+  test.each([
+    'dbRun(db, "DELETE FROM item WHERE service = ?", [id]);',
+    "dbRun(db, `DELETE FROM item\n  WHERE service IN (?, ?)`, ids);",
+    'dbRun(db, \'delete from "item" where "service" = ?\', [id]);',
+  ])("a statement of its own is caught: %s", (statement) => {
+    expect(found([...clean, file("ipc/x.ts", statement)])).toEqual(["service-erasure ipc/x.ts"]);
+    expect(found([...clean, file("ipc/x.test.ts", statement)])).toEqual([]);
+    const inTheStore = [...without("index/item-store.ts"), file("index/item-store.ts", statement)];
+    expect(found(inTheStore)).toEqual([]);
+  });
+
+  test("deleting one item by its id is not a service's erasure", () => {
+    const one = 'dbRun(db, "DELETE FROM item WHERE id = ?", [id]);';
+    expect(found([...clean, file("glossary/x.ts", one)])).toEqual([]);
+  });
+
   test("the real files pass", async () => {
     const files: FileEntry[] = [];
     for await (const f of iterateSourceFiles()) {

@@ -6,7 +6,8 @@ import type { FileEntry, Violation } from "./_shared.ts";
 
 // Rule `service-erasure`. The two ways a connector's data goes away (`LocalIndex.removeConnectorIndexData` and
 // `nimbus data delete`) both call `eraseServiceRows`, that list calls `deleteAllItemsForService`, and nobody else
-// names it, so no path deletes a service's items and forgets a store that goes with them.
+// names it or has a statement of its own for a service's items, so no path deletes them and forgets a store that goes
+// with them.
 // Stated bound: a text scan. What the list erases is what `index/service-erasure.test.ts` proves.
 const SRC = "packages/gateway/src/";
 const LIST = `${SRC}index/service-erasure.ts`;
@@ -18,6 +19,9 @@ const MUST_CALL: readonly (readonly [string, string])[] = [
   [`${SRC}commands/data-delete.ts`, "eraseServiceRows("],
   [LIST, "deleteAllItemsForService("],
 ];
+
+const ITEMS_OF_A_SERVICE_DELETED =
+  /\bdeleteAllItemsForService\b|\bDELETE\s+FROM\s+["'`[]?item["'`\]]?\s+WHERE\s+["'`[]?service\b/gi;
 
 const isTest = (path: string): boolean =>
   /\.(?:test|test-helpers)\.ts$/.test(path) || path.includes("/testing/");
@@ -32,7 +36,7 @@ export function checkServiceErasure(files: readonly FileEntry[]): Violation[] {
   const elsewhere = scanned
     .filter((f) => f.path !== LIST && f.path !== ITEM_STORE)
     .flatMap((f) =>
-      [...f.code.matchAll(/\bdeleteAllItemsForService\b/g)].map((m) => ({
+      [...f.code.matchAll(ITEMS_OF_A_SERVICE_DELETED)].map((m) => ({
         rule: RULE,
         file: f.path,
         line: f.code.slice(0, m.index).split("\n").length,

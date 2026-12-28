@@ -88,8 +88,8 @@ export function PreviewStep({
         )}
         {(preflight.peopleCount ?? 0) > 0 && (
           <li data-testid="preflight-people">
-            Deletes <strong>{preflight.peopleCount}</strong> records of people known only through
-            this service
+            Deletes <strong>{preflight.peopleCount}</strong> records of people no other service
+            knows
           </li>
         )}
       </ul>

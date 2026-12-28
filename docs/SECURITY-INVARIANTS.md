@@ -1443,15 +1443,17 @@ invariant is added or retired.
 `nimbus connector remove` (`LocalIndex.removeConnectorIndexData`, which an extension's removal also uses) and
 `nimbus data delete` (`runDataDelete`). Both call `eraseServiceRows` (`index/service-erasure.ts`), which deletes the
 items with all that hangs on them (`deleteAllItemsForService`), the read markers, the incident records, the blame
-lines with the ownership worked out from them, the sync state, and then the people only the service led to and every
+lines with the ownership worked out from them, the sync state, and then the people no other service knows and every
 graph node it wrote (`graph/service-nodes.ts`; a repository that a local folder tracks and a data model that another
-service's dashboard refers to stay, by their key). The rule fails when either
-path stops calling it, when it stops calling `deleteAllItemsForService`, and when anything else names that function.
+service's dashboard refers to stay, by their key). The rule fails when either path stops calling it, when it stops
+calling `deleteAllItemsForService`, and when anything else names that function or has a `DELETE FROM item WHERE
+service` of its own.
 Until 2026-12-28 each path kept a list of its own, and each missed something: `data delete` left people and graph
 nodes, `connector remove` left the blame lines, and both left the graph nodes of commits, folders, packages and code
 symbols. `index/service-erasure.test.ts` runs both over a database with a row in every table that names a service, and
 fails for a table that keeps its row and is not listed there with the reason; `graph/service-nodes.test.ts` erases an
-item of every type that fills the graph and expects an empty graph. Stated bound: a table that points at an item or a person without naming the service is not found that way;
+item of every type that fills the graph and expects an empty graph. Stated bound: a table that points at an item or a
+person without naming the service is not found that way;
 the audit log, session memory, glossary, decisions, shares and backups are not erased (still open, P3 and P4 in
 `docs/audits/2026-10-19-code-audit.md`). No invariant is added or retired.
 

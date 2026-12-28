@@ -13,7 +13,7 @@ export interface DeletePreflightResult {
   readonly vaultKeyCount: number;
   /** `git_blame_line` rows, for `blame` and `filesystem` only (absent from older gateways). */
   readonly blameLineCount?: number;
-  /** The people known only through this service, who go with it (absent from older gateways). */
+  /** The people no other service knows, who go with this one (absent from older gateways). */
   readonly peopleCount?: number;
 }
 

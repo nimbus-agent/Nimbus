@@ -22,7 +22,7 @@ export type DataDeletePreflight = {
   syncTokensToDelete: number;
   vaultEntriesToDelete: number;
   vaultKeys: string[];
-  /** The people that only this service led to: they go with it. */
+  /** The people no other service knows: they go with this one. */
   peopleToDelete: number;
 };
 

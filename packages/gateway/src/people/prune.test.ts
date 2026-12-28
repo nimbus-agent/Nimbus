@@ -5,7 +5,7 @@ import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { eraseServiceRows } from "../index/service-erasure.ts";
 import { resolvePersonForSync } from "./linker.ts";
 import { getPersonById, updatePersonHandles } from "./person-store.ts";
-import { prunePeopleAfterServiceRemoval } from "./prune.ts";
+import { countPeopleOfServiceOnly, prunePeopleAfterServiceRemoval } from "./prune.ts";
 
 /** The account by which each service's sync names people. */
 const ACCOUNT_OF_SERVICE = [
@@ -100,10 +100,25 @@ describe("the people who go with a service", () => {
     expect(getPersonById(d, ada)).not.toBeNull();
   });
 
-  test("a service nothing is known about still takes whoever no item names", () => {
+  test.each(ACCOUNT_OF_SERVICE)(
+    "whoever has an account at %s stays when another service goes, though no item names them",
+    (service, account) => {
+      const d = db();
+      const kim = resolvePersonForSync(d, { [account]: "kim" }) ?? "";
+      expect(countPeopleOfServiceOnly(d, "outlook")).toBe(0);
+      prunePeopleAfterServiceRemoval(d, "outlook");
+      expect(getPersonById(d, kim)).not.toBeNull();
+      expect(countPeopleOfServiceOnly(d, service)).toBe(1);
+      prunePeopleAfterServiceRemoval(d, service);
+      expect(getPersonById(d, kim)).toBeNull();
+    },
+  );
+
+  test("whoever nothing names and no account is known of goes with any service", () => {
     const d = db();
     const ada = adaWithEveryAccount(d);
-    const nobody = resolvePersonForSync(d, { githubLogin: "gone" }) ?? "";
+    const nobody = resolvePersonForSync(d, { canonicalEmail: "gone@example.com" }) ?? "";
+    expect(countPeopleOfServiceOnly(d, "made-up-service")).toBe(1);
     prunePeopleAfterServiceRemoval(d, "made-up-service");
     expect(getPersonById(d, nobody)).toBeNull();
     expect(accountsLeft(d, ada)).toEqual(ACCOUNTS);

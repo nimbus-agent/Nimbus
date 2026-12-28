@@ -234,7 +234,7 @@ async function runDataDeleteCli(args: string[]): Promise<void> {
       ) {
         console.log(`  Blame lines to delete: ${String(pre.preflight.blameLinesToDelete)}`);
       }
-      // The people known only through this service (older gateways leave them, and omit the count).
+      // The people no other service knows (older gateways leave them, and omit the count).
       if ((pre.preflight.peopleToDelete ?? 0) > 0) {
         console.log(`  Records of people to delete: ${String(pre.preflight.peopleToDelete)}`);
       }

@@ -210,6 +210,8 @@ describe("people and graph nodes", () => {
     expect(people(index.rawDb)).toEqual(["robin@example.com", "sam"]);
     await runDataDelete({ ...asked, dryRun: false });
     expect(people(index.rawDb)).toEqual(["robin@example.com"]);
+    const again = await runDataDelete({ ...asked, dryRun: true });
+    expect(again.preflight.peopleToDelete).toBe(0);
   });
 });
 

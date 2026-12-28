@@ -186,7 +186,7 @@ export type DeletePreflightResult = {
   vaultKeyCount: number;
   /** `git_blame_line` rows a delete erases (only `blame` and `filesystem`; absent without an index). */
   blameLineCount?: number;
-  /** The people that only this service led to (absent without an index). */
+  /** The people no other service knows (absent without an index). */
   peopleCount?: number;
 };
 
