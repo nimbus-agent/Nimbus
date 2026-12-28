@@ -1,3 +1,5 @@
+import { isSourceName } from "./question-sources.ts";
+
 /**
  * Turn a user's sentence into search terms FTS can actually match.
  *
@@ -124,8 +126,12 @@ const MAX_TERMS = 4;
  * camelCase, snake_case, kebab-case, dotted paths, anything carrying a digit, or a long
  * unbroken word. These are what a question is usually ABOUT — "what does egressRowToItem do?"
  * is a question about one identifier wrapped in six words of grammar.
+ *
+ * The name of a source is written like an identifier and is none: "the GitHub issue about the slow
+ * search page" is about the page, and the issue's text does not say "GitHub".
  */
 function looksLikeIdentifier(token: string): boolean {
+  if (isSourceName(token)) return false;
   if (token.length >= 3 && /[a-z][A-Z]/.test(token)) return true;
   if (/[_/.]/.test(token) && token.length >= 4) return true;
   if (/\d/.test(token) && /[a-zA-Z]/.test(token)) return true;
@@ -231,5 +237,9 @@ export function fallbackSearchTerms(terms: string): string[] {
   // question it met: "what changed in billing?" ties `changed` and `billing` at seven characters,
   // and the arbitrary winner was the verb. Trying each is at most a handful of cheap FTS queries,
   // and only when the full conjunction already returned nothing.
-  return [...parts].sort((a, b) => b.length - a.length || parts.indexOf(a) - parts.indexOf(b));
+  // The name of a source comes last: any item that mentions it would match.
+  const rank = (t: string): number => (isSourceName(t) ? 1 : 0);
+  return [...parts].sort(
+    (a, b) => rank(a) - rank(b) || b.length - a.length || parts.indexOf(a) - parts.indexOf(b),
+  );
 }
