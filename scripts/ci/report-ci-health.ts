@@ -57,13 +57,16 @@ export type Verdict =
   | { readonly kind: "green" }
   | { readonly kind: "none"; readonly skipped: readonly string[] };
 
-const RESULTS: readonly unknown[] = ["success", "failure", "cancelled", "skipped"];
+/** GitHub ends a job this way when no computer was free for it in time. The macOS jobs wait longest. */
+const NEVER_STARTED = "abandoned";
+const RESULTS: readonly unknown[] = ["success", "failure", "cancelled", NEVER_STARTED, "skipped"];
 
 /**
  * What the jobs in a `needs` context say together. Red comes before "no verdict": on a nightly run a
  * failed `ci-rust` leaves the desktop build skipped, and that is a red desktop build. `cancelled`
  * is red, because a job that runs out of time ends that way (a run that somebody cancelled does not
- * get here: every reporting job runs only when `!cancelled()`).
+ * get here: every reporting job runs only when `!cancelled()`). A job that never started is red too,
+ * because nothing was tested; its name says what to do.
  *
  * Throws on a context it does not understand, so that a renamed job or a changed format is a red job
  * and not a green report.
@@ -76,11 +79,12 @@ export function verdictOf(needs: unknown): Verdict {
     if (!RESULTS.includes(result)) {
       throw new Error(`job ${job} has the unknown result ${JSON.stringify(result)}`);
     }
-    return { job, result };
+    const name = result === NEVER_STARTED ? `${job} (no computer was free: run it again)` : job;
+    return { name, result };
   });
   const withResult = (...wanted: string[]): string[] =>
-    results.filter((r) => wanted.includes(String(r.result))).map((r) => r.job);
-  const failed = withResult("failure", "cancelled");
+    results.filter((r) => wanted.includes(String(r.result))).map((r) => r.name);
+  const failed = withResult("failure", "cancelled", NEVER_STARTED);
   if (failed.length > 0) return { kind: "red", failed };
   const skipped = withResult("skipped");
   return skipped.length > 0 ? { kind: "none", skipped } : { kind: "green" };
