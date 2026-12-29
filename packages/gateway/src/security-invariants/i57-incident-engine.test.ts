@@ -67,6 +67,11 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
       writers.writeBigeyeIssue(db, { id: "B", slaStatus: "breached", syncedAtMs: T }, resolver);
       // Of no configured service, so it opens a record of its own beside the pages.
       writers.writePrometheusAlert(db, { id: "A", openedAtMs: T, alertService: "x" }, resolver);
+      writers.writePrometheusAlert(
+        db,
+        { tool: "grafana", id: "G", openedAtMs: T, alertService: "y" },
+        resolver,
+      );
       db.run("UPDATE _meta SET value = '0' WHERE key = 'incident_alert_decisions_since_ms'");
       const deps: EngineDeps = {
         db,
@@ -92,7 +97,15 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
       }) as unknown as typeof fetch;
       try {
         const engine = createIncidentEngine(deps);
-        for (const svc of ["pagerduty", "jira", "sentry", "montecarlo", "bigeye", "prometheus"]) {
+        for (const svc of [
+          "pagerduty",
+          "jira",
+          "sentry",
+          "montecarlo",
+          "bigeye",
+          "prometheus",
+          "grafana",
+        ]) {
           await engine.trigger(svc);
         }
       } finally {
@@ -103,7 +116,7 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
         before,
       );
       expect((db.query("SELECT count(*) AS n FROM incident_record").get() as { n: number }).n).toBe(
-        6,
+        7,
       );
     } finally {
       db.close();

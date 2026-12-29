@@ -7,6 +7,9 @@ import { alertKeyOf, commonSummary } from "./alert-labels.ts";
 import { isSuppressed, isUnprocessed } from "./alert-mutes.ts";
 
 export type FiringAlert = {
+  readonly keyHash: string;
+  /** When the first of its instances began. */
+  readonly sinceMs: number;
   readonly series: AlertSeries;
   readonly summary: string | undefined;
   readonly muted: "yes" | "no";
@@ -41,6 +44,7 @@ function instancesOf(text: string): Instance[] | null {
 }
 
 function alertOf(
+  keyHash: string,
   key: AlertSeries["key"],
   instances: readonly Instance[],
   nowMs: number,
@@ -49,6 +53,8 @@ function alertOf(
   const sinceMs = instances.reduce((min, i) => Math.min(min, i.startsAtMs), nowMs);
   const now = [nowMs, count] as const;
   return {
+    keyHash,
+    sinceMs,
     series: { key, points: sinceMs < nowMs ? [[sinceMs, count], now] : [now], unbroken: true },
     summary: commonSummary(instances.map((i) => i.annotations)),
     muted: instances.every((i) => isSuppressed(i.status)) ? "yes" : "no",
@@ -73,5 +79,5 @@ export function parseFiringAlerts(
     byKey.set(hash, entry);
     entry.instances.push(instance);
   }
-  return [...byKey.values()].map(({ key, instances }) => alertOf(key, instances, nowMs));
+  return [...byKey].map(([hash, { key, instances }]) => alertOf(hash, key, instances, nowMs));
 }

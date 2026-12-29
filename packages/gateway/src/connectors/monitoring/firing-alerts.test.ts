@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { alertKeyHash } from "./alert-episodes.ts";
 import { parseFiringAlerts } from "./firing-alerts.ts";
 
 const NOW = Date.UTC(2026, 11, 29, 20, 50, 48);
@@ -31,15 +32,18 @@ const parse = (list: unknown, serviceLabel = "service") =>
 
 describe("parseFiringAlerts", () => {
   test("one alert, with its exact beginning", () => {
+    const key = {
+      name: "Checkout is down",
+      service: "checkout",
+      environment: "prod",
+      severity: "critical",
+    };
     expect(parse([entry()])).toEqual([
       {
+        keyHash: alertKeyHash(key),
+        sinceMs: START,
         series: {
-          key: {
-            name: "Checkout is down",
-            service: "checkout",
-            environment: "prod",
-            severity: "critical",
-          },
+          key,
           points: [
             [START, 1],
             [NOW, 1],

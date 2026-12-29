@@ -1,85 +1,234 @@
+// The Grafana sync: the dashboards, and the alerts Grafana evaluates itself. Neither read holds the other up:
+// what one of them brought is stored, then the run fails with the other's error.
+
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, notJson } from "../sync/request-failed.ts";
-import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { pass1CursorFor } from "./nimbus-json-cursor.ts";
+import { httpFailed, mayNotRead, unreadableAnswer } from "../sync/request-failed.ts";
+import {
+  RateLimitError,
+  type Syncable,
+  type SyncContext,
+  type SyncResult,
+  syncNoopResult,
+  UnauthenticatedError,
+} from "../sync/types.ts";
+import { advanceEpisodes, CONTINUE_MS, type Episode } from "./monitoring/alert-episodes.ts";
+import { capNewEpisodes } from "./monitoring/alert-item.ts";
+import { type FiringAlert, parseFiringAlerts } from "./monitoring/firing-alerts.ts";
+import {
+  type MonitoringAnswer,
+  type MonitoringFetch,
+  monitoringAnswer,
+} from "./monitoring/monitoring-request.ts";
+import { storeAlerts } from "./monitoring/store-alerts.ts";
+import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
 const SERVICE_ID = "grafana";
 const CURSOR_PREFIX = "nimbus-grafana1:";
-
-const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
+const DAY_MS = 24 * 60 * 60_000;
 
 export type GrafanaSyncableOptions = {
   ensureGrafanaMcpRunning: () => Promise<void>;
+  readonly fetchImpl?: MonitoringFetch;
 };
 
+type Marks = {
+  /** The alerts were read at least once. */
+  readonly alertsRead: boolean;
+  /** The cap left some of the first read out, so its rule still holds. */
+  readonly leftSome: boolean;
+};
+
+type Part = { readonly bytes: number; readonly stored: number };
+type AlertsPart = Part & { readonly marks: Marks; readonly left: number };
+
+function marksOf(cursor: string | null): Marks {
+  const payload = decodeNimbusJsonCursorObject(cursor, CURSOR_PREFIX);
+  return { alertsRead: payload?.["alerts"] === 1, leftSome: payload?.["leftSome"] === true };
+}
+
+function cursorOf({ alertsRead, leftSome }: Marks): string {
+  return encodeNimbusJsonCursor(CURSOR_PREFIX, {
+    pass: 1,
+    ...(alertsRead ? { alerts: 1 } : {}),
+    ...(leftSome ? { leftSome: true } : {}),
+  });
+}
+
+/** Signed out, or asked too often: it holds for every request to this server. */
+function isAboutTheServer(err: unknown): boolean {
+  return err instanceof UnauthenticatedError || err instanceof RateLimitError;
+}
+
+class Reader {
+  constructor(
+    private readonly ctx: SyncContext,
+    private readonly root: string,
+    private readonly token: string,
+    private readonly fetchImpl: MonitoringFetch | undefined,
+  ) {}
+
+  async #get(
+    path: string,
+    params: Record<string, string>,
+    what: string,
+  ): Promise<MonitoringAnswer> {
+    await this.ctx.rateLimiter.acquire(SERVICE_ID);
+    const answer = await monitoringAnswer({
+      root: this.root,
+      path,
+      params: new URLSearchParams(params),
+      auth: { token: this.token, username: null, password: null },
+      what,
+      fetchImpl: this.fetchImpl,
+    });
+    if (answer.status === 401) throw new UnauthenticatedError(`${what}: HTTP 401`);
+    return answer;
+  }
+
+  async dashboards(): Promise<Part> {
+    const what = "grafana dashboards";
+    const { status, text } = await this.#get("/api/search", { type: "dash-db", limit: "30" }, what);
+    if (status < 200 || status > 299) {
+      this.ctx.logger.warn({ serviceId: SERVICE_ID, status }, "grafana sync: search failed");
+      throw httpFailed(what, status);
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      throw unreadableAnswer(what, text);
+    }
+    return { bytes: text.length, stored: this.#storeDashboards(parsed) };
+  }
+
+  #storeDashboards(parsed: unknown): number {
+    const now = Date.now();
+    let stored = 0;
+    for (const item of Array.isArray(parsed) ? (parsed as unknown[]) : []) {
+      const row = asRecord(item);
+      const uid = row?.["uid"];
+      const title = row?.["title"];
+      if (typeof uid !== "string" || uid === "") continue;
+      this.ctx.upsertItem({
+        service: SERVICE_ID,
+        type: "dashboard",
+        externalId: uid,
+        title: clampSyncTitle(typeof title === "string" && title !== "" ? title : uid),
+        bodyPreview: "",
+        url: null,
+        canonicalUrl: null,
+        modifiedAt: now,
+        authorId: null,
+        metadata: { uid },
+        pinned: false,
+        syncedAt: now,
+      });
+      stored += 1;
+    }
+    return stored;
+  }
+
+  /** What fires now. A read that failed changes no stored alert. */
+  async alerts(marks: Marks): Promise<AlertsPart> {
+    const what = "grafana alerts";
+    const { status, text, serverNowMs } = await this.#get(
+      "/api/alertmanager/grafana/api/v2/alerts",
+      {},
+      what,
+    );
+    if (status === 404) {
+      this.ctx.logger.warn({ serviceId: SERVICE_ID }, "grafana sync: this server has no alerting");
+      return { bytes: 0, stored: 0, marks, left: 0 };
+    }
+    if (status === 403) throw mayNotRead(what, "alerts");
+    if (status < 200 || status > 299) throw httpFailed(what, status);
+    const nowMs = serverNowMs ?? Date.now();
+    const firing = parseFiringAlerts(text, this.ctx.monitoringSettings().serviceLabel, nowMs);
+    if (firing === null) throw unreadableAnswer(what, text);
+    return { bytes: text.length, ...this.#storeAlerts(firing, marks, nowMs) };
+  }
+
+  #storeAlerts(
+    firing: readonly FiringAlert[],
+    marks: Marks,
+    nowMs: number,
+  ): Omit<AlertsPart, "bytes"> {
+    // One that was gone for longer than `CONTINUE_MS` and has the same beginning is still the same alert.
+    const earliestMs = firing.reduce((min, a) => Math.min(min, a.sinceMs), nowMs);
+    const { kept, left } = capNewEpisodes(
+      advanceEpisodes({
+        stored: this.ctx.alertEpisodes(Math.min(nowMs - CONTINUE_MS, earliestMs - 1)),
+        seen: firing.map((a) => a.series),
+        fromMs: nowMs,
+        nowMs,
+      }),
+    );
+    if (left > 0) {
+      this.ctx.logger.warn({ serviceId: SERVICE_ID, left }, "grafana sync: too many new alerts");
+    }
+    const listed = new Map(firing.map((a) => [a.keyHash, a]));
+    const byFirstRule = !marks.alertsRead || marks.leftSome;
+    const isBaseline = (e: Episode): boolean => byFirstRule && e.openedAtMs < nowMs - DAY_MS;
+    storeAlerts(
+      this.ctx,
+      SERVICE_ID,
+      kept.map((episode) => {
+        const now = episode.status === "open" ? listed.get(episode.keyHash) : undefined;
+        return {
+          episode,
+          summary: now?.summary,
+          muted: now?.muted ?? episode.previous?.muted ?? "no",
+          baseline: isBaseline(episode),
+        };
+      }),
+    );
+    return {
+      stored: kept.length,
+      marks: { alertsRead: true, leftSome: byFirstRule && left > 0 },
+      left,
+    };
+  }
+}
+
 export function createGrafanaSyncable(options: GrafanaSyncableOptions): Syncable {
-  const initialSyncDepthDays = 1;
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 120 * 1000,
-    initialSyncDepthDays,
+    initialSyncDepthDays: 1,
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureGrafanaMcpRunning();
       const base = (await ctx.getSecret("url"))?.trim() ?? "";
-      const tok = (await ctx.getSecret("api_token"))?.trim() ?? "";
-      if (base === "" || tok === "") {
+      const token = (await ctx.getSecret("api_token"))?.trim() ?? "";
+      if (base === "" || token === "") {
         return syncNoopResult(cursor, t0);
       }
-      const rootUrl = base.replace(/\/$/, "");
-
-      await ctx.rateLimiter.acquire("grafana");
-      const u = `${rootUrl}/api/search?type=dash-db&limit=30`;
-      const res = await fetch(u, {
-        headers: { Authorization: `Bearer ${tok}`, Accept: "application/json" },
-      });
-      const text = await res.text();
-      if (!res.ok) {
-        ctx.logger.warn(
-          { serviceId: SERVICE_ID, status: res.status },
-          "grafana sync: search failed",
-        );
-        throw httpFailed("grafana dashboards", res.status);
-      }
-      let parsed: unknown;
+      const reader = new Reader(ctx, base.replace(/\/$/, ""), token, options.fetchImpl);
+      let dashboards: Part | null = null;
+      let failure: unknown = null;
       try {
-        parsed = JSON.parse(text) as unknown;
-      } catch {
-        throw notJson("grafana dashboards");
+        dashboards = await reader.dashboards();
+      } catch (err) {
+        if (isAboutTheServer(err)) throw err;
+        failure = err;
       }
-      const arr = Array.isArray(parsed) ? parsed : [];
-      const now = Date.now();
-      let upserted = 0;
-      for (const item of arr) {
-        const row = asRecord(item);
-        if (row === undefined) {
-          continue;
-        }
-        const uid = row["uid"];
-        const title = row["title"];
-        if (typeof uid !== "string" || uid === "") {
-          continue;
-        }
-        const t = typeof title === "string" && title !== "" ? title : uid;
-        ctx.upsertItem({
-          service: SERVICE_ID,
-          type: "dashboard",
-          externalId: uid,
-          title: clampSyncTitle(t),
-          bodyPreview: "",
-          url: null,
-          canonicalUrl: null,
-          modifiedAt: now,
-          authorId: null,
-          metadata: { uid },
-          pinned: false,
-          syncedAt: now,
-        });
-        upserted += 1;
+      let alerts: AlertsPart;
+      try {
+        alerts = await reader.alerts(marksOf(cursor));
+      } catch (err) {
+        throw failure === null || isAboutTheServer(err) ? err : failure;
       }
-
-      return syncPassCursorSuccess(t0, text.length, pass1Cursor(), upserted);
+      if (dashboards === null) throw failure;
+      return {
+        ...syncPassCursorSuccess(
+          t0,
+          dashboards.bytes + alerts.bytes,
+          cursorOf(alerts.marks),
+          dashboards.stored + alerts.stored,
+        ),
+        ...(alerts.left === 0 ? {} : { truncated: "alert cap" }),
+      };
     },
   };
 }

@@ -76,7 +76,7 @@ type InvestigateReply = { investigation: unknown; markdown: string; joinedFrom?:
 type AssembleReply = { outcome: string; record: SummaryLike };
 
 const NO_DATA_HINT =
-  "No incident source is connected. Connect PagerDuty, Jira Service Management, Sentry, Monte Carlo, Bigeye or Prometheus (nimbus connector auth <service>).\n";
+  "No incident source is connected. Connect PagerDuty, Jira Service Management, Sentry, Monte Carlo, Bigeye, Prometheus or Grafana (nimbus connector auth <service>).\n";
 
 async function listRecords(
   c: IncidentIpc,

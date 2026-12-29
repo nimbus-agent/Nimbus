@@ -14,10 +14,9 @@ import {
   advanceEpisodes,
   CONTINUE_MS,
   type Episode,
-  type MuteState,
   mergeSeries,
 } from "./monitoring/alert-episodes.ts";
-import { alertItem, capNewEpisodes } from "./monitoring/alert-item.ts";
+import { capNewEpisodes } from "./monitoring/alert-item.ts";
 import {
   type ActiveAlert,
   MuteJudge,
@@ -31,6 +30,7 @@ import {
   type MonitoringFetch,
   monitoringGet,
 } from "./monitoring/monitoring-request.ts";
+import { storeAlerts } from "./monitoring/store-alerts.ts";
 import { firingQuery, parseRange, parseServerTime, parseSummaries } from "./prometheus-api.ts";
 import { numberField } from "./unknown-record.ts";
 
@@ -206,29 +206,6 @@ class Reader {
   }
 }
 
-function store(
-  ctx: SyncContext,
-  alerts: readonly { readonly episode: Episode; readonly muted: MuteState }[],
-  summaries: ReadonlyMap<string, string>,
-  isBaseline: (episode: Episode) => boolean,
-): void {
-  const syncedAtMs = Date.now();
-  ctx.writeBatch(() => {
-    for (const { episode, muted } of alerts) {
-      ctx.upsertItem(
-        alertItem({
-          service: SERVICE_ID,
-          episode,
-          summary: episode.status === "open" ? summaries.get(episode.keyHash) : undefined,
-          muted,
-          baseline: isBaseline(episode),
-          syncedAtMs,
-        }),
-      );
-    }
-  });
-}
-
 export function createPrometheusSyncable(
   options: { readonly fetchImpl?: MonitoringFetch } = {},
 ): Syncable {
@@ -273,17 +250,22 @@ export function createPrometheusSyncable(
         silences: mutes?.silences ?? null,
         serviceLabel,
       });
+      const isBaseline = (e: Episode): boolean =>
+        (start.untilMs === null && e.status === "closed") || (start.leftSome && !e.openedExact);
       // Before the write, which must not wait for it.
-      const alerts = kept.map((episode) => ({ episode, muted: judge.stateOf(episode) }));
+      const alerts = kept.map((episode) => ({
+        episode,
+        summary: episode.status === "open" ? summaries.get(episode.keyHash) : undefined,
+        muted: judge.stateOf(episode),
+        baseline: isBaseline(episode),
+      }));
       if (judge.ranOut) {
         ctx.logger.warn(
           { serviceId: SERVICE_ID },
           "prometheus: too many silences to check them all",
         );
       }
-      const isBaseline = (e: Episode): boolean =>
-        (start.untilMs === null && e.status === "closed") || (start.leftSome && !e.openedExact);
-      store(ctx, alerts, summaries, isBaseline);
+      storeAlerts(ctx, SERVICE_ID, alerts);
       return {
         cursor: JSON.stringify({
           v: 1,

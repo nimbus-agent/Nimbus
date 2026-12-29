@@ -92,7 +92,7 @@ function alertTagClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): 
   return null;
 }
 
-// lane-census: scope=alert service=prometheus
+// lane-census: scope=alert service=prometheus,grafana
 function alertServiceClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
   const raw = item.metadata["alert_service"];
   const key = typeof raw === "string" ? raw.trim().toLowerCase() : "";

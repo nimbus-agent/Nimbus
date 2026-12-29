@@ -84,8 +84,8 @@ export function alertWorld(
       return writePagerdutyIncident(db, { id, openedAtMs, priority: "P1", ...f }, resolver);
     },
     /** A complete sync of the monitoring tool, now. */
-    async monitoringSync(): Promise<void> {
-      await w.engine.trigger("prometheus");
+    async monitoringSync(tool: "prometheus" | "grafana" = "prometheus"): Promise<void> {
+      await w.engine.trigger(tool);
     },
     /** A complete sync of a paging tool, now. */
     async pagesSync(service: PagingService = "pagerduty"): Promise<void> {

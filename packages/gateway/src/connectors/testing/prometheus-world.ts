@@ -89,6 +89,31 @@ export type StoredItem = {
   readonly meta: Record<string, unknown>;
 };
 
+/** The alerts a tool stored, the oldest first. */
+export function storedAlerts(db: Database, service: string): StoredItem[] {
+  const rows = db
+    .query<
+      {
+        external_id: string;
+        title: string;
+        body_preview: string;
+        modified_at: number;
+        metadata: string;
+      },
+      [string]
+    >(
+      "SELECT external_id, title, body_preview, modified_at, metadata FROM item WHERE service = ? AND type = 'alert' ORDER BY json_extract(metadata, '$.opened_at_ms'), id",
+    )
+    .all(service);
+  return rows.map((r) => ({
+    externalId: r.external_id,
+    title: r.title,
+    preview: r.body_preview,
+    modifiedAt: r.modified_at,
+    meta: JSON.parse(r.metadata) as Record<string, unknown>,
+  }));
+}
+
 export class World {
   readonly prom = new FakePrometheus();
   readonly db: Database = createMemoryIndexDb();
@@ -115,27 +140,7 @@ export class World {
   }
 
   items(): StoredItem[] {
-    const rows = this.db
-      .query<
-        {
-          external_id: string;
-          title: string;
-          body_preview: string;
-          modified_at: number;
-          metadata: string;
-        },
-        []
-      >(
-        "SELECT external_id, title, body_preview, modified_at, metadata FROM item WHERE service = 'prometheus' ORDER BY json_extract(metadata, '$.opened_at_ms'), id",
-      )
-      .all();
-    return rows.map((r) => ({
-      externalId: r.external_id,
-      title: r.title,
-      preview: r.body_preview,
-      modifiedAt: r.modified_at,
-      meta: JSON.parse(r.metadata) as Record<string, unknown>,
-    }));
+    return storedAlerts(this.db, "prometheus");
   }
 
   only(): StoredItem {
