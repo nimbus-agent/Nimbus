@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798560084467,
+  "lastUpdate": 1798560690795,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "309f5fe3e657151e92948eb74020e9cfed64efbe",
-          "message": "chore: release main (#2175)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.16.0</summary>\n\n##\n[11.16.0](https://github.com/nimbus-agent/Nimbus/compare/v11.15.0...v11.16.0)\n(2026-11-26)\n\n\n### Features\n\n* cost lines from FOCUS exports, allocation rules and cost views (Phase\n7, slice 1)\n([#2168](https://github.com/nimbus-agent/Nimbus/issues/2168))\n([bcfeb8a](https://github.com/nimbus-agent/Nimbus/commit/bcfeb8a0c870c7b8135137a7df9cab69302e17ff))\n* nimbus cost why joins a cost change to its deploys, pull requests and\nowners (Phase 7, slice 2)\n([#2177](https://github.com/nimbus-agent/Nimbus/issues/2177))\n([b248cca](https://github.com/nimbus-agent/Nimbus/commit/b248ccad047f5e7b39e8688eb8800e386c8d28fe))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-26T19:55:49+02:00",
-          "tree_id": "f1cdfa0c29c544cbd72fef31c8309f53f945ef3a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/309f5fe3e657151e92948eb74020e9cfed64efbe"
-        },
-        "date": 1795716210703,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 183.19122739999912,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 182.39110270000145,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 276.5614865500014,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "87bc6f96561e7a802b29ba01dd5c5e3476ecc48b",
+          "message": "ci: report a job that never got a computer, and count only today's test results (#2858)\n\nTwo CI reports said something that was not true.\n\n**A job that never got a computer.** GitHub ends a job with the result `abandoned` when no computer was free for it in time. `scripts/ci/report-ci-health.ts` did not know that word and stopped with an error, so [the nightly run of 2026-12-29](https://github.com/nimbus-agent/Nimbus/actions/runs/52505723177) was red (its macOS job waited 31 minutes and got nothing) and no issue said why. Now it is a red result like the others, and the issue names the job with \"no computer was free: run it again\".\n\n**A committed test result.** `junit-reports/junit-vitest.xml` was a local run of 518 desktop tests from September. The reporting step of each test job reads every `junit-*.xml` in that folder, so each job counted them: the end-to-end job of the command line showed \"574 passed\" when 56 tests had run. The file is gone. The folder cannot be ignored by git, because the reporting step skips ignored files, so `scripts/ci/junit-reports.test.ts` refuses a new one.\n\nBoth tests were red first.\n\n**Stated bounds:** a job still waits for a computer as long as GitHub lets it; at most five macOS jobs run at once in this organization.\n\n**Checked:** the fast checks, the type check of the tests, 3,023 tests that read documents, 4,394 tests of the scripts, 1,051 security tests. Not tested: the report after a real job without a computer; the test uses the result from the log of that night.\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T17:59:05+02:00",
+          "tree_id": "eb546e024eb8919e4c7c80d6066504125255eec7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/87bc6f96561e7a802b29ba01dd5c5e3476ecc48b"
+        },
+        "date": 1798560683260,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 236.1258547500016,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 240.54075495000325,
             "unit": "ms"
           }
         ]
