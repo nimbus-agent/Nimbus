@@ -21,7 +21,7 @@ export async function tryDispatchSchedulingRpc(
     const out = await dispatchSchedulingRpc(method, params, {
       index,
       selfIdentity: ctx.options.federationIdentity,
-      consentTimeoutMs: (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000,
+      consentTimeoutMs: (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000,
       callerKind: ctx.getClientKind(clientId),
     });
     if (out.kind === "hit") return out.value;
