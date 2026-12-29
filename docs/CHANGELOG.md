@@ -18,6 +18,90 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-29: two CI reports tell the truth again (CI only).** **What changed:** when GitHub has no free computer for a
+  job, it ends the job with the result `abandoned`. `scripts/ci/report-ci-health.ts` did not know that word and stopped,
+  so the nightly run of 2026-12-29 was red and no issue said why. It now opens its issue and says that the job got no
+  computer and should run again. And `junit-reports/` held a committed result file of 518 desktop tests from
+  September: the reporting step of every test job counted it, so the end-to-end job showed 574 passed tests when 56 had
+  run. The file is gone, and a test refuses a new one. **Stated bounds:** a job still waits for a computer as long as GitHub
+  lets it; at most five macOS jobs run at once. **Who must act:** nobody.
+- **2026-12-29: a request to a colleague waits for the person who must approve it.** A gateway that asked a
+  colleague's gateway gave up after 5 seconds, even when a person had to answer (only a free/busy request waited). So
+  their yes nearly always came too late: `nimbus team query` and `nimbus team invoke` failed, a delegate's yes counted
+  for nothing, and a preflight command or a shared tool could still run on the colleague's computer when nobody was
+  waiting for its result any more. **What changed:** the asking gateway waits 10 minutes for a query or a shared tool,
+  40 minutes for each colleague in a preflight (all of them are asked at the same time), and for a delegate as long as
+  its own `consent_timeout_seconds`, at most 2 minutes. A colleague who is offline is still noticed within 5 seconds.
+  The other gateway is told how long the asker waits: it closes its question in time for the answer to travel back,
+  and at once when the asker hangs up, so nothing starts for nobody. Silence is no longer taken for a no: the owner of
+  a delegated action is asked, and a preflight lists "nobody answered in time" among its gaps. A delegation that runs
+  out while the delegate is deciding no longer counts (I20), and `nimbus panic` also closes the calls that are open.
+  `nimbus team schedule` no longer gives up before the gateway does. How long each side waits: `docs/cli/team.md`.
+  **Stated bounds:** with the default settings an owner whose delegate is online but silent is asked after up to 35
+  seconds instead of 5; a tool or command that is already running goes on when the asker hangs up; Ctrl+C does not
+  take a request back; `nimbus team audit` and the briefs `ghost`, `conflicts` and `huddle` still wait 5 seconds, and
+  get an answer that was given later in their next run. **Who must act:** nobody has to change a setting, but both
+  gateways need the new version: an older one still gives up after 5 seconds when it asks.
+- **2026-12-29: the desktop app can connect another service after the first-run setup.**
+  What changed: Settings → Connectors has a "Connect another service" button. It lists every built-in service that
+  is not connected yet, with a search field and the service's own way to sign in: the browser, the form for Jira
+  and Confluence, the token field for monday.com, or the command to run in a terminal. Until now the app offered
+  sign-in only during the first-run setup, and only for the services suggested there. Also repaired: the app
+  stopped waiting for a browser sign-in after 30 seconds and showed an error, in the first-run setup too; it now
+  waits as long as the gateway does, five minutes. Whoever closed the browser page can press "Stop waiting" and
+  try again. The text under a terminal command no longer promises that the command signs in, because for some
+  services it names the settings to store instead.
+  Stated bounds: most services still need the terminal. Sources on the computer itself (local files, git blame,
+  Obsidian, OpenAPI files, Trivy) are not listed, because there is nothing to sign in to. A service leaves the
+  list after its first sync, not at the moment of signing in. Extensions and own MCP servers are set up elsewhere.
+  Who must act: nobody.
+- **2026-12-29: a new copy of a function is refused (CI only).**
+  What changed: `bun run audit:copied-functions` finds functions that stand word for word in several files of one
+  package, apart from types and the names inside them. A new one fails the pull request, with the place of the
+  function to import. The 156 groups that were there stand in
+  `docs/structure-audit/copied-functions-baseline.json`, which only gets shorter; three more may stay, each with its
+  reason. The checks for file size and split folders read the repository through the same helper now.
+  Stated bounds: functions under 15 words, methods, and functions that use something of their own file are not
+  compared, which is about half of all; two packages are never compared.
+  Who must act: nobody.
+- **2026-12-29: The first Google Drive sync gets past its first page.** What changed: with more than 100 files changed in
+  the last 30 days, every page after the first failed with "400 - Invalid Value", and the sync never finished. The start
+  of the 30 days was worked out again for each page, and Google takes a page token only with the query it was given for.
+  All pages now use the same start. An install that is stuck starts the listing again by itself.
+  Stated bounds: a page token Google refuses for another reason restarts the listing once; after that the sync fails with
+  Google's answer.
+  Who must act: nobody.
+- **2026-12-29: `nimbus ask` says so when a local model returns nothing.** What changed: the answer is then "The model
+  returned no answer. Ask again, or ask in other words." Before, it was empty.
+  Stated bounds: the question is not asked again by itself, and only the path that answers without tools is covered.
+  Who must act: nobody.
+- **2026-12-29: `nimbus lan peers` works with a paired gateway, and the docs say what `--standing` does.** What changed:
+  the command crashed as soon as one gateway was paired, because the gateway answered with the column names of its
+  database. `docs/cli/team.md` said that `nimbus team namespace grant --standing` keeps a grant for longer. Every grant
+  stays until it is revoked; `--standing` means that the peer's queries are answered without asking you. The example used
+  a role that does not exist (`reader`), and a wrong role is now answered with the ones that do.
+  Stated bounds: what a grant allows is unchanged.
+  Who must act: whoever granted with `--standing` and wants to be asked grants again without it.
+- **2026-12-29: `nimbus db repair` no longer breaks the check of the audit log.** What changed: the repair wrote its own
+  audit entry without the hash that links it to the entry before, so `nimbus audit verify` reported a break there from
+  then on. The entry is now a link of the chain like every other.
+  Stated bounds: a break that an earlier repair left stays reported. No entry was changed or lost by it.
+  Who must act: nobody.
+- **2026-12-29: `nimbus db repair` says when it makes every connector start again.** What changed: after it removes
+  orphaned vectors, every connector reads its source again from the start. The help, the text shown without `--yes`, the
+  result and the documentation now say so.
+  Stated bounds: what the repair does is unchanged.
+  Who must act: nobody.
+- **2026-12-29: The main buttons of the desktop app's set-up steps are readable.** What changed: "Continue", "Open
+  dashboard" and the other main buttons of these steps had white text on the light accent colour (contrast 2.9:1). They
+  now have the dark text the rest of the app uses (6.5:1).
+  Stated bounds: none.
+  Who must act: nobody.
+- **2026-12-29: `nimbus db verify` finds a search index that lost entries.** What changed: the check only looked at the
+  index by itself, so an empty one passed, and `nimbus db repair` had nothing to do. It is now compared with the stored
+  items, and the repair builds it again.
+  Stated bounds: the check takes longer on a large index.
+  Who must act: nobody.
 - **2026-12-29: `nimbus ask` lists the tickets of "which open or in progress Jira tickets ...?".** What changed: a
   question that starts by asking for one source's issues, tickets or pull requests in one state is answered from the
   stored list, as "what is open on Jira?" already was. Before, a word search picked some of them, and a ticket could be
