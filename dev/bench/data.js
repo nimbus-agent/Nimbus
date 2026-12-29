@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798534233474,
+  "lastUpdate": 1798537414089,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ddc8e334c0d13628bee8b837979ff12b8cf83fcc",
-          "message": "refactor(gateway): clear the S3776 findings in the IPC handlers (#2163)\n\nClears the 7 open typescript:S3776 findings in packages/gateway/src/ipc,\nsplitting by phase so each gate stays one ordered list at its call site.\nNo behaviour change.\n\n- capture-rpc `buildActDeps` (24): `execute` is numbered phases (route,\ndoor runtime, credential, user-MCP facts, support tools, veto channel,\nexecutor, outcome); the veto channel and `buildAgentWriteExecutor` stay\ninline (static D49(e)).\n- agent-writes-user-mcp enable (24), agent-writes `statusOfService`\n(19), model-writes enable (19): phase helpers; model-writes shrank below\nthe size cap (iac/k8s grants moved to `model-writes-grants.ts`).\n- inline-handlers `dispatchAgentInvoke` (16) and `rpcIndexSearchRanked`\n(20): moved to `agent-invoke-params.ts` and `index-search-ranked.ts`\n(baseline 697 -> 512).\n- platform-rpcs `tryDispatchConnectorRpc` (16): optional deps and the\nOAuth/user-MCP selections extracted; the humanOnly wrap stays inline.\n\nPins changed (same order, same checks, new step names): i42 act-wiring\npin (step `userMcpCallFor` precedes the executor build; facts read in\nthat step; routing key now in `capture-act-steps.ts`) and i28 routing\npin (reads rpc + steps, payload `route.toolId`). doc-refs lines updated\nin SECURITY-INVARIANTS.md.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T00:30:57Z",
-          "tree_id": "3ac719c05bb4bcee820fba338dae6427cbaadf90",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ddc8e334c0d13628bee8b837979ff12b8cf83fcc"
-        },
-        "date": 1795653537687,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.37853204999973,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.11595839999936,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 201.93384740000255,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "53495559286fe6d3762404a951131483b39a6090",
+          "message": "ci: the agreement check looks at who wrote each commit (#2848)\n\nThe agreement check asked only the person who opened a pull request to sign the contributor agreement. A commit that somebody else wrote could go in unsigned. The nine other repositories already run one more step for this. Now Nimbus has it too, and the weekly check holds all ten equal.\n\n**What changed**\n\n- `.github/workflows/cla.yml` and its template `docs/cla/cla.yml` run the step `cla-authors` last. It compares the people behind a pull request with the list of signatures: everyone who wrote a commit, and the account that opened the pull request. GitHub links a commit to an account by the e-mail address alone and checks nothing, so the opener has to have signed as well.\n- A refused pull request gets a message that names the missing people and says what to do.\n- `audit:cla-coverage` compares the new step of each repository with the one here, so a copy cannot lag behind unseen.\n- `docs/cla/README.md` says what the check asks for and what it cannot see. `docs/CONTRIBUTING.md` says it in one sentence.\n\n**Checked:** the tests of the step, of both workflow files and of the weekly check pass, and so do the fast checks. In the other nine repositories the step has run on real pull requests and let them through. It has not refused anybody on GitHub yet; only its tests do that.\n\n**Stated bounds**\n\n- Somebody who has signed can still write a commit in the name of somebody else who has signed.\n- People named in \"Co-authored-by\" lines are not looked at.\n- The step runs with the version of the workflow on `main`, so it starts with the next pull request after this one.\n\n**Who must act:** nobody. None of the open contributor pull requests is refused by the new step alone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T11:30:43+02:00",
+          "tree_id": "3f841dff3a46e3e3ec23381982175be8df081c3c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/53495559286fe6d3762404a951131483b39a6090"
+        },
+        "date": 1798537405499,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 300.86800375000274,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 296.3736341500018,
             "unit": "ms"
           }
         ]
