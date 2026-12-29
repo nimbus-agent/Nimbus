@@ -184,3 +184,81 @@ describe("nimbus connector sync without a terminal", () => {
     expect(out.stdout).toContain("jira   queued behind 1 other sync");
   });
 });
+
+/** Back to the start of the line, and the line emptied. */
+const CLEAR = "\r\u001b[2K";
+
+describe("nimbus connector sync on a terminal", () => {
+  const streams = [process.stdin, process.stdout];
+  const before = streams.map((s) => Object.getOwnPropertyDescriptor(s, "isTTY"));
+  const exitCode = process.exitCode;
+  const write = process.stdout.write;
+  /** What went to the terminal beside `console.log`: the live line. */
+  let drawn: string[] = [];
+
+  beforeEach(() => {
+    out.reset();
+    drawn = [];
+    process.stdout.write = ((text: string) => drawn.push(text) > 0) as typeof process.stdout.write;
+    for (const s of streams) Object.defineProperty(s, "isTTY", { configurable: true, value: true });
+  });
+  afterEach(() => {
+    clearFixture();
+    process.stdout.write = write;
+    process.exitCode = exitCode ?? 0;
+    streams.forEach((s, i) => {
+      const was = before[i];
+      if (was === undefined) Reflect.deleteProperty(s, "isTTY");
+      else Object.defineProperty(s, "isTTY", was);
+    });
+  });
+
+  /** A gateway that accepts the sync and answers `connector.status` with `looks`, the last one again. */
+  function gateway(looks: object[], onLook: () => void = () => undefined): void {
+    let n = 0;
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: {
+        call: async (method: string) => {
+          if (method === "connector.sync") return { ok: true, accepted: true };
+          onLook();
+          return looks[Math.min(n++, looks.length - 1)];
+        },
+        connect: () => {},
+        disconnect: () => {},
+      },
+    });
+  }
+
+  test("the line is drawn in place, removed, and followed by the result", async () => {
+    const working = at({ phase: "working", startedAt: Date.now(), itemsSaved: 7 });
+    gateway([OK, working, { ...OK, telemetry: [] }]);
+    await runConnector(["sync", "jira"]);
+    expect(drawn.every((text) => text.startsWith(CLEAR))).toBe(true);
+    expect(drawn.join("")).toContain("7 items");
+    expect(drawn.at(-1)).toBe(CLEAR);
+    expect(out.stdout).toMatch(/^Synced: jira {3}7 items/);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  test("a failed sync removes the line and ends as an error", async () => {
+    gateway([OK, { ...OK, status: "error", lastError: "the disk is full" }]);
+    await expect(runConnector(["sync", "jira"])).rejects.toThrow(
+      /jira did not finish .*disk is full/,
+    );
+    expect(drawn.at(-1)).toBe(CLEAR);
+    expect(out.stdout).toBe("");
+  });
+
+  test("Ctrl+C says that the sync goes on, exits with 130 and leaves no listener", async () => {
+    const listeners = process.listenerCount("SIGINT");
+    let looks = 0;
+    gateway([OK, at({ phase: "working", startedAt: Date.now(), itemsSaved: 1 })], () => {
+      if (++looks === 2) setTimeout(() => process.emit("SIGINT"), 5);
+    });
+    await runConnector(["sync", "jira"]);
+    expect(out.stdout).toContain("Stopped watching. The sync of jira goes on.");
+    expect(process.exitCode).toBe(130);
+    expect(process.listenerCount("SIGINT")).toBe(listeners);
+  });
+});
