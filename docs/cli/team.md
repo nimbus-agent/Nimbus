@@ -177,7 +177,7 @@ A peer that is offline is noticed within 5 seconds. "Nobody answered" is never t
 
 Your gateway tells the peer how long it waits, so their question closes early enough for the answer to reach you, and it closes at once when your gateway hangs up or stops. A query and `nimbus team audit` are the exception: their question stays open for the peer's whole `consent_timeout_seconds`, because the answer is remembered until the peer's gateway restarts, and your next request for that namespace is answered without asking again. Pressing Ctrl+C in your terminal does not take a request back, and a command or tool that is already running at the peer's side goes on to its end. `nimbus team audit` and the briefs `ghost`, `conflicts` and `huddle` wait 5 seconds for each peer. A peer whose owner still has to agree is missing from that run (the briefs name it among the gaps, `team audit` does not); once they have answered, the next run has their part.
 
-Both gateways need a version after 12.26.0. An older one gives up after 5 seconds when it asks, and its question then closes on your side as well (that of a query or an audit stays open, as above); when it is the one that is asked, its question can outlast your request.
+Both gateways need a version after 12.27.0. An older one gives up after 5 seconds when it asks, and its question then closes on your side as well (that of a query or an audit stays open, as above); when it is the one that is asked, its question can outlast your request.
 
 ### Audit & GDPR
 
