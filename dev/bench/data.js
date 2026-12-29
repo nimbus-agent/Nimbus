@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798546577546,
+  "lastUpdate": 1798550742783,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b248ccad047f5e7b39e8688eb8800e386c8d28fe",
-          "message": "feat: nimbus cost why joins a cost change to its deploys, pull requests and owners (Phase 7, slice 2) (#2177)\n\n## Summary\n\nPhase 7 (the Cost Pack), slice 2 of 8: `nimbus cost why` sets a cost\nchange beside the deploys, pull requests and owners around it, and\n`nimbus cost rules check` shows how the `[[cost.rule]]` list allocates a\nperiod.\n\n- **`nimbus cost why <product|service> [--period <N>d|week|month]\n[--json]`** (default `14d`).\n- Compares the period with the same number of days before it, per\ncurrency, never across currencies; a change from 0 reads `new`.\n- Names the spike day (furthest above the previous daily mean; the\nearliest on a tie) and the parts that moved most (at most 10, the rest\ncounted).\n- For up to three of the target's services (those whose net cost rose\nmost first, ranked within each currency): the deploys in the period with\ntheir CI run id (near-spike first: the spike day, the day before, the\nday after), the pull request each shipped (joined by merge sha, with its\nauthor), and the owners from the ownership graph.\n- States per currency the unassigned cost of each period and any days\nwith no data (\"the comparison covers partial periods\"), plus the\nprovisional days and source freshness.\n- Both periods are read in ONE gather, so one source rule (`[cost]\nauthoritative`, or raw lines over Vantage) applies to both: a switch of\nsource is never reported as a change.\n- **`nimbus cost rules check [--period ...] [--json]`** (default `30d`):\nthe unassigned share per currency, per-rule match counts (including\nmatches whose value was refused), unused rules, the largest unassigned\ngroups (provider, service, sub-account, tag keys) with their reason, and\nsource freshness.\n- **IPC** `cost.why` and `cost.rulesCheck`: `cli`/`ui` kinds only,\nLAN-forbidden with the `cost` namespace, not on the renderer allowlist.\nLocal reads only: no network, no model, no egress row (tested with a\nthrowing `fetch` and the egress table).\n- **D48 boundary:** `finops/cost-why.ts` and\n`finops/cost-rules-check.ts` are pure; the deploy, PR and owner query is\n`agents/_lib/cost-why-query.ts`; the two meet only in\n`ipc/cost-why-rpc.ts` as plain data.\n- **Demo (spec acceptance 1):** `nimbus --demo cost why checkout` names\nthe spike, `payment-service`, run 7412 and `acme/payments#412`, with no\nnetwork.\n\n## Builder decisions\n\n- Deploys of every environment are listed (the env is shown); 10 per\nservice, the rest counted.\n- Deploys are marked near the earliest spike day of any currency\n(amounts across currencies are not comparable).\n- An empty store answers \"no cost data imported\" (exit 1), not \"unknown\ntarget\".\n- Each deploy carries `runId` (`ci_run_external_id`, else the\nannotation's metadata `run_id`).\n- A service with a non-GitHub repo gets a gap: a deploy is matched to\nits PR by merge commit, which only the GitHub connector records.\nLane-census exemptions: `merge_commit_sha` (disclosed), `user`\n(by-design fallback), `run_id` (census-blind: `annotateDeployment`\nwrites it inline); `lane-census/exemptions.ts` split\n(`exemptions-agents.ts`, `exemption-types.ts`) to stay under 500 lines.\n- The demo shows an ownership GAP for `payment-service`: its ownership\npass runs without git, so no repo is bound to a service. Spec acceptance\nnames the owning service, which is shown.\n\n## Stated bounds\n\n- Flag changes are not joined.\n- Owners are authorship-derived (git blame), not an approval list.\n- Deferred minors from the review: no gap when the target's rules set no\nservice; an ownership entry with zero owners prints nothing; a negative\nprevious amount (credits) flips the percent's sign; `rules check` counts\nunassigned differently from `cost products` (\"rule N sets no product\");\n`rules check` prints no 0.00 line for an all-zero period.\n\n## Test plan\n\n- [x] `bun run preflight:fast` green.\n- [x] Touched suites on main: finops, agents/_lib, ipc, demo, config,\ncli commands, structure-audit: 14 418 pass, 0 fail.\n- [x] Per-file coverage floor on the Linux Docker run: `coverage-floor:\nok`.\n- [x] Whole-branch review (fresh reviewer): 5 Important findings fixed\ntest-first (two-period source mix, deploy before a first-day spike,\ncross-currency service ranking, partial periods, unassigned share /\nrules-check freshness).\n- [ ] CI.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T16:10:29Z",
-          "tree_id": "0034f1ff0532c52a7fcf703e2daf4a96e135f148",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b248ccad047f5e7b39e8688eb8800e386c8d28fe"
-        },
-        "date": 1795709902003,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 186.52089075000094,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 185.6556534500025,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 200.4804326500016,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d6927ccfcac7e337797b7ab8441e4cbf262c6830",
+          "message": "chore: release main (#2856)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.27.0</summary>\n\n##\n[12.27.0](https://github.com/nimbus-agent/Nimbus/compare/v12.26.0...v12.27.0)\n(2026-12-29)\n\n\n### Features\n\n* **egress:** a share has its line in the egress ledger before it leaves\n([#2853](https://github.com/nimbus-agent/Nimbus/issues/2853))\n([b42e290](https://github.com/nimbus-agent/Nimbus/commit/b42e2909d1ed0d7969aff0c015be987ca9df8d68))\n\n\n### Bug Fixes\n\n* **gateway:** \"which open or in progress Jira tickets\" is read as a\nlist ([#2855](https://github.com/nimbus-agent/Nimbus/issues/2855))\n([176b85f](https://github.com/nimbus-agent/Nimbus/commit/176b85f4f4a3ecd98e48b53e3a021a9681f9923b))\n* **gateway:** a local model is no longer told to call a tool it does\nnot have ([#2854](https://github.com/nimbus-agent/Nimbus/issues/2854))\n([5262adb](https://github.com/nimbus-agent/Nimbus/commit/5262adb93b8b424a12ee804d0d652bab5f53b0cd))\n* **gateway:** ask finds a ticket by the key the question names\n([#2852](https://github.com/nimbus-agent/Nimbus/issues/2852))\n([18a3062](https://github.com/nimbus-agent/Nimbus/commit/18a306280cd9f4e1fd694e616b9613f464a44b97))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T15:13:49+02:00",
+          "tree_id": "cb69dcd17bc94e2ebf6acb6119bef69c54d5b664",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d6927ccfcac7e337797b7ab8441e4cbf262c6830"
+        },
+        "date": 1798550735406,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 310.1907670500019,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 308.92557395000296,
             "unit": "ms"
           }
         ]
