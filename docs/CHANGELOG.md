@@ -18,6 +18,99 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-29: `nimbus ask` lists the tickets of "which open or in progress Jira tickets ...?".** What changed: a
+  question that starts by asking for one source's issues, tickets or pull requests in one state is answered from the
+  stored list, as "what is open on Jira?" already was. Before, a word search picked some of them, and a ticket could be
+  missing without a word. "In progress" is a state of its own now, also in an exact count.
+  Stated bounds: "in progress" is known for tickets only; an open pull request does not say whether somebody works on
+  it. "To do" and "done" are not read as states. A question that names a second source is still a word search.
+  Who must act: nobody.
+- **2026-12-29: `nimbus ask` finds a ticket by its key.**
+  What changed: found while comparing local models. The word search reads titles and texts, and the key of a Jira or
+  Linear ticket is in neither, so "Who works on SHOP-20?" gave the model only the items that mention SHOP-20, and it
+  answered from those. An item that a question names (`SHOP-20`, `acme/shop#91`, `group/app!7`) is now read by its id
+  and is the first item the model gets (`engine/run-ask/named-items.ts`).
+  The stored status and the warning about hostile text under an answer now also appear when a model writes the key with
+  a typographic hyphen, as gpt-oss:20b does; both lines were missing then.
+  Stated bounds: up to eight names a question; a key at the end of a web address counts, a number alone (`#91`) does
+  not; not for a question about an earlier moment (`--at`). Nimbus still does not store who a Jira ticket is assigned to.
+  Who must act: nobody.
+- **2026-12-29: the weekly check of the branch rules covers the connectors too (CI only).** `nimbus-mcp-servers` was
+  the one active code repository missing from `.github/rulesets/general-branch.json`, so nobody would have noticed a
+  weakened rule there. **What changed:** it is on the list, the job's token may read it, a test holds the two lists
+  equal, and the record of who may bypass the rules
+  (`docs/structure-audit/bypass-actors-attestation.json`) is made anew: the owner confirmed on 2026-12-29 that in all
+  eight repositories only the organization's administrators may. **Stated bounds:** GitHub shows that field only to an
+  administrator, so the weekly job checks the record, not the field, and the record counts for 90 days. **Who must act:**
+  the owner, before 2027-03-29, by running `bun run audit:bypass-actors --attest` again.
+- **2026-12-29: the agreement check looks at who wrote each commit (CI only).** The action that collects signatures believes
+  the name written in a commit that belongs to no GitHub account, reads only the first 100 commits, and never asks
+  whether the account that opened the pull request signed. So a pull request could pass with work that nobody had signed
+  for. **What changed:** a second step in the `cla` job
+  ([`cla-authors`](https://github.com/nimbus-agent/.github/tree/main/actions/cla-authors)) fails unless every commit
+  carries an e-mail address of a GitHub account that has signed, and the account that opened the pull request has signed
+  too. It leaves one comment that says what to do. All ten repositories with the check run the same step, and the weekly
+  `audit:cla-coverage` goes red when one of them differs. **Stated bounds:** a person who signed can still write a commit
+  in the name of another person who signed, and co-authors are not looked at. **Who must act:** a contributor whose
+  commits carry an address that no GitHub account has: add the address to the account, or write the commits again.
+- **2026-12-29: the libraries Nimbus is built from are up to date (npm packages, Rust crates, TypeScript 7.1).**
+  What changed: every npm package and Rust crate moved to its newest usable version, and only to third-party versions
+  at least three days old. In the agent library (`@mastra/core` 1.91), queued tool calls no longer run after an answer
+  was stopped, and one refused MCP call no longer aborts the others or is sent twice. `undici` 8.14.1 fixes thirteen
+  vulnerabilities; libraries inside Nimbus use it, Nimbus's own requests do not. The new mail library (`imapflow` 2.15)
+  would tell the mail server which operating system the computer runs, and Nimbus turns that off. The desktop app is on
+  Tauri 2.13. The property tests moved to fast-check 5, which checks asynchronously: all 22 now wait for the result.
+  Stated bounds: held back, with the reason in `docs/CONTRIBUTING.md`: TypeScript 7 for the documentation site and for
+  our own code-reading scripts, msw 3, satteri 0.12, and crates that need a newer Rust. `bun audit` still lists three
+  moderate advisories and one low one, all in development tools.
+  Who must act: nobody.
+- **2026-12-29: `nimbus ask` with a local model no longer answers with the text of a tool call.** A question about relations or
+  incidents, which any question with the word "page" counted as, told the model to call a tool. The local path has no
+  tools, so qwen3:14b sometimes wrote `<tool_call …>` as its whole answer. The instruction now goes only to a model that
+  has tools, and the DevOps agent's description no longer names one to a local model.
+  Stated bounds: a model can still write a tool call of its own accord; nothing filters it out.
+  Who must act: nobody.
+- **2026-12-29: the pinned GitHub Actions are up to date (CI only).** Part of the package update over all Nimbus
+  repositories; each version is at least three days old. **What changed:** harden-runner v2.24.1, create-github-app-token
+  v3.5.0, sonarqube-scan-action v9.0.0, codeql-action v4.39.7, release-please-action v5.0.4, test-reporter v3.3.3,
+  codecov-action v7.2.0, setup-node v7.2.0, upload-pages-artifact v5.0.1, bencher v0.6.23 and our own
+  verify-npm-provenance. The test reports on a pull request now list the tests inside `describe` blocks too: the old
+  reporter left them out. **Stated bounds:** action-gh-release stays at v3.0.4, because only a real release shows whether
+  the newer one works; the smaller repositories try it first. **Who must act:** nobody.
+- **2026-12-29: the pages about checking a download say where the primary signing key is kept.**
+  What changed: `docs/release/signing-keys.md` describes the two parts of the release key. The primary key, whose
+  fingerprint users compare, only certifies the signing subkey, and its private half is kept offline by the project
+  owner. The release workflows hold only the subkey, which expires on 2028-05-04. `docs/verify-release-integrity.md`,
+  `docs/ci-secrets.md` and the website page "Verify your download" say the same and explain why `gpg --verify` names a
+  second fingerprint. What replacing only the subkey means for people who imported the key is written down as well.
+  Stated bounds: that the primary key is offline is the owner's own statement. From outside one can check only that a
+  release is signed by the subkey.
+  Who must act: nobody.
+- **2026-12-29: a share has its line in the egress ledger before it leaves (I29; new `share` class; static D22).**
+  What changed: `nimbus share create --http` writes a line (`share.http.send`: the host and the content hash) before
+  the share is sent. The same now holds for the two other ways the feature contacts something: `nimbus verify-share`
+  with an address (`share.http.read`, one line per redirect) and each step of `--replay` (`share.replay.step`: the
+  connector and the tool). If a line cannot be written, the request is not made: the command fails with
+  `ERR_SHARE_NOT_LEDGERED` and says what did not happen. Before this, `nimbus prove` could report `0` for a time in
+  which a share was published. New limits: 30 seconds for sending or reading, and at most five redirects and 64 MiB for
+  reading; each redirect is checked like the first address, so one into a private network is refused. A share naming a
+  tool that belongs to no known connector reports that step as `missing-connector`. `docs/cli/share.md` lists the lines.
+  The page about the ledger no longer says that the question classifier of `ask` is left out: it has had a line since
+  2026-08-28.
+  Stated bounds: a line says that a request was about to be made, not that the share arrived. A share handed to a
+  teammate's gateway and a connector call made for a teammate still have no line. A step's line stands for one tool
+  call, for which a connector may make several requests. `nimbus prove` reports a time span that contains the update as
+  `indeterminate`.
+  Who must act: nobody.
+- **2026-12-29: the privacy page of the browser extension names two more cases in which something is sent.** The page
+  on the website (`web-clipper-privacy`, where the store listing points) now says the same as the copy in the
+  extension's repository ([nimbus-web-clipper#219](https://github.com/nimbus-agent/nimbus-web-clipper/pull/219)).
+  **What changed:** (1) with *Surface automatically* switched on for a site, the extension asks your gateway about a page
+  without a click, as soon as it recognises it as a pull request or an issue, for example; (2) the questions "What has my
+  team been doing?" and "Is this resource still used?" make your gateway ask the gateways of the teammates you paired it
+  with, and the second one sends them the name of the resource; (3) the two marks for hints you closed are in the list
+  of what is stored. **Stated bounds:** only the text changed; the extension behaved like this before. **Who must act:**
+  nobody.
 - **2026-12-29: The contributor agreement (CLA) is now checked in all ten repositories that take contributions, and
   the weekly audit asks whether the check counts.** **What changed:** the repositories `.github` and `nimbus-trust` had
   no CLA check, so a pull request without a signature could be merged there; both now have the workflow, and the check
