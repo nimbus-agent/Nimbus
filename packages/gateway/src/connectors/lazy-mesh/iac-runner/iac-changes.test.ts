@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import { IAC_CHANGE_NAMES } from "../../connector-writes/iac-change-names.ts";
 import { CONNECTOR_WRITE_ROWS } from "../../connector-writes/index.ts";
 import { IAC_TOOL_PROFILE, KUBE_TOOL_PROFILE } from "../iac-runner.ts";
-import { IAC_CHANGE_NAMES, IacRunningChanges } from "./iac-changes.ts";
+import { IacRunningChanges } from "./iac-changes.ts";
 
 test("the names cover every write the runner executes but the init and the clean-up", () => {
   const routed = new Set([...Object.keys(IAC_TOOL_PROFILE), ...Object.keys(KUBE_TOOL_PROFILE)]);
