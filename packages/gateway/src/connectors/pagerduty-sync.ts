@@ -409,6 +409,8 @@ export function createPagerdutySyncable(options: PagerdutySyncableOptions): Sync
       pdHasMore = parsed.more;
       if (!pdHasMore) break;
     }
+    // The list begins with the oldest change: only its end shows that the newest incidents were read.
+    if (!pdHasMore) ctx.notePagesRead(now);
 
     return {
       cursor: encodeCursor({

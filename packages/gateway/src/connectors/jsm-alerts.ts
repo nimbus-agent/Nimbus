@@ -213,7 +213,13 @@ async function reconcileStale(
   return { failed, refreshed };
 }
 
-type Passes = { alerts: Record<string, unknown>[]; openComplete: boolean; openIds: string[] };
+type Passes = {
+  alerts: Record<string, unknown>[];
+  openComplete: boolean;
+  openIds: string[];
+  /** No request was lost. The lists begin with the newest change, so the page cap does not matter. */
+  newestRead: boolean;
+};
 
 /**
  * The open listing plus the closed-in-window listing, or the one unfiltered fallback when the filtered
@@ -247,6 +253,7 @@ async function readAlerts(
         alerts: all.alerts,
         openComplete: all.complete,
         openIds: idsOf(all.alerts, "open"),
+        newestRead: all.failedStatus === null,
       },
       firstFailure: all.failedStatus === null || all.alerts.length > 0 ? null : all.failedStatus,
     };
@@ -263,6 +270,7 @@ async function readAlerts(
       alerts: [...open.alerts, ...closed.alerts],
       openComplete: open.complete,
       openIds: idsOf(open.alerts, "open"),
+      newestRead: open.failedStatus === null && closed.failedStatus === null,
     },
     firstFailure: null,
   };
@@ -317,6 +325,7 @@ export async function runJsmAlerts(
   delete fields.alUntil;
 
   const { written, skipped } = writeAlerts(ctx, passes.alerts, nowMs);
+  if (passes.newestRead) ctx.notePagesRead(nowMs);
   let stale: string[] = [];
   if (passes.openComplete) {
     const now = new Set(passes.openIds);

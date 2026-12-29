@@ -1,6 +1,7 @@
 // The capabilities only the monitoring syncs have: their own stored alerts, and how the owner's alerts
-// name a service. Kept out of `sync-capabilities.ts`, which spreads them in. Read-only; writes go through
-// `upsertItem`. Refused for every other service.
+// name a service. And the one only the paging syncs have: to say that the newest incidents were read.
+// Kept out of `sync-capabilities.ts`, which spreads them in. Items are written through `upsertItem`.
+// Refused for every other service.
 
 import type { Database } from "bun:sqlite";
 import {
@@ -11,12 +12,15 @@ import {
 import type { StoredEpisode } from "../connectors/monitoring/alert-episodes.ts";
 import { MONITORING_SERVICES } from "../connectors/monitoring/monitoring-services.ts";
 import { selectAlertEpisodes } from "../index/alert-episode-store.ts";
+import { isPagingService, notePagesRead } from "../index/paging-read-store.ts";
 
 export interface AlertSyncCapabilities {
   /** This service's open alerts, and those that are over but were last seen after `sinceMs`. */
   alertEpisodes(sinceMs: number): StoredEpisode[];
   /** `[monitoring]` as it is now. */
   monitoringSettings(): NimbusMonitoringToml;
+  /** The run that began then read this tool's incidents up to the newest one. */
+  notePagesRead(startedAtMs: number): void;
 }
 
 export function buildAlertSyncCapabilities(
@@ -24,12 +28,18 @@ export function buildAlertSyncCapabilities(
   serviceId: string,
   opts: { readonly configDir?: string },
 ): AlertSyncCapabilities {
-  if (!MONITORING_SERVICES.has(serviceId)) {
-    return refusingAlertSyncCapabilities((what) => {
-      throw new Error(`${what} is not available to "${serviceId}".`);
-    });
+  const refused = refusingAlertSyncCapabilities((what) => {
+    throw new Error(`${what} is not available to "${serviceId}".`);
+  });
+  if (isPagingService(serviceId)) {
+    return {
+      ...refused,
+      notePagesRead: (startedAtMs) => notePagesRead(db, serviceId, startedAtMs),
+    };
   }
+  if (!MONITORING_SERVICES.has(serviceId)) return refused;
   return {
+    ...refused,
     alertEpisodes: (sinceMs) => selectAlertEpisodes(db, serviceId, sinceMs),
     monitoringSettings: () =>
       opts.configDir === undefined
@@ -44,5 +54,6 @@ export function refusingAlertSyncCapabilities(
   return {
     alertEpisodes: () => refuse("alertEpisodes"),
     monitoringSettings: () => refuse("monitoringSettings"),
+    notePagesRead: () => refuse("notePagesRead"),
   };
 }
