@@ -1,6 +1,7 @@
 /** Connectors, index metrics, the gateway version, profiles and telemetry. */
 
 import { toConnectorStatuses } from "../connector-status";
+import { isRecord } from "../is-record";
 import type {
   ConnectorStatus,
   DiagVersionResult,
@@ -9,7 +10,6 @@ import type {
   TelemetryStatus,
 } from "../types";
 import type { NimbusIpcClient } from "./client-types";
-import { isRecord } from "./replies";
 
 export const statusMethods: Pick<
   NimbusIpcClient,

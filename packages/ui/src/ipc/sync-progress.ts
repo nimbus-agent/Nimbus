@@ -1,6 +1,6 @@
 /** The `progress` of a `connector.listStatus` row: numbers about a sync that runs or waits its turn. */
 
-import { isRecord } from "./client/replies";
+import { isRecord } from "./is-record";
 
 export interface RunningSync {
   readonly service: string;

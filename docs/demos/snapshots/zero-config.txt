@@ -5,7 +5,7 @@ Next:
   nimbus connector detect
   nimbus connector sync filesystem
   nimbus why <file>:<line>
-Sync requested: filesystem
+Synced: filesystem
 ## Why: src/auth.ts:2
 
 **verifyToken** — introduced in `a1b2c3d` "harden token check"
