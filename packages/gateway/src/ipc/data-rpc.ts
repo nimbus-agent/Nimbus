@@ -4,6 +4,7 @@ import { runDataExport } from "../commands/data-export.ts";
 import { DataImportVersionError, runDataImport } from "../commands/data-import.ts";
 import { normalizeConnectorServiceId } from "../connectors/connector-catalog.ts";
 import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
+import { isGatewaySyncableServiceId } from "../connectors/gateway-syncable-ids.ts";
 import { collectIndexMetrics } from "../db/metrics.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import type { LocalIndex } from "../index/local-index.ts";
@@ -148,15 +149,38 @@ async function handleDataImport(
   }
 }
 
+/**
+ * The stored id of the service a delete names. A connector may be spelled the way `connector` commands
+ * accept it (`Google-Drive`). Any other name is taken as written and refused when nothing is stored
+ * under it: a misspelled name must not read as a completed deletion. A retired connector, a user MCP
+ * server or an extension still has its rows, so it stays deletable.
+ */
+async function resolveServiceToDelete(
+  raw: string,
+  deps: { index: LocalIndex; vault: NimbusVault },
+): Promise<string> {
+  const connector = normalizeConnectorServiceId(raw);
+  if (connector !== null) return connector;
+  const service = raw.trim();
+  if (isGatewaySyncableServiceId(service)) return service;
+  const { preflight } = await runDataDelete({ service, dryRun: true, ...deps });
+  if (Object.values(preflight).some((v) => typeof v === "number" && v > 0)) return service;
+  throw new DataRpcError(
+    -32602,
+    `Nothing deleted: no service is named "${service}" and nothing is stored under that name. See: nimbus connector list`,
+  );
+}
+
 async function handleDataDelete(
   rec: Record<string, unknown>,
   ctx: DataRpcContext,
 ): Promise<unknown> {
   const { index, vault } = requireDeps(ctx);
-  const service = rec["service"];
+  const named = rec["service"];
   const dryRun = rec["dryRun"] === true;
-  if (typeof service !== "string" || service === "")
+  if (typeof named !== "string" || named === "")
     throw new DataRpcError(-32602, "Missing param: service");
+  const service = await resolveServiceToDelete(named, { index, vault });
   if (!dryRun) {
     const executor = ctx.toolExecutor;
     if (executor === undefined) {

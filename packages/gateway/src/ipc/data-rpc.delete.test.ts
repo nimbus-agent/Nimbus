@@ -153,6 +153,60 @@ describe("data.delete non-dryRun branches (lines 135-144)", () => {
   });
 });
 
+describe("data.delete names a service Nimbus knows", () => {
+  function setup(service: string) {
+    const idx = newIndex();
+    idx.rawDb.run(
+      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at, pinned)
+       VALUES ('i-1', ?, 'test', 'ext-1', 't', 1, 1, 0)`,
+      [service],
+    );
+    const asked: unknown[] = [];
+    const toolExecutor = {
+      gate: async (action: { payload: unknown }) => {
+        asked.push(action.payload);
+        return "proceed" as const;
+      },
+    } as unknown as ToolExecutor;
+    const ctx = { ...emptyCtx(), index: idx, vault: memVault(), toolExecutor };
+    const left = () => (idx.rawDb.query("SELECT COUNT(*) AS c FROM item").get() as { c: number }).c;
+    return { ctx, asked, left };
+  }
+
+  for (const dryRun of [true, false]) {
+    test(`a name that is no service and has no data is refused, unasked (dryRun ${String(dryRun)})`, async () => {
+      const { ctx, asked, left } = setup("jira");
+      const err = await dispatchDataRpc("data.delete", { service: "jiraa", dryRun }, ctx).catch(
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(DataRpcError);
+      expect((err as DataRpcError).rpcCode).toBe(-32602);
+      expect((err as DataRpcError).message).toContain('"jiraa"');
+      expect(asked).toEqual([]);
+      expect(left()).toBe(1);
+    });
+  }
+
+  test("another spelling of a connector deletes that connector, and the approval names it", async () => {
+    const { ctx, asked, left } = setup("google_drive");
+    await dispatchDataRpc("data.delete", { service: "Google-Drive", dryRun: false }, ctx);
+    expect(asked).toEqual([{ service: "google_drive" }]);
+    expect(left()).toBe(0);
+  });
+
+  test("a service that is no longer a connector can still be deleted while it has data", async () => {
+    const { ctx, left } = setup("google_photos");
+    await dispatchDataRpc("data.delete", { service: "google_photos", dryRun: false }, ctx);
+    expect(left()).toBe(0);
+  });
+
+  test("a connector with nothing stored is not an error", async () => {
+    const { ctx } = setup("jira");
+    const r = await dispatchDataRpc("data.delete", { service: "filesystem", dryRun: false }, ctx);
+    expect(r).toMatchObject({ kind: "hit", value: { deleted: true } });
+  });
+});
+
 describe("data.getDeletePreflight with live index (lines 202 + 210)", () => {
   test("itemCount is 0 via ?? 0 when service has no items (line 202 nullish arm)", async () => {
     // Insert a github item, but query for gitlab → itemCountByService["gitlab"] is undefined → ?? 0

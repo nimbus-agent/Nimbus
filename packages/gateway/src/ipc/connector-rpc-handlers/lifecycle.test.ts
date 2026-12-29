@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createRpcFixture, type RpcFixture } from "../../../test/helpers/rpc-harness.ts";
 import { transitionHealth } from "../../connectors/health.ts";
 import { RETIRED_CONNECTOR_REASON } from "../../connectors/retired-connectors.ts";
+import { UnauthenticatedError } from "../../sync/types.ts";
 import type { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import { handleConnectorSetConfig } from "./config.ts";
 import type { ConnectorRpcHandlerContext } from "./context.ts";
@@ -98,6 +99,37 @@ describe("handleConnectorSync", () => {
     expect(cleared).toBe(false);
     expect(calls.forced).toEqual(["github"]);
     expect(calls.full).toEqual([true]);
+  });
+
+  for (const [service, account] of [
+    ["github", "github"],
+    ["athena", "aws"],
+  ] as const) {
+    test(`a refused sign-in of ${service} names the command that signs in again`, async () => {
+      fixture.localIndex.ensureConnectorSchedulerRegistration(service, 60_000, 1_700_000_000_000);
+      const stub = {
+        forceSync: async () => {
+          throw new UnauthenticatedError("Sync HTTP 401: bad token");
+        },
+      } as unknown as StubScheduler;
+      const err = await handleConnectorSync(buildCtx({ serviceId: service }, stub)).catch(
+        (e: unknown) => e,
+      );
+      expect((err as Error).message).toBe(
+        `Sync HTTP 401: bad token\nSign in again: nimbus connector auth ${account}`,
+      );
+    });
+  }
+
+  test("any other failure of the run is passed on as it is", async () => {
+    const failure = new Error("Sync HTTP 500");
+    const stub = {
+      forceSync: async () => {
+        throw failure;
+      },
+    } as unknown as StubScheduler;
+    const run = handleConnectorSync(buildCtx({ serviceId: "github" }, stub));
+    expect(await run.catch((e: unknown) => e)).toBe(failure);
   });
 
   test("full: false (or absent) asks forceSync for no full run", async () => {

@@ -1,7 +1,12 @@
 import type { Database } from "bun:sqlite";
+import {
+  credentialsReusedFrom,
+  normalizeConnectorServiceId,
+} from "../../connectors/connector-catalog.ts";
 import { getConnectorHealth } from "../../connectors/health.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { UnauthenticatedError } from "../../sync/types.ts";
 import {
   ConnectorRpcError,
   refuseRetiredConnector,
@@ -89,6 +94,17 @@ function refuseWhileRateLimited(db: Database, id: string): void {
   );
 }
 
+/** A refused sign-in names the command that fixes it; any other failure is passed on as it is. */
+function explainSyncFailure(id: string, err: unknown): unknown {
+  const connector = normalizeConnectorServiceId(id);
+  if (connector === null || !(err instanceof UnauthenticatedError)) return err;
+  const account = credentialsReusedFrom(connector) ?? connector;
+  return new ConnectorRpcError(
+    -32603,
+    `${err.message}\nSign in again: nimbus connector auth ${account}`,
+  );
+}
+
 export async function handleConnectorSync(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
@@ -101,6 +117,10 @@ export async function handleConnectorSync(
   refuseWhileRateLimited(localIndex.getDatabase(), id);
   // `full` is applied by the scheduler as the forced run starts, not here: a run already in
   // flight would write its cursor back over a clear made now.
-  await syncScheduler.forceSync(id, { full: rec?.["full"] === true });
+  try {
+    await syncScheduler.forceSync(id, { full: rec?.["full"] === true });
+  } catch (err) {
+    throw explainSyncFailure(id, err);
+  }
   return { kind: "hit", value: { ok: true } };
 }
