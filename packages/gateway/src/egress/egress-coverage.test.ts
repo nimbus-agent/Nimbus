@@ -25,6 +25,7 @@ const NONE: CoverageVector = {
   iac_cost: "none",
   clip_fetch: "none",
   credential: "none",
+  share: "none",
 };
 
 /**
@@ -40,7 +41,7 @@ const NONE: CoverageVector = {
  * trails it for the same reason (`"task" < "tool"`).
  */
 const CANONICAL =
-  "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
+  "browser=per-run;chatops=per-call;clip_fetch=per-call;credential=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;share=per-call;sync=per-run;task=per-call;tool=per-call";
 
 /** The six-class string every binary before the `http` class wrote. See the blackout test below. */
 const PRE_HTTP_MARKER = "mcp=per-call;model=none;peer=none;session=none;sync=none;task=per-call";
@@ -94,6 +95,9 @@ describe("coverage vector", () => {
       // "per-call", raised with `clips/pdf/pdf-fetch.ts`, the one caller of its appender.
       clip_fetch: "per-call",
       credential: "per-call",
+      // "per-call", raised with both callers of its appender: `share/share-fetch.ts`, and
+      // `ipc/share-rpc.ts` for a replayed step.
+      share: "per-call",
     });
   });
 
@@ -114,6 +118,7 @@ describe("coverage vector", () => {
       "peer",
       "registry",
       "session",
+      "share",
       "sync",
       "task",
       "tool",
@@ -142,7 +147,7 @@ describe("coverage vector", () => {
     // `tool` too) restored parses fine.
     expect(
       parseCoverage(
-        `browser=none;chatops=none;clip_fetch=none;credential=none;http=none;iac_cost=none;${PRE_HTTP_MARKER};registry=none;tool=none`,
+        `browser=none;chatops=none;clip_fetch=none;credential=none;http=none;iac_cost=none;${PRE_HTTP_MARKER};registry=none;share=none;tool=none`,
       ),
     ).not.toBeNull();
   });
@@ -207,6 +212,7 @@ describe("coverage vector", () => {
       iac_cost: "per-call",
       clip_fetch: "per-call",
       credential: "per-call",
+      share: "per-call",
     };
     expect(weakestCoverage([rich, THIS_BINARY_COVERAGE])).toEqual({
       browser: "per-run", // this binary's per-run is weaker than rich's per-call
@@ -223,6 +229,7 @@ describe("coverage vector", () => {
       iac_cost: "per-run", // this binary's per-run is weaker than rich's per-call
       clip_fetch: "per-call", // both per-call
       credential: "per-call",
+      share: "per-call",
     });
   });
 
@@ -334,5 +341,18 @@ describe("clip_fetch coverage class", () => {
     expect(serializeCoverage(ALL_NONE_COVERAGE)).toContain(
       "chatops=none;clip_fetch=none;credential=none;http=none",
     );
+  });
+});
+
+describe("share coverage class", () => {
+  test("sits between session and sync, and claims per-call now that both callers of its appender exist", () => {
+    expect(serializeCoverage(THIS_BINARY_COVERAGE)).toContain(
+      "session=none;share=per-call;sync=per-run",
+    );
+    expect(ALL_NONE_COVERAGE.share).toBe("none");
+  });
+
+  test("a share sent to a teammate's gateway stays with peer, which claims nothing", () => {
+    expect(THIS_BINARY_COVERAGE.peer).toBe("none");
   });
 });

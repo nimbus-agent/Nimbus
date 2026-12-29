@@ -104,6 +104,7 @@ export { checkProfilePaths } from "./invariants/profile-paths.ts";
 export { checkRepoFileConfinement } from "./invariants/repo-file.ts";
 export { assertScanIsMeaningful, RULE_ANCHORS } from "./invariants/rule-anchors.ts";
 export { checkSchemaHistoryConfinement } from "./invariants/schema-history.ts";
+export { checkShareEgressConfinement } from "./invariants/share-egress.ts";
 export {
   checkChatReadMarkerConfinement,
   checkIncidentLinkMinting,

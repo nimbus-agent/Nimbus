@@ -134,12 +134,13 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // Latent — always "none" on this binary; no appender exists yet. Named here anyway so a class
   // this vector already reserves never prints as a bare identifier once it does.
   peer: "federated peer sends",
-  // Latent — always "none" on this binary; no appender exists yet. Gateway housekeeping egress:
-  // telemetry, the auto-updater, JWKS refresh.
   // Every REMOTE fetch of an extension registry index, manifest or package. A registry on a local
   // path makes no request and appends nothing.
   registry: "extension registry fetches",
+  // Latent — always "none" on this binary; no appender exists yet.
   session: "gateway housekeeping egress (telemetry, updater, JWKS)",
+  // NOT every share: one handed to a teammate's gateway is a federated send, which is `peer`.
+  share: "shares sent to or read from a web address, and connector reads of a replayed share",
   // Every outbound request a runtime-generated tool made — which is ALL of them, because the tool
   // process has no network at all (spec § 4.3) and `toolgen-broker.ts` is its only route out. So
   // unlike `browser`, this label is not narrower than its name. Read a zero as "no generated tool

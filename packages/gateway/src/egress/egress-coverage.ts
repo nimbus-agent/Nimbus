@@ -38,6 +38,7 @@ export const COVERAGE_CLASSES = [
   "peer",
   "registry",
   "session",
+  "share",
   "sync",
   "task",
   "tool",
@@ -47,7 +48,7 @@ export type CoverageClass = (typeof COVERAGE_CLASSES)[number];
 export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
 
 /**
- * What THIS binary is built to observe. TWELVE classes are non-`none`: `task` (the executor's
+ * What THIS binary is built to observe. THIRTEEN classes are non-`none`: `task` (the executor's
  * gated-action append, `engine/executor.ts`); `mcp` and `http` — the two external transports an
  * agent brief can be served over, sharing ONE appender (`egress/agent-brief-egress.ts`, selected
  * per transport by the total `EGRESS_BEARING_CLIENT_KINDS` map); `sync` (a connector sync run, a
@@ -64,10 +65,12 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * lane makes, appended by a decorator over the CDP-backed context — see the `browser` paragraph
  * below); `registry` (every remote extension-registry fetch — see its paragraph below); `tool` (a
  * generated tool's brokered request, `toolgen/toolgen-client.ts`); `iac_cost` (one row per
- * `infracost breakdown` run, `connectors/lazy-mesh/iac-cost-runner.ts`); and `clip_fetch` (one row
+ * `infracost breakdown` run, `connectors/lazy-mesh/iac-cost-runner.ts`); `clip_fetch` (one row
  * per hop of a PDF web-clip download, appended by `egress/clip-fetch-egress.ts`'s
  * `recordClipFetchEgress` from its one caller, `clips/pdf/pdf-fetch.ts`, BEFORE that hop's request,
- * including a hop it refuses; D22 (clip-fetch) confines the appender to those two files). `peer`
+ * including a hop it refuses; D22 (clip-fetch) confines the appender to those two files);
+ * `credential` (one row before each request for an infrastructure child's temporary AWS credential,
+ * `egress/credential-egress.ts`); and `share` (see its paragraph below). `peer`
  * and `session` stay `none`: neither has an appender at all. Raising either from
  * `none` happens in the SAME commit as its production caller — which is exactly how `browser` was
  * raised, alongside `computer-use/cu-lanes/browser.ts`'s `openBrowserLane`.
@@ -219,6 +222,12 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * and appends nothing (that is correct, not a gap), and the extension's own traffic at run time is
  * a different thing (I43). `destination` is the registry's NAME, never a URL.
  *
+ * `share` is `per-call`: `egress/share-egress.ts`'s `recordShareEgress` appends one row before each request of
+ * the share feature. `share/share-fetch.ts` calls it for a signed share posted to `[share.http_sink]` and for
+ * each hop of reading a share from a web address, `ipc/share-rpc.ts` for each step of a replayed share, where
+ * the connector may make several requests for the one call, as with `task`. READ IT NARROWLY: a share handed to
+ * a teammate's gateway is a federated send. It belongs to `peer`, which claims nothing.
+ *
  * `[computer_use]` is DEFAULT OFF with an empty `allowed_lanes`, so on a stock install this class's
  * appender is never constructed and its count is zero because nothing ran — which is exactly the
  * claim, and not a weaker one: `per-run` here says "if a browser lane made a request, there is a
@@ -258,6 +267,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // RAISED from "none" in the same commit that gave `recordCredentialEgress` its one caller,
   // `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`: one row before each request to AWS STS.
   credential: "per-call",
+  // RAISED from "none" in the same commit that gave `recordShareEgress` its two callers,
+  // `share/share-fetch.ts` and `ipc/share-rpc.ts`.
+  share: "per-call",
 };
 
 /**
@@ -280,6 +292,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   iac_cost: "none",
   clip_fetch: "none",
   credential: "none",
+  share: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */

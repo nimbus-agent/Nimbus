@@ -2,7 +2,7 @@
 // Moved verbatim out of check-nimbus-invariants.ts; docs/SECURITY-INVARIANTS.md describes each rule.
 
 import { stripComments } from "../lib.ts";
-import type { FileEntry, Violation } from "./_shared.ts";
+import { type FileEntry, matchesOutside, type Violation } from "./_shared.ts";
 
 // D26(a) (I35): `performActuation` — the primitive that turns a model-proposed action into a real
 // interaction with the host — may be CALLED only from the computer-use gate (which performs the
@@ -393,39 +393,16 @@ const D22_REGISTRY_FETCH_ALLOWED: readonly string[] = [
   "packages/gateway/src/extensions/registry/registry-fetch.ts",
 ];
 
-function scanRegistryRule(
-  files: readonly FileEntry[],
-  prefix: string,
-  re: RegExp,
-  allowed: readonly string[],
-  rule: string,
-): Violation[] {
-  const out: Violation[] = [];
-  for (const f of files) {
-    if (f.relPath.endsWith(".test.ts")) continue;
-    if (!f.relPath.startsWith(prefix)) continue;
-    if (allowed.includes(f.relPath)) continue;
-    const stripped = stripComments(f.contents);
-    const original = f.contents.split("\n");
-    const g = new RegExp(re.source, "g");
-    for (const m of stripped.matchAll(g)) {
-      const line = stripped.slice(0, m.index).split("\n").length;
-      out.push({ rule, file: f.relPath, line, snippet: (original[line - 1] ?? "").trim() });
-    }
-  }
-  return out;
-}
-
 export function checkRegistryAppenderConfinement(files: readonly FileEntry[]): Violation[] {
   return [
-    ...scanRegistryRule(
+    ...matchesOutside(
       files,
       "packages/gateway/src/",
       D22_REGISTRY_APPENDER_RE,
       D22_REGISTRY_APPENDER_ALLOWED,
       "registry-appender-confined",
     ),
-    ...scanRegistryRule(
+    ...matchesOutside(
       files,
       "packages/gateway/src/extensions/",
       D22_REGISTRY_FETCH_RE,

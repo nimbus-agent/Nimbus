@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
-import type { ShareFile } from "../../share/share-format.ts";
+import nacl from "tweetnacl";
+import { buildShareFile, type ShareFile } from "../../share/share-format.ts";
+import { encodeBase64 } from "../../util/base64.ts";
 import type { ShareCallCtx, ShareHttpSinkConfig } from "../share-rpc.ts";
 
 function fakeVault() {
@@ -43,4 +45,58 @@ export function freshCtx(db: Database, over: CtxOverrides = {}): ShareCallCtx {
     audit,
   };
   return ctx;
+}
+
+/** A web in which every name is public and `answer` gives the responses, and the requests it was sent. */
+export function httpSinkAnswering(answer: (url: string) => Response) {
+  const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
+  const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    sent.push({ url: String(url), init });
+    return answer(String(url));
+  };
+  const over: Partial<ShareCallCtx> = {
+    httpSink: { url: "https://shares.example/in" },
+    httpDeps: {
+      lookupFn: (async () => [{ address: "93.184.216.34", family: 4 }]) as never,
+      fetchFn: fetchFn as typeof fetch,
+    },
+  };
+  return { sent, over };
+}
+
+/** A correctly signed recipe share naming `steps`. */
+export function signedRecipe(steps: ReadonlyArray<{ tool: string; service: string }>): ShareFile {
+  const seed = nacl.randomBytes(32);
+  const kp = nacl.sign.keyPair.fromSeed(seed);
+  return buildShareFile(
+    {
+      kind: "recipe",
+      sessionId: "s-replay",
+      createdAt: 1,
+      expiresAt: null,
+      redactionSet: [],
+      origin: { label: "origin-host", pubkey: encodeBase64(kp.publicKey) },
+      recipe: {
+        recipeVersion: 1,
+        sourceSessionId: "s-replay",
+        generatedAt: 1,
+        graphTraversals: [],
+        steps: steps.map((s, i) => ({
+          stepId: `step-${i + 1}`,
+          tool: s.tool,
+          service: s.service,
+          params: {},
+          status: "ok",
+          dependsOn: [],
+        })),
+      },
+    },
+    encodeBase64(seed),
+    encodeBase64(kp.publicKey),
+  );
+}
+
+/** A share as `share.verify` and `share.replay` take it in `bytesB64`: its JSON bytes in base64. */
+export function shareB64(share: unknown): string {
+  return Buffer.from(JSON.stringify(share), "utf8").toString("base64");
 }

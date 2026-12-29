@@ -48,7 +48,10 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
   // `clip_fetch` is the SEVENTEENTH, an EGRESS class: a gateway-side PDF download for a web clip.
   //
   // `credential` is the EIGHTEENTH, an EGRESS class: a request to AWS STS for one run's temporary credential.
-  test("is exactly these eighteen members, in this order", () => {
+  //
+  // `share` is the NINETEENTH, an EGRESS class: a request the share feature makes to a web address, or a
+  // connector read of a replayed share.
+  test("is exactly these nineteen members, in this order", () => {
     expect(EGRESS_SOURCE_TYPES).toEqual([
       "task",
       "prune",
@@ -68,6 +71,7 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
       "iac_cost",
       "clip_fetch",
       "credential",
+      "share",
     ]);
   });
 
@@ -124,5 +128,12 @@ describe("clip_fetch source type", () => {
   test("clip_fetch is a source type and is NOT a marker", () => {
     expect(EGRESS_SOURCE_TYPES).toContain("clip_fetch");
     expect(isMarkerSourceType("clip_fetch")).toBe(false);
+  });
+});
+
+describe("share source type", () => {
+  test("share is a source type and is NOT a marker", () => {
+    expect(EGRESS_SOURCE_TYPES).toContain("share");
+    expect(isMarkerSourceType("share")).toBe(false);
   });
 });

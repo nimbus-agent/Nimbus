@@ -181,13 +181,13 @@ describe("verifyShareFromBytes", () => {
   });
 });
 
-function signedRecipeShare() {
+function signedRecipeShare(expiresAt: number | null = null) {
   const kp = generateEd25519Keypair();
   const body: ShareBody = {
     kind: "recipe",
     sessionId: "recipe-session-1",
     createdAt: 1_000_000,
-    expiresAt: null,
+    expiresAt,
     redactionSet: [],
     origin: { label: "RecipeOrigin", pubkey: encodeBase64(kp.pubkey) },
     recipe: { steps: ["step1", "step2"] },
@@ -214,6 +214,11 @@ describe("verifyShareFromBytes — YAML input", () => {
   });
 });
 
+/** The reader for a test that reads a file: it must not be asked. */
+const noWeb = async (url: string): Promise<Uint8Array> => {
+  throw new Error(`asked the web for ${url}`);
+};
+
 describe("verifyShareFromInput", () => {
   const tmp = mkdtempSync(join(tmpdir(), "verify-share-input-"));
   afterAll(() => {
@@ -227,23 +232,28 @@ describe("verifyShareFromInput", () => {
   test("verifies a genuine share read from a local file path", async () => {
     const path = join(tmp, "share.json");
     writeFileSync(path, genuineShareJson());
-    const r = await verifyShareFromInput(path);
+    const r = await verifyShareFromInput(path, noWeb);
     expect(r.ok).toBe(true);
     expect(r.origin?.label).toBe("Z");
   });
 
-  test("verifies an http(s) share via the injected SSRF-safe fetch seam", async () => {
-    const json = genuineShareJson();
-    let requested: string | undefined;
-    const r = await verifyShareFromInput("https://example.com/share.json", undefined, {
-      safeFetchFn: (async (input: string) => {
-        requested = input;
-        return new Response(json);
-      }) as never,
+  test("verifies the share that the given reader returns for an address", async () => {
+    const asked: string[] = [];
+    const r = await verifyShareFromInput("https://example.com/share.json", async (url) => {
+      asked.push(url);
+      return new TextEncoder().encode(genuineShareJson());
     });
-    expect(requested).toBe("https://example.com/share.json");
+    expect(asked).toEqual(["https://example.com/share.json"]);
     expect(r.ok).toBe(true);
     expect(r.origin?.label).toBe("Z");
+  });
+
+  test("the time to judge the expiry by is the caller's", async () => {
+    const share = signedRecipeShare(2_000_000);
+    const read = async () => new TextEncoder().encode(JSON.stringify(share));
+    const at = async (now: number) =>
+      (await verifyShareFromInput("https://example.com/s", read, { now })).expired;
+    expect([await at(1_999_999), await at(2_000_001)]).toEqual([false, true]);
   });
 });
 
@@ -311,21 +321,19 @@ describe("loadShareBytes", () => {
     const share = signedRecipeShare();
     const path = join(tmpDir, `share-${share.contentHash}.json`);
     writeFileSync(path, JSON.stringify(share));
-    const bytes = await loadShareBytes(path);
+    const bytes = await loadShareBytes(path, noWeb);
     expect(parseShareFile(bytes)?.contentHash).toBe(share.contentHash);
   });
 
-  test("loadShareBytes fetches an http(s) input via the injected SSRF-safe fetch seam", async () => {
-    const share = signedRecipeShare();
-    const json = JSON.stringify(share);
-    let requested: string | undefined;
-    const bytes = await loadShareBytes("https://example.com/share.json", {
-      safeFetchFn: (async (input: string) => {
-        requested = input;
-        return new Response(json);
-      }) as never,
-    });
-    expect(requested).toBe("https://example.com/share.json");
-    expect(parseShareFile(bytes)?.contentHash).toBe(share.contentHash);
+  test("loadShareBytes reads a web address, http or https, only through the given reader", async () => {
+    const asked: string[] = [];
+    const read = async (url: string) => {
+      asked.push(url);
+      return new Uint8Array([7]);
+    };
+    for (const url of ["http://example.com/a", "https://example.com/b"]) {
+      expect(await loadShareBytes(url, read)).toEqual(new Uint8Array([7]));
+    }
+    expect(asked).toEqual(["http://example.com/a", "https://example.com/b"]);
   });
 });

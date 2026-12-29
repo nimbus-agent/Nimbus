@@ -12,6 +12,7 @@ import { insertReceivedShare } from "../share/share-inbox-store.ts";
 import { getShareRecord, listShareRecords } from "../share/share-store.ts";
 import { encodeBase64 } from "../util/base64.ts";
 import { dispatchShareRpc, type ShareCallCtx, ShareRpcError } from "./share-rpc.ts";
+import { httpSinkAnswering, shareB64, signedRecipe } from "./testing/share-rpc.test-helpers.ts";
 
 /**
  * `share-rpc.ts` paths `share-rpc.test.ts` does not reach: the replay tool-outcome mapping (absent
@@ -51,23 +52,6 @@ function recordingVault() {
   };
 }
 
-/** An http sink whose endpoint gives `answer`, and the requests it was sent. No network is used. */
-function httpSinkAnswering(answer: () => Response) {
-  const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
-  const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    sent.push({ url: String(url), init });
-    return answer();
-  };
-  const over: Partial<ShareCallCtx> = {
-    httpSink: { url: "https://shares.example/in" },
-    httpDeps: {
-      lookupFn: (async () => [{ address: "93.184.216.34", family: 4 }]) as never,
-      fetchFn: fetchFn as typeof fetch,
-    },
-  };
-  return { sent, over };
-}
-
 const HTTP_SHARE = { sessionId: "s1", sink: { type: "http" } };
 
 /** A context with an approving owner and NO `deliverToPeer` unless one is passed. */
@@ -103,39 +87,6 @@ async function rejectionOf(p: Promise<unknown>): Promise<unknown> {
   );
 }
 
-/** A correctly signed recipe share naming `steps`, as raw JSON bytes in base64. */
-function signedRecipeB64(steps: ReadonlyArray<{ tool: string; service: string }>): string {
-  const seed = nacl.randomBytes(32);
-  const kp = nacl.sign.keyPair.fromSeed(seed);
-  const share = buildShareFile(
-    {
-      kind: "recipe",
-      sessionId: "s-replay",
-      createdAt: 1,
-      expiresAt: null,
-      redactionSet: [],
-      origin: { label: "origin-host", pubkey: encodeBase64(kp.publicKey) },
-      recipe: {
-        recipeVersion: 1,
-        sourceSessionId: "s-replay",
-        generatedAt: 1,
-        graphTraversals: [],
-        steps: steps.map((s, i) => ({
-          stepId: `step-${i + 1}`,
-          tool: s.tool,
-          service: s.service,
-          params: {},
-          status: "ok",
-          dependsOn: [],
-        })),
-      },
-    },
-    encodeBase64(seed),
-    encodeBase64(kp.publicKey),
-  );
-  return Buffer.from(JSON.stringify(share), "utf8").toString("base64");
-}
-
 type ReplayValue = {
   verify: { ok: boolean };
   report: {
@@ -150,13 +101,15 @@ describe("share.replay — how each tool outcome is reported", () => {
     const out = await dispatchShareRpc(
       "share.replay",
       {
-        bytesB64: signedRecipeB64([
-          { tool: "gmail_get", service: "gmail" },
-          { tool: "jira_search", service: "jira" },
-          { tool: "drive_list", service: "drive" },
-          { tool: "calendar_get", service: "calendar" },
-          { tool: "slack_search", service: "slack" },
-        ]),
+        bytesB64: shareB64(
+          signedRecipe([
+            { tool: "gmail_get", service: "gmail" },
+            { tool: "jira_search", service: "jira" },
+            { tool: "google_drive_list", service: "google_drive" },
+            { tool: "outlook_get", service: "outlook" },
+            { tool: "slack_search", service: "slack" },
+          ]),
+        ),
       },
       ctxWith({
         listReplayTools: async () => {
@@ -165,12 +118,12 @@ describe("share.replay — how each tool outcome is reported", () => {
             // gmail_get: absent from the map entirely.
             // jira_search: present, but with no `execute` to call.
             jira_search: {},
-            drive_list: {
+            google_drive_list: {
               execute: async () => {
                 throw new Error("quota exceeded");
               },
             },
-            calendar_get: { execute: () => Promise.reject("socket hang up") },
+            outlook_get: { execute: () => Promise.reject("socket hang up") },
             slack_search: { execute: async () => ({ messages: [] }) },
           };
           return tools;
@@ -182,8 +135,8 @@ describe("share.replay — how each tool outcome is reported", () => {
     expect(value.report.steps.map((s) => [s.tool, s.status, s.detail])).toEqual([
       ["gmail_get", "missing-connector", "gmail"],
       ["jira_search", "missing-connector", "jira"],
-      ["drive_list", "error", "quota exceeded"],
-      ["calendar_get", "error", "socket hang up"],
+      ["google_drive_list", "error", "quota exceeded"],
+      ["outlook_get", "error", "socket hang up"],
       ["slack_search", "match", undefined],
     ]);
     expect(value.report.summary).toMatchObject({ missingConnector: 2, error: 2, match: 1 });
@@ -198,7 +151,7 @@ describe("share.replay — a user-MCP tool is never replayed (I42)", () => {
     let resolved = 0;
     const out = await dispatchShareRpc(
       "share.replay",
-      { bytesB64: signedRecipeB64([{ tool: "mcp_notes_search", service: "mcp_notes" }]) },
+      { bytesB64: shareB64(signedRecipe([{ tool: "mcp_notes_search", service: "mcp_notes" }])) },
       ctxWith({
         listReplayTools: async () => {
           resolved++;
@@ -358,7 +311,7 @@ describe("share.create — sink variants", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.url).toBe("https://shares.example/in");
     expect(sent[0]?.init?.method).toBe("POST");
-    expect(sent[0]?.init?.headers).toEqual({
+    expect(Object.fromEntries(new Headers(sent[0]?.init?.headers))).toEqual({
       "content-type": "application/json",
       "x-share-token": "token-from-the-vault",
     });

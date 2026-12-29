@@ -48,6 +48,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-jit-vault.ts", // D54 - the one reader of the HashiCorp Vault token (I68)
   "packages/gateway/src/connectors/lazy-mesh/trivy-runner.ts", // D22 (trivy) - the one caller of the Trivy download appender
   "packages/gateway/src/clips/pdf/pdf-fetch.ts", // D22 (clip-fetch) - the one caller of the clip_fetch appender
+  "packages/gateway/src/share/share-fetch.ts", // D22 (share) - the share feature's only way to a web address
   "packages/gateway/src/clips/pdf/pdf-extract-runner.ts", // D33(e) - the one spawner of the PDF extraction role
   "packages/gateway/src/memory/episodic-store.ts", // D52 - the only reader and writer of the episodic memory tables
   "packages/gateway/src/toolgen/toolgen-model-door.ts", // D51 - the model's only door to a saved generated tool
