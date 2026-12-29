@@ -80,7 +80,7 @@ describe("LAN end-to-end pair -> read -> write -> tamper (v2)", () => {
         peerPubkey: hostPub,
         method,
         params: {},
-        timeoutMs: 5000,
+        answerTimeoutMs: 5000,
         link: {
           known: 2,
         },

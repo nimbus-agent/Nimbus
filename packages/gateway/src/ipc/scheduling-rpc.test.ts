@@ -72,14 +72,18 @@ describe("scheduling.ask", () => {
       "scheduling.ask",
       params,
       ctx("cli", {
-        sendOverWire: async ({ method, params: p, timeoutMs: timeout }) => {
+        sendOverWire: async ({ method, params: p, answerTimeoutMs: timeout }) => {
           sent.push({ method, params: p, timeout });
           return { kind: "ok", reply: { fromMs: FROM, blockMs: BLOCK_MS, blocks: "0100" } };
         },
       }),
     );
     expect(sent).toEqual([
-      { method: "federation.freeBusy", params: { fromMs: FROM, toMs: TO }, timeout: 16_000 },
+      {
+        method: "federation.freeBusy",
+        params: { fromMs: FROM, toMs: TO, waitMs: 16_000 },
+        timeout: 16_000,
+      },
     ]);
     expect(out).toMatchObject({
       kind: "hit",

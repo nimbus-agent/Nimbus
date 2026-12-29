@@ -112,7 +112,7 @@ describe("asker methods over the real wire", () => {
     ]);
   });
 
-  test("askInvoke forwards exactly entry, toolId, purpose and args to federation.invoke", async () => {
+  test("askInvoke forwards exactly entry, toolId, purpose, args and how long it waits", async () => {
     const { ctx, calls } = await askerWithPeer({
       "federation.invoke": () => ({ kind: "ok", result: { stopped: true } }),
     });
@@ -136,6 +136,7 @@ describe("asker methods over the real wire", () => {
           toolId: "aws.ec2.instance.stop",
           purpose: "drill",
           args: { instanceId: "i-1" },
+          waitMs: 600_000,
         },
       },
     ]);
@@ -276,9 +277,10 @@ describe("the identity guard reaches the answering gates", () => {
     const preflight = {
       isPeerGranted: () => true,
       resolveCommand: () => ({ command: "bun", args: ["test"], cwd: "/x", timeoutSeconds: 60 }),
+      approvalWindowMs: 30_000,
       requestApproval: async () => {
         approvals++;
-        return true;
+        return "approved" as const;
       },
       runCommand: async (_cfg: unknown, run: unknown) => {
         ran.push(run);

@@ -34,11 +34,10 @@ export const APPROVAL_PENDING_TITLE = "Nimbus is waiting for your approval";
 export const GENERIC_APPROVAL_KIND_LABEL = "an action";
 
 /**
- * Human labels for every `ConsentBroker` request method (and the one broker that predates that
- * base class, `federation/consent-broker.ts`; plus the quorum aggregator and the delegated-approval
- * broker, which raise their hop by these method names). `approval-pending.test.ts` enumerates every
- * `extends ConsentBroker` subclass in the tree and fails if one's method is missing here, so a new
- * broker cannot silently fall through to the generic label.
+ * Human labels for every `ConsentBroker` request method, plus the quorum aggregator and the
+ * delegated-approval broker, which raise their hop by these method names. `approval-pending.test.ts`
+ * enumerates every `extends ConsentBroker` subclass in the tree and fails if one's method is missing
+ * here, so a new broker cannot silently fall through to the generic label.
  */
 export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.freeze({
   "exec.approvalRequest": "code execution",
@@ -50,7 +49,7 @@ export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.fre
   "federation.preflightRequest": "a federated preflight",
   "federation.scheduleRequest": "a federated free/busy request",
   "federation.consentRequest": "a federated query",
-  // Not ConsentBroker subclasses either: the quorum aggregator and the delegated-approval broker.
+  // Not ConsentBroker subclasses: the quorum aggregator and the delegated-approval broker.
   "federation.quorumRequest": "a quorum approval",
   "federation.approvalRequest": "a delegated approval",
 });

@@ -311,10 +311,11 @@ export async function tryDispatchFederationRpc(
   const idStore = ctx.options.identityStore;
   const idIssuer = ctx.options.identityIssuer;
   const idGrace = ctx.options.identityGraceSeconds ?? 0;
+  const consentTimeoutMs = (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000;
   try {
     const out = await dispatchFederationRpc(method, params, {
       db: index.getDatabase(),
-      consentTimeoutMs: (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000,
+      consentTimeoutMs,
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
       discovery,
       pairing,
@@ -341,11 +342,9 @@ export async function tryDispatchFederationRpc(
                 new NamespaceStore(index.getDatabase()).getActiveGrant(ns, peerId) !== undefined,
               resolveCommand: (ns: string) =>
                 loadNimbusPreflightFromConfigDir(ctx.options.configDir as string).get(ns),
-              requestApproval: (input) =>
-                preflightConsent.request(
-                  input,
-                  (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000,
-                ),
+              requestApproval: (input, end) =>
+                preflightConsent.requestVerdict(input, end.ms, end.gone),
+              approvalWindowMs: consentTimeoutMs,
               runCommand: defaultRunCommand,
               audit: (e) => appendPreflightAudit(index.getDatabase(), e),
             },

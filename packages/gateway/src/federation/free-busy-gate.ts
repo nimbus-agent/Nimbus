@@ -1,8 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
+import type { QuestionEnd } from "../util/question-end.ts";
 import { buildReply, type FreeBusyReply, validateWindow } from "./_lib/free-busy-blocks.ts";
 import { calendarReadiness, readBusyBlocks } from "./_lib/free-busy-read.ts";
 import type { FreeBusyLimiter } from "./free-busy-limiter.ts";
+import { questionWindowMs, WAY_BACK_MS } from "./question-window.ts";
 import type { ScheduleApprovalInput } from "./schedule-consent-broker.ts";
 
 /**
@@ -19,7 +22,7 @@ import type { ScheduleApprovalInput } from "./schedule-consent-broker.ts";
  * all return the same `declined`; it is distinguishable from an empty calendar (which answers `ok`
  * with all-free blocks) on purpose: a refusal that read as "free all week" would make a peer book
  * over a meeting the owner simply did not want to disclose. `declined` carries no information about
- * the owner's events.
+ * the owner's events. The audit log keeps a denial (`declined`) and silence (`no_answer`) apart.
  */
 export type FreeBusyWireError =
   | "declined"
@@ -34,23 +37,33 @@ export type FreeBusyResult =
 export interface FreeBusyGateCtx {
   readonly db: Database;
   readonly limiter: FreeBusyLimiter;
-  /** The LOCAL owner's approval of one request (ScheduleConsentBroker.request). */
-  readonly requestApproval: (input: ScheduleApprovalInput) => Promise<boolean>;
+  /** The LOCAL owner's answer to one request (ScheduleConsentBroker.requestVerdict), until `end`. */
+  readonly requestApproval: (
+    input: ScheduleApprovalInput,
+    end: QuestionEnd,
+  ) => Promise<ApprovalVerdict>;
+  /** How long the owner has to answer; less when the asker does not wait that long. */
+  readonly approvalWindowMs: number;
   readonly now?: () => number;
   /** I18: when identity is enabled, the operator must be valid to serve. */
   readonly identity?: { readonly enabled: boolean; readonly isOperatorValid: () => boolean };
 }
 
-/** `peerId` is the NaCl-authenticated session id (I17/R1); `fromMs`/`toMs` are untrusted. */
+/** `peerId` is the NaCl-authenticated session id (I17/R1); `fromMs`/`toMs`/`waitMs` are untrusted. */
 export interface InboundFreeBusy {
   readonly peerId: string;
   readonly fromMs: unknown;
   readonly toMs: unknown;
+  /** How long the asker says it waits (`questionWindowMs`). */
+  readonly waitMs?: unknown;
+  /** Fires when the asker hangs up: the question ends, and no calendar is read for nobody. */
+  readonly gone?: AbortSignal | undefined;
 }
 
 type Decision =
   | "answered"
   | "declined"
+  | "no_answer"
   | "invalid"
   | "rate_limited"
   | "unavailable"
@@ -64,7 +77,7 @@ function audit(
 ): void {
   let hitlStatus: "approved" | "rejected" | "not_required" = "not_required";
   if (decision === "answered" || decision === "unavailable") hitlStatus = "approved";
-  else if (decision === "declined") hitlStatus = "rejected";
+  else if (decision === "declined" || decision === "no_answer") hitlStatus = "rejected";
   const fromMs = typeof q.fromMs === "number" ? q.fromMs : null;
   const toMs = typeof q.toMs === "number" ? q.toMs : null;
   // Counts and the window only: never an event field.
@@ -94,18 +107,17 @@ export async function answerFederatedFreeBusy(
     audit(ctx, q, "rate_limited");
     return { kind: "error", error: "rate_limited" };
   }
-  let approved: boolean;
+  let verdict: ApprovalVerdict;
   try {
-    approved = await ctx.requestApproval({
-      peerId: q.peerId,
-      fromMs: window.fromMs,
-      toMs: window.toMs,
-    });
+    verdict = await ctx.requestApproval(
+      { peerId: q.peerId, fromMs: window.fromMs, toMs: window.toMs },
+      { ms: questionWindowMs(ctx.approvalWindowMs, q.waitMs, WAY_BACK_MS), gone: q.gone },
+    );
   } finally {
     ctx.limiter.release(q.peerId);
   }
-  if (!approved) {
-    audit(ctx, q, "declined");
+  if (verdict !== "approved" || q.gone?.aborted === true) {
+    audit(ctx, q, verdict === "denied" ? "declined" : "no_answer");
     return { kind: "error", error: "declined" };
   }
   // The operator session may have lapsed while the owner was deciding: check again before any read.

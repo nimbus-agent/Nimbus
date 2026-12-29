@@ -74,7 +74,8 @@ function call(p: Peer, port: number, link: LanLink, method = "federation.ping", 
     peerPubkey: p.host.publicKey,
     method,
     params: { a: 1 },
-    timeoutMs,
+    handshakeTimeoutMs: timeoutMs,
+    answerTimeoutMs: timeoutMs,
     link,
   });
 }
@@ -153,7 +154,7 @@ describe("sendFederatedOverWire - the v2 front", () => {
         peerPubkey: generateBoxKeypair().publicKey,
         method: "federation.ping",
         params: {},
-        timeoutMs: 2000,
+        answerTimeoutMs: 2000,
         link: { known: 2 },
       }),
     ).rejects.toThrow("run `nimbus team pair` again");
@@ -271,7 +272,7 @@ describe("sendFederatedOverWire - the v2 front", () => {
       peerPubkey: p.host.publicKey,
       method: "federation.ping",
       params: { blob },
-      timeoutMs: 20_000,
+      answerTimeoutMs: 20_000,
       link: { known: 2 },
     });
     expect(out).toEqual({ ok: true });
@@ -340,7 +341,7 @@ describe("sendFederatedOverWire - the v2 front", () => {
         peerPubkey: new Uint8Array(32),
         method: "m",
         params: {},
-        timeoutMs: 500,
+        answerTimeoutMs: 500,
         link: {
           known: 2,
         },

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { SCHEDULE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import {
   handleScheduleRequest,
   parseScheduleArgs,
@@ -213,7 +214,7 @@ describe("runTeamSchedule", () => {
       ),
     );
     expect(calls).toEqual(["session.declareKind", "scheduling.ask"]);
-    expect(seenTimeout).toBe(120_000);
+    expect(seenTimeout).toBe(SCHEDULE_RPC_TIMEOUT_MS);
     expect(code).toBe(1);
     expect(t.out.join("")).toContain("did not approve");
   });

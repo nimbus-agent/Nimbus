@@ -8,6 +8,7 @@ import {
 } from "./lan-client.ts";
 import { type BoxKeypair, generateBoxKeypair } from "./lan-crypto.ts";
 import { LanServer } from "./lan-server.ts";
+import { startStub } from "./testing/lan-v2.test-helpers.ts";
 import { fakePairing } from "./testing/pairing-fakes.ts";
 
 const cleanups: Array<() => void | Promise<void>> = [];
@@ -27,15 +28,17 @@ interface Peer {
   calls: string[];
 }
 
-async function newServer(): Promise<{ peer: Peer; port: number }> {
+async function newServer(
+  answer: (method: string) => Promise<unknown> = (method) => Promise.resolve({ ok: method }),
+): Promise<{ peer: Peer; port: number }> {
   const peer: Peer = { host: generateBoxKeypair(), client: generateBoxKeypair(), calls: [] };
   const server = new LanServer({
     bind: "127.0.0.1",
     port: 0,
     hostKeypair: peer.host,
-    onMessage: async (method) => {
+    onMessage: (method) => {
       peer.calls.push(method);
-      return { ok: method };
+      return answer(method);
     },
     isKnownPeer: () => ({ peerId: "peer:c", writeAllowed: false, protoVersion: 1 }),
     registerPeer: () => "peer:c",
@@ -45,6 +48,19 @@ async function newServer(): Promise<{ peer: Peer; port: number }> {
   await server.start();
   cleanups.push(() => server.stop());
   return { peer, port: (server.listenAddr() as { port: number }).port };
+}
+
+/** A latch that counts the calls it would end if it were tripped now. */
+class CountingLatch extends PanicLatch {
+  open = 0;
+  override onTrip(end: () => void): () => void {
+    this.open++;
+    const off = super.onTrip(end);
+    return () => {
+      this.open--;
+      off();
+    };
+  }
 }
 
 /** A raw listener that only counts the connections it accepts. */
@@ -73,7 +89,7 @@ function call(peer: Peer, port: number, link: LanLink = { known: 2 }) {
     peerPubkey: peer.host.publicKey,
     method: "federation.ping",
     params: {},
-    timeoutMs: 2000,
+    answerTimeoutMs: 2000,
     link,
   });
 }
@@ -102,6 +118,47 @@ describe("outbound LAN client under the panic latch", () => {
     await expect(call(peer, port, link)).rejects.toThrow("panic_latched");
     await Bun.sleep(30);
     expect(peer.calls).toEqual([]);
+  });
+
+  test("a latch tripped while a colleague is deciding ends the call at once", async () => {
+    const latch = bind(new PanicLatch());
+    const asked = Promise.withResolvers<void>();
+    const { peer, port } = await newServer(async () => {
+      asked.resolve();
+      await Bun.sleep(1500);
+      return { ok: "too late" };
+    });
+    const started = Date.now();
+    const answer = call(peer, port);
+    await asked.promise;
+    latch.trip();
+    await expect(answer).rejects.toThrow("panic_latched");
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test("a latch tripped while the handshake is unanswered ends the call at once", async () => {
+    const latch = bind(new PanicLatch());
+    const reached = Promise.withResolvers<void>();
+    const silent = startStub(() => reached.resolve());
+    cleanups.push(() => silent.stop());
+    const peer = { host: generateBoxKeypair(), client: generateBoxKeypair(), calls: [] };
+    const started = Date.now();
+    const answer = call(peer, silent.port);
+    await reached.promise;
+    latch.trip();
+    await expect(answer).rejects.toThrow("panic_latched");
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  test("a finished call, answered or failed, leaves nothing behind for the latch to end", async () => {
+    const latch = new CountingLatch();
+    bind(latch);
+    const { peer, port } = await newServer();
+    await call(peer, port);
+    expect(latch.open).toBe(0);
+    const refused = countingListener();
+    await expect(call(peer, refused.port)).rejects.toThrow();
+    expect(latch.open).toBe(0);
   });
 
   test("a tripped latch refuses an outbound pairing before any socket opens", async () => {

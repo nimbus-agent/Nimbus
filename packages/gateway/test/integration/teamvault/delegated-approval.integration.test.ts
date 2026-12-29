@@ -48,7 +48,7 @@ test("a delegated HITL approval is recorded in BOTH the owner's and the delegate
     notify: () => {},
     delegateApproval: async () => {
       bPrompted += 1;
-      return true; // B's human approves
+      return "approved"; // B's human approves
     },
   });
   await bBuilt.lanServer.start();
@@ -94,6 +94,7 @@ test("a delegated HITL approval is recorded in BOTH the owner's and the delegate
       store: aStore,
       index: aIndex,
       selfIdentity: askerKp,
+      consentTimeoutMs: 30_000,
     });
     const exec = new ToolExecutor(
       consent,

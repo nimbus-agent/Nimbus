@@ -1,5 +1,5 @@
 import type { Socket } from "bun";
-import { assertNotPanicLatched, type PanicLatch } from "../panic/panic-latch.ts";
+import { assertNotPanicLatched, PANIC_LATCHED, type PanicLatch } from "../panic/panic-latch.ts";
 import type { BoxKeypair } from "./lan-crypto.ts";
 import { outboundPairHandshake as pairHandshake } from "./lan-pair-client.ts";
 import { createInitiatorHandshake, MAX_RECORD_FRAME } from "./lan-session.ts";
@@ -14,7 +14,8 @@ export { makeFrameReader, writeFrame };
  * initiator through {@link outboundPairHandshake}; `panic/panic-latch.test.ts` holds both single),
  * and every holder of the identity keypair (peer fan-out, delegated requests, federation RPCs, the
  * agents fan-out, share delivery, pairing) reaches the wire only through it. So binding the latch
- * here makes each of them refuse once panic has run, whatever keypair it captured at boot.
+ * here makes each of them refuse once panic has run, whatever keypair it captured at boot, and ends
+ * the calls that are open when it runs: a colleague may be deciding for minutes.
  *
  * Module-level because the senders are plain functions handed around as DI defaults. Production
  * assembly binds the one gateway latch (`platform/assemble/panic-latch-boot.ts`); unbound means
@@ -57,6 +58,12 @@ export interface LanLink {
 export const NO_REPLY_HINT =
   "lan-client: no reply: the peer may have been re-paired or reset (run `nimbus team pair` again), or it runs a version from before LAN forward secrecy, whose old wire this version no longer speaks (upgrade that peer to the same release or newer)";
 
+/** The two limits of an exchange: the second clock starts when the first one's work is done. */
+interface ExchangeLimits {
+  readonly handshakeMs: number;
+  readonly answerMs: number;
+}
+
 /**
  * One v2 exchange: Noise IK handshake, then the request as records, then records until the reply
  * message is whole. Resolves with the reply message bytes. Only a failure BEFORE message 2 arrives
@@ -68,7 +75,7 @@ function exchangeV2(
   selfKp: BoxKeypair,
   peerPubkey: Uint8Array,
   request: Uint8Array,
-  timeoutMs: number,
+  limits: ExchangeLimits,
   onHandshake: () => void,
 ): Promise<Uint8Array> {
   return new Promise<Uint8Array>((resolve, reject) => {
@@ -77,27 +84,24 @@ function exchangeV2(
     let session: ReturnType<typeof handshake.finish> | undefined;
     let settled = false;
     let conn: Socket<undefined> | undefined;
+    let offPanic: (() => void) | undefined;
     const finish = (body: Uint8Array | undefined, err?: Error): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      offPanic?.();
       // Every terminal outcome closes the socket, so a peer that never answers cannot hold it open.
       conn?.end();
       if (err) reject(err);
       else resolve(body as Uint8Array);
     };
-    const timer = setTimeout(
-      () =>
-        finish(
-          undefined,
-          session === undefined
-            ? new Error(
-                "lan-client: handshake timeout (no reply from the peer; if it runs a version from before LAN forward secrecy, upgrade it)",
-              )
-            : new Error("lan-client: rpc timeout"),
-        ),
-      timeoutMs,
+    const failAfter = (ms: number, message: string): ReturnType<typeof setTimeout> =>
+      setTimeout(() => finish(undefined, new Error(message)), ms);
+    let timer = failAfter(
+      limits.handshakeMs,
+      "lan-client: handshake timeout (no reply from the peer; if it runs a version from before LAN forward secrecy, upgrade it)",
     );
+    offPanic = outboundPanicLatch?.onTrip(() => finish(undefined, new Error(PANIC_LATCHED)));
     const step = (socket: Socket<undefined>, frame: Uint8Array): boolean => {
       if (session === undefined) {
         session = handshake.finish(frame);
@@ -105,6 +109,9 @@ function exchangeV2(
         // A panic that landed while the handshake was in flight: send no request (the catch in
         // `data` settles the call with `panic_latched` and closes the socket).
         assertNotPanicLatched(outboundPanicLatch);
+        // The peer has proved who it is. From here on a person may be deciding.
+        clearTimeout(timer);
+        timer = failAfter(limits.answerMs, "lan-client: rpc timeout");
         for (const record of session.sealMessage(request)) writeFrame(socket, record);
         return false;
       }
@@ -159,7 +166,7 @@ function exchangeV2(
   });
 }
 
-/** The arguments of {@link sendFederatedOverWire}; `timeoutMs` defaults to the wire's handshake timeout. */
+/** The arguments of {@link sendFederatedOverWire}. */
 export type SendFederatedOverWireOptions = {
   readonly host: string;
   readonly port: number;
@@ -167,7 +174,13 @@ export type SendFederatedOverWireOptions = {
   readonly peerPubkey: Uint8Array;
   readonly method: string;
   readonly params: unknown;
-  readonly timeoutMs?: number | undefined;
+  /**
+   * How long to wait for the answer once the handshake is done. Required: only the caller knows
+   * whether a program or a person gives it (`federation/question-window.ts` names the limits).
+   */
+  readonly answerTimeoutMs: number;
+  /** How long the peer has to prove who it is; the wire's own limit unless given. */
+  readonly handshakeTimeoutMs?: number | undefined;
   readonly link: LanLink;
 };
 
@@ -180,9 +193,12 @@ export type SendFederatedOverWireOptions = {
 export async function sendFederatedOverWire(opts: SendFederatedOverWireOptions): Promise<unknown> {
   assertNotPanicLatched(outboundPanicLatch);
   const { host, port, selfKp, peerPubkey, method, params, link } = opts;
-  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const limits: ExchangeLimits = {
+    handshakeMs: opts.handshakeTimeoutMs ?? DEFAULT_TIMEOUT_MS,
+    answerMs: opts.answerTimeoutMs,
+  };
   const request = new TextEncoder().encode(JSON.stringify({ id: 1, method, params }));
-  const reply = await exchangeV2(host, port, selfKp, peerPubkey, request, timeoutMs, () => {
+  const reply = await exchangeV2(host, port, selfKp, peerPubkey, request, limits, () => {
     if (link.known === 1) link.onNegotiated?.(2);
   });
   const resp = JSON.parse(new TextDecoder().decode(reply)) as {

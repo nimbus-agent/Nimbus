@@ -4,6 +4,7 @@ import type { FederationAuditEntry } from "../../federation/audit-export.ts";
 import { exportFederationAudit } from "../../federation/audit-export.ts";
 import { mergeTeamAudit, type PeerAuditStream } from "../../federation/audit-merge.ts";
 import { lanLinkFor } from "../../federation/lan-link.ts";
+import { PERSON_ANSWER_MS, PROGRAM_ANSWER_MS } from "../../federation/question-window.ts";
 import { KnownNamespaceStore } from "../../index/known-namespace-store.ts";
 import type { LanPeerRow, LocalIndex } from "../../index/local-index.ts";
 import { sendFederatedOverWire } from "../lan-client.ts";
@@ -63,11 +64,13 @@ function requireAskTarget(
 
 /** One request to a paired peer, at the address and over the link its row names. */
 function sendToPeer(
+  ctx: FederationRpcContext,
   target: { row: LanPeerRow; selfIdentity: BoxKeypair; index: LocalIndex },
   method: string,
   params: Record<string, unknown>,
-  send: typeof sendFederatedOverWire = sendFederatedOverWire,
+  answerTimeoutMs: number,
 ): Promise<unknown> {
+  const send = ctx.sendOverWire ?? sendFederatedOverWire;
   return send({
     host: target.row.host_ip as string,
     port: target.row.host_port as number,
@@ -75,6 +78,7 @@ function sendToPeer(
     peerPubkey: target.row.peer_pubkey,
     method,
     params,
+    answerTimeoutMs,
     link: lanLinkFor(target.row, target.index),
   });
 }
@@ -114,7 +118,13 @@ async function peerAuditStreams(
   if (index === undefined || selfIdentity === undefined) return [];
   const streams: PeerAuditStream[] = [];
   const fetchSlice = (row: LanPeerRow): Promise<unknown> =>
-    sendToPeer({ row, selfIdentity, index }, "federation.auditExport", exportParams);
+    sendToPeer(
+      ctx,
+      { row, selfIdentity, index },
+      "federation.auditExport",
+      exportParams,
+      PROGRAM_ANSWER_MS,
+    );
   for (const row of index.listLanPeers()) {
     if (row.host_ip === null || row.host_port === null) continue;
     try {
@@ -131,13 +141,15 @@ async function peerAuditStreams(
 }
 
 /**
- * Asker-side: look up the paired peer and send the federated query OVER THE WIRE.
+ * Asker-side: look up the paired peer and send the federated query OVER THE WIRE. The peer's owner
+ * may have to agree first, so this waits minutes. It does not say how long (`waitMs`): the peer keeps
+ * the question open and remembers the answer, so a yes after this gave up serves the next query.
  */
 export async function askNamespace(
   ctx: FederationRpcContext,
   rec: Record<string, unknown>,
 ): Promise<unknown> {
-  const { row, selfIdentity, index } = requireAskTarget(ctx, rec);
+  const target = requireAskTarget(ctx, rec);
   const namespace = requireString(rec, "namespace");
   const body: Record<string, unknown> = {
     namespace,
@@ -146,15 +158,10 @@ export async function askNamespace(
       ? { types: rec["types"].filter((t): t is string => typeof t === "string") }
       : {}),
   };
-  const result = await sendToPeer(
-    { row, selfIdentity, index },
-    "federation.query",
-    body,
-    ctx.sendOverWire ?? sendFederatedOverWire,
-  );
+  const result = await sendToPeer(ctx, target, "federation.query", body, PERSON_ANSWER_MS);
   // Asker-side cache (V38): record the namespace only when the peer actually answered.
   if ((result as { kind?: string }).kind === "ok") {
-    new KnownNamespaceStore(ctx.db).record(row.peer_id, namespace, Date.now());
+    new KnownNamespaceStore(ctx.db).record(target.row.peer_id, namespace, Date.now());
   }
   return result;
 }
@@ -167,25 +174,26 @@ export async function askExpertise(
   rec: Record<string, unknown>,
 ): Promise<unknown> {
   const target = requireAskTarget(ctx, rec);
-  return sendToPeer(target, "federation.expertise", {
-    query: requireString(rec, "query"),
-    purpose: requireString(rec, "purpose"),
-  });
+  const params = { query: requireString(rec, "query"), purpose: requireString(rec, "purpose") };
+  return sendToPeer(ctx, target, "federation.expertise", params, PROGRAM_ANSWER_MS);
 }
 
 /**
  * Asker-side: ask the trust anchor (a paired peer) to run a team-vault tool OVER THE WIRE. The
- * anchor answers via federation.invoke (I19). Local-only entrypoint (forbidden over LAN, I5).
+ * anchor answers via federation.invoke (I19); approvers may have to vote first, so this waits
+ * minutes and says so, and the vote there ends in time. Local-only entrypoint (forbidden over LAN, I5).
  */
 export async function askInvoke(
   ctx: FederationRpcContext,
   rec: Record<string, unknown>,
 ): Promise<unknown> {
   const target = requireAskTarget(ctx, rec);
-  return sendToPeer(target, "federation.invoke", {
+  const params = {
     entry: requireString(rec, "entry"),
     toolId: requireString(rec, "toolId"),
     purpose: requireString(rec, "purpose"),
     args: rec["args"],
-  });
+    waitMs: PERSON_ANSWER_MS,
+  };
+  return sendToPeer(ctx, target, "federation.invoke", params, PERSON_ANSWER_MS);
 }

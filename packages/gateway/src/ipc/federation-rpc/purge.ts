@@ -14,7 +14,8 @@ import { type FederationRpcContext, requireString } from "./context.ts";
  * never trusted from the request body. On denial/timeout → { kind: "error", error: "purge_denied" }
  * and zero deletions. On approval → delete the user's local contributions, sign a DeletionRecord
  * with this gateway's Ed25519 anchor key, and return { kind: "ok", record, sig }. Either outcome is
- * audited (decision only; no user content).
+ * audited (decision only; no user content); a no and silence are told apart there. When the peer
+ * hangs up nothing is deleted either: the signed receipt could not reach it.
  */
 export async function purgeForPeer(
   ctx: FederationRpcContext,
@@ -24,27 +25,31 @@ export async function purgeForPeer(
   const externalId = requireString(rec, "externalId");
 
   // Step 1 (HITL, no auto-exec): ask the LOCAL operator. The consent broker broadcasts
-  // federation.consentRequest to local clients and resolves on federation.consentRespond; the
-  // TTL safety-net denies on no answer. Purpose names the destructive action so the operator
+  // federation.consentRequest to local clients and resolves on federation.consentRespond; no
+  // answer in time deletes nothing. Purpose names the destructive action so the operator
   // sees what they are approving. role:"purge" disambiguates from query consent prompts.
-  const decision = await federationConsent.request(
+  const verdict = await federationConsent.requestVerdict(
     {
       peerId,
       namespace: `gdpr-purge:${externalId}`,
       purpose: `Erase all federated contributions from ${peerId} (GDPR purge)`,
       role: "purge",
     },
-    ctx.consentTimeoutMs + 5000,
+    ctx.consentTimeoutMs,
+    ctx.gone,
   );
 
-  if (decision !== "approved") {
-    // Denial / timeout: delete NOTHING. Audit the refusal (no user content).
+  if (verdict !== "approved" || ctx.gone?.aborted === true) {
+    // Denial / no answer / the peer is gone: delete NOTHING. Audit the refusal (no user content).
     appendAuditEntry(ctx.db, {
       actionType: "federation.purge",
       hitlStatus: "rejected",
       actionJson: JSON.stringify({ method: "federation.purge" }),
       timestamp: Date.now(),
-      federationJson: JSON.stringify({ peer_id: peerId, decision: "denied" }),
+      federationJson: JSON.stringify({
+        peer_id: peerId,
+        decision: verdict === "denied" ? "denied" : "no_answer",
+      }),
     });
     return { kind: "error", error: "purge_denied" } as const;
   }

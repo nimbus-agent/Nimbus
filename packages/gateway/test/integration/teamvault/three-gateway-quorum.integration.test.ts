@@ -97,6 +97,7 @@ test("a single approval stays locked; two distinct approvals unlock the team too
         purpose: "teardown",
         args: {},
       },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     }) as Promise<WireInvokeResult>;
 

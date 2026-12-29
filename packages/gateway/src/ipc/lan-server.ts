@@ -36,7 +36,16 @@ export interface LanServerOptions {
   bind: string;
   port: number;
   hostKeypair: BoxKeypair;
-  onMessage: (method: string, params: unknown, peer: LanPeerMatch) => Promise<unknown>;
+  /**
+   * Answers one request. `gone` fires when the peer's connection closes, so an answer that waits for a
+   * person can end: nobody is asked, and nothing is run, for a peer that hung up.
+   */
+  onMessage: (
+    method: string,
+    params: unknown,
+    peer: LanPeerMatch,
+    gone: AbortSignal,
+  ) => Promise<unknown>;
   isKnownPeer: (pubkey: Uint8Array) => LanPeerMatch | null;
   /** `protoVersion` is 2 for an XXpsk0 pairing (D-FS-17), the only way a peer is registered. */
   registerPeer: (pubkey: Uint8Array, peerIp: string, protoVersion?: 1 | 2) => string;
@@ -91,6 +100,8 @@ interface SessionState extends PairHost {
   /** D-FS-11: closes a socket that never finishes its handshake. */
   handshakeTimer?: ReturnType<typeof setTimeout> | undefined;
   peerIp: string;
+  /** Aborted when the socket closes, whoever closed it: the `gone` signal of its requests. */
+  gone: AbortController;
   buffer: Uint8Array;
   /** Every write and end goes through this; Bun's raw `write()` drops what the kernel refuses. */
   writer: QueuedSocketWriter;
@@ -115,6 +126,7 @@ export class LanServer {
             socket.data = {
               mode: "unknown",
               peerIp: socket.remoteAddress,
+              gone: new AbortController(),
               buffer: new Uint8Array(0),
               writer: createQueuedSocketWriter(socket),
             };
@@ -126,12 +138,8 @@ export class LanServer {
           data: (socket, chunk) => {
             void this.handleChunk(socket, chunk);
           },
-          close: (socket) => {
-            clearTimeout(socket.data.handshakeTimer);
-          },
-          error: (socket) => {
-            clearTimeout(socket.data.handshakeTimer);
-          },
+          close: (socket) => this.connectionOver(socket),
+          error: (socket) => this.connectionOver(socket),
         },
       });
       this.unregisterListener = registerListener(() => {
@@ -161,6 +169,11 @@ export class LanServer {
     return { host: this.opts.bind, port: this.instance.port };
   }
 
+  private connectionOver(socket: Socket<SessionState>): void {
+    clearTimeout(socket.data.handshakeTimer);
+    socket.data.gone.abort();
+  }
+
   private async handleChunk(socket: Socket<SessionState>, chunk: Uint8Array): Promise<void> {
     // A terminal decision ends the socket only once its last reply has drained, so input can still
     // arrive in between. Nothing after that decision may be parsed: a rejected session must not go
@@ -181,8 +194,9 @@ export class LanServer {
 
   private async drainFrames(socket: Socket<SessionState>): Promise<void> {
     while (socket.data.buffer.length >= 4) {
-      // Re-checked every pass: the previous frame (or an await inside it) may have ended the session.
-      if (socket.data.writer.isEnding()) return;
+      // Re-checked every pass: the previous frame (or an await inside it) may have ended the session,
+      // and the peer may have hung up while a person was asked: what it still had queued is dropped.
+      if (socket.data.writer.isEnding() || socket.data.gone.signal.aborted) return;
       const payload = this.takeFrame(socket);
       if (payload === undefined) return;
 
@@ -400,7 +414,8 @@ export class LanServer {
       socket.data.writer.end();
       return;
     }
-    const response = await this.answerRpc(request.id, request.method, request.params, peer);
+    const { id, method, params } = request;
+    const response = await this.answerRpc(id, method, params, peer, socket.data.gone.signal);
     this.writeV2Reply(socket, session, response);
   }
 
@@ -409,6 +424,7 @@ export class LanServer {
     method: string,
     params: unknown,
     peer: LanPeerMatch,
+    gone: AbortSignal,
   ): Promise<{
     id: string | number | undefined;
     result?: unknown;
@@ -420,7 +436,7 @@ export class LanServer {
       if (caughtHoneytoken(params, "peer", method)) {
         return { id, error: { code: "ERR_INTERNAL", message: "Internal error" } };
       }
-      return { id, result: await this.opts.onMessage(method, params, peer) };
+      return { id, result: await this.opts.onMessage(method, params, peer, gone) };
     } catch (err) {
       if (err instanceof LanError) {
         return { id, error: { code: `ERR_${String(err.rpcCode)}`, message: err.message } };

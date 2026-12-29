@@ -62,7 +62,8 @@ test("payoff: upstream sends a preflight to a downstream owner over the wire —
         ns === "project:zurich"
           ? { command: "bun", args: ["test"], cwd: "/srv/zurich", timeoutSeconds: 60 }
           : undefined,
-      requestApproval: async () => approve,
+      requestApproval: async () => (approve ? "approved" : "denied"),
+      approvalWindowMs: 5000,
       runCommand: async (cfg) => {
         runs += 1;
         commandRan = cfg.command;
@@ -98,6 +99,7 @@ test("payoff: upstream sends a preflight to a downstream owner over the wire —
         peerPubkey: bIdentity.publicKey,
         method: "federation.preflight",
         params: body,
+        answerTimeoutMs: 5000,
         link: { known: 1 },
       }) as Promise<WirePreflight>;
 

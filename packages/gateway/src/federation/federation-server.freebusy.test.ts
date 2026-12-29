@@ -6,6 +6,7 @@ import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { outboundPairHandshake, sendFederatedOverWire } from "../ipc/lan-client.ts";
 import { generateBoxKeypair } from "../ipc/lan-crypto.ts";
 import { generatePairingCode } from "../ipc/lan-pairing.ts";
+import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
 import { BLOCK_MS, floorToBlock } from "./_lib/free-busy-blocks.ts";
 import { buildFederationLanServer, type FederationLanServer } from "./federation-server.ts";
 import { FreeBusyLimiter } from "./free-busy-limiter.ts";
@@ -28,7 +29,10 @@ async function failure(p: Promise<unknown>): Promise<string> {
 
 const LINK = { known: 1 } as const;
 
-async function boot(opts: { approve?: (() => Promise<boolean>) | undefined; configured: boolean }) {
+async function boot(opts: {
+  approve?: (() => Promise<ApprovalVerdict>) | undefined;
+  configured: boolean;
+}) {
   const db = new Database(":memory:");
   runIndexedSchemaMigrations(db, LocalIndex.SCHEMA_VERSION);
   const index = new LocalIndex(db);
@@ -72,8 +76,9 @@ async function boot(opts: { approve?: (() => Promise<boolean>) | undefined; conf
             limiter: new FreeBusyLimiter(),
             requestApproval: async (input) => {
               requests.push(input);
-              return opts.approve === undefined ? true : opts.approve();
+              return opts.approve === undefined ? "approved" : opts.approve();
             },
+            approvalWindowMs: 1000,
           },
         }
       : {}),
@@ -93,6 +98,7 @@ async function boot(opts: { approve?: (() => Promise<boolean>) | undefined; conf
       peerPubkey: identity.publicKey,
       method,
       params,
+      answerTimeoutMs: 5000,
       link: LINK,
     });
   return { db, from, send, requests, askerPeerId };
@@ -116,7 +122,7 @@ test("a paired peer's request reaches the gate with the authenticated id and get
 });
 
 test("a denial by the owner reaches the peer as the fixed refusal", async () => {
-  const { from, send } = await boot({ configured: true, approve: async () => false });
+  const { from, send } = await boot({ configured: true, approve: async () => "denied" });
   expect(await send("federation.freeBusy", { fromMs: from, toMs: from + 4 * BLOCK_MS })).toEqual({
     kind: "error",
     error: "declined",

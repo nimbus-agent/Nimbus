@@ -198,6 +198,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       peerPubkey: bIdentity.publicKey,
       method: "federation.query",
       params: { namespace: NS, purpose: "review" },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     })) as WireQueryResult;
     expect(res.kind).toBe("ok");
@@ -230,6 +231,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       peerPubkey: bIdentity.publicKey,
       method: "federation.query",
       params: { namespace: NS, purpose: "snoop", types: ["email"] },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     })) as WireQueryResult;
     expect(undeclared.kind).toBe("ok");
@@ -253,6 +255,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       peerPubkey: bIdentity.publicKey,
       method: "federation.query",
       params: { namespace: NS, purpose: "review" },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     })) as WireQueryResult;
     expect(afterRevoke.kind).toBe("error");
@@ -280,6 +283,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       peerPubkey: bIdentity.publicKey,
       method: "federation.expertise",
       params: { query: "auth", purpose: "who-knows" },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     });
     expect(Object.keys(exp as object)).toEqual(["rank"]);
@@ -307,6 +311,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       peerPubkey: bIdentity.publicKey,
       method: "federation.query",
       params: { namespace: NS, purpose: "review" },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     })) as WireQueryResult;
     expect(timedOut.kind).toBe("error");
@@ -331,6 +336,7 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       peerPubkey: bIdentity.publicKey,
       method: "federation.query",
       params: { namespace: NS, purpose: "review", peerId: "peer:imposter" },
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     })) as WireQueryResult;
     expect(spoofed.kind).toBe("ok");

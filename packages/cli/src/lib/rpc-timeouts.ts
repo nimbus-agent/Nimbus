@@ -59,6 +59,22 @@ export const BATCH_RPC_TIMEOUT_MS = 6 * 60 * 60 * 1_000;
 export const INTERACTIVE_RPC_TIMEOUT_MS = 60 * 60 * 1_000;
 
 /**
+ * A person at a COLLEAGUE's computer has to answer. Here the Gateway itself waits for them, gives up
+ * first and says why (`packages/gateway/src/federation/question-window.ts`: 10 minutes for a query or a
+ * shared tool, 40 for a preflight, whose command may run for 30), so the CLI waits a minute longer.
+ */
+export const COLLEAGUE_RPC_TIMEOUT_MS = 11 * 60 * 1_000;
+
+/** The wait for the brief of `nimbus preflight`; see {@link COLLEAGUE_RPC_TIMEOUT_MS}. */
+export const PREFLIGHT_BRIEF_TIMEOUT_MS = 41 * 60 * 1_000;
+
+/**
+ * `nimbus team schedule`: the Gateway waits its own `consent_timeout_seconds` (an hour at most, which
+ * the CLI does not know) plus 15 seconds.
+ */
+export const SCHEDULE_RPC_TIMEOUT_MS = 62 * 60 * 1_000;
+
+/**
  * Build an `IPCClient`, applying `requestTimeoutMs` only when one is supplied.
  *
  * The conditional matters under `exactOptionalPropertyTypes`: passing

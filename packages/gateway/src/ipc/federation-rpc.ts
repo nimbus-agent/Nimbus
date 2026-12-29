@@ -13,6 +13,7 @@ import { preflightConsent } from "../federation/preflight-consent-broker.ts";
 import { answerFederatedPreflight, type PreflightGateCtx } from "../federation/preflight-gate.ts";
 import type { ConsentPrompter } from "../federation/query-gate.ts";
 import { answerFederatedQuery } from "../federation/query-gate.ts";
+import { questionWindowMs, TOOL_RUN_MS, WAY_BACK_MS } from "../federation/question-window.ts";
 import { probeResourceRecency } from "../federation/resource-probe.ts";
 import type {
   ExpertiseRequest,
@@ -54,11 +55,15 @@ function parseFilters(raw: unknown): NamespaceFilter[] {
 /** Routes consent round-trips through the broker singleton.
  *  The broker broadcasts federation.consentRequest itself (via its setBroadcast channel) and
  *  resolves when the owner calls federation.consentRespond.
- *  The broker TTL is longer than the gate's own consentTimeoutMs so the gate's
- *  timeout (→ timeout_waiting_for_consent) wins on no-response; the broker TTL is a belt-and-
- *  suspenders cleanup, never the primary timer. */
+ *  The broker and the gate give up together, after consentTimeoutMs: a later answer finds nothing
+ *  waiting, and silence is a timeout (→ timeout_waiting_for_consent), never remembered as a no.
+ *  The question stays open when the peer hangs up, unlike the others: the owner's answer is
+ *  remembered, so the peer's next query has it. */
 function makePrompter(ctx: FederationRpcContext): ConsentPrompter {
-  return (input) => federationConsent.request(input, ctx.consentTimeoutMs + 5000);
+  return async (input) => {
+    const verdict = await federationConsent.requestVerdict(input, ctx.consentTimeoutMs);
+    return verdict === "no_answer" ? "timeout" : verdict;
+  };
 }
 
 export async function dispatchFederationRpc(
@@ -210,6 +215,8 @@ export async function dispatchFederationRpc(
         ref: requireString(rec, "ref"),
         changedSurface,
         purpose: requireString(rec, "purpose"),
+        waitMs: rec["waitMs"],
+        gone: ctx.gone,
       });
     },
     // The LOCAL owner's approval response for a pending inbound preflight (broker is local-only
@@ -252,10 +259,16 @@ export async function dispatchFederationRpc(
           db: ctx.db,
           store: new TeamVaultStore(ctx.db),
           quorumFor: tv.quorumFor,
+          // The votes end with the rule's window, or earlier when the peer waits less or hangs up.
           runQuorum: (rule) =>
             quorumCoordinator.collect({
               approvers: rule.approvers,
-              windowMs: rule.windowSeconds * 1000,
+              windowMs: questionWindowMs(
+                rule.windowSeconds * 1000,
+                rec["waitMs"],
+                TOOL_RUN_MS + WAY_BACK_MS,
+              ),
+              gone: ctx.gone,
             }),
           runTool: tv.runTool,
           // I26/D20: a federated peer can NEVER trigger a connector write (warehouse/BI ∪ GitOps/ML)
@@ -278,6 +291,7 @@ export async function dispatchFederationRpc(
           toolId: requireString(rec, "toolId"),
           purpose: requireString(rec, "purpose"),
           args: rec["args"],
+          gone: ctx.gone,
         },
       );
     },
@@ -310,12 +324,19 @@ export async function dispatchFederationRpc(
     // Delegate-side: an owner routes a HITL approval to this peer (I20). `peerId` is the OWNER's
     // forced authenticated id (I17/R1). The delegate decides locally and AUDITS its own decision on
     // THIS gateway (so the approval is recorded in both the owner's and the delegate's logs).
+    // `outcome` tells the owner's gateway whether the delegate said no or nobody answered: after
+    // silence the owner is asked themselves.
     "federation.requestApproval": async (p) => {
       const rec = asRecord(p);
       const actionType = requireString(rec, "actionType");
       const ownerPeerId = requireString(rec, "peerId");
-      const decide = ctx.delegateApproval ?? (() => Promise.resolve(false)); // no prompter → fail-closed deny
-      const approved = await decide({ actionType, ownerPeerId });
+      const end = {
+        ms: questionWindowMs(ctx.consentTimeoutMs, rec["waitMs"], WAY_BACK_MS),
+        gone: ctx.gone,
+      };
+      const verdict =
+        (await ctx.delegateApproval?.({ actionType, ownerPeerId }, end)) ?? "no_answer";
+      const approved = verdict === "approved";
       // I4: `hitlStatus` is consent-gate-output-only — never written as approved/rejected outside
       // `executor.gate()`. This row records the *delegate's* answer to a federated request, not a
       // local HITL-gated action, so the row is `not_required` and the decision lives in
@@ -328,10 +349,10 @@ export async function dispatchFederationRpc(
         federationJson: JSON.stringify({
           peer_id: ownerPeerId,
           action_type: actionType,
-          decision: approved ? "approved" : "rejected",
+          decision: verdict === "denied" ? "rejected" : verdict,
         }),
       });
-      return { approved };
+      return { approved, outcome: verdict === "no_answer" ? "no_answer" : "answered" };
     },
     // Answerer-side GDPR purge (Slice 4, spec D11): the LOCAL operator approves before anything is deleted.
     "federation.purge": async (p) => purgeForPeer(ctx, asRecord(p)),

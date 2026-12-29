@@ -5,6 +5,7 @@
 import { confirm, isCancel } from "@clack/prompts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { SCHEDULE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 export const TEAM_SCHEDULE_USAGE =
@@ -14,8 +15,6 @@ export const TEAM_SCHEDULE_USAGE =
 
 const BLOCK_MS = 30 * 60 * 1000;
 const MAX_SLOTS_SHOWN = 20;
-/** The peer's owner may take a while to answer; this bounds how long this command waits. */
-const ASK_TIMEOUT_MS = 120_000;
 
 export type ScheduleArgs = {
   readonly peerId: string;
@@ -175,7 +174,7 @@ export async function runTeamSchedule(
         return runScheduleWith(argv, { ...io, call: (m, p) => c.call(m, p) });
       },
       undefined,
-      { requestTimeoutMs: ASK_TIMEOUT_MS },
+      { requestTimeoutMs: SCHEDULE_RPC_TIMEOUT_MS },
     );
   } catch (e) {
     io.err(`${e instanceof Error ? e.message : String(e)}

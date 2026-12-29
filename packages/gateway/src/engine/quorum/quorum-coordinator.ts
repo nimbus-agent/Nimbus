@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { notifyApprovalPending } from "../../util/approval-pending.ts";
+import { armQuestionEnd, pointlessToAsk } from "../../util/question-end.ts";
 
 export type QuorumOutcome = "approved" | "denied" | "failed";
 export interface QuorumResult {
@@ -10,13 +11,16 @@ export interface QuorumResult {
 export interface QuorumRequestOpts {
   readonly approvers: number;
   readonly windowMs: number;
+  /** Fires when the colleague who wants the tool hung up: the vote ends at once. */
+  readonly gone?: AbortSignal | undefined;
 }
 
 interface Pending {
   readonly need: number;
   readonly approved: Set<string>;
   readonly resolve: (r: QuorumResult) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  /** Calls off the end that is waiting for the votes. */
+  readonly answered: () => void;
 }
 
 export type QuorumBroadcast = (requestId: string) => void;
@@ -28,22 +32,16 @@ export class QuorumCoordinator {
   constructor(private readonly broadcast: QuorumBroadcast) {}
 
   collect(opts: QuorumRequestOpts): Promise<QuorumResult> {
+    const end = { ms: opts.windowMs, gone: opts.gone };
+    if (pointlessToAsk(end)) return Promise.resolve({ outcome: "failed", approvers: [] });
     const requestId = randomUUID();
     return new Promise<QuorumResult>((resolve) => {
-      const timer = setTimeout(() => {
-        const p = this.pending.get(requestId);
+      const approved = new Set<string>();
+      const answered = armQuestionEnd(end, () => {
         this.pending.delete(requestId);
-        resolve({ outcome: "failed", approvers: p ? [...p.approved] : [] });
-      }, opts.windowMs);
-      // NB: do NOT unref() this timer. The collect() promise resolves ONLY when this timer fires
-      // (timeout) or respond() clears it — unref'ing an awaited timer makes `bun test` spin/hang
-      // on Windows (the timer is the sole live handle, so it never fires). See memory.
-      this.pending.set(requestId, {
-        need: opts.approvers,
-        approved: new Set<string>(),
-        resolve,
-        timer,
+        resolve({ outcome: "failed", approvers: [...approved] });
       });
+      this.pending.set(requestId, { need: opts.approvers, approved, resolve, answered });
       this.broadcast(requestId);
       // A quorum vote is requested of the people at THIS gateway's subscribers (owner UI / approver
       // poll, answered via `nimbus team respond`) — raise the fixed-text consent hop.
@@ -56,14 +54,14 @@ export class QuorumCoordinator {
     const p = this.pending.get(requestId);
     if (p === undefined) return false;
     if (!approved) {
-      clearTimeout(p.timer);
+      p.answered();
       this.pending.delete(requestId);
       p.resolve({ outcome: "denied", approvers: [...p.approved] });
       return true;
     }
     p.approved.add(peerId); // Set dedupes — no double-count (I21).
     if (p.approved.size >= p.need) {
-      clearTimeout(p.timer);
+      p.answered();
       this.pending.delete(requestId);
       p.resolve({ outcome: "approved", approvers: [...p.approved] });
     }

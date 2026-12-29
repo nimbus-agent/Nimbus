@@ -93,7 +93,7 @@ describe("FS-A2 - replay", () => {
         peerPubkey: s.responder.publicKey,
         method: "federation.ping",
         params: { secret: SECRET_REQUEST },
-        timeoutMs: 1500,
+        answerTimeoutMs: 1500,
         link: { known: 2 },
       });
     } catch (e) {
@@ -130,7 +130,7 @@ describe("FS3 - the old wire is gone: a peer from before LAN forward secrecy is 
           peerPubkey: b.publicKey,
           method: "federation.ping",
           params: {},
-          timeoutMs: 1500,
+          answerTimeoutMs: 1500,
           link: {
             known,
           },

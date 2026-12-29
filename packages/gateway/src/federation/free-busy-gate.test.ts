@@ -2,6 +2,8 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
+import type { QuestionEnd } from "../util/question-end.ts";
 import { BLOCK_MS } from "./_lib/free-busy-blocks.ts";
 import { answerFederatedFreeBusy, type FreeBusyGateCtx } from "./free-busy-gate.ts";
 import { FreeBusyLimiter, MAX_PER_PEER_PER_HOUR } from "./free-busy-limiter.ts";
@@ -44,7 +46,8 @@ function ctx(over: Partial<FreeBusyGateCtx> = {}): FreeBusyGateCtx {
   return {
     db,
     limiter: new FreeBusyLimiter(),
-    requestApproval: async () => true,
+    requestApproval: async () => "approved",
+    approvalWindowMs: 30_000,
     now: () => NOW,
     ...over,
   };
@@ -160,7 +163,7 @@ describe("the owner approves each request", () => {
         requestApproval: async (input) => {
           asked += 1;
           expect(input).toEqual({ peerId: "peer:aa", fromMs: FROM, toMs: TO });
-          return false;
+          return "denied";
         },
       }),
     );
@@ -173,15 +176,58 @@ describe("the owner approves each request", () => {
     expect(row).toEqual({ action_type: "federation.freebusy.declined", hitl_status: "rejected" });
   });
 
+  test("nobody answered: the peer gets the same refusal, the audit log keeps it apart from a no", async () => {
+    event(at(0, 2));
+    const r = await ask(ctx({ requestApproval: async () => "no_answer" }));
+    expect(r).toEqual({ kind: "error", error: "declined" });
+    const row = db.query("SELECT action_type, hitl_status FROM audit_log").get();
+    expect(row).toEqual({ action_type: "federation.freebusy.no_answer", hitl_status: "rejected" });
+  });
+
+  test("the peer hung up between the owner's yes and the read: no calendar is read", async () => {
+    event(at(0, 2));
+    const gone = new AbortController();
+    const c = ctx({
+      requestApproval: async () => {
+        gone.abort();
+        return "approved";
+      },
+    });
+    const q = { peerId: "peer:aa", fromMs: FROM, toMs: TO, gone: gone.signal };
+    expect(await answerFederatedFreeBusy(c, q)).toEqual({ kind: "error", error: "declined" });
+    expect(db.query("SELECT action_type FROM audit_log").all()).toEqual([
+      { action_type: "federation.freebusy.no_answer" },
+    ]);
+  });
+
+  test("the owner is asked for the own window, or for less when the peer waits less", async () => {
+    const ends: QuestionEnd[] = [];
+    const c = ctx({
+      approvalWindowMs: 60_000,
+      requestApproval: async (_input, end) => {
+        ends.push(end);
+        return "denied";
+      },
+    });
+    const gone = new AbortController().signal;
+    const q = { peerId: "peer:aa", fromMs: FROM, toMs: TO };
+    await answerFederatedFreeBusy(c, q);
+    await answerFederatedFreeBusy(c, { ...q, waitMs: 45_000, gone });
+    expect(ends).toEqual([
+      { ms: 60_000, gone: undefined },
+      { ms: 40_000, gone },
+    ]);
+  });
+
   test("a denial is not an empty calendar: the one answers an error, the other all-free blocks", async () => {
-    const denied = await ask(ctx({ requestApproval: async () => false }));
+    const denied = await ask(ctx({ requestApproval: async () => "denied" }));
     const empty = await ask(ctx());
     expect(denied.kind).toBe("error");
     expect(empty.kind).toBe("ok");
   });
 
   test("a denial reveals nothing about events: the same refusal with and without events", async () => {
-    const deny = ctx({ requestApproval: async () => false, limiter: new FreeBusyLimiter() });
+    const deny = ctx({ requestApproval: async () => "denied", limiter: new FreeBusyLimiter() });
     const without = JSON.stringify(await ask(deny));
     event(at(0, 8));
     const withEvents = JSON.stringify(await ask({ ...deny, limiter: new FreeBusyLimiter() }));
@@ -195,7 +241,7 @@ describe("the owner approves each request", () => {
         identity: { enabled: true, isOperatorValid: () => false },
         requestApproval: async () => {
           asked += 1;
-          return true;
+          return "approved";
         },
       }),
     );
@@ -208,7 +254,7 @@ describe("the owner approves each request", () => {
     const c = ctx({
       requestApproval: async () => {
         asked += 1;
-        return true;
+        return "approved";
       },
     });
     for (const [f, t] of [
@@ -256,7 +302,7 @@ describe("operator identity is rechecked after the approval", () => {
         identity: { enabled: true, isOperatorValid: () => valid },
         requestApproval: async () => {
           valid = false;
-          return true;
+          return "approved";
         },
       }),
     );
@@ -266,21 +312,21 @@ describe("operator identity is rechecked after the approval", () => {
 
 describe("rate limits", () => {
   test("at most one open prompt per peer", async () => {
-    let release: (v: boolean) => void = () => {};
+    let release: (v: ApprovalVerdict) => void = () => {};
     const c = ctx({
       requestApproval: () =>
-        new Promise<boolean>((r) => {
+        new Promise<ApprovalVerdict>((r) => {
           release = r;
         }),
     });
     const first = ask(c);
     expect(await ask(c)).toEqual({ kind: "error", error: "rate_limited" });
-    release(true);
+    release("approved");
     expect((await first).kind).toBe("ok");
   });
 
   test("a peer gets at most six prompts an hour, declined ones included", async () => {
-    const c = ctx({ requestApproval: async () => false });
+    const c = ctx({ requestApproval: async () => "denied" });
     for (let i = 0; i < MAX_PER_PEER_PER_HOUR; i++) {
       expect(await ask(c)).toEqual({ kind: "error", error: "declined" });
     }

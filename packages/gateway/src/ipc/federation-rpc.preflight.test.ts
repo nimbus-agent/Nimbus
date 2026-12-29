@@ -13,7 +13,8 @@ function ctx(db: Database, over: Partial<FederationRpcContext> = {}): Federation
     preflight: {
       isPeerGranted: () => true,
       resolveCommand: () => ({ command: "bun", args: ["test"], cwd: "/x", timeoutSeconds: 60 }),
-      requestApproval: async () => true,
+      requestApproval: async () => "approved",
+      approvalWindowMs: 30_000,
       runCommand: async () => ({ passed: true, summary: "ok", durationMs: 1 }),
       audit: () => {},
     },

@@ -1,26 +1,40 @@
 import type { Database } from "bun:sqlite";
 import type { PreflightCommandConfig } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
+import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
+import type { QuestionEnd } from "../util/question-end.ts";
 import type { PreflightApprovalInput } from "./preflight-consent-broker.ts";
 import {
   type PreflightRunParams,
   type PreflightRunResult,
   runPreflightCommand,
 } from "./preflight-runner.ts";
+import { questionWindowMs, WAY_BACK_MS } from "./question-window.ts";
 
 const REF_RE = /^[A-Za-z0-9_./~^-]+$/;
 const SURFACE_SYMBOL_RE = /^[A-Za-z0-9_.:#/-]+$/;
 const MAX_SURFACE = 200;
 
-export type PreflightDecision = "answered" | "no_grant" | "not_configured" | "denied" | "invalid";
+export type PreflightDecision =
+  | "answered"
+  | "no_grant"
+  | "not_configured"
+  | "denied"
+  | "no_answer"
+  | "invalid";
 
 export interface PreflightGateCtx {
   /** True iff the peer holds an active grant on the namespace (NamespaceStore.getActiveGrant). */
   readonly isPeerGranted: (namespace: string, peerId: string) => boolean;
   /** Resolve the LOCAL config command for the namespace; undefined → not configured (fail-closed). */
   readonly resolveCommand: (namespace: string) => PreflightCommandConfig | undefined;
-  /** Local owner HITL approval (PreflightConsentBroker.request). */
-  readonly requestApproval: (input: PreflightApprovalInput) => Promise<boolean>;
+  /** Local owner HITL approval (PreflightConsentBroker.requestVerdict), asked until `end`. */
+  readonly requestApproval: (
+    input: PreflightApprovalInput,
+    end: QuestionEnd,
+  ) => Promise<ApprovalVerdict>;
+  /** How long the owner has to answer; less when the asker does not wait that long. */
+  readonly approvalWindowMs: number;
   /** Run the configured command in the sandbox (preflight-runner.runPreflightCommand). */
   readonly runCommand: (
     cfg: PreflightCommandConfig,
@@ -47,11 +61,18 @@ export interface InboundPreflight {
   readonly ref: string;
   readonly changedSurface: readonly string[];
   readonly purpose: string;
+  /** How long the asker says it waits, untrusted (`questionWindowMs`). */
+  readonly waitMs?: unknown;
+  /** Fires when the asker hangs up: the question ends, and a yes no longer runs anything. */
+  readonly gone?: AbortSignal | undefined;
 }
 
 export type PreflightResult =
   | { readonly kind: "ok"; readonly passed: boolean; readonly summary: string }
-  | { readonly kind: "error"; readonly error: "no_grant" | "not_configured" | "denied" };
+  | {
+      readonly kind: "error";
+      readonly error: "no_grant" | "not_configured" | "denied" | "no_answer";
+    };
 
 function validRequest(q: InboundPreflight): boolean {
   if (!REF_RE.test(q.ref)) return false;
@@ -85,15 +106,16 @@ export async function answerFederatedPreflight(
     ctx.audit({ decision: "not_configured", peerId: q.peerId, namespace: q.namespace });
     return { kind: "error", error: "not_configured" };
   }
-  const approved = await ctx.requestApproval({
-    peerId: q.peerId,
-    namespace: q.namespace,
-    ref: q.ref,
-    purpose: q.purpose,
-  });
-  if (!approved) {
-    ctx.audit({ decision: "denied", peerId: q.peerId, namespace: q.namespace });
-    return { kind: "error", error: "denied" };
+  const workMs = cfg.timeoutSeconds * 1000 + WAY_BACK_MS;
+  const verdict = await ctx.requestApproval(
+    { peerId: q.peerId, namespace: q.namespace, ref: q.ref, purpose: q.purpose },
+    { ms: questionWindowMs(ctx.approvalWindowMs, q.waitMs, workMs), gone: q.gone },
+  );
+  // A yes counts only while the asker is there: nothing runs for nobody.
+  const outcome = verdict === "approved" && q.gone?.aborted === true ? "no_answer" : verdict;
+  if (outcome !== "approved") {
+    ctx.audit({ decision: outcome, peerId: q.peerId, namespace: q.namespace });
+    return { kind: "error", error: outcome };
   }
   const result = await ctx.runCommand(cfg, { ref: q.ref, changedSurface: q.changedSurface });
   ctx.audit({
@@ -122,11 +144,12 @@ export function appendPreflightAudit(
   entry: { decision: PreflightDecision; peerId: string; namespace: string; durationMs?: number },
 ): void {
   // audit_log.hitl_status is CHECK-constrained to approved|rejected|not_required. `answered` ran
-  // after a local approval; `denied` was owner-rejected; the fail-closed pre-HITL decisions
-  // (no_grant / not_configured / invalid) never reached the gate → not_required.
+  // after a local approval; `denied` was owner-rejected, and `no_answer` is a prompt nobody answered
+  // (its own action type keeps the two apart); the fail-closed pre-HITL decisions (no_grant /
+  // not_configured / invalid) never reached the gate → not_required.
   let hitlStatus: "approved" | "rejected" | "not_required" = "not_required";
   if (entry.decision === "answered") hitlStatus = "approved";
-  else if (entry.decision === "denied") hitlStatus = "rejected";
+  else if (entry.decision === "denied" || entry.decision === "no_answer") hitlStatus = "rejected";
   appendAuditEntry(db, {
     actionType: `federation.preflight.${entry.decision}`,
     hitlStatus,

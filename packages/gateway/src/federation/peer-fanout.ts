@@ -4,9 +4,13 @@ import type { LanPeerRow, LocalIndex } from "../index/local-index.ts";
 import { sendFederatedOverWire } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { lanLinkFor } from "./lan-link.ts";
+import { PREFLIGHT_ANSWER_MS, PROGRAM_ANSWER_MS } from "./question-window.ts";
 import type { ExpertiseRank, FederatedItem } from "./types.ts";
 
 const FANOUT_CONCURRENCY = 5;
+
+/** A preflight's summary when its owner was asked and said nothing: it is not a refusal. */
+const NOBODY_ANSWERED = "nobody answered in time";
 
 export interface PeerFanoutDeps {
   readonly index: LocalIndex;
@@ -58,12 +62,13 @@ function gapForPeer(row: LanPeerRow, err: unknown): GapNote {
   return { category: "missing_connector", detail: `peer ${who}: ${msg}` };
 }
 
-/** One RPC to one paired, addressable peer, over its pinned link. */
+/** One RPC to one paired, addressable peer, over its pinned link; it has `answerTimeoutMs` to answer. */
 function callPeer(
   deps: PeerFanoutDeps,
   row: LanPeerRow,
   method: string,
   params: Record<string, unknown>,
+  answerTimeoutMs: number,
 ): Promise<unknown> {
   const send = deps.sendOverWire ?? sendFederatedOverWire;
   return send({
@@ -73,14 +78,16 @@ function callPeer(
     peerPubkey: row.peer_pubkey,
     method,
     params,
+    answerTimeoutMs,
     link: lanLinkFor(row, deps.index),
   });
 }
 
-/** Bounded-parallel map: at most FANOUT_CONCURRENCY in-flight; never rejects (errors map to gaps). */
+/** Bounded-parallel map: at most `atOnce` in-flight; never rejects (errors map to gaps). */
 async function runPool<T>(
   rows: LanPeerRow[],
   worker: (row: LanPeerRow) => Promise<{ ok: T } | { gap: GapNote }>,
+  atOnce: number = FANOUT_CONCURRENCY,
 ): Promise<{ perPeer: T[]; gaps: GapNote[] }> {
   const perPeer: T[] = [];
   const gaps: GapNote[] = [];
@@ -89,12 +96,12 @@ async function runPool<T>(
     while (cursor < rows.length) {
       const row = rows[cursor++];
       if (row === undefined) return;
-      const r = await worker(row); // NOSONAR S9382: pool lane - one peer at a time per lane is what caps in-flight peers at FANOUT_CONCURRENCY
+      const r = await worker(row); // NOSONAR S9382: pool lane - one peer at a time per lane is what caps in-flight peers at atOnce
       if ("ok" in r) perPeer.push(r.ok);
       else gaps.push(r.gap);
     }
   }
-  const lanes = Math.min(FANOUT_CONCURRENCY, rows.length);
+  const lanes = Math.min(atOnce, rows.length);
   await Promise.all(Array.from({ length: lanes }, () => pump()));
   return { perPeer, gaps };
 }
@@ -112,7 +119,7 @@ export async function fanOutQuery(
     async (row) => {
       const who = row.display_name ?? row.peer_id;
       try {
-        const result = (await callPeer(deps, row, "federation.query", body)) as {
+        const result = (await callPeer(deps, row, "federation.query", body, PROGRAM_ANSWER_MS)) as {
           kind?: string;
           response?: { items?: readonly FederatedItem[] };
           error?: string;
@@ -155,10 +162,13 @@ export async function fanOutExpertise(
     reachablePeers(deps.index).filter((row) => req.peerIds.includes(row.peer_id)),
     async (row) => {
       try {
-        const result = (await callPeer(deps, row, "federation.expertise", {
-          query: req.query,
-          purpose: req.purpose,
-        })) as { kind?: string; rank?: ExpertiseRank };
+        const result = (await callPeer(
+          deps,
+          row,
+          "federation.expertise",
+          { query: req.query, purpose: req.purpose },
+          PROGRAM_ANSWER_MS,
+        )) as { kind?: string; rank?: ExpertiseRank };
         // Defensive: treat a gated/error envelope as rank "none" (consistent with fanOutQuery).
         if ((result as { kind?: string }).kind === "error") {
           return {
@@ -247,10 +257,13 @@ export async function fanOutProbe(
   const { perPeer, gaps } = await runPool<PeerProbeResult>(addressable, async (row) => {
     const who = row.display_name ?? row.peer_id;
     try {
-      const result: unknown = await callPeer(deps, row, "federation.probe", {
-        resourceRef: req.resourceRef,
-        purpose: req.purpose,
-      });
+      const result: unknown = await callPeer(
+        deps,
+        row,
+        "federation.probe",
+        { resourceRef: req.resourceRef, purpose: req.purpose },
+        PROGRAM_ANSWER_MS,
+      );
       const answer = probeAnswer(result);
       if ("problem" in answer) {
         return { gap: { category: "missing_connector", detail: `peer ${who}: ${answer.problem}` } };
@@ -273,23 +286,35 @@ export async function fanOutProbe(
 /**
  * Blast-radius preflight fan-out (upstream). Each downstream owner answers `federation.preflight`
  * with a leak-proof `{ kind:"ok", passed, summary }` (after their LOCAL HITL approval) or a
- * `{ kind:"error", error }` (no_grant / not_configured / denied). A transport error becomes a gap —
- * a non-answering downstream is NEVER rendered as "safe to merge".
+ * `{ kind:"error", error }` (no_grant / not_configured / denied / no_answer). A transport error
+ * becomes a gap — a non-answering downstream is NEVER rendered as "safe to merge".
+ *
+ * An owner decides and then a test command runs, so each peer has a long time to answer, and all of
+ * them are asked at once: in lanes, the last ones would only be asked when the first were done.
  */
 export async function fanOutPreflight(
   deps: PeerFanoutDeps,
   req: { namespace: string; ref: string; changedSurface: readonly string[]; purpose: string },
 ): Promise<PeerFanoutOutcome<PeerPreflightResult>> {
+  const peers = reachablePeers(deps.index);
+  const params = {
+    namespace: req.namespace,
+    ref: req.ref,
+    changedSurface: [...req.changedSurface],
+    purpose: req.purpose,
+    waitMs: PREFLIGHT_ANSWER_MS,
+  };
   const { perPeer, gaps } = await runPool<PeerPreflightResult>(
-    reachablePeers(deps.index),
+    peers,
     async (row) => {
       try {
-        const r = (await callPeer(deps, row, "federation.preflight", {
-          namespace: req.namespace,
-          ref: req.ref,
-          changedSurface: [...req.changedSurface],
-          purpose: req.purpose,
-        })) as { kind?: string; passed?: boolean; summary?: string; error?: string };
+        const r = (await callPeer(
+          deps,
+          row,
+          "federation.preflight",
+          params,
+          PREFLIGHT_ANSWER_MS,
+        )) as { kind?: string; passed?: boolean; summary?: string; error?: string };
         if (r.kind === "ok") {
           return {
             ok: {
@@ -306,13 +331,14 @@ export async function fanOutPreflight(
             peerId: row.peer_id,
             displayName: row.display_name,
             status,
-            summary: r.error ?? "error",
+            summary: r.error === "no_answer" ? NOBODY_ANSWERED : (r.error ?? "error"),
           },
         };
       } catch (err) {
         return { gap: gapForPeer(row, err) };
       }
     },
+    peers.length,
   );
   perPeer.sort((a, b) => a.peerId.localeCompare(b.peerId));
   return { perPeer, gaps };

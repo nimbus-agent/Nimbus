@@ -119,7 +119,7 @@ function call(method: string, params: Record<string, unknown>): Promise<unknown>
     peerPubkey: bPub,
     method,
     params,
-    timeoutMs: 5000,
+    answerTimeoutMs: 5000,
     link: {
       known: 1,
     },
@@ -218,10 +218,12 @@ describe("delegated approval (I20): this gateway answers an owner's routed reque
     });
     expect(await call("federation.requestApproval", { actionType: "slack.message.post" })).toEqual({
       approved: true,
+      outcome: "answered",
     });
     answer = false;
     expect(await call("federation.requestApproval", { actionType: "slack.message.post" })).toEqual({
       approved: false,
+      outcome: "answered",
     });
     expect(prompts).toEqual([
       "Approve delegated action: slack.message.post?",

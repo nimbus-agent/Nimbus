@@ -12,6 +12,7 @@ describe("I24 — a federated preflight executes only behind the LOCAL owner's H
     let ran = 0;
     let cmdSeen = "";
     const base = {
+      approvalWindowMs: 30_000,
       isPeerGranted: () => true,
       resolveCommand: () => ({ command: "bun", args: ["test"], cwd: "/x", timeoutSeconds: 60 }),
       runCommand: async (cfg: { command: string }) => {
@@ -22,18 +23,19 @@ describe("I24 — a federated preflight executes only behind the LOCAL owner's H
       audit: () => {},
     };
     const req = { peerId: "p", namespace: "n", ref: "HEAD", changedSurface: [], purpose: "x" };
-    // denied → zero run
-    await answerFederatedPreflight({ ...base, requestApproval: async () => false }, req);
+    // denied, or nobody at the owner's screen → zero run
+    await answerFederatedPreflight({ ...base, requestApproval: async () => "denied" }, req);
+    await answerFederatedPreflight({ ...base, requestApproval: async () => "no_answer" }, req);
     expect(ran).toBe(0);
     // approved + a caller-supplied command field → only the configured command runs
-    await answerFederatedPreflight({ ...base, requestApproval: async () => true }, {
+    await answerFederatedPreflight({ ...base, requestApproval: async () => "approved" }, {
       ...req,
       ...({ command: "rm -rf /" } as object),
     } as never);
     expect(cmdSeen).toBe("bun");
     // no local config → not_configured, fail-closed
     const r = await answerFederatedPreflight(
-      { ...base, resolveCommand: () => undefined, requestApproval: async () => true },
+      { ...base, resolveCommand: () => undefined, requestApproval: async () => "approved" },
       req,
     );
     expect(r).toEqual({ kind: "error", error: "not_configured" });

@@ -139,7 +139,7 @@ export function buildFederationLanServer(deps: BuildFederationLanServerDeps): Fe
       });
       return peerId;
     },
-    onMessage: async (method, params, peer) => {
+    onMessage: async (method, params, peer, gone) => {
       // I17 / R1: the answering peerId is the NaCl-authenticated session id,
       // never the request body — force it from the authenticated peer context.
       const body =
@@ -156,12 +156,19 @@ export function buildFederationLanServer(deps: BuildFederationLanServerDeps): Fe
             ...deps.freeBusy,
             ...(deps.identityGuard === undefined ? {} : { identity: deps.identityGuard }),
           },
-          { peerId: peer.peerId, fromMs: body["fromMs"], toMs: body["toMs"] },
+          {
+            peerId: peer.peerId,
+            fromMs: body["fromMs"],
+            toMs: body["toMs"],
+            waitMs: body["waitMs"],
+            gone,
+          },
         );
       }
       const ctx: FederationRpcContext = {
         db: deps.db,
         consentTimeoutMs: deps.consentTimeoutMs,
+        gone,
         notify: deps.notify,
         discovery: deps.discovery ?? EMPTY_DISCOVERY,
         pairing: deps.pairing ?? EMPTY_PEER_PAIRING,
