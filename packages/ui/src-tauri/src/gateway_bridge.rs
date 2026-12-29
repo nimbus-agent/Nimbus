@@ -238,7 +238,10 @@ const DEFAULT_RPC_TIMEOUT: Duration = Duration::from_secs(30);
 /// bound would double as the user's think time. `migration.accept` (I46), `pack.install` (I47)
 /// and `data.delete` are here for the second reason alone: each resolves only once the owner
 /// answers the prompt it raises (a timed-out delete still ran: 2026-12-12 smoke pass).
+/// `connector.auth` waits for the owner's sign-in in the browser; the gateway ends that wait after
+/// five minutes itself.
 pub const NO_TIMEOUT_METHODS: &[&str] = &[
+    "connector.auth",
     "data.delete",
     "data.export",
     "identity.login",

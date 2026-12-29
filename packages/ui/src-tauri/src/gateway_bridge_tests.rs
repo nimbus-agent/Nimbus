@@ -146,6 +146,7 @@ fn allowlist_rejects_empty_and_unknown() {
 
 #[test]
 fn no_timeout_methods_contains_each_expected_method() {
+    assert!(is_no_timeout_method("connector.auth"));
     assert!(is_no_timeout_method("data.delete"));
     assert!(is_no_timeout_method("data.export"));
     assert!(is_no_timeout_method("identity.login"));
@@ -159,7 +160,7 @@ fn no_timeout_methods_contains_each_expected_method() {
 
 #[test]
 fn no_timeout_methods_exact_size() {
-    assert_eq!(NO_TIMEOUT_METHODS.len(), 7);
+    assert_eq!(NO_TIMEOUT_METHODS.len(), 8);
 }
 
 #[test]

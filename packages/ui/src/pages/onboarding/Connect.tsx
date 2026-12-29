@@ -1,8 +1,8 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { AtlassianForm } from "../../components/onboarding/AtlassianForm";
-import { TokenForm } from "../../components/onboarding/TokenForm";
+import { SignInBody } from "../../components/connectors/SignInBody";
 import { createIpcClient } from "../../ipc/client";
+import { signInThroughBrowser } from "../../onboarding/browser-sign-in";
 import {
   connectedIds,
   type Suggestion,
@@ -47,6 +47,7 @@ export function Connect(): ReactNode {
   const [suggestions, setSuggestions] = useState<readonly Suggestion[]>([]);
   const [connected, setConnected] = useState<ReadonlySet<string>>(new Set());
   const [signingIn, setSigningIn] = useState(false);
+  const waiting = useNimbusStore((s) => s.browserSignIn);
   const [error, setError] = useState<string | null>(null);
 
   const refreshStatus = useCallback(async (): Promise<void> => {
@@ -83,12 +84,11 @@ export function Connect(): ReactNode {
     if (signingIn) return;
     setSigningIn(true);
     setError(null);
-    const client = createIpcClient();
     for (const s of browserSelected) setAuthStatus(s.id, "authenticating");
     for (const s of browserSelected) {
       try {
-        await client.call("connector.auth", { service: s.id }); // NOSONAR S9382: each connector.auth runs an interactive sign-in (OAuth opens a browser consent page + loopback callback) - one provider prompt at a time
-        setAuthStatus(s.id, "connected");
+        const result = await signInThroughBrowser(s, () => setAuthStatus(s.id, "connected")); // NOSONAR S9382: each connector.auth runs an interactive sign-in (OAuth opens a browser consent page + loopback callback) - one provider prompt at a time
+        setAuthStatus(s.id, result === "stopped" ? "cancelled" : "connected");
       } catch (e) {
         setAuthStatus(s.id, "failed");
         setError(`${s.displayName}: ${plainError(e)}`);
@@ -137,6 +137,16 @@ export function Connect(): ReactNode {
           <button type="button" onClick={next} style={buttonStyle("ghost")}>
             Skip for now
           </button>
+          {waiting !== null && (
+            <button
+              type="button"
+              aria-label={`Stop waiting for ${waiting.displayName}`}
+              onClick={waiting.stop}
+              style={buttonStyle("ghost")}
+            >
+              Stop waiting
+            </button>
+          )}
           {browserSelected.length > 0 && (
             <button
               type="button"
@@ -205,30 +215,10 @@ function Tile({
       </button>
     );
   }
-  if (s.signIn === "atlassian") {
-    return (
-      <div style={cardStyle(false)}>
-        {header}
-        <AtlassianForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
-      </div>
-    );
-  }
-  if (s.signIn === "token") {
-    return (
-      <div style={cardStyle(false)}>
-        {header}
-        <TokenForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
-      </div>
-    );
-  }
   return (
     <div style={cardStyle(false)}>
       {header}
-      <div style={{ fontSize: 11, marginTop: 6 }}>Set up from a terminal:</div>
-      <code style={{ fontSize: 11, userSelect: "all" }}>{`nimbus connector auth ${s.id}`}</code>
-      <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-fg-muted)" }}>
-        We'll notice when it's connected.
-      </div>
+      <SignInBody service={s} onConnected={onConnected} />
     </div>
   );
 }

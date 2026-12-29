@@ -13,6 +13,7 @@ import {
   readConnectorSecret,
   writeConnectorSecret,
 } from "../../connectors/connector-vault.ts";
+import { isGatewaySyncableServiceId } from "../../connectors/gateway-syncable-ids.ts";
 import { normaliseGithubApiBase } from "../../connectors/github-api-base.ts";
 import { cursorForNewToken } from "../../connectors/github-sync-cursor.ts";
 import { retiredConnectorReason } from "../../connectors/retired-connectors.ts";
@@ -221,13 +222,14 @@ const ATLASSIAN_SIGN_IN: ReadonlySet<string> = new Set(["jira", "confluence"]);
  * Derived from the SAME table `handleConnectorAuth` dispatches on, so it cannot drift from the
  * handler: `browser` is exactly the ids that reach the OAuth PKCE arm (no PAT handler and
  * `connectorAuthUnavailableMessage` null); `atlassian` the two `parseAtlassianSiteCredentials` arms;
- * `token` monday.com;
+ * `token` monday.com; `local` the sources this handler refuses, with nothing to sign in to;
  * everything else, an unknown id included, is set up from a terminal.
  */
 export function connectorSignInKind(id: string): ConnectorSignInKind {
   if (ATLASSIAN_SIGN_IN.has(id)) return "atlassian";
   // One personal token, which the desktop takes in a field of its own.
   if (id === "monday") return "token";
+  if (isGatewaySyncableServiceId(id)) return "local";
   const sid = normalizeConnectorServiceId(id);
   if (sid === null || sid !== id) return "terminal";
   if (PAT_CONNECTOR_AUTH_HANDLERS[sid] !== undefined) return "terminal";

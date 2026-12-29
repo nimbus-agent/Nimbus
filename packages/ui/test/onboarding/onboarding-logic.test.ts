@@ -112,6 +112,14 @@ describe("connect suggestions", () => {
     ]);
   });
 
+  it("a source with nothing to sign in to is not a terminal sign-in", () => {
+    const catalog = {
+      connectors: [{ id: "obsidian", displayName: "Obsidian", description: "d", signIn: "local" }],
+      suggestedConnectors: ["obsidian"],
+    };
+    expect(suggestionsFrom(catalog)[0]?.signIn).toBe("local");
+  });
+
   it("connected = a string health that is neither unauthenticated nor not_configured", () => {
     expect([
       ...connectedIds([
