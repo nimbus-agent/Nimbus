@@ -22,8 +22,7 @@ export interface AuthorDeps {
 }
 
 export type AuthorResult =
-  | { ok: true; bundle: PolicyBundle; org: string; version: number }
-  | { ok: false; error: string };
+  { ok: true; bundle: PolicyBundle; org: string; version: number } | { ok: false; error: string };
 
 /**
  * Validate, sign (with the anchor key), persist (source="anchor"), self-pin the anchor pubkey,

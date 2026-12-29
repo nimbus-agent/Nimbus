@@ -8,10 +8,7 @@
  */
 
 export type SkippedRouteReason =
-  | "provider_unreachable"
-  | "model_absent"
-  | "not_configured"
-  | "call_failed";
+  "provider_unreachable" | "model_absent" | "not_configured" | "call_failed";
 
 export type SkippedRoute = {
   readonly routeId: string;

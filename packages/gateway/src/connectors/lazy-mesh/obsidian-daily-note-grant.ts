@@ -37,12 +37,7 @@ import {
  *  - `unwritable`: the host could not create the folder or the empty note.
  */
 export type DailyNoteSkip =
-  | "config-dir"
-  | "outside-vault"
-  | "link"
-  | "not-a-file"
-  | "hard-link"
-  | "unwritable";
+  "config-dir" | "outside-vault" | "link" | "not-a-file" | "hard-link" | "unwritable";
 
 /** The filesystem calls the host-side preparation makes. Injected only by tests. */
 export interface DailyNoteFs {

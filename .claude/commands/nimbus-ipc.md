@@ -530,8 +530,8 @@ The one deliberate outbound-share path — invariant `I27`. `share.create` is th
 | `share.create` | request | Create a redacted, signed share (CLI-only; `FORBIDDEN_OVER_LAN`) |
 | `share.list` / `share.get` | request | List / fetch share records (read; renderer-exposed) |
 | `share.pubkey` | request | Gateway share-signing pubkey (read; renderer-exposed) |
-| `share.verify` | request | Verify a share file/URL signature (read; renderer-exposed) |
-| `share.replay` | request | Re-run a share's read-only tool calls locally; divergence report (8c) |
+| `share.verify` | request | Verify a share file/URL signature (read; renderer-exposed); a URL is read after its `share` egress row, one per redirect hop (I29) |
+| `share.replay` | request | Re-run a share's read-only tool calls locally; divergence report (8c); one `share` egress row before each step, `-32603 ERR_SHARE_NOT_LEDGERED` when it cannot be written (I29) |
 | `share.inbox` | request | List inbound forwarded shares from `share_inbox` (read; renderer-exposed; 8d) |
 | `share.prune` | request | Prune expired share records (CLI-only) |
 | `share.approvalRespond` | request | Owner HITL response for `share.publish` |

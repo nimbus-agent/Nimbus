@@ -23,13 +23,7 @@ export type LiveIssueRow = {
 
 /** What became of the read of one project: a FIXED word, never error text. */
 export type LiveProjectOutcome =
-  | "read"
-  | "timeout"
-  | "refused"
-  | "failed"
-  | "unreadable"
-  | "skipped_budget"
-  | "skipped_cap";
+  "read" | "timeout" | "refused" | "failed" | "unreadable" | "skipped_budget" | "skipped_cap";
 
 export type LiveBlock = {
   readonly backend: "sentry";

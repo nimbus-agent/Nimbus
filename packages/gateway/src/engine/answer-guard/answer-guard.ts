@@ -2,7 +2,7 @@ import { givenItems } from "../agent-request-context.ts";
 import { assistantNotes } from "./assistant-note.ts";
 import type { GivenItem } from "./given-items.ts";
 import { knownUrls, urlsIn } from "./known-urls.ts";
-import { statusLine } from "./status-line.ts";
+import { plainHyphens, statusLine } from "./status-line.ts";
 import { AnswerTextFilter } from "./text-filter.ts";
 
 /** What the model writes in one attempt, on its way to the reader. */
@@ -53,10 +53,8 @@ export class AnswerGuard {
    */
   notes(answer: string, pointInTime: boolean): string[] {
     const items = [...this.contextItems, ...givenItems()];
-    const status = pointInTime ? undefined : statusLine(items, this.userText, answer);
-    return [
-      ...(status === undefined ? [] : [status]),
-      ...assistantNotes(items, this.userText, answer),
-    ];
+    const [question, reply] = [plainHyphens(this.userText), plainHyphens(answer)];
+    const status = pointInTime ? undefined : statusLine(items, question, reply);
+    return [...(status === undefined ? [] : [status]), ...assistantNotes(items, question, reply)];
   }
 }

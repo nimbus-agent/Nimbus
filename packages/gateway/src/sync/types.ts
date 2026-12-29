@@ -130,11 +130,7 @@ export const FETCH_ONE_TIMEOUT_MS = 10_000;
  * credential or a Vault-stored base URL.
  */
 export type FetchMissReason =
-  | "no_credential"
-  | "unauthorized"
-  | "absent"
-  | "unreachable"
-  | "upstream_error";
+  "no_credential" | "unauthorized" | "absent" | "unreachable" | "upstream_error";
 
 /**
  * The outcome of a TARGETED single-item fetch. Distinct arms because collapsing

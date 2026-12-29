@@ -37,9 +37,7 @@ export const BOOT_TIME_SKEW_MS = 60_000;
  *   and the state file is kept; the caller must not delete or restart anything under it.
  */
 export type StopResult =
-  | "stopped"
-  | "not-running"
-  | { readonly status: "unresponsive"; readonly pid: number };
+  "stopped" | "not-running" | { readonly status: "unresponsive"; readonly pid: number };
 
 async function defaultStateFileMtimeMs(path: string): Promise<number | undefined> {
   try {

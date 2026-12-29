@@ -289,6 +289,8 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // (ELEVENTH, `per-call`) and `credential` (TWELFTH, `per-call`) were each RAISED in the commit that gave their appender its one
     // production caller: `registry-fetch.ts` (D22(h)), `connectors/lazy-mesh/iac-cost-runner.ts`
     // (D22 iac-cost), `clips/pdf/pdf-fetch.ts` (D22 clip-fetch), `iac-runner/iac-jit-aws.ts` (D54).
+    // `share` (THIRTEENTH, `per-call`) was RAISED with its two callers, `share/share-fetch.ts` and
+    // `ipc/share-rpc.ts` (D22 share). A share sent to a teammate's gateway is `peer`, not `share`.
     // `peer`/`session` stay `none` until THEIR appenders land — raising an entry without a landed
     // appender behind it is a review moment, not a test to re-bank. (An earlier version of this
     // comment pointed to an `EgressCompleteness.tier` note removed in #1057.)
@@ -303,6 +305,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
       "mcp",
       "model",
       "registry",
+      "share",
       "sync",
       "task",
       "tool",

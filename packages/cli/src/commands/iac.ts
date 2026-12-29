@@ -119,8 +119,7 @@ export function parseAcceptArgs(argv: readonly string[]): AcceptArgs | undefined
 }
 
 export type AcceptOutcome =
-  | { status: "accepted" }
-  | { status: "declined" | "failed"; reason: string; nonHuman: boolean };
+  { status: "accepted" } | { status: "declined" | "failed"; reason: string; nonHuman: boolean };
 
 export const ACCEPT_TTY_REFUSAL =
   "Accepting drift needs an interactive terminal (TTY): you approve it by typing the confirmation at this terminal. Nothing was sent to the gateway.";

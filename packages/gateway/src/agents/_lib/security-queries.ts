@@ -36,8 +36,7 @@ const plain = (s: string): string => hardenedPlain(s, ID_MAX);
 const TITLE_CHUNK = 500;
 
 type Resolved =
-  | { ok: true; scope: SecurityScope; repos: readonly string[] }
-  | { ok: false; message: string };
+  { ok: true; scope: SecurityScope; repos: readonly string[] } | { ok: false; message: string };
 
 const fail = (message: string): Resolved => ({ ok: false, message });
 

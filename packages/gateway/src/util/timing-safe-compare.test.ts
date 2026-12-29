@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   bytesEqualConstantTime,
   constantTimeStringEqual,
@@ -103,8 +103,8 @@ describe("timing-safe-compare — properties (fast-check)", () => {
   // full 16-bit code-unit range, including lone surrogates.
   const anyString = fc.string({ unit: "binary" });
 
-  test("constantTimeStringEqual(a, b) === (a === b) over arbitrary strings", () => {
-    fc.assert(
+  test("constantTimeStringEqual(a, b) === (a === b) over arbitrary strings", async () => {
+    await fc.assert(
       fc.property(anyString, anyString, (a, b) => {
         expect(constantTimeStringEqual(a, b)).toBe(a === b);
       }),
@@ -112,8 +112,8 @@ describe("timing-safe-compare — properties (fast-check)", () => {
     );
   });
 
-  test("constantTimeStringEqual is reflexive over arbitrary strings", () => {
-    fc.assert(
+  test("constantTimeStringEqual is reflexive over arbitrary strings", async () => {
+    await fc.assert(
       fc.property(anyString, (a) => {
         expect(constantTimeStringEqual(a, a)).toBe(true);
       }),
@@ -134,8 +134,8 @@ describe("timing-safe-compare — properties (fast-check)", () => {
     .array(fc.constantFrom(..."0123456789abcdefABCDEF".split("")), { minLength: 64, maxLength: 64 })
     .map((a) => a.join(""));
 
-  test("sha256HexEqualConstantTime === decoded-byte equality for valid 64-hex", () => {
-    fc.assert(
+  test("sha256HexEqualConstantTime === decoded-byte equality for valid 64-hex", async () => {
+    await fc.assert(
       fc.property(hex64, hex64, (a, b) => {
         const expected = Buffer.from(a, "hex").equals(Buffer.from(b, "hex"));
         expect(sha256HexEqualConstantTime(a, b)).toBe(expected);
@@ -144,8 +144,8 @@ describe("timing-safe-compare — properties (fast-check)", () => {
     );
   });
 
-  test("sha256HexEqualConstantTime reflexive + case-insensitive for valid 64-hex", () => {
-    fc.assert(
+  test("sha256HexEqualConstantTime reflexive + case-insensitive for valid 64-hex", async () => {
+    await fc.assert(
       fc.property(hex64, (a) => {
         expect(sha256HexEqualConstantTime(a, a)).toBe(true);
         expect(sha256HexEqualConstantTime(a.toLowerCase(), a.toUpperCase())).toBe(true);
@@ -154,9 +154,9 @@ describe("timing-safe-compare — properties (fast-check)", () => {
     );
   });
 
-  test("sha256HexEqualConstantTime is false for a 64-char string with any non-hex char", () => {
+  test("sha256HexEqualConstantTime is false for a 64-char string with any non-hex char", async () => {
     const nonHex = fc.constantFrom(..."ghijklmnopqrstuvwxyzGHIJKLMNOPQRSTUVWXYZ!@ _-".split(""));
-    fc.assert(
+    await fc.assert(
       fc.property(hex64, fc.integer({ min: 0, max: 63 }), nonHex, (h, pos, bad) => {
         const corrupted = h.slice(0, pos) + bad + h.slice(pos + 1);
         expect(sha256HexEqualConstantTime(corrupted, h)).toBe(false);

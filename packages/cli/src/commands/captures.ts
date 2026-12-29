@@ -217,8 +217,7 @@ async function listNativeProposals(
 }
 
 type BatchResult =
-  | { id: string; state: "accepted"; nativeRef: string }
-  | { id: string; error: string };
+  { id: string; state: "accepted"; nativeRef: string } | { id: string; error: string };
 
 async function acceptOne(c: Pick<IPCClient, "call">, id: string): Promise<BatchResult> {
   try {

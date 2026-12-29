@@ -422,8 +422,7 @@ export function countNotTouchingExclusions(db: Database, scope?: ExclusionScope)
 
 /** A `--not-touching` pattern that passed validation, or the reason it cannot ever match. */
 export type PathGlobCheck =
-  | { readonly ok: true; readonly glob: string }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly glob: string } | { readonly ok: false; readonly reason: string };
 
 /**
  * Reject `--not-touching` patterns that CANNOT match an indexed path, before they become a

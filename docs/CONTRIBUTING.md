@@ -345,28 +345,27 @@ before assuming it still holds**, take the major in the pass where it clears, an
 that same pass.
 
 - **TypeScript 7 in `packages/docs`.** The rest of the repository is on TypeScript 7. Re-tested on
-  2026-11-24 with 7.0.2: `astro check` (the docs typecheck and build step) still stops with "astro check
-  does not currently support TypeScript 7.0", and `@astrojs/check` 0.9.12 still declares
-  `typescript: ^5.0.0 || ^6.0.0`. Astro's TypeScript 7 route is the experimental
-  `@astrojs/ts-content-mapper`, which needs TypeScript 7.1+. The root `typescript-compiler-api` alias also
-  stays on 6, for two reasons, both re-tested on the same date. First, TypeScript 7 still exports its
-  compiler API only under explicitly unstable subpaths (`typescript/unstable/*` in 7.0.2), and
-  `scripts/cleanup/strip-comments.ts` and `scripts/cleanup/survey-oc.ts` drive it directly. Second,
-  `audit:boundaries` hands the alias to dependency-cruiser through
-  `scripts/structure-audit/dependency-cruiser-ts6-preload.ts`. dependency-cruiser 18.9.0 (its latest
-  release) accepts `typescript` `>=2.0.0 <7.0.0 || >=7.1.0 <8.0.0` and reports "typescript@7.0 is not
-  supported as its API lacks what dependency-cruiser needs", so with the alias on 7.0.2 the gate cruised
-  nothing and failed loudly. It cannot rely on whichever `typescript` bun links where dependency-cruiser
-  looks: that link flips between 6 and 7 from one install to the next. To re-check: whether TypeScript 7.1
-  is stable, then `@astrojs/check`'s peer range and `bun run typecheck` with the docs workspace on 7, and
-  `bun run audit:boundaries` with the alias on 7.1+.
+  2026-12-29 with 7.1.2: `astro check` (the docs typecheck and build step) still refuses it, and
+  `@astrojs/check` 0.9.12 still declares `typescript: ^5.0.0 || ^6.0.0`. Astro's TypeScript 7 route is the
+  experimental `@astrojs/ts-content-mapper`. To re-check: `@astrojs/check`'s peer range, then
+  `bun run typecheck` with the docs workspace on 7.
+- **The root `typescript-compiler-api` alias stays on TypeScript 6** because of our own scripts. TypeScript
+  7.1 has a stable compiler API, but a different one, under `typescript/sync`, `typescript/async` and
+  `typescript/ast`: the package root no longer has `ts.createSourceFile`, `ts.SyntaxKind` and the rest.
+  Moving means rewriting every file that imports the alias (`git grep typescript-compiler-api`), so it is
+  work of its own, not a version bump. The other reason is gone: `audit:boundaries` passes with the alias
+  on 7.1.2 (re-tested 2026-12-29 with dependency-cruiser 18.9.1, which refuses only 7.0). dependency-cruiser
+  still needs the alias: which `typescript` bun links where it looks changes from one install to the next.
 - **msw 3** (gateway devDependency). msw 3 intercepts requests by patching `node:net`/`tls` sockets, and
-  Bun's native `fetch` never goes through them. Re-tested on 2026-11-24 with msw 3.0.7 on Bun 1.4.5 (with
+  Bun's native `fetch` never goes through them. Re-tested on 2026-12-29 with msw 3.0.13 on Bun 1.4.5 (with
   `onUnhandledRequest` renamed to `onUnhandledFrame`, which msw 3 requires and silently ignores under the
   old name): all 15 tests in `msw-handlers.test.ts` failed, because the requests reached the real Google
-  and GitHub APIs (a probe handler for `https://www.googleapis.com/probe-x` was never hit, and an
-  unhandled request returned Google's own 404 instead of an error). To re-check: run the same file, and
-  a probe like that one, on the new version.
+  and GitHub APIs. To re-check: run the same file on the new version.
+- **satteri 0.12** (docs). `@astrojs/markdown-satteri` 0.5.1, which uses it, asks for `^0.11.7`, so 0.12
+  would only add a second copy. It moves when Astro's package does.
+- **Crates that need a newer Rust than `rust-toolchain.toml` pins.** `cargo update` takes them without a
+  word and the build then refuses. On 2026-12-29 `cargo-platform` stayed at 0.3.3, because 0.3.5 needs
+  Rust 1.97 and the pin is 1.95.
 - **WiX 6 and 7** (the release MSI). Their binaries are released under the Open Source Maintenance Fee
   EULA, so adopting them is a licensing decision for the maintainer, not a version bump.
 

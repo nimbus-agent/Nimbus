@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
 
 describe("I4 — hitlStatus is consent-output-only in production paths", () => {
@@ -16,6 +17,10 @@ describe("I4 — hitlStatus is consent-output-only in production paths", () => {
    */
   const APPROVED_ROW_IS_EARNED: ReadonlyMap<string, string> = new Map([
     ["packages/gateway/src/egress/egress-prune.ts", "egress.prune ∈ HITL_REQUIRED (I2 frozen set)"],
+    [
+      "packages/gateway/src/egress/share-egress.ts",
+      "share.http.send is the ledger row of a share whose share.publish createShare has just had approved (I27); the test below pins that path",
+    ],
     [
       "packages/gateway/src/extensions/install-from-local/plan-install.ts",
       "extension.install_complete records the executor-gated extension.install approval (approve hook)",
@@ -70,6 +75,32 @@ describe("I4 — hitlStatus is consent-output-only in production paths", () => {
       if (!/hitlStatus:\s*"approved"/.test(src)) stale.push(rel);
     }
     expect(stale).toEqual([]);
+  });
+});
+
+describe("I4 — the ledger row of a sent share repeats an approval that was given", () => {
+  test("only share.create sends a share, after createShare answered ok", async () => {
+    // Static D22 (`share-send-confined`) keeps `sendShare` out of every other file; that a declined share
+    // makes no row and no request is a behaviour test in `ipc/share-rpc.egress.test.ts`.
+    const src = stripComments(await read("packages/gateway/src/ipc/share-rpc.ts"));
+    expect(src.split("sendShare(")).toHaveLength(2);
+    expect(src.split("emitHttp(")).toHaveLength(3);
+    expect(src).toMatch(
+      /async function emitHttp\([^)]*\): Promise<void> \{(?:(?!\n\}\n)[\s\S])*sendShare\(/,
+    );
+    const steps = [
+      "const result = await createShare(",
+      'if (result.status !== "ok") {\n      return { status: "rejected" } as const;\n    }',
+      "await emitHttp(ctx, result.share, json);",
+    ].map((s) => src.indexOf(s));
+    expect(steps[0]).toBeGreaterThan(0);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+  });
+
+  test("the row is the only one of the share class that says approved", async () => {
+    const src = await read("packages/gateway/src/egress/share-egress.ts");
+    expect(src.split('hitlStatus: "approved"')).toHaveLength(2);
+    expect(src).toMatch(/case "share\.http\.send":\s*return \{[^}]*hitlStatus: "approved"/);
   });
 });
 

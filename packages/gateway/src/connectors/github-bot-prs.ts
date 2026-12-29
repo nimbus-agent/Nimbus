@@ -124,10 +124,7 @@ interface DetailNeed {
  * pass ends); otherwise the run completed with this `lastRunMs`, and `stop` says the pass ends after it.
  */
 type Outcome =
-  | "failed"
-  | "stop"
-  | "failed-stop"
-  | { readonly lastRunMs: number; readonly stop: boolean };
+  "failed" | "stop" | "failed-stop" | { readonly lastRunMs: number; readonly stop: boolean };
 
 /** Never throws a rate limit: see the module comment. Returns the new state, pruned to the watched set. */
 export async function runGithubBotPrPass(

@@ -6,13 +6,7 @@ import { createMockVault } from "../../../vault/mock.ts";
 import type { IacGrants, IacPathDeps } from "../../connector-writes/iac-grants.ts";
 import { type IacChild, IacRunner, type IacRunnerDeps, iacRootFor } from "../iac-runner.ts";
 export type Behaviour =
-  | "answer"
-  | "answer-linger"
-  | "hang"
-  | "hang-ignore-term"
-  | "immortal"
-  | "exit-early"
-  | "silent";
+  "answer" | "answer-linger" | "hang" | "hang-ignore-term" | "immortal" | "exit-early" | "silent";
 
 // ---------------------------------------------------------------------------------------------
 // A scripted child.

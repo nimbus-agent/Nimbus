@@ -85,9 +85,7 @@ export function redactedErrorDetail(err: unknown): string {
 }
 
 type RaceOutcome<T> =
-  | { kind: "value"; value: T }
-  | { kind: "timeout" }
-  | { kind: "error"; error: unknown };
+  { kind: "value"; value: T } | { kind: "timeout" } | { kind: "error"; error: unknown };
 
 /**
  * Races `promise` against a `ms`-millisecond timer. On timeout the underlying promise is NOT

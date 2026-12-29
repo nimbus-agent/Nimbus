@@ -59,8 +59,7 @@ export class PackError extends Error {
 }
 
 export type PackRequest =
-  | { readonly id: string }
-  | { readonly fileText: string; readonly filePath: string };
+  { readonly id: string } | { readonly fileText: string; readonly filePath: string };
 
 /** The local owner's HITL gate (`ToolExecutor.gate`): `true` only for "proceed". */
 export type PackOwnerGate = (action: {

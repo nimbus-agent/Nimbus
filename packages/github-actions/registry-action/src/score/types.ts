@@ -26,8 +26,7 @@ export interface ScoreDeps {
 
 /** One eval-suite result: a quality, or why there is none. */
 export type SuiteEntry =
-  | { packageSha256: string; quality: EvalQuality }
-  | { packageSha256: string; error: ScoreError };
+  { packageSha256: string; quality: EvalQuality } | { packageSha256: string; error: ScoreError };
 
 /**
  * One `scores.json` entry: a quality, or why there is none, and/or the baseline check. A version

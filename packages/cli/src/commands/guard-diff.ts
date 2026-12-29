@@ -350,8 +350,7 @@ export function chunkAdded(
 const keyOf = (l: StagedLine): string => `${l.file}\0${String(l.line)}\0${l.text}`;
 
 export type StagedRead =
-  | { ok: true; repoGitDir: string; added: StagedLine[] }
-  | { ok: false; message: string };
+  { ok: true; repoGitDir: string; added: StagedLine[] } | { ok: false; message: string };
 
 async function git(run: RunTool, repo: string, args: string[]) {
   return run("git", ["-C", repo, ...args], { cwd: repo });

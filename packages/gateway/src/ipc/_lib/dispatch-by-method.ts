@@ -1,6 +1,5 @@
 export type RpcMissOrHit<V = unknown> =
-  | { readonly kind: "hit"; readonly value: V }
-  | { readonly kind: "miss" };
+  { readonly kind: "hit"; readonly value: V } | { readonly kind: "miss" };
 
 export type RpcMethodHandler<Ctx, V = unknown> = (params: unknown, ctx: Ctx) => Promise<V> | V;
 

@@ -56,11 +56,7 @@ export interface SelectedActions {
  * this sub-program exists to prevent.
  */
 export type AllowlistVerdict =
-  | "ok"
-  | "not-permitted"
-  | "unverifiable"
-  | "indeterminate"
-  | "skipped";
+  "ok" | "not-permitted" | "unverifiable" | "indeterminate" | "skipped";
 
 export interface AllowlistResult {
   repo: string;

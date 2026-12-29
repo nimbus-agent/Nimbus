@@ -48,12 +48,7 @@ export interface LiveAdvisory {
 }
 
 export type FindingKind =
-  | "unaccepted"
-  | "expired"
-  | "stale"
-  | "severity-escalated"
-  | "malformed"
-  | "duplicate";
+  "unaccepted" | "expired" | "stale" | "severity-escalated" | "malformed" | "duplicate";
 
 export interface Finding {
   readonly kind: FindingKind;

@@ -42,8 +42,7 @@ const ARGS = {
 };
 
 type Reply =
-  | { status?: number; body?: unknown; text?: string; headers?: Record<string, string> }
-  | "throw";
+  { status?: number; body?: unknown; text?: string; headers?: Record<string, string> } | "throw";
 
 function scripted(replies: Reply[]) {
   const urls: string[] = [];

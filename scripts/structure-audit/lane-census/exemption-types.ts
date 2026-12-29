@@ -10,11 +10,7 @@
  *   shape makes the exemption go stale, which is the intended way to retire it.
  */
 export type LaneExemptionCategory =
-  | "disclosed"
-  | "legacy"
-  | "not-item"
-  | "by-design"
-  | "census-blind";
+  "disclosed" | "legacy" | "not-item" | "by-design" | "census-blind";
 
 export type LaneExemption = {
   /** Repo-relative, e.g. "packages/gateway/src/metrics/dora.ts". */

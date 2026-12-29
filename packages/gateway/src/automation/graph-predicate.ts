@@ -17,8 +17,7 @@ export type GraphPredicate = {
 };
 
 export type ParseGraphPredicateResult =
-  | { ok: true; predicate: GraphPredicate }
-  | { ok: false; error: string };
+  { ok: true; predicate: GraphPredicate } | { ok: false; error: string };
 
 const OWNED_BY_UNDERLYING = ["assigned", "authored", "opened", "posted"] as const;
 const UPSTREAM_UNDERLYING = [

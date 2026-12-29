@@ -7,8 +7,7 @@ import { RateLimitError, SyncRequestFailedError, UnauthenticatedError } from "./
 
 /** A failed request as `connectorFetch` and its copies report one. */
 export type FailedRequest =
-  | { readonly kind: "http_error"; readonly status: number }
-  | { readonly kind: "parse_error" };
+  { readonly kind: "http_error"; readonly status: number } | { readonly kind: "parse_error" };
 
 export function httpFailed(what: string, status: number): SyncRequestFailedError {
   const hint = status === 401 ? ", sign in again" : "";

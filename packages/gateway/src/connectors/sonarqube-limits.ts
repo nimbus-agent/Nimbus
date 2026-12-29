@@ -8,9 +8,7 @@ export const MAX_PAGES = 20;
 export const RESULT_CAP = PAGE_SIZE * MAX_PAGES;
 
 export type TruncationReason =
-  | "project_issue_limit"
-  | "project_hotspot_limit"
-  | "project_list_limit";
+  "project_issue_limit" | "project_hotspot_limit" | "project_list_limit";
 
 /** What a run left out: each one is logged, and the first is the run's `truncated` reason. */
 export class Truncation {

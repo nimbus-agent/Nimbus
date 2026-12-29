@@ -14,15 +14,7 @@
  * ledger records the transport, and one union keeps that record total.
  */
 export type ClientKind =
-  | "cli"
-  | "mcp"
-  | "ui"
-  | "editor"
-  | "http"
-  | "chatops"
-  | "fleet"
-  | "push"
-  | "unknown";
+  "cli" | "mcp" | "ui" | "editor" | "http" | "chatops" | "fleet" | "push" | "unknown";
 
 /**
  * The kinds a client may DECLARE at connect time.

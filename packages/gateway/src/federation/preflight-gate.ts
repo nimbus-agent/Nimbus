@@ -16,12 +16,7 @@ const SURFACE_SYMBOL_RE = /^[A-Za-z0-9_.:#/-]+$/;
 const MAX_SURFACE = 200;
 
 export type PreflightDecision =
-  | "answered"
-  | "no_grant"
-  | "not_configured"
-  | "denied"
-  | "no_answer"
-  | "invalid";
+  "answered" | "no_grant" | "not_configured" | "denied" | "no_answer" | "invalid";
 
 export interface PreflightGateCtx {
   /** True iff the peer holds an active grant on the namespace (NamespaceStore.getActiveGrant). */

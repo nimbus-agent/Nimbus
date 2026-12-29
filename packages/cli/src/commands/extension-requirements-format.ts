@@ -6,11 +6,7 @@ import { stripControl } from "./captures-format.ts";
  * cannot import gateway source, so the shape is mirrored here.
  */
 export type RequirementState =
-  | "met"
-  | "configured_never_synced"
-  | "not_connected"
-  | "unknown_connector"
-  | "unknown";
+  "met" | "configured_never_synced" | "not_connected" | "unknown_connector" | "unknown";
 
 export type RequirementStatusView = {
   readonly connector: string;

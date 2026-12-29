@@ -22,13 +22,7 @@ export type CiRunService = "github_actions" | "circleci" | "gitlab" | "jenkins";
 export type CiConclusion = "success" | "failure" | "cancelled" | "running" | "unknown";
 
 export type CanonicalCiRunKey =
-  | "conclusion"
-  | "conclusion_raw"
-  | "branch"
-  | "repo"
-  | "workflow_name"
-  | "head_sha"
-  | "meta_v";
+  "conclusion" | "conclusion_raw" | "branch" | "repo" | "workflow_name" | "head_sha" | "meta_v";
 
 export const CANONICAL_CI_RUN_KEYS: readonly CanonicalCiRunKey[] = [
   "conclusion",

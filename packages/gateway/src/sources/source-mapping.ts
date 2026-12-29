@@ -24,8 +24,7 @@ import {
 export type SourceMapEntry = { readonly serviceType: string; readonly kind: SourceKind };
 
 export type SourceOrigin =
-  | { readonly kind: "builtin" }
-  | { readonly kind: "layer"; readonly layer: LayerRef };
+  { readonly kind: "builtin" } | { readonly kind: "layer"; readonly layer: LayerRef };
 
 export interface SourceMapping {
   kindOf(serviceType: string): SourceKind | undefined;

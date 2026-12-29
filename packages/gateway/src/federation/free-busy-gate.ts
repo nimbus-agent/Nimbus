@@ -25,10 +25,7 @@ import type { ScheduleApprovalInput } from "./schedule-consent-broker.ts";
  * the owner's events. The audit log keeps a denial (`declined`) and silence (`no_answer`) apart.
  */
 export type FreeBusyWireError =
-  | "declined"
-  | "invalid_window"
-  | "rate_limited"
-  | "calendar_unavailable";
+  "declined" | "invalid_window" | "rate_limited" | "calendar_unavailable";
 
 export type FreeBusyResult =
   | { readonly kind: "ok"; readonly reply: FreeBusyReply }

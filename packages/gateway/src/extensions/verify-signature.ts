@@ -50,10 +50,7 @@ export type SignedManifestShape = {
  * SDK's deprecated union, so values still cross the boundary in both directions.
  */
 export type SignatureDisableReason =
-  | "publisher_key_missing"
-  | "publisher_key_mismatch"
-  | "signature_failed"
-  | "signature_malformed";
+  "publisher_key_missing" | "publisher_key_mismatch" | "signature_failed" | "signature_malformed";
 
 /**
  * Verify `manifest.signature` against the canonical manifest bytes, the declared

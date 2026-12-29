@@ -33,16 +33,15 @@ The whole subsystem exists to make that one path the *only* path (`I27`/`D21`). 
 | `share-store.ts` | `insertShareRecord` / list / `pruneExpiredShares` over the `share_records` ledger (V41). |
 | `recipe.ts` | `buildRecipeFromSession(db, sessionId, now)` → a `Recipe` (`recipeVersion: 1`, ordered `steps`). Reconstructed LLM-free from `tool_call_log`; `dependsOn` is an ADVISORY conservative inference (Nimbus tracks no param lineage), never authoritative. |
 | `recipe-yaml.ts` | Serialize/parse the recipe to/from YAML for the `--as-recipe` artifact. |
-| `verify-share.ts` | `verifyShareFromBytes` / `verifyShareFromInput` — UNTRUSTED until `VerifyResult.signatureValid` is true; accepts JSON or YAML, normalizing YAML to JSON bytes before the single verify primitive. |
+| `share-fetch.ts` | `sendShare` / `readShareAt`: the share feature's ONLY way to a web address (static D22 (share)). SSRF-guarded through `packages/gateway/src/util/safe-fetch.ts`, one `share` egress row before each request (I29), 30 seconds, no redirect followed on a send, at most five on a read, 64 MiB on a read. |
+| `verify-share.ts` | `verifyShareFromBytes` / `verifyShareFromInput` (the caller passes the reader for an address) — UNTRUSTED until `VerifyResult.signatureValid` is true; accepts JSON or YAML, normalizing YAML to JSON bytes before the single verify primitive. |
 | `share-consent-broker.ts` | Owner-approval round-trip wiring for the gate's `requestApproval` dependency. |
 | `share-forward.ts` / `share-forwarding.ts` | `forwardShare()` (the other I27 emit path: add a signed hop and send an existing share to a peer) and the signed forwarding-hop chain (`hopSigningMessage`, `appendForwardingHop`). |
 | `share-inbox-store.ts` | Received/forwarded shares (V43 `share_inbox`); received shares are inert. |
-| `recipe-runner.ts` / `read-tool-registry.ts` | `share.replay`: replays a recipe step by step using only a positive read-only tool allowlist (`read-tool-registry.ts`); writes and code-execution tool ids are never replayed. |
+| `recipe-runner.ts` / `read-tool-registry.ts` | `share.replay`: replays a recipe step by step using only a positive read-only tool allowlist (`read-tool-registry.ts`); writes and code-execution tool ids are never replayed. `ipc/share-rpc.ts` `runReplayTool` runs a step and writes its `share` egress row first; a row that cannot be written ends the replay. |
 | `attribution.ts` | Pure provenance chip ("forwarded from X, N hops away"). |
 
-The guarded outbound fetch for the HTTP sink is `packages/gateway/src/util/safe-fetch.ts` (`safeFetch`), not under `share/`.
-
-**Wiring:** `packages/gateway/src/ipc/share-rpc.ts` (the emit site for `createShare`) · `packages/cli/src/commands/share.ts` (CLI).
+**Wiring:** `packages/gateway/src/ipc/share-rpc.ts` (the emit site for `createShare`; its types in `ipc/share-rpc/context.ts`) · `packages/cli/src/commands/share.ts` (CLI).
 
 ## Security Invariant — I27 / static D21 (the triple)
 
@@ -70,6 +69,7 @@ An outbound share leaves the machine **only** through `share/share-gate.ts` `cre
 
 ## Gotchas
 
+- **No request without its egress row (I29).** A new request of this feature goes through `share-fetch.ts`, or appends with `recordShareEgress` before it, outside any `try` that would swallow the failure. A share handed to a teammate's gateway has no row (class `peer`), a stated bound.
 - **The gate is the chokepoint.** Never add a second path that writes a share to a file, POSTs it to HTTP, or forwards it to a peer. Any new emit must route through `createShare` → `share-rpc.ts` (a forward through `forwardShare`), or it violates I27/D21 (the static audit fails before tests run).
 - **Redaction-set is the audited boundary.** The owner approves the *exact redacted preview*; the `applied` set is what gets audit-logged. Don't redact after approval or approve a non-redacted payload.
 - **`share.signing.privkey` is Vault-only.** Never log it, return it over IPC, or name the literal outside `share-keypair.ts` (D21).

@@ -19,12 +19,7 @@ export const DAY_MS = 86_400_000;
 export const FRESH_MS = 2 * DAY_MS;
 
 export type Exclusion =
-  | "ignored"
-  | "service_role"
-  | "group"
-  | "boundary"
-  | "holders_unclear"
-  | "unreadable";
+  "ignored" | "service_role" | "group" | "boundary" | "holders_unclear" | "unreadable";
 
 const SERVICE_ROLE = /:role\/(?:aws-service-role|aws-reserved)\//;
 

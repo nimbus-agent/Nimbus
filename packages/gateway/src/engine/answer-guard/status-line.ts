@@ -38,6 +38,11 @@ function trackerName(externalId: string): Named | undefined {
   };
 }
 
+/** `SHOP\u201122` as `SHOP-22`: some models write a key with a typographic hyphen, and no name matches it then. */
+export function plainHyphens(text: string): string {
+  return text.replaceAll(/[\u2010-\u2015\u2212]/g, "-");
+}
+
 /** How a text can name an item by its id at the source; undefined for an id that nobody writes. */
 export function itemName(externalId: string): Named | undefined {
   return forgeName(externalId) ?? trackerName(externalId);

@@ -218,8 +218,11 @@ fn apply_icon(app: &AppHandle) {
         let phase = inputs.status.as_ref().map_or(Phase::Starting, |s| s.phase);
         let (kind, as_template) = icon_choice(phase, inputs.renderer, cfg!(target_os = "macos"));
         if let Ok(image) = Image::from_bytes(icon_bytes(kind)) {
-            let _ = tray.set_icon(Some(image));
-            let _ = tray.set_icon_as_template(as_template);
+            let _ = if as_template {
+                tray.set_icon_templated(Some(image))
+            } else {
+                tray.set_icon(Some(image))
+            };
         }
         let _ = tray.set_tooltip(Some(tooltip(phase, inputs.counts)));
     });
@@ -311,10 +314,13 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
         cfg!(target_os = "macos"),
     );
 
-    let builder = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(Image::from_bytes(icon_bytes(kind))?)
-        .icon_as_template(as_template)
-        .menu(&menu);
+    let icon = Image::from_bytes(icon_bytes(kind))?;
+    let builder = TrayIconBuilder::with_id(TRAY_ID).menu(&menu);
+    let builder = if as_template {
+        builder.icon_templated(icon)
+    } else {
+        builder.icon(icon)
+    };
     // Windows: a left click opens the dashboard; the menu stays on the right click.
     #[cfg(windows)]
     let builder = builder.show_menu_on_left_click(false);

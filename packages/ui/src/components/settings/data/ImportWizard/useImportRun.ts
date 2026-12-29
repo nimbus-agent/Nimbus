@@ -10,13 +10,7 @@ import { useNimbusStore } from "../../../../store";
 import { type AuthMethod, classifyImportError, looksLikeBip39Word } from "./import-error";
 
 export type ImportStep =
-  | "file"
-  | "auth"
-  | "confirm"
-  | "importing"
-  | "done"
-  | "error-retryable"
-  | "error-terminal";
+  "file" | "auth" | "confirm" | "importing" | "done" | "error-retryable" | "error-terminal";
 
 /** What `data export` prints: a 256-bit BIP39 seed (`packages/gateway/src/db/recovery-seed.ts`). */
 export const SEED_WORD_COUNT = 24;

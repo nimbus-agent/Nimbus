@@ -238,10 +238,7 @@ export interface BeforeStateField {
 
 /** Why a before-state could not be shown. A closed set: error text never reaches the prompt. */
 export type BeforeStateUnavailableReason =
-  | "timeout"
-  | "failed"
-  | "not configured"
-  | "policy requires approval";
+  "timeout" | "failed" | "not configured" | "policy requires approval";
 
 /**
  * The current state shown beside a write's new values on the model door's prompt. `fields` are

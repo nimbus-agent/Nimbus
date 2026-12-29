@@ -85,5 +85,4 @@ export interface DepsAuditHistory {
 }
 
 export type DepsAuditHistoryResult =
-  | ({ readonly ok: true } & DepsAuditHistory)
-  | { readonly ok: false; readonly message: string };
+  ({ readonly ok: true } & DepsAuditHistory) | { readonly ok: false; readonly message: string };

@@ -23,6 +23,7 @@ import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
 import { checkSealedVaultConfinement } from "./sealed-vault.ts";
 import { checkServiceErasure } from "./service-erasure.ts";
+import { checkShareEgressConfinement } from "./share-egress.ts";
 import {
   checkFlatUpsertGraphEntityCoOwnedTypes,
   checkListenerRegistryConfinement,
@@ -151,6 +152,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D22 (clip-fetch) recordClipFetchEgress outside egress/clip-fetch-egress.ts + clips/pdf/pdf-fetch.ts - an unrecorded or forged PDF download; I29 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkShareEgressConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D22 (share) ${e.rule}: recordShareEgress outside egress/share-egress.ts + share/share-fetch.ts + ipc/share-rpc.ts, or a web request of the share feature outside share/share-fetch.ts - a share or a read that the ledger does not see; I29 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

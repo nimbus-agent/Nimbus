@@ -87,8 +87,7 @@ export type ProvingIpcClientOptions = IPCClientOptions & {
 
 /** The answer to this connection's own `session.declareKind`, kept so a repeat call is answered locally. */
 type KindOutcome =
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly error: unknown };
+  { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: unknown };
 
 export class ProvingIpcClient extends IPCClient {
   private readonly proofSocketPath: string;

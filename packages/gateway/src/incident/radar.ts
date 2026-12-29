@@ -8,8 +8,7 @@ import type { Expectation } from "../config/incident-predict-toml.ts";
  */
 
 export type LastEvent =
-  | { readonly known: true; readonly atMs: number | null }
-  | { readonly known: false };
+  { readonly known: true; readonly atMs: number | null } | { readonly known: false };
 
 export type RadarVerdict = {
   readonly expectation: Expectation;

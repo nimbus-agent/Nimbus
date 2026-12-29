@@ -87,7 +87,7 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // share. A zero here means the bot said nothing.
   chatops: "Slack/Teams posts",
   clip_fetch: "PDF downloads for web clips",
-  // One request to AWS STS per infrastructure child, only with `[iac] aws_role_arn` set.
+  // Requests to AWS STS or HashiCorp Vault for an infrastructure child, only with a source under `[iac]`.
   credential: "requests for a temporary AWS credential",
   task: "gated connector actions",
   mcp: "agents.* briefs served to MCP clients",
@@ -134,12 +134,13 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // Latent — always "none" on this binary; no appender exists yet. Named here anyway so a class
   // this vector already reserves never prints as a bare identifier once it does.
   peer: "federated peer sends",
-  // Latent — always "none" on this binary; no appender exists yet. Gateway housekeeping egress:
-  // telemetry, the auto-updater, JWKS refresh.
   // Every REMOTE fetch of an extension registry index, manifest or package. A registry on a local
   // path makes no request and appends nothing.
   registry: "extension registry fetches",
+  // Latent — always "none" on this binary; no appender exists yet.
   session: "gateway housekeeping egress (telemetry, updater, JWKS)",
+  // NOT every share: one handed to a teammate's gateway is a federated send, which is `peer`.
+  share: "shares sent to or read from a web address, and connector reads of a replayed share",
   // Every outbound request a runtime-generated tool made — which is ALL of them, because the tool
   // process has no network at all (spec § 4.3) and `toolgen-broker.ts` is its only route out. So
   // unlike `browser`, this label is not narrower than its name. Read a zero as "no generated tool
@@ -183,8 +184,8 @@ export function formatProveResult(input: {
   const scope = observed.map((c) => COVERAGE_CLASS_LABELS[c] ?? c).join(", ");
   // The HEADLINE names its own narrowness (F9). "outbound egress events during this query: 0" is
   // the line a user reads; the scope parenthetical is the line they skip. During the audit four
-  // real outbound attempts to `api.anthropic.com` were made by the remote intent classifier — a
-  // class this ledger does not cover — and the headline still said 0. The scope label was honest
+  // real outbound attempts to `api.anthropic.com` were made by the remote intent classifier — not
+  // covered by this ledger then — and the headline still said 0. The scope label was honest
   // and the number was correct; the sentence still read as "nothing left the machine".
   //
   // "in the covered classes" is four words and cannot be skipped, because it sits inside the

@@ -145,11 +145,22 @@
  * commit that gives the appender its production caller.
  *
  * `credential` is the EIGHTEENTH member and an EGRESS class rather than a marker (Phase 12 Wave 5). It records one
- * request to AWS STS for the temporary credential of one infrastructure run. The sole appender is
- * `egress/credential-egress.ts`'s `recordCredentialEgress`, called by `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`
- * BEFORE the request. Reusing an existing member was rejected for the TENTH time: `task` already records the run
+ * request to AWS STS or HashiCorp Vault for the temporary credential of one infrastructure run, or to end one. The sole
+ * appender is `egress/credential-egress.ts`'s `recordCredentialEgress`, called by `iac-jit-aws.ts` and `iac-jit-vault.ts`
+ * under `connectors/lazy-mesh/iac-runner/` BEFORE the request. Reusing an existing member was rejected for the TENTH time: `task` already records the run
  * itself, which the executor gated, and counting its credential there would show one approved action as two; `sync` is
  * a connector sync run; `iac_cost` names another destination.
+ *
+ * `share` is the NINETEENTH member and an EGRESS class rather than a marker. It records one request of the share feature:
+ * a signed share posted to the address under `[share.http_sink]`, a hop of reading a share from an address the caller
+ * named, or a step of a replayed share that runs on one of the owner's connectors. The sole appender is
+ * `egress/share-egress.ts`'s `recordShareEgress`, called by `share/share-fetch.ts` and, for a replayed step, by
+ * `ipc/share-rpc.ts`, each time BEFORE the request. Reusing an existing member was rejected for the ELEVENTH time: `peer`
+ * is a federated send and must keep claiming `none` until its own appender lands; `task` would say that the executor
+ * dispatched it, but the share gate asks the owner itself; `http` is an agent brief served over the local API; `sync` is a
+ * connector sync run, and a reader of the ledger should see that a share caused the call. The three kinds entered
+ * together because a marker that claims `share` is permanent. The class covers LESS than its name suggests: a share
+ * handed to a teammate's gateway is `peer`.
  */
 export const EGRESS_SOURCE_TYPES = [
   "task", // gated connector action
@@ -169,7 +180,8 @@ export const EGRESS_SOURCE_TYPES = [
   "registry", // an outbound fetch of an extension registry index, manifest or package
   "iac_cost", // a sandboxed Infracost run pricing a scrubbed Terraform plan
   "clip_fetch", // a gateway-side PDF download for a web clip, to a public or owner-listed host
-  "credential", // a request to AWS STS for one infrastructure run's temporary credential
+  "credential", // a request to AWS STS or HashiCorp Vault for one infrastructure run's temporary credential
+  "share", // a share sent to or read from a web address, or a connector read of a replayed share
 ] as const;
 
 export type EgressSourceType = (typeof EGRESS_SOURCE_TYPES)[number];

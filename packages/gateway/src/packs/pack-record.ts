@@ -10,8 +10,7 @@ import {
 } from "@nimbus-dev/registry-format";
 
 export type PackSource =
-  | { readonly kind: "bundled" }
-  | { readonly kind: "file"; readonly path: string };
+  { readonly kind: "bundled" } | { readonly kind: "file"; readonly path: string };
 
 export type InstalledPackRecord = {
   readonly manifest: RolePackManifest;

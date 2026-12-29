@@ -23,13 +23,7 @@
  */
 
 export type ListenerName =
-  | "ipc"
-  | "http"
-  | "lan"
-  | "metrics"
-  | "oauth_callback"
-  | "mdns"
-  | "sandbox_forward";
+  "ipc" | "http" | "lan" | "metrics" | "oauth_callback" | "mdns" | "sandbox_forward";
 
 export interface ListenerReport {
   readonly name: ListenerName;

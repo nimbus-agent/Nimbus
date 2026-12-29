@@ -138,8 +138,7 @@ export function downloadRetryable(o: ChildOutcome, platform: NodeJS.Platform): b
 }
 
 export type TrivyScanResult =
-  | { readonly ok: true; readonly report: unknown }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly report: unknown } | { readonly ok: false; readonly reason: string };
 
 /**
  * BigInt stats: a Windows file id (and some POSIX inodes) is past 2^53, where two numbers could

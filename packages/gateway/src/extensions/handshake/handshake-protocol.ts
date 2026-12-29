@@ -32,9 +32,7 @@ export const HELD_STDIN_MAX_BYTES = 1_048_576;
 export type HandshakeRefusal = HelloRefusalReason | "no-common-version" | "declaration-mismatch";
 
 export type HelloScan =
-  | { kind: "need-more" }
-  | { kind: "too-long" }
-  | { kind: "line"; line: string; rest: Uint8Array };
+  { kind: "need-more" } | { kind: "too-long" } | { kind: "line"; line: string; rest: Uint8Array };
 
 const LF = 0x0a;
 const CR = 0x0d;

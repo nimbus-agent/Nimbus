@@ -29,9 +29,9 @@ describe("buildExtensionScaffoldFiles", () => {
         .update(JSON.stringify(buildExtensionScaffoldFiles("echo", publisher, "linux", "/w/echo")))
         .digest("hex");
     expect(digest(undefined)).toBe(
-      "b33d1bce6ff08e26bce72ac2cab480428e41385170258822519210343931c313",
+      "ddc5abff3462cb760dd74a5ec1069cb734c1a9dfe083e429a66450beb1805d50",
     );
-    expect(digest("acme")).toBe("b7f2a3448c79014386f8733b7418e4efd1585bc3fb0859949a05de767a6922e7");
+    expect(digest("acme")).toBe("ee273aadaf7f9016163a23ba5b53f53d3b8a564dda79731b409cc38ed36174db");
   });
 
   it("emits the manifest, sources, README and .gitignore", () => {

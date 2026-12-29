@@ -7,9 +7,7 @@ const SERVICE_ID = "gitlab";
 const MAX_PIPELINE_PROJECTS_PER_SYNC = 15;
 
 type GitlabPipelineItemUpsertResult =
-  | { kind: "skip" }
-  | { kind: "seen" }
-  | { kind: "upserted"; id: number };
+  { kind: "skip" } | { kind: "seen" } | { kind: "upserted"; id: number };
 
 /**
  * The full `ci_run` metadata for one GitLab pipeline. `ref` is a branch OR a tag name; the

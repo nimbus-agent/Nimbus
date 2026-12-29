@@ -24,8 +24,7 @@ import { generatePairingCode } from "../../../src/ipc/lan-pairing.ts";
 const peerIdFor = (pub: Uint8Array): string => `peer:${bytesToHex(pub.subarray(0, 8))}`;
 
 type WirePreflight =
-  | { kind: "ok"; passed: boolean; summary: string }
-  | { kind: "error"; error: string };
+  { kind: "ok"; passed: boolean; summary: string } | { kind: "error"; error: string };
 
 test("payoff: upstream sends a preflight to a downstream owner over the wire — grant + approve → pass (only the local command runs); deny → declined; ungranted → no_grant", async () => {
   // --- Downstream B: real LanServer with the I24 preflight gate deps. ---

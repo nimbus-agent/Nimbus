@@ -24,8 +24,7 @@ export type CreateInput = {
 };
 
 export type CreateResult =
-  | { run: BriefRun }
-  | { error: "busy"; activeRuns: number; oldestExpiresInSeconds: number };
+  { run: BriefRun } | { error: "busy"; activeRuns: number; oldestExpiresInSeconds: number };
 
 export type AddSourceInput = {
   readonly url: string;
