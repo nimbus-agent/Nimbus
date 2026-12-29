@@ -1,3 +1,0 @@
-- **2026-12-28: Five small fixes from testing 12.25.0.**
-  What changed: when another program holds the port of the LAN listener, the HTTP API or the metrics server, the gateway's start error names the port and the setting that chose it. `nimbus doctor` counts the connectors that nobody set up in one line instead of a warning for each. `nimbus db repair` also clears items that lost their search vector, so that the next gateway start embeds them again; before, it said "Repaired" and left them. `nimbus db compact` says "Compacting" only once it really starts, and `nimbus help` lists `audit verify` and `audit export`. The "Status in the index" line under an answer says how many more there are when it names five.
-  Who must act: nobody.
