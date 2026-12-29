@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798525069667,
+  "lastUpdate": 1798525495022,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a63873825485e2a406b76f8472806826dd99fcbd",
-          "message": "docs: slim CLAUDE.md and GEMINI.md from 209 KB to 23 KB (#2154)\n\nCLAUDE.md (and its GEMINI.md mirror) was 209 KB, 137 KB of it a single\nstatus line that had become a second changelog. Every agent session\nloads it.\n\nWhat changed:\n- **Status** is now a short summary (spine slots, what S4 has shipped,\n`Invariants I1–I61; schema V108`, the 'narrower than its name' warning)\nthat points to `docs/CHANGELOG.md` and `docs/roadmap.md`, which already\nhold every slice, owner ruling and stated bound. It also tells future\nedits not to grow it into a changelog again.\n- **Security invariants** become a one-line-per-row table (rule + main\nsite) deferring to `docs/SECURITY-INVARIANTS.md`.\n- **CI gating / Development Workflow** keep every rule (ten required\nchecks, failing steps hide later ones, PR/push parity incl.\n`--parallel`, no merge before green, PR title is the commit, `!` means a\nuser must act, immutable tags, file size and split privacy, Sonar\ngate-complexity guidance), without the incident narratives.\n- Latest-release line is unchanged and stays on its own line for\nrelease-please.\n\nVerified: `audit:doc-refs` (all 2047 refs resolve),\n`audit:status-drift`, `audit:release-please`, and the full `bun run\npreflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T20:42:47Z",
-          "tree_id": "afa236402e8d79f1dbf2c44055c1310ac2bbec9c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a63873825485e2a406b76f8472806826dd99fcbd"
-        },
-        "date": 1795639795348,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.3896086499999,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.39495349999487,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 202.92526129999388,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "705f17f8f4d534b336fc6f152482fba1b109a6cd",
+          "message": "fix(cli): say that the gateway is not running after a crash (#2840)\n\nA gateway that crashed, was killed or lost its power leaves `gateway.json` behind. After that, every command but `nimbus status` ended with the bare text of the operating system:\n\n```\n$ nimbus standup\nconnect ENOENT \\\\.\\pipe\\nimbus-gateway\n```\n\nNow:\n\n```\nGateway is not running. Start with: nimbus start\n  Nothing is listening on \\\\.\\pipe\\nimbus-gateway.\n```\n\n**How it works**\n- Every connection of the command line is a `ProvingIpcClient`. Its `connect()` turns `ENOENT` and `ECONNREFUSED` into `GatewayNotRunningError`; any other failure stays as it is, and the original error is kept as the cause.\n- `GatewayNotRunningError` moved to `lib/gateway-not-running.ts`, beside the text it shows; `with-gateway-ipc.ts` still exports it.\n- `nimbus profile switch`, `nimbus update` and `nimbus config explain` already handled \"no gateway\" and now handle this state too.\n- The commands that print a brief end with the documented exit code 1 in this state, no longer 2.\n\n**Checked**\n- New tests with a real socket path nobody listens on, and for the exit code. All CLI tests, `preflight:fast` and `typecheck:tests` pass.\n- For real against a test installation whose gateway had been killed: `watch`, `config validate`, `ask`, `search`, `metrics`, `session`, `fleet`, `standup`, `glossary`, `chatops`, `profile switch`, `stop`.\n- Not tried by hand on Linux or macOS; there the code is `ECONNREFUSED` for a socket file that was left, covered by a unit test only.\n\n**Who must act:** nobody.\n\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T08:11:38+02:00",
+          "tree_id": "6f7377ff7d32da4abe52e24dcbbde823fc1477f0",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/705f17f8f4d534b336fc6f152482fba1b109a6cd"
+        },
+        "date": 1798525489723,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 207.54878530000116,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.57258059999623,
             "unit": "ms"
           }
         ]
