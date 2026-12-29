@@ -73,8 +73,8 @@ export async function runPreflightCli(args: string[]): Promise<void> {
     timeoutMs: PREFLIGHT_BRIEF_TIMEOUT_MS,
     params: { ref: parsed.ref, namespace: parsed.namespace },
     // Exit-code contract (§4.5): non-zero if any downstream's tests failed; with --strict also fail
-    // on incomplete coverage (declined or unanswered / not-configured / unreachable). process.exitCode (not exit)
-    // so stdout flushes first.
+    // on incomplete coverage (declined or unanswered / not-configured / unreachable).
+    // process.exitCode (not exit) so stdout flushes first.
     onResult: (f) => {
       if (f.anyFailed || (parsed.strict && f.anyIncomplete)) process.exitCode = 1;
     },

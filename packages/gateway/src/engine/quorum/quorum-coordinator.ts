@@ -44,7 +44,7 @@ export class QuorumCoordinator {
       this.pending.set(requestId, { need: opts.approvers, approved, resolve, answered });
       this.broadcast(requestId);
       // A quorum vote is requested of the people at THIS gateway's subscribers (owner UI / approver
-      // poll, answered via `nimbus team respond`) — raise the fixed-text consent hop.
+      // poll, answered via `nimbus team approve|deny`) — raise the fixed-text consent hop.
       notifyApprovalPending({ source: "broker", method: "federation.quorumRequest" });
     });
   }
