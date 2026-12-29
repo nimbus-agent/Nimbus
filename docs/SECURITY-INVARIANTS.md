@@ -953,7 +953,7 @@ the gate refusal does not wait on it.
 **The same ids are refused at the `share.replay` door.** Replay is the other path a caller names
 tools through — an untrusted share file, which can arrive via `federation.shareForward` — run against
 the owner's own credentialed mesh. It gates by a NAME-based read-verb allowlist (`share/read-tool-registry.ts`),
-and dropping the `preview` verb closed that door for `iac_pulumi_preview`; but the `az` / `gcloud`
+and dropping the `preview` verb closed that door for `iac_pulumi_preview`, while that tool existed; but the `az` / `gcloud`
 reads end in `list` / `get` / `search`, verbs hundreds of genuine reads carry, so the verb cannot be
 dropped. `isReadOnlyToolId` therefore EXCLUDES any `isConnectorCodeExecutionToolId` id by explicit
 id whatever its verb, so these reads are unreplayable exactly as the federated gate refuses them
