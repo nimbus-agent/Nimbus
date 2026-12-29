@@ -162,6 +162,15 @@ describe("tags", () => {
     expect(keys([monitor({ ...g, tags: "service:z" })])[0]?.service).toBe("a:b");
   });
 
+  test("an empty value is no value", () => {
+    const g = groups({ "service:,env: ": group("Alert") });
+    const tags = ["service:", "service:web", "env:prod"];
+    expect(keys([monitor({ ...g, tags })])[0]).toMatchObject({
+      service: "web",
+      environment: "prod",
+    });
+  });
+
   test("the owner's own name for the service tag", () => {
     const list = read([monitor(groups({ "app:shop,service:x": group("Alert") }))]);
     expect(firingMonitors(list, "app", NOW, () => "no")[0]?.series.key.service).toBe("shop");
@@ -225,20 +234,20 @@ test("asked about first: the severe, then the latest, unknown beginnings last, n
     });
   const list = [
     one("unknown", null),
-    one("old", 90),
+    one("a-old", 90),
     one("b", 5),
     one("a", 5),
-    one("severe-old", 900, { priority: 1 }),
+    one("old-severe", 900, { priority: 1 }),
     one("severe", 9, { tags: ["severity:page"] }),
     one("silent", 1, { tags: ["severity:none"] }),
     monitor({ id: "fine", overall_state: "OK", state: { groups: {} } }),
   ];
   expect(alertingMonitorIds(read(list))).toEqual([
     "severe",
-    "severe-old",
+    "old-severe",
     "a",
     "b",
-    "old",
+    "a-old",
     "unknown",
   ]);
 });
