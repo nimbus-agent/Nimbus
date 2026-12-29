@@ -57,6 +57,8 @@ export interface FederationWire {
   readonly holder: { current: IdentityRef | undefined };
   /** B's rules for tools that several people must approve; empty at first. */
   readonly quorum: Map<string, QuorumRule>;
+  /** The connectors B's org policy blocks; none at first. */
+  readonly blocked: Set<string>;
   /** B's own consent timeout is 5 seconds. */
   bootB(identityEnabled?: boolean): Promise<ExecutorDelegationDep | undefined>;
   /** A pairs with B (the production outbound handshake); returns the id under which B knows A. */
@@ -78,6 +80,7 @@ export async function openFederationWire(): Promise<FederationWire> {
   const stops: Array<() => void> = [];
   const holder: FederationWire["holder"] = { current: undefined };
   const quorum: FederationWire["quorum"] = new Map();
+  const blocked = new Set<string>();
   const aKp: BoxKeypair = generateBoxKeypair();
   const bPub = (await loadOrCreateFederationIdentity(vault)).publicKey;
   const portOfB = (): number => ipcOpts.lanServer?.listenAddr()?.port ?? 0;
@@ -94,6 +97,7 @@ export async function openFederationWire(): Promise<FederationWire> {
     stops,
     holder,
     quorum,
+    blocked,
     bootB: (identityEnabled = false) =>
       bootFederationIntoIpcOpts({
         federationCfg: {
@@ -109,7 +113,7 @@ export async function openFederationWire(): Promise<FederationWire> {
         ipcOpts,
         sidecarStops: stops,
         policyGate: policyGateWith(quorum),
-        isConnectorAllowed: () => true,
+        isConnectorAllowed: (service) => !blocked.has(service),
         identityEnabled,
         identityBootRefHolder: holder,
         log: { debug: () => {}, warn: () => {} },

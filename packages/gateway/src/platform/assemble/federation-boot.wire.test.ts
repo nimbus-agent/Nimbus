@@ -30,6 +30,7 @@ import {
   insertReceivedShare,
   listReceivedShares,
 } from "../../share/share-inbox-store.ts";
+import { TeamVaultStore } from "../../teamvault/team-vault-store.ts";
 import {
   type FederationWire,
   type IdentityRef,
@@ -119,6 +120,47 @@ describe("delegated approval (I20): this gateway answers an owner's routed reque
       "Approve delegated action: slack.message.post?",
     ]);
     expect(w.auditTypes("hitl.delegate.answered")).toHaveLength(2);
+  });
+});
+
+describe("a shared tool (I19)", () => {
+  const TOOL = "github_pr_list";
+  const invoke = () =>
+    w.call("federation.invoke", { entry: "prod", toolId: TOOL, purpose: "release", args: {} });
+
+  beforeEach(async () => {
+    await w.bootB();
+    const peerId = await w.pairA();
+    const vault = new TeamVaultStore(w.db);
+    vault.createEntry("prod", "github", "owner");
+    vault.grant("prod", peerId, TOOL);
+  });
+
+  test("without the entry's own secret no connector is started", async () => {
+    await expect(invoke()).rejects.toThrow('entry "prod" is missing required secret for github');
+    expect(w.auditTypes("teamvault.invoke")).toEqual([]);
+  });
+
+  test("the org policy's list of connectors is read at each call (I22)", async () => {
+    w.blocked.add("github");
+    expect(await invoke()).toEqual({ kind: "error", error: "no_grant" });
+    expect(w.auditTypes("teamvault.invoke")).toEqual(["teamvault.invoke.connector_blocked"]);
+    w.blocked.clear();
+    await expect(invoke()).rejects.toThrow("is missing required secret"); // past the list again
+  });
+
+  test("a rule for the tool in the enforced policy asks for votes first (I21)", async () => {
+    let votes = 0;
+    quorumCoordinator.setBroadcast((requestId) => {
+      votes += 1;
+      quorumCoordinator.respond(requestId, "self", false);
+    });
+    w.quorum.set(TOOL, { approvers: 2, windowSeconds: 5 });
+    expect(await invoke()).toEqual({ kind: "error", error: "quorum_denied" });
+    expect(votes).toBe(1);
+    w.quorum.clear();
+    await expect(invoke()).rejects.toThrow("is missing required secret");
+    expect(votes).toBe(1);
   });
 });
 

@@ -248,30 +248,6 @@ describe("bootFederationIntoIpcOpts", () => {
     expect(dep?.store).toBeDefined();
   });
 
-  test("the team vault resolves quorum from the enforced policy and honours the live connector allowlist", async () => {
-    await bootFederationIntoIpcOpts(opts());
-    const tv = ipcOpts.teamVault;
-    expect(tv?.quorumFor("slack.message.post")).toEqual({ approvers: 2, windowSeconds: 60 });
-    expect(tv?.quorumFor("anything.else")).toBeUndefined();
-    expect(tv?.isConnectorAllowed("github")).toBe(true);
-    expect(tv?.isConnectorAllowed("blocked")).toBe(false);
-  });
-
-  test("a team invoke without the entry's secrets is refused before any connector is spawned (I19)", async () => {
-    await bootFederationIntoIpcOpts(opts());
-    await expect(
-      ipcOpts.teamVault?.runTool({ entry: "shared", service: "snowflake", toolId: "t", args: {} }),
-    ).rejects.toThrow('entry "shared" is missing required secret for snowflake');
-    await expect(
-      ipcOpts.teamVault?.runTool({
-        entry: "shared",
-        service: "no-such-service",
-        toolId: "t",
-        args: {},
-      }),
-    ).rejects.toThrow("no team-injectable secret keys");
-  });
-
   describe("peer resolution (no caller-supplied destination)", () => {
     const PUB = new Uint8Array(32).map((_, i) => i + 1);
 

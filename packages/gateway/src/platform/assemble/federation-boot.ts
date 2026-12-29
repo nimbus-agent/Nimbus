@@ -240,7 +240,6 @@ export async function bootFederationIntoIpcOpts(
     // the server the requested key belongs to.
     isConnectorAllowed,
   };
-  ipcOpts.teamVault = teamVault;
   // Delegated HITL (Slice 2, I20). As a DELEGATE, this gateway answers an owner's routed approval by
   // prompting its own local clients via the delegated-approval broker (CLI/UI `team approve` →
   // federation.approvalRespond resolves it). As an OWNER, the executor gate routes a HITL action to

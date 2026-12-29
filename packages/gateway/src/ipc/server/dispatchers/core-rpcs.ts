@@ -1,18 +1,11 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
 import { OWNER_ONLY_AGENT_METHODS } from "../../../agents/_lib/owner-only-agents.ts";
 import { getLayeredConfig } from "../../../config/layered-config.ts";
-import {
-  loadNimbusPreflightFromConfigDir,
-  loadNimbusSecurityFromConfigDir,
-} from "../../../config/nimbus-toml.ts";
+import { loadNimbusSecurityFromConfigDir } from "../../../config/nimbus-toml.ts";
 import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
 import { githubHostFromVault } from "../../../connectors/github-host.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
-import { NamespaceStore } from "../../../federation/namespace-store.ts";
-import { preflightConsent } from "../../../federation/preflight-consent-broker.ts";
-import { appendPreflightAudit, defaultRunCommand } from "../../../federation/preflight-gate.ts";
 import { writeScimBearer } from "../../../identity/identity-vault.ts";
-import { isOperatorValid } from "../../../identity/verifier.ts";
 import { excellenceCarriesSecurity } from "../../_lib/excellence-security-caller.ts";
 import { AgentsRpcError, dispatchAgentsRpc } from "../../agents-rpc.ts";
 import { AuditRpcError, dispatchAuditRpc } from "../../audit-rpc.ts";
@@ -296,6 +289,11 @@ export async function tryDispatchSecurityTriageRpc(
   return phase4RpcSkipped;
 }
 
+/**
+ * The federation methods a program on THIS computer may call. What only a paired colleague may call
+ * (`ipc/federation-rpc/callers.ts`) is refused here, so what serves a colleague — the team vault, the
+ * preflight command, the sign-in check — is wired in `platform/assemble/federation-boot.ts` alone.
+ */
 export async function tryDispatchFederationRpc(
   ctx: ServerCtx,
   method: string,
@@ -309,14 +307,10 @@ export async function tryDispatchFederationRpc(
   if (index === undefined || discovery === undefined || pairing === undefined) {
     return phase4RpcSkipped;
   }
-  const idStore = ctx.options.identityStore;
-  const idIssuer = ctx.options.identityIssuer;
-  const idGrace = ctx.options.identityGraceSeconds ?? 0;
-  const consentTimeoutMs = (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000;
   try {
     const out = await dispatchFederationRpc(method, params, {
       db: index.getDatabase(),
-      consentTimeoutMs,
+      consentTimeoutMs: (ctx.options.federationConsentTimeoutSeconds ?? 30) * 1000,
       caller: { via: "local", kind: ctx.getClientKind(clientId) },
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
       discovery,
@@ -325,32 +319,6 @@ export async function tryDispatchFederationRpc(
       ...(ctx.options.federationIdentity === undefined
         ? {}
         : { selfIdentity: ctx.options.federationIdentity }),
-      ...(ctx.options.teamVault === undefined ? {} : { teamVault: ctx.options.teamVault }),
-      ...(idStore !== undefined && idIssuer !== undefined
-        ? {
-            identityGuard: {
-              enabled: true,
-              isOperatorValid: () => isOperatorValid(idStore, idIssuer, Date.now(), idGrace),
-            },
-          }
-        : {}),
-      // I24 (Slice 6b): serve inbound preflights only when a config dir exists (the command comes
-      // from local nimbus.toml). The command runs behind the LOCAL owner's HITL approval.
-      ...(ctx.options.configDir === undefined
-        ? {}
-        : {
-            preflight: {
-              isPeerGranted: (ns: string, peerId: string) =>
-                new NamespaceStore(index.getDatabase()).getActiveGrant(ns, peerId) !== undefined,
-              resolveCommand: (ns: string) =>
-                loadNimbusPreflightFromConfigDir(ctx.options.configDir as string).get(ns),
-              requestApproval: (input, end) =>
-                preflightConsent.requestVerdict(input, end.ms, end.gone),
-              approvalWindowMs: consentTimeoutMs,
-              runCommand: defaultRunCommand,
-              audit: (e) => appendPreflightAudit(index.getDatabase(), e),
-            },
-          }),
       // Share forwarding (Slice 8d): asker-side deps for federation.shareForward (local-only, I5).
       // Absent → ERR_SHARE_FORWARD_UNAVAILABLE (fail-closed).
       ...(ctx.options.federationForwardShareDeps === undefined
