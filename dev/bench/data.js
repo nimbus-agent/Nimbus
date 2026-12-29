@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798541251898,
+  "lastUpdate": 1798542889162,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9b4765e0ff430d4efb695f7ac0ae9efa1e86cabf",
-          "message": "docs: close spine S4 and bring the skills up to date (#2166)\n\nS4 (Autonomous Agent) closes: it ran from 2026-11-04 to 2026-11-26, and\nits last exit-condition row, acceptance A6 (Phase 28), was met in #2165.\nDocs only: no code, migration, invariant, HITL type or IPC method\nchanges.\n\n**The roadmap**\n- S4's record moves under Shipped as **Spine S4 — Autonomous Agent ✅**\n(with a `spine-s4` anchor), the same way S3's did. It ends with a \"What\nstays open\" list of the rows owner rulings moved to Phases 14, 30, 11\nand 16.\n- **Active** now says no slot is open: S5 (the Team Server, Phase 29) is\nnext, and the owner opens it.\n- Phases 10 and 17 are marked complete in the status table and in their\nsection headers.\n- The contents list, the current-slot line, the Direction \"Now\" line,\nthe spine status line, the Track 1 S4 row and \"Last updated\" are all\nupdated.\n\n**Status lines in other docs**\n- `CLAUDE.md` and `GEMINI.md`: S4 is complete, no slot is open, and S5\nis next.\n- `docs/README.md`: the S4 row in the status table, the \"active slot\"\nsentence and the Recorded direction paragraph, which still described\nAD3b, AD6 and AD8 as still to come.\n- `.claude/commands/nimbus-architecture.md`: the slot status.\n- `docs/architecture.md`: the header now says V108 (it said V107).\n- `docs/SECURITY-INVARIANTS.md`: the egress coverage set has nine\nclasses, not eight (`registry`).\n- `docs/CHANGELOG.md`: a new entry for the S4 close.\n\n**Skills (`.claude/commands/`)**\n- **New: `nimbus-connector-writes`.** The Phase 9.7 write rows and every\ndoor to them (I53, I54, D39–D43).\n- **New: `nimbus-incident-engine`.** IC1–IC10 (I57, D46).\n- **New: `nimbus-standing-workflows`.** Workflow steps and `when`\nguards, standing rules, scheduled workflows and approval learning (I55,\nD44).\n- **Updated: `nimbus-mcp-sink`.** Covers the finished agent door: the\nD49 rules, the dispatch text, the kits and their A6 verification.\nHard-coded counts are gone.\n- **Stale facts fixed in 16 more skills:**\n- Invariant and static-rule ceilings (I61, D10–D52) and the egress class\ncount.\n  - The wrap sites in the tool-output-envelope skill.\n- The embedding exclusions and local-only types, and the body-cap key\nset.\n  - The preflight function signature.\n  - The share file locations.\n  - The sandbox write-grant exceptions.\n  - The Noise LAN session.\n  - The new IPC namespaces and `gateway.event` kinds.\n  - The S4 CLI surface.\n  - File-map pointers.\n  - The lineage-skill additions for DAG runs, dbt tests and V108.\n- The three new skills are listed in the skill tables in `CLAUDE.md` and\n`GEMINI.md`.\n\n`bun run preflight:fast` passes, including `audit:doc-refs` and\n`audit:status-drift`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T07:46:23Z",
-          "tree_id": "8eb011d872a8e221d1c7f4be5b5d277e88ea6366",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9b4765e0ff430d4efb695f7ac0ae9efa1e86cabf"
-        },
-        "date": 1795679839847,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 280.6756197499999,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 267.1620617000026,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 329.6882343999958,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "18a306280cd9f4e1fd694e616b9613f464a44b97",
+          "message": "fix(gateway): ask finds a ticket by the key the question names (#2852)\n\nA question that names a ticket by its key did not find the ticket. The word index holds titles and texts, and a Jira or Linear key is in neither. \"Who works on SHOP-20?\" reached the model with only the pull request that mentions SHOP-20, and four different local models then answered with the reviewer's name or the pull request's state.\n\nAn item named in the question (`SHOP-20`, `acme/shop#91`, `group/app!7`) is now read by its id and is the first item the model gets.\n\n- Bounds: up to eight names a question, not for `--at`, and a number alone (`#91`) does not count.\n- `ask --explain` shows such an item as a quoted match, so an older CLI still reads the answer.\n- The stored status and the warning about hostile text under an answer are also shown when a model writes the key with a typographic hyphen (gpt-oss:20b does). Both were missing then.\n- Not in this change: Nimbus does not store who a Jira ticket is assigned to.\n\nTests: `engine/answer-guard/answer-guard.test.ts` (4 of 5 fail on the old code), `engine/run-ask/named-items.test.ts`, the suites of `run-ask` and `answer-guard`, `preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T13:00:38+02:00",
+          "tree_id": "8f09521eadc93e9d7283fc68c627e985452d2332",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/18a306280cd9f4e1fd694e616b9613f464a44b97"
+        },
+        "date": 1798542881847,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 236.64583579999635,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 240.16843460000274,
             "unit": "ms"
           }
         ]
