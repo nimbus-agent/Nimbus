@@ -1,26 +1,12 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import type { CliBasePaths } from "../paths.ts";
 import { getCliBasePaths } from "../paths.ts";
-import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
+import { GatewayNotRunningError } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
 import { type ConsentChoice, registerConsentFor } from "./interactive-ipc-handlers.ts";
 import { createIpcClient } from "./rpc-timeouts.ts";
 
-/**
- * Thrown by `withGatewayIpc` when no gateway is running. A distinct subclass
- * (rather than a bare `Error` matched by message string) lets a caller that
- * needs to distinguish "precondition failed" from "the call itself failed"
- * branch on `instanceof` without a duplicated string literal to drift out of
- * sync between this file and the catch site. `instanceof Error` still holds
- * and the message is unchanged, so every other `withGatewayIpc` caller that
- * only checks `err instanceof Error` is unaffected.
- */
-export class GatewayNotRunningError extends Error {
-  constructor(opts: { demo?: boolean } = {}) {
-    super(gatewayNotRunningMessage(opts.demo === true));
-    this.name = "GatewayNotRunningError";
-  }
-}
+export { GatewayNotRunningError };
 
 export interface WithGatewayIpcOptions {
   /**

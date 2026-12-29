@@ -7,6 +7,7 @@ import {
   setFixture,
 } from "../../test/helpers/cli-mocks.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
+import { GatewayNotRunningError } from "./gateway-not-running.ts";
 import {
   agentBriefClientOrExit,
   isAnyBrief,
@@ -95,6 +96,24 @@ describe("runAgentCli", () => {
     ).rejects.toMatchObject({ name: "CliExit", code: 2 });
     expect(stderrChunks.join("")).toContain("stale socket");
     expect(disconnected).toBe(true);
+  });
+
+  it("exits 1 when nothing listens on the socket a dead gateway left", async () => {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: {
+        connect: async () => {
+          throw new GatewayNotRunningError({ noListenerOn: FAKE_SOCKET_PATH });
+        },
+        disconnect: async () => {},
+        call: async () => undefined,
+        onNotification: () => {},
+      },
+    });
+    await expect(
+      runAgentCli({ agentName: "x", callParams: {}, guard: isAnyBrief, json: false }),
+    ).rejects.toMatchObject({ name: "CliExit", code: 1 });
+    expect(stderrChunks.join("")).toContain(FAKE_SOCKET_PATH);
   });
 
   it("a rejecting disconnect() in the finally does not replace the pending CliExit(2)", async () => {
