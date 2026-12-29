@@ -2,6 +2,29 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.26.0](https://github.com/nimbus-agent/Nimbus/compare/v12.25.1...v12.26.0) (2026-12-29)
+
+
+### Features
+
+* **cli:** nimbus stop no longer cuts off an approved infrastructure change ([#2833](https://github.com/nimbus-agent/Nimbus/issues/2833)) ([17983dd](https://github.com/nimbus-agent/Nimbus/commit/17983dd71e108115f440d321cde986865a3c670d))
+
+
+### Bug Fixes
+
+* **cli:** say that the gateway is not running after a crash ([#2840](https://github.com/nimbus-agent/Nimbus/issues/2840)) ([705f17f](https://github.com/nimbus-agent/Nimbus/commit/705f17f8f4d534b336fc6f152482fba1b109a6cd))
+* **cli:** terminal app and share inbox flaws from testing 12.25.0 ([#2826](https://github.com/nimbus-agent/Nimbus/issues/2826)) ([aa55a0b](https://github.com/nimbus-agent/Nimbus/commit/aa55a0b8899c800227a8bbca11b0ab2cd47a1699))
+* **config:** a yes/no setting with another value is no longer ignored in silence ([#2842](https://github.com/nimbus-agent/Nimbus/issues/2842)) ([4e5fac0](https://github.com/nimbus-agent/Nimbus/commit/4e5fac0ffa025fcac817ea8225c63155c9f1738f))
+* **connectors:** connectors 0.40.0, without the Pulumi preview that never worked here ([#2838](https://github.com/nimbus-agent/Nimbus/issues/2838)) ([29a4395](https://github.com/nimbus-agent/Nimbus/commit/29a43952c226cee1765d6674803cdf97f20262a3))
+* **fleet:** refuse a night job that sweeps ghost or conflicts over all symbols ([#2828](https://github.com/nimbus-agent/Nimbus/issues/2828)) ([1a02d90](https://github.com/nimbus-agent/Nimbus/commit/1a02d907d6a1f95aa90c803bc8748c9701b7683d))
+* **gateway:** link deployments to a service whose settings say production ([#2839](https://github.com/nimbus-agent/Nimbus/issues/2839)) ([2446b0e](https://github.com/nimbus-agent/Nimbus/commit/2446b0ef05728383149fda17ef818fede03080ec))
+* **gateway:** only the owner's own clients answer code and generated-tool prompts ([#2834](https://github.com/nimbus-agent/Nimbus/issues/2834)) ([03e07bd](https://github.com/nimbus-agent/Nimbus/commit/03e07bd5878d6fe9a23b8918657bcc0e53ceb843))
+* **gateway:** show a refused sign-in, and refuse to delete an unknown service ([#2841](https://github.com/nimbus-agent/Nimbus/issues/2841)) ([c17fabb](https://github.com/nimbus-agent/Nimbus/commit/c17fabb81f16fe575fda0874a2387713ae73c1a2))
+* **llm:** load, unload and pull local models for real ([#2829](https://github.com/nimbus-agent/Nimbus/issues/2829)) ([41c8c05](https://github.com/nimbus-agent/Nimbus/commit/41c8c058d15bfadb8305dce18b0415ebd033553e))
+* **rebody:** classify cannotImprove per item type with AST drift guard ([#2825](https://github.com/nimbus-agent/Nimbus/issues/2825)) ([fcf0f9a](https://github.com/nimbus-agent/Nimbus/commit/fcf0f9ae55108722fba6ebb7915463c7720749d6))
+* **ui:** offer only the watcher relation that can fire ([#2827](https://github.com/nimbus-agent/Nimbus/issues/2827)) ([07aa609](https://github.com/nimbus-agent/Nimbus/commit/07aa6091fad6ef377c5fdc947349731b5831106c))
+* **ui:** remove "Run with params…", whose values no workflow step reads ([#2835](https://github.com/nimbus-agent/Nimbus/issues/2835)) ([0e777b2](https://github.com/nimbus-agent/Nimbus/commit/0e777b29473bd18ac82121973179ea621c1f5320))
+
 ## [12.25.1](https://github.com/nimbus-agent/Nimbus/compare/v12.25.0...v12.25.1) (2026-12-28)
 
 
