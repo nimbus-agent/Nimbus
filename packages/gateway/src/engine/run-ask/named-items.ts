@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { STATUS_CATEGORY_TRACKERS } from "../../trackers/registry.ts";
 import { plainHyphens } from "../answer-guard/status-line.ts";
 import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 
@@ -9,9 +10,6 @@ import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
  */
 
 const MAX_NAMES = 8;
-
-/** The trackers whose items are stored under the key people write. */
-const TRACKERS = ["jira", "linear"] as const;
 
 /** Also at the end of an address (`/browse/SHOP-20`). */
 const TRACKER_KEY = /(?<![\w-])([a-z][a-z0-9_]*-\d+)(?![\w-])/gi;
@@ -36,7 +34,7 @@ function idsNamed(asked: string): Map<string, string> {
     const key = (m[1] ?? "").toUpperCase();
     add(
       key,
-      TRACKERS.map((service) => `${service}:${key}`),
+      STATUS_CATEGORY_TRACKERS.map((t) => `${t.service}:${key}`),
     );
   }
   for (const [name, repo = "", sign = "", number = ""] of question.matchAll(FORGE_ITEM)) {
