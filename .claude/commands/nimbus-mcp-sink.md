@@ -321,7 +321,7 @@ usage/filters; docs. Adding a `ClientKind` is a compile error in `CAPTURE_ROLE_B
 **Always:** the triple rule (wiring + `docs/SECURITY-INVARIANTS.md` + the `I28` describe block in
 `packages/gateway/src/security-invariants/i28-mcp-capture-gate.test.ts`, same commit); run that WHOLE file, not `-t I28`
 (other blocks pin counts this area moves, e.g. I22's). Each D32 rule needs a red-proving fixture.
-Update `CLAUDE.md` + `GEMINI.md`, `docs/architecture.md` (§ MCP capture sink),
+Update `CLAUDE.md` + `GEMINI.md`, `docs/architecture/mcp-capture.md`,
 `docs/cli/coding-agents.md` (`nimbus captures` and `nimbus mcp-server`),
 `docs/schema-reference.md`, `docs/roadmap.md`, `docs/CHANGELOG.md`. A Tauri exposure goes through
 the `nimbus-tauri-allowlist` skill.

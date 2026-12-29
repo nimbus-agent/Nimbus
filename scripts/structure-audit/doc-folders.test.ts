@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { loadInvariantCitedFiles, MIN_CITED_FILES } from "../cleanup/protected-comments.ts";
+import { pageSections } from "./doc-sections.ts";
 import { docSetIssues, SPLIT_DOCS, type SplitDoc, unlistedTables } from "./doc-sets.ts";
 import { REPO_ROOT } from "./lib.ts";
 
@@ -25,6 +26,25 @@ describe("a document split into pages", () => {
     const pages = pagesOf(doc);
     expect([...pages.values()].join("\n")).toContain("CREATE TABLE item (");
     expect(unlistedTables(read(doc.index), pages)).toEqual([]);
+  });
+});
+
+describe("the dated log", () => {
+  // Its entries keep the links they were written with, so a section that moved to a page leaves its address on the index.
+  test.each(SPLIT_DOCS.map((d) => [d.index, d] as const))(
+    "finds every section of %s it links to",
+    (_n, doc) => {
+      const name = doc.index.slice("docs/".length).replaceAll(".", "\\.");
+      const linked = [
+        ...read("docs/CHANGELOG.md").matchAll(new RegExp(`\\]\\(\\./${name}#([^)\\s]+)`, "g")),
+      ];
+      const here = pageSections(read(doc.index));
+      expect(linked.map((m) => m[1] ?? "").filter((slug) => !here.has(slug))).toEqual([]);
+    },
+  );
+
+  test("links into a split document at all", () => {
+    expect(read("docs/CHANGELOG.md")).toContain("](./architecture.md#watchers)");
   });
 });
 

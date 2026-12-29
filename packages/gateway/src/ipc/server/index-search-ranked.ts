@@ -127,7 +127,7 @@ export function searchRankedOptions(rec: Record<string, unknown>): {
  * returns an array, so an unconditional envelope would make every existing client throw. First-party
  * callers pass `envelope: true` and get the disclosure plus the gateway's own wording for it, so no
  * client keeps a second copy of the notes. A caller that does not ask still receives undisclosed
- * partial results — the stated residual (docs/architecture.md, search retrieval disclosure).
+ * partial results — the stated residual (docs/architecture/database.md, search retrieval disclosure).
  */
 export function shapeSearchRankedResult(result: SearchRankedResult, envelope: boolean): unknown {
   if (!envelope) {

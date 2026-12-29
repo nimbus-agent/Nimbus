@@ -239,7 +239,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/connectors/filesystem-v2-symbols.ts` | The `code_symbol` pass (exported symbols per root, mtime-gated) and its per-root prune: a re-read file keeps only its current symbols; after a complete walk, rows of files no longer listed are deleted. Moved out of `filesystem-v2-sync.ts` 2026-12-21 |
 | `packages/gateway/src/servicecatalog/` | Phase 8 S1a: `declared-projection.ts` projects `nimbus.toml` services into `service` items + the `catalog` namespace on `service:<id>`; `catalog-refresh.ts` runs it at boot and after each sync |
 | `packages/gateway/src/agents/{premortem,negotiate,changelog,standup,oncall}.ts` | The five agents added after `ownership` — `nimbus pre-mortem`, `negotiate`, `changelog`, `standup`, `oncall`. `changelog` and `standup` keep a sibling `*-queries.ts`; `oncall`'s query module is `agents/_lib/oncall-queries.ts` (moved 2026-10-02 so `oncall-push/` can import it under D22(d)); the pull request and the CI run behind a deployment come from `agents/_lib/deployment-links.ts`, shared with the incident record and `nimbus cost why` |
-| `packages/gateway/src/index/oncall-now-query.ts`, `index/oncall-shift-types.ts`, `connectors/{oncall-shift-items,pagerduty-oncall,jsm-oncall}.ts`, `ipc/oncall-now-rpc.ts`, `engine/oncall-now-tool.ts`, `packages/cli/src/commands/oncall-now.ts` | On-call handoff brief (Phase 17, 2026-11-16): `index/oncall-handoff-query.ts`, `ipc/oncall-handoff-rpc.ts`, `packages/cli/src/commands/oncall-handoff.ts` (read-only, no agent emitter). On-call shifts (Phase 10 MB3, 2026-11-11): the `oncall_shift` item model, the two refresh steps inside the pagerduty and jira syncs, the read-time reader `queryOncallNow`, `oncall.now`, `nimbus oncall now` and the `oncall_now` agent tool. Architecture: `docs/architecture.md` § On-call shifts |
+| `packages/gateway/src/index/oncall-now-query.ts`, `index/oncall-shift-types.ts`, `connectors/{oncall-shift-items,pagerduty-oncall,jsm-oncall}.ts`, `ipc/oncall-now-rpc.ts`, `engine/oncall-now-tool.ts`, `packages/cli/src/commands/oncall-now.ts` | On-call handoff brief (Phase 17, 2026-11-16): `index/oncall-handoff-query.ts`, `ipc/oncall-handoff-rpc.ts`, `packages/cli/src/commands/oncall-handoff.ts` (read-only, no agent emitter). On-call shifts (Phase 10 MB3, 2026-11-11): the `oncall_shift` item model, the two refresh steps inside the pagerduty and jira syncs, the read-time reader `queryOncallNow`, `oncall.now`, `nimbus oncall now` and the `oncall_now` agent tool. Architecture: `docs/architecture/briefings-and-shifts.md` § On-call shifts |
 | `packages/gateway/src/oncall-push/` | The on-call pushed brief (2026-10-02, default-off `[oncall.push]`, `config/oncall-push-toml.ts`): `push-selector.ts` (which incidents qualify), `push-runner.ts` (assembles the deterministic `oncall` brief as the derived `push` ClientKind), `push-store.ts` (`pushed_brief` + `oncall_push_state`, V64), `push-sinks.ts` (the `oncall.briefPushed` gateway event; the OS toast records `skipped`), `push-runtime.ts`. IPC `ipc/oncall-push-rpc.ts`; CLI `packages/cli/src/commands/oncall-pushed.ts` |
 
 ## Metrics + CI/CD
@@ -378,7 +378,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 
 ## Desktop shell and distribution (Phase 9)
 
-Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and lifecycle. Rust files are under `packages/ui/src-tauri/src/`; each has `*_tests.rs` siblings.
+Design: `docs/architecture/desktop.md` § Desktop bundle and § Desktop supervisor and lifecycle. Rust files are under `packages/ui/src-tauri/src/`; each has `*_tests.rs` siblings.
 
 | File | Purpose |
 |---|---|
@@ -549,7 +549,7 @@ Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and l
 
 | File | Purpose |
 |---|---|
-| `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
+| `docs/architecture.md` | Index of the subsystem design, one page per subsystem in `docs/architecture/` — read the page before modifying its subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
 | `docs/SECURITY-INVARIANTS.md` | I1–I73 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
