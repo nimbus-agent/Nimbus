@@ -6,6 +6,7 @@ import {
   type SearchRankedResult,
   type SearchRetrieval,
 } from "../../index/search-retrieval.ts";
+import { gatewayZone } from "../../util/zoned-time.ts";
 import { type GivenItem, givenContextItem } from "../answer-guard/given-items.ts";
 import type { ContributingPass, LocalCandidate, PrimaryRetrieval } from "../ask-explain-types.ts";
 import { askedState, isInState, withoutStateWords } from "../asked-state.ts";
@@ -28,13 +29,8 @@ import {
   LOCAL_CONTEXT_TOTAL_PROBE_LIMIT,
   truncationOf,
 } from "./context-selection.ts";
-import {
-  contextAuthor,
-  contextDate,
-  gatherKindContext,
-  kindShares,
-  NO_KIND_CONTEXT,
-} from "./item-kinds.ts";
+import { contextAuthor, gatherKindContext, kindShares, NO_KIND_CONTEXT } from "./item-kinds.ts";
+import { nowNote, withTimes } from "./item-times.ts";
 import { itemsOfRepository, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
 import { namedItems } from "./named-items.ts";
@@ -94,11 +90,7 @@ function formatContextItem(
     item.semanticSnippet ?? localIndex.getBodyPreview(item.indexPrimaryKey) ?? "",
   );
   const url = cleanContextText(item.canonicalUrl ?? item.url ?? "");
-  // The row read on a point-in-time turn is the current one: its time and author are not known
-  // to be what they were then.
-  const date = facts.pointInTime
-    ? undefined
-    : contextDate(item.service, item.indexedType, item.modifiedAt);
+  // The row read on a point-in-time turn is the current one: its author is not known to be what it was then.
   const author =
     facts.pointInTime || !facts.namePeople
       ? undefined
@@ -112,7 +104,6 @@ function formatContextItem(
       ? {}
       : { preview: clipContextText(preview, LOCAL_CONTEXT_PREVIEW_MAX_CHARS) }),
     ...(url === "" ? {} : { url }),
-    ...(date === undefined ? {} : { date }),
     ...(author === undefined ? {} : { author }),
     ...(item.asOf === undefined ? itemState(item.indexedType, item.rawMeta) : { asOf: item.asOf }),
   };
@@ -432,13 +423,16 @@ export async function buildLocalIndexedContext(
     if (g.byId.size === 0 && kind.items.length === 0) {
       return undefined;
     }
-    const { shown, pool } = chooseItems(g, kind, listed, primary, limit);
+    const { shown: chosen, pool } = chooseItems(g, kind, listed, primary, limit);
+    const clock = { nowMs: Date.now(), zone: gatewayZone() };
+    // Read from the current rows, so nothing on a point-in-time turn.
+    const shown = current ? withTimes(localIndex.getDatabase(), chosen, clock) : chosen;
     return {
       // `rank` is stripped before serialising (F12c). It is internal relevance ordering, the
       // envelope carries no schema to say so, and models reported it as data — "PR #414691 is
       // ranked 1st" for GitHub, and for CloudWatch an invented "priority within the RequiemNexus
       // infrastructure". Deleting the field works for every model; a prompt rule would not.
-      text: `Indexed Nimbus context${kindShares(kind, shown).note}:\n${wrapToolOutput(
+      text: `Indexed Nimbus context${kindShares(kind, shown).note}:\n${nowNote(shown, clock)}${wrapToolOutput(
         { service: "nimbus", tool: "localIndex.searchRanked" },
         stripInternalRankField(shown),
       )}`,

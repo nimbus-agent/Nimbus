@@ -7,13 +7,13 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 827,
+    "reads": 825,
     "writes": 161,
     "unmatchedItemReads": 109,
-    "totalAbsence": 50,
-    "partialCoverage": 59,
+    "totalAbsence": 51,
+    "partialCoverage": 58,
     "ambiguousReadCount": 10,
-    "parameterizedReads": 39,
+    "parameterizedReads": 37,
     "nonItemReads": 12,
     "unscopedReads": 10,
     "annotationErrors": 0
@@ -227,70 +227,70 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 60
+      "line": 54
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 58
+      "line": 52
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 61
+      "line": 55
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 62
+      "line": 56
     },
     {
       "table": "item",
       "kind": "type",
       "value": "review",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 92
+      "line": 86
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 93
+      "line": 87
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 94
+      "line": 88
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 95
+      "line": 89
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 104
+      "line": 98
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 105
+      "line": 99
     },
     {
       "table": "item",
@@ -1823,28 +1823,28 @@
       "kind": "metadata-key",
       "value": "assignee_emails",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 90
+      "line": 92
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "assignedTo",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 95
+      "line": 97
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 324
+      "line": 327
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/incident/assemble.ts",
-      "line": 325
+      "line": 328
     },
     {
       "table": "item",
@@ -1884,65 +1884,9 @@
     {
       "table": "graph_relation",
       "kind": "type",
-      "value": "merged_as",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 106
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 107
-    },
-    {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "commit",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 108
-    },
-    {
-      "table": "graph_relation",
-      "kind": "type",
       "value": "correlates_with",
       "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 129
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merged_at",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 58
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "additions",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 59
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "deletions",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 60
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "changed_files",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 61
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "conclusion",
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 69
+      "line": 45
     },
     {
       "table": "item",
@@ -2302,13 +2246,6 @@
       "line": 77
     },
     {
-      "table": "graph_entity",
-      "kind": "type",
-      "value": "symbol",
-      "file": "packages/gateway/src/fleet/fleet-sweep-enumerators.ts",
-      "line": 121
-    },
-    {
       "table": "item",
       "kind": "type",
       "value": "feature_flag",
@@ -2530,34 +2467,6 @@
       "kind": "type",
       "value": "cost_allocation",
       "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 69
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "periodStartMs",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 64
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "amount",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 65
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "finalized",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 66
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "seriesKey",
-      "file": "packages/gateway/src/finops/cost-series.ts",
       "line": 70
     },
     {
@@ -2565,84 +2474,112 @@
       "kind": "metadata-key",
       "value": "periodStartMs",
       "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 71
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "cost_allocation",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 134
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "finalized",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 130
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "periodStartMs",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 131
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "cost_allocation",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 159
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "seriesKey",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 151
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "dimensionValue",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 152
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "currency",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 153
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "periodStartMs",
-      "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 154
+      "line": 65
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "amount",
       "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 155
+      "line": 66
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "finalized",
       "file": "packages/gateway/src/finops/cost-series.ts",
-      "line": 156
+      "line": 67
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "seriesKey",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 71
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "periodStartMs",
       "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 72
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "cost_allocation",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 135
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "finalized",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 131
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "periodStartMs",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 132
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "cost_allocation",
+      "file": "packages/gateway/src/finops/cost-series.ts",
       "line": 160
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "seriesKey",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 152
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "dimensionValue",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 153
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "currency",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 154
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "periodStartMs",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 155
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "amount",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 156
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "finalized",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 157
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "periodStartMs",
+      "file": "packages/gateway/src/finops/cost-series.ts",
+      "line": 161
     },
     {
       "table": "item",
@@ -2712,14 +2649,14 @@
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/engine/asked-state.ts",
-      "line": 56
+      "line": 66
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "status_category",
       "file": "packages/gateway/src/engine/asked-state.ts",
-      "line": 59
+      "line": 71
     },
     {
       "table": "item",
@@ -2873,28 +2810,28 @@
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 42
+      "line": 38
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 54
+      "line": 50
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "active_batch_definition",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 69
+      "line": 65
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "batch_spec",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 79
+      "line": 75
     },
     {
       "table": "item",
@@ -2915,7 +2852,7 @@
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/connectors/semgrep-sync.ts",
-      "line": 141
+      "line": 133
     },
     {
       "table": "item",
@@ -3153,28 +3090,28 @@
       "kind": "type",
       "value": "deployment",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 251
+      "line": 250
     },
     {
       "table": "item",
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 340
+      "line": 339
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 345
+      "line": 344
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 346
+      "line": 345
     },
     {
       "table": "graph_entity",
@@ -3615,56 +3552,35 @@
       "kind": "metadata-key",
       "value": "status",
       "file": "packages/gateway/src/agents/_lib/changelog-event-time.ts",
-      "line": 50
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 127
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merge_commit_sha",
-      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 130
+      "line": 47
     },
     {
       "table": "item",
       "kind": "type",
       "value": "deployment",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 156
+      "line": 157
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 154
+      "line": 155
     },
     {
       "table": "item",
       "kind": "type",
       "value": "feature_flag",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 188
+      "line": 189
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "updated_at",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 186
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "updated_at",
-      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 191
+      "line": 187
     },
     {
       "table": "item",
@@ -3675,38 +3591,38 @@
     },
     {
       "table": "item",
+      "kind": "metadata-key",
+      "value": "updated_at",
+      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
+      "line": 193
+    },
+    {
+      "table": "item",
       "kind": "type",
       "value": "feature_flag",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 206
+      "line": 207
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 140
+      "line": 141
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 141
+      "line": 142
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "user",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 144
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "environments",
-      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 227
+      "line": 145
     },
     {
       "table": "item",
@@ -3718,9 +3634,16 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "environments",
+      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
+      "line": 229
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "key",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 233
+      "line": 234
     },
     {
       "table": "graph_entity",
@@ -3847,6 +3770,76 @@
       "value": "file",
       "file": "packages/gateway/src/agents/_lib/demo-symbol.ts",
       "line": 38
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "commit",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 76
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "merged_as",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 77
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 78
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "deployed",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 80
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 97
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merge_commit_sha",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 100
+    },
+    {
+      "table": "graph_entity",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 130
+    },
+    {
+      "table": "graph_relation",
+      "kind": "type",
+      "value": "built_by",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 132
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 146
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "run_id",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 180
     },
     {
       "table": "item",
@@ -4392,49 +4385,49 @@
       "kind": "metadata-key",
       "value": "type",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 154
+      "line": 151
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "resource_service",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 155
+      "line": 152
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "entity_name",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 156
+      "line": 153
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "entity_id",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 156
+      "line": 153
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "services",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 83
+      "line": 80
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 90
+      "line": 87
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "resource_service",
       "file": "packages/gateway/src/agents/_lib/security-incident-services.ts",
-      "line": 100
+      "line": 97
     },
     {
       "table": "graph_entity",
@@ -4523,37 +4516,16 @@
     {
       "table": "item",
       "kind": "type",
-      "value": "pr",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 123
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merge_commit_sha",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 126
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "ci_run",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 162
-    },
-    {
-      "table": "item",
-      "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 268
+      "line": 182
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pagerduty_service_id",
       "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 271
+      "line": 185
     },
     {
       "table": "graph_entity",
@@ -5643,6 +5615,20 @@
     {
       "table": "item",
       "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/engine/run-ask/item-times.ts",
+      "line": 41
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/engine/run-ask/item-times.ts",
+      "line": 41
+    },
+    {
+      "table": "item",
+      "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/engine/run-ask/listed-items.ts",
       "line": 109
@@ -5827,7 +5813,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/airflow-dag-mapping.ts",
-      "line": 103
+      "line": 94
     },
     {
       "service": "airflow",
@@ -5847,7 +5833,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/airflow-run-mapping.ts",
-      "line": 59
+      "line": 58
     },
     {
       "service": "apple",
@@ -5891,7 +5877,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/argocd-application-mapping.ts",
-      "line": 111
+      "line": 107
     },
     {
       "service": "athena",
@@ -5938,7 +5924,7 @@
         "repos"
       ],
       "file": "packages/gateway/src/connectors/backstage-sync.ts",
-      "line": 252
+      "line": 250
     },
     {
       "service": "bigeye",
@@ -5981,7 +5967,7 @@
         "is_disabled"
       ],
       "file": "packages/gateway/src/connectors/bitrise-build-mapping.ts",
-      "line": 55
+      "line": 48
     },
     {
       "service": "bitrise",
@@ -6002,7 +5988,7 @@
         "duration_ms"
       ],
       "file": "packages/gateway/src/connectors/bitrise-build-mapping.ts",
-      "line": 135
+      "line": 128
     },
     {
       "service": "canva",
@@ -6061,7 +6047,7 @@
         "branches"
       ],
       "file": "packages/gateway/src/connectors/codemagic-build-mapping.ts",
-      "line": 62
+      "line": 55
     },
     {
       "service": "codemagic",
@@ -6079,7 +6065,7 @@
         "commit"
       ],
       "file": "packages/gateway/src/connectors/codemagic-build-mapping.ts",
-      "line": 134
+      "line": 127
     },
     {
       "service": "confluence",
@@ -6168,7 +6154,7 @@
         "monitorId"
       ],
       "file": "packages/gateway/src/connectors/datadog-sync.ts",
-      "line": 49
+      "line": 41
     },
     {
       "service": "dbt",
@@ -6190,7 +6176,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/dbt-job-mapping.ts",
-      "line": 103
+      "line": 99
     },
     {
       "service": "dbt",
@@ -6288,7 +6274,7 @@
         "last_modified"
       ],
       "file": "packages/gateway/src/connectors/figma-file-mapping.ts",
-      "line": 58
+      "line": 47
     },
     {
       "service": "filesystem",
@@ -6329,7 +6315,7 @@
         "binary_download_uri"
       ],
       "file": "packages/gateway/src/connectors/firebase-release-mapping.ts",
-      "line": 72
+      "line": 64
     },
     {
       "service": "firehydrant",
@@ -6348,14 +6334,14 @@
         "tags"
       ],
       "file": "packages/gateway/src/connectors/firehydrant-incident-mapping.ts",
-      "line": 54
+      "line": 51
     },
     {
       "service": "flagsmith",
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/flagsmith-catalog.ts",
-      "line": 40
+      "line": 41
     },
     {
       "service": "flagsmith",
@@ -6378,7 +6364,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/flagsmith-feature-mapping.ts",
-      "line": 102
+      "line": 99
     },
     {
       "service": "flux",
@@ -6399,7 +6385,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/flux-resource-mapping.ts",
-      "line": 97
+      "line": 94
     },
     {
       "service": "gcp",
@@ -6408,7 +6394,7 @@
         "projectId"
       ],
       "file": "packages/gateway/src/connectors/gcp-sync.ts",
-      "line": 74
+      "line": 66
     },
     {
       "service": "gitguardian",
@@ -6438,7 +6424,7 @@
         "occurrence_synced_count"
       ],
       "file": "packages/gateway/src/connectors/gitguardian-incident-mapping.ts",
-      "line": 180
+      "line": 173
     },
     {
       "service": "google_calendar",
@@ -6466,7 +6452,7 @@
         "participantCount"
       ],
       "file": "packages/gateway/src/connectors/google-meet-meeting-mapping.ts",
-      "line": 214
+      "line": 203
     },
     {
       "service": "grafana",
@@ -6475,7 +6461,7 @@
         "uid"
       ],
       "file": "packages/gateway/src/connectors/grafana-sync.ts",
-      "line": 73
+      "line": 65
     },
     {
       "service": "great_expectations",
@@ -6495,7 +6481,7 @@
         "runTime"
       ],
       "file": "packages/gateway/src/connectors/great-expectations-result-mapping.ts",
-      "line": 187
+      "line": 176
     },
     {
       "service": "greenhouse",
@@ -6516,7 +6502,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/greenhouse-job-mapping.ts",
-      "line": 111
+      "line": 108
     },
     {
       "service": "hubspot",
@@ -6704,7 +6690,7 @@
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
-      "line": 157
+      "line": 155
     },
     {
       "service": "lever",
@@ -6797,7 +6783,7 @@
         "abstract"
       ],
       "file": "packages/gateway/src/connectors/mendeley-reference-mapping.ts",
-      "line": 120
+      "line": 117
     },
     {
       "service": "mercury",
@@ -6817,7 +6803,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/mercury-account-mapping.ts",
-      "line": 76
+      "line": 73
     },
     {
       "service": "mercury",
@@ -6838,7 +6824,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/mercury-transaction-mapping.ts",
-      "line": 133
+      "line": 130
     },
     {
       "service": "metabase",
@@ -6862,7 +6848,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/metabase-card-mapping.ts",
-      "line": 95
+      "line": 91
     },
     {
       "service": "metabase",
@@ -6881,7 +6867,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/metabase-dashboard-mapping.ts",
-      "line": 89
+      "line": 85
     },
     {
       "service": "miro",
@@ -6896,7 +6882,7 @@
         "viewLink"
       ],
       "file": "packages/gateway/src/connectors/miro-board-mapping.ts",
-      "line": 61
+      "line": 50
     },
     {
       "service": "mlflow",
@@ -6953,7 +6939,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/netlify-site-mapping.ts",
-      "line": 91
+      "line": 88
     },
     {
       "service": "newrelic",
@@ -6963,7 +6949,7 @@
         "name"
       ],
       "file": "packages/gateway/src/connectors/newrelic-sync.ts",
-      "line": 73
+      "line": 65
     },
     {
       "service": "notion",
@@ -7144,7 +7130,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/prefect-deployment-mapping.ts",
-      "line": 114
+      "line": 106
     },
     {
       "service": "prefect",
@@ -7184,7 +7170,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/raindrop-bookmark-mapping.ts",
-      "line": 101
+      "line": 97
     },
     {
       "service": "raindrop",
@@ -7203,7 +7189,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/raindrop-collection-mapping.ts",
-      "line": 105
+      "line": 102
     },
     {
       "service": "ramp",
@@ -7221,7 +7207,7 @@
         "memo"
       ],
       "file": "packages/gateway/src/connectors/ramp-transaction-mapping.ts",
-      "line": 104
+      "line": 101
     },
     {
       "service": "sagemaker",
@@ -7249,7 +7235,7 @@
         "createdDate"
       ],
       "file": "packages/gateway/src/connectors/salesforce-opportunity-mapping.ts",
-      "line": 76
+      "line": 64
     },
     {
       "service": "semgrep",
@@ -7277,7 +7263,7 @@
         "line_of_code_url"
       ],
       "file": "packages/gateway/src/connectors/semgrep-finding-mapping.ts",
-      "line": 170
+      "line": 156
     },
     {
       "service": "sentry",
@@ -7295,7 +7281,7 @@
         "assignedTo"
       ],
       "file": "packages/gateway/src/connectors/sentry-issue-mapping.ts",
-      "line": 90
+      "line": 85
     },
     {
       "service": "sentry",
@@ -7356,7 +7342,7 @@
         "remote_repo_url"
       ],
       "file": "packages/gateway/src/connectors/snyk-issue-mapping.ts",
-      "line": 133
+      "line": 125
     },
     {
       "service": "sonarqube",
@@ -7378,7 +7364,7 @@
         "scm_url"
       ],
       "file": "packages/gateway/src/connectors/sonarqube-hotspot-mapping.ts",
-      "line": 90
+      "line": 89
     },
     {
       "service": "sonarqube",
@@ -7405,7 +7391,7 @@
         "scm_url"
       ],
       "file": "packages/gateway/src/connectors/sonarqube-issue-mapping.ts",
-      "line": 139
+      "line": 131
     },
     {
       "service": "split",
@@ -7445,7 +7431,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/stackoverflow-answer-mapping.ts",
-      "line": 111
+      "line": 108
     },
     {
       "service": "stackoverflow",
@@ -7466,7 +7452,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/stackoverflow-question-mapping.ts",
-      "line": 132
+      "line": 129
     },
     {
       "service": "statsig",
@@ -7529,7 +7515,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/superset-dashboard-mapping.ts",
-      "line": 76
+      "line": 72
     },
     {
       "service": "tableau",
@@ -7552,7 +7538,7 @@
         "sku"
       ],
       "file": "packages/gateway/src/connectors/testflight-build-mapping.ts",
-      "line": 52
+      "line": 44
     },
     {
       "service": "testflight",
@@ -7567,7 +7553,7 @@
         "uses_non_exempt_encryption"
       ],
       "file": "packages/gateway/src/connectors/testflight-build-mapping.ts",
-      "line": 118
+      "line": 110
     },
     {
       "service": "unleash",
@@ -7589,7 +7575,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/unleash-feature-mapping.ts",
-      "line": 94
+      "line": 91
     },
     {
       "service": "vantage",
@@ -7616,7 +7602,7 @@
         "rowCount"
       ],
       "file": "packages/gateway/src/connectors/vantage-cost-mapping.ts",
-      "line": 137
+      "line": 138
     },
     {
       "service": "vantage",
@@ -7634,7 +7620,7 @@
         "documentationUrl"
       ],
       "file": "packages/gateway/src/connectors/vantage-cost-mapping.ts",
-      "line": 209
+      "line": 202
     },
     {
       "service": "vercel",
@@ -7699,7 +7685,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/wiz-issue-mapping.ts",
-      "line": 156
+      "line": 148
     },
     {
       "service": "workday",
@@ -7751,7 +7737,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/zendesk-ticket-mapping.ts",
-      "line": 89
+      "line": 85
     },
     {
       "service": "zoom",
@@ -7771,7 +7757,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/zoom-meeting-mapping.ts",
-      "line": 50
+      "line": 47
     },
     {
       "service": "zoom",
@@ -7789,7 +7775,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/zoom-transcript-mapping.ts",
-      "line": 188
+      "line": 184
     },
     {
       "service": "zotero",
@@ -7805,7 +7791,7 @@
         "date_added"
       ],
       "file": "packages/gateway/src/connectors/zotero-note-mapping.ts",
-      "line": 181
+      "line": 177
     },
     {
       "service": "zotero",
@@ -7827,7 +7813,7 @@
         "publication_title"
       ],
       "file": "packages/gateway/src/connectors/zotero-reference-mapping.ts",
-      "line": 146
+      "line": 142
     },
     {
       "service": "__UNRESOLVED__",
@@ -7879,7 +7865,7 @@
         "sha"
       ],
       "file": "packages/gateway/src/connectors/_lib/gitlab/pipelines.ts",
-      "line": 79
+      "line": 77
     },
     {
       "service": "gitlab",
@@ -8146,7 +8132,7 @@
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/extension-sync/sync-response.ts",
-      "line": 107
+      "line": 104
     },
     {
       "service": "nimbus",
@@ -8917,7 +8903,7 @@
       "kind": "metadata-key",
       "value": "active_batch_definition",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 69,
+      "line": 65,
       "matchState": "unmatched"
     },
     {
@@ -8925,7 +8911,7 @@
       "kind": "metadata-key",
       "value": "batch_spec",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 79,
+      "line": 75,
       "matchState": "unmatched"
     },
     {
@@ -9035,7 +9021,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 346,
+      "line": 345,
       "matchState": "partial",
       "partialCoverage": [
         "gitlab"
@@ -9193,9 +9179,28 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "merge_commit_sha",
+      "value": "run_id",
       "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 130,
+      "line": 155,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "user",
+      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
+      "line": 145,
+      "matchState": "partial",
+      "partialCoverage": [
+        "github"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merge_commit_sha",
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 100,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -9205,20 +9210,9 @@
       "table": "item",
       "kind": "metadata-key",
       "value": "run_id",
-      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 154,
+      "file": "packages/gateway/src/agents/_lib/deployment-links.ts",
+      "line": 180,
       "matchState": "unmatched"
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "user",
-      "file": "packages/gateway/src/agents/_lib/cost-why-query.ts",
-      "line": 144,
-      "matchState": "partial",
-      "partialCoverage": [
-        "github"
-      ]
     },
     {
       "table": "item",
@@ -9291,17 +9285,6 @@
       "file": "packages/gateway/src/agents/_lib/deps-watch.ts",
       "line": 71,
       "matchState": "unmatched"
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merge_commit_sha",
-      "file": "packages/gateway/src/agents/_lib/oncall-queries/incident-context.ts",
-      "line": 126,
-      "matchState": "partial",
-      "partialCoverage": [
-        "github"
-      ]
     },
     {
       "table": "item",
@@ -9453,7 +9436,7 @@
     },
     {
       "file": "packages/gateway/src/index/oncall-now-query.ts",
-      "line": 135
+      "line": 130
     },
     {
       "file": "packages/gateway/src/index/oncall-handoff-query/tracked-items.ts",
@@ -9470,14 +9453,6 @@
     {
       "file": "packages/gateway/src/incident/radar-read.ts",
       "line": 92
-    },
-    {
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 93
-    },
-    {
-      "file": "packages/gateway/src/incident/lanes/change.ts",
-      "line": 93
     },
     {
       "file": "packages/gateway/src/incident/lanes/data-runs.ts",
@@ -9509,7 +9484,7 @@
     },
     {
       "file": "packages/gateway/src/engine/run-ask/item-kinds.ts",
-      "line": 193
+      "line": 171
     },
     {
       "file": "packages/gateway/src/decisions/decision-status.ts",
@@ -9525,11 +9500,11 @@
     },
     {
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 125
+      "line": 124
     },
     {
       "file": "packages/gateway/src/agents/changelog-queries.ts",
-      "line": 144
+      "line": 143
     },
     {
       "file": "packages/gateway/src/agents/ownership.ts",
@@ -9575,47 +9550,47 @@
   "nonItemReads": [
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 118,
+      "line": 116,
       "value": "name"
     },
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 121,
+      "line": 119,
       "value": "annotations"
     },
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 132,
+      "line": 130,
       "value": "namespace"
     },
     {
       "file": "packages/gateway/src/identity/scim-service.ts",
-      "line": 28,
+      "line": 24,
       "value": "lastModified"
     },
     {
       "file": "packages/gateway/src/identity/scim-service.ts",
-      "line": 29,
+      "line": 25,
       "value": "lastModified"
     },
     {
       "file": "packages/gateway/src/connectors/argocd-application-mapping.ts",
-      "line": 69,
+      "line": 65,
       "value": "creationTimestamp"
     },
     {
       "file": "packages/gateway/src/connectors/flux-resource-mapping.ts",
-      "line": 60,
+      "line": 57,
       "value": "creationTimestamp"
     },
     {
       "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
-      "line": 77,
+      "line": 75,
       "value": "includedCount"
     },
     {
       "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
-      "line": 80,
+      "line": 78,
       "value": "excludedCount"
     },
     {
@@ -9630,7 +9605,7 @@
     },
     {
       "file": "packages/gateway/src/connectors/zendesk-sync.ts",
-      "line": 71,
+      "line": 67,
       "value": "has_more"
     }
   ],
@@ -9661,28 +9636,28 @@
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 42
+      "line": 38
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "run_id",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 54
+      "line": 50
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "active_batch_definition",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 69
+      "line": 65
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "batch_spec",
       "file": "packages/gateway/src/connectors/great-expectations-sync.ts",
-      "line": 79
+      "line": 75
     },
     {
       "table": "item",
