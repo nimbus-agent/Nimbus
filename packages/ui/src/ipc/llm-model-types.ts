@@ -7,6 +7,8 @@ export interface LlmModelInfo {
   readonly contextWindow?: number;
   readonly quantization?: string;
   readonly vramEstimateMb?: number;
+  /** In memory now. Absent when the model's server cannot say. */
+  readonly loaded?: boolean;
 }
 
 export interface LlmListModelsResult {
@@ -40,4 +42,9 @@ export interface LlmPullTerminalPayload {
 export interface LlmModelLoadPayload {
   readonly provider: "ollama" | "llamacpp";
   readonly modelName: string;
+}
+
+/** A load that failed after `llm.loadModel` had answered that it was still running. */
+export interface LlmModelLoadFailedPayload extends LlmModelLoadPayload {
+  readonly error: string;
 }

@@ -4,7 +4,7 @@ import type { LlmProvider, ModelRoute } from "./types.ts";
  * Why a route is or isn't usable, kept as two distinct failure reasons rather than a
  * single "unavailable" boolean — they have different fixes. `provider_unreachable`
  * means the daemon is down (start Ollama / llama.cpp). `model_absent` means the
- * daemon is up but the configured model was never pulled (`nimbus llm pull`).
+ * daemon is up but the configured model was never pulled (`ollama pull`).
  * Collapsing the two sends the user to the wrong remedy.
  */
 export type RouteAvailability = {
@@ -52,7 +52,8 @@ export const ROUTE_AVAILABILITY_NEGATIVE_TTL_MS = 2_000;
 // entry, and ollama is exempt from the base-url collision rule) must each be probed
 // against their own daemon. Keying on `providerId` would answer the second daemon's route
 // from the first daemon's model list, reopening exactly the fail-open §3.4 exists to close.
-// Mirrors `registry.ts` `listAllModels`, which dedups by instance for the same reason.
+// (`registry.ts` `listAllModels` goes further and asks per SERVER, because a second listing there
+// would show every model twice; here it only costs a second local round trip.)
 type ProviderProbeResult = {
   reachable: boolean;
   modelNames: readonly string[];
@@ -161,7 +162,7 @@ async function fetchProviderProbe(provider: LlmProvider): Promise<ProviderProbeR
     // The daemon answered `isAvailable()` but failed to list its models — treat this
     // the same as unreachable rather than as "model absent", since we could not
     // actually determine which models it holds. Reporting `model_absent` here would
-    // send the user to `nimbus llm pull`, which is the wrong fix for a flaky daemon.
+    // send the user to pull the model, which is the wrong fix for a flaky daemon.
     return { reachable: false, modelNames: [] };
   }
 }

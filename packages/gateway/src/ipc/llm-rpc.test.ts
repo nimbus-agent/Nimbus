@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, jest, mock, test } from "bun:test";
 import type { LlmRegistry } from "../llm/registry.ts";
 import type { LlmModelInfo } from "../llm/types.ts";
 import type { LlmRpcContext } from "./llm-rpc.ts";
@@ -150,6 +150,64 @@ describe("llm.loadModel / llm.unloadModel", () => {
     );
     expect((r as { kind: "hit"; value: { isLoaded: boolean } }).value.isLoaded).toBe(false);
     expect(unloadModel).toHaveBeenCalledWith("ollama", "gemma:2b", {});
+  });
+
+  test("a refused load or unload is an error, and no client is told the opposite", async () => {
+    const refuse = async () => {
+      throw new Error("Nimbus cannot load or unload models of llamacpp");
+    };
+    const registry = { loadModel: refuse, unloadModel: refuse } as unknown as LlmRegistry;
+    const notify = mock(() => {});
+    for (const method of ["llm.loadModel", "llm.unloadModel"]) {
+      await expect(
+        dispatchLlmRpc(method, { provider: "llamacpp", modelName: "a.gguf" }, { registry, notify }),
+      ).rejects.toThrow("cannot load or unload");
+    }
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  describe("a load that takes longer than a desktop call may", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    /** Starts a load that hangs, lets 20 s pass, and gives the answer with the means to end the load. */
+    async function slowLoad() {
+      jest.useFakeTimers();
+      const end = Promise.withResolvers<void>();
+      const registry = { loadModel: () => end.promise } as unknown as LlmRegistry;
+      const told: unknown[] = [];
+      const answer = dispatchLlmRpc(
+        "llm.loadModel",
+        { provider: "ollama", modelName: "llama3.1:70b" },
+        { registry, notify: (method, params) => told.push([method, params]) },
+      );
+      jest.advanceTimersByTime(20_000);
+      return { answer: await answer, end, told };
+    }
+
+    const model = { provider: "ollama", modelName: "llama3.1:70b" };
+
+    test("answers 'not loaded yet', and tells when it is", async () => {
+      const { answer, end, told } = await slowLoad();
+      expect(answer).toEqual({ kind: "hit", value: { isLoaded: false } });
+      expect(told).toEqual([]);
+      end.resolve();
+      await end.promise;
+      await Promise.resolve();
+      expect(told).toEqual([["llm.modelLoaded", model]]);
+    });
+
+    test("tells the reason when it fails after the answer", async () => {
+      const { answer, end, told } = await slowLoad();
+      expect(answer).toEqual({ kind: "hit", value: { isLoaded: false } });
+      end.reject(new Error("model requires more system memory"));
+      await end.promise.catch(() => undefined);
+      for (let i = 0; i < 5 && told.length === 0; i++) await Promise.resolve();
+      expect(told).toEqual([
+        ["llm.modelLoadFailed", { ...model, error: "model requires more system memory" }],
+      ]);
+    });
   });
 
   // Deferred finding (Task 6/10): `loadModel`/`unloadModel` take an open provider string (any non-empty string) —

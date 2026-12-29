@@ -17,10 +17,10 @@ export function ModelPanel() {
     activeRow,
     offline,
     fetchError,
-    busyKey,
+    memoryError,
+    busyKeys,
     refresh,
-    onLoad,
-    onUnload,
+    onSetLoaded,
     onSetDefault,
   } = useModels();
   const [pullOpen, setPullOpen] = useState(false);
@@ -36,6 +36,7 @@ export function ModelPanel() {
       {fetchError !== null && (
         <PanelError message={`Failed to load model status: ${fetchError}`} onRetry={refresh} />
       )}
+      {memoryError !== null && <PanelError message={memoryError} />}
 
       {routerStatus !== null && <RouterStatus status={routerStatus} />}
 
@@ -68,10 +69,9 @@ export function ModelPanel() {
               key={key}
               model={m}
               loaded={loadedKeys[key] === true}
-              busy={busyKey === key}
+              busy={busyKeys.has(key)}
               writeDisabled={writeDisabled}
-              onLoad={onLoad}
-              onUnload={onUnload}
+              onSetLoaded={onSetLoaded}
               onSetDefault={onSetDefault}
             />
           );

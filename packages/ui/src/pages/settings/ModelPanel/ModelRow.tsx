@@ -10,13 +10,39 @@ const TASK_OPTIONS: ReadonlyArray<{ value: "" | LlmTaskType; label: string }> = 
   { value: "agent_step", label: "agent_step" },
 ];
 
-interface ModelRowProps {
+interface MemoryButtonProps {
   readonly model: LlmModelInfo;
   readonly loaded: boolean;
   readonly busy: boolean;
   readonly writeDisabled: boolean;
-  readonly onLoad: (m: LlmModelInfo) => void;
-  readonly onUnload: (m: LlmModelInfo) => void;
+  readonly onSetLoaded: (m: LlmModelInfo, load: boolean) => void;
+}
+
+/** Loads the model or unloads it. Only Ollama does that when it is asked. */
+function MemoryButton({ model, loaded, busy, writeDisabled, onSetLoaded }: MemoryButtonProps) {
+  if (model.provider !== "ollama") {
+    return (
+      <span className="text-xs text-[var(--color-text-muted)]">
+        Loading and unloading is not possible from here
+      </span>
+    );
+  }
+  const action = loaded ? "Unload" : "Load";
+  const label = busy ? `${action}ing…` : action;
+  return (
+    <button
+      type="button"
+      disabled={writeDisabled || busy}
+      onClick={() => onSetLoaded(model, !loaded)}
+      aria-label={`${label} ${model.modelName}`}
+      className="px-2 py-1 text-sm rounded border border-[var(--color-border)] disabled:opacity-50"
+    >
+      {label}
+    </button>
+  );
+}
+
+interface ModelRowProps extends MemoryButtonProps {
   readonly onSetDefault: (m: LlmModelInfo, taskType: LlmTaskType) => Promise<void>;
 }
 
@@ -25,35 +51,20 @@ export function ModelRow({
   loaded,
   busy,
   writeDisabled,
-  onLoad,
-  onUnload,
+  onSetLoaded,
   onSetDefault,
 }: ModelRowProps) {
   return (
     <li className="flex items-center gap-3 px-4 py-3">
       <span className="font-medium w-64 truncate">{m.modelName}</span>
       <span className="text-xs text-[var(--color-text-muted)] w-20">{m.provider}</span>
-      {loaded ? (
-        <button
-          type="button"
-          disabled={writeDisabled || busy || m.provider === "remote"}
-          onClick={() => onUnload(m)}
-          aria-label={`Unload ${m.modelName}`}
-          className="px-2 py-1 text-sm rounded border border-[var(--color-border)] disabled:opacity-50"
-        >
-          Unload
-        </button>
-      ) : (
-        <button
-          type="button"
-          disabled={writeDisabled || busy || m.provider === "remote"}
-          onClick={() => onLoad(m)}
-          aria-label={`Load ${m.modelName}`}
-          className="px-2 py-1 text-sm rounded border border-[var(--color-border)] disabled:opacity-50"
-        >
-          Load
-        </button>
-      )}
+      <MemoryButton
+        model={m}
+        loaded={loaded}
+        busy={busy}
+        writeDisabled={writeDisabled}
+        onSetLoaded={onSetLoaded}
+      />
       <select
         defaultValue=""
         disabled={writeDisabled}

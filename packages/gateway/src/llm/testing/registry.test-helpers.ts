@@ -11,7 +11,9 @@ export const DEFAULT_CONFIG: LlmRouterConfig = {
 
 type ProviderOpts = {
   available: boolean;
+  serverKey?: string;
   models?: LlmModelInfo[];
+  loadedModels?: () => Promise<readonly string[]>;
   loadModel?: (m: string) => Promise<void>;
   unloadModel?: (m: string) => Promise<void>;
   pullModel?: (
@@ -23,7 +25,8 @@ type ProviderOpts = {
 };
 
 export function makeProvider(id: string, opts: ProviderOpts): LlmProvider {
-  const base = {
+  const { serverKey, loadedModels, loadModel, unloadModel, pullModel } = opts;
+  return {
     providerId: id,
     isLocal: id !== "remote",
     isAvailable: async () => {
@@ -42,19 +45,12 @@ export function makeProvider(id: string, opts: ProviderOpts): LlmProvider {
       isLocal: id !== "remote",
       provider: id,
     }),
+    ...(serverKey === undefined ? {} : { serverKey }),
+    ...(loadedModels === undefined ? {} : { loadedModels }),
+    ...(loadModel === undefined ? {} : { loadModel }),
+    ...(unloadModel === undefined ? {} : { unloadModel }),
+    ...(pullModel === undefined ? {} : { pullModel }),
   };
-
-  if (opts.loadModel !== undefined) {
-    (base as unknown as { loadModel: (m: string) => Promise<void> }).loadModel = opts.loadModel;
-  }
-  if (opts.unloadModel !== undefined) {
-    (base as unknown as { unloadModel: (m: string) => Promise<void> }).unloadModel =
-      opts.unloadModel;
-  }
-  if (opts.pullModel !== undefined) {
-    (base as unknown as { pullModel: typeof opts.pullModel }).pullModel = opts.pullModel;
-  }
-  return base;
 }
 
 /**

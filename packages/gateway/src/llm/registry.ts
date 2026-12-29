@@ -26,12 +26,14 @@ export type LlmRegistryOptions = {
 /**
  * Optional discriminator for the providerId-keyed lifecycle calls (`pullModel`/`loadModel`/
  * `unloadModel`). Names the exact registered route — and therefore the exact daemon — the
- * operation must reach, for the case where one vendor id has several distinct provider
- * INSTANCES behind it (two Ollama daemons at different base URLs). Omitted, the vendor id must
- * resolve unambiguously or the call throws naming the candidates; see
- * `resolveLifecycleProvider`.
+ * operation must reach, for the case where one vendor id has several SERVERS behind it (two
+ * Ollama daemons at different base URLs). Omitted, the vendor id must resolve unambiguously or
+ * the call throws naming the candidates; see `resolveLifecycleProvider`.
  */
 export type LlmLifecycleTarget = { routeId?: string };
+
+/** One server that answers for models, reached through any one of its providers. */
+type ModelServer = { readonly provider: LlmProvider; readonly routeIds: string[] };
 
 /**
  * The parameter count a local route's provider reports for that route's OWN model — matched
@@ -50,14 +52,29 @@ async function reportedParameterCount(route: ModelRoute): Promise<number | undef
   }
 }
 
-/** The models an AVAILABLE provider lists. An unavailable or failing provider contributes none. */
+/**
+ * The models an AVAILABLE provider lists, each with whether it is in memory now when the provider
+ * can say so. An unavailable or failing provider contributes none.
+ */
 async function listIfAvailable(provider: LlmProvider): Promise<LlmModelInfo[]> {
   try {
     if (!(await provider.isAvailable())) return [];
-    return await provider.listModels();
+    const [models, inMemory] = await Promise.all([
+      provider.listModels(),
+      provider.loadedModels?.().catch(() => undefined),
+    ]);
+    if (inMemory === undefined) return models;
+    return models.map((m) => ({ ...m, loaded: inMemory.includes(m.modelName) }));
   } catch {
     return []; // provider error — skip
   }
+}
+
+/** What the owner is told where a model's own server decides what it holds in memory. */
+function cannotMove(providerId: string): Error {
+  return new Error(
+    `Nimbus cannot load or unload models of ${providerId}: their server decides what stays in memory.`,
+  );
 }
 
 /** The provider's own availability answer, with a throw read as unavailable. */
@@ -206,14 +223,31 @@ export class LlmRegistry {
     return this.router;
   }
 
+  /**
+   * The servers behind the registered routes, in the order of their first route. The gateway builds
+   * one provider per route, so the provider OBJECT does not say whether two routes share a server;
+   * `serverKey` does.
+   */
+  private servers(): ModelServer[] {
+    const found = new Map<unknown, ModelServer>();
+    for (const { provider, routeId } of this.router.routes()) {
+      const key =
+        provider.serverKey === undefined
+          ? provider
+          : JSON.stringify([provider.providerId, provider.serverKey]);
+      const known = found.get(key);
+      if (known === undefined) found.set(key, { provider, routeIds: [routeId] });
+      else known.routeIds.push(routeId);
+    }
+    return [...found.values()];
+  }
+
   async listAllModels(): Promise<LlmModelInfo[]> {
-    // Dedup by provider INSTANCE (not providerId): a future multi-route provider id
-    // (several distinct Ollama daemons, say) must still be listed once per instance, but
-    // two routes sharing the same instance must not trigger the same listModels() call
-    // twice. A `Set` keeps first-registration order.
-    const providers = [...new Set(this.router.routes().map((route) => route.provider))];
+    // One listing per SERVER: two routes on one Ollama would otherwise list each of its models twice.
     // Asked concurrently, then merged and synced to `llm_models` in that same order.
-    const listed = await Promise.all(providers.map((provider) => listIfAvailable(provider)));
+    const listed = await Promise.all(
+      this.servers().map((server) => listIfAvailable(server.provider)),
+    );
     const results: LlmModelInfo[] = [];
     for (const models of listed) {
       results.push(...models);
@@ -273,8 +307,8 @@ export class LlmRegistry {
   }
 
   /**
-   * Resolves which provider INSTANCE a lifecycle call (`pullModel`/`loadModel`/`unloadModel`)
-   * must reach.
+   * Resolves which SERVER a lifecycle call (`pullModel`/`loadModel`/`unloadModel`) must reach, and
+   * returns one of its providers.
    *
    * The constraint that shaped this: pulling a model that has NO route yet is the PRIMARY use of
    * pull, so lifecycle cannot key on `routeId` — the model being pulled has no route by
@@ -286,11 +320,11 @@ export class LlmRegistry {
    * The resolution keeps vendor-id addressing (so route-less pulls still work) and closes the
    * silent-wrong-target hole by refusing to guess:
    *
-   * - one provider instance carries the vendor id → use it (the overwhelmingly common case, and
-   *   the one every existing caller is in);
-   * - several distinct instances carry it → THROW, naming every candidate route, rather than
-   *   picking one. An ambiguous pull has no safe default: both answers are a multi-gigabyte
-   *   download against a daemon the user may not have meant;
+   * - one server carries the vendor id → use it (the overwhelmingly common case, however many
+   *   routes that server has);
+   * - several servers carry it → THROW, naming every candidate route, rather than picking one. An
+   *   ambiguous pull has no safe default: both answers are a multi-gigabyte download against a
+   *   daemon the user may not have meant;
    * - `target.routeId` supplied → that route's provider, after checking the route exists and
    *   actually belongs to `providerId` (a mismatch is a caller bug, not a silent override).
    */
@@ -306,22 +340,13 @@ export class LlmRegistry {
       }
       return route.provider;
     }
-    const instances: Array<{ provider: LlmProvider; routeIds: string[] }> = [];
-    for (const route of this.router.routes()) {
-      if (route.provider.providerId !== providerId) continue;
-      const existing = instances.find((e) => e.provider === route.provider);
-      if (existing === undefined) {
-        instances.push({ provider: route.provider, routeIds: [route.routeId] });
-      } else {
-        existing.routeIds.push(route.routeId);
-      }
-    }
-    const first = instances[0];
+    const servers = this.servers().filter((server) => server.provider.providerId === providerId);
+    const first = servers[0];
     if (first === undefined) throw new Error(`Provider not registered: ${providerId}`);
-    if (instances.length === 1) return first.provider;
-    const candidates = instances.map((e) => e.routeIds.join(" + ")).join("; ");
+    if (servers.length === 1) return first.provider;
+    const candidates = servers.map((server) => server.routeIds.join(" + ")).join("; ");
     throw new Error(
-      `Provider "${providerId}" is registered on ${instances.length} distinct endpoints — ` +
+      `Provider "${providerId}" is registered on ${servers.length} distinct endpoints — ` +
         `pass routeId to name which one. Candidates: ${candidates}`,
     );
   }
@@ -339,10 +364,8 @@ export class LlmRegistry {
     target: LlmLifecycleTarget = {},
   ): Promise<void> {
     const p = this.resolveLifecycleProvider(provider, target);
-    if (typeof (p as unknown as { loadModel?: unknown }).loadModel === "function") {
-      await (p as unknown as { loadModel: (m: string) => Promise<void> }).loadModel(modelName);
-    }
-    // Ollama auto-loads on first generate; this is a no-op for Ollama.
+    if (p.loadModel === undefined) throw cannotMove(provider);
+    await p.loadModel(modelName);
   }
 
   async unloadModel(
@@ -351,9 +374,8 @@ export class LlmRegistry {
     target: LlmLifecycleTarget = {},
   ): Promise<void> {
     const p = this.resolveLifecycleProvider(provider, target);
-    if (typeof (p as unknown as { unloadModel?: unknown }).unloadModel === "function") {
-      await (p as unknown as { unloadModel: (m: string) => Promise<void> }).unloadModel(modelName);
-    }
+    if (p.unloadModel === undefined) throw cannotMove(provider);
+    await p.unloadModel(modelName);
   }
 
   async pullModel(

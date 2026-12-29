@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -101,6 +101,111 @@ describe("ModelPanel", () => {
     await screen.findByRole("button", { name: /unload gemma:2b/i });
     await userEvent.click(screen.getByRole("button", { name: /unload gemma:2b/i }));
     await waitFor(() => expect(llmUnloadModelMock).toHaveBeenCalledWith("ollama", "gemma:2b"));
+  });
+
+  describe("a model's place in memory", () => {
+    const gemma = { provider: "ollama" as const, modelName: "gemma:2b" };
+    const button = (name: string) => screen.findByRole("button", { name });
+
+    beforeEach(() => {
+      llmGetRouterStatusMock.mockResolvedValue({ decisions: {} });
+    });
+
+    it("comes from the list, so a model that a question loaded can be unloaded", async () => {
+      // The page of an earlier visit thought the opposite of both.
+      useNimbusStore.setState({ loadedKeys: { "ollama:qwen3:8b": true } });
+      llmListModelsMock.mockResolvedValue({
+        models: [
+          { ...gemma, loaded: true },
+          { ...gemma, modelName: "qwen3:8b", loaded: false },
+        ],
+      });
+      renderPanel();
+      expect(await button("Unload gemma:2b")).toBeEnabled();
+      expect(await button("Load qwen3:8b")).toBeEnabled();
+    });
+
+    it("cannot be changed from here for a model whose server decides itself", async () => {
+      llmListModelsMock.mockResolvedValue({
+        models: [{ provider: "llamacpp", modelName: "llama3:8b-q4" }],
+      });
+      renderPanel();
+      expect(
+        await screen.findByText("Loading and unloading is not possible from here"),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /load llama3/i })).not.toBeInTheDocument();
+    });
+
+    it("stays as it was when an unload is refused, and the reason is shown", async () => {
+      llmListModelsMock.mockResolvedValue({ models: [{ ...gemma, loaded: true }] });
+      llmUnloadModelMock.mockRejectedValueOnce(new Error("gemma:2b is still in memory"));
+      renderPanel();
+      await userEvent.click(await button("Unload gemma:2b"));
+      expect(await screen.findByText("gemma:2b is still in memory")).toBeInTheDocument();
+      expect(await button("Unload gemma:2b")).toBeEnabled();
+
+      // The next try starts without the old reason.
+      llmUnloadModelMock.mockResolvedValueOnce({ isLoaded: false });
+      await userEvent.click(await button("Unload gemma:2b"));
+      expect(screen.queryByText("gemma:2b is still in memory")).not.toBeInTheDocument();
+    });
+
+    it("is read again after a load, which may have put another model out", async () => {
+      const qwen = { ...gemma, modelName: "qwen3:8b" };
+      llmListModelsMock.mockResolvedValueOnce({
+        models: [
+          { ...gemma, loaded: true },
+          { ...qwen, loaded: false },
+        ],
+      });
+      llmListModelsMock.mockResolvedValue({
+        models: [
+          { ...gemma, loaded: false },
+          { ...qwen, loaded: true },
+        ],
+      });
+      llmLoadModelMock.mockResolvedValueOnce({ isLoaded: true });
+      const sub = captureSubscribe();
+      renderPanel();
+      await userEvent.click(await button("Load qwen3:8b"));
+      sub.handler?.({ method: "llm.modelLoaded", params: qwen });
+      expect(await button("Unload qwen3:8b")).toBeEnabled();
+      expect(await button("Load gemma:2b")).toBeEnabled();
+    });
+
+    describe("while a load outlasts its call", () => {
+      async function startSlowLoad() {
+        llmListModelsMock.mockResolvedValueOnce({ models: [{ ...gemma, loaded: false }] });
+        llmListModelsMock.mockResolvedValue({ models: [{ ...gemma, loaded: true }] });
+        llmLoadModelMock.mockResolvedValueOnce({ isLoaded: false });
+        const sub = captureSubscribe();
+        renderPanel();
+        await userEvent.click(await button("Load gemma:2b"));
+        expect(await button("Loading… gemma:2b")).toBeDisabled();
+        return sub;
+      }
+
+      it("shows the row as loading until the gateway says it is loaded", async () => {
+        const sub = await startSlowLoad();
+        sub.handler?.({ method: "llm.modelLoaded", params: gemma });
+        expect(await button("Unload gemma:2b")).toBeEnabled();
+      });
+
+      it("shows why it failed, and offers the load again", async () => {
+        const sub = await startSlowLoad();
+        const error = "Ollama did not load gemma:2b: not enough memory";
+        sub.handler?.({ method: "llm.modelLoadFailed", params: { ...gemma, error } });
+        expect(await screen.findByText(error)).toBeInTheDocument();
+        expect(await button("Load gemma:2b")).toBeEnabled();
+      });
+
+      it("does not wait for a gateway that went away", async () => {
+        await startSlowLoad();
+        act(() => useNimbusStore.setState({ connectionState: "disconnected" }));
+        act(() => useNimbusStore.setState({ connectionState: "connected" }));
+        expect(await button("Load gemma:2b")).toBeEnabled();
+      });
+    });
   });
 
   it("Set-default picker calls llmSetDefault with taskType, provider, modelName", async () => {
