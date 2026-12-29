@@ -51,7 +51,7 @@ function loaderOf(header: string): ((configDir: string) => unknown) | undefined 
 }
 
 function loaded(entry: KnownSetting, line: string): unknown {
-  const name = entry.header.replace("*", '"12"');
+  const name = entry.header.replaceAll("*", '"12"');
   const header = entry.array ? `[[${name}]]` : `[${name}]`;
   writeFileSync(
     join(dir, "nimbus.toml"),
@@ -94,7 +94,7 @@ describe("the yes/no settings", () => {
       Object.entries(KNOWN_SWITCHES)
         .map(([header, keys]) => {
           const array = KNOWN_SETTINGS.some((e) => e.header === header && e.array);
-          const name = header.replace("*", '"12"');
+          const name = header.replaceAll("*", '"12"');
           const lines = keys.map((key) => `${key} = ${value}`);
           return [array ? `[[${name}]]` : `[${name}]`, ...lines].join("\n");
         })
