@@ -8,7 +8,7 @@
  *   connection proves who it is; on this socket the name would be whatever a program wrote.
  */
 
-import { isOwnerWriteKind } from "../_lib/owner-kinds.ts";
+import { requireOwnerCaller } from "../_lib/owner-answer.ts";
 import { type FederationCaller, FederationRpcError, requireString } from "./context.ts";
 
 export const LOCAL_CALLER_BY_METHOD = {
@@ -58,11 +58,8 @@ export function requireFederationCaller(method: string, caller: FederationCaller
       `ERR_FEDERATION_PEER_ONLY: ${method} answers only a paired gateway, over the network`,
     );
   }
-  if (who === "owner" && !isOwnerWriteKind(caller.kind)) {
-    throw new FederationRpcError(
-      -32000,
-      `ERR_FEDERATION_FORBIDDEN_CLIENT: ${method} is only for the owner's CLI and desktop, on a connection that declared its kind`,
-    );
+  if (who === "owner") {
+    requireOwnerCaller(caller.kind, method, "ERR_FEDERATION_FORBIDDEN_CLIENT", FederationRpcError);
   }
 }
 

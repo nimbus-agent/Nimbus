@@ -7,10 +7,11 @@ import { githubHostFromVault } from "../../../connectors/github-host.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
 import { writeScimBearer } from "../../../identity/identity-vault.ts";
 import { excellenceCarriesSecurity } from "../../_lib/excellence-security-caller.ts";
+import { requireListedCaller } from "../../_lib/owner-answer.ts";
 import { AgentsRpcError, dispatchAgentsRpc } from "../../agents-rpc.ts";
 import { AuditRpcError, dispatchAuditRpc } from "../../audit-rpc.ts";
 import { dispatchFederationRpc, FederationRpcError } from "../../federation-rpc.ts";
-import { dispatchHitlRpc, HitlRpcError } from "../../hitl-rpc.ts";
+import { dispatchHitlRpc, HITL_CALLER_BY_METHOD, HitlRpcError } from "../../hitl-rpc.ts";
 import {
   dispatchIdentityRpc,
   type IdentityRpcContext,
@@ -23,7 +24,11 @@ import {
   SECURITY_TRIAGE_METHOD,
   SecurityTriageRpcError,
 } from "../../security-triage-rpc.ts";
-import { dispatchTeamVaultRpc, TeamVaultRpcError } from "../../teamvault-rpc.ts";
+import {
+  dispatchTeamVaultRpc,
+  TEAMVAULT_CALLER_BY_METHOD,
+  TeamVaultRpcError,
+} from "../../teamvault-rpc.ts";
 import {
   DESKTOP_CHECK_REQUESTED_NOTIFICATION,
   dispatchUpdaterRpc,
@@ -347,6 +352,14 @@ export async function tryDispatchTeamVaultRpc(
   if (!method.startsWith("teamvault.")) return phase4RpcSkipped;
   const index = ctx.options.localIndex;
   if (index === undefined) return phase4RpcSkipped;
+  // I63: before the approval below, so a refused program cannot even raise that prompt.
+  requireListedCaller(
+    TEAMVAULT_CALLER_BY_METHOD,
+    ctx.getClientKind(clientId),
+    method,
+    "ERR_TEAMVAULT_FORBIDDEN_CLIENT",
+    RpcMethodError,
+  );
   // I2: HITL-gate the secret-writing methods before any vault write (mirrors dispatchVaultGated).
   if (method === "teamvault.put" || method === "teamvault.delete") {
     const toolExecutor = buildGateOnlyExecutor(
@@ -380,10 +393,18 @@ export async function tryDispatchHitlRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("hitl.")) return phase4RpcSkipped;
   const index = ctx.options.localIndex;
   if (index === undefined) return phase4RpcSkipped;
+  requireListedCaller(
+    HITL_CALLER_BY_METHOD,
+    ctx.getClientKind(clientId),
+    method,
+    "ERR_HITL_FORBIDDEN_CLIENT",
+    RpcMethodError,
+  );
   try {
     const out = await dispatchHitlRpc(method, params, { db: index.getDatabase() });
     if (out.kind === "hit") return out.value;

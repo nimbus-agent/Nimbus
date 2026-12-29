@@ -1,6 +1,11 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 import { read, readDirConcat, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { COMPUTER_RPC_BY_KIND } from "../ipc/_lib/owner-kinds.ts";
+import { type ComputerRpcCtx, dispatchComputerRpc } from "../ipc/computer-rpc.ts";
+import type { ClientKind } from "../ipc/server/client-kind.ts";
 
 const COMPUTE_DISPATCHERS = "packages/gateway/src/ipc/server/dispatchers/tribal-compute-rpcs.ts";
 const COMPUTER_USE_BOOT = "packages/gateway/src/platform/assemble/computer-use-boot.ts";
@@ -212,7 +217,10 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     );
     expect(rpc).not.toMatch(/\.respond\(/);
     const dispatchers = stripComments(await read(COMPUTE_DISPATCHERS));
-    expect(dispatchers).toContain("dispatchComputerRpc(method, params, rpc, clientId)");
+    expect(dispatchers).toContain(
+      "const caller = { clientId, kind: ctx.getClientKind(clientId) };",
+    );
+    expect(dispatchers).toContain("dispatchComputerRpc(method, params, rpc, caller)");
 
     const boot = stripComments(await read(COMPUTER_USE_BOOT));
     expect(boot).toContain("cuEnvelopeConsent.requestVerdictFor(clientId, input, ttlMs)");
@@ -230,6 +238,32 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     const server = assemble.indexOf("const ipc = createIpcServer(ipcOpts);");
     expect(server).toBeGreaterThan(0);
     expect(assemble.indexOf("computerUseBoot.bindIpc(ipc);")).toBeGreaterThan(server);
+  });
+
+  test("I35: every computer.* method answers only a connection that declared cli", async () => {
+    const kinds = Object.keys(COMPUTER_RPC_BY_KIND) as ClientKind[];
+    expect(kinds.filter((kind) => COMPUTER_RPC_BY_KIND[kind])).toEqual(["cli"]);
+    const db = new Database(":memory:");
+    runIndexedSchemaMigrations(db, 57);
+    let built = 0;
+    const { ctx } = { ctx: { gateDepsFor: () => ({ db, built: ++built }) } };
+    const methods = ["sessionOpen", "act", "sessionStatus", "sessionClose", "approvalRespond"];
+    for (const method of methods.map((m) => `computer.${m}`)) {
+      for (const kind of kinds) {
+        const caller = { clientId: "c1", kind };
+        const call = async () =>
+          dispatchComputerRpc(method, {}, ctx as unknown as ComputerRpcCtx, caller);
+        const refusal = await call().then(
+          () => "",
+          (e: Error & { rpcCode?: number }) => `${String(e.rpcCode)} ${e.message}`,
+        );
+        const cliOnly = `-32000 ERR_COMPUTER_CLI_ONLY: ${method} `;
+        if (kind === "cli") expect(refusal, method).not.toContain("ERR_COMPUTER_CLI_ONLY");
+        else expect(refusal, `${method} ${kind}`).toStartWith(cliOnly);
+      }
+    }
+    expect(built).toBe(1); // only the CLI's own status question reached the session table
+    db.close();
   });
 
   test("I35 (OR-MCU-1): only a cli caller may bind a session; runAsk binds only on a non-demo turn the platform resolves; the agent offers it per request", async () => {

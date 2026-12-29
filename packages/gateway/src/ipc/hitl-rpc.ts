@@ -1,7 +1,23 @@
 import type { Database } from "bun:sqlite";
 import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { DelegationStore } from "../engine/delegation-store.ts";
-import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import {
+  dispatchByMethod,
+  type RpcMethodHandler,
+  type RpcMissOrHit,
+} from "./_lib/dispatch-by-method.ts";
+import type { CallerByMethod } from "./_lib/owner-answer.ts";
+
+/**
+ * Who on this computer may call what (I63). A delegation lets a colleague decide for the owner, and
+ * the queue shows what the owner is asked; the list of delegations changes nothing.
+ */
+export const HITL_CALLER_BY_METHOD = {
+  "hitl.delegate": "owner",
+  "hitl.revokeDelegation": "owner",
+  "hitl.pendingQueue": "owner",
+  "hitl.listDelegations": "any",
+} as const satisfies CallerByMethod;
 
 export class HitlRpcError extends Error {
   readonly rpcCode: number;
@@ -76,5 +92,5 @@ export async function dispatchHitlRpc(
     "hitl.pendingQueue": () => {
       return { pending: delegatedApprovalBroker.listPending() };
     },
-  });
+  } satisfies Record<keyof typeof HITL_CALLER_BY_METHOD, RpcMethodHandler<HitlRpcContext>>);
 }

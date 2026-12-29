@@ -140,24 +140,24 @@ describe("tryDispatchDataRpc", () => {
 describe("tryDispatchLanRpc", () => {
   test("skips non-lan methods", async () => {
     const { ctx } = makeCtx();
-    expect(await tryDispatchLanRpc(ctx, "engine.ask", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchLanRpc(ctx, "engine.ask", {}, "c")).toBe(phase4RpcSkipped);
   });
   test("lan.getStatus returns sensible defaults when no LanServer", async () => {
     const { ctx } = makeCtx();
-    const out = (await tryDispatchLanRpc(ctx, "lan.getStatus", {})) as Record<string, unknown>;
+    const out = (await tryDispatchLanRpc(ctx, "lan.getStatus", {}, "c")) as Record<string, unknown>;
     expect(out["enabled"]).toBe(false);
     expect(out["pairingOpen"]).toBe(false);
     expect(out["listenAddr"]).toBeNull();
   });
   test("lan.listPeers throws when localIndex missing", async () => {
     const { ctx } = makeCtx();
-    await expect(tryDispatchLanRpc(ctx, "lan.listPeers", {})).rejects.toThrow(
+    await expect(tryDispatchLanRpc(ctx, "lan.listPeers", {}, "c")).rejects.toThrow(
       /Local index is not available/,
     );
   });
   test("lan.openPairingWindow throws when pairing window missing", async () => {
-    const { ctx } = makeCtx();
-    await expect(tryDispatchLanRpc(ctx, "lan.openPairingWindow", {})).rejects.toThrow(
+    const { ctx } = makeCtx({}, "cli");
+    await expect(tryDispatchLanRpc(ctx, "lan.openPairingWindow", {}, "c")).rejects.toThrow(
       /pairing window not configured/,
     );
   });
@@ -165,15 +165,22 @@ describe("tryDispatchLanRpc", () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const { ctx } = makeCtx({ localIndex });
-    await expect(tryDispatchLanRpc(ctx, "lan.grantWrite", {})).rejects.toThrow(/Missing peerId/);
+    await expect(tryDispatchLanRpc(ctx, "lan.grantWrite", {}, "c")).rejects.toThrow(
+      /Missing peerId/,
+    );
   });
   test("lan.grantWrite + revokeWrite + removePeer succeed against LocalIndex", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const { ctx } = makeCtx({ localIndex });
-    const granted = (await tryDispatchLanRpc(ctx, "lan.grantWrite", {
-      peerId: "peer-1",
-    })) as Record<string, unknown>;
+    const granted = (await tryDispatchLanRpc(
+      ctx,
+      "lan.grantWrite",
+      {
+        peerId: "peer-1",
+      },
+      "c",
+    )) as Record<string, unknown>;
     expect(granted["ok"]).toBe(true);
   });
   test("lan.listPeers answers with the names `nimbus lan peers` reads, and no key", async () => {
@@ -189,8 +196,8 @@ describe("tryDispatchLanRpc", () => {
       });
     add("peer:a");
     add("peer:bb", "Laptop");
-    await tryDispatchLanRpc(ctx, "lan.grantWrite", { peerId: "peer:bb" });
-    const out = (await tryDispatchLanRpc(ctx, "lan.listPeers", {})) as { peers: unknown[] };
+    await tryDispatchLanRpc(ctx, "lan.grantWrite", { peerId: "peer:bb" }, "c");
+    const out = (await tryDispatchLanRpc(ctx, "lan.listPeers", {}, "c")) as { peers: unknown[] };
     expect(out.peers).toHaveLength(2);
     expect(out.peers).toContainEqual({ peerId: "peer:a", writeAllowed: false });
     expect(out.peers).toContainEqual({
@@ -201,11 +208,11 @@ describe("tryDispatchLanRpc", () => {
   });
   test("unknown lan.* method throws METHOD_NOT_FOUND", async () => {
     const { ctx } = makeCtx();
-    await expect(tryDispatchLanRpc(ctx, "lan.bogus", {})).rejects.toThrow(/Method not found/);
+    await expect(tryDispatchLanRpc(ctx, "lan.bogus", {}, "c")).rejects.toThrow(/Method not found/);
   });
   test("lan.closePairingWindow without window throws", async () => {
     const { ctx } = makeCtx();
-    await expect(tryDispatchLanRpc(ctx, "lan.closePairingWindow", {})).rejects.toThrow(
+    await expect(tryDispatchLanRpc(ctx, "lan.closePairingWindow", {}, "c")).rejects.toThrow(
       /pairing window not configured/,
     );
   });
@@ -248,8 +255,8 @@ describe("tryDispatchProfileRpc with manager", () => {
 describe("tryDispatchLanRpc with pairing window", () => {
   test("lan.openPairingWindow returns code + expiresAt", async () => {
     const pw = new PairingWindow(5_000);
-    const { ctx } = makeCtx({ lanPairingWindow: pw });
-    const out = (await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {})) as Record<
+    const { ctx } = makeCtx({ lanPairingWindow: pw }, "cli");
+    const out = (await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {}, "c")) as Record<
       string,
       unknown
     >;
@@ -258,28 +265,25 @@ describe("tryDispatchLanRpc with pairing window", () => {
   });
   test("lan.openPairingWindow refuses, and opens nothing, while the LAN listener is stopped", async () => {
     const pw = new PairingWindow(5_000);
-    const { ctx } = makeCtx({
-      lanPairingWindow: pw,
-      lanServer: { listenAddr: () => undefined } as unknown as LanServer,
-    });
-    await expect(tryDispatchLanRpc(ctx, "lan.openPairingWindow", {})).rejects.toThrow(
+    const lanServer = { listenAddr: () => undefined } as unknown as LanServer;
+    const { ctx } = makeCtx({ lanPairingWindow: pw, lanServer }, "cli");
+    await expect(tryDispatchLanRpc(ctx, "lan.openPairingWindow", {}, "c")).rejects.toThrow(
       "LAN listener is stopped",
     );
     expect(pw.isOpen()).toBe(false);
   });
   test("lan.openPairingWindow opens while the LAN listener runs", async () => {
     const pw = new PairingWindow(5_000);
-    const { ctx } = makeCtx({
-      lanPairingWindow: pw,
-      lanServer: { listenAddr: () => ({ host: "127.0.0.1", port: 7475 }) } as unknown as LanServer,
-    });
-    await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {});
+    const listenAddr = () => ({ host: "127.0.0.1", port: 7475 });
+    const lanServer = { listenAddr } as unknown as LanServer;
+    const { ctx } = makeCtx({ lanPairingWindow: pw, lanServer }, "cli");
+    await tryDispatchLanRpc(ctx, "lan.openPairingWindow", {}, "c");
     expect(pw.isOpen()).toBe(true);
   });
   test("lan.closePairingWindow returns ok", async () => {
     const pw = new PairingWindow(5_000);
     const { ctx } = makeCtx({ lanPairingWindow: pw });
-    const out = (await tryDispatchLanRpc(ctx, "lan.closePairingWindow", {})) as Record<
+    const out = (await tryDispatchLanRpc(ctx, "lan.closePairingWindow", {}, "c")) as Record<
       string,
       unknown
     >;

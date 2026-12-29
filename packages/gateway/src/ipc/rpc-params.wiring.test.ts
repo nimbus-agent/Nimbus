@@ -62,7 +62,10 @@ const REFUSALS: readonly Refusal[] = [
   {
     module: "computer-rpc",
     call: () =>
-      dispatchComputerRpc("computer.sessionClose", {}, {} as unknown as ComputerRpcCtx, "c1"),
+      dispatchComputerRpc("computer.sessionClose", {}, {} as unknown as ComputerRpcCtx, {
+        clientId: "c1",
+        kind: "cli",
+      }),
     errorClass: ComputerRpcError,
     rpcCode: -32602,
     message: "ERR_INVALID_PARAMS: sessionId (non-empty string) required",

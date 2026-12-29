@@ -248,44 +248,20 @@ describe("tryDispatchFederationRpc — optional spread branches", () => {
 // TeamVault RPC — HITL gate + catch branches
 // ---------------------------------------------------------------------------
 describe("tryDispatchTeamVaultRpc — gate + dispatch branches", () => {
-  test("teamvault.put gate proceeds and reaches inner dispatch (consent auto-approve)", async () => {
-    // The ConsentCoordinatorImpl with handler = () => undefined auto-approves HITL gates.
-    const localIndex = new LocalIndex(trackedDb());
-    const ctx = makeCtx({ localIndex });
-    // teamvault.put with a valid entry → gate fires → dispatch → TeamVaultRpcError or RpcMethodError
-    let caught: unknown;
-    try {
-      await tryDispatchTeamVaultRpc(ctx, "teamvault.put", { entry: "my-key", value: "v" }, "c1");
-    } catch (e) {
-      caught = e;
-    }
-    // Either a RpcMethodError (inner TeamVaultRpcError remapped) or a different error is acceptable
-    expect(caught).toBeInstanceOf(RpcMethodError);
-  });
-
-  test("teamvault.put with params where rec is undefined (entry falls back to '')", async () => {
-    const localIndex = new LocalIndex(trackedDb());
-    const ctx = makeCtx({ localIndex });
-    let caught: unknown;
-    try {
-      // params is null → asRecord returns undefined → entry = ""
-      await tryDispatchTeamVaultRpc(ctx, "teamvault.put", null, "c2");
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught).toBeInstanceOf(RpcMethodError);
-  });
-
-  test("teamvault.delete gate fires and reaches inner dispatch", async () => {
-    const localIndex = new LocalIndex(trackedDb());
-    const ctx = makeCtx({ localIndex });
-    let caught: unknown;
-    try {
-      await tryDispatchTeamVaultRpc(ctx, "teamvault.delete", { entry: "k" }, "c3");
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught).toBeInstanceOf(RpcMethodError);
+  // The owner's connection is gone here, so an approval cannot be asked for: the call ends there,
+  // before the entry's parameters are looked at.
+  test.each([
+    ["teamvault.put", { entry: "my-key", value: "v" }],
+    ["teamvault.put", null],
+    ["teamvault.delete", { entry: "k" }],
+  ])("%s %j needs the owner's approval first", async (method, params) => {
+    const ctx = makeCtx({ localIndex: new LocalIndex(trackedDb()) }, "cli");
+    const refused = await tryDispatchTeamVaultRpc(ctx, method, params, "c1").catch((e) => e);
+    expect(refused).toBeInstanceOf(RpcMethodError);
+    expect(refused).toMatchObject({
+      rpcCode: -32000,
+      message: "No active IPC session for client",
+    });
   });
 
   test("TeamVaultRpcError from inner dispatch remaps to RpcMethodError (line 286 b0)", async () => {
@@ -345,7 +321,7 @@ describe("tryDispatchHitlRpc — error remapping", () => {
     };
     let caught: unknown;
     try {
-      await tryDispatchHitlRpc(badCtx, "hitl.listDelegations", {});
+      await tryDispatchHitlRpc(badCtx, "hitl.listDelegations", {}, "c");
     } catch (e) {
       caught = e;
     }
@@ -371,7 +347,7 @@ describe("tryDispatchHitlRpc — error remapping", () => {
         listenPath: "",
       },
     };
-    await expect(tryDispatchHitlRpc(badCtx, "hitl.listDelegations", {})).rejects.toThrow(
+    await expect(tryDispatchHitlRpc(badCtx, "hitl.listDelegations", {}, "c")).rejects.toThrow(
       "raw hitl error",
     );
   });

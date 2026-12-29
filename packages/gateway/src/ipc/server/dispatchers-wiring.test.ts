@@ -298,7 +298,7 @@ describe("lan.openPairingWindow — expiry fallback", () => {
       }
     }
     const window = new NoExpiryWindow(60_000);
-    const { ctx } = harness({ lanPairingWindow: window });
+    const { ctx } = harness({ lanPairingWindow: window }, "disconnected", "cli");
     const before = Date.now();
     const out = (await tryDispatchPhase4Rpc(ctx, "lan.openPairingWindow", {}, "c1")) as {
       pairingCode: string;
