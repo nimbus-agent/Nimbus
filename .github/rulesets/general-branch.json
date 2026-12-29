@@ -33,6 +33,7 @@
       "nimbus-client": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
       "nimbus-sdk": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
       "nimbus-mcp": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
+      "nimbus-mcp-servers": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
       "nimbus-vscode": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
       "nimbus-web-clipper": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }],
       "create-nimbus-connector": [{ "actor_type": "OrganizationAdmin", "bypass_mode": "always" }]
@@ -43,6 +44,7 @@
     "nimbus-client",
     "nimbus-sdk",
     "nimbus-mcp",
+    "nimbus-mcp-servers",
     "nimbus-vscode",
     "nimbus-web-clipper",
     "create-nimbus-connector"

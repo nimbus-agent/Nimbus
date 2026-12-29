@@ -86,7 +86,7 @@ describe("validateDeclaredBypass", () => {
 });
 
 describe("loadDeclaredBypass", () => {
-  test("the checked-in config is valid and covers all seven active repos", () => {
+  test("the checked-in config is valid and covers all eight active repos", () => {
     const file = loadDeclaredBypass(process.cwd());
     expect(validateDeclaredBypass(file)).toEqual([]);
     // The count is deliberately exact rather than a floor: adding a repo to the
@@ -94,10 +94,12 @@ describe("loadDeclaredBypass", () => {
     // create-nimbus-connector was the sixth — it publishes to npm and had been
     // outside every drift gate. nimbus-mcp is the seventh, added when
     // packages/mcp-launcher was extracted to its own repo and began publishing
-    // @nimbus-dev/mcp.
-    expect(file.repos.length).toBe(7);
+    // @nimbus-dev/mcp. nimbus-mcp-servers is the eighth: it publishes the
+    // connectors, and the owner confirmed its list on 2026-12-29.
+    expect(file.repos.length).toBe(8);
     expect(file.repos).toContain("create-nimbus-connector");
     expect(file.repos).toContain("nimbus-mcp");
+    expect(file.repos).toContain("nimbus-mcp-servers");
     expect(Object.keys(file.bypass.by_repo).sort()).toEqual([...file.repos].sort());
     // Owner ruling 2026-12-12: one bypass rule on every managed repo — the org
     // owners (OrganizationAdmin) and nobody else. Before it, four repos had none
