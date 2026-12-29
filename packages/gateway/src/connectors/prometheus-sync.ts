@@ -7,15 +7,24 @@
 
 import { addressChanged, addressRefused, unreadableAnswer } from "../sync/request-failed.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { errorText } from "../util/error-text.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import {
   type AlertSeries,
   advanceEpisodes,
   CONTINUE_MS,
   type Episode,
+  type MuteState,
   mergeSeries,
 } from "./monitoring/alert-episodes.ts";
 import { alertItem, capNewEpisodes } from "./monitoring/alert-item.ts";
+import {
+  type ActiveAlert,
+  muteStateOf,
+  parseActiveAlerts,
+  parseSilences,
+  type Silence,
+} from "./monitoring/alert-mutes.ts";
 import { monitoringBase } from "./monitoring/monitoring-base-url.ts";
 import {
   firingQuery,
@@ -35,6 +44,11 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const WINDOW_MS = 6 * 60 * MINUTE_MS;
 /** Asked again each time, for samples that were written late. */
 const OVERLAP_MS = 2 * MINUTE_MS;
+
+type Mutes = {
+  readonly active: readonly ActiveAlert[];
+  readonly silences: readonly Silence[];
+};
 
 type Server = { readonly root: string; readonly auth: PrometheusAuth };
 
@@ -152,6 +166,23 @@ class Reader {
     return out;
   }
 
+  /** Null when Alertmanager could not be read: a warning, because the alerts themselves are known. */
+  async mutes(): Promise<Mutes | null> {
+    const what = "alertmanager";
+    try {
+      const alerts = await this.get("/api/v2/alerts", {}, what);
+      const active = parseActiveAlerts(alerts);
+      if (active === null) throw unreadableAnswer(what, alerts);
+      const text = await this.get("/api/v2/silences", {}, what);
+      const silences = parseSilences(text);
+      if (silences === null) throw unreadableAnswer(what, text);
+      return { active, silences };
+    } catch (err) {
+      this.#warn(err, "prometheus: Alertmanager not read");
+      return null;
+    }
+  }
+
   /** Only a text beside the alert: a failed read is a warning, and the stored text stays. */
   async summaries(serviceLabel: string): Promise<ReadonlyMap<string, string>> {
     try {
@@ -160,12 +191,13 @@ class Reader {
         serviceLabel,
       );
     } catch (err) {
-      this.ctx.logger.warn(
-        { serviceId: SERVICE_ID, err: err instanceof Error ? err.message : String(err) },
-        "prometheus: summaries not read",
-      );
+      this.#warn(err, "prometheus: summaries not read");
       return new Map();
     }
+  }
+
+  #warn(err: unknown, message: string): void {
+    this.ctx.logger.warn({ serviceId: SERVICE_ID, err: errorText(err) }, message);
   }
 }
 
@@ -173,6 +205,7 @@ function store(
   ctx: SyncContext,
   episodes: readonly Episode[],
   summaries: ReadonlyMap<string, string>,
+  muted: (episode: Episode) => MuteState,
   firstRun: boolean,
 ): void {
   const syncedAtMs = Date.now();
@@ -183,7 +216,7 @@ function store(
           service: SERVICE_ID,
           episode,
           summary: episode.status === "open" ? summaries.get(episode.keyHash) : undefined,
-          muted: episode.previous?.muted ?? "unknown",
+          muted: muted(episode),
           baseline: firstRun && (episode.status === "closed" || !episode.openedExact),
           syncedAtMs,
         }),
@@ -205,7 +238,7 @@ export function createPrometheusSyncable(
       if (server === null) {
         return { cursor: null, itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
       }
-      await readServer(ctx, ALERTMANAGER_KEYS, "alertmanager");
+      const alertmanager = await readServer(ctx, ALERTMANAGER_KEYS, "alertmanager");
       const { serviceLabel } = ctx.monitoringSettings();
       const reader = new Reader(ctx, server, options.fetchImpl);
       const nowMs = await reader.serverNow();
@@ -225,14 +258,27 @@ export function createPrometheusSyncable(
       if (left > 0) {
         ctx.logger.warn({ serviceId: SERVICE_ID, left }, "prometheus: too many new alerts");
       }
-      store(ctx, kept, summaries, untilMs === null);
+      const muteReader =
+        alertmanager === null || kept.length === 0
+          ? null
+          : new Reader(ctx, alertmanager, options.fetchImpl);
+      const mutes = (await muteReader?.mutes()) ?? null;
+      const muted = (episode: Episode): MuteState =>
+        muteStateOf({
+          episode,
+          nowMs,
+          active: mutes?.active ?? null,
+          silences: mutes?.silences ?? null,
+          serviceLabel,
+        });
+      store(ctx, kept, summaries, muted, untilMs === null);
       return {
         cursor: JSON.stringify({ v: 1, untilMs: nowMs }),
         itemsUpserted: kept.length,
         itemsDeleted: 0,
         hasMore: false,
         durationMs: Math.round(performance.now() - t0),
-        bytesTransferred: reader.bytes,
+        bytesTransferred: reader.bytes + (muteReader?.bytes ?? 0),
         ...(left === 0 ? {} : { truncated: "alert cap" }),
       };
     },
