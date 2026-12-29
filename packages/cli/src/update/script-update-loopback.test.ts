@@ -96,7 +96,7 @@ async function update(base: string): Promise<{ code: number; lines: string[] }> 
     currentVersion: "12.6.0",
     source: { base, fetch: (url, init) => fetch(url, init), allowHttpLoopback: true },
     publicKey: PUB,
-    gateway: { runningPid: async () => undefined, stop: async () => {}, isAlive: () => false },
+    gateway: { runningPid: async () => undefined, stop: async () => true, isAlive: () => false },
     run: runInherited,
     confirm: async () => true,
     log: (l) => lines.push(l),

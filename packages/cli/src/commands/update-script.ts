@@ -15,13 +15,14 @@ import {
   type ScriptUpdateDeps,
 } from "../update/script-update.ts";
 import { NIMBUS_VERSION } from "../version.ts";
-import { identifyRecordedGateway, runStop, type StopTarget } from "./stop.ts";
+import { identifyRecordedGateway, type StopOutcome, type StopTarget, stopGateway } from "./stop.ts";
 
 /** What the production wiring reaches outside this module; tests replace any of it. */
 export interface ScriptUpdateWiring {
   readonly recordedPid: () => Promise<number | undefined>;
   readonly identify: (pid: number) => Promise<StopTarget>;
-  readonly stop: () => Promise<void>;
+  /** False when the gateway refused. */
+  readonly stop: () => Promise<boolean>;
   readonly isAlive: (pid: number) => boolean;
   /** Why this process could not start the gateway again after stopping it, or null. */
   readonly restartRefusal?: () => Promise<string | null>;
@@ -35,7 +36,7 @@ export interface ProductionReach {
   /** The profile's folders, for the check that the gateway could be started again. */
   readonly profilePaths: () => CliPlatformPaths;
   readonly readState: (paths: CliBasePaths) => Promise<{ readonly pid: number } | undefined>;
-  readonly stopCli: (args: string[]) => Promise<void>;
+  readonly stopGateway: (force: boolean) => Promise<StopOutcome>;
   readonly out: { write(text: string): unknown };
 }
 
@@ -43,7 +44,7 @@ const DEFAULT_PRODUCTION_REACH: ProductionReach = {
   paths: getCliBasePaths,
   profilePaths: requireProfilePaths,
   readState: readGatewayState,
-  stopCli: runStop,
+  stopGateway,
   out: process.stdout,
 };
 
@@ -54,9 +55,7 @@ export function productionWiring(
   return {
     recordedPid: async () => (await reach.readState(reach.paths()))?.pid,
     identify: identifyRecordedGateway,
-    stop: async () => {
-      await reach.stopCli([]);
-    },
+    stop: async () => (await reach.stopGateway(false)) !== "refused",
     isAlive: isProcessAlive,
     restartRefusal: () => restartRefusal(reach.profilePaths()),
     update: runScriptUpdate,

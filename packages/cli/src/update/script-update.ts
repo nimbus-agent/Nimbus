@@ -29,7 +29,8 @@ import {
 export interface GatewayControl {
   /** The running gateway's pid, or undefined (a stale state file counts as not running). */
   runningPid(): Promise<number | undefined>;
-  stop(): Promise<void>;
+  /** False when the gateway refused, because an approved infrastructure change runs. */
+  stop(): Promise<boolean>;
   isAlive(pid: number): boolean;
   /** Why this process could not start the gateway again after stopping it, or null. */
   restartRefusal?(): Promise<string | null>;
@@ -179,7 +180,10 @@ async function stopGatewayForUpdate(
     return { stopped: false, pid };
   }
   deps.log("Stopping the gateway…");
-  await deps.gateway.stop();
+  if (!(await deps.gateway.stop())) {
+    deps.log("Nothing was installed.");
+    return { stopped: false, pid };
+  }
   const sleep = deps.sleep ?? sleepMs;
   const deadline = Date.now() + (deps.stopWaitMs ?? 20_000);
   while (deps.gateway.isAlive(pid) && Date.now() < deadline) await sleep(250);
