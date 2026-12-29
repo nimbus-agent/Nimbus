@@ -26,6 +26,7 @@ import { lanLinkFor } from "../../federation/lan-link.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
 import { appendPreflightAudit, defaultRunCommand } from "../../federation/preflight-gate.ts";
+import { PROGRAM_ANSWER_MS } from "../../federation/question-window.ts";
 import { scheduleConsent } from "../../federation/schedule-consent-broker.ts";
 import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
@@ -134,6 +135,7 @@ export async function bootFederationIntoIpcOpts(
       peerPubkey: pubkey,
       method: "federation.shareReceive",
       params: { share },
+      answerTimeoutMs: PROGRAM_ANSWER_MS,
       link: lanLinkFor(row, localIndex),
     });
   };
@@ -244,6 +246,7 @@ export async function bootFederationIntoIpcOpts(
   // federation.approvalRespond resolves it). As an OWNER, the executor gate routes a HITL action to
   // an active delegate over the wire (delegationDep, threaded into run-ask).
   const delegationStore = new DelegationStore(db);
+  const consentTimeoutMs = federationRuntime.consentTimeoutSeconds * 1000;
   const delegationDep: ExecutorDelegationDep = {
     store: delegationStore,
     isOperatorValid: () => true,
@@ -251,6 +254,7 @@ export async function bootFederationIntoIpcOpts(
       store: delegationStore,
       index: localIndex,
       selfIdentity: identity,
+      consentTimeoutMs,
     }),
   };
   // GDPR purge signer (Slice 4, spec D11). Resolve the Ed25519 anchor keypair once (Vault-only seed)
@@ -303,17 +307,19 @@ export async function bootFederationIntoIpcOpts(
           },
         }
       : {}),
-    consentTimeoutMs: federationRuntime.consentTimeoutSeconds * 1000,
+    consentTimeoutMs,
     notify: () => {},
     discovery: federationRuntime.discovery,
     pairing: federationRuntime.pairing,
     teamVault,
-    delegateApproval: async ({ actionType }) => {
+    delegateApproval: async ({ actionType }, end) => {
       const r = await delegatedApprovalBroker.request(
         { prompt: `Approve delegated action: ${actionType}?` },
-        federationRuntime.consentTimeoutSeconds * 1000,
+        end.ms,
+        end.gone,
       );
-      return r.kind === "answered" ? r.approved : false;
+      if (r.kind === "timeout") return "no_answer";
+      return r.approved ? "approved" : "denied";
     },
     // I24 (Slice 6b): serve inbound preflights over the wire behind THIS owner's local HITL approval;
     // the command is resolved from local nimbus.toml only, never from the caller.
@@ -321,8 +327,8 @@ export async function bootFederationIntoIpcOpts(
       isPeerGranted: (ns, peerId) =>
         new NamespaceStore(db).getActiveGrant(ns, peerId) !== undefined,
       resolveCommand: (ns) => loadNimbusPreflightFromConfigDir(paths.configDir).get(ns),
-      requestApproval: (input) =>
-        preflightConsent.request(input, federationRuntime.consentTimeoutSeconds * 1000 + 5000),
+      requestApproval: (input, end) => preflightConsent.requestVerdict(input, end.ms, end.gone),
+      approvalWindowMs: consentTimeoutMs,
       runCommand: defaultRunCommand,
       audit: (e) => appendPreflightAudit(db, e),
     },
@@ -330,8 +336,8 @@ export async function bootFederationIntoIpcOpts(
     freeBusy: {
       db,
       limiter: new FreeBusyLimiter(),
-      requestApproval: (input) =>
-        scheduleConsent.request(input, federationRuntime.consentTimeoutSeconds * 1000 + 5000),
+      requestApproval: (input, end) => scheduleConsent.requestVerdict(input, end.ms, end.gone),
+      approvalWindowMs: consentTimeoutMs,
     },
     // 8d: receive forwarded shares inert (spec §9.4) — store in share_inbox, no HITL.
     receiveShareDeps: {

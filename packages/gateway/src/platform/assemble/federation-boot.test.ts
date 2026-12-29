@@ -120,7 +120,7 @@ describe("bindFederationBroadcasts", () => {
     expect(
       delegatedApprovalBroker.respond(String(sent[3]?.params["requestId"]), "peer:a", true),
     ).toBe(true);
-    expect(await consent).toBe("approved");
+    expect(await consent).toBe(true);
     expect(await preflight).toBe(true);
     expect((await quorum).outcome).toBe("approved");
     expect(await delegated).toEqual({ kind: "answered", peerId: "peer:a", approved: true });

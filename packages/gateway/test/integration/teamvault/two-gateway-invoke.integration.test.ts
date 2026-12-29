@@ -96,6 +96,7 @@ test("payoff: teammate invokes a team-vault tool on the anchor over the wire —
         peerPubkey: bIdentity.publicKey,
         method: "federation.invoke",
         params: body,
+        answerTimeoutMs: 5000,
         link: { known: 1 },
       }) as Promise<WireInvokeResult>;
 

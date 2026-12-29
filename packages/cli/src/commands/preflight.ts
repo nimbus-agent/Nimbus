@@ -1,12 +1,10 @@
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { PREFLIGHT_BRIEF_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { isPreflightBrief, type PreflightBrief } from "../types/agents.ts";
 import { flagValue, runAgentBriefCli } from "./_agent-brief-cli.ts";
-
-// Downstream owners approve interactively, so the upstream call blocks on human responses.
-const PREFLIGHT_TIMEOUT_MS = 600_000; // 10 min
 
 export type PreflightCliArgs =
   | { mode: "run"; ref: string; namespace: string; strict: boolean; json: boolean }
@@ -71,11 +69,12 @@ export async function runPreflightCli(args: string[]): Promise<void> {
     kind: "preflight",
     guard: isPreflightBrief,
     json: parsed.json,
-    timeoutMs: PREFLIGHT_TIMEOUT_MS,
+    // Downstream owners approve first and their command runs then, so this waits for minutes.
+    timeoutMs: PREFLIGHT_BRIEF_TIMEOUT_MS,
     params: { ref: parsed.ref, namespace: parsed.namespace },
     // Exit-code contract (§4.5): non-zero if any downstream's tests failed; with --strict also fail
-    // on incomplete coverage (declined / not-configured / unreachable). process.exitCode (not exit)
-    // so stdout flushes first.
+    // on incomplete coverage (declined or unanswered / not-configured / unreachable).
+    // process.exitCode (not exit) so stdout flushes first.
     onResult: (f) => {
       if (f.anyFailed || (parsed.strict && f.anyIncomplete)) process.exitCode = 1;
     },

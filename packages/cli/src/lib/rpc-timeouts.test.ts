@@ -1,15 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import {
+  PERSON_ANSWER_MS,
+  PREFLIGHT_ANSWER_MS,
+} from "../../../gateway/src/federation/question-window.ts";
+import {
   clearFixture,
   FAKE_SOCKET_PATH,
   type RecordedClientConstruction,
   setFixture,
 } from "../../test/helpers/cli-mocks.ts";
 
-const { BATCH_RPC_TIMEOUT_MS, INTERACTIVE_RPC_TIMEOUT_MS, createIpcClient } = await import(
-  "./rpc-timeouts.ts"
-);
+const {
+  BATCH_RPC_TIMEOUT_MS,
+  COLLEAGUE_RPC_TIMEOUT_MS,
+  INTERACTIVE_RPC_TIMEOUT_MS,
+  PREFLIGHT_BRIEF_TIMEOUT_MS,
+  SCHEDULE_RPC_TIMEOUT_MS,
+  createIpcClient,
+} = await import("./rpc-timeouts.ts");
 
 describe("createIpcClient", () => {
   let constructions: RecordedClientConstruction[];
@@ -77,5 +86,20 @@ describe("timeout budgets", () => {
     expect(INTERACTIVE_RPC_TIMEOUT_MS).toBeGreaterThan(0);
     expect(Number.isFinite(BATCH_RPC_TIMEOUT_MS)).toBe(true);
     expect(Number.isFinite(INTERACTIVE_RPC_TIMEOUT_MS)).toBe(true);
+  });
+});
+
+describe("limits for commands that a person at a colleague's computer has to answer", () => {
+  // The gateway gives up first and says why. If the CLI gave up first, it would print "timed out"
+  // while the colleague can still say yes and nobody would see the result.
+  const MINUTE_MS = 60_000;
+
+  it("are a minute longer than the gateway itself waits for the colleague", () => {
+    expect(COLLEAGUE_RPC_TIMEOUT_MS).toBe(PERSON_ANSWER_MS + MINUTE_MS);
+    expect(PREFLIGHT_BRIEF_TIMEOUT_MS).toBe(PREFLIGHT_ANSWER_MS + MINUTE_MS);
+  });
+
+  it("free/busy: longer than the longest consent timeout a gateway accepts, plus its 15 seconds", () => {
+    expect(SCHEDULE_RPC_TIMEOUT_MS).toBeGreaterThan((3600 + 15) * 1000);
   });
 });

@@ -29,7 +29,7 @@ describe("createGatewayPanicLatch", () => {
         peerPubkey: generateBoxKeypair().publicKey,
         method: "federation.ping",
         params: {},
-        timeoutMs: 500,
+        answerTimeoutMs: 5000,
         link: { known: 2 },
       }),
     ).rejects.toThrow("panic_latched");

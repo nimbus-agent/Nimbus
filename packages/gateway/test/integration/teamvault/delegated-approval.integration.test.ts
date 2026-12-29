@@ -4,7 +4,8 @@
  * Owner A delegates `email.send` approvals to delegate B. A HITL action fires on A; A's executor
  * gate routes the approval to B OVER THE WIRE (`federation.requestApproval`); B approves and AUDITS
  * its own decision; A audits the final result. The decision lands in BOTH A's and B's audit logs.
- * When B is offline, A falls back to the local owner prompt (D10).
+ * B's no refuses the action; when nobody answers at B, or B is offline, A falls back to the local
+ * owner prompt (D10).
  *
  * Uses the real production mechanism end-to-end: `buildDelegatedRequestRemote` (owner side) + the
  * `federation.requestApproval` handler with its delegate-side `delegateApproval` prompter.
@@ -22,6 +23,7 @@ import { LocalIndex } from "../../../src/index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../../src/index/migrations/runner.ts";
 import { generateBoxKeypair } from "../../../src/ipc/lan-crypto.ts";
 import { generatePairingCode } from "../../../src/ipc/lan-pairing.ts";
+import type { ApprovalVerdict } from "../../../src/util/owner-prompt-timeout.ts";
 
 const FAR_FUTURE = 9e15; // absolute ms; the gate + requestRemote read real Date.now()
 const noConnector = { dispatch: async () => ({}) };
@@ -33,6 +35,7 @@ test("a delegated HITL approval is recorded in BOTH the owner's and the delegate
   const bIndex = new LocalIndex(bDb);
   const bIdentity = generateBoxKeypair();
   let bPrompted = 0;
+  let bAnswer: ApprovalVerdict = "approved";
   const bBuilt = buildFederationLanServer({
     db: bDb,
     index: bIndex,
@@ -48,7 +51,7 @@ test("a delegated HITL approval is recorded in BOTH the owner's and the delegate
     notify: () => {},
     delegateApproval: async () => {
       bPrompted += 1;
-      return true; // B's human approves
+      return bAnswer; // B's human
     },
   });
   await bBuilt.lanServer.start();
@@ -94,6 +97,7 @@ test("a delegated HITL approval is recorded in BOTH the owner's and the delegate
       store: aStore,
       index: aIndex,
       selfIdentity: askerKp,
+      consentTimeoutMs: 30_000,
     });
     const exec = new ToolExecutor(
       consent,
@@ -130,11 +134,24 @@ test("a delegated HITL approval is recorded in BOTH the owner's and the delegate
     expect(bRow?.hitl_status).toBe("not_required"); // I4: never gate-forged outside executor
     expect(JSON.parse(bRow?.federation_json ?? "{}").decision).toBe("approved"); // delegate's decision
 
+    // --- B says no: the action is refused, and A's owner is not asked to overrule it. ---
+    bAnswer = "denied";
+    expect(await exec.gate({ type: "email.send", payload: {} })).toMatchObject({
+      status: "rejected",
+    });
+    expect(localPrompted).toBe(0);
+
+    // --- Nobody answers at B: that is not a no, so A's own owner decides. ---
+    bAnswer = "no_answer";
+    expect(await exec.gate({ type: "email.send", payload: {} })).toBe("proceed");
+    expect(bPrompted).toBe(3);
+    expect(localPrompted).toBe(1);
+
     // --- Offline: stop B → the wire request fails → A falls back to the local owner prompt (D10). ---
     await bBuilt.lanServer.stop();
     const r2 = await exec.gate({ type: "email.send", payload: {} });
     expect(r2).toBe("proceed");
-    expect(localPrompted).toBe(1); // A prompted its own owner
+    expect(localPrompted).toBe(2); // A prompted its own owner
   } finally {
     await bBuilt.lanServer.stop().catch(() => {});
     aIndex.close();

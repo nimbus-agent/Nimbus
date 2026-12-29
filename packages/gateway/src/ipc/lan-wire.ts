@@ -14,6 +14,7 @@ import {
 export const MAX_HANDSHAKE_FRAME = 4_096;
 export const MAX_ENCRYPTED_FRAME = 4 * 1024 * 1024;
 export const MAX_PENDING_BYTES = MAX_ENCRYPTED_FRAME + 65_536;
+/** The wire's limit for what a program answers at once: a handshake, and a pairing. */
 export const DEFAULT_TIMEOUT_MS = 5000;
 
 export interface PairingService {

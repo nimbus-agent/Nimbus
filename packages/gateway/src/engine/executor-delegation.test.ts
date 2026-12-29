@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setSystemTime } from "bun:test";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import type { RemoteApprovalOutcome } from "./delegated-approval.ts";
@@ -154,6 +154,48 @@ describe("executor gate — delegation branch", () => {
     // The delegate-rejection path never sets rejectReason explicitly — proves the default holds.
     expect((r as { status: string; reason: string }).reason).toBe("User declined consent gate.");
     expect(localPrompted).toBe(false);
+  });
+
+  it("a delegation that ran out while its holder was being asked no longer counts (I20)", async () => {
+    const store = new DelegationStore(db35());
+    store.create({
+      delegatePeer: "peer:bob",
+      scopeKind: "action_type",
+      scopeValue: "email.send",
+      expiresAt: 60_000,
+      nowMs: 1,
+    });
+    let delegateAsked = 0;
+    let localPrompted = 0;
+    const exec = new ToolExecutor(
+      {
+        requestApproval: async () => {
+          localPrompted += 1;
+          return { approved: false, answerSource: "human" as const };
+        },
+      },
+      audit,
+      connectors,
+      {
+        store,
+        isOperatorValid: () => true,
+        requestRemote: async (): Promise<RemoteApprovalOutcome> => {
+          delegateAsked += 1;
+          setSystemTime(60_001); // the yes comes after the delegation's last moment
+          return { kind: "answered", peerId: "peer:bob", approved: true };
+        },
+      },
+      NULL_EGRESS_SINK,
+    );
+    try {
+      setSystemTime(59_000);
+      const r = await exec.gate({ type: "email.send", payload: {} });
+      expect(r).not.toBe("proceed");
+      expect(delegateAsked).toBe(1);
+      expect(localPrompted).toBe(1);
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("no delegation dep → always uses the local owner prompt (back-compat)", async () => {

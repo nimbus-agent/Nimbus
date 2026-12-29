@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { LanPeerRow, LocalIndex } from "../index/local-index.ts";
-import type { sendFederatedOverWire as SendFederatedOverWireType } from "../ipc/lan-client.ts";
+import type {
+  SendFederatedOverWireOptions,
+  sendFederatedOverWire as SendFederatedOverWireType,
+} from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { buildDelegatedRequestRemote } from "./delegated-request-remote.ts";
 import type { DelegationStore } from "./delegation-store.ts";
@@ -67,6 +70,7 @@ describe("buildDelegatedRequestRemote (I20)", () => {
       store: fakeStore(undefined) as DelegationStore,
       index: fakeIndex([]) as unknown as LocalIndex,
       selfIdentity,
+      consentTimeoutMs: 30_000,
       now: () => 1000,
     });
     const result = await fn("email.send");
@@ -91,6 +95,7 @@ describe("buildDelegatedRequestRemote (I20)", () => {
         },
       ]) as unknown as LocalIndex,
       selfIdentity,
+      consentTimeoutMs: 30_000,
       now: () => 1000,
     });
     const result = await fn("email.send");
@@ -115,6 +120,7 @@ describe("buildDelegatedRequestRemote (I20)", () => {
         },
       ]) as unknown as LocalIndex,
       selfIdentity,
+      consentTimeoutMs: 30_000,
       now: () => 1000,
     });
     const result = await fn("email.send");
@@ -127,6 +133,7 @@ describe("buildDelegatedRequestRemote (I20)", () => {
       store: fakeStore("peer:bob") as DelegationStore,
       index: fakeIndex([reachablePeer]) as unknown as LocalIndex,
       selfIdentity,
+      consentTimeoutMs: 30_000,
       now: () => 1000,
       sendOverWire: fakeSend({ approved: "yes" }),
     });
@@ -140,11 +147,61 @@ describe("buildDelegatedRequestRemote (I20)", () => {
       store: fakeStore("peer:bob") as DelegationStore,
       index: fakeIndex([reachablePeer]) as unknown as LocalIndex,
       selfIdentity,
+      consentTimeoutMs: 30_000,
       now: () => 1000,
       sendOverWire: fakeSend({ approved: true }),
     });
     const result = await fn("email.send");
     expect(result).toEqual({ kind: "answered", peerId: "peer:bob", approved: true });
+  });
+
+  it("returns a no only when the delegate's gateway says that somebody answered", async () => {
+    const answers: ReadonlyArray<readonly [unknown, unknown]> = [
+      [
+        { approved: false, outcome: "answered" },
+        { kind: "answered", peerId: "peer:bob", approved: false },
+      ],
+      // Nobody was at the delegate's screen: the owner is asked instead.
+      [{ approved: false, outcome: "no_answer" }, { kind: "timeout" }],
+      // An older gateway answers a bare false both for a no and for silence, so it is read as silence.
+      [{ approved: false }, { kind: "timeout" }],
+      [{ approved: false, outcome: "denied" }, { kind: "timeout" }],
+      [null, { kind: "timeout" }],
+    ];
+    for (const [reply, expected] of answers) {
+      const fn = buildDelegatedRequestRemote({
+        store: fakeStore("peer:bob") as DelegationStore,
+        index: fakeIndex([reachablePeer]) as unknown as LocalIndex,
+        selfIdentity,
+        consentTimeoutMs: 30_000,
+        now: () => 1000,
+        sendOverWire: fakeSend(reply),
+      });
+      expect(await fn("email.send")).toEqual(expected as never);
+    }
+  });
+
+  it("waits as long as the owner's own gateway asks, two minutes at most, and tells the delegate's", async () => {
+    const sent: SendFederatedOverWireOptions[] = [];
+    for (const consentTimeoutMs of [30_000, 120_000, 3_600_000]) {
+      const fn = buildDelegatedRequestRemote({
+        store: fakeStore("peer:bob") as DelegationStore,
+        index: fakeIndex([reachablePeer]) as unknown as LocalIndex,
+        selfIdentity,
+        consentTimeoutMs,
+        sendOverWire: (opts) => {
+          sent.push(opts);
+          return Promise.resolve({ approved: true, outcome: "answered" });
+        },
+      });
+      await fn("email.send");
+    }
+    expect(sent.map((s) => s.answerTimeoutMs)).toEqual([35_000, 125_000, 125_000]);
+    expect(sent.map((s) => s.params)).toEqual([
+      { actionType: "email.send", waitMs: 35_000 },
+      { actionType: "email.send", waitMs: 125_000 },
+      { actionType: "email.send", waitMs: 125_000 },
+    ]);
   });
 
   // Catch branch — wire throws.
@@ -153,6 +210,7 @@ describe("buildDelegatedRequestRemote (I20)", () => {
       store: fakeStore("peer:bob") as DelegationStore,
       index: fakeIndex([reachablePeer]) as unknown as LocalIndex,
       selfIdentity,
+      consentTimeoutMs: 30_000,
       now: () => 1000,
       sendOverWire: fakeSendThrows("connection refused"),
     });

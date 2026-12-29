@@ -7,29 +7,21 @@
  */
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import nacl from "tweetnacl";
-import { makeInMemoryVault } from "../../../test/helpers/in-memory-vault.ts";
-import { rmDirWithRetry } from "../../../test/helpers/rm-dir-with-retry.ts";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
 import { federationConsent } from "../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../federation/federation-identity.ts";
-import { buildFederationRuntime } from "../../federation/federation-runtime.ts";
 import { buildFederationLanServer } from "../../federation/federation-server.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { preflightConsent } from "../../federation/preflight-consent-broker.ts";
-import type { buildIdentityBoot } from "../../identity/identity-boot.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
-import type { createIpcServer } from "../../ipc/index.ts";
-import { sendFederatedOverWire } from "../../ipc/lan-client.ts";
 import { type BoxKeypair, generateBoxKeypair } from "../../ipc/lan-crypto.ts";
 import { generatePairingCode } from "../../ipc/lan-pairing.ts";
-import type { PolicyGate } from "../../policy/policy-gate.ts";
 import { buildShareFile, type ShareBody, type ShareFile } from "../../share/share-format.ts";
 import { forwardShare } from "../../share/share-forward.ts";
 import {
@@ -37,102 +29,21 @@ import {
   insertReceivedShare,
   listReceivedShares,
 } from "../../share/share-inbox-store.ts";
-import type { NimbusVault } from "../../vault/nimbus-vault.ts";
-import { processEnvGet, processEnvSet } from "../env-access.ts";
-import { createLinuxPaths } from "../paths.ts";
-import { bootFederationIntoIpcOpts } from "./federation-boot.ts";
+import {
+  type FederationWire,
+  type IdentityRef,
+  openFederationWire,
+  peerIdFor,
+} from "./testing/federation-wire.test-helpers.ts";
 
-type IpcOpts = Parameters<typeof createIpcServer>[0];
-type IdentityRef = ReturnType<typeof buildIdentityBoot>;
-
-const peerIdFor = (pub: Uint8Array): string => `peer:${bytesToHex(pub.subarray(0, 8))}`;
 const ISSUER = "https://idp.example.com";
 const NS = "project:zurich";
 
-let root: string;
-let db: Database;
-let vault: NimbusVault;
-let localIndex: LocalIndex;
-let ipcOpts: IpcOpts;
-let stops: Array<() => void>;
-let savedPort: string | undefined;
-let aKp: BoxKeypair;
-let bPub: Uint8Array;
-let bPort: number;
-let holder: { current: IdentityRef | undefined };
-
-const policyGate = {
-  enforced: () => ({
-    retentionDays: 30,
-    retentionMinDays: 0,
-    hitlRequired: new Set<string>(),
-    quorum: new Map(),
-    capabilitiesDisabled: new Set<string>(),
-    chatops: { channels: new Map(), ownership: new Map() },
-  }),
-} as unknown as PolicyGate;
-
-async function bootB(identityEnabled = false): Promise<void> {
-  await bootFederationIntoIpcOpts({
-    federationCfg: {
-      enabled: true,
-      consentTimeoutSeconds: 5,
-      mdnsEnabled: false,
-      mdnsBind: "127.0.0.1",
-    },
-    paths: { ...createLinuxPaths(), configDir: root, sandboxDir: join(root, "sandbox") },
-    vault,
-    db,
-    localIndex,
-    ipcOpts,
-    sidecarStops: stops,
-    policyGate,
-    isConnectorAllowed: () => true,
-    identityEnabled,
-    identityBootRefHolder: holder,
-    log: { debug: () => {}, warn: () => {} },
-  });
-  bPort = ipcOpts.lanServer?.listenAddr()?.port ?? 0;
-}
-
-/** A pairs with B (the production outbound handshake), so B's server knows A as a peer. */
-async function pairA(): Promise<string> {
-  const aDb = new Database(":memory:");
-  runIndexedSchemaMigrations(aDb, CURRENT_SCHEMA_VERSION);
-  const runtime = buildFederationRuntime(
-    { enabled: true, consentTimeoutSeconds: 30, mdnsEnabled: false, mdnsBind: "127.0.0.1" },
-    new LocalIndex(aDb),
-    aKp,
-  );
-  if (runtime === undefined) throw new Error("federation runtime should be enabled");
-  const code = generatePairingCode();
-  ipcOpts.lanPairingWindow?.open(code);
-  await runtime.pairing.initiatePair("127.0.0.1", bPort, code);
-  return peerIdFor(aKp.publicKey);
-}
-
-function call(method: string, params: Record<string, unknown>): Promise<unknown> {
-  return sendFederatedOverWire({
-    host: "127.0.0.1",
-    port: bPort,
-    selfKp: aKp,
-    peerPubkey: bPub,
-    method,
-    params,
-    timeoutMs: 5000,
-    link: {
-      known: 1,
-    },
-  });
-}
-
-function auditTypes(prefix: string): string[] {
-  return (
-    db
-      .query("SELECT action_type FROM audit_log WHERE action_type LIKE ? ORDER BY id")
-      .all(`${prefix}%`) as Array<{ action_type: string }>
-  ).map((r) => r.action_type);
-}
+let w: FederationWire;
+beforeEach(async () => {
+  w = await openFederationWire();
+});
+afterEach(() => w.close());
 
 function signedShare(): ShareFile {
   const seed = new Uint8Array(32).fill(7);
@@ -155,90 +66,69 @@ async function until(cond: () => boolean): Promise<void> {
   while (!cond() && Date.now() - start < 5000) await new Promise((r) => setTimeout(r, 20));
 }
 
-beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "assemble-fedwire-"));
-  db = new Database(":memory:");
-  runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
-  vault = makeInMemoryVault();
-  localIndex = new LocalIndex(db);
-  ipcOpts = {} as unknown as IpcOpts;
-  stops = [];
-  holder = { current: undefined };
-  aKp = generateBoxKeypair();
-  bPub = (await loadOrCreateFederationIdentity(vault)).publicKey;
-  savedPort = processEnvGet("NIMBUS_LAN_PORT");
-  processEnvSet("NIMBUS_LAN_PORT", "0");
-  writeFileSync(join(root, "nimbus.toml"), ["[lan]", 'bind = "127.0.0.1"'].join("\n"));
-});
-
-afterEach(async () => {
-  for (const s of stops.splice(0).reverse()) s();
-  federationConsent.setBroadcast(() => {});
-  preflightConsent.setBroadcast(() => {});
-  delegatedApprovalBroker.setBroadcast(() => {});
-  await new Promise((r) => setTimeout(r, 20));
-  processEnvSet("NIMBUS_LAN_PORT", savedPort);
-  db.close();
-  rmDirWithRetry(root);
-});
-
 describe("share receive (inert, signature-checked)", () => {
   test("a validly signed share from a paired peer is stored as an inert received share", async () => {
-    await bootB();
-    await pairA();
+    await w.bootB();
+    await w.pairA();
     const share = signedShare();
-    expect(await call("federation.shareReceive", { share })).toEqual({ ok: true });
-    const inbox = listReceivedShares(db, {});
+    expect(await w.call("federation.shareReceive", { share })).toEqual({ ok: true });
+    const inbox = listReceivedShares(w.db, {});
     expect(inbox).toHaveLength(1);
     expect(inbox[0]?.share.contentHash).toBe(share.contentHash);
   });
 
   test("a share whose body was altered after signing is refused and nothing is stored", async () => {
-    await bootB();
-    await pairA();
+    await w.bootB();
+    await w.pairA();
     const share = signedShare();
     const forged = { ...share, body: { ...share.body, sessionId: "tampered" } };
-    expect(await call("federation.shareReceive", { share: forged })).toEqual({
+    expect(await w.call("federation.shareReceive", { share: forged })).toEqual({
       ok: false,
       reason: "content signature invalid",
     });
-    expect(listReceivedShares(db, {})).toEqual([]);
+    expect(listReceivedShares(w.db, {})).toEqual([]);
   });
 });
 
 describe("delegated approval (I20): this gateway answers an owner's routed request", () => {
   test("the local person's answer through the broker is what the owner gets back, and it is audited", async () => {
-    await bootB();
-    await pairA();
+    await w.bootB();
+    await w.pairA();
     const prompts: string[] = [];
     let answer = true;
     delegatedApprovalBroker.setBroadcast((requestId, prompt) => {
       prompts.push(prompt);
       delegatedApprovalBroker.respond(requestId, "peer:local", answer);
     });
-    expect(await call("federation.requestApproval", { actionType: "slack.message.post" })).toEqual({
+    expect(
+      await w.call("federation.requestApproval", { actionType: "slack.message.post" }),
+    ).toEqual({
       approved: true,
+      outcome: "answered",
     });
     answer = false;
-    expect(await call("federation.requestApproval", { actionType: "slack.message.post" })).toEqual({
+    expect(
+      await w.call("federation.requestApproval", { actionType: "slack.message.post" }),
+    ).toEqual({
       approved: false,
+      outcome: "answered",
     });
     expect(prompts).toEqual([
       "Approve delegated action: slack.message.post?",
       "Approve delegated action: slack.message.post?",
     ]);
-    expect(auditTypes("hitl.delegate.answered")).toHaveLength(2);
+    expect(w.auditTypes("hitl.delegate.answered")).toHaveLength(2);
   });
 });
 
 describe("GDPR purge (HITL, signed receipt)", () => {
   async function setup(): Promise<{ aPeerId: string; selfPeerId: string }> {
-    await bootB();
-    const aPeerId = await pairA();
-    const ns = new NamespaceStore(db);
+    await w.bootB();
+    const aPeerId = await w.pairA();
+    const ns = new NamespaceStore(w.db);
     ns.publish("eng", [{ kind: "service", value: "github" }]);
     ns.grant("eng", aPeerId, "viewer", false);
-    const identity = await loadOrCreateFederationIdentity(vault);
+    const identity = await loadOrCreateFederationIdentity(w.vault);
     return { aPeerId, selfPeerId: `peer:${bytesToHex(identity.publicKey.subarray(0, 8))}` };
   }
 
@@ -247,7 +137,7 @@ describe("GDPR purge (HITL, signed receipt)", () => {
     federationConsent.setBroadcast((_m, params) => {
       federationConsent.respond(String((params as { requestId: string }).requestId), true);
     });
-    const r = (await call("federation.purge", { externalId: "ext-1" })) as {
+    const r = (await w.call("federation.purge", { externalId: "ext-1" })) as {
       kind: string;
       record: { externalId: string; peerId: string; deletedCount: number };
       sig: string;
@@ -255,7 +145,7 @@ describe("GDPR purge (HITL, signed receipt)", () => {
     expect(r.kind).toBe("ok");
     expect(r.record).toMatchObject({ externalId: "ext-1", peerId: selfPeerId, deletedCount: 1 });
     expect(r.sig.length).toBeGreaterThan(0);
-    expect(new NamespaceStore(db).getActiveGrant("eng", aPeerId)).toBeUndefined();
+    expect(new NamespaceStore(w.db).getActiveGrant("eng", aPeerId)).toBeUndefined();
   });
 
   test("a denying owner deletes nothing", async () => {
@@ -263,11 +153,11 @@ describe("GDPR purge (HITL, signed receipt)", () => {
     federationConsent.setBroadcast((_m, params) => {
       federationConsent.respond(String((params as { requestId: string }).requestId), false);
     });
-    expect(await call("federation.purge", { externalId: "ext-1" })).toEqual({
+    expect(await w.call("federation.purge", { externalId: "ext-1" })).toEqual({
       kind: "error",
       error: "purge_denied",
     });
-    expect(new NamespaceStore(db).getActiveGrant("eng", aPeerId)).toBeDefined();
+    expect(new NamespaceStore(w.db).getActiveGrant("eng", aPeerId)).toBeDefined();
   });
 });
 
@@ -275,15 +165,15 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
   const approvals: Array<Record<string, unknown>> = [];
 
   async function granted(): Promise<string> {
-    await bootB(false);
-    const aPeerId = await pairA();
-    const ns = new NamespaceStore(db);
+    await w.bootB(false);
+    const aPeerId = await w.pairA();
+    const ns = new NamespaceStore(w.db);
     ns.publish(NS, [{ kind: "service", value: "github" }]);
     ns.grant(NS, aPeerId, "viewer", true);
     return aPeerId;
   }
   const ask = (ns = NS) =>
-    call("federation.preflight", {
+    w.call("federation.preflight", {
       namespace: ns,
       ref: "HEAD",
       changedSurface: ["a.ts"],
@@ -291,7 +181,7 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
     });
   const configure = (ns = NS) =>
     writeFileSync(
-      join(root, "nimbus.toml"),
+      join(w.root, "nimbus.toml"),
       [
         "[lan]",
         'bind = "127.0.0.1"',
@@ -316,7 +206,7 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
     expect(await ask()).toEqual({ kind: "error", error: "denied" });
     expect(approvals).toHaveLength(1);
     expect(approvals[0]).toMatchObject({ namespace: NS, ref: "HEAD" });
-    expect(auditTypes("federation.preflight")).toEqual(["federation.preflight.denied"]);
+    expect(w.auditTypes("federation.preflight")).toEqual(["federation.preflight.denied"]);
   });
 
   test("a namespace the peer holds no grant on is refused without asking the owner", async () => {
@@ -333,9 +223,9 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
   });
 
   test("with identity enabled but not yet booted a peer is refused even with a grant, and is served once the operator session is live", async () => {
-    await bootB(true);
-    const aPeerId = await pairA();
-    const ns = new NamespaceStore(db);
+    await w.bootB(true);
+    const aPeerId = await w.pairA();
+    const ns = new NamespaceStore(w.db);
     ns.publish(NS, [{ kind: "service", value: "github" }]);
     ns.grant(NS, aPeerId, "viewer", true);
     configure();
@@ -343,8 +233,8 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
     expect(await ask()).toEqual({ kind: "error", error: "no_grant" });
     expect(approvals).toEqual([]);
 
-    // The identity boots after federation did; the guard reads the holder per call.
-    const store = new IdentityStore(db);
+    // The identity boots after federation did; the guard reads the w.holder per call.
+    const store = new IdentityStore(w.db);
     store.upsertSession({
       issuer: ISSUER,
       externalId: "ext-1",
@@ -353,7 +243,7 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
       expiresAt: Date.now() + 60_000,
       status: "active",
     });
-    holder.current = { store, issuer: ISSUER, graceSeconds: 0 } as unknown as IdentityRef;
+    w.holder.current = { store, issuer: ISSUER, graceSeconds: 0 } as unknown as IdentityRef;
     expect(await ask()).toEqual({ kind: "error", error: "denied" });
     expect(approvals).toHaveLength(1);
 
@@ -409,52 +299,52 @@ describe("draining queued forwards when a peer pairs", () => {
   }
 
   test("a forward queued for a not-yet-paired recipient is delivered once the pairing completes", async () => {
-    await bootB();
+    await w.bootB();
     const c = await peerC(true);
-    stops.push(c.stop);
+    w.stops.push(c.stop);
     const recipient = Buffer.from(c.cKp.publicKey).toString("base64");
     const share = signedShare();
-    ipcOpts.federationForwardShareDeps?.queuePending(recipient, share);
+    w.ipcOpts.federationForwardShareDeps?.queuePending(recipient, share);
 
     const code = generatePairingCode();
     c.open(code);
-    await ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
+    await w.ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
     await until(() => listReceivedShares(c.cDb, {}).length > 0);
 
     expect(listReceivedShares(c.cDb, {}).map((r) => r.share.contentHash)).toEqual([
       share.contentHash,
     ]);
     // Delivered rows are kept for audit but never drained again.
-    await until(() => drainPending(db, recipient).length === 0);
-    expect(drainPending(db, recipient)).toEqual([]);
+    await until(() => drainPending(w.db, recipient).length === 0);
+    expect(drainPending(w.db, recipient)).toEqual([]);
   });
 
   test("a delivery the recipient refuses stays queued for the next pairing or online event", async () => {
-    await bootB();
+    await w.bootB();
     const c = await peerC(false); // no receive deps: the recipient answers with an error
-    stops.push(c.stop);
+    w.stops.push(c.stop);
     const recipient = Buffer.from(c.cKp.publicKey).toString("base64");
-    ipcOpts.federationForwardShareDeps?.queuePending(recipient, signedShare());
+    w.ipcOpts.federationForwardShareDeps?.queuePending(recipient, signedShare());
 
     const code = generatePairingCode();
     c.open(code);
-    await ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
+    await w.ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
     await new Promise((r) => setTimeout(r, 300));
-    expect(drainPending(db, recipient)).toHaveLength(1);
+    expect(drainPending(w.db, recipient)).toHaveLength(1);
   });
 
   test("a share this gateway received goes on to a third gateway with one hop added", async () => {
-    await bootB();
-    await pairA();
+    await w.bootB();
+    await w.pairA();
     const share = signedShare();
-    expect(await call("federation.shareReceive", { share })).toEqual({ ok: true });
+    expect(await w.call("federation.shareReceive", { share })).toEqual({ ok: true });
     const c = await peerC(true);
-    stops.push(c.stop);
+    w.stops.push(c.stop);
     const code = generatePairingCode();
     c.open(code);
-    await ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
+    await w.ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
 
-    const deps = ipcOpts.federationForwardShareDeps;
+    const deps = w.ipcOpts.federationForwardShareDeps;
     if (deps === undefined) throw new Error("forward deps should be wired");
     const out = await forwardShare(
       {
@@ -474,18 +364,18 @@ describe("draining queued forwards when a peer pairs", () => {
   });
 
   test("an owner-approved forward to a paired peer is delivered over the wire", async () => {
-    await bootB();
+    await w.bootB();
     const c = await peerC(true);
-    stops.push(c.stop);
+    w.stops.push(c.stop);
     const code = generatePairingCode();
     c.open(code);
-    await ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
-    const peer = ipcOpts.federationForwardShareDeps?.lookupPeer(
+    await w.ipcOpts.federationPairing?.initiatePair("127.0.0.1", c.cPort, code);
+    const peer = w.ipcOpts.federationForwardShareDeps?.lookupPeer(
       Buffer.from(c.cKp.publicKey).toString("base64"),
     );
     expect(peer).toMatchObject({ host: "127.0.0.1", port: c.cPort });
     const share = signedShare();
-    expect(await ipcOpts.shareDeliverToPeer?.(share, peerIdFor(c.cKp.publicKey))).toBe(true);
+    expect(await w.ipcOpts.shareDeliverToPeer?.(share, peerIdFor(c.cKp.publicKey))).toBe(true);
     expect(listReceivedShares(c.cDb, {}).map((r) => r.share.contentHash)).toEqual([
       share.contentHash,
     ]);

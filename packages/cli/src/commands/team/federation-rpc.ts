@@ -1,5 +1,6 @@
 /** The federation subcommands (discovery, pairing, namespaces, queries) and the merged audit table. */
 
+import { askPerson } from "./ask-person.ts";
 import { respondToConsent } from "./consent.ts";
 import type { TeamCommand, TeamRpcClient } from "./types.ts";
 
@@ -72,11 +73,8 @@ export async function runTeamFederationRpc(client: TeamRpcClient, cmd: TeamComma
       break;
     }
     case "query": {
-      const r = await client.call<unknown>("federation.ask", {
-        peerId: cmd.peerId,
-        namespace: cmd.namespace,
-        purpose: cmd.purpose,
-      });
+      const params = { peerId: cmd.peerId, namespace: cmd.namespace, purpose: cmd.purpose };
+      const r = await askPerson(() => client.call<unknown>("federation.ask", params));
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       break;
     }

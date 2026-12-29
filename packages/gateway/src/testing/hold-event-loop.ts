@@ -2,11 +2,11 @@
  * Await a promise that only an `unref()`'d handle can settle, without hanging `bun test` when the
  * file runs on its own on Windows.
  *
- * Some production timers are unref'd. `federation/consent-broker.ts`'s TTL safety-net is, on
- * purpose, so a pending consent never holds the gateway's event loop open;
- * `federation/preflight-runner.ts`'s kill timer is too, though there the child process it guards
- * is itself a ref'd handle until it exits. In production something ref'd is always alive while
- * such a timer is pending — the IPC server, that child — so the timer fires on time. A test that
+ * Some production timers are unref'd. `federation/preflight-runner.ts`'s kill timer is: the child
+ * process it guards is itself a ref'd handle until it exits. In production something ref'd is always
+ * alive while such a timer is pending — the IPC server, that child — so the timer fires on time.
+ * (The brokers that ask a person used to be the other example; `util/question-end.ts` keeps their
+ * timers ref'd, for the reason below.) A test that
  * awaits such a promise, with fakes standing in for those handles, has nothing ref'd at all, and
  * there Bun 1.3.14 parts ways by platform (measured with zero-import probe tests):
  *

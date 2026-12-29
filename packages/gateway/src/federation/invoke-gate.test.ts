@@ -69,6 +69,34 @@ describe("answerFederatedInvoke (I19)", () => {
     expect(ran).toBe(false);
   });
 
+  it("does NOT run the tool when the colleague hung up while the votes came in", async () => {
+    const gone = new AbortController();
+    let ran = false;
+    const { db, ctx } = freshCtx({
+      quorumFor: () => ({ approvers: 2, windowSeconds: 300 }),
+      runQuorum: async () => {
+        gone.abort();
+        return { outcome: "approved", approvers: ["peer:x", "peer:y"] };
+      },
+      runTool: async () => {
+        ran = true;
+        return {};
+      },
+    });
+    const r = await answerFederatedInvoke(ctx, {
+      peerId: "peer:abc",
+      entry: "prod-aws",
+      toolId: "aws.ec2.instance.stop",
+      args: {},
+      purpose: "x",
+      gone: gone.signal,
+    });
+    expect(r).toEqual({ kind: "error", error: "quorum_failed" });
+    expect(ran).toBe(false);
+    const audited = db.query("SELECT action_type FROM audit_log ORDER BY id DESC LIMIT 1").get();
+    expect(audited).toEqual({ action_type: "teamvault.invoke.quorum_failed" });
+  });
+
   it("runs the tool when quorum is required and met", async () => {
     const { ctx } = freshCtx({
       quorumFor: () => ({ approvers: 2, windowSeconds: 300 }),

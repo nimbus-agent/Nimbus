@@ -6,6 +6,8 @@ import type { PeerPairing } from "../../federation/peer-pairing.ts";
 import type { PreflightGateCtx } from "../../federation/preflight-gate.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { ForwardShareDeps, ReceiveShareDeps } from "../../share/share-forward.ts";
+import type { ApprovalVerdict } from "../../util/owner-prompt-timeout.ts";
+import type { QuestionEnd } from "../../util/question-end.ts";
 import type { sendFederatedOverWire } from "../lan-client.ts";
 import type { BoxKeypair } from "../lan-crypto.ts";
 import { requireNonEmptyStringField } from "../rpc-params.ts";
@@ -22,6 +24,11 @@ export class FederationRpcError extends Error {
 export interface FederationRpcContext {
   readonly db: Database;
   readonly consentTimeoutMs: number;
+  /**
+   * Fires when the peer whose request this is hangs up. A question to a person then ends, and a yes no
+   * longer runs, reads or erases anything. Absent for a request from this computer.
+   */
+  readonly gone?: AbortSignal | undefined;
   readonly notify: (method: string, params: unknown) => void;
   readonly discovery: DiscoveryProvider;
   readonly pairing: PeerPairing;
@@ -47,12 +54,12 @@ export interface FederationRpcContext {
     readonly isConnectorAllowed: (service: string) => boolean;
   };
   // Delegated HITL (Slice 2, I20). Present on the answering (delegate) dispatch path: the delegate's
-  // local decision for an owner's routed approval. The handler audits the decision on the DELEGATE's
-  // gateway; absent → fail-closed deny.
-  readonly delegateApproval?: (req: {
-    actionType: string;
-    ownerPeerId: string;
-  }) => Promise<boolean>;
+  // local decision for an owner's routed approval, asked until `end`. The handler audits the decision
+  // on the DELEGATE's gateway; absent → nobody was asked, so it is `no_answer`, never an approval.
+  readonly delegateApproval?: (
+    req: { actionType: string; ownerPeerId: string },
+    end: QuestionEnd,
+  ) => Promise<ApprovalVerdict>;
   // GDPR purge serve (Slice 4, spec D11). When peer A purges a user, it sends federation.purge
   // {externalId} to this gateway (peer B). HITL is STRUCTURAL: we NEVER auto-delete on receipt — we
   // ask THIS gateway's LOCAL operator to approve first (via the consent broker, the same local-human

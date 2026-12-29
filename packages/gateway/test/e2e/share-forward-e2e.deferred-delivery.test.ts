@@ -214,6 +214,7 @@ test("P4 (seam) — onPairComplete seam drives the drain end-to-end via real Pee
         peerPubkey: peer.peer_pubkey,
         method: "federation.shareReceive",
         params: { share: row.share },
+        answerTimeoutMs: 5000,
         link: { known: 1 },
       });
       markDelivered(aDb, row.id);

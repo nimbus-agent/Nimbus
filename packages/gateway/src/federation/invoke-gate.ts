@@ -60,6 +60,8 @@ export interface InboundInvoke {
   readonly toolId: string;
   readonly args: unknown;
   readonly purpose: string;
+  /** Fires when the peer hangs up: what the votes allowed meanwhile no longer runs. */
+  readonly gone?: AbortSignal | undefined;
 }
 
 export type InvokeResult =
@@ -159,7 +161,8 @@ export async function answerFederatedInvoke(
       audit(ctx, q, "quorum_denied", outcome.approvers);
       return { kind: "error", error: "quorum_denied" };
     }
-    if (outcome.outcome !== "approved") {
+    // A quorum that was met too late, after the peer hung up, runs nothing: it is not a yes any more.
+    if (outcome.outcome !== "approved" || q.gone?.aborted === true) {
       audit(ctx, q, "quorum_failed", outcome.approvers);
       return { kind: "error", error: "quorum_failed" };
     }

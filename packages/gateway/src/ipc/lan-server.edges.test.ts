@@ -34,8 +34,9 @@ type SessionData = {
   mode?: "unknown";
   peerIp: string;
   buffer: Uint8Array;
-  /** Attached by `fakeSocket`, as the server's own `open` handler attaches one. */
+  /** Both attached by `fakeSocket`, as the server's own `open` handler attaches them. */
   writer?: QueuedSocketWriter;
+  gone?: AbortController;
 };
 type FakeSocket = {
   data: SessionData;
@@ -63,6 +64,7 @@ function fakeSocket(data: SessionData, capacity = Number.POSITIVE_INFINITY): Fak
     },
   };
   s.data.writer = createQueuedSocketWriter(s);
+  s.data.gone = new AbortController();
   return s;
 }
 

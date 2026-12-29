@@ -147,6 +147,7 @@ test("P1+P2+P3 — forwarded share arrives at B INERT with correct attribution a
     peerPubkey: bBoxKp.publicKey,
     method: "federation.shareReceive",
     params: { share: originShare },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   });
   // federation.shareReceive resolves ok:true when the content sig verifies.
@@ -278,6 +279,7 @@ test("P2+P3 — re-forward via hop-chain: B re-forwards alice's share; C sees ho
     peerPubkey: cBoxKp.publicKey,
     method: "federation.shareReceive",
     params: { share: forwardedByB },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   });
   expect((result as { ok: boolean }).ok).toBe(true);

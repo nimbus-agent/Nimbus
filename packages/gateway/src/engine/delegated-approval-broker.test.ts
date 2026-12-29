@@ -16,6 +16,28 @@ describe("delegatedApprovalBroker", () => {
     expect(r).toEqual({ kind: "timeout" });
   });
 
+  it("ends as silence, never as a no, when the owner's gateway hangs up", async () => {
+    const ids: string[] = [];
+    delegatedApprovalBroker.setBroadcast((requestId) => ids.push(requestId));
+    const gone = new AbortController();
+    const p = delegatedApprovalBroker.request({ prompt: "x" }, 60_000, gone.signal);
+    gone.abort();
+    expect(await p).toEqual({ kind: "timeout" });
+    expect(delegatedApprovalBroker.listPending()).toEqual([]);
+    expect(delegatedApprovalBroker.respond(ids[0]!, "self", true)).toBe(false);
+  });
+
+  it("asks nobody when the owner's gateway is gone already or there is no time left", async () => {
+    const ids: string[] = [];
+    delegatedApprovalBroker.setBroadcast((requestId) => ids.push(requestId));
+    const gone = AbortSignal.abort();
+    expect(await delegatedApprovalBroker.request({ prompt: "x" }, 60_000, gone)).toEqual({
+      kind: "timeout",
+    });
+    expect(await delegatedApprovalBroker.request({ prompt: "x" }, 0)).toEqual({ kind: "timeout" });
+    expect(ids).toEqual([]);
+  });
+
   it("respond() to an unknown requestId returns false (no pending entry)", () => {
     const ok = delegatedApprovalBroker.respond("does-not-exist", "peer:bob", true);
     expect(ok).toBe(false);
