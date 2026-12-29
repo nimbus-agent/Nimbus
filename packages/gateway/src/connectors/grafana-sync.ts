@@ -191,6 +191,18 @@ class Reader {
   }
 }
 
+/** Dashboards that could not be read do not keep the alerts from being read; a rate limit does. */
+async function dashboardsOrFailure(
+  reader: Reader,
+): Promise<{ readonly dashboards: Part | null; readonly failure: unknown }> {
+  try {
+    return { dashboards: await reader.dashboards(), failure: null };
+  } catch (err) {
+    if (err instanceof RateLimitError) throw err;
+    return { dashboards: null, failure: err };
+  }
+}
+
 export function createGrafanaSyncable(options: GrafanaSyncableOptions): Syncable {
   return {
     serviceId: SERVICE_ID,
@@ -205,19 +217,12 @@ export function createGrafanaSyncable(options: GrafanaSyncableOptions): Syncable
         return syncNoopResult(cursor, t0);
       }
       const reader = new Reader(ctx, base.replace(/\/$/, ""), token, options.fetchImpl);
-      let dashboards: Part | null = null;
-      let failure: unknown = null;
-      try {
-        dashboards = await reader.dashboards();
-      } catch (err) {
-        if (err instanceof RateLimitError) throw err;
-        failure = err;
-      }
+      const { dashboards, failure } = await dashboardsOrFailure(reader);
       let alerts: AlertsPart;
       try {
         alerts = await reader.alerts(marksOf(cursor));
       } catch (err) {
-        throw failure === null || err instanceof RateLimitError ? err : failure;
+        throw dashboards !== null || err instanceof RateLimitError ? err : failure;
       }
       if (dashboards === null) throw failedAfterAlerts(failure, alerts.marks);
       return {

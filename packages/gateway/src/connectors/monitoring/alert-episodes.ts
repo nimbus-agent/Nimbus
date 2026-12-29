@@ -154,6 +154,28 @@ function continuedBy(drafts: readonly Draft[], stretch: Stretch, nowMs: number):
   return best;
 }
 
+function newDraft(key: AlertKey, keyHash: string, stretch: Stretch, openedExact: boolean): Draft {
+  return {
+    externalId: `${keyHash}:${stretch.firstMs}`,
+    keyHash,
+    key,
+    openedAtMs: stretch.firstMs,
+    openedExact,
+    lastSeenAtMs: stretch.lastMs,
+    instances: stretch.instances,
+    resumedAtMs: null,
+    previous: null,
+  };
+}
+
+function prolong(d: Draft, stretch: Stretch, points: AlertSeries["points"]): void {
+  if (stretch.lastMs <= d.lastSeenAtMs) return;
+  const after = points.find(([at]) => at > d.lastSeenAtMs);
+  d.resumedAtMs ??= after === undefined ? null : after[0];
+  d.lastSeenAtMs = stretch.lastMs;
+  d.instances = stretch.instances;
+}
+
 function finish(d: Draft, nowMs: number): Episode {
   const before = d.previous;
   // The server's clock may be set back: only being seen again opens what is over, and nothing stays open
@@ -212,22 +234,10 @@ export function advanceEpisodes(input: {
     for (const stretch of stretchesOf(counted, unbroken)) {
       const d = continuedBy(known, stretch, input.nowMs);
       if (d === null) {
-        known.push({
-          externalId: `${keyHash}:${stretch.firstMs}`,
-          keyHash,
-          key,
-          openedAtMs: stretch.firstMs,
-          openedExact: unbroken || stretch.firstMs > input.fromMs,
-          lastSeenAtMs: stretch.lastMs,
-          instances: stretch.instances,
-          resumedAtMs: null,
-          previous: null,
-        });
-      } else if (stretch.lastMs > d.lastSeenAtMs) {
-        const after = points.find(([at]) => at > d.lastSeenAtMs);
-        d.resumedAtMs ??= after === undefined ? null : after[0];
-        d.lastSeenAtMs = stretch.lastMs;
-        d.instances = stretch.instances;
+        const openedExact = unbroken || stretch.firstMs > input.fromMs;
+        known.push(newDraft(key, keyHash, stretch, openedExact));
+      } else {
+        prolong(d, stretch, points);
       }
     }
   }
