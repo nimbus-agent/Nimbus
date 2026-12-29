@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798522341668,
+  "lastUpdate": 1798523017677,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "04c1fa22557567d137fa4f78f26ff6aac23e50c4",
-          "message": "feat(gateway): index Airflow, Dagster and Prefect runs for the Data Incident Brief (#2148)\n\n## What\n\nInput 1 of the Data Incident Brief inputs (owner ruling\nOR-S4-DATA-INPUTS, 2026-11-24): DAG runs for Airflow, Dagster and\nPrefect, indexed by the gateway syncs and shown in the Data Incident\nBrief's data lane.\n\n- **Syncs.** After the existing DAG, job and deployment pass, each sync\nruns a best-effort second pass (a failure there is logged and never\nfails the sync, the DAG rows are already written): Airflow `GET\n/api/v1/dags/~/dagRuns` (newest first) plus, only when a run failed,\n`GET /api/v1/dags/~/dagRuns/~/taskInstances?state=failed` to name the\nfailed task ids; Dagster the `runsOrError` GraphQL query\n(`createdAfter`, cursor = last run id) including `stepStats` for failed\nstep keys and the tag KEYS (never values) for the trigger; Prefect `POST\n/flow_runs/filter` (not `SCHEDULED`, due in the window) plus `POST\n/task_runs/filter` for failed task run names. Window 7 days, at most 5\npages of runs (3 of task lookups), through each connector's own rate\nlimiter; a failed or capped fetch deletes nothing.\n- **Item types (new, no migration).** `airflow:dag_run`,\n`dagster:job_run`, `prefect:flow_run`. Metadata keys (identical in the\nthree mappers, a unit test pins it): `run_id`, `parent_item_id` (the\nDAG, job or deployment item id, null when the vendor names none),\n`parent_name`, `state`, `outcome` (`failed`, `success`, `running`,\n`other`), `start_ms`, `end_ms`, `duration_ms`, `failed_tasks` (sorted,\nat most 20), `failed_task_count`, `trigger`, `canonical_url`. Never a\nlog, an error message, a run configuration (Airflow `conf`), parameters,\n`state.message` or a tag value; tests feed each of those fields a\nsentinel and assert it is absent from the row.\n- **Embedding.** The three types are added to `EMBEDDING_EXCLUDED_TYPES`\n(never embedded: state and ids, hundreds per sync), so no run text\nreaches a remote embedder; the exclusion test and the reembed SQL test\nare updated.\n- **Data lane.** `incident/lanes/data-runs.ts` (own query function, `//\nlane-census:` annotated, census gate green) reads the runs of the\norchestration items the lane already matched by name (`parent_item_id`\nin the matched ids) that failed or ran from 24 h before to 1 h after the\nopen time (with no open time, failed runs only), newest first, ten\nshown, the true count in `totals.runs`, a 500-row scan limit that sets\nthe existing lower-bound gap. `DataLane` gains optional `runs` and\n`totals.runs` (optional so a record stored before this still parses and\nrenders; the renderer says \"Runs were not recorded in this version of\nthe record\"). The size cap (`capRecordSize`) shrinks runs with the other\ndata lists.\n- **Gaps.** \"DAG-run logs\" is removed from `dataSubstrateGaps()`; the\nwording now says orchestrator run logs are never indexed (a run shows\nstate, timing and failed task names only). A matched Airflow, Dagster or\nPrefect source with no run item indexed at all reports a named gap (\"No\nAirflow run is indexed ...\"), never silence.\n- **Render.** The Data Incident Brief gets a `## Runs of those jobs`\nsection after `Jobs by name` (`agents/_lib/incident-run-lines.ts`; every\nprovider string through `plain` / `hardenedTitleLink`). The general\nincident brief is unchanged.\n- **Retention.** New key `[orchestration] run_retention_days` (default\n30, 7 to 365, an out-of-range or malformed value falls back to 30 with a\nwarning that `nimbus config explain` names). A daily pass\n(`index/orchestration-run-retention.ts`, started from\n`platform/assemble/index-retention-sidecars.ts` beside the\n`item_history` prune, config re-read each tick) deletes run rows whose\nrun ended (else started, else was last modified) longer ago, through\n`deleteItemByPrimaryKey`, 500 rows per transaction, yielding between\nbatches, at most 40 batches per pass and then again until drained. Only\n`airflow:dag_run`, `dagster:job_run` and `prefect:flow_run` are\nselected; DAG, job and deployment items are never touched.\nSelf-contained: it shares no helper with the other retention passes.\nTests include an old run pruned while a recent run and its parent DAG\nstay, other types never touched, bounded batches, and a red-proof\n(reversing the cutoff and widening the type filter each fail them).\n- **Docs.** `docs/architecture.md` (item-type table row, Data Incident\nBrief paragraph) and `docs/SECURITY-INVARIANTS.md` (one sentence);\n`docs/structure-audit/index-lane-census.json` regenerated (it also picks\nup reads from main that the committed file lacked).\n\nI57 (a) holds: assembly reads only the index. No migration, invariant,\nIPC method, HITL type, egress class or allowlist change.\n\n## Stated bounds\n\n- Vendor request and reply shapes (Airflow stable REST API, Dagster\nGraphQL `runsOrError` / `RunsFilter` / `Run.stepStats`, Prefect\n`flow_runs/filter` and `task_runs/filter`) come from the vendors'\ndocumentation and are checked against fake servers only, not live\naccounts. Airflow `start_date_gte` omits queued runs that have no start\ndate; Dagster `createdAfter` and Prefect's `expected_start_time` window\nare documented filters.\n- Runs of a Dagster job with no repository origin and Prefect runs with\nno deployment have a null parent and are never listed under a matched\njob.\n- Failed task names come from a separate capped listing; a busy instance\nmay name only some of a run's failures (`failed_task_count` is the count\nof names found).\n- Matching of jobs is still by NAME (unchanged); the 7-day sync window\nbounds what exists to list; older run rows stay until the connector's\ndata is erased.\n- Run rows older than `run_retention_days` are deleted, so the lane\ncannot list a run older than that (the 7-day sync window is the shorter\nbound by default); the prune is by the run's own end or start time, not\nthe sync time.\n- dbt Cloud test results and the warehouse schema diff (inputs 2 and 3)\nare not part of this PR; their phrases stay in the gap text.\n\n## Verification\n\n`bun run typecheck`, `bun run typecheck:tests`, the touched tests\n(incident, agents/_lib, embedding, connector unit and the three\nfake-server integration tests: 1,271 + 3,465 passing across two runs),\n`bun scripts/structure-audit/check-nimbus-invariants.ts`,\n`audit:file-size`, `audit:split-privacy`, `audit:status-drift`,\n`audit:lane-census --check` and `bun run preflight:fast` all pass. `bun\ntest packages/gateway/src/security-invariants` has one failure on this\nWindows machine, `i15-sandbox-runner.test.ts` \"a user MCP write grant\n... marker folder\" (the temp directory sits inside a git worktree), in\ncode this PR does not touch.\n\n## For the batch-docs PR\n\n- **Roadmap** (`docs/roadmap.md`, Phase 10 \"Automatic incident\nassembly\", in the \"Still open\" sentence): replace \"DAG-run logs, dbt\ntest results and warehouse schema deltas are not indexed\" with \"dbt test\nresults and warehouse schema deltas are not indexed\". Add: \"*Progress\n(2026-11-25, owner ruling OR-S4-DATA-INPUTS, input 1):* the Airflow,\nDagster and Prefect syncs index the last 7 days of runs\n(`airflow:dag_run`, `dagster:job_run`, `prefect:flow_run`, metadata\nonly, never embedded, pruned after `[orchestration] run_retention_days`,\ndefault 30) and the Data Incident Brief lists the runs of the jobs it\nmatched that failed or ran in the incident window, with the failed task\nnames. Stated bounds: documented, not live, reply shapes; runs with no\nparent job are not listed; jobs are still matched by name.\" In the IC3\nstated bounds, \"the run-level data lanes (DAG-run logs, dbt test\nresults, warehouse schema deltas) are not indexed\" becomes \"(dbt test\nresults, warehouse schema deltas)\".\n- **CHANGELOG** (`### Added`): \"gateway: the Airflow, Dagster and\nPrefect syncs index the last 7 days of DAG, job and flow runs as\nmetadata-only items (`airflow:dag_run`, `dagster:job_run`,\n`prefect:flow_run`: state, timing, failed task names, trigger; never\nlogs or parameters; never embedded; deleted after `[orchestration]\nrun_retention_days`, default 30, 7 to 365), and the Data Incident Brief\nlists the runs of its matched jobs that failed or ran in the incident\nwindow. The 'DAG-run logs' gap is gone; a matched source with no run\nindexed reports a named gap.\"\n- **CLAUDE.md / GEMINI.md** (one sentence, after the Data Incident Brief\n/ OR-S4-DATA text): \"Phase 10 Data Incident Brief input 1 (DAG runs) ✅\n2026-11-25 (no migration, invariant, IPC method or HITL type): the\nAirflow, Dagster and Prefect syncs keep the last 7 days of runs as\n`airflow:dag_run`, `dagster:job_run` and `prefect:flow_run` items\n(metadata only, never embedded; best-effort second pass, at most 5\npages; pruned daily after `[orchestration] run_retention_days`, default\n30, 7 to 365) and the data lane lists the runs of the jobs it matched\nthat failed or ran from 24 h before to 1 h after the alert in a `## Runs\nof those jobs` section (ten shown, the true count disclosed); a matched\nsource with no run indexed is a named gap. Stated bounds: vendor shapes\nare documented, not verified live; runs with no parent job are not\nlisted.\"\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T02:33:22+02:00",
-          "tree_id": "e39fab3583c93e25659f4ff7dd47e2c01865e1bc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/04c1fa22557567d137fa4f78f26ff6aac23e50c4"
-        },
-        "date": 1795567233949,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 175.76414810000006,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.91955224999765,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 178.74685864999446,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "838bdefc5669bfa28bc56977c0d26c10261d4751",
+          "message": "ci: the weekly CLA audit covers two more repositories and asks whether the check is required (#2836)\n\nTwo repositories of the organisation, `.github` and `nimbus-trust`, take pull requests from outside but had no contributor agreement (CLA) check. They have it since today: nimbus-agent/.github#25 and nimbus-agent/nimbus-trust#3 added the workflow, both got access to the two org secrets, and `cla` is a required check in both. It ran on a real pull request in each (nimbus-agent/.github#26, nimbus-agent/nimbus-trust#4).\n\n## What changed here\n\n- The weekly audit `audit:cla-coverage` no longer leaves these two out. The three repositories that hold only generated package files stay out, by name and with the reason.\n- The audit now also asks whether the check counts. It used to look only for the workflow file, so a repository whose rules do not require the check looked fine. It reads the rules of `main` in each repository and takes the name of the check from the workflow itself, because `create-nimbus-connector` calls it `cla-assistant`.\n- `docs/cla/README.md` says what the pinned third-party action does not see.\n\n## Checked\n\n- Live and strict: `audit:cla-coverage: OK (10 repos)`, `audit:review-coverage: OK (8 repos)`. A temporary copy that asked for a branch without rules went red for all ten.\n- Eight new tests; `preflight:fast` and `typecheck:tests` pass.\n- The rules can be read without a token, so the weekly job needs no new rights.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T07:37:56+02:00",
+          "tree_id": "84d4d5417c1be84dcdc4a0d0909964ed87ec62d5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/838bdefc5669bfa28bc56977c0d26c10261d4751"
+        },
+        "date": 1798523012173,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.16939060000112,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.82256839999937,
             "unit": "ms"
           }
         ]
