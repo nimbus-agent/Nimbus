@@ -2,12 +2,15 @@
 
 /**
  * audit:cla-coverage — asserts every public repo has `.github/workflows/cla.yml`,
- * that its CLA signature-version string is identical across all of them, AND that
- * the check it reports is required on `main`. So a missing workflow, a partial
- * version bump, or a check that nobody has to pass goes red. The repos come from
+ * that its CLA signature-version string is identical across all of them, that it
+ * checks the commits' authors the way Nimbus's does, AND that the check it reports
+ * is required on `main`. So a missing workflow, a partial version bump, a repo left
+ * behind, or a check that nobody has to pass goes red. The repos come from
  * GitHub; the few without a CLA are named in `_org-repos.ts`. Same fail-soft-local /
  * strict-in-CI contract as the other org-drift-sweep gates.
  */
+
+import { isDeepStrictEqual } from "node:util";
 
 import { parse } from "yaml";
 
@@ -60,12 +63,24 @@ export function diffClaCoverage(repos: string[], live: Record<string, string | n
 }
 
 const CLA_ACTION = "contributor-assistant/github-action@";
+const AUTHORS_ACTION = "nimbus-agent/.github/actions/cla-authors@";
 
-function runsClaAction(job: unknown): boolean {
+/** The step of a job that runs the action, or `undefined`. */
+function stepWith(job: unknown, action: string): unknown {
   const steps = isRecord(job) && Array.isArray(job["steps"]) ? job["steps"] : [];
-  return steps.some(
-    (step: unknown) => isRecord(step) && String(step["uses"]).startsWith(CLA_ACTION),
-  );
+  return steps.find((step: unknown) => isRecord(step) && String(step["uses"]).startsWith(action));
+}
+
+/** The job of a cla.yml that runs the CLA action, with its id, or `undefined` where no job does. */
+function claJob(yaml: string): [id: string, job: unknown] | undefined {
+  let workflow: unknown;
+  try {
+    workflow = parse(yaml);
+  } catch {
+    return undefined;
+  }
+  const jobs = isRecord(workflow) && isRecord(workflow["jobs"]) ? workflow["jobs"] : {};
+  return Object.entries(jobs).find(([, job]) => stepWith(job, CLA_ACTION) !== undefined);
 }
 
 /**
@@ -73,17 +88,26 @@ function runsClaAction(job: unknown): boolean {
  * job does. Read from the file, because the repos do not all call it the same.
  */
 export function claCheckName(yaml: string): string {
-  let workflow: unknown;
-  try {
-    workflow = parse(yaml);
-  } catch {
-    return "";
-  }
-  const jobs = isRecord(workflow) && isRecord(workflow["jobs"]) ? workflow["jobs"] : {};
-  const found = Object.entries(jobs).find(([, job]) => runsClaAction(job));
+  const found = claJob(yaml);
   if (found === undefined) return "";
   const [id, job] = found;
   return isRecord(job) && typeof job["name"] === "string" ? job["name"] : id;
+}
+
+/**
+ * The repos whose CLA job does not check who wrote the commits, or does it in another way than
+ * Nimbus's: at another commit of the action, under another condition, with other exceptions or
+ * against another signatures file. `workflows[repo]` is the text of its cla.yml.
+ */
+export function diffAuthorChecks(workflows: Readonly<Record<string, string>>): string[] {
+  const authorStep = (yaml: string): unknown => stepWith(claJob(yaml)?.[1], AUTHORS_ACTION);
+  const model = authorStep(workflows["Nimbus"] ?? "");
+  return Object.entries(workflows).flatMap(([repo, yaml]) => {
+    const step = authorStep(yaml);
+    if (step === undefined) return [`${repo}: cla.yml does not check who wrote the commits`];
+    if (isDeepStrictEqual(step, model)) return [];
+    return [`${repo}: cla.yml checks who wrote the commits in another way than Nimbus's`];
+  });
 }
 
 /**
@@ -135,6 +159,7 @@ if (import.meta.main) {
 
   const { repos, errors } = reposToAudit(active, WITHOUT_CLA_CHECK);
   const live: Record<string, string | null> = {};
+  const workflows: Record<string, string> = {};
   const checks: Record<string, string> = {};
   const required: Record<string, string[]> = {};
   for (const repo of repos) {
@@ -161,6 +186,7 @@ if (import.meta.main) {
     // "simplify" it away: without it, Buffer decoding of the wrapped base64 fails.
     const yaml = Buffer.from(res.stdout.replace(/\s/g, ""), "base64").toString("utf8");
     live[repo] = parseVersion(yaml);
+    workflows[repo] = yaml;
     checks[repo] = claCheckName(yaml);
 
     // A branch without rules answers with an empty list, so any failure here is transient.
@@ -176,7 +202,11 @@ if (import.meta.main) {
     required[repo] = outputLines(rules.stdout);
   }
 
-  errors.push(...diffClaCoverage(repos, live).errors, ...diffRequiredClaChecks(checks, required));
+  errors.push(
+    ...diffClaCoverage(repos, live).errors,
+    ...diffAuthorChecks(workflows),
+    ...diffRequiredClaChecks(checks, required),
+  );
   if (errors.length > 0) {
     for (const err of errors) console.error(`${label}: ${err}`);
     process.exit(1);
