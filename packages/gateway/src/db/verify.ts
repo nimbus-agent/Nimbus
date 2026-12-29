@@ -56,7 +56,8 @@ function checkFts5Consistency(db: Database): VerifyFinding {
     return { label, status: "ok", detail: "item_fts not present, skipped" };
   }
   try {
-    dbRun(db, "INSERT INTO item_fts(item_fts) VALUES('integrity-check')");
+    // With rank 1 the index is compared with the items; without it, one that lost every entry passes.
+    dbRun(db, "INSERT INTO item_fts(item_fts, rank) VALUES('integrity-check', 1)");
     return { label, status: "ok" };
   } catch (err) {
     return {

@@ -96,7 +96,7 @@ describe("repairIndex — vec_rowid_mismatch triggers repairVecOrphans", () => {
     expect(outcome?.action).toBe("vec_orphan_delete");
     expect(outcome?.status).toBe("applied");
     expect(outcome?.detail).toContain("2 orphaned vec row(s)");
-    expect(outcome?.detail).toContain("reset all sync cursors");
+    expect(outcome?.detail).toContain("reads its source again from the start");
 
     // Vec rows must be gone
     const vecCountAfter = (
@@ -316,7 +316,8 @@ describe("formatRepairReport", () => {
         {
           action: "vec_orphan_delete",
           status: "applied",
-          detail: "deleted 3 orphaned vec row(s); reset all sync cursors",
+          detail:
+            "deleted 3 orphaned vec row(s); every connector now reads its source again from the start",
         },
       ],
       repairedAt: "2026-06-11T00:00:00.000Z",

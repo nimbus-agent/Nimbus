@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
+import { appendAuditEntry } from "../../../src/db/audit-chain.ts";
+import { verifyAuditChain } from "../../../src/db/audit-verify.ts";
 import { formatRepairReport, repairIndex } from "../../../src/db/repair.ts";
 import { verifyIndex } from "../../../src/db/verify.ts";
 import { LocalIndex } from "../../../src/index/local-index.ts";
@@ -104,6 +106,51 @@ describe("repairIndex — audit log entry", () => {
     const parsed = JSON.parse(rows[0]?.action_json ?? "{}") as { outcomes: unknown[] };
     expect(parsed.outcomes).toBeDefined();
     expect(Array.isArray(parsed.outcomes)).toBe(true);
+    db.close();
+  });
+});
+
+describe("repairIndex — a search index that lost its entries", () => {
+  test("is found, although it is sound in itself, and built again", () => {
+    const db = makeDb();
+    db.run(
+      `INSERT INTO item (id, service, type, external_id, title, modified_at, synced_at)
+       VALUES ('jira:A-1', 'jira', 'issue', 'A-1', 'refunds are late', 1, 1)`,
+    );
+    const hits = () =>
+      db.query("SELECT rowid FROM item_fts WHERE item_fts MATCH 'refunds'").all().length;
+    db.run("INSERT INTO item_fts(item_fts) VALUES ('delete-all')");
+    expect(hits()).toBe(0);
+
+    const report = repairIndex(db, LocalIndex.SCHEMA_VERSION);
+    expect(report.outcomes).toContainEqual(
+      expect.objectContaining({ action: "fts5_rebuild", status: "applied" }),
+    );
+    expect(hits()).toBe(1);
+    expect(verifyIndex(db, LocalIndex.SCHEMA_VERSION).clean).toBe(true);
+    db.close();
+  });
+});
+
+describe("repairIndex — audit chain", () => {
+  // The entry was written without its hashes: `nimbus audit verify` failed at it for good after every repair.
+  test("a repair is a link of the chain, and so is what comes after it", () => {
+    const db = makeDb();
+    const entry = { hitlStatus: "approved", actionJson: "{}", timestamp: 1 };
+    appendAuditEntry(db, { ...entry, actionType: "before" });
+    db.run("INSERT INTO sync_state (connector_id) VALUES ('ghost')");
+    repairIndex(db, LocalIndex.SCHEMA_VERSION);
+    appendAuditEntry(db, { ...entry, actionType: "after" });
+
+    expect(db.query("SELECT action_type FROM audit_log ORDER BY id").values().flat()).toEqual([
+      "before",
+      "db.repair",
+      "after",
+    ]);
+    expect(verifyAuditChain(new LocalIndex(db), { fromId: 0 })).toMatchObject({
+      ok: true,
+      verifiedRows: 3,
+    });
     db.close();
   });
 });

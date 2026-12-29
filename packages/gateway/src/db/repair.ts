@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { errorText } from "../util/error-text.ts";
+import { appendAuditEntry } from "./audit-chain.ts";
 import { detachLostSessionVectors, hasSessionMemory } from "./session-vectors.ts";
 import { verifyIndex } from "./verify.ts";
 import { dbRun, dbTransaction, escapeIdentifier } from "./write.ts";
@@ -104,7 +105,9 @@ function repairVecOrphans(db: Database): RepairOutcome {
     const done: string[] = [];
     if (total > 0) {
       dbRun(db, `UPDATE scheduler_state SET cursor = NULL`);
-      done.push(`deleted ${String(total)} orphaned vec row(s); reset all sync cursors`);
+      done.push(
+        `deleted ${String(total)} orphaned vec row(s); every connector now reads its source again from the start`,
+      );
     }
     if (detached > 0) {
       done.push(`detached ${String(detached)} conversation entries that had lost their vector`);
@@ -211,12 +214,12 @@ function repairForeignKeys(db: Database): RepairOutcome {
 
 function writeAuditEntry(db: Database, report: RepairReport): void {
   try {
-    dbRun(
-      db,
-      `INSERT INTO audit_log (action_type, hitl_status, action_json, timestamp)
-       VALUES ('db.repair', 'not_required', ?, ?)`,
-      [JSON.stringify(report), Date.now()],
-    );
+    appendAuditEntry(db, {
+      actionType: "db.repair",
+      hitlStatus: "not_required",
+      actionJson: JSON.stringify(report),
+      timestamp: Date.now(),
+    });
   } catch {
     /* audit failure must not prevent the repair from succeeding */
   }

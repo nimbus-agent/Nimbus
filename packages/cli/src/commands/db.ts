@@ -53,7 +53,10 @@ async function dbCmdVerify(tail: string[]): Promise<void> {
 async function dbCmdRepair(tail: string[]): Promise<void> {
   const yes = tail.includes("--yes");
   if (!yes) {
-    throw new Error("Usage: nimbus db repair --yes");
+    throw new Error(
+      "Usage: nimbus db repair --yes\n" +
+        "It fixes what `nimbus db verify` reports. When it removes orphaned vectors, every connector then reads its source again from the start.",
+    );
   }
   const json = tail.includes("--json");
   const r = await withGatewayIpc((c) =>
@@ -215,7 +218,7 @@ function printDbHelp(): void {
 
 Usage:
   nimbus db verify [--json]
-  nimbus db repair --yes [--json]
+  nimbus db repair --yes [--json]            (after orphaned vectors, every connector syncs from the start)
   nimbus db snapshot
   nimbus db snapshots list
   nimbus db snapshots prune --yes [--keep-last N]
