@@ -106,7 +106,7 @@ export function Syncing() {
             padding: "8px 20px",
             borderRadius: "var(--radius-md)",
             background: "var(--color-accent)",
-            color: "white",
+            color: "var(--color-accent-fg)",
             border: "1px solid var(--color-accent)",
             cursor: "pointer",
           }}

@@ -32,7 +32,7 @@ export function buttonStyle(
     return {
       ...base,
       background: disabled ? "var(--color-surface)" : "var(--color-accent)",
-      color: disabled ? "var(--color-fg-muted)" : "white",
+      color: disabled ? "var(--color-fg-muted)" : "var(--color-accent-fg)",
       border: "1px solid var(--color-accent)",
     };
   }
