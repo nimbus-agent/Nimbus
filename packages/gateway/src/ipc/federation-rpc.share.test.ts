@@ -4,7 +4,7 @@ import type { ForwardShareDeps } from "../share/share-forward.ts";
 import { encodeBase64 } from "../util/base64.ts";
 import { generateEd25519Keypair } from "../util/ed25519.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
-import { setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
+import { asColleague, setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
 
 const { ctx } = setupFederationRpcTests();
 
@@ -171,7 +171,7 @@ test("federation.shareReceive stores inbound inert share", async () => {
   const out = await dispatchFederationRpc(
     "federation.shareReceive",
     { share: validSignedShareObject() },
-    testCtx,
+    asColleague(testCtx),
   );
   expect(out.kind).toBe("hit");
   expect(received).toBe(true);
@@ -182,7 +182,7 @@ test("federation.shareReceive fails closed when receiveShareDeps is undefined", 
     dispatchFederationRpc(
       "federation.shareReceive",
       { share: validSignedShareObject() },
-      makeFederationCtx({}),
+      asColleague(makeFederationCtx({})),
     ),
   ).rejects.toThrow(/ERR_SHARE_RECEIVE_UNAVAILABLE/);
 });
@@ -204,7 +204,7 @@ test("federation.shareReceive returns ok:false for a malformed share (no sig)", 
         forwarding: { hops: 0, chain: [] },
       },
     },
-    testCtx,
+    asColleague(testCtx),
   );
   expect(out.kind).toBe("hit");
   if (out.kind === "hit") {

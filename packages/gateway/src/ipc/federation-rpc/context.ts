@@ -11,6 +11,7 @@ import type { QuestionEnd } from "../../util/question-end.ts";
 import type { sendFederatedOverWire } from "../lan-client.ts";
 import type { BoxKeypair } from "../lan-crypto.ts";
 import { requireNonEmptyStringField } from "../rpc-params.ts";
+import type { ClientKind } from "../server/client-kind.ts";
 
 export class FederationRpcError extends Error {
   readonly rpcCode: number;
@@ -21,14 +22,21 @@ export class FederationRpcError extends Error {
   }
 }
 
+/**
+ * Who a request comes from: a colleague over the encrypted connection, or a program on this computer
+ * with the kind its connection declared. Set by the transport, never read from a parameter.
+ *
+ * `gone` fires when that colleague hangs up. A question to a person then ends, and a yes no longer
+ * runs, reads or erases anything.
+ */
+export type FederationCaller =
+  | { readonly via: "lan"; readonly gone: AbortSignal }
+  | { readonly via: "local"; readonly kind: ClientKind };
+
 export interface FederationRpcContext {
   readonly db: Database;
   readonly consentTimeoutMs: number;
-  /**
-   * Fires when the peer whose request this is hangs up. A question to a person then ends, and a yes no
-   * longer runs, reads or erases anything. Absent for a request from this computer.
-   */
-  readonly gone?: AbortSignal | undefined;
+  readonly caller: FederationCaller;
   readonly notify: (method: string, params: unknown) => void;
   readonly discovery: DiscoveryProvider;
   readonly pairing: PeerPairing;
@@ -82,6 +90,11 @@ export interface FederationRpcContext {
   // Resolves a peerId or raw b64 pubkey string to a b64 pubkey for forwarding.
   // Pass-through if already a raw pubkey; undefined if the peer is unknown.
   readonly resolvePeerPubkey?: (peerIdOrPubkey: string) => string | undefined;
+}
+
+/** The signal that the asking colleague hung up. Only a colleague's request has one. */
+export function peerGone(ctx: FederationRpcContext): AbortSignal | undefined {
+  return ctx.caller.via === "lan" ? ctx.caller.gone : undefined;
 }
 
 export function asRecord(params: unknown): Record<string, unknown> {

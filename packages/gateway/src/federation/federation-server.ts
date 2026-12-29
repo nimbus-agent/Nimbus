@@ -168,7 +168,7 @@ export function buildFederationLanServer(deps: BuildFederationLanServerDeps): Fe
       const ctx: FederationRpcContext = {
         db: deps.db,
         consentTimeoutMs: deps.consentTimeoutMs,
-        gone,
+        caller: { via: "lan", gone },
         notify: deps.notify,
         discovery: deps.discovery ?? EMPTY_DISCOVERY,
         pairing: deps.pairing ?? EMPTY_PEER_PAIRING,

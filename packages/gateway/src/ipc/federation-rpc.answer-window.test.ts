@@ -7,7 +7,11 @@ import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
 import type { QuestionEnd } from "../util/question-end.ts";
 import { dispatchFederationRpc, type FederationRpcContext } from "./federation-rpc.ts";
-import { setupFederationRpcTests } from "./testing/federation-rpc.test-helpers.ts";
+import {
+  asColleague,
+  OWNER,
+  setupFederationRpcTests,
+} from "./testing/federation-rpc.test-helpers.ts";
 
 /**
  * What a colleague's request means for the person at THIS gateway: how long they are asked, that the
@@ -19,15 +23,24 @@ afterEach(() => {
   delegatedApprovalBroker.setBroadcast(() => {});
 });
 
+/** Calls `method` as a colleague who stays connected, unless `over` names another caller. */
 async function call(
   method: string,
   params: Record<string, unknown>,
   over: Partial<FederationRpcContext> = {},
 ): Promise<unknown> {
-  const out = await dispatchFederationRpc(method, params, { ...fixture.ctx(), ...over });
+  const out = await dispatchFederationRpc(method, params, {
+    ...asColleague(fixture.ctx()),
+    ...over,
+  });
   expect(out.kind).toBe("hit");
   return (out as { value: unknown }).value;
 }
+
+/** A colleague whose connection ends with `gone`. */
+const colleague = (gone: AbortSignal): Pick<FederationRpcContext, "caller"> => ({
+  caller: { via: "lan", gone },
+});
 
 function decisions(db: Database, actionType: string): unknown[] {
   const rows = db
@@ -62,7 +75,7 @@ describe("federation.requestApproval - a delegate's answer", () => {
     const gone = new AbortController().signal;
     const over: Partial<FederationRpcContext> = {
       consentTimeoutMs: 30_000,
-      gone,
+      ...colleague(gone),
       delegateApproval: (_req, end) => {
         ends.push(end);
         return Promise.resolve("no_answer");
@@ -111,7 +124,7 @@ describe("federation.invoke - the votes for a team credential", () => {
     const gone = new AbortController();
     const asked = Promise.withResolvers<string>();
     quorumCoordinator.setBroadcast((requestId) => asked.resolve(requestId));
-    const answer = call("federation.invoke", params, { ...over, gone: gone.signal });
+    const answer = call("federation.invoke", params, { ...over, ...colleague(gone.signal) });
     const requestId = await asked.promise;
     gone.abort();
     expect(await answer).toEqual(FAILED);
@@ -140,7 +153,7 @@ describe("federation.preflight", () => {
     const ends: QuestionEnd[] = [];
     const gone = new AbortController().signal;
     const over: Partial<FederationRpcContext> = {
-      gone,
+      ...colleague(gone),
       preflight: {
         isPeerGranted: () => true,
         resolveCommand: () => ({ command: "bun", args: [], cwd: "/x", timeoutSeconds: 60 }),
@@ -178,7 +191,7 @@ describe("federation.purge - silence and a gone asker erase nothing", () => {
     federationConsent.setBroadcast((_m, p) =>
       asked.resolve((p as { requestId: string }).requestId),
     );
-    const over = { consentTimeoutMs: 60_000, gone: gone.signal };
+    const over = { consentTimeoutMs: 60_000, ...colleague(gone.signal) };
     const answer = call("federation.purge", params, over);
     const requestId = await asked.promise;
     gone.abort();
@@ -199,10 +212,13 @@ describe("federation.purge - silence and a gone asker erase nothing", () => {
 
 describe("federation.query - its answer is remembered, so the question stays open", () => {
   const params = { peerId: "peer:bob", namespace: "ns", purpose: "x" };
+  const own = (method: string, p: Record<string, unknown>) => call(method, p, { caller: OWNER });
+  const withdraw = () =>
+    own("federation.namespace.revoke", { namespace: "ns", peerId: "peer:bob" });
   async function share(): Promise<void> {
     const filters = [{ kind: "type", value: "pull_request" }];
-    await call("federation.namespace.publish", { name: "ns", filters });
-    await call("federation.namespace.grant", {
+    await own("federation.namespace.publish", { name: "ns", filters });
+    await own("federation.namespace.grant", {
       namespace: "ns",
       peerId: "peer:bob",
       role: "viewer",
@@ -214,7 +230,7 @@ describe("federation.query - its answer is remembered, so the question stays ope
     const sent: string[] = [];
     federationConsent.setBroadcast((_m, p) => sent.push((p as { requestId: string }).requestId));
     const gone = new AbortController();
-    const over = { consentTimeoutMs: 60_000, gone: gone.signal };
+    const over = { consentTimeoutMs: 60_000, ...colleague(gone.signal) };
     const first = call("federation.query", params, over);
     await Bun.sleep(1);
     gone.abort();
@@ -222,7 +238,7 @@ describe("federation.query - its answer is remembered, so the question stays ope
     expect(await first).toEqual({ kind: "ok", response: { items: [] } });
     expect(await call("federation.query", params)).toEqual({ kind: "ok", response: { items: [] } });
     expect(sent).toHaveLength(1);
-    await call("federation.namespace.revoke", { namespace: "ns", peerId: "peer:bob" });
+    await withdraw();
   });
 
   test("nobody answers: a timeout, not remembered as a no, and a late yes finds nothing", async () => {
@@ -234,6 +250,6 @@ describe("federation.query - its answer is remembered, so the question stays ope
     expect(federationConsent.respond(sent[0] as string, true)).toBe(false);
     expect(await call("federation.query", params, { consentTimeoutMs: 20 })).toEqual(timedOut);
     expect(sent).toHaveLength(2);
-    await call("federation.namespace.revoke", { namespace: "ns", peerId: "peer:bob" });
+    await withdraw();
   });
 });

@@ -3,7 +3,7 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { federationConsent } from "../../federation/consent-broker.ts";
 import { type DeletionRecord, signDeletionRecord } from "../../policy/deletion-record.ts";
-import { type FederationRpcContext, requireString } from "./context.ts";
+import { type FederationRpcContext, peerGone, requireString } from "./context.ts";
 
 /**
  * Answerer-side GDPR purge (Slice 4, spec D11). A paired peer (the user's home/origin gateway)
@@ -23,6 +23,7 @@ export async function purgeForPeer(
 ): Promise<unknown> {
   const peerId = requireString(rec, "peerId");
   const externalId = requireString(rec, "externalId");
+  const gone = peerGone(ctx);
 
   // Step 1 (HITL, no auto-exec): ask the LOCAL operator. The consent broker broadcasts
   // federation.consentRequest to local clients and resolves on federation.consentRespond; no
@@ -36,10 +37,10 @@ export async function purgeForPeer(
       role: "purge",
     },
     ctx.consentTimeoutMs,
-    ctx.gone,
+    gone,
   );
 
-  if (verdict !== "approved" || ctx.gone?.aborted === true) {
+  if (verdict !== "approved" || gone?.aborted === true) {
     // Denial / no answer / the peer is gone: delete NOTHING. Audit the refusal (no user content).
     appendAuditEntry(ctx.db, {
       actionType: "federation.purge",

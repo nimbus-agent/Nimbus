@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import nacl from "tweetnacl";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
+import { quorumCoordinator } from "../../engine/quorum/quorum-singleton.ts";
 import { federationConsent } from "../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../federation/federation-identity.ts";
 import { buildFederationLanServer } from "../../federation/federation-server.ts";
@@ -118,6 +119,53 @@ describe("delegated approval (I20): this gateway answers an owner's routed reque
       "Approve delegated action: slack.message.post?",
     ]);
     expect(w.auditTypes("hitl.delegate.answered")).toHaveLength(2);
+  });
+});
+
+describe("who a colleague can answer as", () => {
+  test("a vote counts under the name the connection proved, also when it is sent as `self`", async () => {
+    await w.bootB();
+    await w.pairA();
+    let requestId = "";
+    quorumCoordinator.setBroadcast((id) => {
+      requestId = id;
+    });
+    const vote = quorumCoordinator.collect({ approvers: 2, windowMs: 5_000 });
+    quorumCoordinator.respond(requestId, "self", true);
+    expect(
+      await w.call("federation.quorumRespond", { requestId, approved: true, peerId: "self" }),
+    ).toEqual({ ok: true, matched: true });
+    // Two people: this gateway's own and the colleague. As a second `self` it would be one.
+    expect((await vote).outcome).toBe("approved");
+  });
+
+  test("the questions put to this gateway's own person take no answer from the network", async () => {
+    await w.bootB();
+    const peerId = await w.pairA();
+    let requestId = "";
+    let decisionId = "";
+    preflightConsent.setBroadcast((_m, params) => {
+      requestId = (params as { requestId: string }).requestId;
+    });
+    delegatedApprovalBroker.setBroadcast((id) => {
+      decisionId = id;
+    });
+    const asked = { peerId, namespace: NS, ref: "HEAD", purpose: "merge" };
+    const preflight = preflightConsent.requestVerdict(asked, 5_000);
+    const decision = delegatedApprovalBroker.request({ prompt: "?" }, 5_000);
+    for (const [method, id] of [
+      ["federation.preflightRespond", requestId],
+      ["federation.approvalRespond", decisionId],
+    ] as const) {
+      await expect(w.call(method, { requestId: id, approved: true })).rejects.toThrow(
+        /not callable over LAN/,
+      );
+    }
+    // Both still wait for the person here.
+    expect(preflightConsent.respond(requestId, false)).toBe(true);
+    expect(delegatedApprovalBroker.respond(decisionId, "self", false)).toBe(true);
+    expect(await preflight).toBe("denied");
+    expect(await decision).toEqual({ kind: "answered", peerId: "self", approved: false });
   });
 });
 

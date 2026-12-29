@@ -300,6 +300,7 @@ export async function tryDispatchFederationRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   const index = ctx.options.localIndex;
   const discovery = ctx.options.federationDiscovery;
@@ -316,6 +317,7 @@ export async function tryDispatchFederationRpc(
     const out = await dispatchFederationRpc(method, params, {
       db: index.getDatabase(),
       consentTimeoutMs,
+      caller: { via: "local", kind: ctx.getClientKind(clientId) },
       notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
       discovery,
       pairing,

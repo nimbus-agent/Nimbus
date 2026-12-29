@@ -171,21 +171,20 @@ function fedCtx(): ServerCtx {
 
 describe("tryDispatchFederationRpc — body coverage with wired providers", () => {
   test("federation.discover hits and returns the provider's peers (covers the hit path)", async () => {
-    const out = await tryDispatchFederationRpc(fedCtx(), "federation.discover", {});
+    const out = await tryDispatchFederationRpc(fedCtx(), "federation.discover", {}, "c");
     expect((out as { peers: unknown[] }).peers).toHaveLength(1);
   });
 
   test("invalid params remap FederationRpcError → RpcMethodError (covers the catch)", async () => {
-    try {
-      await tryDispatchFederationRpc(fedCtx(), "federation.namespace.publish", { filters: [] });
-      throw new Error("expected throw");
-    } catch (e) {
-      expect(e).toBeInstanceOf(RpcMethodError);
-    }
+    const refused = await tryDispatchFederationRpc(fedCtx(), "team.auditMerged", {}, "c").catch(
+      (e: unknown) => e,
+    );
+    expect(refused).toBeInstanceOf(RpcMethodError);
+    expect(refused).toMatchObject({ rpcCode: -32602 });
   });
 
   test("unknown federation.* method returns phase4RpcSkipped (covers the final miss return)", async () => {
-    const out = await tryDispatchFederationRpc(fedCtx(), "federation.bogus", {});
+    const out = await tryDispatchFederationRpc(fedCtx(), "federation.bogus", {}, "c");
     expect(out).toBe(phase4RpcSkipped);
   });
 });

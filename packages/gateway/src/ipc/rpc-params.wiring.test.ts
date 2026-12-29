@@ -17,6 +17,7 @@ import { dispatchIdentityRpc, type IdentityRpcContext, IdentityRpcError } from "
 import { dispatchPeopleRpc, PeopleRpcError } from "./people-rpc.ts";
 import { dispatchSessionRpc, SessionRpcError } from "./session-rpc.ts";
 import { dispatchShareRpc, type ShareCallCtx, ShareRpcError } from "./share-rpc.ts";
+import { OWNER } from "./testing/federation-rpc.test-helpers.ts";
 import { dispatchToolgenRpc, type ToolgenCallCtx, ToolgenRpcError } from "./toolgen-rpc.ts";
 import { dispatchTribalRpc, type TribalRpcCtx } from "./tribal-rpc.ts";
 
@@ -96,6 +97,7 @@ const REFUSALS: readonly Refusal[] = [
     call: () =>
       dispatchFederationRpc("federation.pair", {}, {
         db: db(),
+        caller: OWNER,
       } as unknown as FederationRpcContext),
     errorClass: FederationRpcError,
     rpcCode: -32602,

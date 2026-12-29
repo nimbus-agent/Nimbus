@@ -25,12 +25,22 @@ import { servePolicy } from "../policy/policy-distribution.ts";
 import { PolicyStore } from "../policy/policy-store.ts";
 import { forwardShare, receiveForwardedShare } from "../share/share-forward.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
-import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import {
+  dispatchByMethod,
+  type RpcMethodHandler,
+  type RpcMissOrHit,
+} from "./_lib/dispatch-by-method.ts";
 import { askExpertise, askInvoke, askNamespace, mergedTeamAudit } from "./federation-rpc/asker.ts";
+import {
+  answererOf,
+  type FederationMethod,
+  requireFederationCaller,
+} from "./federation-rpc/callers.ts";
 import {
   asRecord,
   type FederationRpcContext,
   FederationRpcError,
+  peerGone,
   requireString,
 } from "./federation-rpc/context.ts";
 import { purgeForPeer } from "./federation-rpc/purge.ts";
@@ -38,7 +48,11 @@ import { purgeForPeer } from "./federation-rpc/purge.ts";
 // One session-scoped consent cache per process. Shared across calls (the dispatcher is per-call).
 const sessionConsent = new SessionConsentCache();
 
-export { type FederationRpcContext, FederationRpcError } from "./federation-rpc/context.ts";
+export {
+  type FederationCaller,
+  type FederationRpcContext,
+  FederationRpcError,
+} from "./federation-rpc/context.ts";
 
 function parseFilters(raw: unknown): NamespaceFilter[] {
   if (!Array.isArray(raw)) throw new FederationRpcError(-32602, "ERR_INVALID_PARAMS: filters[]");
@@ -71,6 +85,7 @@ export async function dispatchFederationRpc(
   params: unknown,
   ctx: FederationRpcContext,
 ): Promise<RpcMissOrHit> {
+  requireFederationCaller(method, ctx.caller);
   const store = new NamespaceStore(ctx.db);
   return dispatchByMethod<FederationRpcContext>(method, params, ctx, {
     "federation.discover": async () => {
@@ -219,7 +234,7 @@ export async function dispatchFederationRpc(
         changedSurface,
         purpose: requireString(rec, "purpose"),
         waitMs: rec["waitMs"],
-        gone: ctx.gone,
+        gone: peerGone(ctx),
       });
     },
     // The LOCAL owner's approval response for a pending inbound preflight (broker is local-only
@@ -271,7 +286,7 @@ export async function dispatchFederationRpc(
                 rec["waitMs"],
                 TOOL_RUN_MS + WAY_BACK_MS,
               ),
-              gone: ctx.gone,
+              gone: peerGone(ctx),
             }),
           runTool: tv.runTool,
           // I26/D20: a federated peer can NEVER trigger a connector write (warehouse/BI ∪ GitOps/ML)
@@ -294,11 +309,11 @@ export async function dispatchFederationRpc(
           toolId: requireString(rec, "toolId"),
           purpose: requireString(rec, "purpose"),
           args: rec["args"],
-          gone: ctx.gone,
+          gone: peerGone(ctx),
         },
       );
     },
-    // Quorum approver's response (over the wire) → feeds the QuorumCoordinator singleton.
+    // One person's vote (I21): the owner's own from this computer, a colleague's from the network.
     "federation.quorumRespond": (p) => {
       const rec = asRecord(p);
       if (typeof rec["approved"] !== "boolean") {
@@ -306,12 +321,13 @@ export async function dispatchFederationRpc(
       }
       const matched = quorumCoordinator.respond(
         requireString(rec, "requestId"),
-        requireString(rec, "peerId"),
+        answererOf(rec, ctx.caller),
         rec["approved"],
       );
       return { ok: true, matched };
     },
-    // Delegate's approval response (over the wire) → feeds the delegated-approval broker singleton.
+    // The owner here decides as somebody's delegate (I20). Never answerable over the wire (I5): the
+    // colleague gets the decision as the result of their federation.requestApproval.
     "federation.approvalRespond": (p) => {
       const rec = asRecord(p);
       if (typeof rec["approved"] !== "boolean") {
@@ -319,7 +335,7 @@ export async function dispatchFederationRpc(
       }
       const matched = delegatedApprovalBroker.respond(
         requireString(rec, "requestId"),
-        requireString(rec, "peerId"),
+        answererOf(rec, ctx.caller),
         rec["approved"],
       );
       return { ok: true, matched };
@@ -335,7 +351,7 @@ export async function dispatchFederationRpc(
       const ownerPeerId = requireString(rec, "peerId");
       const end = {
         ms: questionWindowMs(ctx.consentTimeoutMs, rec["waitMs"], WAY_BACK_MS),
-        gone: ctx.gone,
+        gone: peerGone(ctx),
       };
       const verdict =
         (await ctx.delegateApproval?.({ actionType, ownerPeerId }, end)) ?? "no_answer";
@@ -404,5 +420,5 @@ export async function dispatchFederationRpc(
       const rec = asRecord(p);
       return receiveForwardedShare(rec["share"], ctx.receiveShareDeps);
     },
-  });
+  } satisfies Record<FederationMethod, RpcMethodHandler<FederationRpcContext>>);
 }

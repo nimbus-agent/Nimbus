@@ -256,9 +256,12 @@ describe("tryDispatchFederationRpc team.auditMerged (local stream)", () => {
       federationDiscovery: new InMemoryDiscoveryProvider(),
       federationPairing: new PeerPairing(localIndex),
     });
-    const out = (await tryDispatchFederationRpc(ctx, "team.auditMerged", {
-      namespace: "ns",
-    })) as Record<string, unknown>;
+    const out = (await tryDispatchFederationRpc(
+      ctx,
+      "team.auditMerged",
+      { namespace: "ns" },
+      "c",
+    )) as Record<string, unknown>;
     expect(Array.isArray(out["entries"])).toBe(true);
   });
 });

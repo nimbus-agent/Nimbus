@@ -218,41 +218,29 @@ describe("tryDispatchFederationRpc — optional spread branches", () => {
       secretKey: new Uint8Array(64),
     };
     const ctx = fedCtx({ federationIdentity: fakeIdentity });
-    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
-  });
-
-  test("teamVault spread: with teamVault wired (covers branch=1 on line 232)", async () => {
-    const ctx = fedCtx({
-      teamVault: {
-        quorumFor: () => undefined,
-        runTool: async () => ({}),
-        isConnectorAllowed: () => true,
-      },
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {}, "c")).toEqual({
+      peers: [],
     });
-    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
-  });
-
-  test("identityGuard spread: with store+issuer wired (covers branch=0 on line 233)", async () => {
-    // identityStore + identityIssuer both present → identityGuard is spread in
-    const ctx = fedCtx();
-    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
   });
 
   test("FederationRpcError catch: remaps to RpcMethodError (covers branch=1 on line 244)", async () => {
     const ctx = fedCtx();
     let caught: unknown;
     try {
-      // federation.namespace.publish with missing name throws FederationRpcError
-      await tryDispatchFederationRpc(ctx, "federation.namespace.publish", {});
+      // team.auditMerged without a namespace throws FederationRpcError
+      await tryDispatchFederationRpc(ctx, "team.auditMerged", {}, "c");
     } catch (e) {
       caught = e;
     }
     expect(caught).toBeInstanceOf(RpcMethodError);
+    expect(caught).toMatchObject({ rpcCode: -32602 });
   });
 
   test("consentTimeoutSeconds spread: with federationConsentTimeoutSeconds set", async () => {
     const ctx = fedCtx({ federationConsentTimeoutSeconds: 60 });
-    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toEqual({ peers: [] });
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {}, "c")).toEqual({
+      peers: [],
+    });
   });
 });
 

@@ -7,6 +7,7 @@ import { dispatchFederationRpc, type FederationRpcContext } from "../ipc/federat
 import { outboundPairHandshake, sendFederatedOverWire } from "../ipc/lan-client.ts";
 import { generateBoxKeypair } from "../ipc/lan-crypto.ts";
 import { generatePairingCode } from "../ipc/lan-pairing.ts";
+import { OWNER } from "../ipc/testing/federation-rpc.test-helpers.ts";
 import { connectRaw } from "../ipc/testing/lan-v2.test-helpers.ts";
 import { type DeletionRecord, verifyDeletionRecord } from "../policy/deletion-record.ts";
 import { encodeBase64 } from "../util/base64.ts";
@@ -106,6 +107,7 @@ test("onMessage forces the authenticated peerId (body peerId cannot impersonate)
   const ctx: FederationRpcContext = {
     db,
     consentTimeoutMs: 5000,
+    caller: OWNER,
     notify: () => {},
     discovery: new InMemoryDiscoveryProvider(),
     pairing: new PeerPairing(index),

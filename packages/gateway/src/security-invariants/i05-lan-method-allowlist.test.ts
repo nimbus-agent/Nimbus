@@ -382,13 +382,23 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
   test("admits the team-vault wire methods but FORBIDS team-vault/HITL management over LAN (Slice 2)", async () => {
     const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
     const peer = { peerId: "peer:x", writeAllowed: true };
-    // The three answerable wire methods are admitted (gated downstream by I19 RBAC + quorum).
+    // The three answerable wire methods are admitted: an invoke (gated by I19 RBAC + quorum), a vote,
+    // and an owner's question to this gateway's person as their delegate (I20).
     for (const m of [
       "federation.invoke",
       "federation.quorumRespond",
-      "federation.approvalRespond",
+      "federation.requestApproval",
     ]) {
       expect(() => checkLanMethodAllowed(m, peer)).not.toThrow();
+    }
+    // The answers to what this gateway asks its OWN person: from a colleague one of them would be
+    // that colleague's yes to their own request.
+    for (const m of [
+      "federation.consentRespond",
+      "federation.preflightRespond",
+      "federation.approvalRespond",
+    ]) {
+      expect(() => checkLanMethodAllowed(m, peer)).toThrow(/not callable over LAN/);
     }
     // Management/secret surfaces are local-only — never callable over the wire.
     for (const m of [

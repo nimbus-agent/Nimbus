@@ -234,12 +234,14 @@ describe("tryDispatchAgentsRpc", () => {
 describe("tryDispatchFederationRpc", () => {
   test("skips a non-federation method", async () => {
     const { ctx } = makeCtx();
-    expect(await tryDispatchFederationRpc(ctx, "engine.ask", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchFederationRpc(ctx, "engine.ask", {}, "c")).toBe(phase4RpcSkipped);
   });
   test("skips a federation method when the federation services are not wired", async () => {
     // ctx has no federationDiscovery/federationPairing => skip
     const { ctx } = makeCtx();
-    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {})).toBe(phase4RpcSkipped);
+    expect(await tryDispatchFederationRpc(ctx, "federation.discover", {}, "c")).toBe(
+      phase4RpcSkipped,
+    );
   });
 });
 

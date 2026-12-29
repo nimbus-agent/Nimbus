@@ -125,7 +125,7 @@ async function dispatchPhase4CoreGroup(
   if (costWriteOutcome !== phase4RpcSkipped) return costWriteOutcome;
   const accessOutcome = await tryDispatchAccessRpc(ctx, method, params, clientId);
   if (accessOutcome !== phase4RpcSkipped) return accessOutcome;
-  return tryDispatchFederationRpc(ctx, method, params);
+  return tryDispatchFederationRpc(ctx, method, params, clientId);
 }
 
 /**
