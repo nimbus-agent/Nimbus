@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798526758846,
+  "lastUpdate": 1798527937280,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9769dcd7af1054742b115e283b77e1d230222545",
-          "message": "refactor: clear SonarCloud findings outside packages/cli and packages/gateway (#2155)\n\nClears the open SonarCloud issues in everything outside `packages/cli/`\nand `packages/gateway/` (32 issues, 0 hotspots), adds tests for the\nleast-covered files in that scope, and removes the one in-scope\nduplicated block. No behaviour change.\n\n## Fixed in code (14)\n- **S3358 nested ternary (6)**: `packages/ui/src/pages/Incidents.tsx`\n(3) and `Infrastructure.tsx` (2) move the loading/error/empty/list chain\ninto a small body component with early returns;\n`registry-action/src/sign.ts` (1) builds the bundle reference with two\nflat ternaries.\n- **S3776 cognitive complexity (1)**: `Incidents` is 16 → under 15 by\nthe same extraction.\n- **S6479 index as key (2)**: `IncidentTimeline` and the Infrastructure\ndrift lines now key by content, with an occurrence suffix for repeats\n(`packages/ui/src/lib/content-keys.ts`, `withContentKeys`). The two\n`biome-ignore noArrayIndexKey` comments are gone.\n- **S6582 optional chain (2)**: `IncidentProposals`, `IncidentTimeline`\n(`x?.recordId !== recordId`, same truth table).\n- **S1874 deprecated `FormEvent` (2)**: `RegistryBrowse` uses\n`SubmitEvent`.\n- **S9382 await in loop (1)**: `host-probe.ts`'s bounded worker pool\ntakes the next host by recursion instead of a `while` loop (same\nconcurrency, same counts).\n\n## Marked false positive through the review workflow (18)\n- **S1313 hardcoded IP (18)**, `registry-action/src/host-probe.ts`:\nthese literals are the special-purpose prefixes (RFC 1918, 6598, 4193,\nand so on) on the probe's **deny list**. Any host that resolves into\nthem is refused and never contacted. Each issue has a comment with that\nreason. No exclusion was added.\n\n## Duplication\n- `registry-format`: `liveness-file.ts`, `trust-feed.ts` and\n`index-format.ts` all repeated the same steps: size cap, strict UTF-8\ndecode, BOM drop, then `JSON.parse`. That now lives in one place,\n`src/json-file.ts` `decodeJsonFile`, and the error codes and messages\nare unchanged.\n- Left: `packages/ui/src/lib/escape-invisible.ts` is duplicated with\ngateway and cli copies. The UI cannot import gateway or cli source\n(IPC-only rule), and the other copies are outside this scope.\n\n## Tests added\n- `packages/ui/test/lib/content-keys.test.ts`\n- `packages/registry-format/src/json-file.test.ts`\n- `packages/github-actions/registry-action/src/trust-state.test.ts`:\ncovers the marker-not-JSON, non-regular-file and oversize-skip branches,\nwhich had no coverage.\n- `packages/ui/test/store/dashboard.test.ts`: covers `setMetrics`,\n`setMetricsError` and `setAudit`, which no test exercised.\n\nOther changes: the action `dist/index.js` was rebuilt with the recorded\nBun 1.4.5 (`audit:action-dist` OK), and the file-size baseline was\nlowered for `sign.ts` (541 → 538).\n\n## Verification\n- `bun run preflight:fast`: PASSED\n- UI `vitest run` (all 50 files): 506 passed; `tsc --noEmit` clean\n- registry-format `bun test src`: 872 pass, 0 fail\n- registry-action: sign, sign-scores, main, provenance, host-probe,\nliveness and trust-state tests all pass; `tsc -p tsconfig.json` and\n`tsconfig.tests.json` clean\n- gateway `extensions/registry` (consumes registry-format): 369 tests, 0\nfail\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T21:35:35Z",
-          "tree_id": "e314e2d0654270ac6b633af3d29ec9941248924c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9769dcd7af1054742b115e283b77e1d230222545"
-        },
-        "date": 1795643512868,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.03617394999839,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.36503984999655,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 202.45880099999923,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4e5fac0ffa025fcac817ea8225c63155c9f1738f",
+          "message": "fix(config): a yes/no setting with another value is no longer ignored in silence (#2842)\n\nFound in round 8 of the tests on 12.25.1 (B165).\n\n**Problem.** `nimbus config set llm.enforce_air_gap yes` answered \"Updated\", `nimbus config validate` and `nimbus doctor` found nothing wrong, and the air gap stayed off: the readers take `true` and `false` only and keep the default for anything else. The same holds for every yes/no setting.\n\n**Change.**\n- `config set` refuses a value other than `true` or `false` for a yes/no setting and writes nothing.\n- `config.validate` (and so `nimbus doctor`) warns about one that already stands in a file. It names the setting, never the value.\n- The yes/no settings are a list beside the known settings in `@nimbus-dev/registry-format`. A gateway test runs the section loaders with `true` and `false` for each known setting and fails when the list and the loaders differ.\n\n**Bounds.** Wrong numbers and names are still not reported. The gateway still starts with the default; it does not refuse to start.\n\n**Tests.** The new tests for the messages, the refusal and the derived list; two older tests wrote `\"x\"` or `1` into every setting and now write `true`. Also tried from source with a real gateway.\n\n**Who must act.** Anyone who set a yes/no setting to something other than `true` or `false`: run `nimbus doctor`, it names the setting.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T08:57:38+02:00",
+          "tree_id": "617105f606a9363929bef23e920248b87606792b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/4e5fac0ffa025fcac817ea8225c63155c9f1738f"
+        },
+        "date": 1798527929647,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 232.08231795000248,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 228.89905769999822,
             "unit": "ms"
           }
         ]
