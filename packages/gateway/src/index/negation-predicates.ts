@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { SEVERE_ALERT_SEVERITIES } from "../connectors/monitoring/alert-item.ts";
+import { MONITORING_SERVICES } from "../connectors/monitoring/monitoring-services.ts";
 
 export type SubstrateProbe = {
   readonly probeSql: string;
@@ -209,6 +211,9 @@ export function buildNotTouchingSql(pathGlob: string): {
  * would match nothing and silently return every deployment as "clean" — the exact false positive
  * this feature exists to prevent.
  *
+ * An alert of a monitoring tool counts only when it is severe and not muted: these tools index warnings
+ * too. One whose metadata cannot be read counts, so no deployment is called clean by mistake.
+ *
  * No time filter, deliberately: `CORRELATION_WINDOW_MS` is applied at WRITE time by the populator
  * and `graph_relation.created_at` is the write timestamp, not the event time. See spec § 4.2.
  */
@@ -216,6 +221,8 @@ export function buildNoDownstreamIncidentSql(): {
   sql: string;
   vals: Array<string | number>;
 } {
+  const vals = [...MONITORING_SERVICES, ...SEVERE_ALERT_SEVERITIES];
+  const numbers = vals.map((_, i) => `?${String(i + 1)}`);
   return {
     sql: `SELECT i.id AS id
             FROM item i
@@ -226,9 +233,19 @@ export function buildNoDownstreamIncidentSql(): {
                     JOIN graph_entity t ON t.id = r.to_id
                     WHERE r.from_id = e.id AND r.type = 'correlates_with'
                       AND t.type IN ('incident', 'alert')
+                      AND NOT EXISTS (
+                            SELECT 1 FROM item a
+                             WHERE t.type = 'alert' AND a.id = t.external_id
+                               AND a.service IN (${numbers.slice(0, MONITORING_SERVICES.size).join(", ")})
+                               AND CASE WHEN json_valid(a.metadata) THEN
+                                         COALESCE(json_extract(a.metadata, '$.muted'), '') = 'yes'
+                                       OR lower(COALESCE(json_extract(a.metadata, '$.severity'), ''))
+                                          NOT IN (${numbers.slice(MONITORING_SERVICES.size).join(", ")})
+                                     ELSE 0 END
+                          )
                  )
            ORDER BY i.id`,
-    vals: [],
+    vals,
   };
 }
 

@@ -21,6 +21,7 @@ import { mapMonteCarloIncidentToItem } from "../connectors/monte-carlo-dq-mappin
 import { encodeNimbusJsonCursor } from "../connectors/nimbus-json-cursor.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
 import { mapSentryIssueToItem } from "../connectors/sentry-issue-mapping.ts";
+import { LABELS, World } from "../connectors/testing/prometheus-world.ts";
 import {
   HISTORY_VALUE_MAX,
   historyKeysOf,
@@ -245,6 +246,15 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       },
       { syncedAt: 1 },
     )?.metadata ?? {}) as Meta,
+  "prometheus:alert": async () => {
+    const w = new World();
+    w.prom.firing = [
+      { labels: LABELS, from: 0, to: 1 },
+      { labels: LABELS, from: 15, to: 16 },
+    ];
+    for (const minute of [1, 13, 16, 28]) await w.run(minute);
+    return w.only().meta;
+  },
   "sentry:error_issue": async () => {
     const m = mapSentryIssueToItem(
       {

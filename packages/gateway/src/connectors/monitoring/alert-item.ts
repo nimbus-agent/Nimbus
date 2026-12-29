@@ -6,11 +6,12 @@ import type { Episode, MuteState } from "./alert-episodes.ts";
 
 export const MAX_NEW_ALERTS = 500;
 
-const SEVERE: ReadonlySet<string> = new Set(["critical", "page"]);
+/** The severities that call somebody, in lower case. */
+export const SEVERE_ALERT_SEVERITIES: ReadonlySet<string> = new Set(["critical", "page"]);
 
 /** `critical` or `page`, however the tool spells it. */
 export function isSevereAlert(severity: string): boolean {
-  return SEVERE.has(severity.toLowerCase());
+  return SEVERE_ALERT_SEVERITIES.has(severity.toLowerCase());
 }
 
 /** Stored episodes always; of the new ones at most `MAX_NEW_ALERTS`, the severe and the latest first. */

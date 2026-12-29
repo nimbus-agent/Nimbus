@@ -242,6 +242,41 @@ describe("buildNoDownstreamIncidentSql", () => {
     db.close();
   });
 
+  /** A deployment followed by one alert item. */
+  const followedBy = (service: string, metadata: string | null): string[] => {
+    const db = makeDb();
+    insertItem(db, "da", "deployment");
+    insertItem(db, "al", "alert");
+    db.query("UPDATE item SET service = ?1, metadata = ?2 WHERE id = 'al'").run(service, metadata);
+    const dep = insertGraphEntity(db, "deployment", "da", "da");
+    insertGraphRelation(db, dep, insertGraphEntity(db, "alert", "al", "al"), "correlates_with", 0);
+    const ids = runIds(db, buildNoDownstreamIncidentSql());
+    db.close();
+    return ids;
+  };
+
+  test("a monitoring alert counts only when it is severe and not muted", () => {
+    const alert = (severity: string, muted: string): string[] =>
+      followedBy("prometheus", JSON.stringify({ severity, muted }));
+    for (const severity of ["critical", "page", "Critical"]) {
+      expect(alert(severity, "no")).toEqual([]);
+      expect(alert(severity, "unknown")).toEqual([]);
+      expect(alert(severity, "yes")).toEqual(["da"]);
+    }
+    for (const severity of ["warning", "info", ""]) expect(alert(severity, "no")).toEqual(["da"]);
+  });
+
+  test("an alert of any other tool counts whatever its metadata says", () => {
+    expect(followedBy("jira", JSON.stringify({ priority: "P5" }))).toEqual([]);
+    expect(followedBy("jira", JSON.stringify({ severity: "warning", muted: "yes" }))).toEqual([]);
+    expect(followedBy("sentry", null)).toEqual([]);
+  });
+
+  test("a monitoring alert whose metadata cannot be read counts: nothing is called clean by mistake", () => {
+    expect(followedBy("prometheus", null)).toEqual([]);
+    expect(followedBy("prometheus", "{not json")).toEqual([]);
+  });
+
   test("a deployment whose only outgoing edge is a different relation type is still returned", () => {
     const db = makeDb();
     seedDeploymentWithUnrelatedEdge(db, "d4");

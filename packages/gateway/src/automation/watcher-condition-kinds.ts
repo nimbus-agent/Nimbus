@@ -56,7 +56,8 @@ export const WATCHER_CONDITION_KINDS = [
   // Phase 10 IC2: the JSM Operations alert pass indexes `jira:alert` items, so this condition can now
   // fire. A closed alert is a re-index of an alert that already fired (its `modified_at` moves on every
   // acknowledgement, close and note), so it is excluded; a row whose metadata is absent or not valid JSON
-  // (an alert from a connector that records no status) still matches. `CASE` fixes the evaluation order:
+  // (an alert from a connector that records no status) still matches. An alert somebody muted in the
+  // monitoring tool is left out as well, until it is no longer muted. `CASE` fixes the evaluation order:
   // `json_extract` raises on malformed JSON, and AND does not guarantee short-circuit.
   // `affectedServiceEntityType` stays null for review: `graph-populator.ts` now writes an `alert` entity
   // carrying `affectedService`, but accepting `filter.affectedService` here would make this kind
@@ -65,7 +66,7 @@ export const WATCHER_CONDITION_KINDS = [
     conditionType: "alert_fired",
     itemType: "alert",
     extraSql:
-      "AND CASE WHEN json_valid(metadata) THEN COALESCE(json_extract(metadata, '$.status'), '') != 'closed' ELSE 1 END",
+      "AND CASE WHEN json_valid(metadata) THEN COALESCE(json_extract(metadata, '$.status'), '') != 'closed' AND COALESCE(json_extract(metadata, '$.muted'), '') != 'yes' ELSE 1 END",
     affectedServiceEntityType: null,
   },
   // PagerDuty indexes `type: "incident"` (connectors/pagerduty-sync.ts), writing the incident's
