@@ -63,6 +63,9 @@ describe("agentChoiceReport", () => {
   });
 });
 
+/** Every tool is camelCase or snake_case; the prose has no such word. */
+const TOOL_NAME = /\b[a-z]+(?:[A-Z][a-z]+)+\b|\b[a-z]+(?:_[a-z]+)+\b/;
+
 describe("localRouterSystemPrompt", () => {
   test("the default agent's whole prompt", () => {
     expect(localRouterSystemPrompt("nimbus", false)).toBe(
@@ -81,5 +84,9 @@ describe("localRouterSystemPrompt", () => {
     expect(localRouterSystemPrompt("research", true)).toStartWith(AGENT_FOCUS.research);
     expect(AGENT_FOCUS.devops).toContain("You are Nimbus DevOps.");
     expect(AGENT_FOCUS.research).toContain("You are Nimbus Research.");
+  });
+
+  test.each(ENGINE_AGENT_NAMES)("%s: names no tool, because this path has none", (name) => {
+    expect(localRouterSystemPrompt(name, true)).not.toMatch(TOOL_NAME);
   });
 });

@@ -29,7 +29,11 @@ import {
   getAgentRequestUserMcpExecutor,
   recordExplainToolCall,
 } from "./agent-request-context.ts";
-import { AGENT_ENVELOPE_NOTE, AGENT_TOOL_GUIDANCE } from "./agent-tool-guidance.ts";
+import {
+  AGENT_ENVELOPE_NOTE,
+  AGENT_TOOL_GUIDANCE,
+  DEVOPS_TOOL_HINT,
+} from "./agent-tool-guidance.ts";
 import type { CollectedToolCall } from "./ask-explain-types.ts";
 import { createAuditLogTool, withoutUnofferedAuditLogTool } from "./audit-log-tool.ts";
 import {
@@ -402,7 +406,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   const devopsAgent = new Agent({
     id: "nimbus-devops",
     name: "Nimbus DevOps",
-    instructions: `${AGENT_FOCUS.devops} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
+    instructions: `${AGENT_FOCUS.devops} ${DEVOPS_TOOL_HINT} ${AGENT_TOOL_GUIDANCE}${sessionHint}\n\n${AGENT_ENVELOPE_NOTE}`,
     model,
     tools: toolsFor,
   });
