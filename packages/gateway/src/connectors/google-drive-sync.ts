@@ -16,6 +16,7 @@ import {
   newDocExportBudget,
   writeDriveFile,
 } from "./google-drive-sync/file-rows.ts";
+import { GoogleHttpError } from "./google-sync-shared.ts";
 
 export {
   type DriveDocsRelist,
@@ -28,6 +29,13 @@ export { DOC_EXPORTS_PER_SYNC } from "./google-drive-sync/file-rows.ts";
 
 function listQueryForInitial(sinceIso: string): string {
   return `trashed = false and modifiedTime > '${sinceIso}'`;
+}
+
+type InitListing = { readonly t0: string; readonly since: string; readonly restarted: boolean };
+
+/** Google answers 400 for a page token it no longer takes, for example one that is some hours old. */
+function isRefusedPageToken(err: unknown, listToken: string | null): boolean {
+  return listToken !== null && err instanceof GoogleHttpError && err.status === 400;
 }
 
 export type GoogleDriveSyncableOptions = {
@@ -48,8 +56,6 @@ export function createGoogleDriveSyncable(options: GoogleDriveSyncableOptions): 
       const accessToken = await ctx.accessToken();
 
       const sinceMs = Date.now() - initialSyncDepthDays * 86_400_000;
-      const sinceIso = new Date(sinceMs).toISOString();
-      const listQ = listQueryForInitial(sinceIso);
       const deps: DriveWriteDeps = {
         ctx,
         accessToken,
@@ -58,9 +64,8 @@ export function createGoogleDriveSyncable(options: GoogleDriveSyncableOptions): 
       };
 
       const finishInitList = async (
-        t0: string,
-        data: DriveListResponse,
-        bytes: number,
+        { t0, since, restarted }: InitListing,
+        { data, bytes }: { data: DriveListResponse; bytes: number },
       ): Promise<SyncResult> => {
         let itemsUpserted = 0;
         for (const f of data.files ?? []) {
@@ -73,7 +78,14 @@ export function createGoogleDriveSyncable(options: GoogleDriveSyncableOptions): 
         const hasMoreList = nextList !== undefined && nextList !== "";
         return {
           cursor: hasMoreList
-            ? encodeDriveSyncCursor({ v: 1, phase: "init_list", t0, listToken: nextList })
+            ? encodeDriveSyncCursor({
+                v: 1,
+                phase: "init_list",
+                t0,
+                listToken: nextList,
+                since,
+                ...(restarted ? { restarted } : {}),
+              })
             : encodeDriveSyncCursor({ v: 1, phase: "drain", changePage: t0 }),
           itemsUpserted,
           itemsDeleted: 0,
@@ -83,25 +95,29 @@ export function createGoogleDriveSyncable(options: GoogleDriveSyncableOptions): 
         };
       };
 
-      if (cursor === null || cursor === "") {
-        const t0 = await getStartPageToken(ctx, accessToken);
-        const { data, bytes } = await listFilesPage(ctx, accessToken, listQ, undefined);
-        return finishInitList(t0, data, bytes);
-      }
+      const listPage = (since: string, pageToken: string | undefined) =>
+        listFilesPage(ctx, accessToken, listQueryForInitial(since), pageToken);
+      const startListing = async (t0: string, restarted: boolean): Promise<SyncResult> => {
+        const since = new Date(sinceMs).toISOString();
+        return finishInitList({ t0, since, restarted }, await listPage(since, undefined));
+      };
 
-      if (cursor.startsWith(CURSOR_PREFIX)) {
+      if (cursor?.startsWith(CURSOR_PREFIX) === true) {
         const v1 = decodeDriveSyncCursor(cursor);
         if (v1 === undefined) {
           throw new Error("Google Drive sync: corrupt cursor");
         }
         if (v1.phase === "init_list") {
-          const { data, bytes } = await listFilesPage(
-            ctx,
-            accessToken,
-            listQ,
-            v1.listToken ?? undefined,
-          );
-          return finishInitList(v1.t0, data, bytes);
+          const { t0, since, restarted = false } = v1;
+          if (since === undefined) return startListing(t0, restarted);
+          let page: Awaited<ReturnType<typeof listPage>>;
+          try {
+            page = await listPage(since, v1.listToken ?? undefined);
+          } catch (err) {
+            if (restarted || !isRefusedPageToken(err, v1.listToken)) throw err;
+            return startListing(t0, true);
+          }
+          return finishInitList({ t0, since, restarted }, page);
         }
         if (v1.phase === "drain") {
           return await runDrivePhaseDrain(deps, v1.changePage, startedAt);
@@ -109,9 +125,8 @@ export function createGoogleDriveSyncable(options: GoogleDriveSyncableOptions): 
         return await runDrivePhaseDelta(deps, v1, startedAt, sinceMs);
       }
 
-      const t0 = await getStartPageToken(ctx, accessToken);
-      const { data, bytes } = await listFilesPage(ctx, accessToken, listQ, cursor);
-      return finishInitList(t0, data, bytes);
+      // No cursor, or one from before the prefix: a bare page token, whose query is not known.
+      return startListing(await getStartPageToken(ctx, accessToken), false);
     },
   };
 }

@@ -13,8 +13,22 @@ export type IndexDepth = "metadata_only" | "summary" | "full";
  */
 export type DriveDocsRelist = { listToken: string | null } | { doneAt: IndexDepth };
 
+/**
+ * `since` is the start of the window the listing asks for. Google takes a page token only with the query it was
+ * given for, so every page has to ask with the same one. A cursor without it was written before that was kept: its
+ * token is of no use. `restarted`: a refused token has already sent this listing back to its first page once.
+ */
+export type DriveInitListCursor = {
+  v: 1;
+  phase: "init_list";
+  t0: string;
+  listToken: string | null;
+  since?: string;
+  restarted?: true;
+};
+
 export type DriveSyncCursorV1 =
-  | { v: 1; phase: "init_list"; t0: string; listToken: string | null }
+  | DriveInitListCursor
   | { v: 1; phase: "drain"; changePage: string }
   | {
       v: 1;
@@ -40,7 +54,15 @@ function decodeDriveInitListPayload(r: Record<string, unknown>): DriveSyncCursor
   if (listToken !== null && typeof listToken !== "string") {
     return undefined;
   }
-  return { v: 1, phase: "init_list", t0, listToken };
+  const since = r["since"];
+  return {
+    v: 1,
+    phase: "init_list",
+    t0,
+    listToken,
+    ...(typeof since === "string" && since !== "" ? { since } : {}),
+    ...(r["restarted"] === true ? { restarted: true } : {}),
+  };
 }
 
 function decodeDriveDrainPayload(r: Record<string, unknown>): DriveSyncCursorV1 | undefined {
