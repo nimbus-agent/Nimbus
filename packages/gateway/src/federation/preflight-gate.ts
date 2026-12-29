@@ -79,10 +79,12 @@ function validRequest(q: InboundPreflight): boolean {
   return q.changedSurface.every((s) => SURFACE_SYMBOL_RE.test(s));
 }
 
+const ESCAPED_QUOTE = String.raw`\"`;
+
 /** The command as one line to read: a part gets quotes when its borders would not show without them. */
 function commandLine(cfg: PreflightCommandConfig): string {
   const readable = (part: string) =>
-    /^[^\s"]+$/.test(part) ? part : `"${part.replaceAll('"', String.raw`\"`)}"`;
+    /^[^\s"]+$/.test(part) ? part : `"${part.replaceAll('"', ESCAPED_QUOTE)}"`;
   return [cfg.command, ...cfg.args].map(readable).join(" ");
 }
 

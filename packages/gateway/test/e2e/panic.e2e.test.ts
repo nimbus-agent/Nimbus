@@ -167,7 +167,7 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
   let dataDir = "";
   let httpPort = 0;
   let lanPort = 0;
-  let gatewayKey = new Uint8Array();
+  let gatewayKey: Uint8Array = new Uint8Array();
   const ipc = new TinyIpcClient();
   let plan: Plan | undefined;
   let run: Run | undefined;
