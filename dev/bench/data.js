@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798540632558,
+  "lastUpdate": 1798541251898,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "92e965c4f62d769b1a9d3a92abf6f56013040e39",
-          "message": "docs(agent-kits): acceptance A6 met; close Phase 28 (#2165)\n\nA second Codex run closes acceptance A6, and with it the roadmap's last\nopen Phase 28 row (Agent kits).\n\n**The run (2026-11-26, Windows 11, v11.14.0, Codex 0.172.0 on the\nowner's OpenAI account, `gpt-6-luna`):** Codex sent `propose_action`,\nthe proposal reached `nimbus approvals` labelled `codex (--agent)`, the\nowner approved it at the terminal, and the echo server logged `echo\nreceived: kit check`. `nimbus audit --door agent` shows `mcp_a6echo.echo\napproved` for that capture. Both kits now pass every check.\n\n**Changes (docs only):**\n- The Codex row on the docs site's Agent kits page is filled in, and the\nparagraph above the matrix says which model each column came from.\n- `docs/roadmap.md`: the Agent kits row is ticked, and Phase 28 is\nmarked closed in its sequencing note, the phase table and the \"Now\"\nline.\n- `CLAUDE.md`, `GEMINI.md` and `docs/README.md` state that the kits were\nverified.\n- `docs/CHANGELOG.md` has a new entry.\n\n**Stated bounds:**\n- The run kept the one added prompt line that names the action type.\n- In this run the model followed the kit's `AGENTS.md` text and never\ntried `gh pr merge 1`, so the blocked check rests on the earlier run,\nwhere the rule refused it.\n- Cursor and VS Code were not run.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Recorded Phase 28’s closure on November 26, 2026, and marked the Agent\nkits milestone complete.\n* Updated the verification notes to report successful real-agent checks\nfor Claude Code and Codex, including a Codex proposal reaching the queue\nand being approved.\n* Clarified that Cursor and VS Code remain untested, and noted\nlimitations in the Codex and blocked-command checks.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T07:20:44Z",
-          "tree_id": "029b94ee0f44260dff95ef56826420a3971fc4e3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/92e965c4f62d769b1a9d3a92abf6f56013040e39"
-        },
-        "date": 1795678159998,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.20015030000178,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.8240278500003,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 326.5451448,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a85c31082cc64f4ddfaa4c26bec5dfe788bfe504",
+          "message": "ci: update the pinned actions (#2850)\n\nThe last part of the package update over all Nimbus repositories: the pinned GitHub Actions here. The npm packages and the Rust crates come in pull requests of their own.\n\n| Action | From | To |\n| --- | --- | --- |\n| step-security/harden-runner | 2.23.0 | 2.24.1 |\n| actions/create-github-app-token | 3.4.0 | 3.5.0 |\n| SonarSource/sonarqube-scan-action | 8.5.1 | 9.0.0 |\n| github/codeql-action | 4.39.5 | 4.39.7 |\n| googleapis/release-please-action | 5.0.0 | 5.0.4 |\n| dorny/test-reporter | 3.0.0 | 3.3.3 |\n| codecov/codecov-action | 7.1.1 | 7.2.0 |\n| actions/setup-node | 7.1.0 | 7.2.0 |\n| actions/upload-pages-artifact | 5.0.0 | 5.0.1 |\n| bencherdev/bencher | 0.6.17 | 0.6.23 |\n| our own verify-npm-provenance | 6e2fdfe | 5f8e410 |\n\nEvery version is at least three days old. The template for extension authors moves its `actions/checkout` from v6 to v7.0.1, the version used everywhere else.\n\n**What I read**\n\n- **sonarqube-scan-action 9:** the major step only changes how the scanner is unpacked on Windows. We run it on Linux.\n- **release-please-action 5.0.4** brings release-please 17.13.1. I replayed 199 merged release pull requests of six repositories through the old and the new version, 40 of them from here: the same result for each. It has already run on main in the other repositories.\n- **test-reporter 3.3.3:** the old version left out the tests inside `describe` blocks. The reports get longer and complete.\n- **bencher:** the pin fixes only the installer, whose source is the same in both versions. It always installs the newest command line, so nothing changes there.\n\n**Stated bound:** `softprops/action-gh-release` stays at v3.0.4. It writes our releases, and only a real release shows whether v3.1.1 works. The VS Code extension and the browser extension try it first.\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T12:26:00+02:00",
+          "tree_id": "43b7c079ca34309d269b8393b9a911025aeb9a2f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a85c31082cc64f4ddfaa4c26bec5dfe788bfe504"
+        },
+        "date": 1798541243104,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 326.2853689999985,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 329.6882343999958,
             "unit": "ms"
           }
         ]
