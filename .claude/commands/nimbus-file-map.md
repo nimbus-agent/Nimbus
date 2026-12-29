@@ -550,7 +550,7 @@ Design: `docs/architecture/desktop.md` § Desktop bundle and § Desktop supervis
 | File | Purpose |
 |---|---|
 | `docs/architecture.md` | Index of the subsystem design, one page per subsystem in `docs/architecture/` — read the page before modifying its subsystem |
-| `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
+| `docs/roadmap.md` | Build order and status; one page per phase in `docs/roadmap/` with acceptance criteria and what was delivered |
 | `docs/SECURITY-INVARIANTS.md` | I1–I73 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |

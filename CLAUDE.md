@@ -143,7 +143,7 @@ Elsewhere (a change there is a PR in that repo):
 - `@nimbus-dev/client` — [nimbus-agent/nimbus-client](https://github.com/nimbus-agent/nimbus-client) (MIT)
 - `@nimbus-dev/mcp` launcher — [nimbus-agent/nimbus-mcp](https://github.com/nimbus-agent/nimbus-mcp) (MIT; MCP Registry `io.github.nimbus-agent/nimbus`)
 - VS Code extension — [nimbus-agent/nimbus-vscode](https://github.com/nimbus-agent/nimbus-vscode)
-- Browser client — [nimbus-agent/nimbus-web-clipper](https://github.com/nimbus-agent/nimbus-web-clipper); the gateway side (`packages/gateway/src/clips/`, I30) stays here. Direction: [`docs/roadmap.md` § Track 2 → Client surfaces](./docs/roadmap.md#client-surfaces).
+- Browser client — [nimbus-agent/nimbus-web-clipper](https://github.com/nimbus-agent/nimbus-web-clipper); the gateway side (`packages/gateway/src/clips/`, I30) stays here. Direction: [`docs/roadmap.md` § Track 2 → Client surfaces](./docs/roadmap/client-surfaces.md#client-surfaces).
 
 **PAL:** OS-specific logic lives under `packages/gateway/src/platform/`, accessed via `PlatformServices` — never import `win32`/`darwin`/`linux` from business logic.
 
@@ -198,7 +198,7 @@ Full command catalogue: `nimbus-commands` skill. File locations: `nimbus-file-ma
 ## See Also
 
 - [`docs/architecture.md`](./docs/architecture.md) — the index of the subsystem design, IPC catalogue and design record, one page per subsystem in `docs/architecture/` ([§ Spine S2 Subsystems](./docs/architecture/local-compute.md#spine-s2-subsystems)). Read the subsystem's page before modifying it.
-- [`docs/roadmap.md`](./docs/roadmap.md) — phases, acceptance criteria, owner rulings, stated bounds.
+- [`docs/roadmap.md`](./docs/roadmap.md) — the build order and status of the phases; one page per phase in `docs/roadmap/` with its acceptance criteria, owner rulings and stated bounds.
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — the dated log of every shipped slice.
 - [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) — I1–I73 rationale + anti-patterns.
 - [`docs/cli-reference.md`](./docs/cli-reference.md) — every CLI command: the index, with one page per group of commands in `docs/cli/`.

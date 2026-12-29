@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 
 import { loadInvariantCitedFiles, MIN_CITED_FILES } from "../cleanup/protected-comments.ts";
-import { pageSections } from "./doc-sections.ts";
+import { extractMarkdownLinks } from "./doc-links.ts";
+import { blankFences, pageSections } from "./doc-sections.ts";
 import { docSetIssues, SPLIT_DOCS, type SplitDoc, unlistedTables } from "./doc-sets.ts";
 import { REPO_ROOT } from "./lib.ts";
 
@@ -27,6 +28,55 @@ describe("a document split into pages", () => {
     expect([...pages.values()].join("\n")).toContain("CREATE TABLE item (");
     expect(unlistedTables(read(doc.index), pages)).toEqual([]);
   });
+});
+
+describe("addresses and links of split documents", () => {
+  test.each(SPLIT_DOCS.map((d) => [d.index, d] as const))(
+    "%s keeps every explicit address of its pages",
+    (_n, doc) => {
+      // An `<a id>` is an address a section had before; links to the old place open the index.
+      const here = pageSections(read(doc.index));
+      const ids = [...pagesOf(doc).values()].flatMap((text) =>
+        [...blankFences(text).matchAll(/<a id="([^"]+)"/g)].map((m) => m[1] ?? ""),
+      );
+      expect(ids.filter((id) => !here.has(id))).toEqual([]);
+    },
+  );
+
+  test("the roadmap keeps the sections our other repositories link to", () => {
+    const here = pageSections(read("docs/roadmap.md"));
+    // Searched in the organisation's repositories on 2026-12-29.
+    const linked = [
+      "client-surfaces",
+      "direction",
+      "phase-10--the-autonomous-agent",
+      "phase-17--the-on-call-copilot",
+      "phase-28--the-agent-door",
+      "phase-95--marketplace-registry",
+      "phase-97--connector-write-enablement-the-acting-roster",
+      "rejected-directions",
+    ];
+    expect(linked.filter((slug) => !here.has(slug))).toEqual([]);
+  });
+
+  test.each(SPLIT_DOCS.map((d) => [d.index, d] as const))(
+    "every document linked from %s and its pages exists",
+    (_n, doc) => {
+      // The path check leaves the roadmap out, because it names files that are not built yet.
+      const texts = [[doc.index, read(doc.index)] as const].concat(
+        [...pagesOf(doc)].map(([f, text]) => [`${doc.folder}/${f}`, text] as const),
+      );
+      const missing = texts.flatMap(([path, text]) =>
+        [...extractMarkdownLinks(blankFences(text))]
+          .map((link) => link.raw.split("#")[0] ?? "")
+          .filter((to) => to.endsWith(".md") && !to.includes(":"))
+          .map((to) => posix.join(posix.dirname(path), to))
+          .filter((to) => !existsSync(join(REPO_ROOT, to)))
+          .map((to) => `${path} -> ${to}`),
+      );
+      expect(missing).toEqual([]);
+    },
+  );
 });
 
 describe("the dated log", () => {

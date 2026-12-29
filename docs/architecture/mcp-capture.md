@@ -3,8 +3,8 @@
 Part of [Nimbus Architecture](../architecture.md).
 
 S3 opens the Gateway to other agents and to third-party code. It closed on 2026-11-04 (opened 2026-10-11), when
-the last of the seven Phase 9.5 projects shipped ([`roadmap.md` § Phase 9.5](../roadmap.md#phase-95--marketplace-registry));
-its record is [`roadmap.md` § Spine S3](../roadmap.md#spine-s3). The list below names the subsystems this document
+the last of the seven Phase 9.5 projects shipped ([`roadmap.md` § Phase 9.5](../roadmap/phase-09.5-marketplace-registry.md#phase-95--marketplace-registry));
+its record is [`roadmap.md` § Spine S3](../roadmap/s3-open-surface.md#spine-s3). The list below names the subsystems this document
 describes, each recorded in [`CHANGELOG.md`](../CHANGELOG.md):
 
 - **The extension runtime, 4 of 4** (2026-10-11 → 2026-10-17): the install gate, run grants, the

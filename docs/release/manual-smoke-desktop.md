@@ -2,7 +2,7 @@
 
 Run this end-to-end on **every supported platform** against the desktop files a stable `vX.Y.Z` release published. v12.5.0 was the first to publish them, but slice 5 (§3.1's profile switch, §3.8's import, §4, and the window fix §1.4 and §2.3 check) shipped after it: the full pass needs the release after v12.5.0, with v12.5.0 or later as N for the update rows. The pass is Phase 9's acceptance for the desktop app; it never gates the headless binaries of the same release (owner ruling 2026-12-06: the desktop publishes separately).
 
-This consolidates the three Tauri-only per-workstream checklists (WS5-A app shell + onboarding, WS5-B dashboard + tray + HITL, WS5-C / WS5-D settings panels). It was extracted from [`docs/release/manual-smoke-headless.md`](./manual-smoke-headless.md) when the desktop release vehicle was moved out of `v0.1.0` and into Phase 9 (Desktop Distribution) — see [`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution).
+This consolidates the three Tauri-only per-workstream checklists (WS5-A app shell + onboarding, WS5-B dashboard + tray + HITL, WS5-C / WS5-D settings panels). It was extracted from [`docs/release/manual-smoke-headless.md`](./manual-smoke-headless.md) when the desktop release vehicle was moved out of `v0.1.0` and into Phase 9 (Desktop Distribution) — see [`docs/roadmap.md` § Phase 9](../roadmap/phase-09-desktop-distribution.md#phase-9--desktop-distribution).
 
 ## Release vehicle
 
@@ -384,12 +384,12 @@ Fill this in as each platform completes. Legend: ✅ passed · 🚧 blocked (lin
 | Ubuntu 24.04 | | 1.5d deb: · 1.5f: | | | | | |
 | Fedora | N/A | 1.5d rpm: | N/A | N/A | rpm rows: | N/A | N/A |
 
-*Phase 9 close (2026-12-13):* Windows 11 was run by hand on v12.6.0, v12.7.2 and v12.7.4 (results in [`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution), the smoke-pass row); not run there: §1.1 on a clean user, §3.8, the §1.5b sign-out, and §3.6b's confirm on the release carrying the 2026-12-13 rollback fix. macOS and Ubuntu count as covered by the CI smokes (owner ruling 2026-12-11). The matrix stays for the next pass.
+*Phase 9 close (2026-12-13):* Windows 11 was run by hand on v12.6.0, v12.7.2 and v12.7.4 (results in [`docs/roadmap.md` § Phase 9](../roadmap/phase-09-desktop-distribution.md#phase-9--desktop-distribution), the smoke-pass row); not run there: §1.1 on a clean user, §3.8, the §1.5b sign-out, and §3.6b's confirm on the release carrying the 2026-12-13 rollback fix. macOS and Ubuntu count as covered by the CI smokes (owner ruling 2026-12-11). The matrix stays for the next pass.
 
 §1.7 is macOS only. A platform is **done** when every cell in its row is ✅, ⚠ (with the caveat documented) or N/A. A 🚧 is a desktop defect: link the issue, do not flip it.
 
 ## Release gate
 
-The matrix all ✅/⚠/N/A for one stable release's desktop files is Phase 9's acceptance for the smoke pass ([`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution)). It does not hold up a release: `publish-desktop` publishes the desktop files as soon as every build leg passes. A 🚧 is fixed on `main` and checked again on the next release, whose notes say what changed.
+The matrix all ✅/⚠/N/A for one stable release's desktop files is Phase 9's acceptance for the smoke pass ([`docs/roadmap.md` § Phase 9](../roadmap/phase-09-desktop-distribution.md#phase-9--desktop-distribution)). It does not hold up a release: `publish-desktop` publishes the desktop files as soon as every build leg passes. A 🚧 is fixed on `main` and checked again on the next release, whose notes say what changed.
 
 If a regression is found after a release, do **not** delete or move the tag (release tags are immutable): fix it on `main` and cut the next `vX.Y.Z`, with a release note describing the rollback path.

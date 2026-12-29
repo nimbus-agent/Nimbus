@@ -57,7 +57,7 @@ caught in an absolute that is technically false costs more than the nuance.
 ## Direction copy — HELD until agent door v1 ships
 
 Nothing below may appear in a README headline, a listing, a post or the docs-site hero
-before the release that ships Phase 28 (the agent door) in [`roadmap.md`](./roadmap.md#phase-28--the-agent-door).
+before the release that ships Phase 28 (the agent door) in [`roadmap.md`](./roadmap/phase-28-the-agent-door.md#phase-28--the-agent-door).
 Until then `nimbus why` stays "the one thing" above. The direction itself is recorded in
 [`roadmap.md` § Direction](./roadmap.md#direction) (2026-11-12).
 

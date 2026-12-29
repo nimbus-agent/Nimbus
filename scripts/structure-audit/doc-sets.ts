@@ -19,6 +19,7 @@ export interface SplitDoc {
 export const SPLIT_DOCS: readonly SplitDoc[] = [
   { index: "docs/SECURITY-INVARIANTS.md", folder: "docs/security-invariants" },
   { index: "docs/architecture.md", folder: "docs/architecture" },
+  { index: "docs/roadmap.md", folder: "docs/roadmap" },
   { index: "docs/schema-reference.md", folder: "docs/schema" },
 ];
 

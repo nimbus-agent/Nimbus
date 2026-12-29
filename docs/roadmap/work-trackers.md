@@ -1,0 +1,14 @@
+# Work trackers beyond Jira and Linear
+
+Part of the [Nimbus Roadmap](../roadmap.md).
+
+Beside the spine, like [Reach](./reach.md#reach-the-owners-track): it takes no phase number and moves no phase. Recorded 2026-12-25 (owner ruling). Jira and Linear were then the only dedicated work trackers Nimbus connected to, and several features (the morning briefing, standup, pre-mortem, on-call and incident lanes) look for them by name. The shared layer comes first, so a later tracker needs its own fetching, login and field mapping, not a change in each feature. The order below is the build order. Row 1 is started; each row begins with a reviewed design.
+
+- [ ] **1. A shared tracker layer, with monday.com on top** [NEW] — one common shape for a work item (status, owner, due date, parent, comments) that the features above read, with Jira and Linear moved onto it unchanged for the user. monday.com is the first new tracker and the test of the shape, because each board defines its own columns. **Done when** monday.com has what Jira has: sync, search, the briefs, linked people, the approved writes (create, edit, assign, comment, change status), and setup in the CLI and the desktop app. *Open for the design:* a sync interval that fits monday.com's daily call limit per plan, sign-in with limited access against a personal token that always has full access, choosing the status, owner and date columns, and whether Jira's on-call alert writes have an equivalent.
+  - Shipped 2026-12-26: the shared layer (`packages/gateway/src/trackers/`), and monday.com sign-in, sync, search and linked people (reading checked against one small real account on 2026-12-26, all five writes on 2026-12-27). Shipped 2026-12-26 as well: "my work" and the briefs' monday parts, opening an item by its address, pull request links, pre-mortem, decisions and glossary. Shipped 2026-12-26 as well: the five writes (create, comment, edit, set status, assign), each approved. Setup in the desktop app (a token field in the onboarding) is in 12.23.0 too, checked by automated tests only: nobody has signed in there with a real account yet, which is why this row is still open. monday.com offers OAuth with limited scopes; the version of its OAuth flow that changes in 2027-04 is a question for when sign-in gains it.
+- [ ] **2. Azure DevOps** [NEW] — Boards on the shared layer, plus Repos (pull requests) and Pipelines (builds) beside the GitHub and GitLab data.
+- [ ] **3. GitHub Projects** [NEW] — boards, status and iterations, added to the existing GitHub connector.
+- [ ] **4. ServiceNow** [NEW] — incidents and change requests, for the incident and on-call features.
+- [ ] **5. Asana and ClickUp** [NEW] — each on the shared layer.
+
+YouTrack, Shortcut, Trello and Plane are not planned here; they suit community extensions, or a user's request.
