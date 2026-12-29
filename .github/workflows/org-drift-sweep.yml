@@ -166,7 +166,7 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: latest
-      # No App token: the list of repositories and each cla.yml are PUBLIC.
+      # No App token: the list of repositories, each cla.yml and the rules of each main are PUBLIC.
       - name: Audit CLA coverage
         env:
           GH_TOKEN: ${{ github.token }}

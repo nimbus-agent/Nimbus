@@ -196,8 +196,9 @@ moves to P6).
   a list of its own; `nimbus-mcp-servers` and `nimbus-trust` stood in none of
   them, and `nimbus-mcp` only in some. `sha-pins`, `cla-coverage`,
   `review-coverage` and `ci-latency` now read every active repository, so a new
-  one is checked from its first week. The five without a CLA check and review
-  settings are named with the reason in `scripts/structure-audit/_org-repos.ts`.
+  one is checked from its first week. The repositories without a CLA check (the
+  three that hold generated package files) and those without review settings are
+  named with the reason in `scripts/structure-audit/_org-repos.ts`.
   Two App tokens are gone with the lists: everything these four read is public.
   **Left:** `ruleset-drift` still takes its list from
   `.github/rulesets/general-branch.json`, because a name added there also needs
@@ -315,6 +316,15 @@ moves to P6).
 - **Narrowed (2026-12-28):** the action's token covers `contents: write` on `.github` and
   nothing else; before, it carried every permission of the app. `audit:workflow-lint`
   now refuses an app token without named permissions in any workflow.
+- **Two more repositories (2026-12-29):** `.github` and `nimbus-trust` take outside contributions
+  too, and had no check. Both now have `cla.yml`, access to the two org secrets, and `cla` as a
+  required check. Proven on a real pull request in each: run 52454602167 (`.github` #26) and run
+  52454607097 (`nimbus-trust` #4).
+- **The audit now asks whether the check counts (2026-12-29):** `cla-coverage` read only that
+  `cla.yml` was there. It now also reads the rules of `main` in every repository and goes red where
+  the check is not required. It takes the name of the check from the workflow, because
+  `create-nimbus-connector` calls it `cla-assistant`. What the pinned action itself does not see is
+  in `docs/cla/README.md`.
 - **Deferred:** CCLA employee-roster automation; private repos; retroactive
   signatures. Design archived on delivery — read via
   `git show dd98484b:docs/superpowers/specs/2026-07-24-cla-design.md`.
