@@ -108,6 +108,13 @@ const FAST: readonly Gate[] = [
     tier: "fast",
   },
   {
+    // Owner ruling 2026-12-29: a new copy of a function is refused; the older ones stand in
+    // docs/structure-audit/copied-functions-baseline.json, which only gets shorter.
+    name: "audit:copied-functions",
+    cmd: ["bun", "run", "audit:copied-functions"],
+    tier: "fast",
+  },
+  {
     // A module inside a split folder (`X/` beside the facade `X.ts`) is imported only by its facade,
     // its own folder and tests; the rest go through the facade, which keeps the pre-split privacy.
     name: "audit:split-privacy",

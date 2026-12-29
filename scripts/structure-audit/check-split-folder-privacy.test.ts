@@ -7,15 +7,15 @@ import {
   findRelativeSpecifiers,
   findViolations,
   isTestFile,
-  type SourceFile,
   staleTableEntries,
 } from "./check-split-folder-privacy.ts";
+import type { RepoFile } from "./repo-files.ts";
 
 const G = "packages/gateway/src";
-const f = (path: string, contents = ""): SourceFile => ({ path, contents });
+const f = (path: string, contents = ""): RepoFile => ({ path, contents });
 
 /** A split `ext/install.ts` + `ext/install/{plan,types}.ts`, plus the given extra files. */
-function tree(...extra: SourceFile[]): SourceFile[] {
+function tree(...extra: RepoFile[]): RepoFile[] {
   return [
     f(`${G}/ext/install.ts`),
     f(`${G}/ext/install/plan.ts`),
@@ -200,6 +200,6 @@ function relativeTo(fromDir: string, to: string): string {
   return `${"../".repeat(a.length)}${b.join("/")}`;
 }
 
-function pairsOf(files: readonly SourceFile[]) {
+function pairsOf(files: readonly RepoFile[]) {
   return derivePairs(files.map((x) => x.path));
 }

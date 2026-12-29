@@ -25,13 +25,7 @@
  * side-effect `import "..."`, `export ... from`, dynamic `import("...")` and `require("...")`. A
  * non-relative specifier is not resolved (no path alias reaches into a split folder).
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-export interface SourceFile {
-  readonly path: string;
-  readonly contents: string;
-}
+import { type RepoFile, repoFiles } from "./repo-files.ts";
 
 export interface SplitPair {
   /** Repo-relative folder, no trailing slash. */
@@ -163,7 +157,7 @@ function resolveRelative(importer: string, specifier: string): string {
   return stripExtension(parts.join("/"));
 }
 
-export function findViolations(files: readonly SourceFile[]): Violation[] {
+export function findViolations(files: readonly RepoFile[]): Violation[] {
   const pairs = derivePairs(files.map((f) => f.path));
   const out: Violation[] = [];
   for (const file of files) {
@@ -187,39 +181,8 @@ export function findViolations(files: readonly SourceFile[]): Violation[] {
   return out;
 }
 
-const REPO_ROOT = join(import.meta.dir, "..", "..");
-
-function loadFiles(): SourceFile[] {
-  const listed = Bun.spawnSync(
-    [
-      "git",
-      "ls-files",
-      "-z",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "--",
-      "packages",
-      "scripts",
-    ],
-    { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
-  );
-  if (listed.exitCode !== 0) throw new Error(`git ls-files failed: ${listed.stderr.toString()}`);
-  const out: SourceFile[] = [];
-  for (const path of listed.stdout.toString().split("\0").filter(Boolean)) {
-    if (!SOURCE_FILE.test(path)) continue;
-    try {
-      out.push({ path, contents: readFileSync(join(REPO_ROOT, path), "utf8") });
-    } catch (err) {
-      if ((err as { code?: unknown }).code === "ENOENT") continue;
-      throw err;
-    }
-  }
-  return out;
-}
-
 function main(): number {
-  const files = loadFiles();
+  const files = repoFiles(["packages", "scripts"], (path) => SOURCE_FILE.test(path));
   const stale = staleTableEntries(files.map((f) => f.path));
   for (const s of stale) console.error(`::error::split-folder-privacy: ${s}`);
   const violations = findViolations(files);
