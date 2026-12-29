@@ -59,6 +59,25 @@ describe("buildServiceIdentityResolver", () => {
       ).toEqual({ kind: "bound", serviceId: "checkout" });
     });
 
+    it.each([
+      ["production", "bound"],
+      ["prod", "bound"],
+      ["staging", "excluded"],
+    ] as const)(
+      'with deploy_environments = ["production"], a deployment to %s is %s',
+      (environment, kind) => {
+        const resolve = buildServiceIdentityResolver(
+          configs(baseConfig({ deployEnvironments: ["production"] })),
+        );
+        for (const metadata of [
+          { nimbus_service_id: "checkout", environment },
+          { repo: "acme/checkout", target: environment },
+        ]) {
+          expect(resolve({ service: "other", type: "deployment", metadata }).kind).toBe(kind);
+        }
+      },
+    );
+
     it("excludes a deployment whose metadata.target is excluded by deployEnvironments", () => {
       const resolve = buildServiceIdentityResolver(
         configs(baseConfig({ deployEnvironments: ["prod"] })),

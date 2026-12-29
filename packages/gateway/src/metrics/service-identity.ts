@@ -72,8 +72,9 @@ function repoMetadataMatchesUrn(
  * (`connectors/vercel-deployment-mapping.ts`). Everywhere else that speaks an
  * environment name — `ServiceConfig.deployEnvironments`, and the explicit
  * `metadata.environment` `deployment/annotate.ts` writes — uses the canonical
- * `deployEnvironments` vocabulary (default `["prod"]`). This is the one alias
- * needed to bridge the two.
+ * `deployEnvironments` vocabulary (default `["prod"]`), where an owner may also
+ * write `"production"`. This is the one alias needed to bridge them, so it is
+ * applied to the config's names as well as to the deployment's.
  */
 const DEPLOY_TARGET_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   production: "prod",
@@ -138,7 +139,8 @@ function deploymentBindingResolution(
   if (env === undefined) {
     return { kind: "excluded" };
   }
-  return cfg.deployEnvironments.includes(env)
+  // Both sides go through the alias: a config that says "production" means what `env` already became.
+  return cfg.deployEnvironments.some((name) => normalizeDeployEnvironment(name) === env)
     ? { kind: "bound", serviceId: cfg.serviceId }
     : { kind: "excluded" };
 }
