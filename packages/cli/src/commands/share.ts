@@ -188,7 +188,12 @@ async function runShareApproval(c: ShareIpc, approve: boolean, requestId: string
 
 async function runShareInbox(c: ShareIpc, all: boolean): Promise<void> {
   const { inbox } = await c.call<{
-    inbox: Array<{ contentHash: string; kind: string; originLabel: string; hops: number }>;
+    inbox: Array<{
+      contentHash: string;
+      share: { body: { kind: string } };
+      originLabel: string;
+      hops: number;
+    }>;
   }>("share.inbox", { all });
   if (inbox.length === 0) {
     console.log("No received shares.");
@@ -196,7 +201,9 @@ async function runShareInbox(c: ShareIpc, all: boolean): Promise<void> {
   }
   for (const row of inbox) {
     const chip = formatAttributionChipInline({ originLabel: row.originLabel, hops: row.hops });
-    console.log(`${chip}  ${row.contentHash}  ${row.kind}`);
+    // Written by the other gateway: only the two kinds there are get printed.
+    const kind = row.share.body.kind === "recipe" ? "recipe" : "transcript";
+    console.log(`${chip}  ${row.contentHash}  ${kind}`);
   }
 }
 

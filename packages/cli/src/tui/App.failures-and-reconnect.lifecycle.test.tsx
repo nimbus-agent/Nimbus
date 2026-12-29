@@ -1,4 +1,5 @@
 import { describe, expect, jest, test } from "bun:test";
+import { JsonRpcError } from "@nimbus-dev/client";
 import {
   CANCEL_HINT_DURATION_MS,
   CTRL_C_IGNORE_MS,
@@ -71,6 +72,19 @@ describe("failure arms of submit, stream and consent", () => {
       },
     ]);
     expect(app.frame()).toContain(DISCONNECTED_BANNER);
+  });
+
+  test("a question that the gateway refuses shows its reason, and the connection stays", async () => {
+    const refusal = new JsonRpcError("no model is set up", -32000, undefined);
+    const app = renderApp(
+      new StubIpcClient({ results: BASE_RESULTS, errors: { "engine.askStream": refusal } }),
+    );
+    await flush();
+    app.type("hello\r");
+    await flush();
+    expect(app.frame()).toContain("❌ no model is set up");
+    expect(app.frame()).not.toContain("disconnected");
+    expect(app.frame()).toContain("│ >");
   });
 
   test("a stream error after partial output keeps the partial text, marked as an error", async () => {

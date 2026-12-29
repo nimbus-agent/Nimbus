@@ -15,7 +15,8 @@ export interface ReplCoreDeps {
   readonly readGatewayState: (paths: CliBasePaths) => Promise<ReplGatewayState | undefined>;
   readonly getCliBasePaths: () => CliBasePaths;
   readonly makeClient: (socketPath: string) => IPCClient;
-  readonly registerHandlers: (client: IPCClient) => void;
+  /** They print an answer while it streams; `onText` is told each piece they printed. */
+  readonly registerHandlers: (client: IPCClient, onText: (text: string) => void) => void;
   /** Sent as the connection's first frame (`declareCliClientKind` in production; best-effort). */
   readonly declareKind: (client: IPCClient) => Promise<void>;
 }
@@ -37,6 +38,8 @@ export async function runReplTurn(
   q: string,
   sessionId: string | undefined,
   write: (s: string) => void,
+  /** The last character of the answer that streaming has printed, if it printed any. */
+  lastStreamed: () => string | undefined = () => undefined,
 ): Promise<string> {
   const invokeParams: Record<string, unknown> = {
     input: q,
@@ -49,7 +52,10 @@ export async function runReplTurn(
     "agent.invoke",
     invokeParams,
   );
-  if (typeof result.reply === "string" && result.reply.length > 0) {
+  const last = lastStreamed();
+  if (last !== undefined) {
+    if (last !== "\n") write("\n");
+  } else if (typeof result.reply === "string" && result.reply.length > 0) {
     write(`\n${result.reply}\n`);
   }
   if (sessionId !== undefined) {
@@ -81,7 +87,10 @@ export async function runRepl(
   const client = deps.makeClient(socketPath);
   await client.connect();
   await deps.declareKind(client);
-  deps.registerHandlers(client);
+  let lastStreamed: string | undefined;
+  deps.registerHandlers(client, (text) => {
+    lastStreamed = text.at(-1);
+  });
 
   const rl = makeInterface({ input, output, terminal: true });
   try {
@@ -92,7 +101,9 @@ export async function runRepl(
       if (q === "" || q === "exit" || q === "quit") {
         break;
       }
-      await runReplTurn(client, q, sessionId, (s) => output.write(s)); // NOSONAR S9382: interactive REPL — the next line is read only after this turn's reply has printed
+      lastStreamed = undefined;
+      const write = (s: string): unknown => output.write(s);
+      await runReplTurn(client, q, sessionId, write, () => lastStreamed); // NOSONAR S9382: interactive REPL — the next line is read only after this turn's reply has printed
     }
   } finally {
     rl.close();

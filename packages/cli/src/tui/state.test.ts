@@ -156,6 +156,10 @@ describe("stopping", () => {
     expect(gone.hitlQueue).toEqual([]);
     expect(gone.runId).toBe(2);
     expect(printed(gone)).toContain("answer:half");
+    const lost = "error:(stopped: the gateway disconnected before this was finished)";
+    expect(printed(gone).at(-1)).toBe(lost);
+    expect(printed(tuiReducer(gone, { type: "disconnect" }))).toEqual(printed(gone));
+    expect(printed(reduce([{ type: "disconnect" }]))).toEqual([]);
     expect(tuiReducer(gone, { type: "cancel" }).mode).toBe("disconnected");
     expect(tuiReducer(gone, { type: "reconnect" }).mode).toBe("idle");
   });
