@@ -31,11 +31,12 @@ export function fakeTeamClient(result: unknown = { ok: true }): {
   notifications: Array<{ method: string; handler: (params: unknown) => void }>;
   connects: number;
   disconnects: number;
-  state: { connects: number; disconnects: number };
+  /** `lose` is the gateway going away. */
+  state: { connects: number; disconnects: number; lose: () => void };
 } {
   const calls: Array<{ method: string; params: unknown }> = [];
   const notifications: Array<{ method: string; handler: (params: unknown) => void }> = [];
-  const state = { connects: 0, disconnects: 0 };
+  const state = { connects: 0, disconnects: 0, lose: () => {} };
   const client: TeamClient = {
     call: async (method: string, params?: unknown) => {
       calls.push({ method, params });
@@ -49,6 +50,9 @@ export function fakeTeamClient(result: unknown = { ok: true }): {
     },
     onNotification: (method, handler) => {
       notifications.push({ method, handler });
+    },
+    onClose: (handler) => {
+      state.lose = () => handler(new Error("closed"));
     },
   };
   return {

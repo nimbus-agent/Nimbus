@@ -210,7 +210,7 @@ describe("runPreflightCli — run mode", () => {
   });
 });
 
-describe("runPreflightCli — approve mode", () => {
+describe("runPreflightCli — approve and deny", () => {
   beforeEach(() => {
     stdoutChunks.length = 0;
     stderrChunks.length = 0;
@@ -227,31 +227,44 @@ describe("runPreflightCli — approve mode", () => {
     expect(stderrChunks.join("")).toContain("Gateway is not running");
   });
 
-  it("prints 'approved' when a pending request matches", async () => {
+  /** A gateway where the id waits, or not. */
+  function answering(matched: boolean): unknown[] {
+    const calls: unknown[] = [];
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: {
-        call: async (method: string) =>
-          method === "federation.preflightRespond" ? { matched: true } : undefined,
+        call: async (method: string, params?: unknown) => {
+          calls.push([method, params]);
+          return { matched };
+        },
         connect: async () => {},
         disconnect: async () => {},
       },
     });
-    await runPreflightCli(["approve", "req-1"]);
-    expect(stdoutChunks.join("")).toContain("approved");
+    return calls;
+  }
+
+  it.each([
+    ["approve", true, "approved req-1\n"],
+    ["deny", false, "denied req-1\n"],
+  ])("%s sends the decision and says which one", async (verb, approved, printed) => {
+    const calls = answering(true);
+    await runPreflightCli([verb, "req-1"]);
+    expect(calls).toContainEqual(["federation.preflightRespond", { requestId: "req-1", approved }]);
+    expect(stdoutChunks.join("")).toBe(printed);
   });
 
-  it("prints the no-pending-request hint when nothing matched", async () => {
-    setFixture({
-      gatewayState: { socketPath: FAKE_SOCKET_PATH },
-      ipcClient: {
-        call: async (method: string) =>
-          method === "federation.preflightRespond" ? { matched: false } : undefined,
-        connect: async () => {},
-        disconnect: async () => {},
-      },
-    });
-    await runPreflightCli(["approve", "req-1"]);
-    expect(stdoutChunks.join("")).toContain("no pending request");
+  it("says that nothing waits for the id, and exits 1", async () => {
+    answering(false);
+    try {
+      await runPreflightCli(["deny", "req-1"]);
+      expect(stdoutChunks.join("")).toBe("");
+      expect(stderrChunks.join("")).toBe(
+        "No request req-1 is waiting (already answered, or timed out).\n",
+      );
+      expect(process.exitCode).toBe(1);
+    } finally {
+      process.exitCode = 0;
+    }
   });
 });

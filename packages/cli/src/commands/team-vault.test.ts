@@ -105,14 +105,6 @@ describe("nimbus team delegate/approve (Task 20)", () => {
     expect(params.expiresAt).toBeGreaterThan(Date.now());
   });
 
-  it("approve routes to both approvalRespond and quorumRespond", async () => {
-    const { client, calls } = fakeClient();
-    await runTeamCommand(["approve", "req-123"], { client });
-    const methods = calls.map((c) => c.method);
-    expect(methods).toContain("federation.approvalRespond");
-    expect(methods).toContain("federation.quorumRespond");
-  });
-
   it("delegations calls hitl.listDelegations", async () => {
     const { client, calls } = fakeClient();
     await runTeamCommand(["delegations"], { client });
@@ -153,6 +145,7 @@ describe("runTeamCommand -- what the operator is told", () => {
   });
   afterEach(() => {
     streams.restore();
+    process.exitCode = 0;
   });
 
   function clientReturning(result: unknown): {
@@ -171,15 +164,65 @@ describe("runTeamCommand -- what the operator is told", () => {
     };
   }
 
-  it("deny answers BOTH brokers as a denial, as the --as peer, and says denied", async () => {
-    const { client, calls } = clientReturning({ ok: true });
-    await runTeamCommand(["deny", "req-9", "--as", "peer:bob"], { client });
-    const params = { requestId: "req-9", peerId: "peer:bob", approved: false };
-    expect(calls).toEqual([
-      { method: "federation.approvalRespond", params },
-      { method: "federation.quorumRespond", params },
-    ]);
+  /** A gateway that waits for one id in one place, or in none. */
+  function waitingFor(
+    place: string | undefined,
+    votes: () => unknown = () => ({ matched: false }),
+  ) {
+    const calls: Array<{ method: string; params: unknown }> = [];
+    const client: TeamRpcClient = {
+      call: async (method: string, params?: unknown) => {
+        calls.push({ method, params });
+        if (method === place) return { ok: true, matched: true } as never;
+        return (method === "federation.quorumRespond" ? votes() : { matched: false }) as never;
+      },
+    };
+    return { client, calls };
+  }
+  const params = { requestId: "req-9", peerId: "self", approved: false };
+  const decision = { method: "federation.approvalRespond", params };
+  const vote = { method: "federation.quorumRespond", params };
+
+  it("deny answers a decision for somebody else, and asks no further", async () => {
+    const { client, calls } = waitingFor("federation.approvalRespond");
+    await runTeamCommand(["deny", "req-9"], { client });
+    expect(calls).toEqual([decision]);
     expect(streams.stdoutChunks.join("")).toBe("denied req-9\n");
+  });
+
+  it("an id that is no such decision is tried as a vote", async () => {
+    const { client, calls } = waitingFor("federation.quorumRespond");
+    await runTeamCommand(["deny", "req-9"], { client });
+    expect(calls).toEqual([decision, vote]);
+    expect(streams.stdoutChunks.join("")).toBe("denied req-9\n");
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it.each([
+    ["nothing waits for the id", () => ({ matched: false })],
+    [
+      "federation is off, so there are no votes",
+      () => {
+        throw new Error("Method not found: federation.quorumRespond");
+      },
+    ],
+  ])("when %s, it says so and exits 1", async (_why, votes) => {
+    const { client } = waitingFor(undefined, votes);
+    await runTeamCommand(["approve", "req-9"], { client });
+    expect(streams.stdoutChunks.join("")).toBe("");
+    expect(streams.stderrChunks.join("")).toBe(
+      "No request req-9 is waiting (already answered, or timed out).\n",
+    );
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("any other error of the vote is reported as it is", async () => {
+    const { client } = waitingFor(undefined, () => {
+      throw new Error("ERR_FEDERATION_FORBIDDEN_CLIENT");
+    });
+    await expect(runTeamCommand(["approve", "req-9"], { client })).rejects.toThrow(
+      "ERR_FEDERATION_FORBIDDEN_CLIENT",
+    );
   });
 
   it("purge reports the job id and the revoked-grant count the gateway returned", async () => {

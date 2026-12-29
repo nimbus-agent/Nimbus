@@ -1,8 +1,29 @@
 /** The Team Vault, tool invocation, delegation and purge subcommands. */
 
 import { confirm, isCancel } from "@clack/prompts";
+import { isNamespaceNotFound } from "../../lib/feature-not-configured.ts";
+import { sayNotWaiting } from "../../lib/say-not-waiting.ts";
 import { askPerson } from "./ask-person.ts";
 import type { TeamCommand, TeamRpcClient } from "./types.ts";
+
+/**
+ * Answers one request by its id: a decision for somebody else, or a vote (only the gateway knows which).
+ * True when the gateway was waiting for it.
+ */
+async function respond(client: TeamRpcClient, id: string, approved: boolean): Promise<boolean> {
+  const send = async (method: string): Promise<boolean> => {
+    const params = { requestId: id, peerId: "self", approved };
+    return (await client.call<{ matched?: boolean }>(method, params)).matched === true;
+  };
+  if (await send("federation.approvalRespond")) return true;
+  try {
+    return await send("federation.quorumRespond");
+  } catch (e) {
+    // With federation off there are no votes, but the chat bot's questions are answered here too.
+    if (isNamespaceNotFound(e, "federation")) return false;
+    throw e;
+  }
+}
 
 /**
  * Executes the Slice-2 team-vault / invoke / delegation subcommands over an injected IPC client.
@@ -75,18 +96,11 @@ export async function runTeamVaultRpc(client: TeamRpcClient, cmd: TeamCommand): 
       return true;
     }
     case "respond": {
-      // A response may resolve either a quorum vote or a delegated approval — try both brokers.
-      await client.call("federation.approvalRespond", {
-        requestId: cmd.requestId,
-        peerId: cmd.as,
-        approved: cmd.approved,
-      });
-      await client.call("federation.quorumRespond", {
-        requestId: cmd.requestId,
-        peerId: cmd.as,
-        approved: cmd.approved,
-      });
-      process.stdout.write(`${cmd.approved ? "approved" : "denied"} ${cmd.requestId}\n`);
+      if (await respond(client, cmd.requestId, cmd.approved)) {
+        process.stdout.write(`${cmd.approved ? "approved" : "denied"} ${cmd.requestId}\n`);
+      } else {
+        sayNotWaiting(cmd.requestId);
+      }
       return true;
     }
     case "purge": {
