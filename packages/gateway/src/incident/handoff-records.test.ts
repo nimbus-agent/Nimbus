@@ -72,6 +72,7 @@ describe("readHandoffRecords", () => {
       "bigeye",
       "prometheus",
       "grafana",
+      "datadog",
     ]);
   });
 

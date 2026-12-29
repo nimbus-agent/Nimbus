@@ -29,6 +29,10 @@ describe("lane 1, binding", () => {
         "alert_service",
       ],
       [
+        { service: "datadog", type: "alert", metadata: { alert_service: "payments" } },
+        "alert_service",
+      ],
+      [
         {
           service: "montecarlo",
           type: "data_quality_test",
@@ -84,6 +88,7 @@ describe("lane 1, binding", () => {
       ["sentry", "sentry_projects"],
       ["prometheus", "alert_services"],
       ["grafana", "alert_services"],
+      ["datadog", "alert_services"],
       ["montecarlo", "data_models"],
       ["bigeye", "data_models"],
     ] as const) {

@@ -15,7 +15,7 @@ import { TRIGGER_SERVICES } from "./trigger-sources.ts";
  * INDEX says about the incident beyond the record itself. Read-only and pure over a `Database`, the declared
  * service configs and a clock value: no network, no connector, no executor, no model, no write (static D46(a),
  * I57 (a)). The spec's live fan-out of read tools is NOT built; a backend whose state is not in the index
- * (Datadog monitors, New Relic violations, CloudWatch log search) is a Gap that says so.
+ * (New Relic violations, CloudWatch log search) is a Gap that says so.
  *
  * Sources: the stored record (current version); Sentry `error_issue` rows bound to the record's service by the
  * service's declared `sentry_projects` and active (`lastSeen`) in the window; the other open records of the same
@@ -134,7 +134,6 @@ export type Investigation = {
 
 /** The backends whose state is not indexed: each is a Gap that names whether its connector is connected. */
 export const LIVE_BACKENDS: readonly { readonly connector: string; readonly label: string }[] = [
-  { connector: "datadog", label: "Datadog monitors" },
   { connector: "newrelic", label: "New Relic violations" },
   { connector: "cloudwatch", label: "CloudWatch log search" },
 ];

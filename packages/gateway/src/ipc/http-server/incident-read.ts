@@ -24,7 +24,7 @@ function notATrigger(): Response {
       error: "not_found",
       reason: "not_a_trigger",
       detail:
-        "this item is not a PagerDuty incident, JSM alert, Sentry issue, data-quality item or alert of Prometheus or Grafana",
+        "this item is not a PagerDuty incident, JSM alert, Sentry issue, data-quality item or alert of Prometheus, Grafana or Datadog",
     },
     404,
   );

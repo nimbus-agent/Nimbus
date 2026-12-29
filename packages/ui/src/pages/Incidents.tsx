@@ -10,7 +10,7 @@ import { useIpcQuery } from "../hooks/useIpcQuery";
 import type { IncidentListResult } from "../ipc/types";
 
 const NO_DATA =
-  "No incident source is connected yet. Connect PagerDuty, Jira Service Management, Sentry, Monte Carlo, Bigeye, Prometheus or Grafana, then sync.";
+  "No incident source is connected yet. Connect PagerDuty, Jira Service Management, Sentry, Monte Carlo, Bigeye, Prometheus, Grafana or Datadog, then sync.";
 
 interface IncidentsBodyProps {
   readonly error: string | null;

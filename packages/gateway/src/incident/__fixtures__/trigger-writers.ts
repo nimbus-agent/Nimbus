@@ -19,7 +19,15 @@ import type { ServiceIdentityResolver } from "../../metrics/service-identity.ts"
  */
 
 export type FixtureService =
-  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "grafana" | "slack";
+  | "pagerduty"
+  | "jira"
+  | "sentry"
+  | "montecarlo"
+  | "bigeye"
+  | "prometheus"
+  | "grafana"
+  | "datadog"
+  | "slack";
 
 export function fixtureCtx(
   db: Database,
@@ -196,7 +204,7 @@ export function writeBigeyeIssue(
 
 export type PrometheusFixture = {
   /** Another monitoring tool: its alerts have the same shape. */
-  readonly tool?: "prometheus" | "grafana";
+  readonly tool?: "prometheus" | "grafana" | "datadog";
   readonly id: string;
   readonly name?: string;
   readonly alertService?: string;

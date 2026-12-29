@@ -46,7 +46,15 @@ function freshDb(): Database {
 
 function ctxFor(
   db: Database,
-  service: "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "grafana",
+  service:
+    | "pagerduty"
+    | "jira"
+    | "sentry"
+    | "montecarlo"
+    | "bigeye"
+    | "prometheus"
+    | "grafana"
+    | "datadog",
 ): SyncContext {
   return syncTestContext(db, EMPTY_NIMBUS_VAULT, service, "full", resolver);
 }

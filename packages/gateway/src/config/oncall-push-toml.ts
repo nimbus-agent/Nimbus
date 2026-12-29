@@ -38,6 +38,7 @@ export const ONCALL_PUSH_SOURCE_IDS: readonly string[] = Object.freeze([
   "bigeye",
   "prometheus",
   "grafana",
+  "datadog",
 ]);
 
 export const DEFAULT_ONCALL_PUSH_CONFIG: NimbusOncallPushToml = Object.freeze({

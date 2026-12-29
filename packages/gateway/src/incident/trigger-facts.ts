@@ -111,6 +111,7 @@ const CLOSED_WORDS: Readonly<Record<TriggerService, readonly string[]>> = {
   bigeye: [],
   prometheus: ["closed"],
   grafana: ["closed"],
+  datadog: ["closed"],
 };
 
 /** Whether a status VALUE (e.g. an `item_history` new value) reads closed for `service`. */
@@ -250,6 +251,7 @@ const FACTS_BY_SERVICE: Readonly<Record<TriggerService, (meta: Meta) => TriggerF
   bigeye: bigeyeFacts,
   prometheus: monitoringAlertFacts,
   grafana: monitoringAlertFacts,
+  datadog: monitoringAlertFacts,
 };
 
 /** What only an alert of a monitoring tool says. Everything a tool may leave out has a value here. */
@@ -263,7 +265,7 @@ export type MonitoringFacts = {
   readonly openedExact: boolean;
 };
 
-// lane-census: scope=alert service=prometheus,grafana
+// lane-census: scope=alert service=prometheus,grafana,datadog
 export function monitoringFacts(meta: Meta): MonitoringFacts {
   const muted = str(meta, "muted");
   return {
@@ -292,6 +294,7 @@ const DEFAULT_LABELS: Readonly<Record<TriggerService, readonly string[]>> = {
   bigeye: [],
   prometheus: ["critical", "page", "p1"],
   grafana: ["critical", "page", "p1"],
+  datadog: ["critical", "page", "p1"],
 };
 
 /**
@@ -342,6 +345,7 @@ const LABEL_KEY: Readonly<Record<TriggerService, string>> = {
   bigeye: "slaStatus",
   prometheus: "severity",
   grafana: "severity",
+  datadog: "severity",
 };
 
 export type QualifiesSql = {
