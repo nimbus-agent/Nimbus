@@ -43,16 +43,24 @@ function textLabels(raw: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(texts);
 }
 
+/** Not looked at yet: it would say "active" for an alert a silence is about to hold back. */
+export function isUnprocessed(status: Readonly<Record<string, unknown>>): boolean {
+  return status["state"] === "unprocessed";
+}
+
+/** Held back by a silence, by another alert or by a mute timing. */
+export function isSuppressed(status: Readonly<Record<string, unknown>>): boolean {
+  const { state, mutedBy } = status;
+  return state === "suppressed" || (Array.isArray(mutedBy) && mutedBy.length > 0);
+}
+
 /** `GET /api/v2/alerts`; null when the answer is something else. */
 export function parseActiveAlerts(text: string): ActiveAlert[] | null {
   const out: ActiveAlert[] = [];
   for (const raw of listOf(text) ?? [null]) {
     if (!isRecord(raw) || !isRecord(raw["labels"]) || !isRecord(raw["status"])) return null;
-    const { state, mutedBy } = raw["status"];
-    // Not looked at yet: it would say "active" for an alert a silence is about to hold back.
-    if (state === "unprocessed") continue;
-    const byTime = Array.isArray(mutedBy) && mutedBy.length > 0;
-    out.push({ labels: textLabels(raw["labels"]), suppressed: state === "suppressed" || byTime });
+    if (isUnprocessed(raw["status"])) continue;
+    out.push({ labels: textLabels(raw["labels"]), suppressed: isSuppressed(raw["status"]) });
   }
   return out;
 }
