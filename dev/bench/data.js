@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798525495022,
+  "lastUpdate": 1798526758846,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "bd881b1894ba823a754754fc6c578f43e6d42657",
-          "message": "feat(gateway): Vantage per-tag cost attribution (#2153)\n\nCloses the Phase 10 **Cost anomaly detection** row. This PR builds its\nper-tag half (owner ruling 14). Its last clause, detection on the\nplatforms the row names, is closed by owner ruling 2026-11-25: AWS,\nAzure, GCP, Snowflake and Databricks spend reaches the detector through\nVantage, which ingests all five, and Kubernetes spend through OpenCost\nand Kubecost. Direct per-platform billing connectors are not built. FO2\nrefused a `tag:` entry in `vantage.group_by` because where Vantage puts\na tag value in a `GET /v2/costs` reply was undocumented. That shape is\nnow verified against one live account's reply.\n\n## The reply shape (live, 2026-11-25; groupings\n`provider,service,tag:owner,tag:repo`, `date_bin=day`)\n\n- `tags` is an array of `\"<key>:<value>\"` strings, one per tag grouping,\nin the order requested: `[\"owner:<org>\", \"repo:<repo>\"]`.\n- A row without the requested tag carries `\"<key>:\"` and no `tag` field\n(`tag:team` gave `[\"team:\"]` on every row).\n- `tag` is a string holding only the value of the **first** tag\ngrouping; the OpenAPI file marks it deprecated.\n- Top level: `links` (`next`/`last` null on one page), `total_cost`,\n`costs`. Zero-cost days are still listed.\n\n## Change\n\n- `connectors/vantage-cost-tags.ts` (new): reads each `tag:<key>` that\n`vantage.group_by` names from `tags`, by the key's own `<key>:` prefix,\nso a key holding a colon (`aws:cloudformation:stack-name`) is not split.\nWhen the array lines up with the requested keys, each entry belongs to\nits position; otherwise each entry goes to the longest requested key it\ncarries. A missing or empty value becomes `__untagged__`, its own\nseries, so untagged spend is never dropped or merged. A literal value\nspelled `__untagged__` is written `%5F_untagged__`. Without `tags`, the\ndeprecated `tag` string is read as the first requested key's value. With\nno `tag:` entry in `vantage.group_by` nothing changes, so FO2's series\nidentities stand.\n- `vantage-cost-mapping.ts`: the tag values become dimension fields, and\nthe raw `tag`/`tags` are no longer dimension candidates. A `tag:` field\nis a dimension even when its key ends in `_cost` or `_amount`.\n- `vantage-sync.ts`: the `tag:` refusal is gone.\n- Tests: a redacted live-shape fixture in `vantage-cost-tags.test.ts`.\nKey names and nesting are the vendor's; every id, value and amount is a\nplaceholder. The sync test's refusal case is replaced by an end-to-end\nsync that indexes `core`, `data` and `__untagged__` series. That file\nshrinks from 502 to 500 lines, and the baseline is lowered.\n- Docs: roadmap row, CHANGELOG, architecture and cli-reference\n(`vantage.group_by`). The roadmap row is closed (see above). CLAUDE.md\nand GEMINI.md are unchanged: since #2154 their status block is a summary\nthat is still true.\n\nNo migration, invariant, HITL type, egress class, IPC method or\nallowlist change.\n\n## Stated bounds\n\n- The shape is verified against **one** live account's reply, and every\namount in it was zero (GitHub Actions costs). A reply with non-zero\namounts was not seen; a Custom Provider upload is pending in Vantage to\ncheck it.\n- A tag grouping that only a saved cost report names (with no `tag:`\nentry in `vantage.group_by`) keeps FO2's reading: the first tag's value,\nas one `tag` dimension.\n- **Found in the same live check, not fixed here:** `GET /v2/costs`\nreturns 400 (`cost_report_token, filter are missing`) when the request\nhas neither, and that is the connector's request whenever\n`vantage.cost_report_token` is unset. The fix belongs in\nnimbus-mcp-servers; cli-reference now tells you to set the report token.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- `bun test packages/gateway/src/connectors/vantage`: 54 pass.\n`vantage-cost-tags.ts` and `vantage-cost-mapping.ts` are at 100% line\ncoverage locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T21:33:24Z",
-          "tree_id": "db745f67512314ac3ba06ed39032d62e3885e2de",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/bd881b1894ba823a754754fc6c578f43e6d42657"
-        },
-        "date": 1795643065012,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 261.7393692500027,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 264.48621035001304,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 204.57258059999623,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c17fabb81f16fe575fda0874a2387713ae73c1a2",
+          "message": "fix(gateway): show a refused sign-in, and refuse to delete an unknown service (#2841)\n\nTwo findings of the round 8 tests on 12.25.1.\n\n**A refused sign-in was not shown (B162).** After a service answered 401 or 403, `nimbus connector list` marked the connector `unauthenticated` but its error column held an older, unrelated error (for example `ECONNRESET`) or a dash. The reason is stored on the health row only, and the status read the scheduler row. The health row now wins for this state, in both places that build a status. `nimbus connector sync` also names the command that signs in again; for a connector that uses another one's credential (Athena uses AWS) it names that one.\n\n**Deleting an unknown service said it was done (B163).** `nimbus data delete --service nope --yes` answered `[ok] deletion complete`. The gateway now refuses a name that is no connector and has nothing stored under it, before anybody is asked to approve. A retired connector, a user MCP server or an extension stays deletable while it has data. Another spelling (`Google-Drive`) resolves to the connector, and the approval names that connector.\n\n**Tests.** Each new test for a changed behaviour was red before the change. Also tried from source on a test installation with 20,000 items and a service that answers 401: right error, right command, clears after the next good sync, and the unknown service is refused.\n\n**Who must act.** Nobody. A script that deletes a service that does not exist now gets exit code 1.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T08:39:05+02:00",
+          "tree_id": "0367839e3a48a9dc2ef5895abb497bd53cbc0f27",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c17fabb81f16fe575fda0874a2387713ae73c1a2"
+        },
+        "date": 1798526753387,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 202.4948149499991,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 202.45880099999923,
             "unit": "ms"
           }
         ]
