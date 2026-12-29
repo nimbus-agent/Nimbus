@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798544611965,
+  "lastUpdate": 1798545269783,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b0a8d25fa55f1ab68586857e238ca235949ce8b5",
-          "message": "docs(roadmap): phase numbers follow the build order (#2167)\n\nThe roadmap's phase numbers now follow the build order, and the spine\nslots are gone. This is docs only: no code, migration, invariant, HITL\ntype or IPC method changes. The only code edits are three comment lines.\n\n**The owner's rulings (2026-11-26)**\n- Adoption comes first: what one engineer can do alone ships first.\n- The business is support and hosting. Everything stays open (OR-ECO-7\nstands).\n- Spine slot S5 (the Team Server) is removed, and its rows fold into the\nPlatform Layer.\n- The phase number is the build order. Done phases keep their numbers\n(1–6, 9.5, 9.7, 10, 17, 28), and the open phases are renumbered from 7.\n- Desktop Distribution is the last step before the team and business\nband.\n- The editor shows agent proposals read-only; approval stays at the\nterminal.\n\n**The new order** (each is new number, phase, old number)\n- 7: Cost Pack (formerly 30)\n- 8: Engineering Excellence (7)\n- 9: Security Engineering (8)\n- 11: AI Engineering Loop (9)\n- 12: Compliance Receipts (12.5)\n- 13: Agent Evolution (14)\n- 14: Vertical Personas (18)\n- 15: Sovereign Mesh (11)\n- 16: Mobile Companion (13.5)\n- 18: Desktop Distribution (13)\n- 19: Platform Layer (16, with the former 29 folded in)\n- 20: Enterprise (12)\n- 21: Cross-Org Federation (15)\n- 22: Ambient Surfaces (19)\n- 23: Personal & Household Federation (20)\n- 24–27 and 29–31: the research phases (21–27)\n\n**Structure**\n- New top-level **Build order** and **Client surfaces** sections.\n- The spine section becomes a short historical note.\n- Contents, Direction (with the new ruling block), Status Overview,\nActive and How to Update are rewritten.\n- Every renumbered heading carries a *formerly Phase N* line and keeps\nits old anchor, in both slug variants.\n- Historical text (shipped records, S1–S4, dated notes and older\nchangelog entries) keeps its numbers. The roadmap annotates them with\n`(now Phase N)`.\n\n**Rows:** open rows went from 423 to 412.\n- 9 deduplicated into pointers: the Phase 4 notarization row, S4-F6,\nS4-F8 and two installer rows, the Phase 5 RUM and web-vitals rows, and\nthe Phase 10 Data FinOps and sustainability rows.\n- 1 merged: the Team Server's service artifacts, folded into\nEnterprise's Docker and Helm rows.\n- 4 ticked as shipped: `nimbus why`, `nimbus egress`, the listing half\nof cost clean-up, and Full IaC drift.\n- 3 added:\n  - In Phase 7, the owner's launch of the held agent-door copy.\n  - In Phase 8, a read-only `POST /v1/agents/prereview` route.\n- In Phase 8, a design-first incident-records HTTP route. Both Phase 8\nroutes are for the browser extension.\n\nEvery other move is a relocation with a `(moved from Phase N)` note.\nThat includes the Team Server's other 7 rows, release-please, the Teams\nhalf of notification routing, the LoRA rows, Bedrock and the ecosystem\nrow.\n\n**References elsewhere** were updated in the files that cite open\nphases:\n- `CLAUDE.md`, `GEMINI.md`, `docs/README.md`, `SECURITY.md` and\n`SECURITY-INVARIANTS.md`.\n- `architecture.md`, `ecosystem-roadmap.md`, `schema-reference.md` and\nthe desktop smoke doc.\n- The nimbus-architecture skill and the docs site's HITL page.\n- The issue-template labels.\n- 3 gateway comments.\n\nThe spec and plan were reviewed and approved by Antigravity. They lived\non this branch only and are removed.\n\n`bun run preflight:fast` passes, including the markdown lint,\n`audit:doc-refs` and `audit:status-drift`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the roadmap to use phase numbers as the build order, with\nPhase 7 (Cost Pack) next and the team server planned for Phase 19.\n* Recorded S1–S4 as shipped and S5 as removed; revised phase\nassignments, roadmap entries, and cross-references across project\ndocumentation.\n* Updated the feature-request phase options and clarified that v0.1.0\nstill requires one-shot consent for each covered action. No runtime\nbehavior changed.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T09:35:51Z",
-          "tree_id": "b6187d92c75c62ed85bdf2ae1babf4ab53b532a5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b0a8d25fa55f1ab68586857e238ca235949ce8b5"
-        },
-        "date": 1795686216464,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.57933850000117,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.30623319999867,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.09261645000078,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0d31f1f9339a9f0da25b54278bc6711973e01186",
+          "message": "chore(deps): bring all packages and crates up to date (#2851)\n\nMoves every npm package and Rust crate to its newest usable version. Third-party versions are at least three days old.\n\n**What the updates bring**\n- `@mastra/core` 1.91: queued tool calls no longer run after a run was aborted, and one refused MCP call no longer aborts the others or is sent twice.\n- `undici` 8.14.1: thirteen vulnerabilities fixed. Libraries inside Nimbus use it, Nimbus's own requests do not.\n- Tauri 2.13, TypeScript 7.1.2, Biome 2.6.12 (116 files change in layout only), imapflow 2.15, hyparquet 1.35.\n\n**What the updates would have broken, fixed here**\n- imapflow 2.15 tells the mail server which operating system the client runs on. The IMAP client now passes `os: false`.\n- fast-check 5 always checks asynchronously, so an `assert` without `await` can never fail. All 22 property tests now await it, and each was made to fail once to prove it.\n- Tauri 2.13 deprecates the two-step tray icon calls, which our lint treats as an error. The icon and its macOS template style are now set in one call.\n- `cargo update` picked a `cargo-platform` that needs Rust 1.97. It stays at 0.3.3.\n\n**Held back after a new test** (reasons in `docs/CONTRIBUTING.md`): TypeScript 7 for the docs workspace and the `typescript-compiler-api` alias, msw 3, satteri 0.12.\n\n**Tests:** full suite, desktop app tests and build, docs build, Rust tests and clippy, `preflight:fast`, and a real run of the gateway and CLI from source on test data with a local model. Not run here: the macOS and Linux desktop builds, which the `ci:e2e-desktop` label turns on in CI.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T13:40:55+02:00",
+          "tree_id": "6e2f07c33428fdb34bc0a2d565c036cbd1da4fe7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0d31f1f9339a9f0da25b54278bc6711973e01186"
+        },
+        "date": 1798545262231,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 251.06179280000214,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 249.4015183000025,
             "unit": "ms"
           }
         ]
