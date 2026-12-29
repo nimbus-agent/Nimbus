@@ -39,7 +39,7 @@ const ALLOWED_LICENSES: ReadonlySet<string> = new Set([
   "Artistic-2.0",
 ]);
 
-const LIBVIPS_VERSION = "1.3.4";
+const LIBVIPS_VERSION = "1.3.5";
 const LIBVIPS_PLATFORMS = [
   "darwin-arm64",
   "darwin-x64",
@@ -57,8 +57,8 @@ const PACKAGE_OVERRIDES: ReadonlySet<string> = new Set([
   // sharp's prebuilt libvips native binaries are LGPL-3.0, dynamically linked
   // (not statically compiled into our AGPL code) — the standard, already-accepted
   // sharp arrangement. Version-pinned here so a bump is reviewed; sharp 0.35.3
-  // moved these from 1.2.4 to 1.3.2, 0.35.4 from 1.3.2 to 1.3.3, and 0.35.5 from
-  // 1.3.3 to 1.3.4 (still LGPL-3.0-or-later). The linkage model is what the
+  // moved these from 1.2.4 to 1.3.2, 0.35.4 from 1.3.2 to 1.3.3, 0.35.5 from 1.3.3
+  // to 1.3.4 and 0.35.6 to 1.3.5 (still LGPL-3.0-or-later). The linkage model is what the
   // exception rests on and it is unchanged by a patch bump: sharp still loads
   // libvips over runtime FFI, so LGPL §4d is satisfied the same way it was at 1.3.2.
   //
