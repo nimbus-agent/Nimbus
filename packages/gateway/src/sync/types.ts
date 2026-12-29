@@ -5,6 +5,7 @@ import type { ResolvedRunCredentials } from "../extensions/extension-credentials
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import type { ProviderRateLimiter } from "./rate-limiter.ts";
+import type { SyncProgress } from "./run-progress.ts";
 import type { SyncCapabilities } from "./sync-capabilities.ts";
 
 /**
@@ -351,4 +352,6 @@ export interface SyncStatus {
   healthRetryAfterMs?: number | null;
   depth: "metadata_only" | "summary" | "full";
   enabled: boolean;
+  /** Present while a sync of the service runs or waits for its turn. */
+  progress?: SyncProgress;
 }

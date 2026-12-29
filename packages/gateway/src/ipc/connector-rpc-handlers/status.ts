@@ -17,6 +17,16 @@ import {
 } from "../connector-rpc-shared.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
 
+/** The rows come from the database; what runs right now only the scheduler knows. */
+function withProgress(ctx: ConnectorRpcHandlerContext, rows: SyncStatus[]): SyncStatus[] {
+  const running = ctx.syncScheduler?.progress();
+  if (running === undefined || running.size === 0) return rows;
+  return rows.map((row) => {
+    const progress = running.get(row.serviceId);
+    return progress === undefined ? row : { ...row, progress };
+  });
+}
+
 export function handleConnectorListStatus(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
   const { rec, localIndex } = ctx;
   const filter =
@@ -31,7 +41,7 @@ export function handleConnectorListStatus(ctx: ConnectorRpcHandlerContext): Conn
   } else {
     list = localIndex.persistedConnectorStatuses();
   }
-  return { kind: "hit", value: list };
+  return { kind: "hit", value: withProgress(ctx, list) };
 }
 
 export function handleConnectorStatus(ctx: ConnectorRpcHandlerContext): ConnectorRpcHit {
@@ -41,7 +51,7 @@ export function handleConnectorStatus(ctx: ConnectorRpcHandlerContext): Connecto
   if (rows.length === 0) {
     throw new ConnectorRpcError(-32602, `Unknown connector: ${id}`);
   }
-  const row = rows[0];
+  const row = withProgress(ctx, rows)[0];
   if (row === undefined) {
     throw new ConnectorRpcError(-32602, `Unknown connector: ${id}`);
   }

@@ -30,13 +30,20 @@ type StubScheduler = ConnectorRpcHandlerContext["syncScheduler"];
 
 function makeStubScheduler(): {
   stub: StubScheduler;
-  calls: { forced: string[]; full: boolean[] };
+  calls: { forced: string[]; full: boolean[]; queued: [string, boolean][] };
 } {
-  const calls = { forced: [] as string[], full: [] as boolean[] };
+  const calls = {
+    forced: [] as string[],
+    full: [] as boolean[],
+    queued: [] as [string, boolean][],
+  };
   const stub = {
     async forceSync(id: string, opts?: { full?: boolean }): Promise<void> {
       calls.forced.push(id);
       calls.full.push(opts?.full === true);
+    },
+    enqueueForceSync(id: string, opts?: { full?: boolean }): void {
+      calls.queued.push([id, opts?.full === true]);
     },
   } as unknown as StubScheduler;
   return { stub, calls };
@@ -99,6 +106,26 @@ describe("handleConnectorSync", () => {
     expect(cleared).toBe(false);
     expect(calls.forced).toEqual(["github"]);
     expect(calls.full).toEqual([true]);
+  });
+
+  test("wait: false queues the sync, says it was accepted and does not wait for it", async () => {
+    const { stub: scheduler, calls } = makeStubScheduler();
+    const r = await handleConnectorSync(
+      buildCtx({ serviceId: "github", full: true, wait: false }, scheduler),
+    );
+    expect(r).toEqual({ kind: "hit", value: { ok: true, accepted: true } });
+    expect(calls).toEqual({ forced: [], full: [], queued: [["github", true]] });
+  });
+
+  test("wait: false refuses a rate-limited service as a waiting call does", async () => {
+    const { stub: scheduler, calls } = makeStubScheduler();
+    transitionHealth(fixture.localIndex.getDatabase(), "github", {
+      type: "rate_limited",
+      retryAfter: new Date(Date.now() + 600_000),
+    });
+    const call = handleConnectorSync(buildCtx({ serviceId: "github", wait: false }, scheduler));
+    await expect(call).rejects.toThrow("rate limited");
+    expect(calls.queued).toEqual([]);
   });
 
   for (const [service, account] of [

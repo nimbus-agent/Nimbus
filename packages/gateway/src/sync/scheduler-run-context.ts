@@ -2,6 +2,7 @@ import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
 import { reloadGuardOwnDomains } from "../guard/guard-context.ts";
 import { scheduleOwnAddressRefresh } from "../guard/own-address-refresh.ts";
 import { recordOwnAddress } from "../guard/own-domains.ts";
+import { observedContext, type ProgressHooks } from "./run-progress.ts";
 import { buildSyncCapabilities } from "./sync-capabilities.ts";
 import type { SyncContext, SyncRuntimeContext } from "./types.ts";
 
@@ -9,6 +10,8 @@ import type { SyncContext, SyncRuntimeContext } from "./types.ts";
 export type RunExtras = {
   readonly historyFloorMs?: number | undefined;
   readonly forced?: boolean | undefined;
+  /** Set for a sync run only, never for a targeted fetch. */
+  readonly progress?: ProgressHooks | undefined;
 };
 
 /**
@@ -38,7 +41,7 @@ export function buildServiceContext(
     // id space); an id outside it simply resolves no secrets, which is the fail-closed direction.
     serviceId as ConnectorServiceId,
   );
-  return {
+  const context: SyncContext = {
     ...ctx,
     ...caps,
     recordOwnAddress: (address, source) => {
@@ -57,4 +60,5 @@ export function buildServiceContext(
     ...(extras.historyFloorMs === undefined ? {} : { historyFloorMs: extras.historyFloorMs }),
     ...(extras.forced === true ? { forced: true } : {}),
   };
+  return extras.progress === undefined ? context : observedContext(context, extras.progress);
 }

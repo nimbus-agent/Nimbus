@@ -291,3 +291,26 @@ describe("withConfiguredInstance", () => {
     expect("instance" in (await statusFor("slack"))).toBe(false);
   });
 });
+
+describe("the progress of a running sync", () => {
+  const progress = { phase: "queued", queuedBehind: 2 };
+  const running = {
+    progress: () => new Map([["github", progress]]),
+  } as unknown as ConnectorRpcHandlerContext["syncScheduler"];
+
+  test("connector.status and connector.listStatus carry it for the service that runs", () => {
+    registerConnector("github");
+    registerConnector("slack");
+    const one = handleConnectorStatus({
+      ...buildCtx({ serviceId: "github" }),
+      syncScheduler: running,
+    });
+    expect(one.value).toMatchObject({ serviceId: "github", progress });
+    const all = handleConnectorListStatus({ ...buildCtx(undefined), syncScheduler: running });
+    const rows = all.value as { serviceId: string; progress?: unknown }[];
+    expect(rows.map((r) => [r.serviceId, r.progress])).toEqual([
+      ["github", progress],
+      ["slack", undefined],
+    ]);
+  });
+});
