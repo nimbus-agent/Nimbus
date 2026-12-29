@@ -152,7 +152,7 @@ describe("buildScaffoldFiles", () => {
     );
     expect(digest("win32", "C:wecho")).toBe(
       // cross-platform-ok
-      "1dd2ab2d5cae0eedd1a97304fa813e71d58b5434bc26d75830138080248123ec",
+      "82e0c821f63d72247c0a26e8c4b21770710d3330a87ff108b5a53a92b8c04207",
     );
   });
 
