@@ -105,7 +105,9 @@ function repairVecOrphans(db: Database): RepairOutcome {
     const done: string[] = [];
     if (total > 0) {
       dbRun(db, `UPDATE scheduler_state SET cursor = NULL`);
-      done.push(`deleted ${String(total)} orphaned vec row(s); reset all sync cursors`);
+      done.push(
+        `deleted ${String(total)} orphaned vec row(s); every connector now reads its source again from the start`,
+      );
     }
     if (detached > 0) {
       done.push(`detached ${String(detached)} conversation entries that had lost their vector`);
