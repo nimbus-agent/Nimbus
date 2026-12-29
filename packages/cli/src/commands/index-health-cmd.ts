@@ -1,12 +1,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { formatIndexHealth, type IndexHealthReport } from "./index-health-format.ts";
-
-function takeFlagValue(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) return undefined;
-  return args[i + 1];
-}
 
 /**
  * `nimbus index health` — the index quality report.
@@ -16,7 +11,7 @@ function takeFlagValue(args: string[], flag: string): string | undefined {
  */
 export async function runIndexHealth(client: IPCClient, args: string[]): Promise<void> {
   const json = args.includes("--json");
-  const raw = takeFlagValue(args, "--stale-days");
+  const raw = flagValueAfter(args, "--stale-days");
 
   const params: Record<string, unknown> = {};
   if (raw !== undefined) {

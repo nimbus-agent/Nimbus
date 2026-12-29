@@ -14,6 +14,7 @@ import {
   requireOwnerTerminal,
   type TtyState,
 } from "../lib/owner-terminal.ts";
+import { listOrNone } from "../lib/text-cells.ts";
 
 /**
  * Control outcomes. The two RUN limits stay in the 124-125 band the shell reserves for "the command
@@ -195,8 +196,6 @@ export interface ExecApprovalPrompt {
   readonly cwd: string;
 }
 
-const list = (v: readonly string[]): string => (v.length === 0 ? "none" : v.join(", "));
-
 /**
  * Render what the owner is being asked to approve.
  *
@@ -212,9 +211,9 @@ export function formatApprovalPrompt(p: ExecApprovalPrompt): string {
     p.codeBody,
     "",
     `  cwd:            ${p.cwd}`,
-    `  fs read:        ${list(p.grants.fsRead)}`,
-    `  fs write:       ${list(p.grants.fsWrite)}`,
-    `  network:        ${list(p.grants.network)}`,
+    `  fs read:        ${listOrNone(p.grants.fsRead)}`,
+    `  fs write:       ${listOrNone(p.grants.fsWrite)}`,
+    `  network:        ${listOrNone(p.grants.network)}`,
     `  time limit:     ${p.wallClockMs} ms`,
   ].join("\n");
 }

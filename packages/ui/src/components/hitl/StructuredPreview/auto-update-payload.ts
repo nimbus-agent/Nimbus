@@ -1,6 +1,7 @@
 /** An extension update or rollback payload, read field by field into what the preview draws. */
 
-import { asRecord, readStringArray, readStringField } from "../payload-read";
+import { stringsIn } from "../../../lib/json-object.ts";
+import { asRecord, readStringField } from "../payload-read";
 import { type PublisherBadge, readNotes, readPublisherBadge } from "./publisher";
 
 export type Permissions = { network: string[]; filesystem: { read: string[]; write: string[] } };
@@ -9,8 +10,8 @@ function readPermissions(v: unknown): Permissions {
   const rec = asRecord(v);
   const fs = asRecord(rec["filesystem"]);
   return {
-    network: readStringArray(rec["network"]),
-    filesystem: { read: readStringArray(fs["read"]), write: readStringArray(fs["write"]) },
+    network: stringsIn(rec["network"]),
+    filesystem: { read: stringsIn(fs["read"]), write: stringsIn(fs["write"]) },
   };
 }
 
@@ -155,7 +156,7 @@ function readNeeds(v: unknown): NeedView[] {
     const connector = readStringField(rec, "connector");
     const state = readStringField(rec, "state");
     if (connector === undefined || state === undefined || state === "met") return [];
-    return [{ connector, text: needText(state, readStringArray(rec["fix"])) }];
+    return [{ connector, text: needText(state, stringsIn(rec["fix"])) }];
   });
 }
 
@@ -169,17 +170,17 @@ export function readAutoUpdatePayload(details: Record<string, unknown>): AutoUpd
     needs: readNeeds(details["connectorRequirements"]),
     notes: readNotes(details),
     addedPermissions: {
-      network: readStringArray(added["network"]),
+      network: stringsIn(added["network"]),
       filesystem: {
-        read: readStringArray(addedFs["read"]),
-        write: readStringArray(addedFs["write"]),
+        read: stringsIn(addedFs["read"]),
+        write: stringsIn(addedFs["write"]),
       },
     },
     removedPermissions: {
-      network: readStringArray(removed["network"]),
+      network: stringsIn(removed["network"]),
       filesystem: {
-        read: readStringArray(removedFs["read"]),
-        write: readStringArray(removedFs["write"]),
+        read: stringsIn(removedFs["read"]),
+        write: stringsIn(removedFs["write"]),
       },
     },
   };

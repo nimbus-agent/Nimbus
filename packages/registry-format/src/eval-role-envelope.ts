@@ -1,13 +1,11 @@
+import { isObject } from "./is-object.ts";
+
 /**
  * The shared outer shape of every `__nimbus-eval` role document (the evaluation report and the
  * baseline both use it): `{ ok: false, error: { code, message } }` or `{ ok: true, extensionId,
  * version, ...payload }`. This reads only the envelope; the caller validates its own payload.
  * Pure: no Bun, no gateway imports.
  */
-export function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 export type EvalRoleEnvelope =
   | { kind: "error"; error: { code: string; message: string } }
   | { kind: "ok"; extensionId: string; version: string; raw: Record<string, unknown> };

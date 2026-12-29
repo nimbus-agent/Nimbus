@@ -1,6 +1,7 @@
 /** The read-only index tools of the MCP server, with the argument readers and search helpers they use. */
 
 import { z } from "zod";
+import { optBoolean, optNumber, optString } from "../../lib/json-fields.ts";
 import { parseSearchRankedResponse } from "../../lib/search-ranked-response.ts";
 import type { IpcCallable } from "../client-surface.ts";
 import { connectorStatusRows } from "../connector-status-rows.ts";
@@ -12,21 +13,6 @@ import {
   type ToolSpec,
 } from "../tool-runtime.ts";
 import { clampLimit, projectRankedItems } from "./project-items.ts";
-
-export function optString(o: Record<string, unknown>, k: string): string | undefined {
-  const v = o[k];
-  return typeof v === "string" ? v : undefined;
-}
-
-function optNumber(o: Record<string, unknown>, k: string): number | undefined {
-  const v = o[k];
-  return typeof v === "number" ? v : undefined;
-}
-
-function optBool(o: Record<string, unknown>, k: string): boolean | undefined {
-  const v = o[k];
-  return typeof v === "boolean" ? v : undefined;
-}
 
 /** Build index.searchRanked params, omitting undefined optionals so they don't appear in the request. */
 function searchParams(opts: {
@@ -115,7 +101,7 @@ export const INDEX_TOOL_SPECS: ToolSpec[] = [
             itemType: optString(args, "itemType"),
             service: optString(args, "service"),
             limit: clampLimit(optNumber(args, "limit")),
-            semantic: optBool(args, "semantic") !== false,
+            semantic: optBoolean(args, "semantic") !== false,
           }),
         ),
       ),

@@ -1,4 +1,5 @@
-import { isRecord, safeText, stamp } from "./safe";
+import { isRecord } from "../../lib/json-object.ts";
+import { safeText, stamp } from "./safe";
 
 /** What a finding says, in words: a headline and a line of figures. */
 export interface FindingText {

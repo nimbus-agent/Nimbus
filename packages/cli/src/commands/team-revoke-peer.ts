@@ -1,5 +1,6 @@
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
+import { finiteOrZero } from "../lib/json-fields.ts";
 import { readLine } from "../lib/read-line.ts";
 import { ownerCommandIo } from "./owner-command-io.ts";
 import type { PanicClient } from "./panic.ts";
@@ -71,10 +72,6 @@ function str(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-function num(v: unknown): number {
-  return typeof v === "number" && Number.isFinite(v) ? v : 0;
-}
-
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 function projectResult(v: unknown): RevokePeerResult {
@@ -82,9 +79,9 @@ function projectResult(v: unknown): RevokePeerResult {
   return {
     peerId: str(r["peerId"]),
     name: str(r["name"]),
-    grantsRevoked: num(r["grantsRevoked"]),
-    teamVaultGrantsRevoked: num(r["teamVaultGrantsRevoked"]),
-    delegationsRevoked: num(r["delegationsRevoked"]),
+    grantsRevoked: finiteOrZero(r["grantsRevoked"]),
+    teamVaultGrantsRevoked: finiteOrZero(r["teamVaultGrantsRevoked"]),
+    delegationsRevoked: finiteOrZero(r["delegationsRevoked"]),
     pairingRemoved: r["pairingRemoved"] === true,
     policyAnchorPinned: r["policyAnchorPinned"] === true,
   };

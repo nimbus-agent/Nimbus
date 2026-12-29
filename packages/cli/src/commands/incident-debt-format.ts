@@ -1,3 +1,4 @@
+import { flagValueAt } from "../lib/flag-parsing.ts";
 import { utcDay } from "../lib/utc-text.ts";
 
 export const DEBT_USAGE_LINE =
@@ -19,11 +20,6 @@ type Mutable = {
   minIncidents?: number;
   limit?: number;
 };
-
-function value(argv: readonly string[], i: number): string | undefined {
-  const v = argv[i + 1];
-  return v === undefined || v.startsWith("--") ? undefined : v;
-}
 
 function days(v: string): number | undefined {
   const m = /^(\d{1,4})d$/.exec(v);
@@ -59,7 +55,7 @@ export function parseDebtArgs(argv: readonly string[]): DebtArgs | undefined {
       continue;
     }
     const spec = PARSERS[a];
-    const v = value(argv, i);
+    const v = flagValueAt(argv, i);
     if (spec === undefined || v === undefined) return undefined;
     const n = spec[1](v);
     if (n === undefined) return undefined;

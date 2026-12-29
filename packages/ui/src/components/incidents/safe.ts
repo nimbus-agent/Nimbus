@@ -11,10 +11,6 @@ export function safeText(s: unknown, max = 300): string {
   return text.length > max ? `${text.slice(0, max)}...` : text;
 }
 
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
 /** A UTC timestamp to the second, or `unknown time` for a value no Date can hold. */
 export function stamp(atMs: number): string {
   return Number.isFinite(atMs) && Math.abs(atMs) < 8.64e15

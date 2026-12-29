@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requestAgentBrief } from "../lib/agent-brief-request.ts";
+import { optBoolean, optNumber, optString, stringOrEmpty } from "../lib/json-fields.ts";
 import { supportsNotifications } from "./client-surface.ts";
 import {
   type AdapterDeps,
@@ -55,26 +56,6 @@ interface AgentToolDef {
   readonly build: (args: Record<string, unknown>) => Record<string, unknown>;
 }
 
-function str(o: Record<string, unknown>, k: string): string {
-  const v = o[k];
-  return typeof v === "string" ? v : "";
-}
-
-function optNum(o: Record<string, unknown>, k: string): number | undefined {
-  const v = o[k];
-  return typeof v === "number" ? v : undefined;
-}
-
-function optStr(o: Record<string, unknown>, k: string): string | undefined {
-  const v = o[k];
-  return typeof v === "string" ? v : undefined;
-}
-
-function optBool(o: Record<string, unknown>, k: string): boolean | undefined {
-  const v = o[k];
-  return typeof v === "boolean" ? v : undefined;
-}
-
 function withOptional(
   base: Record<string, unknown>,
   extra: Record<string, unknown>,
@@ -95,7 +76,7 @@ const DEFS: readonly AgentToolDef[] = [
     description:
       "Explain why code is the way it is — six parallel lanes over the local relationship graph (authorship, PRs, incidents, decisions, discussions, adjacent code). Returns a markdown brief. `ref` is a repo-relative `path[:line]` or a bare symbol name resolved against indexed code symbols — not a PR URL.",
     schema: { ref: z.string(), line: z.number().int().positive().optional() },
-    build: (a) => withOptional({ ref: str(a, "ref") }, { line: optNum(a, "line") }),
+    build: (a) => withOptional({ ref: stringOrEmpty(a, "ref") }, { line: optNumber(a, "line") }),
   },
   {
     tool: "getCatchup",
@@ -110,7 +91,7 @@ const DEFS: readonly AgentToolDef[] = [
       service: z.string().min(1).max(MAX_SERVICE_LEN).optional(),
     },
     build: (a) =>
-      withOptional({}, { sinceMs: optNum(a, "sinceMs"), service: optStr(a, "service") }),
+      withOptional({}, { sinceMs: optNumber(a, "sinceMs"), service: optString(a, "service") }),
   },
   {
     tool: "findExpert",
@@ -123,7 +104,10 @@ const DEFS: readonly AgentToolDef[] = [
       limit: z.number().int().positive().max(MAX_EXPERT_LIMIT).optional(),
     },
     build: (a) =>
-      withOptional({ topicOrFile: str(a, "topicOrFile") }, { limit: optNum(a, "limit") }),
+      withOptional(
+        { topicOrFile: stringOrEmpty(a, "topicOrFile") },
+        { limit: optNumber(a, "limit") },
+      ),
   },
   {
     tool: "assessImpact",
@@ -132,7 +116,10 @@ const DEFS: readonly AgentToolDef[] = [
       "Answer 'if I change this, what breaks?' — reverse-dependency blast radius across services, dashboards, tests, docs and owners.",
     schema: { fileOrPrUrl: z.string(), depth: z.number().int().min(1).max(5).optional() },
     build: (a) =>
-      withOptional({ fileOrPrUrl: str(a, "fileOrPrUrl") }, { depth: optNum(a, "depth") }),
+      withOptional(
+        { fileOrPrUrl: stringOrEmpty(a, "fileOrPrUrl") },
+        { depth: optNumber(a, "depth") },
+      ),
   },
   {
     tool: "findConflicts",
@@ -140,7 +127,7 @@ const DEFS: readonly AgentToolDef[] = [
     description:
       "Warn of work-in-progress collisions before editing a file — paired teammates' recent pull requests, tickets and commits that name it, whether or not they are still open. Reaches the network beyond this machine.",
     schema: { file: z.string() },
-    build: (a) => ({ file: str(a, "file") }),
+    build: (a) => ({ file: stringOrEmpty(a, "file") }),
   },
   {
     tool: "findDecisions",
@@ -163,11 +150,11 @@ const DEFS: readonly AgentToolDef[] = [
       withOptional(
         {},
         {
-          sinceMs: optNum(a, "sinceMs"),
-          minConfidence: optNum(a, "minConfidence"),
-          service: optStr(a, "service"),
-          explain: optBool(a, "explain"),
-          limit: optNum(a, "limit"),
+          sinceMs: optNumber(a, "sinceMs"),
+          minConfidence: optNumber(a, "minConfidence"),
+          service: optString(a, "service"),
+          explain: optBoolean(a, "explain"),
+          limit: optNumber(a, "limit"),
         },
       ),
   },
@@ -177,7 +164,7 @@ const DEFS: readonly AgentToolDef[] = [
     description:
       "Team terminology as a queryable glossary, extracted from how the team actually writes. Returns one term's definition when `term` is given, otherwise lists the glossary.",
     schema: { term: z.string().optional(), limit: z.number().int().positive().optional() },
-    build: (a) => withOptional({}, { term: a["term"], limit: optNum(a, "limit") }),
+    build: (a) => withOptional({}, { term: a["term"], limit: optNumber(a, "limit") }),
   },
   {
     tool: "findOwners",
@@ -199,7 +186,8 @@ const DEFS: readonly AgentToolDef[] = [
       path: z.string().optional(),
       service: z.string().min(1).max(MAX_SERVICE_LEN).optional(),
     },
-    build: (a) => withOptional({}, { path: optStr(a, "path"), service: optStr(a, "service") }),
+    build: (a) =>
+      withOptional({}, { path: optString(a, "path"), service: optString(a, "service") }),
   },
   {
     tool: "getServiceExcellence",
@@ -215,9 +203,9 @@ const DEFS: readonly AgentToolDef[] = [
       withOptional(
         {},
         {
-          service: optStr(a, "service"),
-          team: optStr(a, "team"),
-          windowDays: optNum(a, "windowDays"),
+          service: optString(a, "service"),
+          team: optString(a, "team"),
+          windowDays: optNumber(a, "windowDays"),
         },
       ),
   },
@@ -227,7 +215,7 @@ const DEFS: readonly AgentToolDef[] = [
     description:
       "Ask paired teammates' gateways whether their Nimbus has mentioned a cloud resource, and how recently — a hint for whether it is still in use. Reaches the network beyond this machine.",
     schema: { resourceRef: z.string() },
-    build: (a) => ({ resourceRef: str(a, "resourceRef") }),
+    build: (a) => ({ resourceRef: stringOrEmpty(a, "resourceRef") }),
   },
   {
     tool: "getPeerContext",
@@ -235,7 +223,7 @@ const DEFS: readonly AgentToolDef[] = [
     description:
       "Ambient teammate context for a file, gathered from paired peers across the federation mesh. Reaches the network beyond this machine.",
     schema: { file: z.string() },
-    build: (a) => ({ file: str(a, "file") }),
+    build: (a) => ({ file: stringOrEmpty(a, "file") }),
   },
   {
     tool: "getTeamHuddle",

@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { isConsentShortcut } from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -43,11 +44,6 @@ export interface TriageArgs {
   readonly revoked?: boolean;
   readonly note?: string;
   readonly json: boolean;
-}
-
-/** `--yes`, `-y` and any spelling of `--script-consent-source`: a person approves, nothing else. */
-export function isConsentShortcut(a: string): boolean {
-  return a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
 }
 
 const VALUE_FLAGS: ReadonlySet<string> = new Set([

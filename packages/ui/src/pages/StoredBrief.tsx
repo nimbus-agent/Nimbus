@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
+import { BriefsBackLink } from "../components/BriefsBackLink.tsx";
 import { CopyMarkdownButton } from "../components/briefs/CopyMarkdownButton";
 import { PageHeader } from "../components/chrome/PageHeader";
 import { Markdown } from "../components/markdown/Markdown";
@@ -15,14 +16,6 @@ function narrow(v: unknown): FleetShowResult | null {
   const r = b as Partial<FleetBriefRow>;
   if (typeof r.id !== "string" || typeof r.agentMethod !== "string") return null;
   return { brief: r as FleetBriefRow };
-}
-
-function BackLink(): ReactNode {
-  return (
-    <Link to="/briefs" className="text-sm">
-      ← Briefs
-    </Link>
-  );
 }
 
 export function StoredBrief(): ReactNode {
@@ -72,7 +65,7 @@ function StoredBriefView({ id }: { readonly id: string }): ReactNode {
     <>
       <PageHeader title="Stored brief" />
       <div className="p-6 space-y-4">
-        <BackLink />
+        <BriefsBackLink />
         {body}
       </div>
     </>

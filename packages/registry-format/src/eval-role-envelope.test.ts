@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { isObject, parseEvalRoleEnvelope } from "./eval-role-envelope.ts";
+import { parseEvalRoleEnvelope } from "./eval-role-envelope.ts";
+import { isObject } from "./is-object.ts";
 
 describe("parseEvalRoleEnvelope", () => {
   test("reads the ok shape and keeps the whole object", () => {

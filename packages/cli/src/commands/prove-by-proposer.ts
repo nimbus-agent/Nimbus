@@ -6,6 +6,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
+import { isMethodNotFound } from "../lib/rpc-errors.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 
 export interface ProposerGroupView {
@@ -246,10 +247,6 @@ export function formatProposerProof(proof: ProposerProofView, proposer?: string)
     "You cannot conclude which program sent them, whether the remote service applied a write, anything an agent did with its own credentials, or anything that never reached the executor.",
   );
   return lines.join("\n");
-}
-
-function isMethodNotFound(e: unknown): boolean {
-  return typeof e === "object" && e !== null && "code" in e && e.code === -32601;
 }
 
 /** Run the report on an open connection; sets exit code 1 when the proof is indeterminate. */

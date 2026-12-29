@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { cell } from "../lib/text-cells.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 /** "1 clip" / "N clips" — singular-safe count label. */
@@ -140,12 +141,6 @@ export function parseLimit(raw: string | undefined): number {
   return Number.isSafeInteger(n) && n > 0 ? Math.min(1000, n) : 50;
 }
 
-/** Truncate (with an ellipsis) then right-pad to a fixed column width. */
-function truncPad(s: string, width: number): string {
-  const t = s.length > width ? `${s.slice(0, width - 1)}…` : s;
-  return t.padEnd(width);
-}
-
 /**
  * `YYYY-MM-DD HH:MM` in UTC. A stored time no `Date` can hold (the gateway refuses one now, but an
  * index can still carry it) reads as unknown: `toISOString` throws on it, and one bad row used to
@@ -161,11 +156,11 @@ export function formatClipList(clips: ClipListEntry[], tag: string | undefined):
   if (clips.length === 0) {
     return tag === undefined ? "No clips saved yet." : `No clips match tag "${tag}".`;
   }
-  const header = `${"CLIPPED".padEnd(16)}  ${truncPad("TITLE", 32)}  ${truncPad("TAGS", 16)}  URL`;
+  const header = `${"CLIPPED".padEnd(16)}  ${cell("TITLE", 32)}  ${cell("TAGS", 16)}  URL`;
   const rows = clips.map((c) => {
     const when = clippedWhen(c.clippedAt);
     const tags = c.tags.length > 0 ? c.tags.join(", ") : "-";
-    return `${when.padEnd(16)}  ${truncPad(c.title, 32)}  ${truncPad(tags, 16)}  ${c.url ?? ""}`.trimEnd();
+    return `${when.padEnd(16)}  ${cell(c.title, 32)}  ${cell(tags, 16)}  ${c.url ?? ""}`.trimEnd();
   });
   // Disclose partial indexing as a footnote rather than a column: the loss is
   // rare, and widening the fixed-width layout for it would cost every row. A

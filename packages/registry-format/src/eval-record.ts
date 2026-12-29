@@ -23,6 +23,7 @@ import {
   parseEvalSuite,
   refuse,
 } from "./eval-suite.ts";
+import { hasOnlyKeys } from "./is-object.ts";
 
 export const EVAL_RECORD_INPUTS_FORMAT = 1;
 export const MAX_EVAL_RECORD_INPUTS_BYTES = 1024 * 1024;
@@ -271,10 +272,6 @@ export type EvalRecordDocument =
 
 const DOC_ID_MAX = 256;
 const DOC_MESSAGE_MAX = 1000;
-
-function hasOnlyKeys(o: Record<string, unknown>, allowed: readonly string[]): boolean {
-  return Object.keys(o).every((k) => allowed.includes(k));
-}
 
 function parseSkipped(raw: unknown): EvalRecordSkip[] | null {
   if (!Array.isArray(raw) || raw.length > MAX_EVAL_CASES) return null;

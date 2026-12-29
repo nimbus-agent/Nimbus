@@ -15,18 +15,13 @@ import {
   type RegistryConfig,
   RegistryError,
 } from "@nimbus-dev/registry-format";
+import { stringOrEmpty } from "./json-fields.ts";
 
 /** A registry with no `nimbus-registry.json` uses today's rules: no namespace required. */
 export const DEFAULT_REGISTRY_CONFIG: RegistryConfig = {
   format: 1,
   requirePublisherNamespace: false,
 };
-
-/** A string field of the package's inner manifest, or "" so the validator reports the real problem. */
-function innerField(manifest: Record<string, unknown>, key: string): string {
-  const v = manifest[key];
-  return typeof v === "string" ? v : "";
-}
 
 /** `publish-request.json` for the manifest in `inner`, as it is committed. */
 function publishRequestBytes(
@@ -86,8 +81,8 @@ export async function buildPublishCandidate(
       `package could not be read: ${(e as Error).message}`,
     );
   }
-  const id = innerField(inner.manifest, "id");
-  const version = innerField(inner.manifest, "version");
+  const id = stringOrEmpty(inner.manifest, "id");
+  const version = stringOrEmpty(inner.manifest, "version");
   return {
     dirId: id,
     dirVersion: version,

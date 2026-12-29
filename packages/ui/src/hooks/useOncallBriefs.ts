@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { JsonRpcNotification, PushedBriefGet, PushedBriefList } from "../ipc/types";
+import { isRecord } from "../lib/json-object.ts";
 
 export interface OncallBriefsState {
   readonly list: PushedBriefList | null;
@@ -16,10 +17,6 @@ export function useOncallBriefs(): OncallBriefsState {
   const v = useContext(OncallBriefsContext);
   if (v === null) throw new Error("useOncallBriefs must be used inside <OncallBriefsProvider>");
   return v;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 /** `null` = not a pushed-brief event. A match with an unusable payload carries a null id. */

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import {
   buildFormModel,
   collectParams,
@@ -11,6 +11,7 @@ import {
 } from "../briefs/brief-form";
 import { isPastDeadline } from "../briefs/brief-runs";
 import { DESKTOP_EXCLUDED_AGENTS } from "../briefs/pack-sections";
+import { BriefsBackLink } from "../components/BriefsBackLink.tsx";
 import { CopyMarkdownButton } from "../components/briefs/CopyMarkdownButton";
 import { PageHeader } from "../components/chrome/PageHeader";
 import { Markdown } from "../components/markdown/Markdown";
@@ -26,20 +27,12 @@ const CLI_COMMAND: Readonly<Record<string, string>> = {
 const INPUT_CLASS =
   "border border-[var(--color-border)] rounded px-2 py-1 bg-[var(--color-surface)] text-sm";
 
-function BackLink(): ReactNode {
-  return (
-    <Link to="/briefs" className="text-sm">
-      ← Briefs
-    </Link>
-  );
-}
-
 function Shell({ children }: { readonly children: ReactNode }): ReactNode {
   return (
     <>
       <PageHeader title="Brief" />
       <div className="p-6 space-y-3">
-        <BackLink />
+        <BriefsBackLink />
         {children}
       </div>
     </>
@@ -138,7 +131,7 @@ function BriefRunView({ agent }: { readonly agent: CatalogAgent }): ReactNode {
     <>
       <PageHeader title={agent.displayName} />
       <div className="p-6 space-y-4">
-        <BackLink />
+        <BriefsBackLink />
         <p className="text-sm text-[var(--color-fg-muted)]">{agent.description}</p>
         {FEDERATED_AGENTS.has(agent.name) && <p className="text-sm">Asks your paired peers.</p>}
         <form

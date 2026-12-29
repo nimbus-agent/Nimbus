@@ -23,6 +23,7 @@
 import { codeUnitCompare } from "./code-unit-compare.ts";
 import { RegistryError } from "./errors.ts";
 import { publisherKeyFingerprint } from "./fingerprint.ts";
+import { isObject } from "./is-object.ts";
 import { admitPublisherStatements } from "./publisher-statements.ts";
 import {
   alreadyCarried,
@@ -100,9 +101,6 @@ const PUBLISHER_FILE_KEYS = ["publisherId", "keys", "github"] as const;
 function invalid(detail: string): RegistryError {
   return new RegistryError("ERR_TRUST_STATEMENT_INVALID", detail);
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** `dir/<name>.json` → `<name>`, or `undefined` for any other shape. */
 function baseName(path: string, dir: string): string | undefined {

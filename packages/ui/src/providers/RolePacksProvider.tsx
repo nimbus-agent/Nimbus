@@ -3,10 +3,7 @@ import { packSections } from "../briefs/pack-sections";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import { RolePacksContext, type RolePacksState } from "../hooks/useRolePacks";
 import type { CatalogListResult, PackListResult } from "../ipc/types";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
+import { isRecord } from "../lib/json-object.ts";
 
 /** Shallow: an answer that is not this shape counts as "nothing usable yet". */
 function asPackList(v: unknown): PackListResult | null {

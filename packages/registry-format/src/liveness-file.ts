@@ -19,6 +19,7 @@ import { MAX_EVAL_CASES } from "./caps.ts";
 import { privateKeyFromSeed } from "./ed25519-seed.ts";
 import { RegistryError } from "./errors.ts";
 import { type EvalBaseline, parseEvalBaseline } from "./eval-baseline.ts";
+import { hasOnlyKeys, isObject } from "./is-object.ts";
 import { decodeJsonFile } from "./json-file.ts";
 
 export const LIVENESS_FILE = "liveness.json";
@@ -184,20 +185,12 @@ export function signLivenessFile(
   });
 }
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function onlyKeys(o: Record<string, unknown>, allowed: readonly string[]): boolean {
-  return Object.keys(o).every((k) => allowed.includes(k));
-}
-
 function isCount(v: unknown, min: number, max: number): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 }
 
 function readHosts(raw: unknown): { declared: number; answered: number } {
-  if (!isObject(raw) || !onlyKeys(raw, ["declared", "answered"])) throw invalid("hosts");
+  if (!isObject(raw) || !hasOnlyKeys(raw, ["declared", "answered"])) throw invalid("hosts");
   const declared = raw["declared"];
   if (!isCount(declared, 1, MAX_HOSTS)) throw invalid("hosts.declared");
   const answered = raw["answered"];
@@ -211,13 +204,13 @@ function readTests(
   if (!isObject(raw)) throw invalid("tests");
   if (Object.hasOwn(raw, "failure")) {
     const failure = raw["failure"];
-    if (!onlyKeys(raw, ["failure"])) throw invalid("tests");
+    if (!hasOnlyKeys(raw, ["failure"])) throw invalid("tests");
     if (!(LIVENESS_TEST_FAILURES as readonly unknown[]).includes(failure)) {
       throw invalid("tests.failure");
     }
     return { failure: failure as LivenessTestFailure };
   }
-  if (!onlyKeys(raw, ["cases", "passed"])) throw invalid("tests");
+  if (!hasOnlyKeys(raw, ["cases", "passed"])) throw invalid("tests");
   const cases = raw["cases"];
   if (!isCount(cases, 1, MAX_EVAL_CASES)) throw invalid("tests.cases");
   const passed = raw["passed"];
@@ -238,7 +231,7 @@ function readBaseline(raw: unknown): EvalBaseline {
 
 /** One entry, strictly. Throws `ERR_LIVENESS_INVALID`; a baseline refusal is rethrown as that code. */
 export function parseLivenessEntry(raw: unknown): LivenessEntry {
-  if (!isObject(raw) || !onlyKeys(raw, ["checkedAt", "hosts", "tests", "baseline"])) {
+  if (!isObject(raw) || !hasOnlyKeys(raw, ["checkedAt", "hosts", "tests", "baseline"])) {
     throw invalid("entry");
   }
   const checkedAt = raw["checkedAt"];

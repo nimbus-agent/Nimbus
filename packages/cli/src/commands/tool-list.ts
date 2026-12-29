@@ -1,7 +1,6 @@
 import { stringArrayOrEmpty } from "../lib/approval-broadcast.ts";
 import { asRecord } from "../lib/json-object.ts";
-
-const list = (v: readonly string[]): string => (v.length === 0 ? "none" : v.join(", "));
+import { listOrNone } from "../lib/text-cells.ts";
 
 /** One `toolgen.list` entry, mirroring the gateway's `toListEntry` wire shape. Never a credential. */
 export interface ToolListEntry {
@@ -76,7 +75,7 @@ export function renderToolList(entries: readonly ToolListEntry[]): string {
       const health = healthSuffix(e);
       return (
         `  ${e.toolId}  ${e.toolName} — ${e.description}  (${kind})${health}\n` +
-        `      hosts: ${list(e.approvedHosts)}  credential hosts: ${list(e.credentialHosts)}  approved: ${when}`
+        `      hosts: ${listOrNone(e.approvedHosts)}  credential hosts: ${listOrNone(e.credentialHosts)}  approved: ${when}`
       );
     })
     .join("\n")}\n`;

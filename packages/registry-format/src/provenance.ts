@@ -16,6 +16,8 @@
  *   without it is provenance with no bundle.
  */
 
+import { isObject } from "./is-object.ts";
+
 /** `owner/repo` as GitHub allows them. */
 export const REPOSITORY_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 
@@ -46,9 +48,6 @@ export interface VersionProvenance {
   /** When the registry verified it (the sign run's commit time). */
   readonly verifiedAt: string;
 }
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** The manifest's `repository` when it is a well-formed `owner/repo`; anything else is absent. */
 export function readManifestRepository(rawManifest: unknown): string | undefined {

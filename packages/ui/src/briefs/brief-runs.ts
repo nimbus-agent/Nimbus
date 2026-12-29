@@ -1,4 +1,5 @@
 import type { JsonRpcNotification } from "../ipc/types";
+import { isRecord } from "../lib/json-object.ts";
 
 export const RUNS_PER_AGENT = 5;
 export const EARLY_BUFFER_MAX = 20;
@@ -25,10 +26,6 @@ export type BriefRunsState = {
 
 export function emptyBriefRuns(): BriefRunsState {
   return { runs: new Map(), byAgent: {}, early: [] };
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 export function parseBriefNotification(

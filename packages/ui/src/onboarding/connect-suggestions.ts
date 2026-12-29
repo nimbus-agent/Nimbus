@@ -1,4 +1,6 @@
 // What the Connect step offers (role packs P5): `catalog.list`'s `suggestedConnectors` — the active
+
+import { isRecord } from "../lib/json-object.ts";
 // packs' suggestions, or the gateway's neutral default — each with how it signs in.
 
 export type SignIn = "browser" | "atlassian" | "token" | "terminal";
@@ -19,10 +21,6 @@ export const FALLBACK_SUGGESTIONS = [
   "github",
   "linear",
 ] as const;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 function isSignIn(v: unknown): v is SignIn {
   return v === "browser" || v === "atlassian" || v === "token" || v === "terminal";

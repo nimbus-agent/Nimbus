@@ -1,6 +1,7 @@
 /** Wire-shape parsing + rendering for `nimbus captures`. Every agent-supplied string is stripped. */
 
 import { requireRecord } from "../lib/json-object.ts";
+import { cell } from "../lib/text-cells.ts";
 
 export interface CaptureSummaryView {
   id: string;
@@ -196,11 +197,6 @@ function stateCell(r: CaptureSummaryView, now: number): string {
     return `exp ${until(r.expiresAt, now)}`;
   }
   return r.state;
-}
-
-export function cell(s: string, w: number): string {
-  const t = s.length > w ? `${s.slice(0, w - 1)}…` : s;
-  return t.padEnd(w);
 }
 
 export function formatCaptureTable(rows: CaptureSummaryView[], now: number): string {

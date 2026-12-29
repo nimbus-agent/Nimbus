@@ -1,7 +1,7 @@
 /** The argv grammar of `nimbus team`: one parser per subcommand, each with its own usage line. */
 
 import { isIPv6 } from "node:net";
-
+import { flagValueAfter } from "../../lib/flag-parsing.ts";
 import type { TeamCommand } from "./types.ts";
 
 function collectFilters(args: string[]): Array<{ kind: string; value: string }> {
@@ -129,19 +129,14 @@ function parseVault(rest: string[]): TeamCommand {
   throw new Error("Usage: nimbus team vault [put|grant|revoke|list] ...");
 }
 
-function flagValue(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  return i >= 0 ? args[i + 1] : undefined;
-}
-
 function parseInvoke(rest: string[]): TeamCommand {
   const [peerId, entry, toolId] = [rest[0], rest[1], rest[2]];
   if (!peerId || !entry || !toolId)
     throw new Error(
       'Usage: nimbus team invoke <peerId> <entry> <toolId> --purpose "<why>" [--args <json>]',
     );
-  const purpose = flagValue(rest, "--purpose") ?? "";
-  const argsRaw = flagValue(rest, "--args");
+  const purpose = flagValueAfter(rest, "--purpose") ?? "";
+  const argsRaw = flagValueAfter(rest, "--args");
   let args: unknown = {};
   if (argsRaw !== undefined) {
     try {
@@ -155,8 +150,8 @@ function parseInvoke(rest: string[]): TeamCommand {
 
 function parseDelegate(rest: string[]): TeamCommand {
   const delegatePeer = rest[0];
-  const scope = flagValue(rest, "--scope");
-  const expiresRaw = flagValue(rest, "--expires");
+  const scope = flagValueAfter(rest, "--scope");
+  const expiresRaw = flagValueAfter(rest, "--expires");
   const colon = typeof scope === "string" ? scope.indexOf(":") : -1;
   if (!delegatePeer || typeof scope !== "string" || colon <= 0 || expiresRaw === undefined) {
     throw new Error("Usage: nimbus team delegate <peerId> --scope kind:value --expires <seconds>");
@@ -178,8 +173,8 @@ function parseAudit(rest: string[]): TeamCommand {
   if (!namespace || namespace.startsWith("--")) {
     throw new Error('Usage: nimbus team audit <namespace> [--purpose "<why>"] [--since <unixMs>]');
   }
-  const purpose = flagValue(rest, "--purpose") ?? "team-audit";
-  const sinceRaw = flagValue(rest, "--since");
+  const purpose = flagValueAfter(rest, "--purpose") ?? "team-audit";
+  const sinceRaw = flagValueAfter(rest, "--since");
   let sinceMs = 0;
   if (sinceRaw !== undefined) {
     sinceMs = Number.parseInt(sinceRaw, 10);
@@ -190,7 +185,7 @@ function parseAudit(rest: string[]): TeamCommand {
 }
 
 function parsePurge(rest: string[]): TeamCommand {
-  const externalId = flagValue(rest, "--user");
+  const externalId = flagValueAfter(rest, "--user");
   if (typeof externalId !== "string" || externalId.length === 0) {
     throw new Error("Usage: nimbus team purge --user <externalId> [--yes]");
   }
@@ -235,7 +230,7 @@ export function parseTeamArgs(argv: string[]): TeamCommand {
         kind: "respond",
         requestId,
         approved: sub === "approve",
-        as: flagValue(rest, "--as") ?? "self",
+        as: flagValueAfter(rest, "--as") ?? "self",
       };
     }
     default:

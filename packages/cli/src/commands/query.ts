@@ -1,3 +1,4 @@
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import {
   formatBatchCaveat,
   formatGapLine,
@@ -9,14 +10,6 @@ import {
 } from "../lib/negation-output.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
-
-function takeFlag(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) {
-    return undefined;
-  }
-  return args[i + 1];
-}
 
 /**
  * Mirrors `CORRELATION_WINDOW_MS` (`packages/gateway/src/graph/graph-populator.ts`,
@@ -189,7 +182,7 @@ export async function runQuery(args: string[]): Promise<void> {
     return;
   }
 
-  const sql = takeFlag(args, "--sql");
+  const sql = flagValueAfter(args, "--sql");
   const wantJson = args.includes("--json");
   const pretty = args.includes("--pretty");
   const at = parseAtFlag(args);
@@ -207,15 +200,15 @@ export async function runQuery(args: string[]): Promise<void> {
     return;
   }
 
-  const service = takeFlag(args, "--service");
+  const service = flagValueAfter(args, "--service");
   if (service === undefined || service === "") {
     throw new Error("Missing --service (or use --sql for guarded SELECT)");
   }
-  const type = takeFlag(args, "--type");
-  const sinceRaw = takeFlag(args, "--since");
-  const limitRaw = takeFlag(args, "--limit");
+  const type = flagValueAfter(args, "--type");
+  const sinceRaw = flagValueAfter(args, "--since");
+  const limitRaw = flagValueAfter(args, "--limit");
   const notTouchingRequested = args.includes("--not-touching");
-  const notTouchingRaw = takeFlag(args, "--not-touching");
+  const notTouchingRaw = flagValueAfter(args, "--not-touching");
   const noDownstreamIncident = args.includes("--no-downstream-incident");
   const explainRequested = args.includes("--explain");
   const limit = limitRaw === undefined ? Number.NaN : Number.parseInt(limitRaw, 10);
@@ -271,7 +264,7 @@ function parseAtFlag(args: string[]): string | undefined {
   if (!args.includes("--at")) {
     return undefined;
   }
-  const raw = takeFlag(args, "--at");
+  const raw = flagValueAfter(args, "--at");
   if (raw === undefined || raw.trim() === "" || raw.startsWith("--")) {
     throw new Error("--at needs a time (e.g. 2026-11-11T09:00, yesterday-09:00, -2h)");
   }

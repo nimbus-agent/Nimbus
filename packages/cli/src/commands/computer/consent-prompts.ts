@@ -6,8 +6,7 @@ import {
   type RespondToApproval,
   stringArrayOrEmpty,
 } from "../../lib/approval-broadcast.ts";
-
-const list = (v: readonly string[]): string => (v.length === 0 ? "none" : v.join(", "));
+import { listOrNone } from "../../lib/text-cells.ts";
 
 /**
  * Render a millisecond duration as a human-scaled string (e.g. `90000` -> `"1m 30s"`). Used
@@ -90,8 +89,8 @@ export function formatEnvelopePrompt(p: EnvelopePromptInput): string {
     "=== Open a computer-use session? ===",
     `  session:        ${p.sessionId}`,
     "  lane:           browser",
-    `  navigate to:    ${list(p.navigateOrigins)}`,
-    `  scripts reach:  ${list(p.scriptOrigins)}`,
+    `  navigate to:    ${listOrNone(p.navigateOrigins)}`,
+    `  scripts reach:  ${listOrNone(p.scriptOrigins)}`,
     ...bounds,
   ].join("\n");
 }

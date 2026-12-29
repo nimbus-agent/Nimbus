@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext } from "react";
 import type { JsonRpcNotification } from "../ipc/types";
+import { isRecord } from "../lib/json-object.ts";
 import { useIpcQuery } from "./useIpcQuery";
 import { useIpcSubscription } from "./useIpcSubscription";
 
@@ -44,10 +45,6 @@ export interface ApprovalsState {
 export const ApprovalsContext = createContext<ApprovalsState | null>(null);
 
 const EVERY_MS = 60_000;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 /** Shallow, like `asCaptureList`; `null` = nothing usable yet. */
 export function asProposals(v: unknown): readonly Proposal[] | null {

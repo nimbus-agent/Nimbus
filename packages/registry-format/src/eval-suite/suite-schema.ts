@@ -9,6 +9,7 @@ import {
 } from "../caps.ts";
 import { codeUnitCompare } from "../code-unit-compare.ts";
 import { RegistryError } from "../errors.ts";
+import { isObject } from "../is-object.ts";
 import { EVALS_DIR } from "../package-set.ts";
 
 export const EVAL_SUITE_FORMAT = 1;
@@ -96,7 +97,7 @@ type RawObject = Record<string, unknown> & {
 };
 
 export function isPlainObject(v: unknown): v is RawObject {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
+  return isObject(v);
 }
 
 export function assertKeys(

@@ -3,9 +3,7 @@
  * shape rules only. What a pack may SET is the gateway's call (`config/pack-settable.ts` checks
  * `defaults`), and whether a listed connector, agent or member is acceptable is checked there too.
  */
-import { createHash } from "node:crypto";
-// NOSONAR S1874: the same deprecated export `index-format.ts` signs with, for the same reason.
-import { canonicalize } from "@nimbus-dev/sdk"; // NOSONAR S1874
+import { canonicalDigest } from "./canonical-digest.ts";
 
 import { MAX_ROLE_PACK_DEFAULTS_BYTES, MAX_ROLE_PACK_MANIFEST_BYTES } from "./caps.ts";
 import { RegistryError } from "./errors.ts";
@@ -183,5 +181,5 @@ export function parseRolePackManifest(text: string): RolePackManifest {
 
 /** SHA-256 hex over the canonical JSON of the parsed manifest: formatting and key order never count. */
 export function rolePackDigest(m: RolePackManifest): string {
-  return createHash("sha256").update(canonicalize(m)).digest("hex"); // NOSONAR S1874
+  return canonicalDigest(m);
 }

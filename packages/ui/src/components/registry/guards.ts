@@ -1,5 +1,5 @@
 import type { RegistryInfoResult, RegistryListResult, RegistrySearchResult } from "../../ipc/types";
-import { isRecord } from "../incidents/safe";
+import { isRecord } from "../../lib/json-object.ts";
 
 /**
  * Shallow reply checks for the three renderer-callable registry reads. The gateway's own tests pin

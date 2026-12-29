@@ -10,6 +10,7 @@ import {
   type EvalRubricKind,
   jsonDepth,
 } from "./eval-suite.ts";
+import { isObject } from "./is-object.ts";
 
 export const EVAL_SCORER_VERSION = 1;
 
@@ -52,10 +53,6 @@ interface Verdict {
 
 const PASS: Verdict = { pass: true, reason: null };
 const fail = (reason: string): Verdict => ({ pass: false, reason });
-
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 // Unknown `$type` names never reach here: the parser (eval-suite.ts checkTypeMarkers) rejects them.
 function matchesTypeMarker(type: unknown, value: unknown): boolean {

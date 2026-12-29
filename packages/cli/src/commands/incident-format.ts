@@ -1,3 +1,4 @@
+import { flagValueAt } from "../lib/flag-parsing.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { utcMinute, utcSecond } from "../lib/utc-text.ts";
 import { DEBT_USAGE_LINE, type DebtArgs, parseDebtArgs } from "./incident-debt-format.ts";
@@ -74,11 +75,6 @@ type ListFlags = {
   limit?: number;
 };
 
-function takeValue(argv: readonly string[], i: number): string | undefined {
-  const v = argv[i + 1];
-  return v === undefined || v.startsWith("--") ? undefined : v;
-}
-
 const LIST_SWITCHES: ReadonlySet<string> = new Set(["--json", "--open", "--cascade"]);
 const LIST_VALUE_FLAGS: ReadonlySet<string> = new Set(["--service", "--source", "--limit"]);
 
@@ -109,7 +105,7 @@ function parseListFlags(argv: readonly string[]): { json: boolean; flags: ListFl
       if (seen.has(a)) return undefined;
       seen.add(a);
     } else if (LIST_VALUE_FLAGS.has(a)) {
-      const v = takeValue(argv, i);
+      const v = flagValueAt(argv, i);
       if (v === undefined || !takeListValue(flags, a, v)) return undefined;
       i += 1;
     } else {
@@ -192,7 +188,7 @@ function takeInvestigateToken(
   }
   if (a === "--live-budget") {
     if (st.liveBudget !== undefined) return undefined;
-    st.liveBudget = parseLiveBudget(takeValue(rest, i));
+    st.liveBudget = parseLiveBudget(flagValueAt(rest, i));
     return st.liveBudget === undefined ? undefined : i + 1;
   }
   if (a.startsWith("--") || st.id !== undefined) return undefined;
@@ -249,7 +245,7 @@ function takeTimelineToken(
   }
   if (a === "--version") {
     if (st.version !== undefined) return undefined;
-    st.version = parseVersionValue(takeValue(rest, i));
+    st.version = parseVersionValue(flagValueAt(rest, i));
     return st.version === undefined ? undefined : i + 1;
   }
   if (a.startsWith("--") || st.id !== undefined) return undefined;

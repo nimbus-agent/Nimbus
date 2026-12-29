@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:ec04152502afbd081b9970a0a96fb219bd14f00a3cd96594303847e5b2454dba
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:4e67f94104086c53e88c993f0480867befb37ad2caa8d8a85abe0befab254f01
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4467,12 +4467,19 @@ class RegistryError extends Error {
   }
 }
 
+// ../../registry-format/src/is-object.ts
+function isObject(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+function hasOnlyKeys(o, allowed) {
+  return Object.keys(o).every((k) => allowed.includes(k));
+}
+
 // ../../registry-format/src/author-metadata.ts
 var MAX_FUNDING_ENTRIES = 8;
 var MAX_FUNDING_LABEL_CHARS = 64;
 var MAX_FUNDING_URL_CHARS = 2048;
 var MAX_LICENSE_CHARS = 128;
-var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var invalid = (reason) => ({
   kind: "invalid",
   reason
@@ -4679,9 +4686,6 @@ function parseContractVersions(value) {
   return [...seen];
 }
 // ../../registry-format/src/eval-role-envelope.ts
-function isObject2(v) {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 function parseEvalRoleEnvelope(text) {
   let raw;
   try {
@@ -4689,11 +4693,11 @@ function parseEvalRoleEnvelope(text) {
   } catch {
     return null;
   }
-  if (!isObject2(raw))
+  if (!isObject(raw))
     return null;
   if (raw["ok"] === false) {
     const e = raw["error"];
-    if (isObject2(e) && typeof e["code"] === "string" && typeof e["message"] === "string") {
+    if (isObject(e) && typeof e["code"] === "string" && typeof e["message"] === "string") {
       return { kind: "error", error: { code: e["code"], message: e["message"] } };
     }
     return null;
@@ -4717,7 +4721,7 @@ function isFailure(v) {
   return EVAL_BASELINE_FAILURES.includes(v);
 }
 function parseEvalBaseline(raw) {
-  if (!isObject2(raw))
+  if (!isObject(raw))
     throw bad("baseline must be an object");
   const passed = raw["passed"];
   if (typeof passed !== "boolean")
@@ -4865,10 +4869,10 @@ var MAX_EVAL_RECORD_INPUTS_BYTES = 1024 * 1024;
 var SCALAR_TYPES = new Set(["string", "number", "boolean"]);
 // ../../registry-format/src/eval-role-document.ts
 function isResult(v) {
-  return isObject2(v) && typeof v["suite"] === "string" && typeof v["case"] === "string" && typeof v["rubric"] === "string" && typeof v["pass"] === "boolean" && (v["reason"] === null || typeof v["reason"] === "string");
+  return isObject(v) && typeof v["suite"] === "string" && typeof v["case"] === "string" && typeof v["rubric"] === "string" && typeof v["pass"] === "boolean" && (v["reason"] === null || typeof v["reason"] === "string");
 }
 function parseEvalReport(raw) {
-  if (!isObject2(raw) || !Array.isArray(raw["results"]))
+  if (!isObject(raw) || !Array.isArray(raw["results"]))
     return null;
   if (!raw["results"].every(isResult))
     return null;
@@ -5944,13 +5948,10 @@ function parseDependencyObject(depId, o) {
     ...typeof fp === "string" ? { rootKeyFingerprint: fp.toLowerCase() } : {}
   };
 }
-function isPlainObject2(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 function parseDependsOn(value) {
   if (value === undefined)
     return;
-  if (!isPlainObject2(value)) {
+  if (!isObject(value)) {
     throw new Error("extension manifest dependsOn must be an object");
   }
   const out = {};
@@ -5958,7 +5959,7 @@ function parseDependsOn(value) {
     if (depId.trim() === "") {
       throw new Error("extension manifest dependsOn keys must be non-empty strings");
     }
-    out[depId] = isPlainObject2(spec) ? parseDependencyObject(depId, spec) : { range: parseDependencyRange(depId, spec, `dependsOn.${depId}`) };
+    out[depId] = isObject(spec) ? parseDependencyObject(depId, spec) : { range: parseDependencyRange(depId, spec, `dependsOn.${depId}`) };
   }
   return Object.keys(out).length === 0 ? undefined : out;
 }
@@ -6010,7 +6011,7 @@ function parseRequires(value) {
 function grantsAnyPermission(raw) {
   if (raw === undefined)
     return false;
-  if (!isPlainObject2(raw))
+  if (!isObject(raw))
     return true;
   const isEmptyList = (v) => v === undefined || Array.isArray(v) && v.length === 0;
   if (!isEmptyList(raw["network"]))
@@ -6018,7 +6019,7 @@ function grantsAnyPermission(raw) {
   const fs = raw["filesystem"];
   if (fs === undefined)
     return false;
-  return !isPlainObject2(fs) || !isEmptyList(fs["read"]) || !isEmptyList(fs["write"]);
+  return !isObject(fs) || !isEmptyList(fs["read"]) || !isEmptyList(fs["write"]);
 }
 function assertStarterPackShape(o, blocks) {
   if (o["entry"] !== undefined || o["entrypoint"] !== undefined) {
@@ -6112,6 +6113,12 @@ function parseExtensionManifestForRegistry(text) {
   };
 }
 
+// ../../registry-format/src/canonical-digest.ts
+import { createHash as createHash2 } from "node:crypto";
+function canonicalDigest(value) {
+  return createHash2("sha256").update(canonicalize(value)).digest("hex");
+}
+
 // ../../registry-format/src/semver.ts
 var import_semver2 = __toESM(require_semver2(), 1);
 var NUMERIC_ID_RE = /^(?:0|[1-9]\d*)$/;
@@ -6172,7 +6179,7 @@ function privateKeyFromSeed(seed) {
 }
 
 // ../../registry-format/src/trust-statement.ts
-import { createHash as createHash2, sign } from "node:crypto";
+import { sign } from "node:crypto";
 var import_tweetnacl = __toESM(require_nacl_fast(), 1);
 var TRUST_STATEMENT_KINDS = [
   "key.revoke",
@@ -6326,7 +6333,7 @@ function trustStatementSigningBytes(s) {
   return new TextEncoder().encode(canonicalize(rest));
 }
 function trustStatementId(s) {
-  return createHash2("sha256").update(canonicalize(s)).digest("hex");
+  return canonicalDigest(s);
 }
 function signTrustStatement(s, seed) {
   return new Promise((resolve) => {
@@ -8579,17 +8586,11 @@ function signLivenessFile(unsigned, seed) {
     resolve({ ...rest, signature: sig.toString("base64") });
   });
 }
-function isObject3(v) {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-function onlyKeys(o, allowed) {
-  return Object.keys(o).every((k) => allowed.includes(k));
-}
 function isCount(v, min, max) {
   return typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 }
 function readHosts(raw) {
-  if (!isObject3(raw) || !onlyKeys(raw, ["declared", "answered"]))
+  if (!isObject(raw) || !hasOnlyKeys(raw, ["declared", "answered"]))
     throw invalid5("hosts");
   const declared = raw["declared"];
   if (!isCount(declared, 1, MAX_HOSTS))
@@ -8600,18 +8601,18 @@ function readHosts(raw) {
   return { declared, answered };
 }
 function readTests(raw) {
-  if (!isObject3(raw))
+  if (!isObject(raw))
     throw invalid5("tests");
   if (Object.hasOwn(raw, "failure")) {
     const failure = raw["failure"];
-    if (!onlyKeys(raw, ["failure"]))
+    if (!hasOnlyKeys(raw, ["failure"]))
       throw invalid5("tests");
     if (!LIVENESS_TEST_FAILURES.includes(failure)) {
       throw invalid5("tests.failure");
     }
     return { failure };
   }
-  if (!onlyKeys(raw, ["cases", "passed"]))
+  if (!hasOnlyKeys(raw, ["cases", "passed"]))
     throw invalid5("tests");
   const cases = raw["cases"];
   if (!isCount(cases, 1, MAX_EVAL_CASES))
@@ -8632,7 +8633,7 @@ function readBaseline(raw) {
   }
 }
 function parseLivenessEntry(raw) {
-  if (!isObject3(raw) || !onlyKeys(raw, ["checkedAt", "hosts", "tests", "baseline"])) {
+  if (!isObject(raw) || !hasOnlyKeys(raw, ["checkedAt", "hosts", "tests", "baseline"])) {
     throw invalid5("entry");
   }
   const checkedAt = raw["checkedAt"];
@@ -8663,9 +8664,8 @@ var BUNDLE_MEDIA_TYPES = new Set([
   "application/vnd.dev.sigstore.bundle+json;version=0.2",
   "application/vnd.dev.sigstore.bundle.v0.3+json"
 ]);
-var isObject4 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function readManifestRepository(rawManifest) {
-  if (!isObject4(rawManifest))
+  if (!isObject(rawManifest))
     return;
   const v = rawManifest["repository"];
   return typeof v === "string" && REPOSITORY_RE.test(v) ? v : undefined;
@@ -8697,8 +8697,8 @@ function githubPath(uri) {
 }
 function bundleOf(entry) {
   const attestation = entry["attestation"];
-  const bundle = isObject4(attestation) ? attestation["bundle"] : undefined;
-  if (!isObject4(bundle))
+  const bundle = isObject(attestation) ? attestation["bundle"] : undefined;
+  if (!isObject(bundle))
     return;
   const mediaType = bundle["mediaType"];
   if (typeof mediaType !== "string" || !BUNDLE_MEDIA_TYPES.has(mediaType))
@@ -8707,16 +8707,16 @@ function bundleOf(entry) {
   return new TextEncoder().encode(text).length <= MAX_PROVENANCE_BUNDLE_BYTES ? text : undefined;
 }
 function fromEntry(entry, repository, verifiedAt) {
-  if (!isObject4(entry))
+  if (!isObject(entry))
     return { ok: false, reason: "an attestation entry is not an object" };
   const result = entry["verificationResult"];
-  const statement = isObject4(result) ? result["statement"] : undefined;
-  if (!isObject4(statement) || statement["predicateType"] !== SLSA_V1) {
+  const statement = isObject(result) ? result["statement"] : undefined;
+  if (!isObject(statement) || statement["predicateType"] !== SLSA_V1) {
     return { ok: false, reason: "not a SLSA v1 build provenance attestation" };
   }
-  const signature = isObject4(result) ? result["signature"] : undefined;
-  const cert = isObject4(signature) ? signature["certificate"] : undefined;
-  if (!isObject4(cert))
+  const signature = isObject(result) ? result["signature"] : undefined;
+  const cert = isObject(signature) ? signature["certificate"] : undefined;
+  if (!isObject(cert))
     return { ok: false, reason: "the attestation carries no certificate" };
   const source = githubPath(cert["sourceRepositoryURI"]);
   if (source?.rest !== "" || !sameRepository(source.repository, repository)) {
@@ -9280,9 +9280,6 @@ var errorText = (e) => e instanceof Error ? e.message : String(e);
 function refuseScores(path, why) {
   return new Error(`refusing to sign: the scores input (${path}) ${why}`);
 }
-function isPlainObject3(v) {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 function readScores(path) {
   let bytes;
   try {
@@ -9299,7 +9296,7 @@ function readScores(path) {
   } catch {
     throw refuseScores(path, "is not valid JSON");
   }
-  if (!isPlainObject3(parsed))
+  if (!isObject(parsed))
     throw refuseScores(path, "is not a JSON object");
   return new Map(Object.entries(parsed));
 }
@@ -9308,7 +9305,7 @@ var MALFORMED = "its scores.json entry is malformed (want exactly packageSha256 
 var BASELINE_UNBOUND = "its scores.json entry is not a baseline entry for this package (want exactly packageSha256 and baseline); ignored";
 var BASELINE_INVALID = "its scores.json baseline is invalid; signed without a baseline";
 function failedCode(error) {
-  const c = isPlainObject3(error) ? error["code"] : undefined;
+  const c = isObject(error) ? error["code"] : undefined;
   return typeof c === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(c) ? c : "ERR_EVAL_FAILED";
 }
 var sortedKeys = (o) => Object.keys(o).sort(codeUnitCompare).join(",");
@@ -9323,7 +9320,7 @@ function judgeBaselineOnly(scores, v) {
   const raw = scores.get(`${v.id}@${v.version}`);
   if (raw === undefined)
     return { ok: true };
-  if (!isPlainObject3(raw) || sortedKeys(raw) !== "baseline,packageSha256" || raw["packageSha256"] !== v.packageSha256) {
+  if (!isObject(raw) || sortedKeys(raw) !== "baseline,packageSha256" || raw["packageSha256"] !== v.packageSha256) {
     return { ok: true, baselineIgnored: BASELINE_UNBOUND };
   }
   return { ok: true, ...baselineOf(raw) };
@@ -9336,7 +9333,7 @@ function judgeSuite(scores, v) {
       reason: "it has eval suites and scores.json has no score for it; not signed without a score"
     };
   }
-  if (!isPlainObject3(raw))
+  if (!isObject(raw))
     return { ok: false, reason: MALFORMED };
   const keys = sortedKeys(raw);
   const withBaseline = keys.startsWith("baseline,");
@@ -9388,7 +9385,6 @@ var PUBLISHER_FILE_KEYS = ["publisherId", "keys", "github"];
 function invalid7(detail) {
   return new RegistryError("ERR_TRUST_STATEMENT_INVALID", detail);
 }
-var isObject5 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function baseName(path, dir) {
   if (!path.startsWith(dir) || !path.endsWith(".json"))
     return;
@@ -9396,13 +9392,13 @@ function baseName(path, dir) {
   return name === "" || name.includes("/") ? undefined : name;
 }
 function parseFeedConfig(raw) {
-  if (!isObject5(raw) || Object.keys(raw).length !== 1 || raw["format"] !== 1) {
+  if (!isObject(raw) || Object.keys(raw).length !== 1 || raw["format"] !== 1) {
     throw new RegistryError("ERR_TRUST_FEED_INVALID", `${FEED_CONFIG_FILE} must be exactly { "format": 1 }`);
   }
   return { format: 1 };
 }
 function parsePublisherFile(path, raw) {
-  if (!isObject5(raw))
+  if (!isObject(raw))
     throw invalid7("a publisher file must be an object");
   for (const k of Object.keys(raw)) {
     if (!PUBLISHER_FILE_KEYS.includes(k)) {
@@ -9425,7 +9421,7 @@ function parsePublisherFile(path, raw) {
 function carriedEntries(prev) {
   if (!Array.isArray(prev.statements))
     return [];
-  return prev.statements.filter((e) => !(isObject5(e) && e["kind"] === "publisher.verified"));
+  return prev.statements.filter((e) => !(isObject(e) && e["kind"] === "publisher.verified"));
 }
 function previousVerified(prev) {
   const out = new Map;
@@ -11831,7 +11827,7 @@ var SHARED5 = { git: exports_git_tree, io: GHA_IO, now: Date.now };
 var ENTRY_KEY_RE = /^(.+)@([^@]+)$/;
 var ENVELOPE_KEYS = new Set(["format", "nimbusVersion", "extensions"]);
 var LIVENESS_KEY_REFUSAL = 'input "liveness-key" is not a liveness signing key: expected the base64 of a 32-byte Ed25519 seed';
-function isPlainObject4(v) {
+function isPlainObject2(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 function entryProblem(key, raw, now) {
@@ -11880,7 +11876,7 @@ function readEnvelope2(path, expectedVersion) {
   } catch {
     throw new Error("refusing the results file: it is not valid JSON");
   }
-  if (!isPlainObject4(doc) || !Object.keys(doc).every((k) => ENVELOPE_KEYS.has(k))) {
+  if (!isPlainObject2(doc) || !Object.keys(doc).every((k) => ENVELOPE_KEYS.has(k))) {
     throw new Error("refusing the results file: it is not an object of exactly format, nimbusVersion and extensions");
   }
   if (doc["format"] !== 1)
@@ -11893,7 +11889,7 @@ function readEnvelope2(path, expectedVersion) {
     throw new Error(`refusing the results file: it was produced for Nimbus ${code(version)}, not the ${code(expectedVersion)} this job was told`);
   }
   const raw = doc["extensions"];
-  if (!isPlainObject4(raw)) {
+  if (!isPlainObject2(raw)) {
     throw new Error("refusing the results file: extensions is not an object");
   }
   return { nimbusVersion: version, raw };

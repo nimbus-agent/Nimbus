@@ -1,9 +1,10 @@
 /** `nimbus index reembed`: plan, stream the job, report it. */
 
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { flagValueAfter } from "../../lib/flag-parsing.ts";
 import { streamJob } from "../../lib/stream-job.ts";
 import { withGatewayIpc } from "../../lib/with-gateway-ipc.ts";
-import { takeBool, takeFlag } from "./flags.ts";
+import { takeBool } from "./flags.ts";
 
 type ReembedSummary = {
   jobId: string;
@@ -39,17 +40,17 @@ function printPlannedAction(p: ReembedOptions): void {
 }
 
 function parseReembedOptions(args: string[]): ReembedOptions {
-  const model = takeFlag(args, "--model");
+  const model = flagValueAfter(args, "--model");
   if (model === undefined || model === "") {
     throw new Error(
       "Usage: nimbus index reembed --model <id> [--item-type <key>] [--service <name>] [--limit N] [--batch-size N] [--dry-run] [--yes] [--json]",
     );
   }
   const opts: ReembedOptions = { model };
-  const itemType = takeFlag(args, "--item-type");
-  const service = takeFlag(args, "--service");
-  const limit = parseInteger(takeFlag(args, "--limit"));
-  const batchSize = parseInteger(takeFlag(args, "--batch-size"));
+  const itemType = flagValueAfter(args, "--item-type");
+  const service = flagValueAfter(args, "--service");
+  const limit = parseInteger(flagValueAfter(args, "--limit"));
+  const batchSize = parseInteger(flagValueAfter(args, "--batch-size"));
   if (itemType !== undefined) opts.itemType = itemType;
   if (service !== undefined) opts.service = service;
   if (limit !== undefined) opts.limit = limit;

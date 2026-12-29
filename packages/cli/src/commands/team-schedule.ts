@@ -5,6 +5,7 @@
 import { confirm, isCancel } from "@clack/prompts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 export const TEAM_SCHEDULE_USAGE =
@@ -49,11 +50,6 @@ export function parseWhen(raw: string, nowMs: number): number | undefined {
   return Number.isFinite(ms) ? ms : undefined;
 }
 
-function flag(args: readonly string[], name: string): string | undefined {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-}
-
 /** The window is widened inward to whole 30-minute blocks: from rounds up, to rounds down. */
 export function parseScheduleArgs(
   argv: readonly string[],
@@ -61,9 +57,9 @@ export function parseScheduleArgs(
 ): ScheduleArgs | undefined {
   const peerId = argv[0];
   if (peerId === undefined || peerId.startsWith("--")) return undefined;
-  const from = parseWhen(flag(argv, "--from") ?? "", nowMs);
-  const to = parseWhen(flag(argv, "--to") ?? "", nowMs);
-  const duration = Number(flag(argv, "--duration"));
+  const from = parseWhen(flagValueAfter(argv, "--from") ?? "", nowMs);
+  const to = parseWhen(flagValueAfter(argv, "--to") ?? "", nowMs);
+  const duration = Number(flagValueAfter(argv, "--duration"));
   if (from === undefined || to === undefined || !Number.isInteger(duration)) return undefined;
   return {
     peerId,

@@ -1,9 +1,10 @@
 /** `nimbus index rebody`: what it will re-fetch, the flags that bound it, and the job itself. */
 
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { flagValueAfter } from "../../lib/flag-parsing.ts";
 import { streamJob } from "../../lib/stream-job.ts";
 import { withGatewayIpc } from "../../lib/with-gateway-ipc.ts";
-import { takeBool, takeFlag } from "./flags.ts";
+import { takeBool } from "./flags.ts";
 import {
   printRebodySummaryJson,
   printRebodySummaryText,
@@ -63,10 +64,10 @@ function parseRebodySince(raw: string | undefined): number | undefined {
 }
 
 function parseRebodyOptions(args: string[]): RebodyOptions {
-  const service = takeFlag(args, "--service");
-  const type = takeFlag(args, "--type");
-  const limit = parseRebodyLimit(takeFlag(args, "--limit"));
-  const sinceDays = parseRebodySince(takeFlag(args, "--since"));
+  const service = flagValueAfter(args, "--service");
+  const type = flagValueAfter(args, "--type");
+  const limit = parseRebodyLimit(flagValueAfter(args, "--limit"));
+  const sinceDays = parseRebodySince(flagValueAfter(args, "--since"));
   const opts: RebodyOptions = {};
   if (service !== undefined) opts.service = service;
   if (type !== undefined) opts.type = type;

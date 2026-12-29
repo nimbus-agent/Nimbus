@@ -6,6 +6,7 @@
 import semver from "semver";
 import { codeUnitCompare } from "./code-unit-compare.ts";
 import { parseContractVersions } from "./contract-versions.ts";
+import { isObject } from "./is-object.ts";
 import {
   asPlainObject,
   parseCredentials,
@@ -224,13 +225,9 @@ function parseDependencyObject(depId: string, o: Record<string, unknown>): Depen
   };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function parseDependsOn(value: unknown): Readonly<Record<string, DependencySpec>> | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) {
+  if (!isObject(value)) {
     throw new Error("extension manifest dependsOn must be an object");
   }
   const out: Record<string, DependencySpec> = {};
@@ -238,7 +235,7 @@ function parseDependsOn(value: unknown): Readonly<Record<string, DependencySpec>
     if (depId.trim() === "") {
       throw new Error("extension manifest dependsOn keys must be non-empty strings");
     }
-    out[depId] = isPlainObject(spec)
+    out[depId] = isObject(spec)
       ? parseDependencyObject(depId, spec)
       : { range: parseDependencyRange(depId, spec, `dependsOn.${depId}`) };
   }
@@ -310,13 +307,13 @@ function parseRequires(value: unknown): { readonly connectors: readonly string[]
 /** True unless `raw` is absent or an object-form permissions block that grants nothing. */
 function grantsAnyPermission(raw: unknown): boolean {
   if (raw === undefined) return false;
-  if (!isPlainObject(raw)) return true;
+  if (!isObject(raw)) return true;
   const isEmptyList = (v: unknown): boolean =>
     v === undefined || (Array.isArray(v) && v.length === 0);
   if (!isEmptyList(raw["network"])) return true;
   const fs = raw["filesystem"];
   if (fs === undefined) return false;
-  return !isPlainObject(fs) || !isEmptyList(fs["read"]) || !isEmptyList(fs["write"]);
+  return !isObject(fs) || !isEmptyList(fs["read"]) || !isEmptyList(fs["write"]);
 }
 
 /**

@@ -5,7 +5,7 @@ import type {
   IncidentProposalsResult,
   IncidentTimelineResult,
 } from "../../ipc/types";
-import { isRecord } from "./safe";
+import { isRecord } from "../../lib/json-object.ts";
 
 /** Shallow: the gateway's own tests pin the full shapes. `null` = not this shape (yet). */
 export function asIncidentList(v: unknown): IncidentListResult | null {

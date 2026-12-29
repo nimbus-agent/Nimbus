@@ -9,7 +9,7 @@ import {
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 
 const mod = await import("./serve.ts");
-const { parseServeArgs, runServe, takeFlag } = mod;
+const { parseServeArgs, runServe } = mod;
 
 const realSpawnGatewayMod = await import("../lib/spawn-gateway.ts");
 const realSpawnGatewayFn = realSpawnGatewayMod.spawnGateway;
@@ -19,18 +19,6 @@ const out = captureOutput();
 
 afterAll(() => {
   out.restore();
-});
-
-describe("takeFlag", () => {
-  it("returns the value following the flag", () => {
-    expect(takeFlag(["--port", "1234"], "--port")).toBe("1234");
-  });
-  it("returns undefined when flag absent", () => {
-    expect(takeFlag(["foo"], "--port")).toBeUndefined();
-  });
-  it("returns undefined when flag is last arg", () => {
-    expect(takeFlag(["--port"], "--port")).toBeUndefined();
-  });
 });
 
 describe("parseServeArgs", () => {

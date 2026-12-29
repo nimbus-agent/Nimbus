@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { isConsentShortcut } from "../lib/owner-terminal.ts";
 import { inputLine, oneCleanLine } from "./captures-format.ts";
 
 /**
@@ -27,11 +28,6 @@ export type RemediationArgs =
     }
   | { readonly verb: "undo"; readonly actionId?: string }
   | { readonly verb: "advisory"; readonly json: boolean; readonly action: "on" | "off" | "status" };
-
-/** `--yes`, `-y` and any spelling of `--script-consent-source`: a person approves, nothing else. */
-function isConsentShortcut(a: string): boolean {
-  return a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
-}
 
 const ID_OK = (s: string | undefined): s is string =>
   s !== undefined && s !== "" && !s.startsWith("--") && s.length <= 256;

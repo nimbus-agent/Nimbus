@@ -1,5 +1,6 @@
 /** Connectors, index metrics, the gateway version, profiles and telemetry. */
 
+import { isRecord } from "../../lib/json-object.ts";
 import { toConnectorStatuses } from "../connector-status";
 import type {
   ConnectorStatus,
@@ -9,7 +10,6 @@ import type {
   TelemetryStatus,
 } from "../types";
 import type { NimbusIpcClient } from "./client-types";
-import { isRecord } from "./replies";
 
 export const statusMethods: Pick<
   NimbusIpcClient,

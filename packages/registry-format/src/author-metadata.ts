@@ -6,6 +6,7 @@
  * at sign / publish / registry action it is REFUSED (`assertAuthorMetadata`).
  */
 import { RegistryError } from "./errors.ts";
+import { isObject } from "./is-object.ts";
 
 export const MAX_FUNDING_ENTRIES = 8;
 export const MAX_FUNDING_LABEL_CHARS = 64;
@@ -21,9 +22,6 @@ export type AuthorField<T> =
   | { readonly kind: "absent" }
   | { readonly kind: "ok"; readonly value: T }
   | { readonly kind: "invalid"; readonly reason: string };
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 const invalid = (reason: string): { kind: "invalid"; reason: string } => ({
   kind: "invalid",

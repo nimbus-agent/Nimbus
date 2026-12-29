@@ -1,4 +1,6 @@
 // The Decisions onboarding step's words (role packs P5), as a pure function of what the gateway
+
+import { isRecord } from "../lib/json-object.ts";
 // reports: `decisions.status` (what the pass read and found) and `connector.listStatus` (sync).
 // Plain language first; every number is one the gateway counted under the brief's own rules.
 
@@ -123,10 +125,6 @@ export function decisionsView(
       ? `${String(extracted)} possible ${verb} too uncertain to show (below your confidence floor).`
       : "None of it used decision language like 'we decided' or 'Decision:'.";
   return { phase: "none", syncLines, headline, reason };
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
 /** Validate a `decisions.status` reply; anything else is "not answered yet". */

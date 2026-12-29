@@ -5,6 +5,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { registerConsentPromptHandler } from "../lib/interactive-ipc-handlers.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { padRight } from "../lib/text-cells.ts";
 
 export type RegistryClientSub = "add" | "list" | "refresh" | "remove";
 
@@ -103,10 +104,6 @@ export function registryAddPrecheck(
   return undefined;
 }
 
-function pad(s: string, w: number): string {
-  return s + " ".repeat(Math.max(0, w - s.length));
-}
-
 function formatTable(rows: RegistryListEntry[]): string {
   const headers = ["Name", "URL", "Fingerprint", "Extensions", "Last fetched", "Status"];
   const data = rows.map((r) => [
@@ -120,7 +117,7 @@ function formatTable(rows: RegistryListEntry[]): string {
   const widths = headers.map((h, i) => Math.max(h.length, ...data.map((d) => (d[i] ?? "").length)));
   const line = (cells: string[]): string =>
     cells
-      .map((c, i) => pad(c, widths[i] ?? 0))
+      .map((c, i) => padRight(c, widths[i] ?? 0))
       .join("  ")
       .trimEnd();
   return `${[line(headers), ...data.map(line)].join("\n")}\n`;

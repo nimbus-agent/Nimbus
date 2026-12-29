@@ -1,4 +1,5 @@
 import { confirm, isCancel } from "@clack/prompts";
+import { isRejectedReply } from "../../lib/rpc-errors.ts";
 
 import { BATCH_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { withIpc } from "./shared.ts";
@@ -20,7 +21,7 @@ type ConnectorRemoveResult = {
 type ConnectorRemoveRejection = { status: "rejected"; reason?: string };
 
 function isConnectorRemoveRejection(r: unknown): r is ConnectorRemoveRejection {
-  return typeof r === "object" && r !== null && (r as { status?: unknown }).status === "rejected";
+  return isRejectedReply(r);
 }
 
 /**

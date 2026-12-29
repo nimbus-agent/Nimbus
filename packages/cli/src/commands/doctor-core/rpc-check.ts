@@ -1,5 +1,7 @@
 /** The shape every gateway-backed `nimbus doctor` check shares: ask, then print what the answer says. */
 
+import { isMethodNotFound } from "../../lib/rpc-errors.ts";
+
 export interface DoctorCheckReport {
   readonly lines: readonly string[];
   readonly exit: number;
@@ -8,11 +10,6 @@ export interface DoctorCheckReport {
 type Answer =
   | { readonly answered: true; readonly raw: unknown }
   | { readonly answered: false; readonly exit: number };
-
-/** JSON-RPC -32601: the gateway does not serve the method (an older binary). */
-function isMethodNotFound(e: unknown): boolean {
-  return typeof e === "object" && e !== null && "code" in e && e.code === -32601;
-}
 
 function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

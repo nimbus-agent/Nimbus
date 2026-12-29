@@ -1,4 +1,5 @@
 import type { IPCClient } from "../../ipc-client/index.ts";
+import { padRight } from "../../lib/text-cells.ts";
 import {
   type VerifiedPublisherCli,
   verifiedPublisherCell,
@@ -140,9 +141,8 @@ export function formatExtensionListTable(
   const widths = headers.map((h, i) =>
     Math.max(h.length, ...data.map((row) => (row[i] ?? "").length)),
   );
-  const pad = (s: string, w: number): string => s + " ".repeat(Math.max(0, w - s.length));
   const renderCell = (s: string, w: number, col: number): string => {
-    const padded = pad(s, w);
+    const padded = padRight(s, w);
     if (!opts.isTty || opts.noColor) return padded;
     if (col === 2 && s === "(unsigned)") return `\x1b[2;33m${padded}\x1b[0m`;
     // Bold red, one step louder than `(unsigned)`'s dim yellow: an unsigned extension is a
@@ -152,7 +152,7 @@ export function formatExtensionListTable(
   };
   const lines: string[] = [];
   lines.push(
-    headers.map((h, i) => pad(h, widths[i] ?? 0)).join("  "),
+    headers.map((h, i) => padRight(h, widths[i] ?? 0)).join("  "),
     widths.map((w) => "-".repeat(w)).join("  "),
   );
   for (const row of data) {

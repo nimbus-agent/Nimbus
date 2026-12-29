@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { isRecord } from "../lib/json-object.ts";
+import { isRejectedReply } from "../lib/rpc-errors.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseAddMcpArgs } from "./connector-add-mcp-args.ts";
@@ -182,7 +183,7 @@ export async function runConnectorCall(tail: string[], deps?: UserMcpDeps): Prom
 type AddMcpRejection = { status: "rejected"; reason?: string };
 
 function isAddMcpRejection(r: unknown): r is AddMcpRejection {
-  return typeof r === "object" && r !== null && (r as { status?: unknown }).status === "rejected";
+  return isRejectedReply(r);
 }
 
 /**

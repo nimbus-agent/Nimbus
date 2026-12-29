@@ -1,6 +1,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { isConsentShortcut } from "../lib/owner-terminal.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -34,10 +35,6 @@ function stepNumber(v: string | undefined): number | undefined {
   if (v === undefined || !/^\d{1,2}$/.test(v)) return undefined;
   const n = Number(v);
   return n >= 1 && n <= 50 ? n : undefined;
-}
-
-function isConsentShortcut(a: string): boolean {
-  return a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
 }
 
 type ParseState = { id?: string; json: boolean; runbook?: string; step?: number; done?: number };

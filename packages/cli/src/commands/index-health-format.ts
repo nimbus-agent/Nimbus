@@ -8,6 +8,8 @@
  * `index.health` tests in `diagnostics-rpc.test.ts`.
  */
 
+import { padRight } from "../lib/text-cells.ts";
+
 export type StaleReason = "never_synced" | "no_sync_record" | "threshold_exceeded";
 
 export interface ConnectorReport {
@@ -60,10 +62,6 @@ const RESET = `${ESC}[0m`;
 
 function num(n: number): string {
   return n.toLocaleString("en-US");
-}
-
-function pad(s: string, w: number): string {
-  return s + " ".repeat(Math.max(0, w - s.length));
 }
 
 function padStart(s: string, w: number): string {
@@ -166,14 +164,14 @@ export function formatIndexHealth(r: IndexHealthReport, opts: FormatOptions): st
   if (shown.length > 0) {
     const w = Math.max(9, ...shown.map((c) => c.service.length));
     lines.push(
-      `  ${pad("CONNECTOR", w)}  ${padStart("ITEMS", 9)}  ${padStart("EMBEDDED", 9)}  LAST SYNC`,
+      `  ${padRight("CONNECTOR", w)}  ${padStart("ITEMS", 9)}  ${padStart("EMBEDDED", 9)}  LAST SYNC`,
     );
     for (const c of shown) {
       const flag = c.stale ? "  STALE" : "";
       const staleMark = opts.noColor || !c.stale ? flag : `  ${YELLOW}STALE${RESET}`;
       const coverage = padStart(`${c.embeddingCoveragePercent}%`, 9);
       lines.push(
-        `  ${pad(c.service, w)}  ${padStart(num(c.items), 9)}  ` +
+        `  ${padRight(c.service, w)}  ${padStart(num(c.items), 9)}  ` +
           `${coverage}  ${ageLabel(c, opts.nowMs)}${staleMark}`,
       );
     }

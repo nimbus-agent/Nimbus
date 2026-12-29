@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { createIpcClient } from "../../ipc/client";
+import { isRecord } from "../../lib/json-object.ts";
 import { isConnectedHealth, suggestionsFrom } from "../../onboarding/connect-suggestions";
 import {
   asDecisionStatus,
@@ -13,10 +14,6 @@ import { buttonStyle, StepLabel } from "./onboarding-ui";
 const POLL_MS = 3000;
 /** "Widen the window": a year, in the duration form `agents.decisions` takes. */
 const WIDE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 /** The suggested connectors that are connected, with their sync progress. */
 function progressOf(

@@ -13,6 +13,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { processTty } from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
@@ -205,11 +206,6 @@ const PROCESS_SINK: Sink = {
   out: (s) => process.stdout.write(s),
   err: (s) => process.stderr.write(s),
 };
-
-/** Whether stdin and stdout are terminals, read at each call. */
-function processTty(): Tty {
-  return { stdin: process.stdin.isTTY === true, stdout: process.stdout.isTTY === true };
-}
 
 export async function runIacCmd(
   argv: string[],

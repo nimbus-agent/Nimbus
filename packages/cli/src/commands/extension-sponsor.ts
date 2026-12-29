@@ -7,6 +7,7 @@
 import { type FundingEntry, isFundingUrl } from "@nimbus-dev/registry-format";
 
 import type { IPCClient } from "../ipc-client/index.ts";
+import { flagValueAt } from "../lib/flag-parsing.ts";
 import { stripControlChars as clean } from "../lib/strip-control-chars.ts";
 import { fundingEntryLines } from "./author-metadata-lines.ts";
 
@@ -47,19 +48,13 @@ interface InfoFields {
   signature_disabled?: unknown;
 }
 
-/** The value after a value-taking flag at `i`, or undefined when it is missing. */
-function flagValue(args: readonly string[], i: number): string | undefined {
-  const v = args[i + 1];
-  return v === undefined || v.startsWith("--") ? undefined : v;
-}
-
 function parseArgs(args: readonly string[]): Parsed | undefined {
   const positional: string[] = [];
   const flags: Record<string, string> = {};
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
     if (a === "--registry" || a === "--index") {
-      const v = flagValue(args, i);
+      const v = flagValueAt(args, i);
       if (v === undefined) return undefined;
       flags[a] = v;
       i += 1;

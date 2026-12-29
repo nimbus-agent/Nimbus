@@ -34,3 +34,9 @@ export function flagValueAfter(args: readonly string[], flag: string): string | 
   }
   return args[i + 1];
 }
+
+/** The value after the flag at `i`; undefined when there is none or another flag follows. */
+export function flagValueAt(args: readonly string[], i: number): string | undefined {
+  const v = args[i + 1];
+  return v === undefined || v.startsWith("--") ? undefined : v;
+}

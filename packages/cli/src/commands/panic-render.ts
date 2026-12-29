@@ -8,6 +8,7 @@
  * `--json` alike, so a field the gateway adds later is never printed until this file names it.
  */
 
+import { finiteOrZero } from "../lib/json-fields.ts";
 import { asRecord } from "../lib/json-object.ts";
 
 export const PANIC_STEP_NAMES = [
@@ -76,12 +77,11 @@ const STEP_LABEL: Record<PanicStepName, string> = {
 };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 function projectCounts(v: unknown): Record<PanicStepName, number> {
   const r = asRecord(v);
-  return Object.fromEntries(PANIC_STEP_NAMES.map((s) => [s, num(r[s])])) as Record<
+  return Object.fromEntries(PANIC_STEP_NAMES.map((s) => [s, finiteOrZero(r[s])])) as Record<
     PanicStepName,
     number
   >;
@@ -123,7 +123,7 @@ function projectStep(v: unknown): PanicStepRow {
   const row: PanicStepRow = {
     step: str(r["step"]) as PanicStepName,
     outcome: outcome === "done" || outcome === "nothing_to_do" ? outcome : "failed",
-    count: num(r["count"]),
+    count: finiteOrZero(r["count"]),
   };
   if (typeof r["error"] === "string") row.error = r["error"];
   return row;

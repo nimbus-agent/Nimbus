@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { CliExit } from "../lib/cli-exit.ts";
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { registerConsentPromptHandler } from "../lib/interactive-ipc-handlers.ts";
@@ -97,11 +98,6 @@ function clean(s: string): string {
     .join("\n");
 }
 
-function flagValue(args: readonly string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  return i >= 0 ? args[i + 1] : undefined;
-}
-
 /** The positional id: the first argument that is not a flag or a flag's value. */
 function positionalId(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i++) {
@@ -122,7 +118,7 @@ type Target =
 
 function resolveTarget(args: readonly string[], io: PackIo): Target | undefined {
   if (args.includes("--file")) {
-    const raw = flagValue(args, "--file");
+    const raw = flagValueAfter(args, "--file");
     if (raw === undefined || raw.startsWith("-")) return undefined;
     const filePath = resolve(raw);
     const size = io.statSize(filePath);

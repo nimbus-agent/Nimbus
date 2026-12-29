@@ -1,11 +1,10 @@
 // What a person calls the agents and connectors, from the gateway's `catalog.list`. No name is kept
+
+import { isRecord } from "./json-object.ts";
+
 // in the app: a list here misses every connector added later, as the dashboard's own once did.
 
 type Row = Record<string, unknown>;
-
-function isRecord(v: unknown): v is Row {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 function rowsOf(catalog: unknown, key: "agents" | "connectors"): Row[] {
   const list = isRecord(catalog) ? catalog[key] : undefined;

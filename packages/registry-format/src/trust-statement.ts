@@ -13,9 +13,10 @@
 // NOSONAR S1874: deprecated in SDK 1.32.0. Signed bytes must match `index-format.ts`, which signs this
 // export; `@nimbus-dev/sdk/signing` NFC-normalises differently.
 
-import { createHash, sign } from "node:crypto";
+import { sign } from "node:crypto";
 import { canonicalize } from "@nimbus-dev/sdk"; // NOSONAR S1874
 import nacl from "tweetnacl";
+import { canonicalDigest } from "./canonical-digest.ts";
 import { privateKeyFromSeed } from "./ed25519-seed.ts";
 import { RegistryError } from "./errors.ts";
 import { assertSafeExtensionId } from "./extension-id.ts";
@@ -237,9 +238,7 @@ export function trustStatementSigningBytes(s: UnsignedTrustStatement | TrustStat
 
 /** The statement's stable id: SHA-256 (hex) of its canonical JSON, signature included. */
 export function trustStatementId(s: TrustStatement): string {
-  return createHash("sha256")
-    .update(canonicalize(s)) // NOSONAR S1874
-    .digest("hex");
+  return canonicalDigest(s);
 }
 
 /**

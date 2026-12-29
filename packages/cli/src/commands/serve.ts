@@ -1,3 +1,4 @@
+import { flagValueAfter } from "../lib/flag-parsing.ts";
 import { ensureGatewayDirs, isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { spawnGateway } from "../lib/spawn-gateway.ts";
 import { statusSpinner } from "../lib/status-spinner.ts";
@@ -5,21 +6,13 @@ import { readUnlockPassphrase } from "../lib/vault-unlock.ts";
 import { requireProfilePaths } from "../paths.ts";
 import { awaitSpawnedGateway } from "./start.ts";
 
-export function takeFlag(args: string[], flag: string): string | undefined {
-  const i = args.indexOf(flag);
-  if (i < 0 || i + 1 >= args.length) {
-    return undefined;
-  }
-  return args[i + 1];
-}
-
 export type ServeArgs = { kind: "help" } | { kind: "serve"; port: number };
 
 export function parseServeArgs(args: string[], envHttpPort?: string): ServeArgs {
   if (args[0] === "help" || args[0] === "--help" || args[0] === "-h") {
     return { kind: "help" };
   }
-  const portRaw = takeFlag(args, "--port") ?? envHttpPort?.trim() ?? "7474";
+  const portRaw = flagValueAfter(args, "--port") ?? envHttpPort?.trim() ?? "7474";
   const port = Number.parseInt(portRaw, 10);
   if (!Number.isFinite(port) || port <= 0 || port > 65_535) {
     throw new Error(`Invalid port: ${portRaw}`);

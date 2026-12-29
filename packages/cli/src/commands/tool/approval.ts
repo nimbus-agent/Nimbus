@@ -7,6 +7,7 @@ import {
   stringArrayOrEmpty,
 } from "../../lib/approval-broadcast.ts";
 import { asRecord } from "../../lib/json-object.ts";
+import { listOrNone } from "../../lib/text-cells.ts";
 
 /** Mirrors the gateway's `ToolInputScalar` (packages/gateway/src/toolgen/toolgen-types.ts). */
 type ToolInputScalar = "string" | "number" | "boolean";
@@ -44,8 +45,6 @@ export interface ToolApprovalPrompt {
   /** How the draft was grounded -- disclosed so the owner can see whether it is a guess. */
   readonly grounding: DraftGrounding;
 }
-
-const list = (v: readonly string[]): string => (v.length === 0 ? "none" : v.join(", "));
 
 // `string[]` rather than a bare `array`: the element type is part of what the owner is approving,
 // and this prompt is the security boundary -- it should say the most it can in the space it has.
@@ -99,8 +98,8 @@ function disclosureLines(p: ToolApprovalPrompt): string[] {
     `  parameters:       ${formatParams(p.inputSchema)}`,
     `  grounding:        ${formatGrounding(p.grounding)}`,
     "",
-    `  hosts:            ${list(p.approvedHosts)}`,
-    `  credential hosts: ${list(p.credentialHosts)}`,
+    `  hosts:            ${listOrNone(p.approvedHosts)}`,
+    `  credential hosts: ${listOrNone(p.credentialHosts)}`,
     "",
     "  note: an approved host may receive anything this tool can compute. The host list bounds",
     "        WHERE it may send, never WHAT.",

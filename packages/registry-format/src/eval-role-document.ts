@@ -5,8 +5,9 @@
  * Pure: no Bun, no gateway imports.
  */
 import { parseEvalQuality } from "./eval-quality.ts";
-import { isObject, parseEvalRoleEnvelope } from "./eval-role-envelope.ts";
+import { parseEvalRoleEnvelope } from "./eval-role-envelope.ts";
 import type { EvalReport } from "./eval-score.ts";
+import { isObject } from "./is-object.ts";
 
 export type EvalRoleDocument =
   | { ok: true; extensionId: string; version: string; report: EvalReport }

@@ -18,7 +18,3 @@ export function asText(v: unknown): string | undefined {
 export function readStringField(record: Record<string, unknown>, key: string): string | undefined {
   return asString(record[key]);
 }
-
-export function readStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
-}

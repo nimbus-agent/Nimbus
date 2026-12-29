@@ -12,6 +12,7 @@ import { codeUnitCompare } from "./code-unit-compare.ts";
 import { type EvalBaseline, parseEvalBaseline } from "./eval-baseline.ts";
 import { parseEvalQuality } from "./eval-quality.ts";
 import type { EvalQuality } from "./eval-score.ts";
+import { isObject } from "./is-object.ts";
 import { readAtMost } from "./read-at-most.ts";
 import type { PublishVerdict } from "./validate-publish.ts";
 
@@ -25,10 +26,6 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 
 function refuseScores(path: string, why: string): Error {
   return new Error(`refusing to sign: the scores input (${path}) ${why}`);
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /**
@@ -52,7 +49,7 @@ export function readScores(path: string): Scores {
   } catch {
     throw refuseScores(path, "is not valid JSON");
   }
-  if (!isPlainObject(parsed)) throw refuseScores(path, "is not a JSON object");
+  if (!isObject(parsed)) throw refuseScores(path, "is not a JSON object");
   return new Map(Object.entries(parsed));
 }
 
@@ -77,7 +74,7 @@ const BASELINE_INVALID = "its scores.json baseline is invalid; signed without a 
 
 /** A failed entry's error code when it looks like one; otherwise a fixed one. */
 function failedCode(error: unknown): string {
-  const c = isPlainObject(error) ? error["code"] : undefined;
+  const c = isObject(error) ? error["code"] : undefined;
   return typeof c === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(c) ? c : "ERR_EVAL_FAILED";
 }
 
@@ -103,7 +100,7 @@ function judgeBaselineOnly(
   const raw = scores.get(`${v.id}@${v.version}`);
   if (raw === undefined) return { ok: true };
   if (
-    !isPlainObject(raw) ||
+    !isObject(raw) ||
     sortedKeys(raw) !== "baseline,packageSha256" ||
     raw["packageSha256"] !== v.packageSha256
   ) {
@@ -124,7 +121,7 @@ function judgeSuite(
       reason: "it has eval suites and scores.json has no score for it; not signed without a score",
     };
   }
-  if (!isPlainObject(raw)) return { ok: false, reason: MALFORMED };
+  if (!isObject(raw)) return { ok: false, reason: MALFORMED };
   const keys = sortedKeys(raw);
   const withBaseline = keys.startsWith("baseline,");
   const core = withBaseline ? keys.slice("baseline,".length) : keys;

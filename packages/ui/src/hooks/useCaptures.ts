@@ -1,8 +1,5 @@
 import type { CaptureDetail, CaptureList } from "../ipc/types";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
+import { isRecord } from "../lib/json-object.ts";
 
 /** Shallow: the fixture-backed contract test pins the full shape on the gateway side. */
 export function asCaptureList(v: unknown): CaptureList | null {

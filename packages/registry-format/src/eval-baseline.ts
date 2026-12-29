@@ -8,8 +8,9 @@
  */
 import { codeUnitCompare } from "./code-unit-compare.ts";
 import { RegistryError } from "./errors.ts";
-import { isObject, parseEvalRoleEnvelope } from "./eval-role-envelope.ts";
+import { parseEvalRoleEnvelope } from "./eval-role-envelope.ts";
 import type { RegistryVersionEntry } from "./index-format.ts";
+import { isObject } from "./is-object.ts";
 
 export const EVAL_BASELINE_SCORER_VERSION = 1;
 

@@ -9,18 +9,16 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { requireRecord } from "../lib/json-object.ts";
-import { OWNER_REFUSED_EXIT, requireOwnerTerminal } from "../lib/owner-terminal.ts";
+import {
+  isConsentShortcut,
+  OWNER_REFUSED_EXIT,
+  requireOwnerTerminal,
+} from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { cell } from "../lib/text-cells.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
-import {
-  acceptLine,
-  ago,
-  cell,
-  parseAcceptResult,
-  stripControl,
-  until,
-} from "./captures-format.ts";
+import { acceptLine, ago, parseAcceptResult, stripControl, until } from "./captures-format.ts";
 
 export const APPROVALS_USAGE =
   "usage: nimbus approvals [list] [--json]\n" +
@@ -37,11 +35,6 @@ export type ApprovalsArgs =
   | { verb: "declineAll"; label: string; json: boolean };
 
 const isId = (s: string | undefined): s is string => typeof s === "string" && s.startsWith("cap_");
-
-/** `--yes`, `-y` and any spelling of `--script-consent-source`: a person approves, nothing else. */
-function isConsentShortcut(a: string): boolean {
-  return a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
-}
 
 /** The two-word forms: `show <id>`, `--decline-all-from <label>` and `--decline` on either side of an id. */
 function parsePair(

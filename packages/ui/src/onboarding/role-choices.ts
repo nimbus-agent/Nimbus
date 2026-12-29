@@ -1,4 +1,6 @@
 // "What do you do?" for desktop onboarding (role packs P5). The same rule as `nimbus init`: one
+
+import { isRecord, stringsIn } from "../lib/json-object.ts";
 // choice per pack the gateway lists (installed first, then available), then three fixed answers.
 // Nothing here knows a pack id — a pack is offered because `pack.list` lists it.
 
@@ -24,14 +26,6 @@ const FIXED: readonly RoleChoice[] = [
   { value: "other", label: "Something else", description: "Start with general suggestions." },
 ];
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
-
-function strings(v: unknown): readonly string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
-
 function rows(v: unknown, installed: boolean): PackRow[] {
   if (!Array.isArray(v)) return [];
   const out: PackRow[] = [];
@@ -46,9 +40,9 @@ function rows(v: unknown, installed: boolean): PackRow[] {
       name,
       description: typeof description === "string" ? description : undefined,
       installed,
-      roles: strings(raw["roles"]),
-      suggestedConnectors: strings(raw["suggestedConnectors"]),
-      visibleAgents: strings(raw["visibleAgents"]),
+      roles: stringsIn(raw["roles"]),
+      suggestedConnectors: stringsIn(raw["suggestedConnectors"]),
+      visibleAgents: stringsIn(raw["visibleAgents"]),
     });
   }
   return out;

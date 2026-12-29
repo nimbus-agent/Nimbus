@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { PageHeader } from "../components/chrome/PageHeader";
-import { isRecord, safeText, stamp } from "../components/incidents/safe";
+import { safeText, stamp } from "../components/incidents/safe";
 import { useIpcQuery } from "../hooks/useIpcQuery";
 import type { IacDriftFinding, IacDriftLatestResult } from "../ipc/iac-types";
 import { withContentKeys } from "../lib/content-keys";
+import { isRecord } from "../lib/json-object.ts";
 
 const STATUSES = new Set(["drift", "clean", "failed", "busy"]);
 

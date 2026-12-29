@@ -103,3 +103,8 @@ export function requireProcessOwnerTerminal(command: string, scripted = false): 
     { scripted },
   );
 }
+
+/** `--yes`, `-y` and any spelling of `--script-consent-source`: a person approves, nothing else. */
+export function isConsentShortcut(a: string): boolean {
+  return a === "--yes" || a === "-y" || a.startsWith("--script-consent-source");
+}
