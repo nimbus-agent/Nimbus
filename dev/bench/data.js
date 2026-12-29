@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798529109052,
+  "lastUpdate": 1798531891443,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ad2e864f041af9358fa4ea49dfd3a10ab764cf47",
-          "message": "refactor(gateway): clear SonarCloud findings in gateway features and tests (#2157)\n\nClears the open SonarCloud findings in `packages/gateway/` outside the\ndirectories another sweep owns (`connectors`, `ipc`, `engine`,\n`mcp-sink`, `extensions`, `platform`, `federation`, `config`, `db` and\nthe rest). That leaves agents, audit, automation, debt, demo, embedding,\nfinops, graph, iac-drift, incident, index, investigation, memory,\noncall-push, packs, perf, postmortem, premortem, prreview, runbook,\nsearch, standing, util, and `packages/gateway/test/`.\n\n151 findings were open in scope. 132 are fixed in code. The other 19,\nall `typescript:S9382`, are marked **Accepted** on the SonarCloud board,\neach with a comment giving its reason. This follows the 2026-11-10\nprecedent in `docs/structure-audit/sonarqube-rule-tuning.md`. No rule\nwas disabled, no exclusion was added, and no `NOSONAR` marker was added.\n\n## Fixed in code, by rule\n\n| Rule | Fixed |\n|---|---|\n| `S3358` nested ternary | 28 |\n| `S4624` nested template literal | 27 |\n| `S3776` cognitive complexity | 24 |\n| `S5906` `toHaveLength` | 12 |\n| `S6582` optional chain | 10 |\n| `S7778` merge `push` calls | 5 |\n| `S7780` `String.raw` | 5 |\n| `S7763` `export … from` | 4 |\n| `S6606` `??` | 3 |\n| `S7747` `Promise.all(iterable)` | 2 |\n| `S2699` test without an assertion | 2 |\n| `S5843` regex complexity | 2 |\n| `S6594` `RegExp.exec` | 2 |\n| `S4144` identical functions | 1 |\n| `S4043` `sort` inside an expression | 1 |\n| `S2301` boolean selector parameter | 1 |\n| `S107` more than 7 parameters | 1 |\n| `S7758` `codePointAt` | 1 |\n| `S7755` `.at(-1)` | 1 |\n\nHow the cognitive-complexity findings were handled:\n\n- **Gates that implement an invariant were split by phase.** The new\nsteps run in sequence at the call site. No check moved into a helper,\nand the order of checks did not change.\n- `automation/workflow-import.ts` (I59): only pure computations moved\nout (the prior signer, the prompt target, rendering the prompt, the\ndeclined error). Every refusal is still inline, steps 1 to 8.\n- `investigation/investigation-live.ts` (I57 (a)): the span, the\ndeduplication of rows, and the status.\n- `agents/_lib/reserved-sections.ts` (I31): the reserved blocks in order\n(the brief's own, then gaps, then freshness).\n- `automation/workflow-runner.ts`: one helper settles a step's outcome.\n- `standing/approval-learning.ts` and `incident/remediation.ts` (I55,\nI57 (b)): only an optional-chain rewrite of the same comparison.\n- **Large non-gate functions were split into named phases.** These are\n`debt/debt-scan.ts`, `incident/handoff-records.ts`,\n`incident/predict-pass.ts`, `incident/cascade.ts`,\n`index/oncall-handoff-query.ts`, `prreview/prreview-build.ts`,\n`audit/agent-door-proof.ts`, `debt/git-history.ts`, `automation/cron.ts`\nand others.\n- **Code moved to new modules** so that files listed in the size\nbaseline do not grow:\n- `automation/workflow-dry-run.ts`. The guard evaluation stays in the\nrunner, because static rule D44(g) allows guard functions only there.\n  - `index/hybrid-search-options.ts`\n  - `index/oncall-handoff-gaps.ts`\n  - `prreview/prreview-gaps.ts`\n\nSix baseline entries went down, and\n`docs/structure-audit/file-size-baseline.json` is updated to match.\n\n## Accepted on the board (19 × `S9382`)\n\nEach of these loops is sequential on purpose. They fall into four\ngroups:\n\n- **Batched retention prunes (9).** The item history, dbt, orchestration\nand schema-history prunes yield to the event loop between batches.\n- **Incident engine (3).** It assembles one record at a time and yields\nbetween records, and a re-run for a service waits until the current pass\nhas finished.\n- **One child process or credential at a time (2).** Debt runs one `git`\nreader at a time. The IaC drift check runs one Terraform workdir at a\ntime.\n- **Shared order, budget or retirement checks (5).** The ChatOps notice\nqueue has a breaker that depends on earlier deliveries, and `whenIdle`\nre-checks the live set. The workflow scheduler checks for retirement\nbefore each run. The IC2 re-graph yields between slices. The `--live`\nSentry read shares one deadline across projects.\n\n## Duplication\n\n- Removed: the duplicated alert-facts builder in\n`incident/trigger-facts.ts` (38 lines) and the duplicated Sentry row\nrenderer in `agents/_lib/investigation-render.ts` (24 lines).\n- Left: `util/invisible-text.ts` is duplicated with `packages/ui` and\n`packages/cli`. The dependency rules forbid sharing code across those\npackages.\n\n## Tests added\n\n- `agents/_lib/incident-update-render.coverage.test.ts`: an unknown\nstatus, https and non-https links, deployment lines, and CI lines with\nand without a conclusion.\n- `finops/cost-anomaly-notice.test.ts`: forgetting the seen set past\n2,000 announcements, and announcing them again.\n- `automation/workflow-runner.coverage.test.ts`: a declared query that\nthrows halts the run.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `bun test` over every directory in scope plus\n`packages/gateway/test/{integration,unit}` and\n`scripts/structure-audit`: 10,954 pass, 18 fail. None of the failures is\nin code this branch changed:\n- 8 briefing integration tests fail with Windows `EBUSY` during temp-dir\ncleanup. They fail the same way on `main` locally.\n  - 9 toolgen sandbox tests need a sandbox helper build.\n  - 1 LAN worker crashed. LAN code is outside this branch's scope.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added workflow dry-run previews with step results, guarded-step\nevaluations, and query observations for supported triggers.\n* **Bug Fixes**\n* Improved handling of missing embeddings and incomplete live\ninvestigation reads.\n* Corrected edge cases in incident links, graph anchors, workflow\nerrors, and handoff gap reporting.\n* Expanded support for local dates and date-times, including ISO offsets\nwith uppercase or lowercase `Z`.\n* **Tests**\n* Expanded coverage for workflow errors, incident updates, and large\nanomaly-notification batches.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T22:47:39Z",
-          "tree_id": "0228f84ae3b8fc5dc8c4f42556d7b17592b1815b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ad2e864f041af9358fa4ea49dfd3a10ab764cf47"
-        },
-        "date": 1795647362326,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 199.17167735000402,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 200.24954729999627,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.61237589999874,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5160e8dca5499806fef3d1e5c16325078ef3ce3b",
+          "message": "chore(nix): nimbus 12.26.0 (#2845)\n\nThe Nix flake now fetches v12.26.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T08:02:59Z",
+          "tree_id": "117fe55467ca55c5d9228e4c0482a3c8f7eceee4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5160e8dca5499806fef3d1e5c16325078ef3ce3b"
+        },
+        "date": 1798531882956,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 249.36636420000323,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 248.19961304999634,
             "unit": "ms"
           }
         ]
