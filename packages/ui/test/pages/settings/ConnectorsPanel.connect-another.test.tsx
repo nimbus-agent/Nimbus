@@ -78,7 +78,7 @@ beforeEach(() => {
     connectorsList: [],
     perServiceInFlight: {},
     highlightService: null,
-    signingInService: null,
+    browserSignIn: null,
     connectionState: "connected",
   });
 });
@@ -149,6 +149,34 @@ describe("Settings → Connectors → Connect another service", () => {
       expect(screen.getByRole("button", { name: "Sign in to Notion" })).toBeEnabled(),
     );
     expect(authCalls()).toEqual([["connector.auth", { service: "slack" }]]);
+  });
+
+  it("an abandoned sign-in can be let go, also from another service, and its end changes nothing", async () => {
+    const ends: Array<(e: Error) => void> = [];
+    gateway(() => new Promise((_resolve, reject) => ends.push(reject)));
+    const user = await openSection();
+    await user.click(screen.getByRole("button", { name: "Set up Slack" }));
+    await user.click(screen.getByRole("button", { name: "Sign in to Slack" }));
+    await user.click(screen.getByRole("button", { name: "Set up Notion" }));
+    expect(screen.getByText("Slack is waiting for you in the browser.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop waiting for Slack" }));
+    await user.click(screen.getByRole("button", { name: "Sign in to Notion" }));
+    await act(async () => ends[0]?.(new Error("OAuth authorization did not complete: timeout")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Finish signing in to Notion in your browser.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in to Notion" })).toBeDisabled();
+  });
+
+  it("a sign-in that was stopped and still finished is taken as signed in", async () => {
+    let finish: () => void = () => {};
+    gateway(() => new Promise((resolve) => (finish = () => resolve(null))));
+    const user = await openSection();
+    await user.click(screen.getByRole("button", { name: "Set up Slack" }));
+    await user.click(screen.getByRole("button", { name: "Sign in to Slack" }));
+    await user.click(screen.getByRole("button", { name: "Stop waiting for Slack" }));
+    expect(screen.getByRole("button", { name: "Sign in to Slack" })).toBeEnabled();
+    await act(async () => finish());
+    expect(await screen.findByText(/Signed in\. Nimbus reads it at its next sync/)).toBeVisible();
   });
 
   it("shows why a sign-in failed, and it can be tried again", async () => {

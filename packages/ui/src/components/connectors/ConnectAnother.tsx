@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useRolePacks } from "../../hooks/useRolePacks";
-import { createIpcClient } from "../../ipc/client";
+import { signInThroughBrowser } from "../../onboarding/browser-sign-in";
 import {
   connectedIds,
   type Suggestion,
@@ -181,7 +181,7 @@ function SignIn({
   return <SignInBody service={service} onConnected={onSignedIn} />;
 }
 
-/** One at a time: the gateway waits for one browser answer, up to five minutes. */
+/** One at a time, so that the owner knows which browser page belongs to it. */
 function BrowserSignIn({
   service,
   offline,
@@ -192,21 +192,16 @@ function BrowserSignIn({
   readonly onSignedIn: () => void;
 }): ReactNode {
   // In the store, so that closing this section does not make room for a second sign-in.
-  const running = useNimbusStore((s) => s.signingInService);
-  const setRunning = useNimbusStore((s) => s.setSigningInService);
+  const running = useNimbusStore((s) => s.browserSignIn);
   const [error, setError] = useState<string | null>(null);
 
   const start = async (): Promise<void> => {
     if (running !== null) return;
-    setRunning(service.id);
     setError(null);
     try {
-      await createIpcClient().call("connector.auth", { service: service.id });
-      onSignedIn();
+      if ((await signInThroughBrowser(service, onSignedIn)) === "signed-in") onSignedIn();
     } catch (e) {
       setError(plainError(e));
-    } finally {
-      setRunning(null);
     }
   };
 
@@ -221,11 +216,22 @@ function BrowserSignIn({
       >
         Sign in
       </button>
-      {running === service.id && (
-        <p className="text-xs">{`Finish signing in to ${service.displayName} in your browser.`}</p>
-      )}
-      {running !== null && running !== service.id && (
-        <p className="text-xs">Another sign-in is waiting in your browser.</p>
+      {running !== null && (
+        <div className="flex items-center gap-3">
+          <p className="text-xs">
+            {running.service === service.id
+              ? `Finish signing in to ${service.displayName} in your browser.`
+              : `${running.displayName} is waiting for you in the browser.`}
+          </p>
+          <button
+            type="button"
+            aria-label={`Stop waiting for ${running.displayName}`}
+            onClick={running.stop}
+            className={BUTTON}
+          >
+            Stop waiting
+          </button>
+        </div>
       )}
       {error !== null && (
         <p role="alert" className="text-xs text-[var(--color-danger-text)]">

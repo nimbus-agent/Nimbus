@@ -93,6 +93,7 @@ describe("Onboarding → Connect", () => {
   beforeEach(() => {
     callMock.mockReset();
     useNimbusStore.getState().resetOnboarding();
+    useNimbusStore.setState({ browserSignIn: null });
   });
 
   it("renders the suggested connectors in the catalog's order", async () => {
@@ -208,6 +209,18 @@ describe("Onboarding → Connect", () => {
     fireEvent.click(screen.getByRole("button", { name: "Connect Jira" }));
     expect(await screen.findByText("bad token")).toBeTruthy();
     expect(token.value).toBe("");
+  });
+
+  it("a sign-in abandoned in the browser can be let go and tried again", async () => {
+    gateway({ auth: () => new Promise(() => {}) });
+    renderAt();
+    expect(screen.queryByRole("button", { name: /Stop waiting/ })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /Slack/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign in (1)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop waiting for Slack" }));
+    expect(await screen.findByText("Cancelled — retry")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in (1)" }));
+    await waitFor(() => expect(authCalls()).toHaveLength(2));
   });
 
   it("a terminal connector shows its command and no sign-in button", async () => {

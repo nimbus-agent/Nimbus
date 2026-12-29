@@ -2118,7 +2118,7 @@ The dashboard's tiles, the tray's Connectors submenu and Settings → Connectors
 
 **Connecting another service** (2026-12-29)
 
-Settings → Connectors → "Connect another service" (`packages/ui/src/components/connectors/ConnectAnother.tsx`) lists every built-in connector of `catalog.list` that `connector.listStatus` does not report connected, except those whose `signIn` is `local`. `SignInBody.tsx` beside it shows a service's form or command, and first-run setup uses it too. A browser sign-in is confirmed when `connector.auth` answers, and one runs at a time: its service is kept in the store, so closing the section does not make room for a second. A service leaves the list when the gateway reports it connected, which is after its first sync.
+Settings → Connectors → "Connect another service" (`packages/ui/src/components/connectors/ConnectAnother.tsx`) lists every built-in connector of `catalog.list` that `connector.listStatus` does not report connected, except those whose `signIn` is `local`. `SignInBody.tsx` beside it shows a service's form or command, and first-run setup uses it too. A browser sign-in is confirmed when `connector.auth` answers, and one runs at a time: it is kept in the store with a way to stop waiting for it (`onboarding/browser-sign-in.ts`, first-run setup too), because a closed browser tab sends no answer. A service leaves the list when the gateway reports it connected, which is after its first sync.
 
 **Role packs on the desktop** (`packages/ui/src/`; added 2026-10-25)
 
