@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { errorText } from "../util/error-text.ts";
 import { detachLostSessionVectors, hasSessionMemory } from "./session-vectors.ts";
 import { verifyIndex } from "./verify.ts";
 import { dbRun, dbTransaction, escapeIdentifier } from "./write.ts";
@@ -48,14 +49,37 @@ function deleteVecRows(db: Database, table: string, rowids: readonly number[]): 
   });
 }
 
+/**
+ * The rows of one vector table that nothing refers to. Each vec table allocates its own rowids, so a
+ * row is referenced only by a chunk of the SAME dimension: a 384 chunk's vec_rowid says nothing about
+ * vec_items_1536. The conversation memory keeps its vectors in the 384 table.
+ */
+function orphanedVecRows(
+  db: Database,
+  table: "vec_items_384" | "vec_items_1536",
+  dims: number,
+): number[] {
+  const sessions =
+    dims === 384 && hasSessionMemory(db)
+      ? "AND v.rowid NOT IN (SELECT vec_rowid FROM session_memory WHERE vec_rowid IS NOT NULL)"
+      : "";
+  const rows = db
+    .query(
+      `SELECT v.rowid FROM ${table} v
+       WHERE v.rowid NOT IN (
+         SELECT vec_rowid FROM embedding_chunk WHERE vec_rowid IS NOT NULL AND dims = ?
+       ) ${sessions}`,
+    )
+    .all(dims) as Array<{ rowid: number }>;
+  return rows.map((r) => r.rowid);
+}
+
 function repairVecOrphans(db: Database): RepairOutcome {
   const action: RepairAction = "vec_orphan_delete";
   try {
     let total = 0;
     let detached = 0;
     let toEmbed = 0;
-    // Each vec table allocates its own rowids, so a row is referenced only by a chunk of the SAME
-    // dimension: a 384 chunk's vec_rowid says nothing about vec_items_1536.
     for (const [table, dims] of [
       ["vec_items_384", 384],
       ["vec_items_1536", 1536],
@@ -67,19 +91,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
         continue;
       }
       toEmbed += dropChunksWithoutVector(db, table, dims);
-      const sessions =
-        dims === 384 && hasSessionMemory(db)
-          ? "AND v.rowid NOT IN (SELECT vec_rowid FROM session_memory WHERE vec_rowid IS NOT NULL)"
-          : "";
-      const orphans = db
-        .query(
-          `SELECT v.rowid FROM ${table} v
-           WHERE v.rowid NOT IN (
-             SELECT vec_rowid FROM embedding_chunk WHERE vec_rowid IS NOT NULL AND dims = ?
-           ) ${sessions}`,
-        )
-        .all(dims) as Array<{ rowid: number }>;
-      const ids = orphans.map((r) => r.rowid);
+      const ids = orphanedVecRows(db, table, dims);
       total += ids.length;
       deleteVecRows(db, table, ids);
       if (dims === 384) detached = detachLostSessionVectors(db);
@@ -104,11 +116,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
     }
     return { action, status: "applied", detail: done.join("; ") };
   } catch (err) {
-    return {
-      action,
-      status: "error",
-      detail: err instanceof Error ? err.message : String(err),
-    };
+    return { action, status: "error", detail: errorText(err) };
   }
 }
 
@@ -118,11 +126,7 @@ function repairFts5(db: Database): RepairOutcome {
     dbRun(db, "INSERT INTO item_fts(item_fts) VALUES('rebuild')");
     return { action, status: "applied", detail: "item_fts rebuilt" };
   } catch (err) {
-    return {
-      action,
-      status: "error",
-      detail: err instanceof Error ? err.message : String(err),
-    };
+    return { action, status: "error", detail: errorText(err) };
   }
 }
 
@@ -144,11 +148,7 @@ function repairOrphanedSyncTokens(db: Database): RepairOutcome {
       detail: `deleted ${String(deleted)} orphaned token row(s)`,
     };
   } catch (err) {
-    return {
-      action,
-      status: "error",
-      detail: err instanceof Error ? err.message : String(err),
-    };
+    return { action, status: "error", detail: errorText(err) };
   }
 }
 
@@ -205,11 +205,7 @@ function repairForeignKeys(db: Database): RepairOutcome {
       detail: `deleted ${String(totalDeleted)} row(s) with FK violations`,
     };
   } catch (err) {
-    return {
-      action,
-      status: "error",
-      detail: err instanceof Error ? err.message : String(err),
-    };
+    return { action, status: "error", detail: errorText(err) };
   }
 }
 
