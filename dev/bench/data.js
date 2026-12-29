@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798533010979,
+  "lastUpdate": 1798534233474,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a62a8572116ce233a0a62c44fe9c0ca722451f36",
-          "message": "refactor(gateway): clear the S3776 findings in the engine and gateway modules (#2162)\n\nClears nine open `typescript:S3776` findings by splitting each function\nby phase into named steps called in order at the call site. No behaviour\nchange.\n\n- `engine/before-state.ts` `read` (19): five numbered phases\n(`locateReader`, `readStance`, `planReads`, the one-cap race,\n`finishRead`); the pure guard and selection helpers moved to\n`engine/before-state-guard.ts`.\n- `engine/run-ask.ts` `answerConversationally` (23): agent input built\nby `conversationalAgentParams`, outcome recorded by\n`noteConversationalOutcome` (`engine/run-ask/conversational.ts`).\n- `engine/agent.ts` `searchLocalIndex` (16): argument parsing in\n`engine/agent-search-args.ts`.\n- `connectors/connector-writes/model-write-refusals.ts` `stripTags`\n(19): two linear scanners in `tag-strip.ts`, checked against the regexes\nthey stand for.\n- `extensions/trust/trust-store.ts` `recordTrustStatements` (18):\nrefuse, cap, then `storeAdmitted`; the file does not grow (D37 confines\nthe table to it).\n- `egress/egress-verify.ts` `verifyEgressChain` (20): pre-scan, start\nhash and per-page verification (`egress/egress-chain-walk.ts`); both\nchain checks stay together, in order, per row.\n- `platform/assemble.ts` (16): toolgen credential bind and revoke loops\nmoved to `platform/assemble/toolgen-credential-wiring.ts`.\n- `debt/debt-scan.ts` `judgeRootFiles` (16): symbol recording extracted.\n- `connectors/jsm-alerts.ts` `readPages` (17): `markFailed` and\n`keepPage`.\n\nPins updated, same meaning: `i61` (episodic recall reaches the agent\nthrough `conversationalAgentParams`, `episodicRecall: c.memoryBlock`).\nThe `i58` pin is unchanged.\n\nFile-size baseline lowered for every capped file touched.\n\nPre-existing, unrelated: the I15 marker-folder behavioural test fails on\nWindows on a clean tree too.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Refactor**\n* Restructured internal handling for conversational responses,\nbefore-state reads, credential operations, trust records, and egress\nverification. Existing behavior is preserved.\n* **Tests**\n* Added coverage for search input handling, tag-stripping results,\ncredential operations, and conversational context wiring.\n* **User-facing changes**\n* No new user-visible features or behavior changes are described in this\nupdate.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T23:42:33Z",
-          "tree_id": "cc73e25aa273af5bc6dc8dfec4f81db3bb513d70",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a62a8572116ce233a0a62c44fe9c0ca722451f36"
-        },
-        "date": 1795650653810,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 188.09860869999903,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 186.2027612500013,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 230.14931320000287,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "16ee7cab741015ab53ae9a4d271a48ff8a87b319",
+          "message": "refactor(gateway): the search for orphaned vectors is a function of its own (#2846)\n\nSonarCloud reports `repairVecOrphans` on main: it does too many things in one function (`S3776`, `AaK-7iUe2wVZPrnomrUz`).\n\n- The search for vectors that nothing refers to is now a function of its own, `orphanedVecRows`, with the explanation that stood in the middle of the loop.\n- The four places in this file that turned an error into text use the shared `errorText`.\n\nNothing changes in what `nimbus db repair` does or prints. The 29 tests of the repair pass unchanged, and so do the fast checks and the tests that read source files.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T10:41:27+02:00",
+          "tree_id": "d06f99ad081479fbe7b21f155348b9c76483fff5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/16ee7cab741015ab53ae9a4d271a48ff8a87b319"
+        },
+        "date": 1798534228383,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 202.0832593999994,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 201.93384740000255,
             "unit": "ms"
           }
         ]
