@@ -41,10 +41,10 @@ Every JSON-RPC method the renderer is permitted to call via `rpc_call`. Currentl
 
 ### `NO_TIMEOUT_METHODS`
 
-Methods that legitimately take many minutes and are tracked for liveness via streamed progress notifications instead of the default 30 s RPC timeout. Currently 7: `data.delete`, `data.export`, `identity.login`, `llm.pullModel`, `migration.accept`, `pack.install`, `workflow.run`. `migration.accept` and `pack.install` resolve only once the owner answers their consent prompt (`extension.migrate`, `pack.install`), so a timeout would cut off the owner's read of that prompt. `workflow.run` earns its place for two reasons, not one: the handler resolves only when the run ends, AND a step can trip a HITL gate whose approval the user supplies mid-call, so the bound would double as the user's think time. The list is:
+Methods that legitimately take many minutes and are tracked for liveness via streamed progress notifications instead of the default 30 s RPC timeout. Currently 8: `connector.auth`, `data.delete`, `data.export`, `identity.login`, `llm.pullModel`, `migration.accept`, `pack.install`, `workflow.run`. `migration.accept` and `pack.install` resolve only once the owner answers their consent prompt (`extension.migrate`, `pack.install`), so a timeout would cut off the owner's read of that prompt. `connector.auth` waits for the owner's sign-in in the browser, which the gateway itself ends after five minutes. `workflow.run` earns its place for two reasons, not one: the handler resolves only when the run ends, AND a step can trip a HITL gate whose approval the user supplies mid-call, so the bound would double as the user's think time. The list is:
 
 - **A subset of `ALLOWED_METHODS`** — enforced by `no_timeout_methods_are_subset_of_allowlist`.
-- **Size-asserted** — `no_timeout_methods_exact_size` checks `NO_TIMEOUT_METHODS.len() == 7`.
+- **Size-asserted** — `no_timeout_methods_exact_size` checks `NO_TIMEOUT_METHODS.len() == 8`.
 
 A new no-timeout method must (a) emit periodic progress notifications the UI polls for liveness, (b) support cancellation via a partner method (e.g. `llm.cancelPull`), and (c) appear in both lists with both size constants updated.
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useSearchParams } from "react-router";
+import { ConnectAnother } from "../../components/connectors/ConnectAnother";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
@@ -32,6 +34,10 @@ const DEPTH_OPTIONS = [
 ] as const;
 
 const DEBOUNCE_MS = 500;
+
+const STATUS_POLL_MS = 30_000;
+/** While the owner connects a service, perhaps in a terminal. */
+const CONNECTING_POLL_MS = 5_000;
 
 function dotClass(h: ConnectorHealth): string {
   switch (h) {
@@ -235,6 +241,9 @@ export function ConnectorsPanel() {
 
   const [searchParams] = useSearchParams();
 
+  const [connecting, setConnecting] = useState(false);
+  const openerRef = useRef<HTMLButtonElement>(null);
+
   const offline = connectionState === "disconnected";
   const writeDisabled = offline;
 
@@ -247,7 +256,10 @@ export function ConnectorsPanel() {
     data: listStatusRows,
     error: fetchError,
     refetch,
-  } = useIpcQuery<unknown>("connector.listStatus", 30_000);
+  } = useIpcQuery<unknown>(
+    "connector.listStatus",
+    connecting ? CONNECTING_POLL_MS : STATUS_POLL_MS,
+  );
 
   useEffect(() => {
     if (listStatusRows === null) return;
@@ -287,6 +299,12 @@ export function ConnectorsPanel() {
     [setConnectorInFlight, patchConnectorRow],
   );
 
+  const closeConnecting = useCallback(() => {
+    // Enabled again before it takes the focus.
+    flushSync(() => setConnecting(false));
+    openerRef.current?.focus();
+  }, []);
+
   const names = useConnectorNames();
   const rows = useMemo(
     () => byDisplayName(connectorsList, (r) => r.service, names),
@@ -304,6 +322,24 @@ export function ConnectorsPanel() {
         <PanelError
           message={`Failed to load connector status: ${fetchError}`}
           onRetry={() => refetch()}
+        />
+      )}
+      <button
+        ref={openerRef}
+        type="button"
+        aria-expanded={connecting}
+        disabled={offline || connecting}
+        onClick={() => setConnecting(true)}
+        className="px-3 py-1 text-sm rounded border border-[var(--color-border)] disabled:opacity-50"
+      >
+        Connect another service
+      </button>
+      {connecting && (
+        <ConnectAnother
+          statuses={listStatusRows}
+          offline={offline}
+          onSignedIn={() => void refetch()}
+          onClose={closeConnecting}
         />
       )}
       <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">

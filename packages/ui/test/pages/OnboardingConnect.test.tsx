@@ -214,6 +214,7 @@ describe("Onboarding → Connect", () => {
     gateway();
     renderAt();
     expect(await screen.findByText("nimbus connector auth github")).toBeTruthy();
+    expect(screen.getByText(/or says what to set up instead/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /GitHub/ })).toBeNull();
   });
 

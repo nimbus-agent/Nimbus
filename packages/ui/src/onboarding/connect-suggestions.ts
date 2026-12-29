@@ -1,7 +1,8 @@
 // What the Connect step offers (role packs P5): `catalog.list`'s `suggestedConnectors` — the active
 // packs' suggestions, or the gateway's neutral default — each with how it signs in.
 
-export type SignIn = "browser" | "atlassian" | "token" | "terminal";
+/** `local`: a source on this computer, with nothing to sign in to. */
+export type SignIn = "browser" | "atlassian" | "token" | "terminal" | "local";
 
 export interface Suggestion {
   readonly id: string;
@@ -25,7 +26,19 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 function isSignIn(v: unknown): v is SignIn {
-  return v === "browser" || v === "atlassian" || v === "token" || v === "terminal";
+  return v === "browser" || v === "atlassian" || v === "token" || v === "terminal" || v === "local";
+}
+
+function toSuggestion(id: string, row: Record<string, unknown> | undefined): Suggestion {
+  const name = row?.["displayName"] ?? row?.["name"];
+  const description = row?.["description"];
+  const signIn = row?.["signIn"];
+  return {
+    id,
+    displayName: typeof name === "string" ? name : id,
+    description: typeof description === "string" ? description : "",
+    signIn: isSignIn(signIn) ? signIn : "terminal",
+  };
 }
 
 export function suggestionsFrom(catalog: unknown): readonly Suggestion[] {
@@ -40,18 +53,27 @@ export function suggestionsFrom(catalog: unknown): readonly Suggestion[] {
   const ids = Array.isArray(c["suggestedConnectors"])
     ? c["suggestedConnectors"].filter((x): x is string => typeof x === "string")
     : [...FALLBACK_SUGGESTIONS];
-  return ids.map((id) => {
-    const row = byId.get(id);
-    const name = row?.["displayName"] ?? row?.["name"];
-    const description = row?.["description"];
-    const signIn = row?.["signIn"];
-    return {
-      id,
-      displayName: typeof name === "string" ? name : id,
-      description: typeof description === "string" ? description : "",
-      signIn: isSignIn(signIn) ? signIn : "terminal",
-    };
-  });
+  return ids.map((id) => toSuggestion(id, byId.get(id)));
+}
+
+/**
+ * The built-in services that can be signed in to and are not in `connected`, by name. An extension
+ * and an owner's MCP server are set up elsewhere.
+ */
+export function servicesToConnect(
+  catalog: unknown,
+  connected: ReadonlySet<string>,
+): readonly Suggestion[] {
+  const rows = isRecord(catalog) ? catalog["connectors"] : undefined;
+  const out: Suggestion[] = [];
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!isRecord(row) || row["kind"] !== "builtin") continue;
+    const id = row["id"];
+    if (typeof id !== "string" || connected.has(id)) continue;
+    const service = toSuggestion(id, row);
+    if (service.signIn !== "local") out.push(service);
+  }
+  return out.sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
 /**

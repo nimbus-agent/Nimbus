@@ -1,7 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { AtlassianForm } from "../../components/onboarding/AtlassianForm";
-import { TokenForm } from "../../components/onboarding/TokenForm";
+import { SignInBody } from "../../components/connectors/SignInBody";
 import { createIpcClient } from "../../ipc/client";
 import {
   connectedIds,
@@ -205,30 +204,10 @@ function Tile({
       </button>
     );
   }
-  if (s.signIn === "atlassian") {
-    return (
-      <div style={cardStyle(false)}>
-        {header}
-        <AtlassianForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
-      </div>
-    );
-  }
-  if (s.signIn === "token") {
-    return (
-      <div style={cardStyle(false)}>
-        {header}
-        <TokenForm serviceId={s.id} displayName={s.displayName} onConnected={onConnected} />
-      </div>
-    );
-  }
   return (
     <div style={cardStyle(false)}>
       {header}
-      <div style={{ fontSize: 11, marginTop: 6 }}>Set up from a terminal:</div>
-      <code style={{ fontSize: 11, userSelect: "all" }}>{`nimbus connector auth ${s.id}`}</code>
-      <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-fg-muted)" }}>
-        We'll notice when it's connected.
-      </div>
+      <SignInBody service={s} onConnected={onConnected} />
     </div>
   );
 }
