@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798576106710,
+  "lastUpdate": 1798579361178,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "569df0368ba9c266bf0bcdeb90d151e481758b95",
-          "message": "chore: release main (#2186)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.19.0</summary>\n\n##\n[11.19.0](https://github.com/nimbus-agent/Nimbus/compare/v11.18.0...v11.19.0)\n(2026-11-27)\n\n\n### Features\n\n* **connectors:** google calendar event writes, the calendar scope and\nconnectors 0.20.0\n([#2185](https://github.com/nimbus-agent/Nimbus/issues/2185))\n([d09d07e](https://github.com/nimbus-agent/Nimbus/commit/d09d07eb5b94fe1464f307e5a66ac7d83b644e28))\n* GitHub billing usage as cost lines (Phase 7, slice 5)\n([#2184](https://github.com/nimbus-agent/Nimbus/issues/2184))\n([3cd662d](https://github.com/nimbus-agent/Nimbus/commit/3cd662db331bbff9630c0a91e4a400ed70152860))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-27T15:05:01+02:00",
-          "tree_id": "b3f1ef8e3611ae955f6926d903183c4d7e9719a5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/569df0368ba9c266bf0bcdeb90d151e481758b95"
-        },
-        "date": 1795785127683,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.30650284999956,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.18498179999443,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 205.0021507999947,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a5d8034cc9a7e4e6efcdee3febee73a71e2d26ea",
+          "message": "chore: release main (#2868)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.28.0</summary>\n\n##\n[12.28.0](https://github.com/nimbus-agent/Nimbus/compare/v12.27.0...v12.28.0)\n(2026-12-29)\n\n\n### Features\n\n* **ui:** connect another service from the settings\n([#2867](https://github.com/nimbus-agent/Nimbus/issues/2867))\n([d7d0d2e](https://github.com/nimbus-agent/Nimbus/commit/d7d0d2e21417351729229253da989b6f5524cc17))\n\n\n### Bug Fixes\n\n* **connectors:** the first Google Drive sync gets past its first page\n([#2859](https://github.com/nimbus-agent/Nimbus/issues/2859))\n([8897af3](https://github.com/nimbus-agent/Nimbus/commit/8897af3662861cd44634363005e98da524ac88bc))\n* **db:** db repair keeps the audit chain whole, and db verify finds an\nemptied search index\n([#2860](https://github.com/nimbus-agent/Nimbus/issues/2860))\n([9f558b3](https://github.com/nimbus-agent/Nimbus/commit/9f558b3c7fb9d3b686f4076f6e48f70ea2dc7ea8))\n* **engine:** say so when the model returns no answer\n([#2862](https://github.com/nimbus-agent/Nimbus/issues/2862))\n([3bb7b79](https://github.com/nimbus-agent/Nimbus/commit/3bb7b794b09effe5229def4e31edd89739aa57ea))\n* **federation:** a gateway waits for the person it asks\n([#2857](https://github.com/nimbus-agent/Nimbus/issues/2857))\n([b72c8e6](https://github.com/nimbus-agent/Nimbus/commit/b72c8e6f354a011c6f05e09ce7cc424bc5cb568f))\n* **federation:** nimbus lan peers works with a paired gateway\n([#2869](https://github.com/nimbus-agent/Nimbus/issues/2869))\n([0c9eb6b](https://github.com/nimbus-agent/Nimbus/commit/0c9eb6ba665e5d9e778e767d437abe840f5f9ac1))\n* **ui:** readable main buttons in the set-up steps\n([#2861](https://github.com/nimbus-agent/Nimbus/issues/2861))\n([b6ac6fe](https://github.com/nimbus-agent/Nimbus/commit/b6ac6fe88c60fe762f26de0b9c90c82da181343c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T23:12:15+02:00",
+          "tree_id": "46972565121e6f94b2bc566bf6bb407af7ce66f6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a5d8034cc9a7e4e6efcdee3febee73a71e2d26ea"
+        },
+        "date": 1798579354323,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 238.69083645000174,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 235.35678349999944,
             "unit": "ms"
           }
         ]
