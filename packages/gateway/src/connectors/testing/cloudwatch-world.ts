@@ -5,8 +5,21 @@ import type { Database } from "bun:sqlite";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
 import { createCloudwatchSyncable } from "../cloudwatch-sync.ts";
 import { createMemoryIndexDb, syncTestContext } from "../connector-sync-test-helpers.ts";
+import { decodeNimbusJsonCursorObject } from "../nimbus-json-cursor.ts";
 import { awsVault, logGroupsPage } from "./cloudwatch-sync.test-helpers.ts";
 import { type StoredItem, storedAlerts, t } from "./prometheus-world.ts";
+
+export const CURSOR_PREFIX = "nimbus-cw1:";
+export const HOUR = 60;
+export const DAY = 24 * HOUR;
+/** The command failed and said nothing. */
+export const FAILED = { ok: false, text: "", stderr: "" };
+export const DENIED = {
+  ok: false,
+  text: "",
+  stderr:
+    "An error occurred (AccessDenied) when calling the X operation: User: arn:aws:iam::123456789012:user/me",
+};
 
 export type AlarmFixture = {
   readonly name: string;
@@ -146,3 +159,26 @@ function jsonOf(args: readonly string[]): Record<string, unknown> | null {
   const at = args.indexOf("--cli-input-json");
   return at < 0 ? null : (JSON.parse(args[at + 1] ?? "") as Record<string, unknown>);
 }
+
+export const alarm = (
+  changes: AlarmFixture["changes"],
+  over: Partial<AlarmFixture> = {},
+): AlarmFixture => ({ name: "checkout-5xx", changes, ...over });
+/** One that has read CloudWatch before, two minutes ago. */
+export async function looking(): Promise<CloudwatchWorld> {
+  const w = new CloudwatchWorld();
+  await w.run(-2);
+  w.commands();
+  return w;
+}
+export const cursorOf = (text: string | null) =>
+  decodeNimbusJsonCursorObject(text, CURSOR_PREFIX) ?? {};
+export const seen = (w: CloudwatchWorld) =>
+  w
+    .alerts()
+    .map((a) => [
+      a.meta["alert_name"],
+      a.meta["status"],
+      (Number(a.meta["opened_at_ms"]) - t(0)) / 60_000,
+      a.meta["baseline"],
+    ]);

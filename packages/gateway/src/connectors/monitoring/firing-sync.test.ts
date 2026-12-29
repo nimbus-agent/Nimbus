@@ -332,4 +332,12 @@ describe("a tool that also says what happened since the last look", () => {
     look(0, 600, [past([[560, 595]])], NEW);
     expect(seen()).toEqual([["open", 560, true, false]]);
   });
+
+  test("one that was last known to fire before the last look does not go back in time", () => {
+    const { look, metas } = looking();
+    look(0, 10, [past([[1, 10]])]);
+    look(5, 12, [{ ...past([[5, 5]]), sinceKnown: false }]);
+    expect(metas()).toHaveLength(1);
+    expect(metas()[0]).toMatchObject({ opened_at_ms: T + MIN, last_seen_ms: T + 10 * MIN });
+  });
 });
