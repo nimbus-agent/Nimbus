@@ -18,6 +18,122 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-29: The contributor agreement (CLA) is now checked in all ten repositories that take contributions, and
+  the weekly audit asks whether the check counts.** **What changed:** the repositories `.github` and `nimbus-trust` had
+  no CLA check, so a pull request without a signature could be merged there; both now have the workflow, and the check
+  is required on `main`. `audit:cla-coverage` used to look only for the workflow file. It now also reads the rules of
+  `main` in each repository and goes red where the check is not required, taking the check's name from the workflow
+  itself. **Stated bounds:** the check depends on a third-party action. `docs/cla/README.md` now says what that action
+  does not see: above all, it judges a commit that belongs to no GitHub account by the author name written in it, so a
+  maintainer looks at the authors of an outside pull request before merging. All 19 outside pull requests merged since
+  the check exists are signed. **Who must act:** nobody. A signature given in any Nimbus repository counts in these two
+  as well.
+- **2026-12-29: only the command line and the desktop app see and answer the prompts for running code and for generated
+  tools (invariant I63 extended).**
+  What changed: the prompts of `nimbus exec`, `nimbus tool create` and `nimbus tool save` carry the whole code. The
+  gateway sent them to every program connected to it, and took the answer from any of them, also from the program that had
+  asked. Now they go only to connections that declared `cli` or `ui`, and `exec.approvalRespond`, `toolgen.approvalRespond`
+  and `toolgen.saveApprovalRespond` refuse every other connection with `-32000` (`ERR_EXEC_FORBIDDEN_CLIENT`,
+  `ERR_TOOLGEN_FORBIDDEN_CLIENT`) before they read what it sent. The prompt stays open for the owner. The commands
+  themselves work as before.
+  Stated bounds: the kind is what a program says about itself, so this holds for honest programs and does not stop one that
+  claims to be the command line. Every local program may still ask for a run or a tool; with no command line or desktop app
+  connected its request times out (`no_answer`). The desktop app does not show these prompts yet.
+  Who must act: only somebody whose own program answered one of these prompts; it must declare its kind as `cli` first
+  (`session.declareKind`).
+- **2026-12-29: a deployment to `production` is linked to a service whose settings say `production`.**
+  What changed: with `deploy_environments = ["production"]` in `[ci.service.<id>]` or `[metrics.dora.<id>]`, no
+  deployment was ever linked to that service in the graph. Nimbus read the deployment's `production` as `prod` and then
+  looked for `prod` in the settings, where it says `production`. So a watcher for failed deployments of that service
+  never fired, and an incident was not linked to the deployment before it. Settings that say `prod` (the default) worked. The four
+  DORA metrics compare the names as written and were right; they do not change.
+  Who must act: whoever has `production` in `deploy_environments` runs `nimbus index regraph` once, to link the
+  deployments that are already in the index.
+- **2026-12-29: a night job can no longer run `ghost` or `conflicts` over all code symbols.**
+  What changed: `sweep = "symbols"` in a `[[fleet.job]]` was made for these two agents. Both report on teammates only,
+  and a sweep asks no teammate, so every brief of such a job was empty. The setting is now refused, like any other
+  setting a job cannot have: `nimbus fleet status` names the job and the reason, and the other jobs run on. A sweep of
+  either agent over `paths`, `services` or `terms` was refused before and now says why.
+  Stated bounds: a job that names one `file` still asks teammates, as `nimbus ghost` and `nimbus conflicts` do. Briefs
+  an old sweep wrote stay readable until they expire; the digest calls their sweep "unknown".
+  Who must act: whoever has such a job can delete it, or give it one `file`.
+- **2026-12-29: after a crash of the gateway, a command says that it is not running.**
+  What changed: a gateway that crashed, was killed or lost its power leaves `gateway.json` behind. Every command but
+  `nimbus status` then ended with the bare text of the operating system, such as
+  `connect ENOENT \\.\pipe\nimbus-gateway`. They now say "Gateway is not running. Start with: nimbus start" and name the
+  socket nobody listens on. `nimbus profile switch`, `nimbus update` and `nimbus config explain` treat this state like
+  one without a `gateway.json`, and the commands that print a brief (`nimbus standup`, `nimbus glossary` and others) end
+  with the documented exit code 1, no longer 2.
+  Who must act: nobody.
+- **2026-12-29: "Load", "Unload" and "Pull new model" in the desktop app work.**
+  What changed: the model page's "Load" and "Unload" said that a model was loaded or unloaded, and did nothing. For a
+  model in Ollama they now do it: a load is done when the model is ready, an unload when Ollama no longer lists the
+  model as in memory. A refusal is shown with Ollama's own reason, for example too little memory. The page shows which
+  models are in memory when it opens, so a model that a question loaded can be unloaded too. For llama.cpp and cloud
+  models it says that this is not possible from there, and the gateway refuses the call.
+  Since 12.17.0 a default install listed every Ollama model twice and refused every pull as "registered on 2 distinct
+  endpoints": its two built-in routes on one Ollama counted as two servers. They count as one now.
+  Stated bounds: a model that Ollama is writing an answer with leaves memory only when that answer is done, and the page
+  says so. Ollama also puts a model out by itself after some minutes without use; the page reads the list when it opens
+  and after a load, so it can be behind. With two different Ollama servers the page cannot say which one it means, and
+  shows the refusal. These calls send a model's name and no prompt, so the egress ledger has no row for them, also when
+  the Ollama runs on another machine.
+  Who must act: nobody.
+- **2026-12-29: The Pulumi preview tool is gone (connectors 0.40.0).** **What changed:** `iac_pulumi_preview` never
+  returned a preview: it answered only that the command had ended well. From the gateway it could not run at all,
+  because its sandbox gives it no stack directory and no network. The owner decided to drop it until somebody asks for
+  it. Its id leaves the list of tools that a teammate may never run on this machine (I26); the verb `preview` stays out
+  of the reads that a share file may replay (I27). The connectors now use the same SDK version as the gateway, so the
+  gateway no longer installs a second, older copy. **Stated bounds:** `iac_pulumi_up` stays registered and stays refused
+  on every door, so Nimbus does nothing with Pulumi today. **Who must act:** nobody.
+- **2026-12-29: the desktop app no longer offers "Run with params…" for a workflow.**
+  What changed: the dialog took a JSON object of values per step and said that they replace the step's parameters. The
+  gateway wrote them into the run history and the audit log, but no step ever read them, so the run was the same as with
+  Run. The entry is gone until a step can use such values.
+  Stated bounds: `workflow.run` still accepts `paramsOverride` and records it; earlier runs keep theirs in the history.
+  Who must act: nobody.
+- **2026-12-29: `nimbus index rebody` says for each item type what it cannot improve (#2825).**
+  What changed: the "cannot improve" line judged a whole service by its name. Outlook events and Jira alerts, which are
+  stored as a preview only, were never named, and FireHydrant was named although its incidents are stored in full. The list
+  is now kept per item type (`REBODY_IMPROVABLE_TYPES`, 29 types): a service with no such type is named as a whole
+  (`figma`), any other only with the types that stay as they are (`outlook:event`, `jira:alert`, `zoom:meeting`). A test
+  reads the connectors' source and fails when the list and the code disagree.
+  Stated bounds: the pending counts stay per service. The test cannot resolve the item type in twelve files; it names them,
+  so a new one is noticed.
+  Who must act: nobody.
+- **2026-12-29: a refused sign-in is shown as one, and deleting an unknown service is refused (`connector.listStatus`, `connector.sync`, `data.delete`).**
+  What changed: after a service answered 401 or 403, `nimbus connector list` marked the connector `unauthenticated` but showed an older, unrelated error or none. It now says that the token expired or was revoked. `nimbus connector sync` adds the command that signs in again. `nimbus data delete --service` with a misspelled name answered "deletion complete" and deleted nothing. It is now refused before anybody is asked to approve it, unless something is stored under that name. A connector may be spelled as the `connector` commands accept it (`Google-Drive`), and the approval names the service that is really deleted.
+  Who must act: nobody. A script that deletes a service that does not exist now gets exit code 1.
+- **2026-12-29: `nimbus stop` no longer cuts off an approved infrastructure change (new IPC method `gateway.stop`).**
+  What changed: on Windows `nimbus stop` ended the gateway at once, and an approved `terraform apply` with it; Linux and
+  macOS gave it five seconds. Now the command asks the gateway, on all three systems. While a Terraform apply, destroy or
+  refresh-only apply, a CloudFormation deploy, or a Kubernetes apply, restart, scale or pod delete runs, the gateway
+  refuses and goes on working: the command names the change and exits `3`. `nimbus stop --force` stops all the same, and
+  the change gets its five seconds. Otherwise the gateway shuts down in order, on Windows for the first time: connector
+  processes ended, credentials of generated tools removed, index closed. An update or rollback of the desktop app,
+  `nimbus update`, `install.ps1`, `uninstall.ps1` and the desktop installer end with that reason and install or remove
+  nothing; Quit closes the app and leaves the gateway running.
+  Stated bounds: a signal from the system (systemd, a package upgrade on Linux or macOS, Ctrl+C), a Windows sign-out and a
+  shutdown of the computer do not ask. Only infrastructure changes refuse a stop; other work is waited for, on Windows for
+  at most about 10 seconds. A gateway that gives no answer within five seconds gets the signal as before; on Windows that
+  ends it, its change with it. An installer runs the command of the version it replaces, so the next update still stops as
+  before.
+  Who must act: whoever runs `nimbus stop` in a script should expect exit code `3`.
+- **2026-12-29: The terminal app says when an answer was lost, and the simple prompt answers once.**
+  What changed: when the gateway stops in the middle of an answer, `nimbus tui` now says that the answer was stopped; before, the text just ended. `nimbus repl`, which `nimbus tui` also uses in a very low window, printed each streamed answer twice and now prints it once. Text between single underscores, such as the "Status in the index" line, is shown in italics instead of with the underscores. `nimbus share inbox` names the kind of each share; it said `undefined`.
+  Who must act: nobody.
+- **2026-12-29: the desktop's form for a new watcher offers only the relation a watcher can fire with.**
+  What changed: a watcher can be narrowed to items that have a relation to something. The form listed `owned_by`,
+  `upstream_of` and `downstream_of`, but no alert, incident or deployment ever has a link that the last two look for, so
+  a watcher made with one of them never fired. The form now offers `owned_by` alone. A test derives the list from what
+  the graph holds for the three things a watcher looks at, so it goes red when a new link makes another relation useful.
+  Stated bounds: `watcher.create` still accepts the two, so a stored watcher keeps loading; it still never fires.
+  `owned_by` holds for incidents only: an alert and a deployment have no person in the index.
+  Who must act: whoever has a watcher with `upstream_of` or `downstream_of` can delete it: it never fired.
+- **2026-12-29: a yes/no setting with another value is no longer passed over in silence (`nimbus config set`, `config.validate`, `nimbus doctor`).**
+  What changed: `nimbus config set llm.enforce_air_gap yes` said "Updated", `nimbus doctor` said "Config: valid", and the air gap stayed off, because the Gateway reads only `true` and `false` and keeps the default for anything else. `config set` now refuses such a value and writes nothing. `config validate` and `doctor` warn about one that stands in `nimbus.toml` or in the active profile's file; they name the setting, never its value.
+  Stated bounds: only yes/no settings are checked. Wrong numbers and names are not. The Gateway still starts with the default.
+  Who must act: anyone who set a yes/no setting to something other than `true` or `false`. Run `nimbus doctor`; it names the setting.
 - **2026-12-28: the check for the contributor agreement hands out a narrow token, and only bots are exempt.** Any
   outsider's pull request starts this workflow. What changed, here and in the seven other repositories that have it: the
   third-party action gets a token for the signatures file in `.github` and nothing else (before, one with every permission
