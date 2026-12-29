@@ -2,6 +2,20 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.27.0](https://github.com/nimbus-agent/Nimbus/compare/v12.26.0...v12.27.0) (2026-12-29)
+
+
+### Features
+
+* **egress:** a share has its line in the egress ledger before it leaves ([#2853](https://github.com/nimbus-agent/Nimbus/issues/2853)) ([b42e290](https://github.com/nimbus-agent/Nimbus/commit/b42e2909d1ed0d7969aff0c015be987ca9df8d68))
+
+
+### Bug Fixes
+
+* **gateway:** "which open or in progress Jira tickets" is read as a list ([#2855](https://github.com/nimbus-agent/Nimbus/issues/2855)) ([176b85f](https://github.com/nimbus-agent/Nimbus/commit/176b85f4f4a3ecd98e48b53e3a021a9681f9923b))
+* **gateway:** a local model is no longer told to call a tool it does not have ([#2854](https://github.com/nimbus-agent/Nimbus/issues/2854)) ([5262adb](https://github.com/nimbus-agent/Nimbus/commit/5262adb93b8b424a12ee804d0d652bab5f53b0cd))
+* **gateway:** ask finds a ticket by the key the question names ([#2852](https://github.com/nimbus-agent/Nimbus/issues/2852)) ([18a3062](https://github.com/nimbus-agent/Nimbus/commit/18a306280cd9f4e1fd694e616b9613f464a44b97))
+
 ## [12.26.0](https://github.com/nimbus-agent/Nimbus/compare/v12.25.1...v12.26.0) (2026-12-29)
 
 
