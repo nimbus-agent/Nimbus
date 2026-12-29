@@ -38,10 +38,6 @@
       "packages/cli/src/lib/storage-lines.ts#recordOf"
     ],
     [
-      "packages/cli/src/commands/audit.ts#utcSec",
-      "packages/cli/src/commands/incident-format.ts#utcSeconds"
-    ],
-    [
       "packages/cli/src/commands/briefing.ts#cleanMarkdown",
       "packages/cli/src/commands/incident-update.ts#cleanLines"
     ],
@@ -63,18 +59,6 @@
       "packages/cli/src/commands/cost-carbon.ts#isObj",
       "packages/cli/src/commands/scaffold-openapi/refs.ts#isObject",
       "packages/cli/src/lib/workflow-parse.ts#isMapping"
-    ],
-    [
-      "packages/cli/src/commands/cost-why-cli.ts#utcMinute",
-      "packages/cli/src/commands/incident-format.ts#utc",
-      "packages/cli/src/commands/oncall-handoff.ts#utc",
-      "packages/cli/src/commands/oncall-now.ts#utc",
-      "packages/cli/src/commands/statuspage-render.ts#utc"
-    ],
-    [
-      "packages/cli/src/commands/cost.ts#utcDay",
-      "packages/cli/src/commands/incident-debt-format.ts#day",
-      "packages/cli/src/commands/security.ts#formatIso"
     ],
     [
       "packages/cli/src/commands/doctor-core/rpc-check.ts#isMethodNotFound",
@@ -146,21 +130,6 @@
       "packages/cli/src/mcp/agent-tools.ts#optStr"
     ],
     [
-      "packages/gateway/src/access/draft-plan.ts#day",
-      "packages/gateway/src/agents/_lib/excellence-disclosures.ts#day",
-      "packages/gateway/src/agents/_lib/prreview-render.ts#utcDate",
-      "packages/gateway/src/agents/_lib/render/_shared.ts#isoDay",
-      "packages/gateway/src/agents/_lib/supply-chain-queries.ts#dayOf",
-      "packages/gateway/src/agents/premortem.ts#isoDay",
-      "packages/gateway/src/connectors/monday-sync/budget.ts#utcDay",
-      "packages/gateway/src/finops/cost-allocation-adapter.ts#dayText",
-      "packages/gateway/src/finops/cost-item-contract.ts#utcDateString",
-      "packages/gateway/src/finops/cost-report-period.ts#dayText",
-      "packages/gateway/src/finops/cost-views.ts#dayText",
-      "packages/gateway/src/finops/iac-cost-context.ts#dayString",
-      "packages/gateway/src/memory/episodic-memory.ts#isoDay"
-    ],
-    [
       "packages/gateway/src/access/store.ts#insertAll",
       "packages/gateway/src/supplychain/store.ts#insertAll"
     ],
@@ -220,13 +189,6 @@
     [
       "packages/gateway/src/agents/_lib/incident-render.ts#section",
       "packages/gateway/src/agents/_lib/investigation-render.ts#section"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/incident-render.ts#utcLabel",
-      "packages/gateway/src/agents/_lib/incident-update-render.ts#utc",
-      "packages/gateway/src/agents/_lib/render/security-incident.ts#utc",
-      "packages/gateway/src/connectors/oncall-shift-items.ts#formatOncallUtc",
-      "packages/gateway/src/index/oncall-handoff-gaps.ts#fmtUtc"
     ],
     [
       "packages/gateway/src/agents/_lib/item-metadata.ts#nonEmptyStringField",

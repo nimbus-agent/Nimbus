@@ -15,6 +15,7 @@ import type {
   TriggerBlock,
 } from "../../incident/incident-record-types.ts";
 import type { Timeline } from "../../incident/timeline.ts";
+import { utcMinute } from "../../util/utc-text.ts";
 import { schemaChangeLines } from "./incident-schema-lines.ts";
 import type { IncidentBrief } from "./incident-types.ts";
 import { hardenedPlain, hardenedTitleLink, type RenderOpts, renderGaps } from "./render.ts";
@@ -32,12 +33,8 @@ export const INCIDENT_FRESHNESS_HEADING = "## Data freshness";
 
 const PLAIN_MAX = 120;
 
-export function utcLabel(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 function timeText(t: TimeValue, noneText: string): string {
-  return t.ms === null ? noneText : `${utcLabel(t.ms)} (${t.basis})`;
+  return t.ms === null ? noneText : `${utcMinute(t.ms)} (${t.basis})`;
 }
 
 export const plain = (s: string): string => hardenedPlain(s, PLAIN_MAX);
@@ -68,7 +65,7 @@ export function summaryLines(t: TriggerBlock): string[] {
     lines.push(`- Closed: ${timeText(t.closed, "closed, time not recorded")}`);
   }
   if (t.opened.ms === null && t.firstObservedMs !== null) {
-    lines.push(`- First observed by Nimbus: ${utcLabel(t.firstObservedMs)} (observed)`);
+    lines.push(`- First observed by Nimbus: ${utcMinute(t.firstObservedMs)} (observed)`);
   }
   if (t.assigneeCount !== null) lines.push(`- Assigned: ${String(t.assigneeCount)}`);
   if (t.slaStatus !== null) lines.push(`- SLA status: ${plain(t.slaStatus)}`);
@@ -105,7 +102,7 @@ function prLine(p: NonNullable<ChangeLane["pr"]>): string {
     p.additions === null && p.deletions === null
       ? ""
       : ` (+${String(p.additions ?? 0)} -${String(p.deletions ?? 0)}, ${String(p.changedFiles ?? 0)} files)`;
-  const merged = p.mergedAtMs === null ? "" : `, merged ${utcLabel(p.mergedAtMs)}`;
+  const merged = p.mergedAtMs === null ? "" : `, merged ${utcMinute(p.mergedAtMs)}`;
   return `- Pull request: ${hardenedTitleLink(p.title, p.url)}${merged}${stat} (rule: ${p.rule})`;
 }
 
@@ -134,7 +131,7 @@ function chatLines(c: ChatLane): string[] {
   }
   const rows = c.messages.map(
     (m) =>
-      `- ${hardenedTitleLink(m.title, m.url)} - ${plain(m.service)}, ${utcLabel(m.atMs)} (rule: ${plain(m.rule)})`,
+      `- ${hardenedTitleLink(m.title, m.url)} - ${plain(m.service)}, ${utcMinute(m.atMs)} (rule: ${plain(m.rule)})`,
   );
   const more = c.total - c.messages.length;
   return more > 0 ? [...rows, `_and ${String(more)} more_`] : rows;
@@ -143,7 +140,7 @@ function chatLines(c: ChatLane): string[] {
 function priorClosedText(i: PriorLane["incidents"][number]): string {
   if (i.status !== "closed") return `, ${i.status}`;
   if (i.closedAtMs === null) return ", closed, time not recorded";
-  return `, closed ${utcLabel(i.closedAtMs)} (${i.closedBasis})`;
+  return `, closed ${utcMinute(i.closedAtMs)} (${i.closedBasis})`;
 }
 
 function priorActedText(actions: number): string {
@@ -160,7 +157,7 @@ export function priorLines(p: PriorLane): string[] {
   const rows = p.incidents.map((i) => {
     const closed = priorClosedText(i);
     const acted = priorActedText(i.actions);
-    return `- ${hardenedTitleLink(i.title, i.url)} - ${plain(i.service)}, opened ${i.openedAtMs === null ? "at an unknown time" : utcLabel(i.openedAtMs)}${closed}${acted} (rule: ${i.rule})`;
+    return `- ${hardenedTitleLink(i.title, i.url)} - ${plain(i.service)}, opened ${i.openedAtMs === null ? "at an unknown time" : utcMinute(i.openedAtMs)}${closed}${acted} (rule: ${i.rule})`;
   });
   const more = p.total - p.incidents.length;
   return more > 0 ? [...rows, `_and ${String(more)} more_`] : rows;
@@ -169,7 +166,7 @@ export function priorLines(p: PriorLane): string[] {
 function personText(p: OnCallLane["current"][number]): string {
   const who = p.userName === null ? "someone" : plain(p.userName);
   const where = p.scheduleName === null ? "" : ` on ${plain(p.scheduleName)}`;
-  const until = p.endMs === null ? "" : ` until ${utcLabel(p.endMs)}`;
+  const until = p.endMs === null ? "" : ` until ${utcMinute(p.endMs)}`;
   return `${who}${p.isMe ? " (you)" : ""}${where}${until}`;
 }
 
@@ -203,7 +200,7 @@ export function concurrentLines(c: ConcurrentLane): string[] {
   const rows = c.records.map((r) => {
     const severity = r.severity === null ? "" : ` ${plain(r.severity)}`;
     const service = r.service === null ? "unbound" : plain(r.service);
-    return `- ${codeSpan(r.recordId)} ${plain(r.source)}${severity}, ${service}, opened ${utcLabel(r.openedAtMs)} (rule: ${r.rule})`;
+    return `- ${codeSpan(r.recordId)} ${plain(r.source)}${severity}, ${service}, opened ${utcMinute(r.openedAtMs)} (rule: ${r.rule})`;
   });
   const more = c.total - c.records.length;
   return more > 0 ? [...rows, `_and ${String(more)} more_`] : rows;
@@ -213,7 +210,7 @@ export function concurrentLines(c: ConcurrentLane): string[] {
 export function dbtTestLine(t: DataTestView): string {
   const failing = t.failures === null ? "" : `, ${String(t.failures)} failing`;
   const where = t.via === "monitored" ? "on" : "on an upstream model,";
-  return `- dbt test ${hardenedTitleLink(t.title, t.url)}: ${t.status}${failing}, ${where} \`${plain(t.model)}\`, ${utcLabel(t.atMs)} (rule: ${t.rule})`;
+  return `- dbt test ${hardenedTitleLink(t.title, t.url)}: ${t.status}${failing}, ${where} \`${plain(t.model)}\`, ${utcMinute(t.atMs)} (rule: ${t.rule})`;
 }
 
 function codeSpan(s: string): string {
@@ -232,11 +229,11 @@ function dataLines(d: DataLane): string[] {
     );
   for (const t of d.dbtTests ?? []) lines.push(dbtTestLine(t));
   for (const p of d.prs) {
-    const at = p.atMs === null ? "" : `, ${utcLabel(p.atMs)}`;
+    const at = p.atMs === null ? "" : `, ${utcMinute(p.atMs)}`;
     lines.push(`- Merged change: ${hardenedTitleLink(p.title, p.url)}${at} (rule: ${p.rule})`);
   }
   if (d.schemaDiff !== undefined && d.schemaDiff.total > 0) {
-    lines.push(...schemaChangeLines(d.schemaDiff, { plain, utc: utcLabel }));
+    lines.push(...schemaChangeLines(d.schemaDiff, { plain, utc: utcMinute }));
   }
   const t = d.totals;
   const hidden =
@@ -253,22 +250,22 @@ export function historyLines(h: HistoryLane): string[] {
   if (h.rows.length === 0) return ["_No recorded state change._"];
   const rows = h.rows.map(
     (r) =>
-      `- ${utcLabel(r.observedAtMs)}: ${plain(r.key)} ${r.from === null ? "(none)" : plain(r.from)} -> ${r.to === null ? "(none)" : plain(r.to)} (observed)`,
+      `- ${utcMinute(r.observedAtMs)}: ${plain(r.key)} ${r.from === null ? "(none)" : plain(r.from)} -> ${r.to === null ? "(none)" : plain(r.to)} (observed)`,
   );
   return h.truncated > 0 ? [...rows, `_and ${String(h.truncated)} more_`] : rows;
 }
 
-/** The reserved `## Data freshness` block, built from the record's own freshness ("" when it has none). */
-function freshnessState(r: Freshness["rows"][number]): string {
+export function freshnessState(r: Freshness["rows"][number]): string {
   if (!r.connected) return "not connected";
   if (r.lastSyncMs === null) return "connected, never synced";
-  return `last synced ${utcLabel(r.lastSyncMs)}`;
+  return `last synced ${utcMinute(r.lastSyncMs)}`;
 }
 
+/** The reserved `## Data freshness` block, built from the record's own freshness ("" when it has none). */
 export function renderIncidentFreshness(f: Freshness): string {
   const lines: string[] = f.rows.map((r) => `- ${plain(r.service)}: ${freshnessState(r)}`);
   if (f.onCallStale === true) lines.push("- on-call data: older than 60 minutes");
-  if (f.chatToMs !== null) lines.push(`- chat searched up to ${utcLabel(f.chatToMs)}`);
+  if (f.chatToMs !== null) lines.push(`- chat searched up to ${utcMinute(f.chatToMs)}`);
   if (lines.length === 0) return "";
   return [INCIDENT_FRESHNESS_HEADING, "", ...lines].join("\n");
 }
@@ -326,7 +323,7 @@ function timeOnlyText(role: CascadeMember["role"], minutesAfterRoot: number): st
 function cascadeMemberLabel(m: CascadeMember, i: CascadeInfo | undefined): string {
   if (i === undefined) return `record ${codeSpan(m.recordId)}`;
   const service = i.service === null ? "" : `, ${plain(i.service)}`;
-  return `${hardenedPlain(i.title, PLAIN_MAX)} (${plain(i.source)}${service}, opened ${utcLabel(i.openedAtMs)})`;
+  return `${hardenedPlain(i.title, PLAIN_MAX)} (${plain(i.source)}${service}, opened ${utcMinute(i.openedAtMs)})`;
 }
 
 function cascadeMemberLine(m: CascadeMember, info: ReadonlyMap<string, CascadeInfo>): string {

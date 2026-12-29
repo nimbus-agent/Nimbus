@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-
+import { utcMinute } from "../util/utc-text.ts";
 import {
   createMemoryIndexDb,
   EMPTY_NIMBUS_VAULT,
@@ -7,7 +7,6 @@ import {
 } from "./connector-sync-test-helpers.ts";
 import {
   flattenOncallText,
-  formatOncallUtc,
   type OncallShiftInput,
   oncallShiftBodyPreview,
   oncallShiftExternalId,
@@ -68,7 +67,7 @@ describe("oncall shift title", () => {
     );
   });
   test("UTC formatting", () => {
-    expect(formatOncallUtc(END)).toBe("2026-11-12 08:00 UTC");
+    expect(utcMinute(END)).toBe("2026-11-12 08:00 UTC");
   });
 });
 

@@ -5,6 +5,7 @@ import {
   type OncallSource,
 } from "../index/oncall-shift-types.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { utcMinute } from "../util/utc-text.ts";
 
 export { ONCALL_REFRESH_INTERVAL_MS, ONCALL_STALE_MS } from "../index/oncall-shift-types.ts";
 
@@ -48,11 +49,6 @@ export function flattenOncallText(raw: string, max = MAX_NAME_CHARS): string {
   return flat.length > max ? flat.slice(0, max) : flat;
 }
 
-/** `2026-11-12 08:00 UTC`: explicit UTC so every OS gives the same text. */
-export function formatOncallUtc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 export function oncallShiftExternalId(s: OncallShiftInput): string {
   if (s.source === "jsm") {
     return `oncall:jsm:${s.scheduleId ?? "-"}:${s.shift ?? "current"}:${s.userId}`;
@@ -68,7 +64,7 @@ export function oncallShiftTitle(s: OncallShiftInput): string {
   const who = flattenOncallText(s.userName);
   const lead = s.shift === "next" ? "Next on call" : "On call";
   const level = s.level === null ? "" : ` (level ${String(s.level)})`;
-  const until = s.endMs === null ? "" : ` until ${formatOncallUtc(s.endMs)}`;
+  const until = s.endMs === null ? "" : ` until ${utcMinute(s.endMs)}`;
   return `${lead}: ${who} — ${where}${level}${until}`;
 }
 

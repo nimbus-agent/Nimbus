@@ -1,6 +1,7 @@
 // `nimbus posture <target>`. `## Summary` is the only section a model may rewrite; the rest is reserved (I31).
 
 import type { FindingSeverity } from "../../../security/findings/normalize.ts";
+import { utcDay } from "../../../util/utc-text.ts";
 import {
   POSTURE_SOURCE_LABELS,
   postureDisclosures,
@@ -8,7 +9,7 @@ import {
 } from "../posture-disclosures.ts";
 import type { PostureBrief, PostureFactor, PostureLane, PostureLine } from "../posture-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
 
 export const POSTURE_TOP_HEADING = "## Top risks";
 export const POSTURE_CLOUD_HEADING = "## Cloud";
@@ -70,7 +71,7 @@ function laneBlock(b: PostureBrief, heading: string, lane: PostureLane, note?: s
 
 function coverageBlock(b: PostureBrief): string {
   const sources = b.coverage.sources.map((s) => {
-    const when = s.lastSyncMs === null ? "never synced" : `last synced ${isoDay(s.lastSyncMs)}`;
+    const when = s.lastSyncMs === null ? "never synced" : `last synced ${utcDay(s.lastSyncMs)}`;
     const facts = s.state === "ok" ? [when] : [s.state.replaceAll("_", " "), when];
     return `- ${POSTURE_SOURCE_LABELS[s.source]}: ${facts.join(", ")}`;
   });

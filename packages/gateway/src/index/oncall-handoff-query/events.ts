@@ -1,8 +1,8 @@
 /** What happened in the window, and which items are still worth watching. */
 
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { utcMinute } from "../../util/utc-text.ts";
 import { CREATED_KEY, DELETED_KEY } from "../item-history.ts";
-import { fmtUtc } from "../oncall-handoff-gaps.ts";
 import { FLAP_MIN_STATUS_CHANGES } from "./limits.ts";
 import { type HistoryRow, inScope, type Scope, sourceOf, type Tracked } from "./tracked-items.ts";
 import type { HandoffEvent, HandoffSource, HandoffWatchItem, HandoffWindow } from "./types.ts";
@@ -169,7 +169,7 @@ export function watchFlags(
       out.push({
         ...base,
         reason: "reopened",
-        detail: `status went ${reopened.old_value ?? "?"} -> ${reopened.new_value ?? "unknown"} at ${fmtUtc(reopened.observed_at_ms)} (observed)`,
+        detail: `status went ${reopened.old_value ?? "?"} -> ${reopened.new_value ?? "unknown"} at ${utcMinute(reopened.observed_at_ms)} (observed)`,
       });
     } else if (status.length >= FLAP_MIN_STATUS_CHANGES) {
       out.push({

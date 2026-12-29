@@ -5,6 +5,7 @@
 // connector lives in `connectors/`, and this file holds only what the mapper, the reader and the
 // retention pass share.
 import { createHash } from "node:crypto";
+import { utcDay } from "../util/utc-text.ts";
 
 export const COST_ALLOCATION_TYPE = "cost_allocation";
 export const COST_RECOMMENDATION_TYPE = "cost_recommendation";
@@ -125,18 +126,13 @@ export function sanitiseScopeId(raw: string | null): string {
   return raw.length <= SCOPE_MAX && CLEAN_SCOPE.test(raw) ? raw : sha256Hex(raw).slice(0, 12);
 }
 
-/** `YYYY-MM-DD` of `ms` in UTC. */
-export function utcDateString(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 export function startOfUtcDay(ms: number): number {
   return Math.floor(ms / DAY_MS) * DAY_MS;
 }
 
 /** `<scopeId>:<seriesHash>:<YYYY-MM-DD>`, at most 80 characters. */
 export function costRowExternalId(scopeId: string, seriesHash: string, dayMs: number): string {
-  return `${sanitiseScopeId(scopeId)}:${seriesHash}:${utcDateString(dayMs)}`;
+  return `${sanitiseScopeId(scopeId)}:${seriesHash}:${utcDay(dayMs)}`;
 }
 
 /** A day is final once its period ended at least {@link RESTATE_WINDOW_DAYS} days before the sync. */

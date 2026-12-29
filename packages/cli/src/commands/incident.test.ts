@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { CliExit } from "../lib/cli-exit.ts";
+import { utcMinute } from "../lib/utc-text.ts";
 import { cleanMarkdown, runIncidentCommand, runIncidentWith } from "./incident.ts";
 import {
   ago,
@@ -9,7 +10,6 @@ import {
   parseIncidentArgs,
   recordFooter,
   sourcesLine,
-  utc,
 } from "./incident-format.ts";
 import { harness, summary, T } from "./testing/incident.test-helpers.ts";
 
@@ -82,7 +82,7 @@ describe("parseIncidentArgs", () => {
 
 describe("format", () => {
   test("utc, ago, footer and the connected line", () => {
-    expect(utc(T)).toBe("2026-11-12 08:30 UTC");
+    expect(utcMinute(T)).toBe("2026-11-12 08:30 UTC");
     expect(ago(T, T + 5_000)).toBe("5s");
     expect(ago(T, T + 5 * 60_000)).toBe("5m");
     expect(ago(T, T + 3 * 3_600_000)).toBe("3h");

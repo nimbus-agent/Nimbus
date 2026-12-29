@@ -6,6 +6,8 @@
 // month, `<N>d` the N days ending yesterday. `previous` is the period before it of the same kind: the week
 // before, the calendar month before (by calendar, never a day-count shift), the N days before. The zone only
 // decides WHICH dates; cost lines carry UTC charge days, so a line is never re-split by hour (a stated bound).
+
+import { utcDay } from "../util/utc-text.ts";
 import { wallOfInstant } from "../util/zoned-time.ts";
 import type { CostWindow } from "./cost-views.ts";
 
@@ -40,8 +42,6 @@ export interface CostReportPeriods {
 
 /** A calendar date as UTC midnight milliseconds: date arithmetic only, no zone. */
 const dateMs = (y: number, mo: number, d: number): number => Date.UTC(y, mo - 1, d);
-const dayText = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-
 /** Today's calendar date in `tz`, as UTC midnight milliseconds. */
 function todayIn(tz: string, nowMs: number): number {
   const wall = wallOfInstant(nowMs, tz);
@@ -54,16 +54,16 @@ function todayIn(tz: string, nowMs: number): number {
 function weekPeriods(today: number): CostReportPeriods {
   const sinceMonday = (new Date(today).getUTCDay() + 6) % 7;
   const monday = today - (sinceMonday + 7) * DAY_MS;
-  const weekStart = dayText(monday);
+  const weekStart = utcDay(monday);
   return {
     range: {
       fromDay: weekStart,
-      toDay: dayText(monday + 6 * DAY_MS),
+      toDay: utcDay(monday + 6 * DAY_MS),
       label: `week of Monday ${weekStart}`,
     },
     previous: {
-      fromDay: dayText(monday - 7 * DAY_MS),
-      toDay: dayText(monday - DAY_MS),
+      fromDay: utcDay(monday - 7 * DAY_MS),
+      toDay: utcDay(monday - DAY_MS),
       label: "the week before",
     },
     weekStart,
@@ -77,8 +77,8 @@ function monthWindow(today: number, back: number): CostWindow {
   const last = Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - back + 1, 1) - DAY_MS;
   const f = new Date(first);
   return {
-    fromDay: dayText(first),
-    toDay: dayText(last),
+    fromDay: utcDay(first),
+    toDay: utcDay(last),
     label: `${MONTHS[f.getUTCMonth()] ?? ""} ${String(f.getUTCFullYear())}`,
   };
 }
@@ -88,13 +88,13 @@ function dayPeriods(today: number, n: number): CostReportPeriods {
   const from = to - (n - 1) * DAY_MS;
   return {
     range: {
-      fromDay: dayText(from),
-      toDay: dayText(to),
-      label: `the ${String(n)} days to ${dayText(to)}`,
+      fromDay: utcDay(from),
+      toDay: utcDay(to),
+      label: `the ${String(n)} days to ${utcDay(to)}`,
     },
     previous: {
-      fromDay: dayText(from - n * DAY_MS),
-      toDay: dayText(from - DAY_MS),
+      fromDay: utcDay(from - n * DAY_MS),
+      toDay: utcDay(from - DAY_MS),
       label: `the ${String(n)} days before`,
     },
     weekStart: null,

@@ -7,6 +7,7 @@
 // data imported" (`empty`) is a different answer from a period whose cost is 0.
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { utcDay } from "../util/utc-text.ts";
 import { DAY_MS } from "./cost-item-contract.ts";
 import type { CostLine } from "./cost-line.ts";
 import { allocate, type CostAllocation, type CostRule } from "./cost-rules.ts";
@@ -24,12 +25,11 @@ export interface CostWindow {
   readonly label: string;
 }
 
-export const dayText = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 export const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
 
 /** The first provisional day as of `nowMs`: the provider may still restate it and the days after it. */
 export const firstProvisionalDay = (nowMs: number): string =>
-  dayText(dayMs(dayText(nowMs)) - (COST_PROVISIONAL_DAYS - 1) * DAY_MS);
+  utcDay(dayMs(utcDay(nowMs)) - (COST_PROVISIONAL_DAYS - 1) * DAY_MS);
 
 /** The day a range's figures turn provisional, or null when the whole range is older than that. */
 export function provisionalFromOf(range: CostWindow, nowMs: number): string | null {
@@ -42,14 +42,14 @@ export function provisionalFromOf(range: CostWindow, nowMs: number): string | nu
  * Monday to today, `month` is the first of this month to today. Undefined for anything else.
  */
 export function periodWindow(period: string, nowMs: number): CostWindow | undefined {
-  const today = dayText(nowMs);
+  const today = utcDay(nowMs);
   const todayMs = dayMs(today);
   const m = /^(\d{1,3})d$/.exec(period);
   if (m?.[1] !== undefined) {
     const n = Number(m[1]);
     if (n < 1 || n > COST_PERIOD_MAX_DAYS) return undefined;
     return {
-      fromDay: dayText(todayMs - (n - 1) * DAY_MS),
+      fromDay: utcDay(todayMs - (n - 1) * DAY_MS),
       toDay: today,
       label: `last ${String(n)} days`,
     };
@@ -57,7 +57,7 @@ export function periodWindow(period: string, nowMs: number): CostWindow | undefi
   if (period === "week") {
     const dow = (new Date(todayMs).getUTCDay() + 6) % 7;
     return {
-      fromDay: dayText(todayMs - dow * DAY_MS),
+      fromDay: utcDay(todayMs - dow * DAY_MS),
       toDay: today,
       label: "this week (Monday to today)",
     };

@@ -5,6 +5,7 @@
  * them without the account id.
  */
 import type { AccessReviewConfig, TerraformMapping } from "../config/access-review-toml.ts";
+import { utcDay } from "../util/utc-text.ts";
 import type { WantedPolicy } from "./terraform/find.ts";
 import { DraftRefusal } from "./terraform/refusal.ts";
 import { type AccessState, reportSubjectOf } from "./types.ts";
@@ -30,8 +31,6 @@ export interface DraftPlan {
   readonly unusedSince: number;
 }
 
-const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
-
 function onePolicy(policies: readonly PolicyReview[], wanted: string): PolicyReview {
   const same = (text: string): boolean => text.toLowerCase() === wanted.toLowerCase();
   const found = policies.filter(({ policy }) => same(policy.key) || same(policy.name));
@@ -52,7 +51,7 @@ function wantedEntries(
   if (findings.length === 0) {
     throw new DraftRefusal(
       early.length > 0 && dueAt !== null
-        ? `nothing counts as unused before ${day(dueAt)}`
+        ? `nothing counts as unused before ${utcDay(dueAt)}`
         : "no permission of this policy is known to be unused",
     );
   }
@@ -132,8 +131,8 @@ function entryLine({ entry, statement, rule, lastUsedAt }: UnusedEntry, since: n
   const what = rule === "service" ? `anything of ${code(entry.split(":")[0] ?? "")}` : "it";
   const used =
     lastUsedAt === null
-      ? `no use of ${what} recorded since ${day(since)}`
-      : `last use of ${what} on ${day(lastUsedAt)}`;
+      ? `no use of ${what} recorded since ${utcDay(since)}`
+      : `last use of ${what} on ${utcDay(lastUsedAt)}`;
   return `- ${code(entry)} (statement ${String(statement + 1)}): ${used}`;
 }
 

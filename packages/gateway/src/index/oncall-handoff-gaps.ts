@@ -1,15 +1,11 @@
 import { joinWords, TRACKERS } from "../trackers/registry.ts";
+import { utcMinute } from "../util/utc-text.ts";
 import type { OncallSource } from "./oncall-shift-types.ts";
 
 /**
  * The trailing gaps of the on-call handoff brief (moved out of `oncall-handoff-query.ts` unchanged):
  * every section that cannot be answered says so, and none of these is "nothing happened".
  */
-
-/** `YYYY-MM-DD HH:MM UTC`. */
-export function fmtUtc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
 
 /** What the gaps are decided from: counts and facts the query has already read. */
 export interface HandoffGapFacts {
@@ -55,7 +51,7 @@ function substrateGaps(f: HandoffGapFacts): Gap[] {
   } else if (f.historyStartsMs > f.window.fromMs) {
     gaps.push({
       code: "history_begins_after_window_start",
-      detail: `State-change history begins at ${fmtUtc(f.historyStartsMs)}, after the window starts (${fmtUtc(f.window.fromMs)}); changes before it are not recorded.`,
+      detail: `State-change history begins at ${utcMinute(f.historyStartsMs)}, after the window starts (${utcMinute(f.window.fromMs)}); changes before it are not recorded.`,
     });
   }
   gaps.push(

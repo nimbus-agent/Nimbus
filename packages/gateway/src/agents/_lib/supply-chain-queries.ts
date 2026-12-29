@@ -7,6 +7,7 @@ import { judgeLicenses, statedLicenses } from "../../supplychain/license-rule.ts
 import { registryQuestion } from "../../supplychain/package-url.ts";
 import { readRepoStates } from "../../supplychain/store.ts";
 import { type RepoState, SUPPLY_STEPS, type SupplyStep } from "../../supplychain/types.ts";
+import { utcDay } from "../../util/utc-text.ts";
 import { hardenedPlain } from "./render.ts";
 import { type ChangeGroup, groupChanges, suspectUpgrades } from "./supply-chain-changes.ts";
 import {
@@ -38,7 +39,6 @@ const NAME_MAX = 160;
 const PATH_MAX = 240;
 
 const plain = (text: string): string => hardenedPlain(text, NAME_MAX);
-const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const orNull = (text: string | null): string | null => (text === null ? null : plain(text));
 
 function cut<T, U>(all: readonly T[], max: number, show: (row: T) => U): Cut<U> {
@@ -266,7 +266,7 @@ function gapsOf(states: readonly RepoState[], registries: boolean): GapNote[] {
       const { gap = null, okAt = null } = state.steps[step] ?? {};
       if (gap === null && !unanswered(state, step, registries)) return [];
       const why = gap === null ? "a later run goes on from there" : hardenedPlain(gap, 400);
-      const last = okAt === null ? "never read" : `last read ${dayOf(okAt)}`;
+      const last = okAt === null ? "never read" : `last read ${utcDay(okAt)}`;
       const detail = `${state.repo}: ${STEP_NAMES[step]} (${last}): ${why}`;
       return [{ category: "missing_connector", detail }];
     }),

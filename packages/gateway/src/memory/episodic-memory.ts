@@ -1,5 +1,6 @@
 import { loadNimbusMemoryFromConfigDir, type NimbusMemoryToml } from "../config/memory-toml.ts";
 import { wrapToolOutput } from "../engine/tool-output-envelope.ts";
+import { utcDay } from "../util/utc-text.ts";
 import type { EpisodicStore, PendingTurn, RecalledRow, StoredMemory } from "./episodic-store.ts";
 import { type EpisodicLlm, type SummaryOutcome, summariseTurns } from "./episodic-summarise.ts";
 
@@ -51,10 +52,6 @@ export type SweepResult = { readonly summarised: number; readonly skipped: numbe
 
 export function memoryConfigFor(configDir: string): () => NimbusMemoryToml {
   return () => loadNimbusMemoryFromConfigDir(configDir);
-}
-
-function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
 }
 
 export class EpisodicMemory implements EpisodicTurnPort {
@@ -206,6 +203,6 @@ export class EpisodicMemory implements EpisodicTurnPort {
 
 /** The block for the prompt: a fixed preamble, then the summaries as an I11 tool-output envelope. */
 export function formatRecallBlock(rows: readonly RecalledRow[]): string {
-  const payload = rows.map((r) => ({ id: r.id, when: isoDay(r.endedAt), summary: r.summary }));
+  const payload = rows.map((r) => ({ id: r.id, when: utcDay(r.endedAt), summary: r.summary }));
   return `${RECALL_PREAMBLE}\n${wrapToolOutput({ service: "memory", tool: "episodic_recall" }, payload)}`;
 }

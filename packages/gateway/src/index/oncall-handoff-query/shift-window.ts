@@ -1,7 +1,7 @@
 /** Which shift the handoff covers, and who holds it. */
 
 import type { Database } from "bun:sqlite";
-import { fmtUtc } from "../oncall-handoff-gaps.ts";
+import { utcMinute } from "../../util/utc-text.ts";
 import { queryOncallNow } from "../oncall-now-query.ts";
 import type { OncallSource } from "../oncall-shift-types.ts";
 import {
@@ -68,12 +68,12 @@ export function resolveWindow(
     const cappedNote =
       fromMs === first
         ? ""
-        : ` Your shift began ${fmtUtc(first)}, earlier than the ${String(HANDOFF_MAX_SHIFT_WINDOW_MS / 86_400_000)}-day limit, so the window starts at the limit.`;
+        : ` Your shift began ${utcMinute(first)}, earlier than the ${String(HANDOFF_MAX_SHIFT_WINDOW_MS / 86_400_000)}-day limit, so the window starts at the limit.`;
     return {
       fromMs,
       toMs: now,
       basis: "own_shift",
-      reason: `Your current on-call shift began ${fmtUtc(first)}; the window runs from there to now.${cappedNote}`,
+      reason: `Your current on-call shift began ${utcMinute(first)}; the window runs from there to now.${cappedNote}`,
     };
   }
   let why: string;

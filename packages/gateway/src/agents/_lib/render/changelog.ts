@@ -1,7 +1,8 @@
+import { utcDay } from "../../../util/utc-text.ts";
 import { changelogDisclosures, windowLabel } from "../brief-disclosures.ts";
 import type { ChangelogBrief } from "../changelog-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { assembleBrief, isoDay } from "./_shared.ts";
+import { assembleBrief } from "./_shared.ts";
 import { renderEntrySection } from "./entries.ts";
 import { stripLineStructureChars } from "./text.ts";
 
@@ -44,15 +45,15 @@ export function renderChangelog(brief: ChangelogBrief, opts?: RenderOpts): strin
     // in `cli/briefs.md`, and a day-only label renders it as "last 0d" — a window the lanes
     // did not query, stated one line above the unconditional "Counts and entries below cover
     // only this window" disclosure. The dates keep the absolute bounds visible either way.
-    `_window: last ${windowLabel(brief.query.nowMs - brief.query.sinceMs)} (${isoDay(brief.query.sinceMs)} → ${isoDay(brief.query.nowMs)})_`,
+    `_window: last ${windowLabel(brief.query.nowMs - brief.query.sinceMs)} (${utcDay(brief.query.sinceMs)} → ${utcDay(brief.query.nowMs)})_`,
     scope,
     ...changelogDisclosures(brief).map((d) => d.line),
   ].join("\n");
   const sections = [
-    renderEntrySection("Merged Pull Requests", brief.mergedPrs, isoDay),
-    renderEntrySection("Deployments", brief.deployments, isoDay),
-    renderEntrySection("Incidents Opened", brief.incidentsOpened, isoDay),
-    renderEntrySection("Incidents Resolved", brief.incidentsResolved, isoDay),
+    renderEntrySection("Merged Pull Requests", brief.mergedPrs, utcDay),
+    renderEntrySection("Deployments", brief.deployments, utcDay),
+    renderEntrySection("Incidents Opened", brief.incidentsOpened, utcDay),
+    renderEntrySection("Incidents Resolved", brief.incidentsResolved, utcDay),
   ].join("\n");
   return assembleBrief(header, [preamble, sections], brief, opts);
 }

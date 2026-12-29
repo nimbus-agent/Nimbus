@@ -1,3 +1,5 @@
+import { utcDay } from "../lib/utc-text.ts";
+
 export const DEBT_USAGE_LINE =
   "       nimbus incident debt [--since <n>d] [--untouched <n>d] [--min-incidents <n>] [--limit <n>] [--json]";
 
@@ -116,19 +118,15 @@ export function cleanDebtText(s: string): string {
     .trim();
 }
 
-function day(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 type DebtSymbolLike = DebtReplyLike["symbols"][number];
 
 function symbolLines(s: DebtSymbolLike): string[] {
-  const touch = s.lastTouchMs === null ? "before the history read" : day(s.lastTouchMs);
+  const touch = s.lastTouchMs === null ? "before the history read" : utcDay(s.lastTouchMs);
   return [
     `  ${cleanDebtText(s.name)}  ${cleanDebtText(s.file)}  (${String(s.incidentCount)} incidents, last commit ${touch})`,
     `    root: ${cleanDebtText(s.root)}`,
     ...s.incidents.map(
-      (i) => `    ${cleanDebtText(i.id)}  ${day(i.openedAtMs)}  ${cleanDebtText(i.title)}`,
+      (i) => `    ${cleanDebtText(i.id)}  ${utcDay(i.openedAtMs)}  ${cleanDebtText(i.title)}`,
     ),
   ];
 }

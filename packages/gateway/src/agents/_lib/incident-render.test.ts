@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
-import { INCIDENT_FRESHNESS_HEADING, renderIncident, utcLabel } from "./incident-render.ts";
+import { utcMinute } from "../../util/utc-text.ts";
+import { INCIDENT_FRESHNESS_HEADING, renderIncident } from "./incident-render.ts";
 import type { IncidentBrief } from "./incident-types.ts";
 import {
   isDisclosureOnlyHeading,
@@ -139,7 +140,7 @@ describe("incident brief render", () => {
     expect(md).toContain("23 min before");
     expect(md).toContain("(+12 -3, 2 files)");
     expect(md.toLowerCase()).not.toContain("root cause");
-    expect(utcLabel(T)).toBe("2026-11-10 12:00 UTC");
+    expect(utcMinute(T)).toBe("2026-11-10 12:00 UTC");
     expect(md).toContain("- On call: Alex Rivera (you) on Primary until 2026-11-10 13:00 UTC");
   });
 

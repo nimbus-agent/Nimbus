@@ -1,5 +1,6 @@
 import type { IncidentRecordV1 } from "../../incident/incident-record-types.ts";
 import type { Timeline, TimelineEvent } from "../../incident/timeline.ts";
+import { utcMinute } from "../../util/utc-text.ts";
 
 /**
  * The deterministic render of an incident UPDATE (Phase 10 IC9b, incident-engine spec § 5.9): a short
@@ -44,10 +45,6 @@ export function chatSafe(text: string, max = TEXT_MAX): string {
     .replace(/\s+/g, " ")
     .trim();
   return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
-function utc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
 function duration(fromMs: number, toMs: number): string {
@@ -99,13 +96,13 @@ function timeLines(r: IncidentRecordV1, nowMs: number): string[] {
   if (t.opened.ms === null) {
     lines.push("Started: not recorded by the source");
   } else {
-    lines.push(`Started: ${utc(t.opened.ms)}`);
+    lines.push(`Started: ${utcMinute(t.opened.ms)}`);
   }
   if (t.status === "closed") {
     if (t.closed.ms === null) lines.push("Resolved: time not recorded");
     else {
       const d = t.opened.ms === null ? "" : ` (after ${duration(t.opened.ms, t.closed.ms)})`;
-      lines.push(`Resolved: ${utc(t.closed.ms)}${d}`);
+      lines.push(`Resolved: ${utcMinute(t.closed.ms)}${d}`);
     }
   } else if (t.opened.ms !== null) {
     lines.push(`Open for: ${duration(t.opened.ms, nowMs)}`);
@@ -127,7 +124,7 @@ function knownLines(r: IncidentRecordV1, timeline: Timeline): string[] {
 }
 
 function eventLine(e: TimelineEvent): string {
-  return `- ${utc(e.atMs)} ${e.kind.replaceAll("_", " ")} (${chatSafe(e.source, 30)}): ${chatSafe(e.text)}`;
+  return `- ${utcMinute(e.atMs)} ${e.kind.replaceAll("_", " ")} (${chatSafe(e.source, 30)}): ${chatSafe(e.text)}`;
 }
 
 function engineerLines(r: IncidentRecordV1, timeline: Timeline): string[] {
@@ -174,7 +171,7 @@ export function renderIncidentUpdate(input: UpdateRenderInput): string {
     r.trigger.status === "closed"
       ? "This incident is resolved."
       : "Next update: when the status changes.",
-    `Drafted by Nimbus from the local index at ${utc(input.nowMs)}. Not checked with the provider.`,
+    `Drafted by Nimbus from the local index at ${utcMinute(input.nowMs)}. Not checked with the provider.`,
   ]);
   return `${blocks.map((b) => b.join("\n")).join("\n\n")}\n`;
 }

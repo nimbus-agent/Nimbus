@@ -10,6 +10,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { PlanResource } from "../connectors/connector-writes/iac-plan-preview.ts";
+import { utcDay } from "../util/utc-text.ts";
 import type { CostLine } from "./cost-line.ts";
 import { type CostViewConfig, gatherCostViewInput } from "./cost-view-input.ts";
 import { type CostServiceKey, costServiceForType } from "./iac-cost-services.ts";
@@ -27,10 +28,6 @@ const ACTION_WORDS: readonly (readonly [PlanResource["action"], string])[] = [
 ];
 
 type Group = { readonly key: CostServiceKey; readonly counts: Map<PlanResource["action"], number> };
-
-function dayString(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
 
 function changeText(counts: ReadonlyMap<PlanResource["action"], number>): string {
   return ACTION_WORDS.filter(([a]) => (counts.get(a) ?? 0) > 0)
@@ -136,8 +133,8 @@ export function iacCostContext(
           db,
           view,
           {
-            fromDay: dayString(today - WINDOW_DAYS * DAY_MS),
-            toDay: dayString(today - DAY_MS),
+            fromDay: utcDay(today - WINDOW_DAYS * DAY_MS),
+            toDay: utcDay(today - DAY_MS),
             label: "the last 30 days",
           },
           nowMs,

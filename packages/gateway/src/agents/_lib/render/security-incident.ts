@@ -1,6 +1,7 @@
 // `nimbus incident security <id>`. No model rewords it (I73 (f)). `## Summary` names no account and no address; the
 // other sections are reserved (I31).
 
+import { utcDay, utcMinute } from "../../../util/utc-text.ts";
 import {
   INCIDENT_SOURCE_LABELS,
   securityIncidentDisclosures,
@@ -14,7 +15,7 @@ import type {
   SignInEventRow,
 } from "../security-incident-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
 
 export const SECURITY_INCIDENT_HEADINGS = {
   indicators: "## Indicators",
@@ -28,8 +29,6 @@ export const SECURITY_INCIDENT_HEADINGS = {
   coverage: "## Coverage",
 } as const;
 
-const utc = (at: number): string =>
-  `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 const count = (n: number, one: string): string => `${String(n)} ${plural(n, one)}`;
 
 /** The rows, then how many are not shown. */
@@ -79,11 +78,11 @@ function eventLine(e: SignInEventRow): string {
     e.threatSuspected ? "Okta suspects a threat" : null,
     e.own ? "this incident" : null,
   ].filter((f) => f !== null);
-  return `- ${utc(e.at)} **${e.type}** ${facts.join(" · ")}`;
+  return `- ${utcMinute(e.at)} **${e.type}** ${facts.join(" · ")}`;
 }
 
 function events(b: SecurityIncidentBrief): string[] {
-  const span = `${utc(b.window.from)} to ${utc(b.window.to)}`;
+  const span = `${utcMinute(b.window.from)} to ${utcMinute(b.window.to)}`;
   if (b.signInEvents.total === 0) {
     const none = `None from ${span} shares an address or an account with the incident.`;
     return [nothing(b, "okta", none)];
@@ -163,7 +162,7 @@ function deploys(b: SecurityIncidentBrief): string[] {
     ...lines(
       b.deploys,
       (d) =>
-        `- ${utc(d.startedAt)} ${d.service} to ${d.environment}, \`${d.sha}\`, ${d.conclusion}: ${String(d.critical)} critical, ${String(d.high)} high open`,
+        `- ${utcMinute(d.startedAt)} ${d.service} to ${d.environment}, \`${d.sha}\`, ${d.conclusion}: ${String(d.critical)} critical, ${String(d.high)} high open`,
     ),
   ];
 }
@@ -207,7 +206,7 @@ const commands = (b: SecurityIncidentBrief): string[] =>
 function coverage(b: SecurityIncidentBrief): string[] {
   return [
     ...b.coverage.sources.map((s) => {
-      const when = s.lastSyncMs === null ? "never synced" : `last synced ${isoDay(s.lastSyncMs)}`;
+      const when = s.lastSyncMs === null ? "never synced" : `last synced ${utcDay(s.lastSyncMs)}`;
       const facts = s.state === "ok" ? [when] : [s.state.replaceAll("_", " "), when];
       return `- ${INCIDENT_SOURCE_LABELS[s.source]}: ${facts.join(", ")}`;
     }),
@@ -241,7 +240,7 @@ function summary(b: SecurityIncidentBrief): string {
   const { source, severity, status, startedAt, endedAt } = b.incident;
   const about = [severity, status].filter((v) => v !== null).join(", ");
   const kind = source === "okta" ? "Okta event" : `${INCIDENT_SOURCE_LABELS[source]} incident`;
-  const ended = endedAt === null ? ", with no end recorded" : `, ended ${utc(endedAt)}`;
+  const ended = endedAt === null ? ", with no end recorded" : `, ended ${utcMinute(endedAt)}`;
   const end = source === "okta" ? "" : ended;
   const aside = about === "" ? "" : ` (${about})`;
   const found = [
@@ -254,7 +253,7 @@ function summary(b: SecurityIncidentBrief): string {
   return [
     "## Summary",
     "",
-    `${kind}${aside}, started ${utc(startedAt)}${end}. Found: ${found.join(", ")}.`,
+    `${kind}${aside}, started ${utcMinute(startedAt)}${end}. Found: ${found.join(", ")}.`,
   ].join("\n");
 }
 

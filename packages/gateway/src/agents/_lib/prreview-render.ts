@@ -1,3 +1,4 @@
+import { utcDay } from "../../util/utc-text.ts";
 import type {
   PrereviewBrief,
   PrereviewCoChange,
@@ -22,10 +23,6 @@ export const PREREVIEW_SIZE_HEADING = "## Size compared with history";
 
 export const SNIPPET_MAX = 240;
 const PATH_MAX = 160;
-
-function utcDate(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
 
 /** A repo-relative path inside an inline-code span: line structure and backticks cannot survive. */
 export function codePath(path: string): string {
@@ -66,7 +63,7 @@ function reviewLine(n: PrereviewReviewNote): string {
   const state = n.state === "CHANGES_REQUESTED" ? "changes requested" : "commented";
   // Line breaks become spaces BEFORE hardening: `hardenedPlain` deletes line structure, which would join words.
   const text = n.body.replace(/\s+/g, " ").trim();
-  return `- ${prLink(n.pr)}, ${state} on ${utcDate(n.reviewedAtMs)}: "${hardenedPlain(text, SNIPPET_MAX)}"`;
+  return `- ${prLink(n.pr)}, ${state} on ${utcDay(n.reviewedAtMs)}: "${hardenedPlain(text, SNIPPET_MAX)}"`;
 }
 
 function reviewsSection(brief: PrereviewBrief): string {

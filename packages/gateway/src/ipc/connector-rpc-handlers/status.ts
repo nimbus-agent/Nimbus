@@ -5,10 +5,11 @@ import {
 import { readConnectorSecret } from "../../connectors/connector-vault.ts";
 import { resolveGithubBase } from "../../connectors/github-api-base.ts";
 import { getConnectorHealthHistory } from "../../connectors/health.ts";
-import { mondayStatusDetail, utcDay } from "../../connectors/monday-sync.ts";
+import { mondayStatusDetail } from "../../connectors/monday-sync.ts";
 import { readCallBudget } from "../../index/connector-call-budget-store.ts";
 import { listRecentSyncTelemetry, loadSchedulerState } from "../../sync/scheduler-store.ts";
 import type { SyncStatus } from "../../sync/types.ts";
+import { utcDay } from "../../util/utc-text.ts";
 import {
   ConnectorRpcError,
   parseListedServiceArg,

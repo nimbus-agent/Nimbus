@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { utcDay } from "../util/utc-text.ts";
 import {
   COST_ALLOCATION_TYPE,
   COST_RECOMMENDATION_TYPE,
@@ -13,7 +14,6 @@ import {
   seriesHashOf,
   seriesKeyOf,
   startOfUtcDay,
-  utcDateString,
 } from "./cost-item-contract.ts";
 
 describe("seriesHashOf", () => {
@@ -76,7 +76,7 @@ describe("days and finalization", () => {
   test("startOfUtcDay floors and utcDateString formats", () => {
     const ms = Date.UTC(2026, 10, 3, 17, 45, 1);
     expect(startOfUtcDay(ms)).toBe(Date.UTC(2026, 10, 3));
-    expect(utcDateString(ms)).toBe("2026-11-03");
+    expect(utcDay(ms)).toBe("2026-11-03");
   });
 
   test("a day is provisional inside the restate window and final on its boundary", () => {

@@ -1,6 +1,7 @@
 import { CliExit } from "../lib/cli-exit.ts";
 import { runStatusCall } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { utcMinute } from "../lib/utc-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 
@@ -85,16 +86,12 @@ export function parseOncallNowArgs(argv: readonly string[]): OncallNowArgs | und
 
 const clean = (s: string): string => stripControlChars(s);
 
-function utc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 function shiftLine(s: Shift): string {
   const where = clean(s.scheduleName ?? s.policyName ?? "unknown schedule");
   const parts: string[] = [];
   if (s.policyName !== null) parts.push(clean(s.policyName));
   if (s.level !== null) parts.push(`level ${String(s.level)}`);
-  if (s.endMs !== null) parts.push(`until ${utc(s.endMs)}`);
+  if (s.endMs !== null) parts.push(`until ${utcMinute(s.endMs)}`);
   const detail = parts.length === 0 ? "" : ` [${parts.join(", ")}]`;
   const label = SOURCE_LABEL[s.source] ?? clean(s.source);
   return `${where} -> ${clean(s.userName)}${detail} (${label})${s.isMe ? " <- you" : ""}\n`;

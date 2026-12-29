@@ -2,6 +2,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { fetchAuditLog } from "../lib/audit-export-pages.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { utcSecond } from "../lib/utc-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseAuditDoorArgs, runAuditByDoor, wantsAuditDoorView } from "./audit-door.ts";
 
@@ -230,9 +231,6 @@ export interface ReplayView {
 }
 
 const oneLineClean = (s: string): string => stripControlChars(s).replace(/\s+/g, " ").trim();
-const utcSec = (ms: number): string =>
-  `${new Date(ms).toISOString().slice(0, 19).replace("T", " ")} UTC`;
-
 /** The prompt escaped (`JSON.stringify` escapes controls and quotes), then stripped of what it leaves (bidi marks). */
 function escapedPrompt(text: string): string {
   return stripControlChars(JSON.stringify(text)).replace(
@@ -243,7 +241,7 @@ function escapedPrompt(text: string): string {
 
 function replayRowLine(r: ReplayRowView, indent: string): string[] {
   const parts = [
-    `${indent}#${String(r.auditId)} ${utcSec(r.timestamp)} ${oneLineClean(r.actionType)}  ${oneLineClean(r.hitlStatus)}`,
+    `${indent}#${String(r.auditId)} ${utcSecond(r.timestamp)} ${oneLineClean(r.actionType)}  ${oneLineClean(r.hitlStatus)}`,
     r.answerSource === null ? "" : `answered by ${oneLineClean(r.answerSource)}`,
     r.confirm === null ? "" : `typed confirmation: ${oneLineClean(r.confirm)}`,
     `record version ${String(r.linkVersion)}${r.unknownVersion ? " (not stored)" : ""}`,
@@ -280,7 +278,7 @@ type ReplayProposalView = NonNullable<ReplayView["proposals"]["items"]>[number];
 function versionLine(v: ReplayVersionView): string {
   const changed =
     v.changedKeys.length === 0 ? "nothing" : v.changedKeys.map(oneLineClean).join(", ");
-  return `  v${String(v.version)}  ${utcSec(v.assembledAtMs)}  sha256 ${v.recordSha256.slice(0, 12)}  changed: ${changed}`;
+  return `  v${String(v.version)}  ${utcSecond(v.assembledAtMs)}  sha256 ${v.recordSha256.slice(0, 12)}  changed: ${changed}`;
 }
 
 function replayActionLines(a: ReplayStepView): string[] {

@@ -1,5 +1,6 @@
 // `nimbus access unused [<policy or principal>]`. No model rewrites it; the sections are reserved all the same (I31).
 
+import { utcDay } from "../../../util/utc-text.ts";
 import { accessReviewDisclosures } from "../access-review-disclosures.ts";
 import type {
   AccessEntryRow,
@@ -9,7 +10,7 @@ import type {
 } from "../access-review-types.ts";
 import type { Cut } from "../supply-chain-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
 
 export const ACCESS_UNUSED_HEADING = "## Unused permissions";
 export const ACCESS_NOT_JUDGED_HEADING = "## Not judged";
@@ -29,7 +30,7 @@ function entryLine(e: AccessEntryRow): string {
   const used =
     e.lastUsedAt === null
       ? `AWS recorded no use of ${what}`
-      : `last use of ${what}: ${isoDay(e.lastUsedAt)}`;
+      : `last use of ${what}: ${utcDay(e.lastUsedAt)}`;
   const condition = e.hasCondition ? ", with a condition" : "";
   return `- \`${e.entry}\` (statement ${String(e.statement)}${condition}): ${used}`;
 }
@@ -61,7 +62,7 @@ function verdictOf(p: AccessPolicyRow, brief: AccessReviewBrief): string[] {
   }
   if (p.early.total > 0 && p.dueAt !== null) {
     return [
-      `Unused so far. It counts from ${isoDay(p.dueAt)}, when Nimbus has watched it for ${String(brief.unusedDays)} days:`,
+      `Unused so far. It counts from ${utcDay(p.dueAt)}, when Nimbus has watched it for ${String(brief.unusedDays)} days:`,
       "",
       ...p.early.rows.map(entryLine),
       ...more(p.early),
@@ -148,7 +149,7 @@ function summaryBlock(brief: AccessReviewBrief): string {
       : `${permissions(totals.findings)} in ${policies(totals.withFindings)} unused for ${days} or more.`,
     totals.firstDueAt === null
       ? null
-      : `${permissions(totals.early)} unused so far; the first can count from ${isoDay(totals.firstDueAt)}.`,
+      : `${permissions(totals.early)} unused so far; the first can count from ${utcDay(totals.firstDueAt)}.`,
     totals.unknown === 0 ? null : `${permissions(totals.unknown)} cannot be told.`,
   ].filter((l) => l !== null);
   return `## Summary\n\n${brief.inventory === "fresh" ? said.join(" ") : "Nothing can be said now."}`;

@@ -3,6 +3,7 @@
 // URLs, repository URNs, local paths, manifest paths, service ids, incident titles, gap subjects) goes through exactly
 // one of the slice 7 hardening helpers. A span is never called "deployed": the bounds below say what it is.
 
+import { utcDay } from "../../../util/utc-text.ts";
 import {
   DEPS_AUDIT_REPOS_CAP,
   DEPS_AUDIT_SOURCE_LABELS,
@@ -11,7 +12,7 @@ import {
   type DepsAuditRepo,
   type DepsAuditVersion,
 } from "../deps-audit-types.ts";
-import { isoDay, plural } from "./_shared.ts";
+import { plural } from "./_shared.ts";
 import { depsPlain, depsTitleLink } from "./deps-text.ts";
 
 const NAME_MAX = 80;
@@ -50,7 +51,7 @@ function sourceText(v: DepsAuditVersion): string {
 }
 
 function arrivalText(v: DepsAuditVersion): string {
-  if (v.arrivedAtMs !== null) return `arrived ${isoDay(v.arrivedAtMs)}`;
+  if (v.arrivedAtMs !== null) return `arrived ${utcDay(v.arrivedAtMs)}`;
   return v.source === "merged_pr"
     ? "merge time not known"
     : "arrived before the kept local history";
@@ -59,8 +60,8 @@ function arrivalText(v: DepsAuditVersion): string {
 function untilText(v: DepsAuditVersion): string {
   const span = v.spanMs === null ? "" : ` (${spanText(v.spanMs)})`;
   const gone = v.noLongerDeclared ? ", then its index entry was deleted" : "";
-  if (v.departedAtMs !== null) return `until ${isoDay(v.departedAtMs)}${span}${gone}`;
-  const seen = v.lastSeenAtMs === null ? null : isoDay(v.lastSeenAtMs);
+  if (v.departedAtMs !== null) return `until ${utcDay(v.departedAtMs)}${span}${gone}`;
+  const seen = v.lastSeenAtMs === null ? null : utcDay(v.lastSeenAtMs);
   if (v.noLongerDeclared) {
     return seen === null
       ? "its index entry was deleted (end not known)"
@@ -75,7 +76,7 @@ function incidentsText(v: DepsAuditVersion, owned: boolean): string {
   if (v.incidents.length > 0) {
     const list = v.incidents.map(
       (i) =>
-        `${depsPlain(i.service, NAME_MAX)} "${depsPlain(i.title, 120)}" opened ${isoDay(i.openedAtMs)}`,
+        `${depsPlain(i.service, NAME_MAX)} "${depsPlain(i.title, 120)}" opened ${utcDay(i.openedAtMs)}`,
     );
     const more = v.incidentsKnown ? "" : " (the list may be incomplete)";
     return `incidents within 7 days: ${list.join("; ")}${more}`;

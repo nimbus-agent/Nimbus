@@ -1,4 +1,5 @@
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { utcMinute } from "../lib/utc-text.ts";
 import { type CostFreshnessRow, costFreshnessLine } from "./cost-freshness-line.ts";
 
 /**
@@ -118,9 +119,6 @@ type WhyEmpty = { empty: true; range: Range; previous: Range; context: [] };
 const clean = (s: string): string => stripControlChars(s).slice(0, 200);
 const money = (n: number): string => n.toFixed(2);
 const signed = (n: number): string => (n > 0 ? `+${money(n)}` : money(n));
-const utcMinute = (ms: number): string =>
-  `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-
 function pctText(c: Currency): string {
   if (c.changePct === null) return "new";
   const p = c.changePct.toFixed(1);

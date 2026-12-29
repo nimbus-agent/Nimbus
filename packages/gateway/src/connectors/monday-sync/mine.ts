@@ -3,9 +3,9 @@
  * brings in ones older than the sync reads. It replaces the last answer only when it is whole.
  */
 
+import { utcDay } from "../../util/utc-text.ts";
 import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
 import { MondayCursorExpired, MondayRefused, MondayTooComplex } from "./api.ts";
-import { utcDay } from "./budget.ts";
 import type { BoardInfo, MondayCursor } from "./cursor.ts";
 import { assigneeIds, type ItemBoard, upsertMondayItem } from "./item-row.ts";
 import { askForLess, columnVariables, itemBoard, type PassRun } from "./pass.ts";

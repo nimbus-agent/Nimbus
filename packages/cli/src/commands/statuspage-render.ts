@@ -7,6 +7,8 @@
  * `esc`. The CLI cannot import gateway source, so the model is typed structurally here.
  */
 
+import { utcMinute } from "../lib/utc-text.ts";
+
 export interface PageIncident {
   kind: "pagerduty_incident" | "jsm_alert";
   ref: string;
@@ -133,13 +135,9 @@ export function safeHref(url: string | undefined): string | undefined {
   }
 }
 
-function utc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 function timeTag(ms: number | null): string {
   if (ms === null) return "unknown";
-  return `<time datetime="${esc(new Date(ms).toISOString())}">${esc(utc(ms))}</time>`;
+  return `<time datetime="${esc(new Date(ms).toISOString())}">${esc(utcMinute(ms))}</time>`;
 }
 
 const SOURCE_LABEL = { pagerduty: "PagerDuty", jsm: "Jira Service Management" } as const;
@@ -251,7 +249,8 @@ function incidentsSection(m: StatuspagePageModel): string {
     .map((s) => {
       const name = SOURCE_LABEL[s.source];
       if (!s.indexed) return `${esc(name)}: not indexed`;
-      const synced = s.lastSyncMs === null ? "last sync unknown" : `synced ${utc(s.lastSyncMs)}`;
+      const synced =
+        s.lastSyncMs === null ? "last sync unknown" : `synced ${utcMinute(s.lastSyncMs)}`;
       return `${esc(name)}: ${esc(synced)}${s.stale ? " (may be out of date)" : ""}`;
     })
     .join("; ");
@@ -261,7 +260,7 @@ function incidentsSection(m: StatuspagePageModel): string {
 function shiftLine(s: PageShift): string {
   const where = s.schedule ?? s.policy ?? "On-call";
   const who = s.name ?? "on call";
-  const until = s.endMs === null ? "" : ` until ${utc(s.endMs)}`;
+  const until = s.endMs === null ? "" : ` until ${utcMinute(s.endMs)}`;
   return `<li><span class="where">${esc(where)}</span>: ${esc(who)}${esc(until)}</li>`;
 }
 

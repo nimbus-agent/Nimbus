@@ -1,4 +1,5 @@
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
+import { utcMinute, utcSecond } from "../lib/utc-text.ts";
 import { DEBT_USAGE_LINE, type DebtArgs, parseDebtArgs } from "./incident-debt-format.ts";
 import {
   FINDINGS_USAGE_LINE,
@@ -289,10 +290,6 @@ export interface SourceLike {
   readonly lastSyncMs: number | null;
 }
 
-export function utc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 export function ago(ms: number, nowMs: number): string {
   const s = Math.max(0, Math.floor((nowMs - ms) / 1000));
   if (s < 60) return `${String(s)}s`;
@@ -304,7 +301,7 @@ export function ago(ms: number, nowMs: number): string {
 const clean = (s: string): string => stripTerminalText(s).replace(/\s+/g, " ").trim();
 
 export function listLine(r: SummaryLike): string {
-  const opened = r.openedAtMs === null ? "no open time    " : utc(r.openedAtMs);
+  const opened = r.openedAtMs === null ? "no open time    " : utcMinute(r.openedAtMs);
   return [
     r.id,
     opened,
@@ -321,11 +318,6 @@ export function sourcesLine(sources: readonly SourceLike[]): string {
   const on = sources.filter((s) => s.connected).map((s) => s.service);
   const off = sources.filter((s) => !s.connected).map((s) => s.service);
   return `Connected: ${on.length === 0 ? "none" : on.join(", ")}. Not connected: ${off.length === 0 ? "none" : off.join(", ")}.`;
-}
-
-/** `YYYY-MM-DD HH:MM:SS UTC`: a timeline keeps seconds, so events a minute apart keep their order. */
-export function utcSeconds(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 19).replace("T", " ")} UTC`;
 }
 
 export interface TimelineEventLike {
@@ -351,7 +343,8 @@ export function formatTimeline(t: TimelineReplyLike): string {
     t.events.length === 0
       ? ["No event to show."]
       : t.events.map(
-          (e) => `${utcSeconds(e.atMs)} (${clean(e.atBasis)}) ${clean(e.kind)}: ${clean(e.text)}`,
+          // With seconds: events of one minute keep their order.
+          (e) => `${utcSecond(e.atMs)} (${clean(e.atBasis)}) ${clean(e.kind)}: ${clean(e.text)}`,
         );
   return [head, ...lines, ...t.notes.map((n) => `Note: ${clean(n)}`)].join("\n");
 }
@@ -386,5 +379,5 @@ export function formatCascadeGroups(groups: readonly CascadeGroupLike[] | null):
 
 /** `Record <id> v<N>, assembled <UTC> (<age> ago), last checked <UTC>`. */
 export function recordFooter(s: SummaryLike, nowMs: number): string {
-  return `Record ${s.id} v${String(s.version)}, assembled ${utc(s.assembledAtMs)} (${ago(s.assembledAtMs, nowMs)} ago), last checked ${utc(s.checkedAtMs)}`;
+  return `Record ${s.id} v${String(s.version)}, assembled ${utcMinute(s.assembledAtMs)} (${ago(s.assembledAtMs, nowMs)} ago), last checked ${utcMinute(s.checkedAtMs)}`;
 }

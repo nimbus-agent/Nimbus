@@ -1,7 +1,8 @@
+import { utcDay } from "../../../util/utc-text.ts";
 import { glossaryProvenanceDisclosure } from "../brief-disclosures.ts";
 import type { GlossaryBrief, GlossaryEntry } from "../glossary-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { isoDay, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { renderGaps, renderLatency, reserved } from "./_shared.ts";
 
 /** `miss` mode: the term is unknown, so all we can offer are near-miss suggestions. */
 function renderGlossaryMiss(brief: GlossaryBrief): string[] {
@@ -29,7 +30,7 @@ function renderGlossarySources(sources: GlossaryEntry["topSources"]): string[] {
   if (sources.length === 0) return [];
   const rows = sources.map((s) => {
     const head = s.url === null ? s.title : `[${s.title}](${s.url})`;
-    return `- ${head} — ${s.service}, ${isoDay(s.modifiedAt)}`;
+    return `- ${head} — ${s.service}, ${utcDay(s.modifiedAt)}`;
   });
   return ["\n### Sources", ...rows];
 }
@@ -43,7 +44,7 @@ function renderGlossaryEntry(brief: GlossaryBrief, e: GlossaryEntry): string[] {
   lines.push(
     `\n${e.definition ?? "_No definition yet._"}`,
     `\n- Seen in ${String(e.docFreq)} item(s) across ${String(e.serviceSpread)} service(s)`,
-    `- First seen ${isoDay(e.firstSeenAt)}, last seen ${isoDay(e.lastSeenAt)}`,
+    `- First seen ${utcDay(e.firstSeenAt)}, last seen ${utcDay(e.lastSeenAt)}`,
   );
   if (e.synonyms.length > 0) lines.push(`- Also known as: ${e.synonyms.join(", ")}`);
   if (e.nearMisses.length > 0) lines.push(`- Easily confused with: ${e.nearMisses.join(", ")}`);

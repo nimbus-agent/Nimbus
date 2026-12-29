@@ -1,8 +1,9 @@
 import type { DecisionEvidence } from "../../../decisions/decision-types.ts";
+import { utcDay } from "../../../util/utc-text.ts";
 import { decisionsAgentDisclosure } from "../brief-disclosures.ts";
 import type { DecisionsBrief, DecisionsEntry } from "../decisions-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { assembleBrief, isoDay } from "./_shared.ts";
+import { assembleBrief } from "./_shared.ts";
 
 const DECISIONS_EVIDENCE_PREFIX: Readonly<Record<DecisionEvidence["kind"], string>> = Object.freeze(
   {
@@ -40,7 +41,7 @@ function renderDecisionsExplain(e: DecisionsEntry): string[] {
 }
 
 function renderDecisionsEntry(brief: DecisionsBrief, e: DecisionsEntry): string {
-  const lines = [`${e.confidence.toFixed(2)}  ${e.statement}  ${isoDay(e.decidedAt)}`];
+  const lines = [`${e.confidence.toFixed(2)}  ${e.statement}  ${utcDay(e.decidedAt)}`];
   if (e.extractionSource === "agent") lines.push(decisionsAgentDisclosure().line);
   if (!e.hasAdr) lines.push("      ⚠ no ADR found");
   if (e.rationale !== null) lines.push(`      rationale     ${e.rationale}`);

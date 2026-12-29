@@ -5,10 +5,11 @@
 
 import type { FindingSeverity } from "../../../security/findings/normalize.ts";
 import { sourceLabel } from "../../../security/findings/rank.ts";
+import { utcDay } from "../../../util/utc-text.ts";
 import { securityDisclosures } from "../security-disclosures.ts";
 import type { SecurityBrief, SecurityFindingLine, SecurityScope } from "../security-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
 import { hardenedPlain } from "./text.ts";
 
 export const SECURITY_TOP_HEADING = "## Top findings";
@@ -145,7 +146,7 @@ function coverageBlock(b: SecurityBrief): string {
     if (!s.connected) return `- ${label}: not connected`;
     return s.lastSyncMs === null
       ? `- ${label}: connected, never synced`
-      : `- ${label}: connected, last synced ${isoDay(s.lastSyncMs)}`;
+      : `- ${label}: connected, last synced ${utcDay(s.lastSyncMs)}`;
   });
   const repos = b.coverage.reposWithoutFindings.map(
     (r) => `- ${r}: no scanner findings in any state (a scanner that found nothing looks the same)`,

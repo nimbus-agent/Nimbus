@@ -5,8 +5,8 @@ import {
   type RolledCostRow,
   seriesHashOf,
   seriesKeyOf,
-  utcDateString,
 } from "../finops/cost-item-contract.ts";
+import { utcDay } from "../util/utc-text.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { readCostKitRow } from "./cost-kit-row.ts";
 import type { MappedRow } from "./mapped-row.ts";
@@ -132,7 +132,7 @@ export function mapVantageCostRow(raw: unknown, ctx: VantageCostMapContext): Cos
 export function costAllocationItem(rolled: RolledCostRow, syncedAt: number): VantageMappedRow {
   const m = rolled.metadata;
   const money = m.currency === null ? String(m.amount) : `${String(m.amount)} ${m.currency}`;
-  const title = `${m.dimensionValue} ${utcDateString(rolled.dayMs)} ${money}`.slice(0, TITLE_MAX);
+  const title = `${m.dimensionValue} ${utcDay(rolled.dayMs)} ${money}`.slice(0, TITLE_MAX);
   // Literal service, type and metadata keys on purpose: the index-lane census reads them as the
   // writer's emissions (docs/structure-audit/index-lane-census.json), and a spread would hide them.
   return {

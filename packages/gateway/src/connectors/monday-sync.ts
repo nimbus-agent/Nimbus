@@ -16,6 +16,7 @@ import {
   syncNoopResult,
   UnauthenticatedError,
 } from "../sync/types.ts";
+import { utcDay } from "../util/utc-text.ts";
 import {
   MondayDailyLimit,
   MondayFailure,
@@ -23,7 +24,7 @@ import {
   mondayQuery,
 } from "./monday-sync/api.ts";
 import { listBoards } from "./monday-sync/boards.ts";
-import { dayPlan, nextSyncTime, utcDay } from "./monday-sync/budget.ts";
+import { dayPlan, nextSyncTime } from "./monday-sync/budget.ts";
 import { chooseColumns } from "./monday-sync/columns.ts";
 import {
   decodeCursor,
@@ -40,7 +41,6 @@ import { CallsSpent, MondayRemoved, MondaySession } from "./monday-sync/session.
 import { asRecord, stringField } from "./unknown-record.ts";
 
 export type { MondayFetch } from "./monday-sync/api.ts";
-export { utcDay } from "./monday-sync/budget.ts";
 export {
   mondayConfiguredBaseUrl,
   mondayFetchOneUrlIsSupported,

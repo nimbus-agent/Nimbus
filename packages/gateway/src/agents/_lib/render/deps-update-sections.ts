@@ -3,6 +3,7 @@
 // a "fixes nothing" or "no finding at <to>" reading is written only when the read was complete, and a version that
 // could not be compared is never shown as fixed, unfixed or clean.
 
+import { utcDay } from "../../../util/utc-text.ts";
 import {
   DEPS_IMPORT_FILES_BOUND,
   type DepsBumpAssessment,
@@ -15,7 +16,7 @@ import {
   type DepsTargetSection,
 } from "../deps-types.ts";
 import type { DepsUpstreamOutcome } from "../deps-upstream.ts";
-import { isoDay, plural } from "./_shared.ts";
+import { plural } from "./_shared.ts";
 import { depsPlain, inertHtml } from "./deps-text.ts";
 
 const L2 = "    ";
@@ -130,7 +131,7 @@ function pastIncidents(p: DepsPastBump): string {
   if (p.incidents.length > 0) {
     const list = p.incidents.map(
       (i) =>
-        `${depsPlain(i.service, NAME_MAX)} "${depsPlain(i.title, 120)}" opened ${isoDay(i.openedAtMs)}`,
+        `${depsPlain(i.service, NAME_MAX)} "${depsPlain(i.title, 120)}" opened ${utcDay(i.openedAtMs)}`,
     );
     return `incidents within 7 days: ${list.join("; ")}`;
   }
@@ -150,7 +151,7 @@ function pastReverts(p: DepsPastBump): string {
 
 function pastLine(p: DepsPastBump): string {
   const from = p.from === null ? "?" : depsPlain(p.from, VERSION_MAX);
-  const merged = p.mergedAt === null ? "merge time unknown" : `merged ${isoDay(p.mergedAt)}`;
+  const merged = p.mergedAt === null ? "merge time unknown" : `merged ${utcDay(p.mergedAt)}`;
   const ci = p.ci === null ? "past CI not known" : `CI ${ciText(p.ci)}`;
   return `${L3}- ${depsPlain(p.repo, NAME_MAX)}#${String(p.number)} ${from} → ${depsPlain(p.to, VERSION_MAX)}, ${merged} · ${pastReverts(p)} · ${pastIncidents(p)} · ${ci}`;
 }

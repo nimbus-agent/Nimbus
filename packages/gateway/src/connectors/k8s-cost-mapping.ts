@@ -4,8 +4,8 @@ import {
   type RolledCostRow,
   seriesHashOf,
   seriesKeyOf,
-  utcDateString,
 } from "../finops/cost-item-contract.ts";
+import { utcDay } from "../util/utc-text.ts";
 import { readCostKitRow } from "./cost-kit-row.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { boundedValue } from "./vantage-cost-mapping.ts";
@@ -71,7 +71,7 @@ export function k8sCostAllocationItem(
   syncedAt: number,
 ): K8sMappedRow {
   const m = rolled.metadata;
-  const title = `${m.dimensionValue} ${utcDateString(rolled.dayMs)} ${String(m.amount)}`.slice(
+  const title = `${m.dimensionValue} ${utcDay(rolled.dayMs)} ${String(m.amount)}`.slice(
     0,
     TITLE_MAX,
   );

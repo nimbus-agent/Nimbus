@@ -1,6 +1,7 @@
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
+import { utcMinute } from "../lib/utc-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 
@@ -192,10 +193,6 @@ export function parseOncallHandoffArgs(argv: readonly string[]): OncallHandoffAr
   };
 }
 
-function utc(ms: number): string {
-  return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
 const SOURCE_LABEL: Record<string, string> = {
   pagerduty: "PagerDuty",
   jsm: "Jira Service Management",
@@ -210,8 +207,8 @@ function shiftLine(s: Shift): string {
   const where = clean(s.scheduleName ?? s.policyName ?? "unknown schedule");
   const parts: string[] = [];
   if (s.level !== null) parts.push(`level ${String(s.level)}`);
-  if (s.startMs !== null) parts.push(`from ${utc(s.startMs)}`);
-  if (s.endMs !== null) parts.push(`until ${utc(s.endMs)}`);
+  if (s.startMs !== null) parts.push(`from ${utcMinute(s.startMs)}`);
+  if (s.endMs !== null) parts.push(`until ${utcMinute(s.endMs)}`);
   const detail = parts.length === 0 ? "" : ` [${parts.join(", ")}]`;
   return `- ${where}: ${clean(s.userName)}${detail} (${label(s.source)})${s.isMe ? " <- you" : ""}\n`;
 }
@@ -237,13 +234,13 @@ function eventWhat(e: Event): string {
 function eventLine(e: Event): string {
   const basis = e.atBasis === "observed" ? " (observed)" : "";
   const what = eventWhat(e);
-  return `- ${utc(e.atMs)}${basis} ${label(e.source)} ${what}: ${clean(e.title)} [${clean(e.itemId)}]\n`;
+  return `- ${utcMinute(e.atMs)}${basis} ${label(e.source)} ${what}: ${clean(e.title)} [${clean(e.itemId)}]\n`;
 }
 
 function renderShift(r: Result): string {
   let out = "## Shift\n";
   const w = r.window;
-  out += `Window: ${utc(w.fromMs)} to ${utc(w.toMs)}. ${clean(w.reason)}\n`;
+  out += `Window: ${utcMinute(w.fromMs)} to ${utcMinute(w.toMs)}. ${clean(w.reason)}\n`;
   if (r.shift.status === "no_data") {
     out += "No on-call shifts are indexed; see Gaps.\n";
     return out;
@@ -274,7 +271,7 @@ function renderEvents(r: Result): string {
   out += "Deployments:\n";
   if (r.deployments.items.length === 0) out += "- none recorded in this window\n";
   for (const d of r.deployments.items) {
-    out += `- ${utc(d.startedAtMs)} ${clean(d.serviceId)} -> ${clean(d.environment)} (${clean(d.conclusion)}): ${clean(d.title)}\n`;
+    out += `- ${utcMinute(d.startedAtMs)} ${clean(d.serviceId)} -> ${clean(d.environment)} (${clean(d.conclusion)}): ${clean(d.title)}\n`;
   }
   out += more(r.deployments);
   return out;
@@ -286,7 +283,7 @@ function renderOpen(r: Result): string {
     out += "No open incident or alert is recorded at the end of the window.\n";
   }
   for (const o of r.stillOpen.items) {
-    const age = o.openedAtMs === null ? "opened time unknown" : `opened ${utc(o.openedAtMs)}`;
+    const age = o.openedAtMs === null ? "opened time unknown" : `opened ${utcMinute(o.openedAtMs)}`;
     const extra = [o.status, o.severity].filter((x): x is string => x !== null).map(clean);
     if (o.acknowledged === true) extra.push("acknowledged");
     const extraText = extra.length === 0 ? "" : ` (${extra.join(", ")})`;
@@ -304,7 +301,7 @@ const SMOULDERING_REASON: Record<string, string> = {
 function recordLine(x: RecordRef, extra?: string): string {
   const parts = [x.severity, x.status].filter((v): v is string => v !== null).map(clean);
   if (extra !== undefined) parts.push(extra);
-  const when = x.openedAtMs === null ? "opened time unknown" : `opened ${utc(x.openedAtMs)}`;
+  const when = x.openedAtMs === null ? "opened time unknown" : `opened ${utcMinute(x.openedAtMs)}`;
   const svc = x.service === null ? "" : ` ${clean(x.service)}`;
   return `- ${label(x.triggerService)}${svc}: ${clean(x.title)} [${clean(x.recordId)}] ${when} (${parts.join(", ")})\n`;
 }
@@ -348,16 +345,16 @@ function renderWatch(r: Result): string {
   out += "Deployments followed by an incident or alert of the same service:\n";
   if (w.deploysWithIncidents.items.length === 0) out += "- none found\n";
   for (const c of w.deploysWithIncidents.items) {
-    out += `- ${utc(c.deployment.startedAtMs)} ${clean(c.deployment.serviceId)}: ${clean(c.deployment.title)}\n`;
+    out += `- ${utcMinute(c.deployment.startedAtMs)} ${clean(c.deployment.serviceId)}: ${clean(c.deployment.title)}\n`;
     for (const i of c.items) {
-      out += `    ${label(i.source)} opened ${utc(i.openedAtMs)} (${i.stillOpen ? "still open" : "closed"}): ${clean(i.title)}\n`;
+      out += `    ${label(i.source)} opened ${utcMinute(i.openedAtMs)} (${i.stillOpen ? "still open" : "closed"}): ${clean(i.title)}\n`;
     }
   }
   out += more(w.deploysWithIncidents);
   out += "Due within 24 hours of the window end, from your assigned work:\n";
   if (w.due.items.length === 0) out += "- none recorded\n";
   for (const d of w.due.items) {
-    out += `- ${d.overdue ? "OVERDUE" : "due"} ${utc(d.dueMs)} ${clean(d.service)}: ${clean(d.title)} [${clean(d.itemId)}]\n`;
+    out += `- ${d.overdue ? "OVERDUE" : "due"} ${utcMinute(d.dueMs)} ${clean(d.service)}: ${clean(d.title)} [${clean(d.itemId)}]\n`;
   }
   out += more(w.due);
   return out;
@@ -369,7 +366,7 @@ function minutesAgo(r: Result, ms: number): string {
 
 function syncedText(r: Result, lastSyncMs: number | null): string {
   if (lastSyncMs === null) return "never recorded";
-  return `${utc(lastSyncMs)} (${minutesAgo(r, lastSyncMs)} min ago)`;
+  return `${utcMinute(lastSyncMs)} (${minutesAgo(r, lastSyncMs)} min ago)`;
 }
 
 function shiftAgeLine(r: Result, s: Result["shift"]["sources"][number]): string {
@@ -385,7 +382,7 @@ function recordFreshnessLines(r: Result): string[] {
   for (const f of r.records?.freshness ?? []) {
     if (f.service === "pagerduty" || f.service === "jira") continue;
     let when = "not connected";
-    if (f.connected) when = f.lastSyncMs === null ? "never recorded" : utc(f.lastSyncMs);
+    if (f.connected) when = f.lastSyncMs === null ? "never recorded" : utcMinute(f.lastSyncMs);
     lines.push(`- ${label(f.service)} last synced: ${when}`);
   }
   return lines;
@@ -402,7 +399,7 @@ function renderTail(r: Result): string {
     ...recordFreshnessLines(r),
     r.historyStartsMs === null
       ? "- State-change history: none recorded yet"
-      : `- State-change history begins ${utc(r.historyStartsMs)}`,
+      : `- State-change history begins ${utcMinute(r.historyStartsMs)}`,
   ];
   return `${lines.join("\n")}\n`;
 }

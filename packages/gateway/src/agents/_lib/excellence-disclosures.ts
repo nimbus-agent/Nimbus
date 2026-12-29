@@ -7,6 +7,7 @@
 // them). Every section line starts with its service id, so one service's line cannot stand in for
 // another's.
 
+import { utcDay } from "../../util/utc-text.ts";
 import type { Disclosure } from "./brief-disclosures.ts";
 import type {
   ChangeRow,
@@ -82,11 +83,6 @@ export function incidentLine(r: IncidentRow): string {
   return r.unsynced.length === 0 ? count : `${count} (${r.unsynced.join(", ")} not synced)`;
 }
 
-/** `2026-11-30`: the UTC day a finding was first seen. */
-function day(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 /**
  * One security line. A service with no scanner data or no forge repo says so, never 0; a count names
  * its repos without data and the other services sharing its repos.
@@ -100,7 +96,7 @@ export function securityLine(r: SecurityLaneRow): string {
   const parts = [`${r.id} — ${String(r.critical)} critical, ${String(r.high)} high open`];
   if (r.oldestCritical !== null) {
     parts.push(
-      `oldest critical first seen ${day(r.oldestCritical.firstSeenMs)}: ${r.oldestCritical.label}`,
+      `oldest critical first seen ${utcDay(r.oldestCritical.firstSeenMs)}: ${r.oldestCritical.label}`,
     );
   }
   if (r.uncoveredRepos.length > 0) parts.push(`no scanner data for ${r.uncoveredRepos.join(", ")}`);

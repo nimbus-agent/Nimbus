@@ -3,8 +3,9 @@
 // never a live recording).
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { DAY_MS, startOfUtcDay, utcDateString } from "../finops/cost-item-contract.ts";
+import { DAY_MS, startOfUtcDay } from "../finops/cost-item-contract.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { utcDay } from "../util/utc-text.ts";
 import {
   createMemoryIndexDb,
   createStubVault,
@@ -23,7 +24,7 @@ interface Seen {
 }
 
 function dayString(offsetFromToday: number): string {
-  return utcDateString(startOfUtcDay(Date.now()) + offsetFromToday * DAY_MS);
+  return utcDay(startOfUtcDay(Date.now()) + offsetFromToday * DAY_MS);
 }
 
 function rows(keys: readonly string[], days: number, totalCost = 10): unknown[] {

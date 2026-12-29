@@ -2,6 +2,7 @@ import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { runStatusCall } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { utcDay } from "../lib/utc-text.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { parseCostCarbonArgs, runCostCarbonWith } from "./cost-carbon.ts";
@@ -92,8 +93,6 @@ type AnomalyResult = {
 
 const DAY_MS = 86_400_000;
 const clean = (s: string): string => stripControlChars(s);
-const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-
 type ValueFlag = "--service" | "--days";
 
 /** Which value flag `a` is (`--flag` or `--flag=value`), or undefined for anything else. */

@@ -1,5 +1,6 @@
 import type { DataLane, DataRunView } from "../../incident/incident-record-types.ts";
-import { plain, utcLabel } from "./incident-render.ts";
+import { utcMinute } from "../../util/utc-text.ts";
+import { plain } from "./incident-render.ts";
 import { hardenedTitleLink } from "./render.ts";
 
 /**
@@ -29,7 +30,7 @@ function failedTasksText(r: DataRunView): string {
 }
 
 export function runLine(r: DataRunView): string {
-  const when = r.startMs === null ? "" : `, started ${utcLabel(r.startMs)}`;
+  const when = r.startMs === null ? "" : `, started ${utcMinute(r.startMs)}`;
   const took =
     r.startMs !== null && r.endMs !== null && r.endMs >= r.startMs
       ? `, took ${duration(r.endMs - r.startMs)}`

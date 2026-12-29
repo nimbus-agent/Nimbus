@@ -3,6 +3,7 @@ import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { utcDay } from "../lib/utc-text.ts";
 import { getCliBasePaths } from "../paths.ts";
 import {
   parseSecurityBriefArgs,
@@ -120,10 +121,6 @@ export interface RenderOptions {
   readonly noColor: boolean;
 }
 
-function formatIso(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 /**
  * Exit 1 when --fail-on-finding is set and at least one (non-muted) finding remains; exit 2 when the
  * scan was cancelled, since it covered only part of the index and must never pass a CI gate as clean.
@@ -184,13 +181,13 @@ function coverageLines(result: SecurityScanResult, paint: Paint): string[] {
 
 /** One finding's row, then who introduced it and how to mute it, when known. */
 function findingLines(f: SecurityFinding, paint: Paint): string[] {
-  const date = formatIso(f.modified_at_ms);
+  const date = utcDay(f.modified_at_ms);
   const lines = [
     `  ${f.item_id.padEnd(40)}  ${paint.red(f.pattern_name.padEnd(24))}  ${f.match_redacted.padEnd(14)}  ${date}`,
   ];
   if (f.blame != null) {
     const who = f.blame.author_email ?? f.blame.author_name ?? "unknown";
-    const when = f.blame.author_time_ms == null ? "?" : formatIso(f.blame.author_time_ms);
+    const when = f.blame.author_time_ms == null ? "?" : utcDay(f.blame.author_time_ms);
     lines.push(
       paint.dim(`      introduced by ${who} @ ${when} (${f.blame.commit_sha.slice(0, 12)})`),
     );

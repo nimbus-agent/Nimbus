@@ -1,9 +1,10 @@
 /** One run's calls: each is paid for from the day's budget before it is made. */
 
 import { RateLimitError, type SyncContext } from "../../sync/types.ts";
+import { utcDay } from "../../util/utc-text.ts";
 import { asRecord, extractRecords, numberField } from "../unknown-record.ts";
 import { type MondayFetch, MondayRefused, mondayQuery, nextUtcMidnight } from "./api.ts";
-import { type DayPlan, dayPlan, utcDay } from "./budget.ts";
+import { type DayPlan, dayPlan } from "./budget.ts";
 import { USAGE_QUERY } from "./queries.ts";
 
 const SERVICE_ID = "monday";

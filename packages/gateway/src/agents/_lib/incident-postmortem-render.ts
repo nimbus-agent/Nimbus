@@ -1,3 +1,4 @@
+import { utcMinute } from "../../util/utc-text.ts";
 import {
   type IncidentPostmortemBrief,
   POSTMORTEM_SECTION_IDS,
@@ -12,7 +13,6 @@ import {
   renderIncidentFreshness,
   serviceLines,
   summaryLines,
-  utcLabel,
   utcSecondsLabel,
 } from "./incident-render.ts";
 import { hardenedPlain, type RenderOpts, renderGaps } from "./render.ts";
@@ -141,10 +141,10 @@ function impactSection(b: IncidentPostmortemBrief): string {
   const lines = [
     i.openedMs === null
       ? "- Opened: not recorded by the source"
-      : `- Opened: ${utcLabel(i.openedMs)} (${i.openedBasis})`,
+      : `- Opened: ${utcMinute(i.openedMs)} (${i.openedBasis})`,
     i.resolvedMs === null
       ? "- Resolved: time not recorded"
-      : `- Resolved: ${utcLabel(i.resolvedMs)} (${i.resolvedBasis})`,
+      : `- Resolved: ${utcMinute(i.resolvedMs)} (${i.resolvedBasis})`,
   ];
   if (i.openedMs !== null && i.resolvedMs !== null) {
     lines.push(`- Duration: ${durationText(i.openedMs, i.resolvedMs)}`);

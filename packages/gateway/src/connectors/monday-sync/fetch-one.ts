@@ -13,6 +13,7 @@ import {
   type SyncContext,
   UnauthenticatedError,
 } from "../../sync/types.ts";
+import { utcDay } from "../../util/utc-text.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
 import { asRecord, extractRecords, stringField } from "../unknown-record.ts";
@@ -25,7 +26,7 @@ import {
   mondayQuery,
 } from "./api.ts";
 import { boardsOf } from "./boards.ts";
-import { dayPlan, utcDay } from "./budget.ts";
+import { dayPlan } from "./budget.ts";
 import { chooseColumns } from "./columns.ts";
 import { upsertMondayItem } from "./item-row.ts";
 import { ITEM_BY_ID_QUERY } from "./queries.ts";

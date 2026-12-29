@@ -7,10 +7,11 @@
 // to the `services` this returns. Amounts are NEVER summed across currencies.
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { utcDay } from "../util/utc-text.ts";
 import { DAY_MS } from "./cost-item-contract.ts";
 import type { CostLine } from "./cost-line.ts";
 import { allocate, type CostAllocation, type CostRule } from "./cost-rules.ts";
-import { type CostWindow, dayText, provisionalFromOf } from "./cost-views.ts";
+import { type CostWindow, provisionalFromOf } from "./cost-views.ts";
 
 /** At most this many movers per currency; the rest are counted. */
 export const COST_WHY_MAX_MOVERS = 10;
@@ -91,8 +92,8 @@ export function previousRange(range: CostWindow): CostWindow {
   const n = daysIn(range);
   const toMs = dayMs(range.fromDay) - DAY_MS;
   return {
-    fromDay: dayText(toMs - (n - 1) * DAY_MS),
-    toDay: dayText(toMs),
+    fromDay: utcDay(toMs - (n - 1) * DAY_MS),
+    toDay: utcDay(toMs),
     label: `the ${String(n)} days before`,
   };
 }

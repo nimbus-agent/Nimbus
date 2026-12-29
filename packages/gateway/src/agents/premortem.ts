@@ -6,6 +6,7 @@ import { mayBeUnminedEpics } from "../premortem/theme-discover.ts";
 import { type PremortemTheme, themesForServices } from "../premortem/theme-store.ts";
 import type { ResolveConfigServiceId, WatcherProposal } from "../premortem/watcher-proposals.ts";
 import type { EpicTracker } from "../trackers/epics.ts";
+import { utcDay } from "../util/utc-text.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { GapNote } from "./_lib/findings.ts";
 import type { PremortemBrief, PremortemEpicView, PremortemInput } from "./_lib/premortem-types.ts";
@@ -36,10 +37,6 @@ const DEFAULT_MAX_COHORT_SIZE = 10;
 const DAY_MS = 86_400_000;
 /** Below this span of cohort history, the honesty rule 1 gap fires. Judgment call, not a spec number. */
 const HISTORY_SPAN_SHORT_MS = 180 * DAY_MS;
-
-function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
 
 /**
  * The cohort-populated arm of {@link buildPremortemBrief}: risks, themes, and the three
@@ -123,7 +120,7 @@ function analyseCohort(
     gaps.push({
       category: "missing_connector",
       detail:
-        `${String(cohort.members.length)} ${args.tracker.epicNoun}(s), oldest closed ${isoDay(cohort.oldestResolvedAtMs)} ` +
+        `${String(cohort.members.length)} ${args.tracker.epicNoun}(s), oldest closed ${utcDay(cohort.oldestResolvedAtMs)} ` +
         "— this is a short history, so the comparison above may not be representative yet.",
       remediation: `Run \`${args.tracker.reindexHint}\` to widen indexed history.`,
     });

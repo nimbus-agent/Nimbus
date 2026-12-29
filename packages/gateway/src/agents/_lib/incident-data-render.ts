@@ -1,4 +1,5 @@
 import type { DataLane } from "../../incident/incident-record-types.ts";
+import { utcMinute } from "../../util/utc-text.ts";
 import {
   changeLines,
   concurrentLines,
@@ -9,7 +10,6 @@ import {
   section,
   serviceLines,
   summaryLines,
-  utcLabel,
 } from "./incident-render.ts";
 import { runSectionLines } from "./incident-run-lines.ts";
 import { schemaChangeLines } from "./incident-schema-lines.ts";
@@ -76,7 +76,7 @@ function mergedLines(d: DataLane): string[] {
   if (d.prs.length === 0)
     return ["_No change merged in the 24 hours before the alert matched by name._"];
   const rows = d.prs.map((p) => {
-    const merged = p.atMs === null ? "" : `, merged ${utcLabel(p.atMs)}`;
+    const merged = p.atMs === null ? "" : `, merged ${utcMinute(p.atMs)}`;
     return `- ${hardenedTitleLink(p.title, p.url)}${merged} (rule: ${p.rule})`;
   });
   const more = d.totals.prs - d.prs.length;
@@ -88,7 +88,7 @@ function schemaLines(d: DataLane): string[] {
   if (d.schemaDiff.total === 0) {
     return ["_No schema change of a monitored or upstream table was observed in the window._"];
   }
-  return schemaChangeLines(d.schemaDiff, { plain, utc: utcLabel });
+  return schemaChangeLines(d.schemaDiff, { plain, utc: utcMinute });
 }
 
 export function renderIncidentData(brief: IncidentDataBrief, opts?: RenderOpts): string {

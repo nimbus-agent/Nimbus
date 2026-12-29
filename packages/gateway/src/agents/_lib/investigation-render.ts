@@ -1,6 +1,7 @@
 import type { Investigation, Lead, SentryIssueRow } from "../../incident/investigate.ts";
 import type { LiveIssueRow } from "../../incident/investigate-live-types.ts";
-import { utcLabel } from "./incident-render.ts";
+import { utcMinute } from "../../util/utc-text.ts";
+import { freshnessState } from "./incident-render.ts";
 import { hardenedPlain, hardenedTitleLink } from "./render.ts";
 
 /**
@@ -14,7 +15,7 @@ import { hardenedPlain, hardenedTitleLink } from "./render.ts";
 
 const PLAIN_MAX = 120;
 const plain = (s: string): string => hardenedPlain(s, PLAIN_MAX);
-const when = (ms: number | null, none: string): string => (ms === null ? none : utcLabel(ms));
+const when = (ms: number | null, none: string): string => (ms === null ? none : utcMinute(ms));
 
 function section(title: string, lines: readonly string[]): string {
   return [`## ${title}`, "", ...lines].join("\n");
@@ -34,7 +35,7 @@ export function summary(inv: Investigation): string {
     `- Status: ${plain(t.status)}, severity ${t.severity === null ? "not reported" : plain(t.severity)}`,
     `- Opened: ${when(t.openedAtMs, "not recorded by the source")}`,
     `- Service: ${bindingText(inv.binding)}`,
-    `- Window read: ${utcLabel(inv.span.fromMs)} to ${utcLabel(inv.span.toMs)}`,
+    `- Window read: ${utcMinute(inv.span.fromMs)} to ${utcMinute(inv.span.toMs)}`,
   ];
   return section("Summary", lines);
 }
@@ -47,8 +48,8 @@ function sentryRow(r: SentryIssueRow | LiveIssueRow): string {
     r.status === null ? null : `status ${plain(r.status)}`,
     r.count === null ? null : `${String(r.count)} events`,
     r.userCount === null ? null : `${String(r.userCount)} users`,
-    r.firstSeenMs === null ? null : `first seen ${utcLabel(r.firstSeenMs)}`,
-    `last seen ${utcLabel(r.lastSeenMs)}`,
+    r.firstSeenMs === null ? null : `first seen ${utcMinute(r.firstSeenMs)}`,
+    `last seen ${utcMinute(r.lastSeenMs)}`,
     r.newSinceDeploy ? "first seen after the deployment started (timing only)" : null,
   ].filter((x): x is string => x !== null);
   return `- ${hardenedTitleLink(r.title, r.url)}: ${facts.join("; ")}`;
@@ -142,7 +143,7 @@ export function actions(inv: Investigation): string {
   return section(
     "What Nimbus did",
     inv.actions.map(
-      (a) => `- ${utcLabel(a.atMs)} ${ACTION_WORD[a.kind] ?? "recorded"}: ${plain(a.text)}`,
+      (a) => `- ${utcMinute(a.atMs)} ${ACTION_WORD[a.kind] ?? "recorded"}: ${plain(a.text)}`,
     ),
   );
 }
@@ -155,17 +156,11 @@ export function leads(list: readonly Lead[]): string {
   );
 }
 
-function syncState(f: Investigation["freshness"][number]): string {
-  if (!f.connected) return "not connected";
-  if (f.lastSyncMs === null) return "connected, never synced";
-  return `last synced ${utcLabel(f.lastSyncMs)}`;
-}
-
 export function freshnessLines(inv: Investigation): string[] {
-  const fresh = inv.freshness.map((f) => `- ${plain(f.service)}: ${syncState(f)}`);
+  const fresh = inv.freshness.map((f) => `- ${plain(f.service)}: ${freshnessState(f)}`);
   fresh.push(
-    `- Record assembled ${utcLabel(inv.recordAssembledAtMs)}`,
-    `- Read at ${utcLabel(inv.asOfMs)}`,
+    `- Record assembled ${utcMinute(inv.recordAssembledAtMs)}`,
+    `- Read at ${utcMinute(inv.asOfMs)}`,
   );
   return fresh;
 }
