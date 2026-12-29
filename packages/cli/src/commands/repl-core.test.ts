@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
 
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { type CallRecord, createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
@@ -71,6 +71,21 @@ describe("runReplTurn", () => {
     });
     expect(writes.join("")).toContain("Hello!");
     expect(result).toBe("Hello!");
+  });
+
+  it("does not print again what streaming has printed, and ends its last line", async () => {
+    const turn = (last: string): Promise<string> =>
+      runReplTurn(
+        createMockIpcClient([{ reply: "Hello!" }]).client,
+        "Hi",
+        undefined,
+        write,
+        () => last,
+      );
+    expect(await turn("!")).toBe("Hello!");
+    expect(writes).toEqual(["\n"]);
+    await turn("\n");
+    expect(writes).toEqual(["\n"]);
   });
 
   it("does not write when reply is the empty string", async () => {
@@ -178,6 +193,40 @@ describe("runRepl (readline loop, injected interface)", () => {
     await runRepl([], deps, fakeInterface(["exit"]));
     expect(handlersRegistered).toBe(1);
     expect(mockIpc.calls).toHaveLength(0);
+  });
+
+  it("an answer is printed once, whether it was streamed or not", async () => {
+    const replies = ["first", "second"];
+    let onText: (text: string) => void = () => {};
+    const client = {
+      connect: async (): Promise<void> => {},
+      disconnect: async (): Promise<void> => {},
+      call: async (): Promise<unknown> => {
+        const reply = replies.shift() ?? "";
+        if (reply === "first") {
+          process.stdout.write(reply);
+          onText(reply);
+        }
+        return { reply };
+      },
+    } as unknown as IPCClient;
+    const deps = makeDeps({
+      readGatewayState: async () => ({ socketPath: "/tmp/fake.sock" }),
+      makeClient: () => client,
+      registerHandlers: (_client, told) => {
+        onText = told;
+      },
+    });
+    const write = spyOn(process.stdout, "write").mockImplementation(() => true);
+    let printed = "";
+    try {
+      await runRepl([], deps, fakeInterface(["one", "two", "exit"]));
+      printed = write.mock.calls.map(([text]) => String(text)).join("");
+    } finally {
+      write.mockRestore();
+    }
+    expect(printed.split("first")).toHaveLength(2);
+    expect(printed.split("second")).toHaveLength(2);
   });
 
   /** A readline stand-in that answers `answers` in order and records whether it was closed. */

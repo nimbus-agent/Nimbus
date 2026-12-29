@@ -105,8 +105,20 @@ function linkAt(scan: Scan, at: number): Token | null {
   };
 }
 
-/** Not after a space, and for `*` not a part of `**`. */
+/** `_` marks only whole words, so that a name such as `my_file_name` stays as it is. */
+function opensUnderscore(text: string, at: number): boolean {
+  return (at === 0 || /[\s("'*]/u.test(text[at - 1] ?? "")) && text[at + 1] !== "_";
+}
+
+/** Not after a space, for `*` not a part of `**`, and for `_` at the end of a word. */
 function closes(text: string, marker: string, at: number): boolean {
+  if (marker === "_") {
+    return (
+      text[at] === "_" &&
+      !/[\s_]/u.test(text[at - 1] ?? "") &&
+      !/[\p{L}\p{N}_]/u.test(text[at + 1] ?? "")
+    );
+  }
   const lone = marker.length === 2 || (text[at - 1] !== "*" && text[at + 1] !== "*");
   return lone && text[at - 1] !== " " && text.startsWith(marker, at);
 }
@@ -134,7 +146,8 @@ function closerAt(scan: Scan, marker: string, from: number): number {
 }
 
 function emphasisAt(scan: Scan, at: number): Token | null {
-  const marker = scan.text.startsWith("**", at) ? "**" : "*";
+  const single = scan.text[at] === "_" ? "_" : "*";
+  const marker = scan.text.startsWith("**", at) ? "**" : single;
   const first = scan.text[at + marker.length];
   if (first === undefined || first === " " || first === "*" || scan.dead.has(marker)) {
     return null;
@@ -159,7 +172,8 @@ function tokenAt(scan: Scan, at: number): Token | null {
   if (ch === "[") {
     return linkAt(scan, at);
   }
-  return ch === "*" ? emphasisAt(scan, at) : null;
+  const opens = ch === "*" || (ch === "_" && opensUnderscore(scan.text, at));
+  return opens ? emphasisAt(scan, at) : null;
 }
 
 /** How much text a marker without a partner is: `**` and a run of backticks stay whole. */

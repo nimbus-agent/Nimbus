@@ -44,10 +44,21 @@ describe("renderMarkdown", () => {
     ]);
   });
 
+  test("underscores mark whole words, as in the status line under an answer", () => {
+    const line = "_Status in the index: my_shop#1 is open (GitHub)._";
+    expect(renderMarkdown(line, null)).toEqual([[{ text: line.slice(1, -1), italic: true }]]);
+    expect(plain(renderMarkdown("say (_this_), **_that_**", null))).toEqual(["say (this), that"]);
+  });
+
   test("a marker without its partner stays as text", () => {
     for (const text of [
       "2 * 3 * 4",
       "**open",
+      "my_file_name and __init__",
+      "_open",
+      "_open_file",
+      "https://x.test/_a_/b",
+      "a _ b _ c",
       "a `tick",
       "[no](",
       "[x] done",

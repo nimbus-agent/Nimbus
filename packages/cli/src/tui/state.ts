@@ -310,7 +310,10 @@ function cancel(state: TuiState): TuiState {
 }
 
 function disconnect(state: TuiState): TuiState {
-  const ended = endRun({ ...flushLive(state), runId: state.runId + 1 });
+  const lost: TuiEntry[] = runUnderWay(state)
+    ? [{ kind: "error", text: "(stopped: the gateway disconnected before this was finished)" }]
+    : [];
+  const ended = endRun({ ...append(flushLive(state), ...lost), runId: state.runId + 1 });
   return { ...ended, mode: "disconnected" };
 }
 

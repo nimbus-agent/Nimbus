@@ -13,9 +13,7 @@ export const productionReplDeps: ReplCoreDeps = {
   // `agent.invoke` per turn, each of which can raise a HITL prompt answered from
   // inside the pending call.
   makeClient: (socketPath) => createIpcClient(socketPath, INTERACTIVE_RPC_TIMEOUT_MS),
-  registerHandlers: (client) => {
-    registerInteractiveCliIpcHandlers(client);
-  },
+  registerHandlers: registerInteractiveCliIpcHandlers,
   declareKind: declareCliClientKind,
 };
 
