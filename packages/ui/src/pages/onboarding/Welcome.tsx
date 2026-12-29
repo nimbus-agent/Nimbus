@@ -69,7 +69,7 @@ function btn(variant: "primary" | "ghost"): React.CSSProperties {
     return {
       ...base,
       background: "var(--color-accent)",
-      color: "white",
+      color: "var(--color-accent-fg)",
       border: "1px solid var(--color-accent)",
     };
   return {

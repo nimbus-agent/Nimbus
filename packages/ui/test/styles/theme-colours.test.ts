@@ -88,4 +88,15 @@ describe("button text contrast (found in the v12.7.1 Windows re-check: white on 
     }
     expect(bad).toEqual([]);
   });
+
+  // The set-up steps are styled inline, where the check above does not look.
+  test("no inline style names white text: a fill has its own text colour", () => {
+    const inline = /\bcolor:[^,;\n]*["'](?:white|#fff(?:fff)?)["']/gi;
+    const bad = sourceFiles(SRC).flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(inline)].map(
+        (m) => `${file.slice(SRC.length + 1)}: ${m[0]}`,
+      ),
+    );
+    expect(bad).toEqual([]);
+  });
 });
