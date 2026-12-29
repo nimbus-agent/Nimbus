@@ -46,7 +46,7 @@
     "@types/bun": "^1.4.5",
     "@types/pidusage": "^2.0.5",
     "@types/semver": "^7.8.0",
-    "fast-check": "^4.11.1",
+    "fast-check": "^5.0.1",
     "msw": "^2.15.0",
     "pidusage": "^4.1.1"
   }

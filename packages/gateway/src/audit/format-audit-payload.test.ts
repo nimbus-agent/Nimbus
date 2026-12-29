@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import {
   formatAuditPayload,
@@ -183,8 +183,8 @@ const PROSE_OR_EMPTY = fc.oneof(fc.constant(""), PROSE);
 
 describe("redactAuditPayload — property: every token family is scrubbed anywhere", () => {
   for (const [name, gen] of GENERATORS) {
-    test(`scrubs ${name} tokens regardless of surrounding noise`, () => {
-      fc.assert(
+    test(`scrubs ${name} tokens regardless of surrounding noise`, async () => {
+      await fc.assert(
         fc.property(
           gen,
           PROSE_OR_EMPTY,
@@ -211,8 +211,8 @@ describe("redactAuditPayload — property: every token family is scrubbed anywhe
 });
 
 describe("redactAuditPayload — property: ordinary prose is preserved", () => {
-  test("never redacts lowercase-letter prose", () => {
-    fc.assert(
+  test("never redacts lowercase-letter prose", async () => {
+    await fc.assert(
       fc.property(PROSE, (prose) => {
         const out = redactAuditPayload({ note: prose });
         expect(out.includes(prose)).toBe(true);

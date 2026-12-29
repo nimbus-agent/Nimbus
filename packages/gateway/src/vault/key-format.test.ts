@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
 import { isWellFormedVaultKey, validateVaultKeyOrThrow } from "./key-format.ts";
@@ -23,8 +23,8 @@ describe("vault key-format — properties (fast-check)", () => {
   // unit:"binary" exercises lone surrogates; covers the full code-unit range.
   const anyString = fc.string({ unit: "binary" });
 
-  test("isWellFormedVaultKey is total (never throws, always boolean)", () => {
-    fc.assert(
+  test("isWellFormedVaultKey is total (never throws, always boolean)", async () => {
+    await fc.assert(
       fc.property(anyString, (s) => {
         expect(typeof isWellFormedVaultKey(s)).toBe("boolean");
       }),
@@ -32,7 +32,7 @@ describe("vault key-format — properties (fast-check)", () => {
     );
   });
 
-  test("isWellFormedVaultKey is total over long / control-char inputs (no throw, no hang)", () => {
+  test("isWellFormedVaultKey is total over long / control-char inputs (no throw, no hang)", async () => {
     const longish = fc.integer({ min: 0, max: 2000 }).map((n) => "a.b".padEnd(n, "c"));
     const adversarial = fc.constantFrom(
       "svc.key\r\nx",
@@ -41,7 +41,7 @@ describe("vault key-format — properties (fast-check)", () => {
       "",
       "a".repeat(257),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(longish, adversarial), (s) => {
         expect(typeof isWellFormedVaultKey(s)).toBe("boolean");
       }),
@@ -49,8 +49,8 @@ describe("vault key-format — properties (fast-check)", () => {
     );
   });
 
-  test("validateVaultKeyOrThrow throws iff !isWellFormedVaultKey", () => {
-    fc.assert(
+  test("validateVaultKeyOrThrow throws iff !isWellFormedVaultKey", async () => {
+    await fc.assert(
       fc.property(anyString, (s) => {
         if (isWellFormedVaultKey(s)) {
           expect(() => validateVaultKeyOrThrow(s)).not.toThrow();
