@@ -106,7 +106,7 @@ export function createAwsSyncable(options: AwsSyncableOptions): Syncable {
   const initialSyncDepthDays = 1;
   return {
     serviceId: SERVICE_ID,
-    // 10 minutes, matching every sibling AWS-CLI syncable (`cloudwatch`, `sagemaker`,
+    // 10 minutes, matching every sibling AWS-CLI syncable (`sagemaker`,
     // `athena`). This was 120 s, which made `aws` re-list Lambda functions FIVE TIMES more
     // often than any of them for no stated reason — a real outbound API call every two
     // minutes, indefinitely, on any machine with `aws.*` credentials in the Vault.

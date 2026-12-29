@@ -7,6 +7,10 @@ import {
   AUDIT_DECISION_V114_SQL,
 } from "../audit-decision-v114-sql.ts";
 import {
+  CLOUDWATCH_INTERVAL_V128_DESCRIPTION,
+  CLOUDWATCH_INTERVAL_V128_SQL,
+} from "../cloudwatch-interval-v128-sql.ts";
+import {
   DEPS_WATCH_MARKER_V117_DESCRIPTION,
   DEPS_WATCH_MARKER_V117_SQL,
 } from "../deps-watch-marker-v117-sql.ts";
@@ -50,4 +54,5 @@ export const STEPS_V114_PLUS: readonly IndexedSchemaStep[] = [
   // Reads and rewrites data: the cursors of four readers become places in the new order.
   { fromVersion: 125, toVersion: 126, apply: migrateIndexedV125ToV126 },
   simpleStep(126, 127, INCIDENT_ALERT_DECISION_V127_DESCRIPTION, INCIDENT_ALERT_DECISION_V127_SQL),
+  simpleStep(127, 128, CLOUDWATCH_INTERVAL_V128_DESCRIPTION, CLOUDWATCH_INTERVAL_V128_SQL),
 ];

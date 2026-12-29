@@ -281,7 +281,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   salesforce: MIN10,
   bigquery: MIN10,
   athena: MIN10,
-  cloudwatch: MIN10,
+  cloudwatch: 2 * MIN1,
   sagemaker: MIN10,
   cloud_logging: MIN10,
   vertex_ai: MIN10,
