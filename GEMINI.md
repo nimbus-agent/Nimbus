@@ -40,7 +40,7 @@ Architectural constraints, not preferences. Do not suggest changes that violate 
 
 ## Security Invariants
 
-Each live invariant (I1–I73) has a production wiring site + an enforcement test in `packages/gateway/src/security-invariants/`. **Full rationale, exact scope, stated bounds and anti-patterns:** [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) + the `nimbus-security-invariants` skill — read before adding/auditing any defense. Triple rule: wiring + docs + test land in the same commit; to retire one, delete the row, never leave drift.
+Each live invariant (I1–I73) has a production wiring site + an enforcement test in `packages/gateway/src/security-invariants/`. **Full rationale, exact scope, stated bounds and anti-patterns:** [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) (the index; one page per invariant in `docs/security-invariants/`) + the `nimbus-security-invariants` skill — read before adding/auditing any defense. Triple rule: wiring + docs + test land in the same commit; to retire one, delete its page and rows, never leave drift.
 
 | # | Rule (one line — the doc is authoritative) | Main site |
 | --- | --- | --- |

@@ -77,7 +77,8 @@ reviews:
     - path: "packages/gateway/src/**/*.test.ts"
       instructions: >-
         Enforce the TRIPLE RULE for any structural defense: production wiring,
-        a row in docs/SECURITY-INVARIANTS.md, and an enforcement test in
+        a page in docs/security-invariants/ listed in
+        docs/SECURITY-INVARIANTS.md, and an enforcement test in
         security-invariants/ all land in the SAME commit — a defense
         defined but never wired looks identical to one that works, and an audit
         previously found three of those. When a guard asserts on source text,

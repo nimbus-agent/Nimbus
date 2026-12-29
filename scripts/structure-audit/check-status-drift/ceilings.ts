@@ -2,6 +2,7 @@
 
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { readDocSet } from "../doc-sets.ts";
 import { readInvariantsSource } from "../invariants-source.ts";
 import { read } from "./repo-files.ts";
 
@@ -81,7 +82,7 @@ export function checkCeilingRanges(repoRoot: string, invI: number | undefined): 
   const maxD = canonicalStaticRule(repoRoot);
   for (const rel of CEILING_RANGE_SURFACES) {
     if (!existsSync(join(repoRoot, rel))) continue;
-    const text = read(repoRoot, rel);
+    const text = readDocSet(repoRoot, rel);
     if (invI !== undefined) out.push(...rangeErrors(rel, text, "I", invI));
     if (maxD !== undefined) out.push(...rangeErrors(rel, text, "D", maxD));
   }
