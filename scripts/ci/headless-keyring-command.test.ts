@@ -35,6 +35,9 @@ describe("the headless keyring command", () => {
       ...cliPages,
       "docs/cli-reference.md",
       "docs/README.md",
+      "docs/install.md",
+      "docs/everyday-use.md",
+      "docs/build-from-source.md",
       "packages/cli/src/commands/doctor-core/vault-report.ts",
       "packages/cli/src/commands/doctor-fix-keyring.ts",
     ]) {

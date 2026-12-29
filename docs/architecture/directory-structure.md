@@ -1,6 +1,33 @@
-# Directory Structure
+# Directory structure and tech stack
 
 Part of [Nimbus Architecture](../architecture.md).
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| **Runtime** | [Bun v1.4+](https://bun.sh) — native TypeScript, fast startup, built-in SQLite |
+| **Language** | TypeScript 7.x strict mode |
+| **Agent Framework** | [Mastra](https://mastra.ai) — structured agents, tool registration, workflow orchestration |
+| **Integration Protocol** | [Model Context Protocol](https://modelcontextprotocol.io) — all connectors speak MCP; Engine never calls cloud APIs directly |
+| **Local Database** | `bun:sqlite` + [sqlite-vec](https://github.com/asg017/sqlite-vec) — metadata index + vector search |
+| **Secrets — Windows** | Windows DPAPI |
+| **Secrets — macOS** | Keychain Services |
+| **Secrets — Linux** | Secret Service API via `libsecret` |
+| **IPC** | JSON-RPC 2.0 over Domain Socket / Named Pipe — local-only, no TCP surface |
+| **CLI** | Bun + [@clack/prompts](https://github.com/natemoo-re/clack) |
+| **Desktop UI** | [Tauri 2.0](https://tauri.app) + React 19 (~5MB native shell) |
+| **LLM** | Local Ollama / llama.cpp, or Anthropic, OpenAI, Gemini or xAI (each opt-in) |
+| **Embeddings** | `@xenova/transformers` (local, no API key) / OpenAI (opt-in) |
+| **Extension SDK** | `@nimbus-dev/sdk` (MIT-licensed npm package) |
+| **Client Library** | `@nimbus-dev/client` (MIT-licensed npm package) — typed IPC wrapper; `MockClient` for scripts and extensions |
+| **Testing — Gateway/CLI** | `bun test` |
+| **Testing — UI** | Vitest + `@testing-library/react` |
+| **Testing — E2E Desktop** | `bun test` on a built app: sidecars present, packaged CLI and gateway run |
+| **CI** | GitHub Actions — PRs gate on Ubuntu, macOS and Windows; pushes run the full 3-platform matrix |
+| **Release** | `bun build --compile` binaries; GPG-signed checksums, no OS code signature yet |
+
+## Directory structure
 
 ```text
 nimbus/
@@ -15,6 +42,7 @@ nimbus/
 │   │       │                      (Slice 6b); _lib/ for shared findings/render/synthesize/gap-notes
 │   │       ├── vault/          ← DPAPI, Keychain, libsecret implementations
 │   │       ├── db/             ← verify, repair, snapshot, index-health, metrics, latency-ring-buffer, write
+│   │       ├── index/          ← SQLite schema + migrations, item store, body/depth
 │   │       ├── connectors/     ← Connector registry, lazy mesh, health model (health.ts)
 │   │       ├── sync/           ← Delta sync scheduler, connectivity probe (connectivity.ts)
 │   │       ├── config/         ← Config loader, schema versioning, profiles, env-var overrides
@@ -138,7 +166,12 @@ nimbus/
 │   ├── SECURITY.md
 │   ├── roadmap.md
 │   ├── CONTRIBUTING.md
-│   └── CODE_OF_CONDUCT.md
+│   ├── CODE_OF_CONDUCT.md
+│   ├── CHANGELOG.md            ← dated delivery log (canonical)
+│   ├── cli/                    ← the pages of cli-reference.md, one per group of commands
+│   ├── release/                ← release runbooks + manual smoke checklist
+│   ├── templates/              ← copy-paste CI (e.g. extension authors)
+│   └── contributors/           ← author walkthroughs
 │
 ├── bunfig.toml
 └── package.json                ← Bun workspace root

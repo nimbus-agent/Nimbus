@@ -249,6 +249,14 @@ describe("ceiling ranges", () => {
     expect(r.errors.join("\n")).toMatch(/\.coderabbit\.yaml.*I25.*I27/s);
   });
 
+  test.each(["docs/testing.md", "docs/shipped.md", "docs/SECURITY.md"])(
+    "a stale range in %s, where the front page's text went, is caught",
+    (doc) => {
+      const r = auditStatusDrift(makeRepo(withRules({ [doc]: "static rules D10–D19\n" })));
+      expect(r.errors.join("\n")).toContain(`${doc}: "D…–D19" is stale`);
+    },
+  );
+
   test("a stale D-range is caught against the auditor's own highest rule", () => {
     const root = makeRepo(
       withRules({ ".claude/commands/nimbus-file-map.md": "static rules D10–D19\n" }),

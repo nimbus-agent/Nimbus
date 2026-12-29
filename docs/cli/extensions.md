@@ -2,6 +2,8 @@
 
 Install, approve, inspect, update and remove extensions, choose the registries they come from, and see what the trust feed says. Part of the [Nimbus CLI reference](../cli-reference.md), which lists every command, the flags they share, the exit codes and the environment variables.
 
+Installing an extension does not run it. `nimbus extension install` copies a package, hashes it, verifies a publisher's Ed25519 signature and records it; `nimbus extension approve` then lets it run, sandboxed, on first use, and you call its tools yourself with `nimbus connector call ext_<id>`. The agent sees an extension's tools only after `nimbus extension approve <id> --model`, and every call it makes still asks you first. Extensions come from **registries**: signed static folders or websites you add with `nimbus registry add`, each pinned to its own root key, with no Nimbus-run service in between. Authors publish with `nimbus extension publish`, which opens a pull request against the registry's repository. Readwise is the first first-party connector shipped this way rather than bundled. The other ~90 first-party connectors are still bundled, and they are what the agent mostly uses. A local Extension Marketplace is in the Tauri desktop app, published (experimental) with each `vX.Y.Z` release since Phase 9 slice 4b-1.
+
 ## `nimbus extension install <path | id> [--registry <name>] [--version <v>] [--channel beta] [--accept-publisher-key <fingerprint>] [--publisher-key <path>] [--yes]`
 
 Install a third-party extension, from a local path or from a registry you added with `nimbus registry add`. The manifest SHA-256 is verified before installation.

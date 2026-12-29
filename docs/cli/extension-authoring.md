@@ -2,6 +2,37 @@
 
 Scaffold, test, evaluate, sign and publish an extension, and run a registry or a trust feed of your own. Part of the [Nimbus CLI reference](../cli-reference.md), which lists every command, the flags they share, the exit codes and the environment variables.
 
+## Connector or extension?
+
+Two different things live under the same command family, and picking the wrong one costs an afternoon.
+
+**Writing a connector** — something that indexes a service into your local index. Use
+[`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector). Describe the
+service in a JSON spec and it emits the whole package: `src/server.ts`, the manifest, the
+tsconfig, the package.json, a README and `test/sandbox.test.ts` — plus `src/search-filter.ts` when
+the spec declares a search tool.
+
+```bash
+bunx create-nimbus-connector --spec ./my-service.spec.json --standalone
+cd my-service && bun run typecheck && bun test
+```
+
+**Writing your own MCP server** — anything that is not a first-party connector. `nimbus scaffold mcp`
+emits a real, tested MCP server (one `echo` tool) that you compile and register; it does not
+produce a first-party connector. `nimbus scaffold extension` is kept as an alias.
+
+```bash
+nimbus scaffold mcp my_server               # always created at ./my_server/ in the cwd
+cd my_server && bun test && bun run build   # the scaffold does NOT change your working directory
+nimbus connector add --mcp mcp_my_server -- "$PWD/dist/my_server"
+nimbus connector call mcp_my_server echo --input '{"text":"hi"}'   # asks your approval
+```
+
+The Gateway handles OAuth, credential storage, sync scheduling, and HITL enforcement either way.
+You write the service API integration.
+
+Extensions declare permissions in `nimbus.extension.json`. Every tool call of an extension or of your own MCP server asks for your approval, whatever the manifest's `hitlRequired` says.
+
 ## Writing an extension
 
 ### `nimbus scaffold mcp <name>`

@@ -1,6 +1,50 @@
 # Examples
 
-Questions and commands for on-call, security, platform and data-engineering work. What a question returns depends on the services you connected, so the questions stand here without an answer. To see real output without connecting anything, run `nimbus demo`; the [README](./README.md#what-it-does) shows a part of it.
+Questions and commands for on-call, security, platform and data-engineering work. What a question returns depends on the services you connected, so the questions stand here without an answer. To see real output without connecting anything, run `nimbus demo`, as below.
+
+## Example session
+
+This is real output of `nimbus demo`, shortened where you see `…`. The people, pull requests and incidents in it are made up.
+
+```text
+$ nimbus demo
+Seeded the synthetic "Acme" org: 8 people, 148 items.
+A page just fired: P1 on payment-service. Its brief was assembled before anyone asked.
+
+── [1/4] On-call triage ────────────────────────────────
+$ nimbus --demo oncall pushed
+# Incident payment-service: 5xx rate above 5% on /v1/charges
+…
+- Severity: p1 (as reported: P1)
+- Status: open (as reported: triggered)
+…
+- Change candidate, the last deployment before the alert: Deploy payment-service → prod (4ec7667) - 11 min before, prod, success, commit `4ec76675c08d` (timing only, not a proven cause; rule: last_deployment_before_open)
+…
+- Pull request: [Cap PSP retry backoff at 8s (PAY-231)](https://github.example/acme/payments/pull/412), merged 2026-12-28 13:30 UTC (+18 -6, 2 files) (rule: graph:deployed+merged_as)
+- CI run: Deploy production, success (rule: graph:built_by)
+…
+- payment-service: charge latency p99 above 4s - pagerduty, opened 2026-12-07 16:30 UTC, closed 2026-12-07 18:05 UTC (provider) (rule: same_service_prior)
+…
+- On call: Sam Rivera (you) on payment-service primary until 2026-12-28 22:30 UTC
+…
+Run it: `nimbus --demo oncall pushed pagerduty:PDEMO412 --remediate`. You approve the exact action at your terminal; this push approves nothing.
+
+── [2/4] Why this line changed ─────────────────────────
+$ nimbus --demo why src/retry/backoff.ts:42
+…
+## Authorship
+- **Dana Okafor · 4ec76675c08d** — 2026-12-28
+  Cap PSP retry backoff at 8s (PAY-231)
+
+## Pull request
+- **[#412 Cap PSP retry backoff at 8s (PAY-231)](https://github.example/acme/payments/pull/412)** — 2026-12-28
+  Opened by Dana Okafor · Reviewed by Lee Chen
+
+## Ticket
+- **PAY-231 PAY-231: retry storms on card-authorization timeouts** — 2026-12-19
+  Referenced from the merged PR.
+…
+```
 
 ## Release readiness
 

@@ -5,7 +5,7 @@ const STOP_WORDS = new Set(["--version", "--help", "-v", "-h"]);
 /**
  * Matches an invocation of the `nimbus` binary followed by its subcommand.
  *
- * Three deliberate narrowings over the obvious `/(?<!\w)nimbus\s+(\w+)/`, each of
+ * Four deliberate narrowings over the obvious `/(?<!\w)nimbus\s+(\w+)/`, each of
  * which produced false positives against the real documents:
  *
  * - The lookbehind rejects a PATH whose last segment is `nimbus`, not just a
@@ -18,8 +18,10 @@ const STOP_WORDS = new Set(["--version", "--help", "-v", "-h"]);
  *   was read as the command `nimbus less`.
  * - A name closed by `]` is a program's label in its own output (`[nimbus pre-commit] warn: …`),
  *   unless a link target follows.
+ * - A web address is not a command: `scoop bucket add nimbus https://…`.
  */
-const NIMBUS_INVOCATION = /(?<![\w/\\.-])nimbus[ \t]+([a-z][a-z0-9-]*)(?![a-z0-9-]|\](?!\())/g;
+const NIMBUS_INVOCATION =
+  /(?<![\w/\\.-])nimbus[ \t]+([a-z][a-z0-9-]*)(?![a-z0-9-]|:\/\/|\](?!\())/g;
 
 export function extractReadmeCliCommands(markdown: string): string[] {
   const found = new Set<string>();
@@ -66,10 +68,19 @@ export async function readRegisteredCommands(): Promise<string[]> {
   return [...names];
 }
 
+const LANDING_PAGES = [
+  "docs/README.md",
+  "docs/build-from-source.md",
+  "docs/everyday-use.md",
+  "docs/examples.md",
+  "docs/install.md",
+  "docs/shipped.md",
+];
+
 /**
  * Docs that show `nimbus <cmd>` invocations a reader is expected to be able to run: the landing
- * page, the index of the CLI reference and every page under `docs/cli/`. The pages are read from
- * the folder, so a new one is gated the day it is added.
+ * page, the pages its longer parts moved to, the index of the CLI reference and every page under
+ * `docs/cli/`. Those are read from the folder, so a new one is gated the day it is added.
  *
  * The CLI reference joined `docs/README.md` after it documented `nimbus mcp` — the binary
  * registers `mcp-server`, so the sentence named a command that does not exist. The landing page
@@ -80,7 +91,7 @@ export async function readRegisteredCommands(): Promise<string[]> {
  */
 export async function gatedCliDocs(): Promise<string[]> {
   const pages = (await readdir("docs/cli")).filter((f) => f.endsWith(".md")).toSorted();
-  return ["docs/README.md", "docs/cli-reference.md", ...pages.map((f) => `docs/cli/${f}`)];
+  return [...LANDING_PAGES, "docs/cli-reference.md", ...pages.map((f) => `docs/cli/${f}`)];
 }
 
 if (import.meta.main) {

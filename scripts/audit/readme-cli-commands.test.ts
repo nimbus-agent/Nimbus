@@ -58,6 +58,12 @@ But not "naimbus" or "nimbus_".
     expect(extractReadmeCliCommands(md)).toEqual([]);
   });
 
+  test("does not read a web address after the word as a command", () => {
+    const md =
+      "`scoop bucket add nimbus https://github.com/nimbus-agent/scoop-bucket; scoop install nimbus`";
+    expect(extractReadmeCliCommands(md)).toEqual([]);
+  });
+
   test("reads the command in the text of a link", () => {
     expect(extractReadmeCliCommands("see [nimbus tui](./cli/asking.md)")).toEqual(["tui"]);
   });
@@ -88,6 +94,12 @@ describe("gatedCliDocs", () => {
     expect(docs).toContain("docs/README.md");
     expect(docs).toContain("docs/cli-reference.md");
     expect(docs).toContain("docs/cli/pre-commit.md");
+    // What stood on the landing page until it was shortened.
+    expect(docs).toContain("docs/everyday-use.md");
+    expect(docs).toContain("docs/shipped.md");
+    expect(docs).toContain("docs/build-from-source.md");
+    expect(docs).toContain("docs/examples.md");
+    expect(docs).toContain("docs/install.md");
   });
 
   test("does NOT gate the roadmap, which names unbuilt commands on purpose", async () => {

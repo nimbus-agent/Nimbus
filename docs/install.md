@@ -313,6 +313,32 @@ The read-it-yourself `install.sh` / `install.ps1` in each release archive instal
 per-user with no admin; re-running one from a newer release, after `nimbus stop`, is how they update. See
 [`scripts/install/README.md`](../scripts/install/README.md).
 
+### Linux without `sudo`
+
+Prefer no `sudo`? Two options, neither of which resolves the dependencies for
+you — the `.deb` above is the only path that does:
+
+```bash
+# x86-64 only; there is no published Linux arm64 build.
+curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/install.sh | sh -s -- --yes
+# then open a new shell:
+nimbus --version
+```
+
+This installs to `~/.local/bin` and updates your shell `PATH`. It **warns** if
+`bubblewrap` is missing rather than installing it — and the Gateway will not
+start without it (`sudo apt install bubblewrap`). The
+[AppImage](https://nimbus-agent.dev/user-guide/install/#appimage-linux-alternative)
+is the other no-`sudo` route: a portable single file.
+
+### Linux without a desktop
+
+**Headless box** — server, container, SSH session or WSL? `libsecret` also needs
+a D-Bus session and an unlocked keyring, which those machines usually lack. Run
+`nimbus doctor`; it names which piece is missing. Or keep credentials in one
+encrypted file and skip the keyring. Both recipes:
+[Headless Linux](https://nimbus-agent.dev/user-guide/install/#headless-linux-no-desktop-session).
+
 > **Signing status:** Windows/macOS installers are currently **unsigned** (no
 > certificates yet). You may see a SmartScreen / Gatekeeper warning. Verify the
 > download's checksum + GPG signature as your trust anchor until signing lands.

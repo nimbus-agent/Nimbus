@@ -2,6 +2,37 @@
 
 Read and change settings, the settings file with all its tables, and separate profiles. Part of the [Nimbus CLI reference](../cli-reference.md), which lists every command, the flags they share, the exit codes and the environment variables.
 
+## The first run, and where the files are
+
+The first time the Gateway starts it creates an empty SQLite index in the data directory. `nimbus init` or `nimbus config set` creates `nimbus.toml` in the config directory:
+
+| Platform | Config (`nimbus.toml`) | Data (`nimbus.db`, `backups/`, `snapshots/`, `logs/`) |
+|---|---|---|
+| Windows | `%APPDATA%\Nimbus\nimbus.toml` | `%LOCALAPPDATA%\Nimbus\data` |
+| macOS | `~/Library/Application Support/Nimbus/nimbus.toml` | `~/Library/Application Support/Nimbus` |
+| Linux | `~/.config/nimbus/nimbus.toml` | `~/.local/share/nimbus` |
+
+`NIMBUS_CONFIG_DIR` moves the config directory only — it deliberately does not move the data directory, and there is no data-directory override (on Linux the data root follows `XDG_DATA_HOME`), except `NIMBUS_DEMO=1` / `nimbus --demo`, which moves config, data and logs into the isolated demo subtree `<data dir>/demo` rather than repointing the real ones (except an explicitly exported `NIMBUS_GATEWAY_LOG_PATH` on a direct gateway launch — see invariant I41's Bounds), and additionally uses a separate IPC endpoint and an in-memory (never-persisted) vault instead of the OS credential store (invariant I41). Most TOML keys also have a corresponding `NIMBUS_`-prefixed env var override that wins over the file (e.g. `NIMBUS_TELEMETRY_ENABLED`, `NIMBUS_ASK_MAX_STEPS`) — see [`cli-reference.md`](../cli-reference.md#environment-variables).
+
+`nimbus ask` needs an LLM; indexing, `nimbus why` and the deterministic briefs do not. A remote model belongs to the `[llm.remote.<vendor>]` table it is configured in — the vendor is never guessed from the model id's prefix — and may be written bare (`claude-sonnet-4-6`) or vendor-qualified (`anthropic/claude-sonnet-4-6`). Local model ids are passed to Ollama or llama.cpp through `[llm].local_model`.
+
+```bash
+# Cloud — one vendor at a time, opted into explicitly. A key alone does nothing:
+# no environment variable can enable a vendor you did not name in nimbus.toml.
+nimbus vault set anthropic.api_key   # prompts for the value; never on the command line
+nimbus config edit                   # add the block below, then restart the Gateway
+#   [llm.remote.anthropic]
+#   enabled = true
+#   model   = "claude-sonnet-4-6"
+
+# OR fully local (no network calls; requires Ollama running)
+ollama pull llama3.1
+nimbus config set llm.local_model llama3.1
+nimbus config set llm.prefer_local true
+```
+
+See [`cli/configuration.md`](#configuration-file) for the full `nimbus.toml` schema.
+
 ## Configuration
 
 ### `nimbus config get <key>`

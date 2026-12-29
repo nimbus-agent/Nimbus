@@ -202,7 +202,7 @@ bun run audit:workflow-run-triggers      # workflow_run upstreams must be write-
 bun run audit:workflow-lint              # workflow YAML validity + column-0 heredoc escapes + `bash -n` on every
                                          # bash body + every job with `steps:` declares `timeout-minutes` + every
                                          # app token names its permissions
-bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md, docs/cli-reference.md and docs/cli/ is
+bun run audit:readme-cli                 # every `nimbus <cmd>` in docs/README.md, the pages its text moved to, docs/cli-reference.md and docs/cli/ is
                                          # a registered command (docs/roadmap.md is deliberately not gated)
 bun run audit:status-drift               # doc status surfaces vs canonical I<N>/V<N>, plus three derived claims:
                                          # the I13 write-route surface (incl. the two skills), I7 allowlist size,
