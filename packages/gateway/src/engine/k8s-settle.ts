@@ -36,6 +36,7 @@ import {
 } from "../connectors/connector-writes/k8s-manifest.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { isPlainObject, ownValue } from "../util/json-object.ts";
+import { stringArrayOrUndefined } from "../util/json-values.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import type { SettledWrite } from "./bound-write-capabilities.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step.ts";
@@ -94,12 +95,6 @@ function sameMultiset(a: readonly string[], b: readonly string[]): boolean {
   return x.every((v, i) => v === y[i]);
 }
 
-function stringList(v: unknown): string[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const list: unknown[] = v;
-  return list.every((x) => typeof x === "string") ? (list as string[]) : undefined;
-}
-
 function objectLine(o: K8sObject): string {
   return `${escapeOneLine(o.kind)}/${escapeOneLine(o.name)} (${escapeOneLine(o.apiVersion)})`;
 }
@@ -148,7 +143,7 @@ export function settleK8sManifest(
     throw refuse(PREPARE_REFUSALS.unbound);
   }
   const maxObjects = limits.maxObjects ?? K8S_LIMITS.maxObjects;
-  const names = stringList(ownValue(reply, "objects"));
+  const names = stringArrayOrUndefined(ownValue(reply, "objects"));
   if (names === undefined || names.length > maxObjects) throw refuse(PREPARE_REFUSALS.unshowable);
   if (!sameMultiset(names, expectedObjectNames(parsed.objects))) {
     throw refuse(PREPARE_REFUSALS.unbound);

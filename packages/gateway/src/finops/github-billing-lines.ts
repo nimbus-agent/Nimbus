@@ -12,6 +12,7 @@
 // organization comes from the request, never from `organizationName`.
 
 import { isRecord } from "../util/json-object.ts";
+import { finiteOrNull } from "../util/json-values.ts";
 import { type CostLine, costLineGrainHash, measureUnit, mergeMeasures } from "./cost-line.ts";
 
 export const GITHUB_BILLING_SOURCE = "github_billing";
@@ -29,9 +30,6 @@ const MAX_TEXT = 256;
 
 const text = (v: unknown): string | null =>
   typeof v === "string" && v.length > 0 && v.length <= MAX_TEXT ? v : null;
-
-const finite = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
 
 /** The UTC day of an ISO date or date-time (`2026-11-20` or `2026-11-20T00:00:00Z`), or null. */
 function utcDay(v: unknown): string | null {
@@ -60,7 +58,7 @@ function parseItem(
   const day = utcDay(raw["date"]);
   const product = text(raw["product"]);
   const sku = text(raw["sku"]);
-  const net = finite(raw["netAmount"]);
+  const net = finiteOrNull(raw["netAmount"]);
   const unit = text(raw["unitType"]);
   if (day === null || product === null || sku === null || net === null) return "malformed";
   const named = raw["organizationName"];
@@ -91,7 +89,7 @@ function parseItem(
     workflow: null,
     model: null,
     importId: `${GITHUB_BILLING_SOURCE}:${org}:${month}`,
-    consumedQuantity: finite(raw["quantity"]),
+    consumedQuantity: finiteOrNull(raw["quantity"]),
     consumedUnit: measureUnit(unit),
   };
   return { day, line };

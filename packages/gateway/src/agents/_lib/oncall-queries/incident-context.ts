@@ -2,7 +2,8 @@
 
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../../../util/code-unit-compare.ts";
-import { finiteNumberField, metadataRecord, nonEmptyStringField } from "../item-metadata.ts";
+import { finiteFieldOrNull, textFieldOrNull } from "../../../util/json-values.ts";
+import { metadataRecord } from "../item-metadata.ts";
 import type { OncallDeployment, OncallMessage, OncallPriorIncident } from "../oncall-types.ts";
 import {
   INCIDENT_COLUMNS,
@@ -190,13 +191,13 @@ export function selectPriorIncidents(
   for (const r of raw) {
     const meta = metadataRecord(r.metadata);
     if (meta === null) continue;
-    const openedAtMs = finiteNumberField(meta, "opened_at_ms");
-    // Windowed in TypeScript rather than SQL for the reason `finiteNumberField` exists: SQLite
+    const openedAtMs = finiteFieldOrNull(meta, "opened_at_ms");
+    // Windowed in TypeScript rather than SQL for the reason `finiteFieldOrNull` exists: SQLite
     // would compare a STRING `opened_at_ms` by type ordering and admit it for any bound. An
     // incident with NO open time is excluded rather than admitted — it cannot be placed before
     // the current one, and "prior" is the entire claim this lane makes.
     if (openedAtMs === null || openedAtMs >= beforeMs) continue;
-    const status = nonEmptyStringField(meta, "status");
+    const status = textFieldOrNull(meta, "status");
     out.push({
       id: r.id,
       title: r.title,
@@ -207,9 +208,9 @@ export function selectPriorIncidents(
       // carries no such key is `closed` with a null time: the render says "time not recorded".
       resolvedAtMs: isActiveIncidentStatus(status)
         ? null
-        : finiteNumberField(meta, "resolved_at_ms"),
+        : finiteFieldOrNull(meta, "resolved_at_ms"),
       closed: !isActiveIncidentStatus(status),
-      resolvedByEmail: nonEmptyStringField(meta, "resolved_by_email"),
+      resolvedByEmail: textFieldOrNull(meta, "resolved_by_email"),
     });
   }
   return out

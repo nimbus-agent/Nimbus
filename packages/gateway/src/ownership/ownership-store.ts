@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { readEntityMetadata } from "../graph/relationship-graph.ts";
+import { finiteOrNull } from "../util/json-values.ts";
 
 /** One `person --owns--> <target>` edge, presented for a brief. */
 export type OwnershipOwner = {
@@ -45,10 +46,6 @@ export type OwnershipCoverage = {
   readonly entitiesReaped: number;
 };
 
-function numberOrNull(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 /**
  * Parse entity metadata into counts, tolerating every shape the column has ever held:
  * absent, invalid JSON, a namespace holding neither shape, and the current namespaced
@@ -60,9 +57,9 @@ export function parseCounts(raw: string | null): OwnershipCounts {
   const absent: OwnershipCounts = { ownerCount: null, ownersAboveFloor: null, truncated: null };
   const m = readEntityMetadata(raw, "ownership");
   if (m === null) return absent;
-  const aboveFloor = numberOrNull(m["ownersAboveFloor"]);
+  const aboveFloor = finiteOrNull(m["ownersAboveFloor"]);
   return {
-    ownerCount: numberOrNull(m["ownerCount"]),
+    ownerCount: finiteOrNull(m["ownerCount"]),
     ownersAboveFloor: aboveFloor,
     // Gated on `ownersAboveFloor` being present, NOT on `truncated` being present. A
     // pre-split row has a `truncated` boolean whose meaning is wrong; reporting it would
@@ -265,15 +262,15 @@ export function readOwnershipCoverage(db: Database): OwnershipCoverage {
     .get() as Record<string, number | null> | null;
   if (row === null) return EMPTY_COVERAGE;
   return {
-    lastPassAt: numberOrNull(row["last_pass_at"]),
-    lastDurationMs: numberOrNull(row["last_duration_ms"]) ?? 0,
-    rootsTotal: numberOrNull(row["roots_total"]) ?? 0,
-    rootsCovered: numberOrNull(row["roots_covered"]) ?? 0,
-    rootsWithRemote: numberOrNull(row["roots_with_remote"]) ?? 0,
-    filesCovered: numberOrNull(row["files_covered"]) ?? 0,
-    filesExcluded: numberOrNull(row["files_excluded"]) ?? 0,
-    servicesBound: numberOrNull(row["services_bound"]) ?? 0,
-    ownersEmitted: numberOrNull(row["owners_emitted"]) ?? 0,
-    entitiesReaped: numberOrNull(row["entities_reaped"]) ?? 0,
+    lastPassAt: finiteOrNull(row["last_pass_at"]),
+    lastDurationMs: finiteOrNull(row["last_duration_ms"]) ?? 0,
+    rootsTotal: finiteOrNull(row["roots_total"]) ?? 0,
+    rootsCovered: finiteOrNull(row["roots_covered"]) ?? 0,
+    rootsWithRemote: finiteOrNull(row["roots_with_remote"]) ?? 0,
+    filesCovered: finiteOrNull(row["files_covered"]) ?? 0,
+    filesExcluded: finiteOrNull(row["files_excluded"]) ?? 0,
+    servicesBound: finiteOrNull(row["services_bound"]) ?? 0,
+    ownersEmitted: finiteOrNull(row["owners_emitted"]) ?? 0,
+    entitiesReaped: finiteOrNull(row["entities_reaped"]) ?? 0,
   };
 }

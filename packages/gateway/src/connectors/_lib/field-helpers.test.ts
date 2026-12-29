@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { trimTrailingSlash } from "../../string/strip-trailing-slashes.ts";
-import { namedTags, parseIsoMs, pickEnum, pickIntField, pickStringArray } from "./field-helpers.ts";
+import { textsIn } from "../../util/json-values.ts";
+import { namedTags, parseIsoMs, pickEnum, pickIntField } from "./field-helpers.ts";
 
 describe("trimTrailingSlash", () => {
   test("drops one trailing slash", () => {
@@ -60,27 +61,24 @@ describe("namedTags", () => {
 
 describe("pickStringArray", () => {
   test("keeps every string element in order, empty strings included", () => {
-    expect(pickStringArray(["a", "", "b"])).toEqual(["a", "", "b"]);
+    expect(textsIn(["a", "", "b"])).toEqual(["a", "", "b"]);
   });
 
   test("drops non-string elements", () => {
-    expect(pickStringArray([null, 7, "x", { name: "obj" }, ["y"], true, "ok"])).toEqual([
-      "x",
-      "ok",
-    ]);
+    expect(textsIn([null, 7, "x", { name: "obj" }, ["y"], true, "ok"])).toEqual(["x", "ok"]);
   });
 
   test("returns a new array, never the input", () => {
     const input = ["a", "b"];
-    const out = pickStringArray(input);
+    const out = textsIn(input);
     expect(out).toEqual(input);
     expect(out).not.toBe(input);
   });
 
   test("a non-array yields an empty list", () => {
-    expect(pickStringArray(undefined)).toEqual([]);
-    expect(pickStringArray("a,b")).toEqual([]);
-    expect(pickStringArray({ 0: "a", length: 1 })).toEqual([]);
+    expect(textsIn(undefined)).toEqual([]);
+    expect(textsIn("a,b")).toEqual([]);
+    expect(textsIn({ 0: "a", length: 1 })).toEqual([]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { parseJsonObject } from "../util/json-object.ts";
+import { finiteFieldOrNull } from "../util/json-values.ts";
 import type { TriggerService } from "./trigger-sources.ts";
 
 /**
@@ -90,11 +91,6 @@ function str(meta: Meta, key: string): string | null {
   return typeof v === "string" ? v : null;
 }
 
-function finiteMs(meta: Meta, key: string): number | null {
-  const v = meta[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 function isoMs(meta: Meta, key: string): number | null {
   const v = str(meta, key);
   if (v === null) return null;
@@ -144,10 +140,10 @@ function alertFacts(meta: Meta, shape: AlertShape): TriggerFacts {
   const statusRaw = str(meta, "status");
   const status = statusOf(statusRaw, shape.closedWords, shape.missingStatus);
   const severityRaw = str(meta, shape.severityKey);
-  const opened = timePair(finiteMs(meta, "opened_at_ms"), "provider");
+  const opened = timePair(finiteFieldOrNull(meta, "opened_at_ms"), "provider");
   const closed =
     status === "closed"
-      ? timePair(finiteMs(meta, shape.closedAtKey), "provider")
+      ? timePair(finiteFieldOrNull(meta, shape.closedAtKey), "provider")
       : timePair(null, "none");
   return {
     ...EMPTY_FACTS,
@@ -185,7 +181,7 @@ function sentryFacts(meta: Meta): TriggerFacts {
   const statusRaw = str(meta, "status");
   const status = statusOf(statusRaw, CLOSED_WORDS.sentry, "unknown");
   const severityRaw = str(meta, "level");
-  const opened = timePair(finiteMs(meta, "firstSeen"), "provider");
+  const opened = timePair(finiteFieldOrNull(meta, "firstSeen"), "provider");
   return {
     ...EMPTY_FACTS,
     metadataValid: true,

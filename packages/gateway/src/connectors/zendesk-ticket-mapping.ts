@@ -1,10 +1,10 @@
 import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
-import { parseIsoMs, pickStringArray } from "./_lib/field-helpers.ts";
+import { textsIn } from "../util/json-values.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 // Zendesk tags are plain strings: every string element is kept, empty ones included.
-export { pickStringArray as tagStrings } from "./_lib/field-helpers.ts";
 
 export interface ZendeskMappingContext {
   readonly baseUrl: string;
@@ -48,7 +48,7 @@ export function mapZendeskTicketToItem(
   const assigneeId = numberField(row, "assignee_id") ?? null;
   const groupId = numberField(row, "group_id") ?? null;
   const organizationId = numberField(row, "organization_id") ?? null;
-  const tags = pickStringArray(row["tags"]);
+  const tags = textsIn(row["tags"]);
 
   const via = asRecord(row["via"]) ?? {};
   const viaChannel = stringField(via, "channel") ?? null;

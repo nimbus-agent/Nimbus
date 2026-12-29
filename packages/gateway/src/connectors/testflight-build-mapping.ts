@@ -1,3 +1,4 @@
+import { booleanFieldOrNull } from "../util/json-values.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -9,11 +10,6 @@ export interface TestflightBuildMappingContext {
   /** Human-readable app name (from `GET /v1/apps`), when known. */
   readonly appName: string | undefined;
   readonly syncedAt: number;
-}
-
-function boolField(r: Record<string, unknown>, key: string): boolean | null {
-  const v = r[key];
-  return typeof v === "boolean" ? v : null;
 }
 
 /**
@@ -91,8 +87,8 @@ export function mapTestflightBuildToItem(
   const version = stringField(attributes, "version");
   const processingState = stringField(attributes, "processingState");
   const minOsVersion = stringField(attributes, "minOsVersion");
-  const usesNonExemptEncryption = boolField(attributes, "usesNonExemptEncryption");
-  const expired = boolField(attributes, "expired");
+  const usesNonExemptEncryption = booleanFieldOrNull(attributes, "usesNonExemptEncryption");
+  const expired = booleanFieldOrNull(attributes, "expired");
   const uploadedMs = parseIsoMs(attributes["uploadedDate"]);
 
   const metadata: Record<string, unknown> = {

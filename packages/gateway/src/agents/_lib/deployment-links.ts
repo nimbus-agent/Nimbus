@@ -2,7 +2,8 @@ import type { Database } from "bun:sqlite";
 
 import { CI_BY_PROVIDER } from "../../graph/deployment-edges.ts";
 import { deterministicGraphEntityId } from "../../graph/relationship-graph.ts";
-import { finiteNumberField, metadataRecord, nonEmptyStringField } from "./item-metadata.ts";
+import { finiteFieldOrNull, textFieldOrNull } from "../../util/json-values.ts";
+import { metadataRecord } from "./item-metadata.ts";
 import type { OncallChange, OncallCiRun, OncallDeployment } from "./oncall-types.ts";
 
 /**
@@ -48,10 +49,10 @@ function toChange(row: ItemRow): OncallChange {
     title: row.title,
     url: row.url,
     service: row.service,
-    mergedAtMs: finiteNumberField(meta, "merged_at"),
-    additions: finiteNumberField(meta, "additions"),
-    deletions: finiteNumberField(meta, "deletions"),
-    changedFiles: finiteNumberField(meta, "changed_files"),
+    mergedAtMs: finiteFieldOrNull(meta, "merged_at"),
+    additions: finiteFieldOrNull(meta, "additions"),
+    deletions: finiteFieldOrNull(meta, "deletions"),
+    changedFiles: finiteFieldOrNull(meta, "changed_files"),
   };
 }
 
@@ -62,7 +63,7 @@ function toCiRun(row: ItemRow): OncallCiRun {
     title: row.title,
     url: row.url,
     service: row.service,
-    conclusion: nonEmptyStringField(meta, "conclusion"),
+    conclusion: textFieldOrNull(meta, "conclusion"),
     atMs: row.modified_at,
   };
 }

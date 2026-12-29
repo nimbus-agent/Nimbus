@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  mapZendeskTicketToItem,
-  tagStrings,
-} from "../../../src/connectors/zendesk-ticket-mapping.ts";
+import { mapZendeskTicketToItem } from "../../../src/connectors/zendesk-ticket-mapping.ts";
+import { textsIn } from "../../../src/util/json-values.ts";
 
 const CREATED_ISO = "2024-03-01T12:00:00Z";
 const CREATED_MS = Date.parse(CREATED_ISO);
@@ -245,12 +243,12 @@ describe("mapZendeskTicketToItem", () => {
 
 describe("tagStrings", () => {
   test("extracts the string entries verbatim", () => {
-    expect(tagStrings(["a", "b"])).toEqual(["a", "b"]);
+    expect(textsIn(["a", "b"])).toEqual(["a", "b"]);
   });
 
   test("tolerates non-array and non-string entries", () => {
-    expect(tagStrings(undefined)).toEqual([]);
-    expect(tagStrings("nope")).toEqual([]);
-    expect(tagStrings([null, 7, "x", { name: "obj" }, "ok"])).toEqual(["x", "ok"]);
+    expect(textsIn(undefined)).toEqual([]);
+    expect(textsIn("nope")).toEqual([]);
+    expect(textsIn([null, 7, "x", { name: "obj" }, "ok"])).toEqual(["x", "ok"]);
   });
 });

@@ -1,4 +1,6 @@
 /** What the Discord sync remembers between two runs: its place in the round, and in each channel. */
+
+import { isNonNegativeInteger, isStringArray } from "../util/json-values.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
 
@@ -74,16 +76,12 @@ function byChannel<T>(value: unknown, read: (v: unknown) => T | undefined): Reco
   return out;
 }
 
-const isStrings = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.every((x) => typeof x === "string");
-const isIndex = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
-
 export function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
   if (rec === null) return null;
   const { guildIds, guildIndex, channelIds, channelIndex } = rec;
-  if (!isStrings(guildIds) || !isIndex(guildIndex)) return null;
-  if (!isStrings(channelIds) || !isIndex(channelIndex)) return null;
+  if (!isStringArray(guildIds) || !isNonNegativeInteger(guildIndex)) return null;
+  if (!isStringArray(channelIds) || !isNonNegativeInteger(channelIndex)) return null;
   const roundFailure = rec["roundFailure"];
   return {
     guildIds,

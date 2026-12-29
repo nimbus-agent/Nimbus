@@ -1,5 +1,6 @@
 /** What can be done to an attached page: the `BrowserLane` the gate drives. */
 
+import { finiteFieldOrNull } from "../../../util/json-values.ts";
 import type { BrowserLane } from "../../cu-types.ts";
 import {
   decodeObservation,
@@ -17,20 +18,6 @@ function stringResult(result: Record<string, unknown>): string | null {
   if (typeof inner !== "object" || inner === null) return null;
   const value = (inner as Record<string, unknown>)["value"];
   return typeof value === "string" ? value : null;
-}
-
-/**
- * A FINITE number at `key`, or null when the field is absent, non-numeric, `NaN` or infinite.
- *
- * The bounding box comes back from an untyped CDP payload, so an unusable field means the PAGE
- * did not produce a box a click can be aimed at — a page condition, which is why callers throw
- * their own domain message rather than a `TypeError` about a caller's argument. `NaN` is folded
- * in here deliberately: it survives a bare `typeof v === "number"` check and would otherwise
- * reach `Input.dispatchMouseEvent` as a coordinate.
- */
-function finiteFieldOf(o: Record<string, unknown>, key: string): number | null {
-  const v = o[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 function rawValue(result: Record<string, unknown>): unknown {
@@ -93,10 +80,12 @@ export function createBrowserLane(page: AttachedPage): BrowserLane {
       throw new Error(`no element matched selector: ${selector}`);
     }
     const b = box as Record<string, unknown>;
-    const x = finiteFieldOf(b, "x");
-    const y = finiteFieldOf(b, "y");
-    const w = finiteFieldOf(b, "w");
-    const h = finiteFieldOf(b, "h");
+    // An unusable field means that the PAGE gave no box to aim at, so the messages below speak of the
+    // element. `NaN` must count as unusable: it would reach `Input.dispatchMouseEvent` as a coordinate.
+    const x = finiteFieldOrNull(b, "x");
+    const y = finiteFieldOrNull(b, "y");
+    const w = finiteFieldOrNull(b, "w");
+    const h = finiteFieldOrNull(b, "h");
     if (x === null || y === null) {
       throw new Error(`no element matched selector: ${selector}`);
     }

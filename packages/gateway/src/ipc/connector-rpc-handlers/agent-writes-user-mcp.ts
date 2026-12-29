@@ -56,6 +56,7 @@ import {
   userMcpModelToolName,
 } from "../../engine/user-mcp-agent-tools.ts";
 import { MCP_ACTION_CAPABILITY } from "../../mcp-sink/capture-capability.ts";
+import { textsInJson } from "../../util/json-values.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import {
@@ -405,15 +406,15 @@ function enablePayloadOf(
   lines: readonly UserMcpToolLine[],
   alsoPins: number,
 ): Record<string, unknown> {
-  const writePaths = jsonStrings(registration.write_paths_json);
+  const writePaths = textsInJson(registration.write_paths_json);
   return {
     door,
     userMcp: true,
     service,
     registeredAt: registration.created_at,
-    readPaths: jsonStrings(registration.read_paths_json),
-    netHosts: jsonStrings(registration.net_hosts_json),
-    ...networkNoteOf(deps, jsonStrings(registration.net_hosts_json)),
+    readPaths: textsInJson(registration.read_paths_json),
+    netHosts: textsInJson(registration.net_hosts_json),
+    ...networkNoteOf(deps, textsInJson(registration.net_hosts_json)),
     modelAccess: registration.model_access === 1,
     tools: lines,
     ...(alsoPins === 0 ? {} : { alsoPins }),
@@ -466,15 +467,6 @@ function fullHash(
     refuseAgentWrites("ERR_CONNECTOR_WRITES_AGENT_NO_MATCH", `${tool} can no longer be hashed`);
   }
   return sha;
-}
-
-function jsonStrings(json: string): string[] {
-  try {
-    const v: unknown = JSON.parse(json);
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
 }
 
 function networkNoteOf(

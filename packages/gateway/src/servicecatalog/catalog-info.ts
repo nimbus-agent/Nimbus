@@ -9,6 +9,7 @@
 
 import { CORE_SCHEMA, loadAll } from "js-yaml";
 import { isRecord } from "../util/json-object.ts";
+import { textOrNull } from "../util/json-values.ts";
 
 export type CatalogEntity = {
   readonly kind: string;
@@ -42,8 +43,6 @@ const KEPT_ANNOTATIONS: readonly string[] = [
   "datadoghq.com/dashboard-url",
   "grafana/dashboard-selector",
 ];
-
-const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 
 const SLUG = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/;
 /** A GitHub repository is exactly `<owner>/<name>`, and these first segments are pages, not owners. */
@@ -106,20 +105,20 @@ function reposOf(annotations: Readonly<Record<string, string>>): string[] {
 export function entityOf(raw: unknown): EntityOutcome {
   if (!isRecord(raw)) return { kind: "error", error: "not an object" };
   const doc = raw;
-  const apiVersion = str(doc["apiVersion"]);
-  const kind = str(doc["kind"]);
+  const apiVersion = textOrNull(doc["apiVersion"]);
+  const kind = textOrNull(doc["kind"]);
   if (apiVersion === null || !API_VERSIONS.has(apiVersion)) {
     return { kind: "error", error: "not a Backstage entity" };
   }
   if (kind === null || !KINDS.has(kind)) return { kind: "ignored" };
   const metadata = isRecord(doc["metadata"]) ? doc["metadata"] : {};
-  const name = str(metadata["name"]);
+  const name = textOrNull(metadata["name"]);
   if (name === null) return { kind: "error", error: `${kind} without metadata.name` };
   const spec = isRecord(doc["spec"]) ? doc["spec"] : {};
   const rawAnn = isRecord(metadata["annotations"]) ? metadata["annotations"] : {};
   const annotations: Record<string, string> = {};
   for (const key of KEPT_ANNOTATIONS) {
-    const v = str(rawAnn[key]);
+    const v = textOrNull(rawAnn[key]);
     if (v !== null) annotations[key] = v;
   }
   return {
@@ -127,11 +126,11 @@ export function entityOf(raw: unknown): EntityOutcome {
     entity: {
       kind,
       name,
-      namespace: str(metadata["namespace"]) ?? "default",
-      owner: str(spec["owner"]),
-      system: str(spec["system"]),
-      lifecycle: str(spec["lifecycle"]),
-      type: str(spec["type"]),
+      namespace: textOrNull(metadata["namespace"]) ?? "default",
+      owner: textOrNull(spec["owner"]),
+      system: textOrNull(spec["system"]),
+      lifecycle: textOrNull(spec["lifecycle"]),
+      type: textOrNull(spec["type"]),
       annotations,
       repos: reposOf(annotations),
     },

@@ -90,53 +90,12 @@
       "packages/gateway/src/agents/_lib/supply-chain-queries.ts#cut"
     ],
     [
-      "packages/gateway/src/agents/_lib/briefing-meta.ts#numOf",
-      "packages/gateway/src/connectors/github-sync-cursor.ts#finiteOrNull",
-      "packages/gateway/src/connectors/launchdarkly-segments.ts#num",
-      "packages/gateway/src/connectors/statsig-sync.ts#num",
-      "packages/gateway/src/federation/_lib/free-busy-read.ts#num",
-      "packages/gateway/src/finops/github-billing-lines.ts#finite",
-      "packages/gateway/src/finops/openai-cost-lines.ts#finiteQuantity",
-      "packages/gateway/src/incident/investigate.ts#numOrNull",
-      "packages/gateway/src/incident/lanes/data-runs.ts#num",
-      "packages/gateway/src/index/oncall-now-query.ts#num",
-      "packages/gateway/src/ownership/ownership-store.ts#numberOrNull",
-      "packages/gateway/src/prreview/prreview-notes.ts#numOrNull"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/changelog-event-time.ts#numberField",
-      "packages/gateway/src/agents/_lib/item-metadata.ts#finiteNumberField",
-      "packages/gateway/src/computer-use/cu-lanes/browser/lane.ts#finiteFieldOf",
-      "packages/gateway/src/connectors/launchdarkly-flag-mapping.ts#numberField",
-      "packages/gateway/src/finops/cost-waste-query.ts#num",
-      "packages/gateway/src/incident/trigger-facts.ts#finiteMs",
-      "packages/gateway/src/index/oncall-handoff-query/tracked-items.ts#num"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/cost-why-query.ts#int",
-      "packages/gateway/src/connectors/gitguardian-incident-mapping.ts#intOrNull",
-      "packages/gateway/src/security/findings/projections.ts#intOrNull"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/cost-why-query.ts#str",
-      "packages/gateway/src/servicecatalog/catalog-info.ts#str"
-    ],
-    [
       "packages/gateway/src/agents/_lib/deps-audit-removed.ts#depsRootKey",
       "packages/gateway/src/connectors/folder-counts.ts#rootKey"
     ],
     [
-      "packages/gateway/src/agents/_lib/deps-queries.ts#posInt",
-      "packages/gateway/src/security/findings/projections.ts#positiveInt"
-    ],
-    [
       "packages/gateway/src/agents/_lib/incident-render.ts#section",
       "packages/gateway/src/agents/_lib/investigation-render.ts#section"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/item-metadata.ts#nonEmptyStringField",
-      "packages/gateway/src/finops/cost-waste-query.ts#str",
-      "packages/gateway/src/index/oncall-handoff-query/tracked-items.ts#str"
     ],
     [
       "packages/gateway/src/agents/_lib/negotiate/lanes-writing.ts#ph",
@@ -198,11 +157,6 @@
       "packages/gateway/src/connectors/_lib/snowflake-sql.ts#toRows"
     ],
     [
-      "packages/gateway/src/connectors/airflow-dag-mapping.ts#owners",
-      "packages/gateway/src/connectors/prefect-deployment-mapping.ts#tags",
-      "packages/gateway/src/connectors/zotero-reference-mapping.ts#collectionKeys"
-    ],
-    [
       "packages/gateway/src/connectors/argocd-sync.ts#extractApplications",
       "packages/gateway/src/connectors/canva-sync.ts#extractDesigns",
       "packages/gateway/src/connectors/flux-sync.ts#extractItems"
@@ -223,16 +177,6 @@
     [
       "packages/gateway/src/connectors/cloud-logging-sink-mapping.ts#parseIsoMs",
       "packages/gateway/src/connectors/vertex-ai-model-mapping.ts#parseIsoMs"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts#strictStringArray",
-      "packages/gateway/src/connectors/lazy-mesh/user-mcp-write-grant.ts#parseStringArray"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/agent-door-runtime/user-mcp-definition.ts#stringArray",
-      "packages/gateway/src/connectors/lazy-mesh/user-mcp-write-deps.ts#stringArray",
-      "packages/gateway/src/decisions/decision-store/rows.ts#parseStringArray",
-      "packages/gateway/src/ipc/connector-rpc-handlers/agent-writes-user-mcp.ts#jsonStrings"
     ],
     [
       "packages/gateway/src/connectors/connector-writes/aws-cost-readers.ts#awsBudgetReadArgs",
@@ -262,10 +206,6 @@
       "packages/gateway/src/connectors/connector-writes/kubecost-cost-readers.ts#kubecostBudgetReadArgs"
     ],
     [
-      "packages/gateway/src/connectors/connector-writes/enable-prompt-shared.ts#stringList",
-      "packages/gateway/src/engine/user-mcp-write-lines.ts#stringList"
-    ],
-    [
       "packages/gateway/src/connectors/connector-writes/flexera-cost.ts#hasControlChar",
       "packages/gateway/src/connectors/connector-writes/kubecost-cost-reversibility.ts#hasControlChar"
     ],
@@ -284,17 +224,6 @@
     [
       "packages/gateway/src/connectors/discord-cursor.ts#byChannel",
       "packages/gateway/src/connectors/github-actions-sync/cursor.ts#mapRecord"
-    ],
-    [
-      "packages/gateway/src/connectors/discord-cursor.ts#isIndex",
-      "packages/gateway/src/ipc/audit-rpc.ts#isNonNegativeInteger"
-    ],
-    [
-      "packages/gateway/src/connectors/discord-cursor.ts#isStrings",
-      "packages/gateway/src/connectors/lazy-mesh/user-mcp-write-grant.ts#isStringArray",
-      "packages/gateway/src/connectors/slack-cursor.ts#slackStringIdArrayOk",
-      "packages/gateway/src/engine/agent/index-tools.ts#isStringArray",
-      "packages/gateway/src/toolgen/toolgen-saved-store.ts#isStringArray"
     ],
     [
       "packages/gateway/src/connectors/github-sync/pr-row.ts#prHeadRef",
@@ -317,10 +246,6 @@
       "packages/gateway/src/connectors/raindrop-sync.ts#loadCreds"
     ],
     [
-      "packages/gateway/src/connectors/jira-sync/cursor.ts#finiteNumber",
-      "packages/gateway/src/finops/flexera-lines.ts#finite"
-    ],
-    [
       "packages/gateway/src/connectors/jira-sync/issue-row.ts#maxIso",
       "packages/gateway/src/connectors/linear-sync/issue-row.ts#maxIso"
     ],
@@ -341,10 +266,6 @@
       "packages/gateway/src/connectors/snyk-issue-mapping.ts#firstString"
     ],
     [
-      "packages/gateway/src/connectors/mendeley-reference-mapping.ts#keywordList",
-      "packages/gateway/src/connectors/zotero-note-mapping.ts#stringList"
-    ],
-    [
       "packages/gateway/src/connectors/miro-sync.ts#extractBoards",
       "packages/gateway/src/connectors/ramp-sync.ts#extractTransactions"
     ],
@@ -355,17 +276,6 @@
     [
       "packages/gateway/src/connectors/obsidian-vault-id.ts#vaultIdFromAbsolutePath",
       "packages/gateway/src/connectors/openapi-indexer-sync.ts#specKey"
-    ],
-    [
-      "packages/gateway/src/connectors/openapi-indexer-parsing.ts#asStringArray",
-      "packages/gateway/src/connectors/statsig-sync.ts#strings",
-      "packages/gateway/src/index/oncall-now-query.ts#strList",
-      "packages/gateway/src/ipc/query-items-rpc.ts#stringArrayParam",
-      "packages/gateway/src/metrics/service-identity/incident-bindings.ts#stringList"
-    ],
-    [
-      "packages/gateway/src/connectors/salesforce-opportunity-mapping.ts#boolField",
-      "packages/gateway/src/connectors/testflight-build-mapping.ts#boolField"
     ],
     [
       "packages/gateway/src/connectors/sonarqube-projects.ts#sameKeys",
@@ -396,10 +306,6 @@
     [
       "packages/gateway/src/deployment/graph-annotated.ts#parseMetadata",
       "packages/gateway/src/multimodal/media-discovery.ts#parseMetadata"
-    ],
-    [
-      "packages/gateway/src/engine/iac-settle.ts#stringList",
-      "packages/gateway/src/engine/k8s-settle.ts#stringList"
     ],
     [
       "packages/gateway/src/exec/exec-gate.ts#digest",

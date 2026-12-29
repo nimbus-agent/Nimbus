@@ -62,6 +62,7 @@ export type {
 } from "./bound-write-capabilities.ts";
 
 import { isPlainObject, ownValue } from "../util/json-object.ts";
+import { stringArrayOrUndefined } from "../util/json-values.ts";
 import { refuse } from "./settle-shared.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -369,12 +370,6 @@ interface CfnChange {
   readonly physicalId: string | undefined;
 }
 
-function stringList(v: unknown): string[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const list: unknown[] = v;
-  return list.every((x) => typeof x === "string") ? (list as string[]) : undefined;
-}
-
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
   return new Set(a).size === a.length && a.length === b.length && a.every((x) => b.includes(x));
 }
@@ -385,7 +380,7 @@ function readChange(v: unknown): CfnChange {
   const logicalId = ownValue(v, "logicalId");
   const resourceType = ownValue(v, "resourceType");
   const replacement = ownValue(v, "replacement");
-  const scope = stringList(ownValue(v, "scope"));
+  const scope = stringArrayOrUndefined(ownValue(v, "scope"));
   const physicalId = ownValue(v, "physicalId");
   if (
     typeof action !== "string" ||
@@ -434,8 +429,8 @@ export function settleCfnChangeSet(
   const name = ownValue(reply, "changeSetName");
   const id = ownValue(reply, "changeSetId");
   const type = ownValue(reply, "changeSetType");
-  const replyCaps = stringList(ownValue(reply, "capabilities"));
-  const wantCaps = stringList(ownValue(input, "capabilities") ?? []);
+  const replyCaps = stringArrayOrUndefined(ownValue(reply, "capabilities"));
+  const wantCaps = stringArrayOrUndefined(ownValue(input, "capabilities") ?? []);
   if (
     ownValue(reply, "stackName") !== stackName ||
     typeof replyTemplate !== "string" ||

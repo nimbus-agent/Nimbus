@@ -15,7 +15,8 @@ import {
 } from "../../trackers/registry.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
-import { type Meta, numOf, strOf } from "./briefing-meta.ts";
+import { finiteOrNull } from "../../util/json-values.ts";
+import { type Meta, strOf } from "./briefing-meta.ts";
 import type { BriefingDay } from "./briefing-types.ts";
 
 const CI_SCAN_CAP = 5_000;
@@ -98,7 +99,7 @@ function listOpenPrs(
     // lane-census: scope=pr service=github
     const branch = strOf(meta["branch"]);
     // lane-census: scope=pr service=github
-    const number = numOf(meta["number"]);
+    const number = finiteOrNull(meta["number"]);
     let conclusion: string | null = null;
     if (ci !== null) {
       if (repo !== null && branch !== null) conclusion = ci.get(`${repo}\u0000${branch}`) ?? null;
@@ -136,7 +137,7 @@ export function isOpenTicket(service: DueService, meta: Meta): boolean {
 /** `due_at_ms` of a ticket row, or `null`. */
 export function ticketDueAt(meta: Meta): number | null {
   // lane-census: scope=issue service=jira,linear,github
-  return numOf(meta["due_at_ms"]);
+  return finiteOrNull(meta["due_at_ms"]);
 }
 
 export type TicketEntry = {

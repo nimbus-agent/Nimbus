@@ -1,4 +1,5 @@
 import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
+import { nonEmptyTextsIn } from "../util/json-values.ts";
 import { namedTags, parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -14,19 +15,6 @@ const TITLE_MAX = 200;
 
 export function dagUrl(baseUrl: string, dagId: string): string {
   return `${trimTrailingSlash(baseUrl)}/dags/${encodeURIComponent(dagId)}/grid`;
-}
-
-function owners(raw: unknown): string[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const o of raw) {
-    if (typeof o === "string" && o !== "") {
-      out.push(o);
-    }
-  }
-  return out;
 }
 
 /** Airflow schedule_interval is `{ __type, value }`; surface the human-readable value. */
@@ -64,7 +52,7 @@ export function mapAirflowDagToItem(
   const isActive = row["is_active"] === true;
   const description = stringField(row, "description") ?? null;
   const fileloc = stringField(row, "fileloc") ?? null;
-  const ownerList = owners(row["owners"]);
+  const ownerList = nonEmptyTextsIn(row["owners"]);
   const tags = namedTags(row["tags"]);
   const schedule = scheduleInterval(row["schedule_interval"]);
   const nextDagrun = parseIsoMs(row["next_dagrun"]);

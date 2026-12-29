@@ -1,3 +1,4 @@
+import { nonEmptyTextsIn } from "../util/json-values.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, nonEmptyStringOrNull, stringField } from "./unknown-record.ts";
@@ -16,20 +17,6 @@ export interface PrefectMappingContext {
 export type PrefectMappedRow = MappedRow<"prefect", "deployment">;
 
 const TITLE_MAX = 200;
-
-/** Prefect deployment tags are a bare string array. */
-function tags(raw: unknown): string[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const out: string[] = [];
-  for (const t of raw) {
-    if (typeof t === "string" && t !== "") {
-      out.push(t);
-    }
-  }
-  return out;
-}
 
 /**
  * Prefect surfaces schedules as a `schedules` array (newer API) or a single
@@ -87,7 +74,7 @@ export function mapPrefectDeploymentToItem(
     name,
     flow_id: flowId,
     description,
-    tags: tags(row["tags"]),
+    tags: nonEmptyTextsIn(row["tags"]),
     paused,
     work_pool_name: workPoolName,
     work_queue_name: workQueueName,

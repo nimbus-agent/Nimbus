@@ -6,6 +6,8 @@
 // Every variable string goes through `escapeUnverifiedLine`, so a directory name cannot start a new
 // prompt line or imitate one of the gateway's fixed lines. A server with no write directory adds
 // nothing here, so every prompt for such a server is byte-identical to what it was before AD5b.
+
+import { stringArrayOrUndefined } from "../util/json-values.ts";
 import { escapeUnverifiedLine } from "./proposer-block.ts";
 
 /** The header of the block; the same words on every door. */
@@ -39,10 +41,6 @@ export function userMcpWriteLines(dirs: readonly string[], platform: string): st
   ];
 }
 
-function stringList(v: unknown): readonly string[] | undefined {
-  return Array.isArray(v) && v.every((x): x is string => typeof x === "string") ? v : undefined;
-}
-
 function listLines(label: string, values: readonly string[]): string[] {
   return values.length === 0
     ? [`  ${label}: none`]
@@ -58,13 +56,13 @@ function listLines(label: string, values: readonly string[]): string[] {
 export function addMcpWritePromptLines(
   payload: Record<string, unknown> | undefined,
 ): string[] | undefined {
-  const writePaths = stringList(payload?.["writePaths"]);
+  const writePaths = stringArrayOrUndefined(payload?.["writePaths"]);
   if (writePaths === undefined || writePaths.length === 0) return undefined;
   const serviceId = payload?.["serviceId"];
   const command = payload?.["command"];
-  const args = stringList(payload?.["args"]);
-  const readPaths = stringList(payload?.["readPaths"]);
-  const netHosts = stringList(payload?.["netHosts"]);
+  const args = stringArrayOrUndefined(payload?.["args"]);
+  const readPaths = stringArrayOrUndefined(payload?.["readPaths"]);
+  const netHosts = stringArrayOrUndefined(payload?.["netHosts"]);
   const platform = payload?.["writePlatform"];
   if (
     typeof serviceId !== "string" ||

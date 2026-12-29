@@ -3,6 +3,7 @@
  * a Sentry project, a data model.
  */
 
+import { textsIn } from "../../util/json-values.ts";
 import { matchesDataModelGlob } from "../data-model-glob.ts";
 import type { ServiceConfig } from "../dora-config.ts";
 import type {
@@ -55,10 +56,6 @@ export function buildIncidentBindingIndex(
   };
 }
 
-function stringList(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
-
 /** The claimants of an item through the binding keys, or null when the item is not of a bound kind. */
 type BindingClaim =
   | {
@@ -76,7 +73,7 @@ type BindingClaim =
 
 // lane-census: scope=alert service=jira
 function alertTagClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
-  for (const tag of stringList(item.metadata["tags"])) {
+  for (const tag of textsIn(item.metadata["tags"])) {
     const key = tag.trim().toLowerCase();
     const claimants = index.tags.get(key);
     if (claimants !== undefined) {
@@ -98,7 +95,7 @@ function sentryProjectClaim(index: IncidentBindingIndex, item: ServiceIdentityIt
 
 // lane-census: scope=data_quality_test service=montecarlo,bigeye
 function dataModelClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
-  const keys = stringList(item.metadata["monitoredDataModelKeys"]);
+  const keys = textsIn(item.metadata["monitoredDataModelKeys"]);
   const claimants = index.configs.filter((cfg) =>
     keys.some((k) => cfg.dataModels.some((g) => matchesDataModelGlob(g, k))),
   );

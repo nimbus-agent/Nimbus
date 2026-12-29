@@ -4,6 +4,7 @@
 // month unmapped. The sync handles the request's row limit (`FLEXERA_ROW_LIMIT`).
 
 import { isRecord } from "../util/json-object.ts";
+import { finiteOrUndefined } from "../util/json-values.ts";
 import type { CostLine } from "./cost-line.ts";
 import { canonicalProvider } from "./provider-alias.ts";
 
@@ -31,9 +32,6 @@ function optional(v: unknown): string | null | undefined {
   return v.trim() === "" ? null : v.trim();
 }
 
-const finite = (v: unknown): number | undefined =>
-  typeof v === "number" && Number.isFinite(v) ? v : undefined;
-
 interface Parsed {
   readonly provider: string;
   readonly day: string;
@@ -56,8 +54,8 @@ function parseRow(r: unknown, month: string, today: string): Parsed | undefined 
   const provider = vendor === undefined ? null : canonicalProvider(vendor);
   const account = optional(d["vendor_account"]);
   const accountName = optional(d["vendor_account_name"]);
-  const billed = finite(r["metrics"][FLEXERA_BILLED_METRIC]);
-  const effective = finite(r["metrics"][FLEXERA_EFFECTIVE_METRIC]);
+  const billed = finiteOrUndefined(r["metrics"][FLEXERA_BILLED_METRIC]);
+  const effective = finiteOrUndefined(r["metrics"][FLEXERA_EFFECTIVE_METRIC]);
   if (provider === null || service === undefined || account === undefined) return undefined;
   if (accountName === undefined || billed === undefined || effective === undefined)
     return undefined;

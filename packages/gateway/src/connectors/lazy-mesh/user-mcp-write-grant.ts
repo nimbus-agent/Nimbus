@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import type { AppContainerGrantRevoker } from "../../platform/sandbox/win32-grant-revoke.ts";
+import { isStringArray, stringArrayFromJson } from "../../util/json-values.ts";
 import type { UserMcpConnectorRow } from "../user-mcp-store.ts";
 import {
   MAX_WRITE_DIRS,
@@ -93,10 +94,6 @@ function isErrno(err: unknown, code: string): boolean {
   return typeof err === "object" && err !== null && (err as { code?: unknown }).code === code;
 }
 
-function isStringArray(v: unknown): v is string[] {
-  return Array.isArray(v) && v.every((p) => typeof p === "string");
-}
-
 function isLedgerEntry(v: unknown): v is UserMcpLedgerEntry {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const e = v as { paths?: unknown; writable?: unknown };
@@ -148,17 +145,6 @@ export type PrepareUserMcpWriteGrantResult =
   | { readonly ok: true; readonly grant: PreparedUserMcpWriteGrant }
   | { readonly ok: false; readonly reason: string };
 
-function parseStringArray(raw: string): string[] | undefined {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.every((x): x is string => typeof x === "string")
-      ? parsed
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The stored directories, or the fixed reason they cannot be used. No file-system read. */
 export function storedWriteDirs(
   row: UserMcpConnectorRow,
@@ -166,7 +152,7 @@ export function storedWriteDirs(
 ):
   | { readonly ok: true; readonly dirs: readonly string[] }
   | { readonly ok: false; readonly reason: string } {
-  const dirs = parseStringArray(row.write_paths_json);
+  const dirs = stringArrayFromJson(row.write_paths_json);
   if (dirs === undefined) return { ok: false, reason: USER_MCP_WRITE_GRANT_REFUSALS.malformed };
   if (dirs.length > MAX_WRITE_DIRS) {
     return { ok: false, reason: USER_MCP_WRITE_GRANT_REFUSALS.tooMany };

@@ -4,6 +4,7 @@ import { getConnectorHealth } from "../../connectors/health.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import type { LocalIndex, TraverseGraphOptions } from "../../index/local-index.ts";
 import { retrievalNoteFor } from "../../index/search-retrieval.ts";
+import { isStringArray } from "../../util/json-values.ts";
 import {
   getAgentRequestPointInTimeMs,
   recordGivenItems,
@@ -16,10 +17,6 @@ import {
   formatConnectorHealthCaveatForIndexSearch,
 } from "../connector-health-caveat.ts";
 import { buildContextWindow } from "../context-ranker.ts";
-
-function isStringArray(xs: unknown): xs is string[] {
-  return Array.isArray(xs) && xs.every((x) => typeof x === "string");
-}
 
 export function createIndexTools(deps: {
   readonly localIndex: LocalIndex;

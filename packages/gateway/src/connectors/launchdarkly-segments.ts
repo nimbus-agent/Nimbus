@@ -11,6 +11,7 @@
 
 import type { SyncContext } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { finiteOrNull } from "../util/json-values.ts";
 import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { optionalRead } from "./flag-change.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -44,7 +45,6 @@ type Row = {
   modifiedAt: number;
 };
 
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strings = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
 /** Member keys of `includedContexts` / `excludedContexts` entries (each `{ contextKind, values }`): counted, never stored. */
@@ -58,8 +58,8 @@ function segmentRow(raw: unknown, project: string, env: string): Row | null {
   if (r === undefined || key === undefined || key === "") return null;
   const unbounded = r["unbounded"] === true;
   const meta = asRecord(r["_unboundedMetadata"]) ?? {};
-  const updated = num(r["lastModifiedDate"]);
-  const created = num(r["creationDate"]);
+  const updated = finiteOrNull(r["lastModifiedDate"]);
+  const created = finiteOrNull(r["creationDate"]);
   return {
     externalId: `${project}:${env}:${key}`,
     title: stringField(r, "name") ?? key,
@@ -72,10 +72,10 @@ function segmentRow(raw: unknown, project: string, env: string): Row | null {
       tags: strings(r["tags"]),
       unbounded,
       included_count: unbounded
-        ? (num(meta["includedCount"]) ?? 0)
+        ? (finiteOrNull(meta["includedCount"]) ?? 0)
         : arr(r["included"]).length + contextTargets(r["includedContexts"]),
       excluded_count: unbounded
-        ? (num(meta["excludedCount"]) ?? 0)
+        ? (finiteOrNull(meta["excludedCount"]) ?? 0)
         : arr(r["excluded"]).length + contextTargets(r["excludedContexts"]),
       rule_count: arr(r["rules"]).length,
       created_at: created,
@@ -89,11 +89,11 @@ function experimentRow(raw: unknown, project: string, env: string): Row | null {
   const key = r === undefined ? undefined : stringField(r, "key");
   if (r === undefined || key === undefined || key === "") return null;
   const it = asRecord(r["currentIteration"]) ?? {};
-  const created = num(r["_creationDate"]);
+  const created = finiteOrNull(r["_creationDate"]);
   return {
     externalId: `${project}:${env}:${key}`,
     title: stringField(r, "name") ?? key,
-    modifiedAt: num(it["startedAt"]) ?? created ?? Date.now(),
+    modifiedAt: finiteOrNull(it["startedAt"]) ?? created ?? Date.now(),
     metadata: {
       key,
       name: stringField(r, "name") ?? key,
@@ -102,8 +102,8 @@ function experimentRow(raw: unknown, project: string, env: string): Row | null {
       status: typeof it["status"] === "string" ? it["status"] : "not_started",
       flags: Object.keys(asRecord(it["flags"]) ?? {}),
       hypothesis: typeof it["hypothesis"] === "string" ? it["hypothesis"] : null,
-      started_at: num(it["startedAt"]),
-      ended_at: num(it["endedAt"]),
+      started_at: finiteOrNull(it["startedAt"]),
+      ended_at: finiteOrNull(it["endedAt"]),
       created_at: created,
       archived: r["archivedDate"] !== undefined && r["archivedDate"] !== null,
     },

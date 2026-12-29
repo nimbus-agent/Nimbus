@@ -17,6 +17,7 @@ import {
   runNotTouchingQuery,
 } from "../index/negation-query.ts";
 import { mediaSourceBytes } from "../multimodal/media-source-registry.ts";
+import { textsIn } from "../util/json-values.ts";
 import { type AtTimeError, parseAtParam } from "../util/point-in-time-parse.ts";
 import { gatewayZone } from "../util/zoned-time.ts";
 import { DiagnosticsRpcError } from "./diagnostics-rpc-error.ts";
@@ -55,11 +56,6 @@ interface QueryItemsRequest {
 /** A finite number floored to an int, or `undefined` for anything else. */
 function optFiniteInt(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : undefined;
-}
-
-/** The string members of an array param; `[]` for a non-array. */
-function stringArrayParam(v: unknown): string[] {
-  return Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === "string") : [];
 }
 
 /** `cursor` of `index.queryItems`: undefined/null is the first page; anything else must be exactly the two keys. */
@@ -155,8 +151,8 @@ function parseQueryItemsParams(params: unknown): QueryItemsRequest {
     typeof limitRaw === "number" && Number.isFinite(limitRaw)
       ? Math.min(1000, Math.max(1, Math.floor(limitRaw)))
       : 50;
-  const services = stringArrayParam(rec?.["services"]);
-  const types = stringArrayParam(rec?.["types"]);
+  const services = textsIn(rec?.["services"]);
+  const types = textsIn(rec?.["types"]);
   const rawNotTouching = rec?.["notTouching"];
   // A PRESENT but unusable `notTouching` must NEVER silently fall through to the plain path: that
   // would answer a different question ("every item") than the one asked ("items not touching X"),

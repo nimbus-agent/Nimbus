@@ -1,3 +1,4 @@
+import { integerOrNull } from "../util/json-values.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -42,10 +43,6 @@ function text(v: unknown, max: number = MAX_DEFAULT): string | null {
 
 function nonEmptyText(v: unknown, max: number): string | null {
   return typeof v === "string" && v.trim() !== "" ? v.slice(0, max) : null;
-}
-
-function intOrNull(v: unknown): number | null {
-  return typeof v === "number" && Number.isInteger(v) ? v : null;
 }
 
 function boolOrNull(v: unknown): boolean | null {
@@ -151,7 +148,7 @@ export function mapGitguardianIncidentToItem(
     status: text(row["status"]),
     validity: text(row["validity"]),
     secret_revoked: boolOrNull(row["secret_revoked"]),
-    occurrences_count: intOrNull(row["occurrences_count"]),
+    occurrences_count: integerOrNull(row["occurrences_count"]),
     regression: boolOrNull(row["regression"]),
     detector: text(detector["name"]),
     detector_display_name: displayName,
@@ -167,7 +164,7 @@ export function mapGitguardianIncidentToItem(
     commit_sha: occurrence.commit_sha,
     occurrence_url: occurrence.occurrence_url,
     occurrence_date: occurrence.occurrence_date,
-    occurrence_synced_count: intOrNull(ctx.occurrenceSyncedCount),
+    occurrence_synced_count: integerOrNull(ctx.occurrenceSyncedCount),
   };
 
   return {

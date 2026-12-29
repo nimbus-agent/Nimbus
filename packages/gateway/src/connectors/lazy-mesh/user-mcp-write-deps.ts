@@ -9,19 +9,11 @@ import { delimiter, resolve } from "node:path";
 
 import type { PlatformPaths } from "../../platform/paths.ts";
 import { scanWriteDir } from "../../platform/sandbox/write-dir-scan.ts";
+import { textsInJson } from "../../util/json-values.ts";
 import { pathApiFor } from "../../util/path-overlap.ts";
 import type { UserMcpConnectorRow } from "../user-mcp-store.ts";
 import type { WriteDirDeps } from "../write-dir-rules.ts";
 import { iacProtectedRootsFor } from "./iac-runner.ts";
-
-function stringArray(raw: string): string[] {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Every registered server's command directory and absolute arguments: the code a server is started
@@ -36,7 +28,7 @@ export function serverCodePathsOf(
   const out: string[] = [];
   for (const row of rows) {
     if (api.isAbsolute(row.command)) out.push(api.dirname(row.command));
-    for (const arg of stringArray(row.args_json)) {
+    for (const arg of textsInJson(row.args_json)) {
       if (api.isAbsolute(arg)) out.push(arg);
     }
   }
@@ -50,7 +42,7 @@ export function registeredWriteDirsOf(
 ): string[] {
   return rows
     .filter((r) => r.service_id !== exceptServiceId)
-    .flatMap((r) => stringArray(r.write_paths_json));
+    .flatMap((r) => textsInJson(r.write_paths_json));
 }
 
 export interface ProductionWriteDirOptions {

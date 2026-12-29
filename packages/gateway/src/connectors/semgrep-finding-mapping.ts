@@ -1,4 +1,5 @@
-import { parseIsoMs, pickIntField, pickStringArray } from "./_lib/field-helpers.ts";
+import { textsIn } from "../util/json-values.ts";
+import { parseIsoMs, pickIntField } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -110,7 +111,7 @@ export function mapSemgrepFindingToItem(
   const confidence = lowerEnum<Confidence>(row["confidence"], CONFIDENCES);
   const triageState = lowerEnum<TriageState>(row["triage_state"], TRIAGE_STATES);
   const status = lowerEnum<FindingStatus>(row["status"], STATUSES);
-  const categories = pickStringArray(row["categories"]);
+  const categories = textsIn(row["categories"]);
 
   const location = asRecord(row["location"]) ?? {};
   const filePath = stringField(location, "file_path") ?? null;

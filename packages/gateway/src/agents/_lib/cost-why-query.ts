@@ -17,6 +17,7 @@ import {
 } from "../../metrics/dora-config.ts";
 import { findServiceEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
+import { integerOrNull, textOrNull } from "../../util/json-values.ts";
 import { selectChangeForDeployment } from "./deployment-links.ts";
 
 const DAY_MS = 86_400_000;
@@ -106,10 +107,6 @@ type PrRow = {
   display_name: string | null;
 };
 
-const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
-const int = (v: unknown): number | null =>
-  typeof v === "number" && Number.isInteger(v) ? v : null;
-
 /** `owner/repo#N` from an external id, when the metadata names neither. */
 function splitExternalId(externalId: string): { repo: string | null; number: number | null } {
   const m = /^([^#\s/]+\/[^#\s]+)#(\d+)$/.exec(externalId);
@@ -138,11 +135,11 @@ function selectPr(
   const fallback = splitExternalId(row.external_id);
   // lane-census: scope=pr
   return {
-    repo: str(meta["repo"]) ?? fallback.repo,
-    number: int(meta["number"]) ?? fallback.number,
+    repo: textOrNull(meta["repo"]) ?? fallback.repo,
+    number: integerOrNull(meta["number"]) ?? fallback.number,
     title: row.title,
     url: row.url,
-    author: str(row.display_name) ?? str(meta["user"]),
+    author: textOrNull(row.display_name) ?? textOrNull(meta["user"]),
   };
 }
 
@@ -231,7 +228,7 @@ function flagContext(
     // lane-census: scope=feature_flag service=launchdarkly
     return {
       service: r.service,
-      key: str(meta["key"]) ?? r.external_id.slice(r.external_id.indexOf(":") + 1),
+      key: textOrNull(meta["key"]) ?? r.external_id.slice(r.external_id.indexOf(":") + 1),
       name: r.title,
       changedAtMs: r.updated_at,
       environments: envs,

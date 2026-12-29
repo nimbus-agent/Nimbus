@@ -1,9 +1,9 @@
-import { parseIsoMs, pickStringArray } from "./_lib/field-helpers.ts";
+import { textsIn } from "../util/json-values.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 // Raindrop tags are plain strings: every string element is kept, empty ones included.
-export { pickStringArray as tagStrings } from "./_lib/field-helpers.ts";
 
 export interface RaindropMappingContext {
   readonly syncedAt: number;
@@ -66,7 +66,7 @@ export function mapRaindropBookmarkToItem(
   const domain = stringField(row, "domain") ?? null;
   const type = stringField(row, "type") ?? null;
   const collectionId = numberField(row, "collectionId") ?? null;
-  const tags = pickStringArray(row["tags"]);
+  const tags = textsIn(row["tags"]);
 
   const createdAt = parseIsoMs(row["created"]);
   const updatedAt = parseIsoMs(row["lastUpdate"]);

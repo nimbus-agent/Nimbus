@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { asRecord } from "../util/json-object.ts";
+import { isStringArray } from "../util/json-values.ts";
 import { verifyArtifactSignature } from "./toolgen-keypair.ts";
 import type { SavedToolDisabledReason } from "./toolgen-saved-repo.ts";
 import { validateInputSchema } from "./toolgen-schema.ts";
@@ -84,10 +85,6 @@ export interface SavedArtifactFields {
 export function savedToolDir(configDir: string, toolId: string): string {
   assertSafeToolId(toolId);
   return join(configDir, STORE_DIR, SAVED_DIR, toolId);
-}
-
-function isStringArray(v: unknown): v is string[] {
-  return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
 
 /**

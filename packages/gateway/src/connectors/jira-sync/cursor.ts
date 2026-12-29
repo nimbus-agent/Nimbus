@@ -1,5 +1,6 @@
 // The Jira sync cursor: its wire form and the fields the on-call and alert passes keep in it.
 
+import { finiteOrUndefined } from "../../util/json-values.ts";
 import { JSM_ALERT_MAX_OPEN_IDS, type JsmAlertCursorFields } from "../jsm-alerts.ts";
 import type { JsmCursorFields } from "../jsm-oncall.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
@@ -45,13 +46,9 @@ export function decodeCursor(raw: string | null): JiraSyncCursorV1 | null {
   };
 }
 
-function finiteNumber(v: unknown): number | undefined {
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
-
 function decodeOncallFields(rec: Record<string, unknown>): JsmCursorFields {
-  const ocAt = finiteNumber(rec["ocAt"]);
-  const ocUntil = finiteNumber(rec["ocUntil"]);
+  const ocAt = finiteOrUndefined(rec["ocAt"]);
+  const ocUntil = finiteOrUndefined(rec["ocUntil"]);
   const cid = rec["cid"];
   const cidSite = rec["cidSite"];
   return {
@@ -62,8 +59,8 @@ function decodeOncallFields(rec: Record<string, unknown>): JsmCursorFields {
 }
 
 function decodeAlertFields(rec: Record<string, unknown>): JsmAlertCursorFields {
-  const alAt = finiteNumber(rec["alAt"]);
-  const alUntil = finiteNumber(rec["alUntil"]);
+  const alAt = finiteOrUndefined(rec["alAt"]);
+  const alUntil = finiteOrUndefined(rec["alUntil"]);
   const open = rec["alOpen"];
   const alOpen = Array.isArray(open)
     ? open.filter((x): x is string => typeof x === "string").slice(0, JSM_ALERT_MAX_OPEN_IDS)

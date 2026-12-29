@@ -11,20 +11,6 @@
  */
 
 /**
- * A finite number from connector-written JSON, or `null`.
- *
- * Re-checked in TypeScript even when SQL has already compared it: `json_extract` returns whatever
- * the JSON held, and SQLite compares a STRING in a numeric position by its own type ordering
- * rather than numerically — every text value sorts above every number, so a
- * `"2026-09-11T00:00:00Z"` in `merged_at` passes `>= fromMs` for ANY window. The same guard
- * `changelog-event-time.ts` applies, for the same reason.
- */
-export function finiteNumberField(meta: Record<string, unknown>, key: string): number | null {
-  const v = meta[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
-/**
  * Connector metadata as a plain record, or `null` when it is not a JSON object.
  *
  * An array is rejected as well as a non-object: `json_valid` accepts `[1,2]`, and indexing a key
@@ -41,19 +27,6 @@ export function metadataRecord(raw: string | null): Record<string, unknown> | nu
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   return parsed as Record<string, unknown>;
-}
-
-/**
- * A non-empty string from connector-written JSON, or `null`.
- *
- * Empty-string-to-`null` is deliberate and matches what `pagerduty-sync.ts` writes: it omits
- * `severity`/`urgency`/`pagerduty_service_id` entirely when the source value is blank, so a blank
- * arriving by some other route means the same thing — no value — and a renderer printing an empty
- * severity beside a populated one would read as a severity of "".
- */
-export function nonEmptyStringField(meta: Record<string, unknown>, key: string): string | null {
-  const v = meta[key];
-  return typeof v === "string" && v !== "" ? v : null;
 }
 
 /**

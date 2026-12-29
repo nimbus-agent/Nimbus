@@ -1,6 +1,7 @@
 // The GitHub sync's cursor codec (`nimbus-ghub1:`), moved out of `github-sync.ts` unchanged
 // (Phase 12 slice 6) so the baselined sync file has room for the bot-PR pass's call sites.
 
+import { finiteOrNull } from "../util/json-values.ts";
 import { GITHUB_CURSOR_PREFIX } from "./_lib/github/ids.ts";
 import {
   decodeGithubOpenPrs,
@@ -45,9 +46,6 @@ export function encodeCursor({ reviewsAt, openPrs, botPrs, ...c }: GithubSyncCur
     ...(botPrs === null || botPrs.length === 0 ? {} : { botPrs }),
   });
 }
-
-const finiteOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
 
 /**
  * `[repo, run, attempt]` triples (`run` a finite number or `null`, `attempt` finite) and older

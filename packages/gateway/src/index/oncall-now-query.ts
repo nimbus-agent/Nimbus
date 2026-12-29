@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { finiteOrNull, textsIn } from "../util/json-values.ts";
 import {
   ONCALL_SHIFT_ITEM_TYPE,
   ONCALL_STALE_MS,
@@ -84,14 +85,6 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
 }
 
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
-function strList(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
-
 function parseRow(metadata: string): Row | null {
   let raw: unknown;
   try {
@@ -112,15 +105,15 @@ function parseRow(metadata: string): Row | null {
       userEmail: str(m.user_email),
       policyName: str(m.escalation_policy_name),
       scheduleName: str(m.schedule_name),
-      level: num(m.escalation_level),
-      startMs: num(m.start_ms),
-      endMs: num(m.end_ms),
+      level: finiteOrNull(m.escalation_level),
+      startMs: finiteOrNull(m.start_ms),
+      endMs: finiteOrNull(m.end_ms),
       isMe: m.is_me === true,
-      serviceNames: strList(m.service_names),
-      serviceIds: strList(m.service_ids),
+      serviceNames: textsIn(m.service_names),
+      serviceIds: textsIn(m.service_ids),
     },
     shift,
-    fetchedMs: num(m.fetched_at_ms),
+    fetchedMs: finiteOrNull(m.fetched_at_ms),
     mapComplete: m.service_map_complete !== false,
   };
 }

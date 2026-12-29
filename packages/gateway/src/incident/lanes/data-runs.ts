@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { finiteOrNull } from "../../util/json-values.ts";
 import type { DataItemView, DataRunView, GapNote } from "../incident-record-types.ts";
 import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, gap, oneLine } from "./caps.ts";
 
@@ -30,9 +31,6 @@ type RunRow = {
   parent: string;
 };
 
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
 /** A provider string as one capped display line, or null when it is not a string. */
 function lineOrNull(v: unknown, max: number): string | null {
   return typeof v === "string" ? oneLine(v, max) : null;
@@ -53,10 +51,10 @@ function viewOf(r: RunRow, jobTitle: string): DataRunView {
     state: lineOrNull(m["state"], 120),
     outcome:
       outcome === "failed" || outcome === "success" || outcome === "running" ? outcome : "other",
-    startMs: num(m["start_ms"]),
-    endMs: num(m["end_ms"]),
+    startMs: finiteOrNull(m["start_ms"]),
+    endMs: finiteOrNull(m["end_ms"]),
     failedTasks: tasks.slice(0, RUN_TASK_CAP).map((t) => oneLine(t, 120)),
-    failedTaskCount: num(m["failed_task_count"]) ?? tasks.length,
+    failedTaskCount: finiteOrNull(m["failed_task_count"]) ?? tasks.length,
     trigger: lineOrNull(m["trigger"], 40),
     url: r.url,
     rule: "data:run_of_matched_job",

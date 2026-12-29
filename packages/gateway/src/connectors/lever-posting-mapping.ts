@@ -1,9 +1,9 @@
-import { firstNonEmpty, pickStringArray } from "./_lib/field-helpers.ts";
+import { textsIn } from "../util/json-values.ts";
+import { firstNonEmpty } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 // Lever tags are plain strings: every string element is kept, empty ones included.
-export { pickStringArray as tagStrings } from "./_lib/field-helpers.ts";
 
 export interface LeverMappingContext {
   readonly syncedAt: number;
@@ -71,7 +71,7 @@ export function mapLeverPostingToItem(
   const commitment = stringField(categories, "commitment") ?? null;
   const level = stringField(categories, "level") ?? null;
 
-  const tags = pickStringArray(row["tags"]);
+  const tags = textsIn(row["tags"]);
 
   const hostedUrl = stringField(row, "hostedUrl") ?? null;
   const applyUrl = stringField(row, "applyUrl") ?? null;

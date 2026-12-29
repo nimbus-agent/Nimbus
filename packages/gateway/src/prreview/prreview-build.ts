@@ -12,9 +12,9 @@ import type {
 } from "../agents/_lib/prreview-types.ts";
 import { resolveItemByUrl } from "../index/resolve-by-url.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { finiteOrNull } from "../util/json-values.ts";
 import { prereviewGaps } from "./prreview-gaps.ts";
 import {
-  numOrNull,
   parseMeta,
   recurringTerms,
   repoSpellings,
@@ -194,11 +194,11 @@ function loadHistory(
       continue;
     }
     const meta = parseMeta(r.metadata);
-    const add = numOrNull(meta["additions"]);
-    const del = numOrNull(meta["deletions"]);
+    const add = finiteOrNull(meta["additions"]);
+    const del = finiteOrNull(meta["deletions"]);
     history.push({
       ref: { itemId: r.id, title: r.title, url: r.url, mergedAtMs: r.merged_at },
-      number: numOrNull(meta["number"]),
+      number: finiteOrNull(meta["number"]),
       files: filesOf(db, r.id),
       size: add !== null && del !== null ? add + del : null,
     });
@@ -291,8 +291,8 @@ function sizeOf(
   targetMeta: Record<string, unknown>,
   cohort: readonly HistoryPr[],
 ): PrereviewSize | null {
-  const add = numOrNull(targetMeta["additions"]);
-  const del = numOrNull(targetMeta["deletions"]);
+  const add = finiteOrNull(targetMeta["additions"]);
+  const del = finiteOrNull(targetMeta["deletions"]);
   if (add === null || del === null) return null;
   const sizes = cohort
     .map((p) => p.size)
@@ -395,7 +395,7 @@ export function buildPrereviewBrief(
     itemId: row.id,
     service: row.service,
     repo,
-    number: numOrNull(meta["number"]),
+    number: finiteOrNull(meta["number"]),
     title: row.title,
     url: row.url,
     state: strOrNull(meta["state"]),

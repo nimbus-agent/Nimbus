@@ -5,9 +5,10 @@ import { dueInstant } from "../../briefing/briefing-due.ts";
 import { effectiveDueKind, SNAPSHOT_SERVICES } from "../../trackers/registry.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
+import { finiteFieldOrNull } from "../../util/json-values.ts";
 import { listWorkSnapshot } from "../work-snapshot-store.ts";
 import { HANDOFF_DUE_HORIZON_MS } from "./limits.ts";
-import { num, openAt, type Scope, type Tracked } from "./tracked-items.ts";
+import { openAt, type Scope, type Tracked } from "./tracked-items.ts";
 import type {
   HandoffDeployCorrelation,
   HandoffDeployment,
@@ -114,7 +115,7 @@ export function readDue(
       } | null;
       if (row === null) continue;
       const meta = parseJsonObject(row.metadata);
-      const dueAt = meta === null ? null : num(meta, "due_at_ms");
+      const dueAt = meta === null ? null : finiteFieldOrNull(meta, "due_at_ms");
       if (meta === null || dueAt === null) continue;
       const dueMs = dueInstant(effectiveDueKind(service, meta), dueAt, zone);
       if (dueMs > win.toMs + HANDOFF_DUE_HORIZON_MS) continue;

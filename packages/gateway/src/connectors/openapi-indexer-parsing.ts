@@ -1,4 +1,5 @@
 import { load as yamlLoad } from "js-yaml";
+import { textsIn } from "../util/json-values.ts";
 import { USER_YAML_SCHEMA } from "../util/user-yaml-schema.ts";
 
 export type ParsedEndpoint = {
@@ -40,10 +41,6 @@ function looksLikeOpenApi(doc: unknown): doc is {
 
 function asString(v: unknown): string | undefined {
   return typeof v === "string" && v.trim() !== "" ? v : undefined;
-}
-
-function asStringArray(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
 function specVersionFromDoc(doc: {
@@ -88,7 +85,7 @@ function extractOpenapiEndpoints(doc: {
         method: verb.toUpperCase(),
         path: pth,
         operationId: asString(o["operationId"]),
-        tags: asStringArray(o["tags"]),
+        tags: textsIn(o["tags"]),
         deprecated: o["deprecated"] === true,
       });
     }
@@ -119,7 +116,7 @@ function extractAsyncapiEndpoints(doc: {
         method: verb.toUpperCase(),
         path: chPath,
         operationId: asString(o["operationId"]),
-        tags: asStringArray(o["tags"]),
+        tags: textsIn(o["tags"]),
         deprecated: o["deprecated"] === true,
       });
     }

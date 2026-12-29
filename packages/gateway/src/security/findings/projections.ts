@@ -1,6 +1,7 @@
 /** Per-source projections of indexed scanner items into normalized security findings (Phase 12). */
 
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { integerOrNull, positiveIntegerOrNull } from "../../util/json-values.ts";
 import {
   type FindingKind,
   type FindingSeverity,
@@ -52,10 +53,6 @@ function firstString(v: unknown): string | null {
   if (!Array.isArray(v)) return null;
   const first: unknown = v[0];
   return typeof first === "string" && first.trim() !== "" ? first : null;
-}
-
-function intOrNull(v: unknown): number | null {
-  return typeof v === "number" && Number.isInteger(v) ? v : null;
 }
 
 function confidenceOf(v: unknown): "high" | "medium" | "low" | null {
@@ -160,7 +157,7 @@ const projectSemgrep: Projector = (meta) => {
     repoUrn: repoUrnFromUrl(raw(meta, "repository_url")),
     projectRef: ref("semgrep", str(meta, "repository")),
     filePath: str(meta, "file_path"),
-    line: intOrNull(raw(meta, "line")),
+    line: integerOrNull(raw(meta, "line")),
     rule: str(meta, "rule_name"),
     confidence: confidenceOf(raw(meta, "confidence")),
   };
@@ -173,7 +170,7 @@ function sonarLocation(meta: Parameters<Projector>[0]) {
     repoUrn: repoUrnFromUrl(raw(meta, "scm_url")),
     projectRef: ref("sonarqube", str(meta, "project_key")),
     filePath: str(meta, "file_path"),
-    line: intOrNull(raw(meta, "line")),
+    line: integerOrNull(raw(meta, "line")),
     rule: str(meta, "rule"),
   };
 }
@@ -333,14 +330,10 @@ const projectTrivy: Projector = (meta) => {
     kind: "misconfig" as const,
     rule: str(meta, "misconfig_id"),
     filePath: str(meta, "target"),
-    line: intOrNull(raw(meta, "start_line")),
+    line: integerOrNull(raw(meta, "start_line")),
   };
   return { ...code, dedupeKey: codeDedupeKey(code) };
 };
-
-function positiveInt(v: unknown): number | null {
-  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
-}
 
 /**
  * A secret incident. GitGuardian's own validity check is the exploit signal: a secret that is still
@@ -348,7 +341,7 @@ function positiveInt(v: unknown): number | null {
  * never merges across sources (spec 5.1); no id means no key, never `gitguardian:null`.
  */
 const projectGitguardian: Projector = (meta) => {
-  const id = positiveInt(raw(meta, "incident_id"));
+  const id = positiveIntegerOrNull(raw(meta, "incident_id"));
   return {
     ...BASE,
     source: "gitguardian",

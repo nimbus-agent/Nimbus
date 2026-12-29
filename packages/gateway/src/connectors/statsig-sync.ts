@@ -17,6 +17,7 @@ import {
   type SyncResult,
   UnauthenticatedError,
 } from "../sync/types.ts";
+import { finiteOrNull, textsIn } from "../util/json-values.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -42,10 +43,6 @@ type Row = {
   metadata: Record<string, unknown>;
 };
 
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const strings = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-
 function permalink(v: unknown): string | null {
   if (typeof v !== "string") return null;
   try {
@@ -60,13 +57,13 @@ function flagRow(raw: unknown, kind: "gate" | "dynamic_config", now: number): Ro
   const r = asRecord(raw);
   const id = r === undefined ? undefined : stringField(r, "id");
   if (r === undefined || id === undefined || id === "") return null;
-  const updated = num(r["lastModifiedTime"]);
+  const updated = finiteOrNull(r["lastModifiedTime"]);
   return {
     type: "feature_flag",
     externalId: `${kind}:${id}`,
     title: stringField(r, "name") ?? id,
     url: permalink(r["permalink"]),
-    modifiedAt: updated ?? num(r["createdTime"]) ?? now,
+    modifiedAt: updated ?? finiteOrNull(r["createdTime"]) ?? now,
     metadata: {
       kind,
       id,
@@ -75,8 +72,8 @@ function flagRow(raw: unknown, kind: "gate" | "dynamic_config", now: number): Ro
       enabled: r["isEnabled"] === true,
       statsig_type: stringField(r, "type") ?? null,
       type_reason: stringField(r, "typeReason") ?? null,
-      tags: strings(r["tags"]),
-      created_at: num(r["createdTime"]),
+      tags: textsIn(r["tags"]),
+      created_at: finiteOrNull(r["createdTime"]),
       updated_at: updated,
       archived: r["archivedAt"] !== undefined && r["archivedAt"] !== null,
     },
@@ -87,20 +84,20 @@ function experimentRow(raw: unknown, now: number): Row | null {
   const r = asRecord(raw);
   const id = r === undefined ? undefined : stringField(r, "id");
   if (r === undefined || id === undefined || id === "") return null;
-  const updated = num(r["lastModifiedTime"]);
+  const updated = finiteOrNull(r["lastModifiedTime"]);
   return {
     type: "experiment",
     externalId: id,
     title: stringField(r, "name") ?? id,
     url: null,
-    modifiedAt: updated ?? num(r["createdTime"]) ?? now,
+    modifiedAt: updated ?? finiteOrNull(r["createdTime"]) ?? now,
     metadata: {
       id,
       name: stringField(r, "name") ?? id,
       status: stringField(r, "status") ?? null,
       hypothesis: stringField(r, "hypothesis") ?? null,
-      tags: strings(r["tags"]),
-      created_at: num(r["createdTime"]),
+      tags: textsIn(r["tags"]),
+      created_at: finiteOrNull(r["createdTime"]),
       updated_at: updated,
     },
   };

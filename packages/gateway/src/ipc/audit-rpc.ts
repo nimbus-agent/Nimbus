@@ -20,6 +20,7 @@ import { verifyEgressChain } from "../egress/egress-verify.ts";
 import { IncidentError } from "../incident/assemble.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { isRecord } from "../util/json-object.ts";
+import { isNonNegativeInteger } from "../util/json-values.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -49,10 +50,6 @@ function ensureIndex(ctx: AuditRpcContext): LocalIndex {
     throw new AuditRpcError(-32603, "audit RPC unavailable: LocalIndex not configured");
   }
   return ctx.index;
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
 function parseSessionId(p: Record<string, unknown>, filter: ToolCallLogFilter): void {

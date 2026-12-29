@@ -1,3 +1,4 @@
+import { booleanFieldOrNull } from "../util/json-values.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -7,11 +8,6 @@ export interface SalesforceMappingContext {
 }
 
 export type SalesforceMappedRow = MappedRow<"salesforce", "opportunity">;
-
-function boolField(row: Record<string, unknown>, key: string): boolean | null {
-  const v = row[key];
-  return typeof v === "boolean" ? v : null;
-}
 
 function deriveTitle(name: string | null, id: string): string {
   return name !== null && name !== "" ? name : `Salesforce opportunity ${id}`;
@@ -37,8 +33,8 @@ export function mapSalesforceOpportunityToItem(
   const closeDate = stringField(row, "CloseDate") ?? null;
   const probability = numberField(row, "Probability") ?? null;
   const type = stringField(row, "Type") ?? null;
-  const isClosed = boolField(row, "IsClosed");
-  const isWon = boolField(row, "IsWon");
+  const isClosed = booleanFieldOrNull(row, "IsClosed");
+  const isWon = booleanFieldOrNull(row, "IsWon");
   const lastModified = parseIsoMs(row["LastModifiedDate"]);
   const created = parseIsoMs(row["CreatedDate"]);
 

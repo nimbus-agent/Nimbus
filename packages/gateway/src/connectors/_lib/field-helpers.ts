@@ -36,18 +36,6 @@ export function namedTags(raw: unknown, field = "name"): string[] {
 }
 
 /**
- * Every string element of `value`, in input order, EMPTY STRINGS INCLUDED; a
- * non-array yields `[]`. Plain-string tag lists (`["vip", "billing"]`) are read
- * with this too — it is the same rule.
- */
-export function pickStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.filter((v): v is string => typeof v === "string");
-}
-
-/**
  * A date text (ISO-8601, RFC 3339) as epoch milliseconds, or `null` when `value` is not a string or
  * holds no readable date. A number is not a date text and yields `null`.
  */

@@ -318,7 +318,7 @@ describe("guard branches that a happy-path test never reaches", () => {
 
   test("selectPriorIncidents: a STRING opened_at_ms is rejected by the TypeScript re-read", () => {
     // SQLite orders every text value above every number, so a date string would pass any bound
-    // comparison made in SQL. `finiteNumberField` is what stops it.
+    // comparison made in SQL. `finiteFieldOrNull` is what stops it.
     const d = db();
     insertItem(d, {
       id: "inc-strtime",

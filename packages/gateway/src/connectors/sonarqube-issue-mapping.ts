@@ -1,4 +1,5 @@
-import { parseIsoMs, pickEnum, pickIntField, pickStringArray } from "./_lib/field-helpers.ts";
+import { textsIn } from "../util/json-values.ts";
+import { parseIsoMs, pickEnum, pickIntField } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -93,7 +94,7 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
   const severity = pickEnum<Severity>(row["severity"], SEVERITIES);
   const issueType = pickEnum<IssueType>(row["type"], ISSUE_TYPES);
   const status = pickEnum<IssueStatus>(row["status"], ISSUE_STATUSES);
-  const tags = pickStringArray(row["tags"]);
+  const tags = textsIn(row["tags"]);
   const effort = stringField(row, "effort") ?? null;
   const debt = stringField(row, "debt") ?? null;
   const author = stringField(row, "author") ?? null;

@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import type { SourceKind } from "../../sources/source-kinds.ts";
+import { textsInJson } from "../../util/json-values.ts";
 import type {
   CueTier,
   DecisionEvidence,
@@ -61,15 +62,6 @@ export function evidenceKey(e: DecisionEvidence): string {
   return `label:${e.label}`;
 }
 
-function parseStringArray(raw: string): string[] {
-  try {
-    const v: unknown = JSON.parse(raw);
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
 function toRecord(r: DecisionRow, evidence: readonly DecisionEvidence[]): DecisionRecord {
   return {
     id: r.id,
@@ -77,7 +69,7 @@ function toRecord(r: DecisionRow, evidence: readonly DecisionEvidence[]): Decisi
     status: r.status as DecisionRecord["status"],
     statement: r.statement,
     rationale: r.rationale,
-    alternatives: parseStringArray(r.alternatives),
+    alternatives: textsInJson(r.alternatives),
     extractionSource: r.extraction_source as ExtractionSource | null,
     cueTier: r.cue_tier as CueTier,
     cueText: r.cue_text,

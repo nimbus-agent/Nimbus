@@ -1,13 +1,14 @@
 /** The open incidents of the page's services, and whether each source behind them can be trusted. */
 
 import type { Database } from "bun:sqlite";
-import { metadataRecord, nonEmptyStringField } from "../../agents/_lib/item-metadata.ts";
+import { metadataRecord } from "../../agents/_lib/item-metadata.ts";
 import {
   readPagerdutySyncFreshness,
   selectAllActiveIncidents,
 } from "../../agents/_lib/oncall-queries.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { textFieldOrNull } from "../../util/json-values.ts";
 import { norm, publicName, safeHttpUrl, scrubPublicText, shortRef } from "./public-text.ts";
 import type {
   AlertRow,
@@ -54,7 +55,7 @@ function readOpenAlerts(db: Database): { open: OpenAlert[]; total: number } {
     if (meta === null) continue;
     // A closed alert is `status: "closed"`; a missing status counts as open (hiding a live alert is
     // the worse error, as for PagerDuty incidents).
-    if (norm(nonEmptyStringField(meta, "status") ?? "") !== "closed") open.push({ row, meta });
+    if (norm(textFieldOrNull(meta, "status") ?? "") !== "closed") open.push({ row, meta });
   }
   return { open, total: rows.length };
 }
@@ -123,9 +124,9 @@ function jsmAlerts(
     const opened = meta["opened_at_ms"];
     out.push({
       kind: "jsm_alert",
-      ref: shortRef(nonEmptyStringField(meta, "alert_id") ?? row.id),
-      status: publicName(nonEmptyStringField(meta, "status")),
-      severity: publicName(nonEmptyStringField(meta, "priority")),
+      ref: shortRef(textFieldOrNull(meta, "alert_id") ?? row.id),
+      status: publicName(textFieldOrNull(meta, "status")),
+      severity: publicName(textFieldOrNull(meta, "priority")),
       urgency: null,
       service: res.kind === "bound" ? res.serviceId : null,
       openedAtMs: typeof opened === "number" && Number.isFinite(opened) ? opened : null,

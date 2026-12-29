@@ -5,6 +5,7 @@
 import { serviceOf } from "../../../engine/service-of.ts";
 import type { UserMcpCallFacts } from "../../../engine/types.ts";
 import type { ActionBasis } from "../../../mcp-sink/capture-types.ts";
+import { stringArrayFromJson, textsInJson } from "../../../util/json-values.ts";
 import { constantTimeStringEqual } from "../../../util/timing-safe-compare.ts";
 import { mcpClientToolKey } from "../../lazy-mesh/tool-map.ts";
 import {
@@ -50,25 +51,6 @@ export const descriptionOf = (entry: unknown): string => {
       ? (entry as { description?: unknown }).description
       : undefined;
   return typeof d === "string" ? d : "";
-};
-
-const stringArray = (json: string): readonly string[] => {
-  try {
-    const v: unknown = JSON.parse(json);
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-};
-
-/** A JSON array of strings, or `undefined` for anything else (never a silent empty list). */
-const strictStringArray = (json: string): readonly string[] | undefined => {
-  try {
-    const v: unknown = JSON.parse(json);
-    return Array.isArray(v) && v.every((x): x is string => typeof x === "string") ? v : undefined;
-  } catch {
-    return undefined;
-  }
 };
 
 /** The user-MCP half of the door; every method reads its facts at the call. */
@@ -241,11 +223,11 @@ export function createUserMcpDefinition(
     // I15 (AD5b): the write directories, parsed STRICTLY. A value that is not a JSON array of
     // strings cannot be shown, so the call cannot be asked about (the executors' reader refuses
     // the same value; `'[]'` is a valid empty grant).
-    const writePaths = strictStringArray(registration.write_paths_json);
+    const writePaths = stringArrayFromJson(registration.write_paths_json);
     if (writePaths === undefined) {
       return { ok: false, detail: DEFINITION_REFUSALS.writeUnknown };
     }
-    const netHosts = stringArray(registration.net_hosts_json);
+    const netHosts = textsInJson(registration.net_hosts_json);
     let note: string | undefined;
     try {
       note = netHosts.length === 0 ? undefined : deps.userMcpNetworkNote?.(netHosts);
@@ -258,7 +240,7 @@ export function createUserMcpDefinition(
         serviceId: parts.serviceId,
         tool: parts.tool,
         registeredAt: registration.created_at,
-        readPaths: stringArray(registration.read_paths_json),
+        readPaths: textsInJson(registration.read_paths_json),
         netHosts,
         ...(note === undefined ? {} : { networkNote: note }),
         writePaths,

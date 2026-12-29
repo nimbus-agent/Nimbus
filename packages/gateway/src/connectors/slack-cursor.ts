@@ -1,3 +1,4 @@
+import { isStringArray } from "../util/json-values.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
 /**
@@ -43,10 +44,6 @@ function slackDecodeHighWater(hw: unknown): Record<string, string | null> {
   return hwOut;
 }
 
-function slackStringIdArrayOk(ids: unknown): ids is string[] {
-  return Array.isArray(ids) && ids.every((x) => typeof x === "string");
-}
-
 export function decodeSlackCursor(raw: string | null): SlackSyncCursorV1 | null {
   const rec = decodeNimbusJsonCursorObject(raw, SLACK_CURSOR_PREFIX);
   if (rec === null) {
@@ -63,7 +60,7 @@ export function decodeSlackCursor(raw: string | null): SlackSyncCursorV1 | null 
   if (typeof floorTs !== "string" || floorTs === "") {
     return null;
   }
-  if (!slackStringIdArrayOk(ids)) {
+  if (!isStringArray(ids)) {
     return null;
   }
   if (typeof nextIdx !== "number" || !Number.isInteger(nextIdx) || nextIdx < 0) {

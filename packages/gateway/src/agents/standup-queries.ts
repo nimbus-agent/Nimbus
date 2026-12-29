@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { finiteNumberField, metadataRecord } from "./_lib/item-metadata.ts";
+import { finiteFieldOrNull } from "../util/json-values.ts";
+import { metadataRecord } from "./_lib/item-metadata.ts";
 import type { StandupTimeBasis } from "./_lib/standup-time-basis.ts";
 
 /**
@@ -117,8 +118,8 @@ function selectByEventField(
     const meta = metadataRecord(r.metadata);
     if (meta === null) continue;
     // Re-checked in TypeScript: the SQL comparison above would accept a STRING here by
-    // SQLite's type ordering. See `finiteNumberField`.
-    const atMs = finiteNumberField(meta, field);
+    // SQLite's type ordering. See `finiteFieldOrNull`.
+    const atMs = finiteFieldOrNull(meta, field);
     if (atMs === null || atMs < w.fromMs || atMs >= w.toMs) continue;
     out.push({
       id: r.id,

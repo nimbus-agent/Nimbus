@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { parseJsonObject } from "../../util/json-object.ts";
+import { finiteFieldOrNull, textFieldOrNull } from "../../util/json-values.ts";
 import { ONCALL_SOURCE_SERVICE } from "../oncall-shift-types.ts";
 import type { HandoffServiceBinding, HandoffSource } from "./types.ts";
 
@@ -39,16 +40,6 @@ export type HistoryRow = {
   source_at_ms: number | null;
 };
 
-function str(m: Record<string, unknown>, k: string): string | null {
-  const v = m[k];
-  return typeof v === "string" && v !== "" ? v : null;
-}
-
-export function num(m: Record<string, unknown>, k: string): number | null {
-  const v = m[k];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 export function sourceOf(service: string): HandoffSource {
   return service === "pagerduty" ? "pagerduty" : "jsm";
 }
@@ -63,7 +54,7 @@ export function readTracked(db: Database, source: HandoffSource): Tracked[] {
   for (const r of rows) {
     const m = parseJsonObject(r.metadata);
     if (m === null) continue;
-    const status = str(m, "status");
+    const status = textFieldOrNull(m, "status");
     const lower = status?.toLowerCase() ?? null;
     const endedValue = source === "pagerduty" ? "resolved" : "closed";
     out.push({
@@ -72,12 +63,12 @@ export function readTracked(db: Database, source: HandoffSource): Tracked[] {
       title: r.title,
       url: r.url,
       status,
-      severity: str(m, source === "pagerduty" ? "severity" : "priority"),
-      openedAtMs: num(m, "opened_at_ms"),
-      endedAtMs: num(m, source === "pagerduty" ? "resolved_at_ms" : "closed_at_ms"),
+      severity: textFieldOrNull(m, source === "pagerduty" ? "severity" : "priority"),
+      openedAtMs: finiteFieldOrNull(m, "opened_at_ms"),
+      endedAtMs: finiteFieldOrNull(m, source === "pagerduty" ? "resolved_at_ms" : "closed_at_ms"),
       ended: lower === endedValue,
       acknowledged: typeof m["acknowledged"] === "boolean" ? m["acknowledged"] : null,
-      pagerdutyServiceId: str(m, "pagerduty_service_id"),
+      pagerdutyServiceId: textFieldOrNull(m, "pagerduty_service_id"),
       tags: Array.isArray(m["tags"])
         ? (m["tags"] as unknown[]).filter((t): t is string => typeof t === "string")
         : [],

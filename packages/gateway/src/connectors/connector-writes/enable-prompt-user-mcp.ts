@@ -1,7 +1,8 @@
 /** The consent text for approving a user MCP server's tools, for outside agents (I58) or the model (I42). */
 import { escapeUnverifiedLine } from "../../engine/proposer-block.ts";
 import { userMcpWriteLines } from "../../engine/user-mcp-write-lines.ts";
-import { AGENT_STATE_TEXT, SHA12, stringList } from "./enable-prompt-shared.ts";
+import { stringArrayOrUndefined } from "../../util/json-values.ts";
+import { AGENT_STATE_TEXT, SHA12 } from "./enable-prompt-shared.ts";
 
 /** The fixed sentences of a user-MCP agent enable (AD5a, D-4): what the owner is and is not told. */
 export const USER_MCP_ENABLE_FIXED_LINES = [
@@ -88,14 +89,14 @@ function readEnablePayload(payload: Record<string, unknown>): EnablePayload | un
   const service = payload["service"];
   const alsoPins = payload["alsoPins"];
   const registeredAt = payload["registeredAt"];
-  const readPaths = stringList(payload["readPaths"]);
-  const netHosts = stringList(payload["netHosts"]);
+  const readPaths = stringArrayOrUndefined(payload["readPaths"]);
+  const netHosts = stringArrayOrUndefined(payload["netHosts"]);
   const tools = payload["tools"];
   const note = payload["networkNote"];
   // I15 (AD5b): the server's write directories. Absent means none (the payload of a server with no
   // write directory is exactly what it was); present, it must be the shape the handler builds.
   const writeRaw = payload["writePaths"];
-  const writePaths = writeRaw === undefined ? [] : stringList(writeRaw);
+  const writePaths = writeRaw === undefined ? [] : stringArrayOrUndefined(writeRaw);
   const writePlatform = payload["writePlatform"];
   if (
     (door !== "agent" && door !== "model") ||

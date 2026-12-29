@@ -1,12 +1,8 @@
 /** An incident row as the index stores it, and whether it is still active. */
 
 import { codeUnitCompare } from "../../../util/code-unit-compare.ts";
-import {
-  finiteNumberField,
-  metadataRecord,
-  nonEmptyStringField,
-  stringArrayField,
-} from "../item-metadata.ts";
+import { finiteFieldOrNull, textFieldOrNull } from "../../../util/json-values.ts";
+import { metadataRecord, stringArrayField } from "../item-metadata.ts";
 import type { OncallIncident } from "../oncall-types.ts";
 
 /** The connector id PagerDuty rows and its `sync_state` row are keyed under. */
@@ -55,13 +51,13 @@ export function toIncident(r: RawItemRow): OncallIncident | null {
     id: r.id,
     title: r.title,
     url: r.url,
-    status: nonEmptyStringField(meta, "status"),
-    severity: nonEmptyStringField(meta, "severity"),
-    urgency: nonEmptyStringField(meta, "urgency"),
+    status: textFieldOrNull(meta, "status"),
+    severity: textFieldOrNull(meta, "severity"),
+    urgency: textFieldOrNull(meta, "urgency"),
     // Re-checked in TypeScript: `json_extract` returns whatever the JSON held, and SQLite orders
-    // a string above every number. See `finiteNumberField`.
-    openedAtMs: finiteNumberField(meta, "opened_at_ms"),
-    pagerdutyServiceId: nonEmptyStringField(meta, "pagerduty_service_id"),
+    // a string above every number. See `finiteFieldOrNull`.
+    openedAtMs: finiteFieldOrNull(meta, "opened_at_ms"),
+    pagerdutyServiceId: textFieldOrNull(meta, "pagerduty_service_id"),
     assigneeEmails: stringArrayField(meta, "assignee_emails"),
   };
 }

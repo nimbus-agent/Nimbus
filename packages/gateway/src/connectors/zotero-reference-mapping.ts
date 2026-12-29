@@ -1,3 +1,4 @@
+import { nonEmptyTextsIn } from "../util/json-values.ts";
 import { namedTags, parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -46,19 +47,6 @@ export function tagNames(raw: unknown): string[] {
   return namedTags(raw, "tag");
 }
 
-function collectionKeys(raw: unknown): string[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
-  const keys: string[] = [];
-  for (const c of raw) {
-    if (typeof c === "string" && c !== "") {
-      keys.push(c);
-    }
-  }
-  return keys;
-}
-
 function deriveTitle(title: string | null, itemType: string | null, id: string): string {
   const trimmed = title === null ? "" : title.trim();
   if (trimmed === "") {
@@ -103,7 +91,7 @@ export function mapZoteroReferenceToItem(
   const publicationTitle = stringField(data, "publicationTitle") ?? null;
   const creators = creatorNames(data["creators"]);
   const tags = tagNames(data["tags"]);
-  const collections = collectionKeys(data["collections"]);
+  const collections = nonEmptyTextsIn(data["collections"]);
 
   const dateModified = parseIsoMs(data["dateModified"]);
   const dateAdded = parseIsoMs(data["dateAdded"]);

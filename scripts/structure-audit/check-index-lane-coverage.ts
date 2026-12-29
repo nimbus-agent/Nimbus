@@ -59,7 +59,7 @@ const KNOWN_BLIND_SPOTS: readonly string[] = [
     "in unmatchedItemReads is this blind spot, not a confirmed dead lane.",
   "Reads are collected only as SQL `json_extract` paths and bracket-indexed JS reads spelled " +
     '`meta["k"]` / `metadata["k"]`. Accessor-helper reads (`stringField(meta, "k")`, ' +
-    "`finiteNumberField`, `nonEmptyStringField`, `stringArrayField`, …), dotted reads (`meta.k`) " +
+    "`finiteFieldOrNull`, `textFieldOrNull`, `stringArrayField`, …), dotted reads (`meta.k`) " +
     'and reads on another receiver name (e.g. `stringField(row.metadata, "merge_commit_sha")`) ' +
     "are not in `reads` at all, so a dead key read that way is invisible to this census.",
   "Item types named in code count as reads only in a list called `...TYPES` or given as `types: [...]`, " +

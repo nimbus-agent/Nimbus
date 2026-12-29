@@ -6,6 +6,7 @@
 // as plainly as what it found: "no recommendations indexed" and "nothing classified as waste" are
 // different answers. Nothing here deletes, queues or proposes anything.
 import type { Database } from "bun:sqlite";
+import { finiteFieldOrNull, textFieldOrNull } from "../util/json-values.ts";
 import {
   COST_ALLOCATION_TYPE,
   COST_RECOMMENDATION_TYPE,
@@ -114,10 +115,6 @@ function parseMeta(text: string | null): Record<string, unknown> {
   }
 }
 
-const str = (m: Record<string, unknown>, k: string): string | null => {
-  const v = m[k];
-  return typeof v === "string" && v !== "" ? v : null;
-};
 /** A vendor documentation link, kept only when it is a plain http(s) URL. */
 function httpUrlOrNull(v: string | null): string | null {
   if (v === null) return null;
@@ -129,33 +126,32 @@ function httpUrlOrNull(v: string | null): string | null {
   }
 }
 
-const num = (m: Record<string, unknown>, k: string): number | null => {
-  const v = m[k];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-};
-
 /** A candidate from one row; `not_waste` when it is no waste, null when it is another kind. */
 function toCandidate(row: Row, kind: WasteKind | undefined): WasteCandidate | "not_waste" | null {
   const m = parseMeta(row.metadata);
   const title = row.title ?? "";
-  const recommendationType = str(m, "recommendationType");
-  const cls = classifyWaste({ recommendationType, category: str(m, "category"), title });
+  const recommendationType = textFieldOrNull(m, "recommendationType");
+  const cls = classifyWaste({
+    recommendationType,
+    category: textFieldOrNull(m, "category"),
+    title,
+  });
   if (cls === "not_waste") return "not_waste";
   if (kind !== undefined && cls !== kind) return null;
-  const savings = num(m, "estimatedMonthlySavings");
+  const savings = finiteFieldOrNull(m, "estimatedMonthlySavings");
   return {
     itemId: row.id,
     service: row.service,
     kind: cls,
     title,
     recommendationType,
-    provider: str(m, "provider"),
-    cloudService: str(m, "cloudService"),
-    accountId: str(m, "providerAccountId"),
-    resourcesAffected: num(m, "resourcesAffected"),
+    provider: textFieldOrNull(m, "provider"),
+    cloudService: textFieldOrNull(m, "cloudService"),
+    accountId: textFieldOrNull(m, "providerAccountId"),
+    resourcesAffected: finiteFieldOrNull(m, "resourcesAffected"),
     estimatedMonthlySavings: savings !== null && savings >= 0 ? savings : null,
-    currency: str(m, "currency"),
-    documentationUrl: httpUrlOrNull(str(m, "documentationUrl")),
+    currency: textFieldOrNull(m, "currency"),
+    documentationUrl: httpUrlOrNull(textFieldOrNull(m, "documentationUrl")),
   };
 }
 

@@ -1,4 +1,5 @@
 import { collapseWhitespace } from "../string/html-plain-text.ts";
+import { nonEmptyTextsIn } from "../util/json-values.ts";
 import { namedTags, parseIsoMs } from "./_lib/field-helpers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -146,12 +147,6 @@ export function noteTitle(html: string): string | null {
   return null;
 }
 
-function stringList(raw: unknown): string[] {
-  return Array.isArray(raw)
-    ? raw.filter((c): c is string => typeof c === "string" && c !== "")
-    : [];
-}
-
 export function mapZoteroNoteToItem(
   raw: unknown,
   ctx: ZoteroNoteMappingContext,
@@ -190,7 +185,7 @@ export function mapZoteroNoteToItem(
       // Set for a child note, `null` for a standalone note: the link a graph edge can follow later.
       parent_key: parentKey !== undefined && parentKey !== "" ? parentKey : null,
       tags: namedTags(data["tags"], "tag"),
-      collections: stringList(data["collections"]),
+      collections: nonEmptyTextsIn(data["collections"]),
       date_modified: dateModified,
       date_added: dateAdded,
     },

@@ -4,7 +4,8 @@ import type { Database } from "bun:sqlite";
 import { eventOnDay } from "../../briefing/briefing-day.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
-import { numOf, strOf } from "./briefing-meta.ts";
+import { finiteOrNull } from "../../util/json-values.ts";
+import { strOf } from "./briefing-meta.ts";
 import type { BriefingDay } from "./briefing-types.ts";
 import { selectActiveAssignedIncidents, selectAllActiveIncidents } from "./oncall-queries.ts";
 import type { OncallIncident } from "./oncall-types.ts";
@@ -69,15 +70,15 @@ function eventEntry(
   const selfResponse = meta["self_response"];
   if (status === "cancelled" || selfResponse === "declined") return null;
   // lane-census: scope=event service=apple,google_calendar,outlook
-  const startMs = numOf(meta["start_ms"]);
+  const startMs = finiteOrNull(meta["start_ms"]);
   // lane-census: scope=event service=apple,google_calendar,outlook
-  const endMs = numOf(meta["end_ms"]);
+  const endMs = finiteOrNull(meta["end_ms"]);
   if (startMs === null || endMs === null) return "notime";
   // lane-census: scope=event service=apple,google_calendar,outlook
   const allDay = meta["all_day"] === true;
   if (!eventOnDay({ startMs, endMs, allDay }, day, gatewayZone)) return null;
   // lane-census: scope=event service=apple,google_calendar,outlook
-  const attendees = numOf(meta["attendee_count"]);
+  const attendees = finiteOrNull(meta["attendee_count"]);
   return {
     id: r.id,
     title: r.title,

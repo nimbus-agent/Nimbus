@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { parseJsonObject } from "../../util/json-object.ts";
+import { finiteOrNull } from "../../util/json-values.ts";
 import { emptyBlocks, type FreeBusyWindow, markBusy } from "./free-busy-blocks.ts";
 
 /**
@@ -60,10 +61,6 @@ export function calendarReadiness(db: Database, nowMs: number): "ready" | "not_r
   return connected > 0 ? "ready" : "not_ready";
 }
 
-function num(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 /** Applies one event's metadata to the blocks; returns false when the row had no usable time. */
 function applyEvent(meta: Meta, w: FreeBusyWindow, blocks: Uint8Array): boolean {
   // lane-census: scope=event service=apple,google_calendar,outlook
@@ -71,9 +68,9 @@ function applyEvent(meta: Meta, w: FreeBusyWindow, blocks: Uint8Array): boolean 
   // lane-census: scope=event service=apple,google_calendar,outlook
   const selfResponse = meta["self_response"];
   // lane-census: scope=event service=apple,google_calendar,outlook
-  const startMs = num(meta["start_ms"]);
+  const startMs = finiteOrNull(meta["start_ms"]);
   // lane-census: scope=event service=apple,google_calendar,outlook
-  const endMs = num(meta["end_ms"]);
+  const endMs = finiteOrNull(meta["end_ms"]);
   if (startMs === null || endMs === null) return false;
   // lane-census: scope=event service=apple,google_calendar,outlook
   const allDay = meta["all_day"] === true;

@@ -6,6 +6,7 @@ import type {
   PrereviewTerm,
 } from "../agents/_lib/prreview-types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { finiteOrNull } from "../util/json-values.ts";
 
 /**
  * The owner's own review text and the small pure helpers of `prreview-build.ts` (Phase 10 "Automated PR
@@ -27,10 +28,6 @@ export function parseMeta(raw: string | null): Record<string, unknown> {
   } catch {
     return {};
   }
-}
-
-export function numOrNull(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 export function strOrNull(v: unknown): string | null {
@@ -95,7 +92,7 @@ export function reviewsFor(
   const out: PrereviewReviewNote[] = [];
   for (const r of rows) {
     const meta = parseMeta(r.metadata);
-    const num = numOrNull(meta["pr_number"]);
+    const num = finiteOrNull(meta["pr_number"]);
     const state = strOrNull(meta["state"])?.toUpperCase() ?? "";
     const pr = num === null ? undefined : prs.get(num);
     if (pr === undefined || !REVIEW_STATES.has(state) || r.body === null) continue;

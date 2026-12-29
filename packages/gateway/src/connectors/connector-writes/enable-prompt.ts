@@ -1,7 +1,9 @@
 // packages/gateway/src/connectors/connector-writes/enable-prompt.ts
 // The consent text for `connector.writes.enable`: exactly which writes become model-offerable.
+
+import { stringArrayOrUndefined } from "../../util/json-values.ts";
 import { modelWriteLine } from "./enable-prompt-model-lines.ts";
-import { AGENT_STATE_TEXT, SHA12, stringList } from "./enable-prompt-shared.ts";
+import { AGENT_STATE_TEXT, SHA12 } from "./enable-prompt-shared.ts";
 import { userMcpEnablePromptLines } from "./enable-prompt-user-mcp.ts";
 import { OBSIDIAN_APPEND_TOOL_ID } from "./enablement-store.ts";
 import { sanitisePreviewText } from "./preview.ts";
@@ -41,8 +43,8 @@ function obsidianScopeLines(scope: unknown): string[] | undefined {
     return lines;
   }
   const rec = typeof scope === "object" && scope !== null ? (scope as Record<string, unknown>) : {};
-  const roots = stringList(rec["roots"]);
-  const notes = stringList(rec["notes"]);
+  const roots = stringArrayOrUndefined(rec["roots"]);
+  const notes = stringArrayOrUndefined(rec["notes"]);
   const skipped = rec["skipped"];
   if (roots === undefined || notes === undefined || !Array.isArray(skipped)) return undefined;
   for (const r of roots) lines.push(`  ${sanitisePreviewText(r)}`);
@@ -144,9 +146,9 @@ function k8sScopeLines(scope: unknown): string[] | undefined {
 function iacScopeLines(scope: unknown): string[] | undefined {
   if (typeof scope !== "object" || scope === null) return undefined;
   const rec = scope as Record<string, unknown>;
-  const workdirs = stringList(rec["workdirs"]);
-  const clouds = stringList(rec["clouds"]);
-  const hosts = stringList(rec["hosts"]);
+  const workdirs = stringArrayOrUndefined(rec["workdirs"]);
+  const clouds = stringArrayOrUndefined(rec["clouds"]);
+  const hosts = stringArrayOrUndefined(rec["hosts"]);
   const envNames = rec["envNames"];
   const hostScope = rec["hostScope"];
   if (
@@ -165,7 +167,7 @@ function iacScopeLines(scope: unknown): string[] | undefined {
   for (const w of workdirs) lines.push(`  ${sanitisePreviewText(w)}`);
   lines.push(IAC_CODE_LINE);
   for (const c of clouds) {
-    const names = stringList((envNames as Record<string, unknown>)[c]);
+    const names = stringArrayOrUndefined((envNames as Record<string, unknown>)[c]);
     if (names === undefined) return undefined;
     lines.push(
       `Credential for ${sanitisePreviewText(c)} (environment variable names): ${names.map(sanitisePreviewText).join(", ")}`,

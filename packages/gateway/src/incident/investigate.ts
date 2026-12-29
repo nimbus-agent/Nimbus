@@ -3,6 +3,7 @@ import { connectedSyncTime } from "../db/connector-connected.ts";
 
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { parseJsonObject } from "../util/json-object.ts";
+import { finiteOrNull } from "../util/json-values.ts";
 import type { ActionEventKind } from "./action-links.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { getById, type RecordRow } from "./incident-store.ts";
@@ -154,11 +155,9 @@ type ItemRow = {
 };
 
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-const numOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
 /** Sentry reports `count` as a decimal string. */
 const countOf = (v: unknown): number | null =>
-  typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : numOrNull(v);
+  typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : finiteOrNull(v);
 
 function readSentry(
   db: Database,
@@ -190,7 +189,7 @@ function readSentry(
     const m = parseJsonObject(r.metadata);
     const project = m === null ? null : strOrNull(m["project"]);
     if (m === null || project === null || !projects.has(project)) continue;
-    const firstSeenMs = numOrNull(m["firstSeen"]);
+    const firstSeenMs = finiteOrNull(m["firstSeen"]);
     rows.push({
       itemId: r.id,
       title: oneLine(r.title, TITLE_MAX),
@@ -199,7 +198,7 @@ function readSentry(
       level: strOrNull(m["level"]),
       status: strOrNull(m["status"]),
       count: countOf(m["count"]),
-      userCount: numOrNull(m["userCount"]),
+      userCount: finiteOrNull(m["userCount"]),
       firstSeenMs,
       lastSeenMs: r.modified_at,
       newSinceDeploy:

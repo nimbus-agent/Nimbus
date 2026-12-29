@@ -1,5 +1,6 @@
 import { normalizeAdvisoryId } from "../security/findings/normalize.ts";
-import { parseIsoMs, pickEnum, pickStringArray } from "./_lib/field-helpers.ts";
+import { textsIn } from "../util/json-values.ts";
+import { parseIsoMs, pickEnum } from "./_lib/field-helpers.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 type Severity = "critical" | "high" | "medium" | "low";
@@ -95,7 +96,7 @@ export function mapSnykAggregatedIssueToItem(
   const severity = pickEnum<Severity>(issueData["severity"], SEVERITIES);
   const cveId = firstString(identifiers["CVE"]);
   const pkgName = stringField(row, "pkgName") ?? null;
-  const pkgVersions = pickStringArray(row["pkgVersions"]);
+  const pkgVersions = textsIn(row["pkgVersions"]);
   const fixable = fixInfo["isFixable"];
   const fixVersion = firstString(fixInfo["fixedIn"]);
   const issueType = stringField(row, "issueType") ?? null;

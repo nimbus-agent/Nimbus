@@ -1,5 +1,6 @@
 import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
-import { pickEnum, pickStringArray } from "./_lib/field-helpers.ts";
+import { finiteFieldOrNull, textsIn } from "../util/json-values.ts";
+import { pickEnum } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -19,11 +20,6 @@ export function flagUrl(baseUrl: string, projectKey: string, flagKey: string): s
   return `${base}/projects/${encodeURIComponent(projectKey)}/flags/${encodeURIComponent(flagKey)}`;
 }
 
-function numberField(row: Record<string, unknown>, key: string): number | null {
-  const v = row[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 function extractEnvironments(value: unknown): {
   readonly envKeys: string[];
   readonly states: Record<string, boolean>;
@@ -39,7 +35,7 @@ function extractEnvironments(value: unknown): {
   for (const k of envKeys) {
     const env = asRecord(root[k]) ?? {};
     states[k] = env["on"] === true;
-    const lm = numberField(env, "lastModified");
+    const lm = finiteFieldOrNull(env, "lastModified");
     if (lm !== null && (maxLastModified === null || lm > maxLastModified)) {
       maxLastModified = lm;
     }
@@ -63,11 +59,11 @@ export function mapLaunchDarklyFlagToItem(
   const name = stringField(row, "name") ?? null;
   const description = stringField(row, "description") ?? null;
   const kind = pickEnum<Kind>(row["kind"], KINDS);
-  const tags = pickStringArray(row["tags"]);
+  const tags = textsIn(row["tags"]);
   const maintainer = stringField(asRecord(row["_maintainer"]) ?? {}, "email") ?? null;
   const maintainerId = stringField(row, "maintainerId") ?? null;
   const variations = Array.isArray(row["variations"]) ? row["variations"].length : 0;
-  const createdAt = numberField(row, "creationDate");
+  const createdAt = finiteFieldOrNull(row, "creationDate");
   const { envKeys, states, maxLastModified } = extractEnvironments(row["environments"]);
 
   const modifiedAt = maxLastModified ?? createdAt ?? ctx.syncedAt;

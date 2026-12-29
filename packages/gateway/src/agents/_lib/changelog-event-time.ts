@@ -1,3 +1,5 @@
+import { finiteFieldOrNull } from "../../util/json-values.ts";
+
 /**
  * Per-category event time, and whether it is a real event timestamp or the index's own
  * last-touch column.
@@ -15,16 +17,9 @@ export type EventTime = { readonly atMs: number; readonly source: "event" | "ind
 
 type Extractor = (meta: Record<string, unknown>, modifiedAt: number) => EventTime | null;
 
-function numberField(meta: Record<string, unknown>, key: string): number | null {
-  const v = meta[key];
-  // Re-checked here rather than trusted from SQL: this is connector-written metadata, and a
-  // string in this position would compare by SQLite's type ordering rather than numerically.
-  return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
 function eventField(key: string): Extractor {
   return (meta) => {
-    const at = numberField(meta, key);
+    const at = finiteFieldOrNull(meta, key);
     return at === null ? null : { atMs: at, source: "event" };
   };
 }
@@ -47,7 +42,7 @@ const incidentResolved: Extractor = (meta, modifiedAt) => {
   if (meta["status"] !== "resolved") return null;
   // The provider's own resolution time when the row has it (Phase 10 IC2); else the legacy last-touch
   // clock, labelled `index`.
-  const at = numberField(meta, "resolved_at_ms");
+  const at = finiteFieldOrNull(meta, "resolved_at_ms");
   return at === null ? { atMs: modifiedAt, source: "index" } : { atMs: at, source: "event" };
 };
 
