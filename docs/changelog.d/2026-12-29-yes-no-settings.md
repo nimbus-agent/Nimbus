@@ -1,4 +1,0 @@
-- **2026-12-29: a yes/no setting with another value is no longer passed over in silence (`nimbus config set`, `config.validate`, `nimbus doctor`).**
-  What changed: `nimbus config set llm.enforce_air_gap yes` said "Updated", `nimbus doctor` said "Config: valid", and the air gap stayed off, because the Gateway reads only `true` and `false` and keeps the default for anything else. `config set` now refuses such a value and writes nothing. `config validate` and `doctor` warn about one that stands in `nimbus.toml` or in the active profile's file; they name the setting, never its value.
-  Stated bounds: only yes/no settings are checked. Wrong numbers and names are not. The Gateway still starts with the default.
-  Who must act: anyone who set a yes/no setting to something other than `true` or `false`. Run `nimbus doctor`; it names the setting.
