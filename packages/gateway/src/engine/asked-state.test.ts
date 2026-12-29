@@ -15,6 +15,12 @@ describe("askedState", () => {
     ["which were Merged", "merged"],
     ["closed issues", "closed"],
     ["open or closed?", undefined],
+    ["which tickets are In Progress", "in progress"],
+    ["my in-progress tickets", "in progress"],
+    ["open or in progress tickets", "open"],
+    ["in progress or closed", undefined],
+    ["not in progress", undefined],
+    ["what did we write in progress reports?", undefined],
     ["the open-source policy", undefined],
     ["read docs/open.md", undefined],
     ["who opened it", undefined],
@@ -42,12 +48,13 @@ test("state words leave the search text, quoted ones stay", () => {
 });
 
 describe("isInState and stateCondition", () => {
-  const CASES: readonly [string | null, readonly AskedState[], known: boolean][] = [
-    ['{"state":"open"}', ["open"], true],
+  /** What is stored, the states it is in, whether a state is known, and states it says nothing about. */
+  const CASES: readonly [string | null, readonly AskedState[], boolean, AskedState[]?][] = [
+    ['{"state":"open"}', ["open"], true, ["in progress"]],
     ['{"state":"merged"}', ["merged"], true],
     ['{"state":"closed","status_category":"todo"}', ["closed"], true],
     ['{"status_category":"todo"}', ["open"], true],
-    ['{"status_category":"in_progress"}', ["open"], true],
+    ['{"status_category":"in_progress"}', ["open", "in progress"], true],
     ['{"status_category":"done"}', ["closed"], true],
     ['{"status_category":"canceled"}', ["closed"], true],
     ['{"status_category":"unknown"}', [], false],
@@ -55,12 +62,13 @@ describe("isInState and stateCondition", () => {
     ["not json", [], false],
     [null, [], false],
   ];
-  test.each(CASES)("%s", (metadata, states, known) => {
+  test.each(CASES)("%s", (metadata, states, hasState, silentOn = []) => {
     const db = new Database(":memory:");
     db.run("CREATE TABLE item (metadata TEXT)");
     db.query("INSERT INTO item VALUES (?)").run(metadata);
     const parsed = metadata?.startsWith("{") ? JSON.parse(metadata) : undefined;
-    for (const state of ["open", "closed", "merged"] as const) {
+    for (const state of ["open", "in progress", "closed", "merged"] as const) {
+      const known = hasState && !silentOn.includes(state);
       const c = stateCondition(state);
       const found = db.query(`SELECT 1 FROM item WHERE ${c.sql}`).all(...c.params).length > 0;
       expect(found).toBe(states.includes(state));
