@@ -110,13 +110,13 @@ function opensUnderscore(text: string, at: number): boolean {
   return (at === 0 || /[\s("'*]/u.test(text[at - 1] ?? "")) && text[at + 1] !== "_";
 }
 
-/** Not after a space, for `*` not a part of `**`, and for `_` at the end of a word. */
+/** Not after a space, for `*` not a part of `**`, and for `_` at the end of a word, address or path. */
 function closes(text: string, marker: string, at: number): boolean {
   if (marker === "_") {
     return (
       text[at] === "_" &&
       !/[\s_]/u.test(text[at - 1] ?? "") &&
-      !/[\p{L}\p{N}_]/u.test(text[at + 1] ?? "")
+      !/[\p{L}\p{N}_@/\\]/u.test(text[at + 1] ?? "")
     );
   }
   const lone = marker.length === 2 || (text[at - 1] !== "*" && text[at + 1] !== "*");
@@ -149,7 +149,12 @@ function emphasisAt(scan: Scan, at: number): Token | null {
   const single = scan.text[at] === "_" ? "_" : "*";
   const marker = scan.text.startsWith("**", at) ? "**" : single;
   const first = scan.text[at + marker.length];
-  if (first === undefined || first === " " || first === "*" || scan.dead.has(marker)) {
+  if (
+    first === undefined ||
+    first === " " ||
+    (first === "*" && single === "*") ||
+    scan.dead.has(marker)
+  ) {
     return null;
   }
   const close = closerAt(scan, marker, at + marker.length);

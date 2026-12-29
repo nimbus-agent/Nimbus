@@ -63,6 +63,8 @@ export type TuiAction =
   | { type: "note"; text: string }
   | { type: "cancel" }
   | { type: "disconnect" }
+  /** The gateway answered the question with an error: the connection is fine. */
+  | { type: "refused"; text: string }
   | { type: "reconnect" }
   | {
       type: "header-info";
@@ -390,6 +392,7 @@ const REDUCERS: Reducers = {
   note: (s, a) => append(s, { kind: "error", text: a.text }),
   cancel: (s) => cancel(s),
   disconnect: (s) => disconnect(s),
+  refused: (s, a) => endRun(append(flushLive(s), { kind: "error", text: a.text })),
   reconnect: (s) => (s.mode === "disconnected" ? { ...s, mode: connectedMode(s) } : s),
   "header-info": (s, a) => headerInfo(s, a),
   "header-due": (s) => withHeader(s),

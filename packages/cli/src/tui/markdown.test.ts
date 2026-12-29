@@ -48,6 +48,9 @@ describe("renderMarkdown", () => {
     const line = "_Status in the index: my_shop#1 is open (GitHub)._";
     expect(renderMarkdown(line, null)).toEqual([[{ text: line.slice(1, -1), italic: true }]]);
     expect(plain(renderMarkdown("say (_this_), **_that_**", null))).toEqual(["say (this), that"]);
+    expect(renderMarkdown("_**both**_", null)).toEqual([
+      [{ text: "both", bold: true, italic: true }],
+    ]);
   });
 
   test("a marker without its partner stays as text", () => {
@@ -57,6 +60,8 @@ describe("renderMarkdown", () => {
       "my_file_name and __init__",
       "_open",
       "_open_file",
+      "_user_@example.test",
+      "_tests_/unit",
       "https://x.test/_a_/b",
       "a _ b _ c",
       "a `tick",
