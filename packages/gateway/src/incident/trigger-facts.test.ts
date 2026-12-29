@@ -68,9 +68,7 @@ describe("trigger sources", () => {
 
   test("who calls somebody, who watches, and what is only a signal", () => {
     expect(servicesOfClass("paging")).toEqual(["pagerduty", "jira"]);
-    expect(new Set(servicesOfClass("monitoring"))).toEqual(
-      MONITORING_SERVICES as ReadonlySet<TriggerService>,
-    );
+    expect(servicesOfClass("monitoring")).toEqual([...MONITORING_SERVICES] as TriggerService[]);
     expect(triggerClassOf("sentry")).toBe("signal");
     expect(servicesOfClass("signal")).toEqual(["sentry", "montecarlo", "bigeye"]);
   });
@@ -296,7 +294,7 @@ describe("triggerFacts over the real writers", () => {
 
 describe("qualifies", () => {
   test("Prometheus: what calls somebody by default, and `severities` replaces it", () => {
-    expect(new Set(qualifyingLabels("prometheus", NONE))).toEqual(SEVERE_ALERT_SEVERITIES);
+    expect(qualifyingLabels("prometheus", NONE)).toEqual([...SEVERE_ALERT_SEVERITIES]);
     const labels = qualifyingLabels("prometheus", { ...NONE, severities: ["Warning"] });
     expect(labels).toEqual(["warning"]);
   });
