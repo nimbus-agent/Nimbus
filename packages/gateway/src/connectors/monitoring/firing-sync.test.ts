@@ -197,3 +197,139 @@ test("a tool that cannot say whether an alert is muted leaves what it said befor
   }
   expect(seen).toEqual(["unknown", "yes", "yes", "no", "no"]);
 });
+
+describe("a tool that also says what happened since the last look", () => {
+  /** Fired from and to these minutes, each time with a point every 20 minutes. */
+  function past(
+    times: readonly (readonly [number, number])[],
+    muted: MuteState = "no",
+  ): FiringAlert {
+    const points = times.flatMap(([from, to]) => {
+      const minutes = [];
+      for (let m = from; m < to; m += 20) minutes.push(m);
+      return [...minutes, to].map((m) => [T + m * MIN, 1] as const);
+    });
+    return {
+      keyHash: alertKeyHash(KEY),
+      sinceMs: points[0]?.[0] ?? T,
+      sinceKnown: true,
+      series: { key: KEY, points },
+      summary: "too many errors",
+      muted,
+    };
+  }
+  function looking() {
+    const { ctx, metas } = world();
+    return {
+      look: (from: number, now: number, firing: FiringAlert[], marks = READ) =>
+        storeFiringAlerts(ctx, "grafana", {
+          firing,
+          marks,
+          nowMs: T + now * MIN,
+          fromMs: T + from * MIN,
+        }),
+      seen: () =>
+        metas().map((m) => [
+          m["status"],
+          (Number(m["opened_at_ms"]) - T) / MIN,
+          m["opened_exact"],
+          m["baseline"],
+        ]),
+      metas,
+    };
+  }
+
+  test("one that began and ended in between is stored with its times and its mute", () => {
+    const { look, metas } = looking();
+    look(0, 120, [past([[10, 50]], "yes")]);
+    expect(metas()).toHaveLength(1);
+    expect(metas()[0]).toMatchObject({
+      status: "closed",
+      opened_at_ms: T + 10 * MIN,
+      opened_exact: true,
+      closed_at_ms: T + 50 * MIN,
+      muted: "yes",
+      baseline: false,
+    });
+  });
+
+  test("two times 40 minutes apart are two alerts, 20 minutes apart one", () => {
+    const two = looking();
+    two.look(0, 200, [
+      past([
+        [10, 20],
+        [60, 70],
+      ]),
+    ]);
+    expect(two.seen()).toEqual([
+      ["closed", 10, true, false],
+      ["closed", 60, true, false],
+    ]);
+    const one = looking();
+    one.look(0, 200, [
+      past([
+        [10, 20],
+        [40, 70],
+      ]),
+    ]);
+    expect(one.seen()).toEqual([["closed", 10, true, false]]);
+  });
+
+  test("the stored one goes on when it came back within 30 minutes, long before this look", () => {
+    const { look, seen, metas } = looking();
+    look(0, 10, [past([[1, 10]])]);
+    look(12, 20, []);
+    look(12, 300, [past([[35, 60]])]);
+    expect(seen()).toEqual([["closed", 1, true, false]]);
+    expect(metas()[0]?.["closed_at_ms"]).toBe(T + 60 * MIN);
+  });
+
+  test("an open one that ended and began again two hours later is two", () => {
+    const { look, seen } = looking();
+    look(0, 10, [past([[1, 10]])]);
+    look(5, 300, [
+      {
+        ...past([
+          [5, 60],
+          [180, 300],
+        ]),
+        sinceKnown: false,
+      },
+    ]);
+    expect(seen()).toEqual([
+      ["closed", 1, true, false],
+      ["open", 180, true, false],
+    ]);
+  });
+
+  test("the first read leaves out what was over, and what fired from before the time asked about", () => {
+    const { look, seen } = looking();
+    look(
+      0,
+      600,
+      [
+        {
+          ...past([
+            [0, 120],
+            [590, 600],
+          ]),
+          sinceKnown: false,
+        },
+      ],
+      NEW,
+    );
+    expect(seen()).toEqual([
+      ["closed", 0, false, true],
+      ["open", 590, true, false],
+    ]);
+    const other = looking();
+    other.look(0, 600, [past([[100, 300]])], NEW);
+    expect(other.seen()).toEqual([["closed", 100, true, true]]);
+  });
+
+  test("over for five minutes at the first read still counts as firing", () => {
+    const { look, seen } = looking();
+    look(0, 600, [past([[560, 595]])], NEW);
+    expect(seen()).toEqual([["open", 560, true, false]]);
+  });
+});

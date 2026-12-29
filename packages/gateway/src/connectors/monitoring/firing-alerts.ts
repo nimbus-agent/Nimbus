@@ -8,7 +8,7 @@ import { isSuppressed, isUnprocessed } from "./alert-mutes.ts";
 
 export type FiringAlert = {
   readonly keyHash: string;
-  /** When the first of its instances began; this moment when the tool does not say. */
+  /** When the first of its instances began; the first moment known of when the tool does not say. */
   readonly sinceMs: number;
   readonly sinceKnown: boolean;
   readonly series: AlertSeries;
