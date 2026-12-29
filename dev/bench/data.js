@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798570371227,
+  "lastUpdate": 1798571409592,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "bc2824a314d4c5cc693283f6a148bab04c95fe33",
-          "message": "chore: release main (#2182)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.18.0</summary>\n\n##\n[11.18.0](https://github.com/nimbus-agent/Nimbus/compare/v11.17.0...v11.18.0)\n(2026-11-27)\n\n\n### Features\n\n* **connectors:** issue, label, assignee and review write rows and\nconnectors 0.19.0\n([#2181](https://github.com/nimbus-agent/Nimbus/issues/2181))\n([f6e040c](https://github.com/nimbus-agent/Nimbus/commit/f6e040c940bc94f7051f14245ace9696b2d4e5ba))\n* scheduled cost reports post under a standing rule (Phase 7, slice 4)\n([#2183](https://github.com/nimbus-agent/Nimbus/issues/2183))\n([c10bd98](https://github.com/nimbus-agent/Nimbus/commit/c10bd98894b449863b33e35f94173d414089fcd8))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-27T07:38:59Z",
-          "tree_id": "1515f7b16e6ed77a948b7ca90c79df7c320b560c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/bc2824a314d4c5cc693283f6a148bab04c95fe33"
-        },
-        "date": 1795765587222,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.86161505000126,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.05071464999892,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 231.2937649999996,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0c9eb6ba665e5d9e778e767d437abe840f5f9ac1",
+          "message": "fix(federation): nimbus lan peers works with a paired gateway (#2869)\n\nFound while two real gateways asked each other questions.\n\n- `nimbus lan peers` crashed as soon as one gateway was paired: `lan.listPeers` answered with the database's column names, the command reads `peerId` and `writeAllowed`. The gateway now answers with those names, and leaves out the key and the address. The old test only checked that the answer was a list.\n- `docs/cli/team.md` said `--standing` keeps a grant across sessions. Every grant stays until it is revoked; `--standing` means the peer's queries are answered without asking the owner. The text says so now.\n- Its example used the role `reader`, which does not exist. The refusal and the usage text now name the roles.\n\nTested: the new test against the real index, and both commands in a running gateway with a paired peer.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T21:01:55+02:00",
+          "tree_id": "fa1965de11d58d6e7d6f73f6ae5b4c5cc061e294",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0c9eb6ba665e5d9e778e767d437abe840f5f9ac1"
+        },
+        "date": 1798571402140,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 231.3421099499952,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 228.11233769999816,
             "unit": "ms"
           }
         ]
