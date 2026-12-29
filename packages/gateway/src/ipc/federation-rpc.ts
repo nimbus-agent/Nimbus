@@ -185,7 +185,7 @@ export async function dispatchFederationRpc(
       );
     },
     // Asker-side: the team-wide merged federation audit. Local-only entrypoint.
-    "team.auditMerged": async (p) => mergedTeamAudit(ctx, asRecord(p)),
+    "team.auditMerged": (p) => mergedTeamAudit(ctx, asRecord(p)),
     "federation.consentRespond": (p) => {
       const rec = asRecord(p);
       const requestId = requireString(rec, "requestId");
@@ -256,9 +256,9 @@ export async function dispatchFederationRpc(
       return servePolicy(new PolicyStore(ctx.db));
     },
     // Asker-side: each of these looks up a paired peer and sends over the wire (see asker.ts).
-    "federation.ask": async (p) => askNamespace(ctx, asRecord(p)),
-    "federation.askExpertise": async (p) => askExpertise(ctx, asRecord(p)),
-    "federation.askInvoke": async (p) => askInvoke(ctx, asRecord(p)),
+    "federation.ask": (p) => askNamespace(ctx, asRecord(p)),
+    "federation.askExpertise": (p) => askExpertise(ctx, asRecord(p)),
+    "federation.askInvoke": (p) => askInvoke(ctx, asRecord(p)),
     // Anchor-side: a teammate asks the trust anchor to run a named team-vault tool. The secret is
     // injected inside teamVault.runTool (never in this scope); I19 gate enforces RBAC + quorum.
     // SECURITY (I17/R1): `peerId` here is NOT trusted from the request body. The LAN transport
@@ -333,9 +333,9 @@ export async function dispatchFederationRpc(
       return { ok: true, matched: delegatedApprovalBroker.respond(requestId, rec["approved"]) };
     },
     // Delegate-side: a colleague asks the person here to decide for them (I20).
-    "federation.requestApproval": async (p) => decideForPeer(ctx, asRecord(p)),
+    "federation.requestApproval": (p) => decideForPeer(ctx, asRecord(p)),
     // Answerer-side GDPR purge (Slice 4, spec D11): the LOCAL operator approves before anything is deleted.
-    "federation.purge": async (p) => purgeForPeer(ctx, asRecord(p)),
+    "federation.purge": (p) => purgeForPeer(ctx, asRecord(p)),
     // Asker-side: re-forward an existing signed share to a peer (Slice 8d, I27 second chokepoint); the
     // owner's share.publish approval is mandatory and fail-closed (forwardShare handles it). Local-only entrypoint — federation.shareForward is FORBIDDEN_OVER_LAN (I5, mirrors federation.ask).
     "federation.shareForward": async (p, ctx) => {

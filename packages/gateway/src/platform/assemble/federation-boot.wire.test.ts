@@ -64,6 +64,21 @@ function signedShare(): ShareFile {
   return buildShareFile(body, Buffer.from(seed).toString("base64"), pubkeyB64);
 }
 
+/** B's identity boots after its federation did, with a sign-in that is valid now. */
+function signIn(): IdentityStore {
+  const store = new IdentityStore(w.db);
+  store.upsertSession({
+    issuer: ISSUER,
+    externalId: "ext-1",
+    email: null,
+    validatedAt: 1,
+    expiresAt: Date.now() + 60_000,
+    status: "active",
+  });
+  w.holder.current = { store, issuer: ISSUER, graceSeconds: 0 } as unknown as IdentityRef;
+  return store;
+}
+
 async function until(cond: () => boolean): Promise<void> {
   const start = Date.now();
   while (!cond() && Date.now() - start < 5000) await new Promise((r) => setTimeout(r, 20));
@@ -119,6 +134,24 @@ describe("delegated approval (I20): this gateway answers an owner's routed reque
     const question = { source: "delegated", peerId, actionType: "slack.message.post" };
     expect(questions).toMatchObject([question, question]);
     expect(w.auditTypes("hitl.delegate.answered")).toHaveLength(2);
+  });
+
+  test("while the sign-in here is invalid nobody is asked, and the owner is not told why", async () => {
+    await w.bootB(true);
+    await w.pairA();
+    let asked = 0;
+    delegatedApprovalBroker.setBroadcast((_method, question) => {
+      asked += 1;
+      delegatedApprovalBroker.respond((question as { requestId: string }).requestId, true);
+    });
+    const ask = () => w.call("federation.requestApproval", { actionType: "slack.message.post" });
+    const refused = "ERR_DELEGATE_UNAVAILABLE: this gateway cannot decide for you now";
+    await expect(ask()).rejects.toThrow(refused); // the identity has not booted yet
+    const store = signIn();
+    expect(await ask()).toEqual({ approved: true, outcome: "answered" });
+    store.setSessionStatus(ISSUER, "expired");
+    await expect(ask()).rejects.toThrow(refused);
+    expect(asked).toBe(1);
   });
 });
 
@@ -312,17 +345,7 @@ describe("inbound preflight (I24) and the operator-validity guard (I18)", () => 
     expect(await ask()).toEqual({ kind: "error", error: "no_grant" });
     expect(approvals).toEqual([]);
 
-    // The identity boots after federation did; the guard reads the w.holder per call.
-    const store = new IdentityStore(w.db);
-    store.upsertSession({
-      issuer: ISSUER,
-      externalId: "ext-1",
-      email: null,
-      validatedAt: 1,
-      expiresAt: Date.now() + 60_000,
-      status: "active",
-    });
-    w.holder.current = { store, issuer: ISSUER, graceSeconds: 0 } as unknown as IdentityRef;
+    const store = signIn(); // the guard reads the holder at each call
     expect(await ask()).toEqual({ kind: "error", error: "denied" });
     expect(approvals).toHaveLength(1);
 
