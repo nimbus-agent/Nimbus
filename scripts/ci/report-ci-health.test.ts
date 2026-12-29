@@ -45,6 +45,9 @@ describe("verdictOf", () => {
     [["failure", "skipped"], red("job-0")],
     [["cancelled", "skipped"], red("job-0")],
     [["success", "failure", "cancelled"], red("job-1", "job-2")],
+    // GitHub gave up on a job that waited too long for a computer: nothing was tested.
+    [["abandoned", "skipped"], red("job-0 (no computer was free: run it again)")],
+    [["failure", "abandoned"], red("job-0", "job-1 (no computer was free: run it again)")],
   ] as Array<[string[], Verdict]>)("%p is %p", (results, verdict) => {
     expect(verdictOf(needs(...results))).toEqual(verdict);
   });
