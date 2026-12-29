@@ -182,6 +182,7 @@ bun run audit:dead-code                 # knip unused exports / orphan files (D7
 bun run audit:duplication               # jscpd token duplication (D6)
 bun run audit:exclusion-parity               # sonar.coverage.exclusions <-> local registry drift check
 bun run audit:any                       # D8 any-count print
+bun run audit:copied-functions          # no new copy of a function in another file of the package (--update after a clean-up)
 bun run audit:file-size                 # new files < 500 lines; baseline files never grow (--update after a split)
 bun run audit:split-privacy             # a split folder X/ is imported only via its facade X.ts, its own folder and tests
 bun run audit:invariants                # static invariant complement D10–D59 (spawn rule, vault-key allow-list, SQL writes, federation/identity/team-vault gates, policy, chatops, preflight, tribal, connector writes, share, egress dispatch chokepoint, exec runConfined, computer-use actuation/driver/lane, remote-VLM constructor + media_grant table, fleet and push ClientKinds, extension self-role sentinel + run-grant table + grant writers (D33(a)–(c)), toolgen brokered-fetch literal/generated-manifest/vault-key-prefix confinement, full-SQLite init before any bun:sqlite Database construction, listener-registry registration, and D25's hidden connector spawns) — derive the range from `check-nimbus-invariants.ts`; see CLAUDE.md § Security Invariants

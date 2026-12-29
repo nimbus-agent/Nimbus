@@ -70,6 +70,7 @@
     "audit:duplication": "bunx jscpd packages",
     "audit:exclusion-parity": "bun scripts/coverage-floor/check-exclusion-parity.ts",
     "audit:any": "bun scripts/structure-audit/count-any-usage.ts",
+    "audit:copied-functions": "bun scripts/structure-audit/check-copied-functions.ts",
     "audit:file-size": "bun scripts/structure-audit/check-file-size.ts",
     "audit:split-privacy": "bun scripts/structure-audit/check-split-folder-privacy.ts",
     "audit:invariants": "bun scripts/structure-audit/check-nimbus-invariants.ts --binary-only",
