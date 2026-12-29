@@ -3,8 +3,8 @@
  * caller-directed code on the trust anchor is refused at the invoke gate.
  *
  * `CONNECTOR_CODE_EXECUTION_TOOL_IDS` is a hand-maintained list, and nothing upstream marks a tool
- * as running code: `iac_terraform_plan` and `iac_pulumi_preview` are plain READ registrations that
- * evaluate the directory a caller names. So this checks the list against the INSTALLED connectors
+ * as running code: `iac_terraform_plan` changes nothing and was once registered as a plain read, yet
+ * it evaluates the directory a caller names. So this checks the list against the INSTALLED connectors
  * package in both directions. Every listed id must still be registered there (a rename cannot leave
  * the list naming nothing). And every connector that can start a process or evaluate code at all —
  * derived from its source, see `./testing/connector-process-spawns.ts` — must appear in the review
@@ -132,7 +132,7 @@ const REVIEWED_PROCESS_CONNECTORS: Readonly<
       "iac_cloudformation_changesets_list",
       "iac_cloudformation_stack_get",
     ],
-    why: "every other tool hands terraform or pulumi a caller-named directory, which evaluates its code (the plan, the destroy plan, `show -json` and, as a write, the init are refused as code execution); the three CloudFormation reads are fixed `aws cloudformation describe-stacks`, `list-change-sets` and `describe-change-set` calls whose caller values (stack name, change-set name or ARN) are `awsCliArg`-guarded flag values (aws → native .exe); the change-set prepare tool is refused as a prepare tool",
+    why: "every other tool takes a caller-named directory: terraform evaluates its code (the plan, the destroy plan, `show -json` and, as a write, the init are refused as code execution), and the Pulumi up is always refused by the connector itself; the three CloudFormation reads are fixed `aws cloudformation describe-stacks`, `list-change-sets` and `describe-change-set` calls whose caller values (stack name, change-set name or ARN) are `awsCliArg`-guarded flag values (aws → native .exe); the change-set prepare tool is refused as a prepare tool",
   },
   kubernetes: {
     reads: ["k8s_deployment_get", "k8s_deployment_list", "k8s_event_list", "k8s_pod_list"],
@@ -315,12 +315,10 @@ describe("I26 code-execution sync guard — guarding the guard", () => {
     expect(new Set(tools).size).toBe(tools.length);
   });
 
-  test("the iac connector is in it, and its two code-executing reads with it", () => {
+  test("the iac connector is in it, and its Terraform plan with it", () => {
     // The finding this guard exists for: if the scan stopped seeing iac, the review would be moot.
     const iac = SCAN.connectors.find((c) => c.id === "iac");
-    expect(iac?.toolIds).toEqual(
-      expect.arrayContaining(["iac_terraform_plan", "iac_pulumi_preview"]),
-    );
+    expect(iac?.toolIds).toContain("iac_terraform_plan");
   });
 
   test("every listed id is refused bare and namespaced, at any depth", () => {

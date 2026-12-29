@@ -8,9 +8,10 @@ describe("I27 — outbound share gated by share.publish HITL action", () => {
 
   // Replay executes tool calls named by an untrusted share file against the owner's live
   // credentialed mesh, so the read-only classifier is a security boundary and not a convenience.
-  // It classifies by NAME: `iac_pulumi_preview` once matched the `preview` verb, and it runs
-  // `pulumi preview --cwd <caller-supplied directory>`, which EVALUATES the stack program there.
-  // Re-adding any verb that a process-spawning tool can carry reopens that path.
+  // It classifies by NAME: `iac_pulumi_preview` (a tool until connectors 0.40.0) once matched the
+  // `preview` verb, and it ran `pulumi preview --cwd <caller-supplied directory>`, which EVALUATES
+  // the stack program there. Re-adding any verb that a process-spawning tool can carry reopens that
+  // path, so the name stays in this list.
   test("the replay read-only classifier admits no process-spawning tool", async () => {
     const { isReadOnlyToolId } = await import("../share/read-tool-registry.ts");
     for (const id of [

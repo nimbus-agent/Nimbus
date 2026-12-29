@@ -4,7 +4,7 @@
  * Reads the INSTALLED `@nimbus-dev/connectors` source as TEXT (never importing it — the gateway's one
  * import from that package is `setConnectorMode`) and answers two questions: which connectors can
  * start a process or evaluate code on the machine that runs them, and which tool ids each of those
- * registers. A tool that runs caller-directed code (`iac_terraform_plan`, `iac_pulumi_preview`) can
+ * registers. A tool that runs caller-directed code (such as `iac_terraform_plan`) can
  * only live in such a connector, so the guard requires every tool of every one of them to be
  * classified — refused at the federated door, or reviewed — and a connector that newly gains the
  * capability fails the guard until someone has looked at it.

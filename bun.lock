@@ -44,7 +44,7 @@
     },
     "packages/cli": {
       "name": "@nimbus/cli",
-      "version": "12.24.0",
+      "version": "12.25.1",
       "bin": {
         "nimbus": "./dist/nimbus",
       },
@@ -81,11 +81,11 @@
     },
     "packages/gateway": {
       "name": "@nimbus/gateway",
-      "version": "12.24.0",
+      "version": "12.25.1",
       "dependencies": {
         "@mastra/core": "^1.85.0",
         "@mastra/mcp": "^2.10.0",
-        "@nimbus-dev/connectors": "^0.39.4",
+        "@nimbus-dev/connectors": "^0.40.0",
         "@nimbus-dev/registry-format": "workspace:*",
         "@nimbus-dev/sdk": "^4.2.0",
         "@noble/hashes": "^2.4.0",
@@ -135,7 +135,7 @@
     },
     "packages/ui": {
       "name": "@nimbus/ui",
-      "version": "12.24.0",
+      "version": "12.25.1",
       "dependencies": {
         "@tauri-apps/api": "^2.12.5",
         "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
@@ -623,7 +623,7 @@
 
     "@nimbus-dev/client": ["@nimbus-dev/client@0.35.0", "", { "dependencies": { "@nimbus-dev/sdk": "^4.2.0" } }, "sha512-V1wHit3PRVnzA1+g7tgOuBFOA1Ha+caeQNrURK77biUJwChJ0AyAiZsEbLuBUmIqY1+QAcyF0iOSSH+k7PQbUw=="],
 
-    "@nimbus-dev/connectors": ["@nimbus-dev/connectors@0.39.4", "", { "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "@nimbus-dev/sdk": "^2.3.0", "@types/nodemailer": "^8.0.2", "zod": "^4.6.7" }, "optionalDependencies": { "hyparquet": "^1.33.1", "imapflow": "^2.12.2", "nodemailer": "^10.6.1", "tsdav": "^2.5.1" }, "bin": { "nimbus-connector": "standalone/src/bin.ts" } }, "sha512-uFQTgSGJRL8md5T2g18GHuQCIQpFuqPwle3G2D6gy39MNVspGMnNQaWPlUmUZiNpvI1RMjWDcCzYfMCnaSj6vg=="],
+    "@nimbus-dev/connectors": ["@nimbus-dev/connectors@0.40.0", "", { "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "@nimbus-dev/sdk": "^4.2.0", "@types/nodemailer": "^8.0.2", "zod": "^4.6.7" }, "optionalDependencies": { "hyparquet": "^1.33.1", "imapflow": "^2.12.2", "nodemailer": "^10.6.1", "tsdav": "^2.5.1" }, "bin": { "nimbus-connector": "standalone/src/bin.ts" } }, "sha512-e0+Q2wXL3GOs7hVgUwl2YL9nTxYwcyUhkvfEJsHNqICNJAyVXUR2zxyMRB65IjKN81ogHuZuT+G41c+JZNcW0Q=="],
 
     "@nimbus-dev/registry-format": ["@nimbus-dev/registry-format@workspace:packages/registry-format"],
 
@@ -2538,8 +2538,6 @@
     "@mastra/core/ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "@mswjs/interceptors/@open-draft/deferred-promise": ["@open-draft/deferred-promise@2.2.0", "", {}, "sha512-CecwLWx3rhxVQF6V4bAgPS5t+So2sTbPgAzafKkVizyi7tlwpcFpdFqq+wqF2OwNBmqFuu6tOyouTuxgpMfzmA=="],
-
-    "@nimbus-dev/connectors/@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
 
     "@nimbus/docs/@astrojs/check": ["@astrojs/check@0.9.12", "", { "dependencies": { "@astrojs/language-server": "^2.17.3", "chokidar": "^5.0.0", "kleur": "^4.1.5", "yargs": "^18.2.0" }, "peerDependencies": { "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "astro-check": "./bin/astro-check.js" } }, "sha512-hazpqxIfZWj2VhyPyR0pOEQ/IhFDM/2nIApL96zMXABdD8NrUKYDmhxTy7h+drTDl9MQG/Sd1ET/4amadVJUUA=="],
 

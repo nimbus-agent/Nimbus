@@ -8,15 +8,15 @@ import {
 import { isConnectorWriteToolId } from "./connector-write-registry.ts";
 
 describe("isConnectorCodeExecutionToolId (I26)", () => {
-  test("names the two reads that evaluate a caller-named directory, bare and namespaced", () => {
+  test("names the plans that evaluate a caller-named directory, bare and namespaced", () => {
     for (const id of [
       "iac_terraform_plan",
-      "iac_pulumi_preview",
+      "iac_terraform_show_json",
       // The key a team-credentialed session executes: `@mastra/mcp` prefixes the server.
       "iac_iac_terraform_plan",
-      "iac_iac_pulumi_preview",
+      "iac_iac_terraform_show_json",
       // Any server key, at any depth — the phase-3 bundle is one session over many servers.
-      "some_bundle_iac_iac_pulumi_preview",
+      "some_bundle_iac_iac_terraform_show_json",
     ]) {
       expect(isConnectorCodeExecutionToolId(id), id).toBe(true);
     }
@@ -93,7 +93,7 @@ describe("isConnectorCodeExecutionToolId (I26)", () => {
     const hostile = "_".repeat(200_000);
     const started = performance.now();
     expect(isConnectorCodeExecutionToolId(hostile)).toBe(false);
-    expect(isConnectorCodeExecutionToolId(`${hostile}iac_pulumi_preview`)).toBe(true);
+    expect(isConnectorCodeExecutionToolId(`${hostile}iac_terraform_plan`)).toBe(true);
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 

@@ -55,11 +55,11 @@ describe("isReadOnlyToolId — positive read-only allowlist", () => {
     expect(isReadOnlyToolId("obsidian_append_to_daily_note")).toBe(false);
   });
 
-  // SECURITY-LOAD-BEARING: `preview` reads as a read verb and is not one. `iac_pulumi_preview`
-  // runs `pulumi preview --cwd <caller-supplied directory>`, and `pulumi preview` EVALUATES the
-  // stack program in that directory — so admitting the verb let an untrusted share file reach
-  // local code execution through a list named "read-only". It is the ONLY real connector tool id
-  // ending in `_preview`, so removing the verb costs no replay coverage.
+  // SECURITY-LOAD-BEARING: `preview` reads as a read verb and is not one. `iac_pulumi_preview` (a tool
+  // until connectors 0.40.0) ran `pulumi preview --cwd <caller-supplied directory>`, and `pulumi
+  // preview` EVALUATES the stack program in that directory — so admitting the verb let an untrusted
+  // share file reach local code execution through a list named "read-only". No connector tool id ends
+  // in `_preview` today, so leaving the verb out costs no replay coverage.
   test("`preview` is NOT a read verb — it admitted a process-spawning tool", () => {
     expect(isReadOnlyToolId("iac_pulumi_preview")).toBe(false);
   });

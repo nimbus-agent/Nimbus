@@ -9,11 +9,10 @@ import { matchesBareOrNamespacedToolId } from "./namespaced-tool-id.ts";
  *
  * (1) DIRECTORY EVALUATION. The tool takes a caller-supplied `workingDirectory` and hands it to a
  * program that EVALUATES the code it finds there. Planning a Terraform configuration loads it and
- * runs its provider plugins and any `external` data source program; a Pulumi preview runs the stack
- * program itself. So `iac_terraform_plan` and `iac_pulumi_preview` — registered as READS, because
- * they change no infrastructure — still let whoever names the directory decide what code runs. The
- * iac WRITES that evaluate the same caller-named directory are listed too (the write predicate
- * refuses them first, so the gate audits them `write_forbidden`; naming them here keeps the
+ * runs its provider plugins and any `external` data source program. So `iac_terraform_plan`, which
+ * changes no infrastructure and is no write, still lets whoever names the directory decide what code
+ * runs. The iac WRITES that evaluate the same caller-named directory are listed too (the write
+ * predicate refuses them first, so the gate audits them `write_forbidden`; naming them here keeps the
  * code-execution classification true on its own, whatever happens to the write list).
  *
  * (2) WINDOWS `.cmd`-WRAPPER ARGUMENT INJECTION. A read whose caller-supplied value reaches the argv
@@ -48,13 +47,11 @@ import { matchesBareOrNamespacedToolId } from "./namespaced-tool-id.ts";
  * tool such a connector registers must be refused here, refused as a write, or reviewed.
  */
 
-/** (1) Reads and writes that evaluate the code under a caller-named directory (iac). */
+/** (1) The iac tools that evaluate the code under a caller-named directory: plans and writes. */
 export const DIRECTORY_EVALUATION_TOOL_IDS: ReadonlySet<string> = new Set([
-  // Reads that evaluate the caller-named directory.
+  // Prepare tools: each plan evaluates the caller-named directory, and `show -json` loads its
+  // provider schemas.
   "iac_terraform_plan",
-  "iac_pulumi_preview",
-  // Prepare tools (connectors 0.9.0) that load the caller-named directory's providers too: the
-  // destroy plan evaluates it like the plan, and `show -json` loads its provider schemas.
   "iac_terraform_destroy_plan",
   "iac_terraform_plan_refresh_only",
   "iac_terraform_show_json",

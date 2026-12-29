@@ -1,9 +1,9 @@
 ---
-title: Infrastructure as Code (Terraform / Pulumi / CloudFormation)
-description: Run terraform / pulumi / cloudformation plans and applies in a working directory. Opt-in.
+title: Infrastructure as Code (Terraform / CloudFormation)
+description: Run terraform and cloudformation plans and applies. Opt-in.
 ---
 
-The IaC connector exposes a small set of CLI-driven tools for `terraform`, Pulumi, and AWS CloudFormation against a caller-supplied working directory. Reads (`plan`, `preview`) are no-HITL; every state-mutating tool (`apply`, `destroy`, `up`, `deploy`) is HITL-gated. Opt-in.
+The IaC connector exposes a small set of CLI-driven tools for `terraform`, against a caller-supplied working directory, and for AWS CloudFormation. The Terraform plan and the CloudFormation reads are no-HITL; every state-mutating tool (`apply`, `destroy`, `deploy`) is HITL-gated. Pulumi is not supported: its update is always refused, and there is no preview. Opt-in.
 
 ---
 
@@ -30,7 +30,6 @@ The connector does not inherit your shell's cloud variables. A Terraform plan, i
 | `iac_cloudformation_changeset_get` | One CloudFormation change set of a stack: its status and the resource changes it would make. Parameter names only, never their values; a change set of another stack is refused. From the gateway this read runs in its own sandboxed child that reaches only the approved region's CloudFormation and STS hosts and writes nothing, so it needs `enable iac --cloud aws` with that region approved. |
 | `iac_cloudformation_changesets_list` | The change sets of a CloudFormation stack (one page, at most 100). Runs from the gateway like the change-set read above. |
 | `iac_cloudformation_stack_get` | A CloudFormation stack's status, status reason and last update time. Runs from the gateway like the change-set read above. |
-| `iac_pulumi_preview` | Run `pulumi preview` in a stack directory. Fails from the gateway today: its sandbox can read no stack directory and reach no network. |
 | `iac_terraform_plan` | Run `terraform plan` in a directory you approved with `nimbus connector writes enable iac --wave 4 --workdir <dir>`. |
 
 ## Write tools (HITL-gated)
@@ -49,8 +48,8 @@ Every tool below requires interactive consent through the Gateway HITL gate befo
 
 ## Platform notes
 
-- Requires the relevant CLI on `PATH`: **`terraform`** for the terraform tools (OpenTofu's `tofu` command is never called), **`pulumi`** for the pulumi tools, **`aws`** for the CloudFormation tools.
-- Terraform and Pulumi operations take a `workingDirectory` argument; CloudFormation operations name a stack.
+- Requires the relevant CLI on `PATH`: **`terraform`** for the terraform tools (OpenTofu's `tofu` command is never called), **`aws`** for the CloudFormation tools.
+- Terraform operations take a `workingDirectory` argument; CloudFormation operations name a stack.
 
 ## See also
 

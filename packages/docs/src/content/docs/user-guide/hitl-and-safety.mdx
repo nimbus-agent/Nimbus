@@ -69,7 +69,8 @@ previously passing build — the agent cannot trigger pipelines autonomously.
 
 Any write or destructive call against AWS (ECS, Lambda, EC2), Azure (App
 Service, AKS), GCP (Cloud Run, GKE), Kubernetes (deployments, pods, rollouts),
-or IaC tools (Terraform apply/destroy, CloudFormation deploy, Pulumi up).
+or IaC tools (Terraform apply/destroy, CloudFormation deploy). A Pulumi up is
+always refused.
 Monitoring actions that change incident state — acknowledging, silencing, or
 resolving a PagerDuty incident or alert — are also gated.
 

@@ -263,8 +263,8 @@ export async function dispatchFederationRpc(
           // execute only behind the LOCAL owner's executor HITL gate (I2); they have no over-the-wire
           // entry point.
           isWriteForbiddenToolId: isConnectorWriteOrPrepareToolId,
-          // I26: nor a connector tool that runs caller-directed code on this machine — terraform
-          // plan / pulumi preview evaluate the directory the caller names, read-registered or not.
+          // I26: nor a connector tool that runs caller-directed code on this machine — a terraform
+          // plan evaluates the directory the caller names, though it changes nothing.
           isCodeExecutionForbiddenToolId: isConnectorCodeExecutionToolId,
           // I22: the entry's connector, and the server the requested key belongs to, must each be
           // one the org policy allows. The tool runs in its own team-credentialed connector, off the

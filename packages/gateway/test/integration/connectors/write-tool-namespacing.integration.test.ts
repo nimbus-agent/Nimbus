@@ -187,17 +187,16 @@ describe("I26 — the code-execution refusal holds in the form a federated sessi
       }
     }
     // Exactly these, out of every key seven real connectors list: no bypass, and no over-blocking.
-    // The iac ten evaluate a caller-named directory (D2 added the destroy plan and `show -json`,
-    // which load the directory's providers; connectors 0.21.0 the init, which fetches and installs
-    // them); a CloudFormation change set and the Kubernetes dry run
-    // run remotely and are prepare tools, refused by the composed predicate instead; the az/gcloud reads reach a `.cmd` wrapper's
-    // argv on Windows. (azure/gcp writes are refused by the WRITE predicate, asserted above.)
+    // The iac nine take a caller-named directory. Terraform evaluates it (D2 added the destroy plan
+    // and `show -json`, which load the directory's providers; connectors 0.21.0 the init, which
+    // fetches and installs them), and the Pulumi up is always refused; a CloudFormation change set
+    // and the Kubernetes dry run run remotely and are prepare tools, refused by the composed
+    // predicate instead; the az/gcloud reads reach a `.cmd` wrapper's argv on Windows. (azure/gcp writes are refused by the WRITE predicate, asserted above.)
     expect(refused.sort()).toEqual([
       "azure_azure_aks_node_pool_get",
       "azure_azure_app_service_list",
       "gcp_gcp_cloud_run_service_list",
       "gcp_gcp_gke_workload_get",
-      "iac_iac_pulumi_preview",
       "iac_iac_pulumi_up",
       "iac_iac_terraform_apply",
       "iac_iac_terraform_apply_refresh_only",
