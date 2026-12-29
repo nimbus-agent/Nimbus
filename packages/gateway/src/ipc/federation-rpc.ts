@@ -1,6 +1,5 @@
 import { isConnectorCodeExecutionToolId } from "../connectors/connector-code-execution-tool-ids.ts";
 import { isConnectorWriteOrPrepareToolId } from "../connectors/connector-write-registry.ts";
-import { appendAuditEntry } from "../db/audit-chain.ts";
 import { delegatedApprovalBroker } from "../engine/delegated-approval-broker.ts";
 import { quorumCoordinator } from "../engine/quorum/quorum-singleton.ts";
 import { answerFederatedAuditExport } from "../federation/audit-export.ts";
@@ -43,6 +42,7 @@ import {
   peerGone,
   requireString,
 } from "./federation-rpc/context.ts";
+import { decideForPeer } from "./federation-rpc/delegate.ts";
 import { purgeForPeer } from "./federation-rpc/purge.ts";
 
 // One session-scoped consent cache per process. Shared across calls (the dispatcher is per-call).
@@ -340,39 +340,8 @@ export async function dispatchFederationRpc(
       );
       return { ok: true, matched };
     },
-    // Delegate-side: an owner routes a HITL approval to this peer (I20). `peerId` is the OWNER's
-    // forced authenticated id (I17/R1). The delegate decides locally and AUDITS its own decision on
-    // THIS gateway (so the approval is recorded in both the owner's and the delegate's logs).
-    // `outcome` tells the owner's gateway whether the delegate said no or nobody answered: after
-    // silence the owner is asked themselves.
-    "federation.requestApproval": async (p) => {
-      const rec = asRecord(p);
-      const actionType = requireString(rec, "actionType");
-      const ownerPeerId = requireString(rec, "peerId");
-      const end = {
-        ms: questionWindowMs(ctx.consentTimeoutMs, rec["waitMs"], WAY_BACK_MS),
-        gone: peerGone(ctx),
-      };
-      const verdict =
-        (await ctx.delegateApproval?.({ actionType, ownerPeerId }, end)) ?? "no_answer";
-      const approved = verdict === "approved";
-      // I4: `hitlStatus` is consent-gate-output-only — never written as approved/rejected outside
-      // `executor.gate()`. This row records the *delegate's* answer to a federated request, not a
-      // local HITL-gated action, so the row is `not_required` and the decision lives in
-      // `federationJson.decision` (the owner's own audit row carries the real gate-set hitlStatus).
-      appendAuditEntry(ctx.db, {
-        actionType: "hitl.delegate.answered",
-        hitlStatus: "not_required",
-        actionJson: JSON.stringify({ method: "federation.requestApproval", actionType }),
-        timestamp: Date.now(),
-        federationJson: JSON.stringify({
-          peer_id: ownerPeerId,
-          action_type: actionType,
-          decision: verdict === "denied" ? "rejected" : verdict,
-        }),
-      });
-      return { approved, outcome: verdict === "no_answer" ? "no_answer" : "answered" };
-    },
+    // Delegate-side: a colleague asks the person here to decide for them (I20).
+    "federation.requestApproval": async (p) => decideForPeer(ctx, asRecord(p)),
     // Answerer-side GDPR purge (Slice 4, spec D11): the LOCAL operator approves before anything is deleted.
     "federation.purge": async (p) => purgeForPeer(ctx, asRecord(p)),
     // Asker-side: re-forward an existing signed share to a peer (Slice 8d, I27 second chokepoint); the

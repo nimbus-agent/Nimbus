@@ -61,6 +61,11 @@ export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.fre
 const ACTION_TYPE_SHAPE = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*$/;
 const ACTION_TYPE_MAX_LEN = 96;
 
+/** True for the shape every executor action-type id has. Text of any other shape is not one. */
+export function isActionTypeId(s: string): boolean {
+  return s.length <= ACTION_TYPE_MAX_LEN && ACTION_TYPE_SHAPE.test(s);
+}
+
 export type ApprovalPendingKind =
   | { readonly source: "broker"; readonly method: string }
   | { readonly source: "executor"; readonly actionType: string | undefined };
@@ -71,10 +76,7 @@ export function approvalKindLabel(kind: ApprovalPendingKind): string {
     return BROKER_METHOD_LABELS[kind.method] ?? GENERIC_APPROVAL_KIND_LABEL;
   }
   const t = kind.actionType;
-  if (t === undefined || t.length > ACTION_TYPE_MAX_LEN || !ACTION_TYPE_SHAPE.test(t)) {
-    return GENERIC_APPROVAL_KIND_LABEL;
-  }
-  return t;
+  return t !== undefined && isActionTypeId(t) ? t : GENERIC_APPROVAL_KIND_LABEL;
 }
 
 export function approvalPendingBody(kind: ApprovalPendingKind): string {
