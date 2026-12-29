@@ -206,8 +206,6 @@ export type PrometheusFixture = {
   readonly muted?: MuteState;
   /** It was over, or older than a day, when the tool was read for the first time. */
   readonly baseline?: boolean;
-  /** It had stopped and fires again since then. */
-  readonly reopenedAtMs?: number;
   /** False: when it began is only a guess. */
   readonly openedExact?: boolean;
 };
@@ -236,7 +234,7 @@ export function writePrometheusAlert(
         openedExact: f.openedExact ?? true,
         lastSeenAtMs: closedAtMs ?? f.openedAtMs,
         closedAtMs,
-        reopenedAtMs: f.reopenedAtMs ?? null,
+        reopenedAtMs: null,
         instances: 1,
         previous: null,
       },

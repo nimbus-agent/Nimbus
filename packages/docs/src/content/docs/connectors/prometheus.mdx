@@ -18,7 +18,7 @@ One item stands for one time an alert goes off:
 
 - All firing instances of an alert count as one item, with their number. Forty servers with the same problem are one alert, not forty.
 - Alerts are told apart by name, service, environment and severity. Every other label is ignored and not stored.
-- An alert that is quiet for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again.
+- An alert that is quiet for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again. An alert that was already over, or older than a day, when Nimbus first read Prometheus is an exception: once it has stopped, it comes back as a new item.
 - The item is named after the alert and its service. Its text is the alert's `summary`, when all its instances have the same one.
 - Pending alerts, and alerts with the severity `none` (such as the usual `Watchdog`), are left out.
 

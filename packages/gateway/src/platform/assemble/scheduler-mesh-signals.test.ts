@@ -6,7 +6,10 @@ import {
   buildSchedulerHarness,
   type SchedulerHarness,
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
-import { writePagerdutyIncident } from "../../incident/__fixtures__/trigger-writers.ts";
+import {
+  writePagerdutyIncident,
+  writePrometheusAlert,
+} from "../../incident/__fixtures__/trigger-writers.ts";
 import { insertSyncTelemetry } from "../../sync/scheduler-store.ts";
 import type { Syncable } from "../../sync/types.ts";
 
@@ -123,6 +126,16 @@ describe("createSchedulerWithMesh: the incident engine", () => {
     const ev = h.events.filter((e) => e.method === "incident.assembled");
     expect(ev).toHaveLength(1);
     expect(Object.keys(ev[0]?.params ?? {}).sort()).toEqual(["recordId", "status", "version"]);
+  });
+
+  it("a record that the 2-minute step opened reaches the on-call push, a quiet step does not", async () => {
+    h = await buildSchedulerHarness();
+    const push = spyOn(h.out.oncallPush, "trigger");
+    await h.out.incidentEngine.decide();
+    expect(push).not.toHaveBeenCalled();
+    writePrometheusAlert(h.db, { id: "a", openedAtMs: Date.now() - 60_000 });
+    await h.out.incidentEngine.decide();
+    expect(push.mock.calls).toEqual([["prometheus"]]);
   });
 
   it("with [incident.scribe] on, queues one metadata draft and says so", async () => {

@@ -124,10 +124,27 @@ describe("advanceEpisodes", () => {
     });
   });
 
-  test("one that fired again and is over again when it is read keeps when it fired again", () => {
-    const before = stored({ status: "closed", closedAtMs: t(20) });
-    const [again] = advance({ stored: [before], seen: [seen([45, 46])], now: t(70) });
-    expect(again).toMatchObject({ status: "closed", closedAtMs: t(46), reopenedAtMs: t(45) });
+  test("one that was left out at the first read and has stopped: firing again is a new episode", () => {
+    const before = stored({ status: "closed", closedAtMs: t(20), baseline: true });
+    const again = `${HASH}:${t(33)}`;
+    // The minutes before are read once more, together with the new ones.
+    const out = advance({ stored: [before], seen: [seen([19, 20, 33, 34])], from: 18, now: t(34) });
+    expect(out.map((e) => [e.externalId, e.previous, e.openedExact])).toEqual([
+      [again, null, true],
+    ]);
+    const next = advance({
+      stored: [before, asStored(out[0] as Episode)],
+      seen: [seen([20, 33, 34, 35])],
+      from: 19,
+      now: t(35),
+    });
+    expect(next.map((e) => [e.externalId, e.lastSeenAtMs])).toEqual([[again, t(35)]]);
+  });
+
+  test("one that was left out and has not stopped goes on", () => {
+    const before = stored({ baseline: true });
+    const out = advance({ stored: [before], seen: [seen([21, 35])], now: t(35) });
+    expect(out.map((e) => e.externalId)).toEqual([before.externalId]);
   });
 
   test("firing again after thirty minutes is a new episode", () => {

@@ -105,8 +105,8 @@ describe("records that are still to be made", () => {
     decide(d, "w", { state: "waiting" });
     decide(d, "s", { state: "skipped" });
     expect(recordsStillToMake(d)).toEqual(["prometheus:a", "prometheus:b", "pagerduty:P1"]);
-    noteRecordMade(d, decisionsWaitingFor(d, "pagerduty:P1"), T + 9);
-    noteRecordMade(d, decisionsWaitingFor(d, "prometheus:a"), T + 9);
+    noteRecordMade(d, "pagerduty:P1", decisionsWaitingFor(d, "pagerduty:P1"), T + 9);
+    noteRecordMade(d, "prometheus:a", decisionsWaitingFor(d, "prometheus:a"), T + 9);
     expect(recordsStillToMake(d)).toEqual(["prometheus:b"]);
     expect(decisionOf(d, "prometheus:j2")?.recordMadeAtMs).toBe(T + 9);
   });
@@ -116,7 +116,7 @@ describe("records that are still to be made", () => {
     decide(d, "j1", { state: "joined", recordItemId: "pagerduty:P1" });
     const known = decisionsWaitingFor(d, "pagerduty:P1");
     decide(d, "j2", { state: "joined", recordItemId: "pagerduty:P1" });
-    noteRecordMade(d, known, T + 9);
+    noteRecordMade(d, "pagerduty:P1", known, T + 9);
     expect(recordsStillToMake(d)).toEqual(["pagerduty:P1"]);
     expect(decisionOf(d, "prometheus:j1")?.recordMadeAtMs).toBe(T + 9);
   });
@@ -133,7 +133,7 @@ describe("records that are still to be made", () => {
     const d = db();
     for (const id of ["cites", "old"]) {
       decide(d, id);
-      noteRecordMade(d, [`prometheus:${id}`], T);
+      noteRecordMade(d, `prometheus:${id}`, [`prometheus:${id}`], T);
     }
     record(d, "prometheus:cites", ["github", "prometheus"]);
     record(d, "prometheus:old", ["prometheus"]);
@@ -145,7 +145,7 @@ describe("records that are still to be made", () => {
   test("not for the removed service itself, whose ids go from the rows of the others", () => {
     const d = db();
     decide(d, "j", { state: "joined", recordItemId: "pagerduty:P1" });
-    noteRecordMade(d, ["prometheus:j"], T);
+    noteRecordMade(d, "pagerduty:P1", ["prometheus:j"], T);
     decide(d, "x", { state: "joined", recordItemId: "pagerduty_like:P1" });
     record(d, "pagerduty:P1", ["pagerduty"]);
     eraseIncidentDataForService(d, "pagerduty");

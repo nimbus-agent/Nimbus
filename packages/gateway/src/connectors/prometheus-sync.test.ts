@@ -188,6 +188,20 @@ describe("what is stored", () => {
     expect(w.only().meta).not.toHaveProperty("closed_at_ms");
   });
 
+  test("one that was left out at the first read, stopped and fires again soon is a new alert", async () => {
+    const w = new World();
+    w.prom.firing = [
+      { labels: LABELS, from: -2000, to: 3 },
+      { labels: LABELS, from: 20, to: 60 },
+    ];
+    for (const at of [0, 14, 20, 22]) await w.run(at);
+    const facts = w
+      .items()
+      .map((i) => [i.meta["opened_at_ms"], i.meta["status"], i.meta["baseline"]]);
+    expect(facts).toHaveLength(2);
+    expect(facts).toContainEqual([t(20), "open", false]);
+  });
+
   test("a lost cursor makes no second item", async () => {
     const w = new World();
     w.prom.firing = [{ labels: LABELS, from: -5, to: 60 }];

@@ -61,6 +61,8 @@ export type IncidentEngineDeps = {
   readonly db: Database;
   readonly now: () => number;
   readonly emit: (payload: IncidentAssembledPayload) => void;
+  /** A step made a record because of an alert, maybe without a sync: the on-call push looks then. */
+  readonly onAlertRecords?: () => void;
   /**
    * Throws when they cannot be read. A record is then assembled without a service and repaired later; whether
    * an alert joins, waits or opens its own is for good, so nothing is decided until they can be read again.
@@ -163,7 +165,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
   /** The alerts that wait for this record learn that it exists, or that it never will. */
   function settleDecisions(itemId: string, waiting: readonly string[], o: AssembleOutcome): void {
     if (o.outcome !== "missing") {
-      noteRecordMade(deps.db, waiting, deps.now());
+      noteRecordMade(deps.db, itemId, waiting, deps.now());
       return;
     }
     const indexed = deps.db.query("SELECT 1 AS n FROM item WHERE id = ?").get(itemId) !== null;
@@ -259,12 +261,13 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
 
   /**
    * Concurrent records converge inside the pass: what the first sweep created or updated is looked at once more,
-   * and with it, once, every record about the same outage as a new one.
+   * and with it, once, every record about the same outage as a new one. Answers the new ones.
    */
-  async function sweepUntilSettled(ids: readonly string[]): Promise<void> {
+  async function sweepUntilSettled(ids: readonly string[]): Promise<readonly string[]> {
     const { created, changed } = await sweep(ids);
     const again = new Set([...(changed.length >= 2 ? changed : []), ...neighboursOf(created)]);
     await sweep([...again]);
+    return created;
   }
 
   function decideInput(cfg: EngineConfig): DecideInput {
@@ -292,7 +295,8 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
       deps.logger.warn({ err: String(err) }, "incident engine: could not decide about alerts");
     }
     const due = recordsStillToMake(deps.db).filter((id) => !backsOff(id, nowMs));
-    await sweepUntilSettled(due.slice(0, PASS_CAP));
+    const created = await sweepUntilSettled(due.slice(0, PASS_CAP));
+    if (created.length > 0) deps.onAlertRecords?.();
   }
 
   /** One run at a time per key; a call during a run gives one more run after it. Never rejects. */

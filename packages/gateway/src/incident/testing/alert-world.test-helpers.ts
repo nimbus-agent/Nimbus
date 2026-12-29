@@ -46,6 +46,8 @@ export function alertWorld(
     now: START,
     incident: DEFAULT_INCIDENT_CONFIG as NimbusIncidentToml,
     demo: false,
+    /** How many steps said that they made a record. */
+    newRecordSteps: 0,
     /** `nimbus.toml` holds a service block that cannot be read. */
     broken: false,
     engine: undefined as unknown as ReturnType<typeof createIncidentEngine>,
@@ -55,6 +57,9 @@ export function alertWorld(
         db,
         now: () => w.now,
         emit: (p) => emitted.push(p),
+        onAlertRecords: () => {
+          w.newRecordSteps += 1;
+        },
         loadServiceConfigs: () => {
           if (w.broken) throw new Error("unreadable service block");
           return configMap(cfg, ...others);

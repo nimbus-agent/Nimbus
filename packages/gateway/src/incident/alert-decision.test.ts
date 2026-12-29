@@ -17,7 +17,6 @@ function decide(over: Partial<AlertQuestion> = {}) {
     openedAtMs: T,
     closedAtMs: null,
     baseline: false,
-    reopenedAtMs: null,
     firstSeenMs: T,
     awakeSinceMs: T - 24 * 60 * MIN,
     nowMs: T + 12 * MIN,
@@ -88,12 +87,6 @@ describe("waiting for a page", () => {
     expect(decide({ ...q, nowMs: T + 35 * MIN })).toEqual(own);
   });
 
-  test("one that fired again waits for the pages after that time", () => {
-    const q = { reopenedAtMs: T + 3 * MIN };
-    expect(decide({ ...q, pagesReadMs: [T + 12 * MIN] })).toEqual(waiting);
-    expect(decide({ ...q, pagesReadMs: [T + 13 * MIN] })).toEqual(own);
-  });
-
   test("after a night the pages get 10 minutes to arrive first", () => {
     const morning = T + 9 * 60 * MIN;
     const q = { pagesReadMs: [T + MIN], awakeSinceMs: morning };
@@ -105,14 +98,6 @@ describe("waiting for a page", () => {
 describe("alerts nobody asked about", () => {
   test("over or older than a day at the first read of the tool", () => {
     expect(decide({ baseline: true, pages: [page("P", 0)] })).toEqual(skipped);
-  });
-
-  test("one of those that fired again is decided like any other, also when it is over again", () => {
-    const q = { baseline: true, reopenedAtMs: T + MIN };
-    expect(decide({ ...q, pages: [page("P", 0)] })).toEqual(joined("pagerduty:P"));
-    expect(decide(q)).toEqual(own);
-    expect(decide({ ...q, closedAtMs: T + 2 * MIN })).toEqual(own);
-    expect(decide({ ...q, closedAtMs: T + 2 * MIN, sinceMs: T + 5 * MIN })).toEqual(skipped);
   });
 
   test("over before alerts were decided on; one that still fires is decided", () => {

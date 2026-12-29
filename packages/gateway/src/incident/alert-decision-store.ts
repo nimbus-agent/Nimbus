@@ -49,8 +49,8 @@ export function decisionOf(db: Database, itemId: string): AlertDecision | null {
 }
 
 /**
- * A changed decision keeps when Nimbus first had to decide, unless the alert was left out until now or that
- * time lies in the future; its record has to be made anew.
+ * A changed decision keeps when Nimbus first had to decide, unless that time lies in the future; its record has
+ * to be made anew.
  */
 export function storeDecision(
   db: Database,
@@ -64,7 +64,7 @@ export function storeDecision(
      VALUES (?1, ?2, ?3, ?4, ?5, ?5)
      ON CONFLICT (item_id) DO UPDATE SET state = ?2, opened_at_ms = ?3, record_item_id = ?4,
        record_made_at_ms = NULL, decided_at_ms = ?5,
-       created_at = CASE WHEN state = 'skipped' OR created_at > ?5 THEN ?5 ELSE created_at END`,
+       created_at = CASE WHEN created_at > ?5 THEN ?5 ELSE created_at END`,
     [d.itemId, d.state, d.openedAtMs, d.recordItemId, nowMs],
   );
 }
@@ -92,13 +92,21 @@ export function decisionsWaitingFor(db: Database, recordItemId: string): string[
   return rows.map((r) => r.id);
 }
 
-/** The record of these alerts exists now: those that waited for it when its evidence was read. */
-export function noteRecordMade(db: Database, itemIds: readonly string[], nowMs: number): void {
+/**
+ * The record of `recordItemId` exists now for these alerts, which waited for it when its evidence was read. One
+ * that the owner gave its own record meanwhile waits for that one.
+ */
+export function noteRecordMade(
+  db: Database,
+  recordItemId: string,
+  itemIds: readonly string[],
+  nowMs: number,
+): void {
   dbRun(
     db,
     `UPDATE incident_alert_decision SET record_made_at_ms = ?
-      WHERE item_id IN (SELECT value FROM json_each(?))`,
-    [nowMs, JSON.stringify(itemIds)],
+      WHERE record_item_id = ? AND item_id IN (SELECT value FROM json_each(?))`,
+    [nowMs, recordItemId, JSON.stringify(itemIds)],
   );
 }
 

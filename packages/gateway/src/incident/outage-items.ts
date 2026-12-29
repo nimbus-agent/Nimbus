@@ -34,7 +34,9 @@ export type OutageItem = {
 
 const SOURCES = TRIGGER_SOURCES.filter((s) => s.class !== "signal");
 
-type Row = {
+type Source = (typeof SOURCES)[number];
+
+export type OutageItemRow = {
   id: string;
   title: string;
   url: string | null;
@@ -42,8 +44,35 @@ type Row = {
 };
 
 /** Null where the metadata cannot be read: `json_extract` alone would fail the whole query. */
-export const OPENED_SQL =
+const OPENED_SQL =
   "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.opened_at_ms') END";
+
+/** Null for one that cannot be read or does not say when it began. */
+export function outageItemOf(
+  source: Source,
+  row: OutageItemRow,
+  resolve: ServiceIdentityResolver,
+): OutageItem | null {
+  const { service, type } = source;
+  const meta = parseJsonObject(row.metadata);
+  const facts = triggerFacts({ service, metadata: row.metadata });
+  if (meta === null || facts.openedAtMs === null) return null;
+  return {
+    itemId: row.id,
+    service,
+    class: source.class,
+    title: row.title,
+    url: row.url,
+    bound: resolve({ service, type, metadata: meta }),
+    openedAtMs: facts.openedAtMs,
+    facts,
+    monitoring: source.class === "monitoring" ? monitoringFacts(meta) : null,
+  };
+}
+
+/** The earliest first. */
+export const byBeginning = (a: OutageItem, b: OutageItem): number =>
+  a.openedAtMs - b.openedAtMs || codeUnitCompare(a.itemId, b.itemId);
 
 /**
  * Those that began at or after `fromMs` and, when it is given, at or before `toMs`, the earliest first. An item
@@ -66,23 +95,11 @@ export function outageItemsSince(
   const out: OutageItem[] = [];
   for (const source of SOURCES) {
     const { service, type } = source;
-    const rows = query.all(service, type, fromMs, ...(toMs === undefined ? [] : [toMs])) as Row[];
-    for (const r of rows) {
-      const meta = parseJsonObject(r.metadata);
-      const facts = triggerFacts({ service, metadata: r.metadata });
-      if (meta === null || facts.openedAtMs === null || facts.openedAtMs < fromMs) continue;
-      out.push({
-        itemId: r.id,
-        service,
-        class: source.class,
-        title: r.title,
-        url: r.url,
-        bound: resolve({ service, type, metadata: meta }),
-        openedAtMs: facts.openedAtMs,
-        facts,
-        monitoring: source.class === "monitoring" ? monitoringFacts(meta) : null,
-      });
+    const rows = query.all(service, type, fromMs, ...(toMs === undefined ? [] : [toMs]));
+    for (const row of rows as OutageItemRow[]) {
+      const item = outageItemOf(source, row, resolve);
+      if (item !== null && item.openedAtMs >= fromMs) out.push(item);
     }
   }
-  return out.sort((a, b) => a.openedAtMs - b.openedAtMs || codeUnitCompare(a.itemId, b.itemId));
+  return out.sort(byBeginning);
 }

@@ -2087,7 +2087,7 @@ ALTER TABLE watcher ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0;
 Authoritative source: `packages/gateway/src/index/incident-alert-decision-v127-sql.ts`. A critical alert of a monitoring tool (Prometheus) joins the incident record of the page about the same outage, or opens its own. This table keeps the decision, so nothing is decided twice and nothing opens days later. Written only by `incident/alert-decision-store.ts` (static D46(d)).
 
 - `record_item_id` is the item whose record it is: the alert itself (`own`), or the page or alert it joined. `record_made_at_ms` is null until that record exists. A record erased because it quoted a removed connector sets it back to null, so it is made again without the quote; one that retention deleted is not made again.
-- `created_at` is when Nimbus first had to decide, by this computer's clock; it starts anew when an alert that was left out fires again, and when the clock turns out to have been ahead. `opened_at_ms` is the tool's own time.
+- `created_at` is when Nimbus first had to decide, by this computer's clock; it starts anew when that clock turns out to have been ahead. `opened_at_ms` is the tool's own time.
 - The row goes with the alert's item, through a trigger. Removing a paging tool also removes its ids from the rows of other tools' alerts.
 - `_meta.incident_alert_decisions_since_ms` keeps when the table was made: alerts that were over before get no record.
 

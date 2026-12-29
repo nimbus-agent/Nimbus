@@ -47,6 +47,7 @@ import { rebuildGlossary, runGlossaryPass } from "../../glossary/glossary-extrac
 import { createGlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import { createIncidentEngine } from "../../incident/incident-engine.ts";
 import { readSyncTelemetrySeed, recordSyncScore } from "../../incident/sync-anomaly-findings.ts";
+import { servicesOfClass } from "../../incident/trigger-sources.ts";
 import { createIncidentScribe } from "../../incident-update/scribe.ts";
 import { recordLoadedRoots } from "../../index/loaded-roots.ts";
 import { loadRegisteredRoots } from "../../index/registered-roots-store.ts";
@@ -271,6 +272,10 @@ export async function createSchedulerWithMesh(
     emit: (p) => {
       emitGatewayEvent("incident.assembled", { ...p });
       incidentScribe?.onAssembled(p);
+    },
+    // `run` returns at once for a tool that `[oncall.push] sources` does not list.
+    onAlertRecords: () => {
+      for (const service of servicesOfClass("monitoring")) oncallPush.trigger(service);
     },
     loadServiceConfigs: () => loadNimbusServiceConfigsFromConfigDir(paths.configDir),
     readConfig: () => ({
