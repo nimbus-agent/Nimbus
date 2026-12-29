@@ -4,6 +4,7 @@ import { createIpcClient } from "../../../ipc/client";
 import type {
   JsonRpcNotification,
   LlmModelInfo,
+  LlmModelLoadFailedPayload,
   LlmModelLoadPayload,
   LlmPullProgressPayload,
   LlmPullTerminalPayload,
@@ -27,9 +28,19 @@ export function useModels() {
   const connectionState = useNimbusStore((s) => s.connectionState);
 
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(new Set());
 
   const offline = connectionState === "disconnected";
+
+  const setBusy = useCallback((key: string, busy: boolean) => {
+    setBusyKeys((keys) => {
+      const next = new Set(keys);
+      if (busy) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -38,22 +49,41 @@ export function useModels() {
         createIpcClient().llmGetRouterStatus(),
       ]);
       setModels(ms);
+      for (const m of ms) {
+        if (m.loaded !== undefined && m.provider !== "remote") {
+          patchLoaded(m.provider, m.modelName, m.loaded);
+        }
+      }
       setRouterStatus(rs);
       setFetchError(null);
     } catch (e) {
       setFetchError((e as Error).message);
     }
-  }, [setRouterStatus]);
+  }, [patchLoaded, setRouterStatus]);
 
   useEffect(() => {
     refresh().catch(() => undefined);
   }, [refresh]);
+
+  // A gateway that went away took its loads with it, and will not tell how they ended.
+  useEffect(() => {
+    if (offline) setBusyKeys(new Set());
+  }, [offline]);
 
   const onNotification = useCallback(
     (n: JsonRpcNotification) => {
       if (n.method === "llm.modelLoaded") {
         const p = n.params as LlmModelLoadPayload;
         patchLoaded(p.provider, p.modelName, true);
+        setBusy(loadedKeyFor(p), false);
+        // Its server may have put another model out of memory to make room.
+        refresh().catch(() => undefined);
+        return;
+      }
+      if (n.method === "llm.modelLoadFailed") {
+        const p = n.params as LlmModelLoadFailedPayload;
+        setBusy(loadedKeyFor(p), false);
+        setMemoryError(p.error);
         return;
       }
       if (n.method === "llm.modelUnloaded") {
@@ -73,32 +103,34 @@ export function useModels() {
         if (n.method === "llm.pullCompleted") refresh().catch(() => undefined);
       }
     },
-    [clearPullProgress, patchLoaded, refresh, setActivePullId, upsertPullProgress],
+    [clearPullProgress, patchLoaded, refresh, setActivePullId, setBusy, upsertPullProgress],
   );
 
   useGatewayNotifications(onNotification);
 
-  const onLoad = useCallback(async (m: LlmModelInfo) => {
-    if (m.provider === "remote") return;
-    const key = loadedKeyFor(m);
-    setBusyKey(key);
-    try {
-      await createIpcClient().llmLoadModel(m.provider, m.modelName);
-    } finally {
-      setBusyKey(null);
-    }
-  }, []);
-
-  const onUnload = useCallback(async (m: LlmModelInfo) => {
-    if (m.provider === "remote") return;
-    const key = loadedKeyFor(m);
-    setBusyKey(key);
-    try {
-      await createIpcClient().llmUnloadModel(m.provider, m.modelName);
-    } finally {
-      setBusyKey(null);
-    }
-  }, []);
+  /** Loads a model or unloads it. A load that is not done when the call answers keeps its row busy. */
+  const onSetLoaded = useCallback(
+    async (m: LlmModelInfo, load: boolean) => {
+      if (m.provider !== "ollama") return;
+      const key = loadedKeyFor(m);
+      setBusy(key, true);
+      setMemoryError(null);
+      let stillLoading = false;
+      try {
+        if (load) {
+          const { isLoaded } = await createIpcClient().llmLoadModel(m.provider, m.modelName);
+          stillLoading = !isLoaded;
+        } else {
+          await createIpcClient().llmUnloadModel(m.provider, m.modelName);
+        }
+      } catch (e) {
+        setMemoryError((e as Error).message);
+      } finally {
+        if (!stillLoading) setBusy(key, false);
+      }
+    },
+    [setBusy],
+  );
 
   const onSetDefault = useCallback(
     async (m: LlmModelInfo, taskType: LlmTaskType) => {
@@ -115,10 +147,10 @@ export function useModels() {
     activeRow: activePullId === null ? undefined : pullProgress[activePullId],
     offline,
     fetchError,
-    busyKey,
+    memoryError,
+    busyKeys,
     refresh,
-    onLoad,
-    onUnload,
+    onSetLoaded,
     onSetDefault,
   };
 }

@@ -21,6 +21,8 @@ export type LlmModelInfo = {
   contextWindow?: number;
   quantization?: string;
   vramEstimateMb?: number;
+  /** In memory now, ready to answer. Absent when the provider cannot say. */
+  loaded?: boolean;
 };
 
 export type LlmGenerateOptions = {
@@ -87,6 +89,13 @@ export interface LlmProvider {
    * air-gap refuses and the egress appender ledgers.
    */
   readonly isLocal: boolean;
+  /**
+   * Which server the calls about MODELS reach (list, pull, load, unload). Two routes on one Ollama
+   * are two providers with one key, so the registry asks that server once and has nothing to guess.
+   * Only ever compared, never shown: a base URL can hold a password. Absent, the provider object is
+   * its own server.
+   */
+  readonly serverKey?: string;
   isAvailable(): Promise<boolean>;
   listModels(): Promise<LlmModelInfo[]>;
   generate(opts: LlmGenerateOptions): Promise<LlmGenerateResult>;
@@ -94,4 +103,10 @@ export interface LlmProvider {
     modelName: string,
     opts: { signal?: AbortSignal; onProgress?: (p: PullProgressChunk) => void },
   ): Promise<void>;
+  /** The names of the models in memory now. Absent where the provider cannot say. */
+  loadedModels?(): Promise<readonly string[]>;
+  /** Puts a model into memory, and returns when it is ready. Absent where Nimbus cannot do that. */
+  loadModel?(modelName: string): Promise<void>;
+  /** Takes a model out of memory, and returns when it is gone. Absent where Nimbus cannot do that. */
+  unloadModel?(modelName: string): Promise<void>;
 }

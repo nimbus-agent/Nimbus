@@ -1,4 +1,5 @@
 import { isLoopbackBaseUrl } from "./base-url-locality.ts";
+import { loadOllamaModel, ollamaModelsInMemory, unloadOllamaModel } from "./ollama-memory.ts";
 import { asTransport, callSignal, httpFailure } from "./provider-error.ts";
 import type {
   LlmGenerateOptions,
@@ -126,6 +127,7 @@ export class OllamaProvider implements LlmProvider {
    * exclusion for a LAN daemon. See `base-url-locality.ts`.
    */
   readonly isLocal: boolean;
+  readonly serverKey: string;
   private readonly baseUrl: string;
   private readonly modelName: string;
   private readonly contextTokens: number;
@@ -136,6 +138,7 @@ export class OllamaProvider implements LlmProvider {
     contextTokens: number = DEFAULT_LOCAL_CONTEXT_TOKENS,
   ) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
+    this.serverKey = this.baseUrl;
     this.modelName = modelName;
     this.contextTokens = contextTokens;
     this.isLocal = isLoopbackBaseUrl(this.baseUrl);
@@ -269,6 +272,18 @@ export class OllamaProvider implements LlmProvider {
         if (progress !== null) opts.onProgress?.(progress);
       }
     }
+  }
+
+  loadedModels(): Promise<string[]> {
+    return ollamaModelsInMemory(this.baseUrl);
+  }
+
+  loadModel(modelName: string): Promise<void> {
+    return loadOllamaModel(this.baseUrl, modelName, this.contextTokens);
+  }
+
+  unloadModel(modelName: string): Promise<void> {
+    return unloadOllamaModel(this.baseUrl, modelName);
   }
 }
 

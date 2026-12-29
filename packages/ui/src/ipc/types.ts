@@ -48,6 +48,7 @@ export type {
   LlmAvailabilityResult,
   LlmListModelsResult,
   LlmModelInfo,
+  LlmModelLoadFailedPayload,
   LlmModelLoadPayload,
   LlmPullProgressPayload,
   LlmPullStartedResult,

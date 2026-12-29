@@ -67,7 +67,8 @@ export interface NimbusIpcClient {
   llmGetRouterStatus(): Promise<RouterStatusResult>;
   llmPullModel(provider: "ollama" | "llamacpp", modelName: string): Promise<LlmPullStartedResult>;
   llmCancelPull(pullId: string): Promise<{ cancelled: boolean }>;
-  llmLoadModel(provider: "ollama" | "llamacpp", modelName: string): Promise<{ isLoaded: true }>;
+  /** `isLoaded: false`: still loading; `llm.modelLoaded` or `llm.modelLoadFailed` tells the end. */
+  llmLoadModel(provider: "ollama" | "llamacpp", modelName: string): Promise<{ isLoaded: boolean }>;
   llmUnloadModel(provider: "ollama" | "llamacpp", modelName: string): Promise<{ isLoaded: false }>;
   llmSetDefault(
     taskType: LlmTaskType,

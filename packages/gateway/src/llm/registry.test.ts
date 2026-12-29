@@ -119,6 +119,60 @@ describe("LlmRegistry.listAllModels", () => {
     expect(models[0]?.provider).toBe("ollama");
   });
 
+  test("lists the models of a server once, however many routes it has", async () => {
+    env = makeDbWithSchema();
+    const reg = new LlmRegistry({ config: DEFAULT_CONFIG, db: env.db });
+    const onServer = (serverKey: string, modelName: string) =>
+      makeProvider("ollama", {
+        available: true,
+        serverKey,
+        models: [{ provider: "ollama", modelName }],
+      });
+    reg.addRoute(onServer("http://laptop", "small"), "small");
+    reg.addRoute(onServer("http://laptop", "small"), "other");
+    reg.addRoute(onServer("http://workstation", "big"), "big");
+    expect((await reg.listAllModels()).map((m) => m.modelName)).toEqual(["small", "big"]);
+  });
+
+  test("says which models are in memory, where the provider can say so", async () => {
+    env = makeDbWithSchema();
+    const reg = new LlmRegistry({ config: DEFAULT_CONFIG, db: env.db });
+    reg.addRoute(
+      makeProvider("ollama", {
+        available: true,
+        models: [
+          { provider: "ollama", modelName: "in" },
+          { provider: "ollama", modelName: "out" },
+        ],
+        loadedModels: async () => ["in"],
+      }),
+      "in",
+    );
+    reg.addRoute(
+      makeProvider("llamacpp", {
+        available: true,
+        models: [{ provider: "llamacpp", modelName: "unknown" }],
+      }),
+      "unknown",
+    );
+    reg.addRoute(
+      makeProvider("lan", {
+        available: true,
+        models: [{ provider: "lan", modelName: "listed all the same" }],
+        loadedModels: async () => {
+          throw new Error("HTTP 404");
+        },
+      }),
+      "listed all the same",
+    );
+    expect(await reg.listAllModels()).toEqual([
+      { provider: "ollama", modelName: "in", loaded: true },
+      { provider: "ollama", modelName: "out", loaded: false },
+      { provider: "llamacpp", modelName: "unknown" },
+      { provider: "lan", modelName: "listed all the same" },
+    ]);
+  });
+
   test("a thrown provider error is swallowed (skip silently)", async () => {
     env = makeDbWithSchema();
     const reg = new LlmRegistry({ config: DEFAULT_CONFIG, db: env.db });

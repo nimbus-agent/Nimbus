@@ -102,14 +102,14 @@ run raised it), answered with `consent.respond` (in the TUI by
 
 | Method | Type | Description |
 |---|---|---|
-| `llm.listModels` | request | Merged list from Ollama tags + `llm_models` SQLite table |
-| `llm.getStatus` | request | `{ available }` — whether the registry's current route is reachable |
+| `llm.listModels` | request | The models each server lists (one listing per server, however many routes it has); `loaded` says whether a model is in memory now, where the server can tell (Ollama) |
+| `llm.getStatus` | request | `{ available }` — for each provider id, whether it answers |
 | `llm.status` | request | Every registered route with its own availability (`getRouteStatuses`) — a richer, per-route successor to `llm.getRouterStatus`, not a drop-in replacement; the two payload shapes have diverged |
 | `llm.pullModel` | request | Triggers Ollama pull; streams `llm.pullProgress` notifications |
 | `llm.cancelPull` | request | Cancels an in-flight `llm.pullModel` by `pullId` |
-| `llm.loadModel` | request | Loads or warms a local provider model; Ollama auto-loads on first generate |
-| `llm.unloadModel` | request | Unloads a local provider model when the provider supports it |
-| `llm.setDefault` | request | Sets `is_default = 1` for a model id |
+| `llm.loadModel` | request | Puts an Ollama model into memory; refused for every other provider. Answers after 20 s at the latest: `isLoaded: false` means still loading, and `llm.modelLoaded` or `llm.modelLoadFailed` tells the end |
+| `llm.unloadModel` | request | Takes an Ollama model out of memory, and answers once Ollama no longer lists it; refused for every other provider, and an error while Ollama is still using the model |
+| `llm.setDefault` | request | Pins a task type to a model in `[llm.tasks]`, like `llm.use` |
 | `llm.getRouterStatus` | request | Current routing decision per task type (pre-route-list; kept for backwards compatibility) |
 | `llm.use` | request | Pins a task type to a specific route id, persisting the pin to `[llm.tasks]` in `nimbus.toml` |
 
@@ -117,7 +117,10 @@ run raised it), answered with `consent.respond` (in the TUI by
 
 | Notification | Payload |
 |---|---|
-| `llm.pullProgress` | `{ model, status, completed, total }` |
+| `llm.pullProgress` | `{ pullId, provider, modelName, status, completedBytes?, totalBytes? }` |
+| `llm.pullCompleted` / `llm.pullFailed` | `{ pullId, provider, modelName }`, a failure with `error` |
+| `llm.modelLoaded` / `llm.modelUnloaded` | `{ provider, modelName }` |
+| `llm.modelLoadFailed` | `{ provider, modelName, error }`, only for a load that failed after `llm.loadModel` had answered |
 
 ---
 

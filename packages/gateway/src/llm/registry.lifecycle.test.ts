@@ -20,10 +20,14 @@ describe("LlmRegistry.loadModel / unloadModel", () => {
     expect(captured).toBe("qwen.gguf");
   });
 
-  test("loadModel is a no-op when the provider does not implement it", async () => {
+  test("a provider that cannot load or unload refuses, and never says it did", async () => {
+    // It answered "loaded" / "unloaded" and did nothing.
     const reg = new LlmRegistry({ config: DEFAULT_CONFIG, db: ROUTING_DB });
-    reg.addRoute(makeProvider("ollama", { available: true }), DEFAULT_CONFIG.localModel);
-    await expect(reg.loadModel("ollama", "any-model")).resolves.toBeUndefined();
+    reg.addRoute(makeProvider("llamacpp", { available: true }), DEFAULT_CONFIG.localModel);
+    const refusal =
+      "Nimbus cannot load or unload models of llamacpp: their server decides what stays in memory.";
+    await expect(reg.loadModel("llamacpp", "any-model")).rejects.toThrow(refusal);
+    await expect(reg.unloadModel("llamacpp", "any-model")).rejects.toThrow(refusal);
   });
 
   test("loadModel throws when provider is not registered", async () => {
@@ -250,7 +254,8 @@ describe("LlmRegistry lifecycle — two daemons behind one vendor id (Fix I)", (
       },
     });
     const registry = new LlmRegistry({ config: DEFAULT_CONFIG, db: ROUTING_DB });
-    // Two ROUTES, one provider INSTANCE — the ordinary two-models-on-one-daemon setup.
+    // Two ROUTES over one provider object. The gateway makes an object per route; that case is
+    // "two routes on ONE server" below.
     registry.addRoute(provider, "qwen3:8b");
     registry.addRoute(provider, "gemma3:12b");
     await registry.pullModel("ollama", "a-model-with-no-route");
@@ -334,6 +339,38 @@ describe("LlmRegistry lifecycle — two daemons behind one vendor id (Fix I)", (
     expect(loaded).toEqual(["x"]);
     await registry.unloadModel("ollama", "x", { routeId: "ollama/gemma3:12b" });
     expect(unloaded).toEqual(["x"]);
+  });
+
+  test("two routes on ONE server are one place to pull, load and unload, with a provider each", async () => {
+    // How the gateway builds them. Counted by provider object they were "2 distinct endpoints",
+    // so a default install, which has two built-in Ollama routes, refused every pull.
+    const reached: string[] = [];
+    const routeOn = (serverKey: string) =>
+      makeProvider("ollama", {
+        available: true,
+        serverKey,
+        pullModel: async (m) => void reached.push(`${serverKey} pull ${m}`),
+        loadModel: async (m) => void reached.push(`${serverKey} load ${m}`),
+        unloadModel: async (m) => void reached.push(`${serverKey} unload ${m}`),
+      });
+    const registry = new LlmRegistry({ config: DEFAULT_CONFIG, db: ROUTING_DB });
+    registry.addRoute(routeOn("http://laptop"), "qwen3:8b");
+    registry.addRoute(routeOn("http://laptop"), "gemma3:12b");
+    await registry.pullModel("ollama", "x");
+    await registry.loadModel("ollama", "x");
+    await registry.unloadModel("ollama", "x");
+    expect(reached).toEqual([
+      "http://laptop pull x",
+      "http://laptop load x",
+      "http://laptop unload x",
+    ]);
+
+    // A second server is ambiguous again, and the routes that share one are named together.
+    registry.addRoute(routeOn("http://workstation"), "llama3.1:70b");
+    await expect(registry.loadModel("ollama", "x")).rejects.toThrow(
+      "2 distinct endpoints — pass routeId to name which one. " +
+        "Candidates: ollama/qwen3:8b + ollama/gemma3:12b; ollama/llama3.1:70b",
+    );
   });
 
   test("an unregistered routeId is rejected rather than silently ignored", async () => {

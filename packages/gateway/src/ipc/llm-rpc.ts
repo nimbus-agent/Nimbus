@@ -3,6 +3,7 @@ import type { LlmRegistry } from "../llm/registry.ts";
 import type { RouteAvailability } from "../llm/route-availability.ts";
 import { makeRouteId } from "../llm/route-id.ts";
 import type { LlmTaskType } from "../llm/types.ts";
+import { errorText } from "../util/error-text.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 
 export class LlmRpcError extends Error {
@@ -140,26 +141,59 @@ function handlePullModel(params: unknown, ctx: LlmRpcContext): { pullId: string 
         pullId,
         provider,
         modelName,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorText(err),
       }),
     )
     .finally(() => activePulls.delete(pullId));
   return { pullId };
 }
 
-async function handleLoadOrUnload(
-  action: "load" | "unload",
+/**
+ * `llm.loadModel` answers after this long at the latest, with the load still running: the desktop
+ * gives a call 30 seconds, and a big model can take longer than that to read from the disk.
+ */
+const LOAD_ANSWER_MS = 20_000;
+
+/** Whether `work` was done within `ms`. A failure in that time is thrown; later, `work` runs on. */
+async function doneWithin(work: Promise<void>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeUp = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([work.then(() => true), timeUp]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * `isLoaded: false` means "still loading": how that ends comes as `llm.modelLoaded` or
+ * `llm.modelLoadFailed`. A load that fails before the answer is the call's own error.
+ */
+async function handleLoadModel(
   params: unknown,
   ctx: LlmRpcContext,
 ): Promise<{ isLoaded: boolean }> {
-  const { provider, modelName, routeId } = requireModelParams(params, `${action}Model`);
-  const target = routeId === undefined ? {} : { routeId };
-  if (action === "load") {
-    await ctx.registry.loadModel(provider, modelName, target);
-    ctx.notify("llm.modelLoaded", { provider, modelName });
-    return { isLoaded: true };
+  const { provider, modelName, routeId } = requireModelParams(params, "loadModel");
+  const load = ctx.registry
+    .loadModel(provider, modelName, routeId === undefined ? {} : { routeId })
+    .then(() => ctx.notify("llm.modelLoaded", { provider, modelName }));
+  const isLoaded = await doneWithin(load, LOAD_ANSWER_MS);
+  if (!isLoaded) {
+    load.catch((err: unknown) =>
+      ctx.notify("llm.modelLoadFailed", { provider, modelName, error: errorText(err) }),
+    );
   }
-  await ctx.registry.unloadModel(provider, modelName, target);
+  return { isLoaded };
+}
+
+async function handleUnloadModel(
+  params: unknown,
+  ctx: LlmRpcContext,
+): Promise<{ isLoaded: boolean }> {
+  const { provider, modelName, routeId } = requireModelParams(params, "unloadModel");
+  await ctx.registry.unloadModel(provider, modelName, routeId === undefined ? {} : { routeId });
   ctx.notify("llm.modelUnloaded", { provider, modelName });
   return { isLoaded: false };
 }
@@ -287,8 +321,8 @@ export async function dispatchLlmRpc(
     "llm.status": (_p, c) => getRouteStatuses(c),
     "llm.pullModel": handlePullModel,
     "llm.cancelPull": (p) => handleCancelPull(p),
-    "llm.loadModel": (p, c) => handleLoadOrUnload("load", p, c),
-    "llm.unloadModel": (p, c) => handleLoadOrUnload("unload", p, c),
+    "llm.loadModel": handleLoadModel,
+    "llm.unloadModel": handleUnloadModel,
     // llm.getRouterStatus is the pre-route-list per-task-decision payload, kept for
     // backwards compatibility with existing clients. llm.status now lists every registered
     // route with its own availability (see getRouteStatuses) — no longer "the same payload,

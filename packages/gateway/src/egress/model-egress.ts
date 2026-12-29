@@ -87,18 +87,12 @@ export function wrapLedgeredProvider(
   if (provider.isLocal) {
     return provider;
   }
-  // `pullModel` is `.bind`-ed rather than arrow-wrapped because it is OPTIONAL: the
-  // conditional spread below needs a value to test, and arrow-wrapping an optional method
-  // would need a non-null assertion. The three required members are arrow-wrapped instead,
-  // which calls each on `provider` and so preserves its `this` exactly as `.bind` would.
-  // The asymmetry is deliberate, not an oversight.
-  const pullModel = provider.pullModel?.bind(provider);
   return {
     providerId: provider.providerId,
     isLocal: provider.isLocal,
     isAvailable: () => provider.isAvailable(),
     listModels: () => provider.listModels(),
-    ...(pullModel === undefined ? {} : { pullModel }),
+    ...optionalMembers(provider),
     generate: async (opts: LlmGenerateOptions): Promise<LlmGenerateResult> => {
       const method = opts.egressMethod ?? `llm.generate.${opts.task}`;
       refuseHoneytokenEgress(db, opts, {
@@ -125,5 +119,31 @@ export function wrapLedgeredProvider(
       }
       return provider.generate(opts);
     },
+  };
+}
+
+/**
+ * The members a provider may leave out, for the wrapper to pass on. They name a model and carry no
+ * prompt, so none of them is ledgered.
+ *
+ * They are `.bind`-ed rather than arrow-wrapped because they are OPTIONAL: the conditional spread
+ * needs a value to test, and arrow-wrapping an optional method would need a non-null assertion. The
+ * three required members above are arrow-wrapped instead, which calls each on `provider` and so
+ * preserves its `this` exactly as `.bind` would. The asymmetry is deliberate, not an oversight.
+ */
+function optionalMembers(
+  provider: LlmProvider,
+): Pick<LlmProvider, "serverKey" | "pullModel" | "loadedModels" | "loadModel" | "unloadModel"> {
+  const { serverKey } = provider;
+  const pullModel = provider.pullModel?.bind(provider);
+  const loadedModels = provider.loadedModels?.bind(provider);
+  const loadModel = provider.loadModel?.bind(provider);
+  const unloadModel = provider.unloadModel?.bind(provider);
+  return {
+    ...(serverKey === undefined ? {} : { serverKey }),
+    ...(pullModel === undefined ? {} : { pullModel }),
+    ...(loadedModels === undefined ? {} : { loadedModels }),
+    ...(loadModel === undefined ? {} : { loadModel }),
+    ...(unloadModel === undefined ? {} : { unloadModel }),
   };
 }

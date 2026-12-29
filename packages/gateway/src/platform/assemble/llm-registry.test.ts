@@ -40,6 +40,38 @@ describe("buildLlmRegistryFromToml", () => {
     expect(routes.every((r) => r.provider.isLocal)).toBe(true);
   });
 
+  test("on a fresh install the two Ollama routes are one server: listed once, and never ambiguous", async () => {
+    // Since the second built-in route came (12.17.0) every model was listed twice, and every pull,
+    // load and unload was refused as "registered on 2 distinct endpoints".
+    const asked: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (init?.method === "POST") asked.push(`${path} ${String(init.body)}`);
+      if (path === "/api/tags") return Response.json({ models: [{ name: "a:1b" }, { name: "b" }] });
+      if (path === "/api/ps") return Response.json({ models: [{ name: "b" }] });
+      return new Response('{"status":"success","done":true}\n');
+    }) as unknown as typeof fetch;
+    try {
+      const registry = await buildLlmRegistryFromToml(db, configWith(""), createMemoryVault());
+      const ollama = (await registry.listAllModels()).filter((m) => m.provider === "ollama");
+      expect(ollama).toEqual([
+        { provider: "ollama", modelName: "a:1b", loaded: false },
+        { provider: "ollama", modelName: "b", loaded: true },
+      ]);
+      await registry.pullModel("ollama", "c:1b");
+      await registry.loadModel("ollama", "a:1b");
+      await registry.unloadModel("ollama", "a:1b");
+      expect(asked).toEqual([
+        '/api/pull {"model":"c:1b","stream":true}',
+        '/api/generate {"model":"a:1b","options":{"num_ctx":8192},"stream":false}',
+        '/api/generate {"model":"a:1b","keep_alive":0,"stream":false}',
+      ]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test("a configured local_model is the only Ollama route, even when it names the default", async () => {
     for (const model of ["llama3.1", "qwen3:8b"]) {
       const registry = await buildLlmRegistryFromToml(

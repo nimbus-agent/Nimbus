@@ -242,7 +242,8 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Shows router decisions for each task type. With Ollama stopped, a task whose route is Ollama shows it struck through with "Not reachable; using <the route that answers>" (the 2026-12-12 Windows pass read `ollama/… prefer-local` for every task while Gemini answered).
 - [ ] Per-task default picker updates the router decision.
-- [ ] Installed models list renders with correct provider badges.
+- [ ] Installed models list renders with correct provider badges, each model once.
+- [ ] "Load" puts an Ollama model into memory and "Unload" takes it out (compare with `ollama ps`). A model a question just loaded shows "Unload" when the page opens. A llama.cpp model shows "Loading and unloading is not possible from here".
 - [ ] Pull dialog opens; provider radio is filtered by `llm.getStatus`.
 - [ ] Cancel pull aborts cleanly; no stale progress bar remains.
 - [ ] Re-opening Model panel during an in-flight pull re-attaches to the progress bar.
