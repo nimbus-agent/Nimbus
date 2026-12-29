@@ -18,9 +18,9 @@ describe("D22 (share): recordShareEgress is named only by its appender and its t
         file(APPENDER, "export function recordShareEgress() {}"),
         file(
           FETCHER,
-          "recordShareEgress(db, { host }, now); safeFetch(url); safeFetchFollowing(url);",
+          "function sendShare() { recordShareEgress(db, { host }, now); } safeFetch(url); safeFetchFollowing(url);",
         ),
-        file(RPC, "recordShareEgress(ctx.db, { service }, now);"),
+        file(RPC, "recordShareEgress(ctx.db, { service }, now); sendShare(req, deps);"),
       ),
     ).toEqual([]);
   });
@@ -29,6 +29,16 @@ describe("D22 (share): recordShareEgress is named only by its appender and its t
     for (const other of [VERIFIER, "packages/gateway/src/federation/share-wire.ts"]) {
       expect(found(file(other, "const a = 1;\nrecordShareEgress(db, x, now);"))).toEqual([
         ["share-egress-appender-confined", other, 2],
+      ]);
+    }
+  });
+});
+
+describe("D22 (share): a share is sent only from share.create, which has the owner's approval", () => {
+  test("FAILS when any other gateway file names sendShare", () => {
+    for (const other of [VERIFIER, "packages/gateway/src/ipc/share-rpc/context.ts"]) {
+      expect(found(file(other, "await sendShare(req, deps);"))).toEqual([
+        ["share-send-confined", other, 1],
       ]);
     }
   });
