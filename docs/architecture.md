@@ -1338,9 +1338,23 @@ Ruling: no `team` graph entity or relation type. Nothing traverses teams yet (`n
 
 **The alert pass.** A second pass in the `jira` sync run (`connectors/jsm-alerts.ts`, mapper `jsm-alert-mapping.ts`), after the issue sync, the snapshot and the on-call shift pass. It reuses the shift pass's cloud-id rule (`resolveCloudId`) and its single request function (`jsmGet`: one pinned host, `redirect: "manual"`, the Vault credential, the rate limiter); it has no `fetch(` or `https://` of its own and never follows a URL from a reply. Open alerts and those closed in the last 7 days are listed (at most 5 pages of 100 each), refreshed at most every 5 minutes; the cursor gains `alAt` (last attempt), `alUntil` (6 h backoff on 401/403/404) and `alOpen` (ids seen open, for reconciling an alert closed while the gateway was offline). Items are `jira:<alertId>` with `status`, `priority`, `acknowledged`, `opened_at_ms`, `closed_at_ms` (only when the reply's `report.closeTime` allows it), `tags`, `entity`, `source`, `owner_team`; no description, details or individual responder is stored. The reply shapes and the query syntax are documented, not verified live.
 
-**Bindings.** `[ci.service.<id>]` / `[metrics.dora.<id>]` accept `jsm_alert_tags`, `sentry_projects`, `data_models` (lower-cased `*` globs, matched without a RegExp) and `depends_on` (stored only; IC4 reads it). `buildServiceIdentityResolver` gains a fourth step keyed on `(service, type)`, after the existing three. A binding edit needs a restart and `nimbus index regraph`.
+**Bindings.** `[ci.service.<id>]` / `[metrics.dora.<id>]` accept `jsm_alert_tags`, `alert_services`, `sentry_projects`, `data_models` (lower-cased `*` globs, matched without a RegExp) and `depends_on` (stored only; IC4 reads it). `buildServiceIdentityResolver` gains a fourth step keyed on `(service, type)`, after the existing three. A binding edit needs a restart and `nimbus index regraph`.
 
 **The anchor and the correlation.** A trigger's graph `occurredAt` is its source's real open time (IC1's `born` definition: PagerDuty `opened_at_ms`, Sentry `firstSeen`, Monte Carlo `firstSeenAt`, alert `opened_at_ms`; a Bigeye test keeps its first anchor), not `modified_at`. `correlateTrigger` (clear incoming `correlates_with`, bail on no service, emit) is shared by the four trigger kinds; the error-issue and data-quality handlers merge `occurredAt` and `affectedService` into the metadata they already write instead of calling the timeline sync, which would clear their `monitors`, `belongs_to` and `assigned` edges. `graph/deployment-edges.ts` links a deployment to the one commit its sha prefixes and, for GitHub Actions, GitLab and CircleCI, to the `ci_run` whose run token and head sha match; the PR, git-commit and `ci_run` handlers rebuild a deployment's edges when they sync after it. `deployment/graph-annotated.ts` graphs a CI-annotated deployment after `annotateDeployment` commits (fail-soft; the HTTP response is unchanged). `graph/regraph-once.ts` re-grafts deployments, incidents, error issues and data-quality tests once after the upgrade, driven by the V96 `regraph_pending_ic2` marker.
+
+### Monitoring alerts (2026-12-29)
+
+**The connector.** `prometheus` is gateway-only like `backstage`: no MCP server, no tools. `connectors/prometheus-sync.ts` runs every 2 minutes: the server's own time first, then `query_range` over `ALERTS{alertstate="firing",severity!="none"}` in steps of one minute and windows of 6 hours (`connectors/prometheus-api.ts`; `max_over_time(…[1m])`, so an alert shorter than a step is not missed), then the summaries, then, when an Alertmanager address is stored, its alerts and silences. The first run and a run after a longer pause cover 24 hours. Everything that decides what is stored is read and validated before one `writeBatch`; a failed summary or Alertmanager read is only a warning. Requests never leave the address's origin (`fetchSameOriginOnly`), time out after 30 s and are refused past 16 MB.
+
+**One item per time an alert goes off.** `connectors/monitoring/alert-episodes.ts` is pure: alerts are told apart by name, service, environment and severity, and the count of firing instances is one number. Quiet for 10 minutes closes the item; firing again within 30 minutes opens the same item again. The stored alerts are read back from the index (`index/alert-episode-store.ts`), so a lost cursor makes no second item. `connectors/monitoring/alert-item.ts` holds the metadata every monitoring tool writes (`ALERT_ITEM_KEYS`) and the cap of 500 new alerts per run.
+
+**Muted.** `connectors/monitoring/alert-mutes.ts` answers `yes`, `no` or `unknown`; every doubt is `unknown`, which counts as not muted. A silence's regular expression is tried only when it cannot backtrack for long. Muted alerts set off no `alert_fired` watcher until they are no longer muted; `status` and `muted` are tracked in `item_history`.
+
+**The address.** `connectors/monitoring/monitoring-base-url.ts`: https, or http to this computer. Plain http to another computer is accepted only when no token or password goes with it, and `connector.auth` refuses it with `ERR_MONITORING_UNENCRYPTED` until the owner says yes (`allowHttp`). `connectors/connector-vault-replace.ts` replaces address and secrets in an order that never pairs an old secret with a new address.
+
+**Which service.** `[monitoring] service_label` (default `service`) names the label. An alert binds to the first service whose id or `alert_services` entry equals it, ignoring case; an alert of an environment outside the service's `deploy_environments` is `excluded`. `nimbus query --no-downstream-incident` counts these alerts only when they are severe (`critical`, `page`) and not muted (`index/quiet-monitoring-alerts.ts`).
+
+**Stated bounds.** No incident record and no on-call push from these alerts yet; no live reads; the instances are counted, not named.
 
 ### Incident assembly (Phase 10 IC3)
 
@@ -1745,7 +1759,7 @@ Runs carry shared keys (`conclusion`, `branch`, `repo`, `workflow_name`, `head_s
 
 Each kind has its own small metadata, such as a function's `arn` and `name`.
 
-#### Monitoring and Incidents (Datadog, Grafana, PagerDuty, Sentry, New Relic)
+#### Monitoring and Incidents (Datadog, Grafana, PagerDuty, Prometheus, Sentry, New Relic)
 
 | Tool | HITL Required | Indexed Item Type |
 |---|---|---|
@@ -1757,7 +1771,7 @@ Each kind has its own small metadata, such as a function's `arn` and `name`.
 | `incident.escalate` | **Always** | — |
 | `incident.resolve` | **Always** | — |
 
-Item types and metadata differ by service (Datadog `monitor`, PagerDuty `incident`, Sentry `error_issue`, Jira Service Management `alert`). Cross-service correlation (alert → deployment → PR → commit) is performed by the Memory Layer's hybrid search over indexed items from multiple connectors.
+Item types and metadata differ by service (Datadog `monitor`, PagerDuty `incident`, Sentry `error_issue`, Jira Service Management and Prometheus `alert`). Cross-service correlation (alert → deployment → PR → commit) is performed by the Memory Layer's hybrid search over indexed items from multiple connectors.
 
 #### Data Warehouse, Orchestration, BI & ML (Phase 6 Slice 7 — shipped)
 
@@ -2212,7 +2226,7 @@ The watcher engine evaluates conditions after each sync. A fire is recorded and 
 
 | `condition_type` | Fires on | Coverage |
 | --- | --- | --- |
-| `alert_fired` | an indexed item of type `alert` | Jira Service Management alerts (`jira:alert`, since 2026-11-12) that are not closed; no other bundled connector indexes `alert` |
+| `alert_fired` | an indexed item of type `alert` | Jira Service Management alerts (`jira:alert`, since 2026-11-12) and Prometheus alerts (`prometheus:alert`, since 2026-12-29) that are neither closed nor muted, of any severity; no other bundled connector indexes `alert` |
 | `incident_opened` | an indexed item of type `incident` whose `metadata.status` is `triggered` | PagerDuty — the status narrowing is what keeps the condition faithful to its name, because `pagerduty-sync.ts` fetches `/incidents` unfiltered and re-indexes an incident on every `updated_at` change, so an acknowledgement or a resolution otherwise looks identical to an opening |
 | `deploy_failed` | an indexed item of type `deployment` whose `metadata.conclusion` is `failure` | CI-annotated deployments (`POST /v1/deployments`) only — Vercel records its outcome under `metadata.state`, and Prefect indexes deployment definitions with no outcome |
 

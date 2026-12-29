@@ -71,9 +71,9 @@ After a change in `nimbus.toml`, restart the gateway and run `nimbus index regra
 ## What you can do with it
 
 - **Search:** `nimbus query --service prometheus --type alert`, or ask in words.
-- **Be told:** a [watcher](/user-guide/watchers/) with the condition `alert_fired` fires for alerts of the severity `critical` or `page` that are not muted.
+- **Be told:** a [watcher](/user-guide/watchers/) with the condition `alert_fired` fires for each alert that is not muted, warnings included.
 - **Look back:** Nimbus remembers when an alert was open, closed, muted or not, for questions with `--at <time>`.
-- **After a deployment:** a severe alert that is not muted counts as trouble after the deployment before it.
+- **After a deployment:** `nimbus query --type deployment --no-downstream-incident` leaves out a deployment that was followed by an alert of the severity `critical` or `page` on its service, unless the alert is muted.
 
 :::caution[Watchers you already have]
 An `alert_fired` watcher that names no service also fires for Prometheus alerts once you connect it. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
