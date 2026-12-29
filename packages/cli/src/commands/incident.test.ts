@@ -44,6 +44,15 @@ describe("parseIncidentArgs", () => {
     });
   });
 
+  test("show --own asks for a record of its own", () => {
+    expect(parseIncidentArgs(["show", "--own", "prometheus:a", "--json"])).toEqual({
+      verb: "show",
+      json: true,
+      id: "prometheus:a",
+      own: true,
+    });
+  });
+
   test("show takes exactly one id and an optional --json", () => {
     expect(parseIncidentArgs(["show", "inc_x"])).toEqual({
       verb: "show",
@@ -75,6 +84,8 @@ describe("parseIncidentArgs", () => {
     [["show", "a", "b"]],
     [["show", "--wat"]],
     [["show", "a", "--json", "--json"]],
+    [["show", "a", "--own", "--own"]],
+    [["show", "--own"]],
   ])("%j is a usage error", (argv) => {
     expect(parseIncidentArgs(argv as string[])).toBeUndefined();
   });
@@ -273,6 +284,61 @@ describe("incident show", () => {
     ]);
     expect(h.calls[2]?.params).toEqual({ id: "pagerduty:PD1" });
     expect(h.out.join("")).toContain("Assembled on demand");
+  });
+
+  test("an alert that joined another record: says so and how to give it its own", async () => {
+    const h = harness({ "incident.get": { ...got, joinedFrom: "prometheus:a" } });
+    await runIncidentWith(h.ipc, { verb: "show", json: false, id: "prometheus:a" }, h.sink, T);
+    expect(h.out.join("")).toStartWith(
+      "This alert joined the record of pagerduty below. Give it its own with: nimbus incident show prometheus:a --own\n\n# Incident Payments",
+    );
+    const j = harness({ "incident.get": { ...got, joinedFrom: "prometheus:a" } });
+    await runIncidentWith(j.ipc, { verb: "show", json: true, id: "prometheus:a" }, j.sink, T);
+    expect(JSON.parse(j.out.join("")).joinedFrom).toBe("prometheus:a");
+  });
+
+  test("a joined alert whose record had to be made says so too", async () => {
+    let n = 0;
+    const h = harness({
+      "incident.get": () => {
+        n += 1;
+        return n === 1
+          ? { record: null, reason: "not_assembled", triggerItemId: "prometheus:a" }
+          : { ...got, joinedFrom: "prometheus:a" };
+      },
+      "incident.assemble": { outcome: "created", record: summary() },
+    });
+    await runIncidentWith(h.ipc, { verb: "show", json: false, id: "a" }, h.sink, T);
+    expect(h.calls[3]?.params).toEqual({ id: "prometheus:a" });
+    expect(h.out.join("")).toStartWith("This alert joined the record of pagerduty below.");
+  });
+
+  test.each([
+    ["created", "This alert has a record of its own now."],
+    ["unchanged", "This alert already had a record of its own."],
+    ["updated", "This alert already had a record of its own."],
+  ])("--own, %s", async (outcome, line) => {
+    const h = harness({
+      "incident.get": got,
+      "incident.assemble": { outcome, record: summary() },
+    });
+    const args = { verb: "show", json: false, id: "a", own: true } as const;
+    expect(await runIncidentWith(h.ipc, args, h.sink, T)).toBe(0);
+    expect(h.calls.map((c) => [c.method, c.params])).toEqual([
+      ["session.declareKind", expect.anything()],
+      ["incident.assemble", { id: "a", own: true }],
+      ["incident.get", { id: summary().id }],
+    ]);
+    const text = h.out.join("");
+    expect(text).toContain(line);
+    expect(text).not.toContain("Assembled on demand");
+  });
+
+  test("--own on a page is refused in the gateway's words", async () => {
+    const h = harness({ "incident.assemble": new Error("only an alert of a monitoring tool") });
+    const args = { verb: "show", json: false, id: "PD1", own: true } as const;
+    expect(await runIncidentWith(h.ipc, args, h.sink, T)).toBe(1);
+    expect(h.err.join("")).toContain("only an alert of a monitoring tool");
   });
 
   test("--json returns the incident.get shape; nothing indexed, ambiguous and not-a-trigger exit 1", async () => {
