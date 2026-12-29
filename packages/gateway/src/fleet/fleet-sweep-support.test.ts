@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { NimbusFleetJobToml } from "../config/fleet-toml.ts";
 import { FleetConfigError } from "../config/fleet-toml.ts";
+import { ASKS_TEAMMATES } from "../egress/agent-brief-egress.ts";
 import { FLEET_ELIGIBILITY } from "../ipc/agents-rpc.ts";
 import {
   FLEET_SWEEP_SUPPORT,
@@ -43,12 +44,16 @@ describe("FLEET_SWEEP_SUPPORT", () => {
     expect(sweepParamFor("ownership", "services")).toBe("service");
     expect(sweepParamFor("oncall", "services")).toBe("service");
     expect(sweepParamFor("changelog", "services")).toBe("service");
-    expect(sweepParamFor("ghost", "symbols")).toBe("file");
-    expect(sweepParamFor("conflicts", "symbols")).toBe("file");
     expect(sweepParamFor("glossary", "terms")).toBe("term");
     expect(sweepParamFor("janitor", "paths")).toBeNull();
     expect(sweepParamFor("ghost", "paths")).toBeNull();
     expect(sweepParamFor("negotiate", "services")).toBeNull();
+  });
+
+  test("no agent that asks teammates can be swept: a sweep would ask them about every subject", () => {
+    const asking = Object.entries(FLEET_SWEEP_SUPPORT).filter(([m]) => ASKS_TEAMMATES.has(m));
+    expect(asking.length).toBeGreaterThan(0);
+    for (const [method, { accepts }] of asking) expect(accepts, method).toEqual({});
   });
 });
 
@@ -68,7 +73,7 @@ describe("validateFleetSweepJobs", () => {
       validateFleetSweepJobs([
         job({ agent: "ghost", sweep: { kind: "paths", maxSubjects: 5, pathPrefix: null } }),
       ]),
-    ).toThrow(/cannot sweep "paths"/);
+    ).toThrow(/cannot sweep "paths": ghost reports on teammates only, and a sweep asks none/);
   });
 
   test("rule 2: the job also setting the swept parameter is refused", () => {
@@ -76,19 +81,4 @@ describe("validateFleetSweepJobs", () => {
       validateFleetSweepJobs([job({ agent: "ownership", params: { path: "src" } })]),
     ).toThrow(/sets path and sweep = "paths"/);
   });
-
-  test.each([["namespace"], ["namespaces"]])(
-    "rule 6: sweep with %s is refused — a sweep stays local",
-    (key) => {
-      expect(() =>
-        validateFleetSweepJobs([
-          job({
-            agent: "ghost",
-            params: { [key]: "team-a" },
-            sweep: { kind: "symbols", maxSubjects: 5, pathPrefix: null },
-          }),
-        ]),
-      ).toThrow(/a sweep stays local/);
-    },
-  );
 });

@@ -21,11 +21,19 @@ import {
 /** A sweep's per-run cap ceiling — refused above, never clamped (the `media allow-remote --limit` posture). */
 export const MAX_SWEEP_SUBJECTS = 500;
 
-/** Kinds whose subjects carry a repo-relative path `path_prefix` can match. */
-const PATH_PREFIX_KINDS: ReadonlySet<SweepKind> = new Set<SweepKind>(["paths", "symbols"]);
-
 function isSweepKind(s: string): s is SweepKind {
   return (SWEEP_KINDS as readonly string[]).includes(s);
+}
+
+/**
+ * `symbols` was a sweep kind until 2026-12-29. Only `ghost` and `conflicts` took it, so an owner who still has it in
+ * a job is told why it went, not that it never existed.
+ */
+function sweepKindProblem(kind: string): string {
+  return kind === "symbols"
+    ? 'cannot sweep "symbols" any more: only ghost and conflicts did, they report on teammates only, and a sweep ' +
+        'asks none, so every brief was empty. Give the job one file instead: file = "src/auth.ts"'
+    : `has unknown sweep "${kind}" (expected one of ${SWEEP_KINDS.join(", ")})`;
 }
 
 const JOB_RESERVED = new Set([
@@ -116,8 +124,8 @@ export function isEmptyDraft(d: FleetJobDraft): boolean {
 }
 
 /**
- * Rules 3–5 of the sweep spec (§ 4) — the syntactic half. Rules 1, 2 and 6 need the agent map and
- * run in `fleet/fleet-sweep-support.ts`, since `config/` does not import `fleet/`.
+ * Rules 3–5 of the sweep spec (§ 4) — the syntactic half. Rules 1 and 2 need the agent map and run
+ * in `fleet/fleet-sweep-support.ts`, since `config/` does not import `fleet/`.
  */
 function resolveSweep(name: string, d: FleetJobDraft): FleetJobSweepToml | null {
   if (d.sweep === undefined) {
@@ -130,9 +138,7 @@ function resolveSweep(name: string, d: FleetJobDraft): FleetJobSweepToml | null 
   }
   const kind = d.sweep;
   if (!isSweepKind(kind)) {
-    throw new FleetConfigError(
-      `[[fleet.job]] ${name} has unknown sweep "${kind}" (expected one of ${SWEEP_KINDS.join(", ")})`,
-    );
+    throw new FleetConfigError(`[[fleet.job]] ${name} ${sweepKindProblem(kind)}`);
   }
   const n = d.maxSubjectsRaw === undefined ? undefined : parseIntDec(d.maxSubjectsRaw);
   if (n === undefined || n < 1 || n > MAX_SWEEP_SUBJECTS) {
@@ -146,10 +152,8 @@ function resolveSweep(name: string, d: FleetJobDraft): FleetJobSweepToml | null 
     // trimmed or dropped: a path may legally contain spaces, so whitespace is kept verbatim.
     throw new FleetConfigError(`[[fleet.job]] ${name} path_prefix must not be empty`);
   }
-  if (d.pathPrefix !== undefined && !PATH_PREFIX_KINDS.has(kind)) {
-    throw new FleetConfigError(
-      `[[fleet.job]] ${name} path_prefix applies only to sweep = "paths" or "symbols"`,
-    );
+  if (d.pathPrefix !== undefined && kind !== "paths") {
+    throw new FleetConfigError(`[[fleet.job]] ${name} path_prefix applies only to sweep = "paths"`);
   }
   return { kind, maxSubjects: n, pathPrefix: d.pathPrefix ?? null };
 }

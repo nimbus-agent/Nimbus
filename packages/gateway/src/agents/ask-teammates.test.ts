@@ -7,7 +7,7 @@ import { createFleetRemoteBudget } from "../fleet/fleet-synthesis-router.ts";
 import { JOB } from "../fleet/testing/fleet-invoker.test-helpers.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
-import { type AgentsRpcContext, dispatchAgentsRpc } from "../ipc/agents-rpc.ts";
+import { dispatchAgentsRpc } from "../ipc/agents-rpc.ts";
 import { pairTeammate, syncItem, syncSymbol, TEAM_SPACE } from "./testing/teammate.test-helpers.ts";
 
 const FILE = "src/auth/session.ts";
@@ -36,11 +36,7 @@ interface Answer {
 }
 
 /** Runs one report to its end. */
-async function run(
-  agent: Agent,
-  params: Record<string, unknown>,
-  more: Partial<AgentsRpcContext> = {},
-): Promise<Answer> {
+async function run(agent: Agent, params: Record<string, unknown>): Promise<Answer> {
   const done = Promise.withResolvers<unknown>();
   await dispatchAgentsRpc(`agents.${agent}`, params, {
     db,
@@ -50,7 +46,6 @@ async function run(
       if (method.endsWith(".briefReady")) done.resolve((p as { findings: unknown }).findings);
       else done.reject(new Error(`${method}: ${JSON.stringify(p)}`));
     },
-    ...more,
   });
   const brief = (await done.promise) as {
     readonly gaps: readonly { readonly detail: string }[];
@@ -148,20 +143,7 @@ describe.each(["ghost", "conflicts"] as const)(
       );
     });
 
-    test("a night sweep asks no teammate, and the brief says so", async () => {
-      syncSymbol(db, FILE, "openSession");
-      bobsPullRequest(1, "Fix the race in session.ts");
-      await run(agent, { file: FILE, namespaces: [TEAM_SPACE] });
-      const askedBefore = bob.asked.length;
-      const swept = await run(agent, { file: `openSession — ${FILE}` }, { sweep: true });
-      expect(swept).toEqual({
-        titles: [],
-        gaps: ["no teammate was asked: a sweep stays on this machine"],
-      });
-      expect(bob.asked).toHaveLength(askedBefore);
-    });
-
-    test("a night job that names one file asks as the command does; one that sweeps does not", async () => {
+    test("a night job that names one file asks as the command does", async () => {
       bobsPullRequest(1, "Fix the race in session.ts");
       await run(agent, { file: FILE, namespaces: [TEAM_SPACE] });
       const invoke = buildFleetInvoker({
@@ -173,15 +155,7 @@ describe.each(["ghost", "conflicts"] as const)(
           dispatchAgentsRpc(method, params, { ...ctx, sendOverWire: bob.sendOverWire }),
         ),
       });
-      const job = { ...JOB, agent, params: { file: FILE } };
-      const askedBefore = bob.asked.length;
-      const swept = await invoke({
-        ...job,
-        sweep: { kind: "symbols", maxSubjects: 1, pathPrefix: null },
-      });
-      expect(swept.status).toBe("done");
-      expect(bob.asked).toHaveLength(askedBefore);
-      expect(await invoke(job)).toMatchObject({
+      expect(await invoke({ ...JOB, agent, params: { file: FILE } })).toMatchObject({
         status: "done",
         briefMarkdown: expect.stringContaining("Fix the race in session.ts"),
       });

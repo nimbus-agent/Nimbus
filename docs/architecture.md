@@ -2786,19 +2786,17 @@ construction rather than by check.
 #### Subject enumeration (PR 2b, shipped 2026-09-17)
 
 A `[[fleet.job]]` names exactly one subject in config by default (`path = "src/auth"`,
-`service = "checkout"`). PR 2b lets a job set `sweep = "paths" | "services" | "symbols" | "terms"`
+`service = "checkout"`). PR 2b lets a job set `sweep = "paths" | "services" | "terms"`
 instead, so the fleet rotates through every subject the index can list for that agent, a bounded
 window per run, with the digest (above) reporting what moved. `sweep`, `max_subjects` (REQUIRED
 when `sweep` is set, integer `1..500`, refused rather than clamped — the same posture as
 `media allow-remote --limit`) and `path_prefix` (optional, case-sensitive plain prefix on the
-repo-relative POSIX path, accepted only for `paths`/`symbols`, refused when empty) join
+repo-relative POSIX path, accepted only for `paths`, refused when empty) join
 `JOB_RESERVED` in `config/fleet-toml/job-blocks.ts`, so they never reach an agent as a parameter. The
 syntactic refusals (unknown `sweep` kind, `max_subjects`/`path_prefix` set without `sweep`, an
 out-of-range or non-integer `max_subjects`, `path_prefix` on a kind that does not accept it or set
 empty) live in the parser; refusals that need the agent map (an agent's own enumerator-map entry
-rejecting the kind, a job setting BOTH `sweep` and the parameter that kind would supply, or
-`sweep` combined with `namespace`/`namespaces` on `ghost`/`conflicts` — a sweep stays local rather
-than multiplying federated calls under the owner's identity) live in
+rejecting the kind, or a job setting BOTH `sweep` and the parameter that kind would supply) live in
 `fleet/fleet-sweep-support.ts`'s `fleetSweepProblem`. `loadFleet` (`platform/assemble/fleet-boot.ts`)
 hands it to the loader inside `checkFleetJob`, at boot and on every reload, so a refused job is
 dropped on its own and named in the log, as every other bad job is.
@@ -2810,7 +2808,7 @@ reason: string | null }` — rather than a union keyed by kind, because indexing
 with `reason: null`, or an empty `accepts` with a reason), pinned by a test over every entry. It is
 `satisfies Record<EligibleAgentMethod, SweepSupport>`, the same compiler-enforced shape
 `FLEET_DIGEST_EXTRACTORS` uses; `FLEET_SWEEP_SUPPORT` is total over 14 fleet-eligible agents, so a
-fifteenth does not compile until someone classifies it. Four kinds ship, each a pure, synchronous,
+fifteenth does not compile until someone classifies it. Three kinds exist, each a pure, synchronous,
 read-only enumerator sorted with
 `codeUnitCompare` (`fleet/fleet-sweep-enumerators.ts`):
 
@@ -2818,7 +2816,6 @@ read-only enumerator sorted with
 |---|---|---|---|
 | `paths` | the ownership pass's OWN `graph_entity` nodes — `source_file` (`file:<root>:<rel>`) and `directory` (`dir:<root>:<rel>`), restricted to currently-configured roots | `ownership` → `path` = absolute `path.join(root, rel)` (`rel = ""` reaches the root itself) | `paths:<external_id>` |
 | `services` | the keys of `loadNimbusServiceConfigsFromConfigDir` — the SAME loader `ipc/agents-rpc.ts` resolves a `service` against | `oncall`, `changelog`, `ownership` → `service` | `services:<id>` |
-| `symbols` | DISTINCT `graph_entity.label` where `type = 'symbol'` (`"<name> — <file>"`, written by `syncCodeSymbolGraph` (`graph/graph-populator/code-sync.ts`), fed by the `code_symbol` items `connectors/filesystem-v2-sync.ts` emits) | `ghost`, `conflicts` → `file` (the exact label) | `symbols:<label>` |
 | `terms` | `glossary_term` where `status = 'consolidated'` | `glossary` → `term` = `display_term` | `terms:<term_key>` |
 
 `ownership` accepts two kinds; the job's `sweep` picks one.
@@ -2835,17 +2832,14 @@ Passing the ABSOLUTE `path.join(root, rel)` lets `resolveOwnershipPath` resolve 
 one root even when two roots contain the same relative path, and the root node (`rel = ""`)
 reaches its `matchRootItself` arm.
 
-**A `symbols` sweep of `ghost`/`conflicts` reports nothing.** Both speak only of teammates, and a
-sweep stays local: `fleet/fleet-invoker.ts` marks each subject of a sweep (`sweep`), the handlers turn
-that into a question that asks nobody, and the brief says so in its gaps. Their `file` parameter takes
-a path or a symbol's label (`agents/_lib/asked-file.ts` reads the label as the file the symbol is in).
-**Labels are not unique per symbol** — a review-found correction to an earlier draft, which had assumed
-they were: the symbol's external id includes its `kind` and `root`
-(`sym:<root>:<file>:<name>:<kind>`), but the label does not, so a function and a type of the same name
-in the same file — or the same file indexed under two roots — share one label. The enumerator takes
-DISTINCT labels, so each collision is ONE subject. This is stated as a bound (below), not fixed.
+**No agent that asks teammates can be swept.** A sweep stays on this machine: it would ask them about
+every subject, under the owner's identity. `ghost` and `conflicts` report on nothing else, so a sweep
+of them could only be empty; a fourth kind, `symbols`, existed for these two until 2026-12-29 and is
+now refused with that reason (`sweepKindProblem` in `config/fleet-toml/job-blocks.ts`). A job that
+names one `file` asks teammates as the command does. A test holds the map to the handlers that ask
+(`ASKS_TEAMMATES` in `egress/agent-brief-egress.ts`).
 
-**Not enumerable, with the reason recorded in the map rather than a `Set` exclusion:** `why` (needs
+**Not sweepable either, with the reason recorded in the map rather than a `Set` exclusion:** `why` (needs
 a line; a file-level sweep is not what it briefs), `expert` (a free-text topic has no corpus to
 enumerate), `impact`/`catchup` (their `service` is a CONNECTOR id, not a `ServiceConfig` id),
 `decisions` (`--service` is a normalised repo/ticket-key NAME match, not a `ServiceConfig` id),
@@ -2921,9 +2915,7 @@ happened (the invoker spent against a different instance than the row read).
 at load, because the subject total is unknown until enumeration — it is disclosed on the run
 surface and the digest instead. Coverage is eventual, not prioritised: a risky file waits its turn
 in a rotation. `paths` covers only what the ownership pass emitted — git-aware roots, and only the
-files/directories it wrote a node for. `symbols` collapses label collisions: a same-named
-function/type in one file, or one file under two roots, is ONE subject, and the agent briefs
-whichever entity its exact-label lookup returns. `services` covers configured services only, never
+files/directories it wrote a node for. `services` covers configured services only, never
 one a connector merely mentions. A subject deleted mid-rotation simply stops appearing and its old
 briefs age out under retention; a renamed file is a new subject. `negotiate` stays `deferred`, and
 enumeration is now the SETTLED reason rather than an open question: no sweep enumerator returns

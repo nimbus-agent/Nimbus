@@ -48,7 +48,15 @@ describe("resolveFleetJobs: per-job resolution", () => {
       "unknown sweep",
       full("j", ['sweep = "people"', "max_subjects = 5"]),
       undefined,
-      '[[fleet.job]] j has unknown sweep "people" (expected one of paths, services, symbols, terms)',
+      '[[fleet.job]] j has unknown sweep "people" (expected one of paths, services, terms)',
+    ],
+    [
+      "a sweep of symbols, once a kind",
+      full("j", ['sweep = "symbols"', "max_subjects = 5", 'path_prefix = "src/"']),
+      undefined,
+      '[[fleet.job]] j cannot sweep "symbols" any more: only ghost and conflicts did, they report on teammates ' +
+        "only, and a sweep asks none, so every brief was empty. Give the job one file instead: " +
+        'file = "src/auth.ts"',
     ],
     [
       "max_subjects = 0",

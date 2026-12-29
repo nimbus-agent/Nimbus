@@ -1,9 +1,46 @@
 import { Database } from "bun:sqlite";
 import { beforeEach } from "bun:test";
+import type { OwnershipBrief } from "../../agents/_lib/ownership-types.ts";
 import { FLEET_SUBJECTS_V63_SQL } from "../../index/fleet-subjects-v63-sql.ts";
 import { FLEET_V60_SQL } from "../../index/fleet-v60-sql.ts";
 import type { FleetJobDigest } from "../fleet-digest-types.ts";
 import { FleetStore } from "../fleet-store.ts";
+
+/** The findings of one `ownership` brief, the agent a sweep of paths runs. */
+export function ownershipFindings(owners: readonly string[], filesCovered = 40): string {
+  const brief: OwnershipBrief = {
+    kind: "ownership",
+    agentVersion: 1,
+    generatedAt: 0,
+    latencyMs: 0,
+    gaps: [],
+    query: { path: "a.ts", service: null, itemUrl: null },
+    target: {
+      kind: "source_file",
+      displayPath: "a.ts",
+      owners: owners.map((id) => ({ externalId: id, label: id, share: 1, resolved: true })),
+      ownerCount: owners.length,
+      ownersAboveFloor: owners.length,
+      truncated: false,
+    },
+    parentDirectory: null,
+    service: null,
+    codeowners: null,
+    coverage: {
+      lastPassAt: null,
+      lastDurationMs: 0,
+      rootsTotal: 1,
+      rootsCovered: 1,
+      rootsWithRemote: 1,
+      filesCovered,
+      filesExcluded: 0,
+      servicesBound: 0,
+      ownersEmitted: 5,
+      entitiesReaped: 0,
+    },
+  };
+  return JSON.stringify(brief);
+}
 
 /** The state and hooks each file's "buildFleetDigest assembles the job union" block starts with. Call it once, first in the block. */
 export function setupFleetJobUnion() {
@@ -91,7 +128,6 @@ export function setupFleetJobUnion() {
     get store() {
       return store;
     },
-    ghostBase,
     ghostFindings,
     catchupFindings,
     insertBrief,

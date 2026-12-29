@@ -57,7 +57,7 @@ const NOT_SETTINGS: Readonly<Record<string, Readonly<Record<string, string>>>> =
     [JOB]:
       "paths symbols name agent interval_seconds enabled digest_min_delta sweep max_subjects path_prefix",
   },
-  "config/fleet-toml/schema.ts": { [JOB]: "paths services symbols terms" },
+  "config/fleet-toml/schema.ts": { [JOB]: "paths services terms" },
   "config/iac-aws-source.ts": {
     ["a host name the reader refuses"]: "localhost invalid",
     [VALUE]: "off",

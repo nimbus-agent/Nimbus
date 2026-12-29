@@ -244,7 +244,7 @@ describe("[[fleet.job]] sweep", () => {
   test("rule 5: path_prefix on a kind that does not accept it is refused", () => {
     expect(() =>
       parseNimbusTomlFleetJobs(`${base}sweep = "services"\nmax_subjects = 5\npath_prefix = "x"\n`),
-    ).toThrow(/path_prefix applies only to sweep = "paths" or "symbols"/);
+    ).toThrow(/path_prefix applies only to sweep = "paths"$/);
   });
 
   test("an EMPTY path_prefix is refused, not read as 'no filter'", () => {
@@ -265,7 +265,14 @@ describe("[[fleet.job]] sweep", () => {
 
   test("an unknown sweep kind is refused and names the valid set", () => {
     expect(() => parseNimbusTomlFleetJobs(`${base}sweep = "people"\nmax_subjects = 5\n`)).toThrow(
-      /unknown sweep "people".*paths, services, symbols, terms/,
+      /unknown sweep "people".*paths, services, terms/,
+    );
+  });
+
+  test("a sweep of symbols, once a kind, is refused with the reason and what to write instead", () => {
+    const ghost = base.replace("ownership", "ghost");
+    expect(() => parseNimbusTomlFleetJobs(`${ghost}sweep = "symbols"\nmax_subjects = 5\n`)).toThrow(
+      /bus cannot sweep "symbols" any more: .*a sweep asks none.*Give the job one file instead: file = /,
     );
   });
 });

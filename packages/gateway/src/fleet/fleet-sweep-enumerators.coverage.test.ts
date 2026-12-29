@@ -1,9 +1,8 @@
 /**
- * `buildFleetSweepEnumerate`'s routing for the three DB-backed kinds (the existing test drives only
- * `services`), its refusal of a kind it does not know, and a symbol label with no file part under
- * a path-filtered sweep. Every routed result is compared against the enumerator called directly
- * AND is non-empty, so a route that reached the wrong enumerator (or passed the wrong param or
- * prefix) cannot pass by both sides being empty.
+ * `buildFleetSweepEnumerate`'s routing for the two DB-backed kinds (the existing test drives only
+ * `services`), and its refusal of a kind it does not know. Every routed result is compared against
+ * the enumerator called directly AND is non-empty, so a route that reached the wrong enumerator (or
+ * passed the wrong param or prefix) cannot pass by both sides being empty.
  */
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -20,7 +19,6 @@ import { BUILTIN_SOURCE_MAPPING } from "../sources/source-mapping.ts";
 import {
   buildFleetSweepEnumerate,
   enumeratePaths,
-  enumerateSymbols,
   enumerateTerms,
 } from "./fleet-sweep-enumerators.ts";
 
@@ -38,15 +36,6 @@ afterEach(() => {
   db.close();
 });
 
-function symbol(label: string): void {
-  ensureGraphEntity(db, {
-    type: "symbol",
-    externalId: `sym:${label}`,
-    label,
-    service: "filesystem",
-  });
-}
-
 function seedAll(): void {
   for (const rel of ["src/auth.ts", "docs/readme.md"]) {
     ensureGraphEntity(db, {
@@ -62,8 +51,6 @@ function seedAll(): void {
     label: "src",
     service: "filesystem",
   });
-  symbol("parseConfig — src/config.ts");
-  symbol("Widget — lib/widget.ts");
   const key = normalizeTerm("Retry Budget");
   upsertCandidate(db, {
     key,
@@ -85,7 +72,7 @@ function seedAll(): void {
 }
 
 describe("buildFleetSweepEnumerate routing", () => {
-  test("paths, symbols and terms each reach their own enumerator with the request's param and prefix", () => {
+  test("paths and terms each reach their own enumerator with the request's param and prefix", () => {
     seedAll();
     let rootReads = 0;
     const enumerate = buildFleetSweepEnumerate({
@@ -98,29 +85,20 @@ describe("buildFleetSweepEnumerate routing", () => {
       mapping: () => BUILTIN_SOURCE_MAPPING,
     });
 
-    // Each kind is asked for a param it does not usually carry (paths normally `path`, symbols
-    // `file`, terms `term`), so a route that ignored `req.param` and hard-coded its usual one would
-    // produce a different subject param — and fail — rather than coincide with the request.
-    const paths = enumerate({ kind: "paths", param: "file", pathPrefix: "src/" });
-    expect(paths).toEqual(enumeratePaths(db, [ROOT], "file", "src/"));
+    // Each kind is asked for a param it does not usually carry (paths normally `path`, terms
+    // `term`), so a route that ignored `req.param` and hard-coded its usual one would produce a
+    // different subject param — and fail — rather than coincide with the request.
+    const paths = enumerate({ kind: "paths", param: "term", pathPrefix: "src/" });
+    expect(paths).toEqual(enumeratePaths(db, [ROOT], "term", "src/"));
     // The prefix is matched against each node's relative path: `src/auth.ts` is under "src/",
     // while the `src` directory node itself and `docs/readme.md` are not.
     expect(paths.subjects).toEqual([
       {
         key: `paths:${fileExternalId(ROOT, "src/auth.ts")}`,
-        params: { file: join(ROOT, "src/auth.ts") },
+        params: { term: join(ROOT, "src/auth.ts") },
       },
     ]);
     expect(rootReads).toBe(1);
-
-    const symbols = enumerate({ kind: "symbols", param: "path", pathPrefix: "src/" });
-    expect(symbols).toEqual(enumerateSymbols(db, "path", "src/"));
-    expect(symbols.subjects).toEqual([
-      {
-        key: "symbols:parseConfig — src/config.ts",
-        params: { path: "parseConfig — src/config.ts" },
-      },
-    ]);
 
     const terms = enumerate({ kind: "terms", param: "service", pathPrefix: null });
     expect(terms).toEqual(enumerateTerms(db, "service", BUILTIN_SOURCE_MAPPING));
@@ -141,24 +119,5 @@ describe("buildFleetSweepEnumerate routing", () => {
     expect(() =>
       enumerate({ kind: "repos" as SweepKind, param: "path", pathPrefix: null }),
     ).toThrow("unknown sweep kind: repos");
-  });
-});
-
-describe("enumerateSymbols — a label with no file part", () => {
-  test("is excluded from a path-filtered sweep, but swept when unfiltered", () => {
-    symbol("orphanSymbol");
-    // A fileless label that itself STARTS with the prefix: matching the whole label against the
-    // prefix (the fallback the source rules out) would admit it, so excluding it proves the
-    // file part — empty here — is what is matched.
-    symbol("src/orphanShim");
-    symbol("parseConfig — src/config.ts");
-    expect(enumerateSymbols(db, "file", "src/").subjects.map((s) => s.key)).toEqual([
-      "symbols:parseConfig — src/config.ts",
-    ]);
-    expect(enumerateSymbols(db, "file", null).subjects.map((s) => s.key)).toEqual([
-      "symbols:orphanSymbol",
-      "symbols:parseConfig — src/config.ts",
-      "symbols:src/orphanShim",
-    ]);
   });
 });

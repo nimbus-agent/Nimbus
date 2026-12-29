@@ -11,7 +11,7 @@ export interface NimbusFleetToml {
 
 export type FleetJobParamValue = string | number;
 
-export const SWEEP_KINDS = ["paths", "services", "symbols", "terms"] as const;
+export const SWEEP_KINDS = ["paths", "services", "terms"] as const;
 export type SweepKind = (typeof SWEEP_KINDS)[number];
 
 export interface FleetJobSweepToml {

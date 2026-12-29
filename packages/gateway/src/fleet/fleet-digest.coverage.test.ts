@@ -14,6 +14,7 @@ import { FLEET_SUBJECTS_V63_SQL } from "../index/fleet-subjects-v63-sql.ts";
 import { FLEET_V60_SQL } from "../index/fleet-v60-sql.ts";
 import { buildFleetDigest, renderFleetDigest } from "./fleet-digest.ts";
 import { FleetStore } from "./fleet-store.ts";
+import { ownershipFindings } from "./testing/fleet-digest.test-helpers.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -60,6 +61,7 @@ function ghostFindings(peerIds: readonly string[]): string {
 function insertBrief(b: {
   jobId: string;
   subjectKey?: string;
+  agentMethod?: string;
   createdAt: number;
   findingsJson: string;
 }): string {
@@ -74,7 +76,7 @@ function insertBrief(b: {
     runId,
     jobId: b.jobId,
     subjectKey: b.subjectKey ?? b.jobId,
-    agentMethod: "agents.ghost",
+    agentMethod: b.agentMethod ?? "agents.ghost",
     briefMarkdown: "x",
     findingsJson: b.findingsJson,
     synthesisJson: null,
@@ -108,25 +110,28 @@ describe("exactly one side unreadable", () => {
   });
 
   const SWEEP: NimbusFleetJobToml = {
-    ...job("sym"),
-    sweep: { kind: "symbols", maxSubjects: 2, pathPrefix: null },
+    ...job("bus"),
+    agent: "ownership",
+    sweep: { kind: "paths", maxSubjects: 2, pathPrefix: null },
   };
 
   test.each([
-    ["current", "}}}", ghostFindings(["p1"])],
-    ["predecessor", ghostFindings(["p1"]), "}}}"],
+    ["current", "}}}", ownershipFindings(["p1"])],
+    ["predecessor", ownershipFindings(["p1"]), "}}}"],
   ] as const)(
     "sweep walk: only the %s brief unreadable yields ONE entry naming that role",
     (role, currentJson, predecessorJson) => {
       insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:z",
+        jobId: "bus",
+        subjectKey: "paths:z",
+        agentMethod: "agents.ownership",
         createdAt: 100,
         findingsJson: predecessorJson,
       });
       insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:z",
+        jobId: "bus",
+        subjectKey: "paths:z",
+        agentMethod: "agents.ownership",
         createdAt: 5000,
         findingsJson: currentJson,
       });
@@ -140,14 +145,14 @@ describe("exactly one side unreadable", () => {
       const s = r.sweeps[0];
       expect(s?.notSummarizable).toEqual([
         {
-          subjectKey: "symbols:z",
+          subjectKey: "paths:z",
           briefId: expect.any(String),
-          reason: `unreadable agents.ghost brief (${role})`,
+          reason: `unreadable agents.ownership brief (${role})`,
         },
       ]);
       expect(s?.moved).toEqual([]);
       expect(r.markdown).toContain("Not summarizable: 1");
-      expect(r.markdown).toContain(`- symbols:z — unreadable agents.ghost brief (${role})`);
+      expect(r.markdown).toContain(`- paths:z — unreadable agents.ownership brief (${role})`);
     },
   );
 });

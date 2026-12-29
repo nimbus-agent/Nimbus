@@ -4,7 +4,7 @@ import { resolveFleetAgentMethod } from "../ipc/agents-rpc.ts";
 import type { EligibleAgentMethod } from "./fleet-digest-types.ts";
 
 /** The agent parameter a sweep subject fills. */
-export type SweepSubjectParam = "path" | "service" | "file" | "term";
+export type SweepSubjectParam = "path" | "service" | "term";
 
 /**
  * How one eligible agent can be swept. ONE interface rather than a union: indexing a union of record
@@ -36,11 +36,9 @@ export const FLEET_SWEEP_SUPPORT = Object.freeze({
     accepts: Object.freeze({ services: "service" }),
     reason: null,
   }),
-  // `file` takes a symbol's LABEL as the file the symbol is in. Labels collide across kind/root (a
-  // stated bound, spec § 10). A sweep of these two is accepted but reports nothing: both speak only
-  // of teammates, and a sweep asks none (`sweep` in `fleet-invoker.ts`).
-  "agents.ghost": Object.freeze({ accepts: Object.freeze({ symbols: "file" }), reason: null }),
-  "agents.conflicts": Object.freeze({ accepts: Object.freeze({ symbols: "file" }), reason: null }),
+  // A sweep of these two would ask every teammate about every file, under the owner's name.
+  "agents.ghost": NOT_SWEEPABLE("ghost reports on teammates only, and a sweep asks none"),
+  "agents.conflicts": NOT_SWEEPABLE("conflicts reports on teammates only, and a sweep asks none"),
   "agents.glossary": Object.freeze({ accepts: Object.freeze({ terms: "term" }), reason: null }),
   "agents.why": NOT_SWEEPABLE("why answers a file LINE; a file-level sweep is not what it briefs"),
   "agents.expert": NOT_SWEEPABLE(
@@ -77,12 +75,9 @@ export function sweepParamFor(agent: string, kind: SweepKind): SweepSubjectParam
   return sweepSupportFor(agent)?.accepts[kind] ?? null;
 }
 
-/** The job params that make a fleet job federated (a pack job may not set either). */
-export const FEDERATION_PARAMS: readonly string[] = ["namespace", "namespaces"];
-
 /**
- * Spec § 4 rules 1, 2 and 6 for ONE job: the reason it cannot run, or `undefined`. The fleet
- * runtime drops a job with a reason (`checkFleetJob`); a pack fragment's check reports it.
+ * Spec § 4 rules 1 and 2 for ONE job: the reason it cannot run, or `undefined`. The fleet runtime
+ * drops a job with a reason (`checkFleetJob`); a pack fragment's check reports it.
  */
 export function fleetSweepProblem(job: NimbusFleetJobToml): string | undefined {
   if (job.sweep === null) return undefined;
@@ -97,12 +92,6 @@ export function fleetSweepProblem(job: NimbusFleetJobToml): string | undefined {
   }
   if (Object.hasOwn(job.params, param)) {
     return `[[fleet.job]] ${job.name} sets ${param} and sweep = "${kind}"; the sweep supplies ${param}`;
-  }
-  if (FEDERATION_PARAMS.some((k) => Object.hasOwn(job.params, k))) {
-    return (
-      `[[fleet.job]] ${job.name} combines sweep with namespace/namespaces; a sweep stays local ` +
-      `(it would multiply federated calls under the owner's identity)`
-    );
   }
   return undefined;
 }

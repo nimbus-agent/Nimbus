@@ -1,4 +1,3 @@
-import type { FileQuestion } from "../../agents/_lib/fanout-deps.ts";
 import { emitConflictsBrief } from "../../agents/conflicts.ts";
 import { emitGhostBrief } from "../../agents/ghost.ts";
 import { emitHuddleBrief } from "../../agents/huddle.ts";
@@ -9,20 +8,13 @@ import { requireFileParam } from "./file-param.ts";
 import { requireHuddleParams } from "./params-common.ts";
 import { requireJanitorParams, requirePreflightParams } from "./params-people.ts";
 
-/** A file question for `ghost` or `conflicts`. One of a night sweep's asks no teammate. */
-function fileQuestion(params: unknown, ctx: AgentsRpcContext): FileQuestion {
-  const question = requireFileParam(ctx.db, params);
-  if (ctx.sweep !== true) return question;
-  return { ...question, localOnly: "no teammate was asked: a sweep stays on this machine" };
-}
-
 export async function handleGhost(params: unknown, ctx: AgentsRpcContext): Promise<unknown> {
-  const input = fileQuestion(params, ctx);
+  const input = requireFileParam(ctx.db, params);
   return await emitGhostBrief(input, federatedAgentBase(ctx, newSessionId("ghost")));
 }
 
 export async function handleConflicts(params: unknown, ctx: AgentsRpcContext): Promise<unknown> {
-  const input = fileQuestion(params, ctx);
+  const input = requireFileParam(ctx.db, params);
   return await emitConflictsBrief(input, federatedAgentBase(ctx, newSessionId("conflicts")));
 }
 

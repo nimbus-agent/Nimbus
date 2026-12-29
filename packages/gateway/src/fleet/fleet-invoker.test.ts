@@ -150,21 +150,6 @@ describe("buildFleetInvoker", () => {
     expect(seen).toEqual({ clientId: "j", kind: "fleet" });
   });
 
-  test("only a sweep's subject is marked as one", async () => {
-    const seen: (boolean | undefined)[] = [];
-    const invoke = buildFleetInvoker(
-      deps(async (_m, _p, ctx) => {
-        seen.push(ctx.sweep);
-        ctx.notify("ghost.briefReady", { sessionId: "s1", brief: "x", findings: {} });
-        return { sessionId: "s1" };
-      }),
-    );
-    const job = { ...JOB, agent: "ghost", params: { file: "a — src/a.ts" } };
-    await invoke(job);
-    await invoke({ ...job, sweep: { kind: "symbols", maxSubjects: 1, pathPrefix: null } });
-    expect(seen).toEqual([undefined, true]);
-  });
-
   test("the resolved method and the job params reach dispatch verbatim", async () => {
     let seenMethod: string | undefined;
     let seenParams: unknown;

@@ -3,11 +3,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveAskedFile } from "../agents/_lib/asked-file.ts";
 import { mergeLayerDocs, parseLayerDoc } from "../config/layered-merge.ts";
 import { computeTermStats, markConsolidated, upsertCandidate } from "../glossary/glossary-store.ts";
 import { normalizeTerm } from "../glossary/term-normalize.ts";
-import { syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
 import { ensureGraphEntity } from "../graph/relationship-graph.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { openMigratedDb } from "../index/migrated-db-template.ts";
@@ -24,7 +22,6 @@ import {
   buildFleetSweepEnumerate,
   enumeratePaths,
   enumerateServices,
-  enumerateSymbols,
   enumerateTerms,
 } from "./fleet-sweep-enumerators.ts";
 
@@ -134,50 +131,6 @@ describe("enumeratePaths", () => {
     const a = repo("a", ["x.ts"]);
     fileNode(a, "x.ts");
     expect(enumeratePaths(db, [a], "path", null)).toEqual(enumeratePaths(db, [a], "path", null));
-  });
-});
-
-describe("enumerateSymbols", () => {
-  function symbol(id: string, name: string, file: string, kind: string): void {
-    syncGraphFromIndexedItem(db, {
-      id,
-      service: "filesystem",
-      type: "code_symbol",
-      title: `${name} (${kind})`,
-      bodyPreview: file,
-      authorId: null,
-      metadata: { name, kind, file, repoRoot: "/r" },
-    });
-  }
-
-  test("emits each DISTINCT label; the agents read it as the symbol's file", () => {
-    symbol("filesystem:sym:1", "parseConfig", "src/config.ts", "function");
-    symbol("filesystem:sym:2", "Widget", "src/ui/widget.ts", "class");
-    const out = enumerateSymbols(db, "file", null);
-    expect(out.emptyReason).toBeNull();
-    const files = out.subjects.map((s) => resolveAskedFile(db, s.params["file"] ?? ""));
-    expect(files).toMatchObject([
-      { name: "widget.ts", folders: ["ui", "src"] },
-      { name: "config.ts", folders: ["src"] },
-    ]);
-    for (const f of files) expect(f.entityId).not.toBeNull();
-  });
-
-  test("a label collision (same name + file, different kind) is ONE subject — stated bound", () => {
-    symbol("filesystem:sym:1", "Config", "src/config.ts", "function");
-    symbol("filesystem:sym:2", "Config", "src/config.ts", "type");
-    expect(enumerateSymbols(db, "file", null).subjects).toHaveLength(1);
-  });
-
-  test("path_prefix matches the label's file part", () => {
-    symbol("filesystem:sym:1", "a", "src/ui/a.ts", "function");
-    symbol("filesystem:sym:2", "b", "lib/b.ts", "function");
-    const out = enumerateSymbols(db, "file", "src/");
-    expect(out.subjects.map((s) => s.params["file"])).toEqual(["a — src/ui/a.ts"]);
-  });
-
-  test("states why it is empty", () => {
-    expect(enumerateSymbols(db, "file", null).emptyReason).toMatch(/no code symbols are indexed/);
   });
 });
 

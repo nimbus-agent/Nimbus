@@ -124,8 +124,8 @@ describe("why", () => {
    * Via `item-store.ts`'s `upsertIndexedItem` — the ONE production writer that both inserts the
    * `item` row `pickDemoSymbol` joins against and (unconditionally, at the end of the same call)
    * populates the `graph_entity` symbol row through `syncGraphFromIndexedItem`. Reproducing only
-   * the graph half (the way `fleet-sweep-enumerators.test.ts`'s `enumerateSymbols` fixture does)
-   * would leave no joinable `item` row, since `pickDemoSymbol` requires both.
+   * the graph half (a bare `syncGraphFromIndexedItem`) would leave no joinable `item` row, since
+   * `pickDemoSymbol` requires both.
    */
   function seedSymbol(
     d: Database,
