@@ -7,6 +7,6 @@
   `## Also reported by`. `nimbus incident show <alert>` answers the record the alert joined, and `--own` gives it its
   own; over IPC that is `incident.assemble` with `own: true`, and `incident.get` answers `joinedFrom`. **Stated bounds:**
   service and time decide, so two different problems of one service within 30 minutes share a record until you split
-  them; muted alerts, warnings, alerts of another environment and those that were firing before Prometheus was connected
-  open none; no on-call push from these alerts. **Who must act:** owners with their own `[incident] severities` add
+  them; muted alerts, warnings, alerts of another environment and those that were over or more than a day old when
+  Nimbus first read Prometheus open none; no on-call push from these alerts. **Who must act:** owners with their own `[incident] severities` add
   `critical` to it if they want records from Prometheus.

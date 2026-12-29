@@ -245,7 +245,7 @@ describe("which alerts get a record", () => {
     expect(w.records()).toEqual(["prometheus:a", "prometheus:b"]);
   });
 
-  test("not one that was firing before the tool was connected, or that began too long ago", async () => {
+  test("not one that was old at the first read of the tool, or that began too long ago", async () => {
     const w = world();
     const old = w.alert("old", 0, { baseline: true });
     const day = 24 * 60;

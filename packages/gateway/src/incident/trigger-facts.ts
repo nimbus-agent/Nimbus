@@ -254,7 +254,7 @@ export type MonitoringFacts = {
   /** `unknown`: the tool could not say whether it is muted. */
   readonly muted: "yes" | "no" | "unknown";
   readonly environment: string;
-  /** It was already firing when the tool was connected. */
+  /** It was over, or older than a day, when the tool was read for the first time. */
   readonly baseline: boolean;
   /** False: it was firing before Nimbus first looked, so when it began is not known. */
   readonly openedExact: boolean;

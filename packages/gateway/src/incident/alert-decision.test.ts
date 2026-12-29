@@ -96,7 +96,7 @@ describe("waiting for a page", () => {
 });
 
 describe("alerts nobody asked about", () => {
-  test("already firing when the tool was connected", () => {
+  test("over or older than a day at the first read of the tool", () => {
     expect(decide({ baseline: true, pages: [page("P", 0)] })).toEqual(skipped);
   });
 

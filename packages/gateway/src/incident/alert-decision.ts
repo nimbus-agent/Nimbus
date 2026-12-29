@@ -24,7 +24,7 @@ export type NearPage = Began & { readonly qualifies: boolean };
 export type AlertQuestion = {
   readonly openedAtMs: number;
   readonly closedAtMs: number | null;
-  /** It was already firing when the tool was connected. */
+  /** It was over, or older than a day, when the tool was read for the first time. */
   readonly baseline: boolean;
   readonly firstSeenMs: number;
   /** Since when the gateway has been running without a long gap: the pages of a night arrive after it. */

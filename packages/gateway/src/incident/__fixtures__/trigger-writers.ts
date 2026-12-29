@@ -204,7 +204,7 @@ export type PrometheusFixture = {
   /** Absent: the alert is still firing. */
   readonly closedAtMs?: number;
   readonly muted?: MuteState;
-  /** It was already firing when Nimbus first looked. */
+  /** It was over, or older than a day, when the tool was read for the first time. */
   readonly baseline?: boolean;
   /** False: when it began is only a guess. */
   readonly openedExact?: boolean;

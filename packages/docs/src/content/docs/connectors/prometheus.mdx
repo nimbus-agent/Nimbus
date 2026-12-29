@@ -86,7 +86,7 @@ One outage makes one record, whichever tool saw it first:
 - If the service is linked to one of these two tools, Nimbus waits for a page before it opens a record: about 10 to 12 minutes with PagerDuty, up to about 16 with Jira, and 30 at most when it cannot read them.
 - Without such a link the record opens as soon as the alert is read. Later alerts of the same service join it for 30 minutes.
 
-These alerts open no record: muted ones, warnings, those of another environment than the service is deployed to, and those that were already firing when you connected Prometheus. An alert without a service counts when its environment is `prod`, `production` or not named.
+These alerts open no record: muted ones, warnings, those of another environment than the service is deployed to, and those that were over, or had been firing for more than a day, when Nimbus first read Prometheus. An alert without a service counts when its environment is `prod`, `production` or not named.
 
 ```bash
 nimbus incident list --source prometheus
