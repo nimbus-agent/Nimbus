@@ -36,8 +36,8 @@ export interface InvokeGateCtx {
    *  — when this returns true for the requested toolId, the federated peer invoke is rejected
    *  fail-closed (opaque), before grant/quorum. Omitted → no write confinement (back-compat). */
   readonly isWriteForbiddenToolId?: (toolId: string) => boolean;
-  /** I26: connector tools that run CALLER-DIRECTED CODE on this machine (`iac_terraform_plan`,
-   *  `iac_pulumi_preview`, ...: `isConnectorCodeExecutionToolId`) — when this returns true for the
+  /** I26: connector tools that run CALLER-DIRECTED CODE on this machine (such as
+   *  `iac_terraform_plan`: `isConnectorCodeExecutionToolId`) — when this returns true for the
    *  requested toolId, the federated peer invoke is rejected fail-closed (opaque), before identity,
    *  grant, quorum and runTool. REQUIRED, unlike the write predicate above (which predates I26 and
    *  stayed optional for back-compat): a federated invoke ctx cannot be built without deciding. */

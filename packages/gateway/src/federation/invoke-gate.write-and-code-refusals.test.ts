@@ -205,12 +205,12 @@ function lastDecisionOf(db: Database): string {
 const REFUSED = { kind: "error", error: "no_grant" } as const;
 
 describe("I26 — federated peer gate fail-closed rejects tools that run caller-directed code", () => {
-  // `iac_terraform_plan` and `iac_pulumi_preview` are READ registrations, so the write predicate
-  // never saw them — yet each hands terraform / pulumi a caller-named directory, which evaluates
-  // the code in it. Each is tried bare and in the `<server>_<tool>` form a session executes, with
-  // the production wiring (both predicates, write first), after a control proving the grant would
-  // answer it — so the refusal is the code-execution check and nothing else.
-  for (const bare of ["iac_terraform_plan", "iac_pulumi_preview"])
+  // `iac_terraform_plan` and `iac_terraform_show_json` change nothing, so the plain write predicate
+  // does not name them — yet each hands terraform a caller-named directory, which evaluates the code
+  // in it. Each is tried bare and in the `<server>_<tool>` form a session executes, with that write
+  // predicate first (production's also names the prepare tools, and refuses these two there), after a
+  // control proving the grant would answer it — so the refusal is the code-execution check alone.
+  for (const bare of ["iac_terraform_plan", "iac_terraform_show_json"])
     for (const toolId of [bare, `iac_${bare}`]) {
       it(`${toolId}: granted, yet refused (opaque no_grant, audited code_execution_forbidden) before runTool`, async () => {
         const ran: string[] = [];
@@ -274,7 +274,7 @@ describe("I26 — federated peer gate fail-closed rejects tools that run caller-
     const result = await answerFederatedInvoke(ctx, {
       peerId: "peer-1",
       entry: "no-such-entry",
-      toolId: "iac_iac_pulumi_preview",
+      toolId: "iac_iac_terraform_plan",
       purpose: "p",
       args: {},
     });

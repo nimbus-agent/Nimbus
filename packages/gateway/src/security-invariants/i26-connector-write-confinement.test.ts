@@ -219,8 +219,8 @@ describe("I26 — every connector write row is confined to the local I2 path; fe
   });
 
   // The code-execution half (2026-10-05): a federated peer never chooses what code runs on the
-  // anchor. `iac_terraform_plan` / `iac_pulumi_preview` are READ registrations that hand terraform /
-  // pulumi a caller-named directory, which evaluates its code, so the write predicate never saw them.
+  // anchor. `iac_terraform_plan` changes nothing, so it is no write, yet it hands terraform a
+  // caller-named directory, which evaluates the code there.
   test("federation-rpc wires the code-execution predicate into answerFederatedInvoke", async () => {
     const src = stripComments(await read("packages/gateway/src/ipc/federation-rpc.ts"));
     expect(src).toMatch(/\bisCodeExecutionForbiddenToolId:\s*isConnectorCodeExecutionToolId\b/);
@@ -251,15 +251,15 @@ describe("I26 — every connector write row is confined to the local I2 path; fe
     ).toBe(true);
   });
 
-  test("both iac reads that evaluate a caller-named directory are refused, bare and namespaced", async () => {
+  test("the iac plans that evaluate a caller-named directory are refused, bare and namespaced", async () => {
     const { isConnectorCodeExecutionToolId } = await import(
       "../connectors/connector-code-execution-tool-ids.ts"
     );
     for (const id of [
       "iac_terraform_plan",
-      "iac_pulumi_preview",
+      "iac_terraform_show_json",
       "iac_iac_terraform_plan",
-      "iac_iac_pulumi_preview",
+      "iac_iac_terraform_show_json",
     ]) {
       expect(isConnectorCodeExecutionToolId(id), id).toBe(true);
     }

@@ -513,7 +513,7 @@ Acceptance criteria (met):
 
 - [x] Jenkins, GitHub Actions, CircleCI, GitLab CI (pipelines/jobs + HITL)
 - [x] AWS, Azure, GCP (CLI-backed tools + sync + HITL mutations)
-- [x] **IaC** — Terraform / CloudFormation / Pulumi via MCP; sync heartbeat + **drift hints** (`nimbus status --drift`, `gateway.ping` `includeDrift`) — not full Terraform-state vs live reconciliation (later phase)
+- [x] **IaC** — Terraform / CloudFormation via MCP (the Pulumi preview was dropped on 2026-12-29: it never returned a preview and could not run from the gateway; a Pulumi up is always refused); sync heartbeat + **drift hints** (`nimbus status --drift`, `gateway.ping` `includeDrift`) — not full Terraform-state vs live reconciliation (later phase)
 - [x] Kubernetes, Datadog, Grafana, Sentry, PagerDuty, New Relic
 
 ##### Automation and graph
