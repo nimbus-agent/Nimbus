@@ -13,6 +13,7 @@ import {
   resetTeamRequests,
 } from "../../federation/testing/team-requests.test-helpers.ts";
 import { LocalIndex } from "../../index/local-index.ts";
+import { bindChatopsLocalConsent } from "../../platform/assemble/chatops-boot.ts";
 import { bindFederationPrompts } from "../../platform/assemble/federation-boot.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import {
@@ -36,8 +37,8 @@ afterEach(async () => {
   resetTeamRequests();
 });
 
-/** A server with teammate requests on; its prompts are bound the way the gateway's start binds them. */
-async function boot(): Promise<string> {
+/** A server whose prompts are bound the way the gateway's start binds them. */
+async function boot(federation = true): Promise<{ path: string; server: IPCServer }> {
   const db = new Database(":memory:");
   dbs.push(db);
   LocalIndex.ensureSchema(db);
@@ -48,13 +49,17 @@ async function boot(): Promise<string> {
     vault: createMockVault(),
     version: "0.0.0-test",
     localIndex,
-    federationDiscovery: new InMemoryDiscoveryProvider([]),
-    federationPairing: new PeerPairing(localIndex),
+    ...(federation
+      ? {
+          federationDiscovery: new InMemoryDiscoveryProvider([]),
+          federationPairing: new PeerPairing(localIndex),
+        }
+      : {}),
   });
   servers.push(server);
   await server.start();
-  bindFederationPrompts(server, {} as never);
-  return listenPath;
+  bindFederationPrompts(server, federation ? ({} as never) : undefined);
+  return { path: listenPath, server };
 }
 
 /** How the person here answers each question. */
@@ -94,6 +99,25 @@ describe("I63 over the real server: who sees and who answers what colleagues ask
 
   test.each(ANSWERS)("$request", async (answer) => {
     const raise = () => Promise.resolve(RAISE_TEAM_REQUEST[answer.request]?.(60_000));
-    await expectOnlyTheOwnerAnswers(await boot(), { ...answer, raise });
+    await expectOnlyTheOwnerAnswers((await boot()).path, { ...answer, raise });
+  });
+
+  test("the chat bot's question is answered the same way, also with federation off", async () => {
+    const { path, server } = await boot(false);
+    const ask: Array<(prompt: string) => Promise<unknown>> = [];
+    const bot = {
+      bindLocalConsent: (fn: (prompt: string) => Promise<unknown>) => ask.push(fn),
+      service: { start: () => Promise.resolve() },
+    };
+    bindChatopsLocalConsent(server, bot as never, { warn: () => {} } as never);
+    await expectOnlyTheOwnerAnswers(path, {
+      request: "federation.approvalRequest",
+      respond: "federation.approvalRespond",
+      refusal: "ERR_FEDERATION_FORBIDDEN_CLIENT",
+      raise: async () => {
+        const answer = (await ask[0]?.("Post the release note?")) as { approved: boolean };
+        return answer.approved ? "approved" : "denied";
+      },
+    });
   });
 });

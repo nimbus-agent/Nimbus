@@ -86,8 +86,8 @@ export function pairingServiceFor(pairingWindow: PairingWindow): PairingService 
 /**
  * Inert default providers used when no discovery/pairing is wired. The management methods that
  * would call them (federation.discover / federation.peers) are wire-forbidden (I5), so over the
- * wire these are never reached; they exist only to satisfy the dispatch context shape. Exported
- * for testing.
+ * wire these are never reached; they exist only to satisfy the dispatch context shape. The local
+ * dispatcher uses them too, for the one method it serves with federation off.
  */
 export const EMPTY_DISCOVERY = {
   list: () => Promise.resolve([]),

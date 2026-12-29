@@ -5,6 +5,7 @@ import { loadNimbusSecurityFromConfigDir } from "../../../config/nimbus-toml.ts"
 import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
 import { githubHostFromVault } from "../../../connectors/github-host.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
+import { EMPTY_DISCOVERY, EMPTY_PEER_PAIRING } from "../../../federation/federation-server.ts";
 import { writeScimBearer } from "../../../identity/identity-vault.ts";
 import { excellenceCarriesSecurity } from "../../_lib/excellence-security-caller.ts";
 import { requireListedCaller } from "../../_lib/owner-answer.ts";
@@ -306,8 +307,10 @@ export async function tryDispatchFederationRpc(
   clientId: string,
 ): Promise<unknown> {
   const index = ctx.options.localIndex;
-  const discovery = ctx.options.federationDiscovery;
-  const pairing = ctx.options.federationPairing;
+  // The chat bot asks its question through the delegate's broker, also with federation off.
+  const always = method === "federation.approvalRespond";
+  const discovery = ctx.options.federationDiscovery ?? (always ? EMPTY_DISCOVERY : undefined);
+  const pairing = ctx.options.federationPairing ?? (always ? EMPTY_PEER_PAIRING : undefined);
   // Federation needs the index + its long-lived services; skip cleanly if not configured.
   if (index === undefined || discovery === undefined || pairing === undefined) {
     return phase4RpcSkipped;
