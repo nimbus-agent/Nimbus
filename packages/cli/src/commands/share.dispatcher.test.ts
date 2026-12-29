@@ -185,12 +185,15 @@ describe("runShareCommand — approve / reject", () => {
 });
 
 describe("runShareCommand — inbox attribution chip", () => {
+  /** `share.inbox` sends the whole share; its kind stands in the body and nowhere else. */
+  const shareOf = (kind: string): { body: { kind: string } } => ({ body: { kind } });
+
   test("renders direct / one-hop / multi-hop provenance", async () => {
     const { client, calls } = fakeClient({
       inbox: [
-        { contentHash: "h0", kind: "transcript", originLabel: "alice", hops: 0 },
-        { contentHash: "h1", kind: "recipe", originLabel: "bob", hops: 1 },
-        { contentHash: "h2", kind: "transcript", originLabel: "carol", hops: 3 },
+        { contentHash: "h0", share: shareOf("transcript"), originLabel: "alice", hops: 0 },
+        { contentHash: "h1", share: shareOf("recipe"), originLabel: "bob", hops: 1 },
+        { contentHash: "h2", share: shareOf("transcript"), originLabel: "carol", hops: 3 },
       ],
     });
     await runShareCommand(client, { kind: "inbox", all: true });
