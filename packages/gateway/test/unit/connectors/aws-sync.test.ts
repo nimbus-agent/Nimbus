@@ -430,17 +430,19 @@ describe("AWS-CLI syncables share one sync cadence", () => {
   // `aws` ran at 120 s while every sibling ran at 10 min — five times the outbound API traffic,
   // indefinitely, on any machine with `aws.*` credentials in the Vault, and with no stated
   // reason for the difference. Pinned as a GROUP rather than as `aws === 600_000`, so the next
-  // divergence fails here whichever member drifts.
-  test("aws, cloudwatch, sagemaker and athena all use the same defaultIntervalMs", () => {
+  // divergence fails here whichever member drifts. CloudWatch differs since 2026-12-30, for a reason: it brings
+  // alarms, and those must be here within minutes.
+  test("aws, sagemaker and athena use the same defaultIntervalMs, and only cloudwatch another", () => {
     // Each factory names its own ensure-running hook, so `ENSURE_MCP` is not reusable here.
     const noop = async (): Promise<void> => {};
     const intervals = {
       aws: createAwsSyncable({ ensureAwsMcpRunning: noop }).defaultIntervalMs,
-      cloudwatch: createCloudwatchSyncable({ ensureCloudwatchMcpRunning: noop }).defaultIntervalMs,
       sagemaker: createSagemakerSyncable({ ensureSagemakerMcpRunning: noop }).defaultIntervalMs,
       athena: createAthenaSyncable({ ensureAthenaMcpRunning: noop }).defaultIntervalMs,
     };
     expect(new Set(Object.values(intervals)).size).toBe(1);
     expect(intervals.aws).toBe(10 * 60 * 1000);
+    const cloudwatch = createCloudwatchSyncable({ ensureCloudwatchMcpRunning: noop });
+    expect(cloudwatch.defaultIntervalMs).toBe(2 * 60 * 1000);
   });
 });
