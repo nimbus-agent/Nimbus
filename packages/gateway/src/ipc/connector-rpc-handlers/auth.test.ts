@@ -48,6 +48,7 @@ import {
   type ConnectorServiceId,
   oauthProfileForService,
 } from "../../connectors/connector-catalog.ts";
+import { GATEWAY_SYNCABLE_SERVICE_IDS } from "../../connectors/gateway-syncable-ids.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import {
   connectorAuthUnavailableMessage,
@@ -200,6 +201,11 @@ describe("connectorSignInKind — how onboarding offers each connector", () => {
     const browser = CONNECTOR_SERVICE_IDS.filter((id) => connectorSignInKind(id) === "browser");
     expect(browser.length).toBeGreaterThan(0);
     for (const id of browser) expect(() => oauthProfileForService(id)).not.toThrow();
+  });
+
+  test("a source that `connector.auth` refuses has nothing to sign in to", () => {
+    for (const id of GATEWAY_SYNCABLE_SERVICE_IDS) expect(connectorSignInKind(id)).toBe("local");
+    for (const id of CONNECTOR_SERVICE_IDS) expect(connectorSignInKind(id)).not.toBe("local");
   });
 
   test("a connector with no auth flow of its own is never offered in the browser", () => {
