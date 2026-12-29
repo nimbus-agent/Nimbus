@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798561832976,
+  "lastUpdate": 1798563062459,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "34cbeb41926417585abd54dcb27cc90f64482e87",
-          "message": "feat: nimbus cost report renders configured cost reports for Slack, Teams and email drafts (Phase 7, slice 3) (#2178)\n\n## Summary\n\nPhase 7 (the Cost Pack), slice 3 of 8: `nimbus cost report` defines cost\nreports and renders them for Slack, Teams and Gmail/Outlook drafts,\nexactly as they would be posted. **Nothing is sent**: scheduled delivery\nthrough a saved workflow and a standing rule (the I55 extension) is\nslice 4.\n\n- **Config:** `[[cost.report]]` (name, `scope` over\nproduct/env/service/provider, `period` week/month/`<N>d`, optional\n`schedule` and `tz`) and `[[cost.report.channel]]` (kind, `to`, per-kind\n`format`, inline `template` or `template_file`, a required one-line\n`subject` for drafts). Channels are their own array, because the layered\nreader does not keep a sub-table with its array element; a role pack can\nship reports and the owner adds channels. A bad report or channel\nrefuses only the reports (`reportsError`); the cost rules and views keep\nworking.\n- **Periods** in the report's zone: the previous full Monday–Sunday\nweek, the previous calendar month, or the N days ending yesterday, each\nagainst the period before by the calendar\n(`finops/cost-report-period.ts`).\n- **Model** (`finops/cost-report-model.ts`): per currency, never summed\nacross currencies; the unassigned cost stated beside the total.\n- **Templates** (`finops/cost-template.ts`, `cost-template-values.ts`):\na closed set of 14 placeholders; values are NFKC-normalised, stripped,\ncapped at 128 characters, then made inert per channel with stand-ins the\nsend door's detectors do not undo (`< > & @` → `‹ › ⅋ (at)`; chat also\n`* _ ~ [ ]` and backtick; html also `= ( )`); caps of 12 000 (chat) and\n100 000 (drafts) characters shrink `{breakdown}` then `{top_movers}`\nwith a stated count, and refuse rather than cut.\n- **Template files** (`finops/cost-template-file.ts`): only from\n`<configDir>/cost-templates/`; plain file name, no link (folder or\nfile), real path inside the folder, one handle with `O_NOFOLLOW`, size\nchecked on the handle, 64 KiB, strict UTF-8, and a post-read same-file\ncheck.\n- **IPC** `cost.reportList`, `cost.reportRender` (`cli`/`ui` only,\nLAN-forbidden, not on the renderer allowlist; no network, model or\negress row). The template is checked by the door's broadcast and\nremote-content detectors, and every rendered post by the door's FULL\ndestination check through\n`connectors/connector-writes/cost-report-rows.ts` (ChatOps channel\nfirst; the policy comes from `enforcedPolicy().chatops`; D20 keeps the\ntool ids there).\n- **CLI** `nimbus cost report [<name> [--channel <kind>]\n[--json|--csv]]`.\n- **Demo:** a `checkout-weekly` report with a Slack and an Outlook\nchannel.\n\n## Builder decisions and spec corrections\n\n- Config shape (two arrays) and IPC names\n(`cost.reportList`/`cost.reportRender`, the repo convention) — both\napproved in the Antigravity plan review.\n- A template's unknown placeholder or unbalanced brace is refused at\nrender, per channel, not at config load (one typo must not refuse the\nwhole cost config); slice 4 must parse before embedding.\n- The door detectors decode entities and fold look-alikes, so entity\nescaping could not pass the door; values use NFKC-stable, non-entity\nstand-ins, pinned by a test that runs the real detectors over every\nplaceholder × 8 hostile values × 6 kind/format combinations × list/csv.\n- Schedules use the workflow cron (numeric weekdays: `0 8 * * 1`).\n- Body caps are the builder's; no row-level cap existed.\n\n## Stated bounds\n\n- Nothing is sent. Cost lines carry UTC days, so the report zone picks\ndates and a day is not re-split by hour. NFKC changes compatibility\ncharacters in data (`½` → `1⁄2`). A bare URL in a value stays a URL.\n- Deferred minors from the final review: a folder swap between the\nchecks and the open; a filesystem error mid-read fails the whole render\ninstead of one channel; template files skip the inline control-character\ncheck (CRLF accepted); a `__proto__` currency code is dropped (also in\nthe slice-1 views); `dev`/`ino` compared as JS numbers (a Windows file\nid above 2^53 loses low bits; use bigint stats); the render-then-check\nsequence should move out of `ipc/` for slice 4.\n\n## Test plan\n\n- [x] `bun run preflight:fast` green on the rebased branch.\n- [x] Touched suites (finops, config, ipc, demo, oncall-push,\nconnector-writes, cli commands, structure-audit): 17 982 pass. The 2\nfailures (`manifest.sync.test.ts`, `bitbucket_pr_comment_create: no\nrow`) come from a locally modified `@nimbus-dev/connectors@0.17.3` in\nthe shared Bun cache; the published 0.17.3 has no such tool and main's\nCI is green on it.\n- [x] Per-file coverage floor on the Linux Docker run: `coverage-floor:\nok`.\n- [x] Plan reviewed by Antigravity (approved with fixes, applied);\nwhole-branch review by a fresh reviewer: 6 Important + 1 re-graded\nfinding fixed test-first.\n- [ ] CI.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus cost report` to list configured reports or render cost\nsummaries for Slack, Teams, Gmail, and Outlook drafts.\n* Reports support configurable scopes, time periods, time zones,\ntemplates, and CSV or JSON output.\n* Rendered reports include currency totals, comparisons, key movers,\nbreakdowns, and data freshness.\n* CSV exports include breakdown data; reports can also be rendered for a\nselected channel.\n* Reports are prepared as drafts only; rendering does not send messages.\n* **Documentation**\n  * Added guidance for configuring, listing, and rendering cost reports.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T20:35:34Z",
-          "tree_id": "704c95aa112064ccd85ca001e5e79b0e4d52069e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/34cbeb41926417585abd54dcb27cc90f64482e87"
-        },
-        "date": 1795725722702,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 173.54594590000013,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.20830309999693,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 253.10165844999864,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9f558b3c7fb9d3b686f4076f6e48f70ea2dc7ea8",
+          "message": "fix(db): db repair keeps the audit chain whole, and db verify finds an emptied search index (#2860)\n\n- `nimbus db repair` wrote its audit entry without its hashes, so `nimbus audit verify` failed at that entry after every repair. It now goes through the chained writer.\n- `nimbus db verify` checked the search index by itself only, so an emptied one passed and the repair had nothing to do. It is now compared with the stored items.\n- The repair's help, result and documentation say that every connector starts again after orphaned vectors were removed.\n\nA break that an earlier repair left stays reported; how to deal with it is a separate design.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T18:33:57+02:00",
+          "tree_id": "a2e4ffc901492f49bf88720051df33fbda80ecad",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9f558b3c7fb9d3b686f4076f6e48f70ea2dc7ea8"
+        },
+        "date": 1798563057527,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 209.75370360000178,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 209.03756540000177,
             "unit": "ms"
           }
         ]
