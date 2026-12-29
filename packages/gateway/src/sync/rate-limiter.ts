@@ -75,6 +75,7 @@ export type Provider =
   | "anthropic_billing"
   | "backstage"
   | "statsig"
+  | "prometheus"
   | "gcp_billing"
   | "bigquery_jobs"
   | "snowflake_usage"
@@ -192,6 +193,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   anthropic_billing: { requestsPerMinute: 1, burstSize: 5 },
   backstage: { requestsPerMinute: 60, burstSize: 10 },
   statsig: { requestsPerMinute: 60, burstSize: 10 },
+  prometheus: { requestsPerMinute: 60, burstSize: 10 },
   // One query, a few polls and result pages per month read; BigQuery REST allows far more.
   gcp_billing: { requestsPerMinute: 30, burstSize: 5 },
   bigquery_jobs: { requestsPerMinute: 30, burstSize: 5 },

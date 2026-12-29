@@ -89,6 +89,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "feature-flags",
     "Statsig feature gates, dynamic configs and experiments (read-only)",
   ),
+  prometheus: m(
+    "Prometheus",
+    "observability",
+    "Alerts from your Prometheus server, and from Alertmanager which of them are muted (read-only)",
+  ),
   backstage: m(
     "Backstage",
     "code",

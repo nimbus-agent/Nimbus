@@ -70,6 +70,7 @@ const TABLE = {
   anthropic_billing: row("admin API key", ANTHROPIC_ADMIN),
   backstage: generic(TOKEN),
   statsig: generic(API_KEY),
+  prometheus: generic("access token or password"),
   gitlab: row(PAT, GITLAB),
   gitlab_billing: row(`shared GitLab ${PAT}`, GITLAB),
   aws_billing: AWS_SHARED,
