@@ -29,7 +29,7 @@ export class SchedulingRpcError extends Error {
 export interface SchedulingRpcCtx {
   readonly index: LocalIndex;
   readonly selfIdentity: BoxKeypair | undefined;
-  /** How long the answering owner has to approve (the asker waits this plus a margin). */
+  /** This gateway's own consent timeout; it waits that long for a peer's owner, plus a margin. */
   readonly consentTimeoutMs: number;
   readonly callerKind: ClientKind;
   readonly now?: () => number;
@@ -91,11 +91,12 @@ async function ask(params: unknown, ctx: SchedulingRpcCtx): Promise<ScheduleAskR
   const port = row.host_port;
   const self = ctx.selfIdentity;
   const send = ctx.sendOverWire ?? sendFederatedOverWire;
+  // The peer is told how long this waits, so its owner's prompt closes before the answer is too late.
+  const waitMs = ctx.consentTimeoutMs + 15_000;
   return askPeerFreeBusy(
     {
       db: ctx.index.getDatabase(),
       ...(ctx.now === undefined ? {} : { now: ctx.now }),
-      // The peer's owner may take the whole consent timeout (+ the broker's margin) to answer.
       send: (p) =>
         send({
           host,
@@ -103,8 +104,8 @@ async function ask(params: unknown, ctx: SchedulingRpcCtx): Promise<ScheduleAskR
           selfKp: self,
           peerPubkey: row.peer_pubkey,
           method: "federation.freeBusy",
-          params: p,
-          timeoutMs: ctx.consentTimeoutMs + 15_000,
+          params: { ...p, waitMs },
+          answerTimeoutMs: waitMs,
           link: lanLinkFor(row, ctx.index),
         }),
     },

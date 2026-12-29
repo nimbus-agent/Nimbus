@@ -130,6 +130,7 @@ test("onMessage forces the authenticated peerId (body peerId cannot impersonate)
     peerPubkey: identity.publicKey,
     method: "federation.query",
     params: { namespace: "ns-imp", purpose: "test", peerId: "peer:bogus" },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   });
 
@@ -183,6 +184,7 @@ test("onMessage throws on an unhandled federation method (-32601 miss)", async (
       peerPubkey: identity.publicKey,
       method: "federation.bogusMethod",
       params: {},
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     });
   } catch {
@@ -248,6 +250,7 @@ test("buildFederationLanServer threads purgeSign + deletePurgeContributions into
     peerPubkey: identity.publicKey,
     method: "federation.purge",
     params: { externalId: "user-99" },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   })) as { kind: string; record: DeletionRecord; sig: string };
 
@@ -332,6 +335,7 @@ test("a v2 session ratchets both rows to 2; an old-wire hello for that peer gets
     peerPubkey: h.identity.publicKey,
     method: "federation.query",
     params: { namespace: "none", purpose: "test" },
+    answerTimeoutMs: 5000,
     link: lanLinkFor(asker.row(), asker.index),
   })) as { kind: string };
   expect(res.kind).toBe("error");

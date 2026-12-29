@@ -82,6 +82,7 @@ afterEach(() => {
 /** Every concrete broker the test can drive, keyed by class name. */
 const BROKER_CLASSES: Record<string, () => ConsentBroker<object>> = {
   ExecConsentBroker: () => new ExecConsentBroker() as ConsentBroker<object>,
+  FederationConsentBroker: () => new FederationConsentBroker() as ConsentBroker<object>,
   PreflightConsentBroker: () => new PreflightConsentBroker() as ConsentBroker<object>,
   ScheduleConsentBroker: () => new ScheduleConsentBroker() as ConsentBroker<object>,
   ShareConsentBroker: () => new ShareConsentBroker() as ConsentBroker<object>,
@@ -331,23 +332,6 @@ describe("seam: ConsentBroker base (every subclass)", () => {
   });
 });
 
-describe("seam: FederationConsentBroker (inbound federated query; not a ConsentBroker subclass)", () => {
-  test("one hop per request, none on respond, no peer/namespace/purpose text", async () => {
-    const toasts = capture();
-    const b = new FederationConsentBroker();
-    const p = b.request(
-      { peerId: SENTINEL, namespace: SENTINEL, purpose: SENTINEL, role: SENTINEL },
-      60_000,
-    );
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]?.body).toContain(BROKER_METHOD_LABELS["federation.consentRequest"] ?? "?");
-    b.respond(b.pendingIds()[0] ?? "", false);
-    expect(await p).toBe("denied");
-    expect(toasts).toHaveLength(1);
-    assertClean(toasts);
-  });
-});
-
 describe("seam: quorum aggregator + delegated-approval broker (not ConsentBroker subclasses)", () => {
   test("QuorumCoordinator.collect: one hop per vote request, none on respond, no request text", async () => {
     const toasts = capture();
@@ -408,10 +392,9 @@ describe("seam: quorum aggregator + delegated-approval broker (not ConsentBroker
       }
     };
     walk(root);
-    // Negative control: the scan sees the three literal call sites that exist today.
+    // Negative control: the scan sees the two literal call sites that exist today.
     expect(methods.map((m) => m.method).sort()).toEqual([
       "federation.approvalRequest",
-      "federation.consentRequest",
       "federation.quorumRequest",
     ]);
     for (const m of methods) {

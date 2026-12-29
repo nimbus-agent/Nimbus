@@ -49,7 +49,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it.
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it. If the grant has no standing consent, the peer's owner is asked first, so the command may wait for them (see [How long each side waits](#how-long-each-side-waits)).
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"
@@ -65,7 +65,7 @@ nimbus team who-knows peer:aabbcc "src/billing/retry.ts"
 
 ### `nimbus team schedule <peerId> --from <time> --to <time> --duration <minutes> [--json]`
 
-Ask a paired peer when they are free and print the slots that both calendars leave free (Phase 10, OR-S4-SCHED, invariant `I17` (b)). `<time>` is `2026-11-25T09:00` (your local time), `2026-11-25T09:00Z`, `2026-11-25` (local midnight), `now`, or `+90m` / `+6h` / `+3d`; the window is widened inward to whole 30-minute blocks, must be 30 minutes to 14 days long and must end within 21 days. `--duration` is 15 to 480 minutes. **What crosses the wire:** the peer receives the window and nothing about you; you receive 30-minute free/busy blocks only: no titles, attendees, places, organiser or calendar names. **The peer's owner approves each request** at their terminal (`nimbus team listen`), so the command can wait up to a couple of minutes; a denial, no answer in time and an invalid operator identity are all the same refusal (`The peer's owner did not approve the request`), which is different from an empty calendar (that answers all-free). Cancelled or declined events are free; tentative events, unanswered invitations and timed events are busy; all-day events are ignored. Both calendars must have synced within 24 hours (connect one with `nimbus connector auth`). Exit 0 when at least one slot exists, 1 for no slot or a refusal, 2 for a usage error. Needs a running gateway with `[federation]` enabled.
+Ask a paired peer when they are free and print the slots that both calendars leave free (Phase 10, OR-S4-SCHED, invariant `I17` (b)). `<time>` is `2026-11-25T09:00` (your local time), `2026-11-25T09:00Z`, `2026-11-25` (local midnight), `now`, or `+90m` / `+6h` / `+3d`; the window is widened inward to whole 30-minute blocks, must be 30 minutes to 14 days long and must end within 21 days. `--duration` is 15 to 480 minutes. **What crosses the wire:** the peer receives the window and nothing about you; you receive 30-minute free/busy blocks only: no titles, attendees, places, organiser or calendar names. **The peer's owner approves each request** at their terminal (`nimbus team listen`), so the command waits for them (see [How long each side waits](#how-long-each-side-waits)); a denial, no answer in time and an invalid operator identity are all the same refusal (`The peer's owner did not approve the request`), which is different from an empty calendar (that answers all-free). Cancelled or declined events are free; tentative events, unanswered invitations and timed events are busy; all-day events are ignored. Both calendars must have synced within 24 hours (connect one with `nimbus connector auth`). Exit 0 when at least one slot exists, 1 for no slot or a refusal, 2 for a usage error. Needs a running gateway with `[federation]` enabled.
 
 ```bash
 nimbus team schedule peer:aabbcc --from 2026-11-25T09:00 --to 2026-11-25T17:00 --duration 45
@@ -127,7 +127,7 @@ nimbus team vault list
 
 ### `nimbus team invoke <peerId> <entry> <toolId> --purpose "<why>" [--args <json>]`
 
-Ask a peer to invoke a granted tool against one of their team-vault entries on your behalf. The peer's gateway runs the tool with team-scoped credentials and returns a leak-proof result (invariant `I19`). `--args` accepts a JSON object of tool arguments. `<toolId>` is the `<server>_<tool>` key the peer granted (see `nimbus team vault grant` above). A connector write is always refused (invariant `I26`), as is a connector tool that runs caller-directed code on the peer's machine (such as `iac_iac_terraform_plan`), and either refusal looks the same as a missing grant.
+Ask a peer to invoke a granted tool against one of their team-vault entries on your behalf. The peer's gateway runs the tool with team-scoped credentials and returns a leak-proof result (invariant `I19`). `--args` accepts a JSON object of tool arguments. `<toolId>` is the `<server>_<tool>` key the peer granted (see `nimbus team vault grant` above). A connector write is always refused (invariant `I26`), as is a connector tool that runs caller-directed code on the peer's machine (such as `iac_iac_terraform_plan`), and either refusal looks the same as a missing grant. If the peer's gateway has a rule that several people must approve this tool, the command waits for them (see [How long each side waits](#how-long-each-side-waits)).
 
 ```bash
 nimbus team invoke peer:aabbcc prod-stripe stripe_stripe_search --purpose "find order 1234's invoice" --args '{"query":"1234"}'
@@ -137,7 +137,7 @@ nimbus team invoke peer:aabbcc prod-stripe stripe_stripe_search --purpose "find 
 
 ### `nimbus team delegate <peerId> --scope kind:value --expires <seconds>`
 
-Delegate your HITL approval authority for a scope to a paired peer for a bounded window. A delegated approval is honored only from a live, in-scope, identity-valid delegate; otherwise it falls back to the local owner (invariant `I20`).
+Delegate your HITL approval authority for a scope to a paired peer for a bounded window. A delegated approval is honored only from a live, in-scope, identity-valid delegate; otherwise it falls back to the local owner (invariant `I20`). A no from the delegate refuses the action. If the delegate does not answer in time, or is offline, you are asked yourself, as you are when the delegation ran out while the delegate was deciding.
 
 ```bash
 nimbus team delegate peer:aabbcc --scope service:stripe --expires 3600
@@ -159,6 +159,26 @@ Approve or deny a pending federated approval — a delegated approval or a quoru
 nimbus team approve req:1234
 nimbus team deny req:1234 --as peer:aabbcc
 ```
+
+### How long each side waits
+
+A request that a person at the other computer must approve has two clocks, and the shorter one ends it.
+
+- **Their gateway** asks for as long as its own settings say: `[federation] consent_timeout_seconds` (30 seconds unless changed, an hour at most), or the `window_seconds` of the rule when several people must approve.
+- **Your gateway** waits for the answer:
+
+| You run | Your gateway waits |
+|---|---|
+| `nimbus team query`, `nimbus team invoke` | 10 minutes |
+| `nimbus preflight` | 40 minutes for each peer, all peers at the same time |
+| `nimbus team schedule` | your own `consent_timeout_seconds`, plus 15 seconds |
+| an action that you delegated | your own `consent_timeout_seconds` but at most 2 minutes, plus 5 seconds; then you are asked yourself |
+
+A peer that is offline is noticed within 5 seconds. "Nobody answered" is never taken for a no: the peer's audit log tells the two apart, and so does the answer, except for a free/busy or an erase request, where you get the same refusal for both.
+
+Your gateway tells the peer how long it waits, so their question closes early enough for the answer to reach you, and it closes at once when your gateway hangs up or stops. A query and `nimbus team audit` are the exception: their question stays open for the peer's whole `consent_timeout_seconds`, because the answer is remembered until the peer's gateway restarts, and your next request for that namespace is answered without asking again. Pressing Ctrl+C in your terminal does not take a request back, and a command or tool that is already running at the peer's side goes on to its end. `nimbus team audit` and the briefs `ghost`, `conflicts` and `huddle` wait 5 seconds for each peer. A peer whose owner still has to agree is missing from that run (the briefs name it among the gaps, `team audit` does not); once they have answered, the next run has their part.
+
+Both gateways need a version after 12.27.0. An older one gives up after 5 seconds when it asks, and its question then closes on your side as well (that of a query or an audit stays open, as above); when it is the one that is asked, its question can outlast your request.
 
 ### Audit & GDPR
 

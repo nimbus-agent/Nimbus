@@ -4,6 +4,7 @@ import { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
+import { renderPreflight } from "./_lib/render.ts";
 import { type PreflightContext, runPreflight } from "./preflight.ts";
 
 const SELF: BoxKeypair = { publicKey: new Uint8Array(32), secretKey: new Uint8Array(32) };
@@ -63,6 +64,19 @@ test("a passing downstream → not failed, not incomplete", async () => {
   );
   expect(brief.anyFailed).toBe(false);
   expect(brief.anyIncomplete).toBe(false);
+});
+
+test("a downstream whose owner did not answer → incomplete, and nowhere called a refusal", async () => {
+  const brief = await runPreflight(
+    { ref: "HEAD", namespace: "n", changedSurface: [] },
+    ctx(freshDb(), async () => ({ kind: "error", error: "no_answer" })),
+  );
+  expect(brief.anyIncomplete).toBe(true);
+  expect(brief.anyFailed).toBe(false);
+  expect(JSON.stringify(brief)).not.toContain("declined");
+  const md = renderPreflight(brief);
+  expect(md).toContain("_no downstream owner answered_");
+  expect(md).toContain("peer Alice: nobody answered in time");
 });
 
 test("a declined downstream → anyIncomplete true, anyFailed false", async () => {

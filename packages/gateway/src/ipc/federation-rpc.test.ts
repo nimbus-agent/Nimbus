@@ -360,35 +360,3 @@ test("federation.approvalRespond: non-boolean rejected; boolean + unknown id ret
     expect(v.matched).toBe(false);
   }
 });
-
-// lines 459 + 473: federation.requestApproval — delegateApproval absent (nullish default → false)
-// and delegateApproval present → true
-test("federation.requestApproval: absent delegateApproval → approved:false; present → approved:true (lines 459+473)", async () => {
-  // (a) No delegateApproval wired → nullish default ?? (async () => false) → approved:false
-  const resA = await dispatchFederationRpc(
-    "federation.requestApproval",
-    { peerId: "peer:owner", actionType: "file.read" },
-    ctx(), // no delegateApproval
-  );
-  expect(resA.kind).toBe("hit");
-  if (resA.kind === "hit") {
-    const v = resA.value as { approved: boolean };
-    expect(v.approved).toBe(false);
-  }
-
-  // (b) delegateApproval always returns true → approved:true
-  const ctxWithDelegate: FederationRpcContext = {
-    ...ctx(),
-    delegateApproval: async () => true,
-  };
-  const resB = await dispatchFederationRpc(
-    "federation.requestApproval",
-    { peerId: "peer:owner", actionType: "file.read" },
-    ctxWithDelegate,
-  );
-  expect(resB.kind).toBe("hit");
-  if (resB.kind === "hit") {
-    const v = resB.value as { approved: boolean };
-    expect(v.approved).toBe(true);
-  }
-});

@@ -639,12 +639,12 @@ export class ToolExecutor {
       ask = () => del.requestRemote(action.type);
     }
     const service = serviceOf(action.type);
-    const now = Date.now();
-    if (del.store.activeDelegateePeer(action.type, service, now) === undefined) return "fallback";
+    const now = (): number => Date.now(); // I20: read again when the answer is there
+    if (del.store.activeDelegateePeer(action.type, service, now()) === undefined) return "fallback";
     const outcome = await resolveDelegatedApproval({
       isActiveDelegate: (peerId) =>
-        del.store.activeDelegateFor("action_type", action.type, peerId, now) ||
-        del.store.activeDelegateFor("service", service, peerId, now),
+        del.store.activeDelegateFor("action_type", action.type, peerId, now()) ||
+        del.store.activeDelegateFor("service", service, peerId, now()),
       isOperatorValid: del.isOperatorValid,
       requestRemote: ask,
     });

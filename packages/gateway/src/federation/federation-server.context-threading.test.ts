@@ -91,6 +91,7 @@ test("onMessage uses body={} fallback when params is null (non-object arm)", asy
       peerPubkey: identity.publicKey,
       method: "federation.expertise",
       params: null,
+      answerTimeoutMs: 5000,
       link: { known: 1 },
     });
   } catch {
@@ -131,6 +132,7 @@ test("buildFederationLanServer threads explicit discovery + pairing into ctx (??
     peerPubkey: identity.publicKey,
     method: "federation.expertise",
     params: { query: "deploy docs", purpose: "coverage-test" },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   })) as { rank: string };
 
@@ -159,7 +161,7 @@ test("buildFederationLanServer threads teamVault + identityGuard + delegateAppro
   };
 
   const delegateApproval: Parameters<typeof buildFederationLanServer>[0]["delegateApproval"] =
-    async (_req) => false;
+    async (_req) => "no_answer";
 
   const { port, identity, askerKp, cleanup } = await setupServer(db, index, {
     teamVault,
@@ -177,6 +179,7 @@ test("buildFederationLanServer threads teamVault + identityGuard + delegateAppro
     peerPubkey: identity.publicKey,
     method: "federation.expertise",
     params: { query: "test query", purpose: "coverage" },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   })) as { rank: string };
 
@@ -194,7 +197,8 @@ test("buildFederationLanServer threads preflight into ctx (preflight set arm)", 
   const preflight: Parameters<typeof buildFederationLanServer>[0]["preflight"] = {
     isPeerGranted: (_namespace, _peerId) => false,
     resolveCommand: (_namespace): PreflightCommandConfig | undefined => undefined,
-    requestApproval: async (_input) => false,
+    approvalWindowMs: 1000,
+    requestApproval: async (_input) => "denied",
     runCommand: async (_cfg, _params) => ({
       passed: false,
       summary: "not reached",
@@ -216,6 +220,7 @@ test("buildFederationLanServer threads preflight into ctx (preflight set arm)", 
     peerPubkey: identity.publicKey,
     method: "federation.expertise",
     params: { query: "preflight test", purpose: "coverage" },
+    answerTimeoutMs: 5000,
     link: { known: 1 },
   })) as { rank: string };
 

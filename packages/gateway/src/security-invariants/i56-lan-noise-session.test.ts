@@ -103,7 +103,7 @@ describe("I56 — a LAN session's records are encrypted only under ephemeral-DH 
     expect(server).toContain("openResponderHandshake(");
     // checkLanMethodAllowed still runs before onMessage on the v2 path.
     const gateAt = server.indexOf("checkLanMethodAllowed(method, peer)");
-    const dispatchAt = server.indexOf("this.opts.onMessage(method, params, peer)");
+    const dispatchAt = server.indexOf("this.opts.onMessage(method, params, peer, gone)");
     // Both must exist: a removed check would make indexOf -1, which is "before" everything.
     expect(gateAt).toBeGreaterThan(-1);
     expect(dispatchAt).toBeGreaterThan(-1);

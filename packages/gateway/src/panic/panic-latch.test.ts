@@ -55,6 +55,40 @@ describe("PanicLatch", () => {
     expect(latch.tripped).toBe(true);
   });
 
+  test("onTrip: each listener runs once at the trip, and not after it was taken back", () => {
+    const latch = new PanicLatch();
+    const ran: string[] = [];
+    latch.onTrip(() => ran.push("a"));
+    const takeBack = latch.onTrip(() => ran.push("taken back"));
+    latch.onTrip(() => ran.push("b"));
+    takeBack();
+    expect(ran).toEqual([]);
+    latch.trip();
+    latch.trip();
+    expect(ran).toEqual(["a", "b"]);
+  });
+
+  test("onTrip on a tripped latch runs the listener at once", () => {
+    const latch = new PanicLatch();
+    latch.trip();
+    let ran = 0;
+    latch.onTrip(() => ran++)();
+    expect(ran).toBe(1);
+  });
+
+  test("a listener that throws keeps neither the latch open nor the others from running", () => {
+    const latch = new PanicLatch();
+    const ran: string[] = [];
+    latch.onTrip(() => {
+      throw new Error("cannot be ended");
+    });
+    latch.onTrip(() => {
+      ran.push(latch.tripped ? "tripped" : "open");
+    });
+    expect(() => latch.trip()).not.toThrow();
+    expect(ran).toEqual(["tripped"]);
+  });
+
   test("assertNotPanicLatched: absent or untripped passes, tripped throws panic_latched", () => {
     expect(() => assertNotPanicLatched(undefined)).not.toThrow();
     const latch = new PanicLatch();

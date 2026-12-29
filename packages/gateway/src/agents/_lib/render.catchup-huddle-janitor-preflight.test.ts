@@ -332,7 +332,7 @@ describe("renderPreflight", () => {
     expect(md).toContain("_generated in 3.2 s_");
   });
 
-  test("no reachable downstreams yields the empty-state line and renders gaps", () => {
+  test("no answering downstream yields the empty-state line and renders gaps", () => {
     const brief: PreflightBrief = {
       ...PREFLIGHT_BASE,
       gaps: [{ category: "missing_connector", detail: "no paired peers — run `nimbus team pair`" }],
@@ -342,7 +342,7 @@ describe("renderPreflight", () => {
       anyIncomplete: true,
     };
     const md = renderPreflight(brief);
-    expect(md).toContain("_no downstream owners reachable_");
+    expect(md).toContain("_no downstream owner answered_");
     expect(md).toContain("## Gaps");
     expect(md).toContain("no paired peers");
   });

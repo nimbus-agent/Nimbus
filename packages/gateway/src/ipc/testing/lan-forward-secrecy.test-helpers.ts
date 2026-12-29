@@ -265,7 +265,7 @@ export async function recordSession(knownEphemeral: boolean): Promise<RecordedSe
       peerPubkey: responder.publicKey,
       method: "federation.ping",
       params: { secret: SECRET_REQUEST },
-      timeoutMs: 3000,
+      answerTimeoutMs: 3000,
       link: { known: 2 },
     });
     return { conn: proxy.connections[0] as RecordedConnection, initiator, responder, stop };
@@ -451,7 +451,7 @@ export async function ratchetScenario(): Promise<RatchetOutcome> {
       peerPubkey: hostKp.publicKey,
       method: "federation.query",
       params: { namespace: "none", purpose: "fs" },
-      timeoutMs: 3000,
+      answerTimeoutMs: 3000,
       link: lanLinkFor(row(), askerIndex),
     });
     const hello = await connectRaw(port);

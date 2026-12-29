@@ -38,7 +38,8 @@ Slice 2 (Team Vault + Quorum HITL) shipped 2026-06-07 ✅ — its surface is fro
 | `query-gate.ts` | **I17** — `answerFederatedQuery`, the ONLY path that answers an inbound `federation.query`. Grant + role + consent + declared-namespace filter; returns the leak-proof `FederatedItem` shape (never `metadata`). |
 | `namespace-store.ts` | Shared scoped namespaces + per-peer RBAC grants (`federation_namespaces` / `_filters` / `_grants`, V33). |
 | `peer-pairing.ts` / `discovery.ts` / `mdns-discovery-provider.ts` | Mutual-approval pairing (out-of-band code) + mDNS/manual peer discovery. |
-| `consent-broker.ts` / `consent-cache.ts` | Owner-consent round-trip for over-the-wire queries; session consent cache. |
+| `consent-broker.ts` / `consent-cache.ts` | Owner-consent round-trip for over-the-wire queries (a thin `ConsentBroker` subclass; an unanswered request is a timeout, never remembered as a no); session consent cache. |
+| `question-window.ts` | How long this gateway waits for a colleague's gateway, and how long it asks its own person on a colleague's behalf (`questionWindowMs`). |
 | `expertise.ts` | Content-free "who knows X?" ranking (ranks only, never item bodies). |
 | `federation-server.ts` / `federation-runtime.ts` | `buildFederationLanServer` (started at boot when `[federation].enabled`) + runtime wiring. |
 | `federation-audit.ts` | Every federated outcome appended to the BLAKE3 audit chain (`audit_log.federation_json`, V33). |
@@ -85,6 +86,16 @@ Phase 6 Slice 6a (2026-06-11) added an **asker-side fan-out layer** on top of th
 ## Free/busy scheduling (Phase 10, OR-S4-SCHED, `I17` (b), static `D13(b)`)
 
 A paired peer asks `federation.freeBusy { fromMs, toMs }` for the owner's 30-minute free/busy blocks. It is a SECOND answering gate beside `query-gate.ts`, not a query kind: the query gate is namespace-scoped (grant + role + declared filter over item rows), a free/busy answer has no namespace and reads calendar events, so it sits in `federation/free-busy-gate.ts` (`answerFederatedFreeBusy`, the only answerer), served from `federation-server.ts`. The LOCAL owner approves EACH request (`ScheduleConsentBroker`, prompt `federation.scheduleRequest`, answered in `nimbus team listen` through `scheduling.respond`, human answers on `cli`/`ui` only; no standing grant, no delegate); a denial, a timeout and an invalid operator identity are the same `declined`, which is distinguishable from an empty calendar on purpose. The reply is `{ fromMs, blockMs, blocks }` and nothing else; `_lib/free-busy-read.ts` selects only `metadata` and reads five keys. Asking side: `nimbus team schedule <peer> --from --to --duration` (`scheduling.ask`, `federation/schedule-ask.ts`). The approval is a consent broker, so the frozen HITL set does not grow.
+
+## A question to a person at the other end
+
+A program answers at once, a person takes minutes. Three rules keep an answer from coming too late or running something for nobody:
+
+- **The caller names the limit.** `sendFederatedOverWire` has a 5-second handshake limit and a REQUIRED `answerTimeoutMs` with no default. Take it from `federation/question-window.ts` (`PROGRAM_ANSWER_MS`, `PERSON_ANSWER_MS`, `PREFLIGHT_ANSWER_MS`), and give the CLI command a longer request timeout (`packages/cli/src/lib/rpc-timeouts.ts`).
+- **The asker says how long it waits.** Put the same number into the params as `waitMs`. The answering handler ends its question at `questionWindowMs(own window, waitMs, what a yes still needs)`; the value is untrusted and can only shorten.
+- **The question ends when the asker is gone.** `LanServer` passes a `gone` signal with each request (`FederationRpcContext.gone`); hand it to the broker (`requestVerdict(input, ms, gone)`) and read it again between the yes and the tool or command. `federation.query` and `federation.auditExport` are the exception: their answer is remembered, so their question stays open and they send no `waitMs`.
+
+Silence is `no_answer`, never a no: it is answered and audited apart from `denied`, a delegate's silence goes to the owner, and only `outcome: "answered"` makes a delegate's `approved: false` count (I20).
 
 ## Gotchas
 

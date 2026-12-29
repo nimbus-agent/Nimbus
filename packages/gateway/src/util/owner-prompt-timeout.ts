@@ -6,7 +6,7 @@
  * permissions, and short enough that a prompt nobody can see does not pin a gateway request.
  *
  * Federation consent (a PEER's request, answered by the local owner) keeps its own configurable
- * `[federation_automation] consent_timeout_seconds`: it is not a prompt the CLI raised.
+ * `[federation] consent_timeout_seconds`: it is not a prompt the CLI raised.
  */
 export const OWNER_PROMPT_TIMEOUT_MS = 120_000;
 

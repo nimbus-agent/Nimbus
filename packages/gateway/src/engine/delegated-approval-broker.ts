@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { notifyApprovalPending } from "../util/approval-pending.ts";
+import { armQuestionEnd, pointlessToAsk } from "../util/question-end.ts";
 import type { RemoteApprovalOutcome } from "./delegated-approval.ts";
 
 interface Pending {
   readonly prompt: string;
   readonly resolve: (o: RemoteApprovalOutcome) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  /** Calls off the end that is waiting for an answer. */
+  readonly answered: () => void;
 }
 
 class DelegatedApprovalBroker {
@@ -21,16 +23,21 @@ class DelegatedApprovalBroker {
     return [...this.pending.entries()].map(([requestId, p]) => ({ requestId, prompt: p.prompt }));
   }
 
-  request(input: { prompt: string }, timeoutMs: number): Promise<RemoteApprovalOutcome> {
+  /** `gone` fires when the owner's gateway, which routed the question here, hung up. */
+  request(
+    input: { prompt: string },
+    timeoutMs: number,
+    gone?: AbortSignal | undefined,
+  ): Promise<RemoteApprovalOutcome> {
+    const end = { ms: timeoutMs, gone };
+    if (pointlessToAsk(end)) return Promise.resolve({ kind: "timeout" });
     const requestId = randomUUID();
     return new Promise<RemoteApprovalOutcome>((resolve) => {
-      // NB: do NOT unref() this timer. The returned promise resolves ONLY when this timer fires
-      // (timeout) or respond() clears it — unref'ing an awaited timer hangs `bun test` on Windows.
-      const timer = setTimeout(() => {
+      const answered = armQuestionEnd(end, () => {
         this.pending.delete(requestId);
         resolve({ kind: "timeout" });
-      }, timeoutMs);
-      this.pending.set(requestId, { prompt: input.prompt, resolve, timer });
+      });
+      this.pending.set(requestId, { prompt: input.prompt, resolve, answered });
       this.channel(requestId, input.prompt);
       // The person at THIS gateway is being asked (a delegate answering an owner's routed approval,
       // or the local owner on the ChatOps fallback leg) — raise the fixed-text consent hop. Never
@@ -42,7 +49,7 @@ class DelegatedApprovalBroker {
   respond(requestId: string, peerId: string, approved: boolean): boolean {
     const p = this.pending.get(requestId);
     if (p === undefined) return false;
-    clearTimeout(p.timer);
+    p.answered();
     this.pending.delete(requestId);
     p.resolve({ kind: "answered", peerId, approved });
     return true;

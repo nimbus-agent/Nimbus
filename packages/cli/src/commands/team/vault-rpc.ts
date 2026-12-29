@@ -1,6 +1,7 @@
 /** The Team Vault, tool invocation, delegation and purge subcommands. */
 
 import { confirm, isCancel } from "@clack/prompts";
+import { askPerson } from "./ask-person.ts";
 import type { TeamCommand, TeamRpcClient } from "./types.ts";
 
 /**
@@ -45,13 +46,14 @@ export async function runTeamVaultRpc(client: TeamRpcClient, cmd: TeamCommand): 
       return true;
     }
     case "invoke": {
-      const r = await client.call<unknown>("federation.askInvoke", {
+      const params = {
         peerId: cmd.peerId,
         entry: cmd.entry,
         toolId: cmd.toolId,
         purpose: cmd.purpose,
         args: cmd.args,
-      });
+      };
+      const r = await askPerson(() => client.call<unknown>("federation.askInvoke", params));
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       return true;
     }
