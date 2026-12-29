@@ -49,6 +49,8 @@ describe("phase3AddAwsMcp", () => {
     expect(spec.env?.["AWS_ACCESS_KEY_ID"]).toBe("AKIA0001");
     expect(spec.env?.["AWS_SECRET_ACCESS_KEY"]).toBe("SK0001");
     expect(spec.env?.["AWS_DEFAULT_REGION"]).toBe("us-east-1");
+    // On Windows the program would print names in the system's own encoding.
+    expect(spec.env?.["AWS_CLI_OUTPUT_ENCODING"]).toBe("UTF-8");
   });
 
   test("spawns with profile-only creds (no access keys)", async () => {
