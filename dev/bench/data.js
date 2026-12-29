@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798537414089,
+  "lastUpdate": 1798540632558,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7e1e67b5debe70708e0aa81761cbe33013b37a7b",
-          "message": "docs(agent-kits): record the A6 runs against real Claude Code and Codex (#2164)\n\nRecords the owner's acceptance A6 run (Windows 11, Nimbus v11.14.0,\nlocal model \\`qwen3:14b\\` through Ollama) in the Agent kits matrix. A6\nand the roadmap row stay open.\n\n**Claude Code 2.1.332: all four checks pass**\n- The Nimbus server is listed and its tools can be called.\n- \\`propose_action\\` queued one proposal, shown as \\`claude-code\n(--agent)\\` in \\`nimbus approvals\\`. The owner approved it and the echo\nserver logged \\`echo received: kit check\\`.\n- The \\`PreToolUse\\` hook blocked \\`gh pr merge 1\\` with the Nimbus\nreason.\n- \\`nimbus agent status\\` reported \\`drifted\\` and exit 1 after an edit,\nand \\`ok\\` after the reinstall.\n\n**Codex 0.172.0: three of four**\n- Codex listed the Nimbus server, and its \\`describe_actions\\` and\n\\`propose_action\\` calls reached Nimbus. This confirms the\n\\`[mcp_servers.nimbus]\\` format, so the kit's \"MCP entry format not yet\nverified\" note is removed (\\`codex.ts\\` and two tests).\n- The \\`forbidden\\` rule refused \\`gh pr merge 1\\` with the Nimbus\nreason, in a live run and in \\`codex execpolicy check\\`.\n- Status reported \\`drifted\\` and exit 1.\n- Not reached: the model never sent a valid \\`propose_action\\` call\nthrough Codex in four runs (\\`missing field cmd\\`). The Codex proposal\nand approval stay unchecked until a run with a stronger model.\n\n**Changes to the docs**\n- New finding: a hand edit that breaks a \\`match\\` example in\n\\`nimbus.rules\\` makes Codex refuse to start (\\`Error loading rules\\`).\nThe Codex section now says so.\n- Both runs added one line to the fixed prompt naming the action type\n(\\`mcp_a6echo.echo\\`). This is disclosed above the matrix.\n- \\`docs/agent-kits-verification.md\\` gains an \"On Windows\" section:\nredirect APPDATA, LOCALAPPDATA and CODEX_HOME; a Node or npx server\ncannot start in the sandbox (\\`EPERM lstat 'C:\\'\\`); action types are\n\\`mcp_<id>.<tool>\\`; don't pipe the prompts.\n- Roadmap progress note and CHANGELOG entry added.\n\nChecks: the agent-kit tests (234) and \\`bun run preflight:fast\\` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the agent-kit guidance with Windows setup notes and\nverification results for Claude Code and Codex.\n* Documented that Codex can list and call the Nimbus server and enforce\ncommand rules, but its proposal-and-approval flow remains unverified.\n* Clarified that a malformed Codex rules file can prevent startup and\nthat reinstalling restores the file.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T05:45:06Z",
-          "tree_id": "e7960970c3fcd2153ebde8e6621da24124af9150",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7e1e67b5debe70708e0aa81761cbe33013b37a7b"
-        },
-        "date": 1795672354394,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.05612369999707,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 178.96466904999798,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 296.3736341500018,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5262adb93b8b424a12ee804d0d652bab5f53b0cd",
+          "message": "fix(gateway): a local model is no longer told to call a tool it does not have (#2854)\n\nA question about relations or incidents makes Nimbus add \"call traverseGraph before answering\" to the prompt. The word \"page\" is enough (\"why is the search page slow\"). The local model got that sentence too, although that path has no tools, and sometimes wrote the text of the call as its whole answer.\n\n- The sentence now goes only to a model that has tools. That includes the agent that stands in for a local model that failed.\n- The DevOps agent's description named `searchLocalIndex` to the local model as well. That part moved to the agent's own instructions, whose text is unchanged.\n\nMeasured with the prompt that 12.26.0 really sends, qwen3:14b, temperature raised to 1.1 to make the fault frequent: 14 of 40 answers to one question were tool code with the sentence, 0 of 40 without it. A second question gave none either way.\n\nNot in this change: a model can still write a tool call of its own accord; nothing filters it out.\n\nTests: `run-conversational-agent.tool-hint.test.ts`, `agent-choice.test.ts`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T12:20:57+02:00",
+          "tree_id": "3eec40f1d6bb7e3dcc72b0b5109b9ddcab2dff3a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5262adb93b8b424a12ee804d0d652bab5f53b0cd"
+        },
+        "date": 1798540625158,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 320.62958414999486,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 326.5451448,
             "unit": "ms"
           }
         ]
