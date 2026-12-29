@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798550742783,
+  "lastUpdate": 1798560084467,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "294f951becad3bd283ff54b3fefb2783d2a7bf2d",
-          "message": "docs(skills): bring connector authoring and writes in line with nimbus-mcp-servers (#2169)\n\n## Summary\n\nBrings two Claude Code command files in line with `nimbus-mcp-servers`,\nwhere the connectors have lived since 2026-08-27.\n\n**`.claude/commands/nimbus-connector-authoring.md`**\n- It drops the `server.assertHitlRequired()` requirement, which does not\nexist; writes register through `createWriteToolRegistrar` in\n`nimbus-mcp-servers`' `shared/consent-kit.ts`.\n- It drops the mandatory `list`/`get`/`search` triple, which no longer\napplies.\n- It points the connector half at that repo's\n`docs/adding-a-connector.md`.\n- It corrects the claim that omitting `hitlRequired` bypasses the\ngateway gate. The gate is `HITL_REQUIRED_BACKING` plus\n`CONNECTOR_WRITE_ROWS`.\n- It adds a \"Gateway half of a new connector\" section: the generated\nbundled registry, `connector-catalog.ts`,\n`connector-secrets-manifest.ts`, `first-party-manifests.ts` and its\ntest, the `lazy-mesh/phase3-*` spawn wiring, and the docs page.\n- The `ConnectorSyncHandler` checklist item is now conditional on the\nowner deciding the connector is indexed.\n\n**`.claude/commands/nimbus-connector-writes.md`**\n- Checklist item 5 now says a new refusal goes in a sibling helper\nmodule. `model-write-refusals.ts` is locked at its `audit:file-size`\nbaseline.\n\nCompanion to nimbus-agent/nimbus-mcp-servers#105, which adds a\n`connector-tool` skill that reads these files.\n\n## Related Issue\n\nRelates to the Phase 9.7 connector follow-ups (`docs/roadmap.md`).\n\n## Type of Change\n\n- [x] Documentation only\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (`bun run\npreflight:fast` PASSED in the worktree)\n- [x] `bun run lint` passes\n- [x] All existing tests pass (docs-only change)\n- [x] New behaviour is covered by tests (n/a, docs only)\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear\n- [x] Platform-specific code is behind `PlatformServices` (n/a)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] Does not touch `docs/README.md`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-26T19:25:57+02:00",
-          "tree_id": "64c7c423a0ed95ffdf38db2eb84b353243de311b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/294f951becad3bd283ff54b3fefb2783d2a7bf2d"
-        },
-        "date": 1795714480643,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 221.63875624999673,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 216.82608130000116,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 308.92557395000296,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d14e9252c2950eeb80bf8bab7f13a6a3ae7c7d1",
+          "message": "docs(changelog): collect entries (#2863)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T17:50:08+02:00",
+          "tree_id": "a817db924bce908a61862607f42fcf45f3a82e1a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8d14e9252c2950eeb80bf8bab7f13a6a3ae7c7d1"
+        },
+        "date": 1798560076258,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 274.56052300000044,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 276.5614865500014,
             "unit": "ms"
           }
         ]
