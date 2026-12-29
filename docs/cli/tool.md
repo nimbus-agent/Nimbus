@@ -238,6 +238,12 @@ There is no headless path: toolgen.create is LAN-forbidden and local-only.
 The check needs stdin **and** stdout to be terminals. It is the one rule every person-only approval
 follows (OR-P2-NOTTY); see [Owner approvals with no terminal](./egress-and-audit.md#owner-approvals-with-no-terminal).
 
+Like `nimbus exec`'s, the prompts of `create` and `save` go only to the command line and the desktop
+app, and only those can answer them: a program that asks the gateway for a tool on another kind of
+connection can neither see the prompt nor approve it (I63). The desktop app does not show them yet, so
+you answer at the terminal. A waiting `create` or `save` shows every prompt of its kind, also one that
+another local program raised: read the code each time.
+
 `toolgen.*` is LAN-forbidden in its entirety (`create` is RCE-class by definition, and
 `approvalRespond` is the local owner answering a prompt no peer may answer for them) and absent
 from the Tauri allowlist (I7).

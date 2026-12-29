@@ -8,6 +8,7 @@ import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../../index/local-index.t
 import { createMockVault } from "../../../vault/mock.ts";
 import { ConsentCoordinatorImpl } from "../../consent.ts";
 import { createStreamRegistry } from "../../engine-ask-stream.ts";
+import type { ClientKind } from "../client-kind.ts";
 import type { ServerCtx } from "../context.ts";
 import type { CreateIpcServerOptions } from "../options.ts";
 import { RpcMethodError } from "../rpc-error.ts";
@@ -32,6 +33,7 @@ export type Broadcast = { readonly method: string; readonly params: Record<strin
 export function harness(
   overrides: Partial<CreateIpcServerOptions> = {},
   answer: OwnerAnswer = "disconnected",
+  callerKind: ClientKind = "unknown",
 ): { ctx: ServerCtx; broadcasts: Broadcast[] } {
   const broadcasts: Broadcast[] = [];
   const ctx: ServerCtx = {
@@ -42,7 +44,7 @@ export function harness(
     broadcastNotification: (method, params) => void broadcasts.push({ method, params }),
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
-    getClientKind: () => "unknown",
+    getClientKind: () => callerKind,
   };
   return { ctx, broadcasts };
 }

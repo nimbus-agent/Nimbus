@@ -28,9 +28,9 @@ export interface ToolgenApprovalInput {
 }
 
 /**
- * Owner-approval round-trip for registering a generated tool (I39): broadcasts
- * `toolgen.approvalRequest` and resolves when the owner answers via `toolgen.approvalRespond`
- * (fail-closed on TTL).
+ * Owner-approval round-trip for registering a generated tool (I39): sends `toolgen.approvalRequest` to
+ * the owner's CLI and desktop connections and resolves when one of them answers via
+ * `toolgen.approvalRespond` (I63; fail-closed on TTL).
  */
 export class ToolgenConsentBroker extends ConsentBroker<ToolgenApprovalInput> {
   constructor() {
@@ -55,7 +55,7 @@ export interface ToolgenSaveApprovalInput extends ToolgenApprovalInput {
 
 /**
  * Owner-approval round-trip for PERSISTING a generated tool (I40 / spec § 6.1) — a SEPARATE broker
- * and broadcast method from {@link ToolgenConsentBroker}, deliberately never a reused instance or
+ * and request method from {@link ToolgenConsentBroker}, deliberately never a reused instance or
  * method name.
  *
  * The create approval and the save approval are consenting to two DIFFERENT facts about the same

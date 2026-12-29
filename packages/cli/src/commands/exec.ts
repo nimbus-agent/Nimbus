@@ -320,7 +320,7 @@ export async function runExec(args: string[], deps: RunExecDeps = defaultDeps): 
 
   try {
     const outcome = await deps.runWithClient(async (c) => {
-      // The gate's approval arrives as a BROADCAST, not a consent.request, so it needs its own
+      // The gate's approval has a method of its own, not consent.request, so it needs its own
       // handler. Registered before the call because the notification can share a socket chunk
       // with the response.
       c.onNotification("exec.approvalRequest", (params: unknown) =>

@@ -66,7 +66,7 @@ import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { sandboxCwdFor } from "../sandbox/sandbox-cwd.ts";
 import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
-import { asBroadcastParams, type IpcBroadcaster } from "./federation-boot.ts";
+import { type KindNotifier, ownerPromptSend } from "./owner-prompt-send.ts";
 import {
   createBindToolCredentials,
   createRevokeToolCredentials,
@@ -77,7 +77,7 @@ export interface ToolgenBoot {
   readonly toolgenRegistry: ToolgenRegistry;
   readonly toolgenModelDoor: ToolgenModelDoorSource;
   /** The IPC server exists: the create and the save prompt reach the owner. */
-  bindIpc(ipc: IpcBroadcaster): void;
+  bindIpc(ipc: KindNotifier): void;
 }
 
 export async function bootToolgen(args: {
@@ -405,21 +405,17 @@ export async function bootToolgen(args: {
     toolgenRegistry,
     toolgenModelDoor,
     bindIpc: (ipc) => {
-      // I39 (S2 runtime tool generation): the tool-registration approval prompt reaches the local
-      // owner via the same broadcast channel; they answer through toolgen.approvalRespond.
+      // I39 (S2 runtime tool generation): the tool-registration approval prompt reaches every `cli`
+      // and `ui` connection, and only those answer it, through toolgen.approvalRespond (I63).
       // UNCONDITIONAL for the same reason as share/exec (`platform/assemble.ts`).
-      toolgenConsent.setBroadcast((method, params) =>
-        ipc.broadcast(method, asBroadcastParams(params)),
-      );
+      toolgenConsent.setBroadcast(ownerPromptSend(ipc));
 
-      // I40 (S2 toolgen persistence): the SEPARATE tool-SAVE approval prompt reaches the local owner
-      // via the same broadcast channel; they answer through toolgen.saveApprovalRespond. Without this
-      // binding `toolgenSaveConsent.request(...)` broadcasts to nobody and every `toolgen.save` call
-      // times out and is denied -- identical failure mode to a missing share, exec or toolgen binding,
-      // on a SEPARATE broker instance from `toolgenConsent` immediately above.
-      toolgenSaveConsent.setBroadcast((method, params) =>
-        ipc.broadcast(method, asBroadcastParams(params)),
-      );
+      // I40 (S2 toolgen persistence): the SEPARATE tool-SAVE approval prompt reaches the same
+      // connections; they answer through toolgen.saveApprovalRespond. Without this binding
+      // `toolgenSaveConsent.request(...)` reaches nobody and every `toolgen.save` call times out and is
+      // denied -- identical failure mode to a missing share, exec or toolgen binding, on a SEPARATE
+      // broker instance from `toolgenConsent` immediately above.
+      toolgenSaveConsent.setBroadcast(ownerPromptSend(ipc));
     },
   };
 }

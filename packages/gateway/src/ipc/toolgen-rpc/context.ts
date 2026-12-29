@@ -9,6 +9,7 @@ import type { ToolgenInvokeDeps } from "../../toolgen/toolgen-invoke-gate.ts";
 import type { ToolgenSaveDeps } from "../../toolgen/toolgen-save-gate.ts";
 
 import { requireNonEmptyStringParam } from "../rpc-params.ts";
+import type { ClientKind } from "../server/client-kind.ts";
 
 /** A `ToolgenRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
 export class ToolgenRpcError extends Error {
@@ -34,7 +35,7 @@ export interface ToolgenRpcCtx {
   readonly saveDeps: ToolgenSaveDeps;
   /**
    * The owner-approval broker `toolgen.save` answers into -- a SEPARATE instance from `consent`
-   * above, deliberately. `ToolgenSaveConsentBroker` broadcasts under its own method name
+   * above, deliberately. `ToolgenSaveConsentBroker` sends under its own method name
    * (`toolgen.saveApprovalRequest`, never `toolgen.approvalRequest`), so a save prompt cannot be
    * rendered with the create prompt's copy (`toolgen-consent-broker.ts`'s docstring). Wiring THIS
    * field to the same instance as `consent` would make that distinction exist only in the type
@@ -76,6 +77,9 @@ export interface ToolgenRpcCtx {
    */
   readonly invokeDeps: ToolgenInvokeDeps;
 }
+
+/** What a handler sees: the assembled context and the calling connection's declared kind. */
+export type ToolgenCallCtx = ToolgenRpcCtx & { readonly callerKind: ClientKind };
 
 /** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ToolgenRpcError`. */
 export function requireString(params: unknown, key: string): string {

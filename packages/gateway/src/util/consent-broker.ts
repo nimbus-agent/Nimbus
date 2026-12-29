@@ -24,13 +24,15 @@ interface Pending {
 }
 
 /**
- * Owner-approval round-trip shared by the outbound-share publish gate (I27) and the inbound
- * federated-preflight gate (I24). A request is broadcast to all connected local clients under
- * `requestMethod`; the owner answers via the paired RPC → {@link ConsentBroker.respond}. A TTL
- * safety-net resolves `false` (deny) if the owner never answers — fail-closed.
+ * Owner-approval round-trip shared by the gates that ask the owner outside an executor's consent
+ * channel: a share (I27), a federated preflight (I24), running code (I33), a generated tool (I39,
+ * I40). A request goes out under `requestMethod` through the send its wiring bound
+ * ({@link ConsentBroker.setBroadcast}), which decides the connections it reaches; the owner answers via
+ * the paired RPC → {@link ConsentBroker.respond}. A TTL safety-net resolves `false` (deny) if the owner
+ * never answers — fail-closed.
  *
- * `TInput` is the per-gate request payload (spread into the broadcast alongside the generated
- * `requestId`); subclasses bind the concrete payload type + the broadcast method name.
+ * `TInput` is the per-gate request payload (sent alongside the generated `requestId`); subclasses bind
+ * the concrete payload type + the request method name.
  */
 export class ConsentBroker<TInput extends object> {
   private readonly pending = new Map<string, Pending>();
@@ -39,6 +41,7 @@ export class ConsentBroker<TInput extends object> {
 
   constructor(private readonly requestMethod: string) {}
 
+  /** The send {@link requestVerdict} uses: a broadcast, or only the kinds that may answer. */
   setBroadcast(fn: ConsentBroadcast): void {
     this.broadcast = fn;
   }

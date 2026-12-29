@@ -19,7 +19,7 @@ import { getSavedTool, insertSavedTool } from "../../toolgen/toolgen-saved-repo.
 import { removeSavedTool } from "../../toolgen/toolgen-saved-store.ts";
 import type { ToolgenEnvelope } from "../../toolgen/toolgen-types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
-import type { ToolgenRpcCtx } from "../toolgen-rpc.ts";
+import type { ToolgenCallCtx } from "../toolgen-rpc.ts";
 
 /** Minimal in-memory `NimbusVault` fake — no real Vault/OS keychain involved. */
 export class FakeVault implements NimbusVault {
@@ -143,7 +143,7 @@ export function insertGeneratedToolRow(
   });
 }
 
-export interface TestCtx extends ToolgenRpcCtx {
+export interface TestCtx extends ToolgenCallCtx {
   broadcasts: Array<Record<string, unknown>>;
   /** Mirrors `broadcasts` above, but for the SEPARATE save broker -- see `saveConsent`'s docstring
    * on `ToolgenRpcCtx` for why the two must never be conflated. */
@@ -215,6 +215,7 @@ export function setupToolgenRpcTests() {
     const configDir = mkdtempSync(join(tmpdir(), "nimbus-toolgen-rpc-"));
     ctxConfigDirs.push(configDir);
     return {
+      callerKind: "cli",
       consent,
       saveConsent,
       broadcasts,

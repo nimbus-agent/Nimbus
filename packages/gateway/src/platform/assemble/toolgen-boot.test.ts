@@ -273,8 +273,10 @@ describe("the owner's context", () => {
     const { out, ctx } = await boot();
     const sent: Array<{ method: string; requestId: string }> = [];
     out.bindIpc({
-      broadcast: (method, params) => {
-        sent.push({ method, requestId: String(params["requestId"]) });
+      notifyKind: (kind, method, params) => {
+        // Each prompt goes to `cli` and to `ui` (I63); one of the two sends is enough to follow it.
+        if (kind === "cli") sent.push({ method, requestId: String(params["requestId"]) });
+        return 1;
       },
     });
     const input: ToolgenApprovalInput = {

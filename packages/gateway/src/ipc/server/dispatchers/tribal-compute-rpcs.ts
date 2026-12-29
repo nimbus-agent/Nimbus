@@ -102,27 +102,26 @@ export async function tryDispatchTribalRpc(
 }
 
 /**
- * Share & Virality (Phase 6 Slice 8). The 3-arg form (no per-client `clientId`): share's HITL is the
- * broadcast consent broker (a prompt to ALL connected clients answered by the local owner), NOT a
- * per-client `ToolExecutor` channel like tribal.capture. So every share.* method (incl. share.create)
- * lives in the HANDLERS map and is dispatched here uniformly.
- */
-/**
- * Sandboxed code execution (Spine S2 slice 1, invariant I33). Like share, the 3-arg form: the HITL
- * here is the broadcast consent broker answered by the local owner, not a per-client `ToolExecutor`
- * channel. Present only when assembled at boot, so the dispatcher skips cleanly when the capability
- * is not wired. `exec.run` is RCE-class and is NOT Tauri-exposed (I7).
+ * Sandboxed code execution (Spine S2 slice 1, invariant I33). The HITL here is a consent broker whose
+ * prompt goes to every `cli` and `ui` connection, not a per-client `ToolExecutor` channel; the
+ * calling connection's declared kind decides whether its answer counts (I63). Present only when
+ * assembled at boot, so the dispatcher skips cleanly when the capability is not wired. `exec.run` is
+ * RCE-class and is NOT Tauri-exposed (I7).
  */
 export async function tryDispatchExecRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("exec.")) return phase4RpcSkipped;
   const rpc = ctx.options.execRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
   try {
-    const out = await dispatchExecRpc(method, params, rpc);
+    const out = await dispatchExecRpc(method, params, {
+      ...rpc,
+      callerKind: ctx.getClientKind(clientId),
+    });
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof ExecRpcError) throw new RpcMethodError(e.rpcCode, e.message);
@@ -132,23 +131,27 @@ export async function tryDispatchExecRpc(
 }
 
 /**
- * S2 runtime tool generation (invariant I39). Same 3-arg shape as exec: the HITL here is the
- * broadcast consent broker answered by the local owner, not a per-client `ToolExecutor` channel.
- * Present only when assembled at boot, so the dispatcher skips cleanly when the capability is not
- * wired. `toolgen.create` is RCE-class (it registers model-authored code that then runs) and is
- * NOT Tauri-exposed (I7) — do not add `toolgen.*` to `ALLOWED_METHODS` in
- * `ui/src-tauri/src/gateway_bridge.rs`.
+ * S2 runtime tool generation (invariants I39, I40). Same shape as exec, with one consent broker for
+ * creating a tool and one for saving it: each prompt goes to every `cli` and `ui` connection, and
+ * only such a connection's answer counts (I63). Present only when assembled at boot, so the
+ * dispatcher skips cleanly when the capability is not wired. `toolgen.create` is RCE-class (it
+ * registers model-authored code that then runs) and is NOT Tauri-exposed (I7) — do not add
+ * `toolgen.*` to `ALLOWED_METHODS` in `ui/src-tauri/src/gateway_bridge.rs`.
  */
 export async function tryDispatchToolgenRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId: string,
 ): Promise<unknown> {
   if (!method.startsWith("toolgen.")) return phase4RpcSkipped;
   const rpc = ctx.options.toolgenRpcCtx;
   if (rpc === undefined) return phase4RpcSkipped;
   try {
-    const out = await dispatchToolgenRpc(method, params, rpc);
+    const out = await dispatchToolgenRpc(method, params, {
+      ...rpc,
+      callerKind: ctx.getClientKind(clientId),
+    });
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof ToolgenRpcError) throw new RpcMethodError(e.rpcCode, e.message);
@@ -158,11 +161,10 @@ export async function tryDispatchToolgenRpc(
 }
 
 /**
- * Computer-use browser lane (Spine S2 slice 2, invariant I35). Same 3-arg shape as exec: the
- * HITL here is the two broadcast consent brokers (envelope-open + per-action) answered by the
- * local owner, not a per-client `ToolExecutor` channel. Present only when assembled at boot, so
- * the dispatcher skips cleanly when the capability is not wired. The whole namespace is RCE-class
- * and is NOT Tauri-exposed (I7).
+ * Computer-use browser lane (Spine S2 slice 2, invariant I35). The HITL here is two consent brokers
+ * (envelope-open + per-action) that ask the calling connection alone, not a per-client
+ * `ToolExecutor` channel. Present only when assembled at boot, so the dispatcher skips cleanly when
+ * the capability is not wired. The whole namespace is RCE-class and is NOT Tauri-exposed (I7).
  */
 export async function tryDispatchComputerRpc(
   ctx: ServerCtx,
@@ -185,7 +187,7 @@ export async function tryDispatchComputerRpc(
 }
 
 /**
- * Overnight agent fleet (S2). Same 3-arg shape as exec/computer: the HITL boundary here is
+ * Overnight agent fleet (S2). No calling connection is passed: the HITL boundary here is
  * `[fleet] enabled` + the `agent_fleet` org-policy lockoff (I22) checked inside `runOnce` itself,
  * not a per-client consent broker — an unattended overnight run has no client present to consent
  * per-action. Present only when assembled at boot; the dispatcher skips cleanly when unset.

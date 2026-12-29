@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../../src/index/migrations/runner.ts";
-import { dispatchToolgenRpc, type ToolgenRpcCtx } from "../../../src/ipc/toolgen-rpc.ts";
+import { dispatchToolgenRpc, type ToolgenCallCtx } from "../../../src/ipc/toolgen-rpc.ts";
 import { reconcileSavedTools } from "../../../src/toolgen/toolgen-boot-reconcile.ts";
 import {
   deleteCredentialsForTool,
@@ -152,18 +152,19 @@ function rpcCtx(
   configDir: string,
   vault: NimbusVault,
   registry: ToolgenRegistry,
-): ToolgenRpcCtx {
+): ToolgenCallCtx {
   const deps = saveDeps(db, configDir, vault, registry);
   return {
+    callerKind: "cli",
     // `toolgen.revoke` reaches only `gateDeps.registry`, `gateDeps.db` and the three injected
     // closures, so the rest of `ToolgenGateDeps` is not constructed here — supplying a fake
     // `draftTool`/`spawn`/`assertConfinement` would be inventing wiring this path never touches.
-    gateDeps: { db, registry } as unknown as ToolgenRpcCtx["gateDeps"],
-    consent: undefined as unknown as ToolgenRpcCtx["consent"],
-    saveConsent: undefined as unknown as ToolgenRpcCtx["saveConsent"],
+    gateDeps: { db, registry } as unknown as ToolgenCallCtx["gateDeps"],
+    consent: undefined as unknown as ToolgenCallCtx["consent"],
+    saveConsent: undefined as unknown as ToolgenCallCtx["saveConsent"],
     // `toolgen.revoke` does not reach `toolgen.invoke`'s dependency set either — same rationale
-    // as `gateDeps` above, now that `ToolgenRpcCtx` carries it (Task 4).
-    invokeDeps: undefined as unknown as ToolgenRpcCtx["invokeDeps"],
+    // as `gateDeps` above, now that the context carries it (Task 4).
+    invokeDeps: undefined as unknown as ToolgenCallCtx["invokeDeps"],
     saveDeps: deps,
     // The REAL production closures, bound exactly as `platform/assemble/toolgen-boot.ts` binds them.
     removeScript: (toolId) => removeToolScript(configDir, toolId),

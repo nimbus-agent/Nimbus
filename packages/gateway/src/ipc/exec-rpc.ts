@@ -6,7 +6,9 @@ import {
   type RpcMethodHandlerMap,
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
+import { requireOwnerAnswer } from "./_lib/owner-answer.ts";
 import { requireNonEmptyStringParam, stringArrayAllOrNothing } from "./rpc-params.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
 /** An `ExecRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
 export class ExecRpcError extends Error {
@@ -26,12 +28,15 @@ export interface ExecRpcCtx {
   readonly consent: ExecConsentBroker;
 }
 
+/** What a handler sees: the assembled context and the calling connection's declared kind. */
+export type ExecCallCtx = ExecRpcCtx & { readonly callerKind: ClientKind };
+
 /** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as an `ExecRpcError`. */
 function requireString(params: unknown, key: string): string {
   return requireNonEmptyStringParam(params, key, ExecRpcError);
 }
 
-const HANDLERS: RpcMethodHandlerMap<ExecRpcCtx> = {
+const HANDLERS: RpcMethodHandlerMap<ExecCallCtx> = {
   // The I33 chokepoint's only transport. Everything crossing this boundary is `unknown` until
   // validated -- no casts on `params`.
   "exec.run": async (params, ctx) => {
@@ -57,6 +62,12 @@ const HANDLERS: RpcMethodHandlerMap<ExecRpcCtx> = {
   },
 
   "exec.approvalRespond": (params, ctx) => {
+    requireOwnerAnswer(
+      ctx.callerKind,
+      "exec.approvalRespond",
+      "ERR_EXEC_FORBIDDEN_CLIENT",
+      ExecRpcError,
+    );
     const requestId = requireString(params, "requestId");
     // Strict `=== true`: a missing or malformed field must read as denial, never approval.
     const approved = asRecord(params)?.["approved"] === true;
@@ -67,7 +78,7 @@ const HANDLERS: RpcMethodHandlerMap<ExecRpcCtx> = {
 export function dispatchExecRpc(
   method: string,
   params: unknown,
-  ctx: ExecRpcCtx,
+  ctx: ExecCallCtx,
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod(method, params, ctx, HANDLERS);
 }
