@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798510966589,
+  "lastUpdate": 1798513570116,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "be2f1e7a08e0a2bad55ff1b4f724d06af2e7ddc8",
-          "message": "chore: release main (#2142)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.13.1</summary>\n\n##\n[11.13.1](https://github.com/nimbus-agent/Nimbus/compare/v11.13.0...v11.13.1)\n(2026-11-24)\n\n\n### Bug Fixes\n\n* **cli:** the MCP server reports the CLI's version; record the\n2026-07-28 client run\n([#2141](https://github.com/nimbus-agent/Nimbus/issues/2141))\n([e332582](https://github.com/nimbus-agent/Nimbus/commit/e332582995253e24f093f740981b7f90c36a2464))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-24T21:44:30+02:00",
-          "tree_id": "703325b85cbded29f2e5d36df16e5b7d58aabf17",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/be2f1e7a08e0a2bad55ff1b4f724d06af2e7ddc8"
-        },
-        "date": 1795550312651,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 262.1460913000046,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 261.98055550000026,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 205.97961860000288,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "17983dd71e108115f440d321cde986865a3c670d",
+          "message": "feat(cli): nimbus stop no longer cuts off an approved infrastructure change (#2833)\n\nOn Windows `nimbus stop` ended the gateway at once, and an approved `terraform apply` with it. Linux and macOS gave it five seconds. Now `nimbus stop` asks the gateway on all three systems, and the gateway refuses while an approved infrastructure change runs.\n\n**What a person sees**\n\n```\n$ nimbus stop\nNimbus was not stopped\nAn approved change is running: Terraform apply, started 14:02.\nRun `nimbus stop` again when it is done.\n`nimbus stop --force` stops now: it ends the change and can leave the infrastructure partly changed.\n```\n\nThe exit code is 3. Without a running change the gateway shuts down in order, on Windows for the first time: connector processes ended, credentials of generated tools removed, index closed, state file removed.\n\n**How it works**\n\n- `gateway.stop { pid, force? }` → `{ stopping, changes: [{ what, startedAt }] }`. Only `cli` and `ui` connections; refused over the LAN (I5); not on the desktop's allowlist (I7); no HTTP route (I13). `pid` must be this gateway's, so a request never ends another gateway on the same socket.\n- A change is one of eight runner tools (Terraform apply, destroy, refresh-only apply; CloudFormation deploy; Kubernetes manifest apply, rollout restart, scale, pod delete). It counts from the runner's call until it has its answer and its process has exited. A test derives the list from the write table.\n- The shutdown moved out of `gateway-main.ts` into `gateway-main/gateway-shutdown.ts`, with its order unchanged; it now runs once. From an accepted request on, a new change is refused.\n- The CLI waits 12 s in all (25 s when `--force` ends a change). A gateway that gives no answer in 5 s, or that is still there after 10 s, gets the signal as before. \"Gateway stopped\" is said only when the process is gone.\n- Callers read the exit code and the line that names the change: the desktop app (Quit leaves the gateway running; an update or rollback is not installed and says why; the first-launch link step fails before any signal), `nimbus update`, `install.ps1`, `uninstall.ps1` and the NSIS helper (all end before any force-stop or file change). `scripts/desktop/stop-refusal-contract.test.ts` holds the five copies of that contract equal.\n\n**Stated bounds**\n\n- A signal from the system (systemd, launchd, a package upgrade on Linux or macOS, Ctrl+C), a Windows sign-out and a shutdown of the computer do not ask.\n- Only infrastructure changes refuse. A sync, a scheduled workflow or another approved write is waited for, on Windows for at most about 10 s instead of not at all.\n- A gateway that hangs gets the signal after 5 s, as before. On Windows that ends it, its change with it; on Linux and macOS a signal is only another request.\n- An installer runs the command of the version it replaces, so the next update still stops as before.\n\n**Tests**\n\n- End to end with real processes (`packages/cli/test/e2e/stop.e2e.test.ts`): a gateway from source on a demo root ends by itself with its own exit code 0 and its own log line; a stand-in that refuses gives exit code 3, `--force` ends it; one that does not know the method gets the signal.\n- The three PowerShell scripts run against a program that exits with 3: nothing is force-stopped or removed.\n- By hand on Windows with a gateway from source: a plain stop took 1.1 s; with a reported running change the stop was refused and the gateway went on answering; a gateway with a blocked event loop was ended after 6 s.\n- CI ran the real installers with a gateway to stop: the Windows desktop installer over a headless install, the first launch on macOS, and the install scripts on all three systems.\n- Not tested: a real Terraform apply, the desktop app's window during a refused update, an installer while a change runs.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T04:58:53+02:00",
+          "tree_id": "13c6d42062d7775cf2ac9816877bc741919bf692",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/17983dd71e108115f440d321cde986865a3c670d"
+        },
+        "date": 1798513565463,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.09881700000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 205.25798590000085,
             "unit": "ms"
           }
         ]
