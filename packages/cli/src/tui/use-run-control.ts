@@ -1,4 +1,5 @@
 /** Asking, stopping and leaving: every way out of a run or of the app goes through here. */
+import { isJsonRpcError } from "@nimbus-dev/client";
 import React from "react";
 
 import type { Clock } from "./clock.ts";
@@ -191,7 +192,7 @@ export function useRunControl(deps: Deps): RunControl {
       logger.debug({ event: "tui.submit.error", err: msg }, "submit failed");
       // A question that was stopped since says nothing about the connection now.
       if (store.getState().runId === runId) {
-        store.dispatch({ type: "disconnect" });
+        store.dispatch(isJsonRpcError(e) ? { type: "refused", text: msg } : { type: "disconnect" });
       }
     }
   };
