@@ -6,6 +6,7 @@ import type { ShareFile } from "../../share/share-format.ts";
 import type { ConsentOrigin } from "../../util/consent-broker.ts";
 import type { SafeFetchDeps } from "../../util/safe-fetch.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { requireNonEmptyStringParam } from "../rpc-params.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 
 /** A `ShareRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
@@ -16,6 +17,11 @@ export class ShareRpcError extends Error {
     this.name = "ShareRpcError";
     this.rpcCode = rpcCode;
   }
+}
+
+/** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ShareRpcError`. */
+export function requireString(params: unknown, key: string): string {
+  return requireNonEmptyStringParam(params, key, ShareRpcError);
 }
 
 /**

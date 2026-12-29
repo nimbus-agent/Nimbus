@@ -32,8 +32,12 @@ import {
   SHARE_ANSWER_BY_KIND,
   SHARE_CREATE_BY_KIND,
 } from "./_lib/owner-kinds.ts";
-import { requireNonEmptyStringParam } from "./rpc-params.ts";
-import { type ShareCallCtx, type ShareRpcCtx, ShareRpcError } from "./share-rpc/context.ts";
+import {
+  requireString,
+  type ShareCallCtx,
+  type ShareRpcCtx,
+  ShareRpcError,
+} from "./share-rpc/context.ts";
 
 export {
   type ShareCallCtx,
@@ -64,11 +68,6 @@ function destinationOf(
   } catch {
     return null;
   }
-}
-
-/** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ShareRpcError`. */
-function requireString(params: unknown, key: string): string {
-  return requireNonEmptyStringParam(params, key, ShareRpcError);
 }
 
 /**
