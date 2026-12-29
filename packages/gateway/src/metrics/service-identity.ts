@@ -8,6 +8,7 @@ import { indexAmbiguousBindings, reportAmbiguityIfBound } from "./service-identi
 import {
   buildIncidentBindingIndex,
   incidentBindingClaim,
+  isMonitoringAlert,
   reportBindingAmbiguity,
   stringField,
 } from "./service-identity/incident-bindings.ts";
@@ -145,6 +146,16 @@ function deploymentBindingResolution(
     : { kind: "excluded" };
 }
 
+/** An alert of an environment the service is not deployed to is not about the service the owner declared. */
+function isOfOtherEnvironment(item: ServiceIdentityItem, cfg: ServiceConfig): boolean {
+  if (!isMonitoringAlert(item)) return false;
+  const nameOf = (raw: string): string => normalizeDeployEnvironment(raw.trim().toLowerCase());
+  const environment = stringField(item.metadata, "environment");
+  // Without the label nothing says that it is another environment.
+  if (environment === undefined) return false;
+  return !cfg.deployEnvironments.some((name) => nameOf(name) === nameOf(environment));
+}
+
 /** M-2: URN this candidate `ServiceConfig` matched, for the ambiguity warning. */
 function matchingRepoUrnKey(item: ServiceIdentityItem, cfg: ServiceConfig): string {
   const urn = cfg.repos.find((u) => repoMetadataMatchesUrn(item, u));
@@ -164,7 +175,8 @@ function matchingRepoUrnKey(item: ServiceIdentityItem, cfg: ServiceConfig): stri
  *   3. `metadata.repo` — matched against the
  *      `ServiceConfig` whose `repos` contains a matching URN.
  *   4. (Phase 10 IC2) the incident-engine binding keys, keyed on `(service, type)`: a `jira:alert`'s
- *      `tags` against `jsmAlertTags`, a `sentry:error_issue`'s `project` against `sentryProjects`, and a
+ *      `tags` against `jsmAlertTags`, a monitoring alert's `alert_service` against each service id and its
+ *      `alertServices` (`excluded` for another environment), a `sentry:error_issue`'s `project` against `sentryProjects`, and a
  *      Monte Carlo or Bigeye `data_quality_test`'s `monitoredDataModelKeys` against `dataModels` globs.
  *
  * A `deployment`-typed item additionally passes `deploymentBindingResolution`
@@ -243,8 +255,10 @@ export function buildServiceIdentityResolver(
     // claimed the item, so no existing resolution changes.
     const claim = incidentBindingClaim(bindingIndex, item);
     if (claim !== null) {
+      const winner = claim.claimants[0] as ServiceConfig;
+      if (isOfOtherEnvironment(item, winner)) return { kind: "excluded" };
       reportBindingAmbiguity(claim, bindingIndex, warnedBindings, onAmbiguousBinding);
-      return { kind: "bound", serviceId: (claim.claimants[0] as ServiceConfig).serviceId };
+      return { kind: "bound", serviceId: winner.serviceId };
     }
 
     return { kind: "unknown" };

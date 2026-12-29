@@ -70,6 +70,19 @@ describe("projectDeclaredServices", () => {
     runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
   });
 
+  test("alert_services are searchable, and a service without them keeps the row it had", () => {
+    projectDeclaredServices(db, [svc("cart", { alertServices: ["cart-api"] }), SEARCH], NOW);
+    expect(itemRow(db, "cart")?.body).toBe("Service cart\nAlert services: cart-api");
+    const metadata = (id: string): string =>
+      (
+        db
+          .query("SELECT metadata FROM item WHERE id = ?")
+          .get(itemPrimaryKey("nimbus", serviceExternalId(id))) as { metadata: string }
+      ).metadata;
+    expect(metadata("cart")).toContain("alert_services");
+    expect(metadata("search")).not.toContain("alert_services");
+  });
+
   test("projects one service item per config", () => {
     const s = projectDeclaredServices(db, [PAYMENTS, SEARCH], NOW);
     expect(s).toEqual({ written: 2, unchanged: 0, removed: 0, linked: 0 });

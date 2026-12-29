@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { SEVERE_ALERT_SEVERITIES } from "../connectors/monitoring/alert-item.ts";
-import { MONITORING_SERVICES } from "../connectors/monitoring/monitoring-services.ts";
+import { quietMonitoringAlertsSql } from "./quiet-monitoring-alerts.ts";
 
 export type SubstrateProbe = {
   readonly probeSql: string;
@@ -221,8 +220,7 @@ export function buildNoDownstreamIncidentSql(): {
   sql: string;
   vals: Array<string | number>;
 } {
-  const vals = [...MONITORING_SERVICES, ...SEVERE_ALERT_SEVERITIES];
-  const numbers = vals.map((_, i) => `?${String(i + 1)}`);
+  const quiet = quietMonitoringAlertsSql();
   return {
     sql: `SELECT i.id AS id
             FROM item i
@@ -233,19 +231,10 @@ export function buildNoDownstreamIncidentSql(): {
                     JOIN graph_entity t ON t.id = r.to_id
                     WHERE r.from_id = e.id AND r.type = 'correlates_with'
                       AND t.type IN ('incident', 'alert')
-                      AND NOT EXISTS (
-                            SELECT 1 FROM item a
-                             WHERE t.type = 'alert' AND a.id = t.external_id
-                               AND a.service IN (${numbers.slice(0, MONITORING_SERVICES.size).join(", ")})
-                               AND CASE WHEN json_valid(a.metadata) THEN
-                                         COALESCE(json_extract(a.metadata, '$.muted'), '') = 'yes'
-                                       OR lower(COALESCE(json_extract(a.metadata, '$.severity'), ''))
-                                          NOT IN (${numbers.slice(MONITORING_SERVICES.size).join(", ")})
-                                     ELSE 0 END
-                          )
+                      AND NOT (t.type = 'alert' AND t.external_id IN (${quiet.sql}))
                  )
            ORDER BY i.id`,
-    vals,
+    vals: quiet.vals,
   };
 }
 

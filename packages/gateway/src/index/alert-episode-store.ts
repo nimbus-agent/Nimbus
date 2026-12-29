@@ -59,6 +59,7 @@ export function selectAlertEpisodes(
   service: string,
   sinceMs: number,
 ): StoredEpisode[] {
+  // lane-census: scope=alert service=prometheus
   const rows = db
     .query<Row, [string, number]>(
       `SELECT external_id, metadata, body_preview FROM item

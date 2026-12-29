@@ -45,6 +45,12 @@ for (const { header, parse } of BLOCKS) {
       expect(parse(table(header, "")).get("payments")?.chatAliases).toEqual([]);
     });
 
+    test("alert_services parses as written, and absent reads empty", () => {
+      const cfg = parse(table(header, 'alert_services = [" Checkout API ", "checkout"]'));
+      expect(cfg.get("payments")?.alertServices).toEqual(["Checkout API", "checkout"]);
+      expect(parse(table(header, "")).get("payments")?.alertServices).toEqual([]);
+    });
+
     test("argocd_apps parses (IC5a), absent reads empty, and a bad name is refused", () => {
       const cfg = parse(table(header, 'argocd_apps = ["payments-api", "payments.worker"]')).get(
         "payments",
@@ -120,6 +126,11 @@ for (const { header, parse } of BLOCKS) {
         "a too-long jsm tag",
         `jsm_alert_tags = ["${"x".repeat(129)}"]`,
         /jsm_alert_tags entry is longer/,
+      ],
+      [
+        "a too-long alert service",
+        `alert_services = ["${"x".repeat(201)}"]`,
+        /alert_services entry is longer than 200 characters/,
       ],
       [
         "a Sentry slug with a capital",

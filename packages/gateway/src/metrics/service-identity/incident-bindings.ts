@@ -1,8 +1,9 @@
 /**
  * Which service an incident-shaped item belongs to through its own binding keys: an alert's tags,
- * a Sentry project, a data model.
+ * its service label, a Sentry project, a data model.
  */
 
+import { MONITORING_SERVICES } from "../../connectors/monitoring/monitoring-services.ts";
 import { matchesDataModelGlob } from "../data-model-glob.ts";
 import type { ServiceConfig } from "../dora-config.ts";
 import type {
@@ -25,6 +26,8 @@ export function stringField(meta: Record<string, unknown>, key: string): string 
 type IncidentBindingIndex = {
   /** lower-cased alert tag -> claimant configs, in config order (each config once). */
   readonly tags: ReadonlyMap<string, readonly ServiceConfig[]>;
+  /** lower-cased service id or `alert_services` name -> claimant configs, in config order. */
+  readonly alertServices: ReadonlyMap<string, readonly ServiceConfig[]>;
   readonly projects: ReadonlyMap<string, readonly ServiceConfig[]>;
   readonly configs: readonly ServiceConfig[];
 };
@@ -50,6 +53,9 @@ export function buildIncidentBindingIndex(
   const all = [...configs.values()];
   return {
     tags: indexClaimants(all, (cfg) => cfg.jsmAlertTags.map((t) => t.trim().toLowerCase())),
+    alertServices: indexClaimants(all, (cfg) =>
+      [cfg.serviceId, ...cfg.alertServices].map((name) => name.trim().toLowerCase()),
+    ),
     projects: indexClaimants(all, (cfg) => cfg.sentryProjects),
     configs: all,
   };
@@ -86,6 +92,16 @@ function alertTagClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): 
   return null;
 }
 
+// lane-census: scope=alert service=prometheus
+function alertServiceClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
+  const raw = item.metadata["alert_service"];
+  const key = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  const claimants = index.alertServices.get(key);
+  return claimants === undefined
+    ? null
+    : { kind: "exact", bindingKind: "alert_service", key, claimants };
+}
+
 // lane-census: scope=error_issue service=sentry
 function sentryProjectClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
   const raw = item.metadata["project"];
@@ -105,11 +121,16 @@ function dataModelClaim(index: IncidentBindingIndex, item: ServiceIdentityItem):
   return claimants.length === 0 ? null : { kind: "glob", claimants, keys };
 }
 
+export function isMonitoringAlert(item: ServiceIdentityItem): boolean {
+  return item.type === "alert" && MONITORING_SERVICES.has(item.service);
+}
+
 export function incidentBindingClaim(
   index: IncidentBindingIndex,
   item: ServiceIdentityItem,
 ): BindingClaim {
   if (item.service === "jira" && item.type === "alert") return alertTagClaim(index, item);
+  if (isMonitoringAlert(item)) return alertServiceClaim(index, item);
   if (item.service === "sentry" && item.type === "error_issue") {
     return sentryProjectClaim(index, item);
   }

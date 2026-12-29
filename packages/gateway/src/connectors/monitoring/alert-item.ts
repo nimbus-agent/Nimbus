@@ -34,6 +34,28 @@ export function capNewEpisodes(episodes: readonly Episode[]): {
   };
 }
 
+/**
+ * Every metadata key `alertItem` can write. The check that each stored key somebody reads is also written
+ * (`audit:lane-census`) takes them from here; `alert-item.test.ts` holds the two together.
+ */
+export const ALERT_ITEM_KEYS: ReadonlySet<string> = new Set([
+  "status",
+  "severity",
+  "alert_name",
+  "alert_service",
+  "environment",
+  "opened_at_ms",
+  "opened_exact",
+  "closed_at_ms",
+  "reopened_at_ms",
+  "last_seen_ms",
+  "instances",
+  "muted",
+  "key_hash",
+  "baseline",
+  "meta_v",
+]);
+
 function alertTitle(name: string, service: string): string {
   return service === "" ? name : `${name} on ${service}`;
 }
