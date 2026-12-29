@@ -25,8 +25,9 @@ export class IacRunningChanges {
 
   /** The change `toolId` is, held once for its call; undefined for a tool that changes nothing. */
   begin(toolId: string): RunningChange | undefined {
-    if (!Object.hasOwn(IAC_CHANGE_NAMES, toolId)) return undefined;
-    const change = { what: IAC_CHANGE_NAMES[toolId] ?? toolId, startedAt: Date.now() };
+    const what = Object.hasOwn(IAC_CHANGE_NAMES, toolId) ? IAC_CHANGE_NAMES[toolId] : undefined;
+    if (what === undefined) return undefined;
+    const change = { what, startedAt: Date.now() };
     this.hold(change);
     return change;
   }

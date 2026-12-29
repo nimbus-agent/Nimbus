@@ -67,10 +67,15 @@ describe("I55 SA4 — a scheduled run is unattended: a rule or a block, never a 
     expect(body).not.toContain("consentCoordinator");
     expect(body).not.toContain("clientId");
     expect(body).toMatch(/enforcedPolicy:\s*platform\.enforcedPolicy/);
-    // Retired on shutdown and its drain AWAITED (started together with the briefing scheduler's, MB5,
-    // so neither timer keeps ticking while the other drains).
-    expect(src).toMatch(/const workflowsRetired = workflowScheduler\?\.retire\(\)/);
-    expect(src).toMatch(/await Promise\.all\(\[briefingRetired, workflowsRetired\]\)/);
+    // Retired on shutdown and its drain AWAITED (started together with the other schedulers', MB5, so no
+    // timer keeps ticking while another drains). `gateway-main/gateway-shutdown.test.ts` runs that order.
+    expect(src).toMatch(/new GatewayShutdown\(\{[^}]*schedulers: \[[^\]]*\bworkflowScheduler\b/);
+    const shutdown = stripComments(
+      await read("packages/gateway/src/gateway-main/gateway-shutdown.ts"),
+    );
+    expect(shutdown).toContain(
+      "await Promise.all(d.schedulers.map((s) => attempt(() => s?.retire())));",
+    );
     // Started only after the socket is serving.
     expect(src.indexOf("workflowScheduler?.start()")).toBeGreaterThan(
       src.indexOf("await platform.ipc.start()"),

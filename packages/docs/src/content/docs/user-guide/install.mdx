@@ -466,7 +466,8 @@ not restart the gateway: run `nimbus start` afterwards.
 
 While Nimbus carries out an approved infrastructure change (Terraform, CloudFormation or
 Kubernetes), it refuses to stop. The script then names the change and ends with nothing changed: run
-it again when that is done.
+it again when that is done. The installed version decides this: one from before this check is stopped
+all the same, and the change ends with it.
 
 Running them again after a successful install:
 

@@ -61,6 +61,13 @@ describe("asking the gateway to stop", () => {
     expect(describeChanges(answer?.changes ?? [])).toBe("Terraform apply, started 14:02");
   });
 
+  test("a refusal that names nothing still says that a change runs", async () => {
+    gatewayAnswers(() => ({ stopping: false }));
+    const answer = await askGatewayToStop(GATEWAY, false, 1_000);
+    expect(answer).toEqual({ stopping: false, changes: [] });
+    expect(describeChanges(answer?.changes ?? [])).toBe("an infrastructure change");
+  });
+
   test("what a gateway sends is shown only as short plain text", async () => {
     gatewayAnswers(() => ({
       stopping: false,
