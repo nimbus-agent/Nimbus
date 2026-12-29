@@ -255,3 +255,15 @@ describe("the weekly check of the action pins", () => {
     expect(runLines(job("org-drift-sweep.yml", "repos"))).toContain("orgs/nimbus-agent/repos");
   });
 });
+
+describe("the weekly check of the branch rules", () => {
+  test("its token can read every repository on the declared list, and no other", () => {
+    const declared = JSON.parse(read("rulesets/general-branch.json")) as { repos: string[] };
+    const mint = job("org-drift-sweep.yml", "ruleset-drift").steps?.find(
+      (s) => s.id === "apptoken",
+    );
+    expect((mint?.with?.["repositories"] ?? "").split(",").sort()).toEqual(
+      [...declared.repos].sort(),
+    );
+  });
+});
