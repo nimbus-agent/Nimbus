@@ -113,7 +113,7 @@ export function parseSummaries(text: string, serviceLabel: string): ReadonlyMap<
   return out;
 }
 
-function authHeaders(auth: PrometheusAuth): Record<string, string> {
+export function prometheusAuthHeaders(auth: PrometheusAuth): Record<string, string> {
   if (auth.token !== null) return { Authorization: `Bearer ${auth.token}` };
   if (auth.username === null) return {};
   const pair = Buffer.from(`${auth.username}:${auth.password ?? ""}`, "utf8").toString("base64");
@@ -137,7 +137,7 @@ export async function monitoringGet(input: {
   try {
     res = await fetchSameOriginOnly(
       `${input.root}${input.path}${query}`,
-      { headers: { ...authHeaders(input.auth), Accept: "application/json" }, signal },
+      { headers: { ...prometheusAuthHeaders(input.auth), Accept: "application/json" }, signal },
       input.fetchImpl,
     );
     bytes = await readBodyCapped(res, MAX_ANSWER_BYTES, signal);

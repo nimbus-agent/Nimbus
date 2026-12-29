@@ -7,6 +7,7 @@ import { cloudhealthProbe } from "./cloudhealth-credential-probe.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 import { flexeraProbe } from "./flexera-credential-probe.ts";
 import { resolveGithubBase } from "./github-api-base.ts";
+import { parseServerTime, prometheusAuthHeaders } from "./prometheus-api.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { snowflakeProbe } from "./snowflake-credential-probe.ts";
 
@@ -93,6 +94,18 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
   backstage: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
     headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
+  }),
+  // The server's clock: answered by every Prometheus, and nothing is counted or listed.
+  prometheus: (c) => ({
+    url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/v1/query?query=time()`,
+    headers: {
+      ...prometheusAuthHeaders({
+        token: c["token"] ?? null,
+        username: c["username"] ?? null,
+        password: c["password"] ?? null,
+      }),
+      Accept: "application/json",
+    },
   }),
   // Phase 8 S5a-1: CCF has no auth; the probe proves the address answers as a CCF API (a list of emissions factors).
   cloud_carbon_footprint: (c) => ({
@@ -231,6 +244,7 @@ async function isJsonObject(res: Response): Promise<boolean> {
 const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
   "github",
   "backstage",
+  "prometheus",
   "statsig",
   "cloud_carbon_footprint",
   "climatiq",
@@ -267,6 +281,7 @@ async function isCatalogPage(res: Response): Promise<boolean> {
 /** Per service, the body a 2xx must carry to be `valid`. */
 const BODY_CHECKS: Partial<Record<ConnectorServiceId, (res: Response) => Promise<boolean>>> = {
   backstage: isCatalogPage,
+  prometheus: async (res) => parseServerTime((await readProbeBody(res)) ?? "") !== null,
   cloud_carbon_footprint: isJsonArray,
   climatiq: isJsonObject,
 };

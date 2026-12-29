@@ -323,9 +323,13 @@ describe("PAT handlers — the exact Vault plan, then the shared registration ta
       apiBaseUrl: "https://x.example",
       atlassianEmail: "e@x.example",
     };
+    // Prometheus takes a token or a user name, and refuses a request with both.
+    const own: Partial<Record<ConnectorServiceId, Record<string, string>>> = {
+      prometheus: { token: "t", apiBaseUrl: "https://x.example" },
+    };
     for (const id of probed) {
       const seq: string[] = [];
-      await handleConnectorAuth(recordingCtx(id, fields, seq));
+      await handleConnectorAuth(recordingCtx(id, own[id] ?? fields, seq));
       expect(seq.slice(0, 2)).toEqual([`egress:${id}`, `probe:${id}`]);
       expect(seq.some((op) => op.startsWith("write:"))).toBe(true);
     }
