@@ -5,7 +5,7 @@
 // `Message`, `Description`, `CauseMetadata.Code`, `Traces`, `References`, or any field this file
 // does not name) never reaches an item. Only `Status: "FAIL"` misconfigurations become items.
 import { createHash } from "node:crypto";
-import { isRecord } from "../../util/json-object.ts";
+import { isRecord, ownValue } from "../../util/json-object.ts";
 
 export const TRIVY_ITEM_TYPE = "finding";
 export const TRIVY_TITLE_MAX = 200;
@@ -45,9 +45,6 @@ export type TrivyMapResult =
   | { readonly ok: false; readonly reason: string };
 
 type Obj = Record<string, unknown>;
-
-/** An own field of `o` (never one from its prototype). */
-const field = (o: Obj, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
 /** A non-empty string, capped; anything else is null. */
 function str(v: unknown, max = FIELD_MAX): string | null {
@@ -99,26 +96,26 @@ function common(
 
 function vulnerability(ctx: ResultContext, v: unknown): TrivyFinding | null {
   if (!isRecord(v)) return null;
-  const id = str(field(v, "VulnerabilityID"));
-  const pkg = str(field(v, "PkgName"));
-  const installed = str(field(v, "InstalledVersion"));
+  const id = str(ownValue(v, "VulnerabilityID"));
+  const pkg = str(ownValue(v, "PkgName"));
+  const installed = str(ownValue(v, "InstalledVersion"));
   if (id === null || pkg === null || installed === null) return null;
-  const pkgPath = str(field(v, "PkgPath"));
+  const pkgPath = str(ownValue(v, "PkgPath"));
   return {
     externalId: idOf(["vuln", ctx.repo.path, ctx.target, id, pkg, pkgPath ?? "", installed]),
     title: capTitle(`${id} in ${pkg}`),
     metadata: {
       ...common(ctx, "vuln"),
       vulnerability_id: id,
-      vendor_ids: strings(field(v, "VendorIDs")),
+      vendor_ids: strings(ownValue(v, "VendorIDs")),
       pkg_name: pkg,
       pkg_path: pkgPath,
       installed_version: installed,
-      fixed_version: str(field(v, "FixedVersion")),
-      status: str(field(v, "Status")),
-      severity: str(field(v, "Severity")),
-      vuln_title: str(field(v, "Title"), TRIVY_VULN_TITLE_MAX),
-      primary_url: str(field(v, "PrimaryURL")),
+      fixed_version: str(ownValue(v, "FixedVersion")),
+      status: str(ownValue(v, "Status")),
+      severity: str(ownValue(v, "Severity")),
+      vuln_title: str(ownValue(v, "Title"), TRIVY_VULN_TITLE_MAX),
+      primary_url: str(ownValue(v, "PrimaryURL")),
     },
   };
 }
@@ -126,13 +123,13 @@ function vulnerability(ctx: ResultContext, v: unknown): TrivyFinding | null {
 /** `undefined` for a misconfiguration that is not a FAIL (dropped, not malformed); null when malformed. */
 function misconfiguration(ctx: ResultContext, m: unknown): TrivyFinding | null | undefined {
   if (!isRecord(m)) return null;
-  if (field(m, "Status") !== "FAIL") return undefined;
-  const id = str(field(m, "AVDID")) ?? str(field(m, "ID"));
+  if (ownValue(m, "Status") !== "FAIL") return undefined;
+  const id = str(ownValue(m, "AVDID")) ?? str(ownValue(m, "ID"));
   if (id === null) return null;
-  const cause = field(m, "CauseMetadata");
+  const cause = ownValue(m, "CauseMetadata");
   const c: Obj = isRecord(cause) ? cause : {};
-  const resource = str(field(c, "Resource"));
-  const startLine = line(field(c, "StartLine"));
+  const resource = str(ownValue(c, "Resource"));
+  const startLine = line(ownValue(c, "StartLine"));
   return {
     externalId: idOf(["misconfig", ctx.repo.path, ctx.target, id, resource ?? "", startLine]),
     title: capTitle(`${id} in ${ctx.target}`),
@@ -141,10 +138,10 @@ function misconfiguration(ctx: ResultContext, m: unknown): TrivyFinding | null |
       misconfig_id: id,
       resource,
       start_line: startLine,
-      end_line: line(field(c, "EndLine")),
-      severity: str(field(m, "Severity")),
-      primary_url: str(field(m, "PrimaryURL")),
-      resolution: str(field(m, "Resolution"), TRIVY_RESOLUTION_MAX),
+      end_line: line(ownValue(c, "EndLine")),
+      severity: str(ownValue(m, "Severity")),
+      primary_url: str(ownValue(m, "PrimaryURL")),
+      resolution: str(ownValue(m, "Resolution"), TRIVY_RESOLUTION_MAX),
     },
   };
 }
@@ -173,15 +170,15 @@ class Collector {
 }
 
 function mapResult(repo: TrivyRepoRef, r: unknown, out: Collector): void {
-  const target = isRecord(r) ? str(field(r, "Target")) : null;
+  const target = isRecord(r) ? str(ownValue(r, "Target")) : null;
   if (!isRecord(r) || target === null) {
     out.skipped += 1;
     return;
   }
-  const ctx: ResultContext = { repo, target, resultType: str(field(r, "Type")) };
-  const vulns = field(r, "Vulnerabilities");
+  const ctx: ResultContext = { repo, target, resultType: str(ownValue(r, "Type")) };
+  const vulns = ownValue(r, "Vulnerabilities");
   if (Array.isArray(vulns)) for (const v of vulns) out.add(vulnerability(ctx, v));
-  const misconfigs = field(r, "Misconfigurations");
+  const misconfigs = ownValue(r, "Misconfigurations");
   if (Array.isArray(misconfigs)) for (const m of misconfigs) out.add(misconfiguration(ctx, m));
 }
 
@@ -197,10 +194,10 @@ export function mapTrivyReport(
   repo: TrivyRepoRef,
   maxFindings = TRIVY_MAX_FINDINGS_PER_REPO,
 ): TrivyMapResult {
-  if (!isRecord(report) || field(report, "SchemaVersion") !== SCHEMA_VERSION) {
+  if (!isRecord(report) || ownValue(report, "SchemaVersion") !== SCHEMA_VERSION) {
     return { ok: false, reason: "the report is not a Trivy schema 2 JSON report" };
   }
-  const results = field(report, "Results");
+  const results = ownValue(report, "Results");
   if (results !== undefined && !Array.isArray(results)) {
     return { ok: false, reason: "the report's Results is not a list" };
   }

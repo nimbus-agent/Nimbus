@@ -52,10 +52,11 @@ import {
   templateKeysInSchema,
 } from "../connectors/connector-writes/listed-support.ts";
 import { isModelOfferableRow } from "../connectors/connector-writes/model-offerable.ts";
-import { isPlainObject, sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
+import { sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
 import type { ConnectorWriteRow } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import { errorText } from "../util/error-text.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import { describeFor, type K8sPair } from "./connector-write-agent-tools/description.ts";
 import { classifyDoorRejection } from "./door-rejection.ts";
 import type { ExecuteOptions, ToolExecutor } from "./executor.ts";

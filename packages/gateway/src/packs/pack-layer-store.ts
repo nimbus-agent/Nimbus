@@ -36,6 +36,7 @@ import { writeUtf8FileAtomicReplace } from "../config/toml-section-writer.ts";
 import type { SourceKind } from "../sources/source-kinds.ts";
 import { sourceMapFromList } from "../sources/source-mapping.ts";
 import { errorText } from "../util/error-text.ts";
+import { isRecord } from "../util/json-object.ts";
 import { checkPackFleetJobs } from "./pack-job-check.ts";
 
 const ACTIVE_FILE = "active.json";
@@ -152,10 +153,6 @@ function hasCode(err: unknown, code: string): boolean {
 
 function isEnoent(err: unknown): boolean {
   return hasCode(err, "ENOENT");
-}
-
-function isActiveDoc(v: unknown): v is { version: number; packs: unknown } {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** `"fleet.retention_days"` as `"[fleet] retention_days"`. */
@@ -294,11 +291,11 @@ export function createPackLayerStore(opts: {
     } catch {
       return { ok: false, error: `${ACTIVE_FILE} is not valid JSON` };
     }
-    if (!isActiveDoc(doc)) return { ok: false, error: `${ACTIVE_FILE} is not a JSON object` };
-    if (doc.version !== ACTIVE_VERSION) {
+    if (!isRecord(doc)) return { ok: false, error: `${ACTIVE_FILE} is not a JSON object` };
+    if (doc["version"] !== ACTIVE_VERSION) {
       return { ok: false, error: `${ACTIVE_FILE} version must be ${ACTIVE_VERSION}` };
     }
-    const packs = doc.packs;
+    const packs = doc["packs"];
     if (!Array.isArray(packs) || !packs.every((p): p is string => typeof p === "string")) {
       return { ok: false, error: `${ACTIVE_FILE} packs must be an array of strings` };
     }

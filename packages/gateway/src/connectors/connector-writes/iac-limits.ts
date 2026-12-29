@@ -3,7 +3,7 @@
 // the fixed refusal reasons, and the two PURE input checks the iac rows hand to the prepare step
 // (`PrepareRead.inputRefusal`). Imports nothing from the row table, the executor or the dispatcher.
 import { join } from "node:path";
-import { isPlainObject } from "./plain-object.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 
 // The connector's own caps (`connectors/iac/src/tools.ts`: plan file 64 MiB, plan JSON 4 MiB, 500
 // changes, template 51,200 bytes) are the outer bound; the gateway is tighter where it must SHOW

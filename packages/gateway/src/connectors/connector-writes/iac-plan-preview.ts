@@ -23,14 +23,13 @@
 // the byte budget is checked as each line is added so a refusal comes early.
 
 import { createHash } from "node:crypto";
+import { isPlainObject, ownValue } from "../../util/json-object.ts";
 import { IAC_LIMITS } from "./iac-limits.ts";
 import {
   changedAttributes,
   escapeOneLine,
-  isObj,
   markerOf,
   type Obj,
-  own,
   showValue,
 } from "./iac-plan-attrs.ts";
 
@@ -155,7 +154,7 @@ class Lines {
 }
 
 function requireString(o: Obj, key: string): string {
-  const v = own(o, key);
+  const v = ownValue(o, key);
   if (typeof v !== "string") throw new Refusal("unshowable");
   return v;
 }
@@ -175,18 +174,18 @@ interface ResourceChange {
  * from `address`, `undefined` when the object does not move, and `null` for a non-string value.
  */
 function movedFromOf(entry: Obj): string | undefined | null {
-  const prev = own(entry, "previous_address");
+  const prev = ownValue(entry, "previous_address");
   if (prev === undefined) return undefined;
   if (typeof prev !== "string") return null;
-  return prev === own(entry, "address") ? undefined : prev;
+  return prev === ownValue(entry, "address") ? undefined : prev;
 }
 
 /** One `resource_changes` entry, validated whole; `undefined` for a no-op that does not move. */
 function readResourceChange(entry: unknown): ResourceChange | undefined {
-  if (!isObj(entry)) throw new Refusal("unshowable");
-  const change = own(entry, "change");
-  if (!isObj(change)) throw new Refusal("unshowable");
-  const label = classify(own(change, "actions"), [...CHANGE_LABELS, "read"]);
+  if (!isPlainObject(entry)) throw new Refusal("unshowable");
+  const change = ownValue(entry, "change");
+  if (!isPlainObject(change)) throw new Refusal("unshowable");
+  const label = classify(ownValue(change, "actions"), [...CHANGE_LABELS, "read"]);
   if (label === undefined) throw new Refusal("unshowable");
   // Validate every entry's strings, no-ops included: a plan the gateway cannot read whole is refused.
   requireString(entry, "address");
@@ -195,11 +194,11 @@ function readResourceChange(entry: unknown): ResourceChange | undefined {
   const movedFrom = movedFromOf(entry);
   if (movedFrom === null) throw new Refusal("unshowable");
   if (label === "no-op" && movedFrom === undefined) return undefined;
-  return { label, movedFrom, actions: own(change, "actions") as string[], entry, change };
+  return { label, movedFrom, actions: ownValue(change, "actions") as string[], entry, change };
 }
 
 function readResourceChanges(plan: Obj, maxChanges: number): ResourceChange[] {
-  const raw = own(plan, "resource_changes");
+  const raw = ownValue(plan, "resource_changes");
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) throw new Refusal("unshowable");
   const out: ResourceChange[] = [];
@@ -213,13 +212,13 @@ function readResourceChanges(plan: Obj, maxChanges: number): ResourceChange[] {
 }
 
 function readOutputChanges(plan: Obj, maxChanges: number): Array<{ name: string; label: Label }> {
-  const raw = own(plan, "output_changes");
+  const raw = ownValue(plan, "output_changes");
   if (raw === undefined) return [];
-  if (!isObj(raw)) throw new Refusal("unshowable");
+  if (!isPlainObject(raw)) throw new Refusal("unshowable");
   const out: Array<{ name: string; label: Label }> = [];
   for (const [name, value] of Object.entries(raw)) {
-    if (!isObj(value)) throw new Refusal("unshowable");
-    const label = classify(own(value, "actions"), CHANGE_LABELS);
+    if (!isPlainObject(value)) throw new Refusal("unshowable");
+    const label = classify(ownValue(value, "actions"), CHANGE_LABELS);
     if (label === undefined) throw new Refusal("unshowable");
     if (label === "no-op") continue;
     if (out.length >= maxChanges) throw new Refusal("tooLarge");
@@ -242,8 +241,8 @@ function resourcesOf(changes: readonly ResourceChange[]): PlanResource[] {
   for (const c of changes) {
     if (c.label === "no-op" || c.label === "read") continue;
     out.push({
-      type: own(c.entry, "type") as string,
-      providerName: own(c.entry, "provider_name") as string,
+      type: ownValue(c.entry, "type") as string,
+      providerName: ownValue(c.entry, "provider_name") as string,
       action: c.label,
     });
   }
@@ -265,25 +264,25 @@ function addChange(lines: Lines, rc: ResourceChange, maxValueChars: number): voi
   }
   const moved = rc.movedFrom === undefined ? "" : ` (moved from ${escapeOneLine(rc.movedFrom)})`;
   lines.add(`[${actionText(rc)}] ${address} (${type}, ${provider})${moved}`);
-  const reason = own(rc.entry, "action_reason");
+  const reason = ownValue(rc.entry, "action_reason");
   if (typeof reason === "string") lines.add(`    reason: ${escapeOneLine(reason)}`);
   if (rc.label !== "update" && rc.label !== "replace") return;
   const { change } = rc;
-  const before = own(change, "before");
-  const after = own(change, "after");
+  const before = ownValue(change, "before");
+  const after = ownValue(change, "after");
   for (const k of changedAttributes(change)) {
-    const b = isObj(before) ? own(before, k) : undefined;
-    const a = isObj(after) ? own(after, k) : undefined;
+    const b = isPlainObject(before) ? ownValue(before, k) : undefined;
+    const a = isPlainObject(after) ? ownValue(after, k) : undefined;
     const left = showValue(
       b,
-      markerOf(own(change, "before_sensitive"), k),
+      markerOf(ownValue(change, "before_sensitive"), k),
       undefined,
       maxValueChars,
     );
     const right = showValue(
       a,
-      markerOf(own(change, "after_sensitive"), k),
-      markerOf(own(change, "after_unknown"), k),
+      markerOf(ownValue(change, "after_sensitive"), k),
+      markerOf(ownValue(change, "after_unknown"), k),
       maxValueChars,
     );
     lines.add(`    ${escapeOneLine(k)}: ${left} -> ${right}`);
@@ -323,18 +322,21 @@ interface DriftEntry {
  * is not the documented shape.
  */
 function readDriftEntry(entry: unknown): DriftEntry | undefined | null {
-  if (!isObj(entry)) return null;
-  const change = own(entry, "change");
-  if (!isObj(change)) return null;
-  const label = classify(own(change, "actions"), CHANGE_LABELS);
+  if (!isPlainObject(entry)) return null;
+  const change = ownValue(entry, "change");
+  if (!isPlainObject(change)) return null;
+  const label = classify(ownValue(change, "actions"), CHANGE_LABELS);
   if (label === undefined) return null;
   for (const key of ["address", "type", "provider_name"]) {
-    if (typeof own(entry, key) !== "string") return null;
+    if (typeof ownValue(entry, key) !== "string") return null;
   }
   const movedFrom = movedFromOf(entry);
   if (movedFrom === null) return null;
   // An update compares two whole objects; anything else is not the documented shape.
-  if (label === "update" && !(isObj(own(change, "before")) && isObj(own(change, "after")))) {
+  if (
+    label === "update" &&
+    !(isPlainObject(ownValue(change, "before")) && isPlainObject(ownValue(change, "after")))
+  ) {
     return null;
   }
   // A refresh-only plan lists a move-only object as a no-op with `previous_address` (Terraform's
@@ -345,7 +347,7 @@ function readDriftEntry(entry: unknown): DriftEntry | undefined | null {
 
 /** The drift entries, or `null` when the field is present but not the documented shape. */
 function readDrift(plan: Obj): DriftEntry[] | null {
-  const raw = own(plan, "resource_drift");
+  const raw = ownValue(plan, "resource_drift");
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) return null;
   const out: DriftEntry[] = [];
@@ -365,9 +367,9 @@ function driftLabel(label: Label): string {
 
 /** One drifted object's lines: its address (both, for a move) and, for an update, each changed name. */
 function addDriftObject(lines: Lines, d: DriftEntry): void {
-  const address = escapeOneLine(own(d.entry, "address") as string);
-  const type = escapeOneLine(own(d.entry, "type") as string);
-  const provider = escapeOneLine(own(d.entry, "provider_name") as string);
+  const address = escapeOneLine(ownValue(d.entry, "address") as string);
+  const type = escapeOneLine(ownValue(d.entry, "type") as string);
+  const provider = escapeOneLine(ownValue(d.entry, "provider_name") as string);
   const from = d.movedFrom === undefined ? undefined : escapeOneLine(d.movedFrom);
   // A move-only object (a no-op) names both addresses; a changed one that also moved, its old one.
   const moveOnly = d.label === "no-op";
@@ -400,11 +402,11 @@ function buildDrift(plan: Obj): DriftBlock {
 }
 
 function build(plan: Obj, planSha256: string, limits: PlanPreviewLimits): PlanPreview {
-  const formatVersion = own(plan, "format_version");
+  const formatVersion = ownValue(plan, "format_version");
   if (typeof formatVersion !== "string" || !FORMAT_VERSION.test(formatVersion)) {
     throw new Refusal("unshowable");
   }
-  if (own(plan, "errored") === true || own(plan, "applyable") === false) {
+  if (ownValue(plan, "errored") === true || ownValue(plan, "applyable") === false) {
     throw new Refusal("unshowable");
   }
   const version = escapeOneLine(requireString(plan, "terraform_version"));
@@ -467,7 +469,8 @@ export function renderPlanPreview(
   planSha256: string,
   limits: Partial<PlanPreviewLimits> = {},
 ): PlanPreviewOutcome {
-  if (!isObj(plan) || !SHA256_HEX.test(planSha256)) return { ok: false, reason: "unshowable" };
+  if (!isPlainObject(plan) || !SHA256_HEX.test(planSha256))
+    return { ok: false, reason: "unshowable" };
   const effective: PlanPreviewLimits = {
     maxChanges: limits.maxChanges ?? IAC_LIMITS.maxChanges,
     maxRenderedBytes: limits.maxRenderedBytes ?? IAC_LIMITS.maxRenderedBytes,

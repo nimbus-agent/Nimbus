@@ -1,7 +1,7 @@
 /** What a before-read may hand back beside its preview: the captured values and a failure's reason. */
 
-import { isPlainObject } from "../../connectors/connector-writes/preview.ts";
 import type { BeforeStateReader } from "../../connectors/connector-writes/types.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import type { Replies } from "../before-state-guard.ts";
 
 /**

@@ -49,7 +49,7 @@
  */
 
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
-import { findConnectorWriteRow, isPlainObject } from "../connectors/connector-writes/preview.ts";
+import { findConnectorWriteRow } from "../connectors/connector-writes/preview.ts";
 import {
   type BeforeGuardContext,
   type BeforeStateReader,
@@ -60,6 +60,7 @@ import {
   pickBeforeReaderArgs,
 } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import { classifyBeforeStateError, validCapture } from "./before-state/capture.ts";
 import { waitForConnectors } from "./before-state/connector-ready.ts";
 import {

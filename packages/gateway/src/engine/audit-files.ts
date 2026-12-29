@@ -6,7 +6,7 @@
 // What was approved is reconciled by the row's `diffSha256` and `filesSha256` instead, not by
 // storing the diff or the files.
 import { createHash } from "node:crypto";
-import { isPlainObject } from "../connectors/connector-writes/preview.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import type { PlannedAction } from "./types.ts";
 
 /**

@@ -1,4 +1,6 @@
 // oidc-device-flow.ts
+
+import { recordOrEmpty } from "../util/json-object.ts";
 import {
   type DeviceAuthResponse,
   type FetchLike,
@@ -32,13 +34,9 @@ export interface PollOpts {
   readonly onPoll: () => void;
 }
 
-function asRecord(body: unknown): Record<string, unknown> {
-  return body !== null && typeof body === "object" ? (body as Record<string, unknown>) : {};
-}
-
 /** Builds a rich error from the IdP's OAuth error body (review S1: surface error_description/uri). */
 function deviceTokenError(body: unknown): Error {
-  const rec = asRecord(body);
+  const rec = recordOrEmpty(body);
   const err = rec["error"];
   const code = typeof err === "string" ? err : "unknown";
   const desc = typeof rec["error_description"] === "string" ? ` — ${rec["error_description"]}` : "";
@@ -76,7 +74,7 @@ async function pollTokenOnce(
   );
   const body: unknown = await res.json().catch(() => ({}));
   if (res.ok) return { token: parseTokenResponse(body) };
-  const err = asRecord(body)["error"];
+  const err = recordOrEmpty(body)["error"];
   if (err === "slow_down") return { waitMs: intervalMs + 5000 };
   if (err !== "authorization_pending") throw deviceTokenError(body);
   return { waitMs: intervalMs };

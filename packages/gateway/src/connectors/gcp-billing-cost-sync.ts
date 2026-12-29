@@ -24,9 +24,10 @@ import {
 } from "../finops/gcp-billing-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import { type GcpAuth, gcloudPrintAccessToken, resolveGcpAuth } from "./_lib/gcp-auth.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import { unreadableRowsGap } from "./cost-scan.ts";
 import {
   idleCostSync,
@@ -135,7 +136,7 @@ export function createGcpBillingCostSyncable(options: GcpBillingCostSyncableOpti
       const deps: GcpBqDeps = { fetch: options.fetch ?? fetchSameOriginOnly, token };
       const nowMs = (options.now ?? Date.now)();
       const today = new Date(nowMs).toISOString().slice(0, 10);
-      const failedScan: Record<string, string> = { ...own(prev.failedScan ?? {}, table) };
+      const failedScan: Record<string, string> = { ...ownValue(prev.failedScan ?? {}, table) };
       let partition: Promise<{ kind: "ok"; partition: GcpPartition } | GcpFail> | null = null;
       const partitionOnce = () => (partition ??= readTablePartition(ctx, deps, table));
       const scanned = (r: GcpFail, month: string): GcpFail => {
@@ -143,7 +144,7 @@ export function createGcpBillingCostSyncable(options: GcpBillingCostSyncableOpti
         return failedScanOutcome(r, month);
       };
       const run = await runCostAccounts(prev, accounts, nowMs, async (_account, month) => {
-        const failedDay = own(failedScan, month);
+        const failedDay = ownValue(failedScan, month);
         if (!scanDue(failedDay, month, today)) {
           return {
             kind: "month_gap",

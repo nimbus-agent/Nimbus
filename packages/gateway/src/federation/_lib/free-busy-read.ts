@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { parseJsonObject } from "../../util/json-object.ts";
 import { emptyBlocks, type FreeBusyWindow, markBusy } from "./free-busy-blocks.ts";
 
 /**
@@ -59,16 +60,6 @@ export function calendarReadiness(db: Database, nowMs: number): "ready" | "not_r
   return connected > 0 ? "ready" : "not_ready";
 }
 
-function parseMeta(json: string | null): Meta | null {
-  if (json === null) return null;
-  try {
-    const v = JSON.parse(json) as unknown;
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Meta) : null;
-  } catch {
-    return null;
-  }
-}
-
 function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
@@ -113,7 +104,7 @@ export function readBusyBlocks(db: Database, w: FreeBusyWindow): BusyRead {
   const blocks = emptyBlocks(w);
   let unreadable = 0;
   for (const r of scanned) {
-    const meta = parseMeta(r.metadata);
+    const meta = parseJsonObject(r.metadata);
     if (meta === null || !applyEvent(meta, w, blocks)) unreadable += 1;
   }
   return { blocks, scanned: scanned.length, unreadable, capped };

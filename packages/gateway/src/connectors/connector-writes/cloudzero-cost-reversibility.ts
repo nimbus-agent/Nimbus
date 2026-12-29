@@ -15,6 +15,8 @@
 // an insight or recommendation status change is undone by the same tool with the status the reader
 // saw, when that status is one the tool takes. A recommendation's `reason` is CloudZero's activity
 // log, which keeps every entry, so the inverse sends none.
+
+import { ownValueOfAny } from "../../util/json-object.ts";
 import { arrayAt, beforeReplyJson, stringAt } from "./before-select.ts";
 import {
   type CostReversibilityEntry,
@@ -35,9 +37,6 @@ const RESTORED_KEYS = ["name", "viewId", "monthlyLimits", "alerts"] as const;
 const ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 /** The connector's `monthlyLimitsArg` amount bound: a whole number from 1 to 1e12. */
 const MAX_AMOUNT = 1e12;
-
-const own = (j: unknown, key: string): unknown =>
-  typeof j === "object" && j !== null && Object.hasOwn(j, key) ? Reflect.get(j, key) : undefined;
 
 /** The keys `keyOf` of the list the write gives, as strings; undefined when it gives none. */
 function givenKeys(given: unknown, keyOf: string): string[] | undefined {
@@ -61,7 +60,7 @@ function oldMonths(
   const out: { month: string; amount: number }[] = [];
   for (const month of months) {
     const hit = stored.find((e) => stringAt(e, ["month"]) === month);
-    const amount = own(hit, "amount");
+    const amount = ownValueOfAny(hit, "amount");
     if (
       typeof amount !== "number" ||
       !Number.isInteger(amount) ||
@@ -85,7 +84,7 @@ function oldAlerts(
   const out: { percent: number; enabled: boolean }[] = [];
   for (const p of percents) {
     const hit = stored.find((e) => stringAt(e, ["percent"]) === p);
-    const enabled = own(hit, "enabled");
+    const enabled = ownValueOfAny(hit, "enabled");
     if (typeof enabled !== "boolean") return undefined;
     out.push({ percent: Number(p), enabled });
   }
@@ -117,7 +116,7 @@ function changedEntries(was: unknown, given: unknown, keyOf: string, valueKey: s
   if (!Array.isArray(was) || !Array.isArray(given)) return [];
   return was.filter((w) => {
     const g = given.find((x) => stringAt(x, [keyOf]) === stringAt(w, [keyOf]));
-    return !same(own(g, valueKey), own(w, valueKey));
+    return !same(ownValueOfAny(g, valueKey), ownValueOfAny(w, valueKey));
   });
 }
 

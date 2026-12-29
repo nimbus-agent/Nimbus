@@ -4,6 +4,8 @@
 // the stored ones, matched by month and by what splits the budget, and none can remove one. Each
 // vendor turns its own shapes into a `BudgetAmount`; this module says what changes, and what the
 // undo sends back. Imports nothing from the row table.
+
+import { ownValueOfAny } from "../../util/json-object.ts";
 import { beforeReplyJson, boolAt, excerptHead, stringAt } from "./before-select.ts";
 import {
   type CostReversibilityEntry,
@@ -30,14 +32,8 @@ export interface StoredAmounts {
   readonly missing: string | undefined;
 }
 
-export function ownValue(v: unknown, key: string): unknown {
-  return typeof v === "object" && v !== null && Object.hasOwn(v, key)
-    ? Reflect.get(v, key)
-    : undefined;
-}
-
 export function numberAt(v: unknown, key: string): number | undefined {
-  const n = ownValue(v, key);
+  const n = ownValueOfAny(v, key);
   return typeof n === "number" && Number.isFinite(n) ? n : undefined;
 }
 

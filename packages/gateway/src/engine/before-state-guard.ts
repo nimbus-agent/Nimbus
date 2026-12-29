@@ -4,7 +4,7 @@
  * one readable list; nothing here reads, gates or dispatches anything.
  */
 
-import { isPlainObject, sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
+import { sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
 import {
   BEFORE_STATE_MAX_FIELDS,
   type BeforeGuardContext,
@@ -15,6 +15,7 @@ import {
   type ConnectorWriteRow,
   pickBeforeReaderArgs,
 } from "../connectors/connector-writes/types.ts";
+import { isPlainObject } from "../util/json-object.ts";
 
 /** What the selection and the guard see; `alsoReply` is `undefined` exactly when there is no `also`. */
 export interface Replies {

@@ -35,10 +35,11 @@ import {
   parseK8sManifest,
 } from "../connectors/connector-writes/k8s-manifest.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { isPlainObject, ownValue } from "../util/json-object.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import type { SettledWrite } from "./bound-write-capabilities.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step.ts";
-import { field, isRecord, refuse } from "./settle-shared.ts";
+import { refuse } from "./settle-shared.ts";
 
 export interface K8sSettleRequest {
   /** The write's input: `{context, namespace, manifest}`. */
@@ -72,11 +73,11 @@ function scannedKeys(v: unknown): string[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const keys: string[] = [];
   for (const entry of v as unknown[]) {
-    if (!isRecord(entry)) return undefined;
-    const apiVersion = field(entry, "apiVersion");
-    const kind = field(entry, "kind");
-    const name = field(entry, "name");
-    const namespace = field(entry, "namespace");
+    if (!isPlainObject(entry)) return undefined;
+    const apiVersion = ownValue(entry, "apiVersion");
+    const kind = ownValue(entry, "kind");
+    const name = ownValue(entry, "name");
+    const namespace = ownValue(entry, "namespace");
     if (typeof apiVersion !== "string" || typeof kind !== "string" || typeof name !== "string") {
       return undefined;
     }
@@ -119,9 +120,9 @@ export function settleK8sManifest(
   limits: K8sSettleLimits = {},
 ): SettledWrite {
   const { input, reply } = req;
-  const context = field(input, "context");
-  const namespace = field(input, "namespace");
-  const manifest = field(input, "manifest");
+  const context = ownValue(input, "context");
+  const namespace = ownValue(input, "namespace");
+  const manifest = ownValue(input, "manifest");
   if (
     typeof context !== "string" ||
     typeof namespace !== "string" ||
@@ -131,30 +132,30 @@ export function settleK8sManifest(
   }
   const parsed = parseK8sManifest(manifest, namespace);
   if (!parsed.ok) throw refuse(PREPARE_REFUSALS.unbound);
-  if (!isRecord(reply)) throw refuse(PREPARE_REFUSALS.unbound);
+  if (!isPlainObject(reply)) throw refuse(PREPARE_REFUSALS.unbound);
 
   // The identity is the gateway's: the reply may only AGREE with it.
   const planSha256 = k8sPlanHash(context, namespace, manifest);
-  const replyPlan = field(reply, "planSha256");
+  const replyPlan = ownValue(reply, "planSha256");
   if (typeof replyPlan !== "string" || !sha256HexEqualConstantTime(replyPlan, planSha256)) {
     throw refuse(PREPARE_REFUSALS.unbound);
   }
-  if (field(reply, "namespace") !== namespace) throw refuse(PREPARE_REFUSALS.unbound);
+  if (ownValue(reply, "namespace") !== namespace) throw refuse(PREPARE_REFUSALS.unbound);
 
   // Two independent readers must agree on what the manifest declares.
-  const scanned = scannedKeys(field(reply, "scanned"));
+  const scanned = scannedKeys(ownValue(reply, "scanned"));
   if (scanned === undefined || !sameMultiset(scanned, parsed.objects.map(objectKey))) {
     throw refuse(PREPARE_REFUSALS.unbound);
   }
   const maxObjects = limits.maxObjects ?? K8S_LIMITS.maxObjects;
-  const names = stringList(field(reply, "objects"));
+  const names = stringList(ownValue(reply, "objects"));
   if (names === undefined || names.length > maxObjects) throw refuse(PREPARE_REFUSALS.unshowable);
   if (!sameMultiset(names, expectedObjectNames(parsed.objects))) {
     throw refuse(PREPARE_REFUSALS.unbound);
   }
 
-  const hasDifferences = field(reply, "hasDifferences");
-  const diff = field(reply, "diff");
+  const hasDifferences = ownValue(reply, "hasDifferences");
+  const diff = ownValue(reply, "diff");
   if (typeof hasDifferences !== "boolean" || typeof diff !== "string") {
     throw refuse(PREPARE_REFUSALS.unshowable);
   }
@@ -162,7 +163,7 @@ export function settleK8sManifest(
   // withheld diff cannot occur here: the gateway refuses Secrets on every door).
   if (hasDifferences !== (diff !== "")) throw refuse(PREPARE_REFUSALS.unshowable);
   const diffSha256 = k8sDiffHash(diff);
-  const replyDiffHash = field(reply, "diffSha256");
+  const replyDiffHash = ownValue(reply, "diffSha256");
   if (typeof replyDiffHash !== "string" || !sha256HexEqualConstantTime(replyDiffHash, diffSha256)) {
     throw refuse(PREPARE_REFUSALS.unbound);
   }

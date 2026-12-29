@@ -46,13 +46,13 @@ import {
   markAccepted,
   markStale,
 } from "../standing/standing-suggestion-store.ts";
+import { recordOrEmpty } from "../util/json-object.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import type { RpcMethodError } from "./server/rpc-error.ts";
 import {
   ERR,
   idOf,
-  recordOf,
   requireRule,
   requireSuggestion,
   type StandingRpcCtx,
@@ -105,7 +105,7 @@ type CreateRequest = {
 
 async function createRule(ctx: StandingRpcCtx, params: unknown): Promise<Record<string, unknown>> {
   requireWidening(ctx);
-  const p = recordOf(params);
+  const p = recordOrEmpty(params);
   if (p["fromSuggestion"] !== undefined) return createFromSuggestion(ctx, p);
   const workflow = p["workflow"];
   const step = p["step"];
@@ -327,7 +327,7 @@ async function resumeOne(ctx: StandingRpcCtx, params: unknown): Promise<Record<s
 }
 
 function dismissOne(ctx: StandingRpcCtx, params: unknown): Record<string, unknown> {
-  const s = requireSuggestion(ctx.db, suggestionIdOf(recordOf(params)["id"]));
+  const s = requireSuggestion(ctx.db, suggestionIdOf(recordOrEmpty(params)["id"]));
   const changed = dismissSuggestion(ctx.db, s.id, (ctx.now ?? Date.now)());
   if (changed) {
     ctx.recordNarrowing("standing.suggestion.dismiss", JSON.stringify({ suggestionId: s.id }));

@@ -1,7 +1,7 @@
 // Parsing a manifest into the objects an apply names: the allowed kinds and the shape of each.
 
 import { CORE_SCHEMA, loadAll } from "js-yaml";
-import { isRecord } from "../../../util/json-object.ts";
+import { isRecord, ownValue } from "../../../util/json-object.ts";
 import { isDnsSubdomain, K8S_INPUT_REFUSALS, K8S_LIMITS } from "../k8s-limits.ts";
 import { hasOnlyPrintable, manifestTextRefusal, prescanRefuses } from "./text-prescan.ts";
 
@@ -71,15 +71,11 @@ function fail(reason: string): { readonly ok: false; readonly reason: string } {
 
 type Obj = Record<string, unknown>;
 
-export function own(o: Obj, key: string): unknown {
-  return Object.hasOwn(o, key) ? o[key] : undefined;
-}
-
 /** One document's object, or the fixed reason it is refused. */
 function readObject(doc: Obj, namespace: string): K8sObject | string {
-  const apiVersion = own(doc, "apiVersion");
-  const kind = own(doc, "kind");
-  const metadata = own(doc, "metadata");
+  const apiVersion = ownValue(doc, "apiVersion");
+  const kind = ownValue(doc, "kind");
+  const metadata = ownValue(doc, "metadata");
   if (typeof apiVersion !== "string" || typeof kind !== "string" || !isRecord(metadata)) {
     return K8S_INPUT_REFUSALS.manifestUnreadable;
   }
@@ -90,9 +86,9 @@ function readObject(doc: Obj, namespace: string): K8sObject | string {
   if (rule === undefined) return K8S_INPUT_REFUSALS.kindNotAllowed;
   if (!rule.versions.includes(apiVersion)) return K8S_INPUT_REFUSALS.apiVersionMismatch;
   if (kind === "Secret") return K8S_INPUT_REFUSALS.secretRefused;
-  const name = own(metadata, "name");
+  const name = ownValue(metadata, "name");
   if (!isDnsSubdomain(name)) return K8S_INPUT_REFUSALS.nameInvalid;
-  const ns = own(metadata, "namespace");
+  const ns = ownValue(metadata, "namespace");
   if (ns !== undefined && ns !== namespace) return K8S_INPUT_REFUSALS.namespaceDiffers;
   return { apiVersion, kind, name, ...(ns === undefined ? {} : { namespace: ns as string }) };
 }

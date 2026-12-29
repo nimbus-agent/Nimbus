@@ -16,6 +16,7 @@ import type { MediaGrantWithTitle } from "../multimodal/media-grant-store.ts";
 import type { MediaPassSummary } from "../multimodal/media-pass.ts";
 import type { MediaModality, RemoteVlmVendor } from "../multimodal/media-types.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { recordOrEmpty } from "../util/json-object.ts";
 
 /**
  * The boot-assembled seam behind `media.understand`.
@@ -118,7 +119,7 @@ async function handleUnderstand(rawParams: unknown, deps: MediaRpcDeps): Promise
   if (deps.runPass === undefined) {
     throw new Error("media.understand requires deps.runPass");
   }
-  const params = asRecord(rawParams);
+  const params = recordOrEmpty(rawParams);
 
   const limit = readLimit(params["limit"]);
   const modality = readModality(params["modality"]);
@@ -193,7 +194,7 @@ function handleAllowRemote(
   if (deps.grantRemote === undefined) {
     throw new Error("media.allowRemote requires deps.grantRemote to be wired");
   }
-  const params = asRecord(rawParams);
+  const params = recordOrEmpty(rawParams);
   const itemIds = readItemIds(params["itemIds"]);
   const vendor = readVendor(params["vendor"], "media.allowRemote");
   requireConfiguredVendorMatch(deps.configuredRemoteVlm, vendor);
@@ -238,7 +239,7 @@ function handleGrantsRevoke(rawParams: unknown, deps: MediaRpcDeps): { revoked: 
   if (deps.revokeGrants === undefined) {
     throw new Error("media.grants.revoke requires deps.revokeGrants to be wired");
   }
-  const params = asRecord(rawParams);
+  const params = recordOrEmpty(rawParams);
   const itemId = readItemId(params["itemId"], "media.grants.revoke");
   const modelVendor = readOptionalVendor(params["modelVendor"], "media.grants.revoke");
   const nowMs = deps.nowMs ?? (() => Date.now());
@@ -248,12 +249,6 @@ function handleGrantsRevoke(rawParams: unknown, deps: MediaRpcDeps): { revoked: 
     nowMs: nowMs(),
   });
   return { revoked };
-}
-
-function asRecord(v: unknown): Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : {};
 }
 
 function readLimit(v: unknown): number {

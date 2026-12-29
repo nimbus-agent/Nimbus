@@ -17,6 +17,7 @@
 // Secrets are refused on every door (OR-D3-5): the preview cannot show a Secret's value without
 // printing it, and the audit must not store it.
 
+import { isPlainObject, ownValue } from "../../util/json-object.ts";
 import {
   isDnsLabel,
   isProtectedNamespace,
@@ -24,8 +25,7 @@ import {
   K8S_INPUT_REFUSALS,
 } from "./k8s-limits.ts";
 import { isPlainContext } from "./k8s-manifest/input-shape.ts";
-import { own, parseK8sManifest } from "./k8s-manifest/manifest-parse.ts";
-import { isPlainObject } from "./plain-object.ts";
+import { parseK8sManifest } from "./k8s-manifest/manifest-parse.ts";
 
 export {
   expectedObjectNames,
@@ -55,10 +55,10 @@ export function k8sInputRefusal(input: Readonly<Record<string, unknown>>): strin
   if (!Object.keys(input).every((k) => K8S_INPUT_KEYS.includes(k))) {
     return K8S_INPUT_REFUSALS.fieldNotTaken;
   }
-  if (!isPlainContext(own(input, "context"))) return K8S_INPUT_REFUSALS.contextInvalid;
-  const namespace = own(input, "namespace");
+  if (!isPlainContext(ownValue(input, "context"))) return K8S_INPUT_REFUSALS.contextInvalid;
+  const namespace = ownValue(input, "namespace");
   if (!isDnsLabel(namespace)) return K8S_INPUT_REFUSALS.namespaceInvalid;
   if (isProtectedNamespace(namespace)) return K8S_INPUT_REFUSALS.namespaceProtected;
-  const parsed = parseK8sManifest(own(input, "manifest"), namespace);
+  const parsed = parseK8sManifest(ownValue(input, "manifest"), namespace);
   return parsed.ok ? undefined : parsed.reason;
 }

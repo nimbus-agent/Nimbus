@@ -4,6 +4,7 @@
 // with this text lives in `engine/executor.ts` and nowhere else (static D41); this module is
 // called from there only.
 import { serviceOf } from "../../engine/service-of.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import {
   CONFIRM_MAX_LENGTH,
   type ConfirmSegment,
@@ -11,7 +12,6 @@ import {
   parseConfirmTemplate,
 } from "./confirm-template.ts";
 import { k8sConfirmTarget } from "./k8s-manifest.ts";
-import { isPlainObject } from "./preview.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 
 export type ConfirmRender =

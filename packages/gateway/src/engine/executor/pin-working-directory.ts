@@ -1,4 +1,4 @@
-import { isPlainObject } from "../../connectors/connector-writes/preview.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import type { PlannedAction } from "../types.ts";
 
 /** Writes `directory` as the working directory of the action's tool input (nested or flat). */

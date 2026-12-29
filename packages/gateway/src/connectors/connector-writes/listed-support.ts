@@ -5,8 +5,9 @@
 // before-state reader and its bound prepare step call must be listed (spec § 5.4, I54). Pure
 // functions over a listing; none of them lists or spawns anything.
 import { readListedJsonSchema } from "../../engine/user-mcp-agent-tools.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
-import { isPlainObject, previewTemplateKeys } from "./preview.ts";
+import { previewTemplateKeys } from "./preview.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 
 /** A connector's raw listing: `description` + `inputSchema` per `mcpClientToolKey`. */

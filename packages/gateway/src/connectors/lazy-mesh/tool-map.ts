@@ -1,5 +1,5 @@
 import type { MCPClient } from "@mastra/mcp";
-
+import { ownValue } from "../../util/json-object.ts";
 import { CONNECTOR_SERVICE_IDS } from "../connector-catalog.ts";
 
 export function mergeToolMapsOrThrow(
@@ -140,11 +140,11 @@ export function resolveServerTool<T>(
   serverName: string,
   toolId: string,
 ): T | undefined {
-  const exact = ownEntry(tools, toolId);
+  const exact = ownValue(tools, toolId);
   if (exact !== undefined) return exact;
   const key = mcpClientToolKey(serverName, toolId);
   if (meshServerForToolKey(key) !== serverName) return undefined;
-  return ownEntry(tools, key);
+  return ownValue(tools, key);
 }
 
 /**
@@ -156,10 +156,5 @@ export function resolveServerTool<T>(
  * a bare id the I26 write predicate does not know about runnable where only its listed key was.
  */
 export function listedTool<T>(tools: Readonly<Record<string, T>>, key: string): T | undefined {
-  return ownEntry(tools, key);
-}
-
-/** `tools[key]` for an OWN key only — a prototype member (`constructor`, `toString`) is no tool. */
-function ownEntry<T>(tools: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(tools, key) ? tools[key] : undefined;
+  return ownValue(tools, key);
 }

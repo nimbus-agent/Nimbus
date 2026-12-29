@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { asRecord } from "../util/json-object.ts";
 import type { ToolInputProperty, ToolInputScalar, ToolInputSchema } from "./toolgen-types.ts";
 import { ToolgenError } from "./toolgen-types.ts";
 
@@ -24,12 +25,6 @@ function fail(message: string): never {
   throw new ToolgenError("ERR_TOOLGEN_SCHEMA_INVALID", message);
 }
 
-function asRecord(v: unknown): Record<string, unknown> | null {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : null;
-}
-
 /**
  * The tool's OWN argument names, which the model chooses freely — they need not mirror the API's
  * wire names, since the body maps arguments onto query parameters itself.
@@ -46,7 +41,7 @@ function validateProperty(name: string, raw: unknown): ToolInputProperty {
     fail(`property name "${name}" is not a valid JavaScript identifier`);
   }
   const p = asRecord(raw);
-  if (p === null) fail(`property "${name}" must be an object`);
+  if (p === undefined) fail(`property "${name}" must be an object`);
   const description = typeof p["description"] === "string" ? p["description"] : undefined;
   const type = p["type"];
   if (typeof type !== "string") fail(`property "${name}" has no type`);
@@ -59,7 +54,7 @@ function validateProperty(name: string, raw: unknown): ToolInputProperty {
   }
   if (type === "array") {
     const items = asRecord(p["items"]);
-    if (items === null) fail(`array property "${name}" must declare items`);
+    if (items === undefined) fail(`array property "${name}" must declare items`);
     const itemType = items["type"];
     if (typeof itemType !== "string" || !SCALARS.has(itemType)) {
       fail(`array property "${name}" items must be string, number or boolean`);
@@ -79,7 +74,7 @@ function validateProperty(name: string, raw: unknown): ToolInputProperty {
 /** Rung 2 of the draft ladder. Returns a NORMALISED copy — never the caller's object. */
 export function validateInputSchema(raw: unknown): ToolInputSchema {
   const s = asRecord(raw);
-  if (s === null) fail("inputSchema must be a JSON object");
+  if (s === undefined) fail("inputSchema must be a JSON object");
   if (s["type"] !== "object") fail('inputSchema.type must be "object"');
 
   for (const kw of RESERVED_KEYWORDS) {
@@ -87,7 +82,7 @@ export function validateInputSchema(raw: unknown): ToolInputSchema {
   }
 
   const props = asRecord(s["properties"]);
-  if (props === null) fail("inputSchema.properties must be an object");
+  if (props === undefined) fail("inputSchema.properties must be an object");
 
   // `Object.create(null)`, never a `{}` literal. `properties[name] = …` with `name === "__proto__"`
   // does NOT create a property on a plain object — it invokes `Object.prototype`'s `__proto__`

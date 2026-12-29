@@ -1,5 +1,6 @@
 // packages/gateway/src/llm/anthropic-provider.ts
 
+import { recordOrEmpty } from "../util/json-object.ts";
 import {
   CloudLlmProvider,
   type CloudProviderOptions,
@@ -8,7 +9,6 @@ import {
 } from "./cloud-provider-base.ts";
 import {
   asJsonArray,
-  asJsonRecord,
   classifyHttpStatus,
   LlmProviderError,
   readJsonBody,
@@ -73,17 +73,17 @@ export class AnthropicProvider extends CloudLlmProvider implements LlmProvider {
       );
     }
 
-    const body = asJsonRecord(await readJsonBody(resp, this.providerId));
+    const body = recordOrEmpty(await readJsonBody(resp, this.providerId));
     // CONCATENATE every text block. The array can hold several, plus non-text blocks such as
     // `thinking`; taking only [0] would silently truncate a multi-block reply. `asJsonArray`
     // matters as much as the concatenation: `content` arriving as an OBJECT would make `.filter`
     // throw a TypeError the router cannot classify.
     const text = asJsonArray(body["content"])
-      .map((b) => asJsonRecord(b))
+      .map((b) => recordOrEmpty(b))
       .filter((b) => b["type"] === "text" && typeof b["text"] === "string")
       .map((b) => b["text"] as string)
       .join("");
-    const usage = asJsonRecord(body["usage"]);
+    const usage = recordOrEmpty(body["usage"]);
 
     return {
       text,

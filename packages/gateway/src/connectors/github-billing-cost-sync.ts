@@ -20,7 +20,8 @@ import {
 import { githubBillingLines } from "../finops/github-billing-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { ownValue } from "../util/json-object.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
 import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
@@ -142,13 +143,13 @@ export function createGithubBillingCostSyncable(options: GithubBillingSyncableOp
       // Only configured orgs are kept, so an org removed and added back is a first sync again.
       const synced: Record<string, string> = {};
       for (const org of orgs) {
-        const day = own(prev.synced, org);
+        const day = ownValue(prev.synced, org);
         if (day !== undefined) synced[org] = day;
       }
       // Unfinished months of a listed org stay pending through a run that fetches nothing.
       const keptPending: Record<string, string[]> = {};
       for (const org of orgs) {
-        const months = own(prev.pending, org);
+        const months = ownValue(prev.pending, org);
         if (months !== undefined) keptPending[org] = [...months];
       }
       const idle = (gaps: Record<string, string> = {}): SyncResult =>

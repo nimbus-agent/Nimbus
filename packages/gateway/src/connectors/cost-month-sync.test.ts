@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-
+import { ownValue } from "../util/json-object.ts";
 import {
   type CostMonthOutcome,
   costMonthsToFetch,
-  own,
   requiredCostMonths,
   runCostAccounts,
 } from "./cost-month-sync.ts";
@@ -24,8 +23,8 @@ describe("the months a cost sync fetches", () => {
   });
 
   test("own() never reads an inherited property", () => {
-    expect(own({}, "constructor")).toBeUndefined();
-    expect(own({ constructor: "x" } as Record<string, string>, "constructor")).toBe("x");
+    expect(ownValue({}, "constructor")).toBeUndefined();
+    expect(ownValue({ constructor: "x" } as Record<string, string>, "constructor")).toBe("x");
   });
 });
 

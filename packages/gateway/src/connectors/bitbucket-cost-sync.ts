@@ -30,6 +30,7 @@ import { dropTrailingSlashes } from "../string/strip-trailing-slashes.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { ownValue } from "../util/json-object.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import {
   BITBUCKET_COST_GAPS,
@@ -40,12 +41,7 @@ import {
   bitbucketWorkspaceRepos,
 } from "./bitbucket-cost-fetch.ts";
 import { readBitbucketCredential } from "./bitbucket-credential.ts";
-import {
-  type CostMonthOutcome,
-  costMonthsToFetch,
-  own,
-  runCostAccounts,
-} from "./cost-month-sync.ts";
+import { type CostMonthOutcome, costMonthsToFetch, runCostAccounts } from "./cost-month-sync.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export const BITBUCKET_BILLING_SERVICE_ID = BITBUCKET_COST_SOURCE;
@@ -242,7 +238,7 @@ export function createBitbucketCostSyncable(options: BitbucketCostSyncableOption
       const keep = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
         const out: Record<string, T> = {};
         for (const w of workspaces) {
-          const v = own(m, w);
+          const v = ownValue(m, w);
           if (v !== undefined) out[w] = v;
         }
         return out;
@@ -316,8 +312,8 @@ export function createBitbucketCostSyncable(options: BitbucketCostSyncableOption
         earliestMonth: (workspace) => {
           const months = costMonthsToFetch(
             nowMs,
-            own(prev.synced, workspace) === undefined,
-            own(prev.pending, workspace) ?? [],
+            ownValue(prev.synced, workspace) === undefined,
+            ownValue(prev.pending, workspace) ?? [],
           );
           return [...months].sort(codeUnitCompare)[0] ?? new Date(nowMs).toISOString().slice(0, 7);
         },

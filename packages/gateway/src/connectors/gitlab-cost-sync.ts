@@ -30,13 +30,8 @@ import {
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { isRecord } from "../util/json-object.ts";
-import {
-  type CostMonthOutcome,
-  costMonthsToFetch,
-  own,
-  runCostAccounts,
-} from "./cost-month-sync.ts";
+import { isRecord, ownValue } from "../util/json-object.ts";
+import { type CostMonthOutcome, costMonthsToFetch, runCostAccounts } from "./cost-month-sync.ts";
 import { resolveGitlabApiBase } from "./gitlab-api-base.ts";
 import {
   GITLAB_COST_GAPS,
@@ -234,7 +229,7 @@ function keepGroups<T>(
 ): Record<string, T> {
   const out: Record<string, T> = {};
   for (const g of groups) {
-    const v = own(m, g);
+    const v = ownValue(m, g);
     if (v !== undefined) out[g] = v;
   }
   return out;
@@ -306,8 +301,8 @@ function newRunState(a: {
     earliestMonth: (group) => {
       const months = costMonthsToFetch(
         nowMs,
-        own(prev.synced, group) === undefined,
-        own(prev.pending, group) ?? [],
+        ownValue(prev.synced, group) === undefined,
+        ownValue(prev.pending, group) ?? [],
       );
       return [...months].sort(codeUnitCompare)[0] ?? new Date(nowMs).toISOString().slice(0, 7);
     },

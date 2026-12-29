@@ -1,6 +1,7 @@
 /** The items a handoff follows, their state history, and which of them are in scope. */
 
 import type { Database } from "bun:sqlite";
+import { parseJsonObject } from "../../util/json-object.ts";
 import { ONCALL_SOURCE_SERVICE } from "../oncall-shift-types.ts";
 import type { HandoffServiceBinding, HandoffSource } from "./types.ts";
 
@@ -38,18 +39,6 @@ export type HistoryRow = {
   source_at_ms: number | null;
 };
 
-export function record(text: string | null): Record<string, unknown> | null {
-  if (text === null) return null;
-  try {
-    const v = JSON.parse(text) as unknown;
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function str(m: Record<string, unknown>, k: string): string | null {
   const v = m[k];
   return typeof v === "string" && v !== "" ? v : null;
@@ -72,7 +61,7 @@ export function readTracked(db: Database, source: HandoffSource): Tracked[] {
     .all(service, type) as ItemRow[];
   const out: Tracked[] = [];
   for (const r of rows) {
-    const m = record(r.metadata);
+    const m = parseJsonObject(r.metadata);
     if (m === null) continue;
     const status = str(m, "status");
     const lower = status?.toLowerCase() ?? null;

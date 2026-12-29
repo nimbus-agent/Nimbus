@@ -20,7 +20,7 @@ import {
 } from "../finops/cost-source-gaps.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import { own } from "./cost-month-sync.ts";
+import { ownValue } from "../util/json-object.ts";
 import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -100,8 +100,8 @@ async function fetchReport(
 
 /** The cursor a run that read nothing leaves: the earlier gap, day and full months kept. */
 function unchanged(prev: CostSyncCursor, gap?: string): CostSyncCursor {
-  const day = own(prev.synced, CLOUDHEALTH_ACCOUNT);
-  const earlier = own(prev.gaps, CLOUDHEALTH_ACCOUNT);
+  const day = ownValue(prev.synced, CLOUDHEALTH_ACCOUNT);
+  const earlier = ownValue(prev.gaps, CLOUDHEALTH_ACCOUNT);
   const shown = gap ?? earlier;
   return {
     gaps: shown === undefined ? {} : { [CLOUDHEALTH_ACCOUNT]: shown },

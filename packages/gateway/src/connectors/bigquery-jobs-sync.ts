@@ -22,10 +22,11 @@ import {
 } from "../finops/cost-source-gaps.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import { type BqCall, type BqDeps, type BqFail, runBqQuery } from "./_lib/bq-query.ts";
 import { type GcpAuth, gcloudPrintAccessToken, resolveGcpAuth } from "./_lib/gcp-auth.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import {
   type FailedScans,
   failedScanMember,
@@ -126,7 +127,7 @@ type MonthDeps = {
 /** One project's month: the query, the mapped lines, the write; a failed scan is recorded for the back-off. */
 async function syncMonth(m: MonthDeps, project: string, month: string): Promise<CostMonthOutcome> {
   const failed = scansOfAccount(m.failedScan, project);
-  const failedDay = own(failed, month);
+  const failedDay = ownValue(failed, month);
   if (!scanDue(failedDay, month, m.today)) {
     return {
       kind: "month_gap",

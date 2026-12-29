@@ -24,13 +24,14 @@ import {
 } from "../finops/snowflake-usage-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import { mintSnowflakeJwt, snowflakeHost } from "./_lib/snowflake-keypair-jwt.ts";
 import {
   runSnowflakeStatement,
   type SnowflakeCall,
   type SnowflakeDeps,
 } from "./_lib/snowflake-sql.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import {
   backedOffStatement,
   type FailedScans,
@@ -162,7 +163,7 @@ const WORDS = { vendor: "Snowflake", spends: "warehouse credits" };
 /** One account's month: the statement, the mapped lines, the write; a failed scan is recorded for the back-off. */
 async function syncMonth(m: MonthDeps, account: string, month: string): Promise<CostMonthOutcome> {
   const failed = scansOfAccount(m.failedScan, account);
-  const failedDay = own(failed, month);
+  const failedDay = ownValue(failed, month);
   const waiting = backedOffStatement(failedDay, month, m.today);
   if (waiting !== null) return waiting;
   const end = snowflakeUsageEndDay(month, m.nowMs);

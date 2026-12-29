@@ -1,11 +1,12 @@
 /** What the prepare step reads out of a reply: the bound values and the facts the owner is shown. */
 
-import { isPlainObject, sanitisePreviewText } from "../../connectors/connector-writes/preview.ts";
+import { sanitisePreviewText } from "../../connectors/connector-writes/preview.ts";
 import {
   BEFORE_STATE_MAX_FIELDS,
   type BeforeStateField,
   type BoundWrite,
 } from "../../connectors/connector-writes/types.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import { parsePrepareReply } from "../prepare-reply.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./refusals.ts";
 

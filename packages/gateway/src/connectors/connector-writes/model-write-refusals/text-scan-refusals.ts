@@ -12,10 +12,10 @@
 // inert. Also stated: a Confluence create or update notifies the page's and space's watchers as
 // any edit does (the connector sends no `minorEdit`), and Notion notifies a page's followers.
 
+import { ownValue } from "../../../util/json-object.ts";
 import { nestedTextRefuses } from "../nested-text-refusals.ts";
 import { tagStrippedForms } from "../tag-strip.ts";
 import { settle } from "../text-normalise.ts";
-import { ownLookup } from "./own-lookup.ts";
 
 // ---------------------------------------------------------------------------------------------
 // OR1: broadcast mentions. A post or comment whose text would notify a whole channel, group or
@@ -202,7 +202,7 @@ const BROADCAST_SCANNED: Readonly<Record<string, BroadcastScan>> = {
  * offered unscanned.
  */
 export function scannedTextKeys(toolId: string): readonly string[] {
-  return ownLookup(BROADCAST_SCANNED, toolId)?.keys.map((k) => k.key) ?? [];
+  return ownValue(BROADCAST_SCANNED, toolId)?.keys.map((k) => k.key) ?? [];
 }
 
 /** OR1 for one row: a scanned field carries a broadcast mention (a non-string one is refused). */
@@ -210,7 +210,7 @@ export function refusesBroadcast(
   toolId: string,
   input: Readonly<Record<string, unknown>>,
 ): boolean {
-  const scan = ownLookup(BROADCAST_SCANNED, toolId);
+  const scan = ownValue(BROADCAST_SCANNED, toolId);
   if (scan === undefined) return false;
   const html = scan.htmlWhen?.(input) ?? false;
   const hit = (text: string): boolean => broadcastMentionIn(scan.service, text, { html });
@@ -255,7 +255,7 @@ const GITLAB_QUICK_ACTION_ROWS: Readonly<Record<string, readonly ScannedKey[]>> 
 
 /** The input keys the quick-action rule scans for `toolId` (read-only, for its tripwire). */
 export function quickActionTextKeys(toolId: string): readonly string[] {
-  return ownLookup(GITLAB_QUICK_ACTION_ROWS, toolId)?.map((k) => k.key) ?? [];
+  return ownValue(GITLAB_QUICK_ACTION_ROWS, toolId)?.map((k) => k.key) ?? [];
 }
 
 /** GitLab text that runs a quick action (a non-string scanned value is refused). */
@@ -263,7 +263,7 @@ export function refusesGitlabQuickAction(
   toolId: string,
   input: Readonly<Record<string, unknown>>,
 ): boolean {
-  const keys = ownLookup(GITLAB_QUICK_ACTION_ROWS, toolId);
+  const keys = ownValue(GITLAB_QUICK_ACTION_ROWS, toolId);
   if (keys === undefined) return false;
   return refusesKeys(input, keys, gitlabQuickActionIn);
 }
@@ -295,7 +295,7 @@ const GITLAB_LABEL_ROWS: Readonly<Record<string, ScannedKey>> = {
 
 /** The input key the scoped-label rule checks for `toolId` (read-only, for its tripwire). */
 export function scopedLabelKeys(toolId: string): readonly string[] {
-  const k = ownLookup(GITLAB_LABEL_ROWS, toolId);
+  const k = ownValue(GITLAB_LABEL_ROWS, toolId);
   return k === undefined ? [] : [k.key];
 }
 
@@ -304,7 +304,7 @@ export function refusesGitlabScopedLabel(
   toolId: string,
   input: Readonly<Record<string, unknown>>,
 ): boolean {
-  const k = ownLookup(GITLAB_LABEL_ROWS, toolId);
+  const k = ownValue(GITLAB_LABEL_ROWS, toolId);
   if (k === undefined) return false;
   const v = Object.hasOwn(input, k.key) ? input[k.key] : undefined;
   if (!k.required && (v === undefined || v === null)) return false;

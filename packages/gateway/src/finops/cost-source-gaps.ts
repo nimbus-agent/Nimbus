@@ -9,6 +9,7 @@ import type { Database } from "bun:sqlite";
 
 import { loadSchedulerState } from "../sync/scheduler-store.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { recordOrEmpty } from "../util/json-object.ts";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -89,12 +90,9 @@ export function encodeCostSyncCursor(prefix: string, c: CostSyncCursor): string 
   return prefix + Buffer.from(JSON.stringify(c), "utf8").toString("base64url");
 }
 
-const asRecord = (v: unknown): Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-
 const stringMap = (v: unknown): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const [k, x] of Object.entries(asRecord(v))) {
+  for (const [k, x] of Object.entries(recordOrEmpty(v))) {
     if (typeof x === "string" && k !== "__proto__") out[k] = x;
   }
   return out;
@@ -102,7 +100,7 @@ const stringMap = (v: unknown): Record<string, string> => {
 
 const monthListMap = (v: unknown): Record<string, string[]> => {
   const out: Record<string, string[]> = {};
-  for (const [k, x] of Object.entries(asRecord(v))) {
+  for (const [k, x] of Object.entries(recordOrEmpty(v))) {
     if (!Array.isArray(x) || k === "__proto__") continue;
     const months = (x as unknown[]).filter(
       (m): m is string => typeof m === "string" && MONTH_RE.test(m),
@@ -116,10 +114,10 @@ const DAY_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 const failedScanMap = (v: unknown): Record<string, Record<string, string>> => {
   const out: Record<string, Record<string, string>> = {};
-  for (const [account, months] of Object.entries(asRecord(v))) {
+  for (const [account, months] of Object.entries(recordOrEmpty(v))) {
     if (account === "__proto__") continue;
     const kept: Record<string, string> = {};
-    for (const [m, day] of Object.entries(asRecord(months))) {
+    for (const [m, day] of Object.entries(recordOrEmpty(months))) {
       if (MONTH_RE.test(m) && typeof day === "string" && DAY_RE.test(day)) kept[m] = day;
     }
     if (Object.keys(kept).length > 0) out[account] = kept;
@@ -140,10 +138,10 @@ const fullMonthList = (v: unknown): string[] =>
 
 const providersByScopeMap = (v: unknown): Record<string, Record<string, string[]>> => {
   const out: Record<string, Record<string, string[]>> = {};
-  for (const [scope, months] of Object.entries(asRecord(v))) {
+  for (const [scope, months] of Object.entries(recordOrEmpty(v))) {
     if (scope === "__proto__") continue;
     const kept: Record<string, string[]> = {};
-    for (const [m, list] of Object.entries(asRecord(months))) {
+    for (const [m, list] of Object.entries(recordOrEmpty(months))) {
       if (!MONTH_RE.test(m) || !Array.isArray(list)) continue;
       const providers = (list as unknown[])
         .filter((x): x is string => typeof x === "string" && x !== "")
@@ -179,8 +177,8 @@ function partialOf(v: unknown): (readonly [number, string, string])[] | undefine
  */
 const inputHashMap = (v: unknown, pending: ReadonlySet<string>): Record<string, InputHashEntry> => {
   const kept: [string, InputHashEntry][] = [];
-  for (const [m, x] of Object.entries(asRecord(v))) {
-    const r = asRecord(x);
+  for (const [m, x] of Object.entries(recordOrEmpty(v))) {
+    const r = recordOrEmpty(x);
     const hash = r["hash"];
     const gap = r["gap"];
     if (!MONTH_RE.test(m) || typeof hash !== "string" || !HASH_RE.test(hash)) continue;
@@ -212,7 +210,7 @@ function inputHashField(rec: Record<string, unknown>): {
 export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSyncCursor {
   if (!raw?.startsWith(prefix)) return EMPTY;
   try {
-    const rec = asRecord(
+    const rec = recordOrEmpty(
       JSON.parse(Buffer.from(raw.slice(prefix.length), "base64url").toString("utf8")),
     );
     return {
@@ -229,7 +227,7 @@ export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSy
       ...(Object.keys(stringMap(rec["ceFailed"])).length > 0
         ? { ceFailed: stringMap(rec["ceFailed"]) }
         : {}),
-      ...(Object.keys(asRecord(rec["failedScan"])).length > 0
+      ...(Object.keys(recordOrEmpty(rec["failedScan"])).length > 0
         ? { failedScan: failedScanMap(rec["failedScan"]) }
         : {}),
       ...(fullMonthList(rec["fullMonths"]).length > 0

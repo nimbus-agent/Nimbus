@@ -4,9 +4,10 @@ import type { Database } from "bun:sqlite";
 import { dueInstant } from "../../briefing/briefing-due.ts";
 import { effectiveDueKind, SNAPSHOT_SERVICES } from "../../trackers/registry.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { parseJsonObject } from "../../util/json-object.ts";
 import { listWorkSnapshot } from "../work-snapshot-store.ts";
 import { HANDOFF_DUE_HORIZON_MS } from "./limits.ts";
-import { num, openAt, record, type Scope, type Tracked } from "./tracked-items.ts";
+import { num, openAt, type Scope, type Tracked } from "./tracked-items.ts";
 import type {
   HandoffDeployCorrelation,
   HandoffDeployment,
@@ -112,7 +113,7 @@ export function readDue(
         metadata: string | null;
       } | null;
       if (row === null) continue;
-      const meta = record(row.metadata);
+      const meta = parseJsonObject(row.metadata);
       const dueAt = meta === null ? null : num(meta, "due_at_ms");
       if (meta === null || dueAt === null) continue;
       const dueMs = dueInstant(effectiveDueKind(service, meta), dueAt, zone);

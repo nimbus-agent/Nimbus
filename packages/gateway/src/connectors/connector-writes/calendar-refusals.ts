@@ -1,10 +1,8 @@
 // packages/gateway/src/connectors/connector-writes/calendar-refusals.ts
+
+import { ownValue } from "../../util/json-object.ts";
 // The calendar event-create refusals (B4a). `messagingDestinationRefusal` (`model-write-refusals.ts`,
 // which re-exports the public names) runs `calendarRefusal` last, after the null-optional check.
-
-function ownLookup<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(table, key) ? table[key] : undefined;
-}
 
 // ---------------------------------------------------------------------------------------------
 // Calendar event creates (B4a, plan R6 and review fix 1; owner ruling OR-B4-6): fail closed on what
@@ -87,7 +85,7 @@ const APPLE_CALENDAR_TEXT_KEYS: readonly string[] = [
  * unknown input.
  */
 export function calendarTimeIsExplicit(toolId: string, key: string, value: unknown): boolean {
-  const spec = ownLookup(CALENDAR_TIME_KEYS, toolId);
+  const spec = ownValue(CALENDAR_TIME_KEYS, toolId);
   if (!spec?.keys.includes(key)) return false;
   if (typeof value !== "string") return false;
   const m = spec.form.exec(value);
@@ -128,7 +126,7 @@ export function calendarRefusal(
   toolId: string,
   input: Readonly<Record<string, unknown>>,
 ): string | undefined {
-  const spec = ownLookup(CALENDAR_TIME_KEYS, toolId);
+  const spec = ownValue(CALENDAR_TIME_KEYS, toolId);
   if (spec === undefined) return undefined;
   const timesShown = spec.keys.every((k) =>
     calendarTimeIsExplicit(toolId, k, Object.hasOwn(input, k) ? input[k] : undefined),

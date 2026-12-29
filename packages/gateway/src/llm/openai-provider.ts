@@ -1,5 +1,6 @@
 // packages/gateway/src/llm/openai-provider.ts
 
+import { recordOrEmpty } from "../util/json-object.ts";
 import {
   type ApiKeyResolver,
   CloudLlmProvider,
@@ -9,7 +10,6 @@ import {
 } from "./cloud-provider-base.ts";
 import {
   asJsonArray,
-  asJsonRecord,
   classifyHttpStatus,
   LlmProviderError,
   readJsonBody,
@@ -61,10 +61,10 @@ export async function generateOpenAiCompatible(
 
   // Parsed as `unknown` and narrowed, never `as`-asserted: a literal `null` body satisfies the
   // compiler and then throws on the first property read.
-  const body = asJsonRecord(await readJsonBody(resp, args.providerId));
-  const first = asJsonRecord(asJsonArray(body["choices"])[0]);
-  const raw = asJsonRecord(first["message"])["content"];
-  const usage = asJsonRecord(body["usage"]);
+  const body = recordOrEmpty(await readJsonBody(resp, args.providerId));
+  const first = recordOrEmpty(asJsonArray(body["choices"])[0]);
+  const raw = recordOrEmpty(first["message"])["content"];
+  const usage = recordOrEmpty(body["usage"]);
   return {
     text: typeof raw === "string" ? raw : "",
     tokensIn: typeof usage["prompt_tokens"] === "number" ? usage["prompt_tokens"] : 0,

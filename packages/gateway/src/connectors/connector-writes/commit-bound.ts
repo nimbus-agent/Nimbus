@@ -14,6 +14,7 @@
 // GitLab's per-file `last_commit_id` is not a bound field: the write re-reads each existing file at
 // `expectedHeadSha` and sends that file's id itself.
 
+import { isPlainObject } from "../../util/json-object.ts";
 import { arrayAt, beforeReplyJson, boolAt, nonEmptyString, stringAt } from "./before-select.ts";
 import {
   COMMIT_LIMITS,
@@ -22,7 +23,6 @@ import {
   GITLAB_COMMIT_KEYS,
 } from "./commit-limits.ts";
 import type { DiffInputFile } from "./diff.ts";
-import { isPlainObject } from "./plain-object.ts";
 import type { BeforeStateField, BoundField, BoundWrite, PrepareRead } from "./types.ts";
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;

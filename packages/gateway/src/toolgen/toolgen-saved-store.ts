@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { asRecord } from "../util/json-object.ts";
 import { verifyArtifactSignature } from "./toolgen-keypair.ts";
 import type { SavedToolDisabledReason } from "./toolgen-saved-repo.ts";
 import { validateInputSchema } from "./toolgen-schema.ts";
@@ -85,12 +86,6 @@ export function savedToolDir(configDir: string, toolId: string): string {
   return join(configDir, STORE_DIR, SAVED_DIR, toolId);
 }
 
-function asRecord(v: unknown): Record<string, unknown> | null {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : null;
-}
-
 function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
 }
@@ -102,7 +97,7 @@ function isStringArray(v: unknown): v is string[] {
  */
 function parsePortableManifest(raw: unknown): PortableToolManifest | null {
   const m = asRecord(raw);
-  if (m === null) return null;
+  if (m === undefined) return null;
   const { id, version, updateChannel, network, filesystemWrite } = m;
   if (typeof id !== "string" || typeof version !== "string" || typeof updateChannel !== "string") {
     return null;
@@ -134,7 +129,7 @@ export function parseCanonicalArtifact(json: string): SavedArtifactFields | null
     return null;
   }
   const r = asRecord(parsed);
-  if (r === null) return null;
+  if (r === undefined) return null;
 
   const {
     toolId,

@@ -16,7 +16,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { delimiter, isAbsolute } from "node:path";
 import { CORE_SCHEMA, load } from "js-yaml";
-import { isRecord } from "../../util/json-object.ts";
+import { isRecord, ownValue } from "../../util/json-object.ts";
 import { K8S_PREFLIGHT_REFUSALS } from "./k8s-limits.ts";
 import { isPlainContext } from "./k8s-manifest.ts";
 
@@ -93,10 +93,6 @@ export type KubeBuild =
 
 type Obj = Record<string, unknown>;
 
-function own(o: Obj, key: string): unknown {
-  return Object.hasOwn(o, key) ? o[key] : undefined;
-}
-
 class Refusal extends Error {
   constructor(readonly why: string) {
     super(why);
@@ -165,13 +161,13 @@ function parseConfig(fs: KubeFs, path: string): Obj {
 
 /** The entries of `doc[listKey]` whose `name` is `name`, each as its inner `bodyKey` mapping. */
 function entriesNamed(doc: Obj, listKey: string, bodyKey: string, name: string): Obj[] {
-  const list = own(doc, listKey);
+  const list = ownValue(doc, listKey);
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list)) return refuse(KUBECONFIG_REFUSALS.unreadable);
   const out: Obj[] = [];
   for (const entry of list as unknown[]) {
-    if (!isRecord(entry) || own(entry, "name") !== name) continue;
-    const body = own(entry, bodyKey);
+    if (!isRecord(entry) || ownValue(entry, "name") !== name) continue;
+    const body = ownValue(entry, bodyKey);
     out.push(isRecord(body) ? body : {});
   }
   return out;
@@ -244,8 +240,8 @@ function dataOrFile(
   fileKey: string,
   why: string,
 ): string | undefined {
-  const data = own(cluster, dataKey);
-  const file = own(cluster, fileKey);
+  const data = ownValue(cluster, dataKey);
+  const file = ownValue(cluster, fileKey);
   if (data !== undefined && file !== undefined) return refuse(why);
   if (data !== undefined) {
     const text = nonEmptyString(data, why);
@@ -272,12 +268,12 @@ function readCluster(fs: KubeFs, cluster: Obj): ClusterOut {
     ],
     KUBECONFIG_REFUSALS.clusterKey,
   );
-  const compression = own(cluster, "disable-compression");
+  const compression = ownValue(cluster, "disable-compression");
   if (compression !== undefined && typeof compression !== "boolean") {
     refuse(KUBECONFIG_REFUSALS.clusterKey);
   }
   return {
-    server: serverFacts(own(cluster, "server")),
+    server: serverFacts(ownValue(cluster, "server")),
     caData: dataOrFile(
       fs,
       cluster,
@@ -294,8 +290,8 @@ interface UserOut {
 }
 
 function readToken(fs: KubeFs, user: Obj): string {
-  const token = own(user, "token");
-  const file = own(user, "tokenFile");
+  const token = ownValue(user, "token");
+  const file = ownValue(user, "tokenFile");
   if ((token === undefined) === (file === undefined))
     return refuse(KUBECONFIG_REFUSALS.badCredential);
   const text =
@@ -363,8 +359,8 @@ function resolve(fs: KubeFs, path: string, contextName: string): Resolved {
   );
   // `extensions` is accepted and dropped (OR-D3-13); the user entry still refuses it.
   onlyKeys(ctx, ["cluster", "user", "namespace", "extensions"], KUBECONFIG_REFUSALS.contextKey);
-  const clusterName = own(ctx, "cluster");
-  const userName = own(ctx, "user");
+  const clusterName = ownValue(ctx, "cluster");
+  const userName = ownValue(ctx, "user");
   if (typeof clusterName !== "string" || typeof userName !== "string") {
     return refuse(KUBECONFIG_REFUSALS.badEntry);
   }

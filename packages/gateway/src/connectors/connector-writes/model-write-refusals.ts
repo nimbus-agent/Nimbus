@@ -33,6 +33,7 @@
 
 import { containsStandIn, STAND_IN_REFUSAL } from "../../guard/stand-ins.ts";
 import type { ChatopsPolicy } from "../../policy/types.ts";
+import { ownValue } from "../../util/json-object.ts";
 import { calendarRefusal } from "./calendar-refusals.ts";
 import { commitModelRefusal } from "./commit-paths.ts";
 import { deployModelRefusal } from "./deploy-refusals.ts";
@@ -47,7 +48,6 @@ import {
   refusesSlackDm,
   SLACK_DM_ROW,
 } from "./model-write-refusals/destination-refusals.ts";
-import { ownLookup } from "./model-write-refusals/own-lookup.ts";
 import { remoteContentRefusal } from "./model-write-refusals/remote-content-refusals.ts";
 import {
   refusesBroadcast,
@@ -133,7 +133,7 @@ function chatopsRefusal(
     if (chatops === undefined) return CHATOPS_CHANNEL_REFUSAL;
     return refusesSlackDm(chatops) ? CHATOPS_CHANNEL_REFUSAL : undefined;
   }
-  const post = ownLookup(CHATOPS_POST_ROWS, toolId);
+  const post = ownValue(CHATOPS_POST_ROWS, toolId);
   if (post === undefined) return undefined;
   // No readable policy: the ChatOps channels cannot be ruled out.
   if (chatops === undefined) return CHATOPS_CHANNEL_REFUSAL;

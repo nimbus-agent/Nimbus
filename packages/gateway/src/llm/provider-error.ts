@@ -54,20 +54,6 @@ export async function readJsonBody(resp: Response, providerId: string): Promise<
   }
 }
 
-/**
- * Narrows a parsed JSON value to a plain object, or `{}` when it is anything else.
- *
- * A TypeScript `as` assertion does NOT validate JSON: a literal `null` body satisfies the
- * compiler and then throws `TypeError` on the first property read. Returning `{}` for a null,
- * array or primitive root lets every field read below degrade to the same honest empty answer a
- * missing field already produces, instead of a crash the router cannot classify.
- */
-export function asJsonRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
 /** An array field from external JSON, or `[]` — `.filter()` on a non-array throws. */
 export function asJsonArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];

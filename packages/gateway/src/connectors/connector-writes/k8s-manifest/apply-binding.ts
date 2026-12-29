@@ -2,10 +2,10 @@
 
 import { createHash } from "node:crypto";
 import { codeUnitCompare } from "../../../util/code-unit-compare.ts";
+import { isPlainObject, ownValue } from "../../../util/json-object.ts";
 import { isDnsLabel } from "../k8s-limits.ts";
-import { isPlainObject } from "../plain-object.ts";
 import { isPlainContext } from "./input-shape.ts";
-import { K8S_KINDS, type K8sObject, own, parseK8sManifest } from "./manifest-parse.ts";
+import { K8S_KINDS, type K8sObject, parseK8sManifest } from "./manifest-parse.ts";
 
 const PLAN_HASH_DOMAIN = "nimbus-k8s-manifest-v2";
 const DIFF_HASH_DOMAIN = "nimbus-k8s-diff-v1";
@@ -46,9 +46,9 @@ const CONFIRM_HASH_CHARS = 12;
  */
 export function k8sConfirmTarget(input: unknown): string | undefined {
   if (!isPlainObject(input)) return undefined;
-  const context = own(input, "context");
-  const namespace = own(input, "namespace");
-  const manifest = own(input, "manifest");
+  const context = ownValue(input, "context");
+  const namespace = ownValue(input, "namespace");
+  const manifest = ownValue(input, "manifest");
   if (!isPlainContext(context) || !isDnsLabel(namespace) || typeof manifest !== "string") {
     return undefined;
   }

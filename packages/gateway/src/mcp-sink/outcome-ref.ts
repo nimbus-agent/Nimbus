@@ -4,6 +4,8 @@
  * below; anything else is `undefined`, never a guess.
  */
 
+import { isRecord } from "../util/json-object.ts";
+
 type Rec = Readonly<Record<string, unknown>>;
 
 const OUTCOME_MAX = 512;
@@ -44,10 +46,6 @@ const NOT_THE_RESULT: ReadonlySet<string> = new Set([
   "sender",
   "user",
 ]);
-
-function isRecord(v: unknown): v is Rec {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** `https://` and a host, with no spaces, control characters or invisible format characters. */
 const CLEAN_LINK = /^https:\/\/[^/\\\s\p{Cc}\p{Cf}][^\s\p{Cc}\p{Cf}]*$/u;

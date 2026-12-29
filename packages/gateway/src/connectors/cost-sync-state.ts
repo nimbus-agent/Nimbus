@@ -6,7 +6,8 @@ import type { CostLine } from "../finops/cost-line.ts";
 import { type CostSyncCursor, encodeCostSyncCursor } from "../finops/cost-source-gaps.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { SyncContext, SyncResult } from "../sync/types.ts";
-import { type CostMonthOutcome, own } from "./cost-month-sync.ts";
+import { ownValue } from "../util/json-object.ts";
+import type { CostMonthOutcome } from "./cost-month-sync.ts";
 
 /** A cursor map kept only for `accounts`: an account no longer listed leaves nothing behind. */
 export function keepAccounts<T>(
@@ -15,7 +16,7 @@ export function keepAccounts<T>(
 ): Record<string, T> {
   const out: Record<string, T> = {};
   for (const account of accounts) {
-    const v = own(map, account);
+    const v = ownValue(map, account);
     if (v !== undefined) out[account] = v;
   }
   return out;

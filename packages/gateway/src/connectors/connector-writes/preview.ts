@@ -6,10 +6,10 @@
 import { serviceOf } from "../../engine/service-of.ts";
 import { extractToolInput } from "../../engine/tool-input.ts";
 import type { PlannedAction } from "../../engine/types.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import { diffTextLines, type PreviewDiff } from "./diff.ts";
 import type { PlanResource } from "./iac-plan-preview.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
-import { isPlainObject } from "./plain-object.ts";
 import { sanitisePreviewText } from "./sanitise.ts";
 import {
   type ConnectorWriteBeforeState,
@@ -20,8 +20,6 @@ import {
   previewTemplateKeys,
   TEMPLATE_PLACEHOLDER,
 } from "./types.ts";
-
-export { isPlainObject };
 
 /** The desktop collapses a value longer than this behind "Show full"; nothing is ever cut. */
 export const PREVIEW_COLLAPSE_AT = 2000;

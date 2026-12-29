@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { connectedSyncTime } from "../db/connector-connected.ts";
 
 import type { ServiceConfig } from "../metrics/dora-config.ts";
+import { parseJsonObject } from "../util/json-object.ts";
 import type { ActionEventKind } from "./action-links.ts";
 import type { IncidentRecordV1 } from "./incident-record-types.ts";
 import { getById, type RecordRow } from "./incident-store.ts";
@@ -152,18 +153,6 @@ type ItemRow = {
   metadata: string | null;
 };
 
-function metaRecord(text: string | null): Record<string, unknown> | null {
-  if (text === null) return null;
-  try {
-    const v = JSON.parse(text) as unknown;
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const numOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -198,7 +187,7 @@ function readSentry(
   const rows: SentryIssueRow[] = [];
   for (const r of scanned) {
     if (r.id === input.excludeItemId) continue;
-    const m = metaRecord(r.metadata);
+    const m = parseJsonObject(r.metadata);
     const project = m === null ? null : strOrNull(m["project"]);
     if (m === null || project === null || !projects.has(project)) continue;
     const firstSeenMs = numOrNull(m["firstSeen"]);

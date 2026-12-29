@@ -1,5 +1,6 @@
 // packages/gateway/src/llm/gemini-provider.ts
 
+import { recordOrEmpty } from "../util/json-object.ts";
 import {
   CloudLlmProvider,
   type CloudProviderOptions,
@@ -8,7 +9,6 @@ import {
 } from "./cloud-provider-base.ts";
 import {
   asJsonArray,
-  asJsonRecord,
   classifyHttpStatus,
   LlmProviderError,
   readJsonBody,
@@ -74,16 +74,16 @@ export class GeminiProvider extends CloudLlmProvider implements LlmProvider {
       );
     }
 
-    const body = asJsonRecord(await readJsonBody(resp, this.providerId));
+    const body = recordOrEmpty(await readJsonBody(resp, this.providerId));
     // CONCATENATE every part, for the same reason Anthropic's blocks are concatenated: taking
     // only [0] would silently truncate a multi-part reply.
-    const firstCandidate = asJsonRecord(asJsonArray(body["candidates"])[0]);
-    const parts = asJsonArray(asJsonRecord(firstCandidate["content"])["parts"]);
+    const firstCandidate = recordOrEmpty(asJsonArray(body["candidates"])[0]);
+    const parts = asJsonArray(recordOrEmpty(firstCandidate["content"])["parts"]);
     const text = parts
-      .map((part) => asJsonRecord(part)["text"])
+      .map((part) => recordOrEmpty(part)["text"])
       .map((t) => (typeof t === "string" ? t : ""))
       .join("");
-    const usage = asJsonRecord(body["usageMetadata"]);
+    const usage = recordOrEmpty(body["usageMetadata"]);
 
     return {
       text,

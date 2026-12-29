@@ -11,6 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import { redactSensitiveValueString } from "../audit/format-audit-payload.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import type { EngineProposal, PlannedAction, RunbookStepRef } from "./types.ts";
 
 export type IncidentLink = {
@@ -30,15 +31,9 @@ export class IncidentLinkError extends Error {
   }
 }
 
-function isPlainData(x: unknown): x is Record<string, unknown> {
-  if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
-  const proto = Object.getPrototypeOf(x) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
 /** True when `x` is exactly `{ id, version }` with data properties only (no getter, no extra key). */
 export function isIncidentLink(x: unknown): x is IncidentLink {
-  if (!isPlainData(x)) return false;
+  if (!isPlainObject(x)) return false;
   const keys = Reflect.ownKeys(x);
   if (keys.length !== 2 || !keys.includes("id") || !keys.includes("version")) return false;
   const idDesc = Object.getOwnPropertyDescriptor(x, "id");
@@ -88,7 +83,7 @@ function isBlastName(x: unknown): boolean {
 }
 
 function isBlast(x: unknown): boolean {
-  if (!isPlainData(x)) return false;
+  if (!isPlainObject(x)) return false;
   const keys = Reflect.ownKeys(x)
     .map(String)
     .sort((a, b) => Number(a > b) - Number(a < b));
@@ -113,9 +108,9 @@ function isBlast(x: unknown): boolean {
  * with a `blast` of exactly the {@link EngineProposalBlast} shape (names matching {@link BLAST_NAME_RE}).
  */
 export function assertEngineProposal(x: unknown): asserts x is EngineProposal {
-  const keys = isPlainData(x) ? Reflect.ownKeys(x) : [];
+  const keys = isPlainObject(x) ? Reflect.ownKeys(x) : [];
   const ok =
-    isPlainData(x) &&
+    isPlainObject(x) &&
     (keys.length === 2 ||
       (keys.length === 3 && Object.hasOwn(x, "blast") && isBlast(x["blast"]))) &&
     typeof x["proposalId"] === "string" &&
@@ -139,9 +134,9 @@ export const RUNBOOK_MAX_STEPS = 50;
  * reversibility }`, with a well-formed name and a step in 1..{@link RUNBOOK_MAX_STEPS} (IC6).
  */
 export function assertRunbookStep(x: unknown): asserts x is RunbookStepRef {
-  const keys = isPlainData(x) ? Reflect.ownKeys(x) : [];
+  const keys = isPlainObject(x) ? Reflect.ownKeys(x) : [];
   const base =
-    isPlainData(x) &&
+    isPlainObject(x) &&
     typeof x["runbook"] === "string" &&
     RUNBOOK_NAME_RE.test(x["runbook"]) &&
     typeof x["step"] === "number" &&

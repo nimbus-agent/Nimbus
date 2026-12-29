@@ -1,8 +1,8 @@
 // What the model may never apply: a manifest that reaches the node or binds cluster rights.
 
-import { isRecord } from "../../../util/json-object.ts";
+import { isRecord, ownValue } from "../../../util/json-object.ts";
 import { isDnsLabel, K8S_LIMITS, K8S_MODEL_REFUSALS } from "../k8s-limits.ts";
-import { loadDocuments, own, parseK8sManifest } from "./manifest-parse.ts";
+import { loadDocuments, parseK8sManifest } from "./manifest-parse.ts";
 import { manifestTextRefusal } from "./text-prescan.ts";
 
 // ---------------------------------------------------------------------------------------------
@@ -105,14 +105,14 @@ function holdsHostAccess(node: unknown, depth: number): boolean {
  * host-access setting. An input that does not parse is refused too (the scan could not run).
  */
 export function k8sModelRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  const manifest = own(input, "manifest");
-  const namespace = own(input, "namespace");
+  const manifest = ownValue(input, "manifest");
+  const namespace = ownValue(input, "namespace");
   if (manifestTextRefusal(manifest) !== undefined) return K8S_MODEL_REFUSALS.unreadable;
   // The raw documents first: ClusterRole and ClusterRoleBinding are off the kind allowlist, so the
   // full parse below would refuse them without naming the RBAC ruling.
   const docs = loadDocuments(manifest as string);
   if (docs === undefined) return K8S_MODEL_REFUSALS.unreadable;
-  const rbac = docs.some((d) => isRecord(d) && RBAC_KINDS.has(String(own(d, "kind"))));
+  const rbac = docs.some((d) => isRecord(d) && RBAC_KINDS.has(String(ownValue(d, "kind"))));
   if (rbac) return K8S_MODEL_REFUSALS.rbacKind;
   if (!isDnsLabel(namespace)) return K8S_MODEL_REFUSALS.unreadable;
   const parsed = parseK8sManifest(manifest, namespace);

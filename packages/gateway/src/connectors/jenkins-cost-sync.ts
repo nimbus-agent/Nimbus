@@ -30,13 +30,9 @@ import {
 } from "../finops/jenkins-build-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
-import {
-  type CostMonthOutcome,
-  costMonthsToFetch,
-  own,
-  runCostAccounts,
-} from "./cost-month-sync.ts";
+import { type CostMonthOutcome, costMonthsToFetch, runCostAccounts } from "./cost-month-sync.ts";
 import {
   JENKINS_COST_GAPS,
   type JenkinsConn,
@@ -242,7 +238,7 @@ export function createJenkinsCostSyncable(options: JenkinsCostSyncableOptions): 
       const recorded = prev.rates === undefined ? {} : { rates: prev.rates };
       const idle = (host: string | null, gaps: Record<string, string> = {}): SyncResult => {
         const keep = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
-          const v = host === null ? undefined : own(m, host);
+          const v = host === null ? undefined : ownValue(m, host);
           return host !== null && v !== undefined ? { [host]: v } : {};
         };
         return syncPassCursorSuccess(
@@ -267,7 +263,7 @@ export function createJenkinsCostSyncable(options: JenkinsCostSyncableOptions): 
       if (base === null)
         return idle(null, { [hostName(cred.base)]: JENKINS_COST_GAPS.insecureBase });
       const keyed = (m: Readonly<Record<string, string>>): Record<string, string> => {
-        const v = own(m, base.host);
+        const v = ownValue(m, base.host);
         return v === undefined ? {} : { [base.host]: v };
       };
       const rates: CostRates = {
@@ -315,8 +311,8 @@ export function createJenkinsCostSyncable(options: JenkinsCostSyncableOptions): 
         earliestMonth: (host) => {
           const months = costMonthsToFetch(
             nowMs,
-            own(prev.synced, host) === undefined,
-            own(prev.pending, host) ?? [],
+            ownValue(prev.synced, host) === undefined,
+            ownValue(prev.pending, host) ?? [],
           );
           // `costMonthsToFetch` lists the months newest first and always holds the current one: the last is the earliest.
           return String(months.at(-1));

@@ -7,7 +7,7 @@
 // `consent.request` frame (diff, message, paths, the prompt copy) stays under the IPC line cap is
 // measured, not assumed: `ipc/consent-diff-frame.test.ts` builds the worst combined frame.
 
-import { isPlainObject } from "./plain-object.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 
 /** The three caps (and their backstops) of a commit the gateway will prepare and show. */
 export const COMMIT_LIMITS = Object.freeze({

@@ -3,8 +3,8 @@
 // monday's answer shows the new value.
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import { beforeReplyJson } from "./connector-writes/before-select.ts";
-import { isPlainObject } from "./connector-writes/plain-object.ts";
 
 const SERVICE_PREFIX = "monday.";
 

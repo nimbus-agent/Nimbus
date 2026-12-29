@@ -361,27 +361,8 @@
       "packages/gateway/src/connectors/connector-writes/gitops-readers.ts#mlflowReadArgs"
     ],
     [
-      "packages/gateway/src/connectors/connector-writes/calendar-refusals.ts#ownLookup",
-      "packages/gateway/src/connectors/connector-writes/deploy-refusals.ts#own",
-      "packages/gateway/src/connectors/connector-writes/iac-plan-attrs.ts#own",
-      "packages/gateway/src/connectors/connector-writes/k8s-manifest/manifest-parse.ts#own",
-      "packages/gateway/src/connectors/connector-writes/kubeconfig-facts.ts#own",
-      "packages/gateway/src/connectors/connector-writes/model-write-refusals/own-lookup.ts#ownLookup",
-      "packages/gateway/src/connectors/connector-writes/model-write-refusals/remote-content-refusals.ts#own",
-      "packages/gateway/src/connectors/cost-month-sync.ts#own",
-      "packages/gateway/src/connectors/lazy-mesh/tool-map.ts#ownEntry",
-      "packages/gateway/src/connectors/trivy/trivy-mapping.ts#field",
-      "packages/gateway/src/engine/settle-shared.ts#field",
-      "packages/gateway/src/security/findings/normalize.ts#ownValue"
-    ],
-    [
       "packages/gateway/src/connectors/connector-writes/cloudzero-cost-readers.ts#idArgs",
       "packages/gateway/src/connectors/connector-writes/security.ts#keyArgs"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/cloudzero-cost-reversibility.ts#own",
-      "packages/gateway/src/connectors/connector-writes/cost-amounts.ts#ownValue",
-      "packages/gateway/src/connectors/connector-writes/kubecost-cost-reversibility.ts#own"
     ],
     [
       "packages/gateway/src/connectors/connector-writes/cloudzero-cost-rows.ts#budgetRow",
@@ -412,14 +393,6 @@
     [
       "packages/gateway/src/connectors/connector-writes/flexera-cost.ts#hasControlChar",
       "packages/gateway/src/connectors/connector-writes/kubecost-cost-reversibility.ts#hasControlChar"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/iac-plan-attrs.ts#isObj",
-      "packages/gateway/src/connectors/connector-writes/plain-object.ts#isPlainObject",
-      "packages/gateway/src/engine/incident-link.ts#isPlainData",
-      "packages/gateway/src/engine/settle-shared.ts#isRecord",
-      "packages/gateway/src/ipc/connector-rpc-handlers/user-mcp.ts#isPlainObject",
-      "packages/gateway/src/runbook/runbook-loader.ts#isTable"
     ],
     [
       "packages/gateway/src/connectors/dagster-job-mapping.ts#optionalString",
@@ -589,23 +562,12 @@
       "packages/gateway/src/platform/sandbox/net-forward-host/entry-plan.ts#normalizeHost"
     ],
     [
-      "packages/gateway/src/federation/_lib/free-busy-read.ts#parseMeta",
-      "packages/gateway/src/incident/investigate.ts#metaRecord",
-      "packages/gateway/src/index/oncall-handoff-query/tracked-items.ts#record"
-    ],
-    [
       "packages/gateway/src/finops/cost-line.ts#setTag",
       "packages/gateway/src/guard/mask-json.ts#defineKey"
     ],
     [
       "packages/gateway/src/finops/cost-series.ts#serviceFilter",
       "packages/gateway/src/finops/cost-waste-query.ts#serviceFilter"
-    ],
-    [
-      "packages/gateway/src/finops/cost-source-gaps.ts#asRecord",
-      "packages/gateway/src/ipc/media-rpc.ts#asRecord",
-      "packages/gateway/src/ipc/standing-rpc/context.ts#recordOf",
-      "packages/gateway/src/llm/provider-error.ts#asJsonRecord"
     ],
     [
       "packages/gateway/src/finops/cost-waste-query.ts#parseMeta",
@@ -620,10 +582,6 @@
     [
       "packages/gateway/src/graph/graph-populator/entities.ts#stringField",
       "packages/gateway/src/metrics/service-identity/incident-bindings.ts#stringField"
-    ],
-    [
-      "packages/gateway/src/identity/oidc-device-flow.ts#asRecord",
-      "packages/gateway/src/ipc/clip-rpc.ts#asRecord"
     ],
     [
       "packages/gateway/src/incident/lanes/binding.ts#str",
@@ -672,21 +630,12 @@
       "packages/gateway/src/mcp-sink/capture-gate/submit-support.ts#refuseUnaudited"
     ],
     [
-      "packages/gateway/src/mcp-sink/outcome-ref.ts#isRecord",
-      "packages/gateway/src/packs/pack-layer-store.ts#isActiveDoc",
-      "packages/gateway/src/util/json-object.ts#isRecord"
-    ],
-    [
       "packages/gateway/src/platform/sandbox/observe/darwin-connections.ts#isZero",
       "packages/gateway/src/platform/sandbox/observe/win32-connections.ts#isZero"
     ],
     [
       "packages/gateway/src/prreview/prreview-notes.ts#parseMeta",
       "packages/gateway/src/security/findings/finding-backfill.ts#parseMetadata"
-    ],
-    [
-      "packages/gateway/src/toolgen/toolgen-saved-store.ts#asRecord",
-      "packages/gateway/src/toolgen/toolgen-schema.ts#asRecord"
     ],
     [
       "packages/registry-format/src/author-metadata.ts#isObject",

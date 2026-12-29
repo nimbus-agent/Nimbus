@@ -5,7 +5,7 @@
  * The order of statements and of the entries in a list is kept.
  */
 import { createHash } from "node:crypto";
-import { isPlainObject } from "../connectors/connector-writes/plain-object.ts";
+import { isPlainObject } from "../util/json-object.ts";
 
 const ACTION_KEYS = new Set(["Action", "NotAction"]);
 const LIST_KEYS = new Set([...ACTION_KEYS, "Resource", "NotResource"]);

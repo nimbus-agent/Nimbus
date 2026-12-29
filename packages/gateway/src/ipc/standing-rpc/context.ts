@@ -9,6 +9,7 @@ import {
   getSuggestion,
   type StandingSuggestion,
 } from "../../standing/standing-suggestion-store.ts";
+import { recordOrEmpty } from "../../util/json-object.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 import { RpcMethodError } from "../server/rpc-error.ts";
 
@@ -30,14 +31,8 @@ export interface StandingRpcCtx {
 export const ERR = (code: string, message: string): RpcMethodError =>
   new RpcMethodError(-32001, message, { code });
 
-export function recordOf(params: unknown): Record<string, unknown> {
-  return typeof params === "object" && params !== null && !Array.isArray(params)
-    ? (params as Record<string, unknown>)
-    : {};
-}
-
 export function idOf(params: unknown): string {
-  const id = recordOf(params)["id"];
+  const id = recordOrEmpty(params)["id"];
   if (typeof id !== "string" || !/^sr_[0-9a-f]{16}$/.test(id)) {
     throw ERR("ERR_STANDING_BAD_ID", "id must be a rule id such as sr_0123456789abcdef");
   }

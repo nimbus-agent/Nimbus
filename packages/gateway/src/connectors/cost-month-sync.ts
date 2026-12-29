@@ -6,6 +6,7 @@
 // (`finops/cost-source-gaps.ts`) carries the gaps, the last sync day and the pending months. Cursor maps are read
 // as OWN properties (an org may be named `constructor`).
 import type { CostSyncCursor } from "../finops/cost-source-gaps.ts";
+import { ownValue } from "../util/json-object.ts";
 
 export const RESTATEMENT_DAYS = 5;
 
@@ -29,11 +30,6 @@ export type CostMonthOutcome =
   | { readonly kind: "month_gap"; readonly reason: string }
   /** A transient failure: no write; the earlier gap (if any) is kept; the month stays pending. */
   | { readonly kind: "retry" };
-
-/** An entry of a cursor map, read as an OWN property. */
-export function own<T>(map: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(map, key) ? map[key] : undefined;
-}
 
 /** The required months at `nowMs` (`YYYY-MM`, the current first). */
 export function requiredCostMonths(nowMs: number, firstSync: boolean): string[] {
@@ -121,7 +117,7 @@ export async function runCostAccounts(
   const synced: Record<string, string> = {};
   const pending: Record<string, string[]> = {};
   for (const a of accounts) {
-    const day = own(prev.synced, a);
+    const day = ownValue(prev.synced, a);
     if (day !== undefined) synced[a] = day;
   }
   const today = new Date(nowMs).toISOString().slice(0, 10);
@@ -130,14 +126,14 @@ export async function runCostAccounts(
   for (const account of accounts) {
     const months = costMonthsToFetch(
       nowMs,
-      own(synced, account) === undefined,
-      own(prev.pending, account) ?? [],
+      ownValue(synced, account) === undefined,
+      ownValue(prev.pending, account) ?? [],
     );
     const run = await fetchAccountMonths(account, months, fetchMonth); // NOSONAR S9382: one account at a time through the vendor's rate limiter
     lines += run.lines;
     bytes += run.bytes;
     if (run.unfinished.length > 0) pending[account] = run.unfinished;
-    const earlierGap = own(prev.gaps, account);
+    const earlierGap = ownValue(prev.gaps, account);
     const shown = run.gap ?? run.monthGap ?? (run.retried ? (earlierGap ?? null) : null);
     if (shown !== null) gaps[account] = shown;
     // The account was read (an unreadable MONTH does not change that); the months it missed are pending, not lost.

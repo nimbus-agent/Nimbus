@@ -4,7 +4,8 @@
 
 import type { CostLine } from "../finops/cost-line.ts";
 import type { SyncContext } from "../sync/types.ts";
-import { type CostMonthOutcome, own } from "./cost-month-sync.ts";
+import { ownValue } from "../util/json-object.ts";
+import type { CostMonthOutcome } from "./cost-month-sync.ts";
 import { type CostMonthTarget, keepAccounts, replaceCostMonth } from "./cost-sync-state.ts";
 import { nextScanDay, scanDue } from "./gcp-billing-rescan.ts";
 
@@ -25,7 +26,7 @@ export function failedScansOf(
 
 /** The working record of one account, created on first use. */
 export function scansOfAccount(all: FailedScans, account: string): Record<string, string> {
-  const held = own(all, account) ?? {};
+  const held = ownValue(all, account) ?? {};
   all[account] = held;
   return held;
 }

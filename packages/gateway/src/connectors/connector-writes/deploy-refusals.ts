@@ -1,4 +1,6 @@
 // packages/gateway/src/connectors/connector-writes/deploy-refusals.ts
+
+import { ownValue } from "../../util/json-object.ts";
 // The model-door refusals of the D3b deploy and mobile-release writes (owner rulings OR-D3-1..3).
 // Pure and input-only, with fixed texts that echo nothing. MODEL door only: the owner's own doors
 // (the CLI's `connector call`, the desktop) are not restricted, and the MCP act door denies all
@@ -24,17 +26,13 @@ const TESTFLIGHT_ROW = "testflight_build_distribute";
 const NETLIFY_ROW = "netlify_build_trigger";
 const FIREBASE_ROW = "firebase_app_distribution_distribute";
 
-function own(input: Readonly<Record<string, unknown>>, key: string): unknown {
-  return Object.hasOwn(input, key) ? input[key] : undefined;
-}
-
 /**
  * Netlify: the connector refuses "neither or both of `branch` and `production`" only AFTER the
  * owner's prompt. The model door refuses it before. `production` may only be the literal `true`.
  */
 function netlifyRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  const branch = own(input, "branch");
-  const production = own(input, "production");
+  const branch = ownValue(input, "branch");
+  const production = ownValue(input, "production");
   if (production !== undefined && production !== true) return NETLIFY_BRANCH_OR_PRODUCTION_REFUSAL;
   const branchSet = branch !== undefined;
   const productionSet = production === true;
@@ -46,7 +44,7 @@ function netlifyRefusal(input: Readonly<Record<string, unknown>>): string | unde
  * is refused, a non-list included (fail closed).
  */
 function firebaseRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  const emails = own(input, "testerEmails");
+  const emails = ownValue(input, "testerEmails");
   if (emails === undefined) return undefined;
   return Array.isArray(emails) && emails.length === 0 ? undefined : FIREBASE_TESTER_EMAIL_REFUSAL;
 }
@@ -57,7 +55,7 @@ function firebaseRefusal(input: Readonly<Record<string, unknown>>): string | und
  * closes the read-to-dispatch window the before-reader guard leaves; the model may not set it.
  */
 function testflightRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  const allow = own(input, "allowPublicLink");
+  const allow = ownValue(input, "allowPublicLink");
   return allow === undefined || allow === false ? undefined : TESTFLIGHT_ALLOW_PUBLIC_LINK_REFUSAL;
 }
 

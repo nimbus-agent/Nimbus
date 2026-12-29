@@ -7,7 +7,7 @@
 // saw) and the connector's own log instead of by storing the template. Beside `audit-files.ts`,
 // which does the same for the commit writes' file text.
 import { createHash } from "node:crypto";
-import { isPlainObject } from "../connectors/connector-writes/preview.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import type { PlannedAction } from "./types.ts";
 
 /**

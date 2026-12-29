@@ -21,8 +21,7 @@
  * Both are pure over injected operations (no dispatch, no executor) and refuse with a fixed
  * {@link PREPARE_REFUSALS} reason on every mismatch. They self-clean on a refusal: nothing a
  * refused plan left on disk lingers. The runtime capabilities that call them reach the gate through
- * {@link BoundWriteCapabilities} on the dispatcher (round-2 fix 1): this file defines the type and
- * wires nothing.
+ * {@link BoundWriteCapabilities} on the dispatcher; this file wires nothing.
  *
  * The only filesystem calls on a plan file are in this module (static rule D42(h), planned).
  */
@@ -62,7 +61,8 @@ export type {
   SettledWrite,
 } from "./bound-write-capabilities.ts";
 
-import { field, isRecord, refuse } from "./settle-shared.ts";
+import { isPlainObject, ownValue } from "../util/json-object.ts";
+import { refuse } from "./settle-shared.ts";
 
 // ---------------------------------------------------------------------------------------------
 // The filesystem, injected.
@@ -191,10 +191,10 @@ interface PlanReply {
 
 /** The plan child's reply, by shape alone. Anything else it said is not read. */
 function readPlanReply(reply: unknown, name: string): PlanReply {
-  if (!isRecord(reply)) throw refuse(PREPARE_REFUSALS.unbound);
-  const planId = field(reply, "planId");
-  const planFile = field(reply, "planFile");
-  const hasChanges = field(reply, "hasChanges");
+  if (!isPlainObject(reply)) throw refuse(PREPARE_REFUSALS.unbound);
+  const planId = ownValue(reply, "planId");
+  const planFile = ownValue(reply, "planFile");
+  const hasChanges = ownValue(reply, "hasChanges");
   if (typeof planId !== "string" || !PLAN_ID.test(planId)) throw refuse(PREPARE_REFUSALS.unbound);
   if (typeof planFile !== "string" || typeof hasChanges !== "boolean") {
     throw refuse(PREPARE_REFUSALS.unbound);
@@ -258,12 +258,12 @@ async function showPlan(
   maxJson: number,
 ): Promise<unknown> {
   const shown = await ops.show({ workingDirectory, planFile });
-  if (!isRecord(shown)) throw refuse(PREPARE_REFUSALS.unbound);
-  const reported = field(shown, "planSha256");
+  if (!isPlainObject(shown)) throw refuse(PREPARE_REFUSALS.unbound);
+  const reported = ownValue(shown, "planSha256");
   if (typeof reported !== "string" || !sha256HexEqualConstantTime(reported, planSha256)) {
     throw refuse(PREPARE_REFUSALS.unbound);
   }
-  const planJson = field(shown, "planJson");
+  const planJson = ownValue(shown, "planJson");
   if (typeof planJson !== "string" || Buffer.byteLength(planJson, "utf8") > maxJson) {
     throw refuse(PREPARE_REFUSALS.unshowable);
   }
@@ -380,13 +380,13 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function readChange(v: unknown): CfnChange {
-  if (!isRecord(v)) throw refuse(PREPARE_REFUSALS.unshowable);
-  const action = field(v, "action");
-  const logicalId = field(v, "logicalId");
-  const resourceType = field(v, "resourceType");
-  const replacement = field(v, "replacement");
-  const scope = stringList(field(v, "scope"));
-  const physicalId = field(v, "physicalId");
+  if (!isPlainObject(v)) throw refuse(PREPARE_REFUSALS.unshowable);
+  const action = ownValue(v, "action");
+  const logicalId = ownValue(v, "logicalId");
+  const resourceType = ownValue(v, "resourceType");
+  const replacement = ownValue(v, "replacement");
+  const scope = stringList(ownValue(v, "scope"));
+  const physicalId = ownValue(v, "physicalId");
   if (
     typeof action !== "string" ||
     typeof logicalId !== "string" ||
@@ -421,23 +421,23 @@ export function settleCfnChangeSet(
   limits: CfnSettleLimits = {},
 ): SettledWrite {
   const { input, reply } = req;
-  const stackName = field(input, "stackName");
-  const templateBody = field(input, "templateBody");
+  const stackName = ownValue(input, "stackName");
+  const templateBody = ownValue(input, "templateBody");
   if (typeof stackName !== "string" || typeof templateBody !== "string") {
     throw refuse(PREPARE_REFUSALS.unbound);
   }
-  if (!isRecord(reply)) throw refuse(PREPARE_REFUSALS.unbound);
+  if (!isPlainObject(reply)) throw refuse(PREPARE_REFUSALS.unbound);
   const templateBytes = Buffer.byteLength(templateBody, "utf8");
   const templateSha256 = createHash("sha256").update(templateBody, "utf8").digest("hex");
 
-  const replyTemplate = field(reply, "templateSha256");
-  const name = field(reply, "changeSetName");
-  const id = field(reply, "changeSetId");
-  const type = field(reply, "changeSetType");
-  const replyCaps = stringList(field(reply, "capabilities"));
-  const wantCaps = stringList(field(input, "capabilities") ?? []);
+  const replyTemplate = ownValue(reply, "templateSha256");
+  const name = ownValue(reply, "changeSetName");
+  const id = ownValue(reply, "changeSetId");
+  const type = ownValue(reply, "changeSetType");
+  const replyCaps = stringList(ownValue(reply, "capabilities"));
+  const wantCaps = stringList(ownValue(input, "capabilities") ?? []);
   if (
-    field(reply, "stackName") !== stackName ||
+    ownValue(reply, "stackName") !== stackName ||
     typeof replyTemplate !== "string" ||
     !sha256HexEqualConstantTime(replyTemplate, templateSha256) ||
     typeof name !== "string" ||
@@ -455,7 +455,7 @@ export function settleCfnChangeSet(
   if (arn?.[3] !== name) throw refuse(PREPARE_REFUSALS.unbound);
   const [, region, account] = arn;
 
-  const rawChanges = field(reply, "changes");
+  const rawChanges = ownValue(reply, "changes");
   const maxChanges = limits.maxChanges ?? IAC_LIMITS.maxChanges;
   if (!Array.isArray(rawChanges) || rawChanges.length > maxChanges) {
     throw refuse(PREPARE_REFUSALS.unshowable);

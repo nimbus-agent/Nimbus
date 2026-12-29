@@ -5,6 +5,7 @@
 // and on the name for a create, which has no reader and is never offered (`model-offerable.ts`).
 // An update is undone by the same tool; Datadog cannot restore a deleted budget.
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { ownValueOfAny } from "../../util/json-object.ts";
 import { arrayAt, stringAt } from "./before-select.ts";
 import { confirmedCostRow } from "./confirmed-cost-row.ts";
 import {
@@ -13,7 +14,6 @@ import {
   budgetUpdateUndo,
   leftOut,
   numberAt,
-  ownValue,
   type StoredAmounts,
 } from "./cost-amounts.ts";
 import { budgetIdArgs, budgetReader, UNCHANGED } from "./cost-budget-writes.ts";
@@ -22,7 +22,7 @@ import { type ConnectorWriteRow, textField } from "./types.ts";
 
 /** The tags of an entry in one order, or undefined when they are not text. None is the same as `{}`. */
 function tagPairs(entry: unknown): readonly (readonly [string, string])[] | undefined {
-  const tags = ownValue(entry, "tags") === undefined ? {} : ownValue(entry, "tags");
+  const tags = ownValueOfAny(entry, "tags") === undefined ? {} : ownValueOfAny(entry, "tags");
   if (typeof tags !== "object" || tags === null || Array.isArray(tags)) return undefined;
   const pairs: [string, string][] = [];
   for (const [key, value] of Object.entries(tags)) {

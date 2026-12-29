@@ -1,6 +1,7 @@
 /** Pure normalization helpers for security findings (Phase 12). */
 
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
+import { ownValue } from "../../util/json-object.ts";
 
 export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
 export type FindingStatus = "open" | "resolved" | "suppressed";
@@ -30,11 +31,6 @@ export function normalizeSeverity(source: FindingSource, raw: unknown): FindingS
   const key = raw.trim().toLowerCase();
   const table = source === "sonarqube" ? SONAR_SEVERITY : GENERIC_SEVERITY;
   return ownValue(table, key) ?? null;
-}
-
-// A lookup that ignores inherited keys: `constructor` or `__proto__` must miss, not return Object members.
-function ownValue<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
 function lower(v: unknown): string {

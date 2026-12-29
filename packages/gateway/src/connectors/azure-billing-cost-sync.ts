@@ -18,6 +18,7 @@ import {
 } from "../finops/cost-source-gaps.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import {
   type AzureFetch,
   azureCredentialsFor,
@@ -35,7 +36,7 @@ import {
 } from "./azure-billing-export.ts";
 import { runAzureQuery } from "./azure-billing-query-run.ts";
 import { writeExportedMonth } from "./cost-export-month.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import {
   idleCostSync,
   keepAccounts,
@@ -177,9 +178,10 @@ export function createAzureBillingCostSyncable(options: AzureBillingCostSyncable
       // The earlier query scopes stay recorded until the export has a clean run (every month it needs written).
       const here = exportKey(exportAt);
       const clean =
-        own(run.cursor.pending, here) === undefined && own(run.cursor.gaps, here) === undefined;
+        ownValue(run.cursor.pending, here) === undefined &&
+        ownValue(run.cursor.gaps, here) === undefined;
       const synced = { ...run.cursor.synced };
-      if (!clean) for (const k of oldScopes) synced[k] = own(prev.synced, k) ?? EPOCH_DAY;
+      if (!clean) for (const k of oldScopes) synced[k] = ownValue(prev.synced, k) ?? EPOCH_DAY;
       return syncPassCursorSuccess(
         t0,
         run.bytes,

@@ -1,7 +1,8 @@
 // What a monday.com write's prompt shows of the item or board as it is now, and, for the three
 // writes that replace a column's value, what the write must still find after the owner's answer.
+
+import { isPlainObject } from "../../util/json-object.ts";
 import { arrayAt, beforeReplyJson, requiredStringAt, stringAt } from "./before-select.ts";
-import { isPlainObject } from "./plain-object.ts";
 import type { BeforeStateField, BeforeStateReader } from "./types.ts";
 
 type Picked = Readonly<Record<string, unknown>>;

@@ -9,6 +9,8 @@
 // capture holds. The budget's type and its alert actions are never part of the undo: the update
 // cannot change the one and never touches the other. The create has no entry (unknown, like
 // `vantage_budget_create`): it has no before reader. The delete is irreversible.
+
+import { ownValueOfAny } from "../../util/json-object.ts";
 import { beforeReplyJson, stringAt } from "./before-select.ts";
 import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
@@ -33,9 +35,6 @@ function hasControlChar(s: string): boolean {
   }
   return false;
 }
-
-const own = (j: unknown, key: string): unknown =>
-  typeof j === "object" && j !== null && Object.hasOwn(j, key) ? Reflect.get(j, key) : undefined;
 
 /** The read's workloads as the update takes them, or undefined when the schema would refuse them. */
 function valuesOf(v: unknown): Record<string, string[]> | undefined {
@@ -71,11 +70,11 @@ const BUDGET_CAPTURES: BeforeCaptures = {
   pick(reply) {
     const j = beforeReplyJson(reply);
     const name = stringAt(j, ["name"])?.trim();
-    const values = valuesOf(own(j, "values"));
-    const period = own(j, "period");
+    const values = valuesOf(ownValueOfAny(j, "values"));
+    const period = ownValueOfAny(j, "period");
     const interval = period === "weekly" || period === "monthly" ? period : undefined;
-    const intervalDay = dayOf(own(j, "intervalDay"), interval);
-    const limit = own(j, "limit");
+    const intervalDay = dayOf(ownValueOfAny(j, "intervalDay"), interval);
+    const limit = ownValueOfAny(j, "limit");
     return {
       name: name !== undefined && name.length >= 1 && name.length <= 255 ? keep(name) : NONE,
       values: values === undefined ? NONE : keep(values),

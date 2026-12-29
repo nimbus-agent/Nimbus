@@ -21,13 +21,14 @@ import {
 } from "../finops/databricks-usage-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import { databricksHost } from "./_lib/databricks-host.ts";
 import {
   type DatabricksCall,
   type DatabricksDeps,
   runDatabricksStatement,
 } from "./_lib/databricks-sql.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import {
   backedOffStatement,
   type FailedScans,
@@ -170,7 +171,7 @@ const WORDS = { vendor: "Databricks", spends: "warehouse time" };
 
 async function syncMonth(m: MonthDeps, host: string, month: string): Promise<CostMonthOutcome> {
   const failed = scansOfAccount(m.failedScan, host);
-  const failedDay = own(failed, month);
+  const failedDay = ownValue(failed, month);
   const waiting = backedOffStatement(failedDay, month, m.today);
   if (waiting !== null) return waiting;
   const end = snowflakeUsageEndDay(month, m.nowMs);

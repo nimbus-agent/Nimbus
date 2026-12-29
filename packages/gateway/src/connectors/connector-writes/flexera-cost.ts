@@ -7,6 +7,8 @@
 // - the recommendation status as CloudZero's: Wave 3, read first by `flexera_recommendation_get`,
 //   offered, and undone by the same tool with the status and snooze date read before. The connector
 //   does not return the earlier reason, so an undo does not set it back.
+
+import { ownValueOfAny } from "../../util/json-object.ts";
 import {
   arrayAt,
   type BeforePicked,
@@ -24,7 +26,6 @@ import {
   budgetUpdateUndo,
   leftOut,
   numberAt,
-  ownValue,
   type StoredAmounts,
 } from "./cost-amounts.ts";
 import { changedTo } from "./cost-budget-fields.ts";
@@ -79,7 +80,7 @@ function storedAmounts(reply: unknown): StoredAmounts {
 
 const BUDGET_READER = budgetReader("flexera_budget_get", {
   about: (j) => {
-    const filter = ownValue(j, "filter");
+    const filter = ownValueOfAny(j, "filter");
     return [
       ["Cost compared", stringAt(j, ["metric"])],
       ["Split by", listAt(j, ["dimensions"])],
@@ -167,7 +168,7 @@ const STATUS_UNDO: CostReversibilityEntry = {
     pick(reply, picked) {
       const j = replyOf(reply, picked["recommendationId"], "recommendation");
       const status = stringAt(j, ["status"]);
-      const date = ownValue(j, "snoozedUntil") ?? null;
+      const date = ownValueOfAny(j, "snoozedUntil") ?? null;
       const until = snoozedDay(status, date);
       return {
         status: status !== undefined && SETTABLE.has(status) ? keep(status) : NONE,

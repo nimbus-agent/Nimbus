@@ -21,3 +21,27 @@ export function parseJsonObject(raw: string | null): Record<string, unknown> | n
     return null;
   }
 }
+
+/** `v` when {@link isRecord} holds, else an empty record: every field of it reads as absent. */
+export function recordOrEmpty(v: unknown): Record<string, unknown> {
+  return isRecord(v) ? v : {};
+}
+
+/** A plain object (prototype `Object.prototype` or `null`): not an array, class instance or box. */
+export function isPlainObject(v: unknown): v is Record<string, unknown> {
+  if (!isRecord(v)) return false;
+  const proto: unknown = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+/** An OWN entry of `table`, never one its prototype holds (`constructor`, `toString`): keys come from outside. */
+export function ownValue<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+/** {@link ownValue} of a value that may be no object at all; an array counts as one here. */
+export function ownValueOfAny(v: unknown, key: string): unknown {
+  return typeof v === "object" && v !== null && Object.hasOwn(v, key)
+    ? Reflect.get(v, key)
+    : undefined;
+}

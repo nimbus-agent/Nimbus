@@ -7,7 +7,8 @@
  */
 
 import { errorText } from "../util/error-text.ts";
-import { asJsonArray, asJsonRecord } from "./provider-error.ts";
+import { recordOrEmpty } from "../util/json-object.ts";
+import { asJsonArray } from "./provider-error.ts";
 
 /** Ends the wait for a server that says nothing. Ollama gives up a load that stands still by itself. */
 const LOAD_LIMIT_MS = 300_000;
@@ -22,8 +23,8 @@ const MAX_REASON_CHARS = 300;
 export async function ollamaModelsInMemory(baseUrl: string): Promise<string[]> {
   const resp = await fetch(`${baseUrl}/api/ps`, { signal: AbortSignal.timeout(LIST_LIMIT_MS) });
   if (!resp.ok) throw new Error(`Ollama ps HTTP ${resp.status}`);
-  return asJsonArray(asJsonRecord(await resp.json())["models"])
-    .map((model) => asJsonRecord(model)["name"])
+  return asJsonArray(recordOrEmpty(await resp.json())["models"])
+    .map((model) => recordOrEmpty(model)["name"])
     .filter((name): name is string => typeof name === "string");
 }
 
@@ -105,7 +106,7 @@ async function postWithoutPrompt(
 
 /** Ollama's own reason, for example that the model needs more memory than there is. */
 async function reasonOf(resp: Response): Promise<string> {
-  const reason = asJsonRecord(await resp.json().catch(() => undefined))["error"];
+  const reason = recordOrEmpty(await resp.json().catch(() => undefined))["error"];
   return typeof reason === "string" && reason !== ""
     ? reason.slice(0, MAX_REASON_CHARS)
     : `HTTP ${resp.status}`;

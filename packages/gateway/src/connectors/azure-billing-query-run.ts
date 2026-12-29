@@ -4,6 +4,7 @@
 import type { CostLine } from "../finops/cost-line.ts";
 import type { CostSyncCursor } from "../finops/cost-source-gaps.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import type { AzureFetch, AzureTokenSource } from "./_lib/azure-token.ts";
 import { AZURE_COST_PROVIDER } from "./azure-billing-export.ts";
 import {
@@ -11,12 +12,7 @@ import {
   azureQueryClient,
   readAzureQueryMonth,
 } from "./azure-cost-query.ts";
-import {
-  type CostMonthOutcome,
-  type CostSyncRun,
-  own,
-  runCostAccounts,
-} from "./cost-month-sync.ts";
+import { type CostMonthOutcome, type CostSyncRun, runCostAccounts } from "./cost-month-sync.ts";
 
 /** The last UTC day of `month` (`YYYY-MM`) that is not after `today` (`YYYY-MM-DD`). */
 export function lastQueryDay(month: string, today: string): string {
@@ -86,7 +82,7 @@ export async function runAzureQuery(input: AzureQueryRunInput): Promise<CostSync
     const key = `${scope}|${month}`;
     const days =
       month === today.slice(0, 7) ? AZURE_EMPTY_RETRY_DAYS.current : AZURE_EMPTY_RETRY_DAYS.past;
-    const last = own(input.prev.emptyScan ?? {}, key);
+    const last = ownValue(input.prev.emptyScan ?? {}, key);
     // A month whose last answer was empty is not asked again until the interval has passed (no QPU spent).
     if (last !== undefined && input.nowMs - Date.parse(`${last}T00:00:00Z`) < days * DAY_MS) {
       emptyScan[key] = last;

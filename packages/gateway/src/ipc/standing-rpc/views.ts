@@ -6,8 +6,9 @@ import { listFires, ruleState } from "../../standing/standing-rule-store.ts";
 import { windowLabel } from "../../standing/standing-rule-text.ts";
 import type { StandingRule } from "../../standing/standing-rule-types.ts";
 import type { StandingSuggestion } from "../../standing/standing-suggestion-store.ts";
+import { recordOrEmpty } from "../../util/json-object.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
-import { idOf, recordOf, requireRule, type StandingRpcCtx } from "./context.ts";
+import { idOf, requireRule, type StandingRpcCtx } from "./context.ts";
 
 /** What `list` and `show` return for one rule: the stored row plus its current state. */
 export function viewOf(db: Database, rule: StandingRule, now: number): Record<string, unknown> {
@@ -99,7 +100,7 @@ function auditRowsByFire(db: Database): Map<string, AuditRef> {
 }
 
 export function firesOf(ctx: StandingRpcCtx, params: unknown): Record<string, unknown> {
-  const raw = recordOf(params)["id"];
+  const raw = recordOrEmpty(params)["id"];
   const ruleId = raw === undefined ? undefined : idOf(params);
   if (ruleId !== undefined) requireRule(ctx.db, ruleId);
   const audits = auditRowsByFire(ctx.db);

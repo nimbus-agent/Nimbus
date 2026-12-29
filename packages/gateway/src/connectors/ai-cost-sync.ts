@@ -17,8 +17,8 @@ import { decodeCostSyncCursor, encodeCostSyncCursor } from "../finops/cost-sourc
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Provider } from "../sync/rate-limiter.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import { isRecord } from "../util/json-object.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { isRecord, ownValue } from "../util/json-object.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import { penaliseForRetryAfter } from "./retry-after.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -228,9 +228,9 @@ export function createAiCostSyncable(
       if (key === "") {
         // No key stored: nothing is fetched and no gap is left behind, but unfinished months stay pending (a key
         // removed after the scheduler's configured check must not forget them).
-        const day = own(prev.synced, vendor.account);
+        const day = ownValue(prev.synced, vendor.account);
         const synced = day === undefined ? {} : { [vendor.account]: day };
-        const months = own(prev.pending, vendor.account);
+        const months = ownValue(prev.pending, vendor.account);
         const pending = months === undefined ? {} : { [vendor.account]: [...months] };
         const idle = encodeCostSyncCursor(vendor.cursorPrefix, { gaps: {}, synced, pending });
         return syncPassCursorSuccess(t0, 0, idle, 0);

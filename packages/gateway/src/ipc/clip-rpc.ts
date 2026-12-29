@@ -10,6 +10,7 @@ import {
 import type { PairingWindowController } from "../clips/pairing-window.ts";
 import { buildItemListSql } from "../index/item-list-query.ts";
 import { deleteItemByPrimaryKey } from "../index/item-store.ts";
+import { recordOrEmpty } from "../util/json-object.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
@@ -57,10 +58,6 @@ export interface ClipListEntry {
    * disclosed that the index held less than it advertised.
    */
   readonly sourceWordCount?: number;
-}
-
-function asRecord(p: unknown): Record<string, unknown> {
-  return p !== null && typeof p === "object" ? (p as Record<string, unknown>) : {};
 }
 
 function clampLimit(raw: unknown): number {
@@ -187,7 +184,7 @@ function readScopes(v: unknown): readonly ApiScope[] {
 }
 
 function handleClipPair(params: unknown, deps: ClipRpcDeps): unknown {
-  const rec = asRecord(params);
+  const rec = recordOrEmpty(params);
   // Random suffix, NOT a memory-only counter: a counter resets to 0 on gateway restart and a
   // fresh "device-1" would overwrite an existing "device-1" token in the Vault map.
   const label =
@@ -214,7 +211,7 @@ async function handleClipStatus(_params: unknown, deps: ClipRpcDeps): Promise<un
 }
 
 async function handleClipScopes(params: unknown, deps: ClipRpcDeps): Promise<unknown> {
-  const rec = asRecord(params);
+  const rec = recordOrEmpty(params);
   const label = typeof rec["label"] === "string" ? (rec["label"] as string) : "";
   // Validate BEFORE the empty-label short-circuit: an invalid scope list must throw regardless of
   // whether the label happens to be well-formed. The RPC's behaviour must not depend on the caller
@@ -226,7 +223,7 @@ async function handleClipScopes(params: unknown, deps: ClipRpcDeps): Promise<unk
 }
 
 async function handleClipRevoke(params: unknown, deps: ClipRpcDeps): Promise<unknown> {
-  const rec = asRecord(params);
+  const rec = recordOrEmpty(params);
   const label = typeof rec["label"] === "string" ? (rec["label"] as string) : "";
   if (label === "") return { revoked: 0 };
   const revoked = await revokeClipToken(deps.vault, label);
@@ -235,7 +232,7 @@ async function handleClipRevoke(params: unknown, deps: ClipRpcDeps): Promise<unk
 
 function handleClipList(params: unknown, deps: ClipRpcDeps): unknown {
   if (deps.db === undefined) return { clips: [] };
-  const rec = asRecord(params);
+  const rec = recordOrEmpty(params);
   const limit = clampLimit(rec["limit"]);
   const tag =
     typeof rec["tag"] === "string" && rec["tag"].length > 0 ? (rec["tag"] as string) : undefined;
@@ -246,7 +243,7 @@ function handleClipDelete(params: unknown, deps: ClipRpcDeps): unknown {
   // Do NOT fail-soft to a false success here: a delete that can't reach the index must not
   // report "Deleted 0" (which reads as "nothing matched"). Surface it (spec Error handling).
   if (deps.db === undefined) throw new Error("Clip index unavailable.");
-  const rec = asRecord(params);
+  const rec = recordOrEmpty(params);
   const ids = resolveClipIdsToDelete(deps.db, rec);
   if (rec["dryRun"] === true) {
     return { deleted: 0, matched: ids.length };

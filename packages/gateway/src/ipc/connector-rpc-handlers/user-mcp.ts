@@ -29,6 +29,7 @@ import {
 import type { ToolExecutor } from "../../engine/executor.ts";
 import type { ActionResult } from "../../engine/types.ts";
 import { ExtensionRunGrantError } from "../../extensions/run-grant-error.ts";
+import { isPlainObject } from "../../util/json-object.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 
 export interface UserMcpToolListing {
@@ -52,12 +53,6 @@ function withheldTools(
     if (v.state === "new" || v.state === "changed") out.set(v.tool, v.state);
   }
   return out;
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const proto: unknown = Object.getPrototypeOf(v);
-  return proto === Object.prototype || proto === null;
 }
 
 /** A zod schema (v4 carries `_zod`; a v3 schema from another copy carries `_def`). */

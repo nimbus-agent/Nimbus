@@ -17,6 +17,7 @@ import { RUNBOOK_MAX_STEPS, RUNBOOK_NAME_RE } from "../engine/incident-link.ts";
 import { isTriggerService } from "../incident/trigger-sources.ts";
 import { isReadOnlyToolId } from "../share/read-tool-registry.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import { untypedPlaceholder } from "./runbook-interpolate.ts";
 import type {
   Runbook,
@@ -75,12 +76,6 @@ function refuse(reason: string): never {
   throw new RunbookRefusal(reason);
 }
 
-function isTable(x: unknown): x is Record<string, unknown> {
-  if (typeof x !== "object" || x === null || Array.isArray(x)) return false;
-  const proto = Object.getPrototypeOf(x) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
 function onlyKeys(where: string, t: Record<string, unknown>, allowed: readonly string[]): void {
   for (const k of Object.keys(t)) {
     if (APPROVAL_KEYS.has(k)) {
@@ -112,7 +107,7 @@ function stringList(where: string, v: unknown, re: RegExp): string[] {
 
 function parseMatch(v: unknown): RunbookMatch {
   if (v === undefined) return { services: [], sources: [], title: null };
-  if (!isTable(v)) refuse("match must be a table");
+  if (!isPlainObject(v)) refuse("match must be a table");
   onlyKeys("match", v, ["services", "sources", "title"]);
   const services = stringList("match.services", v["services"], SERVICE_ID_RE);
   const sources = stringList("match.sources", v["sources"], SERVICE_ID_RE);
@@ -134,7 +129,7 @@ function plainParam(where: string, v: unknown, depth: number): RunbookParam {
     refuse(`${where}: nested more than ${String(PARAMS_MAX_DEPTH)} deep`);
   if (Array.isArray(v))
     return v.map((x: unknown, i) => plainParam(`${where}[${String(i)}]`, x, depth + 1));
-  if (isTable(v)) {
+  if (isPlainObject(v)) {
     const out: Record<string, RunbookParam> = {};
     for (const [k, x] of Object.entries(v)) {
       if (APPROVAL_KEYS.has(k) && depth === 0) {
@@ -150,7 +145,7 @@ function plainParam(where: string, v: unknown, depth: number): RunbookParam {
 
 function parseParams(where: string, v: unknown): RunbookParams {
   if (v === undefined) return {};
-  if (!isTable(v)) refuse(`${where} must be a table`);
+  if (!isPlainObject(v)) refuse(`${where} must be a table`);
   const params = plainParam(where, v, 0) as RunbookParams;
   if (Buffer.byteLength(JSON.stringify(params), "utf8") > RUNBOOK_PARAMS_MAX_BYTES) {
     refuse(`${where} is longer than ${String(RUNBOOK_PARAMS_MAX_BYTES)} bytes`);
@@ -171,7 +166,7 @@ function actionRow(where: string, tool: string, rows: readonly ConnectorWriteRow
 
 function parseStep(i: number, v: unknown, rows: readonly ConnectorWriteRow[]): RunbookStep {
   const where = `steps[${String(i + 1)}]`;
-  if (!isTable(v)) refuse(`${where} must be a table`);
+  if (!isPlainObject(v)) refuse(`${where} must be a table`);
   const kind = v["kind"];
   if (kind === "check") {
     onlyKeys(where, v, ["kind", "text"]);
@@ -266,7 +261,7 @@ export function parseRunbookText(
   } catch {
     refuse("the file is not valid TOML");
   }
-  if (!isTable(raw)) refuse("the file must be a TOML table");
+  if (!isPlainObject(raw)) refuse("the file must be a TOML table");
   onlyKeys("runbook", raw, ["name", "description", "match", "steps"]);
   const stem = file.replace(/\.toml$/u, "");
   const name = raw["name"] === undefined ? stem : raw["name"];

@@ -1,13 +1,13 @@
 // The scan of model-written bodies for content that loads from elsewhere when the body is opened: which rows,
 // which field, read as which format. `../model-write-refusals.ts` runs it in its own order.
 
+import { ownValue } from "../../../util/json-object.ts";
 import { nestedTextRefuses } from "../nested-text-refusals.ts";
 import {
   driveContentFormats,
   type RemoteContentFormat,
   remoteContentIn,
 } from "../remote-content.ts";
-import { ownLookup } from "./own-lookup.ts";
 import {
   htmlUnlessText,
   OPTIONAL,
@@ -69,10 +69,6 @@ interface RemoteContentScan {
   readonly formats: (input: Readonly<Record<string, unknown>>) => readonly RemoteContentFormat[];
 }
 
-function own(input: Readonly<Record<string, unknown>>, key: string): unknown {
-  return Object.hasOwn(input, key) ? input[key] : undefined;
-}
-
 /**
  * Rows 1, 10, 11 and 12: `format` unless `contentType` is absent or exactly `"text"` (W4; the
  * connectors send HTML only for `"html"`, so anything else present scans, fail closed).
@@ -90,7 +86,7 @@ function htmlFormatsUnlessText(
 export function driveMarkupFormats(
   input: Readonly<Record<string, unknown>>,
 ): readonly RemoteContentFormat[] {
-  return driveContentFormats(own(input, "mimeType"), own(input, "name"));
+  return driveContentFormats(ownValue(input, "mimeType"), ownValue(input, "name"));
 }
 
 const always = (format: RemoteContentFormat) => (): readonly RemoteContentFormat[] => [format];
@@ -142,7 +138,7 @@ export function remoteContentScannedRows(): readonly string[] {
 
 /** The input key the remote-content rule scans for `toolId` (read-only, for its tripwire). */
 export function remoteContentScannedKeys(toolId: string): readonly string[] {
-  const scan = ownLookup(REMOTE_CONTENT_SCANNED, toolId);
+  const scan = ownValue(REMOTE_CONTENT_SCANNED, toolId);
   return scan === undefined ? [] : [scan.key.key];
 }
 
@@ -156,7 +152,7 @@ export function remoteContentRefusal(
   toolId: string,
   input: Readonly<Record<string, unknown>>,
 ): string | undefined {
-  const scan = ownLookup(REMOTE_CONTENT_SCANNED, toolId);
+  const scan = ownValue(REMOTE_CONTENT_SCANNED, toolId);
   if (scan === undefined) return undefined;
   try {
     const formats = scan.formats(input);

@@ -21,6 +21,7 @@ import {
 } from "../finops/cost-source-gaps.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { ownValue } from "../util/json-object.ts";
 import { awsCredentialsExtra } from "./_lib/aws-cli.ts";
 import {
   AWS_BILLING_SOURCE,
@@ -44,7 +45,7 @@ import {
   resolvePayerAccount,
 } from "./aws-cost-explorer.ts";
 import { replaceCoveredDays, writeExportedMonth } from "./cost-export-month.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import { idleCostSync, keepAccounts, unreadCostSync } from "./cost-sync-state.ts";
 
 export const AWS_BILLING_SERVICE_ID = AWS_BILLING_SOURCE;
@@ -125,7 +126,7 @@ function ceMonthFetcher(
     return outcome;
   };
   return async (_account, month) => {
-    const failedDay = own(state.ceFailed, month);
+    const failedDay = ownValue(state.ceFailed, month);
     if (failedDay !== undefined && inBackoff(failedDay, month, today)) {
       return {
         kind: "month_gap",
@@ -207,7 +208,7 @@ export function createAwsBillingCostSyncable(options: AwsBillingCostSyncableOpti
             )
           : exportMonthFetcher(ctx, options.cli ?? awsBillingCli(ctx, extra), exportAt, nowMs);
       const run = await runCostAccounts(prev, accounts, nowMs, fetchMonth);
-      const stillPending = new Set(own(run.cursor.pending, AWS_CE_ACCOUNT_KEY) ?? []);
+      const stillPending = new Set(ownValue(run.cursor.pending, AWS_CE_ACCOUNT_KEY) ?? []);
       const ceFailed = Object.fromEntries(
         Object.entries(ceState.ceFailed).filter(([m]) => stillPending.has(m)),
       );

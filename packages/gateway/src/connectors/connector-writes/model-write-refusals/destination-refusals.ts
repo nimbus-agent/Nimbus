@@ -2,9 +2,9 @@
 // must be refused. `../model-write-refusals.ts` runs these checks in its own order and holds their fixed texts.
 
 import type { ChatopsPolicy } from "../../../policy/types.ts";
+import { ownValue } from "../../../util/json-object.ts";
 import { canonicalDestination, isSlackId, isTeamsThreadId } from "../chatops-destination.ts";
 import type { TribalKbConfig } from "../types.ts";
-import { ownLookup } from "./own-lookup.ts";
 
 type Platform = "slack" | "teams";
 
@@ -113,7 +113,7 @@ export function refusesNotion(
   input: Readonly<Record<string, unknown>>,
   kb: TribalKbConfig,
 ): boolean {
-  const keys = ownLookup(NOTION_KB_KEYS, toolId);
+  const keys = ownValue(NOTION_KB_KEYS, toolId);
   const db = kb.notion?.databaseId;
   if (keys === undefined || db === undefined) return false;
   const target = canonicalNotionId(db);
@@ -133,7 +133,7 @@ export function refusesConfluence(
   input: Readonly<Record<string, unknown>>,
   kb: TribalKbConfig,
 ): boolean {
-  const keys = ownLookup(CONFLUENCE_KB_KEYS, toolId);
+  const keys = ownValue(CONFLUENCE_KB_KEYS, toolId);
   const parent = kb.confluence?.parentPageId.trim();
   if (keys === undefined || parent === undefined || parent === "") return false;
   return keys.some((k) => {
@@ -149,7 +149,7 @@ export function refusesConfluence(
 
 /** Whether `toolId` is a ChatOps-platform post row (its refusal text is the ChatOps one). */
 export function isChatopsDestinationRow(toolId: string): boolean {
-  return toolId === SLACK_DM_ROW || ownLookup(CHATOPS_POST_ROWS, toolId) !== undefined;
+  return toolId === SLACK_DM_ROW || ownValue(CHATOPS_POST_ROWS, toolId) !== undefined;
 }
 
 /**
@@ -159,7 +159,7 @@ export function isChatopsDestinationRow(toolId: string): boolean {
  */
 export function isKnowledgeBaseCapableRow(toolId: string): boolean {
   return (
-    ownLookup(NOTION_KB_KEYS, toolId) !== undefined ||
-    ownLookup(CONFLUENCE_KB_KEYS, toolId) !== undefined
+    ownValue(NOTION_KB_KEYS, toolId) !== undefined ||
+    ownValue(CONFLUENCE_KB_KEYS, toolId) !== undefined
   );
 }

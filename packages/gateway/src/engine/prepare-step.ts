@@ -23,11 +23,7 @@
 
 import { type PreviewDiff, renderUnifiedDiff } from "../connectors/connector-writes/diff.ts";
 import { IAC_LIMITS } from "../connectors/connector-writes/iac-limits.ts";
-import {
-  isPlainObject,
-  type PreviewPlan,
-  sanitisePreviewText,
-} from "../connectors/connector-writes/preview.ts";
+import { type PreviewPlan, sanitisePreviewText } from "../connectors/connector-writes/preview.ts";
 import {
   BEFORE_STATE_MAX_FIELDS,
   type BeforeStateField,
@@ -37,6 +33,7 @@ import {
   pickBeforeReaderArgs,
 } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { isPlainObject } from "../util/json-object.ts";
 import type { SettleContext, SettledWrite } from "./bound-write-capabilities.ts";
 import { type CfnOrphan, deriveCfnOrphan } from "./iac-orphan.ts";
 import { PREPARE_REFUSALS, PrepareRefusedError } from "./prepare-step/refusals.ts";
