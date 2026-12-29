@@ -109,6 +109,14 @@ describe("an alert that Grafana lists", () => {
     await w.run(20);
     expect(w.alerts()[0]?.meta).toMatchObject({ status: "closed", muted: "no" });
   });
+
+  test("stays marked as muted when it ends", async () => {
+    const w = await looking();
+    w.firing = [firing(-1, 0, { silenced: true })];
+    await w.run(0);
+    await w.run(12);
+    expect(w.alerts()[0]?.meta).toMatchObject({ status: "closed", muted: "yes" });
+  });
 });
 
 describe("the first read", () => {
@@ -155,6 +163,15 @@ describe("the first read", () => {
       opened_at_ms: t(-3000),
       reopened_at_ms: t(45),
     });
+  });
+
+  test("a flood after the first read does not bring its rule back", async () => {
+    const w = await looking();
+    w.firing = Array.from({ length: 501 }, (_, i) =>
+      firing(-1, 0, { labels: { ...LABELS, alertname: `A${String(i)}` } }),
+    );
+    expect((await w.run(0)).truncated).toBe("alert cap");
+    expect(cursorOf(w)).toEqual({ pass: 1, alerts: 1 });
   });
 
   test("more than 500 are taken in over several runs, still by the rule of the first", async () => {
