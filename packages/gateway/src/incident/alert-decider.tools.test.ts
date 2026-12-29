@@ -24,6 +24,17 @@ describe("Grafana's alerts are decided on like Prometheus'", () => {
     expect(w.records()).toEqual([a]);
   });
 
+  test.each(["prometheus", "grafana"] as const)(
+    "%s: P1 opens one too, P2 does not",
+    async (tool) => {
+      const w = world();
+      const a = w.alert("a", 0, { tool, severity: "P1" });
+      w.alert("b", 0, { tool, severity: "P2", alertService: "x" });
+      await w.monitoringSync(tool);
+      expect(w.records()).toEqual([a]);
+    },
+  );
+
   test("it joins the record of a page", async () => {
     const w = world();
     w.connect("pagerduty");

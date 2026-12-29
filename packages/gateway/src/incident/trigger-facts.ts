@@ -290,8 +290,8 @@ const DEFAULT_LABELS: Readonly<Record<TriggerService, readonly string[]>> = {
   sentry: ["fatal"],
   montecarlo: ["sev1", "high"],
   bigeye: [],
-  prometheus: ["critical", "page"],
-  grafana: ["critical", "page"],
+  prometheus: ["critical", "page", "p1"],
+  grafana: ["critical", "page", "p1"],
 };
 
 /**

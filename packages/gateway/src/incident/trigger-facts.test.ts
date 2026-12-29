@@ -300,6 +300,7 @@ describe("qualifies", () => {
   test.each(["prometheus", "grafana"] as const)(
     "%s: what calls somebody by default, and `severities` replaces it",
     (tool) => {
+      expect(qualifyingLabels(tool, NONE)).toEqual(["critical", "page", "p1"]);
       expect(qualifyingLabels(tool, NONE)).toEqual([...SEVERE_ALERT_SEVERITIES]);
       const labels = qualifyingLabels(tool, { ...NONE, severities: ["Warning"] });
       expect(labels).toEqual(["warning"]);
