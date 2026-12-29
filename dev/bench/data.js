@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798509021123,
+  "lastUpdate": 1798509673757,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e332582995253e24f093f740981b7f90c36a2464",
-          "message": "fix(cli): the MCP server reports the CLI's version; record the 2026-07-28 client run (#2141)\n\nCloses the last open item of the Phase 28 row **MCP revision\n2026-07-28**: a run against a real 2026-07-28 client, which neither the\ngateway's MCP server nor a standalone connector had had.\n\n## The run (2026-11-24)\n\nThe official Python MCP SDK, `mcp` 2.3.0, implements the revision as a\nclient. The TypeScript SDK's latest release, 1.32.2, stops at\n`2025-11-25`, so it cannot be one. Both servers were driven over stdio:\n\n- `nimbus mcp-server --stdio`: `mode=\"auto\"` negotiates `2026-07-28`\nthrough `server/discover`, and `\"legacy\"` gives `2025-11-25`. Both list\nthe same 21 tools. With no gateway running, a call returns the\ndocumented `Nimbus Gateway is not running` result, and an unknown tool\nis `-32602`.\n- `nimbus-connector github` (connectors 0.17.1, fake token, a write\nscope naming a repository that does not exist): 26 tools with an\nelicitation callback and 13 without, so the writes are hidden. The\nlisting is the same in both eras. A write call puts one prompt in front\nof the client, naming the operation and the exact arguments. A decline\nreturns `not approved` and sends nothing. An approval reaches GitHub\n(`401 Bad credentials`), so the approval survives the sealed-state retry\nto the dispatch.\n\nnimbus-agent/nimbus-mcp-servers#98 records the connector half in its\nclient-support matrix.\n\n## The fix the run found\n\n`nimbus mcp-server` reported a hard-coded `0.1.0` as its server version,\nthe per-package placeholder. It now reports `NIMBUS_VERSION`, the\nrelease version `nimbus --version` prints. The `adapter.ts` file-size\nbaseline is unchanged. `adapter-server-version.test.ts` checks both eras\n(the upstream SDK client's `initialize` and a raw `server/discover`).\nBoth tests fail with the fix reverted.\n\n## Docs\n\nThe roadmap row is ticked, with the run as its record. CHANGELOG has a\ndated entry. The two stated bounds in CLAUDE.md and GEMINI.md that said\nno real 2026-07-28 client had been run now name the SDK run. Stated\nbound: this is an SDK client, not a shipped application.\n\nChecks: `preflight:fast`, `audit:status-drift`, `audit:doc-refs`, and\n`bun test packages/cli/src/mcp` (236 pass).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* MCP clients now receive the CLI’s release version when identifying the\nserver, rather than a placeholder version.\n\n* **Documentation**\n* Updated project notes and changelog with MCP compatibility test\nresults across protocol versions, including tool availability and\nwrite-consent behavior.\n  * Marked the relevant MCP roadmap milestone complete.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T19:17:09Z",
-          "tree_id": "1edad16c3ccc87e9c13330c2ebbf0ac8f7aea4b5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e332582995253e24f093f740981b7f90c36a2464"
-        },
-        "date": 1795548291651,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 174.57695239999848,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 175.08551120000266,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.71329960000259,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2d2ff6d728372284d172cd94a642d3ef08749e4f",
+          "message": "chore(nix): nimbus 12.25.1 (#2831)\n\nThe Nix flake now fetches v12.25.1: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T01:48:16Z",
+          "tree_id": "be2378e465cf0265549d161417ec27628a75cf07",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2d2ff6d728372284d172cd94a642d3ef08749e4f"
+        },
+        "date": 1798509666631,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 312.3263844500041,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 311.567019299998,
             "unit": "ms"
           }
         ]
