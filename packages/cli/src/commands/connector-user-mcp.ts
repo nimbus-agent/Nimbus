@@ -5,8 +5,7 @@ import { parseAddMcpArgs } from "./connector-add-mcp-args.ts";
 
 /** The gateway's `connector.userMcpCall` result, restated for the IPC boundary. */
 export type UserMcpCallOutcome =
-  | { status: "ok"; result: unknown }
-  | { status: "rejected"; reason: string };
+  { status: "ok"; result: unknown } | { status: "rejected"; reason: string };
 
 export interface UserMcpDeps {
   /**

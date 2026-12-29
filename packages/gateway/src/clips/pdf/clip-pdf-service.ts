@@ -20,11 +20,7 @@ export interface PdfClipRequest {
 }
 
 export type ClipPdfError =
-  | PdfFetchError
-  | "busy"
-  | "no_text"
-  | "extract_failed"
-  | "extract_unavailable";
+  PdfFetchError | "busy" | "no_text" | "extract_failed" | "extract_unavailable";
 
 export type ClipPdfPrepared =
   | {

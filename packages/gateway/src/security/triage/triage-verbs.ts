@@ -65,8 +65,7 @@ export function isSonarCloudBase(url: string | null | undefined): boolean {
 
 type Fields = Record<string, unknown>;
 type Built =
-  | { readonly ok: true; readonly fields: Fields }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly fields: Fields } | { readonly ok: false; readonly reason: string };
 
 const yes = (fields: Fields): Built => ({ ok: true, fields });
 const no = (reason: string): Built => ({ ok: false, reason });

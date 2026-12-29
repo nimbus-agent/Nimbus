@@ -24,8 +24,7 @@ const helper = process.argv[3] ?? "";
 const workDir = dirname(outFile);
 
 type SandboxedCount =
-  | { up: boolean; consoleCount: number; exit: number | null }
-  | { error: string };
+  { up: boolean; consoleCount: number; exit: number | null } | { error: string };
 
 const result: Record<string, unknown> = { pid: process.pid };
 

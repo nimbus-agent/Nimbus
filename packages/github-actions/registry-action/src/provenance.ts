@@ -44,8 +44,7 @@ export interface ProvenanceDeps {
  * re-verify offline.
  */
 export type ProvenanceResult =
-  | { ok: true; provenance: VersionProvenance; bundle?: string }
-  | { ok: false; reason: string };
+  { ok: true; provenance: VersionProvenance; bundle?: string } | { ok: false; reason: string };
 
 const TIMEOUT_MS = 60_000;
 const RETRY_DELAY_MS = 5_000;

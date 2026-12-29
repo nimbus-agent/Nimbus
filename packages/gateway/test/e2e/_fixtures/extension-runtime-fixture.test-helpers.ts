@@ -60,8 +60,7 @@ export function plantBunAutoloads(dir: string): void {
 }
 
 export type CallOutcome =
-  | { status: "ok"; result: unknown }
-  | { status: "rejected"; reason: string };
+  { status: "ok"; result: unknown } | { status: "rejected"; reason: string };
 
 /** The text parts of an MCP `CallToolResult`, in order. */
 export function resultTexts(outcome: CallOutcome): string[] {

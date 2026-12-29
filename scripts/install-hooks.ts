@@ -1,9 +1,7 @@
 #!/usr/bin/env bun
 
 export type InstallDecision =
-  | { action: "install" }
-  | { action: "noop" }
-  | { action: "warn"; current: string };
+  { action: "install" } | { action: "noop" } | { action: "warn"; current: string };
 
 export function decideHookInstall(current: string | null, force: boolean): InstallDecision {
   if (current === ".githooks") return { action: "noop" };

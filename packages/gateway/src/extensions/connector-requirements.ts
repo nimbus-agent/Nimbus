@@ -41,15 +41,10 @@ import { extensionRunState } from "./run-state.ts";
 import { blocksForInstalled } from "./trust/trust-blocks.ts";
 
 export type ConnectorRequirementState =
-  | "met"
-  | "configured_never_synced"
-  | "not_connected"
-  | "unknown_connector"
-  | "unknown"; // status could not be computed (e.g. Vault error)
+  "met" | "configured_never_synced" | "not_connected" | "unknown_connector" | "unknown"; // status could not be computed (e.g. Vault error)
 
 export type ConnectorRequirementOwner =
-  | { readonly kind: "bundled" }
-  | { readonly kind: "extension"; readonly extensionId: string };
+  { readonly kind: "bundled" } | { readonly kind: "extension"; readonly extensionId: string };
 
 export type ConnectorRequirementStatus = {
   /** As the manifest spells it. */

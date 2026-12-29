@@ -20,8 +20,7 @@ export interface IdentityMapperDeps {
 }
 
 export type ResolveResult =
-  | { readonly kind: "mapped"; readonly identity: ChatIdentity }
-  | { readonly kind: "unmapped" };
+  { readonly kind: "mapped"; readonly identity: ChatIdentity } | { readonly kind: "unmapped" };
 
 interface CacheEntry {
   readonly email: string;

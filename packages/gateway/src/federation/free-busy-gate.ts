@@ -22,10 +22,7 @@ import type { ScheduleApprovalInput } from "./schedule-consent-broker.ts";
  * the owner's events.
  */
 export type FreeBusyWireError =
-  | "declined"
-  | "invalid_window"
-  | "rate_limited"
-  | "calendar_unavailable";
+  "declined" | "invalid_window" | "rate_limited" | "calendar_unavailable";
 
 export type FreeBusyResult =
   | { readonly kind: "ok"; readonly reply: FreeBusyReply }
@@ -49,12 +46,7 @@ export interface InboundFreeBusy {
 }
 
 type Decision =
-  | "answered"
-  | "declined"
-  | "invalid"
-  | "rate_limited"
-  | "unavailable"
-  | "identity_invalid";
+  "answered" | "declined" | "invalid" | "rate_limited" | "unavailable" | "identity_invalid";
 
 function audit(
   ctx: FreeBusyGateCtx,

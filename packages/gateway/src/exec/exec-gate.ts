@@ -92,11 +92,7 @@ function digest(s: string): string {
  * needing approval" -- the single most dangerous thing an auditor could wrongly conclude here.
  */
 type ExecOutcomeTag =
-  | "denied_by_owner"
-  | "no_answer"
-  | "refused_before_consent"
-  | "executed"
-  | "failed_after_approval";
+  "denied_by_owner" | "no_answer" | "refused_before_consent" | "executed" | "failed_after_approval";
 
 function audit(
   deps: ExecGateDeps,

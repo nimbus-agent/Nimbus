@@ -1,12 +1,7 @@
 export type DeploymentConclusion = "success" | "failure" | "cancelled" | "in_progress";
 
 export type DeploymentProvider =
-  | "github-actions"
-  | "gitlab"
-  | "jenkins"
-  | "circleci"
-  | "bitbucket"
-  | "other";
+  "github-actions" | "gitlab" | "jenkins" | "circleci" | "bitbucket" | "other";
 
 export interface DeploymentAnnotateInput {
   readonly service: string;

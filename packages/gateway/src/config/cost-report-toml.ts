@@ -52,9 +52,7 @@ export const COST_REPORT_FORMATS: Readonly<Record<CostReportKind, readonly CostR
 };
 
 export type CostReportDestination =
-  | string
-  | { readonly team: string; readonly channel: string }
-  | readonly string[];
+  string | { readonly team: string; readonly channel: string } | readonly string[];
 
 export interface CostReportChannelDef {
   readonly kind: CostReportKind;

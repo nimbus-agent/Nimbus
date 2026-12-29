@@ -14,13 +14,7 @@ export interface UpdateManifest {
 }
 
 export type UpdaterStateName =
-  | "idle"
-  | "checking"
-  | "downloading"
-  | "verifying"
-  | "applying"
-  | "rolled_back"
-  | "failed";
+  "idle" | "checking" | "downloading" | "verifying" | "applying" | "rolled_back" | "failed";
 
 /** The cached result of the most recent SUCCESSFUL `checkNow` (a failed check keeps it). */
 export interface UpdaterLastCheck {

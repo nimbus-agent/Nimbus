@@ -1,10 +1,7 @@
 import { REAL_GATEWAY_CLI_IO, runGatewayCliCommand } from "../lib/run-gateway-cli-command.ts";
 
 export type ChatopsCommand =
-  | { kind: "status" }
-  | { kind: "start" }
-  | { kind: "stop" }
-  | { kind: "test"; text: string };
+  { kind: "status" } | { kind: "start" } | { kind: "stop" } | { kind: "test"; text: string };
 
 /** Minimal client surface used by the chatops dispatcher — satisfied by IPCClient. */
 export interface ChatopsIpc {

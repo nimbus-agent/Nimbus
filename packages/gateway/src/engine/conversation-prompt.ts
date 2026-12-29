@@ -12,8 +12,7 @@ export function withPointInTimeInstruction(prompt: string, atMs: number | undefi
 // plain string content). Prior turns are only ever persisted as user/assistant
 // (see persistConversationTurn), so we narrow to those two roles here.
 type ConversationMessage =
-  | { role: "user"; content: string }
-  | { role: "assistant"; content: string };
+  { role: "user"; content: string } | { role: "assistant"; content: string };
 
 export type PromptArg = string | ConversationMessage[];
 

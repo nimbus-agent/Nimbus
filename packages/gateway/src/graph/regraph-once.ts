@@ -27,8 +27,7 @@ export type RegraphOnceOptions = {
 };
 
 export type RegraphOnceResult =
-  | { ran: false; reason: "no_marker" | "config_unreadable" }
-  | { ran: true; cleared: boolean };
+  { ran: false; reason: "no_marker" | "config_unreadable" } | { ran: true; cleared: boolean };
 
 function markerPresent(db: Database): boolean {
   return db.query("SELECT 1 AS one FROM _meta WHERE key = ?").get(REGRAPH_PENDING_IC2_KEY) !== null;

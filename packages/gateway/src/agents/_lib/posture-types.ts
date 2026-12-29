@@ -76,13 +76,7 @@ export type PostureLine = {
 };
 
 export type PostureSourceState =
-  | "ok"
-  | "off"
-  | "not_connected"
-  | "paused"
-  | "unauthenticated"
-  | "never_synced"
-  | "failing";
+  "ok" | "off" | "not_connected" | "paused" | "unauthenticated" | "never_synced" | "failing";
 
 export type PostureLaneSummary = {
   /** False when the target does not cover this lane: it was not looked at. */

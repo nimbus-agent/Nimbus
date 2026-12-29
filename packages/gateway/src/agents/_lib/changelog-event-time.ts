@@ -8,10 +8,7 @@
  * that column reports what MOVED IN THE INDEX rather than what HAPPENED.
  */
 export type ChangelogCategory =
-  | "merged_pr"
-  | "deployment"
-  | "incident_opened"
-  | "incident_resolved";
+  "merged_pr" | "deployment" | "incident_opened" | "incident_resolved";
 
 /** `source: "index"` means the time came from `item.modified_at`, not an event field. */
 export type EventTime = { readonly atMs: number; readonly source: "event" | "index" };

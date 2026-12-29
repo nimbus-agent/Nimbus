@@ -3,18 +3,11 @@
 import type { ReportValue, ReportWorkflowStep } from "../workflow-step-report.ts";
 
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly JsonValue[]
-  | { readonly [key: string]: JsonValue };
+  string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
 /** One value of a write step's input: a constant, one id a query step selected, or a report's rendered text. */
 export type WriteValue =
-  | { readonly const: JsonValue }
-  | { readonly from: string; readonly column: string }
-  | ReportValue;
+  { readonly const: JsonValue } | { readonly from: string; readonly column: string } | ReportValue;
 
 export type DeclaredPredicate =
   | { readonly metadata: string; readonly contains: string }
@@ -68,7 +61,4 @@ export type WriteWorkflowStep = {
 };
 
 export type WorkflowStep =
-  | RunWorkflowStep
-  | QueryWorkflowStep
-  | WriteWorkflowStep
-  | ReportWorkflowStep;
+  RunWorkflowStep | QueryWorkflowStep | WriteWorkflowStep | ReportWorkflowStep;

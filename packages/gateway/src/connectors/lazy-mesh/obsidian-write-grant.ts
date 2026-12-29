@@ -17,12 +17,7 @@ import { findProtectedOverlap, isSameOrInside, pathApiFor } from "../../util/pat
  *  - `nested`: inside another vault that is granted (the outer one covers it).
  */
 export type ObsidianGrantSkip =
-  | "outside-roots"
-  | "link"
-  | "missing"
-  | "home-or-root"
-  | "protected"
-  | "nested";
+  "outside-roots" | "link" | "missing" | "home-or-root" | "protected" | "nested";
 
 export interface ObsidianWriteGrantDeps {
   /** Production: `connectors/obsidian-discovery.ts` `discoverVaultsForWriteGrant`. */

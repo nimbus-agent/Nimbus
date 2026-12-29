@@ -185,8 +185,7 @@ export type AgentProposer = {
 };
 
 export type ActionResult =
-  | { status: "ok"; result: unknown }
-  | { status: "rejected"; reason: string };
+  { status: "ok"; result: unknown } | { status: "rejected"; reason: string };
 
 /**
  * A type-to-confirm request (Phase 9.7 D0a): the owner approves a Wave 4 write only by typing

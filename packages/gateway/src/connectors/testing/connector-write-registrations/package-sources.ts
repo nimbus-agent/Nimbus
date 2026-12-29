@@ -19,13 +19,7 @@ export interface PackageSource {
  * carries none of them).
  */
 export type RegistrationTag =
-  | "literal"
-  | "template"
-  | "loop"
-  | "const"
-  | "forwarder"
-  | "kit-alias"
-  | "factory";
+  "literal" | "template" | "loop" | "const" | "forwarder" | "kit-alias" | "factory";
 
 export interface WriteToolRegistration {
   readonly id: string;

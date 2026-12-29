@@ -71,8 +71,7 @@ export function aiCostEndDay(month: string, nowMs: number): string {
 }
 
 type PageResult =
-  | { kind: "page"; data: unknown[]; next: string | null; bytes: number }
-  | CostMonthOutcome;
+  { kind: "page"; data: unknown[]; next: string | null; bytes: number } | CostMonthOutcome;
 
 /** A non-success status as the outcome it stands for, or null when the response is a 2xx. */
 function statusOutcome(vendor: AiCostVendor, res: Response): CostMonthOutcome | null {

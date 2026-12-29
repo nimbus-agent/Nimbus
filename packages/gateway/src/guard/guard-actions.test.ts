@@ -14,8 +14,7 @@ import { runGuardApproval } from "./guard-actions.ts";
 import { GUARD_CONFIRM_TEXT, guardConfirmPlan } from "./guard-confirm.ts";
 
 type Answer =
-  | { approved: boolean; typed: string; answerSource: AnswerSource }
-  | ConsentDisconnectedError;
+  { approved: boolean; typed: string; answerSource: AnswerSource } | ConsentDisconnectedError;
 
 interface Asked {
   clientId: string;

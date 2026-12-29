@@ -13,8 +13,7 @@ import { getCliBasePaths } from "../paths.ts";
 import { type AskToStop, askGatewayToStop, describeChanges } from "./stop/ask-gateway.ts";
 
 export type StopDecision =
-  | { action: "no-state"; reason: "no gateway state recorded" }
-  | { action: "signal"; pid: number };
+  { action: "no-state"; reason: "no gateway state recorded" } | { action: "signal"; pid: number };
 
 export function decideStopAction(state: { pid: number } | undefined): StopDecision {
   if (state === undefined) {

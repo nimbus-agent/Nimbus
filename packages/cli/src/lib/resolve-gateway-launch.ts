@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { envGet } from "../env.ts";
 
 export type GatewayLaunchPlan =
-  | { ok: true; cmd: string[]; cwd?: string }
-  | { ok: false; message: string };
+  { ok: true; cmd: string[]; cwd?: string } | { ok: false; message: string };
 
 export type GatewayLaunchDeps = {
   exists: (path: string) => boolean;

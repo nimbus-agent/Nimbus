@@ -15,8 +15,7 @@ export type TeamVaultDecision =
  *  "peer" = an inbound federated invoke from a remote peer (the classic path).
  *  "localOperator" = the local machine owner triggering a team-credentialed sync (Wave 7b). */
 export type AuditPrincipal =
-  | { readonly kind: "peer"; readonly peerId: string }
-  | { readonly kind: "localOperator" };
+  { readonly kind: "peer"; readonly peerId: string } | { readonly kind: "localOperator" };
 
 export interface TeamVaultAuditFields {
   readonly principal: AuditPrincipal;

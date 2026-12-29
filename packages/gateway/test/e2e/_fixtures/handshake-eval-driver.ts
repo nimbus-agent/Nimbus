@@ -13,8 +13,7 @@ import { EvalRunError } from "../../../src/extensions/eval/eval-source.ts";
 export const HANDSHAKE_EVAL_RESULT_MARKER = "NIMBUS-HANDSHAKE-EVAL-RESULT ";
 
 export type HandshakeEvalDriverResult =
-  | { kind: "doc"; doc: unknown }
-  | { kind: "error"; code: string | undefined; message: string };
+  { kind: "doc"; doc: unknown } | { kind: "error"; code: string | undefined; message: string };
 
 async function main(packageDir: string, sandboxDir: string): Promise<HandshakeEvalDriverResult> {
   try {

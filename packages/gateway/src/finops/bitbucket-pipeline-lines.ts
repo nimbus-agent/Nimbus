@@ -26,10 +26,7 @@ export const BITBUCKET_COST_SERVICE = "Bitbucket Pipelines";
 export const BITBUCKET_COST_SKU = "pipeline_minutes";
 
 export type BitbucketPipelineDropReason =
-  | "unfinished"
-  | "bad_seconds"
-  | "outside_month"
-  | "self_hosted";
+  "unfinished" | "bad_seconds" | "outside_month" | "self_hosted";
 
 export interface BitbucketRepoPipelines {
   /** Bitbucket's stable repository uuid: the line's sub-account, so a rename never splits it. */

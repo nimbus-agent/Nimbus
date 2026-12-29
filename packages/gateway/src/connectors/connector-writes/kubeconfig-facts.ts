@@ -85,8 +85,7 @@ export interface KubeContextFacts {
 }
 
 export type KubeInspect =
-  | ({ readonly ok: true } & KubeContextFacts)
-  | { readonly ok: false; readonly reason: string };
+  ({ readonly ok: true } & KubeContextFacts) | { readonly ok: false; readonly reason: string };
 
 export type KubeBuild =
   | ({ readonly ok: true; readonly text: string } & KubeContextFacts)

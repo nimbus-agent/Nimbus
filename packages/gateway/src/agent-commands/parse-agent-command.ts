@@ -22,8 +22,7 @@ const KV_RE = /^([A-Za-z][\w.-]*)=(.+)$/;
  * it never fired wrongly, but that was a fact about the arms below rather than a guarantee.
  */
 type Coerced =
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: string };
 
 function coerce(raw: string, kind: ParamKind, field: string): Coerced {
   switch (kind) {

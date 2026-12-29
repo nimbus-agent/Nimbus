@@ -29,9 +29,7 @@ afterEach(() => {
 });
 
 type GateResult =
-  | "proceed"
-  | { status: "rejected"; reason: string }
-  | { status: "deferred"; reason: string };
+  "proceed" | { status: "rejected"; reason: string } | { status: "deferred"; reason: string };
 
 /**
  * Records the FULL gate action, payload included.

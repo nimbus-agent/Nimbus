@@ -15,8 +15,7 @@ import { isPlainObject } from "./preview.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 
 export type ConfirmRender =
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string };
 
 /** The reason for a Wave 4 row that declares no confirmation target (fail closed). */
 export const CONFIRM_NO_TARGET_REASON = "confirm: row declares no confirmation target";

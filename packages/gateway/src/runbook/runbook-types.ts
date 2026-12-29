@@ -6,11 +6,7 @@
 
 /** A parameter value as a runbook declares it: plain data only. Strings may hold typed placeholders. */
 export type RunbookParam =
-  | string
-  | number
-  | boolean
-  | readonly RunbookParam[]
-  | { readonly [key: string]: RunbookParam };
+  string | number | boolean | readonly RunbookParam[] | { readonly [key: string]: RunbookParam };
 
 export type RunbookParams = { readonly [key: string]: RunbookParam };
 

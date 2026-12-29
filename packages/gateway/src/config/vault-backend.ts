@@ -19,8 +19,7 @@ export type SealedKeySource =
   | { readonly kind: "passphrase" };
 
 export type VaultBackend =
-  | { readonly kind: "system" }
-  | { readonly kind: "sealed-file"; readonly source: SealedKeySource };
+  { readonly kind: "system" } | { readonly kind: "sealed-file"; readonly source: SealedKeySource };
 
 const SECTION = "[vault]";
 const KEYS: ReadonlySet<string> = new Set(["backend", "key_file", "key_source"]);

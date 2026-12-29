@@ -8,13 +8,7 @@ import { type TrustBlock, unacknowledged } from "./trust/trust-blocks.ts";
  * (I48): a revocation or takedown applies that the run grant did not acknowledge.
  */
 export type ExtensionRunState =
-  | "pack"
-  | "disabled"
-  | "blocked"
-  | "no_grant"
-  | "grant_stale"
-  | "running"
-  | "ready";
+  "pack" | "disabled" | "blocked" | "no_grant" | "grant_stale" | "running" | "ready";
 
 export type ExtensionRunGrantSummary = {
   serviceId: string;

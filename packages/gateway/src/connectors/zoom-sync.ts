@@ -155,9 +155,7 @@ type TranscriptOutcome = {
  * - `done`: HTTP completed; `bytes` always counted, `upserted` 0 or 1.
  */
 type TranscriptFileResult =
-  | { kind: "skip" }
-  | { kind: "rate_limited" }
-  | { kind: "done"; bytes: number; upserted: number };
+  { kind: "skip" } | { kind: "rate_limited" } | { kind: "done"; bytes: number; upserted: number };
 
 function selectTranscriptFile(
   ctx: SyncContext,

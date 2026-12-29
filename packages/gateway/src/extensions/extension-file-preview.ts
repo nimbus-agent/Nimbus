@@ -5,12 +5,7 @@ import { oneLine } from "./install-plan-text.ts";
 import { ExtensionRunGrantError } from "./run-grant-error.ts";
 
 export type FileOutcome =
-  | "allowed"
-  | "not-checked"
-  | "protected"
-  | "missing"
-  | "relative"
-  | "self-write";
+  "allowed" | "not-checked" | "protected" | "missing" | "relative" | "self-write";
 
 export type BroadPath = "filesystem-root" | "drive-root" | "home" | "above-home";
 
