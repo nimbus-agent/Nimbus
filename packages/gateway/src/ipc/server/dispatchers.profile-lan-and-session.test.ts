@@ -176,12 +176,28 @@ describe("tryDispatchLanRpc", () => {
     })) as Record<string, unknown>;
     expect(granted["ok"]).toBe(true);
   });
-  test("lan.listPeers returns peers list", async () => {
+  test("lan.listPeers answers with the names `nimbus lan peers` reads, and no key", async () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const { ctx } = makeCtx({ localIndex });
-    const out = (await tryDispatchLanRpc(ctx, "lan.listPeers", {})) as Record<string, unknown>;
-    expect(Array.isArray(out["peers"])).toBe(true);
+    const add = (peerId: string, displayName?: string): void =>
+      localIndex.addLanPeer({
+        peerId,
+        peerPubkey: new Uint8Array(32).fill(peerId.length),
+        direction: "inbound",
+        ...(displayName === undefined ? {} : { displayName }),
+      });
+    add("peer:a");
+    add("peer:bb", "Laptop");
+    await tryDispatchLanRpc(ctx, "lan.grantWrite", { peerId: "peer:bb" });
+    const out = (await tryDispatchLanRpc(ctx, "lan.listPeers", {})) as { peers: unknown[] };
+    expect(out.peers).toHaveLength(2);
+    expect(out.peers).toContainEqual({ peerId: "peer:a", writeAllowed: false });
+    expect(out.peers).toContainEqual({
+      peerId: "peer:bb",
+      displayName: "Laptop",
+      writeAllowed: true,
+    });
   });
   test("unknown lan.* method throws METHOD_NOT_FOUND", async () => {
     const { ctx } = makeCtx();

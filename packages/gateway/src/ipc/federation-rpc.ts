@@ -93,7 +93,10 @@ export async function dispatchFederationRpc(
       const rec = asRecord(p);
       const role = requireString(rec, "role");
       if (role !== "owner" && role !== "editor" && role !== "viewer") {
-        throw new FederationRpcError(-32602, `ERR_INVALID_PARAMS: bad role ${role}`);
+        throw new FederationRpcError(
+          -32602,
+          `ERR_INVALID_PARAMS: bad role ${role}; use viewer, editor or owner`,
+        );
       }
       const narrowedRole: FederationRole = role;
       store.grant(

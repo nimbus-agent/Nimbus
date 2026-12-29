@@ -362,7 +362,15 @@ function handleLanLocalRpc(ctx: ServerCtx, method: string, params: unknown): unk
       return { ok: true };
     }
     case "lan.listPeers": {
-      return { peers: requireLanIndex(ctx).listLanPeers() };
+      // Never the key or the address: `nimbus lan peers` shows who may write.
+      const peers = requireLanIndex(ctx)
+        .listLanPeers()
+        .map((row) => ({
+          peerId: row.peer_id,
+          ...(row.display_name === null ? {} : { displayName: row.display_name }),
+          writeAllowed: row.write_allowed === 1,
+        }));
+      return { peers };
     }
     case "lan.grantWrite": {
       requireLanIndex(ctx).grantLanWrite(extractPeerId(rec));
