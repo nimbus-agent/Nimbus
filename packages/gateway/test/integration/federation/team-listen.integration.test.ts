@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { platformEnv } from "../../../../cli/test/helpers/isolate-platform-env.ts";
+import { federationConsent } from "../../../src/federation/consent-broker.ts";
 import { InMemoryDiscoveryProvider } from "../../../src/federation/discovery.ts";
 import { PeerPairing } from "../../../src/federation/peer-pairing.ts";
 import {
@@ -169,6 +170,13 @@ test("all five questions are shown with their facts, and each key reaches the on
   }
   await person.until("Left open until ", from);
   expect(verdicts).toEqual(QUESTIONS.map((q) => q.verdict));
+
+  // Ended at the gateway while it is on the screen, as after an answer in another window.
+  from = person.text.out.length;
+  void RAISE_TEAM_REQUEST["federation.consentRequest"]?.(60_000);
+  await person.until("Allow it?", from);
+  federationConsent.clear();
+  await person.until("This request is no longer waiting (", from);
 
   await gateway.stop();
   const [, , exitCode] = await person.ended;

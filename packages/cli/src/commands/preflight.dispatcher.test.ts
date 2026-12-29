@@ -260,7 +260,7 @@ describe("runPreflightCli — approve and deny", () => {
       await runPreflightCli(["deny", "req-1"]);
       expect(stdoutChunks.join("")).toBe("");
       expect(stderrChunks.join("")).toBe(
-        "No request req-1 is waiting (already answered, or timed out).\n",
+        "No request req-1 is waiting (already answered, timed out, or whoever asked is gone).\n",
       );
       expect(process.exitCode).toBe(1);
     } finally {

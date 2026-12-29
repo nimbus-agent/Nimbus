@@ -10,9 +10,10 @@ const settle = (ms = 5): Promise<void> => new Promise((resolve) => setTimeout(re
 type Waiting = { method: string; params: { requestId: string; [field: string]: unknown } };
 type Question = { message: string; initialValue: boolean; answer(value: boolean | symbol): void };
 
-const open: Array<() => void> = [];
-afterEach(() => {
-  for (const close of open.splice(0)) close();
+const open: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  // Waited for, because the lost connection sets the exit code of this whole process.
+  for (const end of open.splice(0)) await end();
   process.exitCode = 0;
 });
 
@@ -67,9 +68,13 @@ function listening(
       errors += text;
     },
     nowMs: () => now,
+    lookAgainMs: 5,
   });
   const lose = () => closed(new Error("closed"));
-  open.push(lose);
+  open.push(() => {
+    lose();
+    return done;
+  });
   return {
     answers,
     questions,
@@ -172,6 +177,14 @@ describe("what arrives while listening", () => {
     expect(l.answers).toHaveLength(1);
   });
 
+  test("Esc counts at once, because it sends nothing", async () => {
+    const l = listening();
+    await l.arrive(CONSENT, "r1");
+    await l.answer(ESC, 200);
+    expect(l.questions).toHaveLength(1);
+    expect(l.shown()).toContain("Left open.");
+  });
+
   test("what is no request, or has no id, asks nothing", async () => {
     const l = listening();
     await l.arrive(CONSENT, "");
@@ -182,7 +195,8 @@ describe("what arrives while listening", () => {
 });
 
 describe("what the person is told at the start", () => {
-  const FIRST = "Listening for requests from your colleagues. Press Ctrl+C to stop.\n";
+  const FIRST =
+    "Listening for requests from your colleagues. To stop, press Ctrl+C while no question is shown.\n";
   const off = (): never => {
     throw new Error("Method not found: federation.peers");
   };
@@ -229,7 +243,7 @@ describe("what waited before, or no longer waits", () => {
     l.drop("r2");
     await l.answer(true);
     expect(l.shown()).toContain(
-      "A request from peer:r2 is no longer waiting (already answered, or timed out).\n",
+      "A request from peer:r2 is no longer waiting (already answered, timed out, or whoever asked is gone).\n",
     );
     await l.answer(true);
     expect(l.answers.map((a) => (a.params as { requestId: string }).requestId)).toEqual([
@@ -248,13 +262,46 @@ describe("what waited before, or no longer waits", () => {
     expect(l.answers).toEqual([]);
   });
 
-  test("answered in another terminal: the person is told that theirs did not count", async () => {
+  test("one that ends elsewhere leaves the screen, and the next one comes", async () => {
+    const l = listening();
+    await l.arrive(CONSENT, "r1", { expiresAtMs: NOW + 60_000 });
+    await l.arrive(CONSENT, "r2");
+    l.drop("r1"); // answered in another window, or the colleague is gone
+    await settle(40);
+    expect(l.shown()).toContain(
+      "This request is no longer waiting (already answered, timed out, or whoever asked is gone).\n",
+    );
+    expect(l.questions).toHaveLength(2);
+    expect(l.answers).toEqual([]);
+    await l.answer(true);
+    expect(l.answers).toHaveLength(1);
+  });
+
+  test("once a question is answered, the gateway is not asked about it any more", async () => {
+    let looked = 0;
+    const l = listening({
+      queueReply: () => {
+        looked += 1;
+        return undefined; // what waits, as always
+      },
+    });
+    await l.arrive(CONSENT, "r1");
+    const before = looked;
+    await settle(40);
+    expect(looked).toBeGreaterThan(before);
+    await l.answer(true);
+    const after = looked;
+    await settle(40);
+    expect(looked).toBe(after);
+  });
+
+  test("answered elsewhere a moment before: the person is told that theirs did not count", async () => {
     const l = listening();
     await l.arrive(CONSENT, "r1");
     l.drop("r1");
     await l.answer(true);
     expect(l.shown()).toEndWith(
-      "That request was no longer waiting (already answered, or timed out).\n",
+      "That request was no longer waiting (already answered, timed out, or whoever asked is gone).\n",
     );
   });
 
@@ -266,9 +313,10 @@ describe("what waited before, or no longer waits", () => {
         throw new Error("Method not found");
       },
     ],
-  ])("%s cannot say what waits, so the question is asked", async (_what, queueReply) => {
+  ])("%s cannot say what waits, so the question is asked and stays", async (_what, queueReply) => {
     const l = listening({ queueReply });
     await l.arrive(CONSENT, "r1");
+    await settle(40);
     await l.answer(true);
     expect(l.answers).toHaveLength(1);
   });
@@ -290,10 +338,10 @@ describe("when something fails", () => {
   test("a question that cannot be asked is reported, and the next one comes", async () => {
     let asked = 0;
     const l = listening({
-      confirm: async () => {
+      confirm: ({ signal }) => {
         asked += 1;
         if (asked === 1) throw new Error("no terminal");
-        return ESC;
+        return new Promise((resolve) => signal.addEventListener("abort", () => resolve(ESC)));
       },
     });
     await l.arrive(CONSENT, "r1");

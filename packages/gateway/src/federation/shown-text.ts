@@ -13,13 +13,16 @@ export function shownWords(s: string): string {
 
 /**
  * Everything that goes into a tool, as JSON. Nothing is left out or masked, because the tool gets exactly
- * these values, and a hidden character is shown as its escape. `undefined` when the text is longer than
- * a person can be expected to read: then nobody is asked.
+ * these values, and a hidden character is shown as its escape. `undefined` when that is more than a
+ * person can be expected to read: then nobody is asked.
  */
 export function shownInputs(args: unknown): string | undefined {
   if (args === undefined) return "none";
-  const line = showInvisible(JSON.stringify(args));
-  const text =
-    line.length <= INPUTS_ONE_LINE_MAX ? line : showInvisible(JSON.stringify(args, null, 2));
-  return text.length <= INPUTS_MAX ? text : undefined;
+  const json = JSON.stringify(args);
+  // Before the layout, which for deeply nested inputs takes a thousand times their space.
+  if (json.length > INPUTS_MAX) return undefined;
+  const line = showInvisible(json);
+  if (line.length <= INPUTS_ONE_LINE_MAX) return line;
+  const laidOut = showInvisible(JSON.stringify(args, null, 2));
+  return [laidOut, line].find((text) => text.length <= INPUTS_MAX);
 }

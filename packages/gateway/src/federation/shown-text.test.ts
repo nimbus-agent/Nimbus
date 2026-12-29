@@ -31,11 +31,29 @@ describe("shownInputs", () => {
     );
   });
 
+  test("inputs that only the layout makes too long take one line", () => {
+    const ids = Array.from({ length: 1_500 }, (_, i) => i % 10);
+    expect(shownInputs({ ids })).toBe(JSON.stringify({ ids }));
+  });
+
   test("inputs too long to read in a question have no text", () => {
-    // The layout around the value takes 13 characters.
-    expect(shownInputs({ a: "x".repeat(8_000 - 13) })).toHaveLength(8_000);
-    expect(shownInputs({ a: "x".repeat(8_001 - 13) })).toBeUndefined();
+    // `{"a":""}` takes 8 characters.
+    expect(shownInputs({ a: "x".repeat(8_000 - 8) })).toHaveLength(8_000);
+    expect(shownInputs({ a: "x".repeat(8_001 - 8) })).toBeUndefined();
     // Escapes count too: they are what the person has to read.
     expect(shownInputs({ a: "\u200b".repeat(2_000) })).toBeUndefined();
+  });
+
+  test("inputs that are too long are not laid out before they are refused", () => {
+    // Laid out, 1 MB of deeply nested inputs takes more than 1 GB.
+    let written = 0;
+    const args = {
+      toJSON: () => {
+        written += 1;
+        return "x".repeat(8_001);
+      },
+    };
+    expect(shownInputs(args)).toBeUndefined();
+    expect(written).toBe(1);
   });
 });

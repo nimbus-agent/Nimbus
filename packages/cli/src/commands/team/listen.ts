@@ -6,6 +6,7 @@
 import { confirm, isCancel } from "@clack/prompts";
 import { isNamespaceNotFound } from "../../lib/feature-not-configured.ts";
 import { localClock } from "../../lib/local-time.ts";
+import { WHY_NOT_WAITING } from "../../lib/say-not-waiting.ts";
 import { stripTerminalText } from "../../lib/strip-terminal-text.ts";
 import { asRecord } from "../as-record.ts";
 import { askerOf, REQUEST_KINDS, type RequestKind } from "./request-kinds.ts";
@@ -29,6 +30,8 @@ export interface ListenScreen {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
   readonly nowMs: () => number;
+  /** How often to ask whether the question on the screen still waits: it can be answered elsewhere. */
+  readonly lookAgainMs: number;
 }
 
 const TERMINAL: ListenScreen = {
@@ -37,6 +40,7 @@ const TERMINAL: ListenScreen = {
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(text),
   nowMs: Date.now,
+  lookAgainMs: 1_000,
 };
 
 interface TeamRequest {
@@ -73,6 +77,12 @@ async function waitingAtGateway(
   } catch {
     return undefined;
   }
+}
+
+/** Whether the gateway has ended this request. One that cannot say counts as still waiting. */
+async function hasEnded(client: TeamRpcClient, id: string): Promise<boolean> {
+  const now = await waitingAtGateway(client);
+  return now !== undefined && !now.some((r) => asRecord(r["params"])["requestId"] === id);
 }
 
 /** Without federation no colleague can ask anything, and nobody would see why nothing comes. */
@@ -118,7 +128,9 @@ export async function listenForRequests(
   for (const method of Object.keys(REQUEST_KINDS)) {
     client.onNotification(method, (params) => add(method, params));
   }
-  screen.out("Listening for requests from your colleagues. Press Ctrl+C to stop.\n");
+  screen.out(
+    "Listening for requests from your colleagues. To stop, press Ctrl+C while no question is shown.\n",
+  );
   if (await federationIsOff(client)) {
     screen.out(
       "Team federation is not enabled on this gateway, so only questions from the chat bot can come. To hear from colleagues, set enabled = true under [federation] in nimbus.toml, then restart the gateway (nimbus stop, nimbus start).\n",
@@ -145,44 +157,72 @@ async function askNext(
   const request = takeSoonest(waiting);
   if (request === undefined || lost.aborted) return;
   const { id, kind, params } = request;
-  const now = await waitingAtGateway(client);
+  const ended = await hasEnded(client, id);
   if (lost.aborted) return;
-  if (now !== undefined && !now.some((r) => asRecord(r["params"])["requestId"] === id)) {
-    const from = askerOf(params);
-    screen.out(`A request from ${from} is no longer waiting (already answered, or timed out).\n`);
+  if (ended) {
+    screen.out(`A request from ${askerOf(params)} is no longer waiting (${WHY_NOT_WAITING}).\n`);
     return;
   }
   screen.out(`\n${kind.lines(params).join("\n")}\n`);
-  const answer = await answerOnScreen(request, screen, lost);
+  const answer = await answerOnScreen(client, request, screen, lost);
   if (typeof answer === "boolean") await send(client, request, answer, screen);
   else if (!lost.aborted) screen.out(answer);
 }
 
 /** The person's yes or no, or what to say when there is none. */
 async function answerOnScreen(
+  client: TeamRpcClient,
   request: TeamRequest,
   screen: ListenScreen,
   lost: AbortSignal,
 ): Promise<boolean | string> {
   const { endsAtMs } = request;
-  const end = new AbortController();
-  const stop = (): void => end.abort();
-  const timer = endsAtMs === undefined ? undefined : setTimeout(stop, endsAtMs - screen.nowMs());
-  lost.addEventListener("abort", stop);
+  const end = endOfRequest(client, request, screen, lost);
   try {
     const shownAtMs = screen.nowMs();
     const until = endsAtMs === undefined ? "" : `Waiting until ${localClock(endsAtMs)}. `;
     const opts = { message: `${until}Allow it?`, initialValue: false, signal: end.signal };
     const answer = await screen.confirm(opts);
-    if (end.signal.aborted) return "Its time is over, so nothing was sent.\n";
+    if (end.signal.aborted) return String(end.signal.reason);
     if (screen.isCancel(answer)) return leftOpen(request);
     if (screen.nowMs() - shownAtMs >= TOO_QUICK_MS) return answer === true;
   } finally {
-    clearTimeout(timer);
-    lost.removeEventListener("abort", stop);
+    end.stopWatching();
   }
   screen.out("That came too quickly to be an answer to this question.\n");
-  return answerOnScreen(request, screen, lost);
+  return answerOnScreen(client, request, screen, lost);
+}
+
+/** Fires when an answer can no longer count, with what to tell the person as the reason. */
+function endOfRequest(
+  client: TeamRpcClient,
+  { id, endsAtMs }: TeamRequest,
+  screen: ListenScreen,
+  lost: AbortSignal,
+): { signal: AbortSignal; stopWatching: () => void } {
+  const end = new AbortController();
+  const onLost = (): void => end.abort("");
+  lost.addEventListener("abort", onLost);
+  const onTime = (): void => end.abort("Its time is over, so nothing was sent.\n");
+  const timer = endsAtMs === undefined ? undefined : setTimeout(onTime, endsAtMs - screen.nowMs());
+  let looking = false;
+  const look = async (): Promise<void> => {
+    if (looking) return;
+    looking = true;
+    if (await hasEnded(client, id)) {
+      end.abort(`This request is no longer waiting (${WHY_NOT_WAITING}).\n`);
+    }
+    looking = false;
+  };
+  const watch = setInterval(() => void look(), screen.lookAgainMs);
+  return {
+    signal: end.signal,
+    stopWatching: () => {
+      clearTimeout(timer);
+      clearInterval(watch);
+      lost.removeEventListener("abort", onLost);
+    },
+  };
 }
 
 function leftOpen({ id, kind, endsAtMs }: TeamRequest): string {
@@ -202,7 +242,7 @@ async function send(
       await client.call(kind.respond, { ...kind.more, requestId: id, approved }),
     );
     if (reply["matched"] !== false) return;
-    screen.out("That request was no longer waiting (already answered, or timed out).\n");
+    screen.out(`That request was no longer waiting (${WHY_NOT_WAITING}).\n`);
   } catch (e) {
     screen.err(`Your answer did not reach the gateway: ${messageOf(e)}\n`);
   }

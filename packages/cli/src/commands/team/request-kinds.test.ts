@@ -14,7 +14,8 @@ describe("what each question says", () => {
     expect(lines("federation.consentRequest", asked)).toEqual([
       'Colleague peer:ab12cd34ef567890 asks to read the shared namespace "team-a".',
       'Their reason: "release review"',
-      "A yes shares titles and up to 280 characters of each item in it, and the list of past team requests.",
+      "A yes shares every item in it: title, up to 280 characters of text, kind, date and id (which can be a file path).",
+      "It also shares the list of past team requests.",
       "Your answer, yes or no, also covers their later requests for this namespace until the gateway restarts.",
     ]);
   });

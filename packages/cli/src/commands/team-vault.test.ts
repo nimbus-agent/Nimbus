@@ -211,7 +211,7 @@ describe("runTeamCommand -- what the operator is told", () => {
     await runTeamCommand(["approve", "req-9"], { client });
     expect(streams.stdoutChunks.join("")).toBe("");
     expect(streams.stderrChunks.join("")).toBe(
-      "No request req-9 is waiting (already answered, or timed out).\n",
+      "No request req-9 is waiting (already answered, timed out, or whoever asked is gone).\n",
     );
     expect(process.exitCode).toBe(1);
   });

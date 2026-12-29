@@ -49,7 +49,7 @@ nimbus team namespace revoke incidents peer:aabbcc
 
 ### `nimbus team query <ns> <peerId> "<purpose>"`
 
-Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds the title and at most the first 280 characters of the item's text, which for a short item is all of it. If the grant has no standing consent, the peer's owner is asked first, so the command may wait for them (see [How long each side waits](#how-long-each-side-waits)).
+Send a consent-scoped federated query to a paired peer within a namespace. The answering peer's query gate enforces grant + role + consent (`I17`); a result holds each item's title, kind, date, id (which can be a file path) and at most the first 280 characters of its text, which for a short item is all of it. If the grant has no standing consent, the peer's owner is asked first, so the command may wait for them (see [How long each side waits](#how-long-each-side-waits)).
 
 ```bash
 nimbus team query incidents peer:aabbcc "open P1 incidents this week"
@@ -82,7 +82,7 @@ nimbus team listen
 
 | What arrives | What a yes does | Answer it without `listen` |
 |---|---|---|
-| A colleague wants to read a shared namespace (`nimbus team query`, `nimbus team audit`) | Shares titles and up to 280 characters of each item in it, and the list of past team requests. Yes and no are remembered for this colleague and namespace until the gateway restarts. | `nimbus team consent <requestId> approve\|deny` |
+| A colleague wants to read a shared namespace (`nimbus team query`, `nimbus team audit`) | Shares every item in it (title, up to 280 characters of text, kind, date and id, which can be a file path) and the list of past team requests. Yes and no are remembered for this colleague and namespace until the gateway restarts. | `nimbus team consent <requestId> approve\|deny` |
 | A colleague wants you to erase what one of their users contributed (`nimbus team purge`) | Takes back every namespace grant of this colleague and sends them a signed record. | the same |
 | A colleague wants a preflight check (`nimbus preflight`) | Runs the command that your own `nimbus.toml` names, in the folder it names; both are shown. The colleague learns whether it passed, its exit code, or that it ran out of time; its output stays here. | `nimbus preflight approve\|deny <requestId>` |
 | A colleague asks when you are free (`nimbus team schedule`) | Tells them which 30-minute blocks are busy. | not possible |
@@ -90,16 +90,16 @@ nimbus team listen
 | A colleague who delegated to you wants you to decide for them (`nimbus team delegate`) | Lets the action run on their computer. You see its type, not its content. | the same |
 | The chat bot has an action that needs you | Lets it run. | the same |
 
-- **No** is preselected. A key pressed within half a second after a question appears does not count and the question stays, so a key meant for something else answers nothing.
-- Each question says until when it waits, and closes by itself then. Nothing is sent, and your silence is not recorded as a no (see [How long each side waits](#how-long-each-side-waits)).
-- Esc leaves a question open and prints how to answer it later. Ctrl+C at a question does the same; while no question is shown, it ends the program.
+- **No** is preselected. An answer given within half a second after a question appears does not count and the question stays, so a key meant for something else answers nothing.
+- Each question says until when it waits, and closes by itself then, or when it is answered in another window, or when whoever asked is gone. Nothing is sent, and your silence is not recorded as a no (see [How long each side waits](#how-long-each-side-waits)).
+- While one question is shown, the others wait behind it; the one that ends first comes next. Esc leaves a question open and prints how to answer it later. Ctrl+C at a question does the same; while no question is shown, it ends the program.
 - `listen` ends with exit code `1` when the connection to the gateway is lost.
 
-Only the terminal and the desktop app can answer, and only in your own name (invariant `I63`). Another program on this computer is not shown the questions, and its answers are refused.
+Only the terminal and the desktop app can answer, and only in your own name (invariant `I63`). Another program on this computer is not shown the questions, and its answers are refused. The gateway goes by what a program says it is, which is a claim and not proof.
 
 ### `nimbus team consent <requestId> approve|deny`
 
-Answers one request to read a namespace, or to erase a user's contributions, by its id. `nimbus team listen` prints the id when you leave a question open. Exit code `1` when no such request waits (already answered, or timed out).
+Answers one request to read a namespace, or to erase a user's contributions, by its id. `nimbus team listen` prints the id when you leave a question open. Exit code `1` when no such request waits (already answered, timed out, or whoever asked is gone).
 
 ```bash
 nimbus team consent req:1234 approve
@@ -151,7 +151,7 @@ nimbus team vault list
 
 ### `nimbus team invoke <peerId> <entry> <toolId> --purpose "<why>" [--args <json>]`
 
-Ask a peer to invoke a granted tool against one of their team-vault entries on your behalf. The peer's gateway runs the tool with team-scoped credentials and returns a leak-proof result (invariant `I19`). `--args` accepts a JSON object of tool arguments. `<toolId>` is the `<server>_<tool>` key the peer granted (see `nimbus team vault grant` above). A connector write is always refused (invariant `I26`), as is a connector tool that runs caller-directed code on the peer's machine (such as `iac_iac_terraform_plan`), and either refusal looks the same as a missing grant. If the peer's gateway has a rule that several people must approve this tool, the command waits for them (see [How long each side waits](#how-long-each-side-waits)).
+Ask a peer to invoke a granted tool against one of their team-vault entries on your behalf. The peer's gateway runs the tool with team-scoped credentials and returns a leak-proof result (invariant `I19`). `--args` accepts a JSON object of tool arguments. `<toolId>` is the `<server>_<tool>` key the peer granted (see `nimbus team vault grant` above). A connector write is always refused (invariant `I26`), as is a connector tool that runs caller-directed code on the peer's machine (such as `iac_iac_terraform_plan`), and either refusal looks the same as a missing grant. If the peer's gateway has a rule that people must approve this tool, the command waits for them (see [How long each side waits](#how-long-each-side-waits)). They are shown all of `--args`, so more than 8,000 characters of it is refused (`inputs_too_long`) before anybody is asked.
 
 ```bash
 nimbus team invoke peer:aabbcc prod-stripe stripe_stripe_search --purpose "find order 1234's invoice" --args '{"query":"1234"}'
@@ -177,7 +177,7 @@ nimbus team delegations
 
 ### `nimbus team approve <requestId>` / `nimbus team deny <requestId>`
 
-Answers one vote, or one decision for a colleague or for the chat bot, by its id ([`nimbus team listen`](#nimbus-team-listen) shows them with everything they are about). Exit code `1` when no such request waits (already answered, or timed out). Your answer counts in your own name only, so `--as` with any other name is refused.
+Answers one vote, or one decision for a colleague or for the chat bot, by its id ([`nimbus team listen`](#nimbus-team-listen) shows them with everything they are about). Exit code `1` when no such request waits (already answered, timed out, or whoever asked is gone). Your answer counts in your own name only, so `--as` with any other name is refused.
 
 ```bash
 nimbus team approve req:1234

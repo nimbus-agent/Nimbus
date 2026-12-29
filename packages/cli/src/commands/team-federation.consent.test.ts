@@ -33,7 +33,7 @@ describe("consent replies -- what the operator is told", () => {
     await runTeamFederationRpc(client, { kind: "consent", requestId: "r9", approved: true });
     expect(streams.stdoutChunks).toEqual([]);
     expect(streams.stderrChunks.join("")).toBe(
-      "No request r9 is waiting (already answered, or timed out).\n",
+      "No request r9 is waiting (already answered, timed out, or whoever asked is gone).\n",
     );
     expect(process.exitCode).toBe(1);
   });
