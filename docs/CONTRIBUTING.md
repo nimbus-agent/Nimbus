@@ -432,6 +432,9 @@ check. The bot will prompt you; reply with exactly:
 I have read the CLA Document and I hereby sign the CLA
 ```
 
+The check also needs every commit to carry an e-mail address of a GitHub account that
+has signed, and the account that opens the pull request to have signed too.
+
 One signature covers all Nimbus public repos. See the
 [Individual CLA](https://github.com/nimbus-agent/.github/blob/main/CLA/ICLA.md);
 contributing for an employer uses the

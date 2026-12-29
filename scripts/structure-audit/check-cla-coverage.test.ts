@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   claCheckName,
   classifyRepoRead,
+  diffAuthorChecks,
   diffClaCoverage,
   diffRequiredClaChecks,
 } from "./check-cla-coverage.ts";
@@ -75,6 +76,46 @@ describe("claCheckName", () => {
   test("is empty for a file that is no workflow", () => {
     expect(claCheckName("jobs: [")).toBe("");
     expect(claCheckName("just text")).toBe("");
+  });
+});
+
+describe("diffAuthorChecks", () => {
+  const pin = "5f8e4102527fc974d3fbd4578e3b0d9894a450aa";
+  const step = (uses: string, condition: string, exceptions: string): string =>
+    `      - if: ${condition}\n        uses: nimbus-agent/.github/actions/cla-authors@${uses}\n        with:\n          exceptions: ${exceptions}\n`;
+  const workflow = (authors: string): string =>
+    `jobs:\n  cla:\n    steps:\n      - uses: ${CLA_ACTION}\n${authors}`;
+  const nimbus = workflow(step(pin, "always()", "claude"));
+
+  test("passes when every repo has the step of Nimbus", () => {
+    expect(diffAuthorChecks({ Nimbus: nimbus, "nimbus-sdk": nimbus })).toEqual([]);
+  });
+
+  test("flags a repo without the step, and one that has it in another job", () => {
+    const elsewhere = `${workflow("")}  other:\n    steps:\n${step(pin, "always()", "claude")}`;
+    expect(
+      diffAuthorChecks({ Nimbus: nimbus, "nimbus-sdk": workflow(""), "nimbus-mcp": elsewhere }),
+    ).toEqual([
+      "nimbus-sdk: cla.yml does not check who wrote the commits",
+      "nimbus-mcp: cla.yml does not check who wrote the commits",
+    ]);
+  });
+
+  test("flags a repo that runs another commit of it, never runs it, or lets others through", () => {
+    const others = {
+      pin: workflow(step(pin.replace("5", "6"), "always()", "claude")),
+      condition: workflow(step(pin, "false", "claude")),
+      exceptions: workflow(step(pin, "always()", "claude,someone")),
+    };
+    expect(diffAuthorChecks({ Nimbus: nimbus, ...others })).toEqual(
+      Object.keys(others).map(
+        (repo) => `${repo}: cla.yml checks who wrote the commits in another way than Nimbus's`,
+      ),
+    );
+  });
+
+  test("flags Nimbus itself when its own step is gone, and the others with it", () => {
+    expect(diffAuthorChecks({ Nimbus: workflow(""), "nimbus-sdk": nimbus })).toHaveLength(2);
   });
 });
 

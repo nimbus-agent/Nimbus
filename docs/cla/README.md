@@ -31,7 +31,9 @@ To bump it (materially changed text → re-require signatures):
    Nimbus repo under `docs/cla/`; `.github/CLA/` is the *deployed* copy — edit
    `docs/cla/` and redeploy, don't diverge them.
 2. In **one** coordinated change, bump `version1` → `version2` in the `cla.yml`
-   of **every** gated repo, and in the template beside this file.
+   of **every** gated repo, and in the template beside this file. The path stands
+   there twice: `path-to-signatures` of the action, and `signatures` of the step
+   that checks who wrote the commits.
 3. `audit:cla-coverage` asserts the version matches across all of them — a partial
    bump goes red.
 
@@ -46,16 +48,29 @@ while allowed on a not-yet-bumped one.
    itself needs access to `.github` only, where the signatures are.
 3. Make `cla` a required check in its ruleset.
 
-`audit:cla-coverage` goes red for a public repository that has no such workflow, or whose `main` can
-be merged into without the check, unless `scripts/structure-audit/_org-repos.ts` names it with a
-reason.
+`audit:cla-coverage` goes red for a public repository that has no such workflow, whose workflow checks
+the commits' authors in another way than Nimbus's, or whose `main` can be merged into without the
+check, unless `scripts/structure-audit/_org-repos.ts` names it with a reason.
+
+## What the check asks for (maintainers)
+
+The `cla` job has two steps. The first one, the pinned action, asks the authors it finds to sign and
+records their answers. By itself it is not enough: it believes the author name written in a commit that
+belongs to no GitHub account, reads only the first 100 commits, and never asks whether the account that
+opened the pull request signed. The second step, our own
+[`cla-authors`](https://github.com/nimbus-agent/.github/tree/main/actions/cla-authors), fails unless
+
+- every commit carries an e-mail address of a GitHub account that has signed, and
+- the account that opened the pull request has signed too.
+
+Bots and the accounts under `exceptions` need no signature. The step leaves one comment that says what to
+do, and changes it once the problem is solved.
 
 ## What the check does not see (maintainers)
 
-These are bounds of the pinned action, read in its source on 2026-12-29:
-
-- It judges a commit that belongs to no GitHub account by the author name written in the commit, and
-  compares that name with the list of accounts that need no signature. Look at the authors of the
-  commits before you merge a pull request from outside.
-- It reads only the first 30 comments of a pull request, so it does not find a signature further down.
+- GitHub links a commit to an account by its e-mail address and never asks whether the address is the
+  writer's own. So a person who signed can still write a commit in the name of another person who signed.
+- Neither step looks at co-authors (`Co-authored-by:` lines).
+- The first step reads only the first 30 comments of a pull request, so it does not find a signature
+  further down.
 - Two people who sign at the same moment can make one of the two runs fail. `recheck` repairs it.

@@ -14,6 +14,7 @@ import { REPO_ROOT } from "../structure-audit/lib.ts";
  */
 
 interface Step {
+  readonly if?: string;
   readonly uses?: string;
   readonly with?: Readonly<Record<string, string>>;
 }
@@ -23,6 +24,9 @@ function claWorkflow(...path: string[]): { readonly jobs: Record<string, { steps
 }
 
 const live = claWorkflow(".github", "workflows", "cla.yml");
+
+/** Our own step after the action: every commit and the opener need a signature. */
+const AUTHORS = "nimbus-agent/.github/actions/cla-authors";
 
 function inputsOf(action: string): Readonly<Record<string, string>> {
   const step = live.jobs["cla"]?.steps.find((s) => s.uses?.startsWith(`${action}@`));
@@ -52,6 +56,20 @@ describe("cla.yml", () => {
     expect(["talbot", "robot", "bot", "botanist", "claudette", "someone"].filter(exempt)).toEqual(
       [],
     );
+  });
+
+  test("then checks who wrote the commits, by the same signatures and the same exceptions", () => {
+    const steps = live.jobs["cla"]?.steps ?? [];
+    const uses = steps.map((step) => step.uses?.split("@")[0]);
+    expect(uses.slice(-2)).toEqual(["contributor-assistant/github-action", AUTHORS]);
+    // Without a pull request in the event there is nothing to check: a comment re-runs the job for it.
+    expect(steps.at(-1)?.if).toBe("github.event_name == 'pull_request_target'");
+
+    const signing = inputsOf("contributor-assistant/github-action");
+    const checking = inputsOf(AUTHORS);
+    expect(checking["signatures"]).toBe(signing["path-to-signatures"] ?? "");
+    const people = (signing["allowlist"] ?? "").split(",").filter((entry) => !entry.includes("*"));
+    expect(checking["exceptions"]?.split(",")).toEqual(people);
   });
 
   test("is what a new repository copies: the template in docs/cla does the same", () => {
