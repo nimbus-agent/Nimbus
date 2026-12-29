@@ -2,12 +2,15 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { SEVERE_ALERT_SEVERITIES } from "../connectors/monitoring/alert-item.ts";
+import { MONITORING_SERVICES } from "../connectors/monitoring/monitoring-services.ts";
 import { ITEM_HISTORY_SPECS } from "../index/item-history-keys.ts";
 import {
   writeBigeyeIssue,
   writeJsmAlert,
   writeMonteCarloIncident,
   writePagerdutyIncident,
+  writePrometheusAlert,
   writeSentryIssue,
 } from "./__fixtures__/trigger-writers.ts";
 import {
@@ -20,9 +23,11 @@ import {
 import {
   isTriggerPair,
   isTriggerService,
+  servicesOfClass,
   TRIGGER_SERVICES,
   TRIGGER_SOURCES,
   type TriggerService,
+  triggerClassOf,
   triggerTypeOf,
 } from "./trigger-sources.ts";
 
@@ -42,22 +47,32 @@ function factsOf(db: Database, id: string) {
 }
 
 describe("trigger sources", () => {
-  test("the five pairs are exactly the trigger entries of the item-history specs", () => {
+  test("the pairs are exactly the trigger entries of the item-history specs", () => {
     expect(TRIGGER_SOURCES.map((s) => `${s.service}:${s.type}`)).toEqual([
       "pagerduty:incident",
       "jira:alert",
       "sentry:error_issue",
       "montecarlo:data_quality_test",
       "bigeye:data_quality_test",
+      "prometheus:alert",
     ]);
     for (const s of TRIGGER_SOURCES)
       expect(ITEM_HISTORY_SPECS.has(`${s.service}:${s.type}`)).toBe(true);
-    expect(TRIGGER_SERVICES).toHaveLength(5);
+    expect(TRIGGER_SERVICES).toHaveLength(6);
     expect(isTriggerService("jira")).toBe(true);
     expect(isTriggerService("github")).toBe(false);
     expect(isTriggerPair("jira", "alert")).toBe(true);
     expect(isTriggerPair("jira", "issue")).toBe(false);
     expect(triggerTypeOf("bigeye")).toBe("data_quality_test");
+  });
+
+  test("who calls somebody, who watches, and what is only a signal", () => {
+    expect(servicesOfClass("paging")).toEqual(["pagerduty", "jira"]);
+    expect(new Set(servicesOfClass("monitoring"))).toEqual(
+      MONITORING_SERVICES as ReadonlySet<TriggerService>,
+    );
+    expect(triggerClassOf("sentry")).toBe("signal");
+    expect(servicesOfClass("signal")).toEqual(["sentry", "montecarlo", "bigeye"]);
   });
 });
 
@@ -209,6 +224,27 @@ describe("triggerFacts over the real writers", () => {
     db.close();
   });
 
+  test("Prometheus: the severity label, status, and the server's own times", () => {
+    const db = createMemoryIndexDb();
+    const open = writePrometheusAlert(db, { id: "a", severity: "Critical", openedAtMs: T });
+    const over = writePrometheusAlert(db, { id: "b", openedAtMs: T, closedAtMs: T + HOUR });
+    expect(factsOf(db, open)).toMatchObject({
+      status: "open",
+      severity: "critical",
+      severityRaw: "Critical",
+      openedAtMs: T,
+      openedAtBasis: "provider",
+      closedAtMs: null,
+      closedAtBasis: "none",
+    });
+    expect(factsOf(db, over)).toMatchObject({
+      status: "closed",
+      closedAtMs: T + HOUR,
+      closedAtBasis: "provider",
+    });
+    db.close();
+  });
+
   test("malformed or non-object metadata returns empty facts without throwing", () => {
     for (const metadata of [null, "", "{nope", "[1]", "3", '"x"']) {
       const f = triggerFacts({ service: "pagerduty", metadata });
@@ -259,6 +295,12 @@ describe("triggerFacts over the real writers", () => {
 });
 
 describe("qualifies", () => {
+  test("Prometheus: what calls somebody by default, and `severities` replaces it", () => {
+    expect(new Set(qualifyingLabels("prometheus", NONE))).toEqual(SEVERE_ALERT_SEVERITIES);
+    const labels = qualifyingLabels("prometheus", { ...NONE, severities: ["Warning"] });
+    expect(labels).toEqual(["warning"]);
+  });
+
   test("per-source defaults", () => {
     const db = createMemoryIndexDb();
     const cases: [string, boolean][] = [
@@ -353,6 +395,10 @@ describe("qualifiesSql parity with qualifies", () => {
     ]) {
       writePagerdutyIncident(db, { id: id(), openedAtMs: T, priority: p });
       writeJsmAlert(db, { id: id(), openedAtMs: T, priority: p });
+      writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: p });
+    }
+    for (const s of ["Critical", "page", " PAGE", "warning", ""]) {
+      writePrometheusAlert(db, { id: id(), openedAtMs: T, severity: s });
     }
     writePagerdutyIncident(db, { id: id(), openedAtMs: T }); // null severity
     for (const l of ["fatal", "FATAL", "error", "high", "p2"]) {

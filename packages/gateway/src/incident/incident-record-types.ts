@@ -50,7 +50,8 @@ export type BindingVia =
   | "repo"
   | "jsm_alert_tag"
   | "sentry_project"
-  | "data_model";
+  | "data_model"
+  | "alert_service";
 
 export type BindingBlock = {
   readonly bound: boolean;

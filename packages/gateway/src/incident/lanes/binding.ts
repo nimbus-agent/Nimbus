@@ -23,6 +23,7 @@ const KEY_FOR_SOURCE: Readonly<Record<TriggerService, string>> = {
   sentry: "sentry_projects",
   montecarlo: "data_models",
   bigeye: "data_models",
+  prometheus: "alert_services",
 };
 
 const KEY_HINT: Readonly<Record<TriggerService, string>> = {
@@ -31,6 +32,7 @@ const KEY_HINT: Readonly<Record<TriggerService, string>> = {
   sentry: "add this issue's project slug to `sentry_projects`",
   montecarlo: "add a glob that matches the monitored table to `data_models`",
   bigeye: "add a glob that matches the monitored table to `data_models`",
+  prometheus: "add this alert's service name to `alert_services`",
 };
 
 function str(meta: Record<string, unknown>, key: string): string | null {
@@ -51,6 +53,7 @@ function viaOf(
   if (repo !== null && cfg.repos.some((r) => r.providerId === repo)) return "repo";
   if (service === "jira") return "jsm_alert_tag";
   if (service === "sentry") return "sentry_project";
+  if (service === "prometheus") return "alert_service";
   if (service === "montecarlo" || service === "bigeye") return "data_model";
   return "pagerduty_service";
 }

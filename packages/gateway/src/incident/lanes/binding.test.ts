@@ -21,6 +21,10 @@ describe("lane 1, binding", () => {
         "sentry_project",
       ],
       [
+        { service: "prometheus", type: "alert", metadata: { alert_service: "payments" } },
+        "alert_service",
+      ],
+      [
         {
           service: "montecarlo",
           type: "data_quality_test",
@@ -74,6 +78,7 @@ describe("lane 1, binding", () => {
     for (const [service, key] of [
       ["pagerduty", "pagerduty_services"],
       ["sentry", "sentry_projects"],
+      ["prometheus", "alert_services"],
       ["montecarlo", "data_models"],
       ["bigeye", "data_models"],
     ] as const) {

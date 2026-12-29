@@ -33,7 +33,14 @@ export const INCIDENT_USAGE =
   `${RUNBOOK_USAGE_LINE}\n` +
   "  <id> is a record id (inc_...), a trigger item id (pagerduty:...), or the provider's own id.";
 
-export const SOURCES = ["pagerduty", "jira", "sentry", "montecarlo", "bigeye"] as const;
+export const SOURCES = [
+  "pagerduty",
+  "jira",
+  "sentry",
+  "montecarlo",
+  "bigeye",
+  "prometheus",
+] as const;
 
 export type IncidentArgs =
   | {

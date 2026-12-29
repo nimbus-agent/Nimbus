@@ -9,10 +9,10 @@ import {
   selectRefreshItemIds,
 } from "./incident-selection.ts";
 import { markRecordChecked } from "./incident-store.ts";
-import { isTriggerService, type TriggerService } from "./trigger-sources.ts";
+import { isTriggerService, type TriggerService, triggerClassOf } from "./trigger-sources.ts";
 
 /**
- * The incident engine (Phase 10 IC3, design B). `trigger(serviceId)` runs after a sync of one of the five trigger
+ * The incident engine (Phase 10 IC3, design B). `trigger(serviceId)` runs after a sync of one of the trigger
  * services; `assembleNow(triggerItemId)` assembles one item for `incident.assemble`, `nimbus incident show` and
  * the on-call push. THE deps type is the confinement (I57 (a)): it has no connector dispatcher, no executor, no
  * egress sink, no vault and no model handle, so nothing here can reach the network or post anything. The one
@@ -124,7 +124,10 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
       pagerdutyP1Aliases: cfg.pagerdutyP1Aliases,
     };
     const ids = [
-      ...selectNewItemIds(deps.db, service, trig, nowMs - cfg.incident.lookbackDays * DAY_MS),
+      // Whether an alert of a monitoring tool gets a record is decided, not selected.
+      ...(triggerClassOf(service) === "monitoring"
+        ? []
+        : selectNewItemIds(deps.db, service, trig, nowMs - cfg.incident.lookbackDays * DAY_MS)),
       // Ask for enough extra rows to absorb the items in backoff, so a healthy record behind 20 failing
       // ones is still reached.
       ...selectRefreshItemIds(deps.db, service, PASS_CAP + backedOffCount(nowMs)),

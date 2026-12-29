@@ -139,7 +139,7 @@ describe("system_state", () => {
     expect(f.evidence).toContain("dep");
   });
 
-  test("an open Sentry, Monte Carlo or Bigeye incident record on the service or a dependency is elevated (IC8)", () => {
+  test("an open Sentry, Monte Carlo, Bigeye or Prometheus incident record on the service or a dependency is elevated (IC8)", () => {
     const rec = (id: string, src: string, service: string | null, status = "open"): void => {
       own.db.run(
         `INSERT INTO incident_record (id, trigger_item_id, trigger_service, trigger_type, service, title, status, version,
@@ -150,6 +150,8 @@ describe("system_state", () => {
     };
     rec("inc_s", "sentry", "svc");
     rec("inc_m", "montecarlo", "dep");
+    rec("inc_p", "prometheus", "svc");
+    rec("inc_jira", "jira", "svc");
     rec("inc_closed", "bigeye", "svc", "closed");
     rec("inc_pd", "pagerduty", "svc");
     rec("inc_other", "sentry", "elsewhere");
@@ -168,7 +170,8 @@ describe("system_state", () => {
     expect(f).toMatchObject({ level: "elevated", known: true });
     expect(f.evidence).toContain("open sentry incident record inc_s on svc");
     expect(f.evidence).toContain("open montecarlo incident record inc_m on dep");
-    for (const id of ["inc_closed", "inc_pd", "inc_other", "inc_unbound"])
+    expect(f.evidence).toContain("open prometheus incident record inc_p on svc");
+    for (const id of ["inc_closed", "inc_pd", "inc_jira", "inc_other", "inc_unbound"])
       expect(f.evidence).not.toContain(id);
   });
 

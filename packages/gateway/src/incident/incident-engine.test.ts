@@ -5,6 +5,7 @@ import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.t
 import {
   writeJsmAlert,
   writePagerdutyIncident,
+  writePrometheusAlert,
   writeSentryIssue,
 } from "./__fixtures__/trigger-writers.ts";
 import { PASS_CAP } from "./incident-engine.ts";
@@ -54,6 +55,13 @@ describe("trigger", () => {
     expect(versionsOf(d, h.emitted[0]?.recordId ?? "")).toHaveLength(1);
     await h.engine.trigger("sentry");
     expect(ids(d)).toEqual(["pagerduty:A", "sentry:S"]);
+  });
+
+  test("an alert of a monitoring tool gets no record just because it is new", async () => {
+    const d = db();
+    writePrometheusAlert(d, { id: "a", openedAtMs: recent(30) }, resolver);
+    await harness(d).engine.trigger("prometheus");
+    expect(ids(d)).toEqual([]);
   });
 
   test("a new item that is already closed is assembled once as closed; one below the severity rule is not", async () => {
