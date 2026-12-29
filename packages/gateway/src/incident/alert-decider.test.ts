@@ -126,6 +126,18 @@ describe("one record per outage", () => {
     expect(w.decision(b)).toMatchObject({ state: "joined", recordItemId: a });
   });
 
+  test("an alert that joins while the page's record is being made is named in it soon after", async () => {
+    const w = paged();
+    const p = w.page("P", -1, { status: "resolved", resolvedAtMs: START });
+    // Its evidence is gathered at once, its record is written a moment later.
+    const making = w.engine.assembleNow(p);
+    w.alert("a", 0);
+    await w.monitoringSync();
+    await making;
+    await w.ticksUntil(2);
+    expect(getByTriggerItem(w.db, p)?.markdown).toContain("Alerta on payments");
+  });
+
   test("two alerts that arrive together: the earlier opens the record", async () => {
     const w = world();
     const late = w.alert("a-late", 3);
@@ -192,6 +204,45 @@ describe("a computer that slept", () => {
     await w.ticksUntil(9 * 60 + 8);
     expect(w.records()).toEqual([]);
     await w.ticksUntil(9 * 60 + 10);
+    expect(w.records()).toEqual([a]);
+  });
+});
+
+describe("a clock that is set back", () => {
+  test("by a little: the alert goes on waiting for the page", async () => {
+    const w = paged();
+    const a = w.alert("a", 0);
+    await w.monitoringSync();
+    w.now -= 2_000;
+    await w.engine.decide();
+    expect(w.decision(a)?.state).toBe("waiting");
+  });
+
+  test("by a day: the wait begins anew and ends", async () => {
+    const w = paged();
+    w.at(24 * 60);
+    w.boot();
+    const a = w.alert("a", 0);
+    await w.monitoringSync();
+    w.at(1);
+    await w.engine.decide();
+    expect(w.decision(a)).toMatchObject({ state: "waiting", createdAtMs: START + MIN });
+    await w.ticksUntil(29);
+    expect(w.decision(a)?.state).toBe("waiting");
+    await w.ticksUntil(31);
+    expect(w.records()).toEqual([a]);
+  });
+
+  test("a start with a clock that was ahead does not make an alert wait when that time comes", async () => {
+    const w = paged();
+    w.at(120);
+    w.boot();
+    w.at(0);
+    await w.engine.decide();
+    await w.ticksUntil(90);
+    const a = w.alert("a", 90);
+    await w.monitoringSync();
+    await w.ticksUntil(120);
     expect(w.records()).toEqual([a]);
   });
 });
@@ -271,6 +322,28 @@ describe("which alerts get a record", () => {
     w.at(24);
     await w.monitoringSync();
     expect(w.records()).toEqual([a, b]);
+  });
+
+  test("one that was left out, fires again and stops while it waits for a page still gets one", async () => {
+    const w = paged();
+    const first = { baseline: true, openedExact: false };
+    const a = w.alert("a", -20, { ...first, closedAtMs: START - 10 * MIN });
+    await w.pagesSync();
+    await w.monitoringSync();
+    expect(w.decision(a)?.state).toBe("skipped");
+    // Longer after the first sight than anything waits: the wait begins anew.
+    await w.ticksUntil(35);
+    await w.pagesSync();
+    const again = { ...first, reopenedAtMs: START + 34 * MIN };
+    w.alert("a", -20, again);
+    await w.monitoringSync();
+    expect(w.decision(a)?.state).toBe("waiting");
+    w.alert("a", -20, { ...again, closedAtMs: START + 36 * MIN });
+    await w.ticksUntil(43);
+    expect(w.decision(a)?.state).toBe("waiting");
+    w.at(45);
+    await w.pagesSync();
+    expect(w.records()).toEqual([a]);
   });
 
   test("a warning somebody looked at does not swallow a later critical alert", async () => {

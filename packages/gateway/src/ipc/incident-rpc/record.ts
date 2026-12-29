@@ -195,8 +195,15 @@ export async function investigate(ctx: IncidentRpcCtx, raw: unknown): Promise<un
   if (ref.kind === "none") {
     throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: nothing indexed has that id");
   }
-  const recordId =
-    ref.kind === "record" ? ref.recordId : (await assembleRow(ctx, ref.triggerItemId)).row.id;
+  let joinedFrom = ref.kind === "record" ? ref.joinedFrom : undefined;
+  let recordId: string;
+  if (ref.kind === "record") {
+    recordId = ref.recordId;
+  } else {
+    const { row } = await assembleRow(ctx, ref.triggerItemId);
+    recordId = row.id;
+    if (row.trigger_item_id !== ref.triggerItemId) joinedFrom = ref.triggerItemId;
+  }
   const investigation = investigateRecord(ctx.db, {
     recordId,
     nowMs: (ctx.now ?? Date.now)(),
@@ -205,7 +212,11 @@ export async function investigate(ctx: IncidentRpcCtx, raw: unknown): Promise<un
   if (investigation === null) {
     throw new IncidentRpcError(-32602, "ERR_INCIDENT_NOT_FOUND: no record is stored for that id");
   }
-  return { investigation, markdown: renderInvestigation(investigation) };
+  return {
+    investigation,
+    markdown: renderInvestigation(investigation),
+    ...(joinedFrom === undefined ? {} : { joinedFrom }),
+  };
 }
 
 /** `incident.assemble`; `own: true` gives an alert that joined another record a record of its own. */

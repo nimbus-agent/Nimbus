@@ -297,6 +297,27 @@ describe("incident show", () => {
     expect(JSON.parse(j.out.join("")).joinedFrom).toBe("prometheus:a");
   });
 
+  test("an investigation of such an alert says so too, with a live read and with a model as well", async () => {
+    const reply = {
+      investigation: {},
+      markdown: "# Investigation\n",
+      synthesis: { attempted: false, reason: "disabled" },
+      joinedFrom: "prometheus:a",
+    };
+    for (const [method, more] of [
+      ["incident.investigate", {}],
+      ["incident.investigateLive", { live: true }],
+      ["incident.investigateSynthesize", { synthesize: true }],
+    ] as const) {
+      const h = harness({ [method]: reply });
+      const args = { verb: "investigate", json: false, id: "prometheus:a", ...more } as const;
+      await runIncidentWith(h.ipc, args, h.sink, T);
+      expect(h.out.join("")).toStartWith(
+        "This alert joined another incident record, shown below. Give it its own with: nimbus incident show prometheus:a --own\n\n# Investigation",
+      );
+    }
+  });
+
   test("a joined alert whose record had to be made says so too", async () => {
     let n = 0;
     const h = harness({

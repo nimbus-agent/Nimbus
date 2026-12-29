@@ -23,6 +23,11 @@ export const INCIDENT_ALERT_DECISION_V127_SQL: readonly string[] = [
 )`,
   `CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_record
      ON incident_alert_decision(record_item_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_state
+     ON incident_alert_decision(state, opened_at_ms)`,
+  `CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_due
+     ON incident_alert_decision(record_item_id, opened_at_ms)
+     WHERE record_item_id IS NOT NULL AND record_made_at_ms IS NULL`,
   `CREATE TRIGGER IF NOT EXISTS trg_incident_alert_decision_item_delete AFTER DELETE ON item
 BEGIN
   DELETE FROM incident_alert_decision WHERE item_id = OLD.id;

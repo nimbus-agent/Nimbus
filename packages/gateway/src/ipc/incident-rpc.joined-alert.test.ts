@@ -4,10 +4,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { eraseIncidentDataForService } from "../incident/incident-erasure.ts";
 import { resolveIncidentRef } from "../incident/incident-id.ts";
 import { pruneIncidentRecords } from "../incident/incident-store.ts";
+import type { Investigation } from "../incident/investigate.ts";
 import { requireRecord } from "../incident/remediation/listing.ts";
 import { type AlertWorld, alertWorld } from "../incident/testing/alert-world.test-helpers.ts";
 import { dispatchIncidentRpc } from "./incident-rpc.ts";
 import { recordIdFor } from "./incident-rpc-params.ts";
+import { dispatchInvestigationRpc } from "./investigation-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 import { rpcError } from "./testing/incident-rpc.test-helpers.ts";
 
@@ -68,13 +70,36 @@ describe("a reference to an alert that joined another record", () => {
     expect(await call(w, "incident.timeline", { id: a })).toMatchObject({ recordId });
     expect(await call(w, "incident.investigate", { id: a })).toMatchObject({
       investigation: { recordId },
+      joinedFrom: a,
     });
+    expect(await call(w, "incident.investigate", { id: p })).not.toHaveProperty("joinedFrom");
     expect(await call(w, "incident.assemble", { id: a })).toMatchObject({
       record: { id: recordId },
     });
     // The post-mortem, the updates and the proposals ask these two.
     expect(recordIdFor(w.db, "incident.postmortem", { id: a })).toBe(recordId);
     expect(requireRecord(w.db, a).recordId).toBe(recordId);
+  });
+
+  test("an investigation with a live read or a model says that the alert joined", async () => {
+    const { w, p, a } = await joined();
+    const ctx = {
+      incident: { db: w.db, engine: w.engine, dependsOn: () => new Map() },
+      now: () => w.now,
+      runner: () => undefined,
+      live: { run: async (q: { investigation: Investigation }) => q.investigation },
+    };
+    for (const method of ["incident.investigateLive", "incident.investigateSynthesize"]) {
+      const ask = async (id: string) => {
+        const hit = await dispatchInvestigationRpc(method, { id }, ctx, {
+          kind: "cli",
+          clientId: "c",
+        });
+        return hit.kind === "hit" ? hit.value : undefined;
+      };
+      expect(await ask(a)).toMatchObject({ joinedFrom: a });
+      expect(await ask(p)).not.toHaveProperty("joinedFrom");
+    }
   });
 
   test("the record it joined was not made yet: asking makes that one", async () => {
@@ -87,7 +112,7 @@ describe("a reference to an alert that joined another record", () => {
     });
     expect((await show(w, a)).joinedFrom).toBe(a);
     pruneIncidentRecords(w.db, Number.MAX_SAFE_INTEGER);
-    await call(w, "incident.investigate", { id: a });
+    expect(await call(w, "incident.investigate", { id: a })).toMatchObject({ joinedFrom: a });
     expect(w.records()).toEqual([p]);
   });
 

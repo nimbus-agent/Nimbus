@@ -71,7 +71,7 @@ type GetReply = {
   joinedFrom?: string;
 };
 
-type InvestigateReply = { investigation: unknown; markdown: string };
+type InvestigateReply = { investigation: unknown; markdown: string; joinedFrom?: string };
 
 type AssembleReply = { outcome: string; record: SummaryLike };
 
@@ -126,6 +126,18 @@ async function showTimeline(
   return 0;
 }
 
+/** The record shown is the one that this alert joined; `where` names it. */
+function joinedNote(alertId: string, where: string): string {
+  const command = `nimbus incident show ${stripTerminalText(alertId)} --own`;
+  return `This alert joined ${where}. Give it its own with: ${command}\n\n`;
+}
+
+function investigationJoinedNote(r: { readonly joinedFrom?: string }): string {
+  return r.joinedFrom === undefined
+    ? ""
+    : joinedNote(r.joinedFrom, "another incident record, shown below");
+}
+
 async function investigateRecord(
   c: IncidentIpc,
   a: Extract<IncidentArgs, { verb: "investigate" }>,
@@ -139,13 +151,14 @@ async function investigateRecord(
     a.live === true ? { id: a.id, ...budgetParam(a.liveBudget) } : { id: a.id },
   );
   if (a.json) sink.out(`${JSON.stringify(r)}\n`);
-  else sink.out(`${cleanMarkdown(r.markdown).trimEnd()}\n`);
+  else sink.out(`${investigationJoinedNote(r)}${cleanMarkdown(r.markdown).trimEnd()}\n`);
   return 0;
 }
 
 type SynthesizedReply = {
   markdown: string;
   synthesis: { attempted: boolean; used?: boolean; reason?: string; model?: string };
+  joinedFrom?: string;
 };
 
 /** The note under a model-assisted investigation: what the model did, or why this is the deterministic one. */
@@ -181,7 +194,7 @@ async function investigateSynthesized(
     sink.out(`${JSON.stringify(r)}
 `);
   else
-    sink.out(`${cleanMarkdown(r.markdown).trimEnd()}
+    sink.out(`${investigationJoinedNote(r)}${cleanMarkdown(r.markdown).trimEnd()}
 
 ${synthesisNote(r.synthesis)}
 `);
@@ -306,10 +319,7 @@ function printShown(
   }
   if (got.joinedFrom !== undefined) {
     const source = stripTerminalText(got.record.summary.triggerService);
-    const command = `nimbus incident show ${stripTerminalText(got.joinedFrom)} --own`;
-    sink.out(
-      `This alert joined the record of ${source} below. Give it its own with: ${command}\n\n`,
-    );
+    sink.out(joinedNote(got.joinedFrom, `the record of ${source} below`));
   }
   printRecord(got.record, sink, nowMs, note);
   return 0;

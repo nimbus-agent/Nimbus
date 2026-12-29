@@ -48,7 +48,10 @@ export function decisionOf(db: Database, itemId: string): AlertDecision | null {
   return row === null ? null : decisionOfRow(row);
 }
 
-/** A changed decision keeps when the alert was first seen; its record has to be made anew. */
+/**
+ * A changed decision keeps when Nimbus first had to decide, unless the alert was left out until now or that
+ * time lies in the future; its record has to be made anew.
+ */
 export function storeDecision(
   db: Database,
   d: Omit<AlertDecision, "createdAtMs" | "recordMadeAtMs">,
@@ -60,7 +63,8 @@ export function storeDecision(
        (item_id, state, opened_at_ms, record_item_id, decided_at_ms, created_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?5)
      ON CONFLICT (item_id) DO UPDATE SET state = ?2, opened_at_ms = ?3, record_item_id = ?4,
-       record_made_at_ms = NULL, decided_at_ms = ?5`,
+       record_made_at_ms = NULL, decided_at_ms = ?5,
+       created_at = CASE WHEN state = 'skipped' OR created_at > ?5 THEN ?5 ELSE created_at END`,
     [d.itemId, d.state, d.openedAtMs, d.recordItemId, nowMs],
   );
 }
@@ -77,19 +81,35 @@ export function recordsStillToMake(db: Database): string[] {
   return rows.map((r) => r.id);
 }
 
-/** The record of `recordItemId` exists now, for every alert that points at it. */
-export function noteRecordMade(db: Database, recordItemId: string, nowMs: number): void {
-  dbRun(db, "UPDATE incident_alert_decision SET record_made_at_ms = ? WHERE record_item_id = ?", [
-    nowMs,
-    recordItemId,
-  ]);
+/** The alerts whose record is that of `recordItemId` and does not show them yet. */
+export function decisionsWaitingFor(db: Database, recordItemId: string): string[] {
+  const rows = db
+    .query(
+      `SELECT item_id AS id FROM incident_alert_decision
+        WHERE record_item_id = ? AND record_made_at_ms IS NULL`,
+    )
+    .all(recordItemId) as { id: string }[];
+  return rows.map((r) => r.id);
 }
 
-/** The alerts that have, or are about to have, a record of their own. */
-export function alertsWithOwnRecord(db: Database): Set<string> {
+/** The record of these alerts exists now: those that waited for it when its evidence was read. */
+export function noteRecordMade(db: Database, itemIds: readonly string[], nowMs: number): void {
+  dbRun(
+    db,
+    `UPDATE incident_alert_decision SET record_made_at_ms = ?
+      WHERE item_id IN (SELECT value FROM json_each(?))`,
+    [nowMs, JSON.stringify(itemIds)],
+  );
+}
+
+/** The alerts that began in this time and have, or are about to have, a record of their own. */
+export function alertsWithOwnRecord(db: Database, fromMs: number, toMs: number): Set<string> {
   const rows = db
-    .query("SELECT item_id AS id FROM incident_alert_decision WHERE state = 'own'")
-    .all() as { id: string }[];
+    .query(
+      `SELECT item_id AS id FROM incident_alert_decision
+        WHERE state = 'own' AND opened_at_ms BETWEEN ? AND ?`,
+    )
+    .all(fromMs, toMs) as { id: string }[];
   return new Set(rows.map((r) => r.id));
 }
 

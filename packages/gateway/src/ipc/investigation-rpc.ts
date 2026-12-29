@@ -19,8 +19,8 @@ import type { ClientKind } from "./server/client-kind.ts";
  * `incident.investigateSynthesize` (Phase 10 IC9a, `nimbus incident investigate --synthesize`) and
  * `incident.investigateLive` (owner ruling 9, `nimbus incident investigate --live`).
  *
- *   incident.investigateSynthesize { id, live?, budgetSeconds? } -> { recordId, version, markdown, synthesis }
- *   incident.investigateLive { id, budgetSeconds? }              -> { investigation, markdown }
+ *   incident.investigateSynthesize { id, live?, budgetSeconds? } -> { recordId, version, markdown, synthesis, joinedFrom? }
+ *   incident.investigateLive { id, budgetSeconds? }              -> { investigation, markdown, joinedFrom? }
  *
  * Both serve only a connection whose DECLARED kind is `cli` or `ui` (`requireOwnerKind`, before anything is read);
  * the `incident` namespace is LAN-forbidden (I5) and not renderer-callable (I7). The investigation is the
@@ -69,16 +69,20 @@ function budgetMsOf(method: string, p: Record<string, unknown>): number | undefi
   return v * 1000;
 }
 
+/** `joinedFrom`: the alert that was asked for, when the record is the one it joined. */
+type Investigated = { readonly investigation: Investigation; readonly joinedFrom?: string };
+
 async function investigationOf(
   ctx: InvestigationRpcCtx,
   caller: IncidentRpcCaller,
   id: string,
   live: { readonly budgetMs: number | undefined } | undefined,
-): Promise<Investigation> {
+): Promise<Investigated> {
   const hit = await dispatchIncidentRpc("incident.investigate", { id }, ctx.incident, caller);
   if (hit.kind !== "hit") throw new IncidentRpcError(-32603, "incident.investigate: no reader");
-  const base = (hit.value as { investigation: Investigation }).investigation;
-  if (live === undefined) return base;
+  const { investigation: base, joinedFrom } = hit.value as Investigated;
+  const joined = joinedFrom === undefined ? {} : { joinedFrom };
+  if (live === undefined) return { investigation: base, ...joined };
   if (ctx.live === undefined || caller.clientId === undefined || caller.clientId === "") {
     throw new IncidentRpcError(
       -32000,
@@ -86,11 +90,12 @@ async function investigationOf(
     );
   }
   try {
-    return await ctx.live.run({
+    const investigation = await ctx.live.run({
       investigation: base,
       clientId: caller.clientId,
       ...(live.budgetMs === undefined ? {} : { budgetMs: live.budgetMs }),
     });
+    return { investigation, ...joined };
   } catch (e) {
     if (e instanceof LiveInvestigateError)
       throw new IncidentRpcError(-32000, `${e.code}: ${e.message}`);
@@ -127,7 +132,7 @@ export async function dispatchInvestigationRpc(
   if (!wantsLive && p["budgetSeconds"] !== undefined) {
     throw new IncidentRpcError(-32602, `${method}: budgetSeconds applies only with live`);
   }
-  const investigation = await investigationOf(
+  const { investigation, ...joined } = await investigationOf(
     ctx,
     caller,
     id,
@@ -136,7 +141,7 @@ export async function dispatchInvestigationRpc(
   if (isLive) {
     return {
       kind: "hit",
-      value: { investigation, markdown: renderInvestigation(investigation) },
+      value: { investigation, markdown: renderInvestigation(investigation), ...joined },
     };
   }
   const draft = await draftInvestigation({
@@ -151,6 +156,7 @@ export async function dispatchInvestigationRpc(
       version: draft.version,
       markdown: draft.markdown,
       synthesis: draft.synthesis,
+      ...joined,
     },
   };
 }

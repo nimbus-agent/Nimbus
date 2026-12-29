@@ -14,6 +14,7 @@ import { prunePeopleAfterServiceRemoval } from "../people/prune.ts";
 import { deleteBlameLinesForService, writesBlameLines } from "../security/blame-store.ts";
 import { deleteChatReadMarkersForService } from "./chat-read-marker-store.ts";
 import { deleteAllItemsForService } from "./item-store.ts";
+import { forgetPagesRead } from "./paging-read-store.ts";
 
 /**
  * A service's own sync_state rows: its exact id plus `<service>-…` / `<service>:…` sub-keys. The separator is
@@ -47,6 +48,7 @@ export function eraseServiceRows(db: Database, service: string): void {
     deleteAllItemsForService(db, service);
     deleteChatReadMarkersForService(db, service);
     eraseIncidentDataForService(db, service);
+    forgetPagesRead(db, service);
     deleteBlameLinesForService(db, service);
     if (writesBlameLines(service)) eraseOwnershipGraph(db);
     dbRun(db, `DELETE FROM sync_state WHERE ${SYNC_STATE_OF_SERVICE}`, syncStateParams(service));

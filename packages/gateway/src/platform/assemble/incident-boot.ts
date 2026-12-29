@@ -13,6 +13,7 @@ import type { IncidentEngine } from "../../incident/incident-engine.ts";
 import { startIncidentRetention } from "../../incident/incident-retention.ts";
 import { startPredictScheduler } from "../../incident/predict-pass.ts";
 import { createRemediation, type MakeExecutor } from "../../incident/remediation.ts";
+import { servicesOfClass } from "../../incident/trigger-sources.ts";
 import { gitAwareRootPaths, loadRegisteredRoots } from "../../index/registered-roots-store.ts";
 import { createLiveInvestigator } from "../../investigation/investigation-live.ts";
 import { emitGatewayEvent } from "../../ipc/gateway-events.ts";
@@ -73,14 +74,20 @@ export function bootIncident(args: {
     "incidentRpcCtx" | "investigationLive"
   >;
   readonly incidentEngine: IncidentEngine;
-  readonly oncallPush: Pick<OncallPushRuntime, "bindTopProposal">;
+  readonly oncallPush: Pick<OncallPushRuntime, "bindTopProposal" | "trigger">;
   readonly sidecarStops: Array<() => void>;
 }): {
   /** Hands the remediation, the runbooks and the live read their one executor factory. */
   readonly bindIncidentExecutor: (make: MakeExecutor) => void;
 } {
   const { db, paths, ipcOpts, incidentEngine, oncallPush, sidecarStops } = args;
-  sidecarStops.push(startAlertDecisions(incidentEngine));
+  // A record that a step opens reaches the on-call push without waiting for the next sync, when the owner lists
+  // the tool under `[oncall.push] sources`; otherwise the push returns at once.
+  const decide = async (): Promise<void> => {
+    await incidentEngine.decide();
+    for (const service of servicesOfClass("monitoring")) oncallPush.trigger(service);
+  };
+  sidecarStops.push(startAlertDecisions({ decide }));
   // Incident records (IC3): cli/ui connections only, LAN-forbidden (I5), not Tauri-exposed (I7). The remediation's
   // executor factory (IC5a) is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
   let incidentExecutorFactory: MakeExecutor | undefined;

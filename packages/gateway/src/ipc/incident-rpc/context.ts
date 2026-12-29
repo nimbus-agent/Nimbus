@@ -116,6 +116,6 @@ export function ambiguous(candidates: readonly string[]): IncidentRpcError {
 export function notATrigger(itemId: string): IncidentRpcError {
   return new IncidentRpcError(
     -32602,
-    `ERR_INCIDENT_NOT_A_TRIGGER: ${itemId} is not a PagerDuty incident, Jira Service Management alert, Sentry issue or data-quality item`,
+    `ERR_INCIDENT_NOT_A_TRIGGER: ${itemId} is not a PagerDuty incident, Jira Service Management alert, Sentry issue, data-quality item or Prometheus alert`,
   );
 }

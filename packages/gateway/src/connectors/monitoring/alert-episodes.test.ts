@@ -124,6 +124,12 @@ describe("advanceEpisodes", () => {
     });
   });
 
+  test("one that fired again and is over again when it is read keeps when it fired again", () => {
+    const before = stored({ status: "closed", closedAtMs: t(20) });
+    const [again] = advance({ stored: [before], seen: [seen([45, 46])], now: t(70) });
+    expect(again).toMatchObject({ status: "closed", closedAtMs: t(46), reopenedAtMs: t(45) });
+  });
+
   test("firing again after thirty minutes is a new episode", () => {
     const before = stored({ status: "closed", closedAtMs: t(20) });
     const out = advance({ stored: [before], seen: [seen([50])], now: t(50) });

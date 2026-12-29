@@ -9,6 +9,7 @@ import {
   alertsWithOwnRecord,
   decisionOf,
   decisionsSinceMs,
+  decisionsWaitingFor,
   forgetRecordItem,
   noteRecordMade,
   recordsStillToMake,
@@ -88,7 +89,10 @@ test("which alerts have a record of their own", () => {
   decide(d, "a");
   decide(d, "b", { state: "joined", recordItemId: "prometheus:a" });
   decide(d, "c", { state: "waiting" });
-  expect(alertsWithOwnRecord(d)).toEqual(new Set(["prometheus:a"]));
+  decide(d, "early", { openedAtMs: T - 1 });
+  decide(d, "late", { openedAtMs: T + 2 });
+  decide(d, "last", { openedAtMs: T + 1 });
+  expect(alertsWithOwnRecord(d, T, T + 1)).toEqual(new Set(["prometheus:a", "prometheus:last"]));
 });
 
 describe("records that are still to be made", () => {
@@ -101,10 +105,20 @@ describe("records that are still to be made", () => {
     decide(d, "w", { state: "waiting" });
     decide(d, "s", { state: "skipped" });
     expect(recordsStillToMake(d)).toEqual(["prometheus:a", "prometheus:b", "pagerduty:P1"]);
-    noteRecordMade(d, "pagerduty:P1", T + 9);
-    noteRecordMade(d, "prometheus:a", T + 9);
+    noteRecordMade(d, decisionsWaitingFor(d, "pagerduty:P1"), T + 9);
+    noteRecordMade(d, decisionsWaitingFor(d, "prometheus:a"), T + 9);
     expect(recordsStillToMake(d)).toEqual(["prometheus:b"]);
     expect(decisionOf(d, "prometheus:j2")?.recordMadeAtMs).toBe(T + 9);
+  });
+
+  test("one that joined while the record was being made is still to be shown there", () => {
+    const d = db();
+    decide(d, "j1", { state: "joined", recordItemId: "pagerduty:P1" });
+    const known = decisionsWaitingFor(d, "pagerduty:P1");
+    decide(d, "j2", { state: "joined", recordItemId: "pagerduty:P1" });
+    noteRecordMade(d, known, T + 9);
+    expect(recordsStillToMake(d)).toEqual(["pagerduty:P1"]);
+    expect(decisionOf(d, "prometheus:j1")?.recordMadeAtMs).toBe(T + 9);
   });
 
   test("not when the item of the record is gone", () => {
@@ -119,7 +133,7 @@ describe("records that are still to be made", () => {
     const d = db();
     for (const id of ["cites", "old"]) {
       decide(d, id);
-      noteRecordMade(d, `prometheus:${id}`, T);
+      noteRecordMade(d, [`prometheus:${id}`], T);
     }
     record(d, "prometheus:cites", ["github", "prometheus"]);
     record(d, "prometheus:old", ["prometheus"]);
@@ -131,7 +145,7 @@ describe("records that are still to be made", () => {
   test("not for the removed service itself, whose ids go from the rows of the others", () => {
     const d = db();
     decide(d, "j", { state: "joined", recordItemId: "pagerduty:P1" });
-    noteRecordMade(d, "pagerduty:P1", T);
+    noteRecordMade(d, ["prometheus:j"], T);
     decide(d, "x", { state: "joined", recordItemId: "pagerduty_like:P1" });
     record(d, "pagerduty:P1", ["pagerduty"]);
     eraseIncidentDataForService(d, "pagerduty");

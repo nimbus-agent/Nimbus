@@ -256,8 +256,8 @@ export type MonitoringFacts = {
   readonly environment: string;
   /** It was over, or older than a day, when the tool was read for the first time. */
   readonly baseline: boolean;
-  /** It is on, and had stopped before. */
-  readonly firesAgain: boolean;
+  /** When it last fired again after it had stopped. */
+  readonly reopenedAtMs: number | null;
   /** False: it was firing before Nimbus first looked, so when it began is not known. */
   readonly openedExact: boolean;
 };
@@ -269,7 +269,7 @@ export function monitoringFacts(meta: Meta): MonitoringFacts {
     muted: muted === "yes" || muted === "no" ? muted : "unknown",
     environment: str(meta, "environment")?.trim() ?? "",
     baseline: meta["baseline"] === true,
-    firesAgain: str(meta, "status") === "open" && finiteMs(meta, "reopened_at_ms") !== null,
+    reopenedAtMs: finiteMs(meta, "reopened_at_ms"),
     openedExact: meta["opened_exact"] === true,
   };
 }

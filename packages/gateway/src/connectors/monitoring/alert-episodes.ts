@@ -152,8 +152,9 @@ function finish(d: Draft, nowMs: number): Episode {
     openedExact: d.openedExact,
     lastSeenAtMs: d.lastSeenAtMs,
     closedAtMs: open ? null : d.lastSeenAtMs,
+    // Also when it is over again: it fired a second time between two runs.
     reopenedAtMs:
-      open && before?.status === "closed" ? d.resumedAtMs : (before?.reopenedAtMs ?? null),
+      (before?.status === "closed" ? d.resumedAtMs : null) ?? before?.reopenedAtMs ?? null,
     instances: d.instances,
     previous: before,
   };

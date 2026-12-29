@@ -26,6 +26,11 @@ export function notePagesRead(db: Database, service: PagingService, startedAtMs:
   ]);
 }
 
+/** The tool was removed: what a new connection still has to read is not known. */
+export function forgetPagesRead(db: Database, serviceId: string): void {
+  if (isPagingService(serviceId)) dbRun(db, "DELETE FROM _meta WHERE key = ?", [keyOf(serviceId)]);
+}
+
 export function pagesReadMs(db: Database, service: PagingService): number | null {
   const row = db.query("SELECT value FROM _meta WHERE key = ?").get(keyOf(service)) as {
     value: string;

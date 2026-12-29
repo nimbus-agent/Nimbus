@@ -92,6 +92,7 @@ describe("the owner's context", () => {
     const ipcOpts: Parameters<typeof bootIncident>[0]["ipcOpts"] = {};
     let topProposal: ((recordId: string) => PushedProposal | null) | undefined;
     const steps = { n: 0 };
+    const pushes: string[] = [];
     const incidentEngine = {
       decide: async () => {
         steps.n += 1;
@@ -106,6 +107,9 @@ describe("the owner's context", () => {
       oncallPush: {
         bindTopProposal: (read) => {
           topProposal = read;
+        },
+        trigger: (service) => {
+          pushes.push(`${service} after ${String(steps.n)}`);
         },
       },
     });
@@ -124,6 +128,7 @@ describe("the owner's context", () => {
       bindIncidentExecutor,
       incidentEngine,
       steps,
+      pushes,
     };
   }
 
@@ -142,6 +147,12 @@ describe("the owner's context", () => {
     const { steps } = boot();
     expect(steps.n).toBe(1);
     expect(fixture.stops).toHaveLength(1);
+  });
+
+  test("a record that a step opened reaches the on-call push without waiting for a sync", async () => {
+    const { pushes } = boot();
+    await until(() => pushes.length > 0);
+    expect(pushes).toEqual(["prometheus after 1"]);
   });
 
   test("until an executor is bound, a remediation, a runbook step and a live read are refused; then all three use it", async () => {

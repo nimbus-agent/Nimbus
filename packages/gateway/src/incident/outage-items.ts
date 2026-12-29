@@ -42,7 +42,8 @@ type Row = {
 };
 
 /** Null where the metadata cannot be read: `json_extract` alone would fail the whole query. */
-const OPENED = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.opened_at_ms') END";
+export const OPENED_SQL =
+  "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.opened_at_ms') END";
 
 /**
  * Those that began at or after `fromMs` and, when it is given, at or before `toMs`, the earliest first. An item
@@ -56,7 +57,7 @@ export function outageItemsSince(
   fromMs: number,
   toMs?: number,
 ): OutageItem[] {
-  const upTo = toMs === undefined ? "" : ` AND ${OPENED} <= ?`;
+  const upTo = toMs === undefined ? "" : ` AND ${OPENED_SQL} <= ?`;
   // One source at a time: with all of them in one `OR` SQLite may read every item of the period instead.
   const query = db.query(
     `SELECT id, title, url, metadata FROM item

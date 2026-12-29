@@ -8,7 +8,12 @@ import {
   hasMonitoringAlerts,
   recordItemFor,
 } from "./alert-decider.ts";
-import { forgetRecordItem, noteRecordMade, recordsStillToMake } from "./alert-decision-store.ts";
+import {
+  decisionsWaitingFor,
+  forgetRecordItem,
+  noteRecordMade,
+  recordsStillToMake,
+} from "./alert-decision-store.ts";
 import { type AssembleOutcome, assembleOne } from "./assemble.ts";
 import {
   selectChangedItemIds,
@@ -127,6 +132,8 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
   const assembleShared = (itemId: string): Promise<AssembleOutcome> => {
     const pending = inFlightItems.get(itemId);
     if (pending !== undefined) return pending;
+    // Before the evidence is read: an alert that joins from now on is not in it, and the next step looks again.
+    const waiting = decisionsWaitingFor(deps.db, itemId);
     const work = assembleOne(
       {
         db: deps.db,
@@ -143,7 +150,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
         } else if (outcome.outcome === "missing") {
           markRecordChecked(deps.db, itemId, deps.now());
         }
-        settleDecisions(itemId, outcome);
+        settleDecisions(itemId, waiting, outcome);
         return outcome;
       })
       .finally(() => {
@@ -154,9 +161,9 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
   };
 
   /** The alerts that wait for this record learn that it exists, or that it never will. */
-  function settleDecisions(itemId: string, o: AssembleOutcome): void {
+  function settleDecisions(itemId: string, waiting: readonly string[], o: AssembleOutcome): void {
     if (o.outcome !== "missing") {
-      noteRecordMade(deps.db, itemId, deps.now());
+      noteRecordMade(deps.db, waiting, deps.now());
       return;
     }
     const indexed = deps.db.query("SELECT 1 AS n FROM item WHERE id = ?").get(itemId) !== null;
@@ -272,7 +279,8 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
 
   async function decideStep(): Promise<void> {
     const nowMs = deps.now();
-    if (nowMs - lastStepMs > SLEEP_GAP_MS) awakeSinceMs = nowMs;
+    // A later time than now is from a clock that was ahead.
+    if (nowMs - lastStepMs > SLEEP_GAP_MS || nowMs < awakeSinceMs) awakeSinceMs = nowMs;
     lastStepMs = nowMs;
     if (!hasMonitoringAlerts(deps.db)) return;
     const cfg = deps.readConfig();

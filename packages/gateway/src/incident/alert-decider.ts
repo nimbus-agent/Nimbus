@@ -18,7 +18,7 @@ import {
   decisionsSinceMs,
   storeDecision,
 } from "./alert-decision-store.ts";
-import { type OutageItem, outageItemsSince } from "./outage-items.ts";
+import { OPENED_SQL, type OutageItem, outageItemsSince } from "./outage-items.ts";
 import { qualifies, qualifiesSql, type TriggerConfig, triggerFacts } from "./trigger-facts.ts";
 import {
   isTriggerPair,
@@ -60,25 +60,36 @@ export function hasMonitoringAlerts(db: Database): boolean {
   );
 }
 
-/** Of an alert `i`: it is on, and had stopped before. */
-const FIRES_AGAIN = `CASE WHEN json_valid(i.metadata) THEN
-  json_extract(i.metadata, '$.status') = 'open' AND json_type(i.metadata, '$.reopened_at_ms') IS NOT NULL END`;
+/** Of an alert `i`: it stopped once and fired again. */
+const FIRED_AGAIN =
+  "CASE WHEN json_valid(i.metadata) THEN json_type(i.metadata, '$.reopened_at_ms') IS NOT NULL END";
 
-/** The ids of alerts whose severity counts and that have no final decision, or were left out and fire again. */
-function undecidedIds(db: Database, trigger: TriggerConfig, sinceMs: number): Set<string> {
-  const out = new Set<string>();
-  for (const service of MONITORING) {
+/** The ids of alerts whose severity counts and that have no final decision, or were left out and fired again. */
+function undecidedIds(db: Database, trigger: TriggerConfig, sinceMs: number): string[] {
+  return MONITORING.flatMap((service) => {
     const q = qualifiesSql(service, trigger, "i");
     const rows = db
       .query(
         `SELECT i.id FROM item i LEFT JOIN incident_alert_decision d ON d.item_id = i.id
           WHERE i.service = ? AND i.type = ? AND i.modified_at >= ? AND ${q.clause}
-            AND (d.state IS NULL OR d.state = 'waiting' OR (d.state = 'skipped' AND ${FIRES_AGAIN}))`,
+            AND (d.state IS NULL OR d.state = 'waiting' OR (d.state = 'skipped' AND ${FIRED_AGAIN}))`,
       )
       .all(service, triggerTypeOf(service), sinceMs, ...q.params) as { id: string }[];
-    for (const r of rows) out.add(r.id);
-  }
-  return out;
+    return rows.map((r) => r.id);
+  });
+}
+
+/** From when to when these alerts began. */
+function beganBetween(db: Database, ids: readonly string[]): { from: number; to: number } | null {
+  const row = db
+    .query(
+      `SELECT MIN(at) AS "from", MAX(at) AS "to" FROM
+         (SELECT ${OPENED_SQL} AS at FROM item WHERE id IN (SELECT value FROM json_each(?)))`,
+    )
+    .get(JSON.stringify(ids)) as { from: unknown; to: unknown };
+  return typeof row.from === "number" && typeof row.to === "number"
+    ? { from: row.from, to: row.to }
+    : null;
 }
 
 function countsToday(x: OutageItem): boolean {
@@ -115,10 +126,17 @@ function byService(
   return out;
 }
 
+/** The wait begins at the first sight, or anew when the alert was left out until now; `storeDecision` agrees. */
+function waitsAnew(before: AlertDecision | null): before is null {
+  return before === null || before.state === "skipped";
+}
+
 /** Answers for one alert after the other over the same reading; an answer `own` counts for the next one. */
 function asker(db: Database, input: DecideInput, items: readonly OutageItem[]) {
+  const first = items[0]?.openedAtMs ?? 0;
+  const last = items.at(-1)?.openedAtMs ?? 0;
   const services = byService(items, input.trigger);
-  const own = alertsWithOwnRecord(db);
+  const own = alertsWithOwnRecord(db, first, last);
   const sinceMs = decisionsSinceMs(db);
   const reads = new Map<string, (number | null)[]>();
   return (x: OutageItem): AlertAnswer => {
@@ -127,12 +145,13 @@ function asker(db: Database, input: DecideInput, items: readonly OutageItem[]) {
     if (serviceId !== null && !reads.has(serviceId)) {
       reads.set(serviceId, readTimes(db, input.configs.get(serviceId)));
     }
+    const before = decisionOf(db, x.itemId);
     const answer = decideAlert({
       openedAtMs: x.openedAtMs,
       closedAtMs: x.facts.closedAtMs,
       baseline: x.monitoring?.baseline === true,
-      firesAgain: x.monitoring?.firesAgain === true,
-      firstSeenMs: decisionOf(db, x.itemId)?.createdAtMs ?? input.nowMs,
+      reopenedAtMs: x.monitoring?.reopenedAtMs ?? null,
+      firstSeenMs: waitsAnew(before) ? input.nowMs : before.createdAtMs,
       awakeSinceMs: input.awakeSinceMs,
       nowMs: input.nowMs,
       sinceMs,
@@ -157,16 +176,19 @@ function storeAnswer(db: Database, x: OutageItem, answer: AlertAnswer, nowMs: nu
 export function decideAlerts(db: Database, input: DecideInput): void {
   dbTransaction(db, () => {
     const sinceMs = input.nowMs - input.lookbackDays * DAY_MS;
-    const undecided = undecidedIds(db, input.trigger, sinceMs);
-    if (undecided.size === 0) return;
+    const undecided = new Set(undecidedIds(db, input.trigger, sinceMs));
+    const began = beganBetween(db, [...undecided]);
+    if (began === null) return;
     const resolve = buildServiceIdentityResolver(input.configs);
-    const items = outageItemsSince(db, resolve, sinceMs - OUTAGE_WINDOW_MS);
+    const from = Math.max(began.from, sinceMs) - OUTAGE_WINDOW_MS;
+    const items = outageItemsSince(db, resolve, from, began.to + OUTAGE_WINDOW_MS);
     const ask = asker(db, input, items);
     for (const x of items) {
       if (!undecided.has(x.itemId) || x.openedAtMs < sinceMs || !countsToday(x)) continue;
+      const before = decisionOf(db, x.itemId);
       const answer = ask(x);
-      // Still waiting: the row says so already.
-      if (answer.state === "waiting" && decisionOf(db, x.itemId) !== null) continue;
+      // Still waiting, or still left out: the row says so already.
+      if (before?.state === answer.state && before.createdAtMs <= input.nowMs) continue;
       storeAnswer(db, x, answer, input.nowMs);
     }
   });
