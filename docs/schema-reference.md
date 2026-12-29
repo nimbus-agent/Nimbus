@@ -2081,3 +2081,29 @@ CREATE INDEX IF NOT EXISTS idx_watcher_fired_item_item ON watcher_fired_item(ite
 -- on decision_pass_state, glossary_pass_state, premortem_pass_state, source_catchup_state and watcher:
 ALTER TABLE watcher ADD COLUMN arrival_seq INTEGER NOT NULL DEFAULT 0;
 ```
+
+## V127 — what was decided about each monitoring alert (2026-12-30)
+
+Authoritative source: `packages/gateway/src/index/incident-alert-decision-v127-sql.ts`. A critical alert of a monitoring tool (Prometheus) joins the incident record of the page about the same outage, or opens its own. This table keeps the decision, so nothing is decided twice and nothing opens days later. Written only by `incident/alert-decision-store.ts` (static D46(d)).
+
+- `record_item_id` is the item whose record it is: the alert itself (`own`), or the page or alert it joined. `record_made_at_ms` is null until that record exists. A record erased because it quoted a removed connector sets it back to null, so it is made again without the quote; one that retention deleted is not made again.
+- `created_at` is when Nimbus first had to decide, by this computer's clock. `opened_at_ms` is the tool's own time.
+- The row goes with the alert's item, through a trigger. Removing a paging tool also removes its ids from the rows of other tools' alerts.
+- `_meta.incident_alert_decisions_since_ms` keeps when the table was made: alerts that were over before get no record.
+
+```sql
+CREATE TABLE IF NOT EXISTS incident_alert_decision (
+  item_id           TEXT PRIMARY KEY,
+  state             TEXT NOT NULL CHECK (state IN ('waiting','joined','own','skipped')),
+  bound_service     TEXT,
+  opened_at_ms      INTEGER NOT NULL,
+  record_item_id    TEXT,
+  record_made_at_ms INTEGER,
+  decided_at_ms     INTEGER NOT NULL,
+  created_at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_service
+  ON incident_alert_decision(bound_service, opened_at_ms);
+CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_record
+  ON incident_alert_decision(record_item_id);
+```
