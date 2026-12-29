@@ -93,8 +93,8 @@ export function iacChildFromProcess(proc: ChildProcess): IacChild {
 
 /**
  * At gateway stop: the grace children get to finish (a state write) before SIGTERM, then how long they get to be gone
- * after SIGTERM, and again after SIGKILL. All of it is under 10 s, because that is how long `nimbus stop` and the
- * package scripts wait for the gateway to end; the scripts kill it then.
+ * after SIGTERM, and again after SIGKILL. All of it is under 10 s, because that is how long the Linux package
+ * scripts wait for the gateway to end before they kill it (`nimbus stop --force` waits longer).
  */
 export const STOP_GRACE_MS = 5_000;
 export const STOP_KILL_WAIT_MS = 1_500;

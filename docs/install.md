@@ -123,6 +123,12 @@ and change nothing. Uninstall the desktop app first if you want a CLI-only insta
 desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS does not do
 this yet; for Linux see [Linux: moving to the desktop package](#linux-moving-to-the-desktop-package).
 
+While Nimbus carries out an approved infrastructure change (Terraform, CloudFormation or Kubernetes),
+these installers do not end it: they name the change and stop, with nothing changed (the desktop's has
+closed the app by then), and the desktop's uninstaller asks whether to go on. Run them again when the
+change is done. The installed Nimbus decides this: a version from before this check is stopped all the
+same, and the change ends with it.
+
 On a machine locked down by Group Policy (an execution policy of AllSigned or RemoteSigned) or by
 WDAC or AppLocker (Constrained Language Mode), the installer's PowerShell helper cannot run: the
 install stops and shows the error, and the uninstaller asks

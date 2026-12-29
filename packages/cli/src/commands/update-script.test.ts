@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { NIMBUS_VERSION } from "../version.ts";
+import type { StopOutcome } from "./stop.ts";
 import { runUpdate } from "./update.ts";
 import { productionWiring, runScriptUpdateCommand } from "./update-script.ts";
 
@@ -41,7 +42,7 @@ describe("runScriptUpdateCommand wiring", () => {
     localAppData: undefined,
   };
   const base = {
-    stop: async () => {},
+    stop: async () => true,
     isAlive: () => false,
     write: () => {},
   };
@@ -122,6 +123,7 @@ describe("runScriptUpdateCommand wiring", () => {
       ...base,
       stop: async () => {
         stopped++;
+        return false;
       },
       isAlive: (pid) => pid === 9,
       recordedPid: async () => undefined,
@@ -129,7 +131,7 @@ describe("runScriptUpdateCommand wiring", () => {
       update: async (deps) => {
         expect(deps.shape).toBe(shape);
         expect(deps.currentVersion).toBe(NIMBUS_VERSION);
-        await deps.gateway.stop();
+        expect(await deps.gateway.stop()).toBe(false);
         expect(deps.gateway.isAlive(9)).toBe(true);
         expect(deps.gateway.isAlive(8)).toBe(false);
         return 5;
@@ -177,10 +179,11 @@ describe("the production wiring, pointed at a temp dir", () => {
     };
   }
 
-  it("reads the recorded pid, stops through the CLI's stop, and writes the prompt", async () => {
+  it("reads the recorded pid, stops through the CLI's stop (never by force), and writes the prompt", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nimbus-update-wiring-"));
     try {
-      const stops: string[][] = [];
+      const forced: boolean[] = [];
+      const outcomes: StopOutcome[] = ["stopped", "still-running", "refused"];
       const written: string[] = [];
       // A reader of its own: cli-mocks.ts replaces gateway-process.ts with mock.module, which
       // leaks into this file when the Linux coverage run shares one process (--no-isolate).
@@ -193,16 +196,17 @@ describe("the production wiring, pointed at a temp dir", () => {
             ? (JSON.parse(readFileSync(f, "utf8")) as { pid: number })
             : undefined;
         },
-        stopCli: async (args) => {
-          stops.push(args);
+        stopGateway: async (force) => {
+          forced.push(force);
+          return outcomes.shift() ?? "stopped";
         },
         out: { write: (t: string) => written.push(t) },
       });
       expect(await w.recordedPid()).toBeUndefined();
       writeFileSync(join(dir, "gateway.json"), JSON.stringify({ pid: 4321, socketPath: "x" }));
       expect(await w.recordedPid()).toBe(4321);
-      await w.stop();
-      expect(stops).toEqual([[]]);
+      expect([await w.stop(), await w.stop(), await w.stop()]).toEqual([true, true, false]);
+      expect(forced).toEqual([false, false, false]);
       w.write("Install it now? [y/N] ");
       expect(written).toEqual(["Install it now? [y/N] "]);
     } finally {

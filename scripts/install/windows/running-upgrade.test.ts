@@ -3,6 +3,8 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { REFUSED_LINE, writeFakeCli } from "./fake-cli.test-helpers.ts";
+
 // P2-23: upgrading while the gateway runs left a new nimbus.exe beside an old gateway, helper and
 // vec0.dll. P2-02: the "About to install" list omitted vec0.dll.
 const pwsh = Bun.which("pwsh") ?? Bun.which("powershell");
@@ -46,7 +48,12 @@ ${err}`.trim(),
 
 const psq = (p: string): string => `'${p.replaceAll("'", "''")}'`;
 const stopFns = (): string =>
-  ["Get-NimbusInstallProcesses", "Wait-NimbusProcessExit", "Stop-NimbusForInstall"]
+  [
+    "Get-NimbusInstallProcesses",
+    "Wait-NimbusProcessExit",
+    "Get-NimbusStopRefusal",
+    "Stop-NimbusForInstall",
+  ]
     .map(extractFunction)
     .join("\n");
 
@@ -58,7 +65,8 @@ test("install.ps1 stops running Nimbus processes before the first file is touche
   // No Copy-Item of a binary anywhere before the stop step (the atomic helper stages from a list).
   expect(src.slice(0, stopCall)).not.toMatch(/Copy-Item -Path \$(Nimbus|Gateway|Helper|Vec0)Src/);
   // Graceful first, through the installed CLI; a failure to stop aborts with guidance.
-  expect(extractFunction("Stop-NimbusForInstall")).toMatch(/& \$cli stop/);
+  expect(extractFunction("Stop-NimbusForInstall")).toContain("Get-NimbusStopRefusal -Cli $cli");
+  expect(extractFunction("Get-NimbusStopRefusal")).toMatch(/& \$Cli stop/);
   expect(src).toContain("could not be stopped. Run 'nimbus stop'");
   // The restart policy is stated to the user, not silent.
   expect(src).toContain("run 'nimbus start' to use the new version");
@@ -182,6 +190,66 @@ try {
 exit 0`);
       expect(code, out).toBe(0);
       expect(out.split("\n").pop()?.trim(), `${out}\n${err}`).toBe("1 0 True 1");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(skip || !isWin)(
+  "a refused stop ends the installer before anything is force-stopped",
+  async () => {
+    const { root, install } = stageDirs();
+    try {
+      const fake = join(install, "nimbus-gateway.exe");
+      copyFileSync(join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "cmd.exe"), fake);
+      await writeFakeCli(join(install, "nimbus.exe"), 3, REFUSED_LINE);
+      const { out, code } = await runPs(`$ErrorActionPreference = "Stop"
+${stopFns()}
+$p = Start-Process -FilePath ${psq(fake)} -ArgumentList '/c','ping -n 120 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
+try {
+  Start-Sleep -Milliseconds 800
+  $said = 'no-throw'
+  try { Stop-NimbusForInstall -InstallDir ${psq(install)} -GraceSec 1 -ForceSec 1 | Out-Null } catch { $said = $_.Exception.Message }
+  $said
+  "alive $(-not $p.HasExited)"
+} finally { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+exit 0`);
+      expect(code, out).toBe(0);
+      expect(out).toContain(
+        `Nimbus was not stopped. ${REFUSED_LINE} Re-run this installer when it is done. Nothing was changed.`,
+      );
+      expect(out).toContain("alive True");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test.skipIf(skip || !isWin)(
+  "only exit code 3 is a refusal, and never one left over from an earlier program",
+  async () => {
+    const { root } = stageDirs();
+    try {
+      await Promise.all([
+        writeFakeCli(join(root, "refuses.exe"), 3, "something else"),
+        writeFakeCli(join(root, "fails.exe"), 1, REFUSED_LINE),
+      ]);
+      writeFileSync(join(root, "broken.exe"), "not a program");
+      const { out, code } = await runPs(`$ErrorActionPreference = "Stop"
+${extractFunction("Get-NimbusStopRefusal")}
+$global:LASTEXITCODE = 3
+$r = @('refuses', 'fails', 'broken') | ForEach-Object {
+  $why = Get-NimbusStopRefusal -Cli (Join-Path ${psq(root)} "$_.exe")
+  $global:LASTEXITCODE = 3
+  if ($null -eq $why) { 'none' } else { $why }
+}
+$r -join '|'
+exit 0`);
+      expect(code, out).toBe(0);
+      expect(out.split("\n").pop()?.trim()).toBe(
+        "An approved infrastructure change is running.|none|none",
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

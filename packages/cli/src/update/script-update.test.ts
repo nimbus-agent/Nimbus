@@ -77,7 +77,12 @@ interface Harness {
 }
 
 function harness(
-  over: Partial<ScriptUpdateDeps> & { release?: Release; pid?: number; alive?: () => boolean } = {},
+  over: Partial<ScriptUpdateDeps> & {
+    release?: Release;
+    pid?: number;
+    alive?: () => boolean;
+    refuses?: boolean;
+  } = {},
   exitCodes: number[] = [0, 0],
 ): Harness {
   const runs: Harness["runs"] = [];
@@ -95,6 +100,7 @@ function harness(
       runningPid: async () => over.pid,
       stop: async () => {
         events.push("stop");
+        return over.refuses !== true;
       },
       isAlive: over.alive ?? (() => false),
     },
@@ -172,6 +178,19 @@ describe("runScriptUpdate", () => {
     const h = harness({ pid: 7, alive: () => true });
     expect(await runScriptUpdate(h.deps)).toBe(1);
     expect(h.events).toEqual(["stop"]);
+  });
+
+  test("a gateway that refuses to stop is not waited for: nothing is installed", async () => {
+    let looks = 0;
+    const alive = (): boolean => {
+      looks += 1;
+      return true;
+    };
+    const h = harness({ pid: 7, alive, refuses: true });
+    expect(await runScriptUpdate(h.deps)).toBe(1);
+    expect(h.events).toEqual(["stop"]);
+    expect(h.lines.at(-1)).toBe("Nothing was installed.");
+    expect(looks).toBe(0);
   });
 
   test("a gateway this process could not start again is left running, and nothing is installed", async () => {

@@ -7,6 +7,9 @@ import type { ToolExecutor } from "../engine/executor.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { _addTestKdfProfile } from "../util/argon2-kdf.ts";
 import { dispatchDataRpc } from "./data-rpc.ts";
+import { tryDispatchDataRpc } from "./server/dispatchers/local-surface-rpcs.ts";
+import { makeCtx } from "./server/testing/dispatchers.test-helpers.ts";
+import type { GatewayStopHandler } from "./stop-rpc.ts";
 
 // A staged index loads at the next gateway start, and a restart rejects a waiting approval. The
 // desktop app sees only its own inbox, so `data.import` reports the count across every session.
@@ -81,5 +84,26 @@ describe("data.import reports the approvals waiting in every session", () => {
     const value = await importValue(await exportBundle(false));
     expect(value["indexRestorePending"]).toBe(false);
     expect("pendingApprovals" in value).toBe(false);
+  });
+
+  // `gateway.stop` refuses while an infrastructure change runs, so the desktop app must not promise a restart.
+  test("a running infrastructure change counts as one more", async () => {
+    const running = [{ what: "Terraform apply", startedAt: 1 }];
+    const importWith = async (stopHandler?: GatewayStopHandler): Promise<unknown> => {
+      const { ctx } = makeCtx({
+        localIndex: newIndex(),
+        vault: memVault(),
+        dataDir: scratch("import-data"),
+        ...(stopHandler === undefined ? {} : { stopHandler }),
+      });
+      const params = { bundlePath: await exportBundle(true), passphrase: "pw" };
+      return await tryDispatchDataRpc(ctx, "data.import", params, "c1");
+    };
+    const refusing: GatewayStopHandler = {
+      runningChanges: () => running,
+      request: () => ({ stopping: false, changes: running }),
+    };
+    expect(await importWith()).toMatchObject({ indexRestorePending: true, pendingApprovals: 0 });
+    expect(await importWith(refusing)).toMatchObject({ pendingApprovals: 1 });
   });
 });

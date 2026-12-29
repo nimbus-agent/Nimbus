@@ -136,7 +136,9 @@ function Read-NimbusGatewayState {
 
 # Ends the desktop app (it would restart its gateway), asks the gateway gateway.json names to stop
 # through the first CLI that exists (only when that PID is a live Nimbus process), waits, then
-# force-stops what is left under the watched dirs. Throws if anything there is still running.
+# force-stops what is left under the watched dirs. Throws if anything there is still running, and
+# before any wait or force-stop when Nimbus refuses (exit code 3: an approved infrastructure change
+# runs, and ending it would leave that change half done).
 # Then waits until $FilesDir's Nimbus files can be written; one still held after $FileWaitSec is
 # logged, and NSIS's own "Error opening file for writing" prompt offers Retry.
 function Stop-NimbusProcesses {
@@ -161,12 +163,16 @@ function Stop-NimbusProcesses {
   } elseif (-not $cli) {
     Write-NimbusLog "no Nimbus CLI found to run 'nimbus stop'"
   } else {
+    # A CLI that does not even start leaves $LASTEXITCODE as it was.
+    $global:LASTEXITCODE = 0
     $previous = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     $out = & $cli stop 2>&1
     $code = $LASTEXITCODE
     $ErrorActionPreference = $previous
-    Write-NimbusLog "$cli stop (pid $statePid) exited $code`: $((@($out) | ForEach-Object { [string]$_ }) -join ' | ')"
+    $said = @(@($out) | ForEach-Object { [string]$_ })
+    Write-NimbusLog "$cli stop (pid $statePid) exited $code`: $($said -join ' | ')"
+    if ($code -eq 3) { throw (Get-NimbusStopRefusalText $said) }
   }
 
   $left = @(Wait-NimbusWatchedExit -WatchDirs $WatchDirs -Names $names -TimeoutSec $GraceSec)

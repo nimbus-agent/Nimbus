@@ -31,6 +31,7 @@ import {
 } from "../proof/ipc-proof-server.ts";
 import { needsProvenConnection } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
+import type { GatewayStopHandler } from "../stop-rpc.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
 import { type ClientKind, ClientKindStore } from "./client-kind.ts";
@@ -459,15 +460,12 @@ export function createIpcServer(
     setUpdaterUnavailableReason(reason: string): void {
       options.updaterUnavailableReason = reason;
     },
-    broadcast(method: string, params: Record<string, unknown>): void {
-      broadcastNotification(method, params);
+    setStopHandler(handler: GatewayStopHandler): void {
+      options.stopHandler = handler;
     },
-    notify(clientId: string, method: string, params: Record<string, unknown>): boolean {
-      return notifyClient(clientId, method, params);
-    },
-    notifyKind(kind: ClientKind, method: string, params: Record<string, unknown>): number {
-      return notifyClientsOfKind(kind, method, params);
-    },
+    broadcast: broadcastNotification,
+    notify: notifyClient,
+    notifyKind: notifyClientsOfKind,
     async start(): Promise<void> {
       // The key is staged before the bind and moved into place right after it (design §5.1): a
       // client never reads an older key from this gateway, and a second gateway that loses the

@@ -55,7 +55,8 @@ function defaultBootTimeMs(): number {
 
 /**
  * Signal the gateway recorded in `paths`' state file and WAIT until its process is gone, so a
- * caller can delete its directory. `nimbus stop` only signals: on Windows SIGTERM is
+ * caller can delete its directory. It asks nothing first, unlike `nimbus stop`: its caller is
+ * `nimbus demo`, whose gateway runs no infrastructure change. On Windows SIGTERM is
  * TerminateProcess and the process's handles on nimbus.db / -wal / the log are released a moment
  * later, so an immediate recursive delete fails with EBUSY/EPERM (spec § 4.4).
  *

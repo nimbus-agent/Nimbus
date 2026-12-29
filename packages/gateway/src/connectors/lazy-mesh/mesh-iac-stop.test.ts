@@ -47,3 +47,11 @@ test("disconnect stops the IaC runner, and a runner that fails to stop does not 
   };
   await mesh.disconnect();
 });
+
+// The gateway asks it before a stop (`gateway-main.ts`): another runner would always say "nothing runs".
+test("iacChanges is the runner the mesh runs its infrastructure tools with", () => {
+  const mesh = meshIn();
+  const runner: unknown = mesh.iacHost();
+  expect(mesh.iacChanges()).toBe(runner as IacRunner);
+  expect(mesh.iacChanges().runningChanges()).toEqual([]);
+});

@@ -14,7 +14,7 @@ import type { LazyDrainTracker } from "./drain.ts";
 import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
 import { type IacCostContext, withCostReaders } from "./iac-host-cost.ts";
-import { type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
+import { type IacChangeControl, type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
 import { LAZY_MESH } from "./keys.ts";
 import type { LazyConnectorMeshOptions } from "./mesh/ctor-args.ts";
 import { MeshExtensions } from "./mesh/extension-layer.ts";
@@ -290,6 +290,11 @@ export class LazyConnectorMesh extends MeshExtensions {
     const merged = await this.listToolsForDispatcher();
     wrapToolsWithEnvelopeAndAudit(merged, this.auditDb);
     return merged;
+  }
+
+  /** The approved infrastructure changes that run now: `nimbus stop` is refused while there is one. */
+  iacChanges(): IacChangeControl {
+    return this.iacRunner;
   }
 
   async disconnect(): Promise<void> {

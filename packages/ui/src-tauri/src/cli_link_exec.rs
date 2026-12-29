@@ -44,11 +44,19 @@ pub enum Sig {
     Kill,
 }
 
+/// Why the bundled `nimbus stop` did not stop the gateway.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StopError {
+    /// The gateway goes on working: an approved infrastructure change runs.
+    Refused,
+    Failed(String),
+}
+
 /// Every side effect outside the file system under [`LinkPaths`].
 pub trait LinkSystem {
-    /// The bundled `nimbus stop`, bounded. It signals `gateway.json`'s pid, so it runs only
-    /// when that pid is one of the headless gateways being stopped.
-    fn bundled_stop(&self) -> Result<(), String>;
+    /// The bundled `nimbus stop`, bounded. It stops the gateway `gateway.json` names, so it runs
+    /// only when that pid is one of the headless gateways being stopped.
+    fn bundled_stop(&self) -> Result<(), StopError>;
     /// The pid the data folder's `gateway.json` records, if it is readable.
     fn recorded_gateway_pid(&self) -> Option<u32>;
     /// The raw stdout of `ps -axww -o pid=,comm=`.

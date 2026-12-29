@@ -194,13 +194,23 @@ describe("drainToolgenOnShutdown", () => {
   });
 });
 
-describe("shutdown order", () => {
-  test("the briefing scheduler is retired before the gateway waits on workflow retirement", () => {
-    const src = readFileSync(new URL("./gateway-main.ts", import.meta.url), "utf8");
-    const briefing = src.indexOf("platform.briefing.scheduler?.retire()");
-    const workflows = src.indexOf("workflowScheduler?.retire()");
-    expect(briefing).toBeGreaterThan(-1);
-    expect(workflows).toBeGreaterThan(-1);
-    expect(briefing).toBeLessThan(workflows);
+// The order itself: `gateway-main/gateway-shutdown.test.ts`. `main()` cannot run in a unit test, so what it
+// hands over is read from its source.
+describe("shutdown wiring", () => {
+  const src = readFileSync(new URL("./gateway-main.ts", import.meta.url), "utf8");
+
+  test("every scheduler that main starts is handed to the shutdown", () => {
+    const started = [...src.matchAll(/^ {2}([\w.]+)\?\.start\(\);/gm)].map((m) => m[1] ?? "");
+    expect(started.sort()).toEqual(
+      ["platform.briefing.scheduler", "workflowScheduler", "iacDriftScheduler"].sort(),
+    );
+    const handed = /schedulers: \[([^\]]+)\]/.exec(src)?.[1]?.split(/,\s*/);
+    expect(handed?.sort()).toEqual(started);
+  });
+
+  test("a stop can be asked for as soon as the socket answers", () => {
+    const bound = src.indexOf("platform.ipc.setStopHandler(shutdown)");
+    expect(bound).toBeGreaterThan(-1);
+    expect(bound).toBeLessThan(src.indexOf("await platform.ipc.start()"));
   });
 });

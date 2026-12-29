@@ -47,13 +47,27 @@ pub struct SupervisorHandle {
 }
 
 /// How an update's stop (`Event::UpdateStop`) reports back to `update::stop_for_update`: the
-/// runner records whether `nimbus stop` succeeded, then notifies on `Action::Stopped`.
+/// runner records why `nimbus stop` failed, if it did, then notifies on `Action::Stopped`.
 #[derive(Default)]
 struct UpdateStopSignal {
     done: tokio::sync::Notify,
-    ok: std::sync::atomic::AtomicBool,
+    /// Why the gateway may still run (`CliRun::stop_failure`).
+    failure: Mutex<Option<String>>,
     /// False when the policy stopped nothing (a newer gateway): set before `done` is notified.
     ran_stop: std::sync::atomic::AtomicBool,
+}
+
+impl UpdateStopSignal {
+    fn set_failure(&self, why: Option<String>) {
+        *self.failure.lock().unwrap_or_else(PoisonError::into_inner) = why;
+    }
+
+    fn failure(&self) -> Option<String> {
+        self.failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
 }
 
 impl SupervisorHandle {
@@ -218,8 +232,9 @@ pub fn current_phase(app: &AppHandle) -> Option<Phase> {
 }
 
 /// The app is terminating without Quit (macOS `applicationWillTerminate`, for one): runs the
-/// bundled `nimbus stop` synchronously, for at most `EXIT_STOP_LIMIT`, then kills it. Blocks
-/// the calling (main) thread; there is no runtime left to await on. The quit flag is set first,
+/// bundled `nimbus stop` synchronously, for at most `EXIT_STOP_LIMIT`, then kills it: a gateway
+/// that agreed to stop by then ends without it. Blocks the calling (main) thread; there is no
+/// runtime left to await on. The quit flag is set first,
 /// so no start that has yet to take the CLI lock begins; a start whose CLI is already running
 /// can still leave its gateway up (a stated bound).
 pub fn stop_on_exit_blocking(app: &AppHandle) {
@@ -233,8 +248,8 @@ pub fn stop_on_exit_blocking(app: &AppHandle) {
         }
     };
     match run_bounded_blocking(cli_std_command(&paths, CliVerb::Stop), EXIT_STOP_LIMIT) {
-        Ok(true) => {}
-        Ok(false) => log::warn!("supervisor: nimbus stop on exit failed"),
+        Ok(status) if status.success() => {}
+        Ok(status) => log::warn!("supervisor: nimbus stop on exit failed ({status})"),
         Err(e) => log::warn!("supervisor: nimbus stop on exit: {e}"),
     }
 }
@@ -401,14 +416,15 @@ async fn run_stop(ctx: Ctx, gen: u64) {
         return;
     }
     let run = run_cli(&ctx.app, CliVerb::Stop, STOP_TIMEOUT).await;
-    if !run.ok {
-        log::warn!("supervisor: nimbus stop failed: {:?}", run.detail);
+    let failure = run.stop_failure();
+    if let Some(why) = &failure {
+        log::warn!("supervisor: {why}: {:?}", run.detail);
     }
     // Read by an update's stop once `Stopped` arrives (sent after this event is handled). Only a
     // stop that is still current may write it, under the lock: a superseded restart's stop must
     // not overwrite the result of the update's stop that followed it (slice 5b).
     if still_current(ctx.gen.load(Ordering::SeqCst), gen) {
-        ctx.update.ok.store(run.ok, Ordering::SeqCst);
+        ctx.update.set_failure(failure);
     }
     drop(guard);
     let _ = ctx.tx.send(Event::StopFinished { gen, ok: run.ok });

@@ -140,10 +140,19 @@ if ($running.Count -gt 0) {
     }
   } catch { $statePid = $null }
   if ($statePid -and ($ids -contains $statePid) -and (Test-Path -LiteralPath $cli)) {
-    # 5.1 turns native stderr into a terminating error under EAP=Stop.
+    # 5.1 turns native stderr into a terminating error under EAP=Stop. A CLI that does not even
+    # start leaves $LASTEXITCODE as it was.
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    try { & $cli stop *> $null } catch { } finally { $ErrorActionPreference = $prevEap }
+    $global:LASTEXITCODE = 0
+    $said = @()
+    try { $said = @(& $cli stop 2>&1 | ForEach-Object { "$_" }) } catch { } finally { $ErrorActionPreference = $prevEap }
+    # Exit code 3: Nimbus refused, because an approved infrastructure change runs. Ending it would
+    # leave that change half done.
+    if ($global:LASTEXITCODE -eq 3) {
+      $why = @($said | Where-Object { $_ -like "An approved change is running: *" }) + "An approved infrastructure change is running."
+      throw "Nimbus was not uninstalled. $($why[0].Trim()) Run the uninstaller again when it is done. Nothing was removed."
+    }
   }
   foreach ($proc in Get-InstalledNimbusProcess) {
     try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop } catch { }

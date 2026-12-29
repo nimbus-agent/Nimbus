@@ -208,6 +208,15 @@ function Test-MsiExitAccepted {
   return (@(0, 1605, 3010) -contains $code)
 }
 
+# What the owner reads when `nimbus stop` refused; $Said is what it printed. The desktop app was
+# ended first, so this says where Nimbus stands. No full stop: the installer's box adds one.
+function Get-NimbusStopRefusalText {
+  param([string[]]$Said)
+  $named = @($Said | Where-Object { $_ -like "An approved change is running: *" })
+  $what = $(if ($named.Count -gt 0) { $named[0].Trim() } else { "An approved infrastructure change is running." })
+  return "$what The Nimbus app was closed, but Nimbus itself was not stopped and goes on with the change. Run this again when it is done"
+}
+
 # Throws when any watched Nimbus process survived the stop: files are never copied over one.
 function Assert-NoNimbusSurvivors {
   param([object[]]$Survivors)

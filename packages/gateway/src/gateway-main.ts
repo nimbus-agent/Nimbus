@@ -34,6 +34,7 @@ import {
   logEmbeddingStateAtBind,
 } from "./gateway-main/boot-lines.ts";
 import { createChatOpsAskEngine } from "./gateway-main/chatops-ask-engine.ts";
+import { GatewayShutdown } from "./gateway-main/gateway-shutdown.ts";
 import { createIacDriftRunner } from "./iac-drift/drift-runner.ts";
 import { IacDriftScheduler } from "./iac-drift/drift-scheduler.ts";
 import { humanOnlyConsent, observeAsks } from "./ipc/consent.ts";
@@ -423,57 +424,29 @@ export async function main(paths: PlatformPaths): Promise<void> {
             ),
         });
 
-  const shutdown = async (signal: string): Promise<void> => {
-    process.stdout.write(`[gateway] ${signal} — shutting down\n`);
-    lifecycle.stop();
-    // Start BOTH retirements before awaiting either: each clears its own timer synchronously, so a
-    // briefing still draining cannot leave the workflow interval ticking (and vice versa). The briefing
-    // drain is bounded (`BRIEFING_RETIRE_DRAIN_MS`).
-    const briefingRetired = platform.briefing.scheduler?.retire().catch(() => {});
-    const workflowsRetired = workflowScheduler?.retire().catch(() => {});
-    // IaC drift D2: started with the two above (its timer clears synchronously), awaited after them.
-    const driftRetired = iacDriftScheduler?.retire().catch(() => {});
-    await Promise.all([briefingRetired, workflowsRetired]);
-    await driftRetired;
-    try {
-      platform.disposeSidecars?.();
-    } catch {
-      /* ignore */
-    }
-    try {
-      await platform.syncScheduler.stop();
-    } catch {
-      /* ignore */
-    }
-    try {
-      await drainToolgenOnShutdown({
+  const shutdown = new GatewayShutdown({
+    changes: mcp.iacChanges(),
+    lifecycle,
+    schedulers: [platform.briefing.scheduler, workflowScheduler, iacDriftScheduler],
+    disposeSidecars: () => platform.disposeSidecars?.(),
+    syncScheduler: platform.syncScheduler,
+    drainToolgen: () =>
+      drainToolgenOnShutdown({
         revokeAllToolgenRegistrations: () => platform.toolgenRegistry.revokeAll(),
         removeAllToolScripts,
         sweepToolgenCredentials: () => sweepToolgenCredentials(platform.vault),
         configDir: platform.paths.configDir,
-      });
-    } catch {
-      /* ignore */
-    }
-    try {
-      await platform.ipc.stop();
-    } finally {
-      try {
-        await mcp.disconnect();
-      } catch {
-        /* ignore */
-      }
-      try {
-        platform.localIndex.close();
-      } catch {
-        /* ignore */
-      }
-      removeGatewayStateFile(platform.paths, process.pid);
-    }
-    process.exit(0);
-  };
-  process.on("SIGTERM", () => void shutdown("SIGTERM"));
-  process.on("SIGINT", () => void shutdown("SIGINT"));
+      }),
+    ipc: platform.ipc,
+    mesh: mcp,
+    index: platform.localIndex,
+    removeStateFile: () => removeGatewayStateFile(platform.paths, process.pid),
+    exit: (code) => process.exit(code),
+    log: (line) => process.stdout.write(`${line}\n`),
+  });
+  platform.ipc.setStopHandler(shutdown);
+  process.on("SIGTERM", () => void shutdown.run("SIGTERM"));
+  process.on("SIGINT", () => void shutdown.run("SIGINT"));
 
   emitSandboxPostureBannerIfDegraded(platform.sandboxRunner);
 

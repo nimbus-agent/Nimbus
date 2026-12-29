@@ -196,6 +196,7 @@ Two guides stand beside them: [Nimbus in CI](./cli/use-in-ci.md) and [the pre-co
 | `0` | Success |
 | `1` | General error / warnings (e.g. `nimbus doctor` warnings, `nimbus db verify` findings) |
 | `2` | Hard failure (e.g. `nimbus doctor` hard failures, Gateway unreachable) |
+| `3` | `nimbus stop`: refused, because an approved infrastructure change runs. `nimbus init`: this repository was not indexed |
 
 ---
 
