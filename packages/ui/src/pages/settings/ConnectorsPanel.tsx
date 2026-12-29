@@ -338,7 +338,7 @@ export function ConnectorsPanel() {
         <ConnectAnother
           statuses={listStatusRows}
           offline={offline}
-          onSignedIn={() => void refetch()}
+          onSignedIn={refetch}
           onClose={closeConnecting}
         />
       )}

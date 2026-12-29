@@ -34,7 +34,7 @@ export function ConnectAnother({ statuses, offline, onSignedIn, onClose }: Props
   const [signedIn, setSignedIn] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
-  const messageRef = useRef<HTMLParagraphElement>(null);
+  const messageRef = useRef<HTMLOutputElement>(null);
 
   const answered = Array.isArray(statuses);
   const services = useMemo(
@@ -86,9 +86,9 @@ export function ConnectAnother({ statuses, offline, onSignedIn, onClose }: Props
           Close
         </button>
       </div>
-      <p ref={messageRef} role="status" tabIndex={-1} className="text-sm">
+      <output ref={messageRef} tabIndex={-1} className="block text-sm">
         {message}
-      </p>
+      </output>
       {services.length === 0 && (
         <p className="text-sm text-[var(--color-text-muted)]">
           {answered && catalog !== null
