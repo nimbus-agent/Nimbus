@@ -35,7 +35,7 @@ export function alertWorld(
   db.run("UPDATE _meta SET value = ? WHERE key = 'incident_alert_decisions_since_ms'", [
     String(START - 60 * MIN),
   ]);
-  const cfg = serviceConfig(over);
+  let cfg = serviceConfig(over);
   const resolver = resolverFor(cfg, ...others);
   const emitted: IncidentAssembledPayload[] = [];
   const warnings: string[] = [];
@@ -72,6 +72,10 @@ export function alertWorld(
     },
     at(minute: number): void {
       w.now = START + minute * MIN;
+    },
+    /** The owner changes the settings of the service. */
+    link(more: Partial<ServiceConfig>): void {
+      cfg = { ...cfg, ...more };
     },
     connect(service: string): void {
       markSynced(db, service, w.now);

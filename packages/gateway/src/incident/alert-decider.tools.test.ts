@@ -115,6 +115,18 @@ describe("CloudWatch's alarms, which have no severity and no environment", () =>
     expect(w.records()).toEqual([a, b].sort());
   });
 
+  test("one that is linked days later gets its record then", async () => {
+    const w = alertWorld({ cloudwatchAlarms: [] });
+    worlds.push(w);
+    const a = w.alert("a", 0, { tool });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([]);
+    w.at(3 * 24 * 60);
+    w.link({ cloudwatchAlarms: ["payments-*"] });
+    await w.monitoringSync(tool);
+    expect(w.records()).toEqual([a]);
+  });
+
   test("a muted one opens none", async () => {
     const w = world();
     w.alert("a", 0, { tool, muted: "yes" });

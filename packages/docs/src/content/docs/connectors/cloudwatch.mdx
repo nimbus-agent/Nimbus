@@ -1,0 +1,104 @@
+---
+title: Amazon CloudWatch
+description: Index the alarms of Amazon CloudWatch, open an incident record when one you linked goes off, and search the names of your log groups. Read-only.
+---
+
+The CloudWatch connector keeps the alarms that go off in the local index, so you can search them, be told about them and see them next to the deployments of the same service. An alarm that you link to a service opens an incident record. It also keeps the names, sizes and retention of your log groups, never a line of a log. Everything is read-only. The alarms were written from AWS's own description of its service and tried with the real `aws` program against a stand-in server, not against a live AWS account.
+
+---
+
+## What's indexed
+
+- **Service id:** `cloudwatch`
+- **Item types:** `alert`, `log_group`
+
+One `alert` item stands for one time an alarm goes off:
+
+- Metric alarms and composite alarms count, and only the state `ALARM`, not `INSUFFICIENT_DATA`.
+- The item begins and ends when AWS says that the alarm changed its state. An alarm that has stopped for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again.
+- An alarm that begins and ends between two looks is stored too, because Nimbus reads the history of the alarms. After a pause, for example a weekend with the computer switched off, it reads up to 7 days back.
+- An alarm is muted while its actions are switched off, while another alarm suppresses them, or while an alarm mute rule names it.
+
+Nimbus asks about the alarms every 2 minutes. The log groups come in pages of 50, one with each look, and a new round begins every 10 minutes. At most 500 log groups are read.
+
+## Authenticate
+
+There is nothing to set up beside [AWS](/connectors/aws/): the connector uses the same access keys or profile, and the same region.
+
+```bash
+nimbus connector auth aws --aws-access-key <id> --aws-secret-key <key> --aws-region <region>
+```
+
+It needs the **`aws` CLI v2** on `PATH`. If your key is limited to certain rights, it needs these:
+
+| Right | For |
+|---|---|
+| `cloudwatch:DescribeAlarms` | The alarms that are on now. Without it the connector is shown as failing. |
+| `cloudwatch:DescribeAlarmHistory` | When each alarm began and ended. Without it, short alarms are missed. |
+| `cloudwatch:ListAlarmMuteRules`, `cloudwatch:GetAlarmMuteRule` | Which alarms a mute rule silences. Without them, or with an older `aws` CLI, such an alarm counts as not muted. |
+| `logs:DescribeLogGroups`, `logs:DescribeLogStreams` | The log groups. |
+
+Asking every 2 minutes makes about 43,000 requests a month, and a few more while alarms are on. AWS's free tier covers 1 million CloudWatch requests a month. To ask less often:
+
+```bash
+nimbus connector set-interval cloudwatch 10m
+```
+
+## Tell Nimbus which service an alarm is about
+
+A CloudWatch alarm carries no service and no severity, only its name. So you name the alarms that matter, in `nimbus.toml`:
+
+```toml
+[ci.service.checkout]
+repos = ["github:acme/checkout"]
+cloudwatch_alarms = ["checkout-*", "Payment queue is too long"]
+```
+
+- `*` stands for any run of characters. Everything else counts as written, upper and lower case too, as in AWS.
+- If two services name the same alarm, the first one in the file gets it, and the log says so.
+- Restart the gateway after a change. For alarms that are in the index already, also run `nimbus index regraph`.
+
+## Incident records
+
+An alarm that you linked opens an incident record, or joins the one of a page about the same service. The [rules](/connectors/prometheus/#incident-records) are the same as for Prometheus. In the record its severity is `critical`, because linking it says that it matters.
+
+An alarm that no service names opens **no** record. When you link it later, what went off in the last 7 days (`[incident] lookback_days`) gets its records then. You can also ask for the record of a single alarm:
+
+```bash
+nimbus incident list --source cloudwatch
+nimbus incident show <alarm>          # its record, or the one it joined
+nimbus incident show <alarm> --own    # give it a record of its own
+```
+
+If you set `[incident] severities` yourself, that list replaces the usual one for every tool. Without `critical` in it, no CloudWatch alarm opens a record.
+
+:::caution[Watchers you already have]
+An `alert_fired` [watcher](/user-guide/watchers/) that names no service also fires for CloudWatch's alarms, linked or not. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
+:::
+
+## Limits
+
+- Only the region that is stored for AWS is read.
+- An alarm that was over, or more than a day old, when Nimbus first read CloudWatch opens no record.
+- When more than 1,000 state changes happened since the last look, only the newest are read, and the log says so.
+- Alarms are timed by AWS, but Nimbus takes "now" from this computer's clock. If it is behind, a new alarm shows up later.
+- Nimbus does not see whether an alarm whose actions are switched on has any action.
+- When more than 20 mute rules are active, Nimbus reads 20 of them. When it cannot tell whether an alarm is muted, it keeps what it knew before; an alarm it knows nothing about counts as not muted.
+- Alarms are not part of the on-call push unless you list `cloudwatch` in `[oncall.push] sources`: they open a record, but wake nobody.
+- Not yet run against a real AWS account.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `cloudwatch_list` | List log groups with their retention and size, optionally by the beginning of their name. |
+| `cloudwatch_get` | One log group and its log streams, without a line of any log. |
+| `cloudwatch_search` | Find log groups by a part of their name. |
+
+There are no write tools.
+
+## See also
+
+- [AWS](/connectors/aws/)
+- [Prometheus](/connectors/prometheus/), for the rules every monitoring tool shares
+- [Watchers](/user-guide/watchers/)
