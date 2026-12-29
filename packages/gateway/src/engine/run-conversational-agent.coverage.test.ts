@@ -113,6 +113,25 @@ describe("runConversationalAgent — the local router", () => {
     });
     expect(sent.join("")).toBe("whole reply");
   });
+
+  // gpt-oss:20b did this once in 56 answers, and the user saw an empty one.
+  test.each([
+    ["", []],
+    ["\n ", ["\n", " "]],
+  ])("a model that returns %j is reported, streamed or not", async (text, tokens) => {
+    const notice = "The model returned no answer. Ask again, or ask in other words.";
+    for (const stream of [true, false]) {
+      const sent: string[] = [];
+      const r = await runConversationalAgent({
+        llmRouter: routerReturning(text, () => {}, stream ? tokens : []),
+        input: "greet me",
+        stream,
+        sendChunk: (t) => sent.push(t),
+      });
+      expect(r.reply).toBe(notice);
+      expect(sent.join("").trim()).toBe(stream ? notice : "");
+    }
+  });
 });
 
 describe("runConversationalAgent — nothing to answer with", () => {
