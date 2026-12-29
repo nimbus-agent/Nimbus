@@ -20,7 +20,7 @@ import {
 import { alertItem, capNewEpisodes } from "./monitoring/alert-item.ts";
 import {
   type ActiveAlert,
-  muteStateOf,
+  MuteJudge,
   parseActiveAlerts,
   parseSilences,
   type Silence,
@@ -95,9 +95,17 @@ async function readServer(
   return { root: base.root, auth };
 }
 
-function untilOf(cursor: string | null): number | null {
+type Start = {
+  /** Up to where the last run read; null on the first one. */
+  readonly untilMs: number | null;
+  /** Alerts that were there before Nimbus looked may not be stored yet: the first run, or the cap cut it off. */
+  readonly leftSome: boolean;
+};
+
+function startOf(cursor: string | null): Start {
   const parsed = parseJsonObject(cursor);
-  return parsed === null ? null : (numberField(parsed, "untilMs") ?? null);
+  const untilMs = parsed === null ? null : (numberField(parsed, "untilMs") ?? null);
+  return { untilMs, leftSome: untilMs === null || parsed?.["leftSome"] === true };
 }
 
 /** Whole minutes, both ends included; windows share no minute (`mergeSeries` adds up what it gets). */
@@ -203,21 +211,20 @@ class Reader {
 
 function store(
   ctx: SyncContext,
-  episodes: readonly Episode[],
+  alerts: readonly { readonly episode: Episode; readonly muted: MuteState }[],
   summaries: ReadonlyMap<string, string>,
-  muted: (episode: Episode) => MuteState,
-  firstRun: boolean,
+  isBaseline: (episode: Episode) => boolean,
 ): void {
   const syncedAtMs = Date.now();
   ctx.writeBatch(() => {
-    for (const episode of episodes) {
+    for (const { episode, muted } of alerts) {
       ctx.upsertItem(
         alertItem({
           service: SERVICE_ID,
           episode,
           summary: episode.status === "open" ? summaries.get(episode.keyHash) : undefined,
-          muted: muted(episode),
-          baseline: firstRun && (episode.status === "closed" || !episode.openedExact),
+          muted,
+          baseline: isBaseline(episode),
           syncedAtMs,
         }),
       );
@@ -242,8 +249,8 @@ export function createPrometheusSyncable(
       const { serviceLabel } = ctx.monitoringSettings();
       const reader = new Reader(ctx, server, options.fetchImpl);
       const nowMs = await reader.serverNow();
-      const untilMs = untilOf(cursor);
-      const windows = rangeWindows(untilMs, nowMs);
+      const start = startOf(cursor);
+      const windows = rangeWindows(start.untilMs, nowMs);
       const seen = await reader.firing(windows, serviceLabel);
       const summaries = await reader.summaries(serviceLabel);
       const fromMs = windows[0]?.fromMs ?? nowMs;
@@ -263,17 +270,29 @@ export function createPrometheusSyncable(
           ? null
           : new Reader(ctx, alertmanager, options.fetchImpl);
       const mutes = (await muteReader?.mutes()) ?? null;
-      const muted = (episode: Episode): MuteState =>
-        muteStateOf({
-          episode,
-          nowMs,
-          active: mutes?.active ?? null,
-          silences: mutes?.silences ?? null,
-          serviceLabel,
-        });
-      store(ctx, kept, summaries, muted, untilMs === null);
+      const judge = new MuteJudge({
+        nowMs,
+        active: mutes?.active ?? null,
+        silences: mutes?.silences ?? null,
+        serviceLabel,
+      });
+      // Before the write, which must not wait for it.
+      const alerts = kept.map((episode) => ({ episode, muted: judge.stateOf(episode) }));
+      if (judge.ranOut) {
+        ctx.logger.warn(
+          { serviceId: SERVICE_ID },
+          "prometheus: too many silences to check them all",
+        );
+      }
+      const isBaseline = (e: Episode): boolean =>
+        (start.untilMs === null && e.status === "closed") || (start.leftSome && !e.openedExact);
+      store(ctx, alerts, summaries, isBaseline);
       return {
-        cursor: JSON.stringify({ v: 1, untilMs: nowMs }),
+        cursor: JSON.stringify({
+          v: 1,
+          untilMs: nowMs,
+          ...(start.leftSome && left > 0 ? { leftSome: true } : {}),
+        }),
         itemsUpserted: kept.length,
         itemsDeleted: 0,
         hasMore: false,

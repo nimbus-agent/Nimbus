@@ -255,9 +255,15 @@ export function buildServiceIdentityResolver(
     // claimed the item, so no existing resolution changes.
     const claim = incidentBindingClaim(bindingIndex, item);
     if (claim !== null) {
-      const winner = claim.claimants[0] as ServiceConfig;
-      if (isOfOtherEnvironment(item, winner)) return { kind: "excluded" };
-      reportBindingAmbiguity(claim, bindingIndex, warnedBindings, onAmbiguousBinding);
+      const claimants = claim.claimants.filter((cfg) => !isOfOtherEnvironment(item, cfg));
+      const [winner] = claimants;
+      if (winner === undefined) return { kind: "excluded" };
+      reportBindingAmbiguity(
+        { ...claim, claimants },
+        bindingIndex,
+        warnedBindings,
+        onAmbiguousBinding,
+      );
       return { kind: "bound", serviceId: winner.serviceId };
     }
 

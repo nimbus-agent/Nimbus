@@ -119,19 +119,28 @@ export async function connectorAuthPrometheus(
       "ERR_MONITORING_UNENCRYPTED: The address is not encrypted. Others on the same network could read the alerts, invent some or hide some. To accept that, add --allow-http. Nothing was stored.",
     );
   }
-  const verified = await verifyBeforeStore(
-    ctx,
-    "prometheus",
-    withoutNulls({ base_url: prometheus.root, ...secrets }),
-  );
+  const states = [
+    await verifyBeforeStore(
+      ctx,
+      "prometheus",
+      withoutNulls({ base_url: prometheus.root, ...secrets }),
+    ),
+  ];
+  const alertmanagerValues = {
+    alertmanager_url: alertmanager?.root ?? null,
+    alertmanager_token: alertmanager?.token ?? null,
+    alertmanager_username: alertmanager?.username ?? null,
+    alertmanager_password: alertmanager?.password ?? null,
+  };
+  if (alertmanager !== null) {
+    const creds = withoutNulls(alertmanagerValues);
+    states.push(await verifyBeforeStore(ctx, "prometheus", creds, "alertmanager"));
+  }
+  const { alertmanager_url, ...alertmanagerSecrets } = alertmanagerValues;
   await replaceConnectorSecrets(ctx.vault, "prometheus", {
-    addresses: { base_url: prometheus.root, alertmanager_url: alertmanager?.root ?? null },
-    secrets: {
-      ...secrets,
-      alertmanager_token: alertmanager?.token ?? null,
-      alertmanager_username: alertmanager?.username ?? null,
-      alertmanager_password: alertmanager?.password ?? null,
-    },
+    addresses: { base_url: prometheus.root, alertmanager_url },
+    secrets: { ...secrets, ...alertmanagerSecrets },
   });
-  return registerAndSucceed(ctx.localIndex, "prometheus", verified);
+  const verified = states.find((state) => state !== "verified");
+  return registerAndSucceed(ctx.localIndex, "prometheus", verified ?? "verified");
 }

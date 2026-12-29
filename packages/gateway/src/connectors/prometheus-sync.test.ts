@@ -220,7 +220,7 @@ describe("what is stored", () => {
 });
 
 describe("the server's clock counts, not this computer's", () => {
-  test.each([5, -5])("a server clock %p minutes off closes nothing early", async (off) => {
+  test.each([15, -15])("a server clock %p minutes off closes nothing early", async (off) => {
     const w = new World();
     const now = (Date.now() - T0) / 60_000 + off;
     w.prom.firing = [{ labels: LABELS, from: now - 20, to: now + 60 }];
@@ -316,6 +316,19 @@ describe("at most 500 new alerts in a run", () => {
     expect(names).toHaveLength(500);
     expect(names).toContain("critical-0");
     expect(names).toContain("Page-0");
+  });
+
+  test("what the first run had to leave out is a baseline too, what begins later is not", async () => {
+    const w = new World();
+    w.prom.firing = many(700, "warning", -3000, 60);
+    await w.run(0);
+    w.prom.firing.push(...many(1, "critical", 1, 60));
+    expect((await w.run(2)).truncated).toBeUndefined();
+    w.prom.firing.push(...many(1, "page", 3, 60));
+    await w.run(4);
+    const others = w.items().filter((i) => i.meta["baseline"] !== true);
+    expect(w.items()).toHaveLength(702);
+    expect(others.map((i) => i.meta["alert_name"]).sort()).toEqual(["critical-0", "page-0"]);
   });
 
   test("stored alerts are always followed, whatever is new", async () => {

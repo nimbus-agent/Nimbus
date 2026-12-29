@@ -33,6 +33,24 @@ const next = (base: string, token: string | null) => ({
   secrets: { token, username: null, password: null },
 });
 
+test("of two sign-ins at once the later one stands, with nothing of the other", async () => {
+  const v = vaultWith({ "prometheus.base_url": "https://old", "prometheus.token": "old" });
+  const first = replaceConnectorSecrets(v.vault, "prometheus", next("https://a", "tok-a"));
+  const second = replaceConnectorSecrets(v.vault, "prometheus", next("https://b", null));
+  await Promise.all([first, second]);
+  expect(v.log).not.toContain("two at once");
+  expect(v.stored()).toEqual({ "prometheus.base_url": "https://b" });
+});
+
+test("a sign-in that fails does not stop the next one", async () => {
+  const v = vaultWith({}, "prometheus.token=tok-a");
+  const first = replaceConnectorSecrets(v.vault, "prometheus", next("https://a", "tok-a"));
+  const second = replaceConnectorSecrets(v.vault, "prometheus", next("https://b", "tok-b"));
+  await expect(first).rejects.toThrow("the keychain is locked");
+  await second;
+  expect(v.stored()).toEqual({ "prometheus.base_url": "https://b", "prometheus.token": "tok-b" });
+});
+
 test("old secrets go before the address changes, new ones come after it", async () => {
   const v = vaultWith({
     "prometheus.base_url": "https://old",

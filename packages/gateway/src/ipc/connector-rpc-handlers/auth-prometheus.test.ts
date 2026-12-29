@@ -15,7 +15,11 @@ import type { ConnectorRpcHandlerContext } from "./context.ts";
 const BASE = "https://prom.example";
 const AM = "https://am.example";
 
-function world(before: Record<string, string> = {}, verdict: ProbeVerdict = { kind: "valid" }) {
+function world(
+  before: Record<string, string> = {},
+  verdict: ProbeVerdict = { kind: "valid" },
+  alertmanager: ProbeVerdict = verdict,
+) {
   const store = new Map(Object.entries(before));
   const seq: string[] = [];
   const vault: NimbusVault = {
@@ -48,7 +52,7 @@ function world(before: Record<string, string> = {}, verdict: ProbeVerdict = { ki
       runCredentialProbe: async (_id, creds) => {
         seq.push("probe");
         probed.push(creds);
-        return verdict;
+        return creds["alertmanager_url"] === undefined ? verdict : alertmanager;
       },
       appendProbeEgress: () => {
         seq.push("ledger");
@@ -77,9 +81,12 @@ describe("connector.auth prometheus", () => {
       alertmanagerUrl: `${AM}/`,
       alertmanagerToken: "am-tok",
     });
-    expect(w.seq.slice(0, 2)).toEqual(["ledger", "probe"]);
+    expect(w.seq.slice(0, 5)).toEqual(["ledger", "probe", "ledger", "probe", "write"]);
     expect(w.seq.at(-1)).toBe("register");
-    expect(w.probed).toEqual([{ base_url: BASE, username: "me", password: "s3cret" }]);
+    expect(w.probed).toEqual([
+      { base_url: BASE, username: "me", password: "s3cret" },
+      { alertmanager_url: AM, alertmanager_token: "am-tok" },
+    ]);
     expect(w.stored()).toEqual({
       "prometheus.base_url": BASE,
       "prometheus.username": "me",
@@ -154,6 +161,28 @@ describe("connector.auth prometheus", () => {
   });
 });
 
+describe("Alertmanager at sign-in", () => {
+  const fields = { apiBaseUrl: BASE, alertmanagerUrl: AM, alertmanagerToken: "s3cret" };
+
+  test("a secret it refuses stores nothing", async () => {
+    const before = { "prometheus.base_url": "https://old.example" };
+    const w = world(before, { kind: "valid" }, { kind: "rejected", httpStatus: 401 });
+    await expect(w.signIn(fields)).rejects.toThrow(
+      "alertmanager rejected the credential (HTTP 401). Nothing was stored.",
+    );
+    expect(w.stored()).toEqual(before);
+  });
+
+  test.each([
+    [{ kind: "valid" }, { kind: "unconfirmed" }],
+    [{ kind: "unconfirmed" }, { kind: "valid" }],
+  ] as [ProbeVerdict, ProbeVerdict][])("verified means both answered", async (one, other) => {
+    const w = world({}, one, other);
+    expect(await w.signIn(fields)).toMatchObject({ value: { ok: true, verified: "unverified" } });
+    expect(w.stored()["prometheus.alertmanager_url"]).toBe(AM);
+  });
+});
+
 describe("the probe", () => {
   const reply = (body: string) => async (): Promise<Response> =>
     new Response(body, { headers: { "content-type": "application/json" } });
@@ -181,6 +210,20 @@ describe("the probe", () => {
     const creds = { base_url: BASE };
     expect(await runCredentialProbe("prometheus", creds, reply(TIME))).toEqual({ kind: "valid" });
     for (const body of ["<html>", "{}", '{"status":"error"}']) {
+      expect(await runCredentialProbe("prometheus", creds, reply(body))).toEqual({
+        kind: "unconfirmed",
+      });
+    }
+  });
+
+  test("asks Alertmanager for a list that is empty, with its own secret", async () => {
+    const creds = { alertmanager_url: `${AM}/base`, alertmanager_token: "am" };
+    expect(CREDENTIAL_PROBES.prometheus?.(creds)).toEqual({
+      url: `${AM}/base/api/v2/alerts?active=false&silenced=false&inhibited=false&unprocessed=false`,
+      headers: { Accept: "application/json", Authorization: "Bearer am" },
+    });
+    expect(await runCredentialProbe("prometheus", creds, reply("[]"))).toEqual({ kind: "valid" });
+    for (const body of ["<html>", TIME]) {
       expect(await runCredentialProbe("prometheus", creds, reply(body))).toEqual({
         kind: "unconfirmed",
       });

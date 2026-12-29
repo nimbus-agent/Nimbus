@@ -76,6 +76,32 @@ describe("which service a monitoring alert is about", () => {
     expect(resolved({ alert_service: "cart", environment: "staging" })).toEqual(UNKNOWN);
   });
 
+  test("of two services with one name, the one deployed to that environment gets it", () => {
+    const warnings: unknown[] = [];
+    const resolve = buildServiceIdentityResolver(
+      configs(
+        service("checkout-prod", { alertServices: ["checkout"] }),
+        service("checkout-staging", {
+          alertServices: ["checkout"],
+          deployEnvironments: ["staging"],
+        }),
+      ),
+      (w) => warnings.push(w),
+    );
+    const at = (environment: string) =>
+      resolve({
+        service: "prometheus",
+        type: "alert",
+        metadata: { alert_service: "checkout", environment },
+      });
+    expect(at("staging")).toEqual(bound("checkout-staging"));
+    expect(at("prod")).toEqual(bound("checkout-prod"));
+    expect(at("test")).toEqual(EXCLUDED);
+    expect(warnings).toEqual([]);
+    expect(at("")).toEqual(bound("checkout-prod"));
+    expect(warnings).toHaveLength(1);
+  });
+
   test("the same key on any other item means nothing", () => {
     for (const item of [
       { service: "jira", type: "alert" },

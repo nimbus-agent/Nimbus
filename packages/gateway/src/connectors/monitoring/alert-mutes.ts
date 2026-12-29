@@ -2,7 +2,7 @@
 // silence, and why, is not read.
 
 import { isRecord } from "../../util/json-object.ts";
-import { cleanLabel, type Episode, type MuteState } from "./alert-episodes.ts";
+import { cleanLabel, type Episode, MAX_LABEL_CHARS, type MuteState } from "./alert-episodes.ts";
 
 export type ActiveAlert = {
   readonly labels: Readonly<Record<string, string>>;
@@ -26,6 +26,8 @@ export type Silence = {
 const FIRING_MS = 2 * 60_000;
 const MAX_PATTERN_CHARS = 500;
 const MAX_CHOICES = 3;
+/** For all alerts of a run together: nothing else in the gateway moves meanwhile. */
+const BUDGET_MS = 500;
 
 function listOf(text: string): unknown[] | null {
   try {
@@ -60,7 +62,14 @@ function matcherOf(raw: unknown): Matcher | null {
   const { name, value } = raw;
   if (typeof name !== "string" || typeof value !== "string") return null;
   // Alertmanager leaves `isEqual` out for "equal" in old silences.
-  return { name, value, isRegex: raw["isRegex"] === true, isEqual: raw["isEqual"] !== false };
+  const isRegex = raw["isRegex"] === true;
+  // A plain value is compared with a cleaned label.
+  return {
+    name,
+    value: isRegex ? value : cleanLabel(value),
+    isRegex,
+    isEqual: raw["isEqual"] !== false,
+  };
 }
 
 function silenceOf(raw: unknown): Silence | null {
@@ -85,12 +94,13 @@ export function parseSilences(text: string): Silence[] | null {
 /**
  * The expression anchored at both ends, or null when it is not tried. Alertmanager's engine cannot hang and
  * knows other syntax, so only what means the same here and ends quickly is taken: no repeated or special
- * group, no escape beyond `\d`, `\w`, `\s` and punctuation, and few groups and repeats, because each one
- * multiplies the ways a text can be tried.
+ * group, no named class (`[:alpha:]`), no class that begins with `]`, no escape beyond `\d`, `\w`, `\s` and
+ * punctuation, and few groups and repeats, because each one multiplies the ways a text can be tried.
  */
 function patternOf(source: string): RegExp | null {
   const plain = source.replaceAll(/\\(?:[dwsDWS]|[^A-Za-z0-9])/g, "_").replaceAll("(?:", "(");
-  const special = plain.includes("\\") || plain.includes("(?") || /\)[*+?{]/.test(plain);
+  const special =
+    ["\\", "(?", "[:", "[]", "[^]"].some((s) => plain.includes(s)) || /\)[*+?{]/.test(plain);
   const choices = plain.split(/[*+?{(]/).length - 1;
   if (source.length > MAX_PATTERN_CHARS || special || choices > MAX_CHOICES) return null;
   try {
@@ -110,65 +120,131 @@ function keptValue(e: Episode, name: string, serviceLabel: string): string | und
   return undefined;
 }
 
-function matches(e: Episode, m: Matcher, serviceLabel: string): MuteState {
-  const value = keptValue(e, m.name, serviceLabel);
-  if (value === undefined) return "unknown";
-  const pattern = m.isRegex ? patternOf(m.value) : null;
-  if (m.isRegex && pattern === null) return "unknown";
-  const same = pattern === null ? cleanLabel(m.value) === value : pattern.test(value);
-  return same === m.isEqual ? "yes" : "no";
+/** A value that was cut, or with characters the two engines count differently, is not tried either. */
+function canBeTried(value: string): boolean {
+  return value.length < MAX_LABEL_CHARS && !/[\uD800-\uDFFF]/.test(value);
 }
 
-function silencedBy(e: Episode, s: Silence, serviceLabel: string): MuteState {
-  const covers = s.startsAtMs <= e.openedAtMs && s.endsAtMs >= e.lastSeenAtMs;
-  if (!covers || s.matchers.length === 0) return "no";
-  const states = s.matchers.map((m) => matches(e, m, serviceLabel));
-  if (states.includes("no")) return "no";
-  return states.includes("unknown") ? "unknown" : "yes";
-}
-
-/** Alertmanager also has the server's own (external) labels, so an empty label here says nothing. */
-function isListedAs(e: Episode, labels: ActiveAlert["labels"], serviceLabel: string): boolean {
-  const has = (name: string, value: string): boolean => cleanLabel(labels[name]) === value;
-  const { name, severity, service, environment } = e.key;
-  return (
-    has("alertname", name) &&
-    has("severity", severity) &&
-    (service === "" || has(serviceLabel, service)) &&
-    (environment === "" || has("environment", environment) || has("env", environment))
-  );
-}
-
-function judged(input: {
-  readonly episode: Episode;
+type Known = {
   readonly nowMs: number;
-  readonly active: readonly ActiveAlert[];
-  readonly silences: readonly Silence[];
-  readonly serviceLabel: string;
-}): MuteState {
-  const { episode: e, serviceLabel } = input;
-  if (input.nowMs - e.lastSeenAtMs <= FIRING_MS) {
-    const listed = input.active.filter((a) => isListedAs(e, a.labels, serviceLabel));
-    if (listed.length > 0) return listed.every((a) => a.suppressed) ? "yes" : "no";
-  } else if (e.previous !== null && e.previous.muted !== "unknown") {
-    // An inhibition, or a silence that came later, cannot be seen any more.
-    return e.previous.muted;
-  }
-  const states = input.silences.map((s) => silencedBy(e, s, serviceLabel));
-  if (states.includes("yes")) return "yes";
-  return states.includes("unknown") ? "unknown" : "no";
-}
-
-/** `active` and `silences` are null when Alertmanager was not asked or did not answer. */
-export function muteStateOf(input: {
-  readonly episode: Episode;
-  readonly nowMs: number;
+  /** Null when Alertmanager was not asked or did not answer. */
   readonly active: readonly ActiveAlert[] | null;
   readonly silences: readonly Silence[] | null;
   readonly serviceLabel: string;
-}): MuteState {
-  const { active, silences } = input;
-  const state =
-    active === null || silences === null ? "unknown" : judged({ ...input, active, silences });
-  return state === "unknown" ? (input.episode.previous?.muted ?? "unknown") : state;
+  readonly clock?: () => number;
+};
+
+/** Listed under a name; how it is written there is cleaned once, not once for each alert. */
+type Listed = { readonly labels: ReadonlyMap<string, string>; readonly suppressed: boolean };
+
+/**
+ * Judges the alerts of one run. The answers it goes by come from outside and may be huge or made to be slow,
+ * so all of them together get `BUDGET_MS`; what is left then is unknown.
+ */
+export class MuteJudge {
+  /** The time was up before every alert was judged. */
+  ranOut = false;
+  readonly #known: Known;
+  readonly #clock: () => number;
+  readonly #startedMs: number;
+  readonly #patterns = new Map<string, RegExp | null>();
+  #listed: ReadonlyMap<string, readonly Listed[]> | null = null;
+
+  constructor(known: Known) {
+    this.#known = known;
+    this.#clock = known.clock ?? (() => performance.now());
+    this.#startedMs = this.#clock();
+  }
+
+  stateOf(e: Episode): MuteState {
+    const { active, silences } = this.#known;
+    const state =
+      active === null || silences === null ? "unknown" : this.#judged(e, active, silences);
+    return state === "unknown" ? (e.previous?.muted ?? "unknown") : state;
+  }
+
+  #timeIsUp(): boolean {
+    this.ranOut ||= this.#clock() - this.#startedMs > BUDGET_MS;
+    return this.ranOut;
+  }
+
+  #judged(e: Episode, active: readonly ActiveAlert[], silences: readonly Silence[]): MuteState {
+    if (this.#known.nowMs - e.lastSeenAtMs <= FIRING_MS) {
+      const listed = this.#listedAs(e, active);
+      if (listed === null) return "unknown";
+      if (listed.length > 0) return listed.every((a) => a.suppressed) ? "yes" : "no";
+    } else if (e.previous !== null && e.previous.muted !== "unknown") {
+      // An inhibition, or a silence that came later, cannot be seen any more.
+      return e.previous.muted;
+    }
+    let state: MuteState = "no";
+    for (const s of silences) {
+      if (this.#timeIsUp()) return "unknown";
+      const by = this.#silencedBy(e, s);
+      if (by === "yes") return "yes";
+      if (by === "unknown") state = "unknown";
+    }
+    return state;
+  }
+
+  /**
+   * Alertmanager also has the server's own (external) labels, so an empty label here says nothing.
+   * Null when the time is up.
+   */
+  #listedAs(e: Episode, active: readonly ActiveAlert[]): Listed[] | null {
+    this.#listed ??= byName(active);
+    const { name, severity, service, environment } = e.key;
+    const out: Listed[] = [];
+    for (const a of this.#listed.get(name) ?? []) {
+      if (this.#timeIsUp()) return null;
+      const has = (label: string, value: string): boolean => (a.labels.get(label) ?? "") === value;
+      const same =
+        has("severity", severity) &&
+        (service === "" || has(this.#known.serviceLabel, service)) &&
+        (environment === "" || has("environment", environment) || has("env", environment));
+      if (same) out.push(a);
+    }
+    return out;
+  }
+
+  #silencedBy(e: Episode, s: Silence): MuteState {
+    const covers = s.startsAtMs <= e.openedAtMs && s.endsAtMs >= e.lastSeenAtMs;
+    if (!covers || s.matchers.length === 0) return "no";
+    let state: MuteState = "yes";
+    for (const m of s.matchers) {
+      const one = this.#timeIsUp() ? "unknown" : this.#matches(e, m);
+      if (one === "no") return "no";
+      if (one === "unknown") state = "unknown";
+    }
+    return state;
+  }
+
+  #matches(e: Episode, m: Matcher): MuteState {
+    const value = keptValue(e, m.name, this.#known.serviceLabel);
+    if (value === undefined) return "unknown";
+    if (!m.isRegex) return (m.value === value) === m.isEqual ? "yes" : "no";
+    const pattern = canBeTried(value) ? this.#pattern(m.value) : null;
+    if (pattern === null) return "unknown";
+    return pattern.test(value) === m.isEqual ? "yes" : "no";
+  }
+
+  #pattern(source: string): RegExp | null {
+    const known = this.#patterns.get(source);
+    if (known !== undefined) return known;
+    const pattern = patternOf(source);
+    this.#patterns.set(source, pattern);
+    return pattern;
+  }
+}
+
+function byName(active: readonly ActiveAlert[]): ReadonlyMap<string, readonly Listed[]> {
+  const out = new Map<string, Listed[]>();
+  for (const { labels, suppressed } of active) {
+    const cleaned = new Map(Object.entries(labels).map(([k, v]) => [k, cleanLabel(v)]));
+    const name = cleaned.get("alertname") ?? "";
+    const listed = out.get(name) ?? [];
+    out.set(name, listed);
+    listed.push({ labels: cleaned, suppressed });
+  }
+  return out;
 }

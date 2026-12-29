@@ -196,6 +196,52 @@ describe("advanceEpisodes", () => {
     expect(advance({ stored: [over], seen: [seen([5, 6], 2)], now: t(60) })).toEqual([]);
   });
 
+  test("a server clock set back does not open what is over", () => {
+    const over = stored({ status: "closed", closedAtMs: t(20) });
+    expect(advance({ stored: [over], now: t(25) })).toEqual([]);
+    expect(advance({ stored: [over], now: t(10) })).toEqual([]);
+  });
+
+  test("an alert last seen by a clock that ran ahead ends ten minutes after the clock is right", () => {
+    const ahead = stored({ lastSeenAtMs: t(500) });
+    const [now30] = advance({ stored: [ahead], now: t(30) });
+    expect(now30).toMatchObject({ status: "open", lastSeenAtMs: t(30) });
+    const [now40] = advance({ stored: [asStored(now30 as Episode)], now: t(40) });
+    expect(now40).toMatchObject({ status: "closed", closedAtMs: t(30) });
+  });
+
+  test("and goes on as the same alert when it still fires", () => {
+    const ahead = stored({ lastSeenAtMs: t(500) });
+    const [first] = advance({ stored: [ahead], seen: [seen([28, 29, 30])], now: t(30) });
+    const next = advance({
+      stored: [asStored(first as Episode)],
+      seen: [seen([28, 29, 30, 31, 32])],
+      now: t(32),
+    });
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({ externalId: `${HASH}:${t(0)}`, status: "open" });
+    expect(next[0]?.lastSeenAtMs).toBe(t(32));
+  });
+
+  test("one that only began on the wrong clock is closed, and what fires now is a new alert", () => {
+    const later = stored({
+      externalId: `${HASH}:${t(480)}`,
+      openedAtMs: t(480),
+      lastSeenAtMs: t(500),
+    });
+    const both = advance({ stored: [later], seen: [seen([29, 30])], now: t(30) });
+    expect(both.map((e) => [e.openedAtMs, e.status])).toEqual([
+      [t(29), "open"],
+      [t(480), "closed"],
+    ]);
+  });
+
+  test("one that ended on the wrong clock does not swallow what fires now", () => {
+    const over = stored({ status: "closed", lastSeenAtMs: t(500), closedAtMs: t(500) });
+    const found = advance({ stored: [over], seen: [seen([29, 30])], now: t(30) });
+    expect(found.map((e) => [e.openedAtMs, e.status])).toEqual([[t(29), "open"]]);
+  });
+
   test("each severity is its own alert", () => {
     const warning = { ...KEY, severity: "warning" };
     const out = advance({ seen: [seen([5]), seen([5], 1, warning)], now: t(5) });

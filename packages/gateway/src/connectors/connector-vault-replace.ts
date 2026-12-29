@@ -57,8 +57,28 @@ async function readAll<S extends ConnectorServiceId>(
   return out;
 }
 
-/** All or nothing: when a change fails, what was stored before is put back, and the error is thrown on. */
-export async function replaceConnectorSecrets<S extends ConnectorServiceId>(
+const lastChange = new WeakMap<NimbusVault, Promise<void>>();
+
+/**
+ * All or nothing: when a change fails, what was stored before is put back, and the error is thrown on. Two
+ * sign-ins at once are stored one after the other, so neither mixes with the other.
+ */
+export function replaceConnectorSecrets<S extends ConnectorServiceId>(
+  vault: NimbusVault,
+  service: S,
+  next: SignInValues<S>,
+): Promise<void> {
+  const mine = (lastChange.get(vault) ?? Promise.resolve()).then(() =>
+    replaceNow(vault, service, next),
+  );
+  lastChange.set(
+    vault,
+    mine.catch(() => undefined),
+  );
+  return mine;
+}
+
+async function replaceNow<S extends ConnectorServiceId>(
   vault: NimbusVault,
   service: S,
   next: SignInValues<S>,

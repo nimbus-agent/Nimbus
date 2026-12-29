@@ -11,7 +11,7 @@ export const CONTINUE_MS = 30 * 60_000;
 /** Quiet for this long, and an episode is over. */
 export const QUIET_MS = 10 * 60_000;
 
-const MAX_LABEL_CHARS = 200;
+export const MAX_LABEL_CHARS = 200;
 
 export type AlertKey = {
   readonly name: string;
@@ -107,34 +107,42 @@ function stretchesOf(points: AlertSeries["points"]): Stretch[] {
   return out;
 }
 
-function draftOf(stored: StoredEpisode): Draft {
+/** An open one last seen after `nowMs` was seen by a clock that ran ahead: it counts from now on. */
+function draftOf(stored: StoredEpisode, nowMs: number): Draft {
+  const { status, openedAtMs, lastSeenAtMs } = stored;
+  const ahead = status === "open" && lastSeenAtMs > nowMs;
   return {
     externalId: stored.externalId,
     keyHash: stored.keyHash,
     key: stored.key,
-    openedAtMs: stored.openedAtMs,
+    openedAtMs,
     openedExact: stored.openedExact,
-    lastSeenAtMs: stored.lastSeenAtMs,
+    lastSeenAtMs: ahead ? Math.max(openedAtMs, nowMs) : lastSeenAtMs,
     instances: stored.instances,
     resumedAtMs: null,
     previous: stored,
   };
 }
 
-/** The latest episode the stretch overlaps, or that ended shortly before it. */
-function continuedBy(drafts: readonly Draft[], stretch: Stretch): Draft | null {
+/** The latest episode the stretch overlaps, or that ended shortly before it; none that ended after `nowMs`. */
+function continuedBy(drafts: readonly Draft[], stretch: Stretch, nowMs: number): Draft | null {
   let best: Draft | null = null;
   for (const d of drafts) {
     const continues =
-      stretch.lastMs >= d.openedAtMs && stretch.firstMs - d.lastSeenAtMs < CONTINUE_MS;
+      d.lastSeenAtMs <= nowMs &&
+      stretch.lastMs >= d.openedAtMs &&
+      stretch.firstMs - d.lastSeenAtMs < CONTINUE_MS;
     if (continues && (best === null || d.lastSeenAtMs > best.lastSeenAtMs)) best = d;
   }
   return best;
 }
 
 function finish(d: Draft, nowMs: number): Episode {
-  const open = nowMs - d.lastSeenAtMs < QUIET_MS;
   const before = d.previous;
+  // The server's clock may be set back: only being seen again opens what is over, and nothing stays open
+  // because of a time that has not come yet.
+  const isOver = before?.status === "closed" && d.lastSeenAtMs === before.lastSeenAtMs;
+  const open = !isOver && Math.abs(nowMs - d.lastSeenAtMs) < QUIET_MS;
   return {
     externalId: d.externalId,
     keyHash: d.keyHash,
@@ -168,14 +176,14 @@ export function advanceEpisodes(input: {
 }): Episode[] {
   const drafts = new Map<string, Draft[]>();
   for (const s of input.stored) {
-    drafts.set(s.keyHash, [...(drafts.get(s.keyHash) ?? []), draftOf(s)]);
+    drafts.set(s.keyHash, [...(drafts.get(s.keyHash) ?? []), draftOf(s, input.nowMs)]);
   }
   for (const { key, points } of mergeSeries(input.seen)) {
     const keyHash = alertKeyHash(key);
     const known = drafts.get(keyHash) ?? [];
     drafts.set(keyHash, known);
     for (const stretch of stretchesOf(points)) {
-      const d = continuedBy(known, stretch);
+      const d = continuedBy(known, stretch, input.nowMs);
       if (d === null) {
         known.push({
           externalId: `${keyHash}:${stretch.firstMs}`,

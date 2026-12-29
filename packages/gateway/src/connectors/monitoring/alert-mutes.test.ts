@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { AlertKey, Episode, MuteState, StoredEpisode } from "./alert-episodes.ts";
 import {
   type ActiveAlert,
-  muteStateOf,
+  MuteJudge,
   parseActiveAlerts,
   parseSilences,
   type Silence,
@@ -69,13 +69,12 @@ function state(input: {
   now?: number;
   serviceLabel?: string;
 }): MuteState {
-  return muteStateOf({
-    episode: input.episode ?? episode(),
+  return new MuteJudge({
     nowMs: t(input.now ?? 11),
     active: input.active === undefined ? [] : input.active,
     silences: input.silences === undefined ? [] : input.silences,
     serviceLabel: input.serviceLabel ?? "service",
-  });
+  }).stateOf(input.episode ?? episode());
 }
 
 describe("an alert that fires now", () => {
@@ -198,8 +197,19 @@ describe("regular expressions in silences", () => {
     ".*.*.*.*x",
     "x".repeat(501),
     "*",
+    "[[:alpha:]]+",
+    "[]a-z]+",
+    "[^]x]+",
   ])("%s is not tried: it counts as unknown", (value) => {
     expect(by(value)).toBe("unknown");
+    expect(by(value, false)).toBe("unknown");
+  });
+
+  test("a value that was cut, or with characters the two engines count differently, is unknown", () => {
+    for (const service of ["a".repeat(200), "check\u{1F600}"]) {
+      const silences = [silence([is("service", ".{3,9}", { isRegex: true })])];
+      expect(state({ now: 13, episode: episode({ key: { service } }), silences })).toBe("unknown");
+    }
   });
 
   test("one made to hang does not", () => {
@@ -215,6 +225,55 @@ describe("regular expressions in silences", () => {
       });
     }
     expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
+describe("a crafted or huge answer", () => {
+  const hard = episode({ key: { service: "a".repeat(199) } });
+
+  test("many hard silences take half a second in all, and the rest is unknown", () => {
+    const judge = new MuteJudge({
+      nowMs: t(13),
+      active: [],
+      silences: Array.from({ length: 5000 }, () =>
+        silence([is("service", ".*.*.*x", { isRegex: true })]),
+      ),
+      serviceLabel: "service",
+    });
+    const started = performance.now();
+    const states = Array.from({ length: 200 }, () => judge.stateOf(hard));
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(new Set(states)).toEqual(new Set(["unknown"]));
+    expect(judge.ranOut).toBe(true);
+  });
+
+  test("many listed alerts do not take longer either", () => {
+    const judge = new MuteJudge({
+      nowMs: t(11),
+      active: Array.from({ length: 50_000 }, () => listed(false, { ...LABELS, service: "cart" })),
+      silences: [],
+      serviceLabel: "service",
+    });
+    const started = performance.now();
+    for (let i = 0; i < 500; i++) judge.stateOf(episode());
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
+  test("when the time is up, what was known stays", () => {
+    let clock = 0;
+    const judge = new MuteJudge({
+      nowMs: t(13),
+      active: [],
+      silences: [silence([is("service", "checkout")])],
+      serviceLabel: "service",
+      clock: () => clock,
+    });
+    expect(judge.stateOf(episode())).toBe("yes");
+    expect(judge.ranOut).toBe(false);
+    clock = 501;
+    expect(judge.stateOf(episode())).toBe("unknown");
+    expect(judge.stateOf(episode({ before: "no" }))).toBe("no");
+    expect(judge.ranOut).toBe(true);
   });
 });
 
