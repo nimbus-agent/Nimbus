@@ -89,11 +89,12 @@ A paired peer asks `federation.freeBusy { fromMs, toMs }` for the owner's 30-min
 
 ## A question to a person at the other end
 
-A program answers at once, a person takes minutes. Three rules keep an answer from coming too late or running something for nobody:
+A program answers at once, a person takes minutes. Four rules make sure that the right person sees the question, and that an answer never comes too late or runs something for nobody:
 
 - **The caller names the limit.** `sendFederatedOverWire` has a 5-second handshake limit and a REQUIRED `answerTimeoutMs` with no default. Take it from `federation/question-window.ts` (`PROGRAM_ANSWER_MS`, `PERSON_ANSWER_MS`, `PREFLIGHT_ANSWER_MS`), and give the CLI command a longer request timeout (`packages/cli/src/lib/rpc-timeouts.ts`).
 - **The asker says how long it waits.** Put the same number into the params as `waitMs`. The answering handler ends its question at `questionWindowMs(own window, waitMs, what a yes still needs)`; the value is untrusted and can only shorten.
 - **The question ends when the asker is gone.** `LanServer` passes a `gone` signal with each request (`FederationRpcContext.gone`); hand it to the broker (`requestVerdict(input, ms, gone)`) and read it again between the yes and the tool or command. `federation.query` and `federation.auditExport` are the exception: their answer is remembered, so their question stays open and they send no `waitMs`.
+- **Every question is shown to the owner, and only the owner answers.** Add a new broker to `TEAM_REQUEST_BROKERS` (`federation/team-requests.ts`): the boot sends the questions of that list with `ownerPromptSend` (to `cli` and `ui` connections, never a broadcast), and `gateway.restartCheck` and the status page count them. Add its question to `nimbus team listen` (`packages/cli/src/commands/team/request-kinds.ts`), and give its answer method an `owner` entry in `LOCAL_CALLER_BY_METHOD`. A colleague's words and tool inputs go into the question only through `federation/shown-text.ts`.
 
 Silence is `no_answer`, never a no: it is answered and audited apart from `denied`, a delegate's silence goes to the owner, and only `outcome: "answered"` makes a delegate's `approved: false` count (I20).
 
