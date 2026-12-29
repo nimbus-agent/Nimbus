@@ -200,7 +200,7 @@ describe("shutdown wiring", () => {
   const src = readFileSync(new URL("./gateway-main.ts", import.meta.url), "utf8");
 
   test("every scheduler that main starts is handed to the shutdown", () => {
-    const started = [...src.matchAll(/^ {2}([\w.]+)\?\.start\(\);/gm)].map((m) => m[1]);
+    const started = [...src.matchAll(/^ {2}([\w.]+)\?\.start\(\);/gm)].map((m) => m[1] ?? "");
     expect(started.sort()).toEqual(
       ["platform.briefing.scheduler", "workflowScheduler", "iacDriftScheduler"].sort(),
     );
