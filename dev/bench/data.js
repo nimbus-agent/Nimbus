@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798524179711,
+  "lastUpdate": 1798524641803,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e72839daaa6633f558155539f9dd347fd418fb6f",
-          "message": "docs: S4 batch status for FS3 and the Data Incident Brief inputs (#2151)\n\n## What\n\nThe second S4 batch-docs PR (the first was #2138). Documentation only:\n`docs/roadmap.md`, `docs/CHANGELOG.md`, `CLAUDE.md`, `GEMINI.md` (kept\nin step) and the `nimbus-db-migrations` skill. Every claim was checked\nagainst code on main, not only the PR bodies.\n\n## PRs covered\n\n- #2148 (Airflow, Dagster and Prefect runs), #2147 (dbt Cloud test\nresults) and #2150 (warehouse schema diff, V108): the three inputs of\nowner ruling OR-S4-DATA-INPUTS. The roadmap's Automatic incident\nassembly row now records them as delivered with their stated bounds and\nis ticked, since nothing else in it remained open; the IC3 stated bound\nis reworded as historical. CHANGELOG entries and one CLAUDE.md/GEMINI.md\nstatus passage cover all three.\n- #2146 (FS3, the old LAN wire removed): it updated CLAUDE.md,\nGEMINI.md, roadmap and CHANGELOG itself; verified only (the LAN forward\nsecrecy row is ticked, the CHANGELOG entry and status sentence exist, no\nchange needed).\n- #2141, #2143, #2145 and #2140 already carried their own doc edits;\nnothing needed.\n\n## Derived numbers\n\nSchema V108 (highest step in `index/migrations/runner.ts`, matches the\nV108 SQL module), connectors pin ^0.17.2, config keys and defaults read\nfrom `config/index-toml.ts`, `config/orchestration-toml.ts` and\n`config/incident-toml.ts`: `[index] schema_history_retention_days` 365\n(7 to 3650), `[index] dbt_test_retention_days` 30 (7 to 365),\n`[orchestration] run_retention_days` 30 (7 to 365), `[incident]\ndata_schema_lookback_hours` 24 (1 to 168); dbt pass 15 runs and 3 pages,\nBigQuery describe budget 50 (`MAX_TABLE_DETAIL`). No invariant text\nchanged in these PRs, so the I-list is untouched.\n\n## Checks\n\n`audit:status-drift`, `audit:doc-refs`, `audit:release-please`,\nmarkdownlint on the four docs and `bun run preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T03:40:51+02:00",
-          "tree_id": "2ea1a8dc9cb0ab754db60d66969cccd50028af72",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e72839daaa6633f558155539f9dd347fd418fb6f"
-        },
-        "date": 1795571318053,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 178.0260671500011,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.46868284999837,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 316.60344399999815,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29a43952c226cee1765d6674803cdf97f20262a3",
+          "message": "fix(connectors): connectors 0.40.0, without the Pulumi preview that never worked here (#2838)\n\nMoves the gateway to `@nimbus-dev/connectors` 0.40.0, which no longer has the tool `iac_pulumi_preview` (nimbus-agent/nimbus-mcp-servers#245).\n\n**Why the tool is gone.** It never returned a preview. It started `pulumi preview` and answered only that the command had ended well. From the gateway it could not run at all: its sandbox gives it no stack directory and no network. The owner decided to drop it until somebody asks for it.\n\n**What changes in the gateway**\n\n- The id leaves the list of tools that evaluate a caller's directory (I26). The guard that compares this list with the installed package fails while the old version is installed, and passes with 0.40.0.\n- The verb `preview` stays out of the reads that a share file may replay (I27). An old share that names the tool is still refused.\n- The help of `nimbus connector`, four user pages, the team page, the architecture page and the security invariants no longer offer the tool.\n- The record of which hosts a connector reaches was read again for `iac`: nothing starts `pulumi` any more.\n- The connectors now use SDK 4.2, like the gateway, so a second, older copy of the SDK leaves the lock file. The lock file also catches up with the version of three workspace packages (12.25.1).\n\n**What stays.** `iac_pulumi_up` is still registered and still refused on every door, so Nimbus does nothing with Pulumi today.\n\n**Tested.** All 56 test files that read the connectors package pass (1,015 tests), as do the tests of the federated gate and of the share registry. The published package was compared with 0.39.4: apart from the Pulumi tool (its code, its manifest entry and the exception made for it in the tool annotations), only README texts, the version, the SDK range and the name of one number pattern in `gcp` differ.\n\nNobody has to act.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T07:53:40+02:00",
+          "tree_id": "40bf83be7dffce1f4c619a895a99bce70c748e17",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/29a43952c226cee1765d6674803cdf97f20262a3"
+        },
+        "date": 1798524636245,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 216.55261545000303,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 215.08214970000117,
             "unit": "ms"
           }
         ]
