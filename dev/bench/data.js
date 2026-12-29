@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798513570116,
+  "lastUpdate": 1798520481869,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7bcbbb516ce555d81fe2876f514d2b3aecdc5fa3",
-          "message": "docs: close Phase 17's Approve-from-push on its CLI door (owner ruling) (#2145)\n\nRecords the owner's ruling of 2026-11-24: Phase 17's\n**Approve-from-push** row closes on the CLI door Phase 10 IC5b shipped\n(`nimbus oncall pushed <id> --remediate`: the owner's own prompt, a\nperson's answer only, the typed confirmation for a Wave 4 row) and the\ndesktop view IC10b shipped. Approving from the push on a phone with a\ndevice-key signature moves to Phase 11's *Mobile HITL signature* row,\nwhich now names it. This has the same shape as ruling 4's close of\nChatOps Remediate.\n\nStated bound: a pushed brief is approved at a terminal, not on the\ndevice it reached.\n\nAlso corrects the IC5b sentence in CLAUDE.md and GEMINI.md, which still\ncalled ChatOps Remediate an open owner question and the desktop view\nunbuilt. Docs only. `preflight:fast`, `audit:status-drift` and\n`audit:doc-refs` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated project status and roadmap notes with later phase, release,\nsecurity, and product updates.\n* Recorded the completed terminal-based approval flow and clarified that\nphone-based approval is not included in Phase 17; mobile signatures\nremain tracked under Phase 11.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T21:50:26Z",
-          "tree_id": "2f7b1bd67d89c7a060359d40919af6dc06258fbd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7bcbbb516ce555d81fe2876f514d2b3aecdc5fa3"
-        },
-        "date": 1795557460007,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.99616564999923,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 182.53774945000478,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 205.25798590000085,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "alenaijuegeorge@gmail.com",
+            "name": "Alen George",
+            "username": "not0aag"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fcf0f9ae55108722fba6ebb7915463c7720749d6",
+          "message": "fix(rebody): classify cannotImprove per item type with AST drift guard (#2825)\n\nFixes #2822.\n\n### What changed\n- Replaced per-service `REBODY_IMPROVABLE_SERVICES` with per-item-type `REBODY_IMPROVABLE_TYPES` (`service:type`, 29 item types whose connector stores the full text) in `packages/gateway/src/ipc/index-rebody-rpc/eligibility.ts`.\n- Added `computePendingByType(db)` in `packages/gateway/src/ipc/index-rebody-rpc/pending.ts` and updated `cannotImproveAmong(pendingByType)` in both dry-run and real-run RPC paths (`packages/gateway/src/ipc/index-rebody-rpc.ts`) so services with zero improvable types are still named by service (e.g. `figma`), while partially improvable services name only their preview-only item types (e.g. `outlook:event`, `jira:alert`, `zoom:meeting`) and `firehydrant` is no longer flagged. Per-service `pending` / `pendingBefore` / `pendingAfter` counts remain unchanged.\n- Updated `packages/cli/src/commands/index-cmd/rebody-report.ts` (`serviceOf(entry)`) so `pendingMeta` lookup extracts the service prefix before `:` when rendering `service:type` entries.\n- Added a TypeScript AST drift-detection helper (`packages/gateway/src/ipc/testing/rebody-item-writers.test-helpers.ts`) and tests (`index-rebody-rpc.eligibility.test.ts`, `index-rebody-rpc.test.ts`, `index-cmd.rebody-report.test.ts`) that scan all gateway item writers for `body` vs `bodyPreview` writes (resolving local consts, relative imports, and `...bodyInput` spreads) and fail if the list disagrees with connector code, including an in-memory mutation test.\n- Updated the `rebody` section of `docs/cli/index-and-data.md` and the comment in `scripts/structure-audit/check-tracker-lists.test.ts`.\n\n### Why\n`REBODY_IMPROVABLE_SERVICES` tracked eligibility only by service name, which hid preview-only item types inside mixed services (`outlook:event`, `jira:alert`) and falsely flagged `firehydrant` (which stores full incident bodies).\n\n### Testing\n- `bun test packages/gateway/src/ipc/index-rebody-rpc.eligibility.test.ts packages/gateway/src/ipc/index-rebody-rpc.test.ts packages/gateway/src/ipc/index-rebody-rpc.concurrency.test.ts packages/cli/src/commands/index-cmd.rebody.test.ts packages/cli/src/commands/index-cmd.rebody-report.test.ts scripts/structure-audit/check-tracker-lists.test.ts` — 102 pass, 0 fail (178 assertions)\n- Verified on-disk mutation check: flipping `body` → `bodyPreview` in `packages/gateway/src/connectors/firehydrant-incident-mapping.ts` fails the AST drift test as expected (`listedButNotFull: [\"firehydrant:response_incident\"]`)\n- `bun run preflight:fast` — passed (40/40 gates green)",
+          "timestamp": "2026-12-29T06:55:30+02:00",
+          "tree_id": "86887c406d8da74a5c5d67b2fefab989b94fdae1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fcf0f9ae55108722fba6ebb7915463c7720749d6"
+        },
+        "date": 1798520475871,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.18124359999638,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 184.69882780000444,
             "unit": "ms"
           }
         ]
