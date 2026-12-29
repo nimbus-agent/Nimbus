@@ -78,6 +78,11 @@ export type CandidateRelation = {
   underlyingRelationTypes: readonly string[];
 };
 
+/**
+ * The relations to offer for a new watcher: those an alert, an incident or a deployment can have. No such item has an
+ * edge that `upstream_of` or `downstream_of` reads, so a watcher with one of them never fires. Both are still parsed: a
+ * stored watcher keeps its predicate.
+ */
 export function listCandidateGraphRelations(): readonly CandidateRelation[] {
   return [
     {
@@ -86,20 +91,6 @@ export function listCandidateGraphRelations(): readonly CandidateRelation[] {
         "Item is assigned to the target person, or was authored, opened, or posted by them. " +
         "Of an alert, an incident and a deployment, only an incident has such a person.",
       underlyingRelationTypes: OWNED_BY_UNDERLYING,
-    },
-    {
-      relation: "upstream_of",
-      description:
-        "Item has a direct outgoing edge to the target entity. " +
-        "No alert, incident or deployment has one, so a watcher with it does not fire.",
-      underlyingRelationTypes: UPSTREAM_UNDERLYING,
-    },
-    {
-      relation: "downstream_of",
-      description:
-        "Target entity has a direct outgoing edge to the item. " +
-        "No alert, incident or deployment has one, so a watcher with it does not fire.",
-      underlyingRelationTypes: UPSTREAM_UNDERLYING,
     },
   ];
 }

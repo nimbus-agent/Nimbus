@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -23,16 +23,6 @@ const CANDIDATE_RELATIONS = [
     relation: "owned_by",
     description: "Authored, opened, or posted by target",
     underlyingRelationTypes: ["authored", "opened", "posted"],
-  },
-  {
-    relation: "upstream_of",
-    description: "Direct outgoing edge to target",
-    underlyingRelationTypes: ["belongs_to", "targets"],
-  },
-  {
-    relation: "downstream_of",
-    description: "Target has outgoing edge to item",
-    underlyingRelationTypes: ["belongs_to", "targets"],
   },
 ];
 
@@ -265,14 +255,12 @@ describe("Watchers page — graph condition builder", () => {
     expect(screen.getByLabelText("Graph relation")).toBeInTheDocument();
   });
 
-  it("graph predicate shows relation dropdown with candidate relations", async () => {
+  it("offers the relations the gateway lists, and no other", async () => {
     await openDialog();
     await enableGraphPredicate();
     const select = screen.getByLabelText("Graph relation");
-    expect(select).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "owned_by" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "upstream_of" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "downstream_of" })).toBeInTheDocument();
+    expect(within(select).getAllByRole("option")).toHaveLength(1);
+    expect(within(select).getByRole("option", { name: "owned_by" })).toBeInTheDocument();
   });
 
   it("shows target type and target ID inputs", async () => {

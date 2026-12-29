@@ -10,16 +10,6 @@ const FALLBACK_RELATIONS: readonly CandidateRelation[] = [
     description: "Assigned to the target, or authored, opened, or posted by them",
     underlyingRelationTypes: [],
   },
-  {
-    relation: "upstream_of",
-    description: "Direct outgoing edge to target",
-    underlyingRelationTypes: [],
-  },
-  {
-    relation: "downstream_of",
-    description: "Target has outgoing edge to item",
-    underlyingRelationTypes: [],
-  },
 ];
 
 /** The graph relations a watcher can be narrowed by; the first one becomes the selected one. */

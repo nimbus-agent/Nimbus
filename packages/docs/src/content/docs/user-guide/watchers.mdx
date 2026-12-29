@@ -196,13 +196,14 @@ for example yourself. Give an `incident_opened` watcher this graph predicate:
 `externalId` is the id the person has in your index. `nimbus people search <name>` prints it
 first on each line.
 
-The three supported `relation` values are:
+`owned_by` is the relation to use, and the only one the desktop app offers. It holds when the item is
+assigned to the target person, or was authored, opened or posted by them. An `incident_opened`
+watcher can fire with it, for the people PagerDuty names as assigned. An alert and a deployment have
+no such person in the index.
 
-| Value | Meaning | Which watchers can fire with it |
-|---|---|---|
-| `owned_by` | The item is assigned to the target person, or was authored, opened or posted by them | `incident_opened`, for the people PagerDuty names as assigned. An alert and a deployment have no such person in the index |
-| `upstream_of` | The item has a direct outgoing edge to the target entity | None: no alert, incident or deployment has such an edge |
-| `downstream_of` | The target entity has a direct outgoing edge to the item | None, for the same reason |
+`watcher.create` also accepts `upstream_of` (the item has a direct outgoing edge to the target
+entity) and `downstream_of` (the other way round). No alert, incident or deployment has such an
+edge, so a watcher with one of them never fires.
 
 If two people in your index are later merged into one, a watcher that names either of them
 goes on working.

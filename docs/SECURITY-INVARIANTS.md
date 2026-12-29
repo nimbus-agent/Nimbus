@@ -3043,7 +3043,7 @@ Reverse-lookup table for inline comments migrated from source files during the 2
 | `scripts/structure-audit/invariants/spawn-vault-db-identity.ts:153` | I15 | D10 rule: ServerSpec under connectors/lazy-mesh/ without wrapServerSpec causes exit 1 |
 | `scripts/structure-audit/invariants/policy-chatops-writes.ts:16` | I22 | D16 rule: `parsePolicyToml` imported outside `packages/gateway/src/policy/` causes exit 1 (enforcement must read EnforcedPolicy via policy-gate.ts) |
 | `packages/gateway/src/agents/impact.test.ts:71` | I10 | impact.test.ts verifies no timing-sensitive comparison uses === |
-| `packages/gateway/src/automation/graph-predicate.ts:149` | I2 | countItemsMatchingGraphPredicate does not leak item content or secrets; returns count only |
+| `packages/gateway/src/automation/graph-predicate.ts:140` | I2 | countItemsMatchingGraphPredicate does not leak item content or secrets; returns count only |
 | `packages/gateway/src/extensions/auto-update-apply.ts:4` | I10 | Explicit carve-out: hexEqualIgnoreCase uses === because hashes are public bytes (not secret) |
 | `packages/gateway/src/extensions/spawn-env.ts:3` | I1 | extensionProcessEnv is the module that owns the env allowlist; not individual spawn sites |
 | `packages/gateway/src/extensions/verify-extensions.ts:271` | I16 | signatureOpts gate: verification is no-op when undefined (unsigned extensions skip) |

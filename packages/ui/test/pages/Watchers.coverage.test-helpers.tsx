@@ -4,6 +4,7 @@ import { expect } from "vitest";
 import { callMock } from "../../src/ipc/__mocks__/client";
 import { Watchers } from "../../src/pages/Watchers";
 
+/** What an older gateway lists: more than the one relation a watcher can fire with. */
 export const CANDIDATES = [
   { relation: "owned_by", description: "Owned by the target", underlyingRelationTypes: [] },
   { relation: "upstream_of", description: "Feeds into the target", underlyingRelationTypes: [] },

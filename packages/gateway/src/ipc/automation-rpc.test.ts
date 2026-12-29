@@ -6,7 +6,7 @@ import { AutomationRpcError, dispatchAutomationRpc } from "./automation-rpc.ts";
 import { seededDb } from "./testing/index-db.test-helpers.ts";
 
 describe("watcher.listCandidateRelations", () => {
-  test("returns the three logical kinds with underlying relation types", async () => {
+  test("returns the kinds a watcher can fire with, and the edges they read", async () => {
     const db = seededDb();
     const out = await dispatchAutomationRpc({
       method: "watcher.listCandidateRelations",
@@ -18,8 +18,7 @@ describe("watcher.listCandidateRelations", () => {
     const value = out.value as {
       relations: Array<{ relation: string; underlyingRelationTypes: string[] }>;
     };
-    const kinds = value.relations.map((r) => r.relation).sort((a, b) => a.localeCompare(b));
-    expect(kinds).toEqual(["downstream_of", "owned_by", "upstream_of"]);
+    expect(value.relations.map((r) => r.relation)).toEqual(["owned_by"]);
     for (const r of value.relations) {
       expect(r.underlyingRelationTypes.length).toBeGreaterThan(0);
     }
