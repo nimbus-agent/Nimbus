@@ -1,3 +1,4 @@
+import { numberOrNumericText } from "../util/json-values.ts";
 import { normalizeDataModelKey } from "./data-model-key.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -19,21 +20,6 @@ const TABLE_TYPES: ReadonlySet<string> = new Set([
   "SNAPSHOT",
   "CLONE",
 ]);
-
-/**
- * BigQuery timestamps in REST responses are epoch-MILLIS strings
- * (e.g. `creationTime: "1700000000000"`). Parse to a finite number, else null.
- */
-function parseEpochMillis(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v)) {
-    return v;
-  }
-  if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
-}
 
 function normTableType(raw: string | undefined): string | null {
   if (raw === undefined || raw === "") {
@@ -126,10 +112,10 @@ export function mapBigqueryTableToItem(
   const schemaComplete = Array.isArray(schemaRec?.["fields"]) && schemaFields.length > 0;
   const dataModelKey = normalizeDataModelKey(`${ctx.project}.${datasetId}.${tableId}`);
 
-  const numRowsRaw = parseEpochMillis(row["numRows"]);
-  const numBytesRaw = parseEpochMillis(row["numBytes"]);
-  const creationTime = parseEpochMillis(row["creationTime"]);
-  const lastModifiedTime = parseEpochMillis(row["lastModifiedTime"]);
+  const numRowsRaw = numberOrNumericText(row["numRows"]);
+  const numBytesRaw = numberOrNumericText(row["numBytes"]);
+  const creationTime = numberOrNumericText(row["creationTime"]);
+  const lastModifiedTime = numberOrNumericText(row["lastModifiedTime"]);
 
   const friendlyName = stringField(row, "friendlyName") ?? null;
   const qualified = `${datasetId}.${tableId}`;

@@ -7,10 +7,10 @@ import {
   type CountMaps,
   decodeFolderPassCursor,
   type NumberMap,
-  rootKey,
   sumCounts,
 } from "../connectors/folder-counts.ts";
 import { loadSchedulerState } from "../sync/scheduler-store.ts";
+import { rootKey } from "../util/root-key.ts";
 import { type ConfiguredSearchRoot, loadConfiguredSearchRoots } from "./search-roots.ts";
 
 export type FolderState =

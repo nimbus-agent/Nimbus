@@ -1,5 +1,6 @@
 /** What the Discord sync remembers between two runs: its place in the round, and in each channel. */
 
+import { mapEntries } from "../util/json-object.ts";
 import { isNonNegativeInteger, isStringArray } from "../util/json-values.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -66,16 +67,6 @@ function olderPosition(value: unknown): OlderPosition | undefined {
   return isDiscordId(before) ? { before } : undefined;
 }
 
-/** The entries of `value` that `read` accepts; an entry it refuses is dropped, not the cursor. */
-function byChannel<T>(value: unknown, read: (v: unknown) => T | undefined): Record<string, T> {
-  const out: Record<string, T> = {};
-  for (const [channelId, v] of Object.entries(asRecord(value) ?? {})) {
-    const entry = read(v);
-    if (entry !== undefined) out[channelId] = entry;
-  }
-  return out;
-}
-
 export function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
   if (rec === null) return null;
@@ -88,8 +79,8 @@ export function decodeCursor(raw: string | null): DiscordSyncCursorV1 | null {
     guildIndex,
     channelIds,
     channelIndex,
-    lastMsgByChannel: byChannel(rec["lastMsgByChannel"], (v) => (isDiscordId(v) ? v : undefined)),
-    olderByChannel: byChannel(rec["olderByChannel"], olderPosition),
+    lastMsgByChannel: mapEntries(rec["lastMsgByChannel"], (v) => (isDiscordId(v) ? v : undefined)),
+    olderByChannel: mapEntries(rec["olderByChannel"], olderPosition),
     // An older version's cursor does not say, so its round is not judged.
     roundRead: rec["roundRead"] !== false,
     roundFailure: typeof roundFailure === "string" ? roundFailure : null,

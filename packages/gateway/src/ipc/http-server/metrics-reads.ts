@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { loadNimbusPreflightRiskFromConfigDir } from "../../config/preflight-risk-toml.ts";
+import { serviceConfigsOf } from "../../config/service-configs-of.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { dispatchMetricsRpc, type MetricsRpcContext, MetricsRpcError } from "../metrics-rpc.ts";
 import {
@@ -7,7 +8,7 @@ import {
   type PreflightRpcContext,
   PreflightRpcError,
 } from "../preflight-rpc.ts";
-import { json, loadServiceConfigs, missingQueryParam, requiredQueryParam } from "./_shared.ts";
+import { json, missingQueryParam, requiredQueryParam } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
 /** What `metrics.*` and `deploy.preflight` both take: the read handle, configs, and the clock. */
@@ -100,7 +101,7 @@ export async function handleMetricsStats(
   if (bucketMs === null) return missingQueryParam("bucket_ms");
   let loaded: Map<string, ServiceConfig>;
   try {
-    loaded = loadServiceConfigs(opts);
+    loaded = serviceConfigsOf(opts);
   } catch {
     // Loaded HERE rather than inside the dispatcher's `loadConfig` thunk, so a malformed
     // `nimbus.toml` is caught and NAMED rather than escaping to `handleGet`'s generic
@@ -150,7 +151,7 @@ export async function handleMetricsDora(
     dispatchMetricsRpc(
       method,
       { service, since },
-      serviceRpcContext(db, opts, () => loadServiceConfigs(opts)),
+      serviceRpcContext(db, opts, () => serviceConfigsOf(opts)),
     ),
   );
 }
@@ -179,7 +180,7 @@ export async function handleDeployPreflight(
         ? { service, target_ref: targetRef }
         : { service, target_ref: targetRef, max_findings: maxFindings },
       {
-        ...serviceRpcContext(db, opts, () => loadServiceConfigs(opts)),
+        ...serviceRpcContext(db, opts, () => serviceConfigsOf(opts)),
         ...(opts.configDir === undefined
           ? {}
           : {

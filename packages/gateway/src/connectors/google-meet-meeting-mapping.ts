@@ -1,4 +1,4 @@
-import { parseIsoMs } from "./_lib/field-helpers.ts";
+import { lastNameSegment, parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -48,15 +48,6 @@ export type GoogleMeetMappedRow = MappedRow<"google_meet", "meeting">;
 
 /** Names carried in the synthesized title before it collapses to a `+N` suffix. */
 const TITLE_NAME_LIMIT = 3;
-
-/**
- * The conference-record `name` is `conferenceRecords/<id>`. Strip the collection
- * prefix to obtain the stable native id used as `external_id`.
- */
-function conferenceRecordId(name: string): string {
-  const slash = name.lastIndexOf("/");
-  return slash >= 0 ? name.slice(slash + 1) : name;
-}
 
 function nonEmpty(v: string | undefined): string | null {
   return v !== undefined && v !== "" ? v : null;
@@ -169,7 +160,7 @@ export function mapGoogleMeetRecordToItem(
   if (name === undefined || name === "") {
     return null;
   }
-  const id = conferenceRecordId(name);
+  const id = lastNameSegment(name);
   if (id === "") {
     return null;
   }

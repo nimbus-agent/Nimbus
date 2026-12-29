@@ -21,6 +21,7 @@ import { type CostRates, costRatesFingerprint, rateKeyFor } from "../finops/cost
 import {
   COST_SYNC_CURSOR_PREFIXES,
   decodeCostSyncCursor,
+  emptyCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
 import {
@@ -53,8 +54,6 @@ const DAY_MS = 86_400_000;
  */
 export const JENKINS_BUILD_LOOKBACK_DAYS = 7;
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.jenkins_billing;
-const prev0 = () => ({ gaps: {}, synced: {}, pending: {} });
-
 export type JenkinsCostSyncableOptions = {
   /**
    * `[cost.jenkins]`, read at every run so a config edit takes effect on the next one; null when the cost config
@@ -232,7 +231,12 @@ export function createJenkinsCostSyncable(options: JenkinsCostSyncableOptions): 
       const t0 = performance.now();
       const cfg = options.jenkins();
       if (cfg === null) {
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev0()), 0);
+        return syncPassCursorSuccess(
+          t0,
+          0,
+          cursor ?? encodeCostSyncCursor(PREFIX, emptyCostSyncCursor()),
+          0,
+        );
       }
       const prev = decodeCostSyncCursor(PREFIX, cursor);
       const recorded = prev.rates === undefined ? {} : { rates: prev.rates };
@@ -257,7 +261,12 @@ export function createJenkinsCostSyncable(options: JenkinsCostSyncableOptions): 
       const cred = await readJenkinsCredential(ctx);
       // No credential: nothing is read, and the gaps recorded earlier are kept, not cleared.
       if (cred === null) {
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev0()), 0);
+        return syncPassCursorSuccess(
+          t0,
+          0,
+          cursor ?? encodeCostSyncCursor(PREFIX, emptyCostSyncCursor()),
+          0,
+        );
       }
       const base = safeBase(cred.base);
       if (base === null)

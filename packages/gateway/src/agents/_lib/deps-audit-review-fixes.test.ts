@@ -6,10 +6,11 @@ import { describe, expect, test } from "bun:test";
 
 import { upsertGraphEntityNamespaced } from "../../graph/relationship-graph.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";
+import { rootKey } from "../../util/root-key.ts";
 import { bump, DAY, freshDb, linkRoot, NOW, pr, service } from "./__fixtures__/deps-seed.ts";
 import { assembleDepsAuditHistory } from "./deps-audit-history.ts";
 import { sqlDepsAuditLocalReaders } from "./deps-audit-queries.ts";
-import { depsRootKey, parseDependencyId } from "./deps-audit-removed.ts";
+import { parseDependencyId } from "./deps-audit-removed.ts";
 import type { DepsAuditHistory, DepsAuditVersion } from "./deps-audit-types.ts";
 import { DEPS_PR_SCAN_CAP, mergedBotPrsForPackage, sqlDepsReaders } from "./deps-queries.ts";
 import { renderDepsAuditHistory } from "./render.ts";
@@ -42,7 +43,7 @@ function localDep(db: Database, root: string, manifest: string, version: string,
   upsertIndexedItem(db, {
     service: "filesystem",
     type: "dependency",
-    externalId: `dep:${depsRootKey(root)}:${manifest}:lodash:dependency`,
+    externalId: `dep:${rootKey(root)}:${manifest}:lodash:dependency`,
     title: `lodash@${version}`,
     modifiedAt: at,
     syncedAt: at,
@@ -123,7 +124,7 @@ describe("2. local entries no longer declared", () => {
 
   test("an entry whose row is gone is recovered from its history, under its root when the root is known", () => {
     const db = freshDb();
-    const id = `filesystem:dep:${depsRootKey("/w")}:package.json:lodash:dependency`;
+    const id = `filesystem:dep:${rootKey("/w")}:package.json:lodash:dependency`;
     const lost = `filesystem:dep:${"f".repeat(16)}:package.json:lodash:dependency`;
     const ins = db.prepare(
       `INSERT INTO item_history (item_id, service, type, key, old_value, new_value, observed_at_ms)

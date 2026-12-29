@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { MCPClient } from "@mastra/mcp";
+import type { MCPClient } from "@mastra/mcp";
 
 import { ExtensionRunGrantError } from "../../extensions/run-grant-error.ts";
 import { getConnectorHealth, transitionHealth } from "../health.ts";
@@ -15,9 +15,6 @@ export { extensionServerKey };
 
 /** Builds the MCP client for one extension slot. Production: `new MCPClient(...)`; tests: a fake. */
 export type CreateExtensionClient = (id: string, servers: Record<string, ServerSpec>) => MCPClient;
-
-export const defaultCreateExtensionClient: CreateExtensionClient = (id, servers) =>
-  new MCPClient({ id, servers });
 
 /** The mesh internals an extension slot drives. */
 export interface ExtensionSlotHost {

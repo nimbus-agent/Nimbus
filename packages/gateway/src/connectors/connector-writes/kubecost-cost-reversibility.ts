@@ -12,6 +12,7 @@
 
 import { ownValueOfAny } from "../../util/json-object.ts";
 import { beforeReplyJson, stringAt } from "./before-select.ts";
+import { hasControlChar } from "./control-char.ts";
 import { type CostReversibilityEntry, keep, NONE, restored, same } from "./cost-captures.ts";
 import type { BeforeCaptures } from "./types.ts";
 
@@ -26,15 +27,6 @@ const MAX_NAMES = 50;
 const MAX_NAME = 253;
 /** The connector's `spendLimitArg` bound. */
 const MAX_LIMIT = 1e12;
-
-/** Whether `s` holds a C0 control character or DEL (the connector refuses such a name). */
-function hasControlChar(s: string): boolean {
-  for (const ch of s) {
-    const c = ch.codePointAt(0) ?? 0;
-    if (c < 0x20 || c === 0x7f) return true;
-  }
-  return false;
-}
 
 /** The read's workloads as the update takes them, or undefined when the schema would refuse them. */
 function valuesOf(v: unknown): Record<string, string[]> | undefined {

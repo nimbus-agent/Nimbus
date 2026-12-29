@@ -18,6 +18,7 @@ import {
   COST_SYNC_CURSOR_PREFIXES,
   type CostSyncCursor,
   decodeCostSyncCursor,
+  emptyCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
 import { gitlabJobLines } from "../finops/gitlab-job-lines.ts";
@@ -53,8 +54,6 @@ const DAY_MS = 86_400_000;
  */
 export const GITLAB_JOB_LOOKBACK_DAYS = 7;
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.gitlab_billing;
-const prev0 = () => ({ gaps: {}, synced: {}, pending: {} });
-
 export type GitlabCostSyncableOptions = {
   /**
    * `[cost.gitlab]`, read at every run so a config edit takes effect on the next one; null when the cost config
@@ -341,7 +340,12 @@ export function createGitlabCostSyncable(options: GitlabCostSyncableOptions): Sy
       const t0 = performance.now();
       const cfg = options.gitlab();
       if (cfg === null) {
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev0()), 0);
+        return syncPassCursorSuccess(
+          t0,
+          0,
+          cursor ?? encodeCostSyncCursor(PREFIX, emptyCostSyncCursor()),
+          0,
+        );
       }
       const groups = cfg.groups;
       const prev = decodeCostSyncCursor(PREFIX, cursor);

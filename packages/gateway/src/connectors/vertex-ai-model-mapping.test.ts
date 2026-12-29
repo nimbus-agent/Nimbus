@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
-
-import { mapVertexAiModelToItem, parseIsoMs } from "./vertex-ai-model-mapping.ts";
+import { parseTrimmedIsoMs } from "./_lib/field-helpers.ts";
+import { mapVertexAiModelToItem } from "./vertex-ai-model-mapping.ts";
 
 const ctx = { project: "proj", region: "us-central1", syncedAt: 1_000 };
 const NAME = "projects/p/locations/us-central1/models/123";
 
 describe("parseIsoMs", () => {
   test("parses a trimmed RFC 3339 string, rejects anything else", () => {
-    expect(parseIsoMs(" 2026-01-02T03:04:05Z ")).toBe(Date.parse("2026-01-02T03:04:05Z"));
-    expect(parseIsoMs("   ")).toBeNull();
-    expect(parseIsoMs("not a date")).toBeNull();
-    expect(parseIsoMs(12)).toBeNull();
+    expect(parseTrimmedIsoMs(" 2026-01-02T03:04:05Z ")).toBe(Date.parse("2026-01-02T03:04:05Z"));
+    expect(parseTrimmedIsoMs("   ")).toBeNull();
+    expect(parseTrimmedIsoMs("not a date")).toBeNull();
+    expect(parseTrimmedIsoMs(12)).toBeNull();
   });
 });
 

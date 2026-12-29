@@ -1,9 +1,11 @@
 import type { FileHandle } from "node:fs/promises";
 import { open } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { relative } from "node:path";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { collectFiles } from "./_lib/collect-files.ts";
+import { lowerExtensionOf } from "./_lib/field-helpers.ts";
+import { loadFolder } from "./_lib/simple-creds.ts";
 import {
   type DataColumn,
   type DataFileFormat,
@@ -60,21 +62,11 @@ export type DataProfileSyncableOptions = {
   readParquetMetadata?: ParquetMetadataReader;
 };
 
-async function loadDir(ctx: SyncContext): Promise<string | null> {
-  const raw = (await ctx.getSecret("dir"))?.trim() ?? "";
-  return raw === "" ? null : resolve(raw);
-}
-
-function extOf(name: string): string {
-  const i = name.lastIndexOf(".");
-  return i < 0 ? "" : name.slice(i).toLowerCase();
-}
-
 function collectDataFiles(root: string): Promise<string[]> {
   return collectFiles(root, {
     maxDepth: MAX_WALK_DEPTH,
     maxFiles: MAX_FILES,
-    accept: (name) => EXT_FORMAT[extOf(name)] !== undefined,
+    accept: (name) => EXT_FORMAT[lowerExtensionOf(name)] !== undefined,
   });
 }
 
@@ -243,7 +235,7 @@ export function createDataProfileSyncable(options: DataProfileSyncableOptions): 
       const t0 = performance.now();
       await options.ensureDataprofileMcpRunning();
 
-      const dir = await loadDir(ctx);
+      const dir = await loadFolder(ctx);
       if (dir === null) {
         return syncNoopResult(cursor, t0);
       }
@@ -253,7 +245,7 @@ export function createDataProfileSyncable(options: DataProfileSyncableOptions): 
       const files = await collectDataFiles(dir);
       let upserted = 0;
       for (const file of files) {
-        const format = EXT_FORMAT[extOf(file)];
+        const format = EXT_FORMAT[lowerExtensionOf(file)];
         if (format === undefined) {
           continue;
         }

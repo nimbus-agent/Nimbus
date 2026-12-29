@@ -1,21 +1,15 @@
+import { asRecord } from "./unknown-record.ts";
+
 /**
  * What each folder pass FOUND, kept with that syncable's cursor so a restart keeps it and a cleared
  * cursor clears it. Sync results count only changes, so an unchanged folder reports 0 there.
  */
-import { createHash } from "node:crypto";
-
-import { asRecord } from "./unknown-record.ts";
 
 /** Names (a root key, or a file below a root) to numbers. */
 export type NumberMap = Record<string, number>;
 
 /** `rootKey` to its numbers: the passes it found things with, or one number per file. */
 export type CountMaps = Record<string, NumberMap>;
-
-/** The key a configured root has in every folder cursor. */
-export function rootKey(root: string): string {
-  return createHash("sha256").update(root).digest("hex").slice(0, 16);
-}
 
 /** Numbers only, and finite: a corrupt entry must be found again rather than trusted. */
 export function decodeCountMaps(raw: unknown): CountMaps {

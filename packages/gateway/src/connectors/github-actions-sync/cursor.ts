@@ -1,3 +1,4 @@
+import { mapEntries } from "../../util/json-object.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
 
@@ -42,15 +43,6 @@ export function encodeCursor(c: GhaCursor): string {
   });
 }
 
-function mapRecord<T>(raw: unknown, read: (v: unknown) => T | undefined): Record<string, T> {
-  const out: Record<string, T> = {};
-  for (const [k, v] of Object.entries(asRecord(raw) ?? {})) {
-    const value = read(v);
-    if (value !== undefined) out[k] = value;
-  }
-  return out;
-}
-
 function readAccount(raw: unknown): GhaCursor["account"] {
   const r = asRecord(raw) ?? {};
   const login = stringField(r, "login");
@@ -80,11 +72,11 @@ export function decodeCursor(raw: string | null): GhaCursor {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX) ?? {};
   const account = readAccount(rec["account"]);
   return {
-    repos: mapRecord(rec["repos"], (v) =>
+    repos: mapEntries(rec["repos"], (v) =>
       typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : undefined,
     ),
     ...(account === undefined ? {} : { account }),
-    routes: mapRecord(rec["routes"], readRoute),
-    clean: mapRecord(rec["clean"], readClean),
+    routes: mapEntries(rec["routes"], readRoute),
+    clean: mapEntries(rec["clean"], readClean),
   };
 }

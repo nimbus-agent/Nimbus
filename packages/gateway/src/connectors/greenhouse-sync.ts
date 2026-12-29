@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadApiKey } from "./_lib/simple-creds.ts";
 import { basicAuthHeader } from "./basic-auth.ts";
 import { mapGreenhouseJobToItem } from "./greenhouse-job-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
@@ -19,14 +20,6 @@ export type GreenhouseSyncableOptions = {
 
 interface GreenhouseCreds {
   readonly apiKey: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<GreenhouseCreds | null> {
-  const apiKey = (await ctx.getSecret("api_key"))?.trim() ?? "";
-  if (apiKey === "") {
-    return null;
-  }
-  return { apiKey };
 }
 
 function jobsPath(page: number): string {
@@ -49,7 +42,7 @@ export function createGreenhouseSyncable(options: GreenhouseSyncableOptions): Sy
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "greenhouse jobs",
         ensureRunning: options.ensureGreenhouseMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadApiKey(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 1,

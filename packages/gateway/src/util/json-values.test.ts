@@ -4,12 +4,14 @@ import {
   finiteFieldOrNull,
   finiteOrNull,
   finiteOrUndefined,
+  firstTextIn,
   integerOrNull,
   isNonNegativeInteger,
   isStringArray,
   nonBlankField,
   nonBlankFieldOrNull,
   nonEmptyTextsIn,
+  numberOrNumericText,
   positiveIntegerOrNull,
   stringArrayFromJson,
   stringArrayOrUndefined,
@@ -99,4 +101,16 @@ test("a field of white space is no value, and a real one stays as it is", () => 
 
 test("wholeOrZero never answers below 0, a fraction or something that is not finite", () => {
   expect([2.9, 0, -3, Number.NaN, Infinity].map(wholeOrZero)).toEqual([2, 0, 0, 0, 0]);
+});
+
+test("firstTextIn passes over what is no text", () => {
+  expect(firstTextIn([1, "", "b", "c"])).toBe("b");
+  for (const v of [[], [""], "b", null]) expect(firstTextIn(v)).toBeNull();
+});
+
+test("numberOrNumericText", () => {
+  expect([0, "1234", " 5 ", "1e3"].map(numberOrNumericText)).toEqual([0, 1234, 5, 1000]);
+  for (const v of ["", " ", "x", "Infinity", Number.NaN, null, true]) {
+    expect(numberOrNumericText(v)).toBeNull();
+  }
 });

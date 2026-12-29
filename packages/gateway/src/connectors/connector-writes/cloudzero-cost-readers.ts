@@ -11,11 +11,10 @@
 // `cloudzero-cost-rows.ts`, so it imports nothing from the row table.
 import {
   arrayAt,
-  type BeforeInput,
   type BeforePicked,
   beforeReplyJson,
   excerptHead,
-  nonEmptyString,
+  keyArgs,
   presentFields,
   requiredStringAt,
   shownHead,
@@ -25,20 +24,12 @@ import { changedTo, selectBudgetFields } from "./cost-budget-fields.ts";
 import { savingText } from "./cost-saving-text.ts";
 import type { BeforeStateField } from "./types.ts";
 
-/** A reader's args: the write's id under `key`, or undefined when it has none. */
-function idArgs(key: string): (input: BeforeInput) => Record<string, unknown> | undefined {
-  return (input) => {
-    const id = nonEmptyString(input[key]);
-    return id === undefined ? undefined : { [key]: id };
-  };
-}
-
 /** `cloudzero_budget_get` input: the write's budget id. */
-export const cloudzeroBudgetReadArgs = idArgs("budgetId");
+export const cloudzeroBudgetReadArgs = keyArgs("budgetId");
 /** `cloudzero_insight_get` input: the write's insight id. */
-export const cloudzeroInsightReadArgs = idArgs("insightId");
+export const cloudzeroInsightReadArgs = keyArgs("insightId");
 /** `cloudzero_recommendation_get` input: the write's recommendation id. */
-export const cloudzeroRecommendationReadArgs = idArgs("recommendationId");
+export const cloudzeroRecommendationReadArgs = keyArgs("recommendationId");
 
 /** The reply's `id`, which must be the one the write names (another throws). */
 function sameId(j: unknown, want: unknown, what: string): string {

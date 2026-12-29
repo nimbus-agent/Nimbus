@@ -78,138 +78,6 @@
       "packages/cli/src/mcp/agent-tools.ts#optStr"
     ],
     [
-      "packages/gateway/src/agents/_lib/deps-audit-removed.ts#depsRootKey",
-      "packages/gateway/src/connectors/folder-counts.ts#rootKey"
-    ],
-    [
-      "packages/gateway/src/computer-use/cu-tools.ts#optString",
-      "packages/gateway/src/connectors/bitbucket-sync/phases.ts#stringFieldFromBody"
-    ],
-    [
-      "packages/gateway/src/connectors/_lib/bitbucket/reviews.ts#timeOf",
-      "packages/gateway/src/connectors/_lib/gitlab/reviews.ts#timeOf"
-    ],
-    [
-      "packages/gateway/src/connectors/_lib/cli-shell-sync.ts#isSafeCliArg",
-      "packages/gateway/src/connectors/sagemaker-sync.ts#isSafeCliArg"
-    ],
-    [
-      "packages/gateway/src/connectors/_lib/databricks-sql.ts#toRows",
-      "packages/gateway/src/connectors/_lib/snowflake-sql.ts#toRows"
-    ],
-    [
-      "packages/gateway/src/connectors/argocd-sync.ts#extractApplications",
-      "packages/gateway/src/connectors/canva-sync.ts#extractDesigns",
-      "packages/gateway/src/connectors/flux-sync.ts#extractItems"
-    ],
-    [
-      "packages/gateway/src/connectors/azure-billing-export.ts#dropBody",
-      "packages/gateway/src/connectors/azure-cost-query.ts#dropBody"
-    ],
-    [
-      "packages/gateway/src/connectors/bigquery-table-mapping.ts#parseEpochMillis",
-      "packages/gateway/src/connectors/elasticsearch-index-mapping.ts#parseCatNumber"
-    ],
-    [
-      "packages/gateway/src/connectors/bitbucket-cost-sync.ts#prev0",
-      "packages/gateway/src/connectors/gitlab-cost-sync.ts#prev0",
-      "packages/gateway/src/connectors/jenkins-cost-sync.ts#prev0"
-    ],
-    [
-      "packages/gateway/src/connectors/cloud-logging-sink-mapping.ts#parseIsoMs",
-      "packages/gateway/src/connectors/vertex-ai-model-mapping.ts#parseIsoMs"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/aws-cost-readers.ts#awsBudgetReadArgs",
-      "packages/gateway/src/connectors/connector-writes/gitops-readers.ts#argocdReadArgs",
-      "packages/gateway/src/connectors/connector-writes/gitops-readers.ts#mlflowReadArgs"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/cloudzero-cost-readers.ts#idArgs",
-      "packages/gateway/src/connectors/connector-writes/security.ts#keyArgs"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/cloudzero-cost-rows.ts#budgetRow",
-      "packages/gateway/src/connectors/connector-writes/confirmed-cost-row.ts#confirmedCostRow",
-      "packages/gateway/src/connectors/connector-writes/kubecost-cost-rows.ts#budgetRow"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/cost-budget-writes.ts#budgetIdArgs",
-      "packages/gateway/src/connectors/connector-writes/kubecost-cost-readers.ts#kubecostBudgetReadArgs"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/flexera-cost.ts#hasControlChar",
-      "packages/gateway/src/connectors/connector-writes/kubecost-cost-reversibility.ts#hasControlChar"
-    ],
-    [
-      "packages/gateway/src/connectors/data-profile-sync.ts#extOf",
-      "packages/gateway/src/connectors/filesystem-v2-code-symbols.ts#extensionOf"
-    ],
-    [
-      "packages/gateway/src/connectors/data-profile-sync.ts#loadDir",
-      "packages/gateway/src/connectors/storybook-sync.ts#loadDir"
-    ],
-    [
-      "packages/gateway/src/connectors/databricks-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/mlflow-sync.ts#loadCreds"
-    ],
-    [
-      "packages/gateway/src/connectors/discord-cursor.ts#byChannel",
-      "packages/gateway/src/connectors/github-actions-sync/cursor.ts#mapRecord"
-    ],
-    [
-      "packages/gateway/src/connectors/github-sync/pr-row.ts#prHeadRef",
-      "packages/gateway/src/connectors/github-sync/row-patch.ts#branchOf"
-    ],
-    [
-      "packages/gateway/src/connectors/google-meet-meeting-mapping.ts#conferenceRecordId",
-      "packages/gateway/src/connectors/vertex-ai-model-mapping.ts#lastNameSegment"
-    ],
-    [
-      "packages/gateway/src/connectors/greenhouse-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/lever-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/stripe-sync.ts#loadCreds"
-    ],
-    [
-      "packages/gateway/src/connectors/intercom-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/mercury-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/netlify-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/pipedrive-sync.ts#loadCreds",
-      "packages/gateway/src/connectors/raindrop-sync.ts#loadCreds"
-    ],
-    [
-      "packages/gateway/src/connectors/jira-sync/issue-row.ts#maxIso",
-      "packages/gateway/src/connectors/linear-sync/issue-row.ts#maxIso"
-    ],
-    [
-      "packages/gateway/src/connectors/jsm-oncall-parse.ts#parseJson",
-      "packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-jit-vault.ts#parseJson"
-    ],
-    [
-      "packages/gateway/src/connectors/lazy-mesh/connector-spawns/slot-occupy.ts#newMcpClient",
-      "packages/gateway/src/connectors/lazy-mesh/extension-slot.ts#defaultCreateExtensionClient"
-    ],
-    [
-      "packages/gateway/src/connectors/mendeley-reference-mapping.ts#firstWebsite",
-      "packages/gateway/src/connectors/snyk-issue-mapping.ts#firstString"
-    ],
-    [
-      "packages/gateway/src/connectors/miro-sync.ts#extractBoards",
-      "packages/gateway/src/connectors/ramp-sync.ts#extractTransactions"
-    ],
-    [
-      "packages/gateway/src/connectors/obsidian-vault-id.ts#vaultIdFromAbsolutePath",
-      "packages/gateway/src/connectors/openapi-indexer-sync.ts#specKey"
-    ],
-    [
-      "packages/gateway/src/ipc/cost-why-rpc.ts#serviceConfigs",
-      "packages/gateway/src/ipc/http-server/_shared.ts#loadServiceConfigs"
-    ],
-    [
-      "packages/gateway/src/ipc/http-write-routes/clips.ts#extractCode",
-      "packages/gateway/src/telemetry/flush-scheduler.ts#readErrorCode"
-    ],
-    [
       "packages/registry-format/src/author-metadata.ts#isObject",
       "packages/registry-format/src/manifest.ts#isPlainObject",
       "packages/registry-format/src/provenance.ts#isObject",
@@ -287,6 +155,20 @@
         "packages/gateway/src/platform/notifications/linux.ts#escapeNotificationMarkup"
       ],
       "why": "Equal by chance: one is Slack's escape rule, the other the markup rule of Linux desktop notifications, and either may change alone."
+    },
+    {
+      "members": [
+        "packages/gateway/src/connectors/obsidian-vault-id.ts#vaultIdFromAbsolutePath",
+        "packages/gateway/src/connectors/openapi-indexer-sync.ts#specKey"
+      ],
+      "why": "Equal by chance: each is part of the stored ids of its own connector's items, and changing one must not move the other's."
+    },
+    {
+      "members": [
+        "packages/gateway/src/ipc/http-write-routes/clips.ts#extractCode",
+        "packages/gateway/src/telemetry/flush-scheduler.ts#readErrorCode"
+      ],
+      "why": "Equal by chance: one reads the pairing code out of a request body, the other the system code of an error."
     }
   ]
 }

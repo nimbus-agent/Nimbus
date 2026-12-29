@@ -1,5 +1,5 @@
 import { type CostChangeContext, selectCostChangeContext } from "../agents/_lib/cost-why-query.ts";
-import { loadNimbusServiceConfigsFromConfigDir } from "../config/nimbus-toml.ts";
+import { serviceConfigsOf } from "../config/service-configs-of.ts";
 import { DAY_MS } from "../finops/cost-item-contract.ts";
 import { type CostRulesCheck, checkCostRules } from "../finops/cost-rules-check.ts";
 import { gatherCostViewInput } from "../finops/cost-view-input.ts";
@@ -16,7 +16,6 @@ import {
   resolveCostTarget,
   rulesInForce,
 } from "../finops/cost-why.ts";
-import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   type CostViewsRpcCtx,
@@ -72,12 +71,6 @@ function targetParam(p: Record<string, unknown>): string {
   return t;
 }
 
-function serviceConfigs(ctx: CostViewsRpcCtx): ReadonlyMap<string, ServiceConfig> {
-  return ctx.configDir === undefined
-    ? new Map()
-    : loadNimbusServiceConfigsFromConfigDir(ctx.configDir);
-}
-
 const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
 
 /** The earliest spike day of any currency: the deploys near it are listed first. */
@@ -131,7 +124,7 @@ export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult
   const spikeDayMs = spike === null ? null : dayMs(spike);
   const context = selectCostChangeContext(ctx.db, {
     serviceIds: why.services.slice(0, COST_WHY_MAX_CONTEXT_SERVICES),
-    services: serviceConfigs(ctx),
+    services: serviceConfigsOf(ctx),
     // A spike on the first day of the period still reaches the deploy the day before it.
     fromMs: Math.min(dayMs(range.fromDay), spikeDayMs === null ? Infinity : spikeDayMs - DAY_MS),
     toMs: dayMs(range.toDay) + DAY_MS,

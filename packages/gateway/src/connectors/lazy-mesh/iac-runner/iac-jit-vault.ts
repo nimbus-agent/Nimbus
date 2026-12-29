@@ -10,6 +10,7 @@ import { appendAuditEntry } from "../../../db/audit-chain.ts";
 import { recordCredentialEgress } from "../../../egress/credential-egress.ts";
 import { extensionProcessEnv } from "../../../extensions/spawn-env.ts";
 import { type SpawnCaptureResult, spawnCapture } from "../../../platform/spawn-capture.ts";
+import { jsonObjectOrUndefined } from "../../../util/json-object.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import { asRecord } from "../../unknown-record.ts";
 import type { IacLease, IacLeaseRecord } from "./iac-jit-leases.ts";
@@ -122,7 +123,7 @@ export class IacVaultJit {
     requestId: string,
     stdout: string,
   ): Promise<IacAwsCredential> {
-    const body = parseJson(stdout);
+    const body = jsonObjectOrUndefined(stdout);
     const leaseId = this.leaseIdOf(body);
     const data = asRecord(body?.["data"]);
     const revocable = !isVisible(sessionTokenOf(data));
@@ -333,14 +334,6 @@ export class IacVaultJit {
 /** An STS credential's session token; servers before 1.16 call it `security_token` only. */
 const sessionTokenOf = (data: Record<string, unknown> | undefined): unknown =>
   data?.["session_token"] ?? data?.["security_token"];
-
-function parseJson(text: string): Record<string, unknown> | undefined {
-  try {
-    return asRecord(JSON.parse(text));
-  } catch {
-    return undefined;
-  }
-}
 
 function answerOf(data: Record<string, unknown> | undefined): Answer | undefined {
   const id = data?.["access_key"];

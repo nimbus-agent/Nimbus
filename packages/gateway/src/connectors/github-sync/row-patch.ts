@@ -5,7 +5,8 @@ import type { SyncContext } from "../../sync/types.ts";
 import { githubPrExternalId, isGithubRepoFull } from "../_lib/github/ids.ts";
 import { hasMadeUpDate, storedOfInstance } from "../github-stored-age.ts";
 import { canonicalEpochMs, PR_META_VERSION } from "../pr-meta.ts";
-import { asRecord, numberField, stringField } from "../unknown-record.ts";
+import { numberField, stringField } from "../unknown-record.ts";
+import { headRefOf } from "./head-ref.ts";
 import { NOT_SHOWN_RETRY_MS, type StoredGithubItem } from "./stored-rows.ts";
 
 const SERVICE_ID = "github";
@@ -93,11 +94,6 @@ function alreadyKnown(stored: StoredGithubItem, facts: FeedEventFacts, atMs: num
   return withAction(stored.metadata, facts.action, atMs) === stored.metadata;
 }
 
-function branchOf(pr: Meta): string | undefined {
-  const head = asRecord(pr["head"]);
-  return head === undefined ? undefined : stringField(head, "ref");
-}
-
 /**
  * Applies a trimmed pull request event (B92). It never erases a stored fact: it adds what the action says,
  * and `detail_due`, so the record is read once. `event_seen_ms` is GitHub's own clock: the feed is served
@@ -116,7 +112,7 @@ export function applyTrimmedPrEvent(
   const externalId = githubPrExternalId(repoFull, num);
   const link =
     facts.webOrigin === null ? null : `${facts.webOrigin}/${repoFull}/pull/${String(num)}`;
-  const branch = branchOf(pr);
+  const branch = headRefOf(pr);
   const stored = storedOfInstance(ctx, externalId, link);
   if (stored !== null && alreadyKnown(stored, facts, atMs)) return false;
   const before: Meta = stored?.metadata ?? {

@@ -1,12 +1,8 @@
 // The two ends every mesh spawner shares: keep a slot that already runs a client, or put a new
 // client into an empty one.
 import { randomUUID } from "node:crypto";
-
-import { MCPClient } from "@mastra/mcp";
-
-import type { CreateMcpClient, MeshSpawnContext, ServerSpec } from "../slot.ts";
-
-const newMcpClient: CreateMcpClient = (id, servers) => new MCPClient({ id, servers });
+import { newMcpClient } from "../new-mcp-client.ts";
+import type { MeshSpawnContext, ServerSpec } from "../slot.ts";
 
 /** The right to fill an empty slot: the slot, and its generation from before the Vault was read. */
 export interface SlotClaim {

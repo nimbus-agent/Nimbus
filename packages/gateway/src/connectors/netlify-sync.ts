@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { bareArrayPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadToken } from "./_lib/simple-creds.ts";
 import { mapNetlifySiteToItem } from "./netlify-site-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 
@@ -18,14 +19,6 @@ export type NetlifySyncableOptions = {
 
 interface NetlifyCreds {
   readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<NetlifyCreds | null> {
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (token === "") {
-    return null;
-  }
-  return { token };
 }
 
 function sitesPath(page: number): string {
@@ -48,7 +41,7 @@ export function createNetlifySyncable(options: NetlifySyncableOptions): Syncable
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "netlify sites",
         ensureRunning: options.ensureNetlifyMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadToken(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 1,

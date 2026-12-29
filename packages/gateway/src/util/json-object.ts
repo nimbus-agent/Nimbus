@@ -58,3 +58,21 @@ export function jsonObjectOrEmpty(raw: string | null): Record<string, unknown> {
 export function setOwnValue(out: Record<string, unknown>, key: string, value: unknown): void {
   Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
 }
+
+/** The entries of `v` that `read` accepts. An entry it refuses is dropped, not the whole record. */
+export function mapEntries<T>(
+  v: unknown,
+  read: (entry: unknown) => T | undefined,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [key, entry] of Object.entries(recordOrEmpty(v))) {
+    const value = read(entry);
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+/** {@link parseJsonObject}, for a caller whose "nothing" is `undefined`. */
+export function jsonObjectOrUndefined(text: string): Record<string, unknown> | undefined {
+  return parseJsonObject(text) ?? undefined;
+}

@@ -20,6 +20,7 @@ import {
   stringAt,
 } from "./before-select.ts";
 import { confirmedCostRow } from "./confirmed-cost-row.ts";
+import { hasControlChar } from "./control-char.ts";
 import {
   amountFields,
   type BudgetAmount,
@@ -93,14 +94,6 @@ const BUDGET_READER = budgetReader("flexera_budget_get", {
   },
   amounts: (j, picked) => amountFields(storedAmounts(j), picked["amounts"], givenAmount),
 });
-
-function hasControlChar(s: string): boolean {
-  for (const ch of s) {
-    const cp = ch.codePointAt(0) ?? 0;
-    if (cp < 0x20 || cp === 0x7f) return true;
-  }
-  return false;
-}
 
 // ---- Recommendations -----------------------------------------------------------------------------
 

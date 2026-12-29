@@ -3,15 +3,12 @@
 import type { PersonSyncHints } from "../../people/person-types.ts";
 import type { SyncContext } from "../../sync/types.ts";
 import { type WorkItemMeta, workItemMetadata } from "../../trackers/work-item.ts";
+import { laterIso } from "../_lib/field-helpers.ts";
 import { msFromIso, normalizeLinearStateType } from "../ticket-depth.ts";
 import { asRecord, stringField } from "../unknown-record.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "linear";
-
-function maxIso(a: string, b: string): string {
-  return Date.parse(a) >= Date.parse(b) ? a : b;
-}
 
 function resolveLinearIssueAuthorId(
   ctx: SyncContext,
@@ -81,7 +78,7 @@ function linearUpsertSingleIssue(
   const modified = updatedAt === undefined || updatedAt === "" ? syncTime : Date.parse(updatedAt);
   let maxUpdated = maxUpdatedIn;
   if (updatedAt !== undefined && updatedAt !== "") {
-    maxUpdated = maxIso(maxUpdated, updatedAt);
+    maxUpdated = laterIso(maxUpdated, updatedAt);
   }
   const creator = asRecord(row["creator"]);
   const creatorId = creator === undefined ? undefined : stringField(creator, "id");

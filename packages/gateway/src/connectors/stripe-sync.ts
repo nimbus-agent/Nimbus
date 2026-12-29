@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type ParsedPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadApiKey } from "./_lib/simple-creds.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapStripeInvoiceToItem } from "./stripe-invoice-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -19,14 +20,6 @@ export type StripeSyncableOptions = {
 
 interface StripeCreds {
   readonly apiKey: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<StripeCreds | null> {
-  const apiKey = (await ctx.getSecret("api_key"))?.trim() ?? "";
-  if (apiKey === "") {
-    return null;
-  }
-  return { apiKey };
 }
 
 function invoicesPath(startingAfter: string | null): string {
@@ -68,7 +61,7 @@ export function createStripeSyncable(options: StripeSyncableOptions): Syncable {
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "stripe invoices",
         ensureRunning: options.ensureStripeMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadApiKey(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 1,

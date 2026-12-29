@@ -6,6 +6,7 @@ import {
   type RunAwsCli,
   runAwsCliPaginatedWalk,
 } from "./_lib/aws-cli.ts";
+import { isSafeCliArg } from "./_lib/cli-shell-sync.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapSagemakerModelToItem } from "./sagemaker-model-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -29,27 +30,6 @@ export type SagemakerSyncableOptions = {
   /** Override the AWS-CLI runner (dependency injection for tests). */
   runAwsCli?: RunAwsCli;
 };
-
-/**
- * Guard a value before it is passed as a positional/flag-value to the spawned
- * `aws` CLI. Spawns use an argv array (no shell), but a value beginning with `-`
- * would be parsed by the CLI as a FLAG (argv flag smuggling). Model names come
- * from `list-models` output here, but this is defense-in-depth: a value that is
- * empty, starts with `-`, or carries a control character is rejected so it is
- * never used in a `describe-model` argv.
- */
-function isSafeCliArg(value: string): boolean {
-  if (value.length === 0 || value.length > 1024 || value.startsWith("-")) {
-    return false;
-  }
-  for (let i = 0; i < value.length; i += 1) {
-    const cp = value.codePointAt(i);
-    if (cp !== undefined && cp < 0x20) {
-      return false;
-    }
-  }
-  return true;
-}
 
 interface DescribeEnrichment {
   readonly containerImage?: string;

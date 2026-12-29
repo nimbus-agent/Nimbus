@@ -3,10 +3,9 @@
 // besides their amounts: a budget is named by `budgetId`, read by one tool, and shown as the shared
 // budget with the vendor's own facts between. Imports nothing from the row table.
 import {
-  type BeforeInput,
   type BeforePicked,
   beforeReplyJson,
-  nonEmptyString,
+  keyArgs,
   presentFields,
   requiredStringAt,
   shownHead,
@@ -18,10 +17,7 @@ import type { BeforeStateField, BeforeStateReader } from "./types.ts";
 export const UNCHANGED = "(not set: unchanged)";
 
 /** The read's input: the write's budget id, or undefined when it has none. */
-export function budgetIdArgs(input: BeforeInput): Record<string, unknown> | undefined {
-  const budgetId = nonEmptyString(input["budgetId"]);
-  return budgetId === undefined ? undefined : { budgetId };
-}
+export const budgetIdArgs = keyArgs("budgetId");
 
 /** The reply, which must be of the object `id` names: another one throws. */
 export function replyOf(reply: unknown, id: unknown, what: string): object {

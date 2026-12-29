@@ -79,3 +79,37 @@ export function firstNonEmpty(...candidates: ReadonlyArray<string | null>): stri
 export function pickWholeNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
+
+/** {@link parseIsoMs} of a text that may stand in white space. */
+export function parseTrimmedIsoMs(value: unknown): number | null {
+  return typeof value === "string" ? parseIsoMs(value.trim()) : null;
+}
+
+/** The first readable date among the fields `keys`, as epoch milliseconds. */
+export function firstTimeOf(
+  rec: Record<string, unknown>,
+  keys: readonly string[],
+  fallback: number,
+): number {
+  for (const k of keys) {
+    const t = parseIsoMs(rec[k]);
+    if (t !== null) return t;
+  }
+  return fallback;
+}
+
+/** The later of two date texts; the second when either cannot be read. */
+export function laterIso(a: string, b: string): string {
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+/** The id at the end of a resource name (`projects/p/models/<id>`); a name without a slash is the id. */
+export function lastNameSegment(name: string): string {
+  return name.slice(name.lastIndexOf("/") + 1);
+}
+
+/** The extension of a file name in lower case, dot included; "" without a dot. */
+export function lowerExtensionOf(fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  return dot < 0 ? "" : fileName.slice(dot).toLowerCase();
+}

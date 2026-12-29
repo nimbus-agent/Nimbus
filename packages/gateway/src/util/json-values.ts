@@ -101,3 +101,14 @@ export function nonBlankField(r: Record<string, unknown>, key: string): string |
 export function wholeOrZero(n: number): number {
   return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
 }
+
+/** The first text of a list that has something in it. */
+export function firstTextIn(v: unknown): string | null {
+  return nonEmptyTextsIn(v)[0] ?? null;
+}
+
+/** A finite number, or a text that holds one ("1234"): how several services report theirs. */
+export function numberOrNumericText(v: unknown): number | null {
+  if (!isText(v)) return finiteOrNull(v);
+  return v.trim() === "" ? null : finiteOrNull(Number(v));
+}

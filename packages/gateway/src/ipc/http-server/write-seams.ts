@@ -3,12 +3,12 @@ import type { ApiScope } from "../../clips/api-scopes.ts";
 import { ingestClip, validateClipInput } from "../../clips/clip-ingest.ts";
 import { addApiToken, generateClipToken, verifyApiToken } from "../../clips/clip-token-store.ts";
 import type { PdfClipRequest } from "../../clips/pdf/clip-pdf-service.ts";
+import { serviceConfigsOf } from "../../config/service-configs-of.ts";
 import { deployEnvironmentsSeam, graphDeploymentSeam } from "../../deployment/graph-annotated.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import type { HttpWriteRateLimiter } from "../http-rate-limit.ts";
 import type { ClipPdfRouteOutcome, dispatchWriteRoute } from "../http-write-routes.ts";
-import { loadServiceConfigs } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
 export type WriteRouteDeps = Parameters<typeof dispatchWriteRoute>[1];
@@ -138,7 +138,7 @@ async function resolveExpectedToken(opts: ReadOnlyHttpServerOptions): Promise<st
 
 // Lazily lists the configured service ids (empty when no config dir is wired).
 function resolveKnownServices(opts: ReadOnlyHttpServerOptions): () => readonly string[] {
-  return (): readonly string[] => Array.from(loadServiceConfigs(opts).keys());
+  return (): readonly string[] => Array.from(serviceConfigsOf(opts).keys());
 }
 
 // The Teams events messaging surface, or undefined when that seam is unwired.
@@ -169,8 +169,8 @@ export async function resolveWriteRouteDeps(
     rateLimiter,
     nowMs: opts.nowMs ?? ((): number => Date.now()),
     knownServices: resolveKnownServices(opts),
-    graphDeployment: graphDeploymentSeam(writeDb, () => loadServiceConfigs(opts)),
-    deployEnvironmentsFor: deployEnvironmentsSeam(() => loadServiceConfigs(opts)),
+    graphDeployment: graphDeploymentSeam(writeDb, () => serviceConfigsOf(opts)),
+    deployEnvironmentsFor: deployEnvironmentsSeam(() => serviceConfigsOf(opts)),
     ...(scim === undefined ? {} : { scim }),
     ...(policy === undefined ? {} : { policy }),
     ...(messaging === undefined ? {} : { messaging }),

@@ -4,7 +4,7 @@
 
 import type { SyncContext } from "../../sync/types.ts";
 import { upsertFromPullRequest } from "../_lib/bitbucket/pr-upsert.ts";
-import { asRecord, stringField } from "../unknown-record.ts";
+import { asRecord, stringField, stringFieldOf } from "../unknown-record.ts";
 import { API_ROOT, fetchBitbucketJson } from "./api.ts";
 import type { BitbucketCursorV1 } from "./cursor.ts";
 
@@ -59,11 +59,6 @@ function parseRepositoryFullNames(body: unknown): string[] {
   return out;
 }
 
-function stringFieldFromBody(body: unknown, key: string): string | undefined {
-  const r = asRecord(body);
-  return r === undefined ? undefined : stringField(r, key);
-}
-
 /** Writes one page of pull requests and returns the next page's URL, or `null` on the last one. */
 function ingestPullRequestPage(
   tick: BitbucketTick,
@@ -86,7 +81,7 @@ function ingestPullRequestPage(
       tick.upserted += 1;
     }
   }
-  const next = stringFieldFromBody(json, "next");
+  const next = stringFieldOf(json, "next");
   return next !== undefined && next !== "" ? next : null;
 }
 
@@ -137,7 +132,7 @@ export async function refillPendingRepos(tick: BitbucketTick): Promise<void> {
     repoListPagesFetched += 1;
     const names = parseRepositoryFullNames(json);
     for (const n of names) noteWorkspace(tick, n);
-    const nextLink = stringFieldFromBody(json, "next") ?? null;
+    const nextLink = stringFieldOf(json, "next") ?? null;
     tick.state = {
       ...tick.state,
       pendingRepos: [...tick.state.pendingRepos, ...names],

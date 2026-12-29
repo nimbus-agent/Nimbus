@@ -12,7 +12,7 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapFluxResourceToItem } from "./flux-resource-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
-import { asRecord } from "./unknown-record.ts";
+import { extractArray } from "./unknown-record.ts";
 
 const SERVICE_ID = "flux";
 const CURSOR_PREFIX = "nimbus-flux1:";
@@ -41,11 +41,6 @@ function agGet(ctx: SyncContext, creds: FluxCreds, path: string) {
   return connectorFetch(ctx, SERVICE_ID, `${creds.apiUrl}${path}`, {
     headers: { Authorization: `Bearer ${creds.token}`, Accept: "application/json" },
   });
-}
-
-function extractItems(parsed: unknown): unknown[] {
-  const items = asRecord(parsed)?.["items"];
-  return Array.isArray(items) ? items : [];
 }
 
 export function createFluxSyncable(options: FluxSyncableOptions): Syncable {
@@ -88,7 +83,7 @@ export function createFluxSyncable(options: FluxSyncableOptions): Syncable {
           failures.push(requestFailed("flux resources", outcome));
           continue;
         }
-        totalUpserted += upsertMapped(ctx, extractItems(outcome.parsed), (raw) =>
+        totalUpserted += upsertMapped(ctx, extractArray(outcome.parsed, "items"), (raw) =>
           mapFluxResourceToItem(raw, { kind: entry.kind, syncedAt: now }),
         );
       }

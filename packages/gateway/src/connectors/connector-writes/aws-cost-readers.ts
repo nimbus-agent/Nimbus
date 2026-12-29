@@ -13,6 +13,7 @@ import {
   type BeforePicked,
   beforeReplyJson,
   excerptHead,
+  keyArgs,
   listAt,
   nonEmptyString,
   presentFields,
@@ -27,10 +28,7 @@ import type { BeforeStateField, BeforeStateGuard } from "./types.ts";
 export const AWS_COST_LIST_PAGE = 100;
 
 /** `aws_budget_get` input: the write's budget name. */
-export function awsBudgetReadArgs(input: BeforeInput): Record<string, unknown> | undefined {
-  const name = nonEmptyString(input["name"]);
-  return name === undefined ? undefined : { name };
-}
+export const awsBudgetReadArgs = keyArgs("name");
 
 /** A list read's input for a write naming its target by `key`: one first page, the key checked. */
 export function awsCostListReadArgs(

@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import type { FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadToken } from "./_lib/simple-creds.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapPipedriveDealToItem } from "./pipedrive-deal-mapping.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -22,14 +23,6 @@ export type PipedriveSyncableOptions = {
 
 interface PipedriveCreds {
   readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<PipedriveCreds | null> {
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (token === "") {
-    return null;
-  }
-  return { token };
 }
 
 function dealsUrl(token: string, start: number): string {
@@ -91,7 +84,7 @@ export function createPipedriveSyncable(options: PipedriveSyncableOptions): Sync
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "pipedrive deals",
         ensureRunning: options.ensurePipedriveMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadToken(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 1,

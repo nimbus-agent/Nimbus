@@ -1,11 +1,11 @@
 import { ONCALL_SHIFT_ITEM_TYPE } from "../index/oncall-shift-types.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { jsonObjectOrUndefined } from "../util/json-object.ts";
 import { usableActorEmail } from "./actor-email.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import { isAtlassianCloudId } from "./atlassian-cloud-id.ts";
 import {
   type Participant,
-  parseJson,
   parseParticipants,
   parseSchedules,
   type Schedule,
@@ -147,7 +147,7 @@ export async function resolveCloudId(
     return { stop: "none" };
   }
   const res = await jsmGet(ctx, creds, `${creds.baseUrl}/_edge/tenant_info`);
-  const body = res.ok ? parseJson(res.text) : undefined;
+  const body = res.ok ? jsonObjectOrUndefined(res.text) : undefined;
   const found = body === undefined ? undefined : stringField(body, "cloudId");
   if (found === undefined || !isAtlassianCloudId(found)) {
     ctx.logger.warn(
@@ -161,7 +161,7 @@ export async function resolveCloudId(
 
 async function accountIdOf(ctx: SyncContext, creds: JsmCreds): Promise<string | null> {
   const res = await jsmGet(ctx, creds, `${creds.baseUrl}/rest/api/3/myself`);
-  const body = res.ok ? parseJson(res.text) : undefined;
+  const body = res.ok ? jsonObjectOrUndefined(res.text) : undefined;
   const id = body === undefined ? undefined : stringField(body, "accountId");
   return id === undefined || id === "" ? null : id;
 }

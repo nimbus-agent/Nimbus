@@ -2,6 +2,7 @@ import { itemPrimaryKey } from "../../../index/item-key.ts";
 import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
 import type { SyncContext } from "../../../sync/types.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
+import { firstTimeOf } from "../field-helpers.ts";
 import { gitlabMrExternalId } from "./events.ts";
 
 /**
@@ -123,14 +124,6 @@ export function upsertReviewerState(
   return externalId;
 }
 
-function timeOf(rec: Record<string, unknown>, keys: readonly string[], fallback: number): number {
-  for (const k of keys) {
-    const t = Date.parse(stringField(rec, k) ?? "");
-    if (Number.isFinite(t)) return t;
-  }
-  return fallback;
-}
-
 /** Where a note sits: a line comment (`inline`, with its path and line) when it has a `position`. */
 function notePlacement(note: Record<string, unknown>): Record<string, unknown> {
   const position = asRecord(note["position"]);
@@ -170,7 +163,7 @@ function upsertNote(
     body: stringField(note, "body") ?? "",
     url,
     canonicalUrl: url,
-    modifiedAt: timeOf(note, ["updated_at", "created_at"], now),
+    modifiedAt: firstTimeOf(note, ["updated_at", "created_at"], now),
     authorId: who.authorId,
     metadata: {
       repo: mr.path,

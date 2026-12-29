@@ -12,6 +12,7 @@ import type { SyncContext } from "../../sync/types.ts";
 import { isRecord } from "../../util/json-object.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
 import { penaliseForRetryAfter } from "../retry-after.ts";
+import { rowsByColumn } from "./sql-rows.ts";
 
 export const SNOWFLAKE_MAX_POLLS = 12;
 export const SNOWFLAKE_POLL_DELAY_MS = 5_000;
@@ -148,27 +149,6 @@ async function morePartitions(
   return collected;
 }
 
-/** Maps raw rows to the caller's columns; null when any row cannot be read. */
-function toRows(
-  collected: unknown[],
-  names: string[],
-  columns: readonly string[],
-): Record<string, string | null>[] | null {
-  const index = new Map(names.map((n, i) => [n, i] as const));
-  const rows: Record<string, string | null>[] = [];
-  for (const row of collected) {
-    if (!Array.isArray(row) || row.length !== names.length) return null;
-    const out: Record<string, string | null> = {};
-    for (const c of columns) {
-      const v: unknown = row[index.get(c) as number];
-      if (v !== null && typeof v !== "string") return null;
-      out[c] = v;
-    }
-    rows.push(out);
-  }
-  return rows;
-}
-
 /** Reads every partition of a finished result into rows by the caller's columns. */
 async function readResult(
   ctx: SyncContext,
@@ -199,7 +179,7 @@ async function readResult(
       `Snowflake returned ${String(collected.length)} of ${String(numRows)} ${call.noun} rows`,
     );
   }
-  const rows = toRows(collected, names, args.columns);
+  const rows = rowsByColumn(collected, names, args.columns);
   if (rows === null) {
     return gap(
       `Snowflake returned ${call.noun} rows that could not be read; that month was not updated`,

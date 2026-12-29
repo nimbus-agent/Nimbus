@@ -1,7 +1,8 @@
 import { readFile, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { loadFolder } from "./_lib/simple-creds.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapStorybookStoryToItem, parseStorybookIndex } from "./storybook-story-mapping.ts";
 
@@ -18,11 +19,6 @@ const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 export type StorybookSyncableOptions = {
   ensureStorybookMcpRunning: () => Promise<void>;
 };
-
-async function loadDir(ctx: SyncContext): Promise<string | null> {
-  const raw = (await ctx.getSecret("dir"))?.trim() ?? "";
-  return raw === "" ? null : resolve(raw);
-}
 
 interface LoadedManifest {
   readonly parsed: unknown;
@@ -62,7 +58,7 @@ export function createStorybookSyncable(options: StorybookSyncableOptions): Sync
       const t0 = performance.now();
       await options.ensureStorybookMcpRunning();
 
-      const dir = await loadDir(ctx);
+      const dir = await loadFolder(ctx);
       if (dir === null) {
         return syncNoopResult(cursor, t0);
       }

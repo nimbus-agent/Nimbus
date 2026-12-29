@@ -35,3 +35,9 @@ export function nonEmptyStringField(r: Record<string, unknown>, key: string): st
 export function nonEmptyStringOrNull(r: Record<string, unknown>, key: string): string | null {
   return nonEmptyStringField(r, key) ?? null;
 }
+
+/** {@link stringField} of a value that may be no object at all. */
+export function stringFieldOf(v: unknown, key: string): string | undefined {
+  const r = asRecord(v);
+  return r === undefined ? undefined : stringField(r, key);
+}

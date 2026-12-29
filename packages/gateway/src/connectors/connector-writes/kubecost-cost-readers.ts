@@ -9,10 +9,9 @@
 // imports nothing from the row table.
 import {
   arrayAt,
-  type BeforeInput,
   type BeforePicked,
   beforeReplyJson,
-  nonEmptyString,
+  keyArgs,
   presentFields,
   requiredStringAt,
   shownHead,
@@ -22,10 +21,7 @@ import { changedTo, selectBudgetFields } from "./cost-budget-fields.ts";
 import type { BeforeStateField } from "./types.ts";
 
 /** `kubecost_budget_get` input: the write's budget id. */
-export function kubecostBudgetReadArgs(input: BeforeInput): Record<string, unknown> | undefined {
-  const budgetId = nonEmptyString(input["budgetId"]);
-  return budgetId === undefined ? undefined : { budgetId };
-}
+export const kubecostBudgetReadArgs = keyArgs("budgetId");
 
 /**
  * The workloads a budget covers as one line, `<category>: <name>, <name>` joined by `; `;

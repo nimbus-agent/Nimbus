@@ -1,7 +1,7 @@
-import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadHostAndToken } from "./_lib/simple-creds.ts";
 import { mapMlflowModelToItem } from "./mlflow-model-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
@@ -20,15 +20,6 @@ export type MlflowSyncableOptions = {
 interface MlflowCreds {
   readonly host: string;
   readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<MlflowCreds | null> {
-  const host = (await ctx.getSecret("host"))?.trim() ?? "";
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (host === "" || token === "") {
-    return null;
-  }
-  return { host: trimTrailingSlash(host), token };
 }
 
 function mlflowGet(ctx: SyncContext, creds: MlflowCreds, path: string) {
@@ -66,7 +57,7 @@ export function createMlflowSyncable(options: MlflowSyncableOptions): Syncable {
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "mlflow registered models",
         ensureRunning: options.ensureMlflowMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadHostAndToken(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 0,

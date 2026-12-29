@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadToken } from "./_lib/simple-creds.ts";
 import { mapIntercomConversationToItem } from "./intercom-conversation-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord } from "./unknown-record.ts";
@@ -19,14 +20,6 @@ export type IntercomSyncableOptions = {
 
 interface IntercomCreds {
   readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<IntercomCreds | null> {
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (token === "") {
-    return null;
-  }
-  return { token };
 }
 
 function conversationsPath(startingAfter: string | null): string {
@@ -87,7 +80,7 @@ export function createIntercomSyncable(options: IntercomSyncableOptions): Syncab
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "intercom conversations",
         ensureRunning: options.ensureIntercomMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadToken(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         // original loop: for (let page = 1; page <= MAX_PAGES; page += 1)

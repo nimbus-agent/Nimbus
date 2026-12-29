@@ -1,9 +1,9 @@
-import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
+import { loadHostAndToken } from "./_lib/simple-creds.ts";
 import { mapDatabricksJobToItem, type RunSummary } from "./databricks-job-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { asRecord, extractArray, numberField, stringField } from "./unknown-record.ts";
@@ -19,20 +19,6 @@ const pass1Cursor = pass1CursorFor(CURSOR_PREFIX);
 export type DatabricksSyncableOptions = {
   ensureDatabricksMcpRunning: () => Promise<void>;
 };
-
-interface DatabricksCreds {
-  readonly host: string;
-  readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<DatabricksCreds | null> {
-  const host = (await ctx.getSecret("host"))?.trim() ?? "";
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (host === "" || token === "") {
-    return null;
-  }
-  return { host: trimTrailingSlash(host), token };
-}
 
 function strOrNull(r: Record<string, unknown>, key: string): string | null {
   return stringField(r, key) ?? null;
@@ -85,7 +71,7 @@ export function createDatabricksSyncable(options: DatabricksSyncableOptions): Sy
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureDatabricksMcpRunning();
-      const creds = await loadCreds(ctx);
+      const creds = await loadHostAndToken(ctx);
       if (creds === null) {
         return syncNoopResult(cursor, t0);
       }

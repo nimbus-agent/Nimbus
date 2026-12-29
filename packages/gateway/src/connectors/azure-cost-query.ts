@@ -22,6 +22,7 @@
 import { azureQueryLines } from "../finops/azure-query-lines.ts";
 import type { CostLine } from "../finops/cost-line.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { dropBody } from "../util/drop-body.ts";
 import {
   AZURE_MANAGEMENT_SCOPE,
   type AzureFetch,
@@ -115,10 +116,6 @@ async function sendQuery(
     };
   }
 }
-
-const dropBody = async (res: Response): Promise<void> => {
-  await res.body?.cancel().catch(() => undefined);
-};
 
 /** The seconds a 429 asks to wait; a missing or unusable header is taken as the default. */
 function retryAfterSeconds(res: Response): number {

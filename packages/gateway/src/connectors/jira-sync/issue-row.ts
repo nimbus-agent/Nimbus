@@ -2,15 +2,12 @@
 
 import type { SyncContext } from "../../sync/types.ts";
 import { type WorkItemMeta, workItemMetadata } from "../../trackers/work-item.ts";
+import { laterIso } from "../_lib/field-helpers.ts";
 import { asRecord, stringField } from "../atlassian-api-sync-helpers.ts";
 import { msFromIso, normalizeJiraStatusCategory } from "../ticket-depth.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "jira";
-
-function maxIso(a: string, b: string): string {
-  return Date.parse(a) >= Date.parse(b) ? a : b;
-}
 
 /**
  * Full (untruncated) issue description text. Jira's `fields.description` is
@@ -78,7 +75,7 @@ function jiraIssueDerivedFromFields(
     updatedRaw === undefined || updatedRaw === "" ? syncTime : Date.parse(updatedRaw);
   if (updatedRaw !== undefined && updatedRaw !== "") {
     maxUpdatedIso.value =
-      maxUpdatedIso.value === "" ? updatedRaw : maxIso(maxUpdatedIso.value, updatedRaw);
+      maxUpdatedIso.value === "" ? updatedRaw : laterIso(maxUpdatedIso.value, updatedRaw);
   }
   const bodyPrev = fields === undefined ? "" : descriptionText(fields);
   const creator = fields === undefined ? undefined : asRecord(fields["creator"]);

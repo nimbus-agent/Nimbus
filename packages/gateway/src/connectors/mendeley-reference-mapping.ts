@@ -1,4 +1,4 @@
-import { nonEmptyTextsIn } from "../util/json-values.ts";
+import { firstTextIn, nonEmptyTextsIn } from "../util/json-values.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -30,18 +30,6 @@ function authorNames(raw: unknown): string[] {
     }
   }
   return names;
-}
-
-function firstWebsite(raw: unknown): string | null {
-  if (!Array.isArray(raw)) {
-    return null;
-  }
-  for (const w of raw) {
-    if (typeof w === "string" && w !== "") {
-      return w;
-    }
-  }
-  return null;
 }
 
 function deriveTitle(title: string | null, docType: string | null, id: string): string {
@@ -78,7 +66,7 @@ export function mapMendeleyDocumentToItem(
   const doi = ids === undefined ? null : (stringField(ids, "doi") ?? null);
   const creators = authorNames(doc["authors"]);
   const keywords = nonEmptyTextsIn(doc["keywords"]);
-  const url = firstWebsite(doc["websites"]);
+  const url = firstTextIn(doc["websites"]);
 
   const lastModified = parseIsoMs(doc["last_modified"]);
   const created = parseIsoMs(doc["created"]);

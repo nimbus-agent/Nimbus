@@ -1,5 +1,5 @@
 import { normalizeAdvisoryId } from "../security/findings/normalize.ts";
-import { textsIn } from "../util/json-values.ts";
+import { firstTextIn, textsIn } from "../util/json-values.ts";
 import { parseIsoMs, pickEnum } from "./_lib/field-helpers.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -33,18 +33,6 @@ export interface SnykMappedRow {
 
 export function projectUrl(orgId: string, projectId: string): string {
   return `https://app.snyk.io/org/${orgId}/project/${projectId}`;
-}
-
-function firstString(arr: unknown): string | null {
-  if (!Array.isArray(arr)) {
-    return null;
-  }
-  for (const v of arr) {
-    if (typeof v === "string" && v !== "") {
-      return v;
-    }
-  }
-  return null;
 }
 
 /** Every identifier value except CWE (a weakness class, not an advisory), normalized and de-duplicated. */
@@ -94,11 +82,11 @@ export function mapSnykAggregatedIssueToItem(
   const modifiedAt = parseIsoMs(disclosedAt) ?? parseIsoMs(publishedAt) ?? ctx.syncedAt;
 
   const severity = pickEnum<Severity>(issueData["severity"], SEVERITIES);
-  const cveId = firstString(identifiers["CVE"]);
+  const cveId = firstTextIn(identifiers["CVE"]);
   const pkgName = stringField(row, "pkgName") ?? null;
   const pkgVersions = textsIn(row["pkgVersions"]);
   const fixable = fixInfo["isFixable"];
-  const fixVersion = firstString(fixInfo["fixedIn"]);
+  const fixVersion = firstTextIn(fixInfo["fixedIn"]);
   const issueType = stringField(row, "issueType") ?? null;
 
   const metadata: Record<string, unknown> = {

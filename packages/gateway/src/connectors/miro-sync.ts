@@ -4,7 +4,7 @@ import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapMiroBoardToItem } from "./miro-board-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { oauthAccessToken } from "./oauth-access-token.ts";
-import { asRecord } from "./unknown-record.ts";
+import { asRecord, extractArray } from "./unknown-record.ts";
 
 const SERVICE_ID = "miro";
 const CURSOR_PREFIX = "nimbus-miro1:";
@@ -32,11 +32,6 @@ function miroGet(ctx: SyncContext, token: string, path: string): Promise<FetchOu
   });
 }
 
-function extractBoards(parsed: unknown): unknown[] {
-  const data = asRecord(parsed)?.["data"];
-  return Array.isArray(data) ? data : [];
-}
-
 /** Miro's cursor: the top-level `cursor` field is the opaque token for the next page (absent at the end). */
 function nextCursor(parsed: unknown): string {
   const cursor = asRecord(parsed)?.["cursor"];
@@ -48,7 +43,7 @@ function parseMiroPage(parsed: unknown): {
   hasMore: boolean;
   nextPageCursor: string;
 } {
-  const boards = extractBoards(parsed);
+  const boards = extractArray(parsed, "data");
   const cursor = nextCursor(parsed);
   return { items: boards, hasMore: boards.length > 0 && cursor !== "", nextPageCursor: cursor };
 }

@@ -11,7 +11,7 @@ import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapRampTransactionToItem } from "./ramp-transaction-mapping.ts";
-import { asRecord } from "./unknown-record.ts";
+import { asRecord, extractArray } from "./unknown-record.ts";
 
 const SERVICE_ID = "ramp";
 const CURSOR_PREFIX = "nimbus-ramp1:";
@@ -84,11 +84,6 @@ function rampGet(ctx: SyncContext, token: string, url: string): Promise<FetchOut
   return connectorFetch(ctx, SERVICE_ID, url, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
-}
-
-function extractTransactions(parsed: unknown): unknown[] {
-  const data = asRecord(parsed)?.["data"];
-  return Array.isArray(data) ? data : [];
 }
 
 function nextPageUrl(parsed: unknown): string | null {
@@ -190,7 +185,7 @@ export function createRampSyncable(options: RampSyncableOptions): Syncable {
         if (body === null) {
           break;
         }
-        totalUpserted += upsertTransactions(ctx, extractTransactions(body.parsed), now);
+        totalUpserted += upsertTransactions(ctx, extractArray(body.parsed, "data"), now);
         url = nextPageUrl(body.parsed);
       }
 

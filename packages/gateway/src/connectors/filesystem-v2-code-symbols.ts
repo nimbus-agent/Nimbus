@@ -1,3 +1,4 @@
+import { lowerExtensionOf } from "./_lib/field-helpers.ts";
 import { extractGoSymbols } from "./filesystem-v2-code-symbols/go.ts";
 import { extractPythonSymbols } from "./filesystem-v2-code-symbols/python.ts";
 import type { CodeSymbol } from "./filesystem-v2-code-symbols/types.ts";
@@ -32,20 +33,15 @@ const SCANNERS: Readonly<Record<string, (source: string) => CodeSymbol[]>> = {
   ".go": extractGoSymbols,
 };
 
-function extensionOf(fileName: string): string {
-  const dot = fileName.lastIndexOf(".");
-  return dot < 0 ? "" : fileName.slice(dot).toLowerCase();
-}
-
 /** Whether `fileName` is a Python or Go file this module reads; test files are not. */
 export function isScannedCodeFile(fileName: string): boolean {
-  if (!Object.hasOwn(SCANNERS, extensionOf(fileName))) return false;
+  if (!Object.hasOwn(SCANNERS, lowerExtensionOf(fileName))) return false;
   return !/^(?:.*_test\.(?:go|py)|test_.*\.py|conftest\.py)$/i.test(fileName);
 }
 
 /** The declarations of a Python or Go file, in file order; `null` for any other extension. */
 export function scanCodeSymbols(source: string, filePath: string): CodeSymbol[] | null {
-  const ext = extensionOf(filePath);
+  const ext = lowerExtensionOf(filePath);
   if (!Object.hasOwn(SCANNERS, ext)) return null;
   const text = wholeLinesWithin(source.replace(/^\uFEFF/, ""), READ_CAP_CHARS);
   return (SCANNERS[ext]?.(text) ?? [])

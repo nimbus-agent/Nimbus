@@ -18,6 +18,7 @@
 import type { CostLine } from "../finops/cost-line.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { dropBody } from "../util/drop-body.ts";
 import {
   AZURE_STORAGE_SCOPE,
   type AzureFetch,
@@ -104,10 +105,6 @@ export function parseBlobList(xml: string): { blobs: BlobRef[]; next: string | n
 const encodeBlobPath = (name: string): string => name.split("/").map(encodeURIComponent).join("/");
 
 type BlobSend = { res: Response } | Exclude<AzureTokenResult, { kind: "token" }>;
-
-const dropBody = async (res: Response): Promise<void> => {
-  await res.body?.cancel().catch(() => undefined);
-};
 
 /**
  * One authorised GET. A 401 (the token expired mid-run) drops the cached token, fetches a new one and sends the

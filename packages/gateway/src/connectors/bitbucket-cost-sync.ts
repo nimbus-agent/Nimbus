@@ -24,6 +24,7 @@ import { type CostRates, costRatesFingerprint, rateKeyFor } from "../finops/cost
 import {
   COST_SYNC_CURSOR_PREFIXES,
   decodeCostSyncCursor,
+  emptyCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
 import { dropTrailingSlashes } from "../string/strip-trailing-slashes.ts";
@@ -54,8 +55,6 @@ const DAY_MS = 86_400_000;
  */
 export const BITBUCKET_PIPELINE_LOOKBACK_DAYS = 7;
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.bitbucket_billing;
-const prev0 = () => ({ gaps: {}, synced: {}, pending: {} });
-
 export type BitbucketCostSyncableOptions = {
   /**
    * `[cost.bitbucket]`, read at every run so a config edit takes effect on the next one; null when the cost config
@@ -231,7 +230,12 @@ export function createBitbucketCostSyncable(options: BitbucketCostSyncableOption
       const t0 = performance.now();
       const cfg = options.bitbucket();
       if (cfg === null) {
-        return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev0()), 0);
+        return syncPassCursorSuccess(
+          t0,
+          0,
+          cursor ?? encodeCostSyncCursor(PREFIX, emptyCostSyncCursor()),
+          0,
+        );
       }
       const workspaces = cfg.workspaces;
       const prev = decodeCostSyncCursor(PREFIX, cursor);

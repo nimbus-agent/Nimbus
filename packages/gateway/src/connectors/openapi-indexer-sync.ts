@@ -4,13 +4,13 @@ import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { ApiEndpointWrite } from "../index/api-endpoint-store.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { syncNoopResult } from "../sync/types.ts";
+import { rootKey } from "../util/root-key.ts";
 import {
   type CountMaps,
   decodeFolderPassCursor,
   encodeFolderPassCursor,
   type FolderPassCursor,
   type NumberMap,
-  rootKey,
   sumCounts,
 } from "./folder-counts.ts";
 import { DEFAULT_OPENAPI_CONFIG, type OpenapiConfig } from "./openapi-indexer-config.ts";

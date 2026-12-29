@@ -7,31 +7,9 @@
 // offered to the model (`model-offerable.ts`). Kept out of `cloud-infra.ts`; spread into the one row
 // table by `index.ts`.
 
+import { confirmedCostRow } from "./confirmed-cost-row.ts";
 import { kubecostBudgetReadArgs, selectKubecostBudget } from "./kubecost-cost-readers.ts";
-import {
-  type BeforeStateReader,
-  type ConnectorWritePreviewTemplate,
-  type ConnectorWriteRow,
-  row,
-  textField,
-  withBefore,
-  withConfirm,
-  withPreview,
-} from "./types.ts";
-
-/** A Wave 4 Kubecost budget row: a preview, a reader when the budget already exists, and a typed confirm. */
-function budgetRow(
-  toolId: string,
-  actionType: string,
-  preview: ConnectorWritePreviewTemplate,
-  confirm: string,
-  before?: BeforeStateReader,
-): ConnectorWriteRow {
-  const previewed = withPreview(row(toolId, actionType, "mesh", 4), preview);
-  return withConfirm(before === undefined ? previewed : withBefore(previewed, before), {
-    template: confirm,
-  });
-}
+import { type BeforeStateReader, type ConnectorWriteRow, textField } from "./types.ts";
 
 const BUDGET_READER: Omit<BeforeStateReader, "argKeys"> = {
   tool: "kubecost_budget_get",
@@ -42,7 +20,7 @@ const BUDGET_READER: Omit<BeforeStateReader, "argKeys"> = {
 const UNCHANGED = "(not set: unchanged)";
 
 export const KUBECOST_COST_ROWS: readonly ConnectorWriteRow[] = [
-  budgetRow(
+  confirmedCostRow(
     "kubecost_budget_create",
     "kubecost.budget.create",
     {
@@ -58,7 +36,7 @@ export const KUBECOST_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create budget {name}",
   ),
-  budgetRow(
+  confirmedCostRow(
     "kubecost_budget_update",
     "kubecost.budget.update",
     {
@@ -82,7 +60,7 @@ export const KUBECOST_COST_ROWS: readonly ConnectorWriteRow[] = [
       argKeys: ["budgetId", "name", "values", "interval", "intervalDay", "spendLimit"],
     },
   ),
-  budgetRow(
+  confirmedCostRow(
     "kubecost_budget_delete",
     "kubecost.budget.delete",
     {

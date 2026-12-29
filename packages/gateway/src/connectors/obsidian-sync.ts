@@ -12,12 +12,8 @@ import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import type { ObsidianNoteWrite } from "../index/obsidian-notes-store.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { isSameOrInside } from "../util/path-overlap.ts";
-import {
-  type CountMaps,
-  decodeFolderPassCursor,
-  encodeFolderPassCursor,
-  rootKey,
-} from "./folder-counts.ts";
+import { rootKey } from "../util/root-key.ts";
+import { type CountMaps, decodeFolderPassCursor, encodeFolderPassCursor } from "./folder-counts.ts";
 import { discoverNotesInVault, discoverVaults } from "./obsidian-discovery.ts";
 import { parseNote, resolveWikilinks } from "./obsidian-parsing.ts";
 import { formatVaultName, vaultIdFromAbsolutePath } from "./obsidian-vault-id.ts";

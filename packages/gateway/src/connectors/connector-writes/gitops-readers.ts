@@ -12,6 +12,7 @@ import {
   beforeReplyJson,
   boolAt,
   excerptHead,
+  keyArgs,
   listAt,
   nonEmptyString,
   presentFields,
@@ -23,10 +24,7 @@ import {
 import type { BeforeStateField, BeforeStateGuard } from "./types.ts";
 
 /** `argocd_get` input: the application name. */
-export function argocdReadArgs(input: BeforeInput): Record<string, unknown> | undefined {
-  const name = nonEmptyString(input["name"]);
-  return name === undefined ? undefined : { name };
-}
+export const argocdReadArgs = keyArgs("name");
 
 /** Where the application deploys: `server` (or `name`) and namespace. */
 function argocdDestination(j: unknown): string | undefined {
@@ -176,10 +174,7 @@ export function selectFluxResource(reply: unknown): readonly BeforeStateField[] 
 }
 
 /** `mlflow_get` input: the registered model's name. */
-export function mlflowReadArgs(input: BeforeInput): Record<string, unknown> | undefined {
-  const name = nonEmptyString(input["name"]);
-  return name === undefined ? undefined : { name };
-}
+export const mlflowReadArgs = keyArgs("name");
 
 /** The latest versions of each stage that are in `stage`, as `v<version>` joined. */
 function versionsInStage(latest: readonly unknown[], stage: string): string {

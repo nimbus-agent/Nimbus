@@ -1,4 +1,5 @@
 import { cutWithEllipsis } from "../string/cut-text.ts";
+import { parseTrimmedIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -11,18 +12,6 @@ export type CloudLoggingMappedRow = MappedRow<"cloud_logging", "sink">;
 
 const TITLE_MAX = 256;
 const BODY_MAX = 512;
-
-/**
- * Parse a `gcloud logging` RFC3339 ISO timestamp string (e.g. `createTime`,
- * `updateTime`) into unix millis, or null if absent/unparseable.
- */
-export function parseIsoMs(raw: unknown): number | null {
-  if (typeof raw !== "string" || raw.trim() === "") {
-    return null;
-  }
-  const ms = Date.parse(raw.trim());
-  return Number.isNaN(ms) ? null : ms;
-}
 
 function boolField(r: Record<string, unknown>, key: string): boolean | undefined {
   const v = r[key];
@@ -55,8 +44,8 @@ export function mapCloudLoggingSinkToItem(
   const filter = stringField(row, "filter") ?? null;
   const description = stringField(row, "description") ?? null;
   const disabled = boolField(row, "disabled");
-  const createTime = parseIsoMs(row["createTime"]);
-  const updateTime = parseIsoMs(row["updateTime"]);
+  const createTime = parseTrimmedIsoMs(row["createTime"]);
+  const updateTime = parseTrimmedIsoMs(row["updateTime"]);
 
   const title = cutWithEllipsis(sinkName, TITLE_MAX);
 

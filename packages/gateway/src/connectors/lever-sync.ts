@@ -1,6 +1,7 @@
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadApiKey } from "./_lib/simple-creds.ts";
 import { basicAuthHeader } from "./basic-auth.ts";
 import { mapLeverPostingToItem } from "./lever-posting-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
@@ -20,14 +21,6 @@ export type LeverSyncableOptions = {
 
 interface LeverCreds {
   readonly apiKey: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<LeverCreds | null> {
-  const apiKey = (await ctx.getSecret("api_key"))?.trim() ?? "";
-  if (apiKey === "") {
-    return null;
-  }
-  return { apiKey };
 }
 
 function postingsPath(offset: string | null): string {
@@ -74,7 +67,7 @@ export function createLeverSyncable(options: LeverSyncableOptions): Syncable {
       runSinglePassPaginatedSync(ctx, cursor, {
         what: "lever postings",
         ensureRunning: options.ensureLeverMcpRunning,
-        loadCreds: () => loadCreds(ctx),
+        loadCreds: () => loadApiKey(ctx),
         pass1Cursor,
         maxPages: MAX_PAGES,
         startPage: 1,

@@ -1,7 +1,5 @@
 import type { ApiScope } from "../../clips/api-scopes.ts";
 import { verifyApiToken } from "../../clips/clip-token-store.ts";
-import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
-import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { bearerToken } from "../http-auth.ts";
 import { type ClipReadRouteKey, enforceClipScope } from "../http-route-auth.ts";
@@ -144,18 +142,6 @@ export function requiredQueryParam(url: URL, name: string): string | null {
 /** The 400 for a missing required query param — naming that one param, never a group of them. */
 export function missingQueryParam(name: string): Response {
   return json({ error: `missing required query param: ${name}` }, 400);
-}
-
-/**
- * The owner's service configs, or an empty map when no config dir is wired. THROWS on a malformed
- * `nimbus.toml`: what that means is each caller's decision, and they decide differently on purpose
- * — `handleMetricsStats` answers `config_unreadable`, while `metrics.dora` and `deploy.preflight`
- * load lazily inside their dispatcher, so theirs is the generic 500.
- */
-export function loadServiceConfigs(opts: ReadOnlyHttpServerOptions): Map<string, ServiceConfig> {
-  return opts.configDir === undefined
-    ? new Map<string, ServiceConfig>()
-    : loadNimbusServiceConfigsFromConfigDir(opts.configDir);
 }
 
 /**

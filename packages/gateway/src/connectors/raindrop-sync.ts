@@ -7,6 +7,7 @@ import {
 } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { type ParsedPage, runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
+import { loadToken } from "./_lib/simple-creds.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapRaindropBookmarkToItem } from "./raindrop-bookmark-mapping.ts";
 import { mapRaindropCollectionToItem } from "./raindrop-collection-mapping.ts";
@@ -36,14 +37,6 @@ export type RaindropSyncableOptions = {
 
 interface RaindropCreds {
   readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<RaindropCreds | null> {
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (token === "") {
-    return null;
-  }
-  return { token };
 }
 
 function raindropsPath(page: number): string {
@@ -96,7 +89,7 @@ export function createRaindropSyncable(options: RaindropSyncableOptions): Syncab
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureRaindropMcpRunning();
-      const creds = await loadCreds(ctx);
+      const creds = await loadToken(ctx);
       if (creds === null) {
         return syncNoopResult(cursor, t0);
       }

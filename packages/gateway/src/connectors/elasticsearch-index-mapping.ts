@@ -1,4 +1,5 @@
 import { cutWithEllipsis } from "../string/cut-text.ts";
+import { numberOrNumericText } from "../util/json-values.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, nonEmptyStringOrNull, stringField } from "./unknown-record.ts";
 
@@ -12,22 +13,6 @@ export type ElasticsearchMappedRow = MappedRow<"elasticsearch", "index">;
 
 const TITLE_MAX = 256;
 const BODY_MAX = 512;
-
-/**
- * `_cat/indices?format=json&bytes=b` returns string-valued numeric columns
- * (e.g. `"docs.count": "1234"`, `"store.size": "987654"`, `pri: "1"`). Parse to
- * a finite number; null when absent or unparseable.
- */
-function parseCatNumber(v: unknown): number | null {
-  if (typeof v === "number" && Number.isFinite(v)) {
-    return v;
-  }
-  if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
-}
 
 /**
  * Walk an Elasticsearch `_mapping` response into a flat list of field
@@ -113,10 +98,10 @@ export function mapElasticsearchIndexToItem(
 
   const health = nonEmptyStringOrNull(row, "health");
   const status = nonEmptyStringOrNull(row, "status");
-  const docsCount = parseCatNumber(row["docs.count"]);
-  const storeSizeBytes = parseCatNumber(row["store.size"]);
-  const primaryShards = parseCatNumber(row["pri"]);
-  const replicas = parseCatNumber(row["rep"]);
+  const docsCount = numberOrNumericText(row["docs.count"]);
+  const storeSizeBytes = numberOrNumericText(row["store.size"]);
+  const primaryShards = numberOrNumericText(row["pri"]);
+  const replicas = numberOrNumericText(row["rep"]);
   const uuid = nonEmptyStringOrNull(row, "uuid");
 
   const fields = ctx.fields.map((f) => ({ name: f.name, type: f.type }));

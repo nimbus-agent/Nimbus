@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { trimTrailingSlash } from "../../string/strip-trailing-slashes.ts";
 import { textsIn } from "../../util/json-values.ts";
-import { namedTags, parseIsoMs, pickEnum, pickIntField } from "./field-helpers.ts";
+import {
+  firstTimeOf,
+  lastNameSegment,
+  laterIso,
+  lowerExtensionOf,
+  namedTags,
+  parseIsoMs,
+  parseTrimmedIsoMs,
+  pickEnum,
+  pickIntField,
+} from "./field-helpers.ts";
 
 describe("trimTrailingSlash", () => {
   test("drops one trailing slash", () => {
@@ -164,4 +174,32 @@ describe("parseIsoMs", () => {
       expect(parseIsoMs(value)).toBeNull();
     },
   );
+});
+
+describe("dates and names", () => {
+  const day = Date.UTC(2026, 0, 2);
+
+  test("parseTrimmedIsoMs", () => {
+    expect(parseTrimmedIsoMs(" 2026-01-02T00:00:00Z\n")).toBe(day);
+    for (const v of ["", "  ", "x", day, null]) expect(parseTrimmedIsoMs(v)).toBeNull();
+  });
+
+  test("firstTimeOf passes over fields it cannot read", () => {
+    const rec = { a: "x", b: "2026-01-02T00:00:00Z", c: "2027-01-02T00:00:00Z" };
+    expect(firstTimeOf(rec, ["none", "a", "b", "c"], 7)).toBe(day);
+    expect(firstTimeOf(rec, ["a"], 7)).toBe(7);
+  });
+
+  test("laterIso compares moments, not texts", () => {
+    expect(laterIso("2026-01-02T01:00:00+02:00", "2026-01-02T00:00:00Z")).toBe(
+      "2026-01-02T00:00:00Z",
+    );
+    expect(laterIso("2026-01-03T00:00:00Z", "2026-01-02T00:00:00Z")).toBe("2026-01-03T00:00:00Z");
+    expect(laterIso("x", "2026-01-02T00:00:00Z")).toBe("2026-01-02T00:00:00Z");
+  });
+
+  test("lastNameSegment and lowerExtensionOf", () => {
+    expect(["conferenceRecords/abc", "abc", "a/"].map(lastNameSegment)).toEqual(["abc", "abc", ""]);
+    expect(["A.B.CSV", "README", ".env"].map(lowerExtensionOf)).toEqual([".csv", "", ".env"]);
+  });
 });

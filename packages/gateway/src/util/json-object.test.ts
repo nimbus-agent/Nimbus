@@ -4,6 +4,8 @@ import {
   isPlainObject,
   isRecord,
   jsonObjectOrEmpty,
+  jsonObjectOrUndefined,
+  mapEntries,
   ownValue,
   ownValueOfAny,
   parseJsonObject,
@@ -113,4 +115,15 @@ describe("setOwnValue", () => {
     ]);
     expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
   });
+});
+
+test("mapEntries drops what its reader refuses, and only that", () => {
+  const read = (v: unknown): number | undefined => (typeof v === "number" ? v : undefined);
+  expect(mapEntries({ a: 1, b: "x", c: 0 }, read)).toEqual({ a: 1, c: 0 });
+  for (const v of [null, [1], "a"]) expect(mapEntries(v, read)).toEqual({});
+});
+
+test("jsonObjectOrUndefined", () => {
+  expect(jsonObjectOrUndefined('{"a":1}')).toEqual({ a: 1 });
+  for (const text of ["", "[]", "1"]) expect(jsonObjectOrUndefined(text)).toBeUndefined();
 });

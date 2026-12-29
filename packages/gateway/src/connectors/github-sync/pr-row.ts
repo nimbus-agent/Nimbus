@@ -9,6 +9,7 @@ import { BOT_PR_KEYS, carryBotPrKeys } from "../github-bot-prs.ts";
 import { recordReadAtMs, storedOfInstance } from "../github-stored-age.ts";
 import { buildPrMetadata, canonicalEpochMs, normalizeGithubPrState } from "../pr-meta.ts";
 import { asRecord, numberField, stringField } from "../unknown-record.ts";
+import { headRefOf } from "./head-ref.ts";
 import { modifiedMsFromGithubTimestamps } from "./row-basics.ts";
 import type { StoredGithubItem } from "./stored-rows.ts";
 
@@ -66,11 +67,6 @@ function applyMergeCommitSha(out: Record<string, unknown>, pr: Record<string, un
   }
 }
 
-function prHeadRef(pr: Record<string, unknown>): string | undefined {
-  const head = asRecord(pr["head"]);
-  return head === undefined ? undefined : stringField(head, "ref");
-}
-
 export function extractPrMetadataForIndex(
   repoFull: string,
   pr: Record<string, unknown>,
@@ -121,7 +117,7 @@ export function extractPrMetadataForIndex(
       : undefined,
     repo: repoFull,
     number: numberField(pr, "number"),
-    branch: prHeadRef(pr),
+    branch: headRefOf(pr),
   });
 }
 

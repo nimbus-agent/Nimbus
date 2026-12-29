@@ -1,3 +1,4 @@
+import { jsonObjectOrUndefined } from "../util/json-object.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 /**
@@ -7,14 +8,6 @@ import { asRecord, stringField } from "./unknown-record.ts";
  */
 
 const SAFE_ACCOUNT_ID = /^[A-Za-z0-9:_.-]{1,128}$/;
-
-export function parseJson(text: string): Record<string, unknown> | undefined {
-  try {
-    return asRecord(JSON.parse(text) as unknown);
-  } catch {
-    return undefined;
-  }
-}
 
 /** The body at the root or under `data` / `result`, whichever carries `key`. */
 export function bodyWith(
@@ -136,7 +129,7 @@ export function parseParticipants(
   text: string,
   keys: readonly string[],
 ): { users: Participant[]; skipped: number; unreadableUsers: number } | null {
-  const body = bodyWith(parseJson(text), keys);
+  const body = bodyWith(jsonObjectOrUndefined(text), keys);
   if (body === undefined) return null;
   const key = keys.find((k) => k in body);
   if (key === undefined) return null;

@@ -180,3 +180,11 @@ export function timeAt(v: unknown, path: readonly string[]): string | undefined 
   }
   return s;
 }
+
+/** A reader's input: the write's own text under `key`; no read when the write has none. */
+export function keyArgs(key: string): (input: BeforeInput) => Record<string, unknown> | undefined {
+  return (input) => {
+    const value = nonEmptyString(input[key]);
+    return value === undefined ? undefined : { [key]: value };
+  };
+}

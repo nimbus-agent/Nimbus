@@ -19,6 +19,7 @@ import {
   selectCloudzeroInsight,
   selectCloudzeroRecommendation,
 } from "./cloudzero-cost-readers.ts";
+import { confirmedCostRow } from "./confirmed-cost-row.ts";
 import {
   type BeforeStateReader,
   type ConnectorWritePreviewTemplate,
@@ -26,23 +27,8 @@ import {
   row,
   textField,
   withBefore,
-  withConfirm,
   withPreview,
 } from "./types.ts";
-
-/** A Wave 4 CloudZero budget row: a preview, a reader when the budget already exists, and a typed confirm. */
-function budgetRow(
-  toolId: string,
-  actionType: string,
-  preview: ConnectorWritePreviewTemplate,
-  confirm: string,
-  before?: BeforeStateReader,
-): ConnectorWriteRow {
-  const previewed = withPreview(row(toolId, actionType, "mesh", 4), preview);
-  return withConfirm(before === undefined ? previewed : withBefore(previewed, before), {
-    template: confirm,
-  });
-}
 
 /** A Wave 3 CloudZero status row: a preview and the object's reader, showing the status it moves to. */
 function statusRow(
@@ -65,7 +51,7 @@ const ALERTS_REACH =
   "an enabled alert emails and messages the view's alert recipients at that percent of the month's limit";
 
 export const CLOUDZERO_COST_ROWS: readonly ConnectorWriteRow[] = [
-  budgetRow(
+  confirmedCostRow(
     "cloudzero_budget_create",
     "cloudzero.budget.create",
     {
@@ -78,7 +64,7 @@ export const CLOUDZERO_COST_ROWS: readonly ConnectorWriteRow[] = [
     },
     "create budget {name}",
   ),
-  budgetRow(
+  confirmedCostRow(
     "cloudzero_budget_update",
     "cloudzero.budget.update",
     {
@@ -102,7 +88,7 @@ export const CLOUDZERO_COST_ROWS: readonly ConnectorWriteRow[] = [
     "update budget {budgetId}",
     { ...BUDGET_READER, argKeys: ["budgetId", "name", "viewId", "monthlyLimits", "alerts"] },
   ),
-  budgetRow(
+  confirmedCostRow(
     "cloudzero_budget_delete",
     "cloudzero.budget.delete",
     {

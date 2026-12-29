@@ -13,6 +13,7 @@ import type { SyncContext } from "../../sync/types.ts";
 import { isRecord } from "../../util/json-object.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
 import { penaliseForRetryAfter } from "../retry-after.ts";
+import { rowsByColumn } from "./sql-rows.ts";
 
 export const DATABRICKS_MAX_POLLS = 12;
 /**
@@ -214,28 +215,8 @@ async function readResult(
       `Databricks returned ${String(collected.length)} of ${String(shape.total)} ${call.noun} rows; the ${args.label} month was not updated`,
     );
   }
-  const rows = toRows(collected, shape.names, args.columns);
+  const rows = rowsByColumn(collected, shape.names, args.columns);
   return rows === null ? unreadable : { kind: "ok", rows };
-}
-
-function toRows(
-  collected: unknown[],
-  names: string[],
-  columns: readonly string[],
-): Record<string, string | null>[] | null {
-  const index = new Map(names.map((n, i) => [n, i] as const));
-  const rows: Record<string, string | null>[] = [];
-  for (const row of collected) {
-    if (!Array.isArray(row) || row.length !== names.length) return null;
-    const out: Record<string, string | null> = {};
-    for (const c of columns) {
-      const v: unknown = row[index.get(c) as number];
-      if (v !== null && typeof v !== "string") return null;
-      out[c] = v;
-    }
-    rows.push(out);
-  }
-  return rows;
 }
 
 /** One answer that carries a statement state: read it, or say what to do next. */

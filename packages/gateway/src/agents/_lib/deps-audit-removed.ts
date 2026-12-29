@@ -11,9 +11,9 @@
  */
 
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { escapeLikeLiteral } from "../../index/like-pattern.ts";
 import { cutText } from "../../string/cut-text.ts";
+import { rootKey } from "../../util/root-key.ts";
 import type { DepsLocalDependency } from "./deps-audit-queries.ts";
 import type { DepsCapped } from "./deps-queries.ts";
 import { DEPS_TEXT_CAPS } from "./deps-types.ts";
@@ -23,11 +23,6 @@ export const DEPS_AUDIT_REMOVED_CAP = 200;
 /** Roots hashed to name a deleted entry's root. */
 const KNOWN_ROOTS_CAP = 2000;
 const ID_PREFIX = "filesystem:dep:";
-
-/** The sync's `rootKey`: a root path's SHA-256, first 16 hex digits. */
-export function depsRootKey(root: string): string {
-  return createHash("sha256").update(root).digest("hex").slice(0, 16);
-}
 
 export interface ParsedDependencyId {
   readonly rootKey: string;
@@ -71,7 +66,7 @@ function knownRoots(db: Database): Map<string, string> {
     ...fromItems.flatMap((r) => (typeof r.root === "string" ? [r.root] : [])),
     ...fromGraph.map((r) => r.id.slice("filesystem:".length)),
   ];
-  return new Map(roots.map((root) => [depsRootKey(root), root]));
+  return new Map(roots.map((root) => [rootKey(root), root]));
 }
 
 /**

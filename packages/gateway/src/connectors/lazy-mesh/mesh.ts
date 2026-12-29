@@ -11,7 +11,7 @@ import type { K8sGrant } from "../connector-writes/k8s-grants.ts";
 import type { UserMcpConnectorRow } from "../user-mcp-store.ts";
 import { ensureCredentialConnectorsRunning } from "./credential-orchestration.ts";
 import type { LazyDrainTracker } from "./drain.ts";
-import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
+import { ExtensionSlots } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
 import { type IacCostContext, withCostReaders } from "./iac-host-cost.ts";
 import { type IacChangeControl, type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
@@ -28,6 +28,7 @@ import {
   listOwnServerTools,
   wrapMergedToolsWithRefcount,
 } from "./mesh/tool-merge.ts";
+import { newMcpClient } from "./new-mcp-client.ts";
 import type { MeshLogger, MeshSpawnContext } from "./slot.ts";
 import {
   type LazyMeshToolMap,
@@ -124,7 +125,7 @@ export class LazyConnectorMesh extends MeshExtensions {
         source: options?.extensionSlots,
         spawnGate: options?.extensionSpawnGate,
         healthDb: this.healthDb,
-        createClient: options?.createExtensionClient ?? defaultCreateExtensionClient,
+        createClient: options?.createExtensionClient ?? newMcpClient,
       },
     );
   }

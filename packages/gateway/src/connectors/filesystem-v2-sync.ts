@@ -3,6 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import { rootKey } from "../util/root-key.ts";
 import {
   createImportRun,
   finishImportRun,
@@ -25,7 +26,7 @@ import {
 } from "./filesystem-v2-sync/media.ts";
 import { syncFilesystemPackageDeps } from "./filesystem-v2-sync/package-deps.ts";
 import { isGitRepo, SERVICE_ID } from "./filesystem-v2-sync/roots.ts";
-import { type CountMaps, type NumberMap, rootKey, sumCounts } from "./folder-counts.ts";
+import { type CountMaps, type NumberMap, sumCounts } from "./folder-counts.ts";
 
 export {
   type BlameRange,

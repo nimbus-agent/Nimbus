@@ -3,6 +3,7 @@ import { requestFailed } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
+import { loadToken } from "./_lib/simple-creds.ts";
 import { mapMercuryAccountToItem } from "./mercury-account-mapping.ts";
 import { mapMercuryTransactionToItem } from "./mercury-transaction-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
@@ -34,14 +35,6 @@ export type MercurySyncableOptions = {
 
 interface MercuryCreds {
   readonly token: string;
-}
-
-async function loadCreds(ctx: SyncContext): Promise<MercuryCreds | null> {
-  const token = (await ctx.getSecret("token"))?.trim() ?? "";
-  if (token === "") {
-    return null;
-  }
-  return { token };
 }
 
 function authHeaders(creds: MercuryCreds): Record<string, string> {
@@ -179,7 +172,7 @@ export function createMercurySyncable(options: MercurySyncableOptions): Syncable
     async sync(ctx: SyncContext, cursor: string | null): Promise<SyncResult> {
       const t0 = performance.now();
       await options.ensureMercuryMcpRunning();
-      const creds = await loadCreds(ctx);
+      const creds = await loadToken(ctx);
       if (creds === null) {
         return syncNoopResult(cursor, t0);
       }

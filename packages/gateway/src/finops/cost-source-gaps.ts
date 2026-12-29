@@ -259,3 +259,8 @@ export function readCostSourceGaps(db: Database): ReadonlyMap<string, readonly s
   }
   return out;
 }
+
+/** The state of a cost source that has not run yet. */
+export function emptyCostSyncCursor(): CostSyncCursor {
+  return { gaps: {}, synced: {}, pending: {} };
+}

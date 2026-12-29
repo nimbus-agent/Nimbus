@@ -11,6 +11,7 @@
 import {
   beforeReplyJson,
   boolAt,
+  keyArgs,
   nonEmptyString,
   positiveIntegerArg,
   presentFields,
@@ -133,14 +134,6 @@ function selectSonarHotspot(reply: unknown): readonly BeforeStateField[] {
     ["Resolution", stringAt(j, ["resolution"])],
     ["Probability", stringAt(j, ["rule", "vulnerabilityProbability"])],
   ]);
-}
-
-/** A key read: one non-empty string input under `key`; else no read. */
-function keyArgs(key: string) {
-  return (input: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined => {
-    const value = nonEmptyString(input[key]);
-    return value === undefined ? undefined : { [key]: value };
-  };
 }
 
 // ---- GitGuardian -------------------------------------------------------------------------------

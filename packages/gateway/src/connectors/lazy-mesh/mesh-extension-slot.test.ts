@@ -17,10 +17,10 @@ import { LocalIndex } from "../../index/local-index.ts";
 import { extensionStageRootFor, sandboxCwdFor } from "../../platform/sandbox/sandbox-cwd.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { getConnectorHealth } from "../health.ts";
-import { defaultCreateExtensionClient } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
 import { EXT_MESH_PREFIX, extensionMeshKey } from "./keys.ts";
 import { LazyConnectorMesh } from "./mesh.ts";
+import { newMcpClient } from "./new-mcp-client.ts";
 import {
   codeOf,
   EXTENSION_ID,
@@ -196,7 +196,7 @@ describe("mesh:ext: slot", () => {
   });
 
   test("the default client factory builds an unconnected MCPClient", async () => {
-    const client = defaultCreateExtensionClient(`nimbus-extension-test-${Date.now()}`, {
+    const client = newMcpClient(`nimbus-extension-test-${Date.now()}`, {
       [SERVICE_ID]: { command: "echo-server", args: [], env: {} },
     });
     expect(client).toBeInstanceOf(RealMCPClient);

@@ -4,7 +4,7 @@ import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { mapCanvaDesignToItem } from "./canva-design-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { oauthAccessToken } from "./oauth-access-token.ts";
-import { asRecord } from "./unknown-record.ts";
+import { asRecord, extractArray } from "./unknown-record.ts";
 
 const SERVICE_ID = "canva";
 const CURSOR_PREFIX = "nimbus-canva1:";
@@ -33,11 +33,6 @@ function canvaGet(ctx: SyncContext, token: string, path: string): Promise<FetchO
   });
 }
 
-function extractDesigns(parsed: unknown): unknown[] {
-  const items = asRecord(parsed)?.["items"];
-  return Array.isArray(items) ? items : [];
-}
-
 /** Canva's cursor: the top-level `continuation` field is the opaque token for the next page (absent at the end). */
 function nextContinuation(parsed: unknown): string {
   const c = asRecord(parsed)?.["continuation"];
@@ -49,7 +44,7 @@ function parseCanvaPage(parsed: unknown): {
   hasMore: boolean;
   nextPageCursor: string;
 } {
-  const designs = extractDesigns(parsed);
+  const designs = extractArray(parsed, "items");
   const continuation = nextContinuation(parsed);
   return {
     items: designs,

@@ -1,4 +1,5 @@
 import { cutWithEllipsis } from "../string/cut-text.ts";
+import { lastNameSegment, parseTrimmedIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -12,28 +13,6 @@ export type VertexAiMappedRow = MappedRow<"vertex_ai", "model">;
 
 const TITLE_MAX = 256;
 const BODY_MAX = 512;
-
-/**
- * Parse a `gcloud ai` RFC3339 ISO timestamp string (e.g. `createTime`,
- * `updateTime`) into unix millis, or null if absent/unparseable.
- */
-export function parseIsoMs(raw: unknown): number | null {
-  if (typeof raw !== "string" || raw.trim() === "") {
-    return null;
-  }
-  const ms = Date.parse(raw.trim());
-  return Number.isNaN(ms) ? null : ms;
-}
-
-/**
- * Extract the trailing `<id>` segment of a Vertex AI model resource name
- * (`projects/<p>/locations/<r>/models/<id>`). Returns the input unchanged when
- * it has no `/`.
- */
-function lastNameSegment(name: string): string {
-  const idx = name.lastIndexOf("/");
-  return idx >= 0 ? name.slice(idx + 1) : name;
-}
 
 /** external_id: prefer the resource name; fall back to `<region>/<displayName>`; else "". */
 function deriveExternalId(modelName: string, displayName: string, region: string): string {
@@ -71,8 +50,8 @@ export function mapVertexAiModelToItem(
   const modelName = stringField(row, "name") ?? "";
   const displayName = stringField(row, "displayName") ?? "";
   const versionId = stringField(row, "versionId");
-  const createTime = parseIsoMs(row["createTime"]);
-  const updateTime = parseIsoMs(row["updateTime"]);
+  const createTime = parseTrimmedIsoMs(row["createTime"]);
+  const updateTime = parseTrimmedIsoMs(row["updateTime"]);
 
   const externalId = deriveExternalId(modelName, displayName, ctx.region);
   if (externalId === "") {

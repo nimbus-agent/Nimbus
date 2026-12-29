@@ -6,7 +6,7 @@ import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapArgocdApplicationToItem } from "./argocd-application-mapping.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
-import { asRecord } from "./unknown-record.ts";
+import { extractArray } from "./unknown-record.ts";
 
 const SERVICE_ID = "argocd";
 const CURSOR_PREFIX = "nimbus-argocd1:";
@@ -31,11 +31,6 @@ async function loadCreds(ctx: SyncContext): Promise<ArgocdCreds | null> {
   return { url: trimTrailingSlash(url), token };
 }
 
-function extractApplications(parsed: unknown): unknown[] {
-  const items = asRecord(parsed)?.["items"];
-  return Array.isArray(items) ? items : [];
-}
-
 export function createArgocdSyncable(options: ArgocdSyncableOptions): Syncable {
   return {
     serviceId: SERVICE_ID,
@@ -57,7 +52,7 @@ export function createArgocdSyncable(options: ArgocdSyncableOptions): Syncable {
       }
 
       const now = Date.now();
-      const upserted = upsertMapped(ctx, extractApplications(outcome.parsed), (raw) =>
+      const upserted = upsertMapped(ctx, extractArray(outcome.parsed, "items"), (raw) =>
         mapArgocdApplicationToItem(raw, { baseUrl: creds.url, syncedAt: now }),
       );
 

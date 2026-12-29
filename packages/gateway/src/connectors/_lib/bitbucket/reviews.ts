@@ -2,6 +2,7 @@ import { itemPrimaryKey } from "../../../index/item-key.ts";
 import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
 import type { SyncContext } from "../../../sync/types.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
+import { firstTimeOf } from "../field-helpers.ts";
 import { bitbucketPrExternalId, normalizeBitbucketUserUuid } from "./pr-upsert.ts";
 
 /**
@@ -61,14 +62,6 @@ function whoIs(ctx: SyncContext, raw: unknown): Who {
   };
 }
 
-function timeOf(rec: Record<string, unknown>, keys: readonly string[], fallback: number): number {
-  for (const k of keys) {
-    const t = Date.parse(stringField(rec, k) ?? "");
-    if (Number.isFinite(t)) return t;
-  }
-  return fallback;
-}
-
 function htmlHref(rec: Record<string, unknown>): string | undefined {
   const html = asRecord(asRecord(rec["links"])?.["html"]);
   return html === undefined ? undefined : stringField(html, "href");
@@ -98,7 +91,7 @@ export function upsertReviewerState(
     body: "",
     url: prUrl ?? null,
     canonicalUrl: prUrl ?? null,
-    modifiedAt: timeOf(participant, ["participated_on"], now),
+    modifiedAt: firstTimeOf(participant, ["participated_on"], now),
     authorId: who.authorId,
     metadata: {
       repo: pr.repo,
@@ -144,7 +137,7 @@ export function upsertComment(
     body: content === undefined ? "" : (stringField(content, "raw") ?? ""),
     url,
     canonicalUrl: url,
-    modifiedAt: timeOf(comment, ["updated_on", "created_on"], now),
+    modifiedAt: firstTimeOf(comment, ["updated_on", "created_on"], now),
     authorId: who.authorId,
     metadata: {
       repo: pr.repo,
