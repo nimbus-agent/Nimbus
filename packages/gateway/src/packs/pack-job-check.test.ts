@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { FEDERATION_PARAMS } from "../fleet/fleet-sweep-support.ts";
 import { FLEET_ELIGIBILITY } from "../ipc/agents-rpc.ts";
 import { checkPackFleetJobs, createPackFleetJobCheck } from "./pack-job-check.ts";
 
@@ -31,9 +30,7 @@ describe("checkPackFleetJobs", () => {
   });
 
   test("refuses federation params, with or without sweep", () => {
-    // The one shared list the fleet runtime also reads, so the two cannot drift.
-    expect(FEDERATION_PARAMS).toEqual(["namespace", "namespaces"]);
-    for (const fed of FEDERATION_PARAMS.map((k) => `${k} = "x"`)) {
+    for (const fed of ['namespace = "x"', 'namespaces = "x"']) {
       for (const sweep of [[], ['sweep = "paths"', "max_subjects = 5"]]) {
         const problems = checkPackFleetJobs(
           job("fed", ['agent = "ownership"', "interval_seconds = 60", fed, ...sweep]),
@@ -106,7 +103,6 @@ describe("checkPackFleetJobs", () => {
     );
     expect(fed).toHaveLength(1);
     expect(fed[0]).toContain("namespace/namespaces are not allowed in a pack job");
-    expect(fed[0]).not.toContain("a sweep stays local");
   });
 
   test("collects problems across jobs", () => {

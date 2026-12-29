@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { NimbusFleetJobToml } from "../config/fleet-toml.ts";
 import { buildFleetDigest } from "./fleet-digest.ts";
-import { setupFleetJobUnion } from "./testing/fleet-digest.test-helpers.ts";
+import { ownershipFindings, setupFleetJobUnion } from "./testing/fleet-digest.test-helpers.ts";
 
 describe("buildFleetDigest assembles the job union", () => {
   const suite = setupFleetJobUnion();
-  const { ghostBase, ghostFindings, catchupFindings, insertBrief } = suite;
+  const { ghostFindings, catchupFindings, insertBrief } = suite;
 
   function job(name: string, agent: string, digestMinDelta = 1): NimbusFleetJobToml {
     return { name, agent, intervalSeconds: 3600, params: {}, digestMinDelta, sweep: null };
@@ -13,32 +13,32 @@ describe("buildFleetDigest assembles the job union", () => {
 
   describe("sweep jobs", () => {
     const SWEEP_JOB: NimbusFleetJobToml = {
-      name: "sym",
-      agent: "ghost",
+      name: "bus",
+      agent: "ownership",
       intervalSeconds: 86_400,
       params: {},
       digestMinDelta: 1,
-      sweep: { kind: "symbols", maxSubjects: 2, pathPrefix: null },
+      sweep: { kind: "paths", maxSubjects: 2, pathPrefix: null },
     };
-    const brief = (subjectKey: string, createdAt: number, peers: string[]): void =>
+    const brief = (subjectKey: string, createdAt: number, owners: string[], files?: number): void =>
       insertBrief({
-        jobId: "sym",
+        jobId: "bus",
         subjectKey,
-        agentMethod: "agents.ghost",
+        agentMethod: "agents.ownership",
         createdAt,
-        findings: ghostFindings(peers),
+        findings: ownershipFindings(owners, files),
       });
 
     test("groups a sweep job into ONE sweeps entry with per-subject outcomes", () => {
-      brief("symbols:a", 100, ["p1"]);
-      brief("symbols:a", 5000, ["p1", "p2"]); // moved
-      brief("symbols:b", 100, ["p1"]);
-      brief("symbols:b", 5000, ["p1"]); // unchanged
+      brief("paths:a", 100, ["p1"]);
+      brief("paths:a", 5000, ["p1", "p2"]); // moved
+      brief("paths:b", 100, ["p1"]);
+      brief("paths:b", 5000, ["p1"]); // unchanged
       for (const k of ["c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n"]) {
-        brief(`symbols:${k}`, 5000, ["p1"]); // first observation
+        brief(`paths:${k}`, 5000, ["p1"]); // first observation
       }
-      suite.store.recordSweepEnumeration("sym", {
-        kind: "symbols",
+      suite.store.recordSweepEnumeration("bus", {
+        kind: "paths",
         subjectsTotal: 40,
         emptyReason: null,
       });
@@ -54,7 +54,7 @@ describe("buildFleetDigest assembles the job union", () => {
       expect(r.notCompared.firstObservation).toEqual([]);
       expect(r.sweeps).toHaveLength(1);
       const s = r.sweeps[0];
-      expect(s?.moved.map((m) => m.subjectKey)).toEqual(["symbols:a"]);
+      expect(s?.moved.map((m) => m.subjectKey)).toEqual(["paths:a"]);
       expect(s?.unchangedCount).toBe(1);
       expect(s?.firstObservationKeys).toHaveLength(12);
       expect(s?.subjectsSweptInWindow).toBe(14);
@@ -63,12 +63,12 @@ describe("buildFleetDigest assembles the job union", () => {
       expect(s?.rotationExceedsRetention).toBe(true);
       expect(s?.noBriefInWindow).toBe(false);
 
-      expect(r.markdown).toContain("## sym (sweep: symbols)");
+      expect(r.markdown).toContain("## bus (sweep: paths)");
       expect(r.markdown).toContain("swept 14 of 40 subjects this window");
       expect(r.markdown).toContain("cannot report movement");
       expect(r.markdown).toContain("First observation: 12");
       expect(r.markdown).toContain("- … and 2 more");
-      expect(r.markdown).toContain("### symbols:a");
+      expect(r.markdown).toContain("### paths:a");
     });
 
     test("a configured sweep with no brief in the window reports noBriefInWindow at JOB level", () => {
@@ -92,9 +92,9 @@ describe("buildFleetDigest assembles the job union", () => {
       insertBrief({
         jobId: "gone",
         subjectKey: "services:checkout",
-        agentMethod: "agents.ghost",
+        agentMethod: "agents.ownership",
         createdAt: 5000,
-        findings: ghostFindings(["p1"]),
+        findings: ownershipFindings(["p1"]),
       });
       const r = buildFleetDigest({
         store: suite.store,
@@ -123,13 +123,13 @@ describe("buildFleetDigest assembles the job union", () => {
       insertBrief({
         jobId: "gone",
         subjectKey: "services:checkout",
-        agentMethod: "agents.ghost",
+        agentMethod: "agents.ownership",
         createdAt: 5000,
-        findings: ghostFindings(["p1"]),
+        findings: ownershipFindings(["p1"]),
       });
       const r = buildFleetDigest({
         store: suite.store,
-        jobs: [job("gone", "ghost")], // configured, but WITHOUT `sweep` any more
+        jobs: [job("gone", "ownership")], // configured, but WITHOUT `sweep` any more
         windowMs: 1000,
         now: 5500,
         retentionDays: 14,
@@ -174,8 +174,8 @@ describe("buildFleetDigest assembles the job union", () => {
     });
 
     test("the same database renders the same bytes twice, keys code-unit sorted", () => {
-      brief("symbols:b", 5000, ["p1"]);
-      brief("symbols:a", 5000, ["p1"]);
+      brief("paths:b", 5000, ["p1"]);
+      brief("paths:a", 5000, ["p1"]);
       const once = buildFleetDigest({
         store: suite.store,
         jobs: [SWEEP_JOB],
@@ -191,7 +191,7 @@ describe("buildFleetDigest assembles the job union", () => {
         retentionDays: 14,
       });
       expect(once.markdown).toBe(twice.markdown);
-      expect(once.sweeps[0]?.firstObservationKeys).toEqual(["symbols:a", "symbols:b"]);
+      expect(once.sweeps[0]?.firstObservationKeys).toEqual(["paths:a", "paths:b"]);
     });
 
     // Fix round 2: the five tests above only ever produce `moved`, plain `unchangedCount` and
@@ -201,47 +201,11 @@ describe("buildFleetDigest assembles the job union", () => {
     // "unchanged_within_threshold" cases above, "a job repointed at a different agent is NOT
     // diffed across shapes", and "both sides unreadable produce TWO notSummarizable entries, one
     // per role").
-    const ghostFindingsWithRanks = (entries: readonly { peerId: string; rank: string }[]): string =>
-      JSON.stringify({
-        ...ghostBase,
-        kind: "ghost",
-        query: { file: "a.ts" },
-        startEntityId: null,
-        findings: entries.map((e) => ({
-          peerId: e.peerId,
-          expert: null,
-          rank: e.rank,
-          context: [],
-          suggestedContact: "",
-        })),
-      });
-
     test("a subject pair whose metric moves below the job's digest_min_delta is unchangedWithinThreshold, not unchanged", () => {
       const thresholdJob: NimbusFleetJobToml = { ...SWEEP_JOB, digestMinDelta: 2 };
-      insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:x",
-        agentMethod: "agents.ghost",
-        createdAt: 100,
-        findings: ghostFindingsWithRanks([
-          { peerId: "p1", rank: "medium" },
-          { peerId: "p2", rank: "medium" },
-        ]),
-      });
-      insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:x",
-        agentMethod: "agents.ghost",
-        createdAt: 5000,
-        // Same peer set (no key churn); one peer's rank moves medium -> high, so rank_medium and
-        // rank_high each shift by magnitude 1 — below this job's digest_min_delta of 2, so BOTH
-        // are suppressed and the pair must read as unchanged-within-threshold, never plain
-        // unchanged (spec's `unchangedCount` / `unchangedWithinThresholdCount` separation).
-        findings: ghostFindingsWithRanks([
-          { peerId: "p1", rank: "high" },
-          { peerId: "p2", rank: "medium" },
-        ]),
-      });
+      // The same owners, and one covered file more: a move of 1, below this job's digest_min_delta of 2.
+      brief("paths:x", 100, ["p1"], 40);
+      brief("paths:x", 5000, ["p1"], 41);
       const r = buildFleetDigest({
         store: suite.store,
         jobs: [thresholdJob],
@@ -257,18 +221,18 @@ describe("buildFleetDigest assembles the job union", () => {
 
     test("a subject pair whose two briefs carry different agent methods is agentChanged, not diffed", () => {
       insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:y",
+        jobId: "bus",
+        subjectKey: "paths:y",
         agentMethod: "agents.catchup",
         createdAt: 100,
         findings: catchupFindings(),
       });
       insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:y",
-        agentMethod: "agents.ghost",
+        jobId: "bus",
+        subjectKey: "paths:y",
+        agentMethod: "agents.ownership",
         createdAt: 5000,
-        findings: ghostFindings(["p1"]),
+        findings: ownershipFindings(["p1"]),
       });
       const r = buildFleetDigest({
         store: suite.store,
@@ -280,30 +244,30 @@ describe("buildFleetDigest assembles the job union", () => {
       const s = r.sweeps[0];
       expect(s?.agentChanged).toEqual([
         {
-          subjectKey: "symbols:y",
+          subjectKey: "paths:y",
           briefId: expect.any(String),
-          reason: "agents.catchup → agents.ghost, not comparable",
+          reason: "agents.catchup → agents.ownership, not comparable",
         },
       ]);
       // NOT in notSummarizable: both briefs read fine, the comparison is what failed (mirrors
       // the job-level "NOT diffed across shapes" test).
       expect(s?.notSummarizable).toEqual([]);
       expect(r.markdown).toContain("Agent changed: 1");
-      expect(r.markdown).toContain("- symbols:y — agents.catchup → agents.ghost, not comparable");
+      expect(r.markdown).toContain("- paths:y — agents.catchup → agents.ownership, not comparable");
     });
 
     test("a subject pair with unreadable findings JSON produces TWO notSummarizable entries, one per role", () => {
       insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:z",
-        agentMethod: "agents.ghost",
+        jobId: "bus",
+        subjectKey: "paths:z",
+        agentMethod: "agents.ownership",
         createdAt: 100,
         findingsJson: "{{{",
       });
       insertBrief({
-        jobId: "sym",
-        subjectKey: "symbols:z",
-        agentMethod: "agents.ghost",
+        jobId: "bus",
+        subjectKey: "paths:z",
+        agentMethod: "agents.ownership",
         createdAt: 5000,
         findingsJson: "}}}",
       });
@@ -318,19 +282,19 @@ describe("buildFleetDigest assembles the job union", () => {
       expect(s?.notSummarizable).toHaveLength(2);
       expect(s?.notSummarizable).toContainEqual(
         expect.objectContaining({
-          subjectKey: "symbols:z",
+          subjectKey: "paths:z",
           reason: expect.stringContaining("(current)"),
         }),
       );
       expect(s?.notSummarizable).toContainEqual(
         expect.objectContaining({
-          subjectKey: "symbols:z",
+          subjectKey: "paths:z",
           reason: expect.stringContaining("(predecessor)"),
         }),
       );
       expect(r.markdown).toContain("Not summarizable: 2");
-      expect(r.markdown).toContain("- symbols:z — unreadable agents.ghost brief (current)");
-      expect(r.markdown).toContain("- symbols:z — unreadable agents.ghost brief (predecessor)");
+      expect(r.markdown).toContain("- paths:z — unreadable agents.ownership brief (current)");
+      expect(r.markdown).toContain("- paths:z — unreadable agents.ownership brief (predecessor)");
     });
   });
 });

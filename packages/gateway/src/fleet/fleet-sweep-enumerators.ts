@@ -105,43 +105,6 @@ export function enumerateServices(
   );
 }
 
-/** `syncCodeSymbolGraph` writes symbol labels as `<name> — <file>`. */
-const SYMBOL_LABEL_SEPARATOR = " — ";
-
-/**
- * DISTINCT symbol labels. A label collision (same name + file across kind or root) is ONE subject —
- * the stated bound in spec § 10; the agent's exact-label lookup briefs one of the colliding entities.
- */
-export function enumerateSymbols(
-  db: Database,
-  param: SweepSubjectParam,
-  pathPrefix: string | null,
-): SweepEnumeration {
-  const rows = db
-    .query(`SELECT DISTINCT label FROM graph_entity WHERE type = 'symbol'`)
-    .all() as ReadonlyArray<{ label: string }>;
-  const subjects: SweepSubject[] = [];
-  for (const { label } of rows) {
-    if (pathPrefix !== null) {
-      const at = label.lastIndexOf(SYMBOL_LABEL_SEPARATOR);
-      // A label with no separator has no file part to match. `syncCodeSymbolGraph` is the ONLY
-      // writer of `symbol` entities and always writes the separator, so this arm is not reachable
-      // from production data; if it ever is, EXCLUDING the symbol from a path-filtered sweep is the
-      // honest answer. Falling back to the whole label would match the symbol NAME against a path
-      // prefix and admit a symbol whose file is unknown.
-      const file = at === -1 ? "" : label.slice(at + SYMBOL_LABEL_SEPARATOR.length);
-      if (!file.startsWith(pathPrefix)) continue;
-    }
-    subjects.push({ key: `symbols:${label}`, params: { [param]: label } });
-  }
-  return finish(
-    subjects,
-    rows.length === 0
-      ? "no code symbols are indexed (enable code_index on a [[filesystem.roots]] entry)"
-      : `no code symbol's file lies under path_prefix "${pathPrefix ?? ""}"`,
-  );
-}
-
 /**
  * Consolidated terms the mapping lets a reader see (spec § 7: a hidden term would brief as a miss);
  * the param is `display_term`, which the agent normalises to `term_key`.
@@ -177,8 +140,6 @@ export function buildFleetSweepEnumerate(src: SweepSources): FleetSweepEnumerate
         return enumeratePaths(src.db, src.roots(), req.param, req.pathPrefix);
       case "services":
         return enumerateServices(src.serviceIds(), req.param);
-      case "symbols":
-        return enumerateSymbols(src.db, req.param, req.pathPrefix);
       case "terms":
         return enumerateTerms(src.db, req.param, src.mapping());
       default: {

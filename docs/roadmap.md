@@ -33,7 +33,8 @@ Phases are thematic, not calendar-bound. A phase begins when its dependencies ar
 > [First-Run & Time-to-Wow](#first-run--time-to-wow-near-term-initiative) except screenshot-worthy output.
 > 2026-09-17 — **fleet subject enumeration (PR 2b) has shipped**, closing the
 > Overnight Agent Fleets row: a `[[fleet.job]]` can now sweep `paths`/`services`/`symbols`/`terms`
-> across a bounded, rotating window instead of naming exactly one subject (schema **V63**); detail
+> (`symbols` until 2026-12-29) across a bounded, rotating window instead of naming exactly one
+> subject (schema **V63**); detail
 > in [§ Spine S2](#spine-s2) under Overnight sub-agent fleets. 2026-09-11 — **Spine S2 (Local Compute Fleet) has shipped all six of its capabilities**, and the delivered plans and specs under `docs/superpowers/` have been pruned from `HEAD` now that they are. Runtime tool generation closed out on 2026-09-10 at PR 3 of 3 (persistence — `nimbus tool save`, invariants **I39**/**I40**, static **D29**, schema **V61**), following the fleet change digest on 2026-09-08 (`nimbus fleet digest`). The durable design of all six now lives in [`architecture.md` § Spine S2 Subsystems](./architecture.md#spine-s2-subsystems) rather than in the specs — the invariant rationale stays in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md) and the command surface in [`cli-reference.md`](./cli-reference.md). **Read the S2 row in [§ Spine S2](#spine-s2) for what did NOT ship** — agent-initiated tool proposal, `negotiate` as a fleet job, the computer-use `screen` lane, and per-OS idle measurement on Linux, where admission is power-only and every run row discloses it. (Fleet subject enumeration was also named here as unshipped; it shipped 2026-09-17 — see above.)
 >
 > **2026-09-07 — overnight sub-agent fleets shipped, PR 1 of 2.** (`nimbus fleet`, invariant **I38** + static **D28**, schema **V60**, default-off `[fleet]`). Standing, owner-configured agent jobs run on idle local hardware behind a new `HostActivity` PAL probe, and I38 pins an unattended run's synthesis to a LOCAL model unless `[fleet] allow_remote` and a per-run budget both cover the call. **Read the S2 row in [§ Spine S2](#spine-s2) for what did NOT ship** — subject enumeration, the change/threshold digest, `negotiate` (classified `deferred`, not eligible), and per-OS idle measurement on Linux, where admission is power-only and every run row discloses it. (Both subject enumeration and the digest have since shipped — PR 2a 2026-09-08, PR 2b 2026-09-17 — see [§ Spine S2](#spine-s2).) Also in that delivery: `[embedding] pause_on_battery` finally got the consumer it never had, which is a real behaviour change for laptop users and is documented for them in [`cli/configuration.md`](./cli/configuration.md#configuration-file).
@@ -1481,7 +1482,8 @@ multimodal row, and *User MCP servers that actually run*, which shipped inside t
   same-named function/type or a same-named file under two roots to ONE subject, which the agent's
   own exact-match lookup then resolves to one colliding entity. (Corrected 2026-12-28: the two agents
   now read a label as the file its symbol is in, and such a sweep reports nothing, since both speak only of
-  teammates and a sweep asks none.) `nimbus fleet digest` groups every
+  teammates and a sweep asks none. Removed 2026-12-29 for that reason: `sweep = "symbols"` is refused, and three
+  kinds remain.) `nimbus fleet digest` groups every
   sweep job into one section — a coverage line, moved subjects in full, and unchanged /
   first-observation / not-summarizable / agent-changed counts — disclosing rather than preventing
   the case where a rotation longer than retention cannot report movement. `nimbus fleet list` /

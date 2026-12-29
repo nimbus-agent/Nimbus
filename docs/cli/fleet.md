@@ -254,44 +254,43 @@ run:
 name             = "bus-factor"
 agent            = "ownership"
 interval_seconds = 86400
-sweep            = "paths"       # "paths" | "services" | "symbols" | "terms"
+sweep            = "paths"       # "paths" | "services" | "terms"
 max_subjects     = 200           # REQUIRED when `sweep` is set; integer 1..500
-path_prefix      = "packages/"   # optional; "paths"/"symbols" only
+path_prefix      = "packages/"   # optional; "paths" only
 ```
 
 `sweep`, `max_subjects` and `path_prefix` join the reserved keys, so they never reach the agent as
 a parameter. **Refused, never clamped or silently dropped, naming the job and the reason:**
 
-- `sweep` names a kind the agent does not accept — including every not-enumerable agent (`why`,
-  `expert`, `impact`, `catchup`, `decisions`, `standup`, `huddle`, `janitor`; see the enumerator
-  table below).
+- `sweep` names a kind the agent does not accept — including every agent that cannot be swept (`why`,
+  `expert`, `impact`, `catchup`, `decisions`, `standup`, `huddle`, `janitor`, `ghost`, `conflicts`;
+  see the enumerator table below).
+- `sweep = "symbols"`, a kind that `ghost` and `conflicts` took until 2026-12-29. Both report on
+  teammates only and a sweep asks none, so such a job never found anything. Give the job one `file`
+  instead, and a `namespace` to ask in that one only.
 - `sweep` is set and the job ALSO sets the parameter that kind supplies (`path`, `service`,
-  `file`, `term`) — two sources for one subject.
+  `term`) — two sources for one subject.
 - `sweep` is set and `max_subjects` is absent, non-integer, `< 1`, or `> 500`.
 - `max_subjects` or `path_prefix` is set without `sweep`.
 - `path_prefix` is set on `services`/`terms` (neither accepts it), or is the empty string (every
   path starts with `""`, so an empty prefix would silently mean "no narrowing"; whitespace is
   kept verbatim — a path may legally contain spaces, so it is never trimmed).
-- `sweep` is combined with `namespace`/`namespaces` on `ghost`/`conflicts` — those fan out to
-  paired peers, and a sweep would multiply federated calls under the owner's identity; a sweep
-  stays local.
 
-**The four kinds and what they enumerate:**
+A sweep stays on this machine: no agent that asks paired teammates can be swept, since it would ask
+them about every subject under the owner's identity.
+
+**The three kinds and what they enumerate:**
 
 | `sweep` | Source | Eligible agents | `path_prefix` |
 |---|---|---|---|
 | `paths` | the ownership pass's own indexed files/directories (git-aware roots only) | `ownership` | yes |
 | `services` | configured `[ci.service.<id>]` / `[metrics.dora.<id>]` ids | `oncall`, `changelog`, `ownership` | no |
-| `symbols` | distinct code-symbol labels from the filesystem symbol graph | `ghost`, `conflicts` | yes |
 | `terms` | consolidated glossary terms | `glossary` | no |
 
-`ownership` accepts both `paths` and `services`; a job picks one. A `symbols` sweep of `ghost` or
-`conflicts` is accepted but reports nothing: a sweep stays local, and both speak only of teammates.
-Give such a job one `file` instead, and a `namespace` to ask in that one only. A same-named function/type in one file, or the
-same file indexed under two roots, share one label and enumerate as ONE subject (a stated bound — see
-[`architecture.md` § Spine S2 Subsystems](../architecture.md#spine-s2-subsystems)). `janitor`
-cannot be swept: its subject is free text probed for mentions, and the index holds no resource
-inventory to enumerate one from.
+`ownership` accepts both `paths` and `services`; a job picks one. `janitor` cannot be swept: its
+subject is free text probed for mentions, and the index holds no resource inventory to enumerate one
+from. The reason for each of the others is in
+[`architecture.md` § Spine S2 Subsystems](../architecture.md#spine-s2-subsystems).
 
 **Eligible agents** (14 of the 18 served `agents.*` methods): `catchup`, `standup`, `oncall`,
 `changelog`, `huddle`, `glossary`, `decisions`, `ownership`, `why`, `ghost`, `conflicts`, `impact`,

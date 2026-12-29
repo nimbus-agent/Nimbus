@@ -7,15 +7,11 @@ import {
   parseNimbusTomlFleetJobs,
 } from "../config/fleet-toml.ts";
 import type { PackJobChecker } from "../config/pack-settable.ts";
-import { FEDERATION_PARAMS, validateFleetSweepJobs } from "../fleet/fleet-sweep-support.ts";
+import { validateFleetSweepJobs } from "../fleet/fleet-sweep-support.ts";
 import { resolveFleetAgentMethod } from "../ipc/agents-rpc.ts";
 
-function withoutFederation(job: NimbusFleetJobToml): NimbusFleetJobToml {
-  const params = Object.fromEntries(
-    Object.entries(job.params).filter(([k]) => !FEDERATION_PARAMS.includes(k)),
-  );
-  return { ...job, params };
-}
+/** The job params that name spaces to ask teammates in. */
+const FEDERATION_PARAMS: readonly string[] = ["namespace", "namespaces"];
 
 /** The fleet functions the check reads; injectable so a test can reach the rethrow paths. */
 export type PackJobCheckDeps = {
@@ -46,7 +42,7 @@ function problemsForJob(job: NimbusFleetJobToml, deps: PackJobCheckDeps): string
     return problems;
   }
   try {
-    deps.validateSweeps([withoutFederation(job)]);
+    deps.validateSweeps([job]);
   } catch (err) {
     problems.push(configProblem(err));
   }

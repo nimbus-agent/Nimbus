@@ -12,7 +12,7 @@ import type { EgressSourceType } from "./egress-source-type.ts";
  * outbound peer traffic inside a local-looking record. The row is written before the run, so it says
  * that peers may be asked: a question that stays local (I36) is marked the same.
  */
-const FEDERATION_TOUCHING: ReadonlySet<string> = new Set([
+export const ASKS_TEAMMATES: ReadonlySet<string> = new Set([
   "agents.conflicts",
   "agents.ghost",
   "agents.huddle",
@@ -55,7 +55,7 @@ export function recordAgentBriefEgress(
     timestamp: args.now,
     sourceType: args.sourceType,
     sourceId: args.clientId,
-    destination: FEDERATION_TOUCHING.has(args.method)
+    destination: ASKS_TEAMMATES.has(args.method)
       ? `${args.sourceType}+federation`
       : args.sourceType,
     method: args.method,
