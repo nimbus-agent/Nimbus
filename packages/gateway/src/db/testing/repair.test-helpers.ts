@@ -48,7 +48,10 @@ export function buildMinimalDb(): Database {
       action_type TEXT NOT NULL,
       hitl_status TEXT NOT NULL,
       action_json TEXT NOT NULL,
-      timestamp   INTEGER NOT NULL
+      timestamp   INTEGER NOT NULL,
+      row_hash    TEXT,
+      prev_hash   TEXT,
+      session_id  TEXT
     );
 
     -- item_fts as a NON-fts5 table so the integrity-check INSERT throws

@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
+import { appendAuditEntry } from "../../../src/db/audit-chain.ts";
+import { verifyAuditChain } from "../../../src/db/audit-verify.ts";
 import { formatRepairReport, repairIndex } from "../../../src/db/repair.ts";
 import { verifyIndex } from "../../../src/db/verify.ts";
 import { LocalIndex } from "../../../src/index/local-index.ts";
@@ -104,6 +106,29 @@ describe("repairIndex — audit log entry", () => {
     const parsed = JSON.parse(rows[0]?.action_json ?? "{}") as { outcomes: unknown[] };
     expect(parsed.outcomes).toBeDefined();
     expect(Array.isArray(parsed.outcomes)).toBe(true);
+    db.close();
+  });
+});
+
+describe("repairIndex — audit chain", () => {
+  // The entry was written without its hashes: `nimbus audit verify` failed at it for good after every repair.
+  test("a repair is a link of the chain, and so is what comes after it", () => {
+    const db = makeDb();
+    const entry = { hitlStatus: "approved", actionJson: "{}", timestamp: 1 };
+    appendAuditEntry(db, { ...entry, actionType: "before" });
+    db.run("INSERT INTO sync_state (connector_id) VALUES ('ghost')");
+    repairIndex(db, LocalIndex.SCHEMA_VERSION);
+    appendAuditEntry(db, { ...entry, actionType: "after" });
+
+    expect(db.query("SELECT action_type FROM audit_log ORDER BY id").values().flat()).toEqual([
+      "before",
+      "db.repair",
+      "after",
+    ]);
+    expect(verifyAuditChain(new LocalIndex(db), { fromId: 0 })).toMatchObject({
+      ok: true,
+      verifiedRows: 3,
+    });
     db.close();
   });
 });
