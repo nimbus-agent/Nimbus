@@ -28,7 +28,7 @@ GETTING STARTED
   nimbus wow [flags]        Guided tour of the index, ending on proof of what left your machine
   nimbus demo [--no-tour|stop|reset]  Try Nimbus on a synthetic org in an isolated demo root
   nimbus start [--no-wizard] Start gateway (background); omit first-run hint with --no-wizard
-  nimbus stop               Stop gateway
+  nimbus stop [--force]     Stop gateway. Refused while an approved infrastructure change runs; --force ends that change
   nimbus status [--verbose] [--drift] [--json]   Ping gateway; --verbose adds health + index metrics
   nimbus doctor             Bun version, data dir, Linux vault (secret-tool), gateway state + IPC
   nimbus update             Check for a newer Nimbus release (in-place install not yet supported)

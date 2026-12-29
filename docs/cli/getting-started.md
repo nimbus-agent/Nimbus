@@ -89,7 +89,7 @@ Two behaviours worth knowing:
   - this command could not start the Gateway again (its vault key comes from systemd, or the `[vault]` table cannot be read);
   - the running Gateway does not answer: it is left as it is, and no second one is started. Try again, or run `nimbus stop && nimbus start`.
 
-  Answering no also exits `3`, and the next `nimbus init` asks again.
+  Answering no also exits `3`, and the next `nimbus init` asks again. So does a restart that the Gateway refuses because an approved infrastructure change runs (see [`nimbus stop`](./gateway.md#nimbus-stop)): nothing is restarted.
 - **The config edit is the durable half of the work** and survives every failure above — a second `nimbus init` after fixing the Gateway will not duplicate it. What does *not* survive is the pretence that the command succeeded: a run that indexed nothing exits non-zero and never prints a next step it cannot back up.
 
 `NIMBUS_CONFIG_DIR` overrides the config directory this command writes to (the Gateway honours the same variable). It moves the config directory only — never the data directory.

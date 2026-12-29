@@ -27,9 +27,16 @@ Stop the running Gateway process.
 
 ```bash
 nimbus stop
+nimbus stop --force             # Stop even while an approved infrastructure change runs
 ```
 
-`nimbus stop` signals the pid in `gateway.json` only after checking that the pid is alive and is a Nimbus gateway: its executable is `nimbus-gateway` (`.exe`), `bun` (a gateway run from source), or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that is set. It looks the pid up with `tasklist` on Windows, `/proc/<pid>/comm` on Linux and `ps` on macOS. A pid that has exited, or that now belongs to another program (the OS reuses pids after a crash or a reboot), is not signalled: `nimbus stop` says so and removes the stale state file. If the lookup itself fails, nothing is signalled and the state file is kept; end the pid yourself if the gateway is still running. After signalling a gateway it waits up to 10 s for that pid to exit (or to belong to another program) and only then removes the state file and prints `Gateway stopped`: the desktop app and its installer replace the gateway's files once a stop has finished. A gateway still running after 10 s keeps its state file, and `nimbus stop` says so and exits `1`. The exit code is `0` in every other case.
+`nimbus stop` asks the Gateway to stop. The Gateway then ends its connector processes, closes the index, removes its state file and exits by itself, on Windows too. `Gateway stopped` is printed only once that process is gone: the desktop app and its installer replace the gateway's files next.
+
+**An approved infrastructure change is not cut off.** While one runs, the Gateway refuses to stop and goes on working. `nimbus stop` names the change and the time it started, and exits `3`; run it again when the change is done. The changes are a Terraform apply, destroy or refresh-only apply, a CloudFormation deploy, and a Kubernetes manifest apply, rollout restart, scale or pod delete. `nimbus stop --force` stops all the same: the change gets five seconds to finish by itself and is then ended, which can leave the infrastructure partly changed, so check the result before you run it again.
+
+Nothing else refuses a stop. A sync, a scheduled workflow or another approved write that is still running is waited for, and an approval that is still open is declined. A Gateway that is still there after 10 s (23 s when `--force` ends a change) is ended by a signal, and so is one that gives no answer within 5 s: it hangs, is still starting, or is older than this command.
+
+Only the pid in `gateway.json` is asked and signalled, and only after checking that it is alive and is a Nimbus gateway: its executable is `nimbus-gateway` (`.exe`), `bun` (a gateway run from source), or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that is set. It looks the pid up with `tasklist` on Windows, `/proc/<pid>/comm` on Linux and `ps` on macOS. A pid that has exited, or that now belongs to another program (the OS reuses pids after a crash or a reboot), is left alone: `nimbus stop` says so and removes the stale state file. If the lookup itself fails, nothing is signalled and the state file is kept; end the pid yourself if the gateway is still running. A gateway still running 2 s after the signal keeps its state file, and `nimbus stop` says so and exits `1`. In every other case the exit code is `0`.
 
 ---
 
@@ -336,7 +343,7 @@ Check for a Nimbus software update, and install it where the CLI can.
 2. Prompt, unless `--yes`.
 3. Download that release's `SHA256SUMS`, `SHA256SUMS.sig` and `install.sh` / `install.ps1`, each capped at 1 MiB and 30 s.
 4. Verify `SHA256SUMS.sig`: an Ed25519 signature by the updater key over that tag and `SHA256SUMS`, so another release's checksums cannot be replayed. Then require the script to match exactly one `SHA256SUMS` line.
-5. Stop a running gateway and wait up to 20 s for it to exit. Only a pid that is the gateway counts: a stale `gateway.json` whose pid now belongs to another process is ignored, and a pid whose image cannot be read stops the update before anything is stopped.
+5. Stop a running gateway and wait up to 20 s for it to exit. One that refuses, because an approved infrastructure change runs (see [`nimbus stop`](#nimbus-stop)), ends the update with nothing installed. Only a pid that is the gateway counts: a stale `gateway.json` whose pid now belongs to another process is ignored, and a pid whose image cannot be read stops the update before anything is stopped.
 6. Run the script with `--from-release <version> --yes --checksums-file <the verified SHA256SUMS>` (Windows: Windows PowerShell 5.1, `-FromRelease … -Yes -ChecksumsFile …`), so it checks the archive against the same verified file and fetches no other copy.
 7. Start the gateway again with the new binary, if it was running.
 

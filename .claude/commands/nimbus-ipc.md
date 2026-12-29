@@ -197,6 +197,7 @@ Read methods never mutate data. The LAN allowlist admits them (except `index.dem
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
 | `gateway.restartCheck` | request | `nimbus init`'s question before a restart: folder loaded, approvals waiting, tasks running, desktop app connected; `cli`/`ui` only, LAN-forbidden |
+| `gateway.stop` | request | `nimbus stop`: the gateway ends in order. Params: `pid` (must be this gateway's), `force`. Returns `{ stopping, changes: [{ what, startedAt }] }`; refused (`stopping: false`) while an approved infrastructure change runs, unless `force`; `cli`/`ui` only, LAN-forbidden, not on the Tauri allowlist |
 | `index.demoSymbol` | request | `nimbus init`'s `file:line` hint from this machine's index; LAN-forbidden |
 | `index.reembed` | request | Selectively re-embed items to a target model. Returns `{ jobId }`; emits `index.reembedProgress` / `index.reembedDone` / `index.reembedError` notifications. CLI-only — NOT in Tauri allowlist; NOT LAN-callable (T6 PR 3). |
 | `index.reembedCancel` | request | Cancel an in-flight reembed job by `{ jobId }`. Returns `{ cancelled: boolean }`. |

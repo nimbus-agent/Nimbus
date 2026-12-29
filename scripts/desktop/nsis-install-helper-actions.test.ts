@@ -235,7 +235,7 @@ try { Stop-NimbusProcesses -WatchDirs @(${q(dir)}) -CliCandidates @(${q(join(dir
 ConvertTo-Json -Compress -InputObject @($said)`,
         );
         expect(out).toEqual([
-          `${REFUSED_LINE} The Nimbus app was closed, but Nimbus itself was not stopped and goes on with the change. Run this again when it is done.`,
+          `${REFUSED_LINE} The Nimbus app was closed, but Nimbus itself was not stopped and goes on with the change. Run this again when it is done`,
         ]);
         expect(running.exitCode).toBeNull();
       } finally {

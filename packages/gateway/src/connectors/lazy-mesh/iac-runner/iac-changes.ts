@@ -1,6 +1,6 @@
 // packages/gateway/src/connectors/lazy-mesh/iac-runner/iac-changes.ts
 // The approved infrastructure changes the runner is carrying out. A plain `nimbus stop` is refused while
-// one runs (`shutdown/gateway-shutdown.ts`): ended half way, it can leave the infrastructure partly changed.
+// one runs (`gateway-main/gateway-shutdown.ts`): ended half way, it can leave the infrastructure partly changed.
 
 /**
  * The runner's tools that change infrastructure, as a person reads them. Two writes are missing on
