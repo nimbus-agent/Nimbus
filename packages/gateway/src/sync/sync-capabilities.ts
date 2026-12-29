@@ -72,47 +72,12 @@ import {
   type RepoFileSyncCapabilities,
   refusingRepoFileSyncCapabilities,
 } from "./repo-file-capabilities.ts";
+import { grantsFor } from "./shared-credential-grants.ts";
 
 /**
  * What a syncable may reach, in place of the raw `vault` and `db` handles. Each capability is bound to
  * ONE service by the gateway: a caller-supplied id would make `getSecret` a vault handle with extra steps.
  */
-
-/**
- * The ONLY cross-service credential reads in the codebase, enumerated rather than inferred: a named,
- * checked grant, so a NEW one is a deliberate edit here. `isConnectorConfigured`'s
- * DERIVED_CONFIGURED_CHECKS encodes the same relationships for I29's egress gating.
- */
-export const SHARED_CREDENTIAL_GRANTS = {
-  bigquery: ["gcp"],
-  cloud_logging: ["gcp"],
-  vertex_ai: ["gcp"],
-  github_actions: ["github"],
-  github_billing: ["github"],
-  supply_chain: ["github"],
-  gitlab_billing: ["gitlab"],
-  bitbucket_billing: ["bitbucket"],
-  jenkins_billing: ["jenkins"],
-  aws_billing: ["aws"],
-  aws_access: ["aws"],
-  azure_billing: ["azure"],
-  gcp_billing: ["gcp"],
-  bigquery_jobs: ["gcp"],
-  snowflake_usage: ["snowflake"],
-  databricks_usage: ["databricks"],
-  athena: ["aws"],
-  cloudwatch: ["aws"],
-  sagemaker: ["aws"],
-  aws: ["aws"],
-} as const satisfies Partial<Record<ConnectorServiceId, readonly ConnectorServiceId[]>>;
-
-function grantsFor(serviceId: ConnectorServiceId): readonly ConnectorServiceId[] {
-  return (
-    (
-      SHARED_CREDENTIAL_GRANTS as Partial<Record<ConnectorServiceId, readonly ConnectorServiceId[]>>
-    )[serviceId] ?? []
-  );
-}
 
 export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServiceId>
   extends CiRunSyncCapabilities,
@@ -318,7 +283,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       if (!grantsFor(serviceId).includes(family)) {
         throw new Error(
           `${serviceId} has no shared-credential grant for "${family}". Add one to ` +
-            "SHARED_CREDENTIAL_GRANTS in sync/sync-capabilities.ts if that is intended.",
+            "SHARED_CREDENTIAL_GRANTS in sync/shared-credential-grants.ts if that is intended.",
         );
       }
       return readConnectorSecret(deps.vault, family, keyName);

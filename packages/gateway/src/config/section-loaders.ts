@@ -20,6 +20,7 @@ import { loadNimbusIndexFromConfigDir } from "./index-toml.ts";
 import { loadNimbusMcpSinkFromConfigDir } from "./mcp-sink-toml.ts";
 import { loadNimbusMemoryFromConfigDir } from "./memory-toml.ts";
 import { loadNimbusMondayFromConfigDir } from "./monday-toml.ts";
+import { loadNimbusMonitoringFromConfigDir } from "./monitoring-toml.ts";
 import {
   loadNimbusAgentsFromConfigDir,
   loadNimbusAuditFromConfigDir,
@@ -108,6 +109,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   incident: loadNimbusIncidentFromConfigDir,
   "incident.expect": loadNimbusIncidentPredictFromConfigDir,
   "incident.scribe": loadNimbusIncidentScribeFromConfigDir,
+  monitoring: loadNimbusMonitoringFromConfigDir,
   index: loadNimbusIndexFromConfigDir,
   lan: loadNimbusLanFromConfigDir,
   llm: loadNimbusLlmFromConfigDir,
