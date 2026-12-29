@@ -3,7 +3,13 @@
 
 import type { SyncContext } from "../../sync/types.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../nimbus-json-cursor.ts";
-import { advanceEpisodes, CONTINUE_MS, type Episode } from "./alert-episodes.ts";
+import {
+  type AlertSeries,
+  advanceEpisodes,
+  CONTINUE_MS,
+  type Episode,
+  type StoredEpisode,
+} from "./alert-episodes.ts";
 import { capNewEpisodes } from "./alert-item.ts";
 import type { FiringAlert } from "./firing-alerts.ts";
 import { storeAlerts } from "./store-alerts.ts";
@@ -30,6 +36,24 @@ export function cursorOf(prefix: string, { alertsRead, leftSome }: FiringMarks):
   });
 }
 
+/**
+ * One whose beginning the tool does not say, and that was still open at the last look, never stopped as far as
+ * anybody can tell, however long ago that was: it fires since then.
+ */
+function seriesOf(a: FiringAlert, open: ReadonlyMap<string, StoredEpisode>, nowMs: number) {
+  const before = a.sinceKnown ? undefined : open.get(a.keyHash);
+  if (before === undefined) return a.series;
+  const count = a.series.points.at(-1)?.[1] ?? 1;
+  const points: AlertSeries["points"] =
+    before.lastSeenAtMs < nowMs
+      ? [
+          [before.lastSeenAtMs, count],
+          [nowMs, count],
+        ]
+      : [[Math.max(before.openedAtMs, nowMs), count]];
+  return { key: a.series.key, points, unbroken: true as const };
+}
+
 /** `firing` is everything that fires at `nowMs`, the tool's own clock, with one entry per alert. */
 export function storeFiringAlerts(
   ctx: SyncContext,
@@ -43,10 +67,12 @@ export function storeFiringAlerts(
   const { firing, marks, nowMs } = input;
   // One that was gone for longer than `CONTINUE_MS` and has the same beginning is still the same alert.
   const sinceByKey = new Map(firing.map((a) => [a.keyHash, a.sinceMs - 1]));
+  const stored = ctx.alertEpisodes(nowMs - CONTINUE_MS, sinceByKey);
+  const open = new Map(stored.filter((e) => e.status === "open").map((e) => [e.keyHash, e]));
   const { kept, left } = capNewEpisodes(
     advanceEpisodes({
-      stored: ctx.alertEpisodes(nowMs - CONTINUE_MS, sinceByKey),
-      seen: firing.map((a) => a.series),
+      stored,
+      seen: firing.map((a) => seriesOf(a, open, nowMs)),
       fromMs: nowMs,
       nowMs,
     }),
@@ -63,10 +89,12 @@ export function storeFiringAlerts(
     service,
     kept.map((episode) => {
       const now = episode.status === "open" ? listed.get(episode.keyHash) : undefined;
+      const told = now?.muted === "unknown" ? undefined : now?.muted;
       return {
         episode,
         summary: now?.summary,
-        muted: now?.muted ?? episode.previous?.muted ?? "no",
+        // What the tool cannot say now leaves what it said before.
+        muted: told ?? episode.previous?.muted ?? now?.muted ?? "no",
         baseline: isBaseline(episode),
       };
     }),

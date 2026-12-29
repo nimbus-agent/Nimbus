@@ -96,6 +96,13 @@ describe("what alerts", () => {
     ]);
   });
 
+  test("not a draft, which tells nobody; it is still a monitor", () => {
+    const draft = monitor({ draft_status: "draft" });
+    expect(firing([draft])).toEqual([]);
+    expect(parseMonitorPage(JSON.stringify([draft]))?.monitors).toHaveLength(1);
+    expect(firing([monitor({ draft_status: "published" })])).toHaveLength(1);
+  });
+
   test("not a warning, no data, or a group that is fine again", () => {
     const states = ["OK", "Warn", "No Data", "Skipped", "Ignored", "Unknown"];
     const all = Object.fromEntries(states.map((s, i) => [`host:${String(i)}`, group(s, at(1))]));

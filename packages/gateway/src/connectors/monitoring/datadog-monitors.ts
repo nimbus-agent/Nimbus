@@ -67,6 +67,8 @@ function groupOf(name: string, state: unknown): AlertingGroup {
 }
 
 function alertingGroups(raw: Readonly<Record<string, unknown>>): AlertingGroup[] {
+  // A draft tells nobody.
+  if (raw["draft_status"] === "draft") return [];
   const state = raw["state"];
   const groups = isRecord(state) && isRecord(state["groups"]) ? state["groups"] : {};
   const alerting = Object.entries(groups)

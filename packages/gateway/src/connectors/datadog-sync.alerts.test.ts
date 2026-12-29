@@ -84,6 +84,15 @@ describe("a monitor that alerts", () => {
   });
 });
 
+test("a muted alert stays muted while the downtimes cannot be read", async () => {
+  const w = await looking();
+  w.monitors = [down(-1, { muted: [G] })];
+  await w.run(0);
+  w.override = (u) => (pageOf(u) === null ? new Response("", { status: 500 }) : undefined);
+  await w.run(2);
+  expect(w.alerts()[0]?.meta).toMatchObject({ muted: "yes", last_seen_ms: t(2) });
+});
+
 describe("the first read", () => {
   const all = [
     down(-10),

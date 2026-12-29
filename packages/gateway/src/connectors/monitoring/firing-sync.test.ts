@@ -108,3 +108,61 @@ test("the marks go through the cursor; a cursor of before is a first read", () =
   expect(marksOf(null, P)).toEqual(NEW);
   expect(marksOf("something else", P)).toEqual(NEW);
 });
+
+describe("no beginning, and a long pause", () => {
+  const HOURS = 60 * MIN;
+
+  test("one that is still listed is the same alert, left out at the first read or not", () => {
+    for (const marks of [NEW, READ]) {
+      const { ctx, metas } = world();
+      storeFiringAlerts(ctx, "grafana", { firing: [firing(null, T)], marks, nowMs: T });
+      for (const nowMs of [T + 2 * HOURS, T + 10 * HOURS]) {
+        storeFiringAlerts(ctx, "grafana", { firing: [firing(null, nowMs)], marks: READ, nowMs });
+      }
+      expect(metas()).toHaveLength(1);
+      expect(metas()[0]).toMatchObject({
+        status: "open",
+        opened_at_ms: T,
+        last_seen_ms: T + 10 * HOURS,
+        baseline: marks === NEW,
+      });
+    }
+  });
+
+  test("one that was seen to be over is a new alert", () => {
+    const { ctx, metas } = world();
+    const look = (nowMs: number, alerts: FiringAlert[]) =>
+      storeFiringAlerts(ctx, "grafana", { firing: alerts, marks: READ, nowMs });
+    look(T, [firing(null, T)]);
+    look(T + 15 * MIN, []);
+    look(T + 2 * HOURS, [firing(null, T + 2 * HOURS)]);
+    expect(metas().map((m) => [m["status"], m["opened_at_ms"]])).toEqual([
+      ["closed", T],
+      ["open", T + 2 * HOURS],
+    ]);
+  });
+
+  test("a clock that was ahead makes no second alert", () => {
+    const { ctx, metas } = world();
+    for (const nowMs of [T, T - 2 * MIN]) {
+      storeFiringAlerts(ctx, "grafana", { firing: [firing(null, nowMs)], marks: READ, nowMs });
+    }
+    expect(metas()).toHaveLength(1);
+    expect(metas()[0]?.["status"]).toBe("open");
+  });
+});
+
+test("a tool that cannot say whether an alert is muted leaves what it said before", () => {
+  const { ctx, metas } = world();
+  const seen: unknown[] = [];
+  for (const [i, muted] of (["unknown", "yes", "unknown", "no", "unknown"] as const).entries()) {
+    const nowMs = T + i * 2 * MIN;
+    storeFiringAlerts(ctx, "grafana", {
+      firing: [firing(T, nowMs, { muted })],
+      marks: READ,
+      nowMs,
+    });
+    seen.push(metas()[0]?.["muted"]);
+  }
+  expect(seen).toEqual(["unknown", "yes", "yes", "no", "no"]);
+});

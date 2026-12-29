@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { httpFailed } from "../../sync/request-failed.ts";
 import { RateLimitError } from "../../sync/types.ts";
-import { DowntimeLookup, parseDowntimeMatches } from "./datadog-downtimes.ts";
+import { DowntimeLookup, monitorsToAsk, parseDowntimeMatches } from "./datadog-downtimes.ts";
 import type { MonitoringAnswer } from "./monitoring-request.ts";
 
 const G = "service:checkout,env:prod";
@@ -94,11 +94,30 @@ describe("an answer of another shape", () => {
 describe("the requests", () => {
   const ids = Array.from({ length: 21 }, (_, i) => String(i));
 
-  test("20 in one run, the others stay unknown", async () => {
-    const { lookup, requests, warned } = await asked(ids, () => ok(body([])));
-    expect(requests).toEqual(ids.slice(0, 20));
-    expect([lookup.muteOf("19", G, true), lookup.muteOf("20", G, true)]).toEqual(["no", "unknown"]);
+  test("a monitor that was not asked about is unknown", async () => {
+    const { lookup, requests, warned } = await asked(["0"], () => ok(body([])));
+    expect(requests).toEqual(["0"]);
+    expect([lookup.muteOf("0", G, true), lookup.muteOf("1", G, true)]).toEqual(["no", "unknown"]);
     expect(warned).toEqual([]);
+  });
+
+  test("up to 20 are asked in every run; of more, the first 15 and 5 others in turn", () => {
+    const run = (n: number) => n * 2 * 60_000;
+    expect(monitorsToAsk(ids.slice(0, 20), run(3))).toEqual(ids.slice(0, 20));
+    const many = Array.from({ length: 32 }, (_, i) => String(i));
+    const asks = [0, 1, 2, 3].map((n) => monitorsToAsk(many, run(n)));
+    for (const a of asks) {
+      expect(a.slice(0, 15)).toEqual(many.slice(0, 15));
+      expect(new Set(a).size).toBe(20);
+    }
+    expect(new Set(asks.flat()).size).toBe(32);
+  });
+
+  test("a Datadog that hangs is asked twice, not twenty times", async () => {
+    const { requests } = await asked(ids, () => {
+      throw httpFailed("datadog downtimes", 599);
+    });
+    expect(requests).toEqual(["0", "1"]);
   });
 
   test.each([401, 403])("HTTP %d ends the asking, with one word about it", async (status) => {

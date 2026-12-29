@@ -4,7 +4,7 @@
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { httpFailed, tooLarge, unreadableAnswer } from "../sync/request-failed.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { DowntimeLookup } from "./monitoring/datadog-downtimes.ts";
+import { DowntimeLookup, monitorsToAsk } from "./monitoring/datadog-downtimes.ts";
 import {
   alertingMonitorIds,
   type DatadogMonitor,
@@ -141,7 +141,7 @@ export function createDatadogSyncable(options: DatadogSyncableOptions): Syncable
       const reader = new Reader(ctx, `https://api.${site}`, headers, options.fetchImpl);
 
       const { monitors, bytes, nowMs } = await reader.monitors();
-      const downtimes = await reader.downtimes(alertingMonitorIds(monitors));
+      const downtimes = await reader.downtimes(monitorsToAsk(alertingMonitorIds(monitors), nowMs));
       const firing = firingMonitors(
         monitors,
         ctx.monitoringSettings().serviceLabel,

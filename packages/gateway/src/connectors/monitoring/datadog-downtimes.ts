@@ -7,6 +7,20 @@ import type { MuteState } from "./alert-episodes.ts";
 import type { MonitoringAnswer } from "./monitoring-request.ts";
 
 const MAX_ASKED = 20;
+/** Of these, how many change from run to run when more monitors alert. */
+const TURNS = 5;
+const RUN_MS = 2 * 60_000;
+/** Each can last as long as a request may, and the alerts are stored only afterwards. */
+const MAX_WITHOUT_ANSWER = 2;
+
+/** All of them up to 20; of more, always the first 15, and 5 of the others in turn. */
+export function monitorsToAsk(ranked: readonly string[], nowMs: number): string[] {
+  if (ranked.length <= MAX_ASKED) return [...ranked];
+  const first = ranked.slice(0, MAX_ASKED - TURNS);
+  const others = ranked.slice(first.length);
+  const from = (Math.floor(nowMs / RUN_MS) * TURNS) % others.length;
+  return [...first, ...[...others.slice(from), ...others.slice(0, from)].slice(0, TURNS)];
+}
 
 type Match = {
   /** Normalised by `groupKey`; empty when the downtime names none. */
@@ -54,15 +68,16 @@ function stateOf({ matches, complete }: Matches, group: string, grouped: boolean
 
 export class DowntimeLookup {
   readonly #known = new Map<string, Matches>();
+  #withoutAnswer = 0;
 
   constructor(
     private readonly ask: (monitorId: string) => Promise<MonitoringAnswer>,
     private readonly warn: (why: string) => void,
   ) {}
 
-  /** Asks about the first 20. Never throws: without an answer it is unknown whether an alert is muted. */
+  /** Never throws: without an answer it is unknown whether an alert is muted. */
   async read(monitorIds: readonly string[]): Promise<void> {
-    for (const id of monitorIds.slice(0, MAX_ASKED)) {
+    for (const id of monitorIds) {
       const refused = await this.#readOne(id);
       if (refused !== null) {
         this.warn(refused);
@@ -77,7 +92,9 @@ export class DowntimeLookup {
     try {
       answer = await this.ask(id);
     } catch (err) {
-      return err instanceof RateLimitError ? "HTTP 429" : null;
+      if (err instanceof RateLimitError) return "HTTP 429";
+      this.#withoutAnswer += 1;
+      return this.#withoutAnswer < MAX_WITHOUT_ANSWER ? null : "no answer";
     }
     if (answer.status === 401 || answer.status === 403) return `HTTP ${String(answer.status)}`;
     const matches = answer.status === 200 ? parseDowntimeMatches(answer.text) : null;
