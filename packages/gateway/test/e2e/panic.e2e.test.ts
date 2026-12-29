@@ -3,11 +3,12 @@
  * (`gateway-runner.ts`) driven by the REAL `nimbus` CLI from source.
  *
  * Seeded: the HTTP write token, a clipper token, the SCIM bearer, a connector credential (for the
- * rotation list) and a federated namespace grant for a peer. Then:
+ * rotation list) and a colleague who paired over the LAN and holds a namespace grant. Then:
  *   - `nimbus panic --plan --json` reports the same per-step counts and peer list as the run;
  *   - `nimbus panic --yes --json` exits 0, after which the HTTP write surface (`POST /v1/deployments`
- *     and `PUT /v1/admin/policy`) answers 503 `write_surface_disabled`, the clipper token and the SCIM bearer are refused, a federated query
- *     for the granted peer is refused, and a TCP connection to the LAN listener is refused;
+ *     and `PUT /v1/admin/policy`) answers 503 `write_surface_disabled`, the clipper token and the SCIM
+ *     bearer are refused, the colleague's grant is revoked, and the LAN listener takes no connection,
+ *     so their federated query gets no answer;
  *   - the audit log holds `panic.run` and one `panic.<step>` row per step, all with the run's id;
  *   - no seeded secret appears in the CLI's output, the gateway's output or the audit rows.
  *
@@ -17,11 +18,9 @@
  * (refused unless inside it, the `ipc-proof-cli.e2e.test.ts` pattern); the gateway's data dir IS
  * that resolved dir, so the CLI finds it through `gateway.json` and its I62 key file.
  *
- * What this does NOT drive: a second gateway dialling in over the LAN. "A federated query from the
- * peer is refused" is asserted through `federation.query` on the local socket, which takes the peer
- * id as a parameter and runs the same `answerFederatedQuery` gate (I17) the LAN transport calls with
- * the session's authenticated peer id; the LAN half is a refused TCP connect (the listener is down).
- * The live-session cut is covered in process by `src/ipc/lan-server.revoke.test.ts`.
+ * The colleague is a key pair of this test: it pairs with the code `nimbus lan open` prints and asks
+ * over the LAN, as another gateway would (no second gateway process runs). The cut of a session that
+ * is open during the panic is covered in process by `src/ipc/lan-server.revoke.test.ts`.
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -31,6 +30,10 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { sendFederatedOverWire } from "../../src/ipc/lan-client.ts";
+import { generateBoxKeypair } from "../../src/ipc/lan-crypto.ts";
+import { outboundPairHandshake } from "../../src/ipc/lan-pair-client.ts";
 import { PANIC_STEP_ORDER, type PanicStepName } from "../../src/panic/panic-types.ts";
 import { TinyIpcClient } from "./_fixtures/real-gateway-client.ts";
 import { pickSentinelPort } from "./_fixtures/sentinel-port.ts";
@@ -43,7 +46,8 @@ const BOOT_TIMEOUT_MS = 90_000;
 const CHILD_DEADLINE_MS = 60_000;
 
 const ISSUER = "https://idp.panic-e2e.example";
-const PEER_ID = "peer:panic-e2e";
+const COLLEAGUE = generateBoxKeypair();
+const PEER_ID = `peer:${bytesToHex(COLLEAGUE.publicKey.subarray(0, 8))}`;
 const NAMESPACE = "panic-e2e-ns";
 const CI_SERVICE = "payments";
 
@@ -163,6 +167,7 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
   let dataDir = "";
   let httpPort = 0;
   let lanPort = 0;
+  let gatewayKey = new Uint8Array();
   const ipc = new TinyIpcClient();
   let plan: Plan | undefined;
   let run: Run | undefined;
@@ -175,32 +180,48 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
       body,
     });
 
-  const federatedQuery = (): Promise<{ kind?: string; error?: string }> =>
-    ipc.call<{ kind?: string; error?: string }>("federation.query", {
-      peerId: PEER_ID,
-      namespace: NAMESPACE,
-      purpose: "panic e2e",
-    });
+  /** What the colleague gets from their own computer: a reply, or the reason why there is none. */
+  const colleagueAsks = async (): Promise<{ kind?: string; unreachable?: string }> => {
+    try {
+      const reply = await sendFederatedOverWire({
+        host: "127.0.0.1",
+        port: lanPort,
+        selfKp: COLLEAGUE,
+        peerPubkey: gatewayKey,
+        method: "federation.query",
+        params: { namespace: NAMESPACE, purpose: "panic e2e" },
+        answerTimeoutMs: 10_000,
+        link: { known: 2 },
+      });
+      return reply as { kind?: string };
+    } catch (e) {
+      return { unreachable: String(e) };
+    }
+  };
 
-  function panicAuditRows(): { actionType: string; actionJson: string; hitlStatus: string }[] {
+  function read<T>(sql: string): T[] {
     const db = new Database(join(dataDir, "nimbus.db"), { readonly: true });
     try {
       db.exec("PRAGMA busy_timeout = 5000");
-      return (
-        db
-          .query(
-            "SELECT action_type, action_json, hitl_status FROM audit_log WHERE action_type LIKE 'panic.%' ORDER BY id ASC",
-          )
-          .all() as { action_type: string; action_json: string; hitl_status: string }[]
-      ).map((r) => ({
-        actionType: r.action_type,
-        actionJson: r.action_json,
-        hitlStatus: r.hitl_status,
-      }));
+      return db.query(sql).all() as T[];
     } finally {
       db.close();
     }
   }
+
+  const activeGrants = () =>
+    read<{ peer_id: string }>("SELECT peer_id FROM federation_grants WHERE revoked_at IS NULL").map(
+      (r) => r.peer_id,
+    );
+
+  const panicAuditRows = () =>
+    read<{ action_type: string; action_json: string; hitl_status: string }>(
+      "SELECT action_type, action_json, hitl_status FROM audit_log WHERE action_type LIKE 'panic.%' ORDER BY id ASC",
+    ).map((r) => ({
+      actionType: r.action_type,
+      actionJson: r.action_json,
+      hitlStatus: r.hitl_status,
+    }));
 
   beforeAll(async () => {
     mkdirSync(HOME, { recursive: true });
@@ -296,6 +317,11 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
       JSON.stringify({ pid: gateway.pid, socketPath: paths.socketPath }),
     );
 
+    const opened = await runChild(["run", CLI_ENTRY, "lan", "open"], env);
+    const code = /^Pairing code: (\S+)$/m.exec(opened.stdout)?.[1];
+    if (code === undefined) throw new Error(`nimbus lan open gave no code: ${opened.stderr}`);
+    gatewayKey = await outboundPairHandshake("127.0.0.1", lanPort, code, COLLEAGUE);
+
     await ipc.connect(paths.socketPath);
     await ipc.call("session.declareKind", { kind: "cli" });
     await ipc.call("federation.namespace.publish", {
@@ -322,8 +348,9 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
   });
 
   test("before panic: every seeded door is open", async () => {
-    expect((await federatedQuery()).kind).toBe("ok");
+    expect((await colleagueAsks()).kind).toBe("ok");
     expect(await tcpAccepts(lanPort)).toBe(true);
+    expect(activeGrants()).toEqual([PEER_ID]);
     // The deployment route accepts a real annotation: the positive control for its 503 after panic.
     const deploy = await http("POST", "/v1/deployments", SECRETS.write, deploymentBody());
     expect(deploy.status).toBe(200);
@@ -347,7 +374,7 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
     expect(plan.counts.lan_stop).toBe(1);
     expect(plan.peers.map((p) => p.peerId)).toContain(PEER_ID);
     // The plan changed nothing: the doors are still open and nothing was audited.
-    expect((await federatedQuery()).kind).toBe("ok");
+    expect((await colleagueAsks()).kind).toBe("ok");
     expect(panicAuditRows()).toHaveLength(0);
   }, 90_000);
 
@@ -365,7 +392,7 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
     expect(run.peers).toEqual(plan?.peers as Peer[]);
   }, 90_000);
 
-  test("after panic: HTTP write 503, clipper and SCIM refused, peer query refused, LAN down", async () => {
+  test("after panic: HTTP write 503, clipper and SCIM refused, LAN down, colleague's grant gone", async () => {
     expect(run).toBeDefined();
     // Both static-bearer routes read `http_api.deployment_token` per request; panic deleted it.
     const deploy = await http("POST", "/v1/deployments", SECRETS.write, deploymentBody());
@@ -376,9 +403,10 @@ describe("nimbus panic e2e (real gateway subprocess + real CLI)", () => {
     expect(((await policy.json()) as { error?: string }).error).toBe("write_surface_disabled");
     expect((await http("POST", "/v1/clips", SECRETS.clip, "{}")).status).toBe(401);
     expect((await http("POST", "/scim/v2/Users", SECRETS.scim, "{}")).status).toBe(503);
-    // Refused as ungranted: the grant panic revoked, the same opaque code the gate gives any peer.
-    expect(await federatedQuery()).toEqual({ kind: "error", error: "no_grant" });
     expect(await tcpAccepts(lanPort)).toBe(false);
+    expect(await colleagueAsks()).toEqual({ unreachable: expect.any(String) });
+    // And they would get nothing after a restart either.
+    expect(activeGrants()).toEqual([]);
   }, 60_000);
 
   test("audit: panic.run and one row per step, one run id, approval never claimed", () => {
