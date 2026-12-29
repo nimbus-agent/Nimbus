@@ -264,8 +264,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // `clips/pdf/pdf-fetch.ts`, which appends a row before every hop of a PDF clip download.
   // Per this file's own rule, never ahead of that landing.
   clip_fetch: "per-call",
-  // RAISED from "none" in the same commit that gave `recordCredentialEgress` its one caller,
+  // RAISED from "none" in the same commit that gave `recordCredentialEgress` its first caller,
   // `connectors/lazy-mesh/iac-runner/iac-jit-aws.ts`: one row before each request to AWS STS.
+  // `iac-jit-vault.ts` beside it writes one before each request to HashiCorp Vault.
   credential: "per-call",
   // RAISED from "none" in the same commit that gave `recordShareEgress` its two callers,
   // `share/share-fetch.ts` and `ipc/share-rpc.ts`.

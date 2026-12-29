@@ -28,7 +28,7 @@ nimbus share create sess_ab12cd34 --as-recipe --redact "Project Zurich" --expire
 
 It prints `Shared: <content hash>`. Without `--out`, `--http` or `--to-peer`, no file is written and nothing is sent: the share is stored on this machine, ready for `nimbus share forward`. When more than one is given, `--out` wins over `--http`, and `--http` over `--to-peer`.
 
-A share that did not arrive is an error, and the command exits with 1. When the peer is not paired or cannot be reached, it prints `Not delivered: <content hash>` and how to send the stored share again. With `--http`, an answer other than a 2xx is reported with its status; a redirect counts as one, because the share goes to the address you set and to no other.
+A share that did not arrive is an error, and the command exits with 1. When the peer is not paired or cannot be reached, it prints `Not delivered: <content hash>` and how to send the stored share again. With `--http`, an answer other than a 2xx is reported with its status; a redirect counts as one, because the share goes to the address you set and to no other. An address that does not answer within 30 seconds is an error too.
 
 `--http` needs that address in `nimbus.toml`; the token stays in the Vault, and an address inside your own network is refused:
 
@@ -103,8 +103,24 @@ nimbus verify-share https://example.com/share.json --replay
 
 It prints `signature: VALID` or `INVALID`, with `(expired)` after an expired one, and exits with 1 when a check fails.
 
+An address is read within 30 seconds, with at most five redirects and up to 64 MiB. Every redirect is checked like the first address: one inside your own network is refused.
+
 With `--replay`, it also runs the session's reading steps again on your own connectors, and prints one line per step and a summary. A step is `match` (it works, as recorded), `diverged` (it had failed and works now), `error` (it fails now) or `missing-connector` (you do not have that service). Only success and failure are compared, never the answers.
 
 **Replay refuses a share it cannot verify.** A share file is untrusted input: replay runs the tool calls it names against your live, signed-in connectors. So if the signature, the content hash or the expiry check fails, `--replay` stops before any request and exits with 1. `--allow-unsigned` overrides that, and should be used only for a share you made yourself.
 
 Three more limits, all reported. Only tools whose id ends in a known reading verb are run; anything else, and any tool of an MCP server you added yourself, is `skipped-non-read`. A step whose parameters do not have the shape of a tool call is `skipped-invalid-params`. At most 256 steps run per replay; the rest is counted as "further step(s) were NOT executed".
+
+## What the egress ledger records
+
+Every request of these commands has a line in the egress ledger before it is made (`nimbus egress`, invariant `I29`):
+
+| Method | Written before | The line holds |
+| --- | --- | --- |
+| `share.http.send` | the share goes to the address in `[share.http_sink]` | the host, the content hash, the kind and the size |
+| `share.http.read` | `verify-share` contacts an address, and again for each redirect | the host |
+| `share.replay.step` | a step runs on one of your connectors with `--replay` | the connector, the tool and the content hash |
+
+No line holds a path, a token, a step's parameters or any content. When a line cannot be written, the request is not made: the command fails with `ERR_SHARE_NOT_LEDGERED` and says what did not happen, and a replay stops there. A share that was already approved and signed is still stored on this machine.
+
+A line says that a request was about to be made, not that the share arrived. Two things have no line: a step on a connector that reads only this machine, such as Obsidian, because nothing leaves; and a share handed to a teammate's gateway, which `nimbus prove` names as not observed (`peer`).

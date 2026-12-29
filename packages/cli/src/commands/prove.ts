@@ -87,7 +87,7 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // share. A zero here means the bot said nothing.
   chatops: "Slack/Teams posts",
   clip_fetch: "PDF downloads for web clips",
-  // One request to AWS STS per infrastructure child, only with `[iac] aws_role_arn` set.
+  // Requests to AWS STS or HashiCorp Vault for an infrastructure child, only with a source under `[iac]`.
   credential: "requests for a temporary AWS credential",
   task: "gated connector actions",
   mcp: "agents.* briefs served to MCP clients",
@@ -184,8 +184,8 @@ export function formatProveResult(input: {
   const scope = observed.map((c) => COVERAGE_CLASS_LABELS[c] ?? c).join(", ");
   // The HEADLINE names its own narrowness (F9). "outbound egress events during this query: 0" is
   // the line a user reads; the scope parenthetical is the line they skip. During the audit four
-  // real outbound attempts to `api.anthropic.com` were made by the remote intent classifier — a
-  // class this ledger does not cover — and the headline still said 0. The scope label was honest
+  // real outbound attempts to `api.anthropic.com` were made by the remote intent classifier — not
+  // covered by this ledger then — and the headline still said 0. The scope label was honest
   // and the number was correct; the sentence still read as "nothing left the machine".
   //
   // "in the covered classes" is four words and cannot be skipped, because it sits inside the
