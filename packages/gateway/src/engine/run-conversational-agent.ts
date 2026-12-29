@@ -284,14 +284,17 @@ type ConversationalTurnResult = {
 
 async function runTurn(
   p: RunConversationalAgentParams,
-  promptArg: PromptArg,
+  promptFor: (hasTools: boolean) => PromptArg,
   maxSteps: number,
   guard: AnswerGuard,
 ): Promise<ConversationalTurnResult> {
   const llmRouter = p.llmRouter;
   if (llmRouter !== undefined && shouldUseLocalRouter(p)) {
     try {
-      return { ...(await runViaLocalRouter(llmRouter, promptArg, p, guard)), toolless: true };
+      return {
+        ...(await runViaLocalRouter(llmRouter, promptFor(false), p, guard)),
+        toolless: true,
+      };
     } catch (e) {
       throwIfAskStopped(p.signal);
       if (p.agent === undefined) {
@@ -306,7 +309,7 @@ async function runTurn(
       }
       conversationalLog.warn({ err: e }, "local LLM router failed; falling back to agent");
       return {
-        ...(await runViaAgent(p.agent, promptArg, p, maxSteps, guard)),
+        ...(await runViaAgent(p.agent, promptFor(true), p, maxSteps, guard)),
         toolless: false,
         fallbackFromLocalRouter: { error: String(e) },
       };
@@ -315,7 +318,7 @@ async function runTurn(
   if (p.agent === undefined) {
     throw new Error("No conversational agent or local LLM router configured");
   }
-  return { ...(await runViaAgent(p.agent, promptArg, p, maxSteps, guard)), toolless: false };
+  return { ...(await runViaAgent(p.agent, promptFor(true), p, maxSteps, guard)), toolless: false };
 }
 
 /**
@@ -438,7 +441,7 @@ export async function runConversationalAgent(
     return { reply: "", storedReply: "", toolless: true };
   }
 
-  // Injected HERE, above the router-vs-agent fork below, so both paths carry it. Neither
+  // Injected HERE, for the router and the agent alike, so both paths carry it. Neither
   // `runViaLocalRouter`'s `systemPrompt` nor the Mastra agents' baked `instructions` mention
   // these modes — see `devil-advocate.ts` and `persona.ts`.
   //
@@ -446,28 +449,28 @@ export async function runConversationalAgent(
   // directive is the one that must not be diluted, and proximity to the question is the
   // cheapest emphasis available. Both are identity functions when inactive, so a default
   // gateway's prompt is unchanged.
-  const personaPrompt = applyPersona(
-    applyDevilAdvocate(
-      withPointInTimeInstruction(
-        buildPromptText(trimmed, joinContext(p.episodicRecall, p.localContext)),
-        p.pointInTime?.atMs,
+  const promptFor = (hasTools: boolean): PromptArg => {
+    const personaPrompt = applyPersona(
+      applyDevilAdvocate(
+        withPointInTimeInstruction(
+          buildPromptText(trimmed, joinContext(p.episodicRecall, p.localContext), hasTools),
+          p.pointInTime?.atMs,
+        ),
+        p.devil,
       ),
-      p.devil,
-    ),
-    p.persona,
-  );
-  const promptWithContext =
-    p.verbosity === undefined || p.verbosity === ""
-      ? personaPrompt
-      : `${p.verbosity}
-
-${personaPrompt}`;
-  const promptArg = buildPromptArg(promptWithContext, p.priorTurns ?? []);
+      p.persona,
+    );
+    const promptWithContext =
+      p.verbosity === undefined || p.verbosity === ""
+        ? personaPrompt
+        : `${p.verbosity}\n\n${personaPrompt}`;
+    return buildPromptArg(promptWithContext, p.priorTurns ?? []);
+  };
 
   try {
     forgetGivenItems();
     const guard = new AnswerGuard(p.userText ?? p.input, p.localContextItems ?? []);
-    const turn = await runTurn(p, promptArg, maxSteps, guard);
+    const turn = await runTurn(p, promptFor, maxSteps, guard);
     // The agent's stream may simply end when it is aborted; a stopped turn has no answer to return.
     throwIfAskStopped(p.signal);
     const disclosed = appendDeterministicDisclosures(turn, p);

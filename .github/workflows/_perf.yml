@@ -114,7 +114,7 @@ jobs:
       BENCHER_API_KEY: ${{ secrets.BENCHER_API_KEY }}
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
@@ -248,7 +248,7 @@ jobs:
         # Same secret-presence gate as the emit step.
         if: env.BENCHER_API_KEY != ''
         continue-on-error: true # advisory: an install hiccup on any leg must never red the perf job
-        uses: bencherdev/bencher@b2484bc6734c8e6da4fad141bd13527a11da3988 # v0.6.17
+        uses: bencherdev/bencher@29bf46f2b1786d92f560a12efd297b091798fae5 # v0.6.23
 
       - name: Emit Bencher BMF
         id: bencher-emit
@@ -362,7 +362,7 @@ jobs:
       issues: write # gh label create + gh issue list/create
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 

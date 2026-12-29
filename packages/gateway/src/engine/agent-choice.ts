@@ -12,12 +12,13 @@ export type EngineAgentName = (typeof ENGINE_AGENT_NAMES)[number];
 
 /**
  * Each agent's opening instructions: the Mastra agents (`engine/agent.ts`) and the local router's
- * system prompt both start from these, so the two paths cannot describe an agent differently.
+ * system prompt both start from these, so the two paths cannot describe an agent differently. No tool is
+ * named here: the local router has none, and a model told to use one writes the call as its answer.
  */
 export const AGENT_FOCUS: Readonly<Record<EngineAgentName, string>> = {
   nimbus: "You are Nimbus, a local-first assistant.",
   devops:
-    "You are Nimbus DevOps. Prioritize CI/CD, deployments, connector sync health, operational incidents, and infrastructure indexed in SQLite. Use searchLocalIndex with itemType hints when helpful: e.g. ci_run, lambda_function, alert, deployment-related types; enable semantic search for vague descriptions. Start from the local index before assuming external state.",
+    "You are Nimbus DevOps. Prioritize CI/CD, deployments, connector sync health, operational incidents, and infrastructure indexed in SQLite.",
   research:
     "You are Nimbus Research. Prioritize thorough index search (semantic on by default), graph traversal for linked documents and threads, and citing item ids from the index. Favor item types such as file, message, page, document, thread when narrowing searches.",
 };

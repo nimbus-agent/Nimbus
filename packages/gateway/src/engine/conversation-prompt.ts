@@ -26,8 +26,16 @@ export function joinContext(
   return parts.length === 0 ? undefined : parts.join("\n\n");
 }
 
-/** Build the prompt text, optionally prefixed with a relational-traversal nudge and local context. */
-export function buildPromptText(trimmed: string, localContext: string | undefined): string {
+/**
+ * Build the prompt text, optionally prefixed with a relational-traversal nudge and local context.
+ * The nudge names tools, so it is only for a model that has them: one that has none writes the call
+ * out as its answer.
+ */
+export function buildPromptText(
+  trimmed: string,
+  localContext: string | undefined,
+  hasTools: boolean,
+): string {
   const relational =
     /\b(connected to|related to|linked to|what caused|who is involved|knowledge graph)\b/i.test(
       trimmed,
@@ -37,9 +45,10 @@ export function buildPromptText(trimmed: string, localContext: string | undefine
     /\b(incident|outage|sev-?[12]|on-?call|page(d|ing)?|pagerduty|firefight|rollback|post-?mortem)\b/i.test(
       trimmed,
     );
-  const prompt = incidentOrGraph
-    ? `The user may be asking about relationships between indexed items (including incidents). If you have a concrete item id from searchLocalIndex, call traverseGraph before answering.\n\n${trimmed}`
-    : trimmed;
+  const prompt =
+    hasTools && incidentOrGraph
+      ? `The user may be asking about relationships between indexed items (including incidents). If you have a concrete item id from searchLocalIndex, call traverseGraph before answering.\n\n${trimmed}`
+      : trimmed;
   if (localContext === undefined || localContext.trim() === "") {
     return prompt;
   }
