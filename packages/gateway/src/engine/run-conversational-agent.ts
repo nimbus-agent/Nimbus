@@ -22,6 +22,7 @@ import {
   withPointInTimeInstruction,
 } from "./conversation-prompt.ts";
 import { applyDevilAdvocate } from "./devil-advocate.ts";
+import { answerOrNotice } from "./empty-answer.ts";
 import { agentErrorFromCaughtError } from "./gateway-agent-error.ts";
 import { drainNegationDisclosures } from "./negation-disclosure.ts";
 import {
@@ -165,10 +166,8 @@ async function runViaLocalRouter(
   const onToken =
     p.stream === true
       ? (token: string): void => {
-          if (token.length > 0) {
-            streamedAnyToken = true;
-            shown.push(token);
-          }
+          streamedAnyToken ||= token.length > 0;
+          shown.push(token);
         }
       : undefined;
   const generated = llmRouter.generate({
@@ -185,11 +184,12 @@ async function runViaLocalRouter(
     ...(p.signal === undefined ? {} : { signal: p.signal }),
   });
   const result = await generated.finally(shown.end);
-  if (p.stream && !streamedAnyToken && result.text.length > 0) {
-    shown.push(result.text);
+  const text = answerOrNotice(result.text);
+  if (p.stream && (!streamedAnyToken || text !== result.text)) {
+    shown.push(text);
     shown.end();
   }
-  const reply = guard.text(result.text);
+  const reply = guard.text(text);
   return { reply, modelMeta: { ...result, text: reply } };
 }
 
