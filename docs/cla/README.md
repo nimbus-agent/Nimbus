@@ -46,5 +46,16 @@ while allowed on a not-yet-bumped one.
    itself needs access to `.github` only, where the signatures are.
 3. Make `cla` a required check in its ruleset.
 
-`audit:cla-coverage` goes red for a public repository that has no such workflow, unless
-`scripts/structure-audit/_org-repos.ts` names it with a reason.
+`audit:cla-coverage` goes red for a public repository that has no such workflow, or whose `main` can
+be merged into without the check, unless `scripts/structure-audit/_org-repos.ts` names it with a
+reason.
+
+## What the check does not see (maintainers)
+
+These are bounds of the pinned action, read in its source on 2026-12-29:
+
+- It judges a commit that belongs to no GitHub account by the author name written in the commit, and
+  compares that name with the list of accounts that need no signature. Look at the authors of the
+  commits before you merge a pull request from outside.
+- It reads only the first 30 comments of a pull request, so it does not find a signature further down.
+- Two people who sign at the same moment can make one of the two runs fail. `recheck` repairs it.

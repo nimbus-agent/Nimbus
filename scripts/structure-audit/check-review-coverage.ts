@@ -30,7 +30,7 @@
 import { parse } from "yaml";
 
 import { classifyReadFailure, type GhResult, isStrict, runGh, strictSkip } from "./_gh-audit.ts";
-import { listActiveRepos, reposToAudit, WITHOUT_PR_SETUP } from "./_org-repos.ts";
+import { listActiveRepos, reposToAudit, WITHOUT_REVIEW_SETTINGS } from "./_org-repos.ts";
 
 export interface AuditResult {
   ok: boolean;
@@ -140,7 +140,7 @@ if (import.meta.main) {
     process.exit(outcome.code);
   }
 
-  const { repos, errors } = reposToAudit(active, WITHOUT_PR_SETUP);
+  const { repos, errors } = reposToAudit(active, WITHOUT_REVIEW_SETTINGS);
   const live: Record<string, LiveConfig> = {};
   for (const repo of repos) {
     const res = runGh([

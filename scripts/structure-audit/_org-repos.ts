@@ -28,13 +28,18 @@ export function listActiveRepos(run: (args: string[]) => GhResult = runGh): stri
 
 const GENERATED = "holds generated package files only, and no pull requests from outside";
 
-/** The repositories without a CLA check and without review settings of their own, and why. */
-export const WITHOUT_PR_SETUP: Readonly<Record<string, string>> = {
+/** The repositories without a CLA check, and why. */
+export const WITHOUT_CLA_CHECK: Readonly<Record<string, string>> = {
   "homebrew-tap": GENERATED,
   "linux-repo": GENERATED,
   "scoop-bucket": GENERATED,
-  ".github": "shared templates and small actions; neither was set up there",
-  "nimbus-trust": "publisher keys and signed statements; neither was set up there",
+};
+
+/** The repositories without review settings of their own, and why. */
+export const WITHOUT_REVIEW_SETTINGS: Readonly<Record<string, string>> = {
+  ...WITHOUT_CLA_CHECK,
+  ".github": "shared templates and small actions; no review settings were set up there",
+  "nimbus-trust": "publisher keys and signed statements; no review settings were set up there",
 };
 
 /**
