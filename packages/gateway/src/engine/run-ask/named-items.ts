@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { plainHyphens } from "../answer-guard/status-line.ts";
 import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 
 /**
@@ -22,7 +23,8 @@ export type NamedItem = {
 };
 
 /** Each stored id a name in the question can stand for, with the name. */
-function idsNamed(question: string): Map<string, string> {
+function idsNamed(asked: string): Map<string, string> {
+  const question = plainHyphens(asked);
   const ids = new Map<string, string>();
   const names = new Set<string>();
   const add = (name: string, stored: readonly string[]): void => {

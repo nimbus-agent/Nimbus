@@ -54,6 +54,7 @@ describe("namedItems", () => {
   test.each([
     ["Who works on SHOP-20?", ["jira:SHOP-20"]],
     ["who works on shop-20", ["jira:SHOP-20"]],
+    ["who works on SHOP\u201120", ["jira:SHOP-20"]],
     ['what does "SHOP-20" say', ["jira:SHOP-20"]],
     ["read https://acme.example/browse/SHOP-20", ["jira:SHOP-20"]],
     ["compare OPS-7 with SHOP-20, and SHOP-20 again", ["linear:OPS-7", "jira:SHOP-20"]],
