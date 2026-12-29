@@ -168,7 +168,7 @@ function Stop-NimbusProcesses {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     $out = & $cli stop 2>&1
-    $code = $global:LASTEXITCODE
+    $code = $LASTEXITCODE
     $ErrorActionPreference = $previous
     $said = @(@($out) | ForEach-Object { [string]$_ })
     Write-NimbusLog "$cli stop (pid $statePid) exited $code`: $($said -join ' | ')"
