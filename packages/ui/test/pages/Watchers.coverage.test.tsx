@@ -60,24 +60,15 @@ afterEach(() => {
 });
 
 describe("Watchers — relation candidates", () => {
-  it("falls back to the built-in relations when the gateway cannot list them", async () => {
+  it("falls back to the built-in relation when the gateway cannot list them", async () => {
     watcherListCandidateRelationsMock.mockRejectedValueOnce(new Error("graph offline"));
     await openDialog();
     enableGraph();
     const select = screen.getByLabelText("Graph relation");
-    expect(Array.from(select.querySelectorAll("option")).map((o) => o.value)).toEqual([
-      "owned_by",
-      "upstream_of",
-      "downstream_of",
-    ]);
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.value)).toEqual(["owned_by"]);
     expect(
       screen.getByText("Assigned to the target, or authored, opened, or posted by them"),
     ).toBeInTheDocument();
-
-    fireEvent.change(select, { target: { value: "upstream_of" } });
-    expect(screen.getByText("Direct outgoing edge to target")).toBeInTheDocument();
-    fireEvent.change(select, { target: { value: "downstream_of" } });
-    expect(screen.getByText("Target has outgoing edge to item")).toBeInTheDocument();
   });
 
   it("defaults to the gateway's first relation when that is not owned_by", async () => {

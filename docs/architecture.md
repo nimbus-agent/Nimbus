@@ -2278,11 +2278,12 @@ Logical relation kinds map to concrete `graph_relation.type` edges:
 - `downstream_of` → target → item via the same set (direction reversed)
 
 **Only `owned_by` on `incident_opened` can match today.** Of the three watched item types only an incident has a
-person (`assigned`, below), and none has an edge of the second set. The descriptions `watcher.listCandidateRelations`
-returns, which the desktop form shows, say so. The predicate is applied to every item that arrived, before the
-limit of five a fire holds, and a person is looked up through `people/person-store.ts` `currentPersonId`, so a
-predicate that names a person who was merged into another still works (since 2026-12-28; before, the item was
-looked up by its id at the service, so no predicate could match).
+person (`assigned`, below), and none has an edge of the second set. `watcher.listCandidateRelations`, which fills the
+desktop form, therefore lists `owned_by` alone (since 2026-12-29); the other two are still parsed, so a stored watcher
+keeps its predicate. The predicate is applied to every item that arrived, before the limit of five a fire holds, and a
+person is looked up through `people/person-store.ts` `currentPersonId`, so a predicate that names a person who was
+merged into another still works (since 2026-12-28; before, the item was looked up by its id at the service, so no
+predicate could match).
 
 The feature is gated by `[automation].graph_conditions = true` in `nimbus.toml`
 (default enabled for v0.1.0).
