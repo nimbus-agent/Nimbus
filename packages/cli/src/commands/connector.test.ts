@@ -348,7 +348,7 @@ describe("runConnector sync", () => {
       method: "connector.sync",
       params: { serviceId: "github" },
     });
-    expect(out.stdout).toContain("Sync requested: github");
+    expect(out.stdout).toContain("Synced: github");
   });
 
   it("dispatches sync --full", async () => {
