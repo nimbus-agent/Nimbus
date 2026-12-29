@@ -261,6 +261,8 @@ describe("nimbus exec e2e (real gateway subprocess)", () => {
       );
     }
     await ipc.connect(socketPath);
+    // Only a connection that declared `cli` or `ui` is sent the prompt and may answer it (I63).
+    await ipc.call("session.declareKind", { kind: "cli" });
   }, 120_000);
 
   afterAll(async () => {
@@ -333,6 +335,44 @@ describe("nimbus exec e2e (real gateway subprocess)", () => {
       });
       expect(out.status).toBe("denied");
       expect(out.result).toBeUndefined();
+    },
+    60_000,
+  );
+
+  test.skipIf(!sandboxAvailable)(
+    "a connection that declared no kind is shown no prompt and cannot approve the run it asked for",
+    async () => {
+      const outsider = new TestIpcClient();
+      await outsider.connect(socketPath);
+      try {
+        let shownToOutsider = false;
+        outsider.onNotification("exec.approvalRequest", () => {
+          shownToOutsider = true;
+        });
+        const shownToOwner = new Promise<string>((resolve) => {
+          ipc.onNotification("exec.approvalRequest", (params) => {
+            resolve(String(params["requestId"]));
+          });
+        });
+        const run = outsider.call<ExecOutcome>("exec.run", {
+          code: "console.log('SHOULD NOT RUN');",
+          cwd: tmp,
+          fsRead: [],
+          fsWrite: [],
+        });
+        const requestId = await shownToOwner;
+        // Even with the id in hand, its own yes is refused; the prompt stays open for the owner.
+        await expect(
+          outsider.call("exec.approvalRespond", { requestId, approved: true }),
+        ).rejects.toThrow("ERR_EXEC_FORBIDDEN_CLIENT");
+        expect(shownToOutsider).toBe(false);
+        await ipc.call("exec.approvalRespond", { requestId, approved: false });
+        const out = await run;
+        expect(out.status).toBe("denied");
+        expect(out.result).toBeUndefined();
+      } finally {
+        outsider.close();
+      }
     },
     60_000,
   );

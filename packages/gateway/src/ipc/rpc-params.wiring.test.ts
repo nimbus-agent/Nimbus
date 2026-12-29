@@ -7,7 +7,7 @@ import type { SessionMemoryStore } from "../memory/session-memory-store.ts";
 import { AutomationRpcError, dispatchAutomationRpc } from "./automation-rpc.ts";
 import { type ChatopsRpcCtx, dispatchChatopsRpc } from "./chatops-rpc.ts";
 import { type ComputerRpcCtx, ComputerRpcError, dispatchComputerRpc } from "./computer-rpc.ts";
-import { dispatchExecRpc, type ExecRpcCtx, ExecRpcError } from "./exec-rpc.ts";
+import { dispatchExecRpc, type ExecCallCtx, ExecRpcError } from "./exec-rpc.ts";
 import {
   dispatchFederationRpc,
   type FederationRpcContext,
@@ -17,7 +17,7 @@ import { dispatchIdentityRpc, type IdentityRpcContext, IdentityRpcError } from "
 import { dispatchPeopleRpc, PeopleRpcError } from "./people-rpc.ts";
 import { dispatchSessionRpc, SessionRpcError } from "./session-rpc.ts";
 import { dispatchShareRpc, type ShareCallCtx, ShareRpcError } from "./share-rpc.ts";
-import { dispatchToolgenRpc, type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc.ts";
+import { dispatchToolgenRpc, type ToolgenCallCtx, ToolgenRpcError } from "./toolgen-rpc.ts";
 import { dispatchTribalRpc, type TribalRpcCtx } from "./tribal-rpc.ts";
 
 /**
@@ -68,7 +68,8 @@ const REFUSALS: readonly Refusal[] = [
   },
   {
     module: "exec-rpc",
-    call: () => dispatchExecRpc("exec.approvalRespond", {}, {} as unknown as ExecRpcCtx),
+    call: () =>
+      dispatchExecRpc("exec.approvalRespond", {}, { callerKind: "cli" } as unknown as ExecCallCtx),
     errorClass: ExecRpcError,
     rpcCode: -32602,
     message: "ERR_INVALID_PARAMS: requestId (non-empty string) required",
@@ -82,7 +83,10 @@ const REFUSALS: readonly Refusal[] = [
   },
   {
     module: "toolgen-rpc",
-    call: () => dispatchToolgenRpc("toolgen.approvalRespond", {}, {} as unknown as ToolgenRpcCtx),
+    call: () =>
+      dispatchToolgenRpc("toolgen.approvalRespond", {}, {
+        callerKind: "cli",
+      } as unknown as ToolgenCallCtx),
     errorClass: ToolgenRpcError,
     rpcCode: -32602,
     message: "ERR_INVALID_PARAMS: requestId (non-empty string) required",

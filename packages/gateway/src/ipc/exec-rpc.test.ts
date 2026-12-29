@@ -6,7 +6,7 @@ import { ExecConsentBroker } from "../exec/exec-consent-broker.ts";
 import type { ExecGateDeps } from "../exec/exec-gate.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
-import { dispatchExecRpc, type ExecRpcCtx } from "./exec-rpc.ts";
+import { dispatchExecRpc, type ExecCallCtx } from "./exec-rpc.ts";
 
 const CONFIG: NimbusCodeExecutionToml = {
   enabled: true,
@@ -33,7 +33,7 @@ const inertRunner: SandboxRunner = {
   canConfine: () => null,
 };
 
-interface TestCtx extends ExecRpcCtx {
+interface TestCtx extends ExecCallCtx {
   broadcasts: Array<Record<string, unknown>>;
 }
 
@@ -47,6 +47,7 @@ function makeCtx(over: Partial<ExecGateDeps> = {}): TestCtx {
     broadcasts.push(params as Record<string, unknown>);
   });
   return {
+    callerKind: "cli",
     consent,
     broadcasts,
     gateDeps: {

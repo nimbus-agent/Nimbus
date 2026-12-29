@@ -14,8 +14,14 @@ import {
   type RpcMethodHandlerMap,
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
+import { requireOwnerAnswer } from "./_lib/owner-answer.ts";
 import { stringArrayAllOrNothing } from "./rpc-params.ts";
-import { requireString, type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc/context.ts";
+import {
+  requireString,
+  type ToolgenCallCtx,
+  type ToolgenRpcCtx,
+  ToolgenRpcError,
+} from "./toolgen-rpc/context.ts";
 import { isEphemeralEnvelope, toListEntry, toSavedListEntry } from "./toolgen-rpc/listing.ts";
 import {
   assertCallerToolId,
@@ -24,7 +30,11 @@ import {
 } from "./toolgen-rpc/params.ts";
 import { withdrawTool } from "./toolgen-rpc/withdraw.ts";
 
-export { type ToolgenRpcCtx, ToolgenRpcError } from "./toolgen-rpc/context.ts";
+export {
+  type ToolgenCallCtx,
+  type ToolgenRpcCtx,
+  ToolgenRpcError,
+} from "./toolgen-rpc/context.ts";
 
 /**
  * Every host `toolgen.credentialSet` may bind a credential for: the LIVE ephemeral envelope's
@@ -41,7 +51,12 @@ function credentialHostsForTool(ctx: ToolgenRpcCtx, toolId: string): readonly st
   return saved?.artifact.credentialHosts ?? [];
 }
 
-const HANDLERS: RpcMethodHandlerMap<ToolgenRpcCtx> = {
+/** Only the owner's CLI and desktop answer the create and the save prompt (I63). */
+function requireToolAnswer(ctx: ToolgenCallCtx, method: string): void {
+  requireOwnerAnswer(ctx.callerKind, method, "ERR_TOOLGEN_FORBIDDEN_CLIENT", ToolgenRpcError);
+}
+
+const HANDLERS: RpcMethodHandlerMap<ToolgenCallCtx> = {
   // The I39 chokepoint's only transport. Everything crossing this boundary is `unknown` until
   // validated -- no casts on `params`.
   "toolgen.create": async (params, ctx) => {
@@ -61,6 +76,7 @@ const HANDLERS: RpcMethodHandlerMap<ToolgenRpcCtx> = {
   },
 
   "toolgen.approvalRespond": (params, ctx) => {
+    requireToolAnswer(ctx, "toolgen.approvalRespond");
     const requestId = requireString(params, "requestId");
     // Strict `=== true`: a missing or malformed field must read as denial, never approval.
     const approved = asRecord(params)?.["approved"] === true;
@@ -93,12 +109,13 @@ const HANDLERS: RpcMethodHandlerMap<ToolgenRpcCtx> = {
     return saveGeneratedTool({ toolId }, ctx.saveDeps);
   },
 
-  // Answers a `toolgen.saveApprovalRequest` broadcast -- the SAVE broker's own respond channel,
+  // Answers a `toolgen.saveApprovalRequest` -- the SAVE broker's own respond channel,
   // deliberately never `ctx.consent` (the create broker). Mirrors `toolgen.approvalRespond` above
   // field-for-field; the only difference is which `ConsentBroker` instance owns the pending
   // request, and getting that wrong would make a save prompt silently unanswerable (it would time
   // out, fail-closed, rather than throwing -- see `saveConsent`'s docstring on `ToolgenRpcCtx`).
   "toolgen.saveApprovalRespond": (params, ctx) => {
+    requireToolAnswer(ctx, "toolgen.saveApprovalRespond");
     const requestId = requireString(params, "requestId");
     const approved = asRecord(params)?.["approved"] === true;
     return { matched: ctx.saveConsent.respond(requestId, approved) };
@@ -181,7 +198,7 @@ const HANDLERS: RpcMethodHandlerMap<ToolgenRpcCtx> = {
 export function dispatchToolgenRpc(
   method: string,
   params: unknown,
-  ctx: ToolgenRpcCtx,
+  ctx: ToolgenCallCtx,
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod(method, params, ctx, HANDLERS);
 }

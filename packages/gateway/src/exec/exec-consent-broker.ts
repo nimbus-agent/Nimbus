@@ -21,9 +21,9 @@ export interface ExecApprovalInput {
 }
 
 /**
- * Owner-approval round-trip for a sandboxed code execution (I33): broadcasts
- * `exec.approvalRequest` and resolves when the owner answers via `exec.approvalRespond`
- * (fail-closed on TTL).
+ * Owner-approval round-trip for a sandboxed code execution (I33): sends `exec.approvalRequest` to the
+ * owner's CLI and desktop connections and resolves when one of them answers via
+ * `exec.approvalRespond` (I63; fail-closed on TTL).
  *
  * Third thin binding over the shared {@link ConsentBroker}, after `share/share-consent-broker.ts`
  * and `federation/preflight-consent-broker.ts`. Concurrent approvals therefore need no extra

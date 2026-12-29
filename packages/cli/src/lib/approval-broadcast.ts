@@ -4,16 +4,18 @@ import { INTERACTIVE_RPC_TIMEOUT_MS } from "./rpc-timeouts.ts";
 import { withGatewayIpc } from "./with-gateway-ipc.ts";
 
 /**
- * The plumbing shared by the commands that answer a gateway APPROVAL BROADCAST: `nimbus exec`
- * (`exec.approvalRequest`), `nimbus tool create` / `save` (`toolgen.approvalRequest` /
- * `toolgen.saveApprovalRequest`) and `nimbus computer` (`computer.envelopeRequest` /
- * `computer.actionRequest`).
+ * The plumbing shared by the commands that answer an approval the gateway asks for under a method of
+ * its own: `nimbus exec` (`exec.approvalRequest`), `nimbus tool create` / `save`
+ * (`toolgen.approvalRequest` / `toolgen.saveApprovalRequest`) and `nimbus computer`
+ * (`computer.envelopeRequest` / `computer.actionRequest`). The code here calls such a notification a
+ * broadcast; the gateway sends the first three only to `cli` and `ui` connections, and a computer-use
+ * prompt only to the connection that opened the session.
  *
  * None of those gates raises the generic `consent.request` that `withGatewayIpc` already answers:
- * each broadcasts its own method, and the command registers a handler for it before making the call
- * that raises it. What a handler SHOWS the owner, and which respond method it answers over, stay in
- * the command — a prompt that reads the same for two different grants would defeat the reason they
- * are separate broadcasts. What is shared lives here: how an untrusted list field is validated, how
+ * each has its own method, and the command registers a handler for it before making the call that
+ * raises it. What a handler SHOWS the owner, and which respond method it answers over, stay in the
+ * command — a prompt that reads the same for two different grants would defeat the reason they are
+ * separate methods. What is shared lives here: how an untrusted list field is validated, how
  * the owner's answer is read, and the real-world dependencies the commands are built on.
  */
 

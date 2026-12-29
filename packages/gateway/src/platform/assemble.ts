@@ -111,11 +111,7 @@ import { bootComputerUse } from "./assemble/computer-use-boot.ts";
 import { attachEpisodicMemory } from "./assemble/episodic-boot.ts";
 import { bootExtensions } from "./assemble/extension-boot.ts";
 import { startExtensionObservation } from "./assemble/extension-observation.ts";
-import {
-  asBroadcastParams,
-  bindFederationBroadcasts,
-  bootFederationIntoIpcOpts,
-} from "./assemble/federation-boot.ts";
+import { bindFederationBroadcasts, bootFederationIntoIpcOpts } from "./assemble/federation-boot.ts";
 import { startFinopsSidecars } from "./assemble/finops-sidecars.ts";
 import { assembleFleetRuntime, fleetRpcCtxFor } from "./assemble/fleet-boot.ts";
 import { bindGatewayEventStreams } from "./assemble/gateway-event-binding.ts";
@@ -140,6 +136,7 @@ import {
 import { startIndexRetentionSidecars } from "./assemble/index-retention-sidecars.ts";
 import { buildLlmRegistryFromToml } from "./assemble/llm-registry.ts";
 import { resolveAgentVendor } from "./assemble/llm-vendors.ts";
+import { ownerPromptSend } from "./assemble/owner-prompt-send.ts";
 import { createGatewayPanicLatch } from "./assemble/panic-latch-boot.ts";
 import {
   bindPolicyIpc,
@@ -1038,12 +1035,12 @@ export async function assemblePlatformServices(
   // approval unseen → it times out → silent deny.
   bindShareConsentSend(shareConsent, ipc);
 
-  // I33 (S2 slice 1): the code-execution approval prompt reaches the local owner via the same
-  // broadcast channel; they answer through exec.approvalRespond. UNCONDITIONAL for the same reason
-  // as share above — a missing binding leaves the broker's broadcast a no-op, so every approval
-  // times out and the capability silently never works (fail-closed, but indistinguishable from a
-  // bug). The gate is still fail-closed either way: no answer means no spawn.
-  execConsent.setBroadcast((method, params) => ipc.broadcast(method, asBroadcastParams(params)));
+  // I33 (S2 slice 1): the code-execution approval prompt reaches every `cli` and `ui` connection, and
+  // only those answer it, through exec.approvalRespond (I63). UNCONDITIONAL for the same reason as
+  // share above — a missing binding leaves the broker's send a no-op, so every approval times out and
+  // the capability silently never works (fail-closed, but indistinguishable from a bug). The gate is
+  // still fail-closed either way: no answer means no spawn.
+  execConsent.setBroadcast(ownerPromptSend(ipc));
 
   // I39/I40: the tool-registration and the tool-save prompt, for the same reason UNCONDITIONAL.
   toolgenBoot.bindIpc(ipc);

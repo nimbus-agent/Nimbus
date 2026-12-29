@@ -2681,7 +2681,8 @@ check-then-connect, not connect-to-checked, because Bun's `fetch` offers no conn
 survives a restart, and that is a different promise from create-time approval — it consents to "run
 this in every future session, unattended". It therefore prompts through its own broker
 (`toolgen.saveApprovalRequest`, never create-time's `toolgen.approvalRequest`) over the verbatim
-body. The canonical artifact is then signed with a Vault-only Ed25519 seed and written to
+body. Both prompts, like `exec`'s, go only to connections that declared `cli` or `ui`, and only those
+can answer them (I63). The canonical artifact is then signed with a Vault-only Ed25519 seed and written to
 `<configDir>/toolgen/saved/<toolId>/`, and `readVerifiedSavedTool` re-verifies that signature
 **live, every time** — at boot, at registry load, and again immediately before every spawn — never
 trusting an earlier pass or the cached `disabled_reason` column.
@@ -4671,7 +4672,10 @@ const streamReq: JSONRPCRequest = {
 //   resolves the runtime from a registry, never a caller argv; builds a SandboxPolicy with an empty
 //   network set; then blocks on the LOCAL owner's approval of the verbatim body. `cwd` is REQUIRED —
 //   never defaulted, since the gateway's cwd is not the caller's. RCE-class: NOT renderer-exposed (I7).
-// exec.approvalRespond — the owner's answer to exec.approvalRequest (broadcast).
+// exec.approvalRespond — the owner's answer to exec.approvalRequest, which goes to every `cli` and `ui`
+//   connection and to no other. An answer from any other kind is refused with -32000
+//   ERR_EXEC_FORBIDDEN_CLIENT and the prompt stays open (I63); the prompts of toolgen.create and
+//   toolgen.save work the same way (ERR_TOOLGEN_FORBIDDEN_CLIENT).
 //   The WHOLE `exec` namespace is FORBIDDEN_OVER_LAN (I5), not just exec.run: admitting the respond
 //   verb would let a paired peer APPROVE code running on the owner's machine, defeating I33 without
 //   ever calling exec.run over the wire. Namespace-level, so a future exec.* verb is forbidden by
