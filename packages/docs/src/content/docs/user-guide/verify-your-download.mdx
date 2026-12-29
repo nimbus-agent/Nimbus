@@ -31,8 +31,11 @@ cryptographic boundary.
 ## The Nimbus signing fingerprint
 
 The project uses one Ed25519 primary key for all v0.1.0+ releases, and signs with its
-subkey. The full
-fingerprint in spaced 4-char groups (for visual cross-checking):
+subkey. The private half of the primary key is kept offline by the project owner, on no
+computer and in no GitHub secret. The release workflow holds only the signing subkey, so
+a stolen subkey can be revoked and replaced while the fingerprint below stays the same.
+
+The full fingerprint of the primary key in spaced 4-char groups (for visual cross-checking):
 
 ```
 5A20 457C CD8B 53FF AA94 5240 886A DA6B 487C AB6E
@@ -150,6 +153,7 @@ gpg: Good signature from "Nimbus Agent Release Signing <release@nimbus-agent.dev
 gpg: WARNING: This key is not certified with a trusted signature!
 gpg:          There is no indication that the signature belongs to the owner.
 Primary key fingerprint: 5A20 457C CD8B 53FF AA94 5240 886A DA6B 487C AB6E
+     Subkey fingerprint: C4F3 31E9 1827 CF89 7C6C 47EF 1565 5465 4F4A 0639
 ```
 
 The `WARNING` about trusted signature is expected — it means the key is not

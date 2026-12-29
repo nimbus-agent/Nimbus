@@ -53,7 +53,14 @@ If the active signing key is suspected to be compromised:
 
 ## Release Signing Key
 
-Nimbus release artifacts are distributed with a GPG-signed `SHA256SUMS.asc` integrity manifest (and per-artifact `.asc` sidecars on Linux). All release signing uses the single key whose fingerprint is published below.
+Nimbus release artifacts are distributed with a GPG-signed `SHA256SUMS.asc` integrity manifest (and per-artifact `.asc` sidecars on Linux). The release key has two parts:
+
+| Part | Fingerprint | What it does | Where its private half is |
+| --- | --- | --- | --- |
+| Primary key | `5A20 457C CD8B 53FF AA94 5240 886A DA6B 487C AB6E` | Certifies the signing subkey; it signs no release | Offline, with the project owner: on no computer and in no GitHub secret |
+| Signing subkey | `C4F3 31E9 1827 CF89 7C6C 47EF 1565 5465 4F4A 0639`, expires 2028-05-04 | Signs `SHA256SUMS.asc`, `SHA256SUMS-desktop.asc`, the `.asc` sidecars and the apt and yum metadata | The GitHub secret `GPG_SIGNING_SUBKEY` ([`../ci-secrets.md`](../ci-secrets.md)) |
+
+The fingerprint to compare is the primary key's, published below. `gpg --verify` names the subkey in its line `using EDDSA key` and the primary key in `Primary key fingerprint:`. Because the primary key is offline, a stolen subkey can be revoked and replaced while the published fingerprint stays the same.
 
 ### v0.1.0 signing cut-line
 
@@ -86,7 +93,9 @@ gpg --keyserver keyserver.ubuntu.com --recv-keys 5A20457CCD8B53FFAA945240886ADA6
 
 **First-time users:** the `nimbus-verify.sh` / `nimbus-verify.ps1` helper scripts print the fingerprint they imported before running `gpg --verify`. Match that printed value against this file, the README, and a keyserver lookup before allowing the script to touch your keyring. See [`../verify-release-integrity.md`](../verify-release-integrity.md) for the full walkthrough.
 
-**Key rotation.** When the project rotates its signing key, the transition runs over two releases: one signed by the old key but carrying the new fingerprint in the scripts' `TRUSTED_FINGERPRINTS` array, and a subsequent release signed by the new key only. See [`../verify-release-integrity.md#key-rotation`](../verify-release-integrity.md#key-rotation) for the worked example.
+**Key rotation.** When the project replaces the primary key, the transition runs over two releases: one signed by the old key but carrying the new fingerprint in the scripts' `TRUSTED_FINGERPRINTS` array, and a subsequent release signed by the new key only. See [`../verify-release-integrity.md#key-rotation`](../verify-release-integrity.md#key-rotation) for the worked example.
+
+Replacing only the signing subkey (before it expires on 2028-05-04, or at once if it leaks) keeps the fingerprint that people and scripts compare. It does change the public key, so the key is published again: on the keyservers, in [`SIGNING-KEY.asc`](./SIGNING-KEY.asc) and, by the next release, as the `gpg.key` of the apt and yum repository. Everybody who imported the key before has to import it again. The subkey's own fingerprint is named in the table above, in [`../verify-release-integrity.md`](../verify-release-integrity.md) and on the website page "Verify your download".
 
 ---
 

@@ -82,6 +82,8 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 
 Look for `Good signature from "Nimbus Agent Release Signing <release@nimbus-agent.dev>"` and `Primary key fingerprint:` lines. **The fingerprint must match `docs/release/signing-keys.md`, `docs/README.md`, [`docs/release/SIGNING-KEY.asc`](./release/SIGNING-KEY.asc), and keys.openpgp.org — all four.**
 
+The line `using EDDSA key C4F331E91827CF897C6C47EF156554654F4A0639` names the signing subkey, the only part the release workflow holds. The primary key only certifies that subkey. Its private half is kept offline by the project owner, on no computer and in no GitHub secret ([the two parts of the key](./release/signing-keys.md#release-signing-key)).
+
 ### 3. Verify artifact hashes
 
 ```bash
@@ -134,7 +136,7 @@ Option A is faster on repeated runs. Option B has no system-level dependencies b
 
 ## <a name="key-rotation"></a> Key Rotation
 
-Rotating the project signing key takes two releases:
+Rotating the project's primary key takes two releases (replacing only the signing subkey keeps the fingerprint you compare, see [`release/signing-keys.md`](./release/signing-keys.md#release-signing-key)):
 
 1. **`vN.N.N+1`** — signed by the **old** key. Contains updated `nimbus-verify.{sh,ps1}` whose `TRUSTED_FINGERPRINTS` array lists **both** the old and new fingerprint. Users who upgrade via `vN.N.N+1` pick up the new fingerprint.
 2. **`vN.N.N+2`** — signed by the **new** key. `TRUSTED_FINGERPRINTS` drops the old fingerprint. Publish a key revocation on `keys.openpgp.org` for the old key. Update `docs/release/signing-keys.md`, `docs/README.md`, and `docs/release/SIGNING-KEY.asc`.
