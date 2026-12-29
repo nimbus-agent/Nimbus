@@ -12,6 +12,10 @@ import { ExecConsentBroker } from "../exec/exec-consent-broker.ts";
 import { FederationConsentBroker } from "../federation/consent-broker.ts";
 import { PreflightConsentBroker } from "../federation/preflight-consent-broker.ts";
 import { ScheduleConsentBroker } from "../federation/schedule-consent-broker.ts";
+import {
+  RAISE_TEAM_REQUEST,
+  resetTeamRequests,
+} from "../federation/testing/team-requests.test-helpers.ts";
 import { ConsentCoordinatorImpl } from "../ipc/consent.ts";
 import { setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
 import { ShareConsentBroker } from "../share/share-consent-broker.ts";
@@ -155,6 +159,31 @@ describe("approvalKindLabel", () => {
         GENERIC_APPROVAL_KIND_LABEL,
       );
     }
+  });
+});
+
+describe("where the toast sends the owner", () => {
+  afterEach(resetTeamRequests);
+
+  test.each(Object.entries(RAISE_TEAM_REQUEST))(
+    "%s: to the command that shows it",
+    (method, raise) => {
+      const toasts = capture();
+      void raise(60_000);
+      expect(toasts.map((t) => t.body)).toEqual([
+        `Pending: ${BROKER_METHOD_LABELS[method]}. Run nimbus team listen in a terminal to answer it.`,
+      ]);
+    },
+  );
+
+  test("everything else: to Nimbus", () => {
+    const toasts = capture();
+    notifyApprovalPending({ source: "executor", actionType: "slack.message.post" });
+    notifyApprovalPending({ source: "broker", method: "exec.approvalRequest" });
+    expect(toasts.map((t) => t.body)).toEqual([
+      "Pending: slack.message.post. Open Nimbus to review it.",
+      "Pending: code execution. Open Nimbus to review it.",
+    ]);
   });
 });
 

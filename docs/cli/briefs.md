@@ -222,6 +222,7 @@ nimbus preflight src/billing/retry.ts --namespace project:zurich
 nimbus preflight src/billing/retry.ts --namespace project:zurich --strict
 nimbus preflight src/billing/retry.ts --namespace project:zurich --json
 nimbus preflight approve req_8f3c21
+nimbus preflight deny req_8f3c21
 ```
 
 **Options:**
@@ -232,7 +233,7 @@ nimbus preflight approve req_8f3c21
 | `--strict` | Also exit non-zero when coverage is incomplete (a downstream declined, did not answer in time, is not configured, or is unreachable) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Sub-command:** `nimbus preflight approve <request-id>` — respond to an inbound federated preflight request as the local owner.
+**Sub-commands:** `nimbus preflight approve <request-id>` and `nimbus preflight deny <request-id>` answer one request that a colleague sent to you. [`nimbus team listen`](./team.md#nimbus-team-listen) shows such a request with the command it would run on your computer. Exit code `1` when no such request waits (already answered, or timed out). A ref that is called `approve` or `deny` cannot be the first argument; write it as `refs/heads/deny`.
 
 **Exit code:** non-zero if any downstream's verification failed; with `--strict`, also non-zero on incomplete coverage. Useful as a CI gate.
 

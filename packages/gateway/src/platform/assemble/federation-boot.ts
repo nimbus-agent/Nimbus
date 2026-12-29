@@ -236,10 +236,11 @@ export async function bootFederationIntoIpcOpts(
     // the server the requested key belongs to.
     isConnectorAllowed,
   };
-  // Delegated HITL (Slice 2, I20). As a DELEGATE, this gateway answers an owner's routed approval by
-  // prompting its own local clients via the delegated-approval broker (CLI/UI `team approve` →
-  // federation.approvalRespond resolves it). As an OWNER, the executor gate routes a HITL action to
-  // an active delegate over the wire (delegationDep, threaded into run-ask).
+  // Delegated HITL (Slice 2, I20). As a DELEGATE, this gateway asks the person here through the
+  // delegated-approval broker (`nimbus team listen`), and their answer goes back as the result of
+  // federation.requestApproval. As an OWNER, the executor gate routes a HITL action to an active
+  // delegate over the wire (delegationDep, threaded into run-ask); the delegate's gateway checks its
+  // own sign-in, which cannot be seen from here.
   const delegationStore = new DelegationStore(db);
   const consentTimeoutMs = federationRuntime.consentTimeoutSeconds * 1000;
   const delegationDep: ExecutorDelegationDep = {
@@ -280,16 +281,9 @@ export async function bootFederationIntoIpcOpts(
     },
     // `nimbus panic` step 1: the shared latch refuses any restart of this listener once tripped.
     panicLatch: ipcOpts.panicLatch,
-    // I18 — the operator-validity guard for answers served OVER THE WIRE.
-    //
-    // Every federated gate already reads it (`gate-commons.ts`, `invoke-gate.ts`,
-    // `preflight-gate.ts` all test `ctx.identity?.enabled === true && !ctx.identity.isOperatorValid()`),
-    // and `ipc/server/dispatchers.ts` has always supplied it — but only on the LOCAL IPC path, i.e.
-    // the owner querying their own machine, the one case where it is not needed. This 14-key object
-    // literal did not include it, so `ctx.identity` was `undefined` for every peer-facing answer,
-    // `undefined?.enabled === true` was false, and the branch never executed: a gateway whose
-    // operator SSO session had been deprovisioned or expired past grace kept answering
-    // `federation.query` / `auditExport` / `invoke` / `preflight` instead of failing closed.
+    // I18 — the operator-validity guard for what this gateway answers a colleague. Every federated gate
+    // reads it, and this is its only producer: without it (as until 2026-08-16) a gateway whose operator
+    // was deprovisioned, or whose sign-in expired past grace, keeps answering.
     //
     // Late-bound, not captured: identity boots AFTER federation (see BootFederationOpts), so the
     // holder is read per call and fails closed until it is populated — the same shape

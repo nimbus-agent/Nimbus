@@ -34,10 +34,10 @@ export const APPROVAL_PENDING_TITLE = "Nimbus is waiting for your approval";
 export const GENERIC_APPROVAL_KIND_LABEL = "an action";
 
 /**
- * Human labels for every `ConsentBroker` request method, plus the quorum aggregator and the
- * delegated-approval broker, which raise their hop by these method names. `approval-pending.test.ts`
- * enumerates every `extends ConsentBroker` subclass in the tree and fails if one's method is missing
- * here, so a new broker cannot silently fall through to the generic label.
+ * Human labels for every `ConsentBroker` request method, plus the quorum aggregator, which raises its
+ * hop by its method name. `approval-pending.test.ts` enumerates every `extends ConsentBroker` subclass
+ * in the tree and fails if one's method is missing here, so a new broker cannot silently fall through
+ * to the generic label.
  */
 export const BROKER_METHOD_LABELS: Readonly<Record<string, string>> = Object.freeze({
   "exec.approvalRequest": "code execution",
@@ -80,7 +80,12 @@ export function approvalKindLabel(kind: ApprovalPendingKind): string {
 }
 
 export function approvalPendingBody(kind: ApprovalPendingKind): string {
-  return `Pending: ${approvalKindLabel(kind)}. Open Nimbus to review it.`;
+  // One command shows what colleagues and the chat bot ask; the desktop app has no screen for it.
+  const isTeamRequest = kind.source === "broker" && kind.method.startsWith("federation.");
+  const where = isTeamRequest
+    ? "Run nimbus team listen in a terminal to answer it."
+    : "Open Nimbus to review it.";
+  return `Pending: ${approvalKindLabel(kind)}. ${where}`;
 }
 
 let notifier: ApprovalPendingNotifier | undefined;
