@@ -16,8 +16,8 @@
     "test:coverage:lan": "bun test --coverage src/ipc/lan-crypto.test.ts src/ipc/lan-pairing.test.ts src/ipc/lan-rate-limit.test.ts src/ipc/lan-rpc. src/ipc/lan-server.test.ts"
   },
   "dependencies": {
-    "@mastra/core": "^1.85.0",
-    "@mastra/mcp": "^2.10.0",
+    "@mastra/core": "^1.91.0",
+    "@mastra/mcp": "^2.13.2",
     "@nimbus-dev/connectors": "^0.40.0",
     "@nimbus-dev/registry-format": "workspace:*",
     "@nimbus-dev/sdk": "^4.2.0",
