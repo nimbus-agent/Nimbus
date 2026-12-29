@@ -10,9 +10,9 @@ The Prefect connector indexes deployments from your Prefect Cloud workspace or a
 - **Service id:** `prefect`
 - **Item types:** `deployment`, `flow_run`
 
-Each indexed deployment is represented as a `deployment` item, and the connector also indexes flow runs from the last 7 days as `flow_run` items — metadata only, plus the names of any task runs that failed; runs still in SCHEDULED state are skipped, and failed task-run names are gathered in a best-effort second pass.
+The sync walks `POST <api_url>/deployments/filter` with a JSON body of `{ limit: 100, offset, sort: "CREATED_DESC" }`, advancing the offset by 100 while a full page comes back (capped at 20 pages), every 10 minutes. Each deployment is indexed with its name, flow id, description, tags, paused flag, work pool, work queue, schedule, status, and created and updated timestamps.
 
-Exact endpoint, request, pagination, ordering, and indexed-field details are defined by the connector specification in #2240 and the actual implementation, and should be checked against those sources rather than assumed here.
+A second, best-effort pass then indexes flow runs from the last 7 days as `flow_run` items: metadata only, plus the names of any task runs that failed. Runs still in `SCHEDULED` state are skipped. If this pass fails, the deployment sync still succeeds.
 
 ## Authenticate
 
@@ -24,20 +24,19 @@ nimbus vault set prefect.api_key
 nimbus vault set prefect.api_url
 ```
 
-For a self-hosted Prefect Server, use that server's API URL instead of the Prefect Cloud example above. Refer to the connector specification (#2240) and the implemented configuration surface for any environment variables used at runtime.
+Stored in the Vault as `prefect.api_url` and `prefect.api_key` and injected at spawn as `PREFECT_API_URL` and `PREFECT_API_KEY`. The API key is sent as a `Bearer` Authorization header.
+
+For a self-hosted Prefect Server, set `prefect.api_url` to the server's `/api` root instead of the Prefect Cloud URL above. A server that runs without a key still needs a placeholder value in `prefect.api_key`, because Nimbus does not start the connector when either value is empty.
 
 ## Read tools (no HITL)
 
 | Tool | Purpose |
 |---|---|
-| `prefect_list` | List indexed deployments, with optional pagination as defined by the specification/implementation. |
-| `prefect_get` | Fetch one deployment by its id. |
-| `prefect_search` | Search indexed deployments by a text query. |
-
-See #2240 for the authoritative tool parameters, response fields, pagination, and ordering. This page intentionally avoids restating unverified API request/response details.
+| `prefect_list` | List deployments (`POST <api_url>/deployments/filter`); optional `offset`, with the limit fixed at 100. |
+| `prefect_get` | Fetch one deployment by its `id`. |
+| `prefect_search` | Substring search for `query` across the first page of deployments only (name, description, work pool, work queue, status, tags); optional `limit` (1–100) caps the matches. |
 
 ## See also
 
 - [Connectors overview](/connectors/overview/)
 - [HITL and safety](/user-guide/hitl-and-safety/)
-- #2240 — Prefect connector specification
