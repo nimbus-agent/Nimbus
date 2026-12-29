@@ -1,4 +1,5 @@
 import { CONNECTOR_CATALOG_META } from "../catalog/connector-catalog-meta.ts";
+import { askedState } from "./asked-state.ts";
 import { maskQuoted } from "./quoted-text.ts";
 
 /**
@@ -6,7 +7,8 @@ import { maskQuoted } from "./quoted-text.ts";
  *
  * A source can also be what the question is ABOUT ("why did the Sentry webhook fail?"), so a name alone limits
  * nothing. It counts after `on`, `in`, `from` or `at` (preferred: searched first), or next to `only` (strict: nothing
- * else is used). A miss costs the limit and nothing more; a wrong limit hides the answer, so every doubt is a miss.
+ * else is used), or in a question that starts by asking for a source's items in one state ("which open Jira tickets
+ * ..."; preferred). A miss costs the limit and nothing more; a wrong limit hides the answer, so every doubt is a miss.
  */
 export type QuestionSources = {
   /** Every source named as a limit, in the order named. */
@@ -93,6 +95,13 @@ const VERB_FOR_PLACE = new RegExp(
 /** What asks for the limit and is no search word: "search only GitLab for ...". */
 const VERB_BEFORE = /\b(?:please\s+)?(?:use|using|search|check|read|look)\s+$/i;
 const PLACE_BEFORE = /\b(?:on|in|from|at)\s+(?:(?:the|our|my)\s+)?$/i;
+/** "Which open or in progress Jira tickets ...": what stands before the source, and right after it. */
+const LIST_OPENING =
+  /^\s*(?:please\s+)?(?:which|what|how many|list|show(?: me)?|give me|find|are there)\s/i;
+const LIST_WORDS: ReadonlySet<string> = new Set(
+  "all any the my our of or and open closed merged in progress in-progress".split(" "),
+);
+const ITEMS_AFTER = /^\s+(?:issues|tickets|bugs|prs|pull requests|mrs|merge requests)\b/i;
 const TIED = /^(?:,|&|(?:, ?)?(?:and|or))(?: (?:on|in|from|at))?$/i;
 
 type Mention = Source & { readonly start: number; readonly end: number };
@@ -122,6 +131,14 @@ type Group = {
   readonly end: number;
 };
 
+/** Whether the text starts by asking for the items of one source in one state. */
+function asksForItems(text: string, before: string, after: string): boolean {
+  const opening = LIST_OPENING.exec(before)?.[0];
+  if (opening === undefined || !ITEMS_AFTER.test(after)) return false;
+  const between = before.slice(opening.length).toLowerCase().split(/\s+/);
+  return between.every((w) => w === "" || LIST_WORDS.has(w)) && askedState(text) !== undefined;
+}
+
 /** The mentions as limits: tied ones together, and only those that `only` or a place word makes one. */
 function limitsIn(text: string): Group[] {
   const chains: Mention[][] = [];
@@ -142,7 +159,9 @@ function limitsIn(text: string): Group[] {
     const after =
       ONLY_AFTER.exec(rest) ?? (VERB_FOR_PLACE.test(before) ? ONLY_THEN_MORE.exec(rest) : null);
     const place = PLACE_BEFORE.exec(before);
-    if (only === null && after === null && place === null) return [];
+    // Another source beside it is part of the answer ("which open Jira tickets have a GitHub pull request?").
+    const list = chains.length === 1 && asksForItems(text, before, rest);
+    if (only === null && after === null && place === null && !list) return [];
     const strict = only !== null || after !== null;
     const start = only?.index ?? place?.index ?? first.start;
     const verb = strict ? VERB_BEFORE.exec(text.slice(0, start)) : null;

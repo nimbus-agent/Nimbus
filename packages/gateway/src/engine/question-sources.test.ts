@@ -25,6 +25,10 @@ describe("questionSources", () => {
     ["Search exclusively on GitLab", "only gitlab"],
     ["Use GitLab only to find failing pipelines", "only gitlab"],
     ["look in GitLab only for the basket", "only gitlab"],
+    ["Which Jira tickets are open?", "first jira"],
+    ["which open or in progress Jira tickets are assigned to Dana?", "first jira"],
+    ["How many Jira and Linear issues are in progress?", "first jira,linear"],
+    ["list my open GitHub pull requests", "first github"],
   ])("%s", (question, expected) => {
     expect(named(question)).toBe(expected);
   });
@@ -49,6 +53,11 @@ describe("questionSources", () => {
     "open https://gitlab.com/acme/shop",
     "what is in github/linguist",
     "the file on gitlab.rb",
+    "Which Jira tickets mention the basket?",
+    "Which Jira ticket is open?",
+    "Which pull requests fix the open Jira tickets?",
+    "Which open Jira tickets have a GitHub pull request?",
+    "Why are Jira tickets still open?",
     "",
   ])("limits nothing: %s", (question) => {
     expect(questionSources(question)).toBeUndefined();
@@ -81,6 +90,12 @@ describe("questionSources", () => {
     ["Use GitLab only to find failing pipelines", "to find failing pipelines"],
   ])("the verb that asks for the limit goes with it: %s", (question, rest) => {
     expect(questionSources(question)).toMatchObject({ strict: true, rest });
+  });
+
+  test("asked for by the kind of item, only the source's name leaves the text", () => {
+    expect(questionSources("Which open Jira tickets are Dana's?")?.rest).toBe(
+      "Which open tickets are Dana's?",
+    );
   });
 
   test("every mention that set the limit leaves the text, quotes never do", () => {
