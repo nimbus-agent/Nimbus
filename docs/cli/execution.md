@@ -54,7 +54,9 @@ Only the Nimbus command line and desktop app are sent this prompt, and only they
 can answer it. An editor, an assistant or another program that asks the gateway
 for a run can neither see the prompt nor approve it. This is about honest
 programs: one that claims to be the command line is believed. The desktop app
-does not show the prompt yet, so you answer at the terminal.
+does not show the prompt yet, so you answer at the terminal. While `nimbus exec`
+waits, it shows every such prompt, also one that another local program raised:
+read the code each time.
 
 **Exit codes.** A script's own exit code passes through unchanged. Control
 outcomes:
