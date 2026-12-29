@@ -1,0 +1,42 @@
+---
+title: Prefect
+description: Index Prefect deployments and flow runs from a Prefect Cloud workspace or a self-hosted Prefect Server and read them with three read-only tools.
+---
+
+The Prefect connector indexes deployments from your Prefect Cloud workspace or a self-hosted Prefect Server into the local SQLite index and exposes three read-only tools for listing, fetching, and searching deployments. Authentication is a Prefect API URL and API key stored in the Vault.
+
+## What's indexed
+
+- **Service id:** `prefect`
+- **Item types:** `deployment`, `flow_run`
+
+The sync walks `POST <api_url>/deployments/filter` with a JSON body of `{ limit: 100, offset, sort: "CREATED_DESC" }`, advancing the offset by 100 while a full page comes back (capped at 20 pages), every 10 minutes. Each deployment is indexed with its name, flow id, description, tags, paused flag, work pool, work queue, schedule, status, and created and updated timestamps.
+
+A second, best-effort pass then indexes flow runs from the last 7 days as `flow_run` items: metadata only, plus the names of any task runs that failed. Runs still in `SCHEDULED` state are skipped. If this pass fails, the deployment sync still succeeds.
+
+## Authenticate
+
+Store the Prefect API URL and API key in the Vault. `vault set` without a value prompts for one (input hidden), so do not put secrets on the command line:
+
+```bash
+nimbus vault set prefect.api_key
+# Prefect Cloud API URL, e.g. https://api.prefect.cloud/api/accounts/<account_id>/workspaces/<workspace_id>
+nimbus vault set prefect.api_url
+```
+
+Stored in the Vault as `prefect.api_url` and `prefect.api_key` and injected at spawn as `PREFECT_API_URL` and `PREFECT_API_KEY`. The API key is sent as a `Bearer` Authorization header.
+
+For a self-hosted Prefect Server, set `prefect.api_url` to the server's `/api` root instead of the Prefect Cloud URL above. A server that runs without a key still needs a placeholder value in `prefect.api_key`, because Nimbus does not start the connector when either value is empty.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `prefect_list` | List deployments (`POST <api_url>/deployments/filter`); optional `offset`, with the limit fixed at 100. |
+| `prefect_get` | Fetch one deployment by its `id`. |
+| `prefect_search` | Substring search for `query` across the first page of deployments only (name, description, work pool, work queue, status, tags); optional `limit` (1–100) caps the matches. |
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
