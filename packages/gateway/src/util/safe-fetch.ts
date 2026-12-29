@@ -49,6 +49,14 @@ export function assertSafeUrl(raw: string): URL {
 export interface SafeFetchDeps {
   readonly lookupFn?: typeof lookup;
   readonly fetchFn?: typeof fetch;
+  /**
+   * Runs after every address check and directly before the request, once per request (so once per
+   * hop in {@link safeFetchFollowing}). A throw stops the request and reaches the caller as it is:
+   * this is where a caller writes the ledger row without which nothing may leave. It never runs for
+   * an address that was refused, nor once the request's signal is aborted. It returns `undefined`, not
+   * `void`, so that an `async` one does not compile: nobody would wait for it.
+   */
+  readonly beforeRequest?: (url: URL) => undefined;
 }
 
 export async function safeFetch(
@@ -68,6 +76,10 @@ export async function safeFetch(
       }
     }
   }
+  // The lookup does not listen to the signal, and `fetch` sends nothing on an aborted one: without
+  // this the hook would record a request that is never made.
+  init?.signal?.throwIfAborted();
+  deps?.beforeRequest?.(url);
   return doFetch(url, init);
 }
 

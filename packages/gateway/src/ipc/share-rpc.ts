@@ -1,13 +1,15 @@
-import type { Database } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import type { LazyMeshToolMap } from "../connectors/lazy-mesh/tool-map.ts";
+import { type LazyMeshToolMap, meshServerForToolKey } from "../connectors/lazy-mesh/tool-map.ts";
 import { isOwnerCodeServerToolKey } from "../connectors/owner-code-server.ts";
 import { asRecord } from "../connectors/unknown-record.ts";
+import { EgressAppendFailedError } from "../egress/model-egress.ts";
+import { recordShareEgress } from "../egress/share-egress.ts";
 import { isReplayableToolId } from "../share/read-tool-registry.ts";
 import { buildRecipeFromSession } from "../share/recipe.ts";
 import { replayShare, type ToolRunOutcome } from "../share/recipe-runner.ts";
 import { serializeShareFileToYaml } from "../share/recipe-yaml.ts";
+import { readShareAt, type ShareFetchDeps, sendShare } from "../share/share-fetch.ts";
 import type { ShareFile } from "../share/share-format.ts";
 import { type CreateShareRequest, createShare, type ShareSink } from "../share/share-gate.ts";
 import { listReceivedShares } from "../share/share-inbox-store.ts";
@@ -16,12 +18,10 @@ import { getShareRecord, listShareRecords, pruneExpiredShares } from "../share/s
 import {
   loadShareBytes,
   parseShareFile,
+  type ShareReader,
   verifyShareFromBytes,
   verifyShareFromInput,
 } from "../share/verify-share.ts";
-import type { ConsentOrigin } from "../util/consent-broker.ts";
-import { type SafeFetchDeps, safeFetch } from "../util/safe-fetch.ts";
-import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import {
   dispatchByMethod,
   type RpcMethodHandlerMap,
@@ -32,107 +32,19 @@ import {
   SHARE_ANSWER_BY_KIND,
   SHARE_CREATE_BY_KIND,
 } from "./_lib/owner-kinds.ts";
-import { requireNonEmptyStringParam } from "./rpc-params.ts";
-import type { ClientKind } from "./server/client-kind.ts";
+import {
+  requireString,
+  type ShareCallCtx,
+  type ShareRpcCtx,
+  ShareRpcError,
+} from "./share-rpc/context.ts";
 
-/** A `ShareRpcError` carries the JSON-RPC error code surfaced by the dispatcher chain. */
-export class ShareRpcError extends Error {
-  readonly rpcCode: number;
-  constructor(rpcCode: number, message: string) {
-    super(message);
-    this.name = "ShareRpcError";
-    this.rpcCode = rpcCode;
-  }
-}
-
-/**
- * Config-pinned HTTP sink (the only host the `--http` share sink may target). `url === ""` means the
- * http sink is not configured → `share.create` with an http sink fails closed. The bearer token is
- * Vault-only (Non-Negotiable #3): config holds only the Vault key NAME (`authVaultKey`).
- */
-export interface ShareHttpSinkConfig {
-  readonly url: string;
-  readonly authHeaderName?: string;
-  readonly authVaultKey?: string;
-}
-
-/** Pre-resolved session content handed to `createShare`'s sync `collectSession`. */
-export interface ShareSessionContent {
-  readonly turns: readonly { role: "user" | "assistant"; text: string; timestamp: number }[];
-  readonly toolCalls: readonly {
-    toolId: string;
-    service: string;
-    params: unknown;
-    status: string;
-  }[];
-}
-
-export interface ShareRpcCtx {
-  readonly db: Database;
-  readonly vault: NimbusVault;
-  /** Origin display label embedded in the signed share body (e.g. the hostname). */
-  readonly label: string;
-  readonly now: () => number;
-  /**
-   * Pre-resolves the session content (async). `share.create` awaits this, then hands `createShare` a
-   * sync closure over the result — keeping `createShare`'s sync `collectSession` contract intact.
-   */
-  readonly collectSession: (sessionId: string) => Promise<ShareSessionContent>;
-  /**
-   * The OWNER-HITL approval round-trip. In production this MUST route to the fail-closed
-   * `shareConsent` broker (wired in `platform/assemble.ts`, D21-extension): a denied/timed-out
-   * approval persists + signs NOTHING. Never an always-true stub.
-   */
-  readonly requestApproval: (
-    sessionId: string,
-    kind: string,
-    sink: string,
-    preview: unknown,
-    redactionSet: readonly string[],
-    /** Where the share goes (shown to the owner), and the connection whose call raised it. */
-    extra: { readonly destination: string | null; readonly origin: ConsentOrigin },
-  ) => Promise<boolean>;
-  readonly recordAudit: (e: {
-    actionType: string;
-    hitlStatus: string;
-    actionJson: string;
-    timestamp: number;
-    sessionId?: string;
-  }) => void;
-  /**
-   * Owner-side answer to a pending approval → `shareConsent.respondIf`. True only if the request
-   * exists and `mayAnswer` accepts the connection that raised it; otherwise it stays pending.
-   */
-  readonly respondApproval: (
-    requestId: string,
-    approved: boolean,
-    mayAnswer: (origin: ConsentOrigin | undefined) => boolean,
-  ) => boolean;
-  readonly httpSink: ShareHttpSinkConfig;
-  /** The resolver and `fetch` the http sink uses. Tests supply them; production leaves it out. */
-  readonly httpDeps?: SafeFetchDeps;
-  /**
-   * The live connector tool map for recipe replay (Slice 8c). Mesh-backed in production
-   * (`platform/assemble.ts`). A tool absent from the map → `missing-connector`. Read-only by
-   * construction: the runner only ever invokes tools the positive allowlist classifies read-only.
-   */
-  readonly listReplayTools: () => Promise<LazyMeshToolMap>;
-  /**
-   * Deliver an already-approved, already-signed share to a federation peer (origin emit, Slice 8d).
-   * Returns `true` if delivered, `false` if the peer is unknown/unreachable — the persisted+signed
-   * share remains as a local artifact either way. Optional: wired in Task 12; absent in tests.
-   */
-  readonly deliverToPeer?: (share: ShareFile, peerId: string) => Promise<boolean>;
-}
-
-/** The connection calling a share method: its id and the kind it declared. */
-export interface ShareCaller {
-  readonly clientId: string;
-  readonly kind: ClientKind;
-}
-
-/** What a share handler sees: the assembled context plus the calling connection. */
-export type ShareCallCtx = ShareRpcCtx & { readonly caller: ShareCaller };
+export {
+  type ShareCallCtx,
+  type ShareHttpSinkConfig,
+  type ShareRpcCtx,
+  ShareRpcError,
+} from "./share-rpc/context.ts";
 
 /** Refuse a caller whose kind the table does not allow (I27/I63), before anything else runs. */
 function requireKind(allowed: boolean, what: string): void {
@@ -156,11 +68,6 @@ function destinationOf(
   } catch {
     return null;
   }
-}
-
-/** `ERR_INVALID_PARAMS: <key> (non-empty string) required`, as a `ShareRpcError`. */
-function requireString(params: unknown, key: string): string {
-  return requireNonEmptyStringParam(params, key, ShareRpcError);
 }
 
 /**
@@ -207,8 +114,42 @@ async function emitFile(filePath: string, json: string): Promise<void> {
   await Bun.write(filePath, json);
 }
 
-/** How long the http sink may take to answer. */
-const HTTP_SINK_TIMEOUT_MS = 30_000;
+/**
+ * Awaits `work`. When the egress ledger did not take a line for one of its requests, that request was
+ * not made (I29), and the caller is told what therefore did not happen.
+ */
+async function orNotLedgered<T>(
+  work: Promise<T>,
+  consequence: (e: EgressAppendFailedError) => string,
+): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    if (!(e instanceof EgressAppendFailedError)) throw e;
+    throw new ShareRpcError(
+      -32603,
+      `ERR_SHARE_NOT_LEDGERED: the egress ledger could not take the line for ${consequence(e)}`,
+    );
+  }
+}
+
+function fetchDepsOf(ctx: ShareRpcCtx): ShareFetchDeps {
+  return {
+    db: ctx.db,
+    now: ctx.now,
+    ...(ctx.httpDeps === undefined ? {} : { http: ctx.httpDeps }),
+  };
+}
+
+/** Reads the share at an address the caller named. */
+function shareReaderOf(ctx: ShareRpcCtx): ShareReader {
+  return async (url) =>
+    await orNotLedgered(readShareAt(url, fetchDepsOf(ctx)), (e) =>
+      e.context?.["hop"] === 0
+        ? "this request, so the address was not contacted"
+        : "this request, so the redirect was not followed",
+    );
+}
 
 /** Refused before the owner is asked: approving a share that can go nowhere would sign it for nothing. */
 function requireHttpSink(ctx: ShareRpcCtx): void {
@@ -229,16 +170,9 @@ async function emitHttp(ctx: ShareRpcCtx, share: ShareFile, json: string): Promi
   }
   // SSRF-safe (private-IP blocked). The host is the config-pinned [share.http_sink].url and no other:
   // a followed redirect would take the share and the token elsewhere, or drop the body and answer 200.
-  const res = await safeFetch(
-    ctx.httpSink.url,
-    {
-      method: "POST",
-      headers,
-      body: json,
-      redirect: "manual",
-      signal: AbortSignal.timeout(HTTP_SINK_TIMEOUT_MS),
-    },
-    ctx.httpDeps,
+  const res = await orNotLedgered(
+    sendShare({ url: ctx.httpSink.url, headers, share, json }, fetchDepsOf(ctx)),
+    () => `this share, so it was not sent; it is stored on this machine as ${share.contentHash}`,
   );
   if (res.ok) return;
   const hint =
@@ -251,11 +185,22 @@ async function emitHttp(ctx: ShareRpcCtx, share: ShareFile, json: string): Promi
   );
 }
 
-/** Run one mesh tool and normalize the outcome for the replay runner. Read-only: callers gate first. */
+/** One step to replay, and the hash of the share that names it: null when the file's hash is not that of its content. */
+interface ReplayStep {
+  readonly toolId: string;
+  readonly params: unknown;
+  readonly contentHash: string | null;
+}
+
+/**
+ * Run one mesh tool, after its egress line, and normalize the outcome for the replay runner. Read-only:
+ * callers gate first. A tool counts as absent when the gateway's own rule gives its key to no server:
+ * the line names that server, never the service the share file names.
+ */
 async function runReplayTool(
+  ctx: ShareRpcCtx,
   tools: LazyMeshToolMap,
-  toolId: string,
-  params: unknown,
+  { toolId, params, contentHash }: ReplayStep,
 ): Promise<ToolRunOutcome> {
   // I42, second layer: `isReplayableToolId` already refuses every user-MCP key, so the replay runner
   // never hands one here today. This keeps a user-registered server's tool unrunnable from a share
@@ -264,9 +209,16 @@ async function runReplayTool(
     return { kind: "unavailable" };
   }
   const tool = tools[toolId];
-  if (tool === undefined || typeof tool.execute !== "function") {
+  const service = meshServerForToolKey(toolId);
+  if (tool === undefined || typeof tool.execute !== "function" || service === undefined) {
     return { kind: "unavailable" };
   }
+  // I29: outside the `try`, so a line that cannot be written ends the replay instead of this step.
+  recordShareEgress(
+    ctx.db,
+    { method: "share.replay.step", service, toolId, contentHash },
+    ctx.now(),
+  );
   try {
     await tool.execute(params);
     return { kind: "ran", ok: true };
@@ -377,7 +329,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
   "share.verify": async (params, ctx) => {
     const rec = asRecord(params) ?? {};
     if (typeof rec["input"] === "string") {
-      return await verifyShareFromInput(rec["input"], { now: ctx.now() });
+      return await verifyShareFromInput(rec["input"], shareReaderOf(ctx), { now: ctx.now() });
     }
     if (typeof rec["bytesB64"] === "string") {
       const bytes = Uint8Array.from(Buffer.from(rec["bytesB64"], "base64"));
@@ -398,7 +350,7 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
     const rec = asRecord(params) ?? {};
     let bytes: Uint8Array;
     if (typeof rec["input"] === "string") {
-      bytes = await loadShareBytes(rec["input"]);
+      bytes = await loadShareBytes(rec["input"], shareReaderOf(ctx));
     } else if (typeof rec["bytesB64"] === "string") {
       bytes = Uint8Array.from(Buffer.from(rec["bytesB64"], "base64"));
     } else {
@@ -424,13 +376,19 @@ const HANDLERS: RpcMethodHandlerMap<ShareCallCtx> = {
     // ensureUserMcpConnectorsRunning, so calling it eagerly let a share with zero replayable steps
     // force-spawn every credential connector and every user-registered MCP server.
     let toolsPromise: Promise<LazyMeshToolMap> | undefined;
-    const report = await replayShare(share, {
+    const contentHash = verify.contentHashValid ? share.contentHash : null;
+    const replayed = replayShare(share, {
       isReadOnly: isReplayableToolId,
-      run: async (toolId, p) => {
+      run: async (toolId, params) => {
         toolsPromise ??= ctx.listReplayTools();
-        return runReplayTool(await toolsPromise, toolId, p);
+        return runReplayTool(ctx, await toolsPromise, { toolId, params, contentHash });
       },
     });
+    const report = await orNotLedgered(
+      replayed,
+      () =>
+        "a step of this replay, so the step was not run and the replay stopped; the ledger lists what left this machine before it",
+    );
     return { verify, report };
   },
 

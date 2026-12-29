@@ -71,6 +71,11 @@ claim `I29` makes. The remedy is not another append site: it is replacing the st
 rule confining `.execute(` on a mesh tool map, which will fail on day one against three production
 files.
 
+**State on 2026-12-29:** two of the three have their row. ChatOps posts are the `chatops` class since
+2026-08-29, and each step of a replayed share has a `share` row before it runs. The connector call made
+for a teammate still has none. The rule's own text now says that it matches a string and proves no more
+than that (`SECURITY-INVARIANTS.md` § I29, *Known limits*).
+
 Note also that scheduled connector syncs call `Syncable.sync()` directly and never reach the
 executor, so the ledger covers agent-initiated egress only. That caveat must be carried into every
 report built on it.
@@ -87,6 +92,12 @@ The asymmetry runs both ways: `egress.prune` is HITL-gated and leaves a continui
 `pruneExpiredShares` is a bare `DELETE` with no tombstone and no consent. A `source_type='share'`
 row appended from inside `createShare` after approval closes both, and lets `prove` say "one signed
 artifact left, here is its hash" — a better answer than silence.
+
+**State on 2026-12-29:** the first half is closed for everything the share feature sends to or reads from
+a web address and for each step of a replay: one `share` row before each request, with the content hash
+of a sent share. A share handed to a teammate's gateway has no row (`peer` still claims nothing).
+`pruneExpiredShares` is still a `DELETE` without a tombstone; since 2026-12-22 only the owner's own
+surfaces may ask for it (`share.prune`, I63).
 
 ### The egress receipt signs a bare digest
 

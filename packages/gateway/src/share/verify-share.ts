@@ -1,5 +1,4 @@
 import { load as yamlParse } from "js-yaml";
-import { safeFetch } from "../util/safe-fetch.ts";
 import { type ShareFile, type VerifyResult, verifyShareBytes } from "./share-format.ts";
 import { verifyForwardingChain } from "./share-forwarding.ts";
 
@@ -126,20 +125,16 @@ export function verifyShareFromBytes(
   }
 }
 
+/** Reads the file at a web address; the gateway's is `share/share-fetch.ts` `readShareAt`. */
+export type ShareReader = (url: string) => Promise<Uint8Array>;
+
 /**
- * Load raw share bytes from a URL (SSRF-safe {@link safeFetch}) or a local file path. The
- * input-loading half of {@link verifyShareFromInput}, exported so `share.replay` can both verify and
- * parse the same bytes without a second read.
+ * Load raw share bytes: an `http(s)://` input through `readUrl`, anything else from that path on this
+ * machine. The input-loading half of {@link verifyShareFromInput}, exported so `share.replay` can both
+ * verify and parse the same bytes without a second read.
  */
-export async function loadShareBytes(
-  input: string,
-  deps?: { readonly safeFetchFn?: typeof safeFetch },
-): Promise<Uint8Array> {
-  if (input.startsWith("http://") || input.startsWith("https://")) {
-    const doFetch = deps?.safeFetchFn ?? safeFetch;
-    const res = await doFetch(input);
-    return new Uint8Array(await res.arrayBuffer());
-  }
+export async function loadShareBytes(input: string, readUrl: ShareReader): Promise<Uint8Array> {
+  if (input.startsWith("http://") || input.startsWith("https://")) return await readUrl(input);
   return await Bun.file(input).bytes();
 }
 
@@ -171,21 +166,11 @@ export function parseShareFile(bytes: Uint8Array): ShareFile | null {
   }
 }
 
-/**
- * Verify a share given a URL (fetched via the SSRF-safe {@link safeFetch}) or a local file path.
- * `http(s)://` inputs are fetched; anything else is treated as a filesystem path.
- */
+/** Verify a share given a web address or a local file path, as {@link loadShareBytes} reads it. */
 export async function verifyShareFromInput(
   input: string,
+  readUrl: ShareReader,
   opts?: { now?: number },
-  deps?: { readonly safeFetchFn?: typeof safeFetch },
 ): Promise<VerifyShareReport> {
-  if (input.startsWith("http://") || input.startsWith("https://")) {
-    const doFetch = deps?.safeFetchFn ?? safeFetch;
-    const res = await doFetch(input);
-    const buf = new Uint8Array(await res.arrayBuffer());
-    return verifyShareFromBytes(buf, opts);
-  }
-  const buf = await Bun.file(input).bytes();
-  return verifyShareFromBytes(buf, opts);
+  return verifyShareFromBytes(await loadShareBytes(input, readUrl), opts);
 }

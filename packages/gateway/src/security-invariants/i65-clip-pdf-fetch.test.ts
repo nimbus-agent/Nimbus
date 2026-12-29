@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { grepRepo, read } from "../../test/helpers/security-invariants.ts";
+import { callArgs, grepRepo, read } from "../../test/helpers/security-invariants.ts";
 import { LEGACY_SCOPES } from "../clips/api-scopes.ts";
 import {
   closeHarnessDbs,
@@ -21,18 +21,6 @@ const ROLE = `${SRC}/clips/pdf/pdf-extract-role.ts`;
 const BOOT = `${SRC}/platform/assemble/clip-pdf-boot.ts`;
 
 afterEach(closeHarnessDbs);
-
-/** The argument text of the first `name(` call in `src`, brackets balanced. */
-function callArgs(src: string, name: string): string {
-  const start = src.indexOf(`${name}(`);
-  expect(start).toBeGreaterThanOrEqual(0);
-  let depth = 0;
-  for (let i = start + name.length; i < src.length; i++) {
-    if (src[i] === "(") depth++;
-    else if (src[i] === ")" && --depth === 0) return src.slice(start + name.length + 1, i);
-  }
-  throw new Error(`unbalanced call to ${name}`);
-}
 
 describe("I65 — wiring", () => {
   test("the fetcher appends the hop's clip_fetch row before it sends the hop", async () => {

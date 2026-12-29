@@ -80,6 +80,18 @@ export async function read(relPathFromRepoRoot: string): Promise<string> {
   return readFile(resolve(REPO_ROOT, relPathFromRepoRoot), "utf8");
 }
 
+/** The argument text of the first `name(` call in `src`, brackets balanced. */
+export function callArgs(src: string, name: string): string {
+  const start = src.indexOf(`${name}(`);
+  if (start < 0) throw new Error(`no call to ${name}`);
+  let depth = 0;
+  for (let i = start + name.length; i < src.length; i++) {
+    if (src[i] === "(") depth++;
+    else if (src[i] === ")" && --depth === 0) return src.slice(start + name.length + 1, i);
+  }
+  throw new Error(`unbalanced call to ${name}`);
+}
+
 const TAURI_BRIDGE = "packages/ui/src-tauri/src/gateway_bridge.rs";
 
 /**
