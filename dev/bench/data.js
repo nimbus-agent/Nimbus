@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798520481869,
+  "lastUpdate": 1798521973270,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7c0d8c129e64e2611bc73dd7b8f69cd1bb0b2fea",
-          "message": "feat(gateway): remove the old LAN wire, a peer from before LAN forward secrecy must be upgraded (Phase 10 FS3) (#2146)\n\n## What this does\n\nSlice FS3 of Phase 10's LAN forward secrecy row (S3-F8). The old v1\nstatic-box LAN wire, kept through FS1 and FS2 for peers that had not\nupgraded, is deleted. Every LAN call between gateways is now a\nforward-secret Noise session, and nothing else exists.\n\n**Upgrade note: a paired machine on a version from before FS1 must be\nupgraded to keep LAN federation with this gateway.** The old wire it\nspeaks is no longer served or spoken. Its connection is closed with no\nreply and counted as a failed attempt for its address; the gateway log\nnames the address once an hour; this gateway's call to it fails with a\nno-reply hint that says to upgrade it; `nimbus lan status` and\n`lan.getStatus` keep listing every peer's recorded protocol and warn\nthat a peer on `v1` cannot connect. It works again after its upgrade\nwith no re-pairing (its first session records protocol 2); `nimbus lan\nremove <peerId>` drops one that cannot be upgraded. A new peer pairs\nonly with the code-keyed exchange, so both sides must be upgraded for\nthat too.\n\nOwner ruling 2026-11-24: shipped as a minor release, deliberately\nwithout `!` or `BREAKING CHANGE:`. The release note, the CHANGELOG entry\nand the cli-reference say the above plainly.\n\n## Decision: what `min_protocol = 1` in an existing config means now\n\nIt is ignored with one boot warning, and the gateway still starts.\nEvidence: every `[lan]` key in `config/nimbus-toml/lan.ts` is parsed\nleniently (an invalid `min_protocol` was already silently ignored, every\nother bad value falls back), so refusing at load would be the one place\nthis section can take the gateway down; and the line can only ever have\nasked for the wire that no longer exists, while refusing would also take\nevery upgraded peer, federation and the LAN server down for one stale\nline. `= 2` and any other value are no-ops. The warning (and the\nper-address \"upgrade that machine\" line) is written by\n`platform/assemble/lan-old-wire-notice.ts`, opened lazily.\n\n## Deleted (dead code and its tests, not left behind as unreachable\nbranches)\n\n`ipc/lan-legacy.ts` and `lan-legacy.test.ts`; `legacyAllowedFor`;\n`sealBoxFrame`/`openBoxFrame` (`lan-crypto.ts` keeps key handling only);\nthe v1 retry in `sendFederatedOverWire` and `LanLink.minProtocol`;\n`exchangeOneFrame`, `makeSettler` and `replyKindForMessage` (only the v1\npaths used them); the plaintext `pair` handler, `PairingService.consume`\nand `PairingWindow.consume`/`consumeAt`; `[lan] min_protocol`,\n`LocalIndex.setLanMinProtocol`/`lanMinProtocol`, the `minProtocol` field\nof `lan.getStatus`. The v1-only parts of the server, client, pairing and\nforward-secrecy tests were deleted or converted (the large-request\nregression, the pending-bytes bound and the full pair/read/write/tamper\nintegration flow now run over v2). V95 `proto_version` stays: status\nreads it. No migration.\n\n## Invariants (triple rule in this one commit)\n\n- I56: loses its v1 clause. \"No v1 path exists\": no legacy module, no\ndowngrade check, no `min_protocol`, the server refuses the `{` first\nbyte with no reply and a counted failure (pinned by source and\nbehaviour). Stated bound (a), the downgrade window, is replaced by the\navailability cost above; (c) and (h) updated; the protocol record's role\nis restated.\n- Static D47 (`lan-box-path-confined`): exempts no file now (it fails on\n`sealBoxFrame`, `openBoxFrame` or a `nacl.box` call in every non-test\ngateway file, `lan-crypto.ts` included) and fails on any `lan-legacy*`\nfile under `packages/gateway/src`. Its rule anchor moves from\n`lan-legacy.ts` to `lan-session.ts`.\n- I10: its wiring site `ipc/lan-pairing.ts` is gone (no pairing code is\ncompared on any path: the AEAD tag is the check); the I10 test and docs\nfollow. `lan-pairing.ts` must still not define a local comparator.\n\n## Verified\n\nRed-proved against the real source tree (not only synthetic input):\nre-adding `sealBoxFrame` to `lan-crypto.ts`, reviving\n`ipc/lan-legacy.ts` and a rogue `nacl.box(` in a federation file each\nfail D47; routing the `{` first byte as v2 fails 5 server tests and the\nI56 pin.\n\n`bun run typecheck`, `bun run typecheck:tests` (0 new), `bun run\npreflight:fast` (all gates), the structure audit, `audit:file-size`\n(baseline lowered; no baselined file grew), `audit:split-privacy`,\n`audit:status-drift`, `audit:doc-refs`, markdownlint and biome pass; the\ntouched LAN, federation, pairing, config, status, CLI,\nsecurity-invariant and structure-audit tests pass, as do the\nLAN/federation/teamvault integration tests and `share-forward-e2e`, run\none file at a time (Bun 1.3.14 on Windows crashes when several\nsocket-heavy files share a process; CI runs Linux). Not run locally: the\nwhole-repo `bun test` and the 3-OS matrix. One security-invariant test\non this branch (the I15 user-MCP write-grant marker-folder test) fails\non this Windows machine on `main` too and is unrelated.\n\n## Stated bounds\n\nA peer that cannot be upgraded loses LAN federation (drop it with\n`nimbus lan remove`); sessions recorded before the upgrade stay\ndecryptable by a static-key holder; the Noise engine is ours and\nunreviewed (OR-FS-4); the pairing code is about 114 bits (OR-FS-6);\n`nimbus lan rotate-identity` stays a recorded follow-up (OR-FS-2). Docs\nupdated: CLAUDE.md, GEMINI.md, roadmap (the LAN row is ticked),\nCHANGELOG, cli-reference, architecture, SECURITY, SECURITY-INVARIANTS,\nREADME, schema-reference and the three affected skills.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T00:20:24+02:00",
-          "tree_id": "ce668bf6041d307f3cfb865cd263503d90fab833",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7c0d8c129e64e2611bc73dd7b8f69cd1bb0b2fea"
-        },
-        "date": 1795559436806,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 256.44904544999844,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 259.34453970000396,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 184.69882780000444,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "03e07bd5878d6fe9a23b8918657bcc0e53ceb843",
+          "message": "fix(gateway): only the owner's own clients answer code and generated-tool prompts (#2834)\n\nThe prompts of `nimbus exec`, `nimbus tool create` and `nimbus tool save` carry the whole code and let that code run. The gateway sent them to every program connected to its local socket, and it took the answer from any of them, also from the program that had asked.\n\nThe owner decided on 2026-12-29 that only the owner's own clients may answer.\n\n## What changed\n\n- `exec.approvalRespond`, `toolgen.approvalRespond` and `toolgen.saveApprovalRespond` take an answer only from a connection that declared `cli` or `ui` (the existing table `OWNER_WRITE_BY_KIND`, new helper `ipc/_lib/owner-answer.ts`). Every other connection gets `-32000` (`ERR_EXEC_FORBIDDEN_CLIENT` / `ERR_TOOLGEN_FORBIDDEN_CLIENT`) before its parameters are read, and the prompt stays open.\n- The three prompts are sent only to those connections (`platform/assemble/owner-prompt-send.ts`), so an editor, an MCP server or an undeclared program no longer receives the code.\n- Invariant I63 names the rule. Tests: `i63-editor-kind-compute-prompts.test.ts`, `compute-prompts-kind.ipc.test.ts` (through the real IPC server) and a new case in `exec-e2e.test.ts` (a real gateway: an undeclared connection sees no prompt and cannot approve the run it asked for). With the kind check switched off six of the new tests fail; with the prompt sent to every kind four fail.\n- Documents: I33, I39, I40 and I63 in `docs/SECURITY-INVARIANTS.md`, the IPC catalogue, the two command pages.\n- Also in here: the changelog entry of #2825, which was merged without one.\n\n## Stated bounds\n\n- The kind is what a program says about itself. The rule holds for honest programs; it does not stop one that claims to be the command line.\n- Every local program may still ask for a run or a tool. With no command line or desktop app connected, the request times out and is recorded as `no_answer`.\n- The desktop app does not show these prompts yet, so the owner answers at the terminal.\n\n## Who must act\n\nOnly somebody whose own program answered one of these prompts: it must declare its kind as `cli` first (`session.declareKind`). The Nimbus command line does that already, so the commands work as before.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T07:19:57+02:00",
+          "tree_id": "ccecfc7094f44a07f0e83b2aeebbefaf89d23e15",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/03e07bd5878d6fe9a23b8918657bcc0e53ceb843"
+        },
+        "date": 1798521967380,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.67204729999776,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 211.57277549999563,
             "unit": "ms"
           }
         ]
