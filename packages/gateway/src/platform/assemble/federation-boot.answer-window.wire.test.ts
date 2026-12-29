@@ -9,6 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { delegatedApprovalBroker } from "../../engine/delegated-approval-broker.ts";
 import { DelegationStore } from "../../engine/delegation-store.ts";
+import { quorumCoordinator } from "../../engine/quorum/quorum-singleton.ts";
 import { BLOCK_MS, floorToBlock } from "../../federation/_lib/free-busy-blocks.ts";
 import { federationConsent } from "../../federation/consent-broker.ts";
 import { buildFederationLanServer } from "../../federation/federation-server.ts";
@@ -22,11 +23,14 @@ import { generateBoxKeypair } from "../../ipc/lan-crypto.ts";
 import { generatePairingCode } from "../../ipc/lan-pairing.ts";
 import type { ServerCtx } from "../../ipc/server/context.ts";
 import { tryDispatchSchedulingRpc } from "../../ipc/server/dispatchers/scheduling-rpcs.ts";
+import { TeamVaultStore } from "../../teamvault/team-vault-store.ts";
 import type { ApprovalVerdict } from "../../util/owner-prompt-timeout.ts";
 import type { QuestionEnd } from "../../util/question-end.ts";
 import { type FederationWire, openFederationWire } from "./testing/federation-wire.test-helpers.ts";
 
 const NS = "project:zurich";
+/** A shared tool that two people must approve. */
+const VOTED_TOOL = "github_pr_list";
 const HOUR_MS = 3_600_000;
 
 let w: FederationWire;
@@ -45,13 +49,14 @@ beforeEach(async () => {
   scheduleConsent.setBroadcast(remember);
   federationConsent.setBroadcast(remember);
   delegatedApprovalBroker.setBroadcast((requestId) => asked.push(requestId));
+  quorumCoordinator.setBroadcast((requestId) => asked.push(requestId));
 });
 afterEach(async () => {
   scheduleConsent.setBroadcast(() => {});
   await w.close();
 });
 
-/** B serves A with a granted namespace and a command of its own for it. */
+/** B serves A with a granted namespace, a command of its own for it, and a shared tool that needs votes. */
 async function bootAndGrant(): Promise<void> {
   writeFileSync(
     join(w.root, "nimbus.toml"),
@@ -69,6 +74,10 @@ async function bootAndGrant(): Promise<void> {
   const ns = new NamespaceStore(w.db);
   ns.publish(NS, [{ kind: "service", value: "github" }]);
   ns.grant(NS, peerId, "viewer", true);
+  const vault = new TeamVaultStore(w.db);
+  vault.createEntry("prod", "github", "owner");
+  vault.grant("prod", peerId, VOTED_TOOL);
+  w.quorum.set(VOTED_TOOL, { approvers: 2, windowSeconds: 5 });
 }
 
 async function auditRow(actionType: string): Promise<Record<string, unknown> | undefined> {
@@ -124,6 +133,13 @@ const QUESTIONS: readonly Ask[] = [
     (id) => federationConsent.respond(id, true),
     "federation.purge",
   ],
+  [
+    "a vote on a shared tool",
+    "federation.invoke",
+    () => ({ entry: "prod", toolId: VOTED_TOOL, purpose: "release", args: {} }),
+    (id) => quorumCoordinator.respond(id, "peer:late", true),
+    "teamvault.invoke.quorum_failed",
+  ],
 ];
 
 describe("the colleague hangs up while the person here is being asked", () => {
@@ -136,7 +152,8 @@ describe("the colleague hangs up while the person here is being asked", () => {
     expect(await auditRow(recordedAs)).toBeDefined();
     expect(answerLate(asked[0] ?? "")).toBe(false);
     expect(new NamespaceStore(w.db).getActiveGrant(NS, peerId)).toBeDefined(); // nothing erased
-    expect(w.auditTypes(method)).not.toContain("federation.preflight.answered"); // and no command ran
+    const ran = w.auditTypes("").filter((t) => t.endsWith(".answered") && t !== recordedAs);
+    expect(ran).toEqual([]); // and no command or tool ran
   });
 });
 

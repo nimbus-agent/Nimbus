@@ -286,8 +286,8 @@ export async function fanOutProbe(
 /**
  * Blast-radius preflight fan-out (upstream). Each downstream owner answers `federation.preflight`
  * with a leak-proof `{ kind:"ok", passed, summary }` (after their LOCAL HITL approval) or a
- * `{ kind:"error", error }` (no_grant / not_configured / denied / no_answer). A transport error
- * becomes a gap — a non-answering downstream is NEVER rendered as "safe to merge".
+ * `{ kind:"error", error }` (no_grant / not_configured / denied / no_answer). A transport error and
+ * `no_answer` become a gap — a non-answering downstream is NEVER rendered as "safe to merge".
  *
  * An owner decides and then a test command runs, so each peer has a long time to answer, and all of
  * them are asked at once: in lanes, the last ones would only be asked when the first were done.
@@ -325,13 +325,14 @@ export async function fanOutPreflight(
             },
           };
         }
-        const status = r.error === "not_configured" ? "not_configured" : "declined";
+        // Nobody said no there, so it is not a decline: a gap, like a peer that is offline.
+        if (r.error === "no_answer") return { gap: gapForPeer(row, NOBODY_ANSWERED) };
         return {
           ok: {
             peerId: row.peer_id,
             displayName: row.display_name,
-            status,
-            summary: r.error === "no_answer" ? NOBODY_ANSWERED : (r.error ?? "error"),
+            status: r.error === "not_configured" ? "not_configured" : "declined",
+            summary: r.error ?? "error",
           },
         };
       } catch (err) {

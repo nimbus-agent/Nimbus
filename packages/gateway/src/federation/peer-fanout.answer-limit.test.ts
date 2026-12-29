@@ -73,16 +73,16 @@ describe("a preflight asks a person, and then runs a command", () => {
     expect(await mostAtOnce((d) => fanOutPreflight(d, req))).toBe(PEERS);
   });
 
-  it("says in plain words that nobody answered", async () => {
+  it("names a colleague where nobody answered among the gaps, never as one who declined", async () => {
     const out = await fanOutPreflight(
       deps(() => Promise.resolve({ kind: "error", error: "no_answer" })),
       req,
     );
-    expect(out.perPeer[0]).toEqual({
-      peerId: "peer:01",
-      displayName: null,
-      status: "declined",
-      summary: "nobody answered in time",
+    expect(out.perPeer).toEqual([]);
+    expect(out.gaps).toHaveLength(PEERS);
+    expect(out.gaps).toContainEqual({
+      category: "missing_connector",
+      detail: "peer peer:01: nobody answered in time",
     });
   });
 });

@@ -197,7 +197,7 @@ export function renderPreflight(brief: PreflightBrief, opts?: RenderOpts): strin
   const header = `# Preflight: ${brief.query.ref}`;
   const body =
     brief.downstreams.length === 0
-      ? "_no downstream owners reachable_"
+      ? "_no downstream owner answered_"
       : brief.downstreams
           .map((d) => `- **${d.who ?? d.peerId}**: ${preflightIcon(d.status)} — ${d.summary}`)
           .join("\n");

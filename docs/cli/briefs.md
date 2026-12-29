@@ -215,7 +215,7 @@ nimbus pre-review https://gitlab.com/acme/app/-/merge_requests/7 --json
 
 ## `nimbus preflight`
 
-Blast-radius preflight before a change lands: asks each paired downstream owner in a namespace to run their own verification against your candidate ref, then merges the answers. Each downstream owner approves the request behind their own HITL gate (invariant `I24` / static `D18`), so the call waits for people: up to 40 minutes for each peer, all peers at the same time. How long a downstream owner has to answer is their own setting ([How long each side waits](./team.md#how-long-each-side-waits)); a peer whose owner did not answer is reported as "nobody answered in time", never as a refusal.
+Blast-radius preflight before a change lands: asks each paired downstream owner in a namespace to run their own verification against your candidate ref, then merges the answers. Each downstream owner approves the request behind their own HITL gate (invariant `I24` / static `D18`), so the call waits for people: up to 40 minutes for each peer, all peers at the same time. How long a downstream owner has to answer is their own setting ([How long each side waits](./team.md#how-long-each-side-waits)); a peer whose owner did not answer is listed under Gaps with "nobody answered in time", never as a refusal.
 
 ```bash
 nimbus preflight src/billing/retry.ts --namespace project:zurich

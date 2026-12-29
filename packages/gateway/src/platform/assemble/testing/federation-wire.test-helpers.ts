@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { makeInMemoryVault } from "../../../../test/helpers/in-memory-vault.ts";
 import { rmDirWithRetry } from "../../../../test/helpers/rm-dir-with-retry.ts";
+import type { QuorumRule } from "../../../config/nimbus-toml.ts";
 import { delegatedApprovalBroker } from "../../../engine/delegated-approval-broker.ts";
 import type { ExecutorDelegationDep } from "../../../engine/executor.ts";
+import { quorumCoordinator } from "../../../engine/quorum/quorum-singleton.ts";
 import { federationConsent } from "../../../federation/consent-broker.ts";
 import { loadOrCreateFederationIdentity } from "../../../federation/federation-identity.ts";
 import { buildFederationRuntime } from "../../../federation/federation-runtime.ts";
@@ -28,16 +30,17 @@ export type IdentityRef = ReturnType<typeof buildIdentityBoot>;
 
 export const peerIdFor = (pub: Uint8Array): string => `peer:${bytesToHex(pub.subarray(0, 8))}`;
 
-const policyGate = {
-  enforced: () => ({
-    retentionDays: 30,
-    retentionMinDays: 0,
-    hitlRequired: new Set<string>(),
-    quorum: new Map(),
-    capabilitiesDisabled: new Set<string>(),
-    chatops: { channels: new Map(), ownership: new Map() },
-  }),
-} as unknown as PolicyGate;
+const policyGateWith = (quorum: Map<string, QuorumRule>): PolicyGate =>
+  ({
+    enforced: () => ({
+      retentionDays: 30,
+      retentionMinDays: 0,
+      hitlRequired: new Set<string>(),
+      quorum,
+      capabilitiesDisabled: new Set<string>(),
+      chatops: { channels: new Map(), ownership: new Map() },
+    }),
+  }) as unknown as PolicyGate;
 
 /**
  * Gateway B, booted through `bootFederationIntoIpcOpts` with its LAN listener on loopback, and a
@@ -52,6 +55,8 @@ export interface FederationWire {
   readonly ipcOpts: Parameters<typeof createIpcServer>[0];
   readonly stops: Array<() => void>;
   readonly holder: { current: IdentityRef | undefined };
+  /** B's rules for tools that several people must approve; empty at first. */
+  readonly quorum: Map<string, QuorumRule>;
   /** B's own consent timeout is 5 seconds. */
   bootB(identityEnabled?: boolean): Promise<ExecutorDelegationDep | undefined>;
   /** A pairs with B (the production outbound handshake); returns the id under which B knows A. */
@@ -72,6 +77,7 @@ export async function openFederationWire(): Promise<FederationWire> {
   const ipcOpts = {} as unknown as FederationWire["ipcOpts"];
   const stops: Array<() => void> = [];
   const holder: FederationWire["holder"] = { current: undefined };
+  const quorum: FederationWire["quorum"] = new Map();
   const aKp: BoxKeypair = generateBoxKeypair();
   const bPub = (await loadOrCreateFederationIdentity(vault)).publicKey;
   const portOfB = (): number => ipcOpts.lanServer?.listenAddr()?.port ?? 0;
@@ -87,6 +93,7 @@ export async function openFederationWire(): Promise<FederationWire> {
     ipcOpts,
     stops,
     holder,
+    quorum,
     bootB: (identityEnabled = false) =>
       bootFederationIntoIpcOpts({
         federationCfg: {
@@ -101,7 +108,7 @@ export async function openFederationWire(): Promise<FederationWire> {
         localIndex,
         ipcOpts,
         sidecarStops: stops,
-        policyGate,
+        policyGate: policyGateWith(quorum),
         isConnectorAllowed: () => true,
         identityEnabled,
         identityBootRefHolder: holder,
@@ -143,6 +150,7 @@ export async function openFederationWire(): Promise<FederationWire> {
       federationConsent.setBroadcast(() => {});
       preflightConsent.setBroadcast(() => {});
       delegatedApprovalBroker.setBroadcast(() => {});
+      quorumCoordinator.setBroadcast(() => {});
       await new Promise((r) => setTimeout(r, 20));
       processEnvSet("NIMBUS_LAN_PORT", savedPort);
       db.close();
