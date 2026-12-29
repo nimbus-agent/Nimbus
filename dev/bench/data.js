@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798521973270,
+  "lastUpdate": 1798522341668,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5c29ff215471d0e7cc6790300ed434ba4f8e92d8",
-          "message": "feat(gateway): column-level warehouse schema diff in the Data Incident Brief (#2150)\n\n## Summary\n\nInput 3 of the Data Incident Brief inputs (owner ruling\nOR-S4-DATA-INPUTS, 2026-11-24): a column-level warehouse schema diff for\nSnowflake and BigQuery, indexed by the gateway and shown in the brief's\ndata lane.\n\n- Pins `@nimbus-dev/connectors` 0.17.2, whose `snowflake_list` /\n`snowflake_get` return per-table `columns` (`name`, `type`, `nullable`,\n`ordinal`) and `columns_complete`.\n- Snowflake mapper keeps name, type and nullability (no defaults, values\nor comments) and `columnsComplete`; BigQuery mapper keeps nullability\nfrom `mode`, `schemaComplete` (true only when the reply carried\n`schema.fields`) and gains a `dataModelKey` (`normalizeDataModelKey`\nover `project.dataset.table`), so a Monte Carlo or Bigeye test\nmonitoring it joins by key.\n- BigQuery stays a `bigquery:table` item (decision below).\n- New table `schema_history` (migration V108): one row per observation\nthat changes a table's column set, plus one row when an observation\nturns incomplete. Written only by `index/schema-history.ts` inside\n`upsertIndexedItem`'s transaction (new `index/item-write-tracking.ts`),\npruned by `[index] schema_history_retention_days` (default 365, 7..3650,\nthe newest row per table is always kept), erased by `connector remove`\nand `nimbus data delete`.\n- The diff (added, dropped, type changed, nullability changed) is\ncomputed at read time between two adjacent COMPLETE rows\n(`index/schema-diff.ts`). It is NEVER computed across an incomplete\nobservation: a column a sync failed to see is a named gap, never\n\"dropped\".\n- Data lane: `DataLane.schemaDiff` (optional) lists the changes of the\nmonitored tables and their one-hop `derived_from` upstream models\nobserved from `[incident] data_schema_lookback_hours` (default 24,\n1..168) before the open time to the assembly time (at most 24 h after\nthe open time; the end is not stored, so a record only changes when a\nchange is observed), with the change kind and column name/type only, at\nmost 40 stored with the true total. Gaps: a table with no history yet\n(this names the Redshift bound), an incomplete observation in the\nwindow, a cut read, a capped table list. \"warehouse schema deltas\" is\nremoved from `dataSubstrateGaps()`. Rendered as a \"Schema changes\"\nsection of the Data Incident Brief and in the general brief's Data\nsection.\n- Static rule `schema-history-confined` (a D24 extension, no new D\nnumber): a write verb on `schema_history` only in its store; its three\nmutators named only where they belong. Red-proved (14 write shapes in\nthe test, plus an end-to-end run of `check-nimbus-invariants.ts` over a\nplanted offender).\n\n## Decisions\n\n- BigQuery is NOT promoted to a `data_model` item. Its tables API\ncarries no lineage (`derived_from`), the type change would break the\nexisting `bigquery:table` item, its FTS and embedding routing, and the\n`monitors` edge already creates the shared `data_model` stub entity the\nlane reads by key. The schema history is keyed by `data_model_key`\nindependently of the graph.\n- Incomplete is first-class: `columns_complete: false`, a BigQuery table\nlisted without its schema, a column list over 2,000 columns, an\nunparsable or duplicate-named column all record an incomplete row (no\ncolumns). A set after an incomplete one is compared with nothing.\n- `runner.ts` and `item-store.ts` are baselined and may not grow:\nV97-V98/V98-V99 moved into `migrations/column-steps.ts` and the\nitem-history block of `upsertIndexedItem` into `runTrackedItemWrite`;\nthe baseline is lowered (`audit:file-size --update`).\n- The retention prune rides the existing daily\n`startItemHistoryRetention` tick (one new optional option).\n\n## Stated bounds\n\n- Redshift has no connector: its tables never have a history (the gap\nsays so).\n- BigQuery describes only the first 50 tables of each dataset per sync,\nin list order; a table beyond that has no schema to record and reads as\n\"no history\" / incomplete.\n- Observation time is the sync's, not the warehouse's; history begins at\nthe upgrade.\n- A monitored table that is neither Snowflake nor BigQuery has no\nhistory.\n- Reply shapes are the connector's and BigQuery's documented ones, not\nverified against live accounts.\n\n## Verified\n\n- `bun run typecheck`, `bun run typecheck:tests`, the touched tests\n(index, connectors, incident, agents, config, commands,\nsecurity-invariants, gateway/test, structure-audit), `bun\nscripts/structure-audit/check-nimbus-invariants.ts`, `audit:file-size`,\n`audit:split-privacy`, `audit:doc-refs`, `audit:connector-version-skew`\n(pinned 0.17.2, latest 0.17.2).\n\n## For the batch-docs PR\n\n- **Migration:** V108 `schema_history`\n(`index/schema-history-v108-sql.ts`); CLAUDE.md and GEMINI.md say\n\"schema V107\" and `audit:status-drift` fails until they say V108 (this\nPR may not edit them).\n- **Static rule:** no new D number: D24 extension\n`schema-history-confined` (`checkSchemaHistoryConfinement`,\n`scripts/structure-audit/invariants/schema-history.ts`); described in\n`docs/SECURITY-INVARIANTS.md` in this PR.\n- **Config keys:** `[index] schema_history_retention_days` (default 365,\n7..3650) and `[incident] data_schema_lookback_hours` (default 24,\n1..168); both documented in `docs/cli-reference.md` in this PR.\n- **Roadmap wording (Automatic incident assembly row):** \"Warehouse\nschema diff (Snowflake, BigQuery) delivered: the data lane lists\ncolumn-level changes (added, dropped, type, nullability) of the\nmonitored tables and their one-hop upstream models from a\n`schema_history` index (V108); an incomplete column list is a gap, never\na dropped column; Redshift has no connector and stays a stated bound.\"\n- **CHANGELOG entry:** \"Data Incident Brief: warehouse schema changes.\nThe gateway pins connectors 0.17.2, records each Snowflake and BigQuery\ntable's column set when it changes (V108 `schema_history`, `[index]\nschema_history_retention_days`), and the data lane lists the\ncolumn-level changes of the monitored and upstream tables in the window\n(`[incident] data_schema_lookback_hours`). A table the sync could not\nfully list is a gap, never a dropped column. Static D24 rule\n`schema-history-confined`. Stated bounds: Redshift has no connector;\nBigQuery describes 50 tables per dataset per sync; observation time is\nthe sync's.\"\n- **CLAUDE.md sentence:** \"Phase 10 Data Incident Brief schema diff\n(OR-S4-DATA-INPUTS input 3; migration V108; static D24 rule\n`schema-history-confined`; connectors 0.17.2): Snowflake and BigQuery\ncolumn sets are recorded when they change (`schema_history`), and the\ndata lane lists added, dropped, type-changed and nullability-changed\ncolumns of the monitored and one-hop upstream tables from `[incident]\ndata_schema_lookback_hours` before the alert (default 24); an incomplete\ncolumn list is a named gap, never a dropped column. Stated bounds: no\nRedshift connector; BigQuery describes 50 tables per dataset per sync;\nobservation time is the sync's.\"\n- `docs/schema-reference.md`, `docs/architecture.md`,\n`docs/cli-reference.md` and `docs/SECURITY-INVARIANTS.md` are already\nupdated here; `.claude/commands/nimbus-db-migrations.md` \"Newest\"\nparagraph could name V108.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T23:55:32Z",
-          "tree_id": "0620c4b3f737b98ca1401be5e6f4cc4d136e1328",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5c29ff215471d0e7cc6790300ed434ba4f8e92d8"
-        },
-        "date": 1795565011859,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.3097165999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.55498475000095,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 211.57277549999563,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e777b29473bd18ac82121973179ea621c1f5320",
+          "message": "fix(ui): remove \"Run with params…\", whose values no workflow step reads (#2835)\n\n\"Run with params…\" on the Workflows page took a JSON object of values per step and said: \"Values replace step parameters for this invocation only.\" They did not. The gateway writes them into the run history and the audit log, but no workflow step reads them, so the run was the same as with Run.\n\nThe owner decided on 2026-12-29 to remove the entry until a step can use such values.\n\n## What changed\n\n- The button, its dialog and the parameter in the desktop app's own types are gone. A workflow row now offers Run, Edit, Delete and History; a test holds that list.\n- `docs/roadmap.md` says why it was removed. `docs/architecture.md` says at `workflow.run` that the parameter is recorded only.\n\n## Stated bounds\n\n`workflow.run` still accepts `paramsOverride` and records it, and earlier runs keep theirs in the history. Not checked in a real window: the page was tested with the component tests (all 1,603 desktop tests pass).\n\n## Who must act\n\nNobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T07:25:45+02:00",
+          "tree_id": "c0e7f55a5c958d304321002a6dab0fc0d7941be7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0e777b29473bd18ac82121973179ea621c1f5320"
+        },
+        "date": 1798522335887,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 179.73864259999752,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 178.74685864999446,
             "unit": "ms"
           }
         ]
