@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { dbRun, dbTransaction } from "../db/write.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { sameItems } from "../util/same-items.ts";
 import type { GuardKind } from "./extract.ts";
 import {
   guardInputFromRow,
@@ -198,10 +199,6 @@ function beginOrResume(
   });
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((v, i) => v === b[i]);
-}
-
 /** Rows left by items that are gone from `item` in the id range (from, to]: the in-place walk drops them. */
 function sweepOrphans(db: Database, from: string, to: string | null): void {
   if (to === null) {
@@ -260,7 +257,7 @@ export async function rebuildGuardFingerprints(
     if (opts.signal?.aborted === true) return { items, marked, complete: false };
     const now = live() ?? ctx;
     // The salt changed under the run: stop; the next run sees a cursor of another salt and starts over.
-    if (!sameBytes(now.salt, ctx.salt)) return { items, marked, complete: false };
+    if (!sameItems(now.salt, ctx.salt)) return { items, marked, complete: false };
     const sliceStart = performance.now();
     let stop = false;
     const exhausted = dbTransaction(db, (): boolean => {

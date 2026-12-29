@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { gapNote } from "../../util/gap-note.ts";
 import { finiteOrNull } from "../../util/json-values.ts";
 import type { DataItemView, DataRunView, GapNote } from "../incident-record-types.ts";
-import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, gap, oneLine } from "./caps.ts";
+import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, oneLine } from "./caps.ts";
 
 /**
  * The runs part of the data lane (Phase 10, the Data Incident Brief's DAG-run input): runs of the orchestration
@@ -124,7 +125,7 @@ export function runsOfJobs(
       .get(src.service, src.type);
     if (hasRun === null) {
       gaps.push(
-        gap(
+        gapNote(
           "missing_entity_type",
           `No ${src.label} run is indexed, so what a run of the ${src.label} jobs listed here did is absent (its sync has not read runs yet, or the connector is not connected).`,
         ),

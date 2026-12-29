@@ -8,7 +8,7 @@ import type {
   AccessReviewBrief,
   PolicyVerdict,
 } from "../access-review-types.ts";
-import type { Cut } from "../supply-chain-types.ts";
+import { moreLine } from "../cut-list.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
 
@@ -18,11 +18,6 @@ export const ACCESS_BOUNDS_HEADING = "## Before you remove one";
 
 const permissions = (n: number): string => `${String(n)} ${plural(n, "permission")}`;
 const policies = (n: number): string => (n === 1 ? "1 policy" : `${String(n)} policies`);
-
-function more(list: Cut<unknown>): string[] {
-  const left = list.total - list.rows.length;
-  return left > 0 ? [`- and ${String(left)} more`] : [];
-}
 
 function entryLine(e: AccessEntryRow): string {
   const service = e.entry.split(":")[0] ?? "";
@@ -58,14 +53,14 @@ function verdictOf(p: AccessPolicyRow, brief: AccessReviewBrief): string[] {
   if (p.state !== "judged") return [`Not judged: ${WHY_NOT[p.state]}.`];
   const unknown = p.unknown === 0 ? [] : [`${String(p.unknown)} more cannot be told.`];
   if (p.findings.total > 0) {
-    return [...p.findings.rows.map(entryLine), ...more(p.findings), ...pad(unknown)];
+    return [...p.findings.rows.map(entryLine), ...moreLine(p.findings), ...pad(unknown)];
   }
   if (p.early.total > 0 && p.dueAt !== null) {
     return [
       `Unused so far. It counts from ${utcDay(p.dueAt)}, when Nimbus has watched it for ${String(brief.unusedDays)} days:`,
       "",
       ...p.early.rows.map(entryLine),
-      ...more(p.early),
+      ...moreLine(p.early),
       ...pad(unknown),
     ];
   }
@@ -115,7 +110,10 @@ function notJudgedBlock(brief: AccessReviewBrief): string | null {
     ...lines,
     ...(rows.length === 0
       ? []
-      : ["", `Nobody has: ${rows.join(", ")}${more(brief.unattached).length > 0 ? ", …" : ""}.`]),
+      : [
+          "",
+          `Nobody has: ${rows.join(", ")}${moreLine(brief.unattached).length > 0 ? ", …" : ""}.`,
+        ]),
   ].join("\n");
 }
 

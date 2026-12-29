@@ -1,13 +1,14 @@
 import type { Database } from "bun:sqlite";
 
 import { readSchemaHistory, type SchemaChange } from "../../index/schema-diff.ts";
+import { gapNote } from "../../util/gap-note.ts";
 import type {
   DataLineageView,
   DataSchemaChangeView,
   DataSchemaLane,
   GapNote,
 } from "../incident-record-types.ts";
-import { codeUnitCompare, gap, oneLine } from "./caps.ts";
+import { codeUnitCompare, oneLine } from "./caps.ts";
 
 /**
  * The schema half of the data lane (Phase 10, the Data Incident Brief's warehouse schema diff, owner ruling
@@ -86,7 +87,7 @@ function schemaGaps(t: {
   const gaps: GapNote[] = [];
   if (t.noHistory.length > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_entity_type",
         `No schema history is recorded for ${String(t.noHistory.length)} of ${String(t.examined)} tables (${names(t.noHistory)}): a warehouse sync has not yet seen them with a complete column list, so their schema changes could not be checked. ${REDSHIFT_BOUND}`,
       ),
@@ -94,7 +95,7 @@ function schemaGaps(t: {
   }
   if (t.incomplete.length > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_entity_type",
         `For ${String(t.incomplete.length)} tables (${names(t.incomplete)}) a sync could not list every column in the window, so what changed between those observations is unknown and no column is reported dropped.`,
       ),
@@ -102,7 +103,7 @@ function schemaGaps(t: {
   }
   if (t.cut.length > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_entity_type",
         `${String(t.cut.length)} tables (${names(t.cut)}) have more recorded schema observations than were read, so the oldest changes in the window may be absent.`,
       ),
@@ -110,7 +111,7 @@ function schemaGaps(t: {
   }
   if (t.found > t.examined) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_entity_type",
         `${String(t.found)} monitored and upstream tables were found; only the first ${String(SCHEMA_KEY_CAP)} were checked for schema changes.`,
       ),
@@ -159,7 +160,7 @@ export function schemaLane(
     return {
       lane: null,
       gaps: [
-        gap(
+        gapNote(
           "missing_entity_type",
           "This item has no open time, so the warehouse schema changes before it could not be placed in a window.",
         ),

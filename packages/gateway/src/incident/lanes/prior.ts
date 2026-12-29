@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
+import { gapNote } from "../../util/gap-note.ts";
 import { incidentIdFor } from "../incident-id.ts";
 import type { GapNote, PriorLane, PriorView } from "../incident-record-types.ts";
 import { executedCount } from "../proposal-store.ts";
 import { type TriggerFacts, triggerFacts } from "../trigger-facts.ts";
 import { TRIGGER_SOURCES, type TriggerService } from "../trigger-sources.ts";
-import { codeUnitCompare, gap, oneLine, PRIOR_CAP } from "./caps.ts";
+import { codeUnitCompare, oneLine, PRIOR_CAP } from "./caps.ts";
 
 /**
  * Lane 4, prior incidents (Phase 10 IC3, design C step 6): earlier triggers of ANY of the four trigger kinds
@@ -105,14 +106,17 @@ export function priorLane(
     .map((r) => view(r, executedCount(db, incidentIdFor(r.id))))
     .sort(priorOrder);
   const gaps: GapNote[] = [
-    gap(
+    gapNote(
       "missing_entity_type",
       "How any earlier incident was resolved is absent and cannot be listed: no connector indexes a resolution note, remediation step or post-mortem link. These entries say what happened on the same service and when, never what was done.",
     ),
   ];
   if (total === 0) {
     gaps.push(
-      gap("missing_relation_emit", "No earlier trigger is recorded for this service in the graph."),
+      gapNote(
+        "missing_relation_emit",
+        "No earlier trigger is recorded for this service in the graph.",
+      ),
     );
   }
   return { lane: { skipped: null, total, incidents }, gaps };

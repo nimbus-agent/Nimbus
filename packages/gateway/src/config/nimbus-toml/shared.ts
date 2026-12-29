@@ -7,9 +7,9 @@ import {
   sectionFallbackSink,
 } from "../layered-config.ts";
 import {
+  assignBool,
   hasUnterminatedString,
   isTableHeader,
-  parseBool,
   parseIntDec,
   splitKeyValue,
   stripComment,
@@ -70,18 +70,6 @@ export function loadTomlSectionFromConfig<T>(
     parse,
     sectionFallbackSink(configDir, sectionId),
   );
-}
-
-/**
- * Assign a boolean key when — and only when — the raw value actually parses as one.
- *
- * The whole file's contract for a malformed value is "leave the field UNSET so the default
- * survives", never "coerce to false"; written once here so the ~30 boolean keys in this file
- * cannot each re-derive it and one of them get it wrong.
- */
-export function assignBool(valRaw: string, assign: (b: boolean) => void): void {
-  const b = parseBool(valRaw);
-  if (b !== undefined) assign(b);
 }
 
 /**

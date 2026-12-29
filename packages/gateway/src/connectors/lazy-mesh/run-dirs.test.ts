@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { removeRunDir, sweepStale } from "./run-dirs.ts";
+import { removeRunDir } from "../../util/rm-dir-with-retry.ts";
+import { sweepStale } from "./run-dirs.ts";
 
 let root: string;
 beforeEach(() => {

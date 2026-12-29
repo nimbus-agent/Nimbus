@@ -1,4 +1,6 @@
 // packages/gateway/src/connectors/connector-writes/markup-tokens.ts
+
+import { isAsciiLetterCode } from "../../string/ascii-letter.ts";
 // A structural tokenizer for model-written markup (Phase 9.7 PR B3r, plan R7): HTML, XHTML, SVG
 // and Confluence storage. It is a state machine over UTF-16 code units, modelled on the WHATWG
 // tokenizer's data, tag-open, tag-name, attribute and comment states, and it has NO raw-text or
@@ -87,10 +89,6 @@ const SQUOTE = 0x27;
 /** TAB, LF, FF, CR and SPACE: the only whitespace inside a tag (not VT, not NBSP). */
 function isTagSpace(c: number): boolean {
   return c === 0x09 || c === 0x0a || c === 0x0c || c === 0x0d || c === 0x20;
-}
-
-function isAsciiLetter(c: number): boolean {
-  return (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 }
 
 /** A token read from a `<`, and the offset just past it. */
@@ -280,9 +278,9 @@ function readDeclaration(src: string, lt: number): Read | undefined {
 /** Tag-open state, at a `<`: which construct starts here. */
 function readTagOpen(src: string, lt: number): TagOpen {
   const c = codeAt(src, lt + 1);
-  if (isAsciiLetter(c)) return readStartTag(src, lt);
+  if (isAsciiLetterCode(c)) return readStartTag(src, lt);
   if (c === SLASH) {
-    return isAsciiLetter(codeAt(src, lt + 2)) ? readEndTag(src, lt) : readDeclaration(src, lt);
+    return isAsciiLetterCode(codeAt(src, lt + 2)) ? readEndTag(src, lt) : readDeclaration(src, lt);
   }
   if (c === BANG) {
     if (src.startsWith("<!--", lt)) return readComment(src, lt);

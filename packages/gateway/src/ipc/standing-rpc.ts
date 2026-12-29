@@ -48,10 +48,10 @@ import {
 } from "../standing/standing-suggestion-store.ts";
 import { recordOrEmpty } from "../util/json-object.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
+import { codedRefusal } from "./_lib/coded-refusal.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import type { RpcMethodError } from "./server/rpc-error.ts";
 import {
-  ERR,
   idOf,
   requireRule,
   requireSuggestion,
@@ -67,28 +67,28 @@ export type { OwnerApproval };
 /** `create` and `resume` widen: local CLI only, and only while org policy allows. */
 function requireWidening(ctx: StandingRpcCtx): void {
   if (ctx.callerKind !== "cli") {
-    throw ERR(
+    throw codedRefusal(
       "ERR_STANDING_CLI_ONLY",
       "a standing rule is created or resumed only from the owner's CLI on the local socket",
     );
   }
   if (!ctx.policyAllows()) {
-    throw ERR("ERR_STANDING_POLICY_DISABLED", STANDING_APPROVALS_DISABLED_MESSAGE);
+    throw codedRefusal("ERR_STANDING_POLICY_DISABLED", STANDING_APPROVALS_DISABLED_MESSAGE);
   }
 }
 
 function refusalOf(approval: Extract<OwnerApproval, { approved: false }>): RpcMethodError {
   return approval.reason === "not_human"
-    ? ERR(
+    ? codedRefusal(
         "ERR_STANDING_NEEDS_HUMAN",
         "a standing rule is approved only by a person answering the prompt (not --yes and not a script)",
       )
-    : ERR("ERR_STANDING_DECLINED", "the rule was not approved");
+    : codedRefusal("ERR_STANDING_DECLINED", "the rule was not approved");
 }
 
 /** Maps a derive-time refusal to the RPC error, leaving every other throw alone. */
 function asRpcError(e: unknown): unknown {
-  return e instanceof StandingRuleError ? ERR("ERR_STANDING_REFUSED", e.message) : e;
+  return e instanceof StandingRuleError ? codedRefusal("ERR_STANDING_REFUSED", e.message) : e;
 }
 
 /** Which suggestion a create came from (SA5): its id and the streak it was made at. */
@@ -110,10 +110,10 @@ async function createRule(ctx: StandingRpcCtx, params: unknown): Promise<Record<
   const workflow = p["workflow"];
   const step = p["step"];
   if (typeof workflow !== "string" || workflow.trim() === "") {
-    throw ERR("ERR_STANDING_REFUSED", "workflow must be the name of a saved workflow");
+    throw codedRefusal("ERR_STANDING_REFUSED", "workflow must be the name of a saved workflow");
   }
   if (typeof step !== "string" && typeof step !== "number") {
-    throw ERR("ERR_STANDING_REFUSED", "step must be a step label or number");
+    throw codedRefusal("ERR_STANDING_REFUSED", "step must be a step label or number");
   }
   return createFromRequest(ctx, {
     workflow: workflow.trim(),
@@ -207,7 +207,7 @@ function commitFromSuggestion(
     }
     const rule = insertRule(ctx.db, newRule);
     if (!markAccepted(ctx.db, from.id, rule.id, now)) {
-      throw ERR(
+      throw codedRefusal(
         "ERR_SUGGESTION_NOT_OPEN",
         "the suggestion was accepted, dismissed or became stale while you were asked; no rule was created",
       );
@@ -215,7 +215,7 @@ function commitFromSuggestion(
     return rule;
   });
   if (out === "stale") {
-    throw ERR(
+    throw codedRefusal(
       "ERR_SUGGESTION_STALE",
       "the workflow changed while you were asked; no rule was created. Run it again to earn a new suggestion",
     );
@@ -229,16 +229,19 @@ async function createFromSuggestion(
   p: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   if (p["workflow"] !== undefined || p["step"] !== undefined) {
-    throw ERR("ERR_STANDING_REFUSED", "name either a suggestion or a workflow and step, not both");
+    throw codedRefusal(
+      "ERR_STANDING_REFUSED",
+      "name either a suggestion or a workflow and step, not both",
+    );
   }
   const s = requireSuggestion(ctx.db, suggestionIdOf(p["fromSuggestion"]));
   if (s.status !== "open") {
-    throw ERR("ERR_STANDING_REFUSED", `that suggestion is ${s.status}, not open`);
+    throw codedRefusal("ERR_STANDING_REFUSED", `that suggestion is ${s.status}, not open`);
   }
   const wf = currentWorkflowOf(ctx.db, s.workflowId);
   if (wf === undefined || !sha256HexEqualConstantTime(wf.sha, s.workflowSha256)) {
     markStale(ctx.db, s.id, (ctx.now ?? Date.now)());
-    throw ERR(
+    throw codedRefusal(
       "ERR_SUGGESTION_STALE",
       "the workflow changed since this was suggested; run it again to earn a new suggestion",
     );
@@ -281,7 +284,8 @@ function resumeGuard(
   }
   const step = steps[rule.stepIndex];
   if (step?.kind !== "write" || step.when === undefined) return {};
-  if (!guardRequiresPresence(step.when)) throw ERR("ERR_STANDING_GUARD", GUARD_ABSENCE_REASON);
+  if (!guardRequiresPresence(step.when))
+    throw codedRefusal("ERR_STANDING_GUARD", GUARD_ABSENCE_REASON);
   return { guardLines: guardRuleLines(step.when, steps) };
 }
 
@@ -290,9 +294,10 @@ async function resumeOne(ctx: StandingRpcCtx, params: unknown): Promise<Record<s
   const rule = requireRule(ctx.db, idOf(params));
   const now = (ctx.now ?? Date.now)();
   if (rule.revokedAt !== undefined) {
-    throw ERR("ERR_STANDING_REVOKED", "a revoked rule is final; create a new one");
+    throw codedRefusal("ERR_STANDING_REVOKED", "a revoked rule is final; create a new one");
   }
-  if (rule.pausedAt === undefined) throw ERR("ERR_STANDING_NOT_PAUSED", "the rule is not paused");
+  if (rule.pausedAt === undefined)
+    throw codedRefusal("ERR_STANDING_NOT_PAUSED", "the rule is not paused");
   const wf = ctx.db
     .query("SELECT name, steps_json FROM workflow WHERE id = ?")
     .get(rule.workflowId) as { name: string; steps_json: string } | null | undefined;
@@ -321,7 +326,7 @@ async function resumeOne(ctx: StandingRpcCtx, params: unknown): Promise<Record<s
   });
   if (!approval.approved) throw refusalOf(approval);
   if (!resumeRule(ctx.db, rule.id)) {
-    throw ERR("ERR_STANDING_NOT_PAUSED", "the rule is not paused");
+    throw codedRefusal("ERR_STANDING_NOT_PAUSED", "the rule is not paused");
   }
   return viewOf(ctx.db, requireRule(ctx.db, rule.id), now);
 }

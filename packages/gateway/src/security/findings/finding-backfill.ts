@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { dbRun, dbTransaction } from "../../db/write.ts";
+import { jsonObjectOrEmpty } from "../../util/json-object.ts";
 import { syncSecurityFindingFromItem } from "./finding-store.ts";
 import { PROJECTED_ITEM_TYPES } from "./projections.ts";
 
@@ -17,18 +18,6 @@ interface CandidateRow {
   external_id: string;
   metadata: string | null;
   synced_at: number;
-}
-
-function parseMetadata(text: string | null): Record<string, unknown> {
-  if (text === null) return {};
-  try {
-    const v: unknown = JSON.parse(text);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
 }
 
 /**
@@ -69,7 +58,7 @@ export function backfillSecurityFindings(
                 service: r.service,
                 type: r.type,
                 externalId: r.external_id,
-                metadata: parseMetadata(r.metadata),
+                metadata: jsonObjectOrEmpty(r.metadata),
               },
               opts.nowMs ?? r.synced_at,
             );

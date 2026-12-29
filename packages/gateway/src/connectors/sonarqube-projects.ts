@@ -1,6 +1,7 @@
 /** The project list, and which projects one run reads. */
 import { requestFailed } from "../sync/request-failed.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { sameItems } from "../util/same-items.ts";
 import type { FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { MAX_PAGES, PAGE_SIZE, pagingTotal, type Truncation } from "./sonarqube-limits.ts";
@@ -78,10 +79,6 @@ async function walkProjects(
   };
 }
 
-function sameKeys(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((key, i) => key === b[i]);
-}
-
 /**
  * Reads the project list. One of several pages is read twice, and counts as complete only when both
  * reads agree: a project removed between two pages moves the later ones up, so a live project can be
@@ -97,7 +94,7 @@ export async function listProjects(
   truncation.check("project_list_limit", first.total);
   if (first.pages === 1 || first.listed === null) return first;
   const second = await walkProjects(get, organization);
-  const agree = second.listed !== null && sameKeys(first.keys, second.keys);
+  const agree = second.listed !== null && sameItems(first.keys, second.keys);
   return {
     keys: first.keys,
     listed: agree ? first.listed : null,

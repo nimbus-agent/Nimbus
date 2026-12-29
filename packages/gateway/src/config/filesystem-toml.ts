@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { errorText } from "../util/error-text.ts";
 import { layeredConfigText, layerReadError, sectionFallbackSink } from "./layered-config.ts";
-import { parseBool, parseIntDec, parseString, stripComment } from "./toml-primitives.ts";
+import { assignBool, parseIntDec, parseString, stripComment } from "./toml-primitives.ts";
 
 export type NimbusFilesystemRootToml = {
   path: string;
@@ -17,13 +17,6 @@ export type NimbusFilesystemRootToml = {
 
 /** The highest `code_max_files`; a larger number is lowered to it. */
 export const CODE_MAX_FILES_LIMIT = 5_000;
-
-function applyOptionalBool(valRaw: string, set: (b: boolean) => void): void {
-  const b = parseBool(valRaw);
-  if (b !== undefined) {
-    set(b);
-  }
-}
 
 function expandPath(p: string): string {
   const t = p.trim();
@@ -71,13 +64,13 @@ function applyFilesystemRootKey(cur: NimbusFilesystemRootToml, key: string, valR
       cur.path = parseString(valRaw);
       break;
     case "git_aware": {
-      applyOptionalBool(valRaw, (b) => {
+      assignBool(valRaw, (b) => {
         cur.gitAware = b;
       });
       break;
     }
     case "code_index": {
-      applyOptionalBool(valRaw, (b) => {
+      assignBool(valRaw, (b) => {
         cur.codeIndex = b;
       });
       break;
@@ -89,13 +82,13 @@ function applyFilesystemRootKey(cur: NimbusFilesystemRootToml, key: string, valR
       break;
     }
     case "media_index": {
-      applyOptionalBool(valRaw, (b) => {
+      assignBool(valRaw, (b) => {
         cur.mediaIndex = b;
       });
       break;
     }
     case "dependency_graph": {
-      applyOptionalBool(valRaw, (b) => {
+      assignBool(valRaw, (b) => {
         cur.dependencyGraph = b;
       });
       break;

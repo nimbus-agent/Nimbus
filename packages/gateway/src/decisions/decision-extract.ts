@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { wholeOrZero } from "../util/json-values.ts";
 import { discoverPhase } from "./decision-extract/discovery.ts";
 import {
   extractAsSnippet,
@@ -18,15 +19,6 @@ export {
   SCAN_BATCH_LIMIT,
 } from "./decision-extract/discovery.ts";
 export type { DecisionPassOptions, DecisionPassSummary } from "./decision-extract/pass-types.ts";
-
-/**
- * Per-pass work budget. `maxLlmCalls` reaches here from config/IPC, so a
- * non-finite or fractional value must be normalised BEFORE it becomes a SQL
- * `LIMIT` — both branches of `runDecisionPass` use this, not just the LLM one.
- */
-function passBudget(maxLlmCalls: number): number {
-  return Number.isFinite(maxLlmCalls) ? Math.max(0, Math.trunc(maxLlmCalls)) : 0;
-}
 
 /**
  * A CAP on upgrade slots per pass, mirroring `glossary`'s UPGRADE_RESERVE —
@@ -60,7 +52,8 @@ export async function runDecisionPass(
     // reserve computed before the pending backlog is known can starve
     // pending even when upgrades have nothing to do. Mirrors
     // `glossary-extract/consolidation-phase.ts`'s `selectConsolidationWork`.
-    const budget = passBudget(opts.maxLlmCalls);
+    // From the settings or IPC, and it becomes a SQL `LIMIT`: a fraction or `NaN` must not get that far.
+    const budget = wholeOrZero(opts.maxLlmCalls);
     const pendingAll = selectPendingByPriority(db, budget, cooldownBefore, opts.mapping);
     const upgradeAll = selectSnippetUpgrades(db, budget, opts.mapping);
 
@@ -82,7 +75,7 @@ export async function runDecisionPass(
     // LLM ran and never learns every statement is a verbatim snippet.
     for (const row of selectPendingByPriority(
       db,
-      passBudget(opts.maxLlmCalls),
+      wholeOrZero(opts.maxLlmCalls),
       cooldownBefore,
       opts.mapping,
     )) {

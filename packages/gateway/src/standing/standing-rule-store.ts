@@ -8,10 +8,11 @@
 //   - `resumeRule`  only the resume handler, after the owner approved `standing.rule.resume`;
 //   - `pauseRule`, `revokeRule`  the owner's narrowing (no approval needed; the handler audits);
 //   - `claimFire`   only `engine/standing-rule-step.ts`, the last step of the I55 check.
+
 import type { Database } from "bun:sqlite";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { dbRun, dbTransaction } from "../db/write.ts";
-import { canonicalJson } from "../util/canonical-json.ts";
+import { canonicalSha256 } from "../util/sha256-hex.ts";
 import type {
   NewStandingRule,
   StandingFire,
@@ -85,7 +86,7 @@ function fireOf(r: FireRow): StandingFire {
 
 /** SHA-256 of the canonical JSON of a scope: what each fire records as the scope it matched. */
 export function scopeSha256(scope: StandingScope): string {
-  return createHash("sha256").update(canonicalJson(scope)).digest("hex");
+  return canonicalSha256(scope);
 }
 
 /** `'sr_'` + 16 random hex characters. */

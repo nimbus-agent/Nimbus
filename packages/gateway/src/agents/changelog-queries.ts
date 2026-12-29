@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 // two definitions would let a service mean one thing here and another in `metrics dora`.
 import { repoLikeMatchesUrn } from "../metrics/dora.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
-import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { byRecencyThenId } from "./_lib/by-recency.ts";
 import { type ChangelogCategory, eventTimeFor } from "./_lib/changelog-event-time.ts";
 
 /**
@@ -171,21 +171,6 @@ function toRows(rows: RawRow[], category: ChangelogCategory): ChangelogRow[] {
   }
   out.sort(byRecencyThenId);
   return out;
-}
-
-/**
- * Newest first, ties broken by `id`.
- *
- * The tiebreak is not cosmetic: `changelog.ts`'s `cap()` keeps the FIRST 50 rows of each
- * category, so with more than 50 rows sharing a timestamp — a bulk backfill, a batch of deploys
- * from one pipeline run — SQLite's unspecified `SELECT` order would decide which entries a reader
- * sees, and two runs over an unchanged index could list different ones. `nimbus fleet digest`
- * compares `findings_json` between runs to report what moved, so that instability would surface
- * as a fabricated change. `codeUnitCompare`, never `localeCompare`: the latter is locale-
- * dependent and would order the same index differently on two machines.
- */
-function byRecencyThenId(a: ChangelogRow, b: ChangelogRow): number {
-  return b.atMs - a.atMs || codeUnitCompare(a.id, b.id);
 }
 
 /** The indexed type is `pr`. Never `pull_request` — no connector writes that. */

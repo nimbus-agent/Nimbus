@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import { isNetworkNarrowed, networkEntryKey, normaliseHost } from "./network-entry-key.ts";
+import { normalizeHost } from "../string/normalize-host.ts";
+import { isNetworkNarrowed, networkEntryKey } from "./network-entry-key.ts";
 
 describe("isNetworkNarrowed", () => {
   test("an approved list missing a declared entry is narrowed", () => {
@@ -26,12 +26,12 @@ describe("isNetworkNarrowed", () => {
 
 describe("normaliseHost", () => {
   test("lowercases and drops one trailing dot", () => {
-    expect(normaliseHost("API.Example.com.")).toBe("api.example.com");
-    expect(normaliseHost("api.example.com")).toBe("api.example.com");
+    expect(normalizeHost("API.Example.com.")).toBe("api.example.com");
+    expect(normalizeHost("api.example.com")).toBe("api.example.com");
   });
 
   test("drops only one trailing dot", () => {
-    expect(normaliseHost("a.example.com..")).toBe("a.example.com.");
+    expect(normalizeHost("a.example.com..")).toBe("a.example.com.");
   });
 });
 

@@ -1,9 +1,8 @@
 import { DEFAULT_LOCAL_CONTEXT_TOKENS } from "../../llm/ollama-provider.ts";
 import type { LlmTaskType } from "../../llm/types.ts";
 import { resolveServiceTableId } from "../service-config-toml.ts";
-import { parseBool, parseString, parseStringArray } from "../toml-primitives.ts";
+import { assignBool, parseBool, parseString, parseStringArray } from "../toml-primitives.ts";
 import {
-  assignBool,
   assignBoundedInt,
   collectSubTableKv,
   forEachSectionEntry,

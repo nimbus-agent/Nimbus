@@ -4,6 +4,8 @@
 // cost total. The share arithmetic is S4a's (`sharesOf`), so both warehouses' blocks always sum to exactly 100%.
 //
 // Confined by static rule D48 (no network, no connector, no model). Pure.
+
+import { wholePercent } from "../string/whole-percent.ts";
 import type { CostLine } from "./cost-line.ts";
 import { tagOf } from "./cost-line.ts";
 import { ATTRIBUTION_TOP_KEYS, type AttributionShares, sharesOf } from "./warehouse-attribution.ts";
@@ -68,7 +70,6 @@ export function snowflakeAttribution(
   };
 }
 
-const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
 function creditsText(c: number, usd: number | null): string {
   const about = usd === null ? "" : `, about $${usd.toFixed(2)}`;
   return `${String(c)} credits${about}`;
@@ -94,7 +95,7 @@ export function snowflakeAttributionText(
     return out;
   }
   out.push(
-    `  ${creditsText(a.credits, a.usd)}: ${pct(a.shares.pipeline)} to dbt, Airflow or a query tag, ${pct(a.shares.userOnly)} only to a user, ${pct(a.shares.unattributed)} unattributed or warehouse idle`,
+    `  ${creditsText(a.credits, a.usd)}: ${wholePercent(a.shares.pipeline)} to dbt, Airflow or a query tag, ${wholePercent(a.shares.userOnly)} only to a user, ${wholePercent(a.shares.unattributed)} unattributed or warehouse idle`,
   );
   for (const t of a.top) out.push(`  ${t.label}: ${creditsText(t.credits, t.usd)}`);
   return out;

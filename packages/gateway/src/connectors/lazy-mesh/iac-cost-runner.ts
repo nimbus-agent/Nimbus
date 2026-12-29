@@ -21,11 +21,12 @@ import type { PlatformPaths } from "../../platform/paths.ts";
 import { type Bounds, type ChildOutcome, collect } from "../../platform/sandbox/bounded-collect.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
+import { removeRunDir } from "../../util/rm-dir-with-retry.ts";
 import type { VaultReader } from "../../vault/nimbus-vault.ts";
 import { type InfracostResult, parseInfracostOutput, unavailable } from "../iac-infracost-parse.ts";
 import { scrubPlanForPricing } from "../iac-plan-scrub.ts";
 import { iacProtectedRootsFor, installReads } from "./iac-runner.ts";
-import { removeRunDir, sweepStale } from "./run-dirs.ts";
+import { sweepStale } from "./run-dirs.ts";
 
 export const INFRACOST_HOST = "pricing.api.infracost.io";
 const POLICY_PREFIX = "com.nimbus.iac-cost.";

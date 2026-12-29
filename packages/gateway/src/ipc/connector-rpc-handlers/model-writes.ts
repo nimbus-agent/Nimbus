@@ -28,10 +28,7 @@ import type { KubeFs } from "../../connectors/connector-writes/kubeconfig-facts.
 import { isModelOfferableRow } from "../../connectors/connector-writes/model-offerable.ts";
 import { isConnectorWriteModelAccessEnabled } from "../../connectors/connector-writes/model-write-capability.ts";
 import { scopeGatedReason } from "../../connectors/connector-writes/scope-gated.ts";
-import type {
-  ConnectorWriteRow,
-  ConnectorWriteWave,
-} from "../../connectors/connector-writes/types.ts";
+import type { ConnectorWriteWave } from "../../connectors/connector-writes/types.ts";
 import type { ReachRunner } from "../../extensions/extension-reach.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import {
@@ -45,6 +42,7 @@ import {
   isUserMcpServiceParam,
   type UserMcpAgentEnableReply,
 } from "./agent-writes-user-mcp.ts";
+import { requireEligibleService } from "./eligible-service.ts";
 import { enableGrantsOf, IAC_SERVICE, KUBERNETES_SERVICE } from "./model-writes-grants.ts";
 
 /**
@@ -118,19 +116,6 @@ function parseWave(raw: unknown): ConnectorWriteWave {
   if (raw === undefined) return DEFAULT_WAVE;
   if (raw === 2 || raw === 3 || raw === 4) return raw;
   throw new ConnectorRpcError(-32602, "ERR_CONNECTOR_WRITES_BAD_WAVE: wave must be 2, 3 or 4");
-}
-
-function parseEligibleService(
-  raw: unknown,
-  rows: readonly ConnectorWriteRow[] | undefined,
-): string {
-  if (typeof raw !== "string" || !modelWriteServices(rows).includes(raw)) {
-    throw new ConnectorRpcError(
-      -32602,
-      "ERR_CONNECTOR_WRITES_UNKNOWN_SERVICE: that service has no connector writes",
-    );
-  }
-  return raw;
 }
 
 function parseServiceForDisable(raw: unknown): string {
@@ -207,7 +192,7 @@ export async function handleConnectorWritesEnable(
     throw new ConnectorRpcError(-32603, "connector.writesEnable requires a toolExecutor");
   }
   const maxWave = parseWave(rec?.["wave"]);
-  const service = parseEligibleService(rec?.["service"], deps.rows);
+  const service = requireEligibleService(rec?.["service"], deps.rows);
   if (!isConnectorWriteModelAccessEnabled(deps.getEnforcedPolicy())) {
     throw new ConnectorRpcError(
       -32000,

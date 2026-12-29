@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { interpolatedPercentile } from "../util/interpolated-percentile.ts";
+import { tableExists } from "./table-exists.ts";
 import { dbRun, dbTransaction } from "./write.ts";
 
 export type QueryLatencyKind = "fts" | "vector" | "hybrid" | "sql";
@@ -78,13 +79,6 @@ export function computeLatencyPercentilesMs(samples: readonly LatencySample[]): 
     p95Ms: interpolatedPercentile(ms, 0.95),
     p99Ms: interpolatedPercentile(ms, 0.99),
   };
-}
-
-function tableExists(db: Database, name: string): boolean {
-  const row = db
-    .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(name) as { 1: number } | null;
-  return row !== null;
 }
 
 export function flushLatencyBuffer(

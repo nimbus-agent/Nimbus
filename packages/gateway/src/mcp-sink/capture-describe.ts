@@ -23,12 +23,8 @@ import type { CaptureCapability } from "./capture-capability.ts";
 import { CAPTURE_ROLE_BY_KIND } from "./capture-client-policy.ts";
 import type { CaptureCaller } from "./capture-gate.ts";
 import type { CaptureAttemptLimiter, CaptureRefusalCounter } from "./capture-rate-limit.ts";
-import {
-  type ActionDescription,
-  CaptureError,
-  type CaptureErrorCode,
-  type DescribeReply,
-} from "./capture-types.ts";
+import { type ActionDescription, CaptureError, type DescribeReply } from "./capture-types.ts";
+import { refuseUnaudited } from "./refuse-unaudited.ts";
 
 /** Named types per call. */
 export const DESCRIBE_TYPES_MAX = 10;
@@ -63,16 +59,11 @@ export interface CaptureDescribeDeps {
   };
 }
 
-function refuse(deps: CaptureDescribeDeps, code: CaptureErrorCode, detail: string): never {
-  deps.refusals.bump(code);
-  throw new CaptureError(code, detail);
-}
-
 /** Step 1: the act door is on. The sink being off implies it, so one flag decides. */
 function requireDescribeCapability(deps: CaptureDescribeDeps): CaptureCapability {
   const cap = deps.capability();
   if (!cap.enabled || !cap.actionEnabled) {
-    refuse(deps, "ERR_CAPTURE_DISABLED", "the act door is off (mcp_action or kinds)");
+    refuseUnaudited(deps, "ERR_CAPTURE_DISABLED", "the act door is off (mcp_action or kinds)");
   }
   return cap;
 }
@@ -88,12 +79,12 @@ function requireDescribeParams(
 ): readonly string[] | undefined {
   if (params === undefined || params === null) return undefined;
   if (typeof params !== "object" || Array.isArray(params)) {
-    refuse(deps, "ERR_CAPTURE_INVALID", "params must be an object");
+    refuseUnaudited(deps, "ERR_CAPTURE_INVALID", "params must be an object");
   }
   const raw = (params as Record<string, unknown>)["actionTypes"];
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > DESCRIBE_TYPES_MAX) {
-    refuse(
+    refuseUnaudited(
       deps,
       "ERR_CAPTURE_INVALID",
       `actionTypes must be 1 to ${String(DESCRIBE_TYPES_MAX)} action types`,
@@ -101,7 +92,7 @@ function requireDescribeParams(
   }
   for (const t of raw as unknown[]) {
     if (typeof t !== "string" || t.length === 0 || t.length > DESCRIBE_TYPE_CHARS_MAX) {
-      refuse(
+      refuseUnaudited(
         deps,
         "ERR_CAPTURE_INVALID",
         `each action type must be 1 to ${String(DESCRIBE_TYPE_CHARS_MAX)} characters`,
@@ -110,7 +101,7 @@ function requireDescribeParams(
   }
   const types = [...new Set(raw as string[])];
   if (new Set(types.map(serviceOf)).size > DESCRIBE_SERVICES_MAX) {
-    refuse(
+    refuseUnaudited(
       deps,
       "ERR_CAPTURE_INVALID",
       `actionTypes may name at most ${String(DESCRIBE_SERVICES_MAX)} services`,
@@ -161,18 +152,18 @@ export async function describeActions(
   const cap = requireDescribeCapability(deps);
   // 2. Client kind: only a declared `mcp` connection reads the door's types.
   if (CAPTURE_ROLE_BY_KIND[caller.kind] !== "submit") {
-    refuse(deps, "ERR_CAPTURE_FORBIDDEN_CLIENT", "capture.describe is for MCP clients");
+    refuseUnaudited(deps, "ERR_CAPTURE_FORBIDDEN_CLIENT", "capture.describe is for MCP clients");
   }
   // 3. Params: bounded before anything is consumed or listed.
   const actionTypes = requireDescribeParams(deps, params);
   const describer = deps.describer;
   if (describer === undefined) {
-    refuse(deps, "ERR_CAPTURE_DISABLED", "the agent door is not available");
+    refuseUnaudited(deps, "ERR_CAPTURE_DISABLED", "the agent door is not available");
   }
   // 4. The describe limiter, on its own window.
   const cap4 = cap.config.maxPerHour * DESCRIBE_ATTEMPT_MULTIPLIER;
   if (!describer.limiter.tryAcquire(deps.now(), cap4)) {
-    refuse(deps, "ERR_CAPTURE_RATE_LIMITED", "too many describe attempts this hour");
+    refuseUnaudited(deps, "ERR_CAPTURE_RATE_LIMITED", "too many describe attempts this hour");
   }
   // 5. The describer (a detailed call may list, and so start, an approved connector). Anything but a
   //    `CaptureError` is internal: it becomes a fixed text, never the thrown message.

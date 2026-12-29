@@ -9,28 +9,13 @@ import {
 } from "../../connectors/connector-writes/enablement-store.ts";
 import { runConversationalAgent } from "../../engine/run-conversational-agent.ts";
 import { runDeclaredQuery } from "../declared-query.ts";
+import { finishStepRow } from "../finish-step-row.ts";
 import { stepLabelOf } from "../step-label.ts";
 import type { GuardEvaluation } from "../workflow-guard.ts";
 import type { QueryWorkflowStep, RunWorkflowStep, WriteWorkflowStep } from "../workflow-steps.ts";
-import { updateWorkflowRunStepRow } from "../workflow-store.ts";
 import { buildWriteActions, runWriteStep, type WriteStepRun } from "../workflow-write-step.ts";
 import { OBSIDIAN_WRITES_OFF_MESSAGE, WORKFLOW_NEEDS_MODEL_MESSAGE } from "./messages.ts";
 import type { RunState, RunWorkflowExecutionParams, StepExecOutcome } from "./types.ts";
-
-/** Records how a step ended, on its step row. */
-export function finishStepRow(
-  p: RunWorkflowExecutionParams,
-  runId: string,
-  stepIndex: number,
-  status: string,
-  detail: Record<string, unknown>,
-): void {
-  updateWorkflowRunStepRow(p.db, runId, stepIndex, {
-    status,
-    resultJson: JSON.stringify(detail),
-    finishedAt: Date.now(),
-  });
-}
 
 export function errorOutcome(label: string, err: unknown, halt: boolean): StepExecOutcome {
   return { kind: "err", label, message: err instanceof Error ? err.message : String(err), halt };

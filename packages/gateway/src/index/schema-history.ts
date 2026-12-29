@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
 import type { SchemaColumn, SchemaObservation } from "./schema-history-source.ts";
+import { storedColumns } from "./stored-columns.ts";
 
 /**
  * The ONLY module with a write verb on `schema_history` (Phase 10, schema V108, static D24 rule
@@ -38,16 +39,6 @@ function latestFor(db: Database, service: string, key: string): LatestRow | null
   }
 }
 
-function parseStored(text: string | null): SchemaColumn[] | null {
-  if (text === null) return null;
-  try {
-    const v: unknown = JSON.parse(text);
-    return Array.isArray(v) ? (v as SchemaColumn[]) : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Records one observation. Returns true when a row was written. A first observation is a baseline row (a
  * change needs two); an unchanged complete set and a repeated incomplete one write nothing.
@@ -70,7 +61,7 @@ export function recordSchemaObservation(
     return true;
   }
   if (latest !== null && latest.complete === 1) {
-    const prev = parseStored(latest.columns_json);
+    const prev = storedColumns(latest.columns_json);
     if (prev !== null && sameColumns(prev, obs.columns)) return false;
   }
   dbRun(

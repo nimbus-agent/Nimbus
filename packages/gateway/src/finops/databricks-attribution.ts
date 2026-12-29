@@ -4,6 +4,8 @@
 // that mixes both says what its estimate covers. The share arithmetic is S4a's (`sharesOf`).
 //
 // Confined by static rule D48 (no network, no connector, no model). Pure.
+
+import { wholePercent } from "../string/whole-percent.ts";
 import type { CostLine } from "./cost-line.ts";
 import { tagOf } from "./cost-line.ts";
 import { ATTRIBUTION_TOP_KEYS, type AttributionShares, sharesOf } from "./warehouse-attribution.ts";
@@ -78,8 +80,6 @@ export function databricksAttribution(lines: readonly CostLine[]): DatabricksAtt
   };
 }
 
-const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
-
 function keyText(k: DatabricksAttributionKey): string {
   const head = `  ${k.label}: ${String(k.dbus)} DBUs`;
   if (k.usd === null) return head;
@@ -108,7 +108,7 @@ export function databricksAttributionText(
   }
   const money = a.usd === null ? "" : `, about $${a.usd.toFixed(2)}`;
   out.push(
-    `  ${String(a.dbus)} DBUs${money}: ${pct(a.shares.pipeline)} to dbt, Airflow, a job or a notebook, ${pct(a.shares.userOnly)} only to a user, ${pct(a.shares.unattributed)} to a SQL warehouse or unattributed`,
+    `  ${String(a.dbus)} DBUs${money}: ${wholePercent(a.shares.pipeline)} to dbt, Airflow, a job or a notebook, ${wholePercent(a.shares.userOnly)} only to a user, ${wholePercent(a.shares.unattributed)} to a SQL warehouse or unattributed`,
   );
   if (a.usd !== null && a.unpricedDbus > 0) {
     out.push(`  ${String(a.unpricedDbus)} DBUs had no list price and are not in the estimate`);

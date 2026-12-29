@@ -7,7 +7,9 @@
 //
 // Matchers live in one registry (`COST_MATCHERS`) keyed by match field; a new kind (a service-catalog or an
 // ownership lookup) is one entry there. Globs know `*` and `?` only and match case-insensitively.
-import { type CostLine, setTag, tagOf } from "./cost-line.ts";
+
+import { setOwnValue } from "../util/json-object.ts";
+import { type CostLine, tagOf } from "./cost-line.ts";
 
 export const COST_MATCH_KEYS = [
   "source",
@@ -211,7 +213,7 @@ export function compileCostRule(
     if (k === "tag") {
       const tags: Record<string, string> = {};
       for (const [tk, tv] of Object.entries(asRecord(v, `${at}: match.tag`))) {
-        setTag(tags, tk, asString(tv, `${at}: match.tag.${tk}`));
+        setOwnValue(tags, tk, asString(tv, `${at}: match.tag.${tk}`));
       }
       match["tag"] = tags;
     } else if ((COST_MATCH_KEYS as readonly string[]).includes(k)) {

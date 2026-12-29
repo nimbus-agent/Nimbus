@@ -1,7 +1,11 @@
 /** Per-source projections of indexed scanner items into normalized security findings (Phase 12). */
 
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
-import { integerOrNull, positiveIntegerOrNull } from "../../util/json-values.ts";
+import {
+  integerOrNull,
+  nonBlankFieldOrNull,
+  positiveIntegerOrNull,
+} from "../../util/json-values.ts";
 import {
   type FindingKind,
   type FindingSeverity,
@@ -44,11 +48,6 @@ function raw(meta: Meta, key: string): unknown {
   return meta[key];
 }
 
-function str(meta: Meta, key: string): string | null {
-  const v = meta[key];
-  return typeof v === "string" && v.trim() !== "" ? v : null;
-}
-
 function firstString(v: unknown): string | null {
   if (!Array.isArray(v)) return null;
   const first: unknown = v[0];
@@ -69,7 +68,7 @@ function advisoryIdsOf(meta: Meta): readonly string[] {
   const arr = Array.isArray(list) ? list : [];
   const ids = arr.filter((x): x is string => typeof x === "string" && x.trim() !== "");
   if (ids.length === 0) {
-    const cve = str(meta, "cve_id");
+    const cve = nonBlankFieldOrNull(meta, "cve_id");
     if (cve !== null) ids.push(cve);
   }
   return [...new Set(ids.map(normalizeAdvisoryId))].sort(codeUnitCompare);
@@ -106,7 +105,7 @@ function codeDedupeKey(
 function severityOf(source: FindingSource, meta: Meta) {
   return {
     severity: normalizeSeverity(source, raw(meta, "severity")) ?? "info",
-    rawSeverity: str(meta, "severity"),
+    rawSeverity: nonBlankFieldOrNull(meta, "severity"),
   };
 }
 
@@ -125,7 +124,7 @@ function exploitSignalOf(exploit: string | null): string | null {
 }
 
 const projectSnyk: Projector = (meta) => {
-  const exploit = str(meta, "exploit_maturity");
+  const exploit = nonBlankFieldOrNull(meta, "exploit_maturity");
   return {
     ...BASE,
     source: "snyk",
@@ -133,11 +132,14 @@ const projectSnyk: Projector = (meta) => {
     ...severityOf("snyk", meta),
     status: normalizeStatus("snyk", { ignored: raw(meta, "ignored") }),
     rawStatus: raw(meta, "ignored") === true ? "ignored" : null,
-    packageKey: normalizePackage(str(meta, "ecosystem"), str(meta, "affected_package")),
+    packageKey: normalizePackage(
+      nonBlankFieldOrNull(meta, "ecosystem"),
+      nonBlankFieldOrNull(meta, "affected_package"),
+    ),
     packageVersion: firstString(raw(meta, "affected_versions")),
-    fixedVersion: str(meta, "fix_version"),
+    fixedVersion: nonBlankFieldOrNull(meta, "fix_version"),
     repoUrn: repoUrnFromUrl(raw(meta, "remote_repo_url")),
-    projectRef: ref("snyk", str(meta, "project_id")),
+    projectRef: ref("snyk", nonBlankFieldOrNull(meta, "project_id")),
     exploitSignal: exploitSignalOf(exploit),
     advisoryIds: advisoryIdsOf(meta),
   };
@@ -153,12 +155,12 @@ const projectSemgrep: Projector = (meta) => {
       status: raw(meta, "status"),
       triage: raw(meta, "triage_state"),
     }),
-    rawStatus: str(meta, "status"),
+    rawStatus: nonBlankFieldOrNull(meta, "status"),
     repoUrn: repoUrnFromUrl(raw(meta, "repository_url")),
-    projectRef: ref("semgrep", str(meta, "repository")),
-    filePath: str(meta, "file_path"),
+    projectRef: ref("semgrep", nonBlankFieldOrNull(meta, "repository")),
+    filePath: nonBlankFieldOrNull(meta, "file_path"),
     line: integerOrNull(raw(meta, "line")),
-    rule: str(meta, "rule_name"),
+    rule: nonBlankFieldOrNull(meta, "rule_name"),
     confidence: confidenceOf(raw(meta, "confidence")),
   };
   return { ...base, dedupeKey: codeDedupeKey(base) };
@@ -168,10 +170,10 @@ const projectSemgrep: Projector = (meta) => {
 function sonarLocation(meta: Parameters<Projector>[0]) {
   return {
     repoUrn: repoUrnFromUrl(raw(meta, "scm_url")),
-    projectRef: ref("sonarqube", str(meta, "project_key")),
-    filePath: str(meta, "file_path"),
+    projectRef: ref("sonarqube", nonBlankFieldOrNull(meta, "project_key")),
+    filePath: nonBlankFieldOrNull(meta, "file_path"),
     line: integerOrNull(raw(meta, "line")),
-    rule: str(meta, "rule"),
+    rule: nonBlankFieldOrNull(meta, "rule"),
   };
 }
 
@@ -186,7 +188,7 @@ const projectSonar: Projector = (meta) => {
       status: raw(meta, "status"),
       resolution: raw(meta, "resolution"),
     }),
-    rawStatus: str(meta, "status"),
+    rawStatus: nonBlankFieldOrNull(meta, "status"),
     ...sonarLocation(meta),
   };
   return { ...base, dedupeKey: codeDedupeKey(base) };
@@ -210,7 +212,7 @@ function hotspotStatus(status: string | null, resolution: string | null): Findin
 }
 
 const projectSonarHotspot: Projector = (meta) => {
-  const probability = str(meta, "vulnerability_probability");
+  const probability = nonBlankFieldOrNull(meta, "vulnerability_probability");
   const key = probability?.trim().toLowerCase() ?? "";
   const base = {
     ...BASE,
@@ -218,23 +220,26 @@ const projectSonarHotspot: Projector = (meta) => {
     kind: "code" as const,
     severity: Object.hasOwn(HOTSPOT_SEVERITY, key) ? (HOTSPOT_SEVERITY[key] ?? "info") : "info",
     rawSeverity: probability,
-    status: hotspotStatus(str(meta, "status"), str(meta, "resolution")),
-    rawStatus: str(meta, "status"),
+    status: hotspotStatus(
+      nonBlankFieldOrNull(meta, "status"),
+      nonBlankFieldOrNull(meta, "resolution"),
+    ),
+    rawStatus: nonBlankFieldOrNull(meta, "status"),
     ...sonarLocation(meta),
   };
   return { ...base, dedupeKey: codeDedupeKey(base) };
 };
 
 const projectWiz: Projector = (meta) => {
-  const rule = str(meta, "source_rule_id");
-  const entity = str(meta, "entity_id");
+  const rule = nonBlankFieldOrNull(meta, "source_rule_id");
+  const entity = nonBlankFieldOrNull(meta, "entity_id");
   return {
     ...BASE,
     source: "wiz",
     kind: "misconfig",
     ...severityOf("wiz", meta),
     status: normalizeStatus("wiz", { status: raw(meta, "status") }),
-    rawStatus: str(meta, "status"),
+    rawStatus: nonBlankFieldOrNull(meta, "status"),
     repoUrn: repoUrnFromUrl(raw(meta, "repo_url")),
     projectRef: ref("wiz", firstString(raw(meta, "project_ids"))),
     rule,
@@ -286,14 +291,15 @@ function trivyEcosystem(resultType: string | null): string | null {
 // `advisoryIdsOf`, whose keys are Snyk's.
 function trivyAdvisoryIds(meta: Meta): readonly string[] {
   const vendor = raw(meta, "vendor_ids");
-  const ids = [str(meta, "vulnerability_id"), ...(Array.isArray(vendor) ? vendor : [])].filter(
-    (x): x is string => typeof x === "string" && x.trim() !== "",
-  );
+  const ids = [
+    nonBlankFieldOrNull(meta, "vulnerability_id"),
+    ...(Array.isArray(vendor) ? vendor : []),
+  ].filter((x): x is string => typeof x === "string" && x.trim() !== "");
   return [...new Set(ids.map(normalizeAdvisoryId))].sort(codeUnitCompare);
 }
 
 function trivyRepoUrn(meta: Meta): string | null {
-  const urn = str(meta, "repo_urn");
+  const urn = nonBlankFieldOrNull(meta, "repo_urn");
   return urn === null ? null : parseForgeRepoUrn(urn);
 }
 
@@ -310,17 +316,20 @@ const projectTrivy: Projector = (meta) => {
     ...severityOf("trivy", meta),
     status: normalizeStatus("trivy", {}),
     repoUrn: trivyRepoUrn(meta),
-    projectRef: ref("trivy", str(meta, "repo_path")),
+    projectRef: ref("trivy", nonBlankFieldOrNull(meta, "repo_path")),
   };
   if (kind === "vuln") {
-    const ecosystem = trivyEcosystem(str(meta, "result_type"));
+    const ecosystem = trivyEcosystem(nonBlankFieldOrNull(meta, "result_type"));
     return {
       ...base,
       kind: "vuln",
       // `normalizePackage(null, name)` answers `unknown:<name>`; no ecosystem must mean no key.
-      packageKey: ecosystem === null ? null : normalizePackage(ecosystem, str(meta, "pkg_name")),
-      packageVersion: str(meta, "installed_version"),
-      fixedVersion: str(meta, "fixed_version"),
+      packageKey:
+        ecosystem === null
+          ? null
+          : normalizePackage(ecosystem, nonBlankFieldOrNull(meta, "pkg_name")),
+      packageVersion: nonBlankFieldOrNull(meta, "installed_version"),
+      fixedVersion: nonBlankFieldOrNull(meta, "fixed_version"),
       advisoryIds: trivyAdvisoryIds(meta),
     };
   }
@@ -328,8 +337,8 @@ const projectTrivy: Projector = (meta) => {
   const code = {
     ...base,
     kind: "misconfig" as const,
-    rule: str(meta, "misconfig_id"),
-    filePath: str(meta, "target"),
+    rule: nonBlankFieldOrNull(meta, "misconfig_id"),
+    filePath: nonBlankFieldOrNull(meta, "target"),
     line: integerOrNull(raw(meta, "start_line")),
   };
   return { ...code, dedupeKey: codeDedupeKey(code) };
@@ -348,11 +357,11 @@ const projectGitguardian: Projector = (meta) => {
     kind: "secret",
     ...severityOf("gitguardian", meta),
     status: normalizeStatus("gitguardian", { status: raw(meta, "status") }),
-    rawStatus: str(meta, "status"),
+    rawStatus: nonBlankFieldOrNull(meta, "status"),
     repoUrn: repoUrnFromUrl(raw(meta, "source_url")),
-    projectRef: ref("gitguardian", str(meta, "source_full_name")),
-    filePath: str(meta, "file_path"),
-    rule: str(meta, "detector"),
+    projectRef: ref("gitguardian", nonBlankFieldOrNull(meta, "source_full_name")),
+    filePath: nonBlankFieldOrNull(meta, "file_path"),
+    rule: nonBlankFieldOrNull(meta, "detector"),
     exploitSignal:
       raw(meta, "validity") === "valid" && raw(meta, "secret_revoked") !== true
         ? "valid secret"

@@ -21,7 +21,7 @@ import {
 import { type Bounds, collect } from "../../platform/sandbox/bounded-collect.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
-import { rmDirWithRetry } from "../../util/rm-dir-with-retry.ts";
+import { removeRunDir } from "../../util/rm-dir-with-retry.ts";
 import { type PdfExtractOutcome, parseExtractReply } from "./pdf-extract-reply.ts";
 
 export const PDF_MAX_PAGES = 500;
@@ -54,15 +54,6 @@ export interface PdfExtractRunner {
 
 const UNAVAILABLE: PdfExtractOutcome = { ok: false, error: "extract_unavailable" };
 const FAILED: PdfExtractOutcome = { ok: false, error: "extract_failed" };
-
-function removeRunDir(dir: string): void {
-  try {
-    rmDirWithRetry(dir, { attempts: 5, delayMs: 50 });
-  } catch {
-    // a Windows grant-release race can hold it; what is left is one empty directory, no data
-    // (the child writes nothing), so it is not swept
-  }
-}
 
 export function createPdfExtractRunner(deps: PdfExtractRunnerDeps): PdfExtractRunner {
   const layout = deps.layout ?? DEFAULT_RUNTIME_LAYOUT;

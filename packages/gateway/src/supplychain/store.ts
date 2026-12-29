@@ -3,9 +3,10 @@
  * as a synced item does (I69), and nothing is written once the run's signal is aborted or the rows
  * were erased since the store was opened: a removal or a data delete must not see them come back.
  */
-import type { Database, SQLQueryBindings } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
+import { insertAll } from "../db/insert-all.ts";
+import { dbRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
 import { withoutHoneytokens } from "../honeytoken/item-redact.ts";
 import {
   type Component,
@@ -21,23 +22,6 @@ import {
 const TABLES_BY_REPO = ["supply_repo_state", "sbom_artifact", "sbom_component", "sbom_change"];
 /** An answer older than this is asked again: a file can be added to a PyPI version later. */
 const EVIDENCE_MAX_AGE_MS = 30 * 86_400_000;
-
-function insertAll(
-  db: Database,
-  table: string,
-  columns: readonly string[],
-  rows: readonly (readonly SQLQueryBindings[])[],
-): void {
-  const marks = columns.map(() => "?").join(", ");
-  const statement = db.prepare(
-    `INSERT INTO ${escapeIdentifier(table)} (${columns.map(escapeIdentifier).join(", ")}) VALUES (${marks})`,
-  );
-  try {
-    for (const row of rows) dbStmtRun(statement, ...row);
-  } finally {
-    statement.finalize();
-  }
-}
 
 /** Drops every repository `keep` does not name, and the evidence no remaining repository uses. */
 function dropUnlisted(db: Database, keep: readonly string[]): void {

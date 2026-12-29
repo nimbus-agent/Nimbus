@@ -16,12 +16,13 @@
 // stored and the string that is hashed are ONE string (what the parser would drop, rename or default
 // makes the bundle refuse). A bundle holds deterministic `query` and `write` steps only: a model (`run`)
 // prompt is third-party instructions to the owner's own model (owner ruling OR-WFI-3).
-import { createHash } from "node:crypto";
+
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import nacl from "tweetnacl";
 import { looksLikeCredential } from "../security/credential-text.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
 import { isRecord } from "../util/json-object.ts";
+import { canonicalSha256 } from "../util/sha256-hex.ts";
 import { parseWorkflowSteps, type WorkflowStep, workflowStepsSha256 } from "./workflow-steps.ts";
 
 export const BUNDLE_FORMAT = "nimbus-workflow-bundle/v1";
@@ -126,7 +127,7 @@ export function bundleSignedBytes(body: BundleBody): Uint8Array {
 }
 
 export function bundleSha256Of(body: BundleBody): string {
-  return createHash("sha256").update(canonicalJson(body)).digest("hex");
+  return canonicalSha256(body);
 }
 
 function strictBase64(s: unknown, bytes: number): Uint8Array | undefined {

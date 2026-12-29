@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
+import { gapNote } from "../../util/gap-note.ts";
 import type { GapNote, HistoryLane, HistoryRowView } from "../incident-record-types.ts";
-import { gap, HISTORY_CAP, oneLine } from "./caps.ts";
+import { HISTORY_CAP, oneLine } from "./caps.ts";
 
 /**
  * History (Phase 10 IC3, design C step 10): the trigger's own `item_history` rows, oldest first, at most 20 with
@@ -68,7 +68,7 @@ export function historyLane(
     input.openedAtMs < input.historyStartsMs
   ) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_relation_emit",
         "State changes before this service's history began were not recorded; the first observed state stands in for earlier ones.",
       ),

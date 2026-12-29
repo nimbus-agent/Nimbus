@@ -5,6 +5,8 @@
 // parser is dependency-free RFC 4180 (a UTF-8 BOM is stripped, CRLF and LF both end a record, quoted
 // fields may hold commas, doubled quotes and line breaks). Parquet is not read (no vetted, licence-clean,
 // native-free reader); the docs say CSV only.
+
+import { setOwnValue } from "../util/json-object.ts";
 import { isCalendarDay } from "./calendar-day.ts";
 import {
   COST_CHARGE_CATEGORIES,
@@ -14,7 +16,6 @@ import {
   costLineGrainHash,
   measureUnit,
   mergeMeasures,
-  setTag,
 } from "./cost-line.ts";
 import { type CloudProvider, knownProvider, providerSlug } from "./provider-alias.ts";
 
@@ -213,7 +214,7 @@ function parseTags(text: string, row: number, warnings: FocusRowIssue[]): Record
     if ("reason" in r) warnings.push({ row, reason: r.reason });
     else if (kept >= FOCUS_MAX_TAGS) beyond++;
     else {
-      setTag(out, k, r.value);
+      setOwnValue(out, k, r.value);
       kept++;
     }
   }

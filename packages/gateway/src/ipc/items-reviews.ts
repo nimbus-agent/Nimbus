@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { listCommentRows, listReviewRows, type ReviewChildRow } from "../index/item-children.ts";
 import { reviewReplyTargetId } from "../index/review-comment-id.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 
 /**
  * `items.reviews` (Phase 8.5, reviews you receive): the reviews, verdicts and comments the index holds for
@@ -24,17 +25,6 @@ type Entry = {
 
 const STATES = new Set(["approved", "changes_requested", "commented", "dismissed"]);
 
-function metaOf(raw: string): Record<string, unknown> {
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
 
 function normaliseState(v: unknown): string | null {
@@ -45,7 +35,7 @@ function normaliseState(v: unknown): string | null {
 
 /** `inReplyTo` is the parent comment's item id: another entry's `id` (`reviewReplyTargetId`). */
 function toEntry(row: ReviewChildRow, service: string, prExternalId: string): Entry {
-  const m = metaOf(row.metadata);
+  const m = jsonObjectOrEmpty(row.metadata);
   const isComment = row.type === "review_comment";
   const line = m["line"];
   return {

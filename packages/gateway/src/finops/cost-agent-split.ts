@@ -13,7 +13,8 @@
 // Confined by static rule D48 (no network, no connector, no model). Pure.
 import type { JenkinsAgentCost } from "../config/cost-jenkins-toml.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { type CostLine, setTag, tagOf } from "./cost-line.ts";
+import { setOwnValue } from "../util/json-object.ts";
+import { type CostLine, tagOf } from "./cost-line.ts";
 import { COST_RATE_KEY_CLOUD_PREFIX, COST_RATE_KEY_TAG } from "./cost-rate-price.ts";
 import { globMatches } from "./cost-rules.ts";
 import { JENKINS_COST_SOURCE } from "./jenkins-build-lines.ts";
@@ -75,8 +76,8 @@ function pieces(cloud: CostLine, builds: Builds): CostLine[] {
   const idleFraction = Math.max(0, 1 - total / COST_AGENT_DAY_MINUTES);
   if (idleFraction > 0) {
     const tags: Record<string, string> = {};
-    for (const [k, v] of Object.entries(cloud.tags)) setTag(tags, k, v);
-    setTag(tags, COST_IDLE_TAG, "true");
+    for (const [k, v] of Object.entries(cloud.tags)) setOwnValue(tags, k, v);
+    setOwnValue(tags, COST_IDLE_TAG, "true");
     out.push({
       ...cloud,
       tags,

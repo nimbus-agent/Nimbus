@@ -45,3 +45,16 @@ export function ownValueOfAny(v: unknown, key: string): unknown {
     ? Reflect.get(v, key)
     : undefined;
 }
+
+/** {@link parseJsonObject}, with an empty object for everything that is none. */
+export function jsonObjectOrEmpty(raw: string | null): Record<string, unknown> {
+  return parseJsonObject(raw) ?? {};
+}
+
+/**
+ * Sets `key` as an OWN property. A plain assignment of `__proto__` would set the prototype instead and lose the
+ * entry, and the key is external data.
+ */
+export function setOwnValue(out: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+}

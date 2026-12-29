@@ -13,9 +13,9 @@
 // constraint), a write may name only a wave 2 or 3 connector write row the model is not barred from
 // by owner ruling, and a value may come only from a constant or from an EARLIER query step: a write
 // can never read a `run` step's output, and a query's predicates are constants.
-import { createHash } from "node:crypto";
-import { canonicalJson } from "../util/canonical-json.ts";
+
 import { isRecord } from "../util/json-object.ts";
+import { canonicalSha256 } from "../util/sha256-hex.ts";
 import { onlyKeys, parseLabel, refuse, WorkflowStepsError } from "./workflow-step-base.ts";
 import { parseReportRow, validateReportReferences } from "./workflow-step-report.ts";
 import { parseGuard, validateGuards } from "./workflow-steps/guard-parser.ts";
@@ -125,7 +125,7 @@ export function parseWorkflowSteps(stepsJson: string): WorkflowStep[] {
 
 /** The SHA-256 of the canonical JSON of the steps a run loaded (keys sorted, no whitespace). */
 export function workflowStepsSha256(steps: readonly WorkflowStep[]): string {
-  return createHash("sha256").update(canonicalJson(steps)).digest("hex");
+  return canonicalSha256(steps);
 }
 
 /** The labels a run's `paramsOverride` may not name: every write and query step, defaults included. */

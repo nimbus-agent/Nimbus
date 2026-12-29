@@ -2,19 +2,20 @@
 
 import type { Database } from "bun:sqlite";
 import { dbRun } from "../../db/write.ts";
+import { nonBlankField } from "../../util/json-values.ts";
 import {
   ensureGraphEntity,
   upsertGraphEntity,
   upsertGraphRelation,
 } from "../relationship-graph.ts";
-import { stringArrayField, stringField } from "./entities.ts";
+import { stringArrayField } from "./entities.ts";
 import { clearRelationsTouchingEntity } from "./relations.ts";
 import { occurredAtForTrigger } from "./timeline-anchor.ts";
 import { correlateTrigger, resolveAffectedService } from "./timeline-correlation.ts";
 import type { IndexedItemGraphInput, ResolveServiceId } from "./types.ts";
 
 export function syncDataModelGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
-  const key = stringField(row.metadata, "dataModelKey") ?? row.id;
+  const key = nonBlankField(row.metadata, "dataModelKey") ?? row.id;
   const modelId = upsertGraphEntity(db, {
     type: "data_model",
     externalId: key,

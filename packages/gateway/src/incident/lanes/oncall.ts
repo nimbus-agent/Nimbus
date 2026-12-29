@@ -5,8 +5,9 @@ import {
   queryOncallNow,
 } from "../../index/oncall-now-query.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import { gapNote } from "../../util/gap-note.ts";
 import type { GapNote, OnCallLane, OnCallPerson } from "../incident-record-types.ts";
-import { codeUnitCompare, gap } from "./caps.ts";
+import { codeUnitCompare } from "./caps.ts";
 
 /**
  * Lane 7, on call (Phase 10 IC3, design C step 9): who is on call for the service now, from the index only.
@@ -57,7 +58,7 @@ function skipped(): OnCallResult {
       rule: "on_call_now",
     },
     gaps: [
-      gap(
+      gapNote(
         "missing_relation_emit",
         "Who is on call was not looked up: this item is not bound to a service and carries no PagerDuty service id.",
       ),
@@ -70,14 +71,14 @@ function fromResult(r: OncallNowResult): OnCallResult {
   const gaps: GapNote[] = [];
   if (r.status === "no_data") {
     gaps.push(
-      gap(
+      gapNote(
         "missing_connector",
         "No on-call shifts are indexed, so who is on call is unknown (this is not evidence that nobody is).",
         "Run `nimbus connector auth pagerduty` (or Jira Service Management) to index on-call schedules.",
       ),
     );
   } else if (r.status === "no_match") {
-    gaps.push(gap("missing_relation_emit", "No on-call schedule is indexed for this service."));
+    gaps.push(gapNote("missing_relation_emit", "No on-call schedule is indexed for this service."));
   }
   return {
     lane: {

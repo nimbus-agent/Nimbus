@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { readSlackSelfUserId } from "../connectors/slack-cursor.ts";
+import { readOnce } from "../db/read-once.ts";
 import { loadSchedulerState } from "../sync/scheduler-store.ts";
 import type { ChatReadMarkerKind } from "./chat-read-marker-store.ts";
 import type { ChatUnreadResult, ChatUnreadThread } from "./chat-unread-types.ts";
@@ -98,26 +99,12 @@ export function slackTsToMs(ts: string): number {
   return Number(ts.slice(0, 10)) * 1000 + Number(ts.slice(11, 14));
 }
 
-/**
- * Runs one read and finalizes its statement. Not `db.query`: bun's statement cache left statements of
- * these window/CTE reads active so a file database could not close (the integration test caught it),
- * and the project rule is that a prepared statement is finalized.
- */
-function readAll<T>(db: Database, sql: string, ...params: Array<string | number>): T[] {
-  const stmt = db.prepare(sql);
-  try {
-    return stmt.all(...params) as T[];
-  } finally {
-    stmt.finalize();
-  }
-}
-
 function markerStats(db: Database): {
   count: number;
   oldest: number | null;
   newest: number | null;
 } {
-  const row = readAll<{ n: number; lo: number | null; hi: number | null }>(
+  const row = readOnce<{ n: number; lo: number | null; hi: number | null }>(
     db,
     `SELECT COUNT(*) AS n, MIN(captured_at) AS lo, MAX(captured_at) AS hi
      FROM chat_read_marker WHERE service = 'slack'`,
@@ -127,7 +114,7 @@ function markerStats(db: Database): {
 
 // lane-census: scope=message service=slack
 function channelsWithoutMarker(db: Database): string[] {
-  const rows = readAll<{ ch: unknown }>(
+  const rows = readOnce<{ ch: unknown }>(
     db,
     `WITH msgs AS (
          SELECT CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.channel') END AS ch
@@ -162,8 +149,8 @@ export function countUnreadSlackThreads(
   }
   const requested = opts.limit ?? DEFAULT_SLACK_UNREAD_LIMIT;
   const limit = Number.isFinite(requested) ? Math.max(0, Math.floor(requested)) : 0;
-  const total = readAll<{ n: number }>(db, TOTAL_SQL, opts.selfUserId)[0] as { n: number };
-  const rows = readAll<ThreadRow>(db, THREADS_SQL, opts.selfUserId, limit);
+  const total = readOnce<{ n: number }>(db, TOTAL_SQL, opts.selfUserId)[0] as { n: number };
+  const rows = readOnce<ThreadRow>(db, THREADS_SQL, opts.selfUserId, limit);
   const threads: ChatUnreadThread[] = rows.map((r) => ({
     itemId: r.id,
     channelId: r.ch,

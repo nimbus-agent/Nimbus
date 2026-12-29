@@ -1,7 +1,8 @@
+import { prefixedJson } from "../string/prefixed-json.ts";
 import { asRecord } from "./unknown-record.ts";
 
 export function encodeNimbusJsonCursor(prefix: string, payload: unknown): string {
-  return prefix + Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return prefixedJson(prefix, payload);
 }
 
 /**

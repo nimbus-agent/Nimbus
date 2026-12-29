@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { readOnce } from "../db/read-once.ts";
 import { dbExec, dbRun, escapeIdentifier } from "../db/write.ts";
 
 /**
@@ -18,25 +18,11 @@ export const HITL_STATUS_V87_TABLES = ["audit_log", "egress_ledger"] as const;
 
 export const STANDING_APPROVED = "standing_approved";
 
-/**
- * One-shot reads through `prepare` + `finalize`. A cached `db.query` statement left a connection
- * that had migrated through this step unable to `close(true)` (Windows EBUSY on the file delete);
- * a statement finalized here cannot outlive the step.
- */
-function readRows(db: Database, sql: string, ...params: string[]): unknown[] {
-  const stmt = db.prepare(sql);
-  try {
-    return stmt.all(...params);
-  } finally {
-    stmt.finalize();
-  }
-}
-
 type SchemaObject = { type: string; name: string; sql: string };
 
 /** The table's indexes and triggers (`sqlite_autoindex_*` have NULL sql and are rebuilt by CREATE TABLE). */
 function snapshotDependents(db: Database, table: string): SchemaObject[] {
-  return readRows(
+  return readOnce(
     db,
     `SELECT type, name, sql FROM sqlite_master
       WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL
@@ -51,7 +37,7 @@ function snapshotDependents(db: Database, table: string): SchemaObject[] {
  * left dangling by the DROP.
  */
 function assertNoOtherReferences(db: Database, table: string): void {
-  const rows = readRows(
+  const rows = readOnce(
     db,
     `SELECT type, name, sql FROM sqlite_master
       WHERE sql IS NOT NULL AND ((type = 'view') OR (type = 'trigger' AND tbl_name <> ?))`,
@@ -89,14 +75,14 @@ export function v87TableSql(currentSql: string, table: string): string {
 }
 
 function countRows(db: Database, table: string): number {
-  const rows = readRows(db, `SELECT COUNT(*) AS n FROM ${escapeIdentifier(table)}`) as Array<{
+  const rows = readOnce(db, `SELECT COUNT(*) AS n FROM ${escapeIdentifier(table)}`) as Array<{
     n: number;
   }>;
   return rows[0]?.n ?? 0;
 }
 
 function autoincrementSeq(db: Database, table: string): number | undefined {
-  const rows = readRows(db, "SELECT seq FROM sqlite_sequence WHERE name = ?", table) as Array<{
+  const rows = readOnce(db, "SELECT seq FROM sqlite_sequence WHERE name = ?", table) as Array<{
     seq: number;
   }>;
   return rows[0]?.seq;
@@ -112,7 +98,7 @@ function autoincrementSeq(db: Database, table: string): number | undefined {
  * back whatever happens.
  */
 function renameWithoutSchemaReparse(db: Database, from: string, to: string): void {
-  const [before] = readRows(db, "PRAGMA legacy_alter_table") as Array<{
+  const [before] = readOnce(db, "PRAGMA legacy_alter_table") as Array<{
     legacy_alter_table: number;
   }>;
   dbExec(db, "PRAGMA legacy_alter_table = ON");
@@ -126,14 +112,14 @@ function renameWithoutSchemaReparse(db: Database, from: string, to: string): voi
 function rebuildTable(db: Database, table: string): void {
   assertNoOtherReferences(db, table);
   const dependents = snapshotDependents(db, table);
-  const [current] = readRows(
+  const [current] = readOnce(
     db,
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
     table,
   ) as Array<{ sql: string }>;
   if (current === undefined) throw new Error(`V87: table ${table} is missing`);
   const columns = (
-    readRows(db, `PRAGMA table_info(${escapeIdentifier(table)})`) as Array<{ name: string }>
+    readOnce(db, `PRAGMA table_info(${escapeIdentifier(table)})`) as Array<{ name: string }>
   ).map((c) => escapeIdentifier(c.name));
   const list = columns.join(", ");
   const before = countRows(db, table);

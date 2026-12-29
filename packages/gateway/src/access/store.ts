@@ -3,9 +3,10 @@
  * it whole, in one transaction, and nothing read is written once the run's signal is aborted or the
  * rows were erased since the store was opened: they must not come back.
  */
-import type { Database, SQLQueryBindings } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { noteErasure, watchErasure } from "../db/erasure-watch.ts";
-import { dbRun, dbStmtRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
+import { insertAll } from "../db/insert-all.ts";
+import { dbRun, dbTransaction, escapeIdentifier } from "../db/write.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { readAttachments, readPolicies, readPrincipals } from "./read.ts";
 import {
@@ -38,23 +39,6 @@ const MAX_UNWATCHED_MS = 7 * DAY_MS;
 
 const cleared = (table: (typeof TABLES)[number]): string =>
   `DELETE FROM ${escapeIdentifier(table)}`;
-
-function insertAll(
-  db: Database,
-  table: (typeof TABLES)[number],
-  columns: readonly string[],
-  rows: readonly (readonly SQLQueryBindings[])[],
-): void {
-  const marks = columns.map(() => "?").join(", ");
-  const statement = db.prepare(
-    `INSERT INTO ${escapeIdentifier(table)} (${columns.map(escapeIdentifier).join(", ")}) VALUES (${marks})`,
-  );
-  try {
-    for (const row of rows) dbStmtRun(statement, ...row);
-  } finally {
-    statement.finalize();
-  }
-}
 
 /** Erases everything the sync stored, when the service being removed is AWS or the sync itself. */
 export function eraseAccessReviewForService(db: Database, service: string): void {

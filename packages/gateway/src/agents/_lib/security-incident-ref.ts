@@ -3,15 +3,14 @@
 
 import type { Database } from "bun:sqlite";
 
-import { asRecord } from "../../connectors/unknown-record.ts";
 import { identityEventById } from "../../identity-events/store.ts";
 import type { IdentityEvent } from "../../identity-events/types.ts";
 import { getById } from "../../incident/incident-store.ts";
+import { jsonObjectOrEmpty } from "../../util/json-object.ts";
 import { hardenedPlain } from "./render.ts";
 import type { IncidentSubject } from "./security-incident-types.ts";
 
 type ItemSource = Exclude<IncidentSubject["source"], "okta">;
-type Meta = Readonly<Record<string, unknown>>;
 
 /** The item type of each source, and where its times, severity and status are. */
 const SOURCES: Readonly<
@@ -78,14 +77,6 @@ export type ResolvedIncident =
   | { readonly ok: true; readonly subject: IncidentSubject; readonly event: IdentityEvent | null }
   | { readonly ok: false; readonly message: string };
 
-function metaOf(raw: string | null): Meta {
-  try {
-    return asRecord(JSON.parse(raw ?? "{}")) ?? {};
-  } catch {
-    return {};
-  }
-}
-
 function timeOf(value: unknown): number | null {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
@@ -97,7 +88,7 @@ const wordOf = (value: unknown): string | null =>
 
 function subjectOfItem(row: ItemRow, source: ItemSource): IncidentSubject {
   const shape = SOURCES[source];
-  const metadata = metaOf(row.metadata);
+  const metadata = jsonObjectOrEmpty(row.metadata);
   const start = timeOf(metadata[shape.start]);
   const ended = shape.end.map((key) => timeOf(metadata[key])).find((t) => t !== null);
   return {
@@ -136,7 +127,7 @@ function notTaken(row: ItemRow): string | null {
   if (!isItemSource(row.service) || SOURCES[row.service].type !== row.type) {
     return `${hardenedPlain(row.id, 256)} is not a security incident this brief takes: ${INCIDENT_ID_HELP}`;
   }
-  const isThreat = metaOf(row.metadata)["type"] === "THREAT_DETECTION";
+  const isThreat = jsonObjectOrEmpty(row.metadata)["type"] === "THREAT_DETECTION";
   return row.service === "wiz" && !isThreat
     ? `${hardenedPlain(row.id, 256)} is a Wiz issue but not a threat detection; \`nimbus posture\` ranks those`
     : null;

@@ -6,12 +6,13 @@
 // as plainly as what it found: "no recommendations indexed" and "nothing classified as waste" are
 // different answers. Nothing here deletes, queues or proposes anything.
 import type { Database } from "bun:sqlite";
+import { sqlPlaceholders } from "../db/sql-placeholders.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 import { finiteFieldOrNull, textFieldOrNull } from "../util/json-values.ts";
 import {
   COST_ALLOCATION_TYPE,
   COST_RECOMMENDATION_TYPE,
-  COST_SERVICE_IDS,
-  isCostServiceId,
+  costServicesFor,
 } from "./cost-item-contract.ts";
 import { classifyWaste, WASTE_KINDS, type WasteKind } from "./cost-waste.ts";
 
@@ -96,25 +97,6 @@ interface Row {
   readonly metadata: string | null;
 }
 
-function serviceFilter(service: string | undefined): readonly string[] {
-  if (service === undefined) return COST_SERVICE_IDS;
-  return isCostServiceId(service) ? [service] : [];
-}
-
-const placeholders = (n: number): string => Array.from({ length: n }, () => "?").join(", ");
-
-function parseMeta(text: string | null): Record<string, unknown> {
-  if (text === null) return {};
-  try {
-    const v: unknown = JSON.parse(text);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 /** A vendor documentation link, kept only when it is a plain http(s) URL. */
 function httpUrlOrNull(v: string | null): string | null {
   if (v === null) return null;
@@ -128,7 +110,7 @@ function httpUrlOrNull(v: string | null): string | null {
 
 /** A candidate from one row; `not_waste` when it is no waste, null when it is another kind. */
 function toCandidate(row: Row, kind: WasteKind | undefined): WasteCandidate | "not_waste" | null {
-  const m = parseMeta(row.metadata);
+  const m = jsonObjectOrEmpty(row.metadata);
   const title = row.title ?? "";
   const recommendationType = textFieldOrNull(m, "recommendationType");
   const cls = classifyWaste({
@@ -197,7 +179,7 @@ function compareCandidates(a: WasteCandidate, b: WasteCandidate): number {
 function countRows(db: Database, services: readonly string[], type: string): number {
   const r = db
     .query(
-      `SELECT COUNT(*) AS n FROM item WHERE service IN (${placeholders(services.length)}) AND type = ?`,
+      `SELECT COUNT(*) AS n FROM item WHERE service IN (${sqlPlaceholders(services.length)}) AND type = ?`,
     )
     .get(...services, type) as { n: number };
   return r.n;
@@ -256,7 +238,7 @@ function kindTotals(cands: readonly WasteCandidate[]): WasteKindTotal[] {
 
 /** Read every indexed recommendation once and report the waste candidates among them. */
 export function queryCostWaste(db: Database, q: CostWasteQuery): CostWasteResult {
-  const services = serviceFilter(q.service);
+  const services = costServicesFor(q.service);
   const base = {
     asOfMs: q.nowMs,
     service: q.service ?? null,
@@ -269,7 +251,7 @@ export function queryCostWaste(db: Database, q: CostWasteQuery): CostWasteResult
           .query(
             `SELECT id, service, title, synced_at, metadata
                FROM item
-              WHERE service IN (${placeholders(services.length)})
+              WHERE service IN (${sqlPlaceholders(services.length)})
                 AND type = ?`,
           )
           .all(...services, COST_RECOMMENDATION_TYPE) as Row[]);

@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { matchesDataModelGlob } from "../../metrics/data-model-glob.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import { gapNote } from "../../util/gap-note.ts";
 import type { DataItemView, DataLane, DataLineageView, GapNote } from "../incident-record-types.ts";
-import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, DATA_LIST_CAP, gap, oneLine } from "./caps.ts";
+import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, DATA_LIST_CAP, oneLine } from "./caps.ts";
 import { dbtGap, dbtTests } from "./data-dbt.ts";
 import { runsOfJobs } from "./data-runs.ts";
 import { schemaLane } from "./data-schema.ts";
@@ -212,11 +213,11 @@ function mergedPrs(
 /** The gaps every data record carries: the run-level lanes the index does not hold. */
 export function dataSubstrateGaps(): GapNote[] {
   return [
-    gap(
+    gapNote(
       "missing_entity_type",
       "Orchestrator run logs are never indexed: a run shows its state, timing and failed task names only.",
     ),
-    gap(
+    gapNote(
       "missing_relation_emit",
       "Orchestration jobs listed here are matched by NAME only (they carry no model reference), so a job that builds the model under another name is absent.",
     ),
@@ -293,7 +294,7 @@ export function dataLane(
   const gaps = [...dataSubstrateGaps(), ...runs.gaps, ...schema.gaps, dbtGap(db)];
   if (allModels.length > MODEL_KEY_CAP) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_entity_type",
         `This item monitors ${String(allModels.length)} models; only the first ${String(MODEL_KEY_CAP)} (by key) were followed.`,
       ),
@@ -301,7 +302,7 @@ export function dataLane(
   }
   if (truncated.value) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_entity_type",
         `A data query reached its ${String(SCAN_ROW_CAP)}-row limit, so the counts here are lower bounds.`,
       ),
@@ -309,7 +310,7 @@ export function dataLane(
   }
   if (models.length === 0) {
     gaps.push(
-      gap(
+      gapNote(
         "missing_relation_emit",
         "This item names no monitored table, so no lineage, job or change could be matched.",
       ),

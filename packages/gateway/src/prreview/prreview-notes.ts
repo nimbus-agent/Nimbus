@@ -6,6 +6,7 @@ import type {
   PrereviewTerm,
 } from "../agents/_lib/prreview-types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 import { finiteOrNull } from "../util/json-values.ts";
 
 /**
@@ -17,18 +18,6 @@ export const REVIEWS_SCANNED = 200;
 export const TERMS_MAX = 8;
 export const MIN_REVIEWS_FOR_TERM = 2;
 const REVIEW_STATES = new Set(["CHANGES_REQUESTED", "COMMENTED"]);
-
-export function parseMeta(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return typeof v === "object" && v !== null && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
 
 export function strOrNull(v: unknown): string | null {
   return typeof v === "string" && v !== "" ? v : null;
@@ -91,7 +80,7 @@ export function reviewsFor(
     .all(...ownerPersonIds, ...repos, ...nums, REVIEWS_SCANNED) as ReviewRow[];
   const out: PrereviewReviewNote[] = [];
   for (const r of rows) {
-    const meta = parseMeta(r.metadata);
+    const meta = jsonObjectOrEmpty(r.metadata);
     const num = finiteOrNull(meta["pr_number"]);
     const state = strOrNull(meta["state"])?.toUpperCase() ?? "";
     const pr = num === null ? undefined : prs.get(num);

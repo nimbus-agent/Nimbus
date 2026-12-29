@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { setOwnValue } from "../util/json-object.ts";
 import { priceTimedLines, type TimedLine, zonedDay } from "./ci-minute-lines.ts";
-import { type CostLine, setTag } from "./cost-line.ts";
+import type { CostLine } from "./cost-line.ts";
 import { COST_RATE_KEY_TAG, type CostRates } from "./cost-rate-price.ts";
 
 function line(chargeDay: string, rateKey?: string): CostLine {
   const tags: Record<string, string> = {};
-  if (rateKey !== undefined) setTag(tags, COST_RATE_KEY_TAG, rateKey);
+  if (rateKey !== undefined) setOwnValue(tags, COST_RATE_KEY_TAG, rateKey);
   return {
     source: "s",
     provider: "p",

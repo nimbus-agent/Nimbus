@@ -35,10 +35,6 @@ export { codeUnitCompare } from "../../util/code-unit-compare.ts";
 
 export type GapCategory = GapNote["category"];
 
-export function gap(category: GapCategory, detail: string, remediation?: string): GapNote {
-  return remediation === undefined ? { category, detail } : { category, detail, remediation };
-}
-
 function dbtCount(data: { readonly dbtTests?: readonly unknown[] }): number {
   return data.dbtTests?.length ?? 0;
 }

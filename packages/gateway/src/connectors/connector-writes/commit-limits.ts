@@ -7,6 +7,7 @@
 // `consent.request` frame (diff, message, paths, the prompt copy) stays under the IPC line cap is
 // measured, not assumed: `ipc/consent-diff-frame.test.ts` builds the worst combined frame.
 
+import { jsonLength } from "../../util/json-length.ts";
 import { isPlainObject } from "../../util/json-object.ts";
 
 /** The three caps (and their backstops) of a commit the gateway will prepare and show. */
@@ -114,22 +115,13 @@ function utf8Length(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
-/** Characters of the serialised input, or infinity when it cannot be serialised. */
-function serialisedChars(v: unknown): number {
-  try {
-    return (JSON.stringify(v) ?? "").length;
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
 /**
  * The size caps alone, cheap and run FIRST on every door (before any content scan): the serialised
  * input, then the UTF-8 bytes of the new text of the file entries that are well-formed enough to
  * count. A malformed input returns `undefined` here (the shape checks refuse it).
  */
 export function commitSizeRefusal(input: Readonly<Record<string, unknown>>): string | undefined {
-  if (serialisedChars(input) > COMMIT_LIMITS.maxInputChars) {
+  if (jsonLength(input) > COMMIT_LIMITS.maxInputChars) {
     return COMMIT_INPUT_REFUSALS.inputTooLarge;
   }
   const files: unknown = Object.hasOwn(input, "files") ? input["files"] : undefined;

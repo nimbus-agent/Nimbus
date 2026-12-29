@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { gapNote } from "../../util/gap-note.ts";
 import { buildDataLane } from "../__fixtures__/data-brief.ts";
 import { buildRecord } from "../__fixtures__/record-builder.ts";
 import type { DataLane, DataRunView, IncidentRecordV1 } from "../incident-record-types.ts";
-import { allocate, capRecordSize, gap, oneLine } from "./caps.ts";
+import { allocate, capRecordSize, oneLine } from "./caps.ts";
 
 function fat(n: number): IncidentRecordV1 {
   const base = buildRecord();
@@ -75,8 +76,11 @@ describe("capRecordSize", () => {
 
 describe("gap", () => {
   test("omits an absent remediation", () => {
-    expect(gap("missing_connector", "d")).toEqual({ category: "missing_connector", detail: "d" });
-    expect(gap("missing_connector", "d", "r").remediation).toBe("r");
+    expect(gapNote("missing_connector", "d")).toEqual({
+      category: "missing_connector",
+      detail: "d",
+    });
+    expect(gapNote("missing_connector", "d", "r").remediation).toBe("r");
   });
 });
 

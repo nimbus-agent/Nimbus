@@ -16,9 +16,9 @@
 // `duration` or `timestamp` that is not a finite non-negative number (`bad_duration`), or an end day outside the
 // month or after `lastDay` (`outside_month`). A repeated (job, number) is counted once.
 
-import { isRecord } from "../util/json-object.ts";
+import { isRecord, setOwnValue } from "../util/json-object.ts";
 import { priceTimedLines, type TimedLine } from "./ci-minute-lines.ts";
-import { type CostLine, setTag } from "./cost-line.ts";
+import type { CostLine } from "./cost-line.ts";
 import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
 
 export const JENKINS_COST_SOURCE = "jenkins_billing";
@@ -78,12 +78,12 @@ function parseBuild(
   // Slice 15: a build on an agent mapped to a cloud machine is minutes only; the machine's own cost line carries the
   // money and the views split it (`cost-agent-split.ts`), so the same cost is never stored twice.
   const cloudResource = agent === null ? undefined : cloudAgents.get(agent);
-  setTag(
+  setOwnValue(
     tags,
     COST_RATE_KEY_TAG,
     cloudResource === undefined ? rateKeyFor("agent", agent) : rateKeyFor("cloud", agent),
   );
-  if (cloudResource !== undefined) setTag(tags, CLOUD_RESOURCE_TAG, cloudResource);
+  if (cloudResource !== undefined) setOwnValue(tags, CLOUD_RESOURCE_TAG, cloudResource);
   const line: CostLine = {
     source: JENKINS_COST_SOURCE,
     provider: JENKINS_COST_PROVIDER,

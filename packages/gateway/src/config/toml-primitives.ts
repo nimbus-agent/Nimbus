@@ -251,3 +251,14 @@ export function assignPositiveInt(valRaw: string, assign: (n: number) => void): 
   const n = parseIntDec(valRaw);
   if (n !== undefined && n > 0) assign(n);
 }
+
+/**
+ * Assign a boolean key when, and only when, the raw value actually parses as one.
+ *
+ * The contract of the settings files for a malformed value is "leave the field UNSET so the default survives",
+ * never "coerce to false"; written once here so that no boolean key can get it wrong.
+ */
+export function assignBool(valRaw: string, assign: (b: boolean) => void): void {
+  const b = parseBool(valRaw);
+  if (b !== undefined) assign(b);
+}

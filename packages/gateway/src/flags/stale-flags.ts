@@ -17,6 +17,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { FeatureFlagBinding } from "../metrics/dora-config.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 import { bindingClauses } from "./flag-bindings.ts";
 
 const DAY_MS = 86_400_000;
@@ -217,18 +218,6 @@ export function buildFlagsReport(
   return { stale, fresh, unverifiable, cannotJudge, archived, notApplicable };
 }
 
-function parseMetadata(raw: string | null): Record<string, unknown> {
-  if (raw === null) return {};
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v !== null && typeof v === "object" && !Array.isArray(v)
-      ? (v as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 export function selectFlagRows(
   db: Database,
   filter: { readonly bindings?: readonly FeatureFlagBinding[]; readonly environment?: string },
@@ -257,7 +246,7 @@ export function selectFlagRows(
     externalId: r.external_id,
     title: r.title,
     url: r.url,
-    metadata: parseMetadata(r.metadata),
+    metadata: jsonObjectOrEmpty(r.metadata),
   }));
   if (filter.environment === undefined) return out;
   const env = filter.environment;

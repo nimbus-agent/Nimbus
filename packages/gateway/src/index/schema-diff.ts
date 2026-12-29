@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { SchemaColumn } from "./schema-history-source.ts";
+import { storedColumns } from "./stored-columns.ts";
 
 /**
  * The diff of two warehouse column sets and the read of a table's recorded history (Phase 10, the schema diff).
@@ -104,16 +105,6 @@ type RawRow = {
   columns_json: string | null;
 };
 
-function parseColumnsJson(text: string | null): SchemaColumn[] | null {
-  if (text === null) return null;
-  try {
-    const v: unknown = JSON.parse(text);
-    return Array.isArray(v) ? (v as SchemaColumn[]) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Upper bound of rows read for one table, newest first; a table with more changes than this is cut. */
 export const SCHEMA_READ_ROW_CAP = 200;
 
@@ -140,7 +131,7 @@ export function readSchemaHistory(
     .map((r) => ({
       observedAtMs: r.observed_at_ms,
       complete: r.complete === 1,
-      columns: r.complete === 1 ? parseColumnsJson(r.columns_json) : null,
+      columns: r.complete === 1 ? storedColumns(r.columns_json) : null,
     }))
     .reverse();
   const changes: Array<{ atMs: number; change: SchemaChange }> = [];

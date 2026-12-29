@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { connectorWriteRowByToolId } from "../connectors/connector-write-registry.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { type LearningConfig, learnFromStepRun } from "../standing/approval-learning.ts";
+import { finishStepRow } from "./finish-step-row.ts";
 import { stepLabelOf } from "./step-label.ts";
 import { type DryObservation, observeGuardQueries, previewStep } from "./workflow-dry-run.ts";
 import {
@@ -23,7 +24,6 @@ import {
   executeQueryStep,
   executeRunStep,
   executeWriteStep,
-  finishStepRow,
 } from "./workflow-runner/step-executors.ts";
 import type {
   RunState,

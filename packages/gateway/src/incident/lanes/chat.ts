@@ -2,8 +2,9 @@ import type { Database } from "bun:sqlite";
 import { selectServiceMessages } from "../../agents/_lib/oncall-queries.ts";
 import { isConnectorConnected } from "../../db/connector-connected.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
+import { gapNote } from "../../util/gap-note.ts";
 import type { ChatLane, ChatMessageView, GapNote } from "../incident-record-types.ts";
-import { CHAT_CAP, CHAT_WINDOW_BEFORE_MS, codeUnitCompare, gap, oneLine } from "./caps.ts";
+import { CHAT_CAP, CHAT_WINDOW_BEFORE_MS, codeUnitCompare, oneLine } from "./caps.ts";
 
 /**
  * Lane 3, chat (Phase 10 IC3, design C step 5): messages that name the service in the window
@@ -75,8 +76,11 @@ export function skippedChat(reason: "unbound" | "no_open_time"): ChatResult {
 function termsGap(t: ChatTerms): GapNote {
   const quoted = t.terms.map((x) => `\`${x}\``).join(", ");
   return t.source === "configured"
-    ? gap("missing_entity_type", `Chat searched for ${quoted} (configured with \`chat_aliases\`).`)
-    : gap(
+    ? gapNote(
+        "missing_entity_type",
+        `Chat searched for ${quoted} (configured with \`chat_aliases\`).`,
+      )
+    : gapNote(
         "missing_entity_type",
         `Chat searched for ${quoted} (derived from the service id, Sentry slugs and repository names; set \`chat_aliases\` to choose your own). A match is a literal phrase, not a semantic one.`,
       );
@@ -99,7 +103,7 @@ export function chatLane(
         messages: [],
       },
       gaps: [
-        gap(
+        gapNote(
           "missing_connector",
           "No chat connector (Slack, Teams or Discord) has synced, so an empty chat lane is not evidence that nothing was said.",
           "Run `nimbus connector auth slack` (or teams, discord) to index chat.",

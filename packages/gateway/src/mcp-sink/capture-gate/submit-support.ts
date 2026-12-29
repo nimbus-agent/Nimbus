@@ -20,16 +20,6 @@ import {
   HOUR_MS,
 } from "./contract.ts";
 
-/** Steps 1–3 refuse without an audit row: counted instead, so the attempt limit stays a bound. */
-export function refuseUnaudited(
-  deps: CaptureGateDeps,
-  code: CaptureErrorCode,
-  detail: string,
-): never {
-  deps.refusals.bump(code);
-  throw new CaptureError(code, detail);
-}
-
 /** Steps 4–8 refuse WITH an audit row — their rate is bounded by step 3. */
 export function refuseAudited(
   deps: CaptureGateDeps,

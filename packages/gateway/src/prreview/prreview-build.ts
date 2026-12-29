@@ -12,15 +12,10 @@ import type {
 } from "../agents/_lib/prreview-types.ts";
 import { resolveItemByUrl } from "../index/resolve-by-url.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 import { finiteOrNull } from "../util/json-values.ts";
 import { prereviewGaps } from "./prreview-gaps.ts";
-import {
-  parseMeta,
-  recurringTerms,
-  repoSpellings,
-  reviewsFor,
-  strOrNull,
-} from "./prreview-notes.ts";
+import { recurringTerms, repoSpellings, reviewsFor, strOrNull } from "./prreview-notes.ts";
 
 export {
   MIN_REVIEWS_FOR_TERM,
@@ -193,7 +188,7 @@ function loadHistory(
       truncated++;
       continue;
     }
-    const meta = parseMeta(r.metadata);
+    const meta = jsonObjectOrEmpty(r.metadata);
     const add = finiteOrNull(meta["additions"]);
     const del = finiteOrNull(meta["deletions"]);
     history.push({
@@ -387,7 +382,7 @@ export function buildPrereviewBrief(
   ownerPersonIds: readonly string[],
 ): PrereviewBrief {
   const row = resolveTarget(db, url);
-  const meta = parseMeta(row.metadata);
+  const meta = jsonObjectOrEmpty(row.metadata);
   const repo = strOrNull(meta["repo"]) ?? "";
   const coverage = coverageOf(db, row.id);
   const files = filesOf(db, row.id);

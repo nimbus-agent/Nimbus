@@ -1,4 +1,6 @@
 // packages/gateway/src/connectors/connector-writes/confirm-template.ts
+
+import { isAsciiLetterCode } from "../../string/ascii-letter.ts";
 // The declaration side of a type-to-confirm target (Phase 9.7 D0a): parsing a row's confirm
 // template, the character set a confirm text may use and the sensitive-name check. Pure, no
 // imports. Hand-scanned, no regular expression, because a template and a field name are checked
@@ -50,10 +52,6 @@ export function isConfirmValueChar(cp: number): boolean {
   return isConfirmChar(cp) || cp === 0x2b || cp === 0x27;
 }
 
-function isLetter(cp: number): boolean {
-  return (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
-}
-
 function isDigit(cp: number): boolean {
   return cp >= 0x30 && cp <= 0x39;
 }
@@ -63,7 +61,7 @@ function isFieldName(name: string): boolean {
   if (name === "") return false;
   for (let i = 0; i < name.length; i++) {
     const cp = name.codePointAt(i) ?? 0;
-    const ok = isLetter(cp) || cp === 0x5f || (i > 0 && isDigit(cp));
+    const ok = isAsciiLetterCode(cp) || cp === 0x5f || (i > 0 && isDigit(cp));
     if (!ok) return false;
   }
   return true;

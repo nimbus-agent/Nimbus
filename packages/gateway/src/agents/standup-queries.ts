@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { finiteFieldOrNull } from "../util/json-values.ts";
+import { byRecencyThenId } from "./_lib/by-recency.ts";
 import { metadataRecord } from "./_lib/item-metadata.ts";
 import type { StandupTimeBasis } from "./_lib/standup-time-basis.ts";
 
@@ -50,22 +50,6 @@ type RawRow = {
   modified_at: number;
   metadata: string | null;
 };
-
-/**
- * Newest first, ties broken by `id`.
- *
- * The tiebreak is not cosmetic. `standup.ts`'s `cap()` keeps the FIRST
- * `STANDUP_CATEGORY_CAP` rows of each lane, so where more rows than that share a timestamp —
- * a bulk backfill, a burst of Slack messages inside one second, a batch of reviews submitted
- * together — SQLite's unspecified `SELECT` order would decide which entries the reader sees,
- * and two runs over an unchanged index could list different ones. `nimbus fleet digest`
- * compares `findings_json` between runs to report what moved, so that instability would surface
- * as a fabricated change. `codeUnitCompare`, never `localeCompare`: the latter is locale-
- * dependent and would order the same index differently on two machines.
- */
-function byRecencyThenId(a: StandupRow, b: StandupRow): number {
-  return b.atMs - a.atMs || codeUnitCompare(a.id, b.id);
-}
 
 /** Whose work a lane lists: one person id, or every id that is the owner. */
 export type Who = string | readonly [string, ...string[]];

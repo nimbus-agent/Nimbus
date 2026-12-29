@@ -143,3 +143,9 @@ export function isCostItemType(type: string): boolean {
 export function isCostServiceId(service: string): service is CostServiceId {
   return (COST_SERVICE_IDS as readonly string[]).includes(service);
 }
+
+/** The cost services a filter names: all without one, none for a service that has no costs. */
+export function costServicesFor(service: string | undefined): readonly string[] {
+  if (service === undefined) return COST_SERVICE_IDS;
+  return isCostServiceId(service) ? [service] : [];
+}

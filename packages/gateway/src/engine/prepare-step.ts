@@ -33,6 +33,7 @@ import {
   pickBeforeReaderArgs,
 } from "../connectors/connector-writes/types.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
+import { jsonLength } from "../util/json-length.ts";
 import { isPlainObject } from "../util/json-object.ts";
 import type { SettleContext, SettledWrite } from "./bound-write-capabilities.ts";
 import { type CfnOrphan, deriveCfnOrphan } from "./iac-orphan.ts";
@@ -100,15 +101,6 @@ export interface PreparedWrite {
   readonly cleanup?: () => Promise<void>;
 }
 
-/** The JSON length of `v`; `Infinity` when it cannot be encoded (so a cap always refuses it). */
-function serialisedLength(v: unknown): number {
-  try {
-    return (JSON.stringify(v) ?? "").length;
-  } catch {
-    return Number.POSITIVE_INFINITY;
-  }
-}
-
 /**
  * Why this action may not enter the prepare step, or `undefined`. Pure, and run FIRST by the gate
  * (before any read or prompt): the input must be an object, none of the gateway-bound fields may
@@ -125,7 +117,7 @@ export function boundInputRefusal(bound: BoundWrite, action: PlannedAction): str
     (b) => Object.hasOwn(root, b.field) || Object.hasOwn(input, b.field),
   );
   if (supplied) return PREPARE_REFUSALS.callerBound;
-  if (serialisedLength(input) > bound.prepare.maxInputBytes) return PREPARE_REFUSALS.inputTooLarge;
+  if (jsonLength(input) > bound.prepare.maxInputBytes) return PREPARE_REFUSALS.inputTooLarge;
   return rowInputRefusal(bound, input);
 }
 
@@ -455,7 +447,7 @@ async function afterReply(ops: PrepareOps, a: AfterReply): Promise<PreparedWrite
   const { row, bound, opts, input, got } = a;
   const { prepare } = bound;
   const { settle } = prepare;
-  if (serialisedLength(got.reply) > prepare.maxReplyBytes) {
+  if (jsonLength(got.reply) > prepare.maxReplyBytes) {
     throw new PrepareRefusedError(PREPARE_REFUSALS.replyTooLarge);
   }
   if (settle !== undefined && ops.settle !== undefined) {

@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
+import { isVecLoaded } from "../index/sqlite-vec-load.ts";
 import { countSessionVectors } from "./session-vectors.ts";
+import { tableExists } from "./table-exists.ts";
 import { dbRun } from "./write.ts";
 
 const VEC_DIM_TABLES = [
@@ -43,13 +45,6 @@ function checkIntegrity(db: Database): VerifyFinding {
   }
 }
 
-function tableExists(db: Database, name: string): boolean {
-  const row = db
-    .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(name) as { 1: number } | null;
-  return row !== null;
-}
-
 function checkFts5Consistency(db: Database): VerifyFinding {
   const label = "fts5_consistency";
   if (!tableExists(db, "item_fts")) {
@@ -67,15 +62,6 @@ function checkFts5Consistency(db: Database): VerifyFinding {
   }
 }
 
-function vecIsLoaded(db: Database): boolean {
-  try {
-    db.query("SELECT vec_version()").get();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function scalarCount(db: Database, sql: string, ...params: number[]): number {
   const row = db.query(sql).get(...params) as { c: number } | undefined;
   return row?.c ?? 0;
@@ -89,7 +75,7 @@ function scalarCount(db: Database, sql: string, ...params: number[]): number {
 function missingVecTableIsProblem(db: Database, uv: number, sinceVersion: number): boolean {
   return (
     uv >= sinceVersion &&
-    vecIsLoaded(db) &&
+    isVecLoaded(db) &&
     tableExists(db, "item") &&
     scalarCount(db, "SELECT COUNT(*) AS c FROM item") > 0
   );

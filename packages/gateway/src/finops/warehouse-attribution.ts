@@ -4,6 +4,8 @@
 // time is shared by tier and never priced. Unattributed use is a named bucket, never dropped.
 //
 // Confined by static rule D48 (no network, no connector, no model). Pure.
+
+import { wholePercent } from "../string/whole-percent.ts";
 import type { AttributionKind } from "./bigquery-jobs-lines.ts";
 import type { CostLine } from "./cost-line.ts";
 import { tagOf } from "./cost-line.ts";
@@ -123,12 +125,11 @@ export function warehouseAttribution(
   };
 }
 
-const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
 /** Under 1 TiB in whole GiB (a small team's keys would all read "0 TiB"), else TiB to two places. */
 const size = (tib: number): string =>
   tib < 1 ? `${String(Math.round(tib * 1024))} GiB` : `${String(Math.round(tib * 100) / 100)} TiB`;
 const sharesText = (s: AttributionShares): string =>
-  `${pct(s.pipeline)} to dbt or Airflow, ${pct(s.userOnly)} only to a user, ${pct(s.unattributed)} unattributed`;
+  `${wholePercent(s.pipeline)} to dbt or Airflow, ${wholePercent(s.userOnly)} only to a user, ${wholePercent(s.unattributed)} unattributed`;
 
 /** The lines `cost why` prints for one warehouse attribution (the CLI renders them verbatim). */
 export function attributionText(a: WarehouseAttribution, projects: readonly string[]): string[] {

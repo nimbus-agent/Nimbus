@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { sqlPlaceholders } from "../../../db/sql-placeholders.ts";
 import {
   type AgentActionExclusions,
   type AgentActionLane,
@@ -199,17 +199,17 @@ function laneWritingEvidence(
 ): NegotiateEvidenceRef[] {
   const gatedTypes: readonly string[] = [...DOC_TYPES, ...NOTE_TYPES];
   const { recognised } = splitPersonalSources(personalSources);
-  const ph = (n: number): string => Array.from({ length: n }, () => "?").join(", ");
-  const recognisedClause = recognised.length === 0 ? "0" : `service IN (${ph(recognised.length)})`;
+  const recognisedClause =
+    recognised.length === 0 ? "0" : `service IN (${sqlPlaceholders(recognised.length)})`;
   return evidenceRefsFor(
     db,
     `SELECT title, COALESCE(canonical_url, url) AS url
        FROM item
       WHERE author_id = ? AND modified_at >= ?
         AND (
-          (type IN (${ph(gatedTypes.length)})
-            AND (service NOT IN (${ph(PERSONAL_CAPABLE_SERVICES.length)}) OR ${recognisedClause}))
-          OR type IN (${ph(MESSAGE_TYPES.length)})
+          (type IN (${sqlPlaceholders(gatedTypes.length)})
+            AND (service NOT IN (${sqlPlaceholders(PERSONAL_CAPABLE_SERVICES.length)}) OR ${recognisedClause}))
+          OR type IN (${sqlPlaceholders(MESSAGE_TYPES.length)})
         )
         AND ${notExcluded("id")}
       ORDER BY modified_at DESC, id ASC

@@ -4,6 +4,7 @@
 // only writer of the `cost_line` table is `cost-line-store.ts` (D24 rule `cost-line-confined`).
 import { createHash } from "node:crypto";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { setOwnValue } from "../util/json-object.ts";
 
 export const COST_CHARGE_CATEGORIES = ["usage", "purchase", "tax", "credit", "adjustment"] as const;
 export type CostChargeCategory = (typeof COST_CHARGE_CATEGORIES)[number];
@@ -81,14 +82,6 @@ export interface CostLineKey {
   readonly billingPeriod: string;
 }
 
-/**
- * Set one tag as an OWN property: a plain assignment of `__proto__` would set the prototype instead and drop
- * the tag (a vendor's tag key is external data).
- */
-export function setTag(out: Record<string, string>, key: string, value: string): void {
-  Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
-}
-
 /** One tag's value, read as an OWN property only (never from the prototype). */
 export function tagOf(tags: Readonly<Record<string, string>>, key: string): string | undefined {
   const v = Object.getOwnPropertyDescriptor(tags, key)?.value as unknown;
@@ -99,7 +92,7 @@ export function sortedTags(tags: Readonly<Record<string, string>>): Record<strin
   const out: Record<string, string> = {};
   for (const k of Object.keys(tags).sort(codeUnitCompare)) {
     const v = tagOf(tags, k);
-    if (v !== undefined) setTag(out, k, v);
+    if (v !== undefined) setOwnValue(out, k, v);
   }
   return out;
 }

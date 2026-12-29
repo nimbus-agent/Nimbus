@@ -12,6 +12,7 @@
 // from the next revoke.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isErrno } from "../../util/errno.ts";
 
 export interface ObsidianGrantLedgerStore {
   /** The recorded paths. Missing file: `[]`. Unreadable or malformed: THROWS (fail closed). */
@@ -23,10 +24,6 @@ export interface ObsidianGrantLedgerStore {
 /** The ledger file for a given config dir. */
 export function obsidianGrantLedgerFile(configDir: string): string {
   return join(configDir, "sandbox-grants", "obsidian-write-ledger.json");
-}
-
-function isErrno(err: unknown, code: string): boolean {
-  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === code;
 }
 
 /** The production store: one JSON array of strings in `file`. */

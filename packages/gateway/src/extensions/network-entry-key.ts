@@ -1,4 +1,5 @@
 import { parseNetworkEntry } from "@nimbus-dev/registry-format";
+import { normalizeHost } from "../string/normalize-host.ts";
 
 /**
  * How two spellings of one network entry are recognised as the same entry. Shared by the run grant
@@ -7,16 +8,10 @@ import { parseNetworkEntry } from "@nimbus-dev/registry-format";
  * side: the grant core never depends on the observation subsystem.
  */
 
-/** Lowercase, one trailing dot dropped: the form a declared host and a stored name share. */
-export function normaliseHost(host: string): string {
-  const lower = host.toLowerCase();
-  return lower.endsWith(".") ? lower.slice(0, -1) : lower;
-}
-
 /** `host:port` with the host normalised and the port explicit (443 when the entry names none). */
 export function networkEntryKey(entry: string): string {
   const { host, port } = parseNetworkEntry(entry);
-  return `${normaliseHost(host)}:${String(port)}`;
+  return `${normalizeHost(host)}:${String(port)}`;
 }
 
 /**

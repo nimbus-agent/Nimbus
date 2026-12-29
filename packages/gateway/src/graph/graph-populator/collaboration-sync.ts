@@ -2,6 +2,7 @@
 
 import type { Database } from "bun:sqlite";
 import { BODY_PREVIEW_MAX } from "../../index/body-caps.ts";
+import { nonBlankField } from "../../util/json-values.ts";
 import { relinkDeploymentsForCiRun, relinkDeploymentsForCommit } from "../deployment-edges.ts";
 import { extractCommitShas, extractIssueRefs, extractMondayItemRefs } from "../graph-refs.ts";
 import {
@@ -13,7 +14,6 @@ import {
 import {
   personDisplayName,
   repoPathFromMetadata,
-  stringField,
   upsertAuthorEntityFor,
   upsertRepoEntityFor,
   upsertWorkspaceEntityFor,
@@ -41,7 +41,7 @@ export function syncPrGraph(db: Database, row: IndexedItemGraphInput, now: numbe
 
   // lane-census: scope=pr
   const merged = row.metadata["merged"] === true;
-  const mergeSha = stringField(row.metadata, "merge_commit_sha");
+  const mergeSha = nonBlankField(row.metadata, "merge_commit_sha");
   if (merged && mergeSha !== undefined && mergeSha.length > 0) {
     const commitEntityId = upsertGraphEntity(db, {
       type: "commit",
@@ -83,7 +83,7 @@ export function syncReviewGraph(db: Database, row: IndexedItemGraphInput, now: n
   if (row.authorId === null || row.authorId === "") {
     return;
   }
-  const repoFull = stringField(row.metadata, "repo");
+  const repoFull = nonBlankField(row.metadata, "repo");
   // lane-census: scope=review
   const prNumber = row.metadata["pr_number"];
   // `stringField` already returns `undefined` for an empty/whitespace-only value — an
@@ -131,8 +131,8 @@ export function syncIssueGraph(db: Database, row: IndexedItemGraphInput, now: nu
 }
 
 export function syncGitCommitGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
-  const repoRoot = stringField(row.metadata, "repoRoot");
-  const sha = stringField(row.metadata, "sha");
+  const repoRoot = nonBlankField(row.metadata, "repoRoot");
+  const sha = nonBlankField(row.metadata, "sha");
   if (sha === undefined) {
     return;
   }
@@ -181,7 +181,7 @@ export function syncMessageGraph(db: Database, row: IndexedItemGraphInput, now: 
   const author = upsertAuthorEntityFor(db, row);
   if (author !== undefined) upsertGraphRelation(db, author.entityId, msgEntityId, "posted", now);
 
-  const channel = stringField(row.metadata, "channel");
+  const channel = nonBlankField(row.metadata, "channel");
   if (channel !== undefined) {
     const chExt = `${row.service}:${channel}`;
     const chId = upsertGraphEntity(db, {

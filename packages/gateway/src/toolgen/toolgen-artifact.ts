@@ -1,6 +1,5 @@
-import { blake3 } from "@noble/hashes/blake3.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import { canonicalize } from "../extensions/canonical-json.ts";
+import { blake3Hex } from "../util/blake3-hex.ts";
 import { toPortableManifest } from "./toolgen-portable-manifest.ts";
 import type { GeneratedToolArtifact } from "./toolgen-types.ts";
 
@@ -51,7 +50,7 @@ export function canonicalArtifactBytes(artifact: GeneratedToolArtifact): string 
  * signature or behavior changed here; only this file's internal hashing was factored out.
  */
 export function digestOfCanonicalBytes(canonicalBytes: string): string {
-  return bytesToHex(blake3(new TextEncoder().encode(canonicalBytes)));
+  return blake3Hex(canonicalBytes);
 }
 
 export function artifactDigest(artifact: GeneratedToolArtifact): string {

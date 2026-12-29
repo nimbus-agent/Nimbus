@@ -10,9 +10,10 @@
 // summed. Kubecost and OpenCost rows re-describe the cluster machines a cloud bill already holds: they are never
 // adapted into cloud lines, only read by {@link readClusterAllocations} for `--allocation cluster`.
 import type { Database } from "bun:sqlite";
+import { setOwnValue } from "../util/json-object.ts";
 import { utcDay } from "../util/utc-text.ts";
 import { DAY_MS } from "./cost-item-contract.ts";
-import { type CostLine, setTag } from "./cost-line.ts";
+import type { CostLine } from "./cost-line.ts";
 
 export const VANTAGE_SOURCE = "vantage";
 export const CLUSTER_COST_SERVICES = ["kubecost", "opencost"] as const;
@@ -105,7 +106,7 @@ function serviceNameOf(r: Row): string {
 function rowToLine(r: Row): CostLine {
   const chargeDay = utcDay(r.day as number);
   const tags: Record<string, string> = {};
-  if (r.kind === "tag" && r.dkey !== null && r.value !== null) setTag(tags, r.dkey, r.value);
+  if (r.kind === "tag" && r.dkey !== null && r.value !== null) setOwnValue(tags, r.dkey, r.value);
   return {
     source: VANTAGE_SOURCE,
     provider: r.provider ?? "unknown",

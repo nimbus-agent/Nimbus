@@ -13,8 +13,8 @@ import { buildCostReport } from "../finops/cost-report-model.ts";
 import { reportPeriods } from "../finops/cost-report-period.ts";
 import { gatherCostViewInput } from "../finops/cost-view-input.ts";
 import { renderReportText } from "./cost-report-render.ts";
+import { finishStepRow } from "./finish-step-row.ts";
 import type { ReportWorkflowStep } from "./workflow-step-report.ts";
-import { updateWorkflowRunStepRow } from "./workflow-store.ts";
 
 /** A report step's rendered output, by its label. */
 export type ReportOutputs = Map<
@@ -35,20 +35,6 @@ export type ReportRunOutcome =
   /** No cost data for the period: the run ends `skipped` with this reason. */
   | { readonly kind: "skipped_run"; readonly label: string; readonly message: string };
 
-function finish(
-  deps: ReportRunDeps,
-  runId: string,
-  stepIndex: number,
-  status: string,
-  detail: unknown,
-): void {
-  updateWorkflowRunStepRow(deps.db, runId, stepIndex, {
-    status,
-    resultJson: JSON.stringify(detail),
-    finishedAt: Date.now(),
-  });
-}
-
 export function executeReportStep(
   deps: ReportRunDeps,
   runId: string,
@@ -58,7 +44,7 @@ export function executeReportStep(
 ): ReportRunOutcome {
   const label = step.label;
   const fail = (message: string): ReportRunOutcome => {
-    finish(deps, runId, stepIndex, "error", { error: message });
+    finishStepRow(deps, runId, stepIndex, "error", { error: message });
     return { kind: "err", label, message, halt: true };
   };
   if (deps.configDir === undefined) {
@@ -87,7 +73,7 @@ export function executeReportStep(
     const present = [...(both.presentDays ?? [])];
     if (!present.some((d) => d >= range.fromDay && d <= range.toDay)) {
       const message = `no cost data for ${range.fromDay} to ${range.toDay}; nothing was posted`;
-      finish(deps, runId, stepIndex, "skipped", { skipped: message });
+      finishStepRow(deps, runId, stepIndex, "skipped", { skipped: message });
       return { kind: "skipped_run", label, message };
     }
     const def = {
@@ -113,7 +99,7 @@ export function executeReportStep(
     });
     const text = renderReportText(r, model);
     reports.set(label, { index: stepIndex, body: text.body, subject: text.subject });
-    finish(deps, runId, stepIndex, "done", {
+    finishStepRow(deps, runId, stepIndex, "done", {
       range: [range.fromDay, range.toDay],
       chars: text.body.length,
       truncated: text.truncated,

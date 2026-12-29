@@ -6,7 +6,7 @@
 // write it through `encodeCostSyncCursor`) so `finops/` can read the gaps without importing `connectors/`
 // (static D48). Read only; a cursor that does not decode reads as no gap.
 import type { Database } from "bun:sqlite";
-
+import { prefixedJson } from "../string/prefixed-json.ts";
 import { loadSchedulerState } from "../sync/scheduler-store.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { recordOrEmpty } from "../util/json-object.ts";
@@ -87,7 +87,7 @@ export type CostSyncCursor = {
 const EMPTY: CostSyncCursor = { gaps: {}, synced: {}, pending: {} };
 
 export function encodeCostSyncCursor(prefix: string, c: CostSyncCursor): string {
-  return prefix + Buffer.from(JSON.stringify(c), "utf8").toString("base64url");
+  return prefixedJson(prefix, c);
 }
 
 const stringMap = (v: unknown): Record<string, string> => {

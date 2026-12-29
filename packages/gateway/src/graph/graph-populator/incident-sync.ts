@@ -2,13 +2,14 @@
 
 import type { Database } from "bun:sqlite";
 import { asRecord } from "../../connectors/unknown-record.ts";
+import { nonBlankField } from "../../util/json-values.ts";
 import { linkDeploymentToChange } from "../deployment-edges.ts";
 import {
   upsertGraphEntity,
   upsertGraphEntityNamespaced,
   upsertGraphRelation,
 } from "../relationship-graph.ts";
-import { linkActorToEntity, stringArrayField, stringField } from "./entities.ts";
+import { linkActorToEntity, stringArrayField } from "./entities.ts";
 import { clearIncomingRelationsOfType, clearRelationsTouchingEntity } from "./relations.ts";
 import { occurredAtForTrigger } from "./timeline-anchor.ts";
 import {
@@ -113,7 +114,7 @@ function sentryAssigneeEmail(metadata: Record<string, unknown>): unknown {
   // lane-census: scope=error_issue
   const actor = asRecord(metadata["assignedTo"]);
   if (actor === undefined) return undefined;
-  return stringField(actor, "type") === "user" ? actor["email"] : undefined;
+  return nonBlankField(actor, "type") === "user" ? actor["email"] : undefined;
 }
 
 /**

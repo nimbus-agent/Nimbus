@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { startIntervalTimer } from "../util/interval-timer.ts";
 import { dbRun } from "./write.ts";
 
 /**
@@ -124,11 +124,6 @@ function defaultYield(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function defaultSetTimer(fn: () => void, ms: number): SyncLogRetentionTimer {
-  const t = setInterval(fn, ms);
-  return { clear: () => clearInterval(t) };
-}
-
 /** One pass now (not awaited: boot must not block on it), then one a day; never two at once. */
 export function startSyncLogRetention(
   db: Database,
@@ -158,7 +153,7 @@ export function startSyncLogRetention(
     });
   };
   tick();
-  const timer = (opts.setTimer ?? defaultSetTimer)(tick, SYNC_LOG_PRUNE_INTERVAL_MS);
+  const timer = (opts.setTimer ?? startIntervalTimer)(tick, SYNC_LOG_PRUNE_INTERVAL_MS);
   return {
     stop: () => {
       stopped = true;

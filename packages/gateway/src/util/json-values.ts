@@ -85,3 +85,19 @@ export function stringArrayFromJson(json: string): string[] | undefined {
     return undefined;
   }
 }
+
+/** The text at `key` when it holds more than white space; it comes back untrimmed. */
+export function nonBlankFieldOrNull(r: Record<string, unknown>, key: string): string | null {
+  const v = r[key];
+  return isText(v) && v.trim() !== "" ? v : null;
+}
+
+/** {@link nonBlankFieldOrNull}, for a field that is left out when there is no value. */
+export function nonBlankField(r: Record<string, unknown>, key: string): string | undefined {
+  return nonBlankFieldOrNull(r, key) ?? undefined;
+}
+
+/** A count from anywhere as a whole number of at least 0; what is not finite is 0. */
+export function wholeOrZero(n: number): number {
+  return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+}

@@ -21,7 +21,6 @@ import {
   refuseConnectionFull,
   refuseKindNotAllowed,
   refuseQueueFull,
-  refuseUnaudited,
   type SubmitContext,
   type SubmitResult,
   writeSubmittedCapture,
@@ -52,6 +51,7 @@ import {
   sanitizeLabelSource,
   validateCapturePayload,
 } from "./capture-validate.ts";
+import { refuseUnaudited } from "./refuse-unaudited.ts";
 
 // The gate's public surface is unchanged: the pieces that moved out are re-exported here, so every
 // importer (ipc/capture-rpc.ts, ipc/approvals-rpc.ts, the tests) keeps naming `capture-gate.ts`.

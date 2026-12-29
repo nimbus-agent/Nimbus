@@ -1,4 +1,5 @@
 import type { BriefingCounts } from "../agents/_lib/briefing-types.ts";
+import { wholeOrZero } from "../util/json-values.ts";
 
 /**
  * The text of the two local notifications (OR-10-11). COUNTS ONLY: both functions take numbers and
@@ -11,12 +12,8 @@ export const NOTHING_WAITING_TEXT = "Nothing is waiting for you today";
 
 export type ToastText = { readonly title: string; readonly body: string };
 
-function whole(n: number): number {
-  return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
-}
-
 function part(n: number, one: string, many: string): string | null {
-  const v = whole(n);
+  const v = wholeOrZero(n);
   if (v === 0) return null;
   return `${String(v)} ${v === 1 ? one : many}`;
 }
@@ -31,7 +28,7 @@ export function briefingToastText(counts: BriefingCounts): ToastText {
     part(counts.unreadChat, "unread chat thread", "unread chat threads"),
     part(counts.staleFlags, "stale flag", "stale flags"),
     part(counts.riskyDepPrs, "risky dependency PR", "risky dependency PRs"),
-    whole(counts.onCallShifts) > 0 ? "on call today" : null,
+    wholeOrZero(counts.onCallShifts) > 0 ? "on call today" : null,
   ].filter((p): p is string => p !== null);
   return {
     title: BRIEFING_TOAST_TITLE,
@@ -40,8 +37,8 @@ export function briefingToastText(counts: BriefingCounts): ToastText {
 }
 
 export function deadlineToastText(n: number, leadHours: number): ToastText {
-  const count = whole(n);
-  const hours = whole(leadHours);
+  const count = wholeOrZero(n);
+  const hours = wholeOrZero(leadHours);
   return {
     title: DEADLINE_TOAST_TITLE,
     body: `${String(count)} open ${count === 1 ? "item" : "items"} due within ${String(hours)} h with no recent activity`,

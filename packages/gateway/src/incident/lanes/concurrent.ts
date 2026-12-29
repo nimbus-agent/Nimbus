@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
+import { gapNote } from "../../util/gap-note.ts";
 import type { ConcurrentLane, ConcurrentView, GapNote } from "../incident-record-types.ts";
-import { CONCURRENT_CAP, CONCURRENT_WINDOW_MS, codeUnitCompare, gap } from "./caps.ts";
+import { CONCURRENT_CAP, CONCURRENT_WINDOW_MS, codeUnitCompare } from "./caps.ts";
 
 /**
  * Lane 5, concurrent records (Phase 10 IC3, design C step 7): OTHER services' open records that opened within
@@ -68,7 +68,7 @@ export function concurrentLane(
   return {
     lane: { skipped: null, total, records },
     gaps: [
-      gap(
+      gapNote(
         "missing_relation_emit",
         "Only incident records already assembled are listed here; an alert whose record is not assembled yet is absent until the next pass.",
       ),

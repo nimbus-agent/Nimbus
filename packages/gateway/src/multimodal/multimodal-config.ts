@@ -33,7 +33,7 @@ import {
   layerReadError,
   sectionFallbackSink,
 } from "../config/layered-config.ts";
-import { stripComment } from "../config/toml-primitives.ts";
+import { parseBool, stripComment } from "../config/toml-primitives.ts";
 import { isLoopbackBaseUrl } from "../llm/base-url-locality.ts";
 import { errorText } from "../util/error-text.ts";
 import { isRemoteVlmVendor, REMOTE_VLM_VENDORS, type RemoteVlmVendor } from "./media-types.ts";
@@ -226,17 +226,6 @@ function clampFrames(n: number): number {
 }
 
 /**
- * TOML booleans, strictly: `true` or `false` and nothing else. `undefined` means the value is
- * malformed for a boolean key, which the caller turns into a whole-section fail-off.
- */
-function parseBool(raw: string): boolean | undefined {
-  const v = raw.trim().toLowerCase();
-  if (v === "true") return true;
-  if (v === "false") return false;
-  return undefined;
-}
-
-/**
  * One handler per recognised key, each returning the updated draft — or `undefined`, meaning
  * "this value is malformed TOML for this key", which `parseSection` turns into the whole-section
  * fail-off this file's header contract promises. Rejecting a value the parser cannot trust at all
@@ -254,6 +243,7 @@ const KEY_PARSERS: Record<
   (value: string, out: MultimodalConfigDraft) => MultimodalConfigDraft | undefined
 > = {
   enabled: (value, out) => {
+    // A value that is no boolean turns the whole section off, see below.
     const b = parseBool(value);
     return b === undefined ? undefined : { ...out, enabled: b };
   },

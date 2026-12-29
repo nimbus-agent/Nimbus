@@ -3,13 +3,9 @@
 import type { Database } from "bun:sqlite";
 import { usableActorEmail } from "../../connectors/actor-email.ts";
 import { resolvePersonForSync } from "../../people/linker.ts";
+import { nonBlankField } from "../../util/json-values.ts";
 import { upsertGraphEntityNamespaced, upsertGraphRelation } from "../relationship-graph.ts";
 import type { IndexedItemGraphInput } from "./types.ts";
-
-export function stringField(meta: Record<string, unknown>, key: string): string | undefined {
-  const v = meta[key];
-  return typeof v === "string" && v.trim() !== "" ? v : undefined;
-}
 
 export function stringArrayField(meta: Record<string, unknown>, key: string): string[] {
   const v = meta[key];
@@ -19,7 +15,7 @@ export function stringArrayField(meta: Record<string, unknown>, key: string): st
 }
 
 export function repoPathFromMetadata(meta: Record<string, unknown>): string | undefined {
-  return stringField(meta, "repo") ?? stringField(meta, "project");
+  return nonBlankField(meta, "repo") ?? nonBlankField(meta, "project");
 }
 
 /**
@@ -85,7 +81,7 @@ export function upsertAuthorEntityFor(
 ): { authorId: string; entityId: string } | undefined {
   const authorId = row.authorId;
   if (authorId === null || authorId === "") return undefined;
-  const label = personDisplayName(db, authorId) ?? stringField(row.metadata, "user") ?? authorId;
+  const label = personDisplayName(db, authorId) ?? nonBlankField(row.metadata, "user") ?? authorId;
   const entityId = upsertGraphEntityNamespaced(db, {
     type: "person",
     externalId: authorId,

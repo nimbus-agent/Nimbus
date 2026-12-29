@@ -15,6 +15,7 @@ import type {
   AccessReviewBuildContext,
   PolicyVerdict,
 } from "./access-review-types.ts";
+import { cutList } from "./cut-list.ts";
 import { hardenedPlain } from "./render.ts";
 import type { Cut } from "./supply-chain-types.ts";
 
@@ -25,10 +26,6 @@ const NAME_MAX = 200;
 const KEY_MAX = 800;
 
 const plain = (text: string): string => hardenedPlain(text, NAME_MAX);
-
-function cut<T, U>(all: readonly T[], max: number, show: (row: T) => U): Cut<U> {
-  return { rows: all.slice(0, max).map(show), total: all.length };
-}
 
 /** Whether `target` (lower case) is this policy or one of its holders, by name or by ARN. */
 function isNamed(policy: Policy, principals: ReadonlyMap<string, Principal>, target: string) {
@@ -83,7 +80,7 @@ function entriesOf(list: readonly UnusedEntry[]): Cut<AccessEntryRow> {
   const sorted = list.toSorted(
     (a, b) => riskOf(a.entry) - riskOf(b.entry) || a.entry.localeCompare(b.entry),
   );
-  return cut(sorted, ENTRIES_MAX, entryRow);
+  return cutList(sorted, ENTRIES_MAX, entryRow);
 }
 
 function policyRow(
@@ -96,7 +93,7 @@ function policyRow(
     key: hardenedPlain(policy.key, KEY_MAX),
     kind: policy.kind,
     state,
-    holders: cut(policy.holders, HOLDERS_MAX, (arn) => {
+    holders: cutList(policy.holders, HOLDERS_MAX, (arn) => {
       const p = principals.get(arn);
       return p === undefined ? "one that could not be read" : `${p.kind} ${plain(p.name)}`;
     }),
@@ -185,8 +182,8 @@ export function buildAccessReviewBrief(
     inventoryAt: state?.run.inventoryAt ?? null,
     untrackedRegions: review.untrackedRegions,
     terraformRepo: account === null ? null : ctx.terraformRepoOf(account),
-    policies: cut(shown.toSorted(riskiestFirst), POLICIES_MAX, (r) => policyRow(r, principals)),
-    unattached: cut(
+    policies: cutList(shown.toSorted(riskiestFirst), POLICIES_MAX, (r) => policyRow(r, principals)),
+    unattached: cutList(
       reviews.filter((r) => r.state === "unattached"),
       POLICIES_MAX,
       (r) => plain(r.policy.name),

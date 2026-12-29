@@ -70,7 +70,7 @@ export function loadDecisionCandidates(
   return { total: row?.total ?? 0, truncatedSources: row?.truncated ?? 0 };
 }
 
-/** Normalises a caller-supplied positive-integer bound; see `passBudget`. */
+/** Normalises a caller-supplied positive-integer bound; see `wholeOrZero`. */
 function boundOr(value: number | undefined, fallback: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
   const n = Math.trunc(value);

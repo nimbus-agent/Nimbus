@@ -1,9 +1,11 @@
 // packages/gateway/src/connectors/connector-writes/remote-content/raw-text.ts
 // Part of the remote-content detectors; see `../remote-content.ts` for the rules and the entry point.
+
+import { isAsciiLetterCode } from "../../../string/ascii-letter.ts";
 import type { MarkupToken } from "../markup-tokens.ts";
 import { cssLoadsRemote, refusesStyleAttribute } from "./css.ts";
 import type { MarkupRules } from "./elements.ts";
-import { isAsciiLetterCode, localIn, STYLE, type StartToken } from "./shared.ts";
+import { localIn, STYLE, type StartToken } from "./shared.ts";
 
 /**
  * The elements whose content an HTML parser reads as raw text: markup that ENDS inside one is

@@ -11,6 +11,7 @@ import {
   type SecurityTriageItem,
   securityTriageTarget,
 } from "../../connectors/connector-writes/security.ts";
+import { jsonObjectOrEmpty } from "../../util/json-object.ts";
 import { listFindingGroups } from "../findings/finding-query.ts";
 
 export type ResolvedTriageFinding =
@@ -45,19 +46,6 @@ function itemRow(db: Database, id: string): ItemRow | undefined {
     .query("SELECT id, service, type, external_id, metadata FROM item WHERE id = ?")
     .get(id) as ItemRow | null;
   return row ?? undefined;
-}
-
-/** The item's metadata as an object; anything else (absent, unparseable, an array) reads as `{}`. */
-function metadataOf(raw: string | null): Readonly<Record<string, unknown>> {
-  if (raw === null) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
 }
 
 /**
@@ -95,7 +83,7 @@ function resolveItem(row: ItemRow): ResolvedTriageFinding {
   }
   const item: SecurityTriageItem = {
     externalId: row.external_id,
-    metadata: metadataOf(row.metadata),
+    metadata: jsonObjectOrEmpty(row.metadata),
   };
   const refused = target.notTriageable(item);
   if (refused !== undefined) {

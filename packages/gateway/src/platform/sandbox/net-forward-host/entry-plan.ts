@@ -1,6 +1,7 @@
 /** The listeners a sandbox policy needs: one entry per host and port, and the loopback address of each. Pure. */
 
 import { parseNetworkEntry } from "@nimbus-dev/registry-format";
+import { normalizeHost } from "../../../string/normalize-host.ts";
 import { classifyAddress, type EntryTrust, isIpv4Literal } from "../net-address-rules.ts";
 import type { SandboxPolicy } from "../sandbox-policy.ts";
 
@@ -20,12 +21,6 @@ const LAST_ASSIGNED_OCTET = 254;
 export const RESOLVER_ADDRESS = "127.0.0.53";
 const POOL_SIZE = 48;
 const WILDCARD_PORT = 443;
-
-/** Case-insensitive, with one trailing dot dropped. */
-export function normalizeHost(host: string): string {
-  const lower = host.toLowerCase();
-  return lower.endsWith(".") ? lower.slice(0, -1) : lower;
-}
 
 function trustFor(raw: string, policy: SandboxPolicy): EntryTrust {
   if (policy.ownerConfiguredNetwork?.includes(raw) === true) return "owner";

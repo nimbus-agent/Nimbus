@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import type { AppContainerGrantRevoker } from "../../platform/sandbox/win32-grant-revoke.ts";
+import { isErrno } from "../../util/errno.ts";
 import { isStringArray, stringArrayFromJson } from "../../util/json-values.ts";
 import type { UserMcpConnectorRow } from "../user-mcp-store.ts";
 import {
@@ -88,10 +89,6 @@ export interface UserMcpGrantLedgerStore {
 /** The ledger file for a given config dir: beside the Obsidian and iac ledgers, never under `dataDir`. */
 export function userMcpGrantLedgerFile(configDir: string): string {
   return join(configDir, "sandbox-grants", "user-mcp-ledger.json");
-}
-
-function isErrno(err: unknown, code: string): boolean {
-  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === code;
 }
 
 function isLedgerEntry(v: unknown): v is UserMcpLedgerEntry {

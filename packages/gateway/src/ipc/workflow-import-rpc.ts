@@ -33,6 +33,7 @@ import type { OwnerApproval } from "../engine/owner-only-approval.ts";
 import type { PlannedAction } from "../engine/types.ts";
 import { signBytesWithShareKey } from "../share/share-keypair.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { codedRefusal } from "./_lib/coded-refusal.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -49,9 +50,6 @@ export interface WorkflowImportRpcCtx {
   readonly recordAudit: (actionType: string, actionJson: string) => void;
   readonly now?: () => number;
 }
-
-const ERR = (code: string, message: string): RpcMethodError =>
-  new RpcMethodError(-32001, message, { code });
 
 const IMPORT_KEYS: ReadonlySet<string> = new Set([
   "bundle",
@@ -89,7 +87,7 @@ function recordOf(
 /** The WRITE check (`workflow.export` and `workflow.import`): `cli` and `ui`, never `editor` (I63). */
 function requireOwnerKind(kind: ClientKind, method: string): void {
   if (isOwnerWriteKind(kind)) return;
-  throw ERR(
+  throw codedRefusal(
     IMPORT_ERR.LOCAL_ONLY,
     `${method} is available only to the owner's CLI or desktop on the local socket`,
   );
@@ -116,8 +114,8 @@ function optionalString(
 
 /** A refusal from the import or the bundle layer, as an RPC error carrying its stable `ERR_*` code. */
 function asRpcError(e: unknown): unknown {
-  if (e instanceof ImportError || e instanceof BundleError) return ERR(e.code, e.message);
-  if (e instanceof ScheduleSaveError) return ERR(e.code, e.message);
+  if (e instanceof ImportError || e instanceof BundleError) return codedRefusal(e.code, e.message);
+  if (e instanceof ScheduleSaveError) return codedRefusal(e.code, e.message);
   return e;
 }
 
@@ -130,7 +128,7 @@ async function exportOne(ctx: WorkflowImportRpcCtx, params: unknown): Promise<un
   }
   const author = optionalString(rec, "author", "workflow.export") ?? null;
   const wf = getWorkflowByName(ctx.db, name);
-  if (wf === null) throw ERR("ERR_WORKFLOW_NOT_FOUND", `no workflow named "${name}"`);
+  if (wf === null) throw codedRefusal("ERR_WORKFLOW_NOT_FOUND", `no workflow named "${name}"`);
   const now = (ctx.now ?? Date.now)();
   try {
     const body = buildBundleBody(

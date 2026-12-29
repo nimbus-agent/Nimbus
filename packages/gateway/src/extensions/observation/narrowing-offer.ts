@@ -1,6 +1,6 @@
 import { parseNetworkEntry } from "@nimbus-dev/registry-format";
-
-import { networkEntryKey, normaliseHost } from "../network-entry-key.ts";
+import { normalizeHost } from "../../string/normalize-host.ts";
+import { networkEntryKey } from "../network-entry-key.ts";
 
 /**
  * The narrower network grant `nimbus extension audit` may OFFER from observed evidence (project 6,
@@ -73,7 +73,7 @@ function keptFor(input: NarrowingOfferInput): string[] | undefined {
     const ports = new Set([...input.used, ...input.unmatched].map((r) => r.port));
     return input.declaredRaw.filter((d) => ports.has(parseNetworkEntry(d).port));
   }
-  const seen = new Set(input.used.map((u) => `${normaliseHost(u.destination)}:${String(u.port)}`));
+  const seen = new Set(input.used.map((u) => `${normalizeHost(u.destination)}:${String(u.port)}`));
   return input.declaredRaw.filter((d) => seen.has(networkEntryKey(d)));
 }
 

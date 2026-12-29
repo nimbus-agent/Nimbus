@@ -1,8 +1,9 @@
 /** Which loopback address each name has, exact entries first and wildcard pool slots as names arrive. */
 
+import { normalizeHost } from "../../../string/normalize-host.ts";
 import type { DnsNames } from "../net-dns-stub.ts";
 import { wildcardHostMatches } from "../net-wildcard-hosts.ts";
-import { type ForwardEntry, normalizeHost } from "./entry-plan.ts";
+import type { ForwardEntry } from "./entry-plan.ts";
 
 export type NameTable = DnsNames & {
   /** The name a pool slot holds, or null when it holds none or the wildcards no longer cover it. */

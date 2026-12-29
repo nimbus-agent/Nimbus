@@ -1,10 +1,10 @@
 // `nimbus supply-chain <target>`. No model rewrites it; the sections are reserved all the same (I31).
 
 import { counted } from "../../../string/counted.ts";
+import { moreLine } from "../cut-list.ts";
 import { supplyChainDisclosures } from "../supply-chain-disclosures.ts";
 import type {
   ChangeRow,
-  Cut,
   LicenseRow,
   ProvenanceState,
   ReleaseFileRow,
@@ -19,11 +19,6 @@ export const SUPPLY_CHANGES_HEADING = "## Dependency changes";
 export const SUPPLY_FILES_HEADING = "## Release files";
 export const SUPPLY_PROVENANCE_HEADING = "## Who built the dependencies";
 export const SUPPLY_LICENSES_HEADING = "## Licenses";
-
-function more(list: Cut<unknown>): string[] {
-  const left = list.total - list.rows.length;
-  return left > 0 ? [`- and ${String(left)} more`] : [];
-}
 
 /** Why a release-bound section has nothing to show: never read as "nothing there". */
 function notKnown(part: SupplyChainPart, what: string): string {
@@ -52,7 +47,7 @@ function changesOf(part: SupplyChainPart): string[] {
     `Since ${part.release ?? ""}: ${String(changes.added)} added, ${String(changes.removed)} removed, ${String(changes.changed)} in another version.`,
     "",
     ...changes.rows.map(changeLine),
-    ...more(changes),
+    ...moreLine(changes),
   ];
 }
 
@@ -85,7 +80,7 @@ function filesOf(part: SupplyChainPart): string[] {
     `${part.release ?? ""}: ${String(files.signed)} signed, ${String(files.not_logged)} attested but not in the public log, ${String(files.none)} without attestation, ${String(files.failed)} failed.`,
     "",
     ...files.rows.map(fileLine),
-    ...more(files),
+    ...moreLine(files),
   ];
 }
 
@@ -118,7 +113,7 @@ function provenanceOf(part: SupplyChainPart, registries: boolean): string[] {
           "Upgrades that look like a package changing hands:",
           "",
           ...part.suspects.rows.map(suspectLine),
-          ...more(part.suspects),
+          ...moreLine(part.suspects),
           "",
         ];
   if (part.packages === null) return [...suspects, "The package list has not been read."];
@@ -147,7 +142,7 @@ function provenanceOf(part: SupplyChainPart, registries: boolean): string[] {
           `New at run time since ${part.release ?? ""}, without attestation:`,
           "",
           ...changedWithout.rows.map((name) => `- ${name}`),
-          ...more(changedWithout),
+          ...moreLine(changedWithout),
         ]),
   ];
 }
@@ -174,10 +169,10 @@ function licensesOf(part: SupplyChainPart, brief: SupplyChainBrief): string[] {
     `${String(violates.total)} against \`license_${brief.licenseRule.kind}\`, ${String(unknown.total)} that cannot be judged. ${counts}`,
     ...(violates.total === 0
       ? []
-      : ["", "Against the rule:", "", ...violates.rows.map(licenseLine), ...more(violates)]),
+      : ["", "Against the rule:", "", ...violates.rows.map(licenseLine), ...moreLine(violates)]),
     ...(unknown.total === 0
       ? []
-      : ["", "Cannot be judged:", "", ...unknown.rows.map(licenseLine), ...more(unknown)]),
+      : ["", "Cannot be judged:", "", ...unknown.rows.map(licenseLine), ...moreLine(unknown)]),
   ];
 }
 

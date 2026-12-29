@@ -12,11 +12,6 @@ import type {
   ServiceIdentityItem,
 } from "./types.ts";
 
-export function stringField(meta: Record<string, unknown>, key: string): string | undefined {
-  const v = meta[key];
-  return typeof v === "string" && v.trim() !== "" ? v : undefined;
-}
-
 /**
  * Phase 10 IC2: items bound by the incident-engine binding keys instead of a repo or a PagerDuty id.
  * Each rule is keyed on `(service, type)` so a stray `tags` or `project` key on an unrelated item (a Prefect

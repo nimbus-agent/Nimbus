@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { startIntervalTimer } from "../util/interval-timer.ts";
 import { pruneDbtTests } from "./dbt-test-retention.ts";
 import { pruneItemHistory } from "./item-history.ts";
 import { runSchemaHistoryPrune } from "./schema-history-retention.ts";
@@ -92,11 +92,6 @@ function defaultYield(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function defaultSetTimer(fn: () => void, ms: number): ItemHistoryRetentionTimer {
-  const t = setInterval(fn, ms);
-  return { clear: () => clearInterval(t) };
-}
-
 /**
  * Starts one pass now (NOT awaited: boot must not block on it), then one every 24 hours. A pass that is
  * still running when the next tick fires is not doubled. A throwing pass never escapes.
@@ -107,7 +102,7 @@ export function startItemHistoryRetention(
 ): ItemHistoryRetentionHandle {
   const clock = opts.nowMs ?? Date.now;
   const yieldToEventLoop = opts.yieldToEventLoop ?? defaultYield;
-  const setTimer = opts.setTimer ?? defaultSetTimer;
+  const setTimer = opts.setTimer ?? startIntervalTimer;
   const sizing = batchSizing(opts);
   let inFlight: Promise<void> | undefined;
   let stopped = false;

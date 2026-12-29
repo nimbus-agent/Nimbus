@@ -27,7 +27,6 @@ import {
 import {
   getModelWriteEnablement,
   isObsidianWriteGrantApproved,
-  modelWriteServices,
   raiseWriteEnablementWave,
 } from "../../connectors/connector-writes/enablement-store.ts";
 import { getIacGrants } from "../../connectors/connector-writes/iac-grants.ts";
@@ -48,6 +47,7 @@ import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 import { classifyApprovals } from "./agent-writes-classify.ts";
+import { requireEligibleService } from "./eligible-service.ts";
 
 /** What the agent-door handlers need; `ModelWritesDeps` carries all of it (structurally). */
 export interface AgentWritesDeps {
@@ -368,16 +368,6 @@ export async function requireOwnerApproval(
   if (gate === "proceed") return;
   const why = deps.agentAnswerWasNonHuman?.() === true ? NON_HUMAN_DECLINE : "nothing was enabled";
   refuse("ERR_CONNECTOR_WRITES_DECLINED", why);
-}
-
-function requireEligibleService(raw: unknown, rows: readonly ConnectorWriteRow[] | undefined) {
-  if (typeof raw !== "string" || !modelWriteServices(rows).includes(raw)) {
-    throw new ConnectorRpcError(
-      -32602,
-      "ERR_CONNECTOR_WRITES_UNKNOWN_SERVICE: that service has no connector writes",
-    );
-  }
-  return raw;
 }
 
 // ---- status -----------------------------------------------------------------------------------

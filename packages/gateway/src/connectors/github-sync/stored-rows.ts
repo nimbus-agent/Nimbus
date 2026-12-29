@@ -3,8 +3,8 @@
 
 import type { Database } from "bun:sqlite";
 import { itemPrimaryKey, webOriginUrlLikePattern } from "../../index/item-store.ts";
+import { jsonObjectOrEmpty } from "../../util/json-object.ts";
 import { isGithubRepoFull } from "../_lib/github/ids.ts";
-import { asRecord } from "../unknown-record.ts";
 
 // Declared here too: the index-lane census resolves a service name within one file only.
 const SERVICE_ID = "github";
@@ -28,14 +28,6 @@ export type StoredGithubItem = {
   readonly pinned: boolean;
   readonly metadata: Record<string, unknown>;
 };
-
-function parseRecord(raw: string | null): Record<string, unknown> {
-  try {
-    return asRecord(JSON.parse(raw ?? "{}") as unknown) ?? {};
-  } catch {
-    return {};
-  }
-}
 
 export function selectStoredGithubItem(db: Database, externalId: string): StoredGithubItem | null {
   const row = db
@@ -71,7 +63,7 @@ export function selectStoredGithubItem(db: Database, externalId: string): Stored
     syncedAt: row.synced_at,
     authorId: row.author_id,
     pinned: row.pinned === 1,
-    metadata: parseRecord(row.metadata),
+    metadata: jsonObjectOrEmpty(row.metadata),
   };
 }
 
@@ -199,7 +191,7 @@ export function selectPrEnrichCandidates(
   for (const r of rows) {
     const ref = prRef(r.external_id);
     if (ref === null) continue;
-    const meta = parseRecord(r.metadata);
+    const meta = jsonObjectOrEmpty(r.metadata);
     const onlyLikeMatched =
       r.title !== `PR #${String(ref.num)}` &&
       hasStats(meta) &&

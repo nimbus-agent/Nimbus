@@ -7,6 +7,8 @@ import {
   integerOrNull,
   isNonNegativeInteger,
   isStringArray,
+  nonBlankField,
+  nonBlankFieldOrNull,
   nonEmptyTextsIn,
   positiveIntegerOrNull,
   stringArrayFromJson,
@@ -15,6 +17,7 @@ import {
   textOrNull,
   textsIn,
   textsInJson,
+  wholeOrZero,
 } from "./json-values.ts";
 
 const NO_NUMBER = [undefined, null, "1", Number.NaN, Infinity, -Infinity, true, {}, [1], 1n];
@@ -79,4 +82,21 @@ describe("lists of texts", () => {
       expect(stringArrayFromJson(damaged)).toBeUndefined();
     }
   });
+});
+
+test("a field of white space is no value, and a real one stays as it is", () => {
+  const r = { a: " x ", b: " \n", c: "", d: 1 };
+  expect(["a", "b", "c", "d", "e"].map((k) => nonBlankFieldOrNull(r, k))).toEqual([
+    " x ",
+    null,
+    null,
+    null,
+    null,
+  ]);
+  expect(nonBlankField(r, "a")).toBe(" x ");
+  expect(nonBlankField(r, "b")).toBeUndefined();
+});
+
+test("wholeOrZero never answers below 0, a fraction or something that is not finite", () => {
+  expect([2.9, 0, -3, Number.NaN, Infinity].map(wholeOrZero)).toEqual([2, 0, 0, 0, 0]);
 });

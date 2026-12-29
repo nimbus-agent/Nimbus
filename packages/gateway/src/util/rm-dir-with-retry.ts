@@ -73,3 +73,15 @@ export async function rmDirWithRetryAsync(
     }
   }
 }
+
+/**
+ * Best effort, for a run's own directory. On Windows a grant that is still being released can hold it; what is
+ * left then is one empty directory, or one that a later run's sweep removes.
+ */
+export function removeRunDir(dir: string): void {
+  try {
+    rmDirWithRetry(dir, { attempts: 5, delayMs: 50 });
+  } catch {
+    // see above
+  }
+}

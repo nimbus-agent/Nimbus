@@ -10,8 +10,8 @@ import {
   type StandingSuggestion,
 } from "../../standing/standing-suggestion-store.ts";
 import { recordOrEmpty } from "../../util/json-object.ts";
+import { codedRefusal } from "../_lib/coded-refusal.ts";
 import type { ClientKind } from "../server/client-kind.ts";
-import { RpcMethodError } from "../server/rpc-error.ts";
 
 export interface StandingRpcCtx {
   readonly db: Database;
@@ -28,32 +28,32 @@ export interface StandingRpcCtx {
   readonly now?: () => number;
 }
 
-export const ERR = (code: string, message: string): RpcMethodError =>
-  new RpcMethodError(-32001, message, { code });
-
 export function idOf(params: unknown): string {
   const id = recordOrEmpty(params)["id"];
   if (typeof id !== "string" || !/^sr_[0-9a-f]{16}$/.test(id)) {
-    throw ERR("ERR_STANDING_BAD_ID", "id must be a rule id such as sr_0123456789abcdef");
+    throw codedRefusal("ERR_STANDING_BAD_ID", "id must be a rule id such as sr_0123456789abcdef");
   }
   return id;
 }
 
 export function requireRule(db: Database, id: string): StandingRule {
   const rule = getRule(db, id);
-  if (rule === undefined) throw ERR("ERR_STANDING_NOT_FOUND", "no such rule");
+  if (rule === undefined) throw codedRefusal("ERR_STANDING_NOT_FOUND", "no such rule");
   return rule;
 }
 
 export function suggestionIdOf(raw: unknown): string {
   if (typeof raw !== "string" || !/^ss_[0-9a-f]{16}$/.test(raw)) {
-    throw ERR("ERR_STANDING_BAD_ID", "id must be a suggestion id such as ss_0123456789abcdef");
+    throw codedRefusal(
+      "ERR_STANDING_BAD_ID",
+      "id must be a suggestion id such as ss_0123456789abcdef",
+    );
   }
   return raw;
 }
 
 export function requireSuggestion(db: Database, id: string): StandingSuggestion {
   const s = getSuggestion(db, id);
-  if (s === undefined) throw ERR("ERR_STANDING_NOT_FOUND", "no such suggestion");
+  if (s === undefined) throw codedRefusal("ERR_STANDING_NOT_FOUND", "no such suggestion");
   return s;
 }

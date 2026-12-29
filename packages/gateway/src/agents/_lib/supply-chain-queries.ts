@@ -8,6 +8,7 @@ import { registryQuestion } from "../../supplychain/package-url.ts";
 import { readRepoStates } from "../../supplychain/store.ts";
 import { type RepoState, SUPPLY_STEPS, type SupplyStep } from "../../supplychain/types.ts";
 import { utcDay } from "../../util/utc-text.ts";
+import { cutList } from "./cut-list.ts";
 import { hardenedPlain } from "./render.ts";
 import { type ChangeGroup, groupChanges, suspectUpgrades } from "./supply-chain-changes.ts";
 import {
@@ -22,7 +23,6 @@ import {
 } from "./supply-chain-rows.ts";
 import type {
   ChangeRow,
-  Cut,
   LicenseRow,
   ProvenanceState,
   ReleaseFileRow,
@@ -40,10 +40,6 @@ const PATH_MAX = 240;
 
 const plain = (text: string): string => hardenedPlain(text, NAME_MAX);
 const orNull = (text: string | null): string | null => (text === null ? null : plain(text));
-
-function cut<T, U>(all: readonly T[], max: number, show: (row: T) => U): Cut<U> {
-  return { rows: all.slice(0, max).map(show), total: all.length };
-}
 
 function changeRow({ kind, first, scope, added, removed, advisories }: ChangeGroup): ChangeRow {
   const versions = (rows: readonly ChangedRow[]): string[] =>
@@ -83,7 +79,7 @@ function filesOf(all: readonly FileRow[], only: string | null): SupplyChainPart[
   const count = (result: ReleaseFileRow["result"]): number =>
     files.filter((f) => resultOf(f) === result).length;
   return {
-    ...cut(files, FILES_MAX, fileRow),
+    ...cutList(files, FILES_MAX, fileRow),
     signed: count("signed"),
     not_logged: count("not_logged"),
     failed: count("failed"),
@@ -125,7 +121,7 @@ function packagesOf(
   return {
     total: components.length,
     provenance: provenance.map(({ ecosystem, counts }) => ({ ecosystem, counts })),
-    changedWithout: cut([...new Set(without)], SHORT_MAX, plain),
+    changedWithout: cutList([...new Set(without)], SHORT_MAX, plain),
   };
 }
 
@@ -175,12 +171,12 @@ function licensesOf(
   }
   const common = [...counts].sort((a, b) => b[1] - a[1]).slice(0, COMMON_MAX);
   return {
-    violates: cut(
+    violates: cutList(
       judged.filter((p) => p.result === "violates"),
       SHORT_MAX,
       show,
     ),
-    unknown: cut(
+    unknown: cutList(
       judged.filter((p) => p.result === "unknown"),
       SHORT_MAX,
       show,
@@ -220,7 +216,7 @@ function partOf(
     readAt: readAt(state),
     changes: changesKnown
       ? {
-          ...cut(groups, CHANGES_MAX, changeRow),
+          ...cutList(groups, CHANGES_MAX, changeRow),
           added: ofKind("added"),
           removed: ofKind("removed"),
           changed: ofKind("changed"),
@@ -229,7 +225,7 @@ function partOf(
     newAdvisories: new Set(groups.flatMap((g) => g.advisories.map((a) => a.id))).size,
     files: filesKnown ? filesOf(fileRows(db, repo, release), ctx.scope.file) : null,
     packages: packagesKnown ? packagesOf(components, groups, known) : null,
-    suspects: cut(suspects, SHORT_MAX, (s) => ({
+    suspects: cutList(suspects, SHORT_MAX, (s) => ({
       ...s,
       ecosystem: plain(s.ecosystem),
       name: plain(s.name),

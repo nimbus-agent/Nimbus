@@ -17,7 +17,8 @@
 // A second sync on the same day replaces that day's line (100 then 150
 // is 150, never 250), because `earlier` counts only the days before the observed day.
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { type CostLine, setTag } from "./cost-line.ts";
+import { setOwnValue } from "../util/json-object.ts";
+import type { CostLine } from "./cost-line.ts";
 import {
   COST_RATE_KEY_DEFAULT,
   COST_RATE_KEY_TAG,
@@ -75,8 +76,8 @@ function minutesLine(
   q: number,
 ): CostLine {
   const tags: Record<string, string> = {};
-  setTag(tags, COST_RATE_KEY_TAG, COST_RATE_KEY_DEFAULT);
-  setTag(tags, GITLAB_DEPLOYMENT_TAG, "gitlab.com");
+  setOwnValue(tags, COST_RATE_KEY_TAG, COST_RATE_KEY_DEFAULT);
+  setOwnValue(tags, GITLAB_DEPLOYMENT_TAG, "gitlab.com");
   return {
     source: GITLAB_COST_SOURCE,
     provider: GITLAB_COST_PROVIDER,

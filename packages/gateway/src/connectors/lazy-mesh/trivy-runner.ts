@@ -24,6 +24,7 @@ import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
+import { removeRunDir } from "../../util/rm-dir-with-retry.ts";
 import {
   resolveTrivyBinary,
   trivyCachePath,
@@ -31,7 +32,7 @@ import {
   trivyNotInstalledReason,
   trivyScanUnconfinableReason,
 } from "../trivy/trivy-preflight.ts";
-import { removeRunDir, sweepStale } from "./run-dirs.ts";
+import { sweepStale } from "./run-dirs.ts";
 import {
   installTrivyDatabase,
   type Rename,

@@ -1,8 +1,8 @@
 /** The `correlates_with` edges between a deployment and what paged or signalled trouble after it. */
 
 import type { Database } from "bun:sqlite";
+import { nonBlankField } from "../../util/json-values.ts";
 import { upsertGraphRelation } from "../relationship-graph.ts";
-import { stringField } from "./entities.ts";
 import { clearIncomingRelationsOfType, clearOutgoingRelationsOfType } from "./relations.ts";
 import type { IndexedItemGraphInput, ResolveServiceId } from "./types.ts";
 
@@ -88,7 +88,7 @@ export function resolveAffectedService(
 ): string | undefined {
   const resolution = resolveServiceId?.(row);
   if (resolution === undefined || resolution.kind === "unknown") {
-    return stringField(row.metadata, "service");
+    return nonBlankField(row.metadata, "service");
   }
   return resolution.kind === "bound" ? resolution.serviceId : undefined;
 }

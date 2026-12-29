@@ -3,10 +3,12 @@ import {
   asRecord,
   isPlainObject,
   isRecord,
+  jsonObjectOrEmpty,
   ownValue,
   ownValueOfAny,
   parseJsonObject,
   recordOrEmpty,
+  setOwnValue,
 } from "./json-object.ts";
 
 describe("isRecord", () => {
@@ -88,5 +90,27 @@ describe("own entries", () => {
     expect(ownValueOfAny(table, "a")).toBe(1);
     expect(ownValueOfAny(["x"], "0")).toBe("x");
     for (const v of [null, undefined, "a", 7]) expect(ownValueOfAny(v, "length")).toBeUndefined();
+  });
+});
+
+describe("jsonObjectOrEmpty", () => {
+  test("only an object comes through", () => {
+    expect(jsonObjectOrEmpty('{"a":1}')).toEqual({ a: 1 });
+    for (const raw of [null, "", "{", "[1]", "null", '"a"'])
+      expect(jsonObjectOrEmpty(raw)).toEqual({});
+  });
+});
+
+describe("setOwnValue", () => {
+  test("`__proto__` becomes an entry and leaves the prototype alone", () => {
+    const out: Record<string, unknown> = {};
+    setOwnValue(out, "__proto__", "x");
+    setOwnValue(out, "a", 1);
+    setOwnValue(out, "a", 2);
+    expect(Object.entries(out)).toEqual([
+      ["__proto__", "x"],
+      ["a", 2],
+    ]);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
   });
 });

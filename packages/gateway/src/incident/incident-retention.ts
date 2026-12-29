@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-
+import { startIntervalTimer } from "../util/interval-timer.ts";
 import { pruneIncidentRecordsWithBriefs } from "./incident-erasure.ts";
 
 /**
@@ -32,17 +32,12 @@ export type IncidentRetentionHandle = {
   readonly idle: () => Promise<void>;
 };
 
-function defaultSetTimer(fn: () => void, ms: number): IncidentRetentionTimer {
-  const t = setInterval(fn, ms);
-  return { clear: () => clearInterval(t) };
-}
-
 export function startIncidentRetention(
   db: Database,
   opts: StartIncidentRetentionOptions,
 ): IncidentRetentionHandle {
   const clock = opts.nowMs ?? Date.now;
-  const setTimer = opts.setTimer ?? defaultSetTimer;
+  const setTimer = opts.setTimer ?? startIntervalTimer;
   let inFlight: Promise<void> | undefined;
   const tick = (): void => {
     if (inFlight !== undefined) return;

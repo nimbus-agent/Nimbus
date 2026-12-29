@@ -4,8 +4,9 @@
 //
 // Confined by static rule D48 (no network, no connector, no model).
 import type { Database, Statement } from "bun:sqlite";
-
+import { sqlPlaceholders } from "../db/sql-placeholders.ts";
 import { dbRun, dbStmtRun, dbTransaction } from "../db/write.ts";
+import { setOwnValue } from "../util/json-object.ts";
 import {
   COST_CHARGE_CATEGORIES,
   type CostChargeCategory,
@@ -13,7 +14,6 @@ import {
   type CostLineKey,
   costLineGrainHash,
   mergeMeasures,
-  setTag,
   sortedTags,
   tagOf,
 } from "./cost-line.ts";
@@ -69,7 +69,7 @@ function parseTags(text: string): Record<string, string> {
     if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
     const out: Record<string, string> = {};
     for (const [k, val] of Object.entries(v)) {
-      if (typeof val === "string") setTag(out, k, val);
+      if (typeof val === "string") setOwnValue(out, k, val);
     }
     return out;
   } catch {
@@ -186,10 +186,6 @@ function checkMeasure(l: CostLine): void {
   }
 }
 
-function placeholders(n: number): string {
-  return Array.from({ length: n }, () => "?").join(", ");
-}
-
 function insertLine(insert: Statement, l: CostLine, grain: string): void {
   dbStmtRun(
     insert,
@@ -237,7 +233,7 @@ export function replaceCostLines(
   const dayList = [...daySet];
   if (dayList.length === 0) return { inserted: 0, replaced: 0, unchanged: 0, removed: 0 };
   return dbTransaction(db, (): ReplaceCostLinesResult => {
-    const where = `source = ? AND provider = ? AND billing_account_id = ? AND billing_period = ? AND charge_day IN (${placeholders(dayList.length)})`;
+    const where = `source = ? AND provider = ? AND billing_account_id = ? AND billing_period = ? AND charge_day IN (${sqlPlaceholders(dayList.length)})`;
     const params = [key.source, key.provider, key.billingAccountId, key.billingPeriod, ...dayList];
     const existing = new Map<string, string>();
     for (const r of db
@@ -247,7 +243,7 @@ export function replaceCostLines(
     }
     dbRun(db, `DELETE FROM cost_line WHERE ${where}`, params);
     const insert = db.prepare(
-      `INSERT INTO cost_line (${COLUMNS}) VALUES (${placeholders(COLUMN_COUNT)})`,
+      `INSERT INTO cost_line (${COLUMNS}) VALUES (${sqlPlaceholders(COLUMN_COUNT)})`,
     );
     let inserted = 0;
     let replaced = 0;
@@ -285,7 +281,7 @@ export interface ReadCostLinesQuery {
 export function readCostLines(db: Database, q: ReadCostLinesQuery): CostLine[] {
   if (q.sources?.length === 0) return [];
   const bySource =
-    q.sources === undefined ? "" : ` AND source IN (${placeholders(q.sources.length)})`;
+    q.sources === undefined ? "" : ` AND source IN (${sqlPlaceholders(q.sources.length)})`;
   const rows = db
     .query(
       `SELECT ${COLUMNS} FROM cost_line WHERE charge_day >= ? AND charge_day <= ?${bySource}
@@ -489,7 +485,9 @@ export function readCostLineCurrencies(
   excludeSources: ReadonlySet<string> = new Set(),
 ): string[] {
   const out =
-    excludeSources.size === 0 ? "" : ` WHERE source NOT IN (${placeholders(excludeSources.size)})`;
+    excludeSources.size === 0
+      ? ""
+      : ` WHERE source NOT IN (${sqlPlaceholders(excludeSources.size)})`;
   return (
     db
       .query(`SELECT DISTINCT currency FROM cost_line${out} ORDER BY currency`)

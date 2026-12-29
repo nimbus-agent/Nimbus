@@ -3,6 +3,7 @@ import type { ResolveServiceId } from "../graph/graph-populator.ts";
 import { syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 
 type ItemRow = {
   id: string;
@@ -13,18 +14,6 @@ type ItemRow = {
   author_id: string | null;
   metadata: string | null;
 };
-
-function parseMetadata(raw: string | null): Record<string, unknown> {
-  if (raw === null || raw === "") return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
 
 /**
  * Graphs a CI-annotated deployment (Phase 10 IC2). `annotateDeployment` writes its own `item` row and
@@ -58,7 +47,7 @@ export function graphAnnotatedDeployment(
       title: row.title,
       bodyPreview: row.body_preview,
       authorId: row.author_id,
-      metadata: parseMetadata(row.metadata),
+      metadata: jsonObjectOrEmpty(row.metadata),
     },
     resolveServiceId,
   );

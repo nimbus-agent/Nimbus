@@ -10,6 +10,7 @@ import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
 import { canonicalJson } from "../util/canonical-json.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { gapNote } from "../util/gap-note.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import { erasureGeneration } from "./erasure-generation.ts";
 import {
@@ -25,7 +26,7 @@ import {
 } from "./incident-record-types.ts";
 import { type UpsertOutcome, upsertIncidentRecord } from "./incident-store.ts";
 import { bindTrigger } from "./lanes/binding.ts";
-import { capRecordSize, gap, oneLine } from "./lanes/caps.ts";
+import { capRecordSize, oneLine } from "./lanes/caps.ts";
 import { changeLane, skippedChange } from "./lanes/change.ts";
 import { CHAT_SERVICES, chatLane, skippedChat } from "./lanes/chat.ts";
 import { concurrentLane, skippedConcurrent } from "./lanes/concurrent.ts";
@@ -161,12 +162,12 @@ function triggerBlock(
 /** The notes every record carries: properties of the index, not of today's incident. */
 function substrateGaps(): GapNote[] {
   return [
-    gap(
+    gapNote(
       "missing_entity_type",
       "How an incident was resolved is absent: no connector indexes a resolution note, remediation step or post-mortem link, so a record says what was seen and when, never what was done.",
       "No action available today.",
     ),
-    gap(
+    gapNote(
       "missing_entity_type",
       "The contents of a change are absent: only the diffstat (added and removed lines, changed files) is indexed, never a patch or a commit message body.",
       "Open the linked pull request to read the diff.",
@@ -257,7 +258,7 @@ type Evidence = {
 };
 
 function noOpenTimeGap(): GapNote {
-  return gap(
+  return gapNote(
     "missing_relation_emit",
     "This source records no open time, so the change, chat, prior-incident and concurrent lanes (which are anchored on it) were skipped. The first observation time is shown instead.",
   );
@@ -448,7 +449,7 @@ async function assembleAttempt(
           ...capped.record,
           gaps: [
             ...capped.record.gaps,
-            gap(
+            gapNote(
               "missing_entity_type",
               `This record was cut to fit its size cap: ${capped.cuts
                 .map((c) => `${c.lane} ${String(c.before)} to ${String(c.after)}`)

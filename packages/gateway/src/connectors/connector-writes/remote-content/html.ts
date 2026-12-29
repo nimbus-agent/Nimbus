@@ -1,5 +1,7 @@
 // packages/gateway/src/connectors/connector-writes/remote-content/html.ts
 // Part of the remote-content detectors; see `../remote-content.ts` for the rules and the entry point.
+
+import { isAsciiLetterCode } from "../../../string/ascii-letter.ts";
 import { type MarkupToken, REMOTE_SCAN_MAX_CHARS, tokenizeMarkup } from "../markup-tokens.ts";
 import { settle } from "../text-normalise.ts";
 import { refusesStyleAttribute } from "./css.ts";
@@ -11,7 +13,6 @@ import {
   refusesMarkupInDeclarations,
 } from "./elements.ts";
 import { refusesCss } from "./raw-text.ts";
-import { isAsciiLetterCode } from "./shared.ts";
 import {
   presentationRefused,
   refusesPresentationUrls,

@@ -78,71 +78,12 @@
       "packages/cli/src/mcp/agent-tools.ts#optStr"
     ],
     [
-      "packages/gateway/src/access/store.ts#insertAll",
-      "packages/gateway/src/supplychain/store.ts#insertAll"
-    ],
-    [
-      "packages/gateway/src/agent-runs/agent-http-invoke.ts#readSessionId",
-      "packages/gateway/src/agent-runs/agent-run-store.ts#readSessionId"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/access-review-queries.ts#cut",
-      "packages/gateway/src/agents/_lib/supply-chain-queries.ts#cut"
-    ],
-    [
       "packages/gateway/src/agents/_lib/deps-audit-removed.ts#depsRootKey",
       "packages/gateway/src/connectors/folder-counts.ts#rootKey"
     ],
     [
-      "packages/gateway/src/agents/_lib/incident-render.ts#section",
-      "packages/gateway/src/agents/_lib/investigation-render.ts#section"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/negotiate/lanes-writing.ts#ph",
-      "packages/gateway/src/finops/cost-line-store.ts#placeholders",
-      "packages/gateway/src/finops/cost-waste-query.ts#placeholders"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/posture-sources.ts#metaOf",
-      "packages/gateway/src/agents/_lib/security-incident-ref.ts#metaOf",
-      "packages/gateway/src/connectors/github-sync/stored-rows.ts#parseRecord"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/render/access-review.ts#more",
-      "packages/gateway/src/agents/_lib/render/supply-chain.ts#more"
-    ],
-    [
-      "packages/gateway/src/agents/changelog-queries.ts#byRecencyThenId",
-      "packages/gateway/src/agents/standup-queries.ts#byRecencyThenId"
-    ],
-    [
-      "packages/gateway/src/automation/workflow-bundle.ts#bundleSha256Of",
-      "packages/gateway/src/automation/workflow-steps.ts#workflowStepsSha256",
-      "packages/gateway/src/standing/standing-rule-store.ts#scopeSha256"
-    ],
-    [
-      "packages/gateway/src/automation/workflow-report-run.ts#finish",
-      "packages/gateway/src/automation/workflow-runner/step-executors.ts#finishStepRow"
-    ],
-    [
-      "packages/gateway/src/briefing/briefing-toast.ts#whole",
-      "packages/gateway/src/decisions/decision-extract.ts#passBudget"
-    ],
-    [
-      "packages/gateway/src/clips/pdf/pdf-extract-runner.ts#removeRunDir",
-      "packages/gateway/src/connectors/lazy-mesh/run-dirs.ts#removeRunDir"
-    ],
-    [
       "packages/gateway/src/computer-use/cu-tools.ts#optString",
       "packages/gateway/src/connectors/bitbucket-sync/phases.ts#stringFieldFromBody"
-    ],
-    [
-      "packages/gateway/src/config/filesystem-toml.ts#applyOptionalBool",
-      "packages/gateway/src/config/nimbus-toml/shared.ts#assignBool"
-    ],
-    [
-      "packages/gateway/src/config/toml-primitives.ts#parseBool",
-      "packages/gateway/src/multimodal/multimodal-config.ts#parseBool"
     ],
     [
       "packages/gateway/src/connectors/_lib/bitbucket/reviews.ts#timeOf",
@@ -191,15 +132,6 @@
       "packages/gateway/src/connectors/connector-writes/cloudzero-cost-rows.ts#budgetRow",
       "packages/gateway/src/connectors/connector-writes/confirmed-cost-row.ts#confirmedCostRow",
       "packages/gateway/src/connectors/connector-writes/kubecost-cost-rows.ts#budgetRow"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/commit-limits.ts#serialisedChars",
-      "packages/gateway/src/engine/prepare-step.ts#serialisedLength"
-    ],
-    [
-      "packages/gateway/src/connectors/connector-writes/confirm-template.ts#isLetter",
-      "packages/gateway/src/connectors/connector-writes/markup-tokens.ts#isAsciiLetter",
-      "packages/gateway/src/connectors/connector-writes/remote-content/shared.ts#isAsciiLetterCode"
     ],
     [
       "packages/gateway/src/connectors/connector-writes/cost-budget-writes.ts#budgetIdArgs",
@@ -258,10 +190,6 @@
       "packages/gateway/src/connectors/lazy-mesh/extension-slot.ts#defaultCreateExtensionClient"
     ],
     [
-      "packages/gateway/src/connectors/lazy-mesh/obsidian-grant-ledger.ts#isErrno",
-      "packages/gateway/src/connectors/lazy-mesh/user-mcp-write-grant.ts#isErrno"
-    ],
-    [
       "packages/gateway/src/connectors/mendeley-reference-mapping.ts#firstWebsite",
       "packages/gateway/src/connectors/snyk-issue-mapping.ts#firstString"
     ],
@@ -270,120 +198,16 @@
       "packages/gateway/src/connectors/ramp-sync.ts#extractTransactions"
     ],
     [
-      "packages/gateway/src/connectors/nimbus-json-cursor.ts#encodeNimbusJsonCursor",
-      "packages/gateway/src/finops/cost-source-gaps.ts#encodeCostSyncCursor"
-    ],
-    [
       "packages/gateway/src/connectors/obsidian-vault-id.ts#vaultIdFromAbsolutePath",
       "packages/gateway/src/connectors/openapi-indexer-sync.ts#specKey"
-    ],
-    [
-      "packages/gateway/src/connectors/sonarqube-projects.ts#sameKeys",
-      "packages/gateway/src/guard/guard-rebuild.ts#sameBytes"
-    ],
-    [
-      "packages/gateway/src/connectors/unknown-record.ts#numberField",
-      "packages/gateway/src/identity/types.ts#num"
-    ],
-    [
-      "packages/gateway/src/db/latency-ring-buffer.ts#tableExists",
-      "packages/gateway/src/db/verify.ts#tableExists"
-    ],
-    [
-      "packages/gateway/src/db/sync-log-retention.ts#defaultSetTimer",
-      "packages/gateway/src/incident/incident-retention.ts#defaultSetTimer",
-      "packages/gateway/src/incident/predict-pass.ts#defaultSetTimer",
-      "packages/gateway/src/index/item-history-retention.ts#defaultSetTimer"
-    ],
-    [
-      "packages/gateway/src/db/verify.ts#vecIsLoaded",
-      "packages/gateway/src/index/sqlite-vec-load.ts#isVecLoaded"
-    ],
-    [
-      "packages/gateway/src/debt/debt-scan.ts#gap",
-      "packages/gateway/src/incident/lanes/caps.ts#gap"
-    ],
-    [
-      "packages/gateway/src/deployment/graph-annotated.ts#parseMetadata",
-      "packages/gateway/src/multimodal/media-discovery.ts#parseMetadata"
-    ],
-    [
-      "packages/gateway/src/exec/exec-gate.ts#digest",
-      "packages/gateway/src/toolgen/toolgen-artifact.ts#digestOfCanonicalBytes"
-    ],
-    [
-      "packages/gateway/src/extensions/network-entry-key.ts#normaliseHost",
-      "packages/gateway/src/platform/sandbox/net-forward-host/entry-plan.ts#normalizeHost"
-    ],
-    [
-      "packages/gateway/src/finops/cost-line.ts#setTag",
-      "packages/gateway/src/guard/mask-json.ts#defineKey"
-    ],
-    [
-      "packages/gateway/src/finops/cost-series.ts#serviceFilter",
-      "packages/gateway/src/finops/cost-waste-query.ts#serviceFilter"
-    ],
-    [
-      "packages/gateway/src/finops/cost-waste-query.ts#parseMeta",
-      "packages/gateway/src/flags/stale-flags.ts#parseMetadata",
-      "packages/gateway/src/security/triage/resolve-finding.ts#metadataOf"
-    ],
-    [
-      "packages/gateway/src/finops/databricks-attribution.ts#pct",
-      "packages/gateway/src/finops/snowflake-attribution.ts#pct",
-      "packages/gateway/src/finops/warehouse-attribution.ts#pct"
-    ],
-    [
-      "packages/gateway/src/graph/graph-populator/entities.ts#stringField",
-      "packages/gateway/src/metrics/service-identity/incident-bindings.ts#stringField"
-    ],
-    [
-      "packages/gateway/src/incident/lanes/binding.ts#str",
-      "packages/gateway/src/security/findings/projections.ts#str"
-    ],
-    [
-      "packages/gateway/src/index/hitl-status-v87-sql.ts#readRows",
-      "packages/gateway/src/index/slack-unread.ts#readAll"
-    ],
-    [
-      "packages/gateway/src/index/schema-diff.ts#parseColumnsJson",
-      "packages/gateway/src/index/schema-history.ts#parseStored"
-    ],
-    [
-      "packages/gateway/src/ipc/connector-rpc-handlers/agent-writes.ts#requireEligibleService",
-      "packages/gateway/src/ipc/connector-rpc-handlers/model-writes.ts#parseEligibleService"
     ],
     [
       "packages/gateway/src/ipc/cost-why-rpc.ts#serviceConfigs",
       "packages/gateway/src/ipc/http-server/_shared.ts#loadServiceConfigs"
     ],
     [
-      "packages/gateway/src/ipc/guard-rpc.ts#isEmptyParams",
-      "packages/gateway/src/ipc/panic-rpc.ts#isEmptyParams"
-    ],
-    [
       "packages/gateway/src/ipc/http-write-routes/clips.ts#extractCode",
       "packages/gateway/src/telemetry/flush-scheduler.ts#readErrorCode"
-    ],
-    [
-      "packages/gateway/src/ipc/items-reviews.ts#metaOf",
-      "packages/gateway/src/oncall-push/push-store.ts#parseDelivery"
-    ],
-    [
-      "packages/gateway/src/ipc/standing-rpc/context.ts#ERR",
-      "packages/gateway/src/ipc/workflow-import-rpc.ts#ERR"
-    ],
-    [
-      "packages/gateway/src/mcp-sink/capture-describe.ts#refuse",
-      "packages/gateway/src/mcp-sink/capture-gate/submit-support.ts#refuseUnaudited"
-    ],
-    [
-      "packages/gateway/src/platform/sandbox/observe/darwin-connections.ts#isZero",
-      "packages/gateway/src/platform/sandbox/observe/win32-connections.ts#isZero"
-    ],
-    [
-      "packages/gateway/src/prreview/prreview-notes.ts#parseMeta",
-      "packages/gateway/src/security/findings/finding-backfill.ts#parseMetadata"
     ],
     [
       "packages/registry-format/src/author-metadata.ts#isObject",

@@ -11,6 +11,7 @@
  */
 import type { Database } from "bun:sqlite";
 import { storedExternalId } from "../honeytoken/item-redact.ts";
+import { jsonObjectOrEmpty } from "../util/json-object.ts";
 import {
   type MediaItemTypePair,
   MIME_KEYED_SERVICES,
@@ -205,7 +206,7 @@ export function findCandidates(db: Database, opts: DiscoveryOptions): MediaCandi
 
   const out: MediaCandidate[] = [];
   for (const row of rows) {
-    const meta = parseMetadata(row.metadata);
+    const meta = jsonObjectOrEmpty(row.metadata);
     // lane-census: scope=media_av,media_image,file service=filesystem,google_drive,onedrive
     const mime = stringOrNull(meta["mimeType"]);
     const modality = modalityForItem(row.service, row.type, mime);
@@ -226,18 +227,6 @@ export function findCandidates(db: Database, opts: DiscoveryOptions): MediaCandi
     });
   }
   return out;
-}
-
-function parseMetadata(raw: string | null): Record<string, unknown> {
-  if (raw === null || raw === "") return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
 }
 
 function stringOrNull(v: unknown): string | null {

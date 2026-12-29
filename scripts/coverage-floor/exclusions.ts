@@ -225,9 +225,8 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // The two basename regexes are a WEAKER claim and were documented wrongly until 2026-08-01. They
   // matched on FILENAME, and the old comment asserted every match was zero-executable "with a
   // guardian header forbidding runtime logic". That was false: most `*/types.ts` under the gateway
-  // are genuinely declaration-only, but `identity/types.ts` carries six runtime declarations over
-  // 23 executable lines (`form`, `asRecord`, `str`, `num`, `parseTokenResponse`,
-  // `parseDeviceAuthResponse` — the last two are the I18-adjacent OIDC token/device-auth response
+  // are genuinely declaration-only, but `identity/types.ts` carries runtime
+  // declarations (`parseTokenResponse` and `parseDeviceAuthResponse` among them, which are the I18-adjacent OIDC token/device-auth response
   // parsers) and `sync/types.ts` carries four over 20 (`retryAfterDateFromHeader`, `RateLimitError`,
   // `UnauthenticatedError`, `syncNoopResult`). Both already clear 85/80, so the cost was a lost
   // regression guard on a security-adjacent parser, not current debt. They are carved out via

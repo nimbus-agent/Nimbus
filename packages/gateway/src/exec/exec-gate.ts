@@ -1,11 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { blake3 } from "@noble/hashes/blake3.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
 import type { NimbusCodeExecutionToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import { CONTENT_REFUSED, caughtHoneytoken } from "../honeytoken/report.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { blake3Hex } from "../util/blake3-hex.ts";
 import { type ApprovalVerdict, NO_ANSWER_REASON } from "../util/owner-prompt-timeout.ts";
 import type { ExecApprovalInput } from "./exec-consent-broker.ts";
 import { buildExecPolicy, ExecPolicyError } from "./exec-policy.ts";
@@ -75,10 +74,6 @@ function resolveRuntime(req: RunExecutionRequest): ExecRuntime {
   if (req.runtimeId !== undefined) return resolveRuntimeById(req.runtimeId);
   if (req.filePath !== undefined) return resolveRuntimeForFile(req.filePath);
   return resolveRuntimeById("bun");
-}
-
-function digest(s: string): string {
-  return bytesToHex(blake3(new TextEncoder().encode(s)));
 }
 
 /**
@@ -288,8 +283,8 @@ export async function runExecution(
       codeBody,
       grants,
       exitCode: result.exitCode,
-      stdoutDigest: digest(result.stdout),
-      stderrDigest: digest(result.stderr),
+      stdoutDigest: blake3Hex(result.stdout),
+      stderrDigest: blake3Hex(result.stderr),
       durationMs: result.durationMs,
       terminationReason: result.terminationReason,
       truncated: result.truncated,

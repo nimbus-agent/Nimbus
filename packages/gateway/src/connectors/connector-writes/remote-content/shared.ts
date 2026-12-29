@@ -118,7 +118,3 @@ export const STYLE: ReadonlySet<string> = new Set(["style"]);
 export function localIn(name: string, set: ReadonlySet<string>): boolean {
   return localForms(name).some((l) => set.has(l));
 }
-
-export function isAsciiLetterCode(c: number): boolean {
-  return (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
-}

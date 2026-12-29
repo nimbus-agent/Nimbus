@@ -1,3 +1,5 @@
+import { numberField } from "../connectors/unknown-record.ts";
+
 // types.ts
 /** A `fetch`-shaped injectable for deterministic tests. */
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -82,18 +84,13 @@ function str(rec: Record<string, unknown>, k: string): string | undefined {
   const v = rec[k];
   return typeof v === "string" && v.length > 0 ? v : undefined;
 }
-function num(rec: Record<string, unknown>, k: string): number | undefined {
-  const v = rec[k];
-  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
-}
-
 export function parseTokenResponse(v: unknown): TokenResponse {
   const rec = asRecord(v);
   const idToken = str(rec, "id_token");
   if (idToken === undefined) throw new TypeError("identity: token response missing id_token");
   const accessToken = str(rec, "access_token");
   const refreshToken = str(rec, "refresh_token");
-  const expiresIn = num(rec, "expires_in");
+  const expiresIn = numberField(rec, "expires_in");
   return {
     idToken,
     ...(accessToken === undefined ? {} : { accessToken }),
@@ -116,7 +113,7 @@ export function parseDeviceAuthResponse(v: unknown): DeviceAuthResponse {
     userCode,
     verificationUri,
     ...(verificationUriComplete === undefined ? {} : { verificationUriComplete }),
-    interval: num(rec, "interval") ?? 5,
-    expiresIn: num(rec, "expires_in") ?? 600,
+    interval: numberField(rec, "interval") ?? 5,
+    expiresIn: numberField(rec, "expires_in") ?? 600,
   };
 }

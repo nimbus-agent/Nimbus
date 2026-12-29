@@ -1,3 +1,4 @@
+import { nonBlankField } from "../util/json-values.ts";
 import {
   type DoraProvider,
   type ParsedDoraRepoUrn,
@@ -9,7 +10,6 @@ import {
   buildIncidentBindingIndex,
   incidentBindingClaim,
   reportBindingAmbiguity,
-  stringField,
 } from "./service-identity/incident-bindings.ts";
 import type {
   AmbiguousBindingWarner,
@@ -91,7 +91,7 @@ function normalizeDeployEnvironment(raw: string): string {
  * carries no environment signal at all.
  */
 function deploymentEnvironment(meta: Record<string, unknown>): string | undefined {
-  const raw = stringField(meta, "environment") ?? stringField(meta, "target");
+  const raw = nonBlankField(meta, "environment") ?? nonBlankField(meta, "target");
   return raw === undefined ? undefined : normalizeDeployEnvironment(raw);
 }
 
@@ -203,7 +203,7 @@ export function buildServiceIdentityResolver(
   const warnedBindings = new Set<string>();
 
   return (item) => {
-    const nimbusServiceId = stringField(item.metadata, "nimbus_service_id");
+    const nimbusServiceId = nonBlankField(item.metadata, "nimbus_service_id");
     if (nimbusServiceId !== undefined) {
       const cfg = configs.get(nimbusServiceId);
       if (cfg !== undefined) {
@@ -211,7 +211,7 @@ export function buildServiceIdentityResolver(
       }
     }
 
-    const pagerdutyServiceId = stringField(item.metadata, "pagerduty_service_id");
+    const pagerdutyServiceId = nonBlankField(item.metadata, "pagerduty_service_id");
     if (pagerdutyServiceId !== undefined) {
       const claimants = [...configs.values()].filter((cfg) =>
         cfg.pagerdutyServices.includes(pagerdutyServiceId),

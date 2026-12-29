@@ -1,6 +1,5 @@
 import { parseNetworkEntry } from "@nimbus-dev/registry-format";
-
-import { normaliseHost } from "../network-entry-key.ts";
+import { normalizeHost } from "../../string/normalize-host.ts";
 
 export type FindingRow = { destination: string; port: number; count: number };
 
@@ -26,8 +25,8 @@ export function observationFindings(input: {
   unmatched: readonly FindingRow[];
 }): ObservationFinding | null {
   if (input.os === "linux") {
-    const hosts = new Set(input.declared.map((d) => normaliseHost(parseNetworkEntry(d).host)));
-    const undeclared = input.refused.filter((r) => !hosts.has(normaliseHost(r.destination)));
+    const hosts = new Set(input.declared.map((d) => normalizeHost(parseNetworkEntry(d).host)));
+    const undeclared = input.refused.filter((r) => !hosts.has(normalizeHost(r.destination)));
     if (undeclared.length === 0) return null;
     return {
       kind: "refused-undeclared",

@@ -1,19 +1,20 @@
 /** Graph edges for local code and notes: dependencies, API endpoints, Obsidian notes and code symbols. */
 
 import type { Database } from "bun:sqlite";
+import { nonBlankField } from "../../util/json-values.ts";
 import {
   upsertGraphEntity,
   upsertGraphEntityNamespaced,
   upsertGraphRelation,
 } from "../relationship-graph.ts";
-import { stringField, upsertWorkspaceEntityFor } from "./entities.ts";
+import { upsertWorkspaceEntityFor } from "./entities.ts";
 import { clearRelationsTouchingEntity } from "./relations.ts";
 import type { IndexedItemGraphInput } from "./types.ts";
 
 export function syncDependencyGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
-  const repoRoot = stringField(row.metadata, "repoRoot");
-  const pkg = stringField(row.metadata, "packageName");
-  const ver = stringField(row.metadata, "version");
+  const repoRoot = nonBlankField(row.metadata, "repoRoot");
+  const pkg = nonBlankField(row.metadata, "packageName");
+  const ver = nonBlankField(row.metadata, "version");
   if (pkg === undefined || ver === undefined) {
     return;
   }
@@ -30,7 +31,7 @@ export function syncDependencyGraph(db: Database, row: IndexedItemGraphInput, no
 }
 
 export function syncApiEndpointGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
-  const serviceName = stringField(row.metadata, "service_name") ?? "unknown";
+  const serviceName = nonBlankField(row.metadata, "service_name") ?? "unknown";
   const apiEndpointEntityId = upsertGraphEntity(db, {
     type: "api_endpoint",
     externalId: row.id,
@@ -53,7 +54,7 @@ export function syncApiEndpointGraph(db: Database, row: IndexedItemGraphInput, n
 }
 
 export function syncObsidianNoteGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
-  const vaultId = stringField(row.metadata, "vault_id") ?? "unknown";
+  const vaultId = nonBlankField(row.metadata, "vault_id") ?? "unknown";
   const noteEntityId = upsertGraphEntity(db, {
     type: "obsidian_note",
     externalId: row.id,
@@ -82,9 +83,9 @@ export function syncObsidianNoteGraph(db: Database, row: IndexedItemGraphInput, 
 }
 
 export function syncCodeSymbolGraph(db: Database, row: IndexedItemGraphInput, now: number): void {
-  const file = stringField(row.metadata, "file");
-  const name = stringField(row.metadata, "name");
-  const repoRoot = stringField(row.metadata, "repoRoot");
+  const file = nonBlankField(row.metadata, "file");
+  const name = nonBlankField(row.metadata, "name");
+  const repoRoot = nonBlankField(row.metadata, "repoRoot");
   if (file === undefined || name === undefined) {
     return;
   }

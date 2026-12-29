@@ -5,7 +5,7 @@
 // `json_extract` form the index-lane census can see.
 import type { Database } from "bun:sqlite";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { COST_SERVICE_IDS, DAY_MS, isCostServiceId, startOfUtcDay } from "./cost-item-contract.ts";
+import { costServicesFor, DAY_MS, isCostServiceId, startOfUtcDay } from "./cost-item-contract.ts";
 
 export interface CostSeriesQuery {
   readonly seriesKey: string;
@@ -112,18 +112,13 @@ export interface CostDataExtent {
   readonly latestFinalizedDayMs: number | null;
 }
 
-function serviceFilter(service: string | undefined): readonly string[] {
-  if (service === undefined) return COST_SERVICE_IDS;
-  return isCostServiceId(service) ? [service] : [];
-}
-
 function inList(values: readonly string[]): string {
   return values.map(() => "?").join(", ");
 }
 
 /** How many cost rows exist and the newest finalized day (the day a detector may judge). */
 export function readCostDataExtent(db: Database, service?: string): CostDataExtent {
-  const services = serviceFilter(service);
+  const services = costServicesFor(service);
   if (services.length === 0) return { rowCount: 0, latestFinalizedDayMs: null };
   const row = db
     .query(
@@ -143,7 +138,7 @@ export function readCostDataExtent(db: Database, service?: string): CostDataExte
  * must not run one scan of the index per series. Series are ordered by key, points by day.
  */
 export function readCostSeriesWindow(db: Database, query: CostWindowQuery): CostWindowSeries[] {
-  const services = serviceFilter(query.service);
+  const services = costServicesFor(query.service);
   const from = startOfUtcDay(query.fromMs);
   const to = startOfUtcDay(query.toMs);
   if (services.length === 0 || to < from) return [];

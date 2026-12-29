@@ -13,6 +13,7 @@ import {
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import type { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
 import type { AgentRunController } from "./agent-run-store.ts";
+import { sessionIdOf } from "./session-id-of.ts";
 
 export type AgentInvokeResult =
   | { readonly ok: true; readonly runId: string }
@@ -53,12 +54,6 @@ export type AgentHttpInvoker = (
   clientLabel: string,
 ) => Promise<AgentInvokeResult>;
 
-function readSessionId(value: unknown): string | null {
-  if (value === null || typeof value !== "object") return null;
-  const v = value as { sessionId?: unknown };
-  return typeof v.sessionId === "string" && v.sessionId !== "" ? v.sessionId : null;
-}
-
 /**
  * The run id for a completed dispatch, or a thrown TypeError.
  *
@@ -73,7 +68,7 @@ function readSessionId(value: unknown): string | null {
  * deleting the checks or carrying them unverified.
  */
 export function requireRunId(agent: string, out: RpcMissOrHit): string {
-  const runId = out.kind === "hit" ? readSessionId(out.value) : null;
+  const runId = out.kind === "hit" ? sessionIdOf(out.value) : null;
   if (runId === null) {
     throw new TypeError(`agent ${agent} returned no sessionId; cannot open a run`);
   }

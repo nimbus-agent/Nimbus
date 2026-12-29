@@ -12,6 +12,7 @@ import {
   tryBeginGuardRebuild,
 } from "../guard/guard-rebuild.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isEmptyParams } from "./_lib/empty-params.ts";
 import { LongRunningJobRegistry } from "./_lib/long-running.ts";
 import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -56,11 +57,6 @@ export interface GuardRebuildState {
 
 export function newGuardRebuildState(): GuardRebuildState {
   return { registry: new LongRunningJobRegistry() };
-}
-
-function isEmptyParams(params: unknown): boolean {
-  if (params === undefined || params === null) return true;
-  return typeof params === "object" && !Array.isArray(params) && Object.keys(params).length === 0;
 }
 
 function refuse(method: string): GuardRpcError {

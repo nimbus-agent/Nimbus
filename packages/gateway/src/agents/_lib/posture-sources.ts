@@ -5,10 +5,11 @@ import type { Database } from "bun:sqlite";
 
 import { getConnectorHealth } from "../../connectors/health.ts";
 import { decodeTrivyRepoReads } from "../../connectors/trivy/trivy-read-repos.ts";
-import { asRecord, stringField } from "../../connectors/unknown-record.ts";
+import { stringField } from "../../connectors/unknown-record.ts";
 import { wizOpenIssuesTruncated } from "../../connectors/wiz-sync.ts";
 import { isConnectorConnected } from "../../db/connector-connected.ts";
 import type { FindingSeverity } from "../../security/findings/normalize.ts";
+import { jsonObjectOrEmpty } from "../../util/json-object.ts";
 import type {
   PostureFinding,
   PostureScope,
@@ -17,14 +18,6 @@ import type {
 } from "./posture-types.ts";
 
 type Meta = Record<string, unknown>;
-
-function metaOf(raw: string | null): Meta {
-  try {
-    return asRecord(JSON.parse(raw ?? "{}")) ?? {};
-  } catch {
-    return {};
-  }
-}
 
 const text = (m: Meta, key: string): string | null => {
   const v = stringField(m, key);
@@ -127,7 +120,7 @@ export function readWiz(
   const findings: PostureFinding[] = [];
   let unplaced = 0;
   for (const r of rows) {
-    const m = metaOf(r.metadata);
+    const m = jsonObjectOrEmpty(r.metadata);
     const where = match(m);
     if (where === "in") findings.push(wizFinding(r, m));
     else if (where === "unplaced") unplaced += 1;
@@ -159,7 +152,7 @@ export function readWorkloads(
   const findings: PostureFinding[] = [];
   let unchecked = 0;
   for (const r of rows) {
-    const m = metaOf(r.metadata);
+    const m = jsonObjectOrEmpty(r.metadata);
     const context = text(m, "context");
     // A cluster asked for by name: the index can still hold workloads of the one connected before it.
     if (scope.kind === "cluster" && context !== null && context !== scope.name) continue;

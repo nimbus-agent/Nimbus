@@ -16,6 +16,7 @@
 
 import type { SynthesisProvenance } from "../agents/_lib/synthesize.ts";
 import { ExpiringRunRegistry } from "../util/expiring-run-registry.ts";
+import { sessionIdOf } from "./session-id-of.ts";
 
 /** Run lifetime from creation. NOT refreshed on access — a polling client must not pin memory. */
 export const AGENT_RUN_TTL_MS = 10 * 60_000;
@@ -85,12 +86,6 @@ export type AdmitResult =
 
 const READY_SUFFIX = ".briefReady";
 const ERROR_SUFFIX = ".briefError";
-
-function readSessionId(params: unknown): string | null {
-  if (params === null || typeof params !== "object") return null;
-  const p = params as { sessionId?: unknown };
-  return typeof p.sessionId === "string" && p.sessionId !== "" ? p.sessionId : null;
-}
 
 /**
  * A minimal structural check, not a full validator: `emit-brief.ts` is the only producer of this
@@ -199,7 +194,7 @@ export class AgentRunController {
     const isReady = method.endsWith(READY_SUFFIX);
     const isError = method.endsWith(ERROR_SUFFIX);
     if (!isReady && !isError) return;
-    const runId = readSessionId(params);
+    const runId = sessionIdOf(params);
     if (runId === null) return;
     const run = this.ensure(runId);
     const p = params as {

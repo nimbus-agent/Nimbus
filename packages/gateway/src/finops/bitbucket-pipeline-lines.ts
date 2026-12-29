@@ -15,9 +15,9 @@
 // non-negative number (a record with no `uuid` is counted here too), or a day outside the month or after `lastDay`.
 // A repeated `uuid` (the same pipeline on two pages) is counted once.
 
-import { isRecord } from "../util/json-object.ts";
+import { isRecord, setOwnValue } from "../util/json-object.ts";
 import { priceTimedLines, type TimedLine, zonedDay } from "./ci-minute-lines.ts";
-import { type CostLine, setTag } from "./cost-line.ts";
+import type { CostLine } from "./cost-line.ts";
 import { COST_RATE_KEY_TAG, type CostRates, rateKeyFor } from "./cost-rate-price.ts";
 
 export const BITBUCKET_COST_SOURCE = "bitbucket_billing";
@@ -65,7 +65,7 @@ function parsePipeline(
   if (day.slice(0, 7) !== month || day > lastDay) return "outside_month";
   const size = typeof raw["size"] === "string" && SIZE_RE.test(raw["size"]) ? raw["size"] : null;
   const tags: Record<string, string> = {};
-  setTag(tags, COST_RATE_KEY_TAG, rateKeyFor("size", size));
+  setOwnValue(tags, COST_RATE_KEY_TAG, rateKeyFor("size", size));
   const line: CostLine = {
     source: BITBUCKET_COST_SOURCE,
     provider: BITBUCKET_COST_PROVIDER,

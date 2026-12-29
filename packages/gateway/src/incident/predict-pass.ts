@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import type { NimbusIncidentPredictToml } from "../config/incident-predict-toml.ts";
 import { queryOncallNow } from "../index/oncall-now-query.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
+import { startIntervalTimer } from "../util/interval-timer.ts";
 import {
   BASELINE_WINDOW_MS,
   BUCKET_MS,
@@ -260,14 +261,9 @@ export type PredictSchedulerHandle = {
   readonly idle: () => Promise<void>;
 };
 
-function defaultSetTimer(fn: () => void, ms: number): PredictTimer {
-  const t = setInterval(fn, ms);
-  return { clear: () => clearInterval(t) };
-}
-
 /** One pass at start, then every 15 minutes; single-flight; a failing pass is reported, never thrown. */
 export function startPredictScheduler(opts: PredictSchedulerOptions): PredictSchedulerHandle {
-  const setTimer = opts.setTimer ?? defaultSetTimer;
+  const setTimer = opts.setTimer ?? startIntervalTimer;
   let inFlight: Promise<void> | undefined;
   const tick = (): void => {
     if (inFlight !== undefined) return;

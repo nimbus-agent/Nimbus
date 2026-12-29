@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
+import { gapNote } from "../../util/gap-note.ts";
 import type { DataLineageView, DataTestView, GapNote } from "../incident-record-types.ts";
-import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, gap, oneLine } from "./caps.ts";
+import { CHAT_WINDOW_BEFORE_MS, codeUnitCompare, oneLine } from "./caps.ts";
 
 /**
  * The dbt Cloud test results of the Data Incident Brief's data lane (owner ruling OR-S4-DATA-INPUTS): the
@@ -105,11 +106,11 @@ export function dbtTests(
 export function dbtGap(db: Database): GapNote {
   const present = db.query("SELECT 1 AS n FROM item WHERE service = 'dbt' LIMIT 1").get();
   return present === null
-    ? gap(
+    ? gapNote(
         "missing_entity_type",
         "dbt test results are not indexed (no dbt data), so a failing test on the monitored models is absent here.",
       )
-    : gap(
+    : gapNote(
         "missing_entity_type",
         "Only failing, erroring and warning dbt tests of recent runs are indexed (never a passing test); a model whose job has not run in the window is absent, so an empty dbt list does not show the tests passed.",
       );

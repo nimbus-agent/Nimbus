@@ -10,6 +10,7 @@ import {
 import { selectLastDeploymentBefore } from "../../agents/_lib/oncall-queries.ts";
 import { deterministicGraphEntityId } from "../../graph/relationship-graph.ts";
 import { distinctPrServiceColumns, type ServiceConfig } from "../../metrics/dora-config.ts";
+import { gapNote } from "../../util/gap-note.ts";
 import type {
   ChangeLane,
   CiView,
@@ -17,7 +18,7 @@ import type {
   GapNote,
   PrView,
 } from "../incident-record-types.ts";
-import { gap, oneLine } from "./caps.ts";
+import { oneLine } from "./caps.ts";
 
 /**
  * Lane 2, change (Phase 10 IC3, design C step 4): the last deployment before the trigger opened, inside the
@@ -80,7 +81,7 @@ function forgeGap(cfg: ServiceConfig): GapNote | null {
   const forges = new Set(cfg.repos.map((r) => r.provider));
   const nonGithub = ["gitlab", "bitbucket"].filter((p) => forges.has(p as "gitlab"));
   if (nonGithub.length === 0) return null;
-  return gap(
+  return gapNote(
     "missing_relation_emit",
     `The pull request behind a deployment is found only on GitHub: ${nonGithub.join(" and ")} writes no merge-commit link, so a deployment of such a repository gets no pull request here and its absence says nothing about whether a change shipped.`,
   );
@@ -103,17 +104,17 @@ function ciViewOf(found: LinkedCiRun | null): CiView | null {
 function noCiRunGap(reason: NoCiRunReason, provider: string): GapNote {
   switch (reason) {
     case "not_reported":
-      return gap(
+      return gapNote(
         "missing_relation_emit",
         "This deployment carries no CI run link (it was annotated, not synced from CI), so the CI result is unknown, which does not mean no CI ran.",
       );
     case "unsupported_provider":
-      return gap(
+      return gapNote(
         "missing_relation_emit",
         `A run of \`${provider}\` cannot be matched to a deployment, so the CI result is unknown, which does not mean no CI ran.`,
       );
     case "not_indexed":
-      return gap("missing_connector", "The CI run behind this deployment is not in the index.");
+      return gapNote("missing_connector", "The CI run behind this deployment is not in the index.");
   }
 }
 
@@ -121,7 +122,9 @@ function linkGaps(dep: DeploymentView, cfg: ServiceConfig, pr: PrView | null): G
   const out: GapNote[] = [];
   const forge = forgeGap(cfg);
   if (dep.sha === "") {
-    out.push(gap("missing_relation_emit", "No deployed commit is recorded for this deployment."));
+    out.push(
+      gapNote("missing_relation_emit", "No deployed commit is recorded for this deployment."),
+    );
   } else if (pr === null && forge !== null) {
     out.push(forge);
   }
@@ -147,7 +150,7 @@ export function changeLane(
     return {
       lane: emptyLane(null),
       gaps: [
-        gap(
+        gapNote(
           "missing_entity_type",
           `No deployment of \`${cfg.serviceId}\` before this item opened is in the index.`,
           "Annotate deployments with `POST /v1/deployments` or sync a CI/CD connector bound to the service.",
@@ -162,7 +165,7 @@ export function changeLane(
     return {
       lane: emptyLane(null),
       gaps: [
-        gap(
+        gapNote(
           "missing_relation_emit",
           `The last deployment was ${String(dep.minutesBeforeOpen)} minutes before, outside the configured window of ${String(windowMin)} minutes, so it is not listed as a candidate.`,
         ),

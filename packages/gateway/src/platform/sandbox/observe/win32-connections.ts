@@ -15,6 +15,7 @@
 import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
 import { errorText } from "../../../util/error-text.ts";
 import { dotted, formatIpv6, portFromDword } from "./address.ts";
+import { isZero } from "./is-zero.ts";
 import type { ConnectionSource, ObservedConnection } from "./types.ts";
 
 // --- Win32 constants -----------------------------------------------------------------------------
@@ -151,11 +152,6 @@ function readPointer(buf: Buffer, offset: number): Pointer | null {
 }
 
 // --- Address decoding ----------------------------------------------------------------------------
-
-function isZero(buf: Buffer, offset: number, len: number): boolean {
-  for (let i = 0; i < len; i++) if (buf[offset + i] !== 0) return false;
-  return true;
-}
 
 /** One row as the table holds it, before attribution. */
 type RawRow = { pid: number; localPort: number; remoteIp: string; remotePort: number };

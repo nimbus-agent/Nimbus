@@ -1,4 +1,5 @@
 import { types } from "node:util";
+import { setOwnValue } from "../util/json-object.ts";
 
 /**
  * The JSON side of `maskForAgent`: what is masked is what goes on the wire. `toJsonTree` turns any value into
@@ -6,11 +7,6 @@ import { types } from "node:util";
  * other object by its own enumerable string keys, prototype ignored) and collects every string and key in it;
  * `replaceStrings` copies that tree with the masked strings swapped in.
  */
-
-/** Sets an own enumerable property, so a `__proto__` key stays a key instead of setting the prototype. */
-function defineKey(obj: Record<string, unknown>, key: string, value: unknown): void {
-  Object.defineProperty(obj, key, { value, enumerable: true, writable: true, configurable: true });
-}
 
 /**
  * The value as `JSON.stringify` sees it before recursing: `toJSON` applied to any value it would look one up on
@@ -79,7 +75,7 @@ export function toJsonTree(
     const child = toJsonTree(src[k], strings, k, memo);
     if (child === undefined) continue;
     strings.add(k);
-    defineKey(obj, k, child);
+    setOwnValue(obj, k, child);
   }
   return obj;
 }
@@ -112,7 +108,7 @@ export function replaceStrings(
   memo.set(tree, obj);
   const src = tree as Record<string, unknown>;
   for (const k of Object.keys(src)) {
-    defineKey(obj, freeKey(obj, masked.get(k) ?? k), replaceStrings(src[k], masked, memo));
+    setOwnValue(obj, freeKey(obj, masked.get(k) ?? k), replaceStrings(src[k], masked, memo));
   }
   return obj;
 }

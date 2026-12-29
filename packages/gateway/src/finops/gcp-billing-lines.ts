@@ -6,7 +6,9 @@
 // free-tier credit) and `usage.amount`. The line's `billedCost` and `effectiveCost` are `cost + credits`. Columns
 // are read by NAME, never by position. A row that cannot be read (no day, no account, a day outside the month, a
 // non-finite amount) is counted, and the caller keeps the month as stored: money is never guessed.
-import { type CostChargeCategory, type CostLine, measureUnit, setTag } from "./cost-line.ts";
+
+import { setOwnValue } from "../util/json-object.ts";
+import { type CostChargeCategory, type CostLine, measureUnit } from "./cost-line.ts";
 
 export const GCP_BILLING_SOURCE = "gcp_billing";
 export const GCP_COST_PROVIDER = "gcp";
@@ -74,7 +76,7 @@ function labelTags(json: string | null): Record<string, string> | null {
     if (typeof e !== "object" || e === null) return null;
     const { key, value } = e as { key?: unknown; value?: unknown };
     if (typeof key !== "string" || key === "") return null;
-    setTag(tags, key, typeof value === "string" ? value : "");
+    setOwnValue(tags, key, typeof value === "string" ? value : "");
   }
   return tags;
 }

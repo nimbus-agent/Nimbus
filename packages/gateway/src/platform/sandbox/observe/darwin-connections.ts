@@ -18,6 +18,7 @@
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { errorText } from "../../../util/error-text.ts";
 import { formatIpv6, portFromDword } from "./address.ts";
+import { isZero } from "./is-zero.ts";
 import type { ConnectionSource, ObservedConnection } from "./types.ts";
 
 // --- libproc ABI ---------------------------------------------------------------------------------
@@ -115,11 +116,6 @@ function openLibrary(open: typeof dlopen) {
 type Library = ReturnType<typeof openLibrary>;
 
 // --- Decoding ------------------------------------------------------------------------------------
-
-function isZero(buf: Buffer, offset: number, len: number): boolean {
-  for (let i = 0; i < len; i++) if (buf[offset + i] !== 0) return false;
-  return true;
-}
 
 /** The remote address of a TCP socket's `in_sockinfo`, or null when it has none it can name. */
 function remoteAddress(buf: Buffer): string | null {

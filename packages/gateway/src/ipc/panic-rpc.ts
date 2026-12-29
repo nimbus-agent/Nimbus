@@ -12,6 +12,7 @@ import type { PolicyStore } from "../policy/policy-store.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isEmptyParams } from "./_lib/empty-params.ts";
 import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ChatopsRpcCtx } from "./chatops-rpc.ts";
 import type { LanServer } from "./lan-server.ts";
@@ -119,11 +120,6 @@ export function panicRpcDepsFrom(src: PanicSources): PanicRpcDeps | undefined {
       return runPanic(steps, panicAuditFor(db), now, before);
     },
   };
-}
-
-function isEmptyParams(params: unknown): boolean {
-  if (params === undefined || params === null) return true;
-  return typeof params === "object" && !Array.isArray(params) && Object.keys(params).length === 0;
 }
 
 function assertConfirmed(params: unknown): void {

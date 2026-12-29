@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 
 import { fileExternalId } from "../ownership/ownership-pass.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { gapNote } from "../util/gap-note.ts";
 import {
   type Evidence,
   type EvidenceRow,
@@ -110,10 +111,6 @@ const FAILURE_TEXT: Readonly<Record<GitHistoryFailure, string>> = {
   too_large: "has more tracked files than the scan reads",
 };
 
-function gap(category: string, detail: string, remediation?: string): DebtGap {
-  return remediation === undefined ? { category, detail } : { category, detail, remediation };
-}
-
 function compareSymbols(a: DebtSymbol, b: DebtSymbol): number {
   if (a.incidentCount !== b.incidentCount) return b.incidentCount - a.incidentCount;
   const at = a.lastTouchMs ?? Number.NEGATIVE_INFINITY;
@@ -128,11 +125,11 @@ function compareSymbols(a: DebtSymbol, b: DebtSymbol): number {
 function evidenceGaps(ev: Evidence): DebtGap[] {
   const gaps: DebtGap[] = [];
   if (ev.recordCapHit) {
-    gaps.push(gap("record_cap", "Only the newest incident records in the window were read."));
+    gaps.push(gapNote("record_cap", "Only the newest incident records in the window were read."));
   }
   if (ev.noPr > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "no_pr_evidence",
         `${String(ev.noPr)} incident record(s) name no pull request, so they point at no file.`,
       ),
@@ -140,12 +137,12 @@ function evidenceGaps(ev: Evidence): DebtGap[] {
   }
   if (ev.malformed > 0) {
     gaps.push(
-      gap("record_unreadable", `${String(ev.malformed)} incident record(s) could not be read.`),
+      gapNote("record_unreadable", `${String(ev.malformed)} incident record(s) could not be read.`),
     );
   }
   if (ev.prFilesUnknown > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "pr_files_unknown",
         `${String(ev.prFilesUnknown)} incident record(s) name a pull request whose changed files are not indexed.`,
       ),
@@ -153,7 +150,7 @@ function evidenceGaps(ev: Evidence): DebtGap[] {
   }
   if (ev.prFilesTruncated > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "pr_files_truncated",
         `${String(ev.prFilesTruncated)} incident record(s) name a pull request with more files than the index keeps.`,
       ),
@@ -220,7 +217,7 @@ function notLocalGap(notLocal: ReadonlySet<string>): DebtGap {
   const noun = one ? "repository" : "repositories";
   const verb = one ? "is" : "are";
   const more = notLocal.size > REPOS_NAMED ? ", ..." : "";
-  return gap(
+  return gapNote(
     "repo_not_local",
     `${String(notLocal.size)} ${noun} named by incident evidence ${verb} not tracked by a git-aware filesystem root (${names}${more}).`,
     "Add the checkout as a [[filesystem.roots]] entry.",
@@ -306,7 +303,7 @@ async function scanRoots(
     const result = await git(gitRoot);
     if (!result.ok) {
       gaps.push(
-        gap(
+        gapNote(
           FAILURE_CATEGORY[result.reason],
           `The checkout at ${gitRoot} ${FAILURE_TEXT[result.reason]}.`,
         ),
@@ -324,7 +321,7 @@ function scanGaps(input: DebtInput, t: ScanTally): DebtGap[] {
   const gaps: DebtGap[] = [];
   if (t.noSymbols > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "no_symbols_indexed",
         `${String(t.noSymbols)} qualifying file(s) have no indexed symbol (not code, or the root's code index is off), so they are not listed.`,
         "Set code_index = true on the root.",
@@ -333,7 +330,7 @@ function scanGaps(input: DebtInput, t: ScanTally): DebtGap[] {
   }
   if (input.sinceDays <= input.untouchedDays) {
     gaps.push(
-      gap(
+      gapNote(
         "window_too_short",
         "No incident in the window is old enough to qualify: the change an incident points at touched the file after the untouched period began.",
         "Use a --since longer than --untouched.",
@@ -342,7 +339,7 @@ function scanGaps(input: DebtInput, t: ScanTally): DebtGap[] {
   }
   if (t.unknown > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "last_touch_unknown",
         `${String(t.unknown)} file(s) have no commit in the history read (merge-only changes), so they were not judged.`,
       ),
@@ -350,7 +347,7 @@ function scanGaps(input: DebtInput, t: ScanTally): DebtGap[] {
   }
   if (t.truncated > 0) {
     gaps.push(
-      gap(
+      gapNote(
         "history_truncated",
         `${String(t.truncated)} file(s) were not judged: the history read is capped and its oldest commit is newer than the untouched period.`,
         "Raise --untouched or clone the full history.",
@@ -386,7 +383,7 @@ export async function scanDebt(
       ...empty,
       status: "no_roots",
       gaps: [
-        gap(
+        gapNote(
           "no_git_roots",
           "No git-aware [[filesystem.roots]] is configured, so there is no local history to read.",
           "Add a root with git_aware = true to nimbus.toml.",
@@ -401,7 +398,7 @@ export async function scanDebt(
       ...base,
       ...empty,
       status: "no_incidents",
-      gaps: [gap("no_incidents", "No incident record was opened in the window.")],
+      gaps: [gapNote("no_incidents", "No incident record was opened in the window.")],
     };
   }
   const gaps = evidenceGaps(ev);

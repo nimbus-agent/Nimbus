@@ -1,7 +1,7 @@
 import type { Investigation, Lead, SentryIssueRow } from "../../incident/investigate.ts";
 import type { LiveIssueRow } from "../../incident/investigate-live-types.ts";
 import { utcMinute } from "../../util/utc-text.ts";
-import { freshnessState } from "./incident-render.ts";
+import { freshnessState, section } from "./incident-render.ts";
 import { hardenedPlain, hardenedTitleLink } from "./render.ts";
 
 /**
@@ -16,10 +16,6 @@ import { hardenedPlain, hardenedTitleLink } from "./render.ts";
 const PLAIN_MAX = 120;
 const plain = (s: string): string => hardenedPlain(s, PLAIN_MAX);
 const when = (ms: number | null, none: string): string => (ms === null ? none : utcMinute(ms));
-
-function section(title: string, lines: readonly string[]): string {
-  return [`## ${title}`, "", ...lines].join("\n");
-}
 
 function bindingText(b: Investigation["binding"]): string {
   if (b.service === null) return "not bound to a configured service";
