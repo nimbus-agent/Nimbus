@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798524641803,
+  "lastUpdate": 1798525069667,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "68898044+himavanthkar@users.noreply.github.com",
-            "name": "Himavanth-Karpurapu",
-            "username": "himavanthkar"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1f505e6a2a434b13555c0cbb74a859e80c20f6d8",
-          "message": "feat(gateway): index Stack Overflow for Teams answers (#2144)\n\n## Summary\n\nThe Stack Overflow for Teams connector indexed questions only. This adds\na second item type, `stackoverflow:answer`, so the answers are\nsearchable too. Read-only, `hitlRequired: []`, all in\n`packages/gateway`.\n\n- **Endpoint used:** `GET\n/v3/teams/<team>/questions/{id}/answers?page=1&pagesize=100&sort=score&order=desc`.\nAnswers are reachable per question only. I read this from the official\nSDK repo (StackExchange/StackOverflowSDK at `f55ee54`, generated from\nits `swagger.json`, last pushed 2025-11-10). I could not check it\nagainst the live API: the live Swagger spec returned 401 without a login\nand I have no Teams instance.\n- **Mapper:** `stackoverflow-answer-mapping.ts`, a pure\n`mapStackOverflowAnswerToItem`. The HTML `body` is stripped with the\nshared `plainTextFromHtml`, with `bodyMarkdown` as the fallback.\nMetadata carries `question_id` (the same key the question mapper uses),\n`answer_id`, `is_accepted`, score, owner and dates. Rows with a missing\nor non-numeric id are skipped, and so are deleted answers.\n- **`externalId` scheme:** `answer/<id>`. The SDK files do not say that\na question id and an answer id can never be equal, so answers are\nnamespaced. Question ids are unchanged.\n- **Request bound:** at most `MAX_ANSWER_REQUESTS_PER_SYNC = 40` answers\nrequests per sync, one per question, and only for questions whose\n`answerCount` is above zero. With at most 20 question pages that is at\nmost 60 requests per sync, one minute of the 60-per-minute limiter,\nevery ten minutes. The cursor gains an optional `answersFrom`, so the\nnext sync continues where this one stopped and wraps at the end. A team\nwith more than 40 answered questions is covered over several syncs.\n- **Failures:** the answers pass runs after the question walk has\nwritten its rows. A 404 skips that question. Any other failed answers\nrequest (5xx, 429, a body that does not parse) ends the pass for that\nsync, and the next sync resumes at the question that failed. Question\nindexing is never undone or blocked.\n- **Embedding and body decision:** `stackoverflow:answer` is in\n`LOCAL_ONLY_PROSE_TYPES`. Answers are paragraph-shaped, so they need the\n16 KiB cap, and they are a private team's internal knowledge, so they\nstay on the local embedder and never reach a remote one. The mapper\nreturns `body`, not `bodyPreview`, so the text goes through the\nbody-depth store.\n- `docs/roadmap.md`: the Stack Overflow row says what now ships.\n\n## Related Issue\n\nCloses #951\n\n## Linked Discussion\n\nNone.\n\n## Type of Change\n\n- [ ] Bug fix (non-breaking change that fixes an issue)\n- [x] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached in the Screenshots / Output section\nbelow\n\nI left \"All existing tests pass\" unticked because I did not run the\nwhole-repo `bun test`. I ran the suites listed under Testing. This PR\ndoes not touch `docs/README.md`.\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\nI did not run `audit:coverage-floor` locally, since a macOS run is not\nauthoritative. The new mapper has 17 unit tests and the sync change has\n9 fake-server cases.\n\n## Testing\n\nmacOS arm64, Bun 1.4.5.\n\nThe mapper's unit test was committed first on its own (`ed21871a5`).\nBefore the mapper existed:\n\n```\n$ bun test packages/gateway/test/unit/connectors/stackoverflow-answer-mapping.test.ts\n 0 pass\n 1 fail\n 1 error\n```\n\nWith the change:\n\n```\n$ bun test packages/gateway/test/unit/connectors/stackoverflow-answer-mapping.test.ts\n 17 pass\n 0 fail\n\n$ bun test packages/gateway/test/integration/connectors/stackoverflow-sync-fake-server.test.ts packages/gateway/test/integration/connectors/stackoverflow-answers-sync-fake-server.test.ts\n 18 pass\n 0 fail\n\n$ bun test packages/gateway/test/unit/connectors packages/gateway/test/integration/connectors packages/gateway/src/connectors packages/gateway/src/embedding packages/gateway/src/index\n 13128 pass\n 0 fail\nRan 13133 tests across 692 files. [196.77s]\n```\n\n`bun run typecheck` exits 0.\n\n`bun run preflight:fast` does NOT pass on my machine. It stops at\n`audit:js-licenses`:\n\n```\n::error::license violation: @img/sharp-libvips-darwin-arm64@1.3.4 → LGPL-3.0-or-later\n```\n\nThat gate fails the same way with my changes stashed, on unmodified\n`main` at `5b1d570e2`. It is a macOS arm64 platform package and I added\nno dependency. Run as `bun scripts/preflight.ts --fast --no-bail`, the\nother 39 gates pass, including lint, `audit:any`, `audit:file-size`,\n`audit:invariants`, `audit:boundaries` and `audit:lane-census`.\n\nAcceptance list from the issue:\n\n- `stackoverflow:answer` items are upserted by the syncable: the \"happy\npath\" case.\n- A question and an answer with the same numeric id both survive:\nasserted (`stackoverflow:5` and `stackoverflow:answer/5`).\n- The answers request cost is bounded and asserted: 45 answered\nquestions give exactly 40 answers requests, the next sync fetches the\nremaining 5, and the one after starts again at the newest question.\n- A failing answers request leaves question indexing intact: three cases\n(503, 429, unparseable body).\n- The mapper unit test covers the HTML body stripped to text, a row with\nonly `bodyMarkdown`, and missing, empty, non-numeric and null ids.\n- The roadmap row is updated.\n\n## Screenshots / Output\n\nNone.\n\n## Notes for Reviewers\n\n- **Not assigned yet.** I commented on the issue before starting, as\nCONTRIBUTING asks, and have had no reply. If someone else should have\nthis, close it and I won't mind.\n- **Test file split.** The issue says to add the answer cases to\n`stackoverflow-sync-fake-server.test.ts`. That took the file to 549\nlines and `audit:file-size` caps growth at 500. So the answer cases are\nin `stackoverflow-answers-sync-fake-server.test.ts` and the fake server\nmoved to `test/helpers/stackoverflow-fake-server.ts`, shared by both.\nThe nine existing question cases are unchanged.\n- **`pagesize` spelling.** The SDK names the parameter `pageSize`. The\nexisting question request here sends `pagesize`, so I matched it. I\ndon't know if the live API is case-sensitive.\n- **Choices that are mine and easy to change:** the bound of 40; one\npage per question sorted by score, so a question with more than 100\nanswers has its top 100 indexed; skipping deleted answers; ending the\npass on a non-404 failure; the title `Answer: <question title>`.\n- **At the limit the sync waits.** `connectorFetch` awaits\n`rateLimiter.acquire`, which sleeps until a token is free, so a sync\nthat uses all 60 requests takes about a minute. I read that in the code\nand did not time a full-size sync.\n- **Limits:** the rotation is by position in each sync's list, so when\nnew answered questions arrive an answer can be fetched twice or wait one\nround longer. An answer deleted after it was indexed is not removed. The\ngraph edge from an answer to its question (the stretch goal) is not\nbuilt, and neither is the optional docs follow-up in nimbus-mcp-servers.\n- **`index-lane-census.json` is not regenerated here.** Regenerating it\non unmodified `main` already changes about 3,600 lines on my machine, so\nI left the committed copy alone. `audit:lane-census` passes with it.\n- **One question:** I put answers in `LOCAL_ONLY_PROSE_TYPES`. Is that\nthe call you want, or should they follow `stackoverflow:question` and\nstay in neither set?\n\nAI use: I worked on this with Claude Code. It helped me read the code\nand write the mapper, the sync change, the tests and this description.\nEvery output above comes from a real run on my machine.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Stack Overflow for Teams sync now indexes answers alongside questions,\nincluding answer content and metadata.\n* Answer syncing resumes across later syncs, with a limit of 40 answer\nrequests per sync.\n* **Bug Fixes**\n* Answer-fetch failures no longer prevent question indexing. Missing\nanswers are skipped, and other failures can be retried in a later sync.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Asaf <asafgolombek@gmail.com>",
-          "timestamp": "2026-11-25T07:16:16Z",
-          "tree_id": "1c39b501a4459797e10404f2b219caef40e8d8de",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1f505e6a2a434b13555c0cbb74a859e80c20f6d8"
-        },
-        "date": 1795591446109,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 180.47753329999796,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 181.59213280000077,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 215.08214970000117,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2446b0ef05728383149fda17ef818fede03080ec",
+          "message": "fix(gateway): link deployments to a service whose settings say production (#2839)\n\nWith `deploy_environments = [\"production\"]` in `[ci.service.<id>]` or `[metrics.dora.<id>]`, no deployment was ever linked to that service in the graph. `metrics/service-identity.ts` turned the deployment's `production` into `prod` and then looked for `prod` in the settings, which say `production`.\n\nWhat did not work because of it, for a service with that setting:\n- a watcher for failed deployments of that service (`filter.affectedService`) never fired;\n- an incident or alert was not linked to the deployment before it.\n\nNow the alias is applied to both sides. Settings that say `prod` (the default) behave as before. The DORA metrics compare the names as written in SQL and do not go through this code, so they do not change.\n\n**Found** in a test installation of 12.25.1, while testing watchers: the watcher over all failed deployments fired, the one for the service did not.\n\n**Checked**\n- New test, red before the change (2 of 3 cases), green after; both the `nimbus_service_id` and the repository path.\n- Tests of metrics, deployment, automation, incident, graph and security-invariants, `preflight:fast`, `typecheck:tests`.\n- For real with a gateway from source on that installation: `nimbus index regraph` linked 6 old deployments, and the watcher fired for the next failed one.\n\n**Who must act:** whoever has `production` in `deploy_environments` runs `nimbus index regraph` once, to link deployments that are already in the index.\n\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T08:05:00+02:00",
+          "tree_id": "5aad65e2bea33637101856692485853d28f0114c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2446b0ef05728383149fda17ef818fede03080ec"
+        },
+        "date": 1798525064644,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 202.52145939999446,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 202.92526129999388,
             "unit": "ms"
           }
         ]
