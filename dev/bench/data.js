@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798509673757,
+  "lastUpdate": 1798510966589,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5b1a3b3de1144b28c9d1a768b9239cd003788123",
-          "message": "docs: the org-wide dependency sweep is complete (#2143)\n\nTicks the carried-in S4 row **Org-wide dependency sweep** (owner ruling\nOR-S4-DEPS), the last S4 item the ruling named, and adds the dated\nCHANGELOG entry.\n\nAll seven repositories moved in the ruling's order, one PR each, each\ngreen before the next: nimbus-sdk #299, nimbus-client #97, nimbus-mcp\n#22, nimbus-mcp-servers #94 (released as connectors 0.17.1), this\nrepository #2140, nimbus-vscode #133 and nimbus-web-clipper #137. The\nrow records what was held back and why, and three things found along the\nway (the `@mastra/mcp` 2.10 `__proto__` listing change, the Bun 1.4\nWindows working-directory lookup, and the pre-existing nimbus-vscode\n`test:ui` failure).\n\nDocs only. CLAUDE.md and GEMINI.md carry no sweep claim, so they are\nunchanged. `audit:status-drift` and `audit:doc-refs` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T19:38:51Z",
-          "tree_id": "18a27b6cc5c27205c174db97c0696b1ea6cd8717",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5b1a3b3de1144b28c9d1a768b9239cd003788123"
-        },
-        "date": 1795549623053,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.91389834999754,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 182.18363294999872,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 311.567019299998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa55a0b8899c800227a8bbca11b0ab2cd47a1699",
+          "message": "fix(cli): terminal app and share inbox flaws from testing 12.25.0 (#2826)\n\nFour flaws found while testing the terminal app of 12.25.0 in a hidden terminal.\n\n- **An answer printed twice.** `nimbus repl`, which `nimbus tui` also uses in a window of few lines, printed the answer while it streamed and then the whole reply again. It now prints the reply only when nothing was streamed, and ends the last line of a stream.\n- **A lost answer without a word.** When the gateway stopped in the middle of an answer, `nimbus tui` ended the text and said nothing about it. It now adds \"(stopped: the gateway disconnected before this was finished)\". With nothing running it adds nothing.\n- **Underscores shown as text.** The line `_Status in the index: …_` was shown with its underscores. A pair of single underscores around whole words is now italic; `my_file_name`, `__init__` and addresses stay as written.\n- **`nimbus share inbox` said `undefined`** where the kind belongs: it read a field that the gateway does not send. It now reads the kind from the share.\n\n**Tests:** each fix has one, and the program built from this branch was tried in a hidden terminal against a real gateway and a local model. 374 tests of the touched parts and `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n  * The terminal interface now reports when an answer is stopped.\n  * Single-underscore text is rendered in italics.\n  * The share inbox identifies each item as a recipe or transcript.\n\n* **Bug Fixes**\n  * Streamed replies in the REPL appear once, with a newline when needed.\n  * The terminal interface no longer adds a stopped-answer message when disconnecting while idle.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+          "timestamp": "2026-12-29T02:16:07Z",
+          "tree_id": "23fc8dcf5efc96f473c8aeeeb54f8bcbe9bc653d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/aa55a0b8899c800227a8bbca11b0ab2cd47a1699"
+        },
+        "date": 1798510961762,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.77264605000073,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 205.97961860000288,
             "unit": "ms"
           }
         ]
