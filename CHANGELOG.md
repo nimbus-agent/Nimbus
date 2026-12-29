@@ -2,6 +2,21 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.25.1](https://github.com/nimbus-agent/Nimbus/compare/v12.25.0...v12.25.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ci:** cover all pinned libvips platforms in JS license audit ([#2789](https://github.com/nimbus-agent/Nimbus/issues/2789)) ([2f9b548](https://github.com/nimbus-agent/Nimbus/commit/2f9b5487702a07adfa593dabfb8b398314e9cb25))
+* **cli:** require Bun 1.4 in both source installation checks ([#2749](https://github.com/nimbus-agent/Nimbus/issues/2749)) ([2956879](https://github.com/nimbus-agent/Nimbus/commit/2956879745334afff2f14486cc39745ba8f5f5a6))
+* **cli:** the help of one sign-in shows how to sign in again ([#2819](https://github.com/nimbus-agent/Nimbus/issues/2819)) ([7233062](https://github.com/nimbus-agent/Nimbus/commit/72330624c280d51dfc35551fa03eea82278a1f60))
+* **connectors:** a Google Cloud sign-in always ends with a project ([#2817](https://github.com/nimbus-agent/Nimbus/issues/2817)) ([4aab077](https://github.com/nimbus-agent/Nimbus/commit/4aab077373b8698f3d21179d543fb02dda34468b))
+* **connectors:** Outlook reads the inbox, and a sign-in without permission says so ([#2815](https://github.com/nimbus-agent/Nimbus/issues/2815)) ([47aeeb7](https://github.com/nimbus-agent/Nimbus/commit/47aeeb73cfd2c3abdd8157e88646dfb7ddd4942f))
+* **deps:** a package.json has one path on Windows too ([#2805](https://github.com/nimbus-agent/Nimbus/issues/2805)) ([725e87e](https://github.com/nimbus-agent/Nimbus/commit/725e87ec3b2e738809beb7106f8760b68308209c))
+* five small fixes from testing 12.25.0 ([#2823](https://github.com/nimbus-agent/Nimbus/issues/2823)) ([606a7e1](https://github.com/nimbus-agent/Nimbus/commit/606a7e1a859d37a1d92dd67126441734d61db8f8))
+* **ui:** call each connector by its name, not by its id ([#2821](https://github.com/nimbus-agent/Nimbus/issues/2821)) ([6bd6010](https://github.com/nimbus-agent/Nimbus/commit/6bd60102bc1b891c6c8f9edea621fcac1b7ba94c))
+* **ui:** readable in light mode, and Approvals in the tray menu ([#2818](https://github.com/nimbus-agent/Nimbus/issues/2818)) ([ecf1ca9](https://github.com/nimbus-agent/Nimbus/commit/ecf1ca903c365ee226cfce195d039ecb82713ffb))
+
 ## [12.25.0](https://github.com/nimbus-agent/Nimbus/compare/v12.24.0...v12.25.0) (2026-12-28)
 
 
