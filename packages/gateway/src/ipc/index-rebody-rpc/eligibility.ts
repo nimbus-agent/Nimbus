@@ -65,146 +65,75 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
 ];
 
 /**
- * Services whose connector passes `body:` (the declared-full variant of
- * `IndexedItemBodyInput` in `item-store.ts`) for EVERY item it writes, today.
- * `bodyComplete` there is `declaredFull && raw.length <= cap ? 1 : 0` —
- * `declaredFull` is `row.body !== undefined` — so re-fetching via `rebody`
- * can flip `body_complete` to 1 ONLY for a service listed here.
+ * Item types (`service:type`, same convention as `embedding/routing.ts`) whose writer passes
+ * `body:` (the declared-full variant of `IndexedItemBodyInput` in `item-store.ts`), including
+ * conditional `...bodyInput` spreads whose non-empty branch passes `{ body }`.
+ * `bodyComplete` is `declaredFull && raw.length <= cap ? 1 : 0` — so re-fetching via `rebody`
+ * can flip `body_complete` to 1 ONLY for an item type listed here.
  *
- * Everything absent from this set is treated as cannot-improve BY DESIGN.
- * This is the inverse of an earlier version of this constant
- * (`REBODY_CANNOT_IMPROVE_SERVICES`, an exception list of 3 names), which was
- * wrong by construction: as of 2026-08-02, 74 files under
- * `packages/gateway/src/connectors/` call `upsertIndexedItem`/
- * `upsertIndexedItemForSync`, and only the ~13 services listed below (as of
- * 2026-08-04) have been migrated to pass `body:` — every other connector is
- * therefore permanently `body_complete = 0`, which an exception list of 3
- * grossly undercounted. An inclusion list is correct by construction instead: an
- * unknown or newly-added connector defaults to cannot-improve — an
- * over-cautious warning, never a false promise — until it is deliberately
- * added here in the same change that migrates its sync handler.
+ * Everything absent from this set defaults to cannot-improve BY DESIGN (an inclusion list gives an
+ * over-cautious warning for a newly-added connector rather than a false promise). Keeping the list
+ * per item type avoids both failure modes of a service-level list: a service that adds a
+ * preview-only item type (`outlook:event`, `jira:alert`) no longer hides those rows forever, and
+ * a mixed service (`google_drive:doc` vs `google_drive:file`, `zoom:transcript` vs `zoom:meeting`)
+ * is reported accurately without excluding its full-body types.
  *
- * Verify membership with:
+ * Rows of the service `nimbus` (web clips, saved briefs) are made on this computer. No connector can
+ * fetch them again, so none of their types is listed.
  *
- *   grep -rln "body:" packages/gateway/src/connectors/ --include=*.ts | grep -v "\.test\."
- *
- * then read each hit — do NOT trust the grep alone, for four reasons found
- * while building this list:
- *
- *   1. Most connectors build their upsert row via a shared
- *      `<name>-mapping.ts` file. The generic `MappedRow<S, T>` type in
- *      `mapped-row.ts` hardcodes `bodyPreview: string` — every connector
- *      using it (51 of the 68 `*-mapping.ts` files, as of 2026-08-02) is
- *      structurally bodyPreview-only no matter what unrelated `body:` matches
- *      turn up elsewhere in the same file (an HTTP request `body:
- *      JSON.stringify(...)`, a `body: unknown` function parameter, etc.). A
- *      handful of connectors (`snyk-issue-mapping.ts`,
- *      `zoom-transcript-mapping.ts`) define their OWN row type with
- *      `body: string` in place of `bodyPreview: string` — those are the real
- *      migrated ones. Check the row TYPE the mapper returns, not grep noise.
- *   2. Object-shorthand (`{ bodyPreview }`, no colon — e.g.
- *      `dagster-job-mapping.ts`) does not match a plain `"bodyPreview:"` or
- *      `"body:"` grep. Check the row's field LIST, not just colon-suffixed
- *      keys.
- *   3. A service can have MULTIPLE item types with DIFFERENT completeness.
- *      `zoom` migrated `zoom:transcript` (`zoom-transcript-mapping.ts`,
- *      `body:`) but NOT `zoom:meeting` (`zoom-meeting-mapping.ts`,
- *      `bodyPreview:`). The locally-generated `service: "nimbus"` bucket has
- *      migrated `web_clip` (`clips/clip-ingest.ts`) and `research_brief`
- *      (`briefs/brief-save.ts`) but NOT `glossary_term`
- *      (`glossary/glossary-project.ts`, `bodyPreview:`). `rebody`'s pending
- *      map is grouped by SERVICE only (see `computePendingByService`), not by
- *      `(service, type)`, so a mixed service cannot be safely marked
- *      improvable at that granularity — `zoom` and `nimbus` are deliberately
- *      EXCLUDED here (the safe direction) until/unless the pending grouping
- *      is made type-aware.
- *   4. The declared-full field itself can be object-shorthand, which drops it
- *      from the grep's RESULT SET entirely rather than just miscategorizing
- *      it within a hit — the failure mode is silent omission, not a
- *      misleading match. `_lib/gmail/api.ts` (`body,`) and `outlook-sync.ts`
- *      (`{ body }` inside the `bodyInput` ternary) both write a real,
- *      declared-full body and neither contains the literal substring
- *      `"body:"` anywhere in the file — `grep -rln "body:"
- *      packages/gateway/src/connectors/` does not even list them as
- *      candidates. Gmail and Outlook were found and added on 2026-08-04 by
- *      reading the connector, not by trusting an empty grep result.
- *
- * Membership verified 2026-08-04 — every item-writing code path for each of
- * these services passes `body:`:
- *
- *   bitbucket   bitbucket-sync.ts:137        body: plainTextFromHtml(desc)
- *   confluence  confluence-sync.ts:150       body: text (declared-full branch of the bodyInput ternary)
- *   discord     discord-sync.ts:126          body: full
- *   github      github-sync/pr-row.ts,       body: body ?? "" (pr AND issue — both checked)
- *               github-sync/issue-row.ts
- *   gmail       _lib/gmail/api.ts:168        body (declared-full branch of the bodyInput ternary)
- *   jira        jira-sync.ts:268             body: d.bodyPrev
- *   linear      linear-sync.ts:175           body: desc ?? ""
- *   notion      notion-sync.ts:245           body: fetched.text
- *   obsidian    obsidian-sync.ts:78          body: note.body
- *   outlook     outlook-sync.ts:74           body: text (declared-full branch of the bodyInput ternary,
- *                                            mirroring confluence — `body === ""` falls back to
- *                                            `{ bodyPreview: preview }` instead of a hardcoded `""`)
- *   slack       slack-sync.ts:282            body: full
- *   snyk        snyk-issue-mapping.ts:117    body: description
- *   teams       _lib/teams/api.ts:88         body: full
- *
- * (`obsidian` corrected from :75 to :78 on 2026-08-04 — `e07264f9` inserted a
- * three-line comment above `upsertNote` explaining why it now routes through
- * `upsertIndexedItemForSync`, shifting the `body:` line without changing the
- * expression. Re-verifying every row, not just the two being added, is what
- * caught it — a grep alone would not have, since `body: note.body` still
- * matches; only opening the file and counting lines does.
- *
- * `gmail` corrected from :181 — an unrelated `resolvePersonForSync` spread —
- * to :168, and its description from "shorthand; unconditional, not a ternary
- * branch" to "declared-full branch of the bodyInput ternary": the final fix
- * wave introduced the `body === "" ? { bodyPreview: snippet } : { body }`
- * ternary and this citation was never updated to match. `outlook` had drifted
- * the same way, from :74 to a stale :66 (a comment line, not code) — found by
- * re-verifying every row while fixing gmail's, the exact discipline the
- * obsidian correction above already established.)
- *
- * Add an entry only when you migrate a connector's LAST remaining
- * bodyPreview-only item type to pass `body:` — not when only some of its
- * item types are migrated (see `zoom` / `nimbus` above for why a partial
- * migration must NOT be added).
- *
- * `bitbucket` deliberately stays in this set even though `bitbucket:pr` is
- * NOT in `PROSE_HEAVY_TYPES` (bitbucket-sync.ts emits only `type: "pr"`;
- * `PROSE_HEAVY_TYPES` lists `bitbucket:issue`, which nothing emits) and so is
- * capped at `BODY_MAX_DEFAULT` (512), not the 16 KiB prose cap. That caps how
- * MUCH of a long PR description completes, but membership here is about
- * whether `body_complete` can EVER reach 1, not whether every item does: a
- * PR body of <= 512 chars — a large share of real PRs, many with a one-line
- * or empty description — still satisfies `declaredFull && raw.length <= cap`
- * and flips 0 -> 1 on `rebody`. A shorter cap does not disqualify a
- * connector; ZERO declared-full call sites does — the reason Notion and
- * Confluence were excluded until 2026-08-03, and Gmail and Outlook until
- * 2026-08-04. Do not conflate "inert" in the CHANGELOG/roadmap (did not get
- * the 16 KiB prose-cap lift) with "cannot complete" — they are different
- * claims.
+ * Drift between this set and the actual writers under `packages/gateway/src` is enforced by the
+ * AST check in `packages/gateway/src/ipc/index-rebody-rpc.eligibility.test.ts`.
  */
-export const REBODY_IMPROVABLE_SERVICES: ReadonlySet<string> = new Set([
-  "bitbucket",
-  "confluence",
-  "discord",
-  "github",
-  "gmail",
-  "jira",
-  "linear",
-  "monday",
-  "notion",
-  "obsidian",
-  "outlook",
-  "slack",
-  "snyk",
-  "teams",
+export const REBODY_IMPROVABLE_TYPES: ReadonlySet<string> = new Set([
+  "bitbucket:pr",
+  "bitbucket:review_comment",
+  "bitbucket:reviewer_state",
+  "confluence:page",
+  "discord:message",
+  "firehydrant:response_incident",
+  "github:issue",
+  "github:pr",
+  "github:review",
+  "github:review_comment",
+  "gitlab:review_comment",
+  "gitlab:reviewer_state",
+  "gmail:email",
+  "google_drive:doc",
+  "jira:issue",
+  "linear:issue",
+  "linear:project",
+  "monday:issue",
+  "notion:page",
+  "obsidian:obsidian_note",
+  "outlook:email",
+  "sentry:error_issue",
+  "slack:message",
+  "snyk:vulnerability",
+  "stackoverflow:answer",
+  "teams:message",
+  "trivy:finding",
+  "zoom:transcript",
+  "zotero:note",
 ]);
 
-/** Services in `pending` that are NOT in `REBODY_IMPROVABLE_SERVICES`, sorted. */
-export function cannotImproveAmong(pending: Record<string, number>): string[] {
-  return Object.keys(pending)
-    .filter((service) => !REBODY_IMPROVABLE_SERVICES.has(service))
-    .sort((a, b) => a.localeCompare(b));
+/** Services that have at least one improvable item type in `REBODY_IMPROVABLE_TYPES`. */
+const IMPROVABLE_SERVICES: ReadonlySet<string> = new Set(
+  [...REBODY_IMPROVABLE_TYPES].map((entry) => entry.slice(0, entry.indexOf(":"))),
+);
+
+/**
+ * Entries in `pendingByType` (keyed by `service:type`) that `rebody` cannot improve, sorted.
+ * When a whole service has no improvable item types, the service name alone is returned once
+ * (`figma`). When only some of its types cannot be improved, each such `service:type` is returned
+ * (`outlook:event`).
+ */
+export function cannotImproveAmong(pendingByType: Record<string, number>): string[] {
+  const out = new Set<string>();
+  for (const key of Object.keys(pendingByType)) {
+    if (REBODY_IMPROVABLE_TYPES.has(key)) continue;
+    const sep = key.indexOf(":");
+    const service = sep === -1 ? key : key.slice(0, sep);
+    out.add(IMPROVABLE_SERVICES.has(service) ? key : service);
+  }
+  return [...out].sort((a, b) => a.localeCompare(b));
 }
