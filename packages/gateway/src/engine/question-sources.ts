@@ -96,8 +96,11 @@ const VERB_FOR_PLACE = new RegExp(
 const VERB_BEFORE = /\b(?:please\s+)?(?:use|using|search|check|read|look)\s+$/i;
 const PLACE_BEFORE = /\b(?:on|in|from|at)\s+(?:(?:the|our|my)\s+)?$/i;
 /** "Which open or in progress Jira tickets ...": what stands before the source, and right after it. */
-const LIST_BEFORE =
-  /^\s*(?:please\s+)?(?:which|what|how many|list|show(?: me)?|give me|find|are there)\s+(?:(?:all|any|the|my|our|of|or|and|open|closed|merged|in[\s-]+progress)\s+){0,6}$/i;
+const LIST_OPENING =
+  /^\s*(?:please\s+)?(?:which|what|how many|list|show(?: me)?|give me|find|are there)\s/i;
+const LIST_WORDS: ReadonlySet<string> = new Set(
+  "all any the my our of or and open closed merged in progress in-progress".split(" "),
+);
 const ITEMS_AFTER = /^\s+(?:issues|tickets|bugs|prs|pull requests|mrs|merge requests)\b/i;
 const TIED = /^(?:,|&|(?:, ?)?(?:and|or))(?: (?:on|in|from|at))?$/i;
 
@@ -130,7 +133,10 @@ type Group = {
 
 /** Whether the text starts by asking for the items of one source in one state. */
 function asksForItems(text: string, before: string, after: string): boolean {
-  return LIST_BEFORE.test(before) && ITEMS_AFTER.test(after) && askedState(text) !== undefined;
+  const opening = LIST_OPENING.exec(before)?.[0];
+  if (opening === undefined || !ITEMS_AFTER.test(after)) return false;
+  const between = before.slice(opening.length).toLowerCase().split(/\s+/);
+  return between.every((w) => w === "" || LIST_WORDS.has(w)) && askedState(text) !== undefined;
 }
 
 /** The mentions as limits: tied ones together, and only those that `only` or a place word makes one. */

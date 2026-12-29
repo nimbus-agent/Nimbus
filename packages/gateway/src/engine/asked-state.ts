@@ -9,15 +9,18 @@ import { maskQuoted } from "./quoted-text.ts";
  */
 export type AskedState = "open" | "in progress" | "closed" | "merged";
 
-const STATE_WORD =
-  /(?<![\w/.-])(open|in[\s-]+progress(?!\s+(?:bar|note|report|update)s?\b)|closed|merged)(?![\w/-]|\.\w)/gi;
+const STATE_WORD = /(?<![\w/.-])(open|in[\s-]+progress|closed|merged)(?![\w/-]|\.\w)/gi;
+/** "In progress reports" are reports. */
+const REPORT_AFTER = /^\s+(?:bar|note|report|update)s?\b/i;
 
 /** What turns a state round, with at most two words between: "not yet merged", "except the closed". */
 const NEGATED =
   /(?:\b(?:not|never|no longer|without|except|excluding|exclude|besides|other than|ignore|ignoring)|n't)\s+(?:[\w']+\s+){0,2}$/i;
 
 function stateWords(question: string): RegExpExecArray[] {
-  return [...maskQuoted(question).matchAll(STATE_WORD)];
+  return [...maskQuoted(question).matchAll(STATE_WORD)].filter(
+    (m) => !(/progress$/i.test(m[0]) && REPORT_AFTER.test(m.input.slice(m.index + m[0].length))),
+  );
 }
 
 /** Whether the question leaves a state out ("which are not closed?"): no list or count here answers that. */
