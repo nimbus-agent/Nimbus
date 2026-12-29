@@ -8,6 +8,7 @@ import {
   advanceEpisodes,
   CONTINUE_MS,
   type Episode,
+  POINT_EVERY_MS,
   type StoredEpisode,
 } from "./alert-episodes.ts";
 import { capNewEpisodes } from "./alert-item.ts";
@@ -47,9 +48,16 @@ export function cursorOf(
  * anybody can tell, however long ago that was: it fires since then.
  */
 function seriesOf(a: FiringAlert, open: ReadonlyMap<string, StoredEpisode>, nowMs: number) {
-  const saysMore = a.sinceKnown || a.series.points.length > 1;
-  const before = saysMore ? undefined : open.get(a.keyHash);
+  const before = a.sinceKnown ? undefined : open.get(a.keyHash);
   if (before === undefined) return a.series;
+  const [first, second] = a.series.points;
+  if (first !== undefined && second !== undefined) {
+    const between: (readonly [number, number])[] = [];
+    for (let ms = before.lastSeenAtMs; ms < first[0]; ms += POINT_EVERY_MS) {
+      between.push([ms, first[1]]);
+    }
+    return { key: a.series.key, points: [...between, ...a.series.points] };
+  }
   const [atMs, count] = a.series.points.at(-1) ?? [nowMs, 1];
   const points: AlertSeries["points"] =
     before.lastSeenAtMs < atMs

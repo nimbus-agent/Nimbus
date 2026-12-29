@@ -127,6 +127,12 @@ describe("which service a CloudWatch alarm is about", () => {
     }
   });
 
+  test("a name with several spaces, or of the longest kind, is matched as it is written", () => {
+    const long = `${"x".repeat(250)}-5xx`;
+    const cfg = service("api", { cloudwatchAlarms: ["payments  errors", long] });
+    for (const name of ["payments errors", long]) expect(alarm(name, [cfg])).toEqual(bound("api"));
+  });
+
   test("the patterns are for CloudWatch only, and other tools' names are not for it", () => {
     expect(resolved({ alert_name: "checkout-5xx" }, [API])).toEqual(UNKNOWN);
     const item = { service: "cloudwatch", type: "log_group" };

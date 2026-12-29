@@ -17,7 +17,7 @@ One `alert` item stands for one time an alarm goes off:
 - Metric alarms and composite alarms count, and only the state `ALARM`, not `INSUFFICIENT_DATA`.
 - The item begins and ends when AWS says that the alarm changed its state. An alarm that has stopped for 10 minutes is closed. If it comes back within 30 minutes, the same item opens again.
 - An alarm that begins and ends between two looks is stored too, because Nimbus reads the history of the alarms. After a pause, for example a weekend with the computer switched off, it reads up to 7 days back.
-- An alarm is muted while its actions are switched off, while another alarm suppresses them, or while an alarm mute rule names it.
+- An alarm is muted while its actions are switched off, while another alarm suppresses them, or while an alarm mute rule names it. When it ends, it stays what it was.
 
 Nimbus asks about the alarms every 2 minutes. The log groups come in pages of 50, one with each look, and a new round begins every 10 minutes. At most 500 log groups are read.
 
@@ -29,14 +29,15 @@ There is nothing to set up beside [AWS](/connectors/aws/): the connector uses th
 nimbus connector auth aws --aws-access-key <id> --aws-secret-key <key> --aws-region <region>
 ```
 
-It needs the **`aws` CLI v2** on `PATH`. If your key is limited to certain rights, it needs these:
+It needs the **`aws` CLI v2** on `PATH`. On Windows keep it up to date: an old one cannot print names with letters outside the system's own alphabet. If your key is limited to certain rights, it needs these:
 
 | Right | For |
 |---|---|
 | `cloudwatch:DescribeAlarms` | The alarms that are on now. Without it the connector is shown as failing. |
 | `cloudwatch:DescribeAlarmHistory` | When each alarm began and ended. Without it, short alarms are missed. |
 | `cloudwatch:ListAlarmMuteRules`, `cloudwatch:GetAlarmMuteRule` | Which alarms a mute rule silences. Without them, or with an older `aws` CLI, such an alarm counts as not muted. |
-| `logs:DescribeLogGroups`, `logs:DescribeLogStreams` | The log groups. |
+| `logs:DescribeLogGroups` | The log groups. Without it the connector is shown as failing. Alarms still open records then, but watchers do not look at them. |
+| `logs:DescribeLogStreams` | How many streams a log group has, and when it was last written to. |
 
 Asking every 2 minutes makes about 43,000 requests a month, and a few more while alarms are on. AWS's free tier covers 1 million CloudWatch requests a month. To ask less often:
 
@@ -73,13 +74,13 @@ nimbus incident show <alarm> --own    # give it a record of its own
 If you set `[incident] severities` yourself, that list replaces the usual one for every tool. Without `critical` in it, no CloudWatch alarm opens a record.
 
 :::caution[Watchers you already have]
-An `alert_fired` [watcher](/user-guide/watchers/) that names no service also fires for CloudWatch's alarms, linked or not. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management.
+An `alert_fired` [watcher](/user-guide/watchers/) that names no service also fires for CloudWatch's alarms, linked or not. Give it the filter `{ "service": "jira" }` to keep it to Jira Service Management. AWS makes alarms of its own for automatic scaling (`TargetTracking-…`), which go off and end in normal operation, so such a watcher can become loud.
 :::
 
 ## Limits
 
 - Only the region that is stored for AWS is read.
-- An alarm that was over, or more than a day old, when Nimbus first read CloudWatch opens no record.
+- An alarm that was over for 10 minutes, or was more than a day old, when Nimbus first read CloudWatch opens no record.
 - When more than 1,000 state changes happened since the last look, only the newest are read, and the log says so.
 - Alarms are timed by AWS, but Nimbus takes "now" from this computer's clock. If it is behind, a new alarm shows up later.
 - Nimbus does not see whether an alarm whose actions are switched on has any action.

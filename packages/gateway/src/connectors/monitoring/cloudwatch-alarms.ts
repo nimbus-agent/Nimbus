@@ -6,14 +6,17 @@ import { parseAwsReply } from "../_lib/aws-cli.ts";
 import {
   type AlertSeries,
   alertKeyHash,
-  CONTINUE_MS,
   cleanLabel,
   type MuteState,
+  POINT_EVERY_MS,
 } from "./alert-episodes.ts";
 import type { FiringAlert } from "./firing-alerts.ts";
 
-/** Near enough that two points in a row belong to one time (`CONTINUE_MS`). */
-const POINT_EVERY_MS = CONTINUE_MS - 10 * 60_000;
+/** The longest name AWS allows. */
+const MAX_NAME_CHARS = 255;
+
+/** A name as it is stored: in one line. A pattern in the settings is compared in the same form. */
+export const alarmNameLabel = (raw: string): string => cleanLabel(raw, MAX_NAME_CHARS);
 
 export type CloudwatchAlarm = {
   readonly name: string;
@@ -184,7 +187,7 @@ export function firingAlarms(input: {
     const times = firedTimes(changes, inAlarm.get(name), fromMs, nowMs);
     const [first] = times;
     if (first === undefined) continue;
-    const key = { name: cleanLabel(name), service: "", environment: "", severity: "" };
+    const key = { name: alarmNameLabel(name), service: "", environment: "", severity: "" };
     out.push({
       keyHash: alertKeyHash(key),
       sinceMs: first.fromMs,

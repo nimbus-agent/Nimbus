@@ -49,6 +49,12 @@ export class CloudwatchWorld {
   readonly warned: unknown[] = [];
   readonly #ctx: SyncContext;
 
+  readonly #syncable = createCloudwatchSyncable({
+    ensureCloudwatchMcpRunning: async () => {},
+    nowMs: () => this.nowMs,
+    runAwsCli: async (_ctx, args) => this.#answer(args),
+  });
+
   constructor() {
     this.#ctx = syncTestContext(this.db, awsVault(), "cloudwatch");
     this.#ctx.logger.warn = ((...args: unknown[]) => {
@@ -58,12 +64,7 @@ export class CloudwatchWorld {
 
   async run(nowMin: number): Promise<SyncResult> {
     this.nowMs = t(nowMin);
-    const syncable = createCloudwatchSyncable({
-      ensureCloudwatchMcpRunning: async () => {},
-      nowMs: () => this.nowMs,
-      runAwsCli: async (_ctx, args) => this.#answer(args),
-    });
-    const result = await syncable.sync(this.#ctx, this.cursor);
+    const result = await this.#syncable.sync(this.#ctx, this.cursor);
     this.cursor = result.cursor;
     return result;
   }

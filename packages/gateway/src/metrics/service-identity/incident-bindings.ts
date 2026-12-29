@@ -3,6 +3,7 @@
  * its service label, a CloudWatch alarm's name, a Sentry project, a data model.
  */
 
+import { alarmNameLabel } from "../../connectors/monitoring/cloudwatch-alarms.ts";
 import { MONITORING_SERVICES } from "../../connectors/monitoring/monitoring-services.ts";
 import type { ServiceConfig } from "../dora-config.ts";
 import { matchesStarGlob } from "../star-glob.ts";
@@ -110,7 +111,7 @@ function cloudwatchAlarmClaim(
   const key = item.metadata["alert_name"];
   if (typeof key !== "string") return null;
   const claimants = index.configs.filter((cfg) =>
-    cfg.cloudwatchAlarms.some((pattern) => matchesStarGlob(pattern, key)),
+    cfg.cloudwatchAlarms.some((pattern) => matchesStarGlob(alarmNameLabel(pattern), key)),
   );
   return claimants.length === 0
     ? null

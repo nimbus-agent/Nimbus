@@ -150,7 +150,7 @@ sources = ["pagerduty"]  # whose incident records may be pushed; [] pushes nothi
 
 ## `nimbus incident`
 
-The incident records the gateway assembled from the local index when a PagerDuty incident, a Jira Service Management Operations alert, a Sentry issue, a Monte Carlo or Bigeye item a severe alert of Prometheus, Grafana or Datadog or a linked alarm of CloudWatch was indexed. It makes **no provider call** and **uses no model**: a record is built from the index alone and rendered deterministically; nothing leaves the machine.
+The incident records the gateway assembled from the local index when a PagerDuty incident, a Jira Service Management Operations alert, a Sentry issue, a Monte Carlo or Bigeye item, a severe alert of Prometheus, Grafana or Datadog or a linked alarm of CloudWatch was indexed. It makes **no provider call** and **uses no model**: a record is built from the index alone and rendered deterministically; nothing leaves the machine.
 
 ```bash
 nimbus incident list                      # newest first

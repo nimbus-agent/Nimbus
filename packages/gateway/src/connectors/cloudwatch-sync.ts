@@ -97,11 +97,14 @@ type AlarmsPart = Pick<Progress, "marks" | "historyFromMs"> & {
 
 class AlarmReader {
   bytes = 0;
+  /** What went wrong in this run. */
+  readonly said = new Set<string>();
 
   constructor(
     private readonly ctx: SyncContext,
     private readonly runAws: RunAwsCli,
     private readonly nowMs: number,
+    private readonly saidBefore: ReadonlySet<string>,
   ) {}
 
   async #run(args: string[]): Promise<Awaited<ReturnType<RunAwsCli>>> {
@@ -110,7 +113,10 @@ class AlarmReader {
     return res;
   }
 
+  /** One line in the log, not one every two minutes. */
   #warn(message: string, why?: unknown): void {
+    this.said.add(message);
+    if (this.saidBefore.has(message)) return;
     this.ctx.logger.warn({ serviceId: SERVICE_ID, why }, `cloudwatch sync: ${message}`);
   }
 
@@ -202,7 +208,8 @@ class AlarmReader {
       const alarm = inAlarm.get(name) ?? byName.get(name);
       if (alarm === undefined) return "unknown";
       if (alarm.tellsNobody) return "yes";
-      if (!inAlarm.has(name)) return "no";
+      // It is over: what held it back while it fired may be gone.
+      if (!inAlarm.has(name)) return "unknown";
       if (rules.names.has(name)) return "yes";
       return rules.complete ? "no" : "unknown";
     };
@@ -235,6 +242,7 @@ async function attempt<T>(part: Promise<T>): Promise<T | SyncRequestFailedError>
 export function createCloudwatchSyncable(options: CloudwatchSyncableOptions): Syncable {
   const runAws = options.runAwsCli ?? awsCliJson;
   const run: RunAwsCli = (ctx, args) => runAws(ctx, [...args, ...LIMITS]);
+  let said: ReadonlySet<string> = new Set();
   return {
     serviceId: SERVICE_ID,
     defaultIntervalMs: 2 * MIN_MS,
@@ -247,7 +255,9 @@ export function createCloudwatchSyncable(options: CloudwatchSyncableOptions): Sy
       // The command line does not pass AWS's clock on.
       const nowMs = options.nowMs?.() ?? Date.now();
       const last = progressOf(cursor);
-      const alarms = await attempt(new AlarmReader(ctx, run, nowMs).read(last));
+      const reader = new AlarmReader(ctx, run, nowMs, said);
+      const alarms = await attempt(reader.read(last));
+      said = reader.said;
       const groups = areLogGroupsDue(last.groups, nowMs)
         ? await attempt(readLogGroups(run, ctx, last.groups, nowMs))
         : { place: last.groups, stored: 0, bytes: 0 };

@@ -105,6 +105,12 @@ export async function awsCredentialsExtra(
 }
 
 /**
+ * On Windows the CLI prints in the system's own encoding: a name with other letters comes out damaged, or the
+ * whole command fails.
+ */
+const OUTPUT_ENCODING = { AWS_CLI_OUTPUT_ENCODING: "UTF-8" };
+
+/**
  * Spawn `aws <args> --output json` with the resolved AWS credential env scoped
  * via `extensionProcessEnv` (invariant I1). Returns `{ ok, text }` — `ok` is the
  * exit-zero flag, `text` the captured stdout. Returns `{ ok: false, text: "" }`
@@ -132,7 +138,7 @@ export async function awsCliJson(
   // `sagemaker` spawn one of these PER INDEXED ITEM via `runAwsCliPaginatedWalk`, so the
   // unhidden version flashed dozens of windows per sync tick. See `platform/spawn-capture.ts`.
   const r = await spawnCapture(["aws", ...args, "--output", "json"], {
-    env: extensionProcessEnv({ ...cliEnvFor("aws", process.env), ...extra }),
+    env: extensionProcessEnv({ ...cliEnvFor("aws", process.env), ...OUTPUT_ENCODING, ...extra }),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...limits,
   });

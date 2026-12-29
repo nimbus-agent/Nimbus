@@ -214,6 +214,17 @@ describe("awsCliJson", () => {
     expect(calls.map((c) => c.env["AWS_PROFILE"])).toEqual(["handed-in"]);
   });
 
+  test("the command prints UTF-8: on Windows a name outside the system's alphabet made it fail", async () => {
+    const { calls } = stubSpawn(() => ({ exitCode: 0, stdout: "{}" }));
+    const ctx = syncTestContext(
+      createMemoryIndexDb(),
+      createStubVault({ "aws.profile": "p" }),
+      "aws",
+    );
+    await awsCliJson(ctx, ["cloudwatch", "describe-alarms"]);
+    expect(calls.map((c) => c.env["AWS_CLI_OUTPUT_ENCODING"])).toEqual(["UTF-8"]);
+  });
+
   test("forwards AWS_CONFIG_FILE so a non-default config the detector saw is the one the sync reads", async () => {
     const prev = process.env["AWS_CONFIG_FILE"];
     process.env["AWS_CONFIG_FILE"] = "/cfg/aws/config";

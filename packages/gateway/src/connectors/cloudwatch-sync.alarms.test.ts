@@ -77,6 +77,27 @@ describe("an alarm that goes off", () => {
     ]);
   });
 
+  test("a long name is kept whole, as AWS allows it", async () => {
+    const w = await looking();
+    const names = ["a", "b"].map((end) => `${"x".repeat(254)}${end}`);
+    w.alarms = names.map((name) => alarm([[-1, true]], { name }));
+    await w.run(0);
+    expect(seen(w).map(([name]) => name)).toEqual(names);
+  });
+
+  test("asleep for longer than seven days: one that fired all the time until then is one", async () => {
+    const w = await looking();
+    w.alarms = [
+      alarm([
+        [-1, true],
+        [6 * DAY, false],
+      ]),
+    ];
+    await w.run(0);
+    await w.run(9 * DAY);
+    expect(seen(w)).toEqual([["checkout-5xx", "closed", -1, false]]);
+  });
+
   test("asleep for longer than seven days: the last seven are read", async () => {
     const w = await looking();
     w.alarms = [
@@ -94,6 +115,8 @@ describe("an alarm that goes off", () => {
 
 describe("whether it is muted", () => {
   const muted = (w: CloudwatchWorld) => w.alerts().map((a) => a.meta["muted"]);
+  const byName = (w: CloudwatchWorld) =>
+    Object.fromEntries(w.alerts().map((a) => [a.meta["alert_name"], a.meta["muted"]]));
 
   test("its actions are off, another alarm holds them back, or a rule names it", async () => {
     const w = await looking();
@@ -105,10 +128,7 @@ describe("whether it is muted", () => {
       alarm([[-1, true]], { name: "ruled" }),
     ];
     await w.run(0);
-    const byName = Object.fromEntries(
-      w.alerts().map((a) => [a.meta["alert_name"], a.meta["muted"]]),
-    );
-    expect(byName).toEqual({ "a-off": "yes", "b-held": "yes", heard: "no", ruled: "yes" });
+    expect(byName(w)).toEqual({ "a-off": "yes", "b-held": "yes", heard: "no", ruled: "yes" });
   });
 
   test("the rules cannot be read: unknown, and what was known stays", async () => {
@@ -137,7 +157,44 @@ describe("whether it is muted", () => {
       alarm(times, { name: "b-on" }),
     ];
     await w.run(3);
-    expect(muted(w)).toEqual(["yes", "no"]);
+    expect(muted(w)).toEqual(["yes", "unknown"]);
+  });
+
+  test.each([
+    ["a rule names it", { rules: { night: ["checkout-5xx"] }, over: {} }],
+    ["another alarm holds it back", { rules: {}, over: { suppressed: true } }],
+  ])("%s: it stays muted when it ends", async (_why, { rules, over }) => {
+    const w = await looking();
+    w.rules = rules;
+    w.alarms = [alarm([[-1, true]], over)];
+    await w.run(0);
+    w.alarms = [
+      alarm([
+        [-1, true],
+        [3, false],
+      ]),
+    ];
+    const seenMuted: unknown[] = [];
+    for (const minute of [4, 6, 20]) {
+      await w.run(minute);
+      seenMuted.push(...muted(w));
+    }
+    expect(seenMuted).toEqual(["yes", "yes", "yes"]);
+    expect(w.alerts()[0]?.meta["status"]).toBe("closed");
+  });
+
+  test("the same trouble in look after look is one line in the log, and a new line when it is back", async () => {
+    const w = await looking();
+    w.alarms = [alarm([[-1, true]])];
+    const broken = (c: string) => (c === "list-alarm-mute-rules" ? FAILED : undefined);
+    w.override = broken;
+    for (const minute of [0, 2, 4]) await w.run(minute);
+    expect(w.warned).toHaveLength(1);
+    w.override = () => undefined;
+    await w.run(6);
+    w.override = broken;
+    await w.run(8);
+    expect(w.warned).toHaveLength(2);
   });
 
   test("a rule that names one that is over by now says nothing about the time it fired", async () => {
@@ -154,7 +211,7 @@ describe("whether it is muted", () => {
       ),
     ];
     await w.run(3);
-    expect(muted(w)).toEqual(["no", "no"]);
+    expect(byName(w)).toEqual({ "a-on": "no", "b-over": "unknown" });
   });
 
   test("a deleted one, and a lookup that fails: unknown, and the run goes on", async () => {
@@ -181,7 +238,7 @@ describe("whether it is muted", () => {
           [1, true],
           [2, false],
         ],
-        { name: `a${String(i)}` },
+        { name: `a${String(i)}`, actions: false },
       ),
     );
     await w.run(3);
