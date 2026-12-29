@@ -24,6 +24,7 @@ import {
   isJsonRpcError,
 } from "@nimbus-dev/client";
 import { type CliBasePaths, getCliBasePaths } from "../../paths.ts";
+import { noListenerError } from "../gateway-not-running.ts";
 import {
   computeProof,
   newNonce,
@@ -126,7 +127,11 @@ export class ProvingIpcClient extends IPCClient {
    * and never fails the connect.
    */
   override async connect(): Promise<void> {
-    await super.connect();
+    try {
+      await super.connect();
+    } catch (e) {
+      throw noListenerError(e, this.proofSocketPath, getCliBasePaths().demo === true) ?? e;
+    }
     if (this.clientKind === null) return;
     if (this.kindDeclared === undefined || this.kindGeneration !== this.transportGeneration) {
       this.kindGeneration = this.transportGeneration;

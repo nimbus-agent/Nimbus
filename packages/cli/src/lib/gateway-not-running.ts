@@ -22,3 +22,35 @@ export function gatewayNotRunningMessage(demo: boolean): string {
     ? `Gateway is not running (demo root). Start with: ${gatewayStartCommand(true)}`
     : `Gateway is not running. Start with: ${gatewayStartCommand(false)}`;
 }
+
+/**
+ * Thrown when no gateway is running: there is no `gateway.json`, or nothing listens on the socket it names. A
+ * distinct subclass (rather than a bare `Error` matched by message string) lets a caller that needs to
+ * distinguish "precondition failed" from "the call itself failed" branch on `instanceof` without a duplicated
+ * string literal to drift out of sync between this file and the catch site.
+ */
+export class GatewayNotRunningError extends Error {
+  constructor(opts: { demo?: boolean; noListenerOn?: string; cause?: unknown } = {}) {
+    const hint = gatewayNotRunningMessage(opts.demo === true);
+    super(
+      opts.noListenerOn === undefined
+        ? hint
+        : `${hint}\n  Nothing is listening on ${opts.noListenerOn}.`,
+      opts.cause === undefined ? undefined : { cause: opts.cause },
+    );
+    this.name = "GatewayNotRunningError";
+  }
+}
+
+/** No such pipe or socket file, or (Linux, macOS) the file of a gateway that is gone. */
+const NO_LISTENER_CODES: ReadonlySet<unknown> = new Set(["ENOENT", "ECONNREFUSED"]);
+
+/** The error to show for a failed connect when it failed because nothing listens there; else undefined. */
+export function noListenerError(
+  e: unknown,
+  socketPath: string,
+  demo: boolean,
+): GatewayNotRunningError | undefined {
+  if (!(e instanceof Error) || !("code" in e) || !NO_LISTENER_CODES.has(e.code)) return undefined;
+  return new GatewayNotRunningError({ demo, noListenerOn: socketPath, cause: e });
+}

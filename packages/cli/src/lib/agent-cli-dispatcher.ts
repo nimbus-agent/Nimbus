@@ -9,7 +9,7 @@ import {
 import { CliExit } from "./cli-exit.ts";
 import { declareCliClientKind } from "./declare-client-kind.ts";
 import { disconnectQuietly } from "./disconnect-quietly.ts";
-import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
+import { GatewayNotRunningError, gatewayNotRunningMessage } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
 import { registerInteractiveCliIpcHandlers } from "./interactive-ipc-handlers.ts";
 import { ProvingIpcClient } from "./ipc-proof/proving-ipc-client.ts";
@@ -53,7 +53,7 @@ export async function agentBriefClientOrExit(): Promise<{ client: IPCClient; dem
  * The connection around one agent brief: read the gateway state (exit 1 if not running), connect the
  * IPC client, ask for the brief and wait for it (`requestAgentBrief`), then hand it to `consume`.
  * `consume` runs INSIDE the connection, so whatever it prints is written before the disconnect. On
- * error: stderr + exit 2. Always disconnects in `finally`.
+ * error: stderr + exit 2, or 1 when nothing listens on the socket. Always disconnects in `finally`.
  */
 export async function withAgentBrief<B, R>(
   cmd: BriefCommand<B>,
@@ -76,7 +76,8 @@ export async function withAgentBrief<B, R>(
     // stubbed-exit tests pinned by accident for months.
     if (err instanceof CliExit) throw err;
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-    throw new CliExit(2);
+    // Nothing listens on the socket: the same state as no `gateway.json`, so the same exit code.
+    throw new CliExit(err instanceof GatewayNotRunningError ? 1 : 2);
   } finally {
     // Safe even when connect() failed: IPCClient.disconnect() guards a null socket.
     await disconnectQuietly(client);
@@ -103,8 +104,8 @@ export function runAgentCli<B extends { gaps: readonly { category: string }[] }>
  * cannot. Calls `agents.<agentName>` with `callParams` verbatim and resolves to the raw
  * `{ brief, findings }` — demo-safe commands in the Markdown only (`briefTextFor`); `findings`, the
  * `--json` output, is untouched. Same exit codes as {@link runAgentCli}: `CliExit(1)` when no
- * gateway is running, `CliExit(2)` after printing the error for any later failure, a failed
- * connect included. `opts.declareCli` declares the connection `cli` first (see
+ * gateway is running (also when nothing listens on the socket a dead one left), `CliExit(2)` after
+ * printing the error for any later failure, any other failed connect included. `opts.declareCli` declares the connection `cli` first (see
  * {@link BriefCommand}).
  */
 export function fetchAgentBrief<B>(
