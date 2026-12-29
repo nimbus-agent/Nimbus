@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798527937280,
+  "lastUpdate": 1798529109052,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b074292a20957e670ef9bc92d2e56957fa8ba443",
-          "message": "refactor(gateway): clear SonarCloud findings in the gateway core (#2158)\n\nClears the open SonarCloud findings under the gateway core directories\n(`packages/gateway/src/{connectors,ipc,engine,mcp-sink,extensions,platform,federation,security-invariants,config,toolgen,computer-use,egress,vault,share,identity,teamvault,chatops,exec,multimodal,fleet,locality,llm,policy,clips,auth,db}/`).\nThe fixes are in code. No rule was disabled, and no `NOSONAR` marker,\nexclusion or `sonar.issue.ignore` was added. Behaviour does not change.\n\n149 findings were open in scope. This PR fixes 105 in code. 30 were\naccepted on the SonarCloud board, each with an issue comment giving the\nreason. 14 are left open, with reasons below. These are counts of edits\nmatched to the issue list. The PR analysis is the real measure.\n\n## Fixed in code, by rule\n- `typescript:S5906` (29): uses `toHaveLength`, `not.toBeInstanceOf`,\n`not.toContain` and `toBeUndefined` in tests.\n- `typescript:S3776` (28): the functions are split by phase into named\nsteps called in order. This covers:\n  - config parsers: memory, lan, incident-predict\n  - run-ask's local context\n  - the decisions refresher in the scheduler mesh\n  - `assemblePlatformServices`, using a shared `userMcpNetworkNote`\n  - the connector and automation RPC dispatch\n  - JSM on-call (2) and JSM alerts\n- Slack read markers (one progress record, so a throw keeps the count),\nApple and Outlook\n  - the iCal content line\n  - the Terraform plan preview (3) and the drift readers\n- the diff's per-file lines, the dry-run predictions, the reversibility\ncheck, the enable prompt's per-write line and the CSS comment scan\n  - incident-link (two named phases)\n  - the write-dir placement rule (sub-phases in order)\n- the Obsidian folder walk, the Noise `readMessage` token step and the\nTerraform settle's show step\n- `typescript:S7763` (11): `export … from` re-exports.\n- `typescript:S6582` (11): optional chains, each checked to be\nequivalent given the operand types.\n- `typescript:S3358` (6): nested ternaries removed, using\n`codeUnitCompare` for the two code-unit sorts.\n- One or two each: S7758 (2), S7771 (2), S7778 (2), S6606 (2), S1874 (2,\nincluding `db.exec` → `db.run`, which is the same function in\n`bun:sqlite`), S7737, S7755, S1940 (NaN still marks none), S4323, S4624,\nS5843 (the DURATION regex is split into a date part and a time part that\naccept exactly the same input), S6353, S7744, S7784, and S107 on JSM\n`readSchedule`.\n\n## Duplications removed\n- `cost.*` param checks\n- the `[watcher.anomaly]` and `[watcher.chatops]` section walker (new\n`forEachKeyValueInSection`)\n- the fields shared by `ModelWritesDeps` and `AgentWritesDeps`\n- the bound-write settlers' reply helpers (new\n`engine/settle-shared.ts`)\n- the imported-forwarder write fixtures\n- the user-MCP network note in `assemble.ts` and `connector-rpc.ts`\n\nNot changed: `metrics-server.ts` and `http-server.ts`, because static\nD31 requires each listen site to call `registerListener` itself, and\n`ask-explain-types.ts`, whose twin is in `packages/cli`.\n\n## Accepted on the board (30), with reasons\nThese are recorded in `docs/structure-audit/sonarqube-rule-tuning.md`\nunder 2026-11-25.\n- 14 re-applied owner dispositions from 2026-11-10. SonarCloud's\nre-tracking on 2026-11-23 had dropped them.\n- 13 `S9382` loops that are sequential by design: a rate limiter with\none budget, a persisted ACL ledger, a redirect walk, polls, an ordered\nfixture child.\n- 2 `S3735` on Bun's `FileSink` `number | Promise<number>`.\n- 1 `S6582` that is pinned by the I28 source test.\n\n## Left open, and why\n- `S3776` on ordered security gates whose order is pinned by source\ntests: `capture-rpc.ts` `buildActDeps` (I42 pin) and `agent-writes.ts` /\n`agent-writes-user-mcp.ts` (I42/I58 enable-order pins).\n- `S3776` in files at their `audit:file-size` cap, where a phase split\nwould grow the file: `before-state.ts`, `run-ask.ts`, `agent.ts`,\n`model-write-refusals.ts`, `inline-handlers.ts` (2), `model-writes.ts`,\n`trust-store.ts` and `egress-verify.ts`.\n- `S107` and `S1788` on `lan-client.ts` `sendFederatedOverWire`. Its\ncallers are in `agents/`, which is outside this scope.\n- Any `S9382` whose line changed here, such as the `readSchedule` call,\ngets a new key at the next scan and needs the same board decision.\n\n## Tests\n- New `ipc/server/dispatchers/ops-rpcs-skip-paths.test.ts`. It covers\nthe skip paths and the error-to-RPC mapping of the update-synthesis,\ninvestigation, pre-review, status-page and cost dispatchers. These were\nthe least-covered lines of the least-covered production file in scope.\n- No existing test changed in meaning.\n\n## Verification\n- `bun run preflight:fast`: PASSED.\n- `bun run typecheck` (gateway): passes.\n- Biome: clean.\n- `bun test packages/gateway/src` on Windows: the only failures are 5\nwrite-directory tests and 1 `@mastra/mcp` accessor test, and they fail\nthe same way on `main` on this machine. The write-directory tests fail\nbecause the temp folder sits under `%LOCALAPPDATA%`. The accessor test\npasses when run alone.\n- `audit:file-size --update` lowered the baseline for the files that\nshrank.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T22:24:08Z",
-          "tree_id": "07d6c8c4e3834dd0fe1df2ed793dbf1aa7173753",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b074292a20957e670ef9bc92d2e56957fa8ba443"
-        },
-        "date": 1795646114617,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 265.1163496499994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 260.19682440000213,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 228.89905769999822,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ab489f731d231a1a4af65facb66dba6d73e503e",
+          "message": "chore: release main (#2832)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.26.0</summary>\n\n##\n[12.26.0](https://github.com/nimbus-agent/Nimbus/compare/v12.25.1...v12.26.0)\n(2026-12-29)\n\n\n### Features\n\n* **cli:** nimbus stop no longer cuts off an approved infrastructure\nchange ([#2833](https://github.com/nimbus-agent/Nimbus/issues/2833))\n([17983dd](https://github.com/nimbus-agent/Nimbus/commit/17983dd71e108115f440d321cde986865a3c670d))\n\n\n### Bug Fixes\n\n* **cli:** say that the gateway is not running after a crash\n([#2840](https://github.com/nimbus-agent/Nimbus/issues/2840))\n([705f17f](https://github.com/nimbus-agent/Nimbus/commit/705f17f8f4d534b336fc6f152482fba1b109a6cd))\n* **cli:** terminal app and share inbox flaws from testing 12.25.0\n([#2826](https://github.com/nimbus-agent/Nimbus/issues/2826))\n([aa55a0b](https://github.com/nimbus-agent/Nimbus/commit/aa55a0b8899c800227a8bbca11b0ab2cd47a1699))\n* **config:** a yes/no setting with another value is no longer ignored\nin silence ([#2842](https://github.com/nimbus-agent/Nimbus/issues/2842))\n([4e5fac0](https://github.com/nimbus-agent/Nimbus/commit/4e5fac0ffa025fcac817ea8225c63155c9f1738f))\n* **connectors:** connectors 0.40.0, without the Pulumi preview that\nnever worked here\n([#2838](https://github.com/nimbus-agent/Nimbus/issues/2838))\n([29a4395](https://github.com/nimbus-agent/Nimbus/commit/29a43952c226cee1765d6674803cdf97f20262a3))\n* **fleet:** refuse a night job that sweeps ghost or conflicts over all\nsymbols ([#2828](https://github.com/nimbus-agent/Nimbus/issues/2828))\n([1a02d90](https://github.com/nimbus-agent/Nimbus/commit/1a02d907d6a1f95aa90c803bc8748c9701b7683d))\n* **gateway:** link deployments to a service whose settings say\nproduction ([#2839](https://github.com/nimbus-agent/Nimbus/issues/2839))\n([2446b0e](https://github.com/nimbus-agent/Nimbus/commit/2446b0ef05728383149fda17ef818fede03080ec))\n* **gateway:** only the owner's own clients answer code and\ngenerated-tool prompts\n([#2834](https://github.com/nimbus-agent/Nimbus/issues/2834))\n([03e07bd](https://github.com/nimbus-agent/Nimbus/commit/03e07bd5878d6fe9a23b8918657bcc0e53ceb843))\n* **gateway:** show a refused sign-in, and refuse to delete an unknown\nservice ([#2841](https://github.com/nimbus-agent/Nimbus/issues/2841))\n([c17fabb](https://github.com/nimbus-agent/Nimbus/commit/c17fabb81f16fe575fda0874a2387713ae73c1a2))\n* **llm:** load, unload and pull local models for real\n([#2829](https://github.com/nimbus-agent/Nimbus/issues/2829))\n([41c8c05](https://github.com/nimbus-agent/Nimbus/commit/41c8c058d15bfadb8305dce18b0415ebd033553e))\n* **rebody:** classify cannotImprove per item type with AST drift guard\n([#2825](https://github.com/nimbus-agent/Nimbus/issues/2825))\n([fcf0f9a](https://github.com/nimbus-agent/Nimbus/commit/fcf0f9ae55108722fba6ebb7915463c7720749d6))\n* **ui:** offer only the watcher relation that can fire\n([#2827](https://github.com/nimbus-agent/Nimbus/issues/2827))\n([07aa609](https://github.com/nimbus-agent/Nimbus/commit/07aa6091fad6ef377c5fdc947349731b5831106c))\n* **ui:** remove \"Run with params…\", whose values no workflow step reads\n([#2835](https://github.com/nimbus-agent/Nimbus/issues/2835))\n([0e777b2](https://github.com/nimbus-agent/Nimbus/commit/0e777b29473bd18ac82121973179ea621c1f5320))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T09:18:14+02:00",
+          "tree_id": "24b7dbd5375a858ae2290d6e9e21c11ee1959ac3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7ab489f731d231a1a4af65facb66dba6d73e503e"
+        },
+        "date": 1798529104357,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.5822538000022,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.61237589999874,
             "unit": "ms"
           }
         ]
