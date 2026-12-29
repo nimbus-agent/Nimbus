@@ -180,4 +180,4 @@ test("the list matches the code", () => {
   const { fresh, stale } = judge(copies, committed);
   expect(members(fresh)).toEqual([]);
   expect(stale).toEqual([]);
-});
+}, 60_000); // reads the whole repository, which takes over 5 s on a CI machine
