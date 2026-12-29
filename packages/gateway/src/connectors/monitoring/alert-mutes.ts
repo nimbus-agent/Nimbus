@@ -177,6 +177,10 @@ export class MuteJudge {
       // An inhibition, or a silence that came later, cannot be seen any more.
       return e.previous.muted;
     }
+    return this.#bySilences(e, silences);
+  }
+
+  #bySilences(e: Episode, silences: readonly Silence[]): MuteState {
     let state: MuteState = "no";
     for (const s of silences) {
       if (this.#timeIsUp()) return "unknown";

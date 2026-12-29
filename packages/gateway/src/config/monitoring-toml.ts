@@ -11,7 +11,7 @@ export type NimbusMonitoringToml = {
   readonly serviceLabel: string;
 };
 
-const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/;
+const LABEL_NAME = /^[a-zA-Z_]\w{0,63}$/;
 
 export const DEFAULT_MONITORING_CONFIG: NimbusMonitoringToml = Object.freeze({
   serviceLabel: "service",

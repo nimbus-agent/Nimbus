@@ -161,7 +161,7 @@ function finish(d: Draft, nowMs: number): Episode {
 
 function changed(e: Episode): boolean {
   const before = e.previous;
-  return before === null || before.status !== e.status || before.lastSeenAtMs !== e.lastSeenAtMs;
+  return before?.status !== e.status || before.lastSeenAtMs !== e.lastSeenAtMs;
 }
 
 /**
