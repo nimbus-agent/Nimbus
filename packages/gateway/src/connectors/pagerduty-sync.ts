@@ -326,6 +326,18 @@ function readIncidentsPage(
   return parsed;
 }
 
+/**
+ * Honors `SyncContext.historyFloorMs` (opt-in, see `sync/types.ts`) on a COLD
+ * START only; an established cursor is more recent by construction and wins.
+ * Opted in because an attribution substrate is exactly the case the mechanism
+ * was built for — assembling a contribution brief needs more than 30 days of
+ * history, once, without permanently widening every routine sync.
+ */
+function coldFloorMs(ctx: SyncContext, now: number, depthDays: number): number {
+  const floor = ctx.historyFloorMs;
+  return floor !== undefined && Number.isFinite(floor) ? floor : now - depthDays * 86_400_000;
+}
+
 export function createPagerdutySyncable(options: PagerdutySyncableOptions): Syncable {
   const initialSyncDepthDays = 30;
   const maxPagesPerSync = Math.max(1, Math.min(100, options.maxPagesPerSync ?? 20));
@@ -337,16 +349,8 @@ export function createPagerdutySyncable(options: PagerdutySyncableOptions): Sync
     t0: number,
   ): Promise<SyncResult> => {
     const now = Date.now();
-    // Honors `SyncContext.historyFloorMs` (opt-in, see `sync/types.ts`) on a COLD
-    // START only; an established cursor is more recent by construction and wins.
-    // Opted in because an attribution substrate is exactly the case the mechanism
-    // was built for — assembling a contribution brief needs more than 30 days of
-    // history, once, without permanently widening every routine sync.
-    const coldFloorMs =
-      ctx.historyFloorMs !== undefined && Number.isFinite(ctx.historyFloorMs)
-        ? ctx.historyFloorMs
-        : now - initialSyncDepthDays * 86_400_000;
-    const since = prev?.lastUpdated ?? new Date(coldFloorMs).toISOString();
+    const since =
+      prev?.lastUpdated ?? new Date(coldFloorMs(ctx, now, initialSyncDepthDays)).toISOString();
 
     let pagesFetched = 0;
     let totalUpserted = 0;
