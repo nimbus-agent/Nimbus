@@ -9,14 +9,6 @@
       "packages/cli/src/commands/security-triage.ts#isConsentShortcut"
     ],
     [
-      "packages/cli/src/commands/agent.ts#printable",
-      "packages/cli/src/commands/cost-report-cli.ts#cleanBody"
-    ],
-    [
-      "packages/cli/src/commands/briefing.ts#cleanMarkdown",
-      "packages/cli/src/commands/incident-update.ts#cleanLines"
-    ],
-    [
       "packages/cli/src/commands/captures-format.ts#cell",
       "packages/cli/src/commands/clip.ts#truncPad"
     ],
@@ -36,10 +28,6 @@
       "packages/cli/src/lib/rpc-errors.ts#isMethodNotFound"
     ],
     [
-      "packages/cli/src/commands/extension-publish/registry-clone.ts#stripTrailingSlashes",
-      "packages/cli/src/commands/scaffold-openapi/model/servers.ts#trimTrailingSlashes"
-    ],
-    [
       "packages/cli/src/commands/extension-sponsor.ts#flagValue",
       "packages/cli/src/commands/incident-debt-format.ts#value",
       "packages/cli/src/commands/incident-format.ts#takeValue"
@@ -56,10 +44,6 @@
     [
       "packages/cli/src/commands/impact.ts#parseServiceFlag",
       "packages/cli/src/lib/parse-service-flag.ts#parseServiceFlag"
-    ],
-    [
-      "packages/cli/src/commands/incident-remediate.ts#clean",
-      "packages/cli/src/commands/incident-runbook.ts#clean"
     ],
     [
       "packages/cli/src/commands/index-cmd/flags.ts#takeFlag",

@@ -2,7 +2,7 @@ import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
-import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { stripControlCharsKeepLines } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 import { scanFlags } from "./incident-flag-scan.ts";
@@ -134,14 +134,6 @@ function parseSendArgs(f: Scanned, common: Common, sendRaw: string): UpdateArgs 
   return { ...common, mode: "send", dest, ...(from === undefined ? {} : { from }) };
 }
 
-/** Line by line, keeping the line structure. */
-function cleanLines(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((l) => stripControlChars(l))
-    .join("\n");
-}
-
 export interface UpdateSink {
   out(s: string): void;
   err(s: string): void;
@@ -214,7 +206,7 @@ async function runDraft(
     return 0;
   }
   if (a.out === undefined) {
-    sink.out(cleanLines(r.text));
+    sink.out(stripControlCharsKeepLines(r.text));
     if (note !== undefined) sink.err(note);
     if (r.version !== r.currentVersion) {
       sink.err(

@@ -1,5 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import { stripControl } from "./captures-format.ts";
+import { inputLine, oneCleanLine } from "./captures-format.ts";
 
 /**
  * `nimbus incident remediate | undo | advisory` (Phase 10 IC5a, spec § 5.5). The gateway PROPOSES; the owner
@@ -155,26 +155,16 @@ export type ProposalsReply = {
   unavailable: { kind: string; code: string; reason: string }[];
 };
 
-const clean = (s: string): string => stripControl(s).replace(/\s+/g, " ").trim();
-
-/** A tool input as `key=value` pairs: strings and numbers print plainly, anything else as JSON, all stripped. */
-function inputText(input: unknown): string {
-  if (typeof input !== "object" || input === null) return "";
-  return Object.entries(input as Record<string, unknown>)
-    .map(([k, v]) => `${clean(k)}=${clean(typeof v === "string" ? v : JSON.stringify(v))}`)
-    .join(" ");
-}
-
 function headline(p: ProposalLike): string {
   if (p.reversibility === "irreversible") {
-    const why = p.irreversibleReason === null ? "" : `: ${clean(p.irreversibleReason)}`;
+    const why = p.irreversibleReason === null ? "" : `: ${oneCleanLine(p.irreversibleReason)}`;
     return `IRREVERSIBLE${why}`;
   }
   if (p.reversibility !== "reversible") return "reversibility unknown";
   // Never plain "reversible" for a row whose undo depends on the call's own before-state (the Unleash toggle).
   return p.reversibleIf === undefined
     ? "reversible"
-    : `reversible only if ${clean(p.reversibleIf)}; otherwise IRREVERSIBLE`;
+    : `reversible only if ${oneCleanLine(p.reversibleIf)}; otherwise IRREVERSIBLE`;
 }
 
 function confidenceText(p: ProposalLike): string[] {
@@ -186,8 +176,8 @@ function confidenceText(p: ProposalLike): string[] {
   const sum =
     met.length === 0
       ? "nothing met"
-      : met.map((t) => `${clean(t.name)} ${String(t.weight)}`).join(" + ");
-  const missing = c.terms.filter((t) => !t.met).map((t) => clean(t.name));
+      : met.map((t) => `${oneCleanLine(t.name)} ${String(t.weight)}`).join(" + ");
+  const missing = c.terms.filter((t) => !t.met).map((t) => oneCleanLine(t.name));
   const notMet = missing.length === 0 ? "" : ` (not met: ${missing.join(", ")})`;
   return [`confidence ${String(c.total)} of 100 = ${sum}${notMet}`];
 }
@@ -197,9 +187,9 @@ function blastLine(b: NonNullable<NonNullable<ProposalLike["evidence"]>["blast"]
   const deps =
     b.dependents.length === 0
       ? "no dependent service declared"
-      : `${b.dependents.map(clean).join(", ")}${more} depend on it`;
-  const service = b.service === null ? "unbound" : clean(b.service);
-  const environment = b.environment === null ? "unknown" : clean(b.environment);
+      : `${b.dependents.map(oneCleanLine).join(", ")}${more} depend on it`;
+  const service = b.service === null ? "unbound" : oneCleanLine(b.service);
+  const environment = b.environment === null ? "unknown" : oneCleanLine(b.environment);
   return `blast radius: service ${service}, environment ${environment}; ${deps}; the target's current state is shown when you approve`;
 }
 
@@ -208,12 +198,13 @@ function evidenceLines(p: ProposalLike): string[] {
   if (e === null) return [];
   const out: string[] = [];
   if (e.rule !== undefined) {
-    const items = (e.items ?? []).map(clean).join(", ");
+    const items = (e.items ?? []).map(oneCleanLine).join(", ");
     const itemText = items === "" ? "" : ` (${items})`;
-    out.push(`evidence: ${clean(e.rule)}${itemText}`);
+    out.push(`evidence: ${oneCleanLine(e.rule)}${itemText}`);
   }
   if (e.blast !== undefined) out.push(blastLine(e.blast));
-  if (e.dryRun !== undefined) out.push(`dry run: ${clean(e.dryRun)}${dryRunKindText(p.dryRun)}`);
+  if (e.dryRun !== undefined)
+    out.push(`dry run: ${oneCleanLine(e.dryRun)}${dryRunKindText(p.dryRun)}`);
   return out;
 }
 
@@ -228,40 +219,44 @@ function dryRunKindText(kind: ProposalLike["dryRun"]): string {
 function undoText(p: ProposalLike): string {
   if (p.undoStatus === "undone") return ", undone";
   if (p.undoable && p.actionId !== null)
-    return `, undo it with: nimbus incident undo ${clean(p.actionId)}`;
+    return `, undo it with: nimbus incident undo ${oneCleanLine(p.actionId)}`;
   return "";
 }
 
 /** The proposals of one record as the owner reads them; the reversibility label comes FIRST on every entry. */
 export function formatProposals(r: ProposalsReply): string {
   const lines: string[] = [
-    `Incident ${clean(r.recordId)} (record version ${String(r.version)}). Advisory mode: ${r.advisory ? "ON - nothing can be run" : "off"}.`,
+    `Incident ${oneCleanLine(r.recordId)} (record version ${String(r.version)}). Advisory mode: ${r.advisory ? "ON - nothing can be run" : "off"}.`,
   ];
   const open = r.proposals.filter((p) => p.status === "proposed");
   if (open.length === 0) lines.push("", "No remediation is proposed for this record right now.");
   open.forEach((p, i) => {
     lines.push(
       "",
-      `${String(i + 1)}. [${headline(p)}] ${clean(p.kind)} - ${clean(p.toolId)} ${inputText(p.input)}  (${clean(p.id)})`,
+      `${String(i + 1)}. [${headline(p)}] ${oneCleanLine(p.kind)} - ${oneCleanLine(p.toolId)} ${inputLine(p.input)}  (${oneCleanLine(p.id)})`,
     );
     for (const l of [...confidenceText(p), ...evidenceLines(p)]) lines.push(`   ${l}`);
   });
   if (r.unavailable.length > 0) {
     lines.push("", "Not available here:");
-    for (const u of r.unavailable) lines.push(`  - ${clean(u.kind)}: ${clean(u.reason)}`);
+    for (const u of r.unavailable)
+      lines.push(`  - ${oneCleanLine(u.kind)}: ${oneCleanLine(u.reason)}`);
   }
   const past = r.proposals.filter((p) => p.status !== "proposed");
   if (past.length > 0) {
     lines.push("", "Earlier:");
     for (const p of past) {
-      const ran = p.actionId === null ? "" : `, action ${clean(p.actionId)}`;
+      const ran = p.actionId === null ? "" : `, action ${oneCleanLine(p.actionId)}`;
       lines.push(
-        `  - ${clean(p.kind)} ${clean(p.toolId)} ${inputText(p.input)} [${clean(p.status)}]${ran}${undoText(p)}`,
+        `  - ${oneCleanLine(p.kind)} ${oneCleanLine(p.toolId)} ${inputLine(p.input)} [${oneCleanLine(p.status)}]${ran}${undoText(p)}`,
       );
     }
   }
   if (open.length > 0 && !r.advisory) {
-    lines.push("", `Run one with: nimbus incident remediate ${clean(r.recordId)} --pick <n>`);
+    lines.push(
+      "",
+      `Run one with: nimbus incident remediate ${oneCleanLine(r.recordId)} --pick <n>`,
+    );
   }
   return lines.join("\n");
 }
@@ -313,8 +308,11 @@ const VERDICT_TEXT: Readonly<Record<DryRunReply["prediction"]["verdict"], string
 function beforeLines(b: DryRunReply["before"]): string[] {
   if (b.status === "no_reader")
     return ["Current state: this action has no reader, so nothing was read"];
-  if (b.status !== "ok") return [`Current state: ${b.status} (${clean(b.reason)})`];
-  const out = ["Current state:", ...b.fields.map((f) => `  ${clean(f.label)}: ${clean(f.value)}`)];
+  if (b.status !== "ok") return [`Current state: ${b.status} (${oneCleanLine(b.reason)})`];
+  const out = [
+    "Current state:",
+    ...b.fields.map((f) => `  ${oneCleanLine(f.label)}: ${oneCleanLine(f.value)}`),
+  ];
   if (b.notShown !== undefined && b.notShown > 0)
     out.push(`  (${String(b.notShown)} more not shown)`);
   return out;
@@ -323,10 +321,10 @@ function beforeLines(b: DryRunReply["before"]): string[] {
 /** A dry run as the owner reads it: what was read, what is predicted, and the fixed label. Nothing was run. */
 export function formatDryRun(chosen: ProposalLike, r: DryRunReply): string {
   return [
-    `Dry run of [${headline(chosen)}] ${clean(chosen.kind)} - ${clean(r.toolId)} ${inputText(chosen.input)}  (${clean(r.proposalId)})`,
+    `Dry run of [${headline(chosen)}] ${oneCleanLine(chosen.kind)} - ${oneCleanLine(r.toolId)} ${inputLine(chosen.input)}  (${oneCleanLine(r.proposalId)})`,
     ...beforeLines(r.before),
-    `Predicted outcome: ${VERDICT_TEXT[r.prediction.verdict] ?? "not predicted"} - ${clean(r.prediction.text)}`,
-    clean(r.label),
+    `Predicted outcome: ${VERDICT_TEXT[r.prediction.verdict] ?? "not predicted"} - ${oneCleanLine(r.prediction.text)}`,
+    oneCleanLine(r.label),
     "Nothing was run.",
   ].join("\n");
 }
@@ -371,7 +369,7 @@ async function runRemediate(
   }
   if (a.dryRun === true) return runDryRun(c, a, chosen, sink);
   sink.out(
-    `Running [${headline(chosen)}] ${clean(chosen.kind)} - ${clean(chosen.toolId)} ${inputText(chosen.input)}\n`,
+    `Running [${headline(chosen)}] ${oneCleanLine(chosen.kind)} - ${oneCleanLine(chosen.toolId)} ${inputLine(chosen.input)}\n`,
   );
   const out = await c.call<RemediateReply>("incident.remediate", {
     id: a.id,
@@ -383,13 +381,15 @@ async function runRemediate(
 /** How a run's outcome reads, for `incident remediate --pick` and `oncall pushed --remediate` alike. */
 export function reportRemediateOutcome(out: RemediateReply, sink: Sink): number {
   if (out.status === "executed") {
-    const undo = out.undoable ? ` Undo with: nimbus incident undo ${clean(out.actionId)}` : "";
-    sink.out(`Done. Action ${clean(out.actionId)}.${undo}\n`);
+    const undo = out.undoable
+      ? ` Undo with: nimbus incident undo ${oneCleanLine(out.actionId)}`
+      : "";
+    sink.out(`Done. Action ${oneCleanLine(out.actionId)}.${undo}\n`);
     // The gateway ran it but could not record it (its proposal row changed meanwhile): say so, still exit 0.
-    if (out.reason !== undefined) sink.err(`Note: ${clean(out.reason)}\n`);
+    if (out.reason !== undefined) sink.err(`Note: ${oneCleanLine(out.reason)}\n`);
     return 0;
   }
-  const why = out.nonHuman ? NON_HUMAN_NOTE : clean(out.reason ?? "no reason given");
+  const why = out.nonHuman ? NON_HUMAN_NOTE : oneCleanLine(out.reason ?? "no reason given");
   sink.err(`${out.status === "denied" ? "Not run" : "Failed"}: ${why}\n`);
   return 1;
 }
@@ -409,10 +409,10 @@ async function runUndo(
     a.actionId === undefined ? {} : { actionId: a.actionId },
   );
   if (out.status === "undone") {
-    sink.out(`Undone. Action ${clean(out.actionId)} was reversed.\n`);
+    sink.out(`Undone. Action ${oneCleanLine(out.actionId)} was reversed.\n`);
     return 0;
   }
-  const why = out.nonHuman ? NON_HUMAN_NOTE : clean(out.reason ?? "no reason given");
+  const why = out.nonHuman ? NON_HUMAN_NOTE : oneCleanLine(out.reason ?? "no reason given");
   sink.err(`${out.status === "denied" ? "Not undone" : "Undo failed"}: ${why}\n`);
   return 1;
 }

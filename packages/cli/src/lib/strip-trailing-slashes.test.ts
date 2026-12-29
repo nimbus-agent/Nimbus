@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { stripTrailingSlashes } from "./strip-trailing-slashes.ts";
+import { dropTrailingSlashes, stripTrailingSlashes } from "./strip-trailing-slashes.ts";
 
 describe("stripTrailingSlashes", () => {
   it("returns the input unchanged when it has no trailing slash", () => {
@@ -35,4 +35,8 @@ describe("stripTrailingSlashes", () => {
     expect(stripTrailingSlashes("/foo")).toBe("/foo");
     expect(stripTrailingSlashes("/")).toBe("");
   });
+});
+
+it("dropTrailingSlashes takes the run at the end and leaves white space alone", () => {
+  expect(["a//", " a/ ", "a//b", "//"].map(dropTrailingSlashes)).toEqual(["a", " a/ ", "a//b", ""]);
 });

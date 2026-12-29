@@ -1,7 +1,8 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { CliExit } from "../lib/cli-exit.ts";
-import { cleanMarkdown, runBriefingCommand, runBriefingWith } from "./briefing.ts";
+import { stripControlCharsKeepLines } from "../lib/strip-control-chars.ts";
+import { runBriefingCommand, runBriefingWith } from "./briefing.ts";
 import {
   type BriefingStatusLike,
   doctorBriefingLines,
@@ -102,7 +103,7 @@ describe("nimbus briefing", () => {
     expect(text).toContain("red title");
     expect(text).not.toContain("\x1b");
     expect(text).toContain("fired 2026-11-12 08:30 - schedule");
-    expect(cleanMarkdown("a\r\nb\x07")).toBe("a\nb");
+    expect(stripControlCharsKeepLines("a\r\nb\x07")).toBe("a\nb");
   });
 
   test("a headline-only run (no markdown) prints the headline", async () => {

@@ -1,4 +1,4 @@
-import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { stripControlChars, stripControlCharsKeepLines } from "../lib/strip-control-chars.ts";
 import {
   type CostFreshnessRow,
   costFreshnessLine,
@@ -107,8 +107,6 @@ type Channel = {
 type RenderResult = { model: Model; channels: Channel[] };
 
 const clean = (s: string): string => stripControlChars(s).slice(0, 200);
-/** A multi-line body: control characters stripped line by line, the lines kept. */
-const cleanBody = (s: string): string => s.split("\n").map(stripControlChars).join("\n");
 const money = (n: number): string => n.toFixed(2);
 const signed = (n: number): string => (n > 0 ? `+${money(n)}` : money(n));
 function pct(p: number | null): string {
@@ -181,7 +179,7 @@ function renderChannel(ch: Channel, sink: CostWhySink): boolean {
     sink.out(`not rendered: ${clean(ch.error)}\n`);
     return false;
   }
-  if (ch.body !== null) sink.out(`${cleanBody(ch.body)}\n`);
+  if (ch.body !== null) sink.out(`${stripControlCharsKeepLines(ch.body)}\n`);
   const { breakdown, topMovers } = ch.truncated;
   if (breakdown + topMovers > 0) {
     sink.out(
@@ -218,7 +216,7 @@ function renderOneBody(r: RenderResult, sink: CostWhySink): number {
     sink.err(`not rendered: ${clean(ch?.error ?? "no such channel")}\n`);
     return 1;
   }
-  sink.out(`${cleanBody(ch.body)}\n`);
+  sink.out(`${stripControlCharsKeepLines(ch.body)}\n`);
   if (ch.doorRefusal !== null) {
     sink.err(`the send door would refuse it: ${clean(ch.doorRefusal)}\n`);
     return 1;

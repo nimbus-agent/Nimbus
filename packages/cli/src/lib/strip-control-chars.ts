@@ -12,3 +12,8 @@ export function stripControlChars(s: string): string {
   }
   return out;
 }
+
+/** {@link stripControlChars} line by line: the line breaks stay, a carriage return does not. */
+export function stripControlCharsKeepLines(s: string): string {
+  return s.split("\n").map(stripControlChars).join("\n");
+}

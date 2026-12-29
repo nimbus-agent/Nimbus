@@ -438,3 +438,19 @@ export function acceptLine(
     }
   }
 }
+
+/** {@link stripControl}, which takes line breaks and tabs away, then every run of spaces as one. */
+export function oneCleanLine(s: string): string {
+  return stripControl(s).replace(/\s+/g, " ").trim();
+}
+
+/** The input of a proposed action on one line, `key=value` each; "" when it is no object. */
+export function inputLine(input: unknown): string {
+  if (typeof input !== "object" || input === null) return "";
+  return Object.entries(input as Record<string, unknown>)
+    .map(
+      ([k, v]) =>
+        `${oneCleanLine(k)}=${oneCleanLine(typeof v === "string" ? v : JSON.stringify(v))}`,
+    )
+    .join(" ");
+}

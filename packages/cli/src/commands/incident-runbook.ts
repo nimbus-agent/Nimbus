@@ -5,7 +5,7 @@ import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
-import { stripControl } from "./captures-format.ts";
+import { inputLine, oneCleanLine, stripControl } from "./captures-format.ts";
 import { TTY_REFUSAL } from "./incident-remediate.ts";
 
 /**
@@ -137,52 +137,45 @@ export type RunReplyLike = {
   resultWithheld?: boolean;
 };
 
-const clean = (s: string): string => stripControl(s).replace(/\s+/g, " ").trim();
-
-function paramsText(p: unknown): string {
-  if (typeof p !== "object" || p === null) return "";
-  return Object.entries(p as Record<string, unknown>)
-    .map(([k, v]) => `${clean(k)}=${clean(typeof v === "string" ? v : JSON.stringify(v))}`)
-    .join(" ");
-}
-
 function reversibilityLabel(r: string, reversibleIf: string | undefined): string {
   if (r === "irreversible") return "IRREVERSIBLE";
   if (r !== "reversible") return "reversibility unknown";
-  return reversibleIf === undefined ? "reversible" : `reversible only if ${clean(reversibleIf)}`;
+  return reversibleIf === undefined
+    ? "reversible"
+    : `reversible only if ${oneCleanLine(reversibleIf)}`;
 }
 
 function stepLine(s: StepLike): string {
-  const state = s.status === null ? "" : ` [${clean(s.status)}]`;
-  if (s.kind === "check") return `${String(s.n)}. check: ${clean(s.text)}${state}`;
+  const state = s.status === null ? "" : ` [${oneCleanLine(s.status)}]`;
+  if (s.kind === "check") return `${String(s.n)}. check: ${oneCleanLine(s.text)}${state}`;
   if (s.kind === "read") {
-    return `${String(s.n)}. read ${clean(s.service)} ${clean(s.tool)} ${paramsText(s.params)}${state}`;
+    return `${String(s.n)}. read ${oneCleanLine(s.service)} ${oneCleanLine(s.tool)} ${inputLine(s.params)}${state}`;
   }
   const wave = s.wave === null ? "" : `, wave ${String(s.wave)}`;
-  return `${String(s.n)}. action [${reversibilityLabel(s.reversibility, s.reversibleIf)}${wave}] ${clean(s.tool)} ${paramsText(s.params)}${state}`;
+  return `${String(s.n)}. action [${reversibilityLabel(s.reversibility, s.reversibleIf)}${wave}] ${oneCleanLine(s.tool)} ${inputLine(s.params)}${state}`;
 }
 
 /** The runbooks of one record as the owner reads them. Every text the gateway returns is stripped. */
 export function formatRunbooks(r: RunbooksReplyLike): string {
   const lines = [
-    `Incident ${clean(r.recordId)} (record version ${String(r.version)}). Advisory mode: ${r.advisory ? "ON - runbook actions are shown, not run" : "off"}.`,
+    `Incident ${oneCleanLine(r.recordId)} (record version ${String(r.version)}). Advisory mode: ${r.advisory ? "ON - runbook actions are shown, not run" : "off"}.`,
   ];
   if (r.runbooks.length === 0)
     lines.push("", "No runbook in your runbooks folder matches this record.");
   for (const rb of r.runbooks) {
     const matched = rb.matched ? "" : " (does not match this record)";
-    lines.push("", `Runbook ${clean(rb.name)}${matched} - ${clean(rb.file)}`);
-    if (rb.description !== null) lines.push(`  ${clean(rb.description)}`);
+    lines.push("", `Runbook ${oneCleanLine(rb.name)}${matched} - ${oneCleanLine(rb.file)}`);
+    if (rb.description !== null) lines.push(`  ${oneCleanLine(rb.description)}`);
     for (const s of rb.steps) lines.push(`  ${stepLine(s)}`);
   }
   if (r.errors.length > 0) {
     lines.push("", "Refused runbook files:");
-    for (const e of r.errors) lines.push(`  - ${clean(e.file)}: ${clean(e.reason)}`);
+    for (const e of r.errors) lines.push(`  - ${oneCleanLine(e.file)}: ${oneCleanLine(e.reason)}`);
   }
   if (r.runbooks.some((rb) => rb.matched)) {
     lines.push(
       "",
-      `Run a step: nimbus incident runbook ${clean(r.recordId)} --runbook <name> --step <n>; mark a check: --done <n>`,
+      `Run a step: nimbus incident runbook ${oneCleanLine(r.recordId)} --runbook <name> --step <n>; mark a check: --done <n>`,
     );
   }
   return lines.join("\n");
@@ -194,7 +187,7 @@ const NON_HUMAN_NOTE =
 function reportRun(out: RunReplyLike, sink: Sink): number {
   if (out.status === "ok") {
     sink.out(
-      `Done. Step ${String(out.step)} of ${clean(out.runbook)}, action ${clean(out.actionId)}.\n`,
+      `Done. Step ${String(out.step)} of ${oneCleanLine(out.runbook)}, action ${oneCleanLine(out.actionId)}.\n`,
     );
     if (out.kind === "read") {
       if (out.resultWithheld === true) sink.out("The result is too large to show here.\n");
@@ -202,7 +195,7 @@ function reportRun(out: RunReplyLike, sink: Sink): number {
     }
     return 0;
   }
-  const why = out.nonHuman ? NON_HUMAN_NOTE : clean(out.reason ?? "no reason given");
+  const why = out.nonHuman ? NON_HUMAN_NOTE : oneCleanLine(out.reason ?? "no reason given");
   sink.err(`${out.status === "denied" ? "Not run" : "Failed"}: ${why}\n`);
   return 1;
 }
@@ -224,7 +217,7 @@ export async function runRunbookWith(
     await declareCliClientKind(c);
     return await runbookCall(c, a, sink);
   } catch (e) {
-    return reportCallFailure(e, a.json, sink, clean);
+    return reportCallFailure(e, a.json, sink, oneCleanLine);
   }
 }
 
@@ -251,7 +244,7 @@ async function runbookCall(
     sink.out(
       a.json
         ? `${JSON.stringify(done)}\n`
-        : `Marked step ${String(a.done)} of ${clean(a.runbook)} done.\n`,
+        : `Marked step ${String(a.done)} of ${oneCleanLine(a.runbook)} done.\n`,
     );
     return 0;
   }

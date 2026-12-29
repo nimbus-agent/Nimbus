@@ -3,6 +3,7 @@
 import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { rmDirWithRetry } from "../../lib/rm-dir-with-retry.ts";
+import { dropTrailingSlashes } from "../../lib/strip-trailing-slashes.ts";
 import type { PublishArgs } from "./args.ts";
 import { git, type PublishDeps, PublishError } from "./context.ts";
 
@@ -45,15 +46,8 @@ const GITHUB_REMOTE_RE =
  * `ssh://git@github.com/<o>/<r>[.git]` and `git@github.com:<o>/<r>[.git]` all become
  * `github.com/<o>/<r>`; anything else (a local path in tests) keeps its own text. Case-insensitive.
  */
-/** A loop, not a `/+$` regex, which backtracks quadratically on a long run of slashes. */
-function stripTrailingSlashes(s: string): string {
-  let end = s.length;
-  while (end > 0 && s[end - 1] === "/") end--;
-  return s.slice(0, end);
-}
-
 export function normaliseRemoteUrl(url: string): string {
-  const trimmed = stripTrailingSlashes(url.trim().replaceAll("\\", "/")).replace(/\.git$/i, "");
+  const trimmed = dropTrailingSlashes(url.trim().replaceAll("\\", "/")).replace(/\.git$/i, "");
   const gh = GITHUB_REMOTE_RE.exec(trimmed);
   return (gh === null ? trimmed : `github.com/${gh[1]}/${gh[2]}`).toLowerCase();
 }

@@ -2,6 +2,7 @@
 
 import { isIP } from "node:net";
 import { validateAndNormalizePermissions } from "@nimbus-dev/registry-format";
+import { dropTrailingSlashes } from "../../../lib/strip-trailing-slashes.ts";
 import { own } from "../refs.ts";
 import { type Context, warn } from "./context.ts";
 
@@ -25,12 +26,6 @@ function substituteVariables(template: string, variables: unknown): string | { e
     return "";
   });
   return missing === undefined ? out : { error: `variable {${missing}} has no default` };
-}
-
-function trimTrailingSlashes(s: string): string {
-  let end = s.length;
-  while (end > 0 && s[end - 1] === "/") end--;
-  return s.slice(0, end);
 }
 
 function isLocalHostName(host: string): boolean {
@@ -83,7 +78,7 @@ function evaluateServer(server: unknown, ctx: Context): UsableServer | undefined
   const host = url.port === "" ? url.hostname : `${url.hostname}:${url.port}`;
   if (!networkEntryValid(host)) return reject(`host ${host} is not a valid hostname`);
   ctx.sawUsableServer = true;
-  return { url: `https://${url.host}${trimTrailingSlashes(url.pathname)}`, host };
+  return { url: `https://${url.host}${dropTrailingSlashes(url.pathname)}`, host };
 }
 
 /** Every server in `list` evaluated (so each bad one is warned about); the first usable one. */

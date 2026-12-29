@@ -25,7 +25,7 @@ import { planKitRemoval } from "../agent-kits/removal.ts";
 import { allKitStatuses, type KitStatus, needsAttention } from "../agent-kits/status.ts";
 import { AGENT_DOOR_BOUNDS } from "../lib/agent-door-bounds.ts";
 import { quoteForPrintedCommand } from "../lib/shell-quote.ts";
-import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { stripControlCharsKeepLines } from "../lib/strip-control-chars.ts";
 
 export const AGENT_USAGE = [
   "Usage: nimbus agent <subcommand>",
@@ -109,11 +109,6 @@ export interface AgentCmdDeps {
   readStdin(): Promise<string>;
 }
 
-/** A config file can hold anything; never let it drive the terminal. Line breaks are kept. */
-function printable(text: string): string {
-  return text.split("\n").map(stripControlChars).join("\n");
-}
-
 function planText(plan: KitPlan, removal = false): string {
   const lines = removal
     ? [`Remove the Nimbus agent kit: ${plan.kit} (${plan.scope} scope)`, ""]
@@ -125,10 +120,10 @@ function planText(plan: KitPlan, removal = false): string {
   const pending = pendingEdits(plan);
   for (const f of pending) {
     const kept = "the file as it is now is kept beside it as a .nimbus-bak-<time> copy";
-    let heading = `Change ${printable(f.path)} (${kept})`;
-    if (f.before === null) heading = `Create ${printable(f.path)}`;
-    else if (f.remove === true) heading = `Delete ${printable(f.path)} (${kept})`;
-    lines.push(heading, printable(unifiedDiff(f.before, f.after)), "");
+    let heading = `Change ${stripControlCharsKeepLines(f.path)} (${kept})`;
+    if (f.before === null) heading = `Create ${stripControlCharsKeepLines(f.path)}`;
+    else if (f.remove === true) heading = `Delete ${stripControlCharsKeepLines(f.path)} (${kept})`;
+    lines.push(heading, stripControlCharsKeepLines(unifiedDiff(f.before, f.after)), "");
   }
   if (pending.length === 0) {
     lines.push(removal ? "Nothing of this kit is installed here." : "No file needs to change.", "");
@@ -136,11 +131,11 @@ function planText(plan: KitPlan, removal = false): string {
   for (const m of plan.manual) {
     lines.push(
       `Run this yourself (${m.why}):`,
-      `  ${printable(m.argv.map((a) => quoteForPrintedCommand(a)).join(" "))}`,
+      `  ${stripControlCharsKeepLines(m.argv.map((a) => quoteForPrintedCommand(a)).join(" "))}`,
       "",
     );
   }
-  for (const n of plan.notes) lines.push(`Note: ${printable(n)}`);
+  for (const n of plan.notes) lines.push(`Note: ${stripControlCharsKeepLines(n)}`);
   if (!removal) lines.push("", AGENT_DOOR_BOUNDS, "", OUTSIDE_THE_DOOR, "");
   return lines.join("\n");
 }
@@ -177,14 +172,14 @@ async function showAskApply(
   }
   const result = await deps.apply(plan);
   for (const w of result.written) {
-    let line = `Changed ${printable(w.path)} (before: ${printable(w.backup ?? "")})`;
-    if (w.backup === undefined) line = `Created ${printable(w.path)}`;
+    let line = `Changed ${stripControlCharsKeepLines(w.path)} (before: ${stripControlCharsKeepLines(w.backup ?? "")})`;
+    if (w.backup === undefined) line = `Created ${stripControlCharsKeepLines(w.path)}`;
     else if (w.deleted === true)
-      line = `Deleted ${printable(w.path)} (before: ${printable(w.backup)})`;
+      line = `Deleted ${stripControlCharsKeepLines(w.path)} (before: ${stripControlCharsKeepLines(w.backup)})`;
     deps.out(`${line}\n`);
   }
   if (result.failure !== undefined) {
-    deps.err(`${printable(result.failure.message)}\n`);
+    deps.err(`${stripControlCharsKeepLines(result.failure.message)}\n`);
     return 1;
   }
   deps.out("Check it any time with: nimbus agent status\n");
@@ -211,19 +206,21 @@ const VERSION_PROGRAM: Partial<Record<KitId, string>> = { "claude-code": "claude
 
 function statusLines(s: KitStatus, version: string | undefined): string[] {
   if (s.unreadable !== undefined) {
-    return [`${s.kit} (${s.scope}): cannot tell: ${printable(s.unreadable)}`];
+    return [`${s.kit} (${s.scope}): cannot tell: ${stripControlCharsKeepLines(s.unreadable)}`];
   }
   if (!s.installed) return [`${s.kit} (${s.scope}): not installed`];
   const agent = version === undefined ? "" : `; agent version ${version}`;
   const lines = [`${s.kit} (${s.scope}): steering ${s.enforcement}${agent}`];
   for (const c of s.components) {
-    const where = printable(c.where);
+    const where = stripControlCharsKeepLines(c.where);
     if (c.state === "manual") {
       lines.push(
         `  ${c.component}: manual (Nimbus cannot read where this lands). Command: ${where}`,
       );
     } else if (c.state === "cannot tell") {
-      lines.push(`  ${c.component}: cannot tell  ${where} (${printable(c.reason ?? "")})`);
+      lines.push(
+        `  ${c.component}: cannot tell  ${where} (${stripControlCharsKeepLines(c.reason ?? "")})`,
+      );
     } else {
       lines.push(`  ${c.component}: ${c.state}  ${where}`);
     }
@@ -241,7 +238,9 @@ async function agentVersions(
   const entries = await Promise.all(
     kits.map(async (kit): Promise<[KitId, string] | undefined> => {
       const program = VERSION_PROGRAM[kit];
-      return program === undefined ? undefined : [kit, printable(await deps.versionOf(program))];
+      return program === undefined
+        ? undefined
+        : [kit, stripControlCharsKeepLines(await deps.versionOf(program))];
     }),
   );
   return new Map(entries.filter((e) => e !== undefined));
@@ -326,7 +325,7 @@ export async function runAgentWith(argv: string[], deps: AgentCmdDeps): Promise<
     return a.verb === "uninstall" ? await runUninstall(a, deps) : await runStatus(a, deps);
   } catch (e) {
     if (!(e instanceof KitRefusal)) throw e;
-    deps.err(`${printable(e.message)}\n`);
+    deps.err(`${stripControlCharsKeepLines(e.message)}\n`);
     return 1;
   }
 }

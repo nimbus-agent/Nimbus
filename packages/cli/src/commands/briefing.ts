@@ -1,6 +1,6 @@
 import { CliExit } from "../lib/cli-exit.ts";
 import { reportCallFailure } from "../lib/status-call.ts";
-import { stripControlChars } from "../lib/strip-control-chars.ts";
+import { stripControlChars, stripControlCharsKeepLines } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliBasePaths } from "../paths.ts";
 import {
@@ -32,16 +32,9 @@ export interface BriefingSink {
 const NO_BRIEFING_HINT =
   'No briefing yet. Run "nimbus briefing now", or enable [briefing] in nimbus.toml\n';
 
-/** Strips control characters line by line, keeping the line structure the Markdown needs. */
-export function cleanMarkdown(markdown: string): string {
-  return markdown
-    .split(/\r?\n/)
-    .map((line) => stripControlChars(line))
-    .join("\n");
-}
-
 function printRun(run: RunViewLike, sink: BriefingSink, zone?: string): void {
-  const body = run.markdown === null ? clean(run.headline) : cleanMarkdown(run.markdown);
+  const body =
+    run.markdown === null ? clean(run.headline) : stripControlCharsKeepLines(run.markdown);
   sink.out(`${body.trimEnd()}\n\n${runFooter(run, zone)}\n`);
 }
 
