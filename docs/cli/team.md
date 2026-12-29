@@ -32,10 +32,11 @@ nimbus team namespace publish incidents --type incident --service pagerduty
 
 ### `nimbus team namespace grant <ns> <peerId> <role> [--standing]`
 
-Grant a paired peer role-based access to a published namespace. `--standing` persists the grant across sessions (otherwise it is session-scoped).
+Grant a paired peer access to a published namespace; `<role>` is `viewer`, `editor` or `owner`. The grant stays until you revoke it. Without `--standing`, Nimbus asks you when the peer first queries the namespace and remembers your answer until the gateway restarts. **With `--standing`, the peer's queries are answered without asking you.**
 
 ```bash
-nimbus team namespace grant incidents peer:aabbcc reader --standing
+nimbus team namespace grant incidents peer:aabbcc viewer
+nimbus team namespace grant incidents peer:aabbcc viewer --standing   # never asks you
 ```
 
 ### `nimbus team namespace revoke <ns> <peerId>`

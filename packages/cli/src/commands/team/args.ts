@@ -51,7 +51,9 @@ function parseNamespace(rest: string[]): TeamCommand {
   if (action === "grant") {
     const [namespace, peerId, role] = [rest[1], rest[2], rest[3]];
     if (!namespace || !peerId || !role)
-      throw new Error("Usage: nimbus team namespace grant <ns> <peerId> <role> [--standing]");
+      throw new Error(
+        "Usage: nimbus team namespace grant <ns> <peerId> <viewer|editor|owner> [--standing]",
+      );
     return {
       kind: "namespaceGrant",
       namespace,
