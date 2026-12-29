@@ -1,12 +1,13 @@
 /** `writes disable <service>`: the model door, or the agent door alone. */
 
+import { isRecord } from "../../lib/json-object.ts";
 import {
   type DoorFlag,
   type Parsed,
   takeDoor,
   USER_MCP_ID,
 } from "../connector-writes-enable-args.ts";
-import { type ConnectorWritesDeps, isRecord } from "./deps.ts";
+import type { ConnectorWritesDeps } from "./deps.ts";
 import { reportError } from "./refusals.ts";
 import { DISABLE_USAGE, usage } from "./usage.ts";
 

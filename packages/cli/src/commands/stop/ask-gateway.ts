@@ -3,9 +3,10 @@
  * no signal a process could answer (`process.kill` ends it at once), and a signal cannot be refused, which
  * the gateway does while an approved infrastructure change runs.
  */
+
+import { asRecord } from "../../lib/json-object.ts";
 import { createIpcClient } from "../../lib/rpc-timeouts.ts";
 import { stripTerminalText } from "../../lib/strip-terminal-text.ts";
-import { asRecord } from "../as-record.ts";
 
 /** An approved infrastructure change, as the gateway names it. */
 export type RunningChange = { readonly what: string; readonly startedAt: number | undefined };

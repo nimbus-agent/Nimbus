@@ -1,3 +1,4 @@
+import { isRecord } from "../lib/json-object.ts";
 import { stripControl } from "./captures-format.ts";
 
 /**
@@ -24,10 +25,6 @@ const STATES: ReadonlySet<string> = new Set([
   "unknown_connector",
   "unknown",
 ]);
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === "string");

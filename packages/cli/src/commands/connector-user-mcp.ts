@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { isRecord } from "../lib/json-object.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseAddMcpArgs } from "./connector-add-mcp-args.ts";
@@ -53,14 +54,10 @@ function reportError(deps: UserMcpDeps, e: unknown): void {
   fail(deps, message, refused ? 2 : 1);
 }
 
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function renderResult(result: unknown): string {
-  if (isPlainObject(result) && Array.isArray(result["content"])) {
+  if (isRecord(result) && Array.isArray(result["content"])) {
     const texts = result["content"].flatMap((part: unknown) =>
-      isPlainObject(part) && typeof part["text"] === "string" ? [part["text"]] : [],
+      isRecord(part) && typeof part["text"] === "string" ? [part["text"]] : [],
     );
     if (texts.length > 0) {
       return texts.join("\n");
@@ -136,7 +133,7 @@ function parseCallArgs(tail: string[]): CallArgs | string {
   } catch {
     return `--input must be a JSON object\n${CALL_USAGE}`;
   }
-  if (!isPlainObject(parsed)) {
+  if (!isRecord(parsed)) {
     return `--input must be a JSON object\n${CALL_USAGE}`;
   }
   return { serviceId, tool, input: parsed, json };
@@ -168,7 +165,7 @@ export async function runConnectorCall(tail: string[], deps?: UserMcpDeps): Prom
     // An MCP tool reports its own failure IN-BAND (`isError: true`). The gateway's MCP client
     // throws on one by default, so this arrives as an RPC error (exit 1 below); if one ever
     // reaches here as a result instead, it is still a failed call, never exit 0.
-    const failed = isPlainObject(res.result) && res.result["isError"] === true;
+    const failed = isRecord(res.result) && res.result["isError"] === true;
     if (args.json) {
       d.log(JSON.stringify(res, null, 2));
     } else if (failed) {
@@ -209,7 +206,7 @@ export async function runConnectorAddMcp(
     process.exitCode = 2;
     return;
   }
-  const reply = isPlainObject(r) ? r : {};
+  const reply = isRecord(r) ? r : {};
   const serviceId = typeof reply["serviceId"] === "string" ? reply["serviceId"] : req.serviceId;
   // What was STORED, from the reply. A gateway from before write directories returns no grant
   // lists at all: the read and host lines then fall back to the request (as they always were), but

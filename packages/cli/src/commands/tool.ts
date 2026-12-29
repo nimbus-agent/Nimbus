@@ -1,6 +1,6 @@
 import { interactiveCommandDeps } from "../lib/approval-broadcast.ts";
+import { asRecord } from "../lib/json-object.ts";
 import { hasOwnerTerminal, requireOwnerTerminal } from "../lib/owner-terminal.ts";
-import { asRecord } from "./as-record.ts";
 import { handleToolApprovalBroadcast, handleToolSaveApprovalBroadcast } from "./tool/approval.ts";
 import { type ParsedToolArgs, parseToolArgs } from "./tool/args.ts";
 import {

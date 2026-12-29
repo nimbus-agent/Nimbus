@@ -13,6 +13,7 @@
  * refused, never rewritten.
  */
 import { createHash } from "node:crypto";
+import { isRecord } from "../lib/json-object.ts";
 
 /** A refusal with a fixed, owner-readable message. Nothing was changed. */
 export class KitRefusal extends Error {
@@ -199,10 +200,6 @@ export function hasBlock(text: string, kit: string, style: BlockStyle): boolean 
 
 export type JsonObject = Record<string, unknown>;
 
-export function isJsonObject(v: unknown): v is JsonObject {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 /**
  * The file as a JSON object; an absent or empty file is `{}`. A file that is not strict JSON (a
  * comment, a trailing comma) or whose top level is not an object is REFUSED: re-serialising it
@@ -218,7 +215,7 @@ export function parseJsonFile(text: string | null, path: string): JsonObject {
       `${path} is not strict JSON (a comment or a trailing comma, perhaps), so Nimbus will not rewrite it; add the entry by hand`,
     );
   }
-  if (!isJsonObject(parsed)) {
+  if (!isRecord(parsed)) {
     throw new KitRefusal(`${path} does not hold a JSON object, so Nimbus will not rewrite it`);
   }
   return parsed;
@@ -232,7 +229,7 @@ export function childObject(parent: JsonObject, key: string, path: string): Json
     parent[key] = made;
     return made;
   }
-  if (!isJsonObject(v)) {
+  if (!isRecord(v)) {
     throw new KitRefusal(`${path}: "${key}" is not an object, so Nimbus will not change it`);
   }
   return v;
@@ -284,7 +281,7 @@ export function jsonAt(text: string, keys: readonly string[]): unknown {
     return undefined;
   }
   for (const key of keys) {
-    if (!isJsonObject(at)) return undefined;
+    if (!isRecord(at)) return undefined;
     at = at[key];
   }
   return at;

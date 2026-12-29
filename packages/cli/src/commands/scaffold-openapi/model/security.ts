@@ -1,7 +1,8 @@
 /** The document's security schemes, and the credential names and env vars the used ones get. */
 
+import { isRecord } from "../../../lib/json-object.ts";
 import { credentialEnv, credentialName, fitCredentialNames } from "../names.ts";
-import { emptyObject, isObject, type Obj, own } from "../refs.ts";
+import { emptyObject, type Obj, own } from "../refs.ts";
 import type { Candidate } from "./candidates.ts";
 import { type Context, resolveIn, warn } from "./context.ts";
 import { credentialHeaderRefused } from "./headers.ts";
@@ -45,7 +46,7 @@ function classifyHttp(scheme: Obj): SupportedScheme | string {
 
 /** The supported shape of a scheme, or a short description of why it is not supported. */
 function classifyScheme(scheme: unknown): SupportedScheme | string {
-  if (!isObject(scheme)) return "not an object";
+  if (!isRecord(scheme)) return "not an object";
   const type = own(scheme, "type");
   if (type === "apiKey") return classifyApiKey(scheme);
   if (type === "http") return classifyHttp(scheme);
@@ -55,7 +56,7 @@ function classifyScheme(scheme: unknown): SupportedScheme | string {
 export function buildSchemeTable(ctx: Context): SchemeTable {
   const table: SchemeTable = { supported: new Map(), unsupported: [] };
   const schemes = own(own(ctx.doc, "components"), "securitySchemes");
-  if (!isObject(schemes)) return table;
+  if (!isRecord(schemes)) return table;
   for (const schemeName of Object.keys(schemes)) {
     const scheme = resolveIn(ctx, schemes[schemeName], `security scheme ${schemeName}`);
     const supported = classifyScheme(scheme);
@@ -78,7 +79,7 @@ export function pickScheme(c: Candidate, ctx: Context, schemes: SchemeTable): st
   if (!Array.isArray(security)) return null;
   let anonymous = false;
   for (const alternative of security) {
-    if (!isObject(alternative)) continue;
+    if (!isRecord(alternative)) continue;
     const keys = Object.keys(alternative);
     if (keys.length === 0) anonymous = true;
     const only = keys.length === 1 ? (keys[0] as string) : undefined;

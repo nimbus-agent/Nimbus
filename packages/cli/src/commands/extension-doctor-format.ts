@@ -1,3 +1,4 @@
+import { isRecord } from "../lib/json-object.ts";
 import { stripControl } from "./captures-format.ts";
 import { parseRequirementStatuses } from "./extension-requirements-format.ts";
 
@@ -5,10 +6,6 @@ import { parseRequirementStatuses } from "./extension-requirements-format.ts";
 const MAX_LISTED = 5;
 
 const NEEDS_APPROVAL = new Set(["no_grant", "grant_stale"]);
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function grantHadModelAccess(grant: unknown): boolean {
   return isRecord(grant) && grant["modelAccess"] === true;

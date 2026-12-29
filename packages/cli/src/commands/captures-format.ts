@@ -1,5 +1,7 @@
 /** Wire-shape parsing + rendering for `nimbus captures`. Every agent-supplied string is stripped. */
 
+import { requireRecord } from "../lib/json-object.ts";
+
 export interface CaptureSummaryView {
   id: string;
   kind: string;
@@ -83,13 +85,6 @@ export function stripControl(s: string): string {
   return s.replace(UNSAFE_TEXT_RE, "");
 }
 
-function rec(v: unknown, what: string): Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) {
-    throw new Error(`malformed ${what}`);
-  }
-  return v as Record<string, unknown>;
-}
-
 function str(r: Record<string, unknown>, k: string): string {
   const v = r[k];
   if (typeof v !== "string") throw new Error(`malformed field ${k}`);
@@ -103,7 +98,7 @@ function num(r: Record<string, unknown>, k: string): number {
 }
 
 export function parseSummary(v: unknown): CaptureSummaryView {
-  const r = rec(v, "capture");
+  const r = requireRecord(v, "capture");
   const label = r["clientLabel"];
   const decided = r["decidedAt"];
   return {
@@ -127,7 +122,7 @@ function strOrNull(v: unknown): string | null {
 }
 
 export function parseList(v: unknown): CaptureSummaryView[] {
-  const caps = rec(v, "captures.list result")["captures"];
+  const caps = requireRecord(v, "captures.list result")["captures"];
   if (!Array.isArray(caps)) throw new Error("malformed captures.list result");
   return caps.map(parseSummary);
 }
@@ -137,7 +132,7 @@ function parseNativeStatus(v: unknown): CaptureDetailView["nativeStatus"] {
 }
 
 export function parseDetail(v: unknown): CaptureDetailView {
-  const r = rec(v, "captures.get result");
+  const r = requireRecord(v, "captures.get result");
   const item = r["itemId"];
   const native = r["nativeRef"];
   return {
@@ -153,7 +148,7 @@ export function parseDetail(v: unknown): CaptureDetailView {
 }
 
 export function parseStatus(v: unknown): CaptureStatusView {
-  const r = rec(v, "capture.status result");
+  const r = requireRecord(v, "capture.status result");
   const kinds = r["kinds"];
   const refused = r["refusedSinceStart"];
   const reason = r["disabledReason"];

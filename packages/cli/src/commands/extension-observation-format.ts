@@ -1,3 +1,4 @@
+import { isRecord } from "../lib/json-object.ts";
 import { displayName } from "./extension-audit.ts";
 
 /** What an extension did beyond what it declared, as `extension.audit` reports it. */
@@ -7,10 +8,6 @@ export type ObservationFindingSummary = {
   kind: "refused-undeclared" | "unmatched";
   count: number;
 };
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /**
  * The per-extension findings out of an `extension.audit` result. Anything malformed, and any entry

@@ -1,7 +1,8 @@
 /** `writes status`: what is enabled for the model, what outside agents may propose, and the policy. */
 
+import { isRecord } from "../../lib/json-object.ts";
 import { stripControl } from "../captures-format.ts";
-import { type ConnectorWritesDeps, isRecord } from "./deps.ts";
+import type { ConnectorWritesDeps } from "./deps.ts";
 import { reportError } from "./refusals.ts";
 import { STATUS_USAGE, usage } from "./usage.ts";
 

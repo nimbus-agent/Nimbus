@@ -1,6 +1,6 @@
 /** Asks once for what the header names: the gateway's version and the model for questions. */
 import React from "react";
-
+import { asRecord } from "../lib/json-object.ts";
 import type { Clock } from "./clock.ts";
 import { HEADER_WAIT_MS } from "./constants.ts";
 import type { ModelName } from "./entries.ts";
@@ -14,12 +14,8 @@ interface Route {
   readonly modelName: string;
 }
 
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
 function routeOf(value: unknown): Route | undefined {
-  const { providerId, modelName } = record(value);
+  const { providerId, modelName } = asRecord(value);
   if (typeof providerId !== "string" || typeof modelName !== "string") {
     return undefined;
   }
@@ -28,16 +24,16 @@ function routeOf(value: unknown): Route | undefined {
 
 /** The route a question takes (`agent_step`): the preferred one, or the fallback when it is down. */
 export function questionRoute(status: unknown): Route | undefined {
-  const task = record(record(record(status)["decisions"])["agent_step"]);
+  const task = asRecord(asRecord(asRecord(status)["decisions"])["agent_step"]);
   return routeOf(task["isAvailable"] === false ? task["fallback"] : task);
 }
 
 /** Where `llm.status` says a route runs; a provider's name does not say it. */
 export function localityOf(status: unknown, route: Route): boolean | undefined {
-  const routes = record(status)["routes"];
+  const routes = asRecord(status)["routes"];
   const found = Array.isArray(routes)
     ? routes
-        .map(record)
+        .map(asRecord)
         .find((r) => r["providerId"] === route.providerId && r["modelName"] === route.modelName)
     : undefined;
   const local = found?.["isLocal"];
@@ -62,7 +58,7 @@ async function questionModel(
 }
 
 async function gatewayVersion(client: Client): Promise<string | undefined> {
-  const { version } = record(await client.call<unknown>("diag.getVersion"));
+  const { version } = asRecord(await client.call<unknown>("diag.getVersion"));
   return typeof version === "string" ? version : undefined;
 }
 

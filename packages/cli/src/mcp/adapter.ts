@@ -8,10 +8,10 @@ import {
 import { z } from "zod";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
+import { asRecord } from "../lib/json-object.ts";
 import { type CliBasePaths, getCliBasePaths } from "../paths.ts";
 import { NIMBUS_VERSION } from "../version.ts";
 import { INDEX_TOOL_SPECS, optString } from "./adapter/index-tools.ts";
-import { asRecord } from "./adapter/project-items.ts";
 import { AGENT_TOOL_SPECS } from "./agent-tools.ts";
 import {
   type CaptureToolSpec,

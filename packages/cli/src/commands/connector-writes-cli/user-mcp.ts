@@ -1,7 +1,8 @@
 /** `writes enable mcp_<id> --door agent|model`: approving a user MCP server's tools by exact name. */
 
+import { isRecord } from "../../lib/json-object.ts";
 import { stripControl } from "../captures-format.ts";
-import { type ConnectorWritesDeps, isRecord } from "./deps.ts";
+import type { ConnectorWritesDeps } from "./deps.ts";
 import { reportError } from "./refusals.ts";
 
 /** Hash prefixes and tool names come from the server and the reply: print neither with a control character. */

@@ -22,11 +22,6 @@ const FORBIDDEN_SEGMENTS: ReadonlySet<string> = new Set(["__proto__", "construct
 
 export type Obj = Record<string, unknown>;
 
-/** A non-null, non-array object. */
-export function isObject(value: unknown): value is Obj {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 /** `o[key]` only when `key` is an OWN property, so nothing is read through the prototype chain. */
 export function own(o: unknown, key: string): unknown {
   if (o === null || typeof o !== "object") return undefined;

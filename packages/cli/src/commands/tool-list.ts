@@ -1,5 +1,5 @@
 import { stringArrayOrEmpty } from "../lib/approval-broadcast.ts";
-import { asRecord } from "./as-record.ts";
+import { asRecord } from "../lib/json-object.ts";
 
 const list = (v: readonly string[]): string => (v.length === 0 ? "none" : v.join(", "));
 

@@ -1,6 +1,7 @@
 /** An operation's request body, input schema and description. */
 
-import { emptyObject, isObject, type Obj, own } from "../refs.ts";
+import { isRecord } from "../../../lib/json-object.ts";
+import { emptyObject, type Obj, own } from "../refs.ts";
 import { type Context, resolveIn } from "./context.ts";
 import type { RawParam } from "./params.ts";
 import type { OperationDef, ParamDef } from "./types.ts";
@@ -28,14 +29,14 @@ interface BodyShape {
 export function bodyShape(op: Obj, label: string, ctx: Context): BodyShape {
   const requestBody = resolveIn(ctx, own(op, "requestBody"), label);
   const content = own(requestBody, "content");
-  if (!isObject(content) || Object.keys(content).length === 0) {
+  if (!isRecord(content) || Object.keys(content).length === 0) {
     return { body: null, schema: undefined, required: false };
   }
   const required = own(requestBody, "required") === true;
   const json = pickJsonMediaType(Object.keys(content));
   if (json === undefined) return { body: "unsupported", schema: undefined, required };
   const schema = own(content[json], "schema");
-  return { body: "json", schema: isObject(schema) ? schema : emptyObject(), required };
+  return { body: "json", schema: isRecord(schema) ? schema : emptyObject(), required };
 }
 
 export function buildInputSchema(

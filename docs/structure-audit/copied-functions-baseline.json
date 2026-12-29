@@ -2,17 +2,6 @@
   "$comment": "Functions that stand word for word in several files. `groups` only gets shorter: share the function, then run `bun run audit:copied-functions --update`. `allowed` holds copies that must stay, each with its reason. See scripts/structure-audit/check-copied-functions.ts.",
   "groups": [
     [
-      "packages/cli/src/agent-kits/plan-files.ts#isJsonObject",
-      "packages/cli/src/commands/connector-user-mcp.ts#isPlainObject",
-      "packages/cli/src/commands/connector-writes-cli/deps.ts#isRecord",
-      "packages/cli/src/commands/eval-installed.ts#isObject",
-      "packages/cli/src/commands/explain-format/parse.ts#isRecordObj",
-      "packages/cli/src/commands/extension-doctor-format.ts#isRecord",
-      "packages/cli/src/commands/extension-observation-format.ts#isRecord",
-      "packages/cli/src/commands/extension-requirements-format.ts#isRecord",
-      "packages/cli/src/commands/guard-staged.ts#isRecord"
-    ],
-    [
       "packages/cli/src/commands/access-draft.ts#isConsentShortcut",
       "packages/cli/src/commands/approvals.ts#isConsentShortcut",
       "packages/cli/src/commands/incident-remediate.ts#isConsentShortcut",
@@ -22,20 +11,6 @@
     [
       "packages/cli/src/commands/agent.ts#printable",
       "packages/cli/src/commands/cost-report-cli.ts#cleanBody"
-    ],
-    [
-      "packages/cli/src/commands/approvals.ts#rec",
-      "packages/cli/src/commands/captures-format.ts#rec"
-    ],
-    [
-      "packages/cli/src/commands/as-record.ts#asOptionalRecord",
-      "packages/cli/src/commands/catalog.ts#asRecord",
-      "packages/cli/src/commands/doctor-core/oncall-push.ts#asRecord"
-    ],
-    [
-      "packages/cli/src/commands/as-record.ts#asRecord",
-      "packages/cli/src/commands/panic-render.ts#rec",
-      "packages/cli/src/lib/storage-lines.ts#recordOf"
     ],
     [
       "packages/cli/src/commands/briefing.ts#cleanMarkdown",
@@ -54,11 +29,6 @@
     [
       "packages/cli/src/commands/connector-user-mcp.ts#isAddMcpRejection",
       "packages/cli/src/commands/connector/remove.ts#isConnectorRemoveRejection"
-    ],
-    [
-      "packages/cli/src/commands/cost-carbon.ts#isObj",
-      "packages/cli/src/commands/scaffold-openapi/refs.ts#isObject",
-      "packages/cli/src/lib/workflow-parse.ts#isMapping"
     ],
     [
       "packages/cli/src/commands/doctor-core/rpc-check.ts#isMethodNotFound",
@@ -106,12 +76,6 @@
     [
       "packages/cli/src/commands/panic-render.ts#num",
       "packages/cli/src/commands/team-revoke-peer.ts#num"
-    ],
-    [
-      "packages/cli/src/lib/agent-brief-router.ts#envelopeOf",
-      "packages/cli/src/mcp/adapter/project-items.ts#asRecord",
-      "packages/cli/src/tui/status-data.ts#record",
-      "packages/cli/src/tui/use-header.ts#record"
     ],
     [
       "packages/cli/src/lib/publish-candidate.ts#innerField",

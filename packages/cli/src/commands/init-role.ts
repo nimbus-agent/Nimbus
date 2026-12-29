@@ -5,8 +5,8 @@
 // pack goes through the existing `nimbus pack install` path, so its approval is the one the owner
 // already knows.
 
+import { asOptionalRecord } from "../lib/json-object.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
-import { asOptionalRecord } from "./as-record.ts";
 
 export type RoleAnswer =
   | {

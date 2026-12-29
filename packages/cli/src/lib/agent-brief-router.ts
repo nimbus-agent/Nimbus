@@ -1,3 +1,5 @@
+import { asRecord } from "./json-object.ts";
+
 /** Minimal surface the router needs — structurally satisfied by IPCClient. */
 export interface BriefNotificationSource {
   onNotification(method: string, handler: (params: unknown) => void): void;
@@ -36,11 +38,6 @@ type NotificationKind = "briefReady" | "briefError";
 interface BufferedEnvelope {
   readonly env: BriefEnvelope;
   readonly kind: NotificationKind;
-}
-
-/** A notification's params as an envelope: anything that is not an object carries none of its fields. */
-function envelopeOf(params: unknown): BriefEnvelope {
-  return typeof params === "object" && params !== null ? params : {};
 }
 
 /** A wait in the unit a person reads: whole seconds as seconds, anything else exact in milliseconds. */
@@ -135,10 +132,10 @@ export class AgentBriefRouter {
     if (this.bound.has(agentName)) return;
     this.bound.add(agentName);
     this.source.onNotification(`${agentName}.briefReady`, (params: unknown) => {
-      this.route(agentName, envelopeOf(params), "briefReady");
+      this.route(agentName, asRecord(params), "briefReady");
     });
     this.source.onNotification(`${agentName}.briefError`, (params: unknown) => {
-      this.route(agentName, envelopeOf(params), "briefError");
+      this.route(agentName, asRecord(params), "briefError");
     });
   }
 

@@ -1,14 +1,12 @@
 /** `nimbus doctor` lines for on-call push and its ChatOps sink. */
 
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
+import { asOptionalRecord } from "../../lib/json-object.ts";
 
 /** The newest pushed brief's ChatOps skip reason when it was "no notify channels", else undefined. */
 function noNotifyChannelsReason(newest: unknown): string | undefined {
-  const chatops = asRecord(asRecord(asRecord(newest)?.["delivery"])?.["chatops"]);
+  const chatops = asOptionalRecord(
+    asOptionalRecord(asOptionalRecord(newest)?.["delivery"])?.["chatops"],
+  );
   const reason = chatops?.["reason"];
   return chatops?.["outcome"] === "skipped" &&
     typeof reason === "string" &&
@@ -39,7 +37,7 @@ export function doctorPrintOncallPush(
     );
     exit = 1;
   }
-  const chatops = asRecord(r.chatops);
+  const chatops = asOptionalRecord(r.chatops);
   const namespace = typeof chatops?.["namespace"] === "string" ? chatops["namespace"] : undefined;
   if (namespace !== undefined && chatops?.["posting"] === false) {
     console.log(

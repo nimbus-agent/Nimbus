@@ -1,3 +1,4 @@
+import { asOptionalRecord } from "../lib/json-object.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { tableLines } from "../lib/table.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -26,15 +27,9 @@ type CatalogView = {
 
 const USAGE = "Usage: nimbus catalog [agents|connectors] [--json]";
 
-function asRecord(v: unknown): Record<string, unknown> | undefined {
-  return v !== null && typeof v === "object" && !Array.isArray(v)
-    ? (v as Record<string, unknown>)
-    : undefined;
-}
-
 function narrow(value: unknown): CatalogView {
-  const v = asRecord(value);
-  const visibility = asRecord(v?.["visibility"]);
+  const v = asOptionalRecord(value);
+  const visibility = asOptionalRecord(v?.["visibility"]);
   const agents = v?.["agents"];
   const connectors = v?.["connectors"];
   if (
@@ -46,8 +41,8 @@ function narrow(value: unknown): CatalogView {
     throw new Error("Malformed catalog.list response");
   }
   return {
-    agents: agents.map((a) => asRecord(a) ?? {}),
-    connectors: connectors.map((c) => asRecord(c) ?? {}),
+    agents: agents.map((a) => asOptionalRecord(a) ?? {}),
+    connectors: connectors.map((c) => asOptionalRecord(c) ?? {}),
     visibility,
   };
 }

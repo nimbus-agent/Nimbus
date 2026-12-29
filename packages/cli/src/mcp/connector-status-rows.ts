@@ -1,5 +1,5 @@
-import { asOptionalRecord } from "../commands/as-record.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
+import { asOptionalRecord } from "../lib/json-object.ts";
 
 /**
  * `connector.listStatus` without the connectors nobody set up: the gateway lists every connector it

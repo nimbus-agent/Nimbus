@@ -8,6 +8,8 @@
  * `--json` alike, so a field the gateway adds later is never printed until this file names it.
  */
 
+import { asRecord } from "../lib/json-object.ts";
+
 export const PANIC_STEP_NAMES = [
   "lan_stop",
   "chatops_stop",
@@ -75,12 +77,10 @@ const STEP_LABEL: Record<PanicStepName, string> = {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const rec = (v: unknown): Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 function projectCounts(v: unknown): Record<PanicStepName, number> {
-  const r = rec(v);
+  const r = asRecord(v);
   return Object.fromEntries(PANIC_STEP_NAMES.map((s) => [s, num(r[s])])) as Record<
     PanicStepName,
     number
@@ -89,13 +89,13 @@ function projectCounts(v: unknown): Record<PanicStepName, number> {
 
 const projectPeers = (v: unknown): PanicPeer[] =>
   list(v).map((p) => {
-    const r = rec(p);
+    const r = asRecord(p);
     return { peerId: str(r["peerId"]), name: str(r["name"]), fingerprint: str(r["fingerprint"]) };
   });
 
 const projectRotation = (v: unknown): PanicRotationEntry[] =>
   list(v).map((e) => {
-    const r = rec(e);
+    const r = asRecord(e);
     return {
       source: str(r["source"]),
       service: str(r["service"]),
@@ -107,7 +107,7 @@ const projectRotation = (v: unknown): PanicRotationEntry[] =>
 const projectText = (v: unknown): string[] => list(v).filter((s) => typeof s === "string");
 
 export function projectPlan(v: unknown): PanicInventory {
-  const r = rec(v);
+  const r = asRecord(v);
   return {
     counts: projectCounts(r["counts"]),
     peers: projectPeers(r["peers"]),
@@ -118,7 +118,7 @@ export function projectPlan(v: unknown): PanicInventory {
 }
 
 function projectStep(v: unknown): PanicStepRow {
-  const r = rec(v);
+  const r = asRecord(v);
   const outcome = r["outcome"];
   const row: PanicStepRow = {
     step: str(r["step"]) as PanicStepName,
@@ -130,7 +130,7 @@ function projectStep(v: unknown): PanicStepRow {
 }
 
 export function projectRun(v: unknown): PanicResult {
-  const r = rec(v);
+  const r = asRecord(v);
   const out: PanicResult = {
     runId: str(r["runId"]),
     steps: list(r["steps"]).map(projectStep),

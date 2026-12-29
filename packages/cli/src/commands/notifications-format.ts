@@ -8,7 +8,7 @@
  * version-skewed response fails loudly here rather than printing a misleading status.
  */
 
-import { asOptionalRecord } from "./as-record.ts";
+import { asOptionalRecord } from "../lib/json-object.ts";
 
 export type NotificationsDisabledBy = "config" | "env" | "demo" | "config_error";
 

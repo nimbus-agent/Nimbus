@@ -15,6 +15,8 @@
  * Which files are looked at is whatever install would plan for that kit and scope, so a kit
  * cannot be uninstalled from a place it could not have been installed.
  */
+
+import { isRecord } from "../lib/json-object.ts";
 import {
   assertWritableTarget,
   type FileEdit,
@@ -28,7 +30,6 @@ import { CLAUDE_DENY_RULES, isNimbusHandler, isNimbusHookGroup } from "./kits/cl
 import { planKit } from "./kits/index.ts";
 import {
   editJsonFile,
-  isJsonObject,
   type JsonObject,
   normaliseNewlines,
   removeBlock,
@@ -51,16 +52,16 @@ function sameArgs(a: unknown, b: readonly string[]): boolean {
 /** Drops `key` from `parent` when the removal just emptied it. */
 function dropIfEmpty(parent: JsonObject, key: string): void {
   const v = parent[key];
-  const empty = Array.isArray(v) ? v.length === 0 : isJsonObject(v) && Object.keys(v).length === 0;
+  const empty = Array.isArray(v) ? v.length === 0 : isRecord(v) && Object.keys(v).length === 0;
   if (empty) delete parent[key];
 }
 
 /** Takes the kit's `nimbus` server entry out of `root[holder]`; false when it is not the kit's. */
 function removeServer(root: JsonObject, holder: string, kit: KitId, notes: string[], path: string) {
   const servers = root[holder];
-  if (!isJsonObject(servers) || servers["nimbus"] === undefined) return;
+  if (!isRecord(servers) || servers["nimbus"] === undefined) return;
   const entry = servers["nimbus"];
-  if (!isJsonObject(entry) || !sameArgs(entry["args"], serverArgs(kit))) {
+  if (!isRecord(entry) || !sameArgs(entry["args"], serverArgs(kit))) {
     notes.push(
       `${path}: the "nimbus" server entry is not one Nimbus wrote, so it was left as it is`,
     );
@@ -72,8 +73,8 @@ function removeServer(root: JsonObject, holder: string, kit: KitId, notes: strin
 
 function removeClaudeHook(root: JsonObject): void {
   const hooks = root["hooks"];
-  const pre = isJsonObject(hooks) ? hooks["PreToolUse"] : undefined;
-  if (!isJsonObject(hooks) || !Array.isArray(pre) || !pre.some(isNimbusHookGroup)) return;
+  const pre = isRecord(hooks) ? hooks["PreToolUse"] : undefined;
+  if (!isRecord(hooks) || !Array.isArray(pre) || !pre.some(isNimbusHookGroup)) return;
   const kept: unknown[] = [];
   for (const group of pre) {
     if (!isNimbusHookGroup(group)) {
@@ -90,8 +91,8 @@ function removeClaudeHook(root: JsonObject): void {
 
 function removeClaudeDeny(root: JsonObject): void {
   const permissions = root["permissions"];
-  const deny = isJsonObject(permissions) ? permissions["deny"] : undefined;
-  if (!isJsonObject(permissions) || !Array.isArray(deny)) return;
+  const deny = isRecord(permissions) ? permissions["deny"] : undefined;
+  if (!isRecord(permissions) || !Array.isArray(deny)) return;
   const kept = deny.filter((r) => !CLAUDE_DENY_RULES.includes(r as string));
   if (kept.length === deny.length) return;
   deny.splice(0, deny.length, ...kept);

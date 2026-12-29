@@ -1,3 +1,4 @@
+import { isRecord } from "../lib/json-object.ts";
 import { stripTerminalText } from "../lib/strip-terminal-text.ts";
 import { type CostFreshnessRow, costFreshnessLine } from "./cost-freshness-line.ts";
 
@@ -79,8 +80,6 @@ export function parseCostCarbonArgs(args: readonly string[]): CostCarbonArgs | u
   return since === undefined ? { json } : { json, since };
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isNullableStr = (v: unknown): boolean => v === null || isStr(v);
@@ -88,14 +87,14 @@ const isNullableStr = (v: unknown): boolean => v === null || isStr(v);
 const isNullableNum = (v: unknown): boolean => v === null || isNum(v);
 
 function isProvider(v: unknown): boolean {
-  return isObj(v) && isStr(v["provider"]) && isNum(v["kgCo2e"]) && isNullableNum(v["kwh"]);
+  return isRecord(v) && isStr(v["provider"]) && isNum(v["kgCo2e"]) && isNullableNum(v["kwh"]);
 }
 function isService(v: unknown): boolean {
-  return isObj(v) && isStr(v["provider"]) && isStr(v["service"]) && isNum(v["kgCo2e"]);
+  return isRecord(v) && isStr(v["provider"]) && isStr(v["service"]) && isNum(v["kgCo2e"]);
 }
 function isFreshness(v: unknown): boolean {
   return (
-    isObj(v) &&
+    isRecord(v) &&
     isStr(v["source"]) &&
     isNullableStr(v["lastDay"]) &&
     isNullableStr(v["provisionalFrom"]) &&
@@ -103,13 +102,13 @@ function isFreshness(v: unknown): boolean {
   );
 }
 function isRange(v: unknown): boolean {
-  return isObj(v) && isStr(v["fromDay"]) && isStr(v["toDay"]) && isStr(v["label"]);
+  return isRecord(v) && isStr(v["fromDay"]) && isStr(v["toDay"]) && isStr(v["label"]);
 }
 const allOf = (v: unknown, ok: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(ok);
 
 function isBlock(v: unknown): boolean {
   return (
-    isObj(v) &&
+    isRecord(v) &&
     isStr(v["source"]) &&
     (v["basis"] === "usage" || v["basis"] === "spend" || v["basis"] === "footprint") &&
     (v["grain"] === "day" || v["grain"] === "month") &&
@@ -125,7 +124,7 @@ function isBlock(v: unknown): boolean {
 
 /** The whole reply `render` reads, nested entries included; anything else is the unexpected-reply error. */
 function isReply(v: unknown): v is CarbonReply {
-  if (!isObj(v)) return false;
+  if (!isRecord(v)) return false;
   return (
     (v["status"] === "ok" || v["status"] === "no_data" || v["status"] === "not_configured") &&
     isRange(v["range"]) &&

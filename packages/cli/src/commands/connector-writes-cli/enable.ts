@@ -1,8 +1,9 @@
 /** `writes enable`: the owner's opt-in for the model door and the agent door (I53, I58). */
 
+import { isRecord } from "../../lib/json-object.ts";
 import { stripControl } from "../captures-format.ts";
 import { parseEnableArgs, USER_MCP_ID, type WaveFlag } from "../connector-writes-enable-args.ts";
-import { type ConnectorWritesDeps, isRecord } from "./deps.ts";
+import type { ConnectorWritesDeps } from "./deps.ts";
 import { reportError } from "./refusals.ts";
 import { ENABLE_USAGE, usage } from "./usage.ts";
 import { runUserMcpEnable } from "./user-mcp.ts";

@@ -1,5 +1,7 @@
 /** The limit clamp and the whitelisted projection of ranked index items for an editor LLM. */
 
+import { asRecord } from "../../lib/json-object.ts";
+
 const MCP_LIMIT_DEFAULT = 20;
 const MCP_LIMIT_MAX = 50;
 // Whitelisted rawMeta keys, verified against real connector item mappings (e.g. github-sync.ts
@@ -42,10 +44,6 @@ export function clampLimit(limit: number | undefined): number {
     return MCP_LIMIT_DEFAULT;
   }
   return Math.min(MCP_LIMIT_MAX, Math.max(1, Math.floor(limit)));
-}
-
-export function asRecord(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
 }
 
 /** Pick the whitelisted `rawMeta` fields into a compact object, or undefined if none survive. */

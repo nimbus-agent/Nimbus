@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, extname } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isRecord } from "./json-object.ts";
 
 export type ParsedWorkflowFile = {
   name: string;
@@ -16,10 +17,6 @@ function asStepArray(v: unknown): unknown[] {
 
 /** The spellings a file may use for "go on when this step fails"; the gateway reads the last two. */
 const CONTINUE_KEYS = ["continue-on-error", "continueOnError", "continue_on_error"] as const;
-
-function isMapping(v: unknown): v is Record<string, unknown> {
-  return v !== null && typeof v === "object" && !Array.isArray(v);
-}
 
 function noPrompt(where: string): never {
   throw new Error(
@@ -40,7 +37,7 @@ function fileStep(raw: unknown, index: number): unknown {
     const run = raw.trim();
     return run === "" ? noPrompt(where) : { run };
   }
-  if (!isMapping(raw)) {
+  if (!isRecord(raw)) {
     throw new Error(`Workflow file: ${where} must be a line of text or a mapping`);
   }
   if (raw["kind"] !== undefined && raw["kind"] !== "run") return raw;

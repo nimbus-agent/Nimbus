@@ -1,5 +1,6 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { isRecord } from "../lib/json-object.ts";
 import { OWNER_NOT_APPROVED_EXIT, ownerNoLine } from "../lib/owner-terminal.ts";
 import type { RunTool } from "../lib/run-git.ts";
 import { GatewayNotRunningError, type WithGatewayIpcOptions } from "../lib/with-gateway-ipc.ts";
@@ -57,9 +58,6 @@ type CheckReply =
   | { checkId: string; matches: Match[]; total: number; blocked?: undefined }
   | { checkId: string; blocked: "rebuilding" }
   | { checkId: string; blocked: "honeytoken"; honeytokens: Place[] };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const isPlace = (v: unknown): v is Place =>
   isRecord(v) && typeof v["file"] === "string" && typeof v["line"] === "number";

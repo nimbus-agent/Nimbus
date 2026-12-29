@@ -1,3 +1,5 @@
+import { asRecord } from "./json-object.ts";
+
 /** Above this size, or below this much free disk space, `nimbus status` says what helps. */
 const LARGE_BYTES = 2 * 1024 ** 3;
 const LOW_DISK_BYTES = 2 * 1024 ** 3;
@@ -7,11 +9,6 @@ const WORTH_COMPACTING_BYTES = 100 * 1024 ** 2;
 const isBytes = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
-const recordOf = (value: unknown): Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-
 function size(bytes: number): string {
   return bytes >= 1024 ** 3
     ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
@@ -20,8 +17,8 @@ function size(bytes: number): string {
 
 /** What the index takes on the disk. Nothing when the gateway is older and does not say. */
 export function storageLines(index: unknown): string[] {
-  const { indexSizeBytes: total, storage } = recordOf(index);
-  const { emptyBytes: empty, diskFreeBytes: diskFree, putAside } = recordOf(storage);
+  const { indexSizeBytes: total, storage } = asRecord(index);
+  const { emptyBytes: empty, diskFreeBytes: diskFree, putAside } = asRecord(storage);
   if (!isBytes(total) || !isBytes(empty)) return [];
 
   const worthIt = empty >= WORTH_COMPACTING_BYTES;
@@ -32,7 +29,7 @@ export function storageLines(index: unknown): string[] {
   if (worthIt && (low || total > LARGE_BYTES)) {
     lines.push(`  To give ${size(empty)} back to the disk: nimbus stop, then nimbus db compact`);
   }
-  const { count, bytes } = recordOf(putAside);
+  const { count, bytes } = asRecord(putAside);
   if (isBytes(count) && count > 0 && isBytes(bytes)) {
     const what = count === 1 ? "1 old database" : `${String(count)} old databases`;
     lines.push(

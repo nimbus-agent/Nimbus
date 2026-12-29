@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { isRecord } from "../../lib/json-object.ts";
 import {
   CHARS_PER_NODE,
   emptyObject,
-  isObject,
   MAX_NESTING,
   MAX_REF_DEPTH,
   MAX_RESOLVED_NODES,
@@ -215,9 +215,9 @@ describe("helpers", () => {
   });
 
   test("isObject excludes null and arrays", () => {
-    expect(isObject({})).toBe(true);
-    expect(isObject([])).toBe(false);
-    expect(isObject(null)).toBe(false);
+    expect(isRecord({})).toBe(true);
+    expect(isRecord([])).toBe(false);
+    expect(isRecord(null)).toBe(false);
   });
 
   test("emptyObject has no prototype", () => {

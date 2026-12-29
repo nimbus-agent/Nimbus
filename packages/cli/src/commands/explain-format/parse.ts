@@ -1,5 +1,6 @@
 /** Strict parsing of the `engine.explainLast` reply: anything unexpected is an error, never a guess. */
 
+import { isRecord } from "../../lib/json-object.ts";
 import type {
   CandidateOutcome,
   ClassifierVerdict,
@@ -21,10 +22,6 @@ import type {
 // ---------------------------------------------------------------------------
 // Runtime narrowing from `unknown` — the IPC response is external data.
 // ---------------------------------------------------------------------------
-
-function isRecordObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function bad(where: string): never {
   throw new Error(`ask.explainLast: malformed response at ${where}`);
@@ -51,7 +48,7 @@ function arr(v: unknown, where: string): unknown[] {
 }
 
 function parsePass(v: unknown, where: string): ContributingPass {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   const kind = v["kind"];
   if (kind === "primary-hybrid") return { kind };
   if (kind === "quoted") return { kind, query: str(v["query"], `${where}.query`) };
@@ -89,7 +86,7 @@ function parseOutcome(v: unknown, where: string): CandidateOutcome {
 }
 
 function parseCandidate(v: unknown, where: string): LocalCandidate {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   const modifiedAtRaw = v["modifiedAt"];
   const scoringFormulaRaw = v["scoringFormula"];
   return {
@@ -124,7 +121,7 @@ function parseCandidate(v: unknown, where: string): LocalCandidate {
  * ranking's `sourceSummary` entries.
  */
 function parseServiceTypeCount(v: unknown, where: string): SourceSummaryEntry {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   return {
     service: str(v["service"], `${where}.service`),
     type: str(v["type"], `${where}.type`),
@@ -133,7 +130,7 @@ function parseServiceTypeCount(v: unknown, where: string): SourceSummaryEntry {
 }
 
 function parseTruncation(v: unknown, where: string): Truncation {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   return {
     shown: num(v["shown"], `${where}.shown`),
     total: num(v["total"], `${where}.total`),
@@ -142,7 +139,7 @@ function parseTruncation(v: unknown, where: string): Truncation {
 }
 
 function parsePrimaryRetrieval(v: unknown, where: string): PrimaryRetrieval {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   return {
     vectorRanked: bool(v["vectorRanked"], `${where}.vectorRanked`),
     notes: arr(v["notes"], `${where}.notes`).map((n, i) => str(n, `${where}.notes[${i}]`)),
@@ -150,7 +147,7 @@ function parsePrimaryRetrieval(v: unknown, where: string): PrimaryRetrieval {
 }
 
 function parseLocalContextPayload(v: unknown, where: string): LocalContextPayload {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   const fallbackTermFiredRaw = v["fallbackTermFired"];
   const primaryRetrievalRaw = v["primaryRetrieval"];
   return {
@@ -172,7 +169,7 @@ function parseLocalContextPayload(v: unknown, where: string): LocalContextPayloa
 }
 
 function parseToolCall(v: unknown, where: string): CollectedToolCall {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   const status = str(v["status"], `${where}.status`);
   if (status !== "ok" && status !== "error") bad(`${where}.status`);
   const paramsJsonRaw = v["paramsJson"];
@@ -189,7 +186,7 @@ function parseToolCall(v: unknown, where: string): CollectedToolCall {
 }
 
 function parseRanking(v: unknown, where: string): NonNullable<CollectedToolCall["ranking"]> {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   return {
     totalMatches: num(v["totalMatches"], `${where}.totalMatches`),
     itemsInWindow: num(v["itemsInWindow"], `${where}.itemsInWindow`),
@@ -200,7 +197,7 @@ function parseRanking(v: unknown, where: string): NonNullable<CollectedToolCall[
 }
 
 function parseModelRouteValue(v: unknown, where: string): ModelRoute {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   return {
     provider: str(v["provider"], `${where}.provider`),
     model: str(v["model"], `${where}.model`),
@@ -210,14 +207,14 @@ function parseModelRouteValue(v: unknown, where: string): ModelRoute {
 }
 
 function parseClassifier(v: unknown, where: string): ClassifierVerdict {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   const called = v["called"];
   if (called === false) {
     return { called, reason: str(v["reason"], `${where}.reason`) };
   }
   if (called === true) {
     const entitiesRaw = v["entities"];
-    if (!isRecordObj(entitiesRaw)) bad(`${where}.entities`);
+    if (!isRecord(entitiesRaw)) bad(`${where}.entities`);
     const entities: Record<string, string> = {};
     for (const [k, val] of Object.entries(entitiesRaw)) {
       entities[k] = str(val, `${where}.entities.${k}`);
@@ -234,7 +231,7 @@ function parseClassifier(v: unknown, where: string): ClassifierVerdict {
 }
 
 function parseFallbackValue(v: unknown, where: string): FallbackInfo {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   return { error: str(v["error"], `${where}.error`) };
 }
 
@@ -248,7 +245,7 @@ function parseStage(
 }
 
 function parseSources(v: unknown, where: string): NamedSources {
-  if (!isRecordObj(v)) bad(where);
+  if (!isRecord(v)) bad(where);
   const names = (key: "services" | "missing"): string[] =>
     arr(v[key], `${where}.${key}`).map((n, i) => str(n, `${where}.${key}[${i}]`));
   return {
@@ -283,7 +280,7 @@ function parseBase(v: Record<string, unknown>): ExplainRecordBase {
 
 /** Narrows the `record` half of `ask.explainLast`'s wire result. Throws on a malformed shape. */
 export function parseExplainRecordView(v: unknown): ExplainRecordView {
-  if (!isRecordObj(v)) bad("record");
+  if (!isRecord(v)) bad("record");
   const base = parseBase(v);
   const route = v["route"];
   if (route === "empty_index") {
@@ -327,7 +324,7 @@ export function parseExplainRecordView(v: unknown): ExplainRecordView {
 
 /** Narrows the whole `ask.explainLast` wire result from `unknown`. Throws on a malformed shape. */
 export function parseExplainLastResult(v: unknown): ExplainLastResult {
-  if (!isRecordObj(v)) bad("<root>");
+  if (!isRecord(v)) bad("<root>");
   if (v["record"] === null) {
     const reason = v["reason"];
     if (reason !== "no_ask_since_start") bad("reason");

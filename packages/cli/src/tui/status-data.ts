@@ -2,6 +2,8 @@
  * What `connector.listStatus` and `watcher.list` return, read. An answer of the wrong shape is
  * `null` (shown as unavailable); a single row that is not understood is skipped.
  */
+
+import { asRecord } from "../lib/json-object.ts";
 import { WATCHER_RECENT_FIRE_WINDOW_MS } from "./constants.ts";
 import type { IpcPollState } from "./useIpcPoll.ts";
 
@@ -20,12 +22,8 @@ export interface WatcherRow {
 
 const STATUSES: ReadonlySet<unknown> = new Set(["ok", "syncing", "paused", "backoff", "error"]);
 
-function record(value: unknown): Record<string, unknown> {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
-
 function connectorRow(row: unknown): ConnectorRow | null {
-  const { serviceId, status, healthState } = record(row);
+  const { serviceId, status, healthState } = asRecord(row);
   if (typeof serviceId !== "string" || !STATUSES.has(status)) {
     return null;
   }
@@ -37,7 +35,7 @@ function connectorRow(row: unknown): ConnectorRow | null {
 }
 
 function watcherRow(row: unknown): WatcherRow | null {
-  const { id, name, enabled, last_fired_at: fired } = record(row);
+  const { id, name, enabled, last_fired_at: fired } = asRecord(row);
   if (typeof id !== "string" || typeof name !== "string" || typeof enabled !== "number") {
     return null;
   }
@@ -53,7 +51,7 @@ export function parseConnectors(data: unknown): ConnectorRow[] | null {
 
 /** `watcher.list` returns `{ watchers: [...] }`, not a bare array. */
 export function parseWatchers(data: unknown): WatcherRow[] | null {
-  const rows = record(data)["watchers"];
+  const rows = asRecord(data)["watchers"];
   return Array.isArray(rows) ? rows.map(watcherRow).filter((r) => r !== null) : null;
 }
 

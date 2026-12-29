@@ -8,6 +8,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { requireRecord } from "../lib/json-object.ts";
 import { OWNER_REFUSED_EXIT, requireOwnerTerminal } from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -95,13 +96,6 @@ interface Proposal {
   expiresAt: number;
 }
 
-function rec(v: unknown, what: string): Record<string, unknown> {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) {
-    throw new Error(`malformed ${what}`);
-  }
-  return v as Record<string, unknown>;
-}
-
 function field(r: Record<string, unknown>, k: string, t: "string" | "number"): string | number {
   const v = r[k];
   if (typeof v !== t) throw new Error(`malformed field ${k}`);
@@ -109,7 +103,7 @@ function field(r: Record<string, unknown>, k: string, t: "string" | "number"): s
 }
 
 function parseProposal(v: unknown): Proposal {
-  const r = rec(v, "proposal");
+  const r = requireRecord(v, "proposal");
   const wave = r["wave"];
   const label = r["label"];
   return {
@@ -127,7 +121,7 @@ function parseProposal(v: unknown): Proposal {
 }
 
 function parseProposals(raw: unknown): Proposal[] {
-  const list = rec(raw, "approvals.list result")["proposals"];
+  const list = requireRecord(raw, "approvals.list result")["proposals"];
   if (!Array.isArray(list)) throw new Error("malformed approvals.list result");
   return list.map(parseProposal);
 }
@@ -171,7 +165,7 @@ function formatQueue(rows: Proposal[], now: number, inDesktop: boolean): string 
 }
 
 function formatDetail(raw: unknown, now: number): string {
-  const r = rec(raw, "approvals.get result");
+  const r = requireRecord(raw, "approvals.get result");
   const p = parseProposal(r);
   const input = r["inputLines"];
   const lines = [
@@ -203,7 +197,7 @@ async function runList(c: Client, a: { json: boolean }, sink: Sink, now: number)
   const raw = await c.call<unknown>("approvals.list", {});
   const rows = parseProposals(raw);
   // An older gateway sends no `approveIn`.
-  const inDesktop = rec(raw, "approvals.list result")["approveIn"] === "desktop";
+  const inDesktop = requireRecord(raw, "approvals.list result")["approveIn"] === "desktop";
   sink.out(a.json ? `${JSON.stringify(raw, undefined, 2)}\n` : formatQueue(rows, now, inDesktop));
   return 0;
 }

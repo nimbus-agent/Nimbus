@@ -7,6 +7,7 @@
  * over IPC only.
  */
 import { type EvalReport, parseEvalReport } from "@nimbus-dev/registry-format";
+import { isRecord } from "../lib/json-object.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { tableLines } from "../lib/table.ts";
 import { scoreOf } from "./extension-registry-cmds.ts";
@@ -38,10 +39,6 @@ const NOT_APPROVED = "ERR_EXTENSION_EVAL_NOT_APPROVED";
 const NO_SUITES = "ERR_EVAL_NO_SUITES";
 const MISSING = "—";
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 /** The `{ ok:false, error }` document every `nimbus eval` mode prints for a whole-run failure. */
 export function evalFailureDocument(code: string, message: string): string {
   return JSON.stringify({ ok: false, error: { code, message } });
@@ -58,7 +55,7 @@ function sourceRegistryOf(v: unknown): string | null | undefined {
 
 /** One `extension.list` row: a candidate, `"skip"` (disabled / starter pack), or null (malformed). */
 function rowOf(r: unknown): InstalledRow | "skip" | null {
-  if (!isObject(r)) return null;
+  if (!isRecord(r)) return null;
   const { id, version, enabled, kind } = r;
   if (typeof id !== "string" || id.trim() === "" || typeof version !== "string") return null;
   if (typeof enabled !== "number" || (kind !== undefined && typeof kind !== "string")) return null;
@@ -74,7 +71,7 @@ function rowOf(r: unknown): InstalledRow | "skip" | null {
  * the answer itself is malformed (never read as "nothing installed").
  */
 export function candidatesOf(raw: unknown, err: (s: string) => void): InstalledRow[] | null {
-  if (!isObject(raw) || !Array.isArray(raw["extensions"])) return null;
+  if (!isRecord(raw) || !Array.isArray(raw["extensions"])) return null;
   const out: InstalledRow[] = [];
   raw["extensions"].forEach((r: unknown, i: number) => {
     const c = rowOf(r);
@@ -87,7 +84,7 @@ export function candidatesOf(raw: unknown, err: (s: string) => void): InstalledR
 // ---------------------------------------------------------------- evaluate
 
 function parseEntry(e: unknown, id: string): ExtensionEvalEntry | null {
-  if (!isObject(e) || e["id"] !== id) return null;
+  if (!isRecord(e) || e["id"] !== id) return null;
   if (e["ok"] === true) {
     const report = parseEvalReport(e["report"]);
     if (typeof e["version"] !== "string" || report === null) return null;
@@ -95,7 +92,7 @@ function parseEntry(e: unknown, id: string): ExtensionEvalEntry | null {
   }
   if (e["ok"] !== false) return null;
   const err = e["error"];
-  if (!isObject(err) || typeof err["code"] !== "string" || typeof err["message"] !== "string") {
+  if (!isRecord(err) || typeof err["code"] !== "string" || typeof err["message"] !== "string") {
     return null;
   }
   const version = typeof e["version"] === "string" ? e["version"] : null;
@@ -110,7 +107,7 @@ export function parseEvalResults(
   raw: unknown,
   ids: readonly string[],
 ): ExtensionEvalEntry[] | null {
-  if (!isObject(raw) || !Array.isArray(raw["results"])) return null;
+  if (!isRecord(raw) || !Array.isArray(raw["results"])) return null;
   const results: unknown[] = raw["results"];
   if (results.length !== ids.length) return null;
   const out: ExtensionEvalEntry[] = [];
@@ -132,10 +129,10 @@ export function registryScoreOf(
   raw: unknown,
   version: string,
 ): { score: number } | { note: string } {
-  if (!isObject(raw) || !Array.isArray(raw["versions"])) return { note: "invalid score" };
+  if (!isRecord(raw) || !Array.isArray(raw["versions"])) return { note: "invalid score" };
   const versions: unknown[] = raw["versions"];
-  const v = versions.find((x) => isObject(x) && x["version"] === version);
-  if (!isObject(v)) return { note: "version not in the registry" };
+  const v = versions.find((x) => isRecord(x) && x["version"] === version);
+  if (!isRecord(v)) return { note: "version not in the registry" };
   if (v["qualityInvalid"] !== undefined) return { note: "invalid score" };
   if (v["quality"] === null || v["quality"] === undefined) return { note: "not evaluated" };
   const score = scoreOf(v["quality"]);
@@ -169,7 +166,7 @@ async function registryLookup(
     return { note: `registry unreadable: ${e instanceof Error ? e.message : String(e)}` };
   }
   // The registry reported is the one asked: an answer naming another is not its score.
-  if (!isObject(raw) || raw["registry"] !== registry) return { note: "invalid score" };
+  if (!isRecord(raw) || raw["registry"] !== registry) return { note: "invalid score" };
   return registryScoreOf(raw, version);
 }
 

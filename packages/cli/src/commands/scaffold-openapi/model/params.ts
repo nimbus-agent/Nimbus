@@ -1,6 +1,7 @@
 /** An operation's parameters: which the tool exposes, and under what argument names. */
 
-import { emptyObject, isObject, type Obj, own } from "../refs.ts";
+import { isRecord } from "../../../lib/json-object.ts";
+import { emptyObject, type Obj, own } from "../refs.ts";
 import type { Candidate } from "./candidates.ts";
 import { type Context, resolveIn, SkipOperation, warn } from "./context.ts";
 import { headerDropReason } from "./headers.ts";
@@ -22,7 +23,7 @@ export interface RawParam {
 
 function paramSchema(param: Obj): Obj {
   const schema = own(param, "schema");
-  const base = isObject(schema) ? schema : emptyObject();
+  const base = isRecord(schema) ? schema : emptyObject();
   const description = own(param, "description");
   if (typeof description !== "string" || Object.hasOwn(base, "description")) return base;
   return Object.assign(emptyObject(), base, { description });

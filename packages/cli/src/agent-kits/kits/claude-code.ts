@@ -13,7 +13,7 @@
  * entry is ONE command the owner runs.
  */
 import { dirname, join } from "node:path";
-
+import { isRecord } from "../../lib/json-object.ts";
 import {
   assertProject,
   fileEdit,
@@ -28,7 +28,6 @@ import {
   childObject,
   editJsonFile,
   hasNimbusMcpServer,
-  isJsonObject,
   type JsonObject,
   jsonAt,
 } from "../plan-files.ts";
@@ -53,16 +52,14 @@ function hookGroup(nimbus: string): JsonObject {
 
 /** True for a handler a Nimbus kit wrote: it runs `<x> agent hook claude-code`. */
 export function isNimbusHandler(h: unknown): boolean {
-  if (!isJsonObject(h) || !Array.isArray(h["args"])) return false;
+  if (!isRecord(h) || !Array.isArray(h["args"])) return false;
   const args = h["args"];
   return args.length === HOOK_ARGS.length && HOOK_ARGS.every((a, i) => args[i] === a);
 }
 
 /** True for a hook group that holds a Nimbus handler (alone, or beside the owner's own). */
 export function isNimbusHookGroup(group: unknown): boolean {
-  return (
-    isJsonObject(group) && Array.isArray(group["hooks"]) && group["hooks"].some(isNimbusHandler)
-  );
+  return isRecord(group) && Array.isArray(group["hooks"]) && group["hooks"].some(isNimbusHandler);
 }
 
 /**
@@ -71,7 +68,7 @@ export function isNimbusHookGroup(group: unknown): boolean {
  * other handler, and only the Nimbus one is replaced.
  */
 function refreshedGroup(group: unknown, nimbus: string): unknown {
-  if (!isJsonObject(group) || !Array.isArray(group["hooks"])) return hookGroup(nimbus);
+  if (!isRecord(group) || !Array.isArray(group["hooks"])) return hookGroup(nimbus);
   const hooks = group["hooks"];
   if (hooks.every(isNimbusHandler)) return hookGroup(nimbus);
   return { ...group, hooks: hooks.map((h) => (isNimbusHandler(h) ? hookHandler(nimbus) : h)) };
