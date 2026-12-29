@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { DEFAULT_INCIDENT_CONFIG } from "../../config/incident-toml.ts";
-import { loadServiceConfigsOrEmpty } from "../../config/service-configs.ts";
+import { loadNimbusServiceConfigsFromConfigDir } from "../../config/nimbus-toml.ts";
 import { createIncidentEngine, type IncidentEngine } from "../incident-engine.ts";
 
 /**
@@ -17,8 +17,7 @@ export function engineForConfigDir(
     db,
     now,
     emit: () => {},
-    loadServiceConfigs: () =>
-      new Map(loadServiceConfigsOrEmpty(configDir, () => {}).map((c) => [c.serviceId, c])),
+    loadServiceConfigs: () => loadNimbusServiceConfigsFromConfigDir(configDir),
     readConfig: () => ({ incident: DEFAULT_INCIDENT_CONFIG, pagerdutyP1Aliases: [] }),
     demo: false,
     logger: { warn: () => {} },

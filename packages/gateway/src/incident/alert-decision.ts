@@ -26,6 +26,8 @@ export type AlertQuestion = {
   readonly closedAtMs: number | null;
   /** It was over, or older than a day, when the tool was read for the first time. */
   readonly baseline: boolean;
+  /** It had stopped and fires again: what was over is not over any more. */
+  readonly firesAgain: boolean;
   readonly firstSeenMs: number;
   /** Since when the gateway has been running without a long gap: the pages of a night arrive after it. */
   readonly awakeSinceMs: number;
@@ -54,15 +56,23 @@ function nearest(items: readonly Began[], atMs: number): Began | undefined {
   )[0];
 }
 
+/** Whether less than `limitMs` passed since `fromMs`. A time still to come is from a clock that was ahead. */
+const within = (fromMs: number, nowMs: number, limitMs: number): boolean =>
+  fromMs <= nowMs && nowMs - fromMs < limitMs;
+
 /** Whether a page may still come: a tool was not read late enough, and the wait is not over. */
 function pageMayCome(q: AlertQuestion): boolean {
   const knownUntil = q.openedAtMs + PAGE_WAIT_MS;
   if (q.pagesReadMs.every((read) => read !== null && read >= knownUntil)) return false;
-  return q.nowMs - q.firstSeenMs < PAGE_WAIT_LIMIT_MS || q.nowMs - q.awakeSinceMs < PAGE_WAIT_MS;
+  return (
+    within(q.firstSeenMs, q.nowMs, PAGE_WAIT_LIMIT_MS) ||
+    within(q.awakeSinceMs, q.nowMs, PAGE_WAIT_MS)
+  );
 }
 
 export function decideAlert(q: AlertQuestion): AlertAnswer {
-  if (q.baseline || (q.closedAtMs !== null && q.closedAtMs < q.sinceMs)) {
+  const firesAgain = q.firesAgain && q.closedAtMs === null;
+  if ((q.baseline && !firesAgain) || (q.closedAtMs !== null && q.closedAtMs < q.sinceMs)) {
     return { state: "skipped" };
   }
   const near = <T extends Began>(items: readonly T[]): T[] =>

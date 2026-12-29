@@ -56,6 +56,10 @@ export type IncidentEngineDeps = {
   readonly db: Database;
   readonly now: () => number;
   readonly emit: (payload: IncidentAssembledPayload) => void;
+  /**
+   * Throws when they cannot be read. A record is then assembled without a service and repaired later; whether
+   * an alert joins, waits or opens its own is for good, so nothing is decided until they can be read again.
+   */
   readonly loadServiceConfigs: () => ReadonlyMap<string, ServiceConfig>;
   readonly readConfig: () => EngineConfig;
   /** `[incident] data_schema_lookback_hours`, read per assembly; absent reads the default (24). */
@@ -107,6 +111,18 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
   let lastStepMs = deps.now();
   let awakeSinceMs = lastStepMs;
 
+  function configsOrNone(): ReadonlyMap<string, ServiceConfig> {
+    try {
+      return deps.loadServiceConfigs();
+    } catch (err) {
+      deps.logger.warn(
+        { err: String(err) },
+        "incident engine: the services in nimbus.toml cannot be read; records are made without them",
+      );
+      return new Map();
+    }
+  }
+
   /** The one assembly path: the pass and `assembleNow` both come through here. */
   const assembleShared = (itemId: string): Promise<AssembleOutcome> => {
     const pending = inFlightItems.get(itemId);
@@ -114,7 +130,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     const work = assembleOne(
       {
         db: deps.db,
-        loadServiceConfigs: deps.loadServiceConfigs,
+        loadServiceConfigs: configsOrNone,
         dataSchemaLookbackHours: deps.readDataSchemaLookbackHours?.(),
         triggerConfig: () => triggerConfigOf(deps.readConfig()),
       },
@@ -147,18 +163,18 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     if (!indexed) forgetRecordItem(deps.db, itemId);
   }
 
-  /** One item, and when its record is new, the records about the same outage once more. */
-  async function assembleWithNeighbours(itemId: string): Promise<AssembleOutcome> {
+  /** One item that somebody asked for, and when its record is new, the others about the same outage. */
+  async function assembleAsked(itemId: string): Promise<AssembleOutcome> {
     const outcome = await assembleShared(itemId);
-    if (outcome.outcome !== "created") return outcome;
-    for (const id of selectSameOutageItemIds(deps.db, itemId)) {
-      try {
-        await assembleShared(id);
-      } catch (err) {
-        noteFailure(id, err);
-      }
-    }
+    if (outcome.outcome === "created") await sweep(neighboursOf([itemId]));
     return outcome;
+  }
+
+  /** The records about the same outage as the new ones: they name the new ones from now on. */
+  function neighboursOf(created: readonly string[]): string[] {
+    const nowMs = deps.now();
+    const near = new Set(created.flatMap((id) => selectSameOutageItemIds(deps.db, id)));
+    return [...near].filter((id) => !backsOff(id, nowMs));
   }
 
   function noteFailure(itemId: string, err: unknown): void {
@@ -209,19 +225,23 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     return out;
   }
 
-  async function sweep(ids: readonly string[]): Promise<string[]> {
+  /** Each once, with a pause before each, so that the gateway goes on answering. */
+  async function sweep(
+    ids: readonly string[],
+  ): Promise<{ readonly created: string[]; readonly changed: string[] }> {
+    const created: string[] = [];
     const changed: string[] = [];
-    for (let i = 0; i < ids.length; i += 1) {
-      const id = ids[i] as string;
-      if (i > 0) await yieldNow();
+    for (const id of ids) {
+      await yieldNow();
       try {
-        const o = await assembleWithNeighbours(id);
-        if (o.outcome === "created" || o.outcome === "updated") changed.push(id);
+        const { outcome } = await assembleShared(id);
+        if (outcome === "created") created.push(id);
+        if (outcome === "created" || outcome === "updated") changed.push(id);
       } catch (err) {
         noteFailure(id, err);
       }
     }
-    return changed;
+    return { created, changed };
   }
 
   async function onePass(service: TriggerService): Promise<void> {
@@ -230,10 +250,14 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     await sweepUntilSettled(candidates(service, cfg, deps.now()));
   }
 
-  /** Concurrent records converge inside the pass: what the first sweep created or updated is looked at once more. */
+  /**
+   * Concurrent records converge inside the pass: what the first sweep created or updated is looked at once more,
+   * and with it, once, every record about the same outage as a new one.
+   */
   async function sweepUntilSettled(ids: readonly string[]): Promise<void> {
-    const changed = await sweep(ids);
-    if (changed.length >= 2) await sweep(changed);
+    const { created, changed } = await sweep(ids);
+    const again = new Set([...(changed.length >= 2 ? changed : []), ...neighboursOf(created)]);
+    await sweep([...again]);
   }
 
   function decideInput(cfg: EngineConfig): DecideInput {
@@ -253,7 +277,12 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     if (!hasMonitoringAlerts(deps.db)) return;
     const cfg = deps.readConfig();
     if (!cfg.incident.enabled) return;
-    decideAlerts(deps.db, decideInput(cfg));
+    try {
+      decideAlerts(deps.db, decideInput(cfg));
+    } catch (err) {
+      // What was decided before still gets its record.
+      deps.logger.warn({ err: String(err) }, "incident engine: could not decide about alerts");
+    }
     const due = recordsStillToMake(deps.db).filter((id) => !backsOff(id, nowMs));
     await sweepUntilSettled(due.slice(0, PASS_CAP));
   }
@@ -265,9 +294,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
       rerun.add(key);
       return active;
     }
-    const p = loop(key, step).finally(() => {
-      running.delete(key);
-    });
+    const p = loop(key, step);
     running.set(key, p);
     return p;
   }
@@ -281,6 +308,8 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
         deps.logger.warn({ err: String(err), service: key }, "incident engine: pass failed");
       }
     } while (rerun.has(key));
+    // Here and not in a `finally` of the caller: a call that comes in between would be answered by a run that ended.
+    running.delete(key);
   }
 
   const decide = (): Promise<void> =>
@@ -297,8 +326,8 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     },
     decide,
     assembleNow: async (triggerItemId, opts) =>
-      assembleWithNeighbours(
-        recordItemFor(deps.db, triggerItemId, opts?.own === true, () =>
+      assembleAsked(
+        recordItemFor(deps.db, triggerItemId, { own: opts?.own === true, nowMs: deps.now() }, () =>
           decideInput(deps.readConfig()),
         ),
       ),

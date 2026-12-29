@@ -18,10 +18,11 @@ const interval: SetTimer = (fn, ms) => {
 export function startAlertDecisions(
   engine: Pick<IncidentEngine, "decide">,
   setTimer: SetTimer = interval,
+  everyMs: number = DECIDE_INTERVAL_MS,
 ): () => void {
   const step = (): void => {
     void engine.decide();
   };
   step();
-  return setTimer(step, DECIDE_INTERVAL_MS);
+  return setTimer(step, everyMs);
 }

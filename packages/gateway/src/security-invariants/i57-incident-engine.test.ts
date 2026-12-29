@@ -146,6 +146,9 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     const body = src.slice(from, src.indexOf("\n  });", from));
     expect(body.length).toBeGreaterThan(100);
     expect(body).not.toMatch(/\b(?:egress|executor|connectors|vault|llm)\b/i);
+    // Settings read as empty would decide for good that no alert belongs to a service: a failed read must throw.
+    expect(body).toContain("loadNimbusServiceConfigsFromConfigDir(");
+    expect(body).not.toMatch(/loadServiceConfigsOr/);
   });
 
   test("4b: a retried non-PagerDuty push passes the same proof as the first push, by ONE shared predicate", async () => {

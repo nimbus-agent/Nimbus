@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import type { ServiceIdentityResolver } from "../metrics/service-identity.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import {
   type MonitoringFacts,
@@ -32,46 +33,55 @@ export type OutageItem = {
 };
 
 const SOURCES = TRIGGER_SOURCES.filter((s) => s.class !== "signal");
-const PAIRS = SOURCES.map(() => "(service = ? AND type = ?)").join(" OR ");
 
 type Row = {
   id: string;
-  service: TriggerService;
-  type: string;
   title: string;
   url: string | null;
   metadata: string | null;
 };
 
-/** Those that began at or after `fromMs`, the earliest first. An item never changes before it begins. */
+/** Null where the metadata cannot be read: `json_extract` alone would fail the whole query. */
+const OPENED = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.opened_at_ms') END";
+
+/**
+ * Those that began at or after `fromMs` and, when it is given, at or before `toMs`, the earliest first. An item
+ * never changes before it begins, so its own time finds the lower end; one that ended late began earlier.
+ *
+ * Without `ORDER BY`: with it, SQLite reads the whole table in the order asked for once it has statistics.
+ */
 export function outageItemsSince(
   db: Database,
   resolve: ServiceIdentityResolver,
   fromMs: number,
+  toMs?: number,
 ): OutageItem[] {
-  const rows = db
-    .query(
-      `SELECT id, service, type, title, url, metadata FROM item
-        WHERE (${PAIRS}) AND modified_at >= ? ORDER BY id`,
-    )
-    .all(...SOURCES.flatMap((s) => [s.service, s.type]), fromMs) as Row[];
+  const upTo = toMs === undefined ? "" : ` AND ${OPENED} <= ?`;
+  // One source at a time: with all of them in one `OR` SQLite may read every item of the period instead.
+  const query = db.query(
+    `SELECT id, title, url, metadata FROM item
+      WHERE service = ? AND type = ? AND modified_at >= ?${upTo}`,
+  );
   const out: OutageItem[] = [];
-  for (const r of rows) {
-    const meta = parseJsonObject(r.metadata);
-    const facts = triggerFacts({ service: r.service, metadata: r.metadata });
-    if (meta === null || facts.openedAtMs === null || facts.openedAtMs < fromMs) continue;
-    const source = SOURCES.find((s) => s.service === r.service) as (typeof SOURCES)[number];
-    out.push({
-      itemId: r.id,
-      service: r.service,
-      class: source.class,
-      title: r.title,
-      url: r.url,
-      bound: resolve({ service: r.service, type: r.type, metadata: meta }),
-      openedAtMs: facts.openedAtMs,
-      facts,
-      monitoring: source.class === "monitoring" ? monitoringFacts(meta) : null,
-    });
+  for (const source of SOURCES) {
+    const { service, type } = source;
+    const rows = query.all(service, type, fromMs, ...(toMs === undefined ? [] : [toMs])) as Row[];
+    for (const r of rows) {
+      const meta = parseJsonObject(r.metadata);
+      const facts = triggerFacts({ service, metadata: r.metadata });
+      if (meta === null || facts.openedAtMs === null || facts.openedAtMs < fromMs) continue;
+      out.push({
+        itemId: r.id,
+        service,
+        class: source.class,
+        title: r.title,
+        url: r.url,
+        bound: resolve({ service, type, metadata: meta }),
+        openedAtMs: facts.openedAtMs,
+        facts,
+        monitoring: source.class === "monitoring" ? monitoringFacts(meta) : null,
+      });
+    }
   }
-  return out.sort((a, b) => a.openedAtMs - b.openedAtMs);
+  return out.sort((a, b) => a.openedAtMs - b.openedAtMs || codeUnitCompare(a.itemId, b.itemId));
 }

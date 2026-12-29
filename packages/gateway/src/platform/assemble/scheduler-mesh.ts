@@ -19,6 +19,7 @@ import {
   loadNimbusGlossaryFromConfigDir,
   loadNimbusPagerdutyFromConfigDir,
   loadNimbusPremortemFromConfigDir,
+  loadNimbusServiceConfigsFromConfigDir,
 } from "../../config/nimbus-toml.ts";
 import { loadNimbusDiscordFromConfigDir } from "../../config/nimbus-toml-discord.ts";
 import { loadNimbusWorkdayFromConfigDir } from "../../config/nimbus-toml-workday.ts";
@@ -271,13 +272,7 @@ export async function createSchedulerWithMesh(
       emitGatewayEvent("incident.assembled", { ...p });
       incidentScribe?.onAssembled(p);
     },
-    loadServiceConfigs: () =>
-      new Map(
-        loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).map((c) => [
-          c.serviceId,
-          c,
-        ]),
-      ),
+    loadServiceConfigs: () => loadNimbusServiceConfigsFromConfigDir(paths.configDir),
     readConfig: () => ({
       incident: loadNimbusIncidentFromConfigDir(paths.configDir),
       pagerdutyP1Aliases: loadNimbusPagerdutyFromConfigDir(paths.configDir).severityP1Aliases,

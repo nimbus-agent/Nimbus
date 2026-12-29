@@ -28,14 +28,17 @@ test("decides at the start and every 2 minutes until it is stopped", () => {
   expect(cleared).toBe(true);
 });
 
-test("the real timer stops too", async () => {
+test("the real timer runs until it is stopped", async () => {
   let steps = 0;
-  const stop = startAlertDecisions({
+  const engine = {
     decide: async () => {
       steps += 1;
     },
-  });
+  };
+  const stop = startAlertDecisions(engine, undefined, 5);
+  while (steps < 3) await Bun.sleep(1);
   stop();
-  await Bun.sleep(5);
-  expect(steps).toBe(1);
+  const atStop = steps;
+  await Bun.sleep(40);
+  expect(steps).toBe(atStop);
 });

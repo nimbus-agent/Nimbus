@@ -82,7 +82,8 @@ After a change in `nimbus.toml`, restart the gateway and run `nimbus index regra
 
 One outage makes one record, whichever tool saw it first:
 
-- If PagerDuty or Jira Service Management also reported something about the same service within 30 minutes, the alert joins that record. The record lists it under **Also reported by**.
+- If PagerDuty or Jira Service Management also paged about the same service within 30 minutes, and that page has a record (by default a P1), the alert joins it. The record lists the alert under **Also reported by**.
+- If that page has no record, for example because your account uses no priorities, the alert opens its own and lists the page there.
 - If the service is linked to one of these two tools, Nimbus waits for a page before it opens a record: about 10 to 12 minutes with PagerDuty, up to about 16 with Jira, and 30 at most when it cannot read them.
 - Without such a link the record opens as soon as the alert is read. Later alerts of the same service join it for 30 minutes.
 
@@ -102,7 +103,7 @@ An `alert_fired` watcher that names no service also fires for Prometheus alerts 
 
 ## Limits
 
-- Alerts are not part of the on-call push: they open a record, but wake nobody.
+- Alerts are not part of the on-call push unless you list `prometheus` in `[oncall.push] sources`: they open a record, but wake nobody.
 - Two different problems of one service that begin within 30 minutes of each other share a record until you split them with `--own`.
 - Whether an alert is muted is known only with Alertmanager's address. When Nimbus cannot be sure, for example because of a complicated expression in a silence or a very large number of silences, the alert says `unknown` and counts as not muted.
 - An alert says how many instances fire, not which ones.

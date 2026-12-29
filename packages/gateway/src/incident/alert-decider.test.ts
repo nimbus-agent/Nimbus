@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { DEFAULT_INCIDENT_CONFIG } from "../config/incident-toml.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { pruneIncidentRecordsWithBriefs } from "./incident-erasure.ts";
-import { getByTriggerItem, versionsOf } from "./incident-store.ts";
+import { getByTriggerItem, listRecords, versionsOf } from "./incident-store.ts";
 import { type AlertWorld, alertWorld, MIN, START } from "./testing/alert-world.test-helpers.ts";
 
 const worlds: AlertWorld[] = [];
@@ -143,7 +143,8 @@ describe("one record per outage", () => {
     w.alert("a", 0);
     await w.monitoringSync();
     expect(w.records()).toEqual([p]);
-    expect(getByTriggerItem(w.db, p)?.status).toBe("closed");
+    expect(getByTriggerItem(w.db, p)).toMatchObject({ status: "closed", version: 2 });
+    expect(listRecords(w.db, { open: true, limit: 10 })).toEqual([]);
   });
 });
 
@@ -257,6 +258,21 @@ describe("which alerts get a record", () => {
     expect(w.decision("prometheus:weeks")).toBeNull();
   });
 
+  test("one that was left out and fires again opens one, also when it was over at the upgrade", async () => {
+    const w = world();
+    const first = { baseline: true, openedExact: false };
+    w.alert("read-late", 0, { ...first, closedAtMs: START + 5 * MIN });
+    w.alert("upgrade", -90, { alertService: "", closedAtMs: START - 61 * MIN });
+    w.at(20);
+    await w.monitoringSync();
+    expect(w.records()).toEqual([]);
+    const a = w.alert("read-late", 0, { ...first, reopenedAtMs: START + 22 * MIN });
+    const b = w.alert("upgrade", -90, { alertService: "", reopenedAtMs: START - 40 * MIN });
+    w.at(24);
+    await w.monitoringSync();
+    expect(w.records()).toEqual([a, b]);
+  });
+
   test("a warning somebody looked at does not swallow a later critical alert", async () => {
     const w = world();
     const warning = w.alert("w", 0, { severity: "warning" });
@@ -280,6 +296,52 @@ describe("which alerts get a record", () => {
     await w.engine.decide();
     expect(w.records()).toEqual([]);
   });
+});
+
+describe("a nimbus.toml with a service block that cannot be read", () => {
+  test("nothing is decided until it can be read again; pages still get their record", async () => {
+    const w = paged();
+    const a = w.alert("a", 0);
+    w.broken = true;
+    await w.monitoringSync();
+    await w.ticksUntil(40);
+    expect(w.decision(a)).toBeNull();
+    expect(w.warnings).toContain("incident engine: could not decide about alerts");
+    const p = w.page("P", 3);
+    await w.pagesSync();
+    expect(w.records()).toEqual([p]);
+    w.broken = false;
+    await w.engine.decide();
+    expect(w.decision(a)).toMatchObject({ state: "joined", recordItemId: p });
+    expect(w.records()).toEqual([p]);
+  });
+
+  test("a record that was decided on before is still made", async () => {
+    const w = world();
+    const a = w.alert("a", 0);
+    await w.monitoringSync();
+    w.db.run("DELETE FROM incident_record");
+    w.db.run("UPDATE incident_alert_decision SET record_made_at_ms = NULL");
+    w.broken = true;
+    await w.engine.decide();
+    expect(w.records()).toEqual([a]);
+  });
+
+  test("somebody who asks for a record of its own gets one all the same", async () => {
+    const w = paged();
+    const a = w.alert("a", 0);
+    w.broken = true;
+    await w.engine.assembleNow(a, { own: true });
+    expect(w.records()).toEqual([a]);
+  });
+});
+
+test("a store without the time of the upgrade leaves no alert out", async () => {
+  const w = world();
+  w.db.run("DELETE FROM _meta WHERE key = 'incident_alert_decisions_since_ms'");
+  const a = w.alert("a", -2000, { closedAtMs: START - 1900 * MIN });
+  await w.monitoringSync();
+  expect(w.records()).toEqual([a]);
 });
 
 describe("what lasts", () => {

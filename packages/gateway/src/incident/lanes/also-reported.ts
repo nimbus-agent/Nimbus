@@ -37,12 +37,12 @@ function recordOf(db: Database, itemId: string, triggerItemId: string): AlsoRepo
 export function alsoReportedLane(db: Database, q: AlsoReportedInput): AlsoReportedLane | null {
   if (triggerClassOf(q.triggerService) === "signal") return null;
   const distance = (x: OutageItem): number => Math.abs(x.openedAtMs - q.openedAtMs);
-  const near = outageItemsSince(db, q.resolve, q.openedAtMs - CONCURRENT_WINDOW_MS).filter(
+  const from = q.openedAtMs - CONCURRENT_WINDOW_MS;
+  const near = outageItemsSince(db, q.resolve, from, q.openedAtMs + CONCURRENT_WINDOW_MS).filter(
     (x) =>
       x.itemId !== q.triggerItemId &&
       x.bound.kind === "bound" &&
       x.bound.serviceId === q.boundService &&
-      distance(x) <= CONCURRENT_WINDOW_MS &&
       x.monitoring?.muted !== "yes",
   );
   if (near.length === 0) return null;

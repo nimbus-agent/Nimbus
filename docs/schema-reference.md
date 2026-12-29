@@ -1409,7 +1409,7 @@ Authoritative source: `packages/gateway/src/index/incident-record-v100-sql.ts`. 
 CREATE TABLE IF NOT EXISTS incident_record (
   id               TEXT PRIMARY KEY,           -- 'inc_' + the first 16 hex of SHA-256(trigger_item_id): stable across a re-assembly
   trigger_item_id  TEXT NOT NULL UNIQUE,       -- the trigger item: one record per item (a collision is a hard error)
-  trigger_service  TEXT NOT NULL,              -- pagerduty | jira | sentry | montecarlo | bigeye (no CHECK: SQLite cannot alter one)
+  trigger_service  TEXT NOT NULL,              -- pagerduty | jira | sentry | montecarlo | bigeye | prometheus (no CHECK: SQLite cannot alter one)
   trigger_type     TEXT NOT NULL,
   service          TEXT,                       -- the bound Nimbus service, NULL when unbound
   title            TEXT NOT NULL,              -- capped, single-lined

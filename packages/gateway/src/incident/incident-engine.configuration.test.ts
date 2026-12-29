@@ -42,7 +42,7 @@ describe("configuration, demo and single flight", () => {
     expect(ids(d)).toEqual([]);
   });
 
-  test("the loop yields between records (N - 1 times)", async () => {
+  test("the loop yields before each record", async () => {
     const d = db();
     for (let i = 0; i < 4; i += 1) {
       writePagerdutyIncident(
@@ -58,8 +58,8 @@ describe("configuration, demo and single flight", () => {
       },
     });
     await h.engine.trigger("pagerduty");
-    // 4 records in the first sweep (3 yields) and a second sweep of the 4 that changed (3 more)
-    expect(yields).toBe(6);
+    // 4 records in the first sweep and the same 4, which changed, once more
+    expect(yields).toBe(8);
   });
 
   test("two concurrent assembleNow calls on one item run once and write one version", async () => {

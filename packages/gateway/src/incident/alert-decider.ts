@@ -60,7 +60,11 @@ export function hasMonitoringAlerts(db: Database): boolean {
   );
 }
 
-/** The ids of alerts whose severity counts and that have no final decision. */
+/** Of an alert `i`: it is on, and had stopped before. */
+const FIRES_AGAIN = `CASE WHEN json_valid(i.metadata) THEN
+  json_extract(i.metadata, '$.status') = 'open' AND json_type(i.metadata, '$.reopened_at_ms') IS NOT NULL END`;
+
+/** The ids of alerts whose severity counts and that have no final decision, or were left out and fire again. */
 function undecidedIds(db: Database, trigger: TriggerConfig, sinceMs: number): Set<string> {
   const out = new Set<string>();
   for (const service of MONITORING) {
@@ -69,7 +73,7 @@ function undecidedIds(db: Database, trigger: TriggerConfig, sinceMs: number): Se
       .query(
         `SELECT i.id FROM item i LEFT JOIN incident_alert_decision d ON d.item_id = i.id
           WHERE i.service = ? AND i.type = ? AND i.modified_at >= ? AND ${q.clause}
-            AND (d.state IS NULL OR d.state = 'waiting')`,
+            AND (d.state IS NULL OR d.state = 'waiting' OR (d.state = 'skipped' AND ${FIRES_AGAIN}))`,
       )
       .all(service, triggerTypeOf(service), sinceMs, ...q.params) as { id: string }[];
     for (const r of rows) out.add(r.id);
@@ -127,6 +131,7 @@ function asker(db: Database, input: DecideInput, items: readonly OutageItem[]) {
       openedAtMs: x.openedAtMs,
       closedAtMs: x.facts.closedAtMs,
       baseline: x.monitoring?.baseline === true,
+      firesAgain: x.monitoring?.firesAgain === true,
       firstSeenMs: decisionOf(db, x.itemId)?.createdAtMs ?? input.nowMs,
       awakeSinceMs: input.awakeSinceMs,
       nowMs: input.nowMs,
@@ -179,7 +184,7 @@ const isIndexed = (db: Database, itemId: string): boolean =>
 function askFor(db: Database, itemId: string, input: DecideInput, openedAtMs: number): string {
   const resolve = buildServiceIdentityResolver(input.configs);
   const from = openedAtMs - OUTAGE_WINDOW_MS;
-  const items = outageItemsSince(db, resolve, from);
+  const items = outageItemsSince(db, resolve, from, openedAtMs + OUTAGE_WINDOW_MS);
   const x = items.find((i) => i.itemId === itemId);
   const answer = x === undefined ? undefined : asker(db, input, items)(x);
   if (x !== undefined && answer?.state === "joined") {
@@ -197,12 +202,13 @@ function joinedRecordItem(db: Database, d: AlertDecision | null): string | null 
 
 /**
  * The item whose record answers for `itemId`: the item itself, or what it joined. An alert that has no record
- * yet gets its own, because somebody asked; `own` gives it one although it joined another.
+ * yet gets its own, because somebody asked; `ask.own` gives it one although it joined another.
  */
 export function recordItemFor(
   db: Database,
   itemId: string,
-  own: boolean,
+  ask: { readonly own: boolean; readonly nowMs: number },
+  /** Only read for an alert that nobody decided on: it fails when the settings cannot be read. */
   input: () => DecideInput,
 ): string {
   const row = db
@@ -220,10 +226,10 @@ export function recordItemFor(
     triggerFacts({ service, metadata: row.metadata }).openedAtMs ?? row.modified_at;
   return dbTransaction(db, (): string => {
     const decision = decisionOf(db, itemId);
-    if (!own && decision === null) return askFor(db, itemId, input(), openedAtMs);
-    const joined = own ? null : joinedRecordItem(db, decision);
+    if (!ask.own && decision === null) return askFor(db, itemId, input(), openedAtMs);
+    const joined = ask.own ? null : joinedRecordItem(db, decision);
     if (joined !== null) return joined;
-    giveOwnRecord(db, itemId, openedAtMs, input().nowMs);
+    giveOwnRecord(db, itemId, openedAtMs, ask.nowMs);
     return itemId;
   });
 }

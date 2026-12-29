@@ -46,6 +46,8 @@ export function alertWorld(
     now: START,
     incident: DEFAULT_INCIDENT_CONFIG as NimbusIncidentToml,
     demo: false,
+    /** `nimbus.toml` holds a service block that cannot be read. */
+    broken: false,
     engine: undefined as unknown as ReturnType<typeof createIncidentEngine>,
     /** The gateway starts, or starts again: the engine forgets everything it does not store. */
     boot(): void {
@@ -53,7 +55,10 @@ export function alertWorld(
         db,
         now: () => w.now,
         emit: (p) => emitted.push(p),
-        loadServiceConfigs: () => configMap(cfg, ...others),
+        loadServiceConfigs: () => {
+          if (w.broken) throw new Error("unreadable service block");
+          return configMap(cfg, ...others);
+        },
         readConfig: () => ({ incident: w.incident, pagerdutyP1Aliases: [] }),
         demo: w.demo,
         logger: { warn: (_o, msg) => warnings.push(msg) },
