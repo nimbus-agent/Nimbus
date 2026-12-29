@@ -7,7 +7,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 825,
+    "reads": 830,
     "writes": 161,
     "unmatchedItemReads": 109,
     "totalAbsence": 51,
@@ -5602,6 +5602,41 @@
       "table": "item",
       "kind": "type",
       "value": "pr",
+      "file": "packages/gateway/src/engine/asked-event.ts",
+      "line": 37
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "issue",
+      "file": "packages/gateway/src/engine/asked-event.ts",
+      "line": 40
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "deployment",
+      "file": "packages/gateway/src/engine/asked-event.ts",
+      "line": 41
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "incident",
+      "file": "packages/gateway/src/engine/asked-event.ts",
+      "line": 42
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "response_incident",
+      "file": "packages/gateway/src/engine/asked-event.ts",
+      "line": 42
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
       "file": "packages/gateway/src/engine/negation-tools.ts",
       "line": 122
     },
@@ -5617,14 +5652,14 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/engine/run-ask/item-times.ts",
-      "line": 41
+      "line": 49
     },
     {
       "table": "item",
       "kind": "type",
       "value": "issue",
       "file": "packages/gateway/src/engine/run-ask/item-times.ts",
-      "line": 41
+      "line": 49
     },
     {
       "table": "item",

@@ -37,6 +37,14 @@ const EVENT_KEYS: Readonly<Record<string, readonly (readonly [key: string, word:
   ],
 };
 
+/** The metadata key of an event of a type. FireHydrant's incidents are "started", PagerDuty's "opened": one event. */
+export function eventKey(type: string, word: string): string | undefined {
+  const keys = EVENT_KEYS[type] ?? [];
+  const named = (w: string) => keys.find(([, of]) => of === w)?.[0];
+  if (word === "started" || word === "opened") return named("started") ?? named("opened");
+  return named(word);
+}
+
 /** Types whose `modified_at` is the last change at the source; the fallback to the sync time shows as `synced_at`. */
 const CHANGED_TYPES: ReadonlySet<string> = new Set(["pr", "issue"]);
 

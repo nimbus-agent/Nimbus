@@ -126,13 +126,13 @@ export interface LocalIndexedContext {
 /** What every search of one build carries: the instant, and the sources it is limited to. */
 type SearchScope = { readonly atMs?: number; readonly service?: readonly string[] };
 
-const NO_SEARCH: SearchRetrieval = {
+export const NO_SEARCH: SearchRetrieval = {
   vectorRanked: false,
   reason: "no_query",
   partial: null,
   backfill: null,
 };
-const LIST_ONLY_NOTE = "No word search was run: the question asks for a list.";
+export const LIST_ONLY_NOTE = "No word search was run: the question asks for a list.";
 
 /** Whether an item is known to be in another state than the one listed. */
 function isOutsideState(g: Gathered, item: RankedIndexItem): boolean {
