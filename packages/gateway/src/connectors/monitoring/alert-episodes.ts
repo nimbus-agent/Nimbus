@@ -193,7 +193,9 @@ export function advanceEpisodes(input: {
 }): Episode[] {
   const drafts = new Map<string, Draft[]>();
   for (const s of input.stored) {
-    drafts.set(s.keyHash, [...(drafts.get(s.keyHash) ?? []), draftOf(s, input.nowMs)]);
+    const same = drafts.get(s.keyHash) ?? [];
+    drafts.set(s.keyHash, same);
+    same.push(draftOf(s, input.nowMs));
   }
   for (const { key, points, unbroken = false } of mergeSeries(input.seen)) {
     const keyHash = alertKeyHash(key);

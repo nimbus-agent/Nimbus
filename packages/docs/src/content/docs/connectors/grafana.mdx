@@ -28,7 +28,7 @@ Nimbus asks every 2 minutes. One run stores at most 500 new alerts, the severe a
 nimbus connector auth grafana --api-base https://grafana.example.com --token <api_token>
 ```
 
-A service account token with the role **Viewer** is enough. If the token may read dashboards but not alerts, the dashboards are still updated, and `nimbus connector status` shows the connection as failing with the reason `the token may not read alerts`. A Grafana without its own alerting is fine: only the dashboards are read.
+A service account token with the role **Viewer** is enough. If the token may read dashboards but not alerts, the dashboards are still updated, and `nimbus connector status` shows the connection as failing with the reason `the token may not read alerts`. A Grafana without its own alerting is fine: only the dashboards are read. While one of the two reads fails, `alert_fired` watchers wait for the next complete run.
 
 Stored in the Vault as `grafana.url` and `grafana.api_token` and injected at spawn as `GRAFANA_URL` / `GRAFANA_API_TOKEN`. Both the gateway and the MCP server use Bearer auth against the Grafana API.
 

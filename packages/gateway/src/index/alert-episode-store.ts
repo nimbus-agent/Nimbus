@@ -53,23 +53,31 @@ function episodeOf(row: Row): StoredEpisode | null {
   };
 }
 
-/** Every open alert of `service`, and those that are over but were last seen after `sinceMs`. */
+/**
+ * Every open alert of `service`, and those that are over but were last seen after `sinceMs`, or after the time
+ * `sinceByKey` has for their key: an alert that fires for months must not bring back what the others did since.
+ */
 export function selectAlertEpisodes(
   db: Database,
   service: string,
   sinceMs: number,
+  sinceByKey: ReadonlyMap<string, number> = new Map(),
 ): StoredEpisode[] {
   // lane-census: scope=alert service=prometheus,grafana
   const rows = db
-    .query<Row, [string, number]>(
-      `SELECT external_id, metadata, body_preview FROM item
+    .query<Row, [string, string, number]>(
+      `WITH listed(key_hash, since_ms) AS MATERIALIZED (SELECT key, value FROM json_each(?))
+       SELECT external_id, metadata, body_preview FROM item
         WHERE service = ? AND type = 'alert'
           AND CASE WHEN json_valid(metadata)
                 THEN json_extract(metadata, '$.status') IS NOT 'closed'
                   OR json_extract(metadata, '$.last_seen_ms') > ?
+                  OR json_extract(metadata, '$.last_seen_ms') > (
+                    SELECT since_ms FROM listed
+                     WHERE key_hash = json_extract(metadata, '$.key_hash'))
                 ELSE 0 END
         ORDER BY id`,
     )
-    .all(service, sinceMs);
+    .all(JSON.stringify(Object.fromEntries(sinceByKey)), service, sinceMs);
   return rows.map(episodeOf).filter((e) => e !== null);
 }

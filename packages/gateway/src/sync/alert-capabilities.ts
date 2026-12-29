@@ -15,8 +15,11 @@ import { selectAlertEpisodes } from "../index/alert-episode-store.ts";
 import { isPagingService, notePagesRead } from "../index/paging-read-store.ts";
 
 export interface AlertSyncCapabilities {
-  /** This service's open alerts, and those that are over but were last seen after `sinceMs`. */
-  alertEpisodes(sinceMs: number): StoredEpisode[];
+  /**
+   * This service's open alerts, and those that are over but were last seen after `sinceMs`, or after the time
+   * `sinceByKey` has for their key.
+   */
+  alertEpisodes(sinceMs: number, sinceByKey?: ReadonlyMap<string, number>): StoredEpisode[];
   /** `[monitoring]` as it is now. */
   monitoringSettings(): NimbusMonitoringToml;
   /** The run that began then read this tool's incidents up to the newest one. */
@@ -40,7 +43,7 @@ export function buildAlertSyncCapabilities(
   if (!MONITORING_SERVICES.has(serviceId)) return refused;
   return {
     ...refused,
-    alertEpisodes: (sinceMs) => selectAlertEpisodes(db, serviceId, sinceMs),
+    alertEpisodes: (sinceMs, sinceByKey) => selectAlertEpisodes(db, serviceId, sinceMs, sinceByKey),
     monitoringSettings: () =>
       opts.configDir === undefined
         ? DEFAULT_MONITORING_CONFIG

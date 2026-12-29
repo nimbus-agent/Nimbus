@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RateLimitError, SyncRequestFailedError, UnauthenticatedError } from "../sync/types.ts";
+import { RateLimitError, SyncRequestFailedError } from "../sync/types.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import {
   ALERTS_PATH,
@@ -172,6 +172,22 @@ describe("the first read", () => {
   });
 });
 
+test("a server that does not say what time it is: this computer's clock counts", async () => {
+  const w = await looking();
+  const startedAt = Date.now();
+  const since = startedAt - 60_000;
+  w.override = (u) =>
+    u.pathname === ALERTS_PATH
+      ? Response.json([
+          { labels: LABELS, startsAt: new Date(since).toISOString(), status: { state: "active" } },
+        ])
+      : undefined;
+  await w.run(0);
+  const meta = w.alerts()[0]?.meta;
+  expect(meta).toMatchObject({ status: "open", opened_at_ms: since });
+  expect(Number(meta?.["last_seen_ms"])).toBeGreaterThanOrEqual(startedAt);
+});
+
 describe("a read that fails", () => {
   const only = (path: string, response: () => Response) => (u: URL) =>
     u.pathname === path ? response() : undefined;
@@ -200,6 +216,23 @@ describe("a read that fails", () => {
     expect(w.alerts()).toEqual(before);
   });
 
+  test("alerting switched off closes what was open, but not after one wrong answer", async () => {
+    const w = await looking();
+    w.firing = [firing(-1)];
+    await w.run(0);
+    w.override = only(ALERTS_PATH, () => {
+      const headers = { date: new Date(w.now).toUTCString() };
+      return new Response("", { status: 404, headers });
+    });
+    await w.run(2);
+    expect(w.alerts()[0]?.meta["status"]).toBe("open");
+    await w.run(12);
+    expect(w.alerts()[0]?.meta).toMatchObject({ status: "closed", closed_at_ms: t(0) });
+    w.override = () => undefined;
+    await w.run(14);
+    expect(w.alerts().map((a) => a.meta["status"])).toEqual(["open"]);
+  });
+
   test("a Grafana without alerting is read as before, with a line in the log", async () => {
     const w = await looking();
     w.override = only(ALERTS_PATH, status(404));
@@ -221,13 +254,29 @@ describe("a read that fails", () => {
     expect(w.alerts()).toHaveLength(1);
   });
 
-  test("a refused token is signed out, and nothing more is asked", async () => {
+  test("the first read of the alerts is over even when the dashboards failed", async () => {
     const w = new GrafanaWorld();
-    w.override = status(401);
+    w.override = only("/api/search", status(500));
+    const err = (await failure(w.run(0))) as SyncRequestFailedError;
+    expect(decodeNimbusJsonCursorObject(err.resumeCursor ?? null, PREFIX)).toEqual({
+      pass: 1,
+      alerts: 1,
+    });
+  });
+
+  test.each([
+    ["everything", () => true, "grafana dashboards: HTTP 401, sign in again"],
+    [
+      "the alerts",
+      (u: URL) => u.pathname === ALERTS_PATH,
+      "grafana alerts: HTTP 401, sign in again",
+    ],
+  ])("a 401 for %s fails this run only: the next one asks again", async (_what, refused, text) => {
+    const w = new GrafanaWorld();
+    w.override = (u) => (refused(u) ? status(401)() : undefined);
     const err = await failure(w.run(0));
-    expect(err).toBeInstanceOf(UnauthenticatedError);
-    expect(err.message).not.toContain(GRAFANA_TOKEN);
-    expect(w.asked).toHaveLength(1);
+    expect(err).toBeInstanceOf(SyncRequestFailedError);
+    expect(err.message).toBe(text);
   });
 
   test("asked too often counts more than a failed read of the dashboards", async () => {

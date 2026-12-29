@@ -2,14 +2,14 @@
 // what one of them brought is stored, then the run fails with the other's error.
 
 import { clampSyncTitle, syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
-import { httpFailed, mayNotRead, unreadableAnswer } from "../sync/request-failed.ts";
+import { httpFailed, mayNotRead, roundFailed, unreadableAnswer } from "../sync/request-failed.ts";
 import {
   RateLimitError,
   type Syncable,
   type SyncContext,
+  SyncRequestFailedError,
   type SyncResult,
   syncNoopResult,
-  UnauthenticatedError,
 } from "../sync/types.ts";
 import { advanceEpisodes, CONTINUE_MS, type Episode } from "./monitoring/alert-episodes.ts";
 import { capNewEpisodes } from "./monitoring/alert-item.ts";
@@ -55,9 +55,9 @@ function cursorOf({ alertsRead, leftSome }: Marks): string {
   });
 }
 
-/** Signed out, or asked too often: it holds for every request to this server. */
-function isAboutTheServer(err: unknown): boolean {
-  return err instanceof UnauthenticatedError || err instanceof RateLimitError;
+/** The dashboards' error, with what the alerts of the same run have reached. */
+function failedAfterAlerts(err: unknown, marks: Marks): unknown {
+  return err instanceof SyncRequestFailedError ? roundFailed(err.message, cursorOf(marks)) : err;
 }
 
 class Reader {
@@ -74,7 +74,7 @@ class Reader {
     what: string,
   ): Promise<MonitoringAnswer> {
     await this.ctx.rateLimiter.acquire(SERVICE_ID);
-    const answer = await monitoringAnswer({
+    return await monitoringAnswer({
       root: this.root,
       path,
       params: new URLSearchParams(params),
@@ -82,8 +82,6 @@ class Reader {
       what,
       fetchImpl: this.fetchImpl,
     });
-    if (answer.status === 401) throw new UnauthenticatedError(`${what}: HTTP 401`);
-    return answer;
   }
 
   async dashboards(): Promise<Part> {
@@ -137,13 +135,15 @@ class Reader {
       {},
       what,
     );
+    const nowMs = serverNowMs ?? Date.now();
     if (status === 404) {
       this.ctx.logger.warn({ serviceId: SERVICE_ID }, "grafana sync: this server has no alerting");
+      // Switched off since: nothing fires there any more, so what was open closes.
+      if (marks.alertsRead) return { bytes: 0, ...this.#storeAlerts([], marks, nowMs) };
       return { bytes: 0, stored: 0, marks, left: 0 };
     }
     if (status === 403) throw mayNotRead(what, "alerts");
     if (status < 200 || status > 299) throw httpFailed(what, status);
-    const nowMs = serverNowMs ?? Date.now();
     const firing = parseFiringAlerts(text, this.ctx.monitoringSettings().serviceLabel, nowMs);
     if (firing === null) throw unreadableAnswer(what, text);
     return { bytes: text.length, ...this.#storeAlerts(firing, marks, nowMs) };
@@ -155,10 +155,10 @@ class Reader {
     nowMs: number,
   ): Omit<AlertsPart, "bytes"> {
     // One that was gone for longer than `CONTINUE_MS` and has the same beginning is still the same alert.
-    const earliestMs = firing.reduce((min, a) => Math.min(min, a.sinceMs), nowMs);
+    const sinceByKey = new Map(firing.map((a) => [a.keyHash, a.sinceMs - 1]));
     const { kept, left } = capNewEpisodes(
       advanceEpisodes({
-        stored: this.ctx.alertEpisodes(Math.min(nowMs - CONTINUE_MS, earliestMs - 1)),
+        stored: this.ctx.alertEpisodes(nowMs - CONTINUE_MS, sinceByKey),
         seen: firing.map((a) => a.series),
         fromMs: nowMs,
         nowMs,
@@ -210,16 +210,16 @@ export function createGrafanaSyncable(options: GrafanaSyncableOptions): Syncable
       try {
         dashboards = await reader.dashboards();
       } catch (err) {
-        if (isAboutTheServer(err)) throw err;
+        if (err instanceof RateLimitError) throw err;
         failure = err;
       }
       let alerts: AlertsPart;
       try {
         alerts = await reader.alerts(marksOf(cursor));
       } catch (err) {
-        throw failure === null || isAboutTheServer(err) ? err : failure;
+        throw failure === null || err instanceof RateLimitError ? err : failure;
       }
-      if (dashboards === null) throw failure;
+      if (dashboards === null) throw failedAfterAlerts(failure, alerts.marks);
       return {
         ...syncPassCursorSuccess(
           t0,
