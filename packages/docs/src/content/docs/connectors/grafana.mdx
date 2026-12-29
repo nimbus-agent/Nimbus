@@ -38,7 +38,7 @@ It works as for [Prometheus](/connectors/prometheus/#tell-nimbus-which-service-a
 
 ## Incident records
 
-An alert of the severity `critical` or `page` opens an incident record, or joins the one of a page about the same service. The [rules](/connectors/prometheus/#incident-records) are the same as for Prometheus. If Prometheus and Grafana both report an outage, there is one record, and it names both.
+An alert of the severity `critical`, `page` or `P1` opens an incident record, or joins the one of a page about the same service. The [rules](/connectors/prometheus/#incident-records) are the same as for Prometheus. If Prometheus and Grafana both report an outage, there is one record, and it names both.
 
 ```bash
 nimbus incident list --source grafana
