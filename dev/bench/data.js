@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798523532658,
+  "lastUpdate": 1798524179711,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "180156a5a6bf331a59c597c2b8689ddba8c17263",
-          "message": "chore: release main (#2149)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.14.0</summary>\n\n##\n[11.14.0](https://github.com/nimbus-agent/Nimbus/compare/v11.13.1...v11.14.0)\n(2026-11-25)\n\n\n### Features\n\n* **gateway:** column-level warehouse schema diff in the Data Incident\nBrief ([#2150](https://github.com/nimbus-agent/Nimbus/issues/2150))\n([5c29ff2](https://github.com/nimbus-agent/Nimbus/commit/5c29ff215471d0e7cc6790300ed434ba4f8e92d8))\n* **gateway:** dbt Cloud test results in the Data Incident Brief data\nlane ([#2147](https://github.com/nimbus-agent/Nimbus/issues/2147))\n([e30e736](https://github.com/nimbus-agent/Nimbus/commit/e30e736147ce7bb9ebc43daee9a46bfacdd608fc))\n* **gateway:** index Airflow, Dagster and Prefect runs for the Data\nIncident Brief\n([#2148](https://github.com/nimbus-agent/Nimbus/issues/2148))\n([04c1fa2](https://github.com/nimbus-agent/Nimbus/commit/04c1fa22557567d137fa4f78f26ff6aac23e50c4))\n* **gateway:** remove the old LAN wire, a peer from before LAN forward\nsecrecy must be upgraded (Phase 10 FS3)\n([#2146](https://github.com/nimbus-agent/Nimbus/issues/2146))\n([7c0d8c1](https://github.com/nimbus-agent/Nimbus/commit/7c0d8c129e64e2611bc73dd7b8f69cd1bb0b2fea))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-25T01:31:10Z",
-          "tree_id": "fa461a71a3a0addd70240460f0b8a13750ce41a4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/180156a5a6bf331a59c597c2b8689ddba8c17263"
-        },
-        "date": 1795570846866,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 186.87386385000173,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 187.04406645000054,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 207.92714044999883,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "obinna.obike@gmail.com",
+            "name": "Obi Obi",
+            "username": "wakashegepromax"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "df839d63abc4923f7fcad588799e7f6487e9c67b",
+          "message": "docs(connectors): add Prefect connector page (#2330)\n\nRefs #2240 (partial — Prefect page only). Adds packages/docs/src/content/docs/connectors/prefect.mdx, verified against the connector source; bun run docs:build passes.",
+          "timestamp": "2026-12-29T07:52:02+02:00",
+          "tree_id": "daaa0edac73254a1e8ac73201459a89eabb51c49",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/df839d63abc4923f7fcad588799e7f6487e9c67b"
+        },
+        "date": 1798524172638,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 317.4007696999997,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 316.60344399999815,
             "unit": "ms"
           }
         ]
