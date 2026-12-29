@@ -249,6 +249,25 @@ const FACTS_BY_SERVICE: Readonly<Record<TriggerService, (meta: Meta) => TriggerF
   prometheus: prometheusFacts,
 };
 
+/** What only an alert of a monitoring tool says. Everything a tool may leave out has a value here. */
+export type MonitoringFacts = {
+  /** `unknown`: the tool could not say whether it is muted. */
+  readonly muted: "yes" | "no" | "unknown";
+  readonly environment: string;
+  /** It was already firing when the tool was connected. */
+  readonly baseline: boolean;
+};
+
+// lane-census: scope=alert service=prometheus
+export function monitoringFacts(meta: Meta): MonitoringFacts {
+  const muted = str(meta, "muted");
+  return {
+    muted: muted === "yes" || muted === "no" ? muted : "unknown",
+    environment: str(meta, "environment")?.trim() ?? "",
+    baseline: meta["baseline"] === true,
+  };
+}
+
 /** The facts of one trigger item row. Never throws: malformed metadata gives `metadataValid: false`. */
 export function triggerFacts(row: {
   readonly service: TriggerService;

@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
-import { CONCURRENT_WINDOW_MS } from "./lanes/caps.ts";
 
 /**
  * The only writer of `incident_alert_decision` (V127, static D46(d)): what was decided about each critical
@@ -13,7 +12,6 @@ export type AlertDecisionState = "waiting" | "joined" | "own" | "skipped";
 export type AlertDecision = {
   readonly itemId: string;
   readonly state: AlertDecisionState;
-  readonly boundService: string | null;
   readonly openedAtMs: number;
   /** The item whose record it is: the alert itself, or what it joined. */
   readonly recordItemId: string | null;
@@ -26,7 +24,6 @@ export type AlertDecision = {
 type Row = {
   item_id: string;
   state: AlertDecisionState;
-  bound_service: string | null;
   opened_at_ms: number;
   record_item_id: string | null;
   record_made_at_ms: number | null;
@@ -37,7 +34,6 @@ function decisionOfRow(r: Row): AlertDecision {
   return {
     itemId: r.item_id,
     state: r.state,
-    boundService: r.bound_service,
     openedAtMs: r.opened_at_ms,
     recordItemId: r.record_item_id,
     recordMadeAtMs: r.record_made_at_ms,
@@ -61,24 +57,12 @@ export function storeDecision(
   dbRun(
     db,
     `INSERT INTO incident_alert_decision
-       (item_id, state, bound_service, opened_at_ms, record_item_id, decided_at_ms, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-     ON CONFLICT (item_id) DO UPDATE SET state = ?2, bound_service = ?3, opened_at_ms = ?4,
-       record_item_id = ?5, record_made_at_ms = NULL, decided_at_ms = ?6`,
-    [d.itemId, d.state, d.boundService, d.openedAtMs, d.recordItemId, nowMs],
+       (item_id, state, opened_at_ms, record_item_id, decided_at_ms, created_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+     ON CONFLICT (item_id) DO UPDATE SET state = ?2, opened_at_ms = ?3, record_item_id = ?4,
+       record_made_at_ms = NULL, decided_at_ms = ?5`,
+    [d.itemId, d.state, d.openedAtMs, d.recordItemId, nowMs],
   );
-}
-
-/** Alerts of `service` with a record of their own that began within 30 minutes of `atMs`, oldest first. */
-export function ownAlertsNear(db: Database, service: string, atMs: number): AlertDecision[] {
-  const rows = db
-    .query(
-      `SELECT * FROM incident_alert_decision
-        WHERE bound_service = ? AND opened_at_ms BETWEEN ? AND ? AND state = 'own'
-        ORDER BY opened_at_ms, item_id`,
-    )
-    .all(service, atMs - CONCURRENT_WINDOW_MS, atMs + CONCURRENT_WINDOW_MS) as Row[];
-  return rows.map(decisionOfRow);
 }
 
 /** The items whose record was decided on and does not exist yet, the oldest alert first. */
@@ -93,23 +77,20 @@ export function recordsStillToMake(db: Database): string[] {
   return rows.map((r) => r.id);
 }
 
-/**
- * The record of `recordItemId` exists now, for every alert that points at it. The alert that opened it also
- * takes over the service it is bound to: a link that was added later must be found by the next alert.
- */
-export function noteRecordMade(
-  db: Database,
-  recordItemId: string,
-  boundService: string | null,
-  nowMs: number,
-): void {
-  dbRun(
-    db,
-    `UPDATE incident_alert_decision
-        SET record_made_at_ms = ?2, bound_service = CASE WHEN item_id = ?1 THEN ?3 ELSE bound_service END
-      WHERE record_item_id = ?1`,
-    [recordItemId, nowMs, boundService],
-  );
+/** The record of `recordItemId` exists now, for every alert that points at it. */
+export function noteRecordMade(db: Database, recordItemId: string, nowMs: number): void {
+  dbRun(db, "UPDATE incident_alert_decision SET record_made_at_ms = ? WHERE record_item_id = ?", [
+    nowMs,
+    recordItemId,
+  ]);
+}
+
+/** The alerts that have, or are about to have, a record of their own. */
+export function alertsWithOwnRecord(db: Database): Set<string> {
+  const rows = db
+    .query("SELECT item_id AS id FROM incident_alert_decision WHERE state = 'own'")
+    .all() as { id: string }[];
+  return new Set(rows.map((r) => r.id));
 }
 
 /** Its item left the index: the alerts that joined it stay joined, without a record. */

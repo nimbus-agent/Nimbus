@@ -128,6 +128,7 @@ describe("push runner (PagerDuty, assembled as a record)", () => {
           recordId: "inc_x",
           version: 1,
           status: "open",
+          triggerItemId: "pagerduty:PA",
         }),
       },
     }).runner.run("pagerduty");

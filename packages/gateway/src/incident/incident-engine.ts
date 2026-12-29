@@ -2,13 +2,22 @@ import type { Database } from "bun:sqlite";
 
 import type { NimbusIncidentToml } from "../config/incident-toml.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
+import {
+  type DecideInput,
+  decideAlerts,
+  hasMonitoringAlerts,
+  recordItemFor,
+} from "./alert-decider.ts";
+import { forgetRecordItem, noteRecordMade, recordsStillToMake } from "./alert-decision-store.ts";
 import { type AssembleOutcome, assembleOne } from "./assemble.ts";
 import {
   selectChangedItemIds,
   selectNewItemIds,
   selectRefreshItemIds,
+  selectSameOutageItemIds,
 } from "./incident-selection.ts";
 import { markRecordChecked } from "./incident-store.ts";
+import type { TriggerConfig } from "./trigger-facts.ts";
 import { isTriggerService, type TriggerService, triggerClassOf } from "./trigger-sources.ts";
 
 /**
@@ -18,12 +27,17 @@ import { isTriggerService, type TriggerService, triggerClassOf } from "./trigger
  * egress sink, no vault and no model handle, so nothing here can reach the network or post anything. The one
  * outward signal is the injected `emit` (`incident.assembled`: a record id, a version and a status, never a title).
  *
+ * An alert of a monitoring tool may be about an outage somebody was already called for, so those are decided on
+ * first (`decide()`, `alert-decider.ts`): after a sync of a tool that pages or watches, and every 2 minutes.
+ *
  * Single flight per service with one rerun, and single flight per trigger item: the pass and `assembleNow` go
  * through ONE function, so a call that lands while the same item is being assembled JOINS that work.
  */
 
 export const PASS_CAP = 20;
 export const FAILURE_BACKOFF_MS = 60 * 60_000;
+/** A longer pause between two steps than this: the computer slept. `decide()` runs every 2 minutes. */
+export const SLEEP_GAP_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 
 export type IncidentAssembledPayload = {
@@ -58,11 +72,27 @@ export type IncidentEngineDeps = {
 export type IncidentEngine = {
   /** Never rejects. Resolves when the pass (and its rerun, if any) is done. */
   readonly trigger: (serviceId: string) => Promise<void>;
-  /** Assemble one trigger item now; joins an assembly of the same item already in flight. */
-  readonly assembleNow: (triggerItemId: string) => Promise<AssembleOutcome>;
+  /** Decide about the alerts of monitoring tools and make the records that follow. Never rejects. */
+  readonly decide: () => Promise<void>;
+  /**
+   * Assemble one trigger item now; joins an assembly of the same item already in flight. For an alert that
+   * joined another record that is the other record, unless `own` asks for one of its own.
+   */
+  readonly assembleNow: (
+    triggerItemId: string,
+    opts?: { readonly own?: boolean },
+  ) => Promise<AssembleOutcome>;
   /** Resolves when no pass is running. For tests and orderly shutdown. */
   readonly idle: () => Promise<void>;
 };
+
+function triggerConfigOf(cfg: EngineConfig): TriggerConfig {
+  return {
+    severities: cfg.incident.severities,
+    bigeyeSlaStatuses: cfg.incident.bigeyeSlaStatuses,
+    pagerdutyP1Aliases: cfg.pagerdutyP1Aliases,
+  };
+}
 
 function defaultYield(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
@@ -74,6 +104,8 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
   const running = new Map<string, Promise<void>>();
   const rerun = new Set<string>();
   const failedAt = new Map<string, number>();
+  let lastStepMs = deps.now();
+  let awakeSinceMs = lastStepMs;
 
   /** The one assembly path: the pass and `assembleNow` both come through here. */
   const assembleShared = (itemId: string): Promise<AssembleOutcome> => {
@@ -94,6 +126,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
         } else if (outcome.outcome === "missing") {
           markRecordChecked(deps.db, itemId, deps.now());
         }
+        settleDecisions(itemId, outcome);
         return outcome;
       })
       .finally(() => {
@@ -102,6 +135,35 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     inFlightItems.set(itemId, work);
     return work;
   };
+
+  /** The alerts that wait for this record learn that it exists, or that it never will. */
+  function settleDecisions(itemId: string, o: AssembleOutcome): void {
+    if (o.outcome !== "missing") {
+      noteRecordMade(deps.db, itemId, deps.now());
+      return;
+    }
+    const indexed = deps.db.query("SELECT 1 AS n FROM item WHERE id = ?").get(itemId) !== null;
+    if (!indexed) forgetRecordItem(deps.db, itemId);
+  }
+
+  /** One item, and when its record is new, the records about the same outage once more. */
+  async function assembleWithNeighbours(itemId: string): Promise<AssembleOutcome> {
+    const outcome = await assembleShared(itemId);
+    if (outcome.outcome !== "created") return outcome;
+    for (const id of selectSameOutageItemIds(deps.db, itemId)) {
+      try {
+        await assembleShared(id);
+      } catch (err) {
+        noteFailure(id, err);
+      }
+    }
+    return outcome;
+  }
+
+  function noteFailure(itemId: string, err: unknown): void {
+    failedAt.set(itemId, deps.now());
+    deps.logger.warn({ err: String(err), itemId }, "incident engine: assembly failed");
+  }
 
   function safeEmit(o: Extract<AssembleOutcome, { recordId: string }>): void {
     try {
@@ -117,12 +179,13 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     return n;
   }
 
+  function backsOff(itemId: string, nowMs: number): boolean {
+    const failed = failedAt.get(itemId);
+    return failed !== undefined && nowMs - failed < FAILURE_BACKOFF_MS;
+  }
+
   function candidates(service: TriggerService, cfg: EngineConfig, nowMs: number): string[] {
-    const trig = {
-      severities: cfg.incident.severities,
-      bigeyeSlaStatuses: cfg.incident.bigeyeSlaStatuses,
-      pagerdutyP1Aliases: cfg.pagerdutyP1Aliases,
-    };
+    const trig = triggerConfigOf(cfg);
     const ids = [
       // Whether an alert of a monitoring tool gets a record is decided, not selected.
       ...(triggerClassOf(service) === "monitoring"
@@ -137,8 +200,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
     const out: string[] = [];
     for (const id of ids) {
       if (seen.has(id)) continue;
-      const failed = failedAt.get(id);
-      if (failed !== undefined && nowMs - failed < FAILURE_BACKOFF_MS) continue;
+      if (backsOff(id, nowMs)) continue;
       seen.add(id);
       out.push(id);
       if (out.length === PASS_CAP) break;
@@ -152,11 +214,10 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
       const id = ids[i] as string;
       if (i > 0) await yieldNow();
       try {
-        const o = await assembleShared(id);
+        const o = await assembleWithNeighbours(id);
         if (o.outcome === "created" || o.outcome === "updated") changed.push(id);
       } catch (err) {
-        failedAt.set(id, deps.now());
-        deps.logger.warn({ err: String(err), itemId: id }, "incident engine: assembly failed");
+        noteFailure(id, err);
       }
     }
     return changed;
@@ -165,37 +226,81 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
   async function onePass(service: TriggerService): Promise<void> {
     const cfg = deps.readConfig();
     if (!cfg.incident.enabled) return;
-    const changed = await sweep(candidates(service, cfg, deps.now()));
-    // Concurrent records converge inside the pass: re-evaluate what this pass created or updated, once.
+    await sweepUntilSettled(candidates(service, cfg, deps.now()));
+  }
+
+  /** Concurrent records converge inside the pass: what the first sweep created or updated is looked at once more. */
+  async function sweepUntilSettled(ids: readonly string[]): Promise<void> {
+    const changed = await sweep(ids);
     if (changed.length >= 2) await sweep(changed);
   }
 
-  async function loop(service: TriggerService): Promise<void> {
-    do {
-      rerun.delete(service);
-      try {
-        await onePass(service);
-      } catch (err) {
-        deps.logger.warn({ err: String(err), service }, "incident engine: pass failed");
-      }
-    } while (rerun.has(service));
+  function decideInput(cfg: EngineConfig): DecideInput {
+    return {
+      configs: deps.loadServiceConfigs(),
+      trigger: triggerConfigOf(cfg),
+      lookbackDays: cfg.incident.lookbackDays,
+      awakeSinceMs,
+      nowMs: deps.now(),
+    };
   }
+
+  async function decideStep(): Promise<void> {
+    const nowMs = deps.now();
+    if (nowMs - lastStepMs > SLEEP_GAP_MS) awakeSinceMs = nowMs;
+    lastStepMs = nowMs;
+    if (!hasMonitoringAlerts(deps.db)) return;
+    const cfg = deps.readConfig();
+    if (!cfg.incident.enabled) return;
+    decideAlerts(deps.db, decideInput(cfg));
+    const due = recordsStillToMake(deps.db).filter((id) => !backsOff(id, nowMs));
+    await sweepUntilSettled(due.slice(0, PASS_CAP));
+  }
+
+  /** One run at a time per key; a call during a run gives one more run after it. Never rejects. */
+  function single(key: string, step: () => Promise<void>): Promise<void> {
+    const active = running.get(key);
+    if (active !== undefined) {
+      rerun.add(key);
+      return active;
+    }
+    const p = loop(key, step).finally(() => {
+      running.delete(key);
+    });
+    running.set(key, p);
+    return p;
+  }
+
+  async function loop(key: string, step: () => Promise<void>): Promise<void> {
+    do {
+      rerun.delete(key);
+      try {
+        await step();
+      } catch (err) {
+        deps.logger.warn({ err: String(err), service: key }, "incident engine: pass failed");
+      }
+    } while (rerun.has(key));
+  }
+
+  const decide = (): Promise<void> =>
+    deps.demo ? Promise.resolve() : single("alert decisions", decideStep);
 
   return {
     trigger: (serviceId) => {
       if (deps.demo || !isTriggerService(serviceId)) return Promise.resolve();
-      const active = running.get(serviceId);
-      if (active !== undefined) {
-        rerun.add(serviceId);
-        return active;
-      }
-      const p = loop(serviceId).finally(() => {
-        running.delete(serviceId);
+      return single(serviceId, async () => {
+        // First: a page and the alerts about the same outage then give one version, not two.
+        if (triggerClassOf(serviceId) !== "signal") await decide();
+        await onePass(serviceId);
       });
-      running.set(serviceId, p);
-      return p;
     },
-    assembleNow: assembleShared,
+    decide,
+    assembleNow: async (triggerItemId, opts) =>
+      assembleWithNeighbours(
+        recordItemFor(deps.db, triggerItemId, opts?.own === true, () =>
+          decideInput(deps.readConfig()),
+        ),
+      ),
     idle: async () => {
       await Promise.all(running.values());
     },

@@ -110,11 +110,7 @@ describe("lane 4, prior incidents", () => {
       const itemId = writePrometheusAlert(d, { id, openedAtMs: T0 + HOUR }, resolver);
       if (state !== null) {
         const recordItemId = state === "own" ? itemId : null;
-        storeDecision(
-          d,
-          { itemId, state, boundService: "payment-service", openedAtMs: T0 + HOUR, recordItemId },
-          T0,
-        );
+        storeDecision(d, { itemId, state, openedAtMs: T0 + HOUR, recordItemId }, T0);
       }
       return itemId;
     };

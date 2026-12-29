@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
 
-import { codeUnitCompare } from "./lanes/caps.ts";
+import { CONCURRENT_WINDOW_MS, codeUnitCompare } from "./lanes/caps.ts";
 import { qualifiesSql, type TriggerConfig } from "./trigger-facts.ts";
-import { type TriggerService, triggerTypeOf } from "./trigger-sources.ts";
+import { servicesOfClass, type TriggerService, triggerTypeOf } from "./trigger-sources.ts";
 
 /**
  * Which trigger items the engine assembles on a pass (Phase 10 IC3, design B). Read-only SQL; the engine owns
@@ -79,5 +79,26 @@ export function selectChangedItemIds(
         ORDER BY r.checked_at_ms ASC, r.id ASC LIMIT ${String(SELECT_CHANGED_CAP)}`,
     )
     .all(service, nowMs, nowMs) as { id: string }[];
+  return rows.map((r) => r.id);
+}
+
+const OUTAGE_SOURCES = [...servicesOfClass("paging"), ...servicesOfClass("monitoring")];
+
+/**
+ * The records of the same service that began close to the record of `itemId` and came from a tool that pages or
+ * watches: they list it from now on. Empty when it belongs to no service.
+ */
+export function selectSameOutageItemIds(db: Database, itemId: string): string[] {
+  const rows = db
+    .query(
+      `SELECT o.trigger_item_id AS id FROM incident_record r JOIN incident_record o
+           ON o.service = r.service AND o.trigger_item_id <> r.trigger_item_id
+          AND o.opened_at_ms BETWEEN r.opened_at_ms - ?1 AND r.opened_at_ms + ?1
+        WHERE r.trigger_item_id = ?2
+          AND r.trigger_service IN (SELECT value FROM json_each(?3))
+          AND o.trigger_service IN (SELECT value FROM json_each(?3))
+        ORDER BY o.id`,
+    )
+    .all(CONCURRENT_WINDOW_MS, itemId, JSON.stringify(OUTAGE_SOURCES)) as { id: string }[];
   return rows.map((r) => r.id);
 }

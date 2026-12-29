@@ -6,11 +6,11 @@ import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { buildRecord } from "./__fixtures__/record-builder.ts";
 import {
   type AlertDecision,
+  alertsWithOwnRecord,
   decisionOf,
   decisionsSinceMs,
   forgetRecordItem,
   noteRecordMade,
-  ownAlertsNear,
   recordsStillToMake,
   storeDecision,
 } from "./alert-decision-store.ts";
@@ -36,7 +36,6 @@ function decide(d: Database, id: string, over: Partial<AlertDecision> = {}, nowM
     {
       itemId,
       state: "own",
-      boundService: "checkout",
       openedAtMs: T,
       recordItemId: over.state === undefined || over.state === "own" ? itemId : null,
       ...over,
@@ -65,7 +64,6 @@ describe("a stored decision", () => {
     expect(decisionOf(d, "prometheus:a")).toEqual({
       itemId: "prometheus:a",
       state: "joined",
-      boundService: "checkout",
       openedAtMs: T,
       recordItemId: "pagerduty:P1",
       recordMadeAtMs: null,
@@ -85,37 +83,28 @@ describe("a stored decision", () => {
   });
 });
 
-test("own alerts of the same service within 30 minutes, both ends included", () => {
+test("which alerts have a record of their own", () => {
   const d = db();
-  decide(d, "before", { openedAtMs: T - 30 * MIN });
-  decide(d, "after", { openedAtMs: T + 30 * MIN });
-  decide(d, "too-early", { openedAtMs: T - 30 * MIN - 1 });
-  decide(d, "too-late", { openedAtMs: T + 30 * MIN + 1 });
-  decide(d, "joined", { state: "joined", recordItemId: "pagerduty:P1" });
-  decide(d, "elsewhere", { boundService: "cart" });
-  decide(d, "unlinked", { boundService: null });
-  expect(ownAlertsNear(d, "checkout", T).map((a) => a.itemId)).toEqual([
-    "prometheus:before",
-    "prometheus:after",
-  ]);
+  decide(d, "a");
+  decide(d, "b", { state: "joined", recordItemId: "prometheus:a" });
+  decide(d, "c", { state: "waiting" });
+  expect(alertsWithOwnRecord(d)).toEqual(new Set(["prometheus:a"]));
 });
 
 describe("records that are still to be made", () => {
   test("each once, the oldest first, until it was made", () => {
     const d = db();
     decide(d, "b", { openedAtMs: T + 2 });
-    decide(d, "a", { openedAtMs: T + 1, boundService: null });
+    decide(d, "a", { openedAtMs: T + 1 });
     decide(d, "j1", { state: "joined", recordItemId: "pagerduty:P1", openedAtMs: T + 3 });
     decide(d, "j2", { state: "joined", recordItemId: "pagerduty:P1", openedAtMs: T + 4 });
     decide(d, "w", { state: "waiting" });
     decide(d, "s", { state: "skipped" });
     expect(recordsStillToMake(d)).toEqual(["prometheus:a", "prometheus:b", "pagerduty:P1"]);
-    noteRecordMade(d, "pagerduty:P1", "checkout", T + 9);
-    noteRecordMade(d, "prometheus:a", "cart", T + 9);
+    noteRecordMade(d, "pagerduty:P1", T + 9);
+    noteRecordMade(d, "prometheus:a", T + 9);
     expect(recordsStillToMake(d)).toEqual(["prometheus:b"]);
     expect(decisionOf(d, "prometheus:j2")?.recordMadeAtMs).toBe(T + 9);
-    // The record was bound later than the decision was taken: the next alert must find it.
-    expect(decisionOf(d, "prometheus:a")?.boundService).toBe("cart");
   });
 
   test("not when the item of the record is gone", () => {
@@ -130,7 +119,7 @@ describe("records that are still to be made", () => {
     const d = db();
     for (const id of ["cites", "old"]) {
       decide(d, id);
-      noteRecordMade(d, `prometheus:${id}`, "checkout", T);
+      noteRecordMade(d, `prometheus:${id}`, T);
     }
     record(d, "prometheus:cites", ["github", "prometheus"]);
     record(d, "prometheus:old", ["prometheus"]);
@@ -142,7 +131,7 @@ describe("records that are still to be made", () => {
   test("not for the removed service itself, whose ids go from the rows of the others", () => {
     const d = db();
     decide(d, "j", { state: "joined", recordItemId: "pagerduty:P1" });
-    noteRecordMade(d, "pagerduty:P1", "checkout", T);
+    noteRecordMade(d, "pagerduty:P1", T);
     decide(d, "x", { state: "joined", recordItemId: "pagerduty_like:P1" });
     record(d, "pagerduty:P1", ["pagerduty"]);
     eraseIncidentDataForService(d, "pagerduty");

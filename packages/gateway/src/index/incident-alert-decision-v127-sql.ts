@@ -15,15 +15,12 @@ export const INCIDENT_ALERT_DECISION_V127_SQL: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS incident_alert_decision (
   item_id           TEXT PRIMARY KEY,
   state             TEXT NOT NULL CHECK (state IN ('waiting','joined','own','skipped')),
-  bound_service     TEXT,
   opened_at_ms      INTEGER NOT NULL,
   record_item_id    TEXT,
   record_made_at_ms INTEGER,
   decided_at_ms     INTEGER NOT NULL,
   created_at        INTEGER NOT NULL
 )`,
-  `CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_service
-     ON incident_alert_decision(bound_service, opened_at_ms)`,
   `CREATE INDEX IF NOT EXISTS idx_incident_alert_decision_record
      ON incident_alert_decision(record_item_id)`,
   `CREATE TRIGGER IF NOT EXISTS trg_incident_alert_decision_item_delete AFTER DELETE ON item

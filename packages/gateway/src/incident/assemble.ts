@@ -69,6 +69,8 @@ export type AssembleOutcome =
       readonly recordId: string;
       readonly version: number;
       readonly status: string;
+      /** The item whose record it is: for an alert that joined another record, not the one asked for. */
+      readonly triggerItemId: string;
     }
   | { readonly outcome: "missing" };
 
@@ -485,5 +487,5 @@ async function assembleAttempt(
     citedServices: citedServicesOf(record),
     nowMs,
   });
-  return result;
+  return { ...result, triggerItemId };
 }
