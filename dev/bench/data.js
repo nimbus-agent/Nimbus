@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798563062459,
+  "lastUpdate": 1798567693117,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "28f07036d1d2ccd47cce272d0de0631a7b750bba",
-          "message": "chore: release main (#2180)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.17.0</summary>\n\n##\n[11.17.0](https://github.com/nimbus-agent/Nimbus/compare/v11.16.0...v11.17.0)\n(2026-11-26)\n\n\n### Features\n\n* **connectors:** bitbucket_pr_comment_create write row and connectors\n0.18.0 ([#2179](https://github.com/nimbus-agent/Nimbus/issues/2179))\n([6a977c0](https://github.com/nimbus-agent/Nimbus/commit/6a977c0e97dd94cff6652fb8d45972bc5ab35363))\n* nimbus cost report renders configured cost reports for Slack, Teams\nand email drafts (Phase 7, slice 3)\n([#2178](https://github.com/nimbus-agent/Nimbus/issues/2178))\n([34cbeb4](https://github.com/nimbus-agent/Nimbus/commit/34cbeb41926417585abd54dcb27cc90f64482e87))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-26T20:42:53Z",
-          "tree_id": "6ea16424e4e49d24c1aeea3f47720ab15de6ddb3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/28f07036d1d2ccd47cce272d0de0631a7b750bba"
-        },
-        "date": 1795726288635,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 211.71802819999866,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 206.23060005000443,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 209.03756540000177,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b6ac6fe88c60fe762f26de0b9c90c82da181343c",
+          "message": "fix(ui): readable main buttons in the set-up steps (#2861)\n\nThe main buttons of the desktop app's set-up steps had white text on the light accent colour (2.9:1). They now use the accent's own text colour (6.5:1). The colour test looked at class names only; it now covers inline styles too.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEgbqcRkmUKJUrhddg",
+          "timestamp": "2026-12-29T19:59:45+02:00",
+          "tree_id": "14c56fd963dc81ffd8e8afe6086ca34ea22f03ba",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b6ac6fe88c60fe762f26de0b9c90c82da181343c"
+        },
+        "date": 1798567685407,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 228.23024659999808,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 226.06457405,
             "unit": "ms"
           }
         ]
