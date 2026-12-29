@@ -215,7 +215,7 @@ describe("this gateway asks a colleague's gateway", () => {
       expiresAt: Date.now() + 60_000,
     });
 
-    const no = { kind: "answered", peerId: id, approved: false };
+    const no = { kind: "answered", peerId: id, approved: false } as const;
     expect(await delegation?.requestRemote("email.send")).toEqual(no);
     expect(await delegation?.requestRemote("email.send")).toEqual({ kind: "timeout" });
     expect(windows).toEqual([5_000, 5_000]);
