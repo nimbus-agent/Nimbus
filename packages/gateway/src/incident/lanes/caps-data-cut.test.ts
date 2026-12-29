@@ -151,3 +151,21 @@ describe("capRecordSize over the concurrent, prior and data lanes", () => {
     expect(out.record.data?.lineage).toEqual([]);
   });
 });
+
+test("the list of other tools is cut last, and its count stays", () => {
+  const items = Array.from({ length: 10 }, (_, i) => ({
+    id: `prometheus:${String(i)}`,
+    service: "prometheus",
+    title: "t",
+    url: `https://prom.example.com/graph?q=${"x".repeat(2000)}`,
+    severity: null,
+    openedAtMs: i,
+    record: null,
+    rule: "same_service_30m" as const,
+  }));
+  const record = { ...withLanes(10, dataLane(10, true)), alsoReported: { total: 12, items } };
+  const out = capRecordSize(record, 16_000);
+  expect(bytes(out.record)).toBeLessThanOrEqual(16_000);
+  expect(out.cuts.at(-1)).toEqual({ lane: "also reported", before: 10, after: 5 });
+  expect(out.record.alsoReported?.total).toBe(12);
+});

@@ -5,7 +5,12 @@ import { dbTransaction } from "../db/write.ts";
 import { type PagingService, pagesReadMs } from "../index/paging-read-store.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
-import { type AlertAnswer, decideAlert, OUTAGE_WINDOW_MS } from "./alert-decision.ts";
+import {
+  type AlertAnswer,
+  decideAlert,
+  type NearPage,
+  OUTAGE_WINDOW_MS,
+} from "./alert-decision.ts";
 import {
   type AlertDecision,
   alertsWithOwnRecord,
@@ -14,7 +19,7 @@ import {
   storeDecision,
 } from "./alert-decision-store.ts";
 import { type OutageItem, outageItemsSince } from "./outage-items.ts";
-import { qualifiesSql, type TriggerConfig, triggerFacts } from "./trigger-facts.ts";
+import { qualifies, qualifiesSql, type TriggerConfig, triggerFacts } from "./trigger-facts.ts";
 import {
   isTriggerPair,
   servicesOfClass,
@@ -88,23 +93,27 @@ function readTimes(db: Database, cfg: ServiceConfig | undefined): (number | null
 }
 
 /** The pages and alerts of one service, as the rule needs them. */
-type ServiceItems = { readonly pages: OutageItem[]; readonly alerts: OutageItem[] };
+type ServiceItems = { readonly pages: NearPage[]; readonly alerts: OutageItem[] };
 
-function byService(items: readonly OutageItem[]): Map<string, ServiceItems> {
+function byService(
+  items: readonly OutageItem[],
+  trigger: TriggerConfig,
+): Map<string, ServiceItems> {
   const out = new Map<string, ServiceItems>();
   for (const x of items) {
     if (x.bound.kind !== "bound") continue;
     const of = out.get(x.bound.serviceId) ?? { pages: [], alerts: [] };
     out.set(x.bound.serviceId, of);
-    if (x.class === "paging") of.pages.push(x);
-    else if (x.qualifies && x.monitoring?.muted !== "yes") of.alerts.push(x);
+    const counts = qualifies(x.service, x.facts, trigger);
+    if (x.class === "paging") of.pages.push({ ...x, qualifies: counts });
+    else if (counts && x.monitoring?.muted !== "yes") of.alerts.push(x);
   }
   return out;
 }
 
 /** Answers for one alert after the other over the same reading; an answer `own` counts for the next one. */
 function asker(db: Database, input: DecideInput, items: readonly OutageItem[]) {
-  const services = byService(items);
+  const services = byService(items, input.trigger);
   const own = alertsWithOwnRecord(db);
   const sinceMs = decisionsSinceMs(db);
   const reads = new Map<string, (number | null)[]>();
@@ -146,7 +155,7 @@ export function decideAlerts(db: Database, input: DecideInput): void {
     const undecided = undecidedIds(db, input.trigger, sinceMs);
     if (undecided.size === 0) return;
     const resolve = buildServiceIdentityResolver(input.configs);
-    const items = outageItemsSince(db, resolve, input.trigger, sinceMs - OUTAGE_WINDOW_MS);
+    const items = outageItemsSince(db, resolve, sinceMs - OUTAGE_WINDOW_MS);
     const ask = asker(db, input, items);
     for (const x of items) {
       if (!undecided.has(x.itemId) || x.openedAtMs < sinceMs || !countsToday(x)) continue;
@@ -170,7 +179,7 @@ const isIndexed = (db: Database, itemId: string): boolean =>
 function askFor(db: Database, itemId: string, input: DecideInput, openedAtMs: number): string {
   const resolve = buildServiceIdentityResolver(input.configs);
   const from = openedAtMs - OUTAGE_WINDOW_MS;
-  const items = outageItemsSince(db, resolve, input.trigger, from);
+  const items = outageItemsSince(db, resolve, from);
   const x = items.find((i) => i.itemId === itemId);
   const answer = x === undefined ? undefined : asker(db, input, items)(x);
   if (x !== undefined && answer?.state === "joined") {

@@ -256,6 +256,8 @@ export type MonitoringFacts = {
   readonly environment: string;
   /** It was already firing when the tool was connected. */
   readonly baseline: boolean;
+  /** False: it was firing before Nimbus first looked, so when it began is not known. */
+  readonly openedExact: boolean;
 };
 
 // lane-census: scope=alert service=prometheus
@@ -265,6 +267,7 @@ export function monitoringFacts(meta: Meta): MonitoringFacts {
     muted: muted === "yes" || muted === "no" ? muted : "unknown",
     environment: str(meta, "environment")?.trim() ?? "",
     baseline: meta["baseline"] === true,
+    openedExact: meta["opened_exact"] === true,
   };
 }
 

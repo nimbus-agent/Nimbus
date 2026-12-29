@@ -1,6 +1,8 @@
 import type { CascadeGroup, CascadeMember, CascadeReason } from "../../incident/cascade.ts";
 import type { CascadeInfo } from "../../incident/cascade-read.ts";
 import type {
+  AlsoReportedLane,
+  AlsoReportedView,
   ChangeLane,
   ChatLane,
   ConcurrentLane,
@@ -209,6 +211,35 @@ export function concurrentLines(c: ConcurrentLane): string[] {
   return more > 0 ? [...rows, `_and ${String(more)} more_`] : rows;
 }
 
+function recordNote(record: AlsoReportedView["record"]): string {
+  if (record === null) return "";
+  return record === "joined" ? " (joined this record)" : ` (its own record: ${codeSpan(record)})`;
+}
+
+/** How far `atMs` is from the beginning of this incident, in whole minutes. */
+function distanceText(atMs: number, openedAtMs: number): string {
+  const minutes = Math.floor(Math.abs(atMs - openedAtMs) / 60_000);
+  if (minutes === 0) return "at the same time";
+  return `${String(minutes)} min ${atMs < openedAtMs ? "before" : "after"} this one`;
+}
+
+function alsoReportedLines(a: AlsoReportedLane, openedAtMs: number): string[] {
+  if (a.items.length === 0) return [omittedForSize(a.total)];
+  const rows = a.items.map((x) => {
+    const severity = x.severity === null ? "" : `, ${plain(x.severity)}`;
+    return `- ${hardenedTitleLink(x.title, x.url)} - ${plain(x.service)}${severity}, ${distanceText(x.openedAtMs, openedAtMs)}${recordNote(x.record)}`;
+  });
+  const more = a.total - a.items.length;
+  return more > 0 ? [...rows, `_and ${String(more)} more_`] : rows;
+}
+
+/** The section about other tools that reported the same outage; empty when the record names none. */
+export function alsoReportedSections(r: IncidentRecordV1): string[] {
+  const openedAtMs = r.trigger.opened.ms;
+  if (r.alsoReported === undefined || openedAtMs === null) return [];
+  return [section("Also reported by", alsoReportedLines(r.alsoReported, openedAtMs))];
+}
+
 /** One dbt test line: status and counts and the model, never SQL or rows. */
 export function dbtTestLine(t: DataTestView): string {
   const failing = t.failures === null ? "" : `, ${String(t.failures)} failing`;
@@ -383,6 +414,7 @@ export function renderIncident(brief: IncidentBrief, opts?: RenderOpts): string 
   const header = `# Incident ${hardenedTitleLink(r.trigger.title, r.trigger.url)}`;
   const body = [
     section("Summary", summaryLines(r.trigger)),
+    ...alsoReportedSections(r),
     section("Service", serviceLines(r)),
     section("Change", changeLines(r.change)),
     section("Chat", chatLines(r.chat)),

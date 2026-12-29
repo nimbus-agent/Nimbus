@@ -5,8 +5,6 @@ import { parseJsonObject } from "../util/json-object.ts";
 import {
   type MonitoringFacts,
   monitoringFacts,
-  qualifies,
-  type TriggerConfig,
   type TriggerFacts,
   triggerFacts,
 } from "./trigger-facts.ts";
@@ -29,8 +27,6 @@ export type OutageItem = {
     | { readonly kind: "excluded" | "unknown" };
   readonly openedAtMs: number;
   readonly facts: TriggerFacts;
-  /** It gets a record by its severity. */
-  readonly qualifies: boolean;
   /** Null for a page. */
   readonly monitoring: MonitoringFacts | null;
 };
@@ -51,7 +47,6 @@ type Row = {
 export function outageItemsSince(
   db: Database,
   resolve: ServiceIdentityResolver,
-  config: TriggerConfig,
   fromMs: number,
 ): OutageItem[] {
   const rows = db
@@ -75,7 +70,6 @@ export function outageItemsSince(
       bound: resolve({ service: r.service, type: r.type, metadata: meta }),
       openedAtMs: facts.openedAtMs,
       facts,
-      qualifies: qualifies(r.service, facts, config),
       monitoring: source.class === "monitoring" ? monitoringFacts(meta) : null,
     });
   }

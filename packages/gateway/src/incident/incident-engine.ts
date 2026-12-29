@@ -116,6 +116,7 @@ export function createIncidentEngine(deps: IncidentEngineDeps): IncidentEngine {
         db: deps.db,
         loadServiceConfigs: deps.loadServiceConfigs,
         dataSchemaLookbackHours: deps.readDataSchemaLookbackHours?.(),
+        triggerConfig: () => triggerConfigOf(deps.readConfig()),
       },
       itemId,
       deps.now(),

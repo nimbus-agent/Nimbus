@@ -26,14 +26,17 @@ export const MIN = 60_000;
 export const START = T0 + 30 * 86_400_000;
 
 /** A gateway with an index, a clock that the test moves, and the service `payment-service`. */
-export function alertWorld(over: Partial<ServiceConfig> = {}) {
+export function alertWorld(
+  over: Partial<ServiceConfig> = {},
+  others: readonly ServiceConfig[] = [],
+) {
   const db: Database = createMemoryIndexDb();
   // The table is made with the real clock, which is far from the clock of a test.
   db.run("UPDATE _meta SET value = ? WHERE key = 'incident_alert_decisions_since_ms'", [
     String(START - 60 * MIN),
   ]);
   const cfg = serviceConfig(over);
-  const resolver = resolverFor(cfg);
+  const resolver = resolverFor(cfg, ...others);
   const emitted: IncidentAssembledPayload[] = [];
   const warnings: string[] = [];
   const w = {
@@ -50,7 +53,7 @@ export function alertWorld(over: Partial<ServiceConfig> = {}) {
         db,
         now: () => w.now,
         emit: (p) => emitted.push(p),
-        loadServiceConfigs: () => configMap(cfg),
+        loadServiceConfigs: () => configMap(cfg, ...others),
         readConfig: () => ({ incident: w.incident, pagerdutyP1Aliases: [] }),
         demo: w.demo,
         logger: { warn: (_o, msg) => warnings.push(msg) },

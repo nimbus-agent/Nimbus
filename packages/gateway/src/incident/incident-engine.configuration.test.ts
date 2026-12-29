@@ -126,7 +126,8 @@ describe("configuration, demo and single flight", () => {
     for (let i = 0; i < 3; i += 1) {
       writePagerdutyIncident(
         d,
-        { id: `R${String(i)}`, openedAtMs: recent(i + 1), priority: "P1" },
+        // An hour apart: pages close together read the settings once more to put each other in order.
+        { id: `R${String(i)}`, openedAtMs: recent((i + 1) * 60), priority: "P1" },
         resolver,
       );
     }

@@ -1,5 +1,6 @@
 import type { DataLane } from "../../incident/incident-record-types.ts";
 import {
+  alsoReportedSections,
   changeLines,
   concurrentLines,
   dbtTestLine,
@@ -108,6 +109,7 @@ export function renderIncidentData(brief: IncidentDataBrief, opts?: RenderOpts):
         ];
   const body = [
     section("Summary", summaryLines(r.trigger)),
+    ...alsoReportedSections(r),
     ...dataSections,
     section("Service", serviceLines(r)),
     section("Change", changeLines(r.change)),

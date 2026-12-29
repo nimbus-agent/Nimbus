@@ -169,6 +169,24 @@ export type ConcurrentLane = {
   readonly records: readonly ConcurrentView[];
 };
 
+/** A page or a monitoring alert of the same service that began within 30 minutes of this one. */
+export type AlsoReportedView = {
+  readonly id: string;
+  readonly service: string;
+  readonly title: string;
+  readonly url: string | null;
+  readonly severity: string | null;
+  readonly openedAtMs: number;
+  /** `joined`: it belongs to this record. A record id: it has its own. Null: neither. */
+  readonly record: "joined" | string | null;
+  readonly rule: "same_service_30m";
+};
+
+export type AlsoReportedLane = {
+  readonly total: number;
+  readonly items: readonly AlsoReportedView[];
+};
+
 export type DataItemView = {
   readonly id: string;
   readonly service: string;
@@ -330,6 +348,8 @@ export type IncidentRecordV1 = {
   readonly chat: ChatLane;
   readonly prior: PriorLane;
   readonly concurrent: ConcurrentLane;
+  /** Left out when there is none, so that a record stored before this part existed keeps its hash. */
+  readonly alsoReported?: AlsoReportedLane;
   readonly data: DataLane | null;
   readonly onCall: OnCallLane;
   readonly history: HistoryLane;
@@ -351,6 +371,7 @@ export const RECORD_FIELD_CLASS: Readonly<Record<keyof IncidentRecordV1, "core" 
     chat: "core",
     prior: "core",
     concurrent: "core",
+    alsoReported: "core",
     data: "core",
     onCall: "core",
     history: "core",
@@ -371,6 +392,7 @@ export const CORE_KEYS = [
   "chat",
   "prior",
   "concurrent",
+  "alsoReported",
   "data",
   "onCall",
   "history",
@@ -391,6 +413,7 @@ export function coreOf(record: IncidentRecordV1): CoreRecord {
     chat: record.chat,
     prior: record.prior,
     concurrent: record.concurrent,
+    ...(record.alsoReported === undefined ? {} : { alsoReported: record.alsoReported }),
     data: record.data,
     onCall: record.onCall,
     history: record.history,

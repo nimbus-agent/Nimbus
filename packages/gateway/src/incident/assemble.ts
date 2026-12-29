@@ -1,39 +1,41 @@
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
-import { serviceFreshness } from "../agents/_lib/briefing-sources.ts";
 import type { IncidentBrief, IncidentDataBrief } from "../agents/_lib/incident-types.ts";
 import { synthesize } from "../agents/_lib/synthesize.ts";
-import { CI_BY_PROVIDER } from "../graph/deployment-edges.ts";
 import { CREATED_KEY } from "../index/item-history.ts";
 import { loadServiceHistoryStarts } from "../index/item-history-at.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
-import { buildServiceIdentityResolver } from "../metrics/service-identity.ts";
-import { canonicalJson } from "../util/canonical-json.ts";
-import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import {
+  buildServiceIdentityResolver,
+  type ServiceIdentityResolver,
+} from "../metrics/service-identity.ts";
 import { parseJsonObject } from "../util/json-object.ts";
 import { erasureGeneration } from "./erasure-generation.ts";
 import {
   type BindingBlock,
-  coreOf,
-  type Freshness,
   type GapNote,
   INCIDENT_ENGINE_VERSION,
   INCIDENT_SCHEMA_VERSION,
   type IncidentRecordV1,
-  type RecordCounts,
   type TriggerBlock,
 } from "./incident-record-types.ts";
 import { type UpsertOutcome, upsertIncidentRecord } from "./incident-store.ts";
+import { alsoReportedLane, monitoringGaps } from "./lanes/also-reported.ts";
 import { bindTrigger } from "./lanes/binding.ts";
 import { capRecordSize, gap, oneLine } from "./lanes/caps.ts";
 import { changeLane, skippedChange } from "./lanes/change.ts";
-import { CHAT_SERVICES, chatLane, skippedChat } from "./lanes/chat.ts";
+import { chatLane, skippedChat } from "./lanes/chat.ts";
 import { concurrentLane, skippedConcurrent } from "./lanes/concurrent.ts";
 import { dataLane, pagerdutyDataLane } from "./lanes/data.ts";
 import { historyLane } from "./lanes/history.ts";
 import { oncallLane } from "./lanes/oncall.ts";
 import { priorLane, skippedPrior } from "./lanes/prior.ts";
-import { isClosedStatusWord, type TriggerFacts, triggerFacts } from "./trigger-facts.ts";
+import { citedServicesOf, countsOf, freshnessOf, recordHash } from "./record-provenance.ts";
+import {
+  isClosedStatusWord,
+  type TriggerConfig,
+  type TriggerFacts,
+  triggerFacts,
+} from "./trigger-facts.ts";
 import { isTriggerPair, type TriggerService } from "./trigger-sources.ts";
 
 /**
@@ -61,6 +63,14 @@ export type AssembleDeps = {
   readonly loadServiceConfigs: () => ReadonlyMap<string, ServiceConfig>;
   /** `[incident] data_schema_lookback_hours`; absent reads 24. */
   readonly dataSchemaLookbackHours?: number | undefined;
+  /** Which severities count: they come first in "Also reported by". Absent: the nearest first. */
+  readonly triggerConfig?: (() => TriggerConfig) | undefined;
+};
+
+const NO_SEVERITIES: TriggerConfig = {
+  severities: [],
+  bigeyeSlaStatuses: [],
+  pagerdutyP1Aliases: [],
 };
 
 export type AssembleOutcome =
@@ -176,78 +186,6 @@ function substrateGaps(): GapNote[] {
   ];
 }
 
-export function citedServicesOf(record: IncidentRecordV1): string[] {
-  const out = new Set<string>([record.trigger.service]);
-  const c = record.change;
-  if (c.deployment !== null) out.add(c.deployment.provider);
-  if (c.pr !== null) out.add(c.pr.service);
-  if (c.ci !== null) out.add(c.ci.service);
-  for (const m of record.chat.messages) out.add(m.service);
-  for (const p of record.prior.incidents) out.add(p.service);
-  // The on-call lane holds PagerDuty (or JSM) shift names and has no source field, so a record that lists
-  // people cites PagerDuty: removing PagerDuty erases it, conservatively.
-  if (record.onCall.current.length > 0 || record.onCall.next.length > 0) out.add("pagerduty");
-  if (record.data !== null) {
-    for (const o of record.data.orchestration) out.add(o.service);
-    for (const p of record.data.prs) out.add(p.service);
-    if ((record.data.totals.dbtTests ?? 0) > 0) out.add("dbt");
-  }
-  return [...out].sort(codeUnitCompare);
-}
-
-function freshnessOf(
-  db: Database,
-  record: IncidentRecordV1,
-  nowMs: number,
-  onCallStale: boolean | null,
-): Freshness {
-  const ids = new Set<string>([record.trigger.service]);
-  if (record.binding.bound) ids.add("github");
-  const change = record.change;
-  // A deployment is reported, never synced: what can lag behind is the connector that brings its CI run.
-  const ciService = CI_BY_PROVIDER[change.deployment?.provider ?? ""]?.service;
-  if (ciService !== undefined) ids.add(ciService);
-  if (change.pr !== null) ids.add(change.pr.service);
-  if (change.ci !== null) ids.add(change.ci.service);
-  const chat = serviceFreshness(db, CHAT_SERVICES);
-  const connectedChat = chat.filter((c) => c.connected);
-  if (record.chat.skipped === null) {
-    for (const c of connectedChat) ids.add(c.id);
-    if (connectedChat.length === 0) ids.add("slack");
-  }
-  if (record.trigger.service === "pagerduty") ids.add("pagerduty");
-  const rows = serviceFreshness(db, [...ids].sort(codeUnitCompare)).map((f) => ({
-    service: f.id,
-    connected: f.connected,
-    lastSyncMs: f.lastSyncMs,
-  }));
-  return {
-    rows,
-    chatToMs: record.chat.skipped === null ? nowMs : null,
-    onCallStale,
-  };
-}
-
-/** SHA-256 over the canonical JSON of the factual core only (`CORE_KEYS`). */
-export function recordHash(record: IncidentRecordV1): string {
-  return createHash("sha256")
-    .update(canonicalJson(coreOf(record)), "utf8")
-    .digest("hex");
-}
-
-function countsOf(record: IncidentRecordV1): RecordCounts {
-  const d = record.data;
-  return {
-    chat: record.chat.total,
-    prior: record.prior.total,
-    concurrent: record.concurrent.total,
-    history: record.history.total,
-    dataLineage: d === null ? 0 : d.totals.lineage,
-    dataOrchestration: d === null ? 0 : d.totals.orchestration,
-    dataPrs: d === null ? 0 : d.totals.prs,
-  };
-}
-
 type Evidence = {
   readonly row: ItemRow;
   readonly service: TriggerService;
@@ -256,6 +194,7 @@ type Evidence = {
   readonly binding: BindingBlock;
   readonly cfg: ServiceConfig | null;
   readonly bindingGaps: readonly GapNote[];
+  readonly resolve: ServiceIdentityResolver;
 };
 
 function noOpenTimeGap(): GapNote {
@@ -271,7 +210,11 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
   const schemaLookbackHours = deps.dataSchemaLookbackHours;
   const open = trigger.opened.ms;
   const cfg = ev.cfg;
-  const gaps: GapNote[] = [...substrateGaps(), ...ev.bindingGaps];
+  const gaps: GapNote[] = [
+    ...substrateGaps(),
+    ...ev.bindingGaps,
+    ...monitoringGaps(trigger.service, ev.meta),
+  ];
   const starts = loadServiceHistoryStarts(db).get(trigger.service) ?? null;
   const history = historyLane(db, {
     itemId: trigger.itemId,
@@ -314,6 +257,17 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
           boundService: cfg === null ? null : cfg.serviceId,
           openedAtMs: open,
         });
+  const alsoReported =
+    anchor === null
+      ? null
+      : alsoReportedLane(db, {
+          triggerItemId: trigger.itemId,
+          triggerService: trigger.service,
+          boundService: anchor.cfg.serviceId,
+          openedAtMs: anchor.open,
+          resolve: ev.resolve,
+          triggerConfig: deps.triggerConfig ?? (() => NO_SEVERITIES),
+        });
   const data =
     trigger.service === "montecarlo" || trigger.service === "bigeye"
       ? dataLane(db, { metadata: ev.meta, openedAtMs: open, nowMs, schemaLookbackHours })
@@ -350,6 +304,7 @@ function buildBody(deps: AssembleDeps, ev: Evidence, nowMs: number, trigger: Tri
     chat: chat.lane,
     prior: prior.lane,
     concurrent: concurrent.lane,
+    alsoReported,
     data: data === null ? null : data.lane,
     onCall: onCall.lane,
     onCallStale: onCall.stale,
@@ -361,7 +316,8 @@ function loadEvidence(deps: AssembleDeps, row: ItemRow, service: TriggerService)
   const meta = parseJsonObject(row.metadata);
   const facts = triggerFacts({ service, metadata: row.metadata });
   const configs = deps.loadServiceConfigs();
-  const bound = bindTrigger(buildServiceIdentityResolver(configs), configs, {
+  const resolve = buildServiceIdentityResolver(configs);
+  const bound = bindTrigger(resolve, configs, {
     service,
     type: row.type,
     metadata: meta,
@@ -374,6 +330,7 @@ function loadEvidence(deps: AssembleDeps, row: ItemRow, service: TriggerService)
     binding: bound.block,
     cfg: bound.config,
     bindingGaps: bound.gaps,
+    resolve,
   };
 }
 
@@ -424,6 +381,7 @@ async function assembleAttempt(
     chat: body.chat,
     prior: body.prior,
     concurrent: body.concurrent,
+    ...(body.alsoReported === null ? {} : { alsoReported: body.alsoReported }),
     data: body.data,
     onCall: body.onCall,
     history: body.history,

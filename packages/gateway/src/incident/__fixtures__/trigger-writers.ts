@@ -206,6 +206,8 @@ export type PrometheusFixture = {
   readonly muted?: MuteState;
   /** It was already firing when Nimbus first looked. */
   readonly baseline?: boolean;
+  /** False: when it began is only a guess. */
+  readonly openedExact?: boolean;
 };
 
 /** Item id `prometheus:<id>`. */
@@ -229,7 +231,7 @@ export function writePrometheusAlert(
         },
         status: closedAtMs === null ? "open" : "closed",
         openedAtMs: f.openedAtMs,
-        openedExact: true,
+        openedExact: f.openedExact ?? true,
         lastSeenAtMs: closedAtMs ?? f.openedAtMs,
         closedAtMs,
         reopenedAtMs: null,

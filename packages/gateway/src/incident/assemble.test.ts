@@ -20,7 +20,7 @@ import {
   writePagerdutyIncident,
   writeSentryIssue,
 } from "./__fixtures__/trigger-writers.ts";
-import { type AssembleDeps, assembleOne, IncidentError, recordHash } from "./assemble.ts";
+import { type AssembleDeps, assembleOne, IncidentError } from "./assemble.ts";
 import { eraseIncidentDataForService } from "./incident-erasure.ts";
 import {
   CORE_KEYS,
@@ -29,6 +29,7 @@ import {
   RECORD_FIELD_CLASS,
 } from "./incident-record-types.ts";
 import { getById, versionsOf } from "./incident-store.ts";
+import { recordHash } from "./record-provenance.ts";
 
 const dbs: Database[] = [];
 afterEach(() => {
@@ -278,7 +279,10 @@ describe("the hashed core", () => {
 
   test("the core has exactly CORE_KEYS and none of the volatile names appears anywhere in it", async () => {
     const d = db();
-    const rec = stored(d, (await assemble(d, seedFull(d))).recordId);
+    const plain = stored(d, (await assemble(d, seedFull(d))).recordId);
+    // Left out when no other tool reported anything.
+    expect(Object.keys(coreOf(plain))).toEqual(CORE_KEYS.filter((k) => k !== "alsoReported"));
+    const rec = { ...plain, alsoReported: { total: 0, items: [] } };
     expect(Object.keys(coreOf(rec))).toEqual([...CORE_KEYS]);
     const keys = new Set<string>();
     walkKeys(JSON.parse(canonicalJson(coreOf(rec))), keys);
@@ -313,6 +317,7 @@ describe("the hashed core", () => {
       chat: { ...rec, chat: { ...rec.chat, total: rec.chat.total + 1 } },
       prior: { ...rec, prior: { ...rec.prior, total: rec.prior.total + 1 } },
       concurrent: { ...rec, concurrent: { ...rec.concurrent, total: 9 } },
+      alsoReported: { ...rec, alsoReported: { total: 1, items: [] } },
       data: {
         ...rec,
         data: {
