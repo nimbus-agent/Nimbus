@@ -19,6 +19,7 @@ import {
   applySentryConnectorAuth,
   applyStatsigConnectorAuth,
 } from "./auth-appliers-observability.ts";
+import { applyPrometheusConnectorAuth } from "./auth-appliers-prometheus.ts";
 import { applySnowflakeConnectorAuth } from "./auth-appliers-snowflake.ts";
 import {
   applyBitbucketConnectorAuth,
@@ -96,6 +97,7 @@ const CONNECTOR_AUTH_PARAM_APPLIERS = {
   iac: (p, f) => applyIacConnectorAuth(p, f.enable),
   grafana: (p, f) => applyGrafanaConnectorAuth(p, f.token, f.apiBase),
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
+  prometheus: applyPrometheusConnectorAuth,
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
   cloudhealth: (p, f) => applyCloudhealthConnectorAuth(p, f.token),
   climatiq: (p, f) =>

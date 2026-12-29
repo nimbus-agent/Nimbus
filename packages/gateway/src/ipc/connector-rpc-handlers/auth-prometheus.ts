@@ -116,7 +116,7 @@ export async function connectorAuthPrometheus(
   if (!encrypted && rec?.["allowHttp"] !== true) {
     throw new ConnectorRpcError(
       -32602,
-      "ERR_MONITORING_UNENCRYPTED: the address is not encrypted. Others on the same network could read the alerts, invent some or hide some. To accept that, add --allow-http. Nothing was stored.",
+      "ERR_MONITORING_UNENCRYPTED: The address is not encrypted. Others on the same network could read the alerts, invent some or hide some. To accept that, add --allow-http. Nothing was stored.",
     );
   }
   const verified = await verifyBeforeStore(
