@@ -393,6 +393,7 @@ const OPERATIONS: readonly KnownSetting[] = [
     "anomaly_z",
   ),
   arrayTable("incident.expect", "kind", "service", "type", "max_gap"),
+  table("monitoring", "service_label"),
   table("incident.scribe", "enabled"),
   table(
     "finops",

@@ -46,6 +46,11 @@ import { type PrCandidateScope, selectPrFileCandidates } from "../prfiles/pr-fil
 import { type BlameRow, pruneBlameForFile, upsertBlameLines } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { resolveAccessTokenForService } from "./access-token-registry.ts";
+import {
+  type AlertSyncCapabilities,
+  buildAlertSyncCapabilities,
+  refusingAlertSyncCapabilities,
+} from "./alert-capabilities.ts";
 import { type CallBudget, callBudgetFor } from "./call-budget-capabilities.ts";
 import {
   buildCiRunSyncCapabilities,
@@ -113,6 +118,7 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
   extends CiRunSyncCapabilities,
     CostSyncCapabilities,
     GithubRowCapabilities,
+    AlertSyncCapabilities,
     RepoFileSyncCapabilities {
   /**
    * Resolves `<serviceId>.<keyName>` against the vault. A syncable cannot name another service's
@@ -370,6 +376,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     listIndexedMetadataValuesForOrigin: (service, key, webOrigin) =>
       listDistinctMetadataValuesForOrigin(deps.db, service, key, webOrigin),
     ...buildGithubRowCapabilities(deps.db, serviceId),
+    ...buildAlertSyncCapabilities(deps.db, serviceId, configDir),
     writeObsidianVault: (input) => writeObsidianVault(deps, input),
     writeApiEndpointsForSpec: (input) => writeApiEndpointsForSpec(deps, input),
     prFileCandidates: (service, limit, scope) =>
@@ -445,6 +452,7 @@ export function buildLocalOnlySyncCapabilities(
     ...refusingCiRunSyncCapabilities(noCredentials),
     ...refusingRepoFileSyncCapabilities(noCredentials),
     ...refusingGithubRowCapabilities(noCredentials),
+    ...refusingAlertSyncCapabilities(noCredentials),
     // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
     replaceItemSet: Object.hasOwn(REPLACE_ITEM_SET_TYPES, serviceId)
       ? (type, keep, opts) => replaceItemSetRows(deps.db, serviceId, type, keep, opts)
@@ -477,6 +485,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     listIndexedMetadataValues: () => refuse("listIndexedMetadataValues"),
     listIndexedMetadataValuesForOrigin: () => refuse("listIndexedMetadataValuesForOrigin"),
     ...refusingGithubRowCapabilities(refuse),
+    ...refusingAlertSyncCapabilities(refuse),
     writeObsidianVault: () => refuse("writeObsidianVault"),
     writeApiEndpointsForSpec: () => refuse("writeApiEndpointsForSpec"),
     prFileCandidates: () => refuse("prFileCandidates"),
