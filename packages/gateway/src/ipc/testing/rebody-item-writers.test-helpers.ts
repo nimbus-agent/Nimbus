@@ -2,7 +2,8 @@
  * Test support: scans production source under `packages/gateway/src` with the TypeScript AST
  * parser to find every item-row literal (`service`, `type`, `externalId`, `title`) and classify
  * whether it writes a declared-full `body` (including conditional `...bodyInput` spreads whose
- * non-empty arm passes `body`) or only `bodyPreview`.
+ * non-empty arm passes `body`) or only `bodyPreview`. Rows whose `service` or `type` cannot be
+ * worked out are not classified; their files are listed in `unresolvedFiles`.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -17,6 +18,8 @@ export type ScannedItemBodyWriters = {
   readonly fullBodyTypes: ReadonlySet<string>;
   /** Resolved `service:type` keys written with `bodyPreview` only (never `body`). */
   readonly previewOnlyTypes: ReadonlySet<string>;
+  /** Files (relative to the scanned root, POSIX slashes) with a row whose `service` or `type` cannot be resolved. */
+  readonly unresolvedFiles: ReadonlySet<string>;
 };
 
 type FileIndex = {
@@ -190,8 +193,10 @@ export function scanItemBodyWriters(
       let preview = false;
       for (const prop of expr.properties) {
         const key = propKeyName(prop);
-        if (key === "body") body = true;
-        else if (key === "bodyPreview") preview = true;
+        if (key === "body") {
+          // The store treats `body: undefined` as a preview, so it does not count here.
+          body ||= !(ts.isPropertyAssignment(prop) && prop.initializer.getText() === "undefined");
+        } else if (key === "bodyPreview") preview = true;
         else if (ts.isSpreadAssignment(prop)) {
           const sub = classifyBodyExpr(absPath, prop.expression, depth + 1);
           body ||= sub.body;
@@ -240,6 +245,7 @@ export function scanItemBodyWriters(
 
   const fullBodyTypes = new Set<string>();
   const previewTypes = new Set<string>();
+  const unresolvedFiles = new Set<string>();
 
   for (const absPath of walkProductionTs(srcRoot)) {
     const rel = relative(srcRoot, absPath).replaceAll("\\", "/");
@@ -275,9 +281,11 @@ export function scanItemBodyWriters(
                     : undefined;
               }
             }
-            if (serviceExpr !== undefined && typeExpr !== undefined) {
-              const services = resolveStrings(absPath, serviceExpr);
-              const types = resolveStrings(absPath, typeExpr);
+            const services = serviceExpr === undefined ? [] : resolveStrings(absPath, serviceExpr);
+            const types = typeExpr === undefined ? [] : resolveStrings(absPath, typeExpr);
+            if (services.length === 0 || types.length === 0) {
+              unresolvedFiles.add(rel);
+            } else {
               for (const s of services) {
                 for (const t of types) {
                   const id = `${s}:${t}`;
@@ -297,5 +305,5 @@ export function scanItemBodyWriters(
   const previewOnlyTypes = new Set<string>(
     [...previewTypes].filter((id) => !fullBodyTypes.has(id)),
   );
-  return { fullBodyTypes, previewOnlyTypes };
+  return { fullBodyTypes, previewOnlyTypes, unresolvedFiles };
 }

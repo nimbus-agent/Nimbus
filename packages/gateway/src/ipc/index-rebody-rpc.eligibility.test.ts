@@ -38,8 +38,9 @@ import {
 describe("REBODY_IMPROVABLE_TYPES", () => {
   test("matches every declared-full body writer in packages/gateway/src (AST drift guard)", () => {
     const { fullBodyTypes, previewOnlyTypes } = scanItemBodyWriters();
+    // `nimbus` rows are made on this computer: no connector can fetch them again.
     const missingFromList = [...fullBodyTypes]
-      .filter((t) => !REBODY_IMPROVABLE_TYPES.has(t))
+      .filter((t) => !t.startsWith("nimbus:") && !REBODY_IMPROVABLE_TYPES.has(t))
       .sort((a, b) => a.localeCompare(b));
     const listedButNotFull = [...REBODY_IMPROVABLE_TYPES]
       .filter((t) => !fullBodyTypes.has(t))
@@ -67,6 +68,46 @@ describe("REBODY_IMPROVABLE_TYPES", () => {
     );
   });
 
+  test("AST drift guard treats `body: undefined` as a preview, like the item store", () => {
+    const rel = "connectors/firehydrant-incident-mapping.ts";
+    const original = readFileSync(join(GATEWAY_SRC_ROOT, rel), "utf8");
+    const mutated = original.replace("body: bodyOf(incident),", "body: undefined,");
+    expect(mutated).not.toBe(original);
+    const { fullBodyTypes } = scanItemBodyWriters(GATEWAY_SRC_ROOT, { [rel]: mutated });
+    expect(fullBodyTypes.has("firehydrant:response_incident")).toBe(false);
+    expect([...REBODY_IMPROVABLE_TYPES].filter((t) => !fullBodyTypes.has(t))).toContain(
+      "firehydrant:response_incident",
+    );
+  });
+
+  test("files with rows whose service or type the scanner cannot resolve are the known ones", () => {
+    // A new file here means a writer the drift guard does not check: make its `service` and `type`
+    // resolvable, or add it to this list.
+    expect([...scanItemBodyWriters().unresolvedFiles].sort((a, b) => a.localeCompare(b))).toEqual([
+      "connectors/_lib/gitlab/events.ts",
+      "connectors/_lib/item-builder.ts",
+      "connectors/extension-sync/sync-response.ts",
+      "connectors/flagsmith-catalog.ts",
+      "connectors/github-sync/row-patch.ts",
+      "connectors/imap-email-mapping.ts",
+      "connectors/launchdarkly-segments.ts",
+      "connectors/oncall-shift-items.ts",
+      "connectors/statsig-sync.ts",
+      "glossary/glossary-project.ts",
+      "index/item-store.ts",
+      "multimodal/understanding-item.ts",
+    ]);
+  });
+
+  test("AST drift guard reports a row whose type it cannot resolve", () => {
+    const rel = "connectors/firehydrant-incident-mapping.ts";
+    const original = readFileSync(join(GATEWAY_SRC_ROOT, rel), "utf8");
+    const mutated = original.replace("type: FIREHYDRANT_ITEM_TYPE,", "type: incidentType(),");
+    expect(mutated).not.toBe(original);
+    const { unresolvedFiles } = scanItemBodyWriters(GATEWAY_SRC_ROOT, { [rel]: mutated });
+    expect(unresolvedFiles.has(rel)).toBe(true);
+  });
+
   test("outlook, jira, firehydrant, google_drive, zoom, and nimbus are classified per item type", () => {
     expect(REBODY_IMPROVABLE_TYPES.has("outlook:email")).toBe(true);
     expect(REBODY_IMPROVABLE_TYPES.has("outlook:event")).toBe(false);
@@ -77,7 +118,7 @@ describe("REBODY_IMPROVABLE_TYPES", () => {
     expect(REBODY_IMPROVABLE_TYPES.has("google_drive:file")).toBe(false);
     expect(REBODY_IMPROVABLE_TYPES.has("zoom:transcript")).toBe(true);
     expect(REBODY_IMPROVABLE_TYPES.has("zoom:meeting")).toBe(false);
-    expect(REBODY_IMPROVABLE_TYPES.has("nimbus:web_clip")).toBe(true);
+    expect(REBODY_IMPROVABLE_TYPES.has("nimbus:web_clip")).toBe(false);
     expect(REBODY_IMPROVABLE_TYPES.has("nimbus:glossary_term")).toBe(false);
     expect(REBODY_IMPROVABLE_TYPES.has("some-brand-new-connector:item")).toBe(false);
   });

@@ -78,6 +78,9 @@ export const REBODY_META_TARGETS: readonly RebodyMetaTarget[] = [
  * a mixed service (`google_drive:doc` vs `google_drive:file`, `zoom:transcript` vs `zoom:meeting`)
  * is reported accurately without excluding its full-body types.
  *
+ * Rows of the service `nimbus` (web clips, saved briefs) are made on this computer. No connector can
+ * fetch them again, so none of their types is listed.
+ *
  * Drift between this set and the actual writers under `packages/gateway/src` is enforced by the
  * AST check in `packages/gateway/src/ipc/index-rebody-rpc.eligibility.test.ts`.
  */
@@ -100,12 +103,6 @@ export const REBODY_IMPROVABLE_TYPES: ReadonlySet<string> = new Set([
   "linear:issue",
   "linear:project",
   "monday:issue",
-  "nimbus:capture",
-  "nimbus:image_understanding",
-  "nimbus:research_brief",
-  "nimbus:service",
-  "nimbus:video_understanding",
-  "nimbus:web_clip",
   "notion:page",
   "obsidian:obsidian_note",
   "outlook:email",

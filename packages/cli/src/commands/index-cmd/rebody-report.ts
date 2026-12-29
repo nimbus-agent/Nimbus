@@ -32,6 +32,12 @@ function formatCounts(counts: Record<string, number>): string {
     .join(", ");
 }
 
+/** Service name for a `cannotImprove` entry: `outlook` for both `outlook` and `outlook:event`. */
+function serviceOf(entry: string): string {
+  const sep = entry.indexOf(":");
+  return sep === -1 ? entry : entry.slice(0, sep);
+}
+
 /**
  * `cannotImprove` names services or `service:type` entries outside `REBODY_IMPROVABLE_TYPES` — their BODY count can
  * never move. That is a correct statement about bodies, but `rebody` recovers TWO independent
@@ -43,12 +49,6 @@ function formatCounts(counts: Record<string, number>): string {
  * service is split into its own qualified line whenever `pendingMeta` shows it has real
  * metadata to recover — the payload already carries that signal, so no new RPC field is needed.
  */
-/** Service name for a `cannotImprove` entry: `outlook` for both `outlook` and `outlook:event`. */
-function serviceOf(entry: string): string {
-  const sep = entry.indexOf(":");
-  return sep === -1 ? entry : entry.slice(0, sep);
-}
-
 function printCannotImprove(
   cannotImprove: string[] | undefined,
   pendingMeta: Record<string, number> | undefined,
@@ -66,7 +66,7 @@ function printCannotImprove(
   if (alsoRecoverable.length > 0) {
     console.log(
       `${alsoRecoverable.join(", ")} — connector(s) do not yet index full bodies, so that ` +
-        `count will not change; they DO have pending metadata to recover (see "pending ` +
+        `count will not change; their services DO have pending metadata to recover (see "pending ` +
         `metadata" above) — still worth running.`,
     );
   }
