@@ -244,7 +244,8 @@ export function setTomlValueInFile(tomlPath: string, dotted: string, value: stri
   writeUtf8FileAtomicReplace(tomlPath, `${body}\n`);
 }
 
-function formatTomlValue(value: string): string {
+/** `value` as `setTomlValueInFile` writes it. */
+export function formatTomlValue(value: string): string {
   const t = value.trim();
   if (t === "true" || t === "false") {
     return t;

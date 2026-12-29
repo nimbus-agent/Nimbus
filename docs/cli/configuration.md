@@ -38,6 +38,8 @@ When no setting has that name, the value is still written, the exit code is `0`,
 Written, but [llm] has no setting "local_modle"; did you mean "local_model"?
 ```
 
+A yes/no setting takes `true` or `false`. Anything else (`nimbus config set llm.enforce_air_gap yes`) is refused with exit code `1` and nothing is written, because the Gateway would pass over it and keep the default.
+
 The check uses the CLI's own list of settings, so it needs no running Gateway.
 
 Cloud vendors are **not** configured this way — they need a whole `[llm.remote.<vendor>]` table plus a Vault key, so use `nimbus config edit` and `nimbus vault set`. See [Configuration File](#configuration-file) below.
@@ -94,9 +96,10 @@ A table or key that nothing reads is a warning, not an error, and does not chang
 ```text
 warning: nimbus.toml: [llm] has no setting "local_modle"; did you mean "local_model"?
 warning: nimbus.toml: there is no section [lm]; did you mean [llm]?
+warning: nimbus.toml: [llm] enforce_air_gap takes true or false; what stands there is not read
 ```
 
-A line that starts with `[` and is not a section header is reported too, because the lines under it are not read. At most 20 warnings are shown, then a count of the rest. `nimbus doctor` prints the same warnings as `[warn] Config:` lines; they do not change its exit code. Pack and team files are not checked, and a wrong value of a known key is not reported.
+A line that starts with `[` and is not a section header is reported too, because the lines under it are not read. At most 20 warnings are shown, then a count of the rest. `nimbus doctor` prints the same warnings as `[warn] Config:` lines; they do not change its exit code. Pack and team files are not checked, and of the wrong values only one in a yes/no setting is reported.
 
 `schema_version` and `profile_name` above the first table get no warning: Nimbus writes them itself.
 

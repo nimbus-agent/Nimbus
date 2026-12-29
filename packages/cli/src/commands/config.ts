@@ -1,13 +1,18 @@
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
-import { formatUnknownSetting, unknownSetting } from "@nimbus-dev/registry-format/known-settings";
+import {
+  formatUnknownSetting,
+  unknownSetting,
+  unreadSwitch,
+} from "@nimbus-dev/registry-format/known-settings";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 import { cliWriteTargetPath } from "../lib/active-profile.ts";
 import { ENV_REFERENCE_URL } from "../lib/docs-links.ts";
 import type { TomlKeySource } from "../lib/nimbus-toml-config.ts";
 import {
+  formatTomlValue,
   getTomlValueFromFile,
   listTomlKeysWithEnv,
   setTomlValueInFile,
@@ -172,11 +177,15 @@ export function runConfigSet(tomlPath: string, key: string, val: string): void {
     throw new Error("Usage: nimbus config set <section.key> <value>");
   }
   if (isNestedTableKey(key)) refuseNestedKey(key, val);
+  const { section, key: name } = splitFlatDottedKey(key);
+  // Its reader would pass over anything else and keep the default, and nobody would hear of it.
+  if (unreadSwitch(section, name, formatTomlValue(val)) !== undefined) {
+    throw new Error(`${key} takes true or false. Nothing was written.`);
+  }
   setTomlValueInFile(tomlPath, key, val);
   console.log(`Updated ${key} in ${tomlPath}`);
   console.log("Restart the Gateway to apply. Env vars still override file values when set.");
   // Advice only, from this program's own list: the key stays written and the exit code stays 0.
-  const { section, key: name } = splitFlatDottedKey(key);
   const unknown = unknownSetting(section, name);
   if (unknown !== undefined) console.error(`Written, but ${formatUnknownSetting(unknown)}`);
 }

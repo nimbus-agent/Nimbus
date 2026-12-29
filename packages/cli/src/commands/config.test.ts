@@ -334,6 +334,15 @@ describe("runConfigSet says when a setting does not exist", () => {
     expect(process.exitCode).toBe(0);
   });
 
+  it("refuses a yes/no setting with another value and writes nothing", () => {
+    const before = set("llm.enforce_air_gap", "true");
+    expect(() => set("llm.enforce_air_gap", "yes")).toThrow(
+      "llm.enforce_air_gap takes true or false. Nothing was written.",
+    );
+    expect(set("llm.enforce_air_gap", "true")).toBe(before);
+    expect(set("llm.enforce_air_gap", "false")).toContain("enforce_air_gap = false");
+  });
+
   it("suggests the nearest key", () => {
     set("llm.local_modle", "x");
     expect(out.stderr.trim()).toBe(

@@ -1,5 +1,6 @@
 /**
- * Which settings in a `nimbus.toml` file nothing reads. The gateway judges whole files with this
+ * Which settings in a `nimbus.toml` file nothing reads, and which yes/no settings hold something else
+ * than `true` or `false`, which their readers pass over. The gateway judges whole files with this
  * (`config.validate`); `nimbus config set` asks about one key with no gateway. A result carries
  * table and key names only, never a value.
  */
@@ -12,6 +13,7 @@ import {
   parseHeader,
 } from "./known-settings-lines.ts";
 import { ANY_KEY, KNOWN_SETTINGS, type KnownSetting } from "./known-settings-list.ts";
+import { isSwitch, isSwitchValue } from "./known-switches.ts";
 
 export {
   ANY_KEY,
@@ -23,6 +25,7 @@ export {
 export type UnknownSetting =
   | ({ readonly kind: "table"; readonly suggestion?: HeaderLine } & HeaderLine)
   | ({ readonly kind: "key"; readonly key: string; readonly suggestion?: string } & HeaderLine)
+  | ({ readonly kind: "switch"; readonly key: string } & HeaderLine)
   | { readonly kind: "root-key"; readonly key: string }
   | { readonly kind: "malformed"; readonly after: HeaderLine | null };
 
@@ -135,6 +138,29 @@ function judgeKey(
   return { kind: "key", ...at, key, ...(suggestion === undefined ? {} : { suggestion }) };
 }
 
+/** A yes/no setting whose value its reader passes over, so the setting keeps its default. */
+function judgeValue(
+  entry: KnownSetting,
+  at: HeaderLine,
+  written: string,
+  value: string,
+): UnknownSetting | undefined {
+  const key = entry.toml === true ? unquoted(written) : written;
+  if (!isSwitch(entry.header, key) || isSwitchValue(value)) return undefined;
+  return { kind: "switch", ...at, key };
+}
+
+/** The same about one plain table, key and value, the value as it would stand in the file. */
+export function unreadSwitch(
+  header: string,
+  key: string,
+  value: string,
+): UnknownSetting | undefined {
+  const at = { header: header.trim(), isArray: false };
+  const table = findTable(at);
+  return "kind" in table ? undefined : judgeValue(table, at, key.trim(), value);
+}
+
 /** The same question for one plain table and key, both trimmed as the file reader trims them. */
 export function unknownSetting(header: string, key: string): UnknownSetting | undefined {
   const name = header.trim();
@@ -169,9 +195,11 @@ function enterSection(reading: Reading, line: string): void {
   else reading.place = { at, entry: table };
 }
 
-function judgeEntry(place: Place, key: string): UnknownSetting | undefined {
+function judgeEntry(place: Place, key: string, value: string): UnknownSetting | undefined {
   if (place === "skipped") return undefined;
-  if (place !== "root") return judgeKey(place.entry, place.at, key);
+  if (place !== "root") {
+    return judgeKey(place.entry, place.at, key) ?? judgeValue(place.entry, place.at, key, value);
+  }
   return WRITTEN_ROOT_KEYS.has(key) ? undefined : { kind: "root-key", key };
 }
 
@@ -185,7 +213,7 @@ function readEntryLine(reading: Reading, line: string): void {
   if (entry === undefined) return;
   reading.open = entry.open;
   if (entry.key === undefined) return;
-  const unknown = judgeEntry(reading.place, entry.key);
+  const unknown = judgeEntry(reading.place, entry.key, entry.value);
   if (unknown !== undefined) reading.found.push(unknown);
 }
 
@@ -201,7 +229,7 @@ function readTextLine(reading: Reading, line: string): void {
   readEntryLine(reading, line);
 }
 
-/** Every table and key in one file's text that nothing reads. */
+/** Every table, key and yes/no value in one file's text that nothing reads. */
 export function unknownSettings(text: string): UnknownSetting[] {
   const reading: Reading = { place: "root", last: null, open: null, found: [] };
   for (const raw of text.split(/\r?\n/)) {
@@ -247,6 +275,9 @@ export function formatUnknownSetting(u: UnknownSetting): string {
   if (u.kind === "malformed") {
     const where = u.after === null ? "at the start of the file" : `after ${shownHeader(u.after)}`;
     return `a line that starts with "[" is not a section header, so the lines under it are not read (${where})`;
+  }
+  if (u.kind === "switch") {
+    return `${shownHeader(u)} ${shownKey(u.key)} takes true or false; what stands there is not read`;
   }
   const text = `${shownHeader(u)} has no setting "${shownKey(u.key)}"`;
   return u.suggestion === undefined ? text : `${text}; did you mean "${u.suggestion}"?`;

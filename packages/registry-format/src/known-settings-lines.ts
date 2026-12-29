@@ -158,11 +158,13 @@ export function continueValue(
 /**
  * A trimmed `key = value` line. `key` is undefined when the reader would not take the line as an
  * entry (its `"` string never closes) and no text over many lines explains that; what the value
- * opens counts either way.
+ * opens counts either way. `value` is the rest of the line without its comment.
  */
 export function parseEntry(
   trimmed: string,
-): { readonly key: string | undefined; readonly open: OpenValue } | undefined {
+):
+  | { readonly key: string | undefined; readonly value: string; readonly open: OpenValue }
+  | undefined {
   const text = readLine(trimmed, '"')?.text;
   const eq = (text ?? trimmed).indexOf("=");
   if (eq <= 0) return undefined;
@@ -170,5 +172,6 @@ export function parseEntry(
   if (readLine(before, '"')?.text !== before) return undefined;
   const open = openAfter(trimmed.slice(eq + 1), NOTHING_OPEN);
   const read = text !== undefined || (open !== null && open.quote !== "");
-  return { key: read ? before.trim() : undefined, open };
+  const value = (text ?? trimmed).slice(eq + 1).trim();
+  return { key: read ? before.trim() : undefined, value, open };
 }
