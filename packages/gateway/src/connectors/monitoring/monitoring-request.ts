@@ -12,11 +12,14 @@ import { fetchSameOriginOnly, RedirectRefusedError } from "../same-origin-fetch.
 
 export type MonitoringFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-export type MonitoringAuth = {
-  readonly token: string | null;
-  readonly username: string | null;
-  readonly password: string | null;
-};
+export type MonitoringAuth =
+  | {
+      readonly token: string | null;
+      readonly username: string | null;
+      readonly password: string | null;
+    }
+  /** The tool has headers of its own for its keys. */
+  | { readonly headers: Readonly<Record<string, string>> };
 
 export type MonitoringRequest = {
   readonly root: string;
@@ -39,6 +42,7 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ANSWER_BYTES = 16 * 1024 * 1024;
 
 export function monitoringAuthHeaders(auth: MonitoringAuth): Record<string, string> {
+  if ("headers" in auth) return { ...auth.headers };
   if (auth.token !== null) return { Authorization: `Bearer ${auth.token}` };
   if (auth.username === null) return {};
   const pair = Buffer.from(`${auth.username}:${auth.password ?? ""}`, "utf8").toString("base64");

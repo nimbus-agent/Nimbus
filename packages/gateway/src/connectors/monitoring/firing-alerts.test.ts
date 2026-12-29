@@ -42,6 +42,7 @@ describe("parseFiringAlerts", () => {
       {
         keyHash: alertKeyHash(key),
         sinceMs: START,
+        sinceKnown: true,
         series: {
           key,
           points: [
