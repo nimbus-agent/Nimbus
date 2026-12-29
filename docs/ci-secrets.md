@@ -196,7 +196,9 @@ at `docs/release/SIGNING-KEY.asc`; details in
 
 - `GPG_SIGNING_SUBKEY`: the **ASCII-armored private subkey**, exported with
   `gpg --armor --export-secret-subkeys <KEYID>!`. Paste the full
-  `-----BEGIN PGP PRIVATE KEY BLOCK-----` … block.
+  `-----BEGIN PGP PRIVATE KEY BLOCK-----` … block. This export does not contain
+  the primary key's private half, which is kept offline
+  ([`signing-keys.md`](./release/signing-keys.md#release-signing-key)).
 - `GPG_PASSPHRASE`: the passphrase that unlocks that subkey.
 
 ### `UPDATER_SIGNING_KEY` — required for the auto-updater
