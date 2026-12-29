@@ -235,6 +235,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `nimbus init`'s question before it restarts the gateway: how busy this machine is, and whether a
   // folder is indexed here. Local owner only.
   "gateway.restartCheck",
+  // `nimbus stop`: ends this gateway. Local owner only.
+  "gateway.stop",
   // Federation: management methods and local asker entrypoints are local/Tauri-only.
   //
   // This is a DENYLIST, so the admitted set is "every served handler minus what is listed here"

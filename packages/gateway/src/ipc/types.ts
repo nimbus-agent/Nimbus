@@ -2,6 +2,7 @@ import type { Updater } from "../updater/updater.ts";
 import type { AgentInvokeHandler } from "./agent-invoke.ts";
 import type { ConsentCoordinator } from "./consent.ts";
 import type { ClientKind } from "./server/client-kind.ts";
+import type { GatewayStopHandler } from "./stop-rpc.ts";
 import type { WorkflowRunHandler } from "./workflow-invoke.ts";
 
 export interface IPCServer {
@@ -14,6 +15,8 @@ export interface IPCServer {
   setUpdater(updater: Updater): void;
   /** Why no updater was built (shown by `ERR_UPDATER_NOT_CONFIGURED`). */
   setUpdaterUnavailableReason(reason: string): void;
+  /** What `gateway.stop` asks. Bound by the gateway's start; without it the method is not known. */
+  setStopHandler(handler: GatewayStopHandler): void;
   broadcast(method: string, params: Record<string, unknown>): void;
   /**
    * Write one notification to ONE live connection (the computer-use prompts, I35 OR-MCU-2). `false`

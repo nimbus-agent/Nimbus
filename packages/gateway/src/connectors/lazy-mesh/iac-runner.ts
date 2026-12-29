@@ -47,6 +47,11 @@ import {
 import { IacAwsCredentials } from "./iac-runner/iac-aws-credentials.ts";
 import { CFN_READ_TOOLS, cfnRefusal, cfnRegionFor } from "./iac-runner/iac-cfn.ts";
 import {
+  type IacChangeControl,
+  IacRunningChanges,
+  type RunningChange,
+} from "./iac-runner/iac-changes.ts";
+import {
   callChildTool,
   EXIT_WAIT_MS,
   escalationGraceMs,
@@ -54,6 +59,7 @@ import {
   type IacChild,
   type IacChildSpawner,
   iacChildFromProcess,
+  type LiveIacChild,
   stopChildren,
 } from "./iac-runner/iac-child.ts";
 import { type IacCloudEnv, loadIacCloudEnv, NO_CLOUD_ENV } from "./iac-runner/iac-cloud-env.ts";
@@ -64,6 +70,7 @@ import {
   type IacBinary,
   installReads,
 } from "./iac-runner/iac-install-reads.ts";
+import { approvedKubePair, kubeRunKey } from "./iac-runner/iac-kube-pair.ts";
 import { uniq } from "./iac-runner/iac-list-util.ts";
 import { IacLiveChildren } from "./iac-runner/iac-live-children.ts";
 import { initSucceeded, moduleGitKeys, removeInitModuleGits } from "./iac-runner/iac-module-git.ts";
@@ -80,6 +87,7 @@ import { wrapIacServerSpec } from "./wrap-server-spec.ts";
 // The public surface of this module is unchanged by the split (the pieces live in `./iac-runner/`).
 export { IAC_APPLY_ESCALATE_AFTER_MS as APPLY_ESCALATE_AFTER_MS } from "../connector-writes/iac-limits.ts";
 export { CFN_READ_REFUSALS, CFN_READ_TOOLS, cfnRegionFor } from "./iac-runner/iac-cfn.ts";
+export type { IacChangeControl, RunningChange } from "./iac-runner/iac-changes.ts";
 export {
   type ChildCall,
   callChildTool,
@@ -171,18 +179,6 @@ export const spawnIacChild: IacChildSpawner = (spec) =>
 const K8S_APPLY_ROW = "k8s_manifest_apply";
 /** The two tools of a bound run: they run only inside a run the preflight opened. */
 const KUBE_RUN_TOOLS: ReadonlySet<string> = new Set(["k8s_manifest_plan", "k8s_manifest_apply"]);
-/** The reads: `namespace` may be absent (the connector defaults it to `default`), `context` too. */
-const KUBE_READ_TOOLS: ReadonlySet<string> = new Set([
-  "k8s_pod_list",
-  "k8s_deployment_get",
-  "k8s_deployment_list",
-  "k8s_event_list",
-]);
-
-/** The lock key of a pair. NUL cannot occur in either name, so two pairs never share a key. */
-function kubeRunKey(context: string, namespace: string): string {
-  return `${context}\0${namespace}`;
-}
 
 /** The tools a Terraform run is opened for: the three bound rows (by their preflight) and the init (by itself). */
 const TERRAFORM_ROWS: ReadonlySet<string> = new Set(
@@ -192,17 +188,25 @@ const TERRAFORM_ROWS: ReadonlySet<string> = new Set(
 );
 const CFN_ROW = "iac_cloudformation_deploy";
 
-export class IacRunner implements IacHost {
+/** One routed tool call. `change` is set when it changes infrastructure. */
+interface IacCall {
+  readonly toolId: string;
+  readonly args: Record<string, unknown>;
+  readonly budget: number;
+  readonly change?: RunningChange | undefined;
+}
+
+export class IacRunner implements IacHost, IacChangeControl {
   private readonly runs = new Map<string, Run>();
   private readonly kubeRuns = new Map<string, KubeRun>();
   private readonly iacRoot: string;
   private realApproved: string | undefined;
   /** Children this process started and has not seen exit; `stop()` kills and waits for them. */
-  private readonly liveChildren = new Set<{
-    readonly child: IacChild;
-    readonly exited: Promise<void>;
-  }>();
+  private readonly liveChildren = new Set<LiveIacChild>();
+  private readonly changes = new IacRunningChanges();
+  private refusingChanges = false;
   private stopped = false;
+  private stopping: Promise<void> | undefined;
   private readonly hex: (bytes: number) => string;
   private readonly removeTree: (p: string) => void;
   private readonly live: IacLiveChildren;
@@ -382,8 +386,22 @@ export class IacRunner implements IacHost {
    * finish and write its state, end it (SIGTERM, then SIGKILL), wait for the process to be gone, then
    * free every run whose children are gone. A child that will not die keeps its run
    * (and its directories): nothing is freed under a process that may still be writing. Never rejects.
+   * A second call waits for the first: a forced `nimbus stop` calls it before the mesh does.
    */
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
+    this.stopping ??= this.stopOnce();
+    return this.stopping;
+  }
+
+  runningChanges(): readonly RunningChange[] {
+    return this.changes.list();
+  }
+
+  refuseNewChanges(): void {
+    this.refusingChanges = true;
+  }
+
+  private async stopOnce(): Promise<void> {
     this.stopped = true;
     this.aws.beginStop();
     const live = [...this.liveChildren];
@@ -428,16 +446,22 @@ export class IacRunner implements IacHost {
         ? (input as Record<string, unknown>)
         : {};
     const budget = (this.deps.timeoutsMs ?? IAC_TOOL_TIMEOUTS_MS)[toolId] ?? 60_000;
-    if (Object.hasOwn(KUBE_TOOL_PROFILE, toolId)) {
-      if (this.stopped) throw new Error(IAC_RUNNER_REFUSALS.kubeStopping);
-      return this.runKube(toolId, args, budget);
-    }
+    const kube = Object.hasOwn(KUBE_TOOL_PROFILE, toolId);
     const kind = Object.hasOwn(IAC_TOOL_PROFILE, toolId) ? IAC_TOOL_PROFILE[toolId] : undefined;
-    if (kind === undefined) throw new Error(IAC_RUNNER_REFUSALS.noRun);
-    if (this.stopped) throw new Error(IAC_RUNNER_REFUSALS.stopping);
-    if (kind === "cfn") return this.runCfn(toolId, args, budget);
-    if (kind === "init") return this.runInit(toolId, args, budget);
-    return this.runTerraform(toolId, kind, args, budget);
+    if (!kube && kind === undefined) throw new Error(IAC_RUNNER_REFUSALS.noRun);
+    const change = this.changes.begin(toolId);
+    try {
+      if (this.stopped || (this.refusingChanges && change !== undefined)) {
+        throw new Error(IAC_RUNNER_REFUSALS[kube ? "kubeStopping" : "stopping"]);
+      }
+      const call: IacCall = { toolId, args, budget, change };
+      if (kind === undefined) return await this.runKube(call);
+      if (kind === "cfn") return await this.runCfn(call);
+      if (kind === "init") return await this.runInit(call);
+      return await this.runTerraform(kind, call);
+    } finally {
+      this.changes.release(change);
+    }
   }
 
   /**
@@ -446,11 +470,7 @@ export class IacRunner implements IacHost {
    * orphan), runs ONE child on the gateway-resolved path alone (no other input key reaches it) and
    * gives the run back; the lock is held until that child has exited, as for every run.
    */
-  private async runInit(
-    toolId: string,
-    args: Record<string, unknown>,
-    budget: number,
-  ): Promise<unknown> {
+  private async runInit({ toolId, args, budget }: IacCall): Promise<unknown> {
     const opened = await this.preflight(toolId, args);
     if (!opened.ok) throw new Error(opened.reason);
     try {
@@ -458,7 +478,7 @@ export class IacRunner implements IacHost {
       const workingDirectory = opened.workingDirectory ?? "";
       const platform = this.deps.pathDeps.platform;
       const before = moduleGitKeys(workingDirectory, platform);
-      const out = await this.runTerraform(toolId, "init", { workingDirectory }, budget);
+      const out = await this.runTerraform("init", { toolId, args: { workingDirectory }, budget });
       // The child has exited (awaitExit). Owner ruling 2026-11-27: the module `.git` folders THIS
       // init cloned are removed (iac-module-git.ts); the real rescan then refuses anything left.
       if (initSucceeded(out)) removeInitModuleGits(workingDirectory, before, platform);
@@ -468,33 +488,6 @@ export class IacRunner implements IacHost {
     } finally {
       opened.release();
     }
-  }
-
-  /**
-   * The approved pair a kube call runs for, read from a FRESH copy of the owner's V86 approvals: a
-   * read that names no context takes the only approved one (refused when there are several) and no
-   * namespace means `default`; a write names both. Anything not approved is refused.
-   */
-  private approvedKubePair(
-    toolId: string,
-    args: Record<string, unknown>,
-  ): { context: string; grant: NonNullable<ReturnType<typeof k8sGrantFor>>; key: string } {
-    const grants = this.deps.k8sGrants?.() ?? [];
-    const isRead = KUBE_READ_TOOLS.has(toolId);
-    const contexts = [...new Set(grants.map((g) => g.context))];
-    let context: unknown = args["context"];
-    if (context === undefined && isRead) {
-      if (contexts.length > 1) throw new Error(IAC_RUNNER_REFUSALS.kubeNoContext);
-      context = contexts[0];
-    }
-    const given = args["namespace"];
-    const namespace: unknown = given === undefined && isRead ? "default" : given;
-    if (typeof context !== "string" || typeof namespace !== "string") {
-      throw new TypeError(IAC_RUNNER_REFUSALS.kubeNotApproved);
-    }
-    const grant = k8sGrantFor(grants, context, namespace);
-    if (grant === undefined) throw new Error(IAC_RUNNER_REFUSALS.kubeNotApproved);
-    return { context, grant, key: kubeRunKey(context, namespace) };
   }
 
   /** The open, unreleased run a plan or apply belongs to (refused without one); undefined for a read. */
@@ -512,11 +505,8 @@ export class IacRunner implements IacHost {
    * form must still equal what the owner approved), and a plan or apply runs only inside the run the
    * preflight opened. A read that names no context takes the only approved one.
    */
-  private async runKube(
-    toolId: string,
-    args: Record<string, unknown>,
-    budget: number,
-  ): Promise<unknown> {
+  private async runKube(call: IacCall): Promise<unknown> {
+    const { toolId, args } = call;
     // A read can be the first call after boot: the boot sweep must have run (it clears the run
     // directories a crashed gateway left) before this call makes its own, and an unreadable
     // live-children record refuses, as it does for a preflight.
@@ -524,7 +514,7 @@ export class IacRunner implements IacHost {
     const unreadable = this.live.liveRecordRefusal();
     if (unreadable !== undefined) throw new Error(unreadable);
     // Phase 1: the (context, namespace) pair, against a FRESH read of the owner's approvals.
-    const { context, grant, key } = this.approvedKubePair(toolId, args);
+    const { context, grant, key } = approvedKubePair(this.deps.k8sGrants?.() ?? [], toolId, args);
     // Phase 2: a plan or apply only inside the run the preflight opened.
     const run = this.openKubeRunFor(toolId, key);
     // Taken BEFORE the first await: a gate that releases while the kubeconfig is read must not free
@@ -583,7 +573,7 @@ export class IacRunner implements IacHost {
       return await this.spawnAndCall(
         profile,
         NO_CLOUD_ENV,
-        { toolId, args: { ...args, context }, budget, timeoutText },
+        { ...call, args: { ...args, context }, timeoutText },
         onExited,
         { service: "kubernetes" },
       );
@@ -594,11 +584,10 @@ export class IacRunner implements IacHost {
   }
 
   private async runTerraform(
-    toolId: string,
     kind: "plan" | "init" | "show" | "apply",
-    args: Record<string, unknown>,
-    budget: number,
+    call: IacCall,
   ): Promise<unknown> {
+    const { toolId, args, budget } = call;
     // Defence in depth: every child's workdir is re-checked against a FRESH read of the grants, and is in an open run.
     const gated = gateWorkdirChecked(
       args["workingDirectory"],
@@ -629,8 +618,8 @@ export class IacRunner implements IacHost {
     let profile: IacProfile;
     try {
       if (kind !== "show") {
-        const call = { toolId, budgetMs: budget };
-        cloudEnv = await loadIacCloudEnv(this.deps.vault, this.aws, this.deps.grants(), call);
+        const need = { toolId, budgetMs: budget };
+        cloudEnv = await loadIacCloudEnv(this.deps.vault, this.aws, this.deps.grants(), need);
       }
       if (kind === "plan") run.planGotAws = cloudEnv.env["AWS_ACCESS_KEY_ID"] !== undefined;
       profile = this.terraformProfile(
@@ -651,7 +640,7 @@ export class IacRunner implements IacHost {
         ? `timed out after ${String(Math.round(budget / 60_000))} minutes; the infrastructure may be partly changed; check the Terraform state`
         : "iac: the call exceeded its time limit";
     // The run lives until the child has exited (onExited); a plan's must be gone before its file is moved and hashed.
-    return this.spawnAndCall(profile, cloudEnv, { toolId, args, budget, timeoutText }, onExited, {
+    return this.spawnAndCall(profile, cloudEnv, { ...call, timeoutText }, onExited, {
       awaitExit: kind === "plan" || kind === "init",
       workdir,
     });
@@ -685,11 +674,8 @@ export class IacRunner implements IacHost {
     return this.withBinaryOnPath(bare, terraform);
   }
 
-  private async runCfn(
-    toolId: string,
-    args: Record<string, unknown>,
-    budget: number,
-  ): Promise<unknown> {
+  private async runCfn(call: IacCall): Promise<unknown> {
+    const { toolId, args, budget } = call;
     // A read (or a discard) can be the first call after boot: as for a kube read, the boot sweep runs first.
     this.live.sweep();
     const unreadable = this.live.liveRecordRefusal();
@@ -742,7 +728,7 @@ export class IacRunner implements IacHost {
       profile,
       // The approved region, always: a profile-only credential would otherwise use its own.
       { ...own, env: { ...own.env, AWS_DEFAULT_REGION: region, AWS_REGION: region } },
-      { toolId, args, budget, timeoutText: "iac: the call exceeded its time limit" },
+      { ...call, timeoutText: "iac: the call exceeded its time limit" },
       onExited,
     );
   }
@@ -752,12 +738,7 @@ export class IacRunner implements IacHost {
     profile: IacProfile,
     /** Released once the child is gone, or never was. */
     credential: Pick<IacCloudEnv, "env" | "release">,
-    callSpec: {
-      readonly toolId: string;
-      readonly args: Record<string, unknown>;
-      readonly budget: number;
-      readonly timeoutText: string;
-    },
+    callSpec: IacCall & { readonly timeoutText: string },
     onExited: () => void,
     opts: {
       readonly awaitExit?: boolean;
@@ -766,7 +747,7 @@ export class IacRunner implements IacHost {
       readonly service?: "iac" | "kubernetes";
     } = {},
   ): Promise<unknown> {
-    const { toolId, args, budget, timeoutText } = callSpec;
+    const { toolId, args, budget, change, timeoutText } = callSpec;
     const awaitExit = opts.awaitExit === true;
     const manifest = profile.manifest;
     const cwd = join(this.iacRoot, "cwd", manifest.id);
@@ -809,6 +790,7 @@ export class IacRunner implements IacHost {
     );
     const live = { child, exited: call.exited };
     this.liveChildren.add(live);
+    this.changes.hold(change);
     const pid = child.pid;
     if (pid !== undefined) this.live.recordLive(pid, opts.workdir);
     // A stop that began while the spawn was in flight could not see this child: kill it now.
@@ -819,6 +801,7 @@ export class IacRunner implements IacHost {
     const done = call.exited.then(async () => {
       credential.release();
       this.liveChildren.delete(live);
+      this.changes.release(change);
       if (pid !== undefined) this.live.forgetLive(pid);
       try {
         await this.winGrants.afterExit(manifest.id, paths);

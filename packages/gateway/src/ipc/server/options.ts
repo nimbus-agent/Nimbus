@@ -67,6 +67,7 @@ import type { PolicyRpcCtx } from "../policy-rpc.ts";
 import type { ProofKeyPublisher } from "../proof/ipc-proof-server.ts";
 import type { ClientSession } from "../session.ts";
 import type { ShareRpcCtx } from "../share-rpc.ts";
+import type { GatewayStopHandler } from "../stop-rpc.ts";
 import type { ToolgenRpcCtx } from "../toolgen-rpc.ts";
 import type { TribalRpcCtx } from "../tribal-rpc.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
@@ -139,6 +140,8 @@ export type CreateIpcServerOptions = {
   updater?: Updater;
   /** Set by the boot wiring when no updater was built; `updater.*` names it in the refusal. */
   updaterUnavailableReason?: string;
+  /** What `gateway.stop` asks (`setStopHandler`). */
+  stopHandler?: GatewayStopHandler;
   lanServer?: LanServer;
   lanPairingWindow?: PairingWindow;
   /**

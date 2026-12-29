@@ -309,7 +309,10 @@ export async function tryDispatchDataRpc(
       ...(toolExecutor === undefined ? {} : { toolExecutor }),
       ...(ctx.options.vaultLedger === undefined ? {} : { vaultLedger: ctx.options.vaultLedger }),
       ...(ctx.options.dataDir === undefined ? {} : { dataDir: ctx.options.dataDir }),
-      pendingApprovals: () => ctx.consentImpl.pendingCount(),
+      // What a restart would cut off: the desktop app restarts its gateway after an import only at zero. A
+      // running infrastructure change counts, because the stop would be refused (`gateway.stop`).
+      pendingApprovals: () =>
+        ctx.consentImpl.pendingCount() + (ctx.options.stopHandler?.runningChanges().length ?? 0),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

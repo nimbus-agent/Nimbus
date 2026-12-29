@@ -88,6 +88,7 @@ import {
   tryDispatchPremortemRpc,
   tryDispatchShareRpc,
 } from "./share-rpcs.ts";
+import { tryDispatchStopRpc } from "./stop-rpcs.ts";
 import {
   tryDispatchComputerRpc,
   tryDispatchExecRpc,
@@ -175,6 +176,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
 > = [
   tryDispatchLanRpc,
   tryDispatchRestartCheckRpc,
+  tryDispatchStopRpc,
   tryDispatchProfileRpc,
   tryDispatchIndexReembedRpc,
   tryDispatchIndexRebodyRpc,
