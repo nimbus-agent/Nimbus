@@ -11,10 +11,7 @@ import { GOOGLE_OAUTH_CLIENT_ID_HELP } from "./oauth-env-help-messages.ts";
 import { getValidVaultOAuthAccessToken } from "./oauth-vault-tokens.ts";
 
 export type GoogleConnectorOAuthServiceId =
-  | "google_drive"
-  | "gmail"
-  | "google_meet"
-  | "google_calendar";
+  "google_drive" | "gmail" | "google_meet" | "google_calendar";
 
 export { GOOGLE_OAUTH_PARSE_ERRORS } from "./google-oauth-parse-errors.ts";
 

@@ -39,8 +39,7 @@ export type WatcherChatNotifierDeps = {
  * the chatops boot was built with (I23 amendment). The notifier cannot name or see either channel.
  */
 export type WatcherNoticeDestination =
-  | { readonly kind: "namespace"; readonly namespace: string }
-  | { readonly kind: "pinned" };
+  { readonly kind: "namespace"; readonly namespace: string } | { readonly kind: "pinned" };
 
 /** Ids and counts only, never text. */
 export type WatcherChatNotifierSnapshot = {

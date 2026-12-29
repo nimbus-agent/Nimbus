@@ -34,13 +34,7 @@ const TRIAGE_STATES: ReadonlySet<string> = new Set([
 
 /** The findings API's documented `status` values, plus the older `removed`. */
 type FindingStatus =
-  | "open"
-  | "fixed"
-  | "ignored"
-  | "reviewing"
-  | "fixing"
-  | "provisionally_ignored"
-  | "removed";
+  "open" | "fixed" | "ignored" | "reviewing" | "fixing" | "provisionally_ignored" | "removed";
 const STATUSES: ReadonlySet<string> = new Set([
   "open",
   "fixed",

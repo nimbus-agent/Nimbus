@@ -173,6 +173,8 @@ const defaultImapClientFactory: ImapClientFactory = (config) =>
     secure: config.secure ?? true,
     auth: { user: config.username, pass: config.password },
     logger: false,
+    // Otherwise it tells the mail server which operating system this computer runs.
+    clientInfo: { os: false },
     ...(config.tlsRejectUnauthorized === false ? { tls: { rejectUnauthorized: false } } : {}),
   });
 

@@ -19,8 +19,7 @@ export type TribalCaptureError =
   | "write_failed";
 
 export type TribalCaptureResult =
-  | { ok: true; pageRef: string }
-  | { ok: false; error: TribalCaptureError };
+  { ok: true; pageRef: string } | { ok: false; error: TribalCaptureError };
 
 /**
  * Submits the capture action through the executor HITL gate. Built PER-CALL in the dispatcher with

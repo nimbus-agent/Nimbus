@@ -110,9 +110,7 @@ function hitlLinearRejectPayload(
 }
 
 type ConfluenceHitlRejectAction =
-  | "confluence.page.create"
-  | "confluence.page.update"
-  | "confluence.comment.add";
+  "confluence.page.create" | "confluence.page.update" | "confluence.comment.add";
 
 function hitlConfluenceRejectPayload(
   confluenceAction: ConfluenceHitlRejectAction,

@@ -1,13 +1,7 @@
 import type { StateCreator } from "zustand";
 
 export type SettingsPanelKey =
-  | "model"
-  | "connectors"
-  | "profiles"
-  | "audit"
-  | "data"
-  | "telemetry"
-  | "updates";
+  "model" | "connectors" | "profiles" | "audit" | "data" | "telemetry" | "updates";
 
 export interface SettingsSlice {
   readonly activePanel: SettingsPanelKey | null;

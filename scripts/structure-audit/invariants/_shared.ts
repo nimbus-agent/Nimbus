@@ -39,10 +39,4 @@ export const sqlWriteTo = (tables: string): RegExp =>
   );
 
 export type Mode =
-  | "spawn"
-  | "wrap-spec"
-  | "vault-key"
-  | "db-run"
-  | "db-run-exec"
-  | "binary-only"
-  | "all";
+  "spawn" | "wrap-spec" | "vault-key" | "db-run" | "db-run-exec" | "binary-only" | "all";

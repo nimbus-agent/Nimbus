@@ -4,12 +4,7 @@ import { useIpcSubscription } from "../hooks/useIpcSubscription";
 
 /** The desktop supervisor's state (`supervisor.rs` `StateSnapshot`). */
 type SupervisorPhase =
-  | "starting"
-  | "checking"
-  | "running"
-  | "failed"
-  | "newer-gateway"
-  | "stopping";
+  "starting" | "checking" | "running" | "failed" | "newer-gateway" | "stopping";
 
 interface SupervisorState {
   phase: SupervisorPhase;

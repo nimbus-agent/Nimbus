@@ -2,11 +2,7 @@ import type { CohortCandidate } from "./cohort.ts";
 import { median } from "./median.ts";
 
 export type RiskKind =
-  | "cycle_time"
-  | "size_overrun"
-  | "review_drag"
-  | "incident_coupling"
-  | "abandonment";
+  "cycle_time" | "size_overrun" | "review_drag" | "incident_coupling" | "abandonment";
 
 export type Risk = {
   kind: RiskKind;

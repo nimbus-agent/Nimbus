@@ -31,11 +31,7 @@ export interface LatencyBaseline {
 }
 
 export type FindingKind =
-  | "regression"
-  | "insufficient-data"
-  | "unstable"
-  | "new-key"
-  | "stale-baseline-entry";
+  "regression" | "insufficient-data" | "unstable" | "new-key" | "stale-baseline-entry";
 
 export interface Finding {
   key: string;

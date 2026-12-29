@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 
 import {
   escapeEnvelopeClosers,
@@ -70,8 +70,8 @@ describe("wrapToolOutput — properties (fast-check)", () => {
     fc.constant(null),
   );
 
-  test("body cannot break out: exactly one </tool_output>, well-formed opening + closing", () => {
-    fc.assert(
+  test("body cannot break out: exactly one </tool_output>, well-formed opening + closing", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.string(), jsonResult, (service, tool, result) => {
         const out = wrapToolOutput({ service, tool }, result);
         // The body escapes every literal </tool_output> to <\/tool_output>, so the
@@ -84,7 +84,7 @@ describe("wrapToolOutput — properties (fast-check)", () => {
     );
   });
 
-  test("attributes cannot break out of their double-quoted slots", () => {
+  test("attributes cannot break out of their double-quoted slots", async () => {
     // service/tool incl. quotes, angle brackets, ampersands, single quotes,
     // backslashes, control chars.
     const attrish = fc.oneof(
@@ -99,7 +99,7 @@ describe("wrapToolOutput — properties (fast-check)", () => {
         '"><inject>',
       ),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(attrish, attrish, (service, tool) => {
         const out = wrapToolOutput({ service, tool }, { ok: 1 });
         // Because > is escaped to &gt; in attrs, the first '>' closes the opening tag.

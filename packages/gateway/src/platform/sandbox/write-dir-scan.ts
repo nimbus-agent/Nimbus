@@ -48,13 +48,7 @@ export function isWriteDirMarkerName(name: string): boolean {
 
 /** `clean` is the only answer that lets a directory through. */
 export type WriteDirScan =
-  | "clean"
-  | "marker"
-  | "link"
-  | "multi-link"
-  | "special"
-  | "over-cap"
-  | "unreadable";
+  "clean" | "marker" | "link" | "multi-link" | "special" | "over-cap" | "unreadable";
 
 /** What the scan needs of an `lstat` of one entry (never followed). */
 export interface WriteDirEntryKind {

@@ -49,8 +49,7 @@ export const BITBUCKET_COST_GAPS = {
 
 /** A request's outcome: a parsed body, or what the month loop does about it. */
 export type BitbucketReply =
-  | { kind: "body"; body: unknown }
-  | Exclude<CostMonthOutcome, { kind: "ok" }>;
+  { kind: "body"; body: unknown } | Exclude<CostMonthOutcome, { kind: "ok" }>;
 
 export interface BitbucketConn {
   readonly ctx: SyncContext;

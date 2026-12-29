@@ -29,8 +29,7 @@ export function gcloudKeyFileEnv(credPath: string): Record<string, string> {
 
 /** How a GCP connector authenticates. `key` = a service-account file; `gcloud` = the owner's login. */
 export type GcpAuth =
-  | { readonly kind: "key"; readonly credPath: string }
-  | { readonly kind: "gcloud" };
+  { readonly kind: "key"; readonly credPath: string } | { readonly kind: "gcloud" };
 
 /** A configured key path wins: it is the more specific instruction. */
 export function resolveGcpAuth(credPath: string | null, authSource: string | null): GcpAuth | null {

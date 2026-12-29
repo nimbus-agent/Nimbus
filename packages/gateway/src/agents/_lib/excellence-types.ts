@@ -4,8 +4,7 @@ import type { Sourced } from "../../servicecatalog/service-view.ts";
 
 /** A lane's result: its data, or the reason it could not be computed (never a 0 for "unknown"). */
 export type Lane<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly reason: string };
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
 
 export type ExcellenceService = {
   readonly id: string;

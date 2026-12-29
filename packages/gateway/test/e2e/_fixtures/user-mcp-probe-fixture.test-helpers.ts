@@ -61,8 +61,7 @@ await server.connect(new StdioServerTransport());
 `;
 
 export type CallOutcome =
-  | { status: "ok"; result: unknown }
-  | { status: "rejected"; reason: string };
+  { status: "ok"; result: unknown } | { status: "rejected"; reason: string };
 
 /** The text parts of an MCP `CallToolResult`, joined — the same rendering `nimbus connector call` uses. */
 export function resultText(outcome: CallOutcome): string {

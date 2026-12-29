@@ -34,8 +34,7 @@ export type Window = {
  * `nimbus metrics dora` agreeing on what a service IS.
  */
 export type ChangelogScope =
-  | { readonly kind: "all" }
-  | { readonly kind: "service"; readonly cfg: ServiceConfig };
+  { readonly kind: "all" } | { readonly kind: "service"; readonly cfg: ServiceConfig };
 
 export type ChangelogRow = {
   readonly id: string;

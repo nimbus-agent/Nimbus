@@ -10,13 +10,7 @@ export type ReachRunner = Pick<
 >;
 
 export type NetworkReachKind =
-  | "none"
-  | "hosts"
-  | "ports"
-  | "any-internet"
-  | "whole-network"
-  | "refused"
-  | "unknown";
+  "none" | "hosts" | "ports" | "any-internet" | "whole-network" | "refused" | "unknown";
 
 export type NetworkReach = { readonly kind: NetworkReachKind; readonly text: string };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { DependencySpec } from "@nimbus-dev/registry-format";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import {
   isDependencyConflictError,
   isOfflineDependencyResolutionError,

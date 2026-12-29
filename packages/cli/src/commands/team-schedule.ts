@@ -76,8 +76,7 @@ export function parseScheduleArgs(
 
 type Slot = { startMs: number; endMs: number };
 type AskReply =
-  | { kind: "ok"; slots: Slot[]; durationMs: number }
-  | { kind: "error"; error: string };
+  { kind: "ok"; slots: Slot[]; durationMs: number } | { kind: "error"; error: string };
 
 const ERROR_TEXT: Readonly<Record<string, string>> = {
   declined: "The peer's owner did not approve the request (or did not answer in time).",

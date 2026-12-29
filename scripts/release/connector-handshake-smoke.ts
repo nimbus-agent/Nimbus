@@ -90,8 +90,7 @@ export function findResponse(
 }
 
 export type Verdict =
-  | { readonly ok: true; readonly detail: string }
-  | { readonly ok: false; readonly why: string };
+  { readonly ok: true; readonly detail: string } | { readonly ok: false; readonly why: string };
 
 function errorText(msg: JsonRpcMessage): string {
   const err = msg["error"];

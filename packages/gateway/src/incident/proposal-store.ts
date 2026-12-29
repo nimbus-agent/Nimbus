@@ -21,13 +21,7 @@ export const PROPOSAL_TTL_MS = 2 * 60 * 60 * 1000;
 export const STALE_EXECUTING_MS = 30 * 60 * 1000;
 
 export type ProposalStatus =
-  | "proposed"
-  | "executing"
-  | "executed"
-  | "failed"
-  | "denied"
-  | "expired"
-  | "superseded";
+  "proposed" | "executing" | "executed" | "failed" | "denied" | "expired" | "superseded";
 export type ProposalReversibility = "reversible" | "irreversible" | "unknown";
 export type UndoStatus = "undoing" | "undone";
 

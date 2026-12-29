@@ -27,11 +27,7 @@ export type BenchSurfaceId =
   | "S11-b";
 
 export type RunnerKind =
-  | "reference-m1air"
-  | "gha-ubuntu"
-  | "gha-macos"
-  | "gha-windows"
-  | "local-dev";
+  "reference-m1air" | "gha-ubuntu" | "gha-macos" | "gha-windows" | "local-dev";
 
 export type CorpusTier = "small" | "medium" | "large";
 

@@ -288,12 +288,7 @@ export async function showIgnoringFailure(
  * caller records it itself, since it does not ask the service at all.
  */
 export type ToastOutcome =
-  | "delivered"
-  | "not_delivering"
-  | "rate_limited"
-  | "unavailable"
-  | "failed"
-  | "demo";
+  "delivered" | "not_delivering" | "rate_limited" | "unavailable" | "failed" | "demo";
 
 /**
  * Like {@link showIgnoringFailure} but reports what happened, for a caller that stores an outcome

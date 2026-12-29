@@ -11,11 +11,7 @@ import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 // suggested and a typo in one of them stops being visible. This form accepts any string exactly
 // as before and keeps the four as named members.
 type RouteReason =
-  | "ok"
-  | "provider_unreachable"
-  | "model_absent"
-  | "not_configured"
-  | (string & {});
+  "ok" | "provider_unreachable" | "model_absent" | "not_configured" | (string & {});
 
 type RouteStatus = {
   routeId: string;

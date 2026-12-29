@@ -24,10 +24,7 @@ import { PUBLISHER_ID_RE } from "./manifest.ts";
 import { isValidSemver } from "./semver.ts";
 
 export type TrustStatementKind =
-  | "key.revoke"
-  | "extension.takedown"
-  | "key.rotate"
-  | "publisher.verified";
+  "key.revoke" | "extension.takedown" | "key.rotate" | "publisher.verified";
 
 export const TRUST_STATEMENT_KINDS: readonly TrustStatementKind[] = [
   "key.revoke",
@@ -75,10 +72,7 @@ export interface PublisherVerifiedStatement extends StatementBase {
 }
 
 export type TrustStatement =
-  | KeyRevokeStatement
-  | ExtensionTakedownStatement
-  | KeyRotateStatement
-  | PublisherVerifiedStatement;
+  KeyRevokeStatement | ExtensionTakedownStatement | KeyRotateStatement | PublisherVerifiedStatement;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 

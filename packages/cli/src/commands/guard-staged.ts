@@ -261,8 +261,7 @@ export const printable = (s: string): string =>
   }).join("");
 
 export type GuardAllowReply =
-  | { approved: true; expiresAt: number; recordCount: number }
-  | { approved: false; reason: string };
+  { approved: true; expiresAt: number; recordCount: number } | { approved: false; reason: string };
 
 function allowReplyOf(v: unknown): GuardAllowReply | undefined {
   if (!isRecord(v)) return undefined;

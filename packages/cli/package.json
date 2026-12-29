@@ -17,20 +17,20 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.9.0",
-    "@nimbus-dev/client": "^0.35.0",
+    "@nimbus-dev/client": "^0.35.1",
     "@nimbus-dev/registry-format": "workspace:*",
     "@nimbus-dev/sdk": "^4.2.0",
     "ink": "^8.0.0",
     "pino": "^10.4.0",
     "react": "^19.3.1",
-    "tar": "^8.0.5",
+    "tar": "^8.2.1",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@types/bun": "^1.4.5",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "ink-testing-library": "^4.0.0",
-    "react-devtools-core": "^8.0.0"
+    "react-devtools-core": "^8.0.1"
   }
 }

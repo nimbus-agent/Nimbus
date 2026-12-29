@@ -55,8 +55,7 @@ export interface CuTerminalEnvelopeApprovalInput {
  * RENDER, and both are literals so a third lane is a compile error rather than a silent fallback.
  */
 export type CuEnvelopeApprovalInput =
-  | CuBrowserEnvelopeApprovalInput
-  | CuTerminalEnvelopeApprovalInput;
+  CuBrowserEnvelopeApprovalInput | CuTerminalEnvelopeApprovalInput;
 
 export interface CuActionApprovalInput {
   readonly promptKind: "action";

@@ -20,12 +20,7 @@ export function listed<T>(all: readonly T[], max: number = INCIDENT_LIST_SHOWN):
 }
 
 export type SecurityIncidentSource =
-  | "firehydrant"
-  | "pagerduty"
-  | "jira"
-  | "wiz"
-  | "gitguardian"
-  | "okta";
+  "firehydrant" | "pagerduty" | "jira" | "wiz" | "gitguardian" | "okta";
 
 /** What the brief is about, as resolved from the id. Strings are raw. */
 export interface IncidentSubject {

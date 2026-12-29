@@ -6,12 +6,7 @@ import { getCliBasePaths } from "../paths.ts";
 export type DeployAnnotateStatus = "success" | "failure" | "cancelled" | "in_progress";
 
 export type DeployAnnotateProvider =
-  | "github-actions"
-  | "gitlab"
-  | "jenkins"
-  | "circleci"
-  | "bitbucket"
-  | "other";
+  "github-actions" | "gitlab" | "jenkins" | "circleci" | "bitbucket" | "other";
 
 export interface DeployAnnotateArgs {
   readonly service: string;

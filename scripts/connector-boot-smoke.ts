@@ -33,8 +33,7 @@ const INITIALIZE = `${JSON.stringify({
 })}\n`;
 
 type Outcome =
-  | { id: string; ok: true; how: "answered" | "refused" }
-  | { id: string; ok: false; why: string };
+  { id: string; ok: true; how: "answered" | "refused" } | { id: string; ok: false; why: string };
 
 function firstLine(text: string): string {
   return (text.split("\n").find((l) => l.trim() !== "") ?? "").trim().slice(0, 160);

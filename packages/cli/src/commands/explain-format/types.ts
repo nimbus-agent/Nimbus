@@ -2,10 +2,7 @@
 
 /** Why a candidate did or did not reach the model. */
 export type CandidateOutcome =
-  | "shown"
-  | "cut: probe slice"
-  | "cut: over cap"
-  | "cut: service fairness";
+  "shown" | "cut: probe slice" | "cut: over cap" | "cut: service fairness";
 
 export type ContributingPass =
   | { readonly kind: "primary-hybrid" }

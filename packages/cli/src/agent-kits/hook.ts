@@ -15,8 +15,7 @@
 import { matchSteer, OWNER_COMMAND_REASON, steerReason } from "./steer-table.ts";
 
 export type HookDecision =
-  | { readonly decision: "none" }
-  | { readonly decision: "deny"; readonly reason: string };
+  { readonly decision: "none" } | { readonly decision: "deny"; readonly reason: string };
 
 const NONE: HookDecision = { decision: "none" };
 

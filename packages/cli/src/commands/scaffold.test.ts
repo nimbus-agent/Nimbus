@@ -145,14 +145,14 @@ describe("buildScaffoldFiles", () => {
         .update(JSON.stringify(buildScaffoldFiles("echo", platform, dir)))
         .digest("hex");
     expect(digest("linux", "/w/echo")).toBe(
-      "81a229e7f39fd1c22c53c81a092dad4314dd9063b8edbef1cc850d5f05d122e5",
+      "c0561c48a409861c7c3e3c169706e83dbcc821356cdda16a4bc43412a1ce37a0",
     );
     expect(digest("darwin", "/w/echo")).toBe(
-      "eaab95a4a1f64e4ecbbf8eabde0a4b9aeea501dfb8a07d1bb3855490cb78bf82",
+      "ccd88122712038d1c8e0d6b9366a23cdffd9d8c139f32d861e09a13f357398a0",
     );
     expect(digest("win32", "C:wecho")).toBe(
       // cross-platform-ok
-      "1dd2ab2d5cae0eedd1a97304fa813e71d58b5434bc26d75830138080248123ec",
+      "82e0c821f63d72247c0a26e8c4b21770710d3330a87ff108b5a53a92b8c04207",
     );
   });
 

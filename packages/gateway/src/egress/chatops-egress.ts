@@ -11,11 +11,7 @@ import { EgressAppendFailedError } from "./model-egress.ts";
 
 /** Which consumer is posting. Bound at CONSTRUCTION, never passed per call. */
 export type ChatPostKind =
-  | "reply"
-  | "approvalCard"
-  | "agentBrief"
-  | "pushedBrief"
-  | "watcherNotice";
+  "reply" | "approvalCard" | "agentBrief" | "pushedBrief" | "watcherNotice";
 
 export type ChatPost = (
   platform: ChatPlatform,
