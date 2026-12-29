@@ -54,7 +54,8 @@ function ctxFor(
     | "bigeye"
     | "prometheus"
     | "grafana"
-    | "datadog",
+    | "datadog"
+    | "cloudwatch",
 ): SyncContext {
   return syncTestContext(db, EMPTY_NIMBUS_VAULT, service, "full", resolver);
 }

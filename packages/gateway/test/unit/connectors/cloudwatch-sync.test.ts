@@ -4,17 +4,18 @@ import {
   createCloudwatchSyncable,
   type RunAwsCli,
 } from "../../../src/connectors/cloudwatch-sync.ts";
+import { decodeNimbusJsonCursorObject } from "../../../src/connectors/nimbus-json-cursor.ts";
 import {
   type ConnectorSyncFixture,
   createConnectorSyncFixture,
 } from "../../helpers/connector-sync-harness.ts";
 
-const CURSOR_PREFIX = "nimbus-cw1:";
-
-function encodeCursor(payload: unknown): string {
-  return CURSOR_PREFIX + Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+/** Everything was read, and the round of the log groups is over. */
+function expectRoundOver(cursor: string | null): void {
+  const payload = decodeNimbusJsonCursorObject(cursor, "nimbus-cw1:");
+  expect(payload).toMatchObject({ pass: 1, alerts: 1 });
+  expect(payload?.["groups"]).not.toHaveProperty("token");
 }
-const PASS_1_CURSOR = encodeCursor({ pass: 1 });
 
 const ENSURE = { ensureCloudwatchMcpRunning: async (): Promise<void> => {} };
 
@@ -112,12 +113,17 @@ describe("cloudwatch-sync — log-group metadata walk", () => {
       null,
     );
     expect(res.itemsUpserted).toBe(2);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    expectRoundOver(res.cursor);
     expect(res.hasMore).toBe(false);
 
-    // First call is describe-log-groups; each group triggers a describe-log-streams peek.
-    expect(calls[0]?.[1]).toBe("describe-log-groups");
-    expect(calls.filter((c) => c[1] === "describe-log-streams")).toHaveLength(2);
+    // The alarms come first; each group triggers a describe-log-streams peek.
+    expect(calls.map((c) => c[1])).toEqual([
+      "describe-alarms",
+      "describe-alarm-history",
+      "describe-log-groups",
+      "describe-log-streams",
+      "describe-log-streams",
+    ]);
     // The stream peek MUST NOT fetch events.
     for (const c of calls) {
       expect(c).not.toContain("get-log-events");
@@ -142,7 +148,7 @@ describe("cloudwatch-sync — log-group metadata walk", () => {
       null,
     );
     expect(res.itemsUpserted).toBe(0);
-    expect(res.cursor).toBe(PASS_1_CURSOR);
+    expectRoundOver(res.cursor);
   });
 
   test("a first-page describe-log-groups failure fails the run", async () => {
@@ -155,7 +161,7 @@ describe("cloudwatch-sync — log-group metadata walk", () => {
     ).rejects.toThrow("aws logs describe-log-groups: the aws command failed");
   });
 
-  test("paginates log groups via nextToken", async () => {
+  test("reads the next page of log groups in the next run, via nextToken", async () => {
     const { run, calls } = makeRunner({
       "describe-log-groups": [
         { body: { logGroups: [{ logGroupName: "g1" }], nextToken: "tok-2" } },
@@ -163,11 +169,11 @@ describe("cloudwatch-sync — log-group metadata walk", () => {
       ],
       "describe-log-streams": [{ body: { logStreams: [] } }],
     });
-    const res = await createCloudwatchSyncable({ ...ENSURE, runAwsCli: run }).sync(
-      fx.createSyncContext("cloudwatch"),
-      null,
-    );
-    expect(res.itemsUpserted).toBe(2);
+    const syncable = createCloudwatchSyncable({ ...ENSURE, runAwsCli: run });
+    const ctx = fx.createSyncContext("cloudwatch");
+    const first = await syncable.sync(ctx, null);
+    const second = await syncable.sync(ctx, first.cursor);
+    expect([first.itemsUpserted, second.itemsUpserted]).toEqual([1, 1]);
     const groupCalls = calls.filter((c) => c[1] === "describe-log-groups");
     expect(groupCalls).toHaveLength(2);
     expect(groupCalls[1]).toContain("--next-token");

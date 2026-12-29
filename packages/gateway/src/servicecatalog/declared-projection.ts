@@ -50,6 +50,7 @@ type BindingMetadata = {
   readonly depends_on: readonly string[];
   readonly chat_aliases: readonly string[];
   readonly alert_services?: readonly string[];
+  readonly cloudwatch_alarms?: readonly string[];
   readonly catalog_ref?: string;
 };
 
@@ -69,6 +70,7 @@ function bindingMetadata(c: ServiceConfig): BindingMetadata {
     chat_aliases: c.chatAliases,
     // Omitted when not set, so the content hash (and every stored row) of a service without one is unchanged.
     ...(c.alertServices.length === 0 ? {} : { alert_services: c.alertServices }),
+    ...(c.cloudwatchAlarms.length === 0 ? {} : { cloudwatch_alarms: c.cloudwatchAlarms }),
     ...(c.catalogRef === null ? {} : { catalog_ref: c.catalogRef }),
   };
 }
@@ -87,6 +89,7 @@ const BODY_LINES: readonly (readonly [string, keyof BindingMetadata])[] = [
   ["Feature flags", "feature_flags"],
   ["JSM tags", "jsm_alert_tags"],
   ["Alert services", "alert_services"],
+  ["CloudWatch alarms", "cloudwatch_alarms"],
   ["Data models", "data_models"],
   ["Depends on", "depends_on"],
   ["Chat aliases", "chat_aliases"],

@@ -83,6 +83,15 @@ describe("projectDeclaredServices", () => {
     expect(metadata("search")).not.toContain("alert_services");
   });
 
+  test("cloudwatch_alarms are searchable, and a service without them keeps the row it had", () => {
+    projectDeclaredServices(db, [svc("cart", { cloudwatchAlarms: ["cart-*"] }), SEARCH], NOW);
+    expect(itemRow(db, "cart")?.body).toBe("Service cart\nCloudWatch alarms: cart-*");
+    const stored = db
+      .query("SELECT metadata FROM item WHERE id = ?")
+      .get(itemPrimaryKey("nimbus", serviceExternalId("search"))) as { metadata: string };
+    expect(stored.metadata).not.toContain("cloudwatch_alarms");
+  });
+
   test("projects one service item per config", () => {
     const s = projectDeclaredServices(db, [PAYMENTS, SEARCH], NOW);
     expect(s).toEqual({ written: 2, unchanged: 0, removed: 0, linked: 0 });

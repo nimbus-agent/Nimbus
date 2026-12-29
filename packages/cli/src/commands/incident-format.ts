@@ -42,6 +42,7 @@ export const SOURCES = [
   "prometheus",
   "grafana",
   "datadog",
+  "cloudwatch",
 ] as const;
 
 export type IncidentArgs =

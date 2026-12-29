@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createStubVault } from "../connectors/connector-sync-test-helpers.ts";
+import { CloudwatchWorld } from "../connectors/testing/cloudwatch-world.ts";
 import { DatadogWorld } from "../connectors/testing/datadog-world.ts";
 import { GrafanaWorld } from "../connectors/testing/grafana-world.ts";
 import { BASE, LABELS, t, World } from "../connectors/testing/prometheus-world.ts";
@@ -89,6 +90,23 @@ describe("alert_fired on monitoring alerts", () => {
     for (const minute of [1, 3, 5]) {
       await w.run(minute);
       evaluateWatchersAfterSync(w.db, "datadog", t(minute), () => {
+        fired.push(String(minute));
+      });
+    }
+    expect(fired).toEqual(["1"]);
+  });
+
+  test("CloudWatch's too: once, linked or not, and not for a muted one", async () => {
+    const w = new CloudwatchWorld();
+    insertAlertFiredWatcher(w.db, "any alert", JSON.stringify({ filter: {} }), t(-1));
+    w.alarms = [
+      { name: "down", changes: [[0, true]] },
+      { name: "muted", changes: [[0, true]], actions: false },
+    ];
+    const fired: string[] = [];
+    for (const minute of [1, 3, 5]) {
+      await w.run(minute);
+      evaluateWatchersAfterSync(w.db, "cloudwatch", t(minute), () => {
         fired.push(String(minute));
       });
     }

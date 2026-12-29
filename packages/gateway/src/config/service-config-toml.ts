@@ -31,6 +31,7 @@ const SERVICE_CONFIG_KNOWN_KEYS: ReadonlySet<string> = new Set([
   "deploy_environments",
   "jsm_alert_tags",
   "alert_services",
+  "cloudwatch_alarms",
   "sentry_projects",
   "data_models",
   "depends_on",
@@ -103,6 +104,8 @@ function materializeDeployEnvironments(
 const MAX_BINDING_ENTRIES = 50;
 /** As long as a label a monitoring alert keeps. */
 const MAX_ALERT_SERVICE_CHARS = 200;
+/** The longest name AWS accepts. */
+const MAX_CLOUDWATCH_ALARM_CHARS = 255;
 const MAX_JSM_TAG_CHARS = 128;
 const MAX_DATA_MODEL_GLOB_CHARS = 200;
 const MIN_CHAT_ALIAS_CHARS = 3;
@@ -157,8 +160,8 @@ function parseFeatureFlagBinding(entry: string, label: string): FeatureFlagBindi
 }
 
 /**
- * One binding list (`jsm_alert_tags`, `alert_services`, `sentry_projects`, `data_models`, `depends_on`): an array of
- * non-empty trimmed strings, at most `MAX_BINDING_ENTRIES`, each entry checked by `checkEntry` (which
+ * One binding list (`jsm_alert_tags`, `alert_services`, `cloudwatch_alarms`, `sentry_projects`, `data_models`,
+ * `depends_on`): an array of non-empty trimmed strings, at most `MAX_BINDING_ENTRIES`, each entry checked by `checkEntry` (which
  * returns the stored form or throws a message). Absent means `[]`.
  */
 function materializeBindingList(
@@ -182,11 +185,28 @@ function materializeBindingList(
 /**
  * The binding keys (Phase 10 IC2). They bind other systems' items to this service:
  * `jsm_alert_tags` (JSM Operations alert tags), `alert_services` (what monitoring alerts call it),
+ * `cloudwatch_alarms` (names of CloudWatch alarms, `*` only),
  * `sentry_projects` (Sentry project slugs), `data_models`
  * (warehouse model globs, `*` only) and `depends_on` (a direct list of service ids this one depends on;
  * IC4's cascade reads it, IC2 only stores it). A dangling `depends_on` target is not an error here: the two
  * tables are merged later, and the merge warns.
  */
+/** An entry check: as written, up to `max` characters. */
+function notLongerThan(max: number, what: string): (entry: string) => string {
+  return (entry) => {
+    if (entry.length > max) {
+      throw new Error(`${what} entry is longer than ${String(max)} characters`);
+    }
+    return entry;
+  };
+}
+
+function refuseOnlyStars(pattern: string, what: string): void {
+  if (!pattern.split("").some((c) => c !== "*")) {
+    throw new Error(`${what} entry '${pattern}' must contain a non-'*' character`);
+  }
+}
+
 /** `catalog_ref = "[kind:][namespace/]name"` (Phase 8 S1c), normalized; absent is null. */
 function materializeCatalogRef(kv: Record<string, string>, label: string): string | null {
   const raw = kv["catalog_ref"];
@@ -204,6 +224,7 @@ function materializeBindings(
   ServiceConfig,
   | "jsmAlertTags"
   | "alertServices"
+  | "cloudwatchAlarms"
   | "sentryProjects"
   | "dataModels"
   | "dependsOn"
@@ -215,21 +236,22 @@ function materializeBindings(
   const label = `[${blockLabel}.${serviceId}]`;
   return {
     catalogRef: materializeCatalogRef(kv, label),
-    jsmAlertTags: materializeBindingList(kv, "jsm_alert_tags", label, (tag) => {
-      if (tag.length > MAX_JSM_TAG_CHARS) {
-        throw new Error(
-          `${label}.jsm_alert_tags entry is longer than ${String(MAX_JSM_TAG_CHARS)} characters`,
-        );
-      }
-      return tag;
-    }),
-    alertServices: materializeBindingList(kv, "alert_services", label, (name) => {
-      if (name.length > MAX_ALERT_SERVICE_CHARS) {
-        throw new Error(
-          `${label}.alert_services entry is longer than ${String(MAX_ALERT_SERVICE_CHARS)} characters`,
-        );
-      }
-      return name;
+    jsmAlertTags: materializeBindingList(
+      kv,
+      "jsm_alert_tags",
+      label,
+      notLongerThan(MAX_JSM_TAG_CHARS, `${label}.jsm_alert_tags`),
+    ),
+    alertServices: materializeBindingList(
+      kv,
+      "alert_services",
+      label,
+      notLongerThan(MAX_ALERT_SERVICE_CHARS, `${label}.alert_services`),
+    ),
+    cloudwatchAlarms: materializeBindingList(kv, "cloudwatch_alarms", label, (pattern) => {
+      const what = `${label}.cloudwatch_alarms`;
+      refuseOnlyStars(pattern, what);
+      return notLongerThan(MAX_CLOUDWATCH_ALARM_CHARS, what)(pattern);
     }),
     sentryProjects: materializeBindingList(kv, "sentry_projects", label, (slug) => {
       if (!SENTRY_SLUG_PATTERN.test(slug)) {
@@ -247,9 +269,7 @@ function materializeBindings(
             `${String(MAX_DATA_MODEL_GLOB_CHARS)} characters with no whitespace`,
         );
       }
-      if (!glob.split("").some((c) => c !== "*")) {
-        throw new Error(`${label}.data_models entry '${glob}' must contain a non-'*' character`);
-      }
+      refuseOnlyStars(glob, `${label}.data_models`);
       return glob.toLowerCase();
     }),
     dependsOn: materializeBindingList(kv, "depends_on", label, (dep) => {

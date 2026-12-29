@@ -28,11 +28,17 @@ export function marksOf(cursor: string | null, prefix: string): FiringMarks {
   return { alertsRead: payload?.["alerts"] === 1, leftSome: payload?.["leftSome"] === true };
 }
 
-export function cursorOf(prefix: string, { alertsRead, leftSome }: FiringMarks): string {
+/** `more` is what a tool remembers besides. */
+export function cursorOf(
+  prefix: string,
+  { alertsRead, leftSome }: FiringMarks,
+  more: Readonly<Record<string, unknown>> = {},
+): string {
   return encodeNimbusJsonCursor(prefix, {
     pass: 1,
     ...(alertsRead ? { alerts: 1 } : {}),
     ...(leftSome ? { leftSome: true } : {}),
+    ...more,
   });
 }
 
@@ -44,14 +50,14 @@ function seriesOf(a: FiringAlert, open: ReadonlyMap<string, StoredEpisode>, nowM
   const saysMore = a.sinceKnown || a.series.points.length > 1;
   const before = saysMore ? undefined : open.get(a.keyHash);
   if (before === undefined) return a.series;
-  const count = a.series.points.at(-1)?.[1] ?? 1;
+  const [atMs, count] = a.series.points.at(-1) ?? [nowMs, 1];
   const points: AlertSeries["points"] =
-    before.lastSeenAtMs < nowMs
+    before.lastSeenAtMs < atMs
       ? [
           [before.lastSeenAtMs, count],
-          [nowMs, count],
+          [atMs, count],
         ]
-      : [[Math.max(before.openedAtMs, nowMs), count]];
+      : [[Math.max(before.openedAtMs, atMs), count]];
   return { key: a.series.key, points, unbroken: true as const };
 }
 

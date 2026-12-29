@@ -51,7 +51,8 @@ export type BindingVia =
   | "jsm_alert_tag"
   | "sentry_project"
   | "data_model"
-  | "alert_service";
+  | "alert_service"
+  | "cloudwatch_alarm";
 
 export type BindingBlock = {
   readonly bound: boolean;

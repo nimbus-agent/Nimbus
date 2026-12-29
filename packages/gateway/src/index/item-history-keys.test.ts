@@ -21,6 +21,7 @@ import { mapMonteCarloIncidentToItem } from "../connectors/monte-carlo-dq-mappin
 import { encodeNimbusJsonCursor } from "../connectors/nimbus-json-cursor.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
 import { mapSentryIssueToItem } from "../connectors/sentry-issue-mapping.ts";
+import { CloudwatchWorld } from "../connectors/testing/cloudwatch-world.ts";
 import { DatadogWorld } from "../connectors/testing/datadog-world.ts";
 import { GrafanaWorld } from "../connectors/testing/grafana-world.ts";
 import { LABELS, World } from "../connectors/testing/prometheus-world.ts";
@@ -278,6 +279,18 @@ const WRITERS: Record<string, () => Promise<Meta>> = {
       w.monitors = [{ ...down, alerting: from === undefined ? undefined : { "*": from } }];
       await w.run(minute);
     }
+    return w.alerts()[0]?.meta ?? {};
+  },
+  "cloudwatch:alert": async () => {
+    const w = new CloudwatchWorld();
+    const changes = [
+      [0, true],
+      [1, false],
+      [15, true],
+      [16, false],
+    ] as const;
+    w.alarms = [{ name: "down", changes }];
+    for (const minute of [1, 13, 16, 28]) await w.run(minute);
     return w.alerts()[0]?.meta ?? {};
   },
   "sentry:error_issue": async () => {

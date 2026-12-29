@@ -5,7 +5,15 @@
  * another source is a change here plus a test, not a migration.
  */
 export type TriggerService =
-  "pagerduty" | "jira" | "sentry" | "montecarlo" | "bigeye" | "prometheus" | "grafana" | "datadog";
+  | "pagerduty"
+  | "jira"
+  | "sentry"
+  | "montecarlo"
+  | "bigeye"
+  | "prometheus"
+  | "grafana"
+  | "datadog"
+  | "cloudwatch";
 
 /**
  * What a source is to an outage. `paging`: it calls somebody. `monitoring`: it watches, and its alert may be
@@ -18,6 +26,8 @@ export type TriggerSource = {
   readonly service: TriggerService;
   readonly type: string;
   readonly class: TriggerClass;
+  /** Its items say neither how bad nor where: only one the owner linked to a service opens a record by itself. */
+  readonly onlyLinked?: true;
 };
 
 export const TRIGGER_SOURCES: readonly TriggerSource[] = Object.freeze([
@@ -29,6 +39,7 @@ export const TRIGGER_SOURCES: readonly TriggerSource[] = Object.freeze([
   Object.freeze({ service: "prometheus", type: "alert", class: "monitoring" }),
   Object.freeze({ service: "grafana", type: "alert", class: "monitoring" }),
   Object.freeze({ service: "datadog", type: "alert", class: "monitoring" }),
+  Object.freeze({ service: "cloudwatch", type: "alert", class: "monitoring", onlyLinked: true }),
 ] as const);
 
 /** Keyed by the union, so a service missing from the registry is a type error, not a runtime miss. */
@@ -41,6 +52,7 @@ const TYPE_OF: Readonly<Record<TriggerService, string>> = Object.freeze({
   prometheus: "alert",
   grafana: "alert",
   datadog: "alert",
+  cloudwatch: "alert",
 });
 
 export const TRIGGER_SERVICES: readonly TriggerService[] = Object.freeze(
@@ -57,6 +69,10 @@ export function servicesOfClass(c: TriggerClass): readonly TriggerService[] {
 
 export function triggerClassOf(service: TriggerService): TriggerClass {
   return (TRIGGER_SOURCES.find((s) => s.service === service) as TriggerSource).class;
+}
+
+export function opensOnlyWhenLinked(service: TriggerService): boolean {
+  return TRIGGER_SOURCES.some((s) => s.service === service && s.onlyLinked === true);
 }
 
 /** The item `type` of a trigger service. */

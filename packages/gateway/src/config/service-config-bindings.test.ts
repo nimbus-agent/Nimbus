@@ -51,6 +51,12 @@ for (const { header, parse } of BLOCKS) {
       expect(parse(table(header, "")).get("payments")?.alertServices).toEqual([]);
     });
 
+    test("cloudwatch_alarms parses as written, spaces and case too, and absent reads empty", () => {
+      const cfg = parse(table(header, 'cloudwatch_alarms = ["Checkout-*", " My Alarm "]'));
+      expect(cfg.get("payments")?.cloudwatchAlarms).toEqual(["Checkout-*", "My Alarm"]);
+      expect(parse(table(header, "")).get("payments")?.cloudwatchAlarms).toEqual([]);
+    });
+
     test("argocd_apps parses (IC5a), absent reads empty, and a bad name is refused", () => {
       const cfg = parse(table(header, 'argocd_apps = ["payments-api", "payments.worker"]')).get(
         "payments",
@@ -131,6 +137,16 @@ for (const { header, parse } of BLOCKS) {
         "a too-long alert service",
         `alert_services = ["${"x".repeat(201)}"]`,
         /alert_services entry is longer than 200 characters/,
+      ],
+      [
+        "a too-long CloudWatch alarm",
+        `cloudwatch_alarms = ["${"x".repeat(256)}"]`,
+        /cloudwatch_alarms entry is longer than 255 characters/,
+      ],
+      [
+        "a CloudWatch alarm that is only stars",
+        'cloudwatch_alarms = ["**"]',
+        /cloudwatch_alarms entry '\*\*' must contain a non-'\*' character/,
       ],
       [
         "a Sentry slug with a capital",

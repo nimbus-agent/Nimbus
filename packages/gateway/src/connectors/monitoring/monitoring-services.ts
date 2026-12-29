@@ -3,4 +3,5 @@ export const MONITORING_SERVICES: ReadonlySet<string> = new Set([
   "prometheus",
   "grafana",
   "datadog",
+  "cloudwatch",
 ]);

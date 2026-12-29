@@ -45,9 +45,11 @@ export function logGroupsPage(
 // Options helper
 // ---------------------------------------------------------------------------
 
+/** For the log groups: the account has no alarms. */
 export function opts(runAwsCli: RunAwsCli): CloudwatchSyncableOptions {
   return {
     ensureCloudwatchMcpRunning: async () => {},
-    runAwsCli,
+    runAwsCli: async (ctx, args) =>
+      args[0] === "cloudwatch" ? { ok: true, text: "{}" } : runAwsCli(ctx, args),
   };
 }

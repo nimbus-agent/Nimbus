@@ -1,11 +1,11 @@
 /**
  * Which service an incident-shaped item belongs to through its own binding keys: an alert's tags,
- * its service label, a Sentry project, a data model.
+ * its service label, a CloudWatch alarm's name, a Sentry project, a data model.
  */
 
 import { MONITORING_SERVICES } from "../../connectors/monitoring/monitoring-services.ts";
-import { matchesDataModelGlob } from "../data-model-glob.ts";
 import type { ServiceConfig } from "../dora-config.ts";
+import { matchesStarGlob } from "../star-glob.ts";
 import type {
   AmbiguousBindingWarner,
   AmbiguousBindingWarning,
@@ -102,6 +102,21 @@ function alertServiceClaim(index: IncidentBindingIndex, item: ServiceIdentityIte
     : { kind: "exact", bindingKind: "alert_service", key, claimants };
 }
 
+// lane-census: scope=alert service=cloudwatch
+function cloudwatchAlarmClaim(
+  index: IncidentBindingIndex,
+  item: ServiceIdentityItem,
+): BindingClaim {
+  const key = item.metadata["alert_name"];
+  if (typeof key !== "string") return null;
+  const claimants = index.configs.filter((cfg) =>
+    cfg.cloudwatchAlarms.some((pattern) => matchesStarGlob(pattern, key)),
+  );
+  return claimants.length === 0
+    ? null
+    : { kind: "exact", bindingKind: "cloudwatch_alarm", key, claimants };
+}
+
 // lane-census: scope=error_issue service=sentry
 function sentryProjectClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
   const raw = item.metadata["project"];
@@ -116,7 +131,7 @@ function sentryProjectClaim(index: IncidentBindingIndex, item: ServiceIdentityIt
 function dataModelClaim(index: IncidentBindingIndex, item: ServiceIdentityItem): BindingClaim {
   const keys = stringList(item.metadata["monitoredDataModelKeys"]);
   const claimants = index.configs.filter((cfg) =>
-    keys.some((k) => cfg.dataModels.some((g) => matchesDataModelGlob(g, k))),
+    keys.some((k) => cfg.dataModels.some((g) => matchesStarGlob(g, k))),
   );
   return claimants.length === 0 ? null : { kind: "glob", claimants, keys };
 }
@@ -130,6 +145,9 @@ export function incidentBindingClaim(
   item: ServiceIdentityItem,
 ): BindingClaim {
   if (item.service === "jira" && item.type === "alert") return alertTagClaim(index, item);
+  if (item.service === "cloudwatch" && item.type === "alert") {
+    return cloudwatchAlarmClaim(index, item);
+  }
   if (isMonitoringAlert(item)) return alertServiceClaim(index, item);
   if (item.service === "sentry" && item.type === "error_issue") {
     return sentryProjectClaim(index, item);
@@ -171,7 +189,7 @@ export function reportBindingAmbiguity(
   }
   for (const key of claim.keys) {
     const matching = index.configs.filter((cfg) =>
-      cfg.dataModels.some((g) => matchesDataModelGlob(g, key)),
+      cfg.dataModels.some((g) => matchesStarGlob(g, key)),
     );
     report("data_model_glob", key, matching);
   }

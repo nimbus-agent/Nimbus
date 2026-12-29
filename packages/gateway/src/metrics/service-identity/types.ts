@@ -43,6 +43,7 @@ export type AmbiguousBindingWarning = {
     | "repo_urn"
     | "jsm_alert_tag"
     | "alert_service"
+    | "cloudwatch_alarm"
     | "sentry_project"
     | "data_model_glob";
   readonly key: string;

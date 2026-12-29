@@ -267,7 +267,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   salesforce: m("Salesforce", "sales", "A cloud CRM platform"),
   bigquery: m("BigQuery", "data", "Google Cloud's data warehouse"),
   athena: m("Amazon Athena", "data", "AWS's service for running SQL queries on data in S3"),
-  cloudwatch: m("Amazon CloudWatch", "observability", "AWS's monitoring and logging service"),
+  cloudwatch: m("Amazon CloudWatch", "observability", "AWS's alarms and log groups (read-only)"),
   sagemaker: m(
     "Amazon SageMaker",
     "ml",
