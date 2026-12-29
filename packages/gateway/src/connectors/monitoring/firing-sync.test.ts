@@ -142,6 +142,37 @@ describe("no beginning, and a long pause", () => {
     ]);
   });
 
+  test("one that was left out and over is new, however soon it comes back", () => {
+    const { ctx, metas } = world();
+    const look = (minute: number, marks: FiringMarks, isListed: boolean) => {
+      const nowMs = T + minute * MIN;
+      storeFiringAlerts(ctx, "grafana", {
+        firing: isListed ? [firing(null, nowMs)] : [],
+        marks,
+        nowMs,
+      });
+    };
+    look(0, NEW, true);
+    look(15, READ, false);
+    look(20, READ, true);
+    expect(metas().map((m) => [m["status"], m["baseline"]])).toEqual([
+      ["closed", true],
+      ["open", false],
+    ]);
+  });
+
+  test("one whose beginning is known began then, whatever was open before", () => {
+    const { ctx, metas } = world();
+    const look = (sinceMs: number, nowMs: number) =>
+      storeFiringAlerts(ctx, "grafana", { firing: [firing(sinceMs, nowMs)], marks: READ, nowMs });
+    look(T, T);
+    look(T + 2 * HOURS, T + 3 * HOURS);
+    expect(metas().map((m) => [m["status"], m["opened_at_ms"]])).toEqual([
+      ["closed", T],
+      ["open", T + 2 * HOURS],
+    ]);
+  });
+
   test("a clock that was ahead makes no second alert", () => {
     const { ctx, metas } = world();
     for (const nowMs of [T, T - 2 * MIN]) {

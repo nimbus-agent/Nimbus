@@ -103,7 +103,9 @@ describe("the requests", () => {
 
   test("up to 20 are asked in every run; of more, the first 15 and 5 others in turn", () => {
     const run = (n: number) => n * 2 * 60_000;
-    expect(monitorsToAsk(ids.slice(0, 20), run(3))).toEqual(ids.slice(0, 20));
+    for (const count of [0, 17, 20]) {
+      expect(monitorsToAsk(ids.slice(0, count), run(3))).toEqual(ids.slice(0, count));
+    }
     const many = Array.from({ length: 32 }, (_, i) => String(i));
     const asks = [0, 1, 2, 3].map((n) => monitorsToAsk(many, run(n)));
     for (const a of asks) {

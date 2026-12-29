@@ -84,6 +84,13 @@ describe("a monitor that alerts", () => {
   });
 });
 
+test("asks about the downtimes of 20 monitors in one run", async () => {
+  const w = await looking();
+  w.monitors = Array.from({ length: 25 }, (_, i) => down(-1, { id: i + 1, name: `A${String(i)}` }));
+  await w.run(0);
+  expect(w.asked.filter((u) => pageOf(u) === null)).toHaveLength(20);
+});
+
 test("a muted alert stays muted while the downtimes cannot be read", async () => {
   const w = await looking();
   w.monitors = [down(-1, { muted: [G] })];
