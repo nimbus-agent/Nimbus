@@ -37,6 +37,7 @@ import {
 } from "./item-kinds.ts";
 import { itemsOfRepository, listByState, repositorySlugs } from "./listed-items.ts";
 import { runAskLog } from "./log.ts";
+import { namedItems } from "./named-items.ts";
 import type { ScopeOutcome, SourceScope } from "./source-scope.ts";
 
 const DEFAULT_LOCAL_CONTEXT_ITEM_LIMIT = 8;
@@ -379,7 +380,8 @@ export async function buildLocalIndexedContext(
     // prefix term nothing matches — and the whole conjunction is unsatisfiable even though the
     // symbol is indexed and trivially findable on its own.
     const searchTerms = searchTermsOf(query, hasList);
-    if (searchTerms === undefined && !hasList) {
+    const named = current ? namedItems(localIndex.getDatabase(), query, services) : [];
+    if (searchTerms === undefined && !hasList && named.length === 0) {
       return undefined;
     }
     const g: Gathered = {
@@ -390,7 +392,12 @@ export async function buildLocalIndexedContext(
       rankedById: new Map(),
       supplementary: { ids: new Set(), full: false },
     };
+    for (const { name, item } of named) {
+      g.supplementary.ids.add(item.sourceId);
+      addContextItems(g, [item], { kind: "quoted", query: name });
+    }
     for (const { items, pass } of listings) addContextItems(g, items, pass);
+    // These take the first places: what the question names, then the lists it asks for.
     const listed = [...g.byId.values()];
     const s = searchWithin({ g, localIndex, limit }, atMs, services, searched);
     const { items, retrieval, pointInTime } = await runPrimarySearch(
