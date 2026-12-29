@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798498718059,
+  "lastUpdate": 1798506439487,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5b1d570e2e76cab26b0d157b6324f2ab22044ddd",
-          "message": "docs: S4 batch status for 2026-11-23/24 rulings and shipped streams (#2138)\n\n## What\n\nThe S4 batch-docs PR. Each stream PR left the hot status docs alone and\ncarried a \"For the batch-docs PR\" section; this applies them all at\nonce, and records the owner's rulings of 2026-11-23 and 2026-11-24.\nDocumentation only: `docs/roadmap.md`, `docs/CHANGELOG.md`, `CLAUDE.md`\nand `GEMINI.md` (kept in step). Every number was derived from code on\nmain, not copied from a PR body.\n\nMerge this AFTER #2137: it documents `nimbus incident investigate\n--live` (owner ruling 9, static D46(h)), whose code is not on main until\nthat PR merges.\n\n## PRs covered\n\nShipped streams with a batch section: #2118 (cost anomaly notice), #2120\n(pre-review), #2121 (agent uninstall), #2122 (undo with no id, V106),\n#2123 (desktop Infrastructure page, allowlist 140 to 141), #2124 (Data\nIncident Brief), #2126 (investigate --synthesize), #2127 (LAN pairing\nover Noise XXpsk0, FS2), #2128 (personalization, I53 amended), #2129\n(federated scheduling, I17 (b)), #2130 (episodic memory, I61, V107),\n#2132 (OpenCost and Kubecost, accept-drift row), #2133 (PagerDuty data\nincidents), #2134 (update --synthesize), #2135 (`nimbus iac\naccept-drift`), #2136 (apply preview shows moves), #2137 (investigate\n--live, open at time of writing).\n\nRead and found to carry no roadmap or status change: #2099, #2104 to\n#2117, #2119, #2125.\n\n## Owner rulings recorded\n\nClosures: ruling 4 (ChatOps Remediate stays forbidden, I57 (b)\nunchanged), ruling 5 (one-tap rollback means the prompt's single yes;\nWave 4 keeps typed text), ruling 6 (scribe drafts only), ruling 7\n(owner's own runbooks and templates delivered; team skill-pack parts\nmoved to Phase 16), ruling 8 (provider-side dry run closed), ruling 9\n(deep investigation: `--live` for one backend, row closed for the\nowner-triggered form).\n\nMoves: ruling 11 (cost garbage-collection deletion), ruling 12 (data\nFinOps attribution) and ruling 13 (CloudHealth, Flexera/Spot, Cloud\nCarbon Footprint, Climatiq, Watershed) to Phase 30; ruling 15 (LoRA\nrows) to Phase 14; ruling 16 (ratings wait for the hosted registry or\nthe Team Server) and the 2026-11-24 follow-up (no registry install\ncounts for now: packages are committed `package.tgz` files on gh-pages,\nnot release assets). Ratings and install counts are removed from S4's\nexit condition, and the LoRA rows no longer gate it.\n\nStill open: Vantage per-tag attribution (ruling 14, waiting for the\nowner's sample reply), FS3, the Phase 11 signed approval, A6, DAG-run\nlogs and dbt results for data incidents.\n\n## Rows ticked\n\nScheduling, episodic memory, personalization, PR pre-review, FinOps\nconnectors, autonomous drift detection, remediation proposals, dry-run\nremediation, live runbook driving, one-tap rollback, live incident\nscribe, deep investigation, and User MCP servers through the door (AD5a\nand AD5b).\n\n## Derived numbers\n\nSchema V107 (highest migration step), invariants I1 to I61, static rules\nD10 to D52, HITL types 188 (`HITL_REQUIRED.size` pinned in\n`executor-confirm.test.ts`), write rows 126 (`rows.test.ts`), prepare\nids 8, never-offered 17, Tauri allowlist 141 (`gateway_bridge.rs`),\nbrief kinds 21 to 23, connectors pin ^0.17.0 with 97 bundled\nentrypoints.\n\n## Checks\n\n`bun run audit:status-drift`, `audit:doc-refs`, `audit:release-please`\nand `bun run preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGFPLqt8C3Ybzk2dHq\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the changelog and roadmap with recent delivery notes, project\nstatus, and revised milestones.\n* Clarified documented capabilities and limitations for scheduling, LAN\npairing, incident investigation, infrastructure drift, and cost\nmanagement.\n* Revised security guidance and connector information, including the\ndocumented connector count and version-skew check.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-24T15:29:50Z",
-          "tree_id": "4d3f917cfe744f366e900f057fecb70914c37375",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5b1d570e2e76cab26b0d157b6324f2ab22044ddd"
-        },
-        "date": 1795534838582,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 260.1232825000032,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.98316919999706,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 204.85098054999906,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a8a89256454545ced9117010675fee9be46a0f6a",
+          "message": "chore: release main (#2809)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.25.1</summary>\n\n##\n[12.25.1](https://github.com/nimbus-agent/Nimbus/compare/v12.25.0...v12.25.1)\n(2026-12-28)\n\n\n### Bug Fixes\n\n* **ci:** cover all pinned libvips platforms in JS license audit\n([#2789](https://github.com/nimbus-agent/Nimbus/issues/2789))\n([2f9b548](https://github.com/nimbus-agent/Nimbus/commit/2f9b5487702a07adfa593dabfb8b398314e9cb25))\n* **cli:** require Bun 1.4 in both source installation checks\n([#2749](https://github.com/nimbus-agent/Nimbus/issues/2749))\n([2956879](https://github.com/nimbus-agent/Nimbus/commit/2956879745334afff2f14486cc39745ba8f5f5a6))\n* **cli:** the help of one sign-in shows how to sign in again\n([#2819](https://github.com/nimbus-agent/Nimbus/issues/2819))\n([7233062](https://github.com/nimbus-agent/Nimbus/commit/72330624c280d51dfc35551fa03eea82278a1f60))\n* **connectors:** a Google Cloud sign-in always ends with a project\n([#2817](https://github.com/nimbus-agent/Nimbus/issues/2817))\n([4aab077](https://github.com/nimbus-agent/Nimbus/commit/4aab077373b8698f3d21179d543fb02dda34468b))\n* **connectors:** Outlook reads the inbox, and a sign-in without\npermission says so\n([#2815](https://github.com/nimbus-agent/Nimbus/issues/2815))\n([47aeeb7](https://github.com/nimbus-agent/Nimbus/commit/47aeeb73cfd2c3abdd8157e88646dfb7ddd4942f))\n* **deps:** a package.json has one path on Windows too\n([#2805](https://github.com/nimbus-agent/Nimbus/issues/2805))\n([725e87e](https://github.com/nimbus-agent/Nimbus/commit/725e87ec3b2e738809beb7106f8760b68308209c))\n* five small fixes from testing 12.25.0\n([#2823](https://github.com/nimbus-agent/Nimbus/issues/2823))\n([606a7e1](https://github.com/nimbus-agent/Nimbus/commit/606a7e1a859d37a1d92dd67126441734d61db8f8))\n* **ui:** call each connector by its name, not by its id\n([#2821](https://github.com/nimbus-agent/Nimbus/issues/2821))\n([6bd6010](https://github.com/nimbus-agent/Nimbus/commit/6bd60102bc1b891c6c8f9edea621fcac1b7ba94c))\n* **ui:** readable in light mode, and Approvals in the tray menu\n([#2818](https://github.com/nimbus-agent/Nimbus/issues/2818))\n([ecf1ca9](https://github.com/nimbus-agent/Nimbus/commit/ecf1ca903c365ee226cfce195d039ecb82713ffb))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T03:01:43+02:00",
+          "tree_id": "d796807bbfa6ed96f1365fc1417f3cc913f782ab",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a8a89256454545ced9117010675fee9be46a0f6a"
+        },
+        "date": 1798506433522,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.35919469999735,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.52774149999786,
             "unit": "ms"
           }
         ]
