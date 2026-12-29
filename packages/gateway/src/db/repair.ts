@@ -36,6 +36,18 @@ function dropChunksWithoutVector(db: Database, table: string, dims: number): num
   return row.c;
 }
 
+/** Deletes the rows in one transaction, in batches that stay below SQLite's limit of bound values. */
+function deleteVecRows(db: Database, table: string, rowids: readonly number[]): void {
+  dbTransaction(db, () => {
+    const BATCH = 999;
+    for (let i = 0; i < rowids.length; i += BATCH) {
+      const slice = rowids.slice(i, i + BATCH);
+      const placeholders = slice.map(() => "?").join(",");
+      dbRun(db, `DELETE FROM ${escapeIdentifier(table)} WHERE rowid IN (${placeholders})`, slice);
+    }
+  });
+}
+
 function repairVecOrphans(db: Database): RepairOutcome {
   const action: RepairAction = "vec_orphan_delete";
   try {
@@ -69,18 +81,7 @@ function repairVecOrphans(db: Database): RepairOutcome {
         .all(dims) as Array<{ rowid: number }>;
       const ids = orphans.map((r) => r.rowid);
       total += ids.length;
-      dbTransaction(db, () => {
-        const BATCH = 999;
-        for (let i = 0; i < ids.length; i += BATCH) {
-          const slice = ids.slice(i, i + BATCH);
-          const placeholders = slice.map(() => "?").join(",");
-          dbRun(
-            db,
-            `DELETE FROM ${table} WHERE rowid IN (${placeholders})`,
-            slice as Parameters<Database["run"]>[1],
-          );
-        }
-      });
+      deleteVecRows(db, table, ids);
       if (dims === 384) detached = detachLostSessionVectors(db);
     }
 

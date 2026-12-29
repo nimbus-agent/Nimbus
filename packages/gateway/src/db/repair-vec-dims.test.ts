@@ -43,4 +43,18 @@ describe("repairVecOrphans matches references per dimension", () => {
     expect(db.query("SELECT COUNT(*) AS c FROM vec_items_1536").get()).toEqual({ c: 0 });
     db.close();
   });
+
+  test("more orphans than one batch holds are all deleted", () => {
+    const db = twoDimensionDb();
+    db.run(`INSERT INTO vec_items_1536 (rowid)
+      WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+      SELECT i FROM n`);
+
+    const outcome = repairIndex(db, 0).outcomes.find((o) => o.action === "vec_orphan_delete");
+
+    expect(outcome?.detail).toContain("2000 orphaned vec row(s)");
+    expect(db.query("SELECT COUNT(*) AS c FROM vec_items_1536").get()).toEqual({ c: 0 });
+    expect(db.query("SELECT rowid FROM vec_items_384").all()).toEqual([{ rowid: 1 }]);
+    db.close();
+  });
 });
