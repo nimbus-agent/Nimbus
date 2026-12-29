@@ -2,6 +2,23 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.28.0](https://github.com/nimbus-agent/Nimbus/compare/v12.27.0...v12.28.0) (2026-12-29)
+
+
+### Features
+
+* **ui:** connect another service from the settings ([#2867](https://github.com/nimbus-agent/Nimbus/issues/2867)) ([d7d0d2e](https://github.com/nimbus-agent/Nimbus/commit/d7d0d2e21417351729229253da989b6f5524cc17))
+
+
+### Bug Fixes
+
+* **connectors:** the first Google Drive sync gets past its first page ([#2859](https://github.com/nimbus-agent/Nimbus/issues/2859)) ([8897af3](https://github.com/nimbus-agent/Nimbus/commit/8897af3662861cd44634363005e98da524ac88bc))
+* **db:** db repair keeps the audit chain whole, and db verify finds an emptied search index ([#2860](https://github.com/nimbus-agent/Nimbus/issues/2860)) ([9f558b3](https://github.com/nimbus-agent/Nimbus/commit/9f558b3c7fb9d3b686f4076f6e48f70ea2dc7ea8))
+* **engine:** say so when the model returns no answer ([#2862](https://github.com/nimbus-agent/Nimbus/issues/2862)) ([3bb7b79](https://github.com/nimbus-agent/Nimbus/commit/3bb7b794b09effe5229def4e31edd89739aa57ea))
+* **federation:** a gateway waits for the person it asks ([#2857](https://github.com/nimbus-agent/Nimbus/issues/2857)) ([b72c8e6](https://github.com/nimbus-agent/Nimbus/commit/b72c8e6f354a011c6f05e09ce7cc424bc5cb568f))
+* **federation:** nimbus lan peers works with a paired gateway ([#2869](https://github.com/nimbus-agent/Nimbus/issues/2869)) ([0c9eb6b](https://github.com/nimbus-agent/Nimbus/commit/0c9eb6ba665e5d9e778e767d437abe840f5f9ac1))
+* **ui:** readable main buttons in the set-up steps ([#2861](https://github.com/nimbus-agent/Nimbus/issues/2861)) ([b6ac6fe](https://github.com/nimbus-agent/Nimbus/commit/b6ac6fe88c60fe762f26de0b9c90c82da181343c))
+
 ## [12.27.0](https://github.com/nimbus-agent/Nimbus/compare/v12.26.0...v12.27.0) (2026-12-29)
 
 

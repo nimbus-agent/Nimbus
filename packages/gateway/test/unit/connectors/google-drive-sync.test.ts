@@ -69,7 +69,7 @@ describe("google-drive-sync — cursor decode", () => {
     expect(scene.fixture.fetchMock.calls[1]?.url).toMatch(FILES_LIST_RE);
   });
 
-  test("wrong-prefix cursor → legacy migration path (treated as literal page token)", async () => {
+  test("wrong-prefix cursor → a bare page token of the first versions: the listing starts again", async () => {
     stageLegacyFlowEmpty();
     const res = await createGoogleDriveSyncable(ENSURE_MCP).sync(driveCtx(), "legacyOpaqueToken");
     expect(res.hasMore).toBe(true);
@@ -77,7 +77,8 @@ describe("google-drive-sync — cursor decode", () => {
       c.url.startsWith(FILES_LIST_PREFIX),
     );
     expect(filesCalls).toHaveLength(1);
-    expect(filesCalls[0]?.url).toContain("pageToken=legacyOpaqueToken");
+    // Google takes a token only with the query it was given for, and this one's is not known.
+    expect(filesCalls[0]?.url).not.toContain("pageToken=");
   });
 
   test("non-base64 prefixed cursor → throws 'corrupt cursor'", async () => {
@@ -262,7 +263,13 @@ describe("google-drive-sync — indexing skip paths", () => {
 describe("google-drive-sync — phase machine: init_list", () => {
   test("init_list cursor with listToken refetches files.list, no startPageToken call", async () => {
     scene.fixture.fetchMock.respond("GET", FILES_LIST_RE, { files: [] });
-    const cur = encodeCursor({ v: 1, phase: "init_list", t0: "tokA", listToken: "page2" });
+    const cur = encodeCursor({
+      v: 1,
+      phase: "init_list",
+      t0: "tokA",
+      listToken: "page2",
+      since: "2026-12-01T00:00:00.000Z",
+    });
     const res = await createGoogleDriveSyncable(ENSURE_MCP).sync(driveCtx(), cur);
     expect(res.hasMore).toBe(true);
     expect(
@@ -280,7 +287,13 @@ describe("google-drive-sync — phase machine: init_list", () => {
       files: [],
       nextPageToken: "page3",
     });
-    const cur = encodeCursor({ v: 1, phase: "init_list", t0: "tokA", listToken: "page2" });
+    const cur = encodeCursor({
+      v: 1,
+      phase: "init_list",
+      t0: "tokA",
+      listToken: "page2",
+      since: "2026-12-01T00:00:00.000Z",
+    });
     const res = await createGoogleDriveSyncable(ENSURE_MCP).sync(driveCtx(), cur);
     expect(res.hasMore).toBe(true);
     expect(res.cursor).not.toBeNull();
@@ -290,7 +303,13 @@ describe("google-drive-sync — phase machine: init_list", () => {
     const decoded = JSON.parse(
       Buffer.from(res.cursor.slice(CURSOR_PREFIX.length), "base64url").toString("utf8"),
     );
-    expect(decoded).toEqual({ v: 1, phase: "init_list", t0: "tokA", listToken: "page3" });
+    expect(decoded).toEqual({
+      v: 1,
+      phase: "init_list",
+      t0: "tokA",
+      listToken: "page3",
+      since: "2026-12-01T00:00:00.000Z",
+    });
   });
 
   test("init_list final page (no nextPageToken) → transitions to drain phase with t0 captured", async () => {
@@ -303,7 +322,13 @@ describe("google-drive-sync — phase machine: init_list", () => {
         },
       ],
     });
-    const cur = encodeCursor({ v: 1, phase: "init_list", t0: "tokFinal", listToken: "lastPage" });
+    const cur = encodeCursor({
+      v: 1,
+      phase: "init_list",
+      t0: "tokFinal",
+      listToken: "lastPage",
+      since: "2026-12-01T00:00:00.000Z",
+    });
     const res = await createGoogleDriveSyncable(ENSURE_MCP).sync(driveCtx(), cur);
     expect(res.hasMore).toBe(true);
     if (res.cursor === null) {
