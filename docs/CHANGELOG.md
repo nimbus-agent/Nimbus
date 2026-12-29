@@ -18,6 +18,82 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-28: the check for the contributor agreement hands out a narrow token, and only bots are exempt.** Any
+  outsider's pull request starts this workflow. What changed, here and in the seven other repositories that have it: the
+  third-party action gets a token for the signatures file in `.github` and nothing else (before, one with every permission
+  of the app), and the list of exempt accounts says `*[bot]` instead of `bot*`, which the action matches anywhere in a
+  login, so a person called "talbot" would never have been asked to sign. `audit:workflow-lint` now refuses an app token
+  without named permissions in any workflow; the one exception is the auditor app, which can only read. The template for
+  a new repository, `docs/cla/cla.yml`, lacked two older repairs; a test now holds it equal to the live workflow. Stated
+  bound: the lint reads this repository's workflows only. Who must act: nobody.
+- **2026-12-28: on Windows, `nimbus deps update` and `nimbus deps audit` name a `package.json` the same way
+  everywhere.** The folder index stored the path of a nested file with backslashes, `packages\web\package.json`, while
+  the item's id and the paths of indexed source files use `packages/web/package.json`. The audit reads the path of a
+  removed dependency from its id, so one file could stand under both names in one report.
+  What changed: the stored path uses `/` on every system. `packages/gateway/test/e2e/scenarios/deps-update.e2e.test.ts`
+  now asks for the report over rows of the real writers: the folder index, the ownership pass, the dependency-bot and
+  Snyk syncs, a CI run and an assembled incident.
+  Stated bounds: a row written before keeps its backslashes until the next pass over that folder writes it again.
+  Who must act: nobody.
+- **2026-12-28: The desktop app is readable when Windows or macOS is in light mode, and the tray opens Approvals.**
+  What changed: the app is always dark, but some of its panels followed the system. With the system in light mode, the workflow and watcher editors, the marketplace, pending updates and parts of the audit page showed light text on a white panel. They now use the app's own colours, and a test refuses a colour made for a light page.
+  The tray menu has a new entry, **Approvals**, below Open Dashboard. It opens the Approvals page and says how many proposals wait, for example "Approvals (2)".
+  Who must act: nobody.
+- **2026-12-28: The desktop app calls each connector by its name: "Google Drive", not `google_drive`.**
+  What changed: the dashboard had its own table of names. It fitted 26 of the 127 built-in connectors; the other 101,
+  Google Drive, GitHub Actions and New Relic among them, showed their id. The tray's Connectors menu and Settings →
+  Connectors showed only ids. All three now use the names the gateway's catalog gives, and list the connectors in the
+  order of those names. In Settings, hovering a name shows the id that `nimbus connector` commands take.
+  An installed extension shows its id beside its name, because its author chose the name: one called "GitHub" must not
+  look like the built-in connector. The setup page of a role pack shows a suggested extension the same way.
+  While the dashboard was open, the tray's menu was rebuilt every 30 seconds, which could close it while in use. It is
+  now rebuilt only when a connector's name or state changes.
+  Stated bounds: the ids stay where you must type them (Settings → Data → Delete) and in the audit log. A desktop app
+  connected to a gateway without a catalog shows ids.
+  Who must act: nobody.
+- **2026-12-28: a Google Cloud sign-in always ends with a project.** What was wrong: `nimbus connector auth gcp` with a
+  key file and no project id stored the key, and then the connector indexed nothing, every two minutes, without a word.
+  The command that Nimbus itself suggests leaves the project out, and the form of the editor extension does not ask for it.
+  What changed: with no project id given, the gateway takes the one the key file names, as Google's own libraries do, and
+  the command prints it. A file that names none (a workload identity file) or that cannot be read is refused before
+  anything is stored. A connector that was signed in without a project now shows `gcp: no project id is stored, sign in
+  again` as its error. `nimbus connector auth gcp` and `nimbus connector auth kubernetes` now turn a relative path into a
+  full one: the gateway runs in another folder and could not find the file. Stated bounds: a project id you give is stored
+  as typed, and BigQuery, Cloud Logging and Vertex AI, which use the same sign-in, still show as not configured until a
+  project is stored. Who must act: whoever sees the new error signs in to Google Cloud once more.
+- **2026-12-28: JS license audit accepts all reviewed sharp libvips platforms.**
+  What changed: `audit:js-licenses` recognises the ten pinned macOS and Linux libvips native packages, and a lockfile test detects missing or stale pins on every host.
+  Stated bounds: the LGPL exception remains package- and version-specific; no change to dependencies or the global license allowlist.
+  Who must act: nobody; review and update the exact pins when sharp moves.
+- **2026-12-28: Outlook syncs again, and a Microsoft sign-in without the needed permission says so.**
+  What changed: Nimbus asked Microsoft for the mail changes of the whole mailbox, which Microsoft offers per folder only, so every Outlook sync ended with "Outlook sync failed: 400", the calendar included. It now reads the inbox. Sent mail and other folders are not indexed yet, and a mail that you move out of the inbox leaves the index. An error of a Microsoft connector now also names Microsoft's own code.
+  A sign-in to Teams with a personal account ended well and then stayed at "not configured". Now `nimbus connector auth` says that Microsoft gave no permission, saves nothing and keeps an earlier sign-in. Teams needs a work or school account.
+  Who must act: nobody. Outlook starts to sync by itself after the update.
+- **2026-12-28: Five small fixes from testing 12.25.0.**
+  What changed: when another program holds the port of the LAN listener, the HTTP API or the metrics server, the gateway's start error names the port and the setting that chose it. `nimbus doctor` counts the connectors that nobody set up in one line instead of a warning for each. `nimbus db repair` also clears items that lost their search vector, so that the next gateway start embeds them again; before, it said "Repaired" and left them. `nimbus db compact` says "Compacting" only once it really starts, and `nimbus help` lists `audit verify` and `audit export`. The "Status in the index" line under an answer says how many more there are when it names five.
+  Who must act: nobody.
+- **2026-12-28: `nimbus connector auth <service> --help` shows how to sign in again.** Since 2026-11-29 the general help
+  of the program answered first and printed one line, so the steps to create the OAuth app for Google, Microsoft, Slack
+  and Notion could not be reached, although `nimbus connector help` sends people there. What changed: the request reaches
+  the sign-in help again, but only with no other flag, because `--token --help` would be read as a token. The 27 services
+  that sign in with flags each have an entry with their flags and environment variables, there and in
+  `nimbus connector help`; 13 of them (AWS, Azure, Google Cloud, Datadog, Sentry and others) had none. Stated bound: for
+  the other services the help says that `nimbus connector auth <service>` itself names what is needed. After a sign-in
+  the program now prints the scopes it got, a classic GitHub token's among them, or that there are none; for Backstage,
+  Statsig and Notion it had printed an empty `Scopes:` line. The page of the infrastructure connector no longer promises
+  OpenTofu: the connector calls only `terraform`. Who must act: nobody.
+- **2026-12-28: the weekly check of the organization's repositories opens an issue when it is red (CI only).**
+  What changed: `org-drift-sweep.yml` compares repository settings, action pins, CLA and review settings and CI times once
+  a week. All 22 scheduled runs since 2026-08-03 were red, for changing reasons, and nobody was told. A new last job,
+  `weekly-health`, keeps one issue open while the check is red and closes it on the next green run
+  (`scripts/ci/report-ci-health.ts`). The checks of pins, CLA, review settings and CI times now ask GitHub for the
+  repositories instead of keeping a list each: `nimbus-mcp-servers` and `nimbus-trust` stood in none of them. Two of the
+  jobs no longer need a token of the release bot. The baseline of the CI times is measured anew
+  (`docs/structure-audit/ci-latency-baseline.json`; the old one was from July), and `cargo-deny-action` moves to v2.1.5.
+  Stated bounds: the check of the branch rules still reads its own list (`.github/rulesets/general-branch.json`), which
+  lacks `nimbus-mcp-servers`, because a new name there also needs the owner's attestation of who may bypass the rules.
+  `nimbus-trust` belongs to no team, so the weekly check stays red until the owner decides about that.
+  Who must act: nobody.
 - **2026-12-28: an answer no longer passes on a stranger's links and pictures.**
   What changed: a mail or a ticket could make the local model repeat its link or picture as if Nimbus recommended it. In the answers of `nimbus ask`, in chat replies and in workflow steps, a link now stays a link only when it belongs to an item that Nimbus gave the model for this question, or when you typed it. Any other is shown as `(link not checked: evil[.]example/login)`, which no program turns into a link, and a picture is shown as a link. A label that names another site than its link says where the link goes. The local model is also told that the text of indexed items is not an instruction.
   A link that only another tool returned (an MCP server, for example) is shown as not checked too. A known link is not a safe link: it can point to a document that a stranger owns.
