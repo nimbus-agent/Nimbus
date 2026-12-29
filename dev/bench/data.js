@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798532540143,
+  "lastUpdate": 1798533010979,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4e1fcd59d9030cd273e3818ea83ee8b0d58bf89a",
-          "message": "refactor(cli): clear the S3776 findings in the incident, on-call and prove renderers (#2161)\n\nClears five typescript:S3776 findings in packages/cli/src/commands:\nincident-format.ts (parseInvestigateArgs 20, parseTimelineArgs 17),\noncall-handoff.ts (parseOncallHandoffArgs 16), prove-by-proposer.ts\n(parseProveByProposerArgs 18), oncall-now.ts (parseOncallNowArgs 18).\nEach argument loop now calls a named per-token step; behaviour and\noutput are unchanged and the existing tests pass unchanged. None is a\nsecurity gate.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T23:34:57Z",
-          "tree_id": "ed633f5a8b425fc1a6714c117e1c8dc5f7b0a801",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4e1fcd59d9030cd273e3818ea83ee8b0d58bf89a"
-        },
-        "date": 1795650133043,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 182.30244469999906,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.88055050000003,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 295.48552184999426,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b31e593e8607d46ab7e410fd65f17417b3b0b0c6",
+          "message": "docs: say where the primary signing key is kept (#2843)\n\nThe pages about checking a download did not say where the primary signing key is kept, or why `gpg --verify` names a second fingerprint.\n\nThe release key has two parts. The primary key, whose fingerprint people compare, only certifies the signing subkey, and the project owner keeps its private half offline. The release workflows hold only the subkey, which expires on 2028-05-04.\n\n- `docs/release/signing-keys.md` describes both parts, and what replacing only the subkey means for people who imported the key.\n- `docs/verify-release-integrity.md`, `docs/ci-secrets.md` and the website page \"Verify your download\" say the same.\n- The website's example output now shows the subkey line that `gpg` prints. I checked it with the real signature of 12.25.1.\n\nThat the primary key is offline is the owner's own statement (2026-12-29). From outside one can check only that a release is signed by the subkey.\n\nOnly documents change. The document checks and the tests that read documents pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T10:16:27+02:00",
+          "tree_id": "46f9910d599d59caab51470c480264673c61aef6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b31e593e8607d46ab7e410fd65f17417b3b0b0c6"
+        },
+        "date": 1798533004073,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 234.71735974999683,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 230.14931320000287,
             "unit": "ms"
           }
         ]
