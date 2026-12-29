@@ -200,10 +200,12 @@ moves to P6).
   three that hold generated package files) and those without review settings are
   named with the reason in `scripts/structure-audit/_org-repos.ts`.
   Two App tokens are gone with the lists: everything these four read is public.
-  **Left:** `ruleset-drift` still takes its list from
+  `ruleset-drift` still takes its list from
   `.github/rulesets/general-branch.json`, because a name added there also needs
-  the owner's attestation of the bypass actors. `nimbus-mcp-servers` is missing
-  from it; its ruleset has the declared shape (compared by hand on 2026-12-28).
+  the owner's attestation of the bypass actors. `nimbus-mcp-servers`, which was
+  missing from it, was added on 2026-12-29 with a new attestation of all eight
+  repositories. A repository added there also goes into the token of the
+  `ruleset-drift` job; a test holds the two lists equal.
 
 ### P6a progress log
 
