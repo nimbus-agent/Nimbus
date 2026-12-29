@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798542889162,
+  "lastUpdate": 1798544611965,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ee9a62155b0984d4b1c3d665dd5a9c8e770efeef",
-          "message": "chore: release main (#2152)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.15.0</summary>\n\n##\n[11.15.0](https://github.com/nimbus-agent/Nimbus/compare/v11.14.0...v11.15.0)\n(2026-11-26)\n\n\n### Features\n\n* **gateway:** index Stack Overflow for Teams answers\n([#2144](https://github.com/nimbus-agent/Nimbus/issues/2144))\n([1f505e6](https://github.com/nimbus-agent/Nimbus/commit/1f505e6a2a434b13555c0cbb74a859e80c20f6d8))\n* **gateway:** Vantage per-tag cost attribution\n([#2153](https://github.com/nimbus-agent/Nimbus/issues/2153))\n([bd881b1](https://github.com/nimbus-agent/Nimbus/commit/bd881b1894ba823a754754fc6c578f43e6d42657))\n\n\n### Bug Fixes\n\n* **gateway:** pin @nimbus-dev/connectors 0.17.3 (Vantage cost list\nwithout a report token)\n([#2160](https://github.com/nimbus-agent/Nimbus/issues/2160))\n([324c1cf](https://github.com/nimbus-agent/Nimbus/commit/324c1cf09471094bf85dc1d2a968c63ec1d96451))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-11-26T09:56:25+02:00",
-          "tree_id": "dcc54d692f639eab1af9e07d251c6f4581ed1228",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ee9a62155b0984d4b1c3d665dd5a9c8e770efeef"
-        },
-        "date": 1795680365937,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 186.7936650999978,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 188.28277910000142,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 240.16843460000274,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b42e2909d1ed0d7969aff0c015be987ca9df8d68",
+          "message": "feat(egress): a share has its line in the egress ledger before it leaves (#2853)\n\n`nimbus prove` answers \"did anything leave this machine?\" from the egress ledger. A share sent with `nimbus share create --http` left the machine without a line there, so the answer could be `0` for a time in which a share was published. The same was true when a share is read from a web address, and for the connector reads of a replay.\n\n**What changed**\n\n- A new class `share` in the ledger, with one line **before** each request:\n  - `share.http.send`: the host, the content hash, the kind and the size. It says `approved`, because the owner has just approved exactly these bytes.\n  - `share.http.read`: the host, one line for each redirect.\n  - `share.replay.step`: the connector (by the gateway's own rule, never as the share file names it), the tool and the content hash.\n- If the line cannot be written, the request is not made. The command fails with `ERR_SHARE_NOT_LEDGERED` and says what therefore did not happen. A replay stops there. A share that was already approved and signed stays stored on this machine.\n- The share feature now contacts web addresses in one file only, `share/share-fetch.ts`. Sending and reading have 30 seconds for the whole exchange; reading follows at most five redirects and takes up to 64 MiB. Each redirect is checked like the first address, so one into a private network is refused.\n- A replayed step whose tool belongs to no known connector is reported as `missing-connector`.\n- A line holds no path, query, token, session id, step parameter or content.\n\n**How it is held in place**\n\n- Static rule D22 (share): only the two callers may write such a line, only `share/share-fetch.ts` may contact a web address in this feature, and only `share.create` may send a share.\n- `i29-share-egress.test.ts` runs all three ways out over a real ledger: one line more before each request, and with a ledger that refuses inserts nothing leaves. `i04-hitl-status.test.ts` pins that `approved` follows the owner's yes. Each of these checks was seen failing with a deliberate mistake.\n\n**Texts:** the security document (I4, I27, I29), the architecture, `docs/cli/share.md` with a table of the lines, the four skills, and a page that still said the question classifier of `ask` has no line (it has had one since 2026-08-28).\n\n**Stated bounds**\n\n- A line says that a request was about to be made, not that the share arrived.\n- A share handed to a teammate's gateway and a connector call made for a teammate still have no line; the documents now name both.\n- One line stands for one replayed tool call, for which a connector may make several requests.\n- `nimbus prove` reports a time span that contains the update as `indeterminate`, as with every new class.\n\n**Checked:** the fast checks, the type check of the tests, 3,014 tests that read documents, 4,385 tests of the scripts, 1,051 security tests, and the tests of the changed folders. Not tested: a share sent to a real endpoint.\n\n**Who must act:** nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrEM46mjqWJ6wFmfvRf",
+          "timestamp": "2026-12-29T13:30:03+02:00",
+          "tree_id": "6df78eca8a82fa8aeb4ee53378d5aa59cf494731",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b42e2909d1ed0d7969aff0c015be987ca9df8d68"
+        },
+        "date": 1798544606828,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 205.97859375000098,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.09261645000078,
             "unit": "ms"
           }
         ]
