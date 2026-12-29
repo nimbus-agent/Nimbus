@@ -2,7 +2,7 @@
 // time from Prometheus, and from Alertmanager a list of alerts that is asked for so that it is empty.
 
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
-import { prometheusAuthHeaders } from "./prometheus-api.ts";
+import { monitoringAuthHeaders } from "./monitoring/monitoring-request.ts";
 
 const NO_ALERTS = "active=false&silenced=false&inhibited=false&unprocessed=false";
 
@@ -20,7 +20,7 @@ export function prometheusProbe(creds: Readonly<Record<string, string>>): {
   return {
     url: root + (alertmanager ? `/api/v2/alerts?${NO_ALERTS}` : "/api/v1/query?query=time()"),
     headers: {
-      ...prometheusAuthHeaders({
+      ...monitoringAuthHeaders({
         token: creds[`${prefix}token`] ?? null,
         username: creds[`${prefix}username`] ?? null,
         password: creds[`${prefix}password`] ?? null,

@@ -27,14 +27,11 @@ import {
 } from "./monitoring/alert-mutes.ts";
 import { monitoringBase } from "./monitoring/monitoring-base-url.ts";
 import {
-  firingQuery,
+  type MonitoringAuth,
   type MonitoringFetch,
   monitoringGet,
-  type PrometheusAuth,
-  parseRange,
-  parseServerTime,
-  parseSummaries,
-} from "./prometheus-api.ts";
+} from "./monitoring/monitoring-request.ts";
+import { firingQuery, parseRange, parseServerTime, parseSummaries } from "./prometheus-api.ts";
 import { numberField } from "./unknown-record.ts";
 
 const SERVICE_ID = "prometheus";
@@ -50,7 +47,7 @@ type Mutes = {
   readonly silences: readonly Silence[];
 };
 
-type Server = { readonly root: string; readonly auth: PrometheusAuth };
+type Server = { readonly root: string; readonly auth: MonitoringAuth };
 
 const PROMETHEUS_KEYS = {
   url: "base_url",
@@ -83,7 +80,7 @@ async function readServer(
   };
   const address = await read(keys.url);
   if (address === null) return null;
-  const auth: PrometheusAuth = {
+  const auth: MonitoringAuth = {
     token: await read(keys.token),
     username: await read(keys.username),
     password: await read(keys.password),
