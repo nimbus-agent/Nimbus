@@ -182,21 +182,6 @@ describe("Workflows — a failure is shown", () => {
     );
   });
 
-  it("shows it for a run with params too", async () => {
-    workflowRunMock.mockResolvedValue({
-      status: "error",
-      dryRun: false,
-      stepResults: [{ status: "error", error: "Slack refused the message" }],
-    });
-    await renderWith([workflow()]);
-    await click("Run with params for Deploy");
-    await click("Confirm run");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Run of Deploy failed: Slack refused the message",
-    );
-  });
-
   it("clears it with the next run, and shows nothing when that ends well", async () => {
     workflowRunMock.mockRejectedValueOnce(new Error("no model is configured"));
     workflowRunMock.mockResolvedValue({ status: "done", dryRun: false, stepResults: [] });

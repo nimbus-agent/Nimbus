@@ -34,7 +34,6 @@ export interface WorkflowListRunsResult {
 export interface WorkflowRunParams {
   readonly name: string;
   readonly dryRun: boolean;
-  readonly paramsOverride?: Readonly<Record<string, Record<string, unknown>>>;
 }
 
 export interface WorkflowSaveResult {

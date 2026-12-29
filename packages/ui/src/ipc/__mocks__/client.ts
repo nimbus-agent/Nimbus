@@ -81,13 +81,7 @@ export const workflowSaveMock =
   vi.fn<(params: { name: string; description?: string; stepsJson: string }) => Promise<unknown>>();
 export const workflowDeleteMock = vi.fn<(name: string) => Promise<unknown>>();
 export const workflowRunMock =
-  vi.fn<
-    (params: {
-      name: string;
-      dryRun: boolean;
-      paramsOverride?: Record<string, Record<string, unknown>>;
-    }) => Promise<unknown>
-  >();
+  vi.fn<(params: { name: string; dryRun: boolean }) => Promise<unknown>>();
 
 export const createIpcClient = () => ({
   call: callMock,

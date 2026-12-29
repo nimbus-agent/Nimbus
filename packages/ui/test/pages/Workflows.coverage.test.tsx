@@ -339,15 +339,6 @@ describe("Workflows — list and row actions in flight", () => {
     expect(screen.getByRole("button", { name: "Run workflow Deploy" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Edit workflow Deploy" })).toBeDisabled();
   });
-
-  it("closes the run-with-params dialog on Cancel without running anything", async () => {
-    await renderWith([workflow()]);
-    fireEvent.click(screen.getByRole("button", { name: "Run with params for Deploy" }));
-    const paramsDialog = screen.getByRole("dialog", { name: "Run Deploy with params override" });
-    fireEvent.click(within(paramsDialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: "Run Deploy with params override" })).toBeNull();
-    expect(workflowRunMock).not.toHaveBeenCalled();
-  });
 });
 
 describe("Workflows — row actions", () => {

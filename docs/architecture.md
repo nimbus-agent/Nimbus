@@ -4317,7 +4317,8 @@ const streamReq: JSONRPCRequest = {
 //   stream?: boolean,                          // opt in to agent.chunk
 //   sessionId?: string, agent?: string,
 //   streamId?: string,                         // optional — see below
-//   paramsOverride?: Record<string, Record<string, unknown>>  // keyed by step label
+//   paramsOverride?: Record<string, Record<string, unknown>>  // keyed by step label; kept in the run
+//     history and the audit row, but no step reads it yet, so no client offers it
 // }) -> WorkflowRunResult { runId, status, dryRun, stepResults }
 // Notification: { method: "agent.chunk", params: { text: string } }
 //
