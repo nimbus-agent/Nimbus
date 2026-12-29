@@ -200,6 +200,7 @@ async function runDataDeleteCli(args: string[]): Promise<void> {
     async (client) => {
       const pre = await client.call<{
         preflight: {
+          service?: string;
           itemsToDelete: number;
           itemHistoryRowsToDelete?: number;
           incidentRecordsToDelete?: number;
@@ -210,7 +211,7 @@ async function runDataDeleteCli(args: string[]): Promise<void> {
         };
         deleted: boolean;
       }>("data.delete", { service, dryRun: true });
-      console.log(`Service: ${service}`);
+      console.log(`Service: ${pre.preflight.service ?? service}`);
       console.log(`  Items to delete: ${String(pre.preflight.itemsToDelete)}`);
       // Item history can outlive its items, so it is counted on its own (older gateways omit it).
       if (typeof pre.preflight.itemHistoryRowsToDelete === "number") {

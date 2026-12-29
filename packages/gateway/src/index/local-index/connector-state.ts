@@ -36,13 +36,8 @@ function persistedSyncStatus(db: Database, row: SchedulerStateRow): SyncStatus {
     nextSyncAt: row.next_sync_at,
     intervalMs: row.interval_ms,
     itemCount: countItemsForService(db, row.service_id),
-    // A pause and a rate limit carry their reason in the health row; it wins over a stale sync error.
-    lastError: statusLastError(
-      status === "paused",
-      health.state === "rate_limited",
-      row.error_msg,
-      health.lastError,
-    ),
+    // A pause, a rate limit and a refused sign-in carry their reason in the health row; it wins over a stale sync error.
+    lastError: statusLastError(status === "paused", health.state, row.error_msg, health.lastError),
     consecutiveFailures: row.consecutive_failures,
     healthState: health.state,
     healthRetryAfterMs: health.retryAfter === undefined ? null : health.retryAfter.getTime(),

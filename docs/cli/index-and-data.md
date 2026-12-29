@@ -316,6 +316,8 @@ nimbus data delete --service slack --yes         # Execute — required for non-
 | `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, for `blame` and `filesystem` the blame lines, the records of people no other service knows, vault entry count) and exit |
 | `--yes` | Required to execute the deletion (the CLI is non-interactive) |
 
+A name that is no connector and has nothing stored under it is refused (exit code 1), so a misspelled service never reads as deleted.
+
 The preflight is always printed, even with `--yes`. The audit log records the approval of the deletion and the service's name, not the counts.
 
 `git_blame_line` rows carry no service (a repository can be blamed by the `blame` connector, the filesystem roots and `nimbus why`), so deleting `blame` or `filesystem` erases the whole blame cache and who owns which file, which was worked out from it; the next sync rebuilds both.
