@@ -1,12 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-  namedTags,
-  parseIsoMs,
-  pickEnum,
-  pickIntField,
-  pickStringArray,
-  trimTrailingSlash,
-} from "./field-helpers.ts";
+import { trimTrailingSlash } from "../../string/strip-trailing-slashes.ts";
+import { namedTags, parseIsoMs, pickEnum, pickIntField, pickStringArray } from "./field-helpers.ts";
 
 describe("trimTrailingSlash", () => {
   test("drops one trailing slash", () => {

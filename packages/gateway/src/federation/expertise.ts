@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { escapeLikeLiteral } from "../index/like-pattern.ts";
 import type { ExpertiseRank, ExpertiseRequest, ExpertiseResponse } from "./types.ts";
 
 const HIGH_THRESHOLD = 10;
@@ -9,14 +10,6 @@ function rankForCount(n: number): ExpertiseRank {
   if (n >= HIGH_THRESHOLD) return "high";
   if (n >= MEDIUM_THRESHOLD) return "medium";
   return "low";
-}
-
-/** Escape SQL LIKE metacharacters so a query token matches literally (privacy: no wildcard probing). */
-function escapeLikeWildcards(s: string): string {
-  return s
-    .replaceAll("\\", String.raw`\\`)
-    .replaceAll("%", String.raw`\%`)
-    .replaceAll("_", String.raw`\_`);
 }
 
 /**
@@ -35,7 +28,7 @@ export function scoreExpertise(db: Database, req: ExpertiseRequest): ExpertiseRe
     .join(" OR ");
   const vals: string[] = [];
   for (const t of tokens) {
-    const escaped = escapeLikeWildcards(t);
+    const escaped = escapeLikeLiteral(t);
     vals.push(`%${escaped}%`, `%${escaped}%`);
   }
   const row = db

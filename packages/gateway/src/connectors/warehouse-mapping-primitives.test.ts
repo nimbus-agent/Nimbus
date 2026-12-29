@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import {
   BODY_MAX,
-  clamp,
   epochToMs,
   parseTimestampMs,
   TITLE_MAX,
@@ -62,12 +62,12 @@ describe("warehouse-mapping-primitives", () => {
 
   describe("clamp", () => {
     test("returns the string unchanged when within the limit", () => {
-      expect(clamp("short", 10)).toBe("short");
-      expect(clamp("exactly-10", 10)).toBe("exactly-10");
+      expect(cutWithEllipsis("short", 10)).toBe("short");
+      expect(cutWithEllipsis("exactly-10", 10)).toBe("exactly-10");
     });
 
     test("truncates and appends an ellipsis when over the limit", () => {
-      expect(clamp("abcdef", 3)).toBe("abc…");
+      expect(cutWithEllipsis("abcdef", 3)).toBe("abc…");
     });
   });
 });

@@ -8,6 +8,7 @@ import {
   syncNoopResult,
 } from "../sync/types.ts";
 import { githubPrExternalId, isGithubName } from "./_lib/github/ids.ts";
+import { isOnOrigin } from "./_lib/same-origin.ts";
 import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
 import { fetchOneRecord } from "./fetch-one-record.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
@@ -69,15 +70,6 @@ async function readGithubPair(
  */
 const GITHUB_PR_URL_RE = /^https?:\/\/[^/]+\/([\w.-]{1,100})\/([\w.-]{1,100})\/pull\/(\d{1,10})$/;
 
-/** Whether `url` is an https URL on exactly `webOrigin` (scheme, host and port). */
-function urlIsOnOrigin(url: string, webOrigin: string): boolean {
-  try {
-    return new URL(url).origin === webOrigin;
-  } catch {
-    return false;
-  }
-}
-
 type ParsedGithubPrUrl = { readonly owner: string; readonly repo: string; readonly num: string };
 
 /**
@@ -129,7 +121,7 @@ async function fetchOnePullRequest(ctx: SyncContext, url: string): Promise<Fetch
     return { status: "not_found", reason: "no_credential" };
   }
   const { pat, base } = pair;
-  if (!urlIsOnOrigin(url, base.webOrigin)) {
+  if (!isOnOrigin(url, base.webOrigin)) {
     // The PAT belongs to ONE instance. The orchestrator's host boundary already claims only that
     // instance's host; this is the second, local check that a pasted URL names it.
     return { status: "unsupported_url" };

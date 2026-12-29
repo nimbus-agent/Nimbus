@@ -1,6 +1,6 @@
 /** The file a report about teammates is asked about, and whether something they share names it. */
 import type { Database } from "bun:sqlite";
-import { escapeLikeWildcards } from "./match-token.ts";
+import { escapeLikeLiteral } from "../../index/like-pattern.ts";
 
 export interface AskedFile {
   /** The file's node in the local graph; null when this machine's index has no such file. */
@@ -71,7 +71,7 @@ export function resolveAskedFile(db: Database, file: string): AskedFile {
          AND (label LIKE ?1 ESCAPE '\' OR label LIKE '%/' || ?1 ESCAPE '\')
        ORDER BY length(label), label, id`,
     )
-    .all(escapeLikeWildcards(typed.name)) as { id: string; label: string; external_id: string }[];
+    .all(escapeLikeLiteral(typed.name)) as { id: string; label: string; external_id: string }[];
   const fitting = rows
     // The external id is `file:<the indexed folder>:<label>`.
     .map(({ id, label, external_id }) => ({

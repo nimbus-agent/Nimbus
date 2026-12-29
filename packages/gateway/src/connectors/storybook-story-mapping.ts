@@ -1,4 +1,5 @@
 import type { StorybookStory } from "@nimbus-dev/sdk";
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 
 /**
@@ -24,10 +25,6 @@ const PREVIEW_MAX = 1000;
 const SERVICE = "storybook" as const;
 const TYPE = "story" as const;
 
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
 /**
  * Pure mapper: a parsed Storybook story entry → a `storybook:story` IndexedItem.
  * Stores story-level METADATA only (component title, story name, import path,
@@ -47,12 +44,12 @@ export function mapStorybookStoryToItem(
   const singlePart = titlePart === "" ? namePart : titlePart;
   const eitherOrId = singlePart === "" ? id : singlePart;
   const display = titlePart !== "" && namePart !== "" ? `${titlePart} / ${namePart}` : eitherOrId;
-  const title = clamp(display, TITLE_MAX);
+  const title = cutWithEllipsis(display, TITLE_MAX);
 
   const previewParts = [display, input.importPath ?? "", input.tags.join(" ")].filter(
     (p) => p !== "",
   );
-  const bodyPreview = clamp(previewParts.join(" — "), PREVIEW_MAX);
+  const bodyPreview = cutWithEllipsis(previewParts.join(" — "), PREVIEW_MAX);
 
   const metadata: Record<string, unknown> = {
     storyId: id,

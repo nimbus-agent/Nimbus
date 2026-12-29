@@ -17,12 +17,12 @@
 // owner asked for it in this same approval.
 
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { dbTransaction } from "../db/write.ts";
 import type { OwnerApproval } from "../engine/owner-only-approval.ts";
 import type { PlannedAction } from "../engine/types.ts";
 import { isOwnerWriteKind } from "../ipc/_lib/owner-kinds.ts";
 import type { ClientKind } from "../ipc/server/client-kind.ts";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { verifyBundle } from "./workflow-bundle.ts";
 import {
@@ -127,8 +127,6 @@ type Showed = {
 };
 
 type FloorSeen = { readonly issuedAt: number; readonly bundleSha256: string } | null;
-
-const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
 
 function showedOf(w: WorkflowRow | null): Showed {
   return {
@@ -321,7 +319,7 @@ function promptTargetOf(
   const contentHash = contentHashOf(existing.steps_json);
   return {
     kind: "replace",
-    contentSha12: (contentHash ?? sha256(existing.steps_json)).slice(0, 12),
+    contentSha12: (contentHash ?? sha256Hex(existing.steps_json)).slice(0, 12),
     updatedAt: existing.updated_at,
     importedFromFp12,
     identical: sameContentHash(contentHash, stepsSha),

@@ -6,7 +6,12 @@ import { errorText } from "../util/error-text.ts";
 import type { NimbusVault } from "../vault/index.ts";
 import { loadEvalClientFactory } from "./eval/eval-role.ts";
 import { type EvalRuntimeDeps, runEvalSession } from "./eval/eval-runtime.ts";
-import { type EvalPackageSource, EvalRunError, loadEvalPackage } from "./eval/eval-source.ts";
+import {
+  caseCount,
+  type EvalPackageSource,
+  EvalRunError,
+  loadEvalPackage,
+} from "./eval/eval-source.ts";
 import type { ExtensionRunGrantEnv } from "./extension-run-grants.ts";
 import { ExtensionRunGrantError } from "./run-grant-error.ts";
 import { readVerifiedExtensionForEval } from "./verified-extension.ts";
@@ -93,10 +98,6 @@ function errorOf(e: unknown): { code: string; message: string } {
 
 function failure(id: string, version: string | null, e: unknown): InstalledEvalResult {
   return { id, version, ok: false, error: errorOf(e) };
-}
-
-function caseCount(src: EvalPackageSource): number {
-  return src.suites.reduce((n, s) => n + s.cases.length, 0);
 }
 
 /** The package on disk must be the extension the row names, at the row's version. */

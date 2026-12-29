@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { RegistryError, type RegistryVersionEntry } from "@nimbus-dev/registry-format";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import { MAX_TARBALL_BYTES } from "../auto-update-apply.ts";
 import {
@@ -19,7 +20,7 @@ import {
 import { extractPackage } from "../package-extract.ts";
 import { isStrictlyInside } from "../path-containment.ts";
 import { fetchRegistryBytes, type RegistryFetchDeps } from "./registry-fetch.ts";
-import { registryHashMismatch, sha256Hex } from "./registry-manifest.ts";
+import { registryHashMismatch } from "./registry-manifest.ts";
 import type { RegistryRow } from "./registry-store.ts";
 
 /** `intoDir` must be absent or an empty directory: a staged package is never merged into another tree. */

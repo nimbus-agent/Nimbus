@@ -5,16 +5,13 @@
  */
 import { REPLACE_ITEM_SET_MAX_KEEP } from "../index/item-set-store.ts";
 import type { SyncContext } from "../sync/types.ts";
+import { pickWholeNumber } from "./_lib/field-helpers.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const ISSUE_TYPE = "code_issue";
 const HOTSPOT_TYPE = "security_hotspot";
 const OPEN_ISSUES = { key: "status", values: ["OPEN", "CONFIRMED", "REOPENED"] } as const;
 const OPEN_HOTSPOTS = { key: "status", values: ["TO_REVIEW"] } as const;
-
-function wholeNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
-}
 
 /**
  * Counts the pages of one listing. It is complete only when every page had its list and the same
@@ -32,7 +29,7 @@ export class WalkTally {
   page(parsed: unknown): void {
     const root = asRecord(parsed);
     const list = root?.[this.listField];
-    const total = wholeNumber(asRecord(root?.["paging"])?.["total"]);
+    const total = pickWholeNumber(asRecord(root?.["paging"])?.["total"]);
     if (!Array.isArray(list) || total === null || (this.total !== null && this.total !== total)) {
       this.broken = true;
       return;

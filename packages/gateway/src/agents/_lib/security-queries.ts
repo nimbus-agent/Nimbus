@@ -12,6 +12,7 @@ import {
 } from "../../security/findings/normalize.ts";
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
+import { counted } from "../../string/counted.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
@@ -134,16 +135,12 @@ export function resolveSecurityScope(
   return fail(`unknown ${what} '${plain(value)}'${connectorHint(value)}`);
 }
 
-function plural(n: number, unit: string): string {
-  return `${String(n)} ${unit}${n === 1 ? "" : "s"}`;
-}
-
 /** `high · reported by Snyk + Trivy · open 64 days · known exploit · fix in 4.17.21` (hardened parts). */
 export function reasonLine(r: RankedGroup): string {
   const parts: string[] = [
     r.group.severity,
     `reported by ${r.group.sources.map(sourceLabel).join(" + ")}`,
-    `open ${plural(r.daysOpen, "day")}`,
+    `open ${counted(r.daysOpen, "day")}`,
   ];
   if (r.exploit) parts.push("known exploit");
   if (r.fixedVersion !== null) parts.push(`fix in ${plain(r.fixedVersion)}`);

@@ -1,4 +1,5 @@
-import { clamp, parseDateMs } from "./_lib/email-mapping.ts";
+import { cutWithEllipsis } from "../string/cut-text.ts";
+import { parseDateMs } from "./_lib/email-mapping.ts";
 import type { MappedRow } from "./mapped-row.ts";
 
 /**
@@ -97,8 +98,8 @@ export function mapImapLikeMessageToItem<S extends string>(
   });
 
   const subject = input.subject?.trim() ?? "";
-  const title = clamp(subject === "" ? "(no subject)" : subject, TITLE_MAX);
-  const bodyPreview = clamp(input.preview ?? "", PREVIEW_MAX);
+  const title = cutWithEllipsis(subject === "" ? "(no subject)" : subject, TITLE_MAX);
+  const bodyPreview = cutWithEllipsis(input.preview ?? "", PREVIEW_MAX);
   const modifiedAt = parseDateMs(input.date) ?? ctx.syncedAt;
 
   // Attachment METADATA only — filename, size, mimetype. No content field exists.

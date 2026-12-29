@@ -1,6 +1,6 @@
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import { asRecord, numberField, stringField } from "./unknown-record.ts";
+import { asRecord, nonEmptyStringOrNull, numberField, stringField } from "./unknown-record.ts";
 
 export interface MercuryTransactionMappingContext {
   readonly syncedAt: number;
@@ -16,11 +16,6 @@ export type MercuryTransactionMappedRow = MappedRow<"mercury", "transaction">;
 
 /** Ramp's `MEMO_MAX`: user-authored memo text is clipped before it is indexed. */
 const MEMO_MAX = 500;
-
-function nonEmptyString(row: Record<string, unknown>, key: string): string | null {
-  const v = stringField(row, key);
-  return v !== undefined && v !== "" ? v : null;
-}
 
 function clipMemo(v: string | null): string | null {
   if (v === null) {
@@ -88,22 +83,22 @@ export function mapMercuryTransactionToItem(
     return null;
   }
 
-  const accountId = nonEmptyString(row, "accountId") ?? ctx.accountId;
+  const accountId = nonEmptyStringOrNull(row, "accountId") ?? ctx.accountId;
   const amount = numberField(row, "amount") ?? null;
-  const status = nonEmptyString(row, "status");
-  const kind = nonEmptyString(row, "kind");
-  const counterpartyName = nonEmptyString(row, "counterpartyName");
-  const bankDescription = nonEmptyString(row, "bankDescription");
-  const mercuryCategory = nonEmptyString(row, "mercuryCategory");
-  const note = clipMemo(nonEmptyString(row, "note"));
-  const externalMemo = clipMemo(nonEmptyString(row, "externalMemo"));
+  const status = nonEmptyStringOrNull(row, "status");
+  const kind = nonEmptyStringOrNull(row, "kind");
+  const counterpartyName = nonEmptyStringOrNull(row, "counterpartyName");
+  const bankDescription = nonEmptyStringOrNull(row, "bankDescription");
+  const mercuryCategory = nonEmptyStringOrNull(row, "mercuryCategory");
+  const note = clipMemo(nonEmptyStringOrNull(row, "note"));
+  const externalMemo = clipMemo(nonEmptyStringOrNull(row, "externalMemo"));
 
   const createdAt = parseIsoMs(row["createdAt"]);
   const postedAt = parseIsoMs(row["postedAt"]);
 
   // Mercury DOES surface a per-transaction permalink, unlike the account
   // payload (whose canonical_url stays null).
-  const canonicalUrl = nonEmptyString(row, "dashboardLink");
+  const canonicalUrl = nonEmptyStringOrNull(row, "dashboardLink");
 
   const label = counterpartyName ?? bankDescription;
   const title = deriveTitle(label, amount);

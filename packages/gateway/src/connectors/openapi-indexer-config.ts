@@ -1,3 +1,5 @@
+import { stripTomlComment } from "../config/strip-toml-comment.ts";
+
 export type OpenapiConfig = {
   maxWalkDepth: number;
   maxSpecBytes: number;
@@ -9,11 +11,6 @@ export const DEFAULT_OPENAPI_CONFIG: OpenapiConfig = {
   maxSpecBytes: 5 * 1024 * 1024, // 5 MiB
   ignoreGlobs: [],
 };
-
-function stripComment(line: string): string {
-  const i = line.indexOf("#");
-  return i < 0 ? line : line.slice(0, i);
-}
 
 function parseStringScalar(raw: string): string | undefined {
   const t = raw.trim();
@@ -75,7 +72,7 @@ export function parseOpenapiToml(source: string): OpenapiConfig {
   };
 
   for (const rawLine of lines) {
-    const line = stripComment(rawLine).trim();
+    const line = stripTomlComment(rawLine).trim();
     if (line === "") {
       continue;
     }

@@ -138,11 +138,6 @@
       "packages/gateway/src/servicecatalog/catalog-info.ts#str"
     ],
     [
-      "packages/gateway/src/agents/_lib/deps-audit-queries.ts#cap",
-      "packages/gateway/src/agents/_lib/deps-audit-removed.ts#cap",
-      "packages/gateway/src/agents/_lib/deps-queries.ts#cap"
-    ],
-    [
       "packages/gateway/src/agents/_lib/deps-audit-removed.ts#depsRootKey",
       "packages/gateway/src/connectors/folder-counts.ts#rootKey"
     ],
@@ -160,11 +155,6 @@
       "packages/gateway/src/index/oncall-handoff-query/tracked-items.ts#str"
     ],
     [
-      "packages/gateway/src/agents/_lib/match-token.ts#escapeLikeWildcards",
-      "packages/gateway/src/federation/expertise.ts#escapeLikeWildcards",
-      "packages/gateway/src/federation/resource-probe.ts#escapeLikeWildcards"
-    ],
-    [
       "packages/gateway/src/agents/_lib/negotiate/lanes-writing.ts#ph",
       "packages/gateway/src/finops/cost-line-store.ts#placeholders",
       "packages/gateway/src/finops/cost-waste-query.ts#placeholders"
@@ -179,42 +169,13 @@
       "packages/gateway/src/agents/_lib/render/supply-chain.ts#more"
     ],
     [
-      "packages/gateway/src/agents/_lib/render/security-incident.ts#count",
-      "packages/gateway/src/agents/_lib/render/supply-chain.ts#counted"
-    ],
-    [
-      "packages/gateway/src/agents/_lib/security-queries.ts#plural",
-      "packages/gateway/src/preflight/deploy-risk/scoring.ts#plural"
-    ],
-    [
       "packages/gateway/src/agents/changelog-queries.ts#byRecencyThenId",
       "packages/gateway/src/agents/standup-queries.ts#byRecencyThenId"
-    ],
-    [
-      "packages/gateway/src/auth/workday-oauth-descriptor.ts#trimSlash",
-      "packages/gateway/src/connectors/_lib/field-helpers.ts#trimTrailingSlash",
-      "packages/gateway/src/premortem/linear-project-ref.ts#stripTrailingSlash"
     ],
     [
       "packages/gateway/src/automation/workflow-bundle.ts#bundleSha256Of",
       "packages/gateway/src/automation/workflow-steps.ts#workflowStepsSha256",
       "packages/gateway/src/standing/standing-rule-store.ts#scopeSha256"
-    ],
-    [
-      "packages/gateway/src/automation/workflow-dry-run.ts#stepLabelOf",
-      "packages/gateway/src/standing/standing-rule-derive.ts#stepLabelOf"
-    ],
-    [
-      "packages/gateway/src/automation/workflow-import.ts#sha256",
-      "packages/gateway/src/briefs/brief-save.ts#sha256",
-      "packages/gateway/src/clips/clip-ingest.ts#sha256",
-      "packages/gateway/src/extensions/eval/eval-source.ts#sha256Hex",
-      "packages/gateway/src/extensions/install-from-local/_shared.ts#sha256HexOfBytes",
-      "packages/gateway/src/extensions/package-hashes.ts#sha256Hex",
-      "packages/gateway/src/extensions/registry/registry-manifest.ts#sha256Hex",
-      "packages/gateway/src/extensions/verify-extensions.ts#sha256HexOfBytes",
-      "packages/gateway/src/toolgen/toolgen-model-door.ts#sha256Hex",
-      "packages/gateway/src/updater/signature-verifier.ts#sha256Hex"
     ],
     [
       "packages/gateway/src/automation/workflow-report-run.ts#finish",
@@ -223,10 +184,6 @@
     [
       "packages/gateway/src/briefing/briefing-toast.ts#whole",
       "packages/gateway/src/decisions/decision-extract.ts#passBudget"
-    ],
-    [
-      "packages/gateway/src/chatops/escape-outbound.ts#escapeSlackText",
-      "packages/gateway/src/platform/notifications/linux.ts#escapeNotificationMarkup"
     ],
     [
       "packages/gateway/src/clips/pdf/pdf-extract-runner.ts#removeRunDir",
@@ -241,16 +198,8 @@
       "packages/gateway/src/config/nimbus-toml/shared.ts#assignBool"
     ],
     [
-      "packages/gateway/src/config/session-toml.ts#stripComment",
-      "packages/gateway/src/config/telemetry-toml.ts#stripComment"
-    ],
-    [
       "packages/gateway/src/config/toml-primitives.ts#parseBool",
       "packages/gateway/src/multimodal/multimodal-config.ts#parseBool"
-    ],
-    [
-      "packages/gateway/src/config/toml-section-writer.ts#stripComment",
-      "packages/gateway/src/connectors/openapi-indexer-config.ts#stripComment"
     ],
     [
       "packages/gateway/src/connectors/_lib/bitbucket/reviews.ts#timeOf",
@@ -263,24 +212,6 @@
     [
       "packages/gateway/src/connectors/_lib/databricks-sql.ts#toRows",
       "packages/gateway/src/connectors/_lib/snowflake-sql.ts#toRows"
-    ],
-    [
-      "packages/gateway/src/connectors/_lib/email-mapping.ts#clamp",
-      "packages/gateway/src/connectors/apple-event-mapping.ts#clamp",
-      "packages/gateway/src/connectors/cloud-logging-sink-mapping.ts#clamp",
-      "packages/gateway/src/connectors/data-profile-mapping.ts#clamp",
-      "packages/gateway/src/connectors/elasticsearch-index-mapping.ts#clamp",
-      "packages/gateway/src/connectors/google-calendar-event-mapping.ts#clamp",
-      "packages/gateway/src/connectors/google-sync-shared.ts#truncate",
-      "packages/gateway/src/connectors/localdb-query-mapping.ts#clamp",
-      "packages/gateway/src/connectors/outlook-calendar-mapping.ts#clamp",
-      "packages/gateway/src/connectors/storybook-story-mapping.ts#clamp",
-      "packages/gateway/src/connectors/vertex-ai-model-mapping.ts#clamp",
-      "packages/gateway/src/connectors/warehouse-mapping-primitives.ts#clamp"
-    ],
-    [
-      "packages/gateway/src/connectors/_lib/review-pass.ts#sameOrigin",
-      "packages/gateway/src/connectors/github-sync.ts#urlIsOnOrigin"
     ],
     [
       "packages/gateway/src/connectors/airflow-dag-mapping.ts#owners",
@@ -347,23 +278,12 @@
       "packages/gateway/src/connectors/connector-writes/kubecost-cost-readers.ts#kubecostBudgetReadArgs"
     ],
     [
-      "packages/gateway/src/connectors/connector-writes/dry-run-predict.ts#scalarText",
-      "packages/gateway/src/connectors/connector-writes/reversibility.ts#asText"
-    ],
-    [
       "packages/gateway/src/connectors/connector-writes/enable-prompt-shared.ts#stringList",
       "packages/gateway/src/engine/user-mcp-write-lines.ts#stringList"
     ],
     [
       "packages/gateway/src/connectors/connector-writes/flexera-cost.ts#hasControlChar",
       "packages/gateway/src/connectors/connector-writes/kubecost-cost-reversibility.ts#hasControlChar"
-    ],
-    [
-      "packages/gateway/src/connectors/dagster-job-mapping.ts#optionalString",
-      "packages/gateway/src/connectors/elasticsearch-index-mapping.ts#catString",
-      "packages/gateway/src/connectors/mercury-transaction-mapping.ts#nonEmptyString",
-      "packages/gateway/src/connectors/prefect-deployment-mapping.ts#optionalString",
-      "packages/gateway/src/connectors/vantage-cost-mapping.ts#textOrNull"
     ],
     [
       "packages/gateway/src/connectors/data-profile-sync.ts#extOf",
@@ -406,10 +326,6 @@
       "packages/gateway/src/connectors/stripe-sync.ts#loadCreds"
     ],
     [
-      "packages/gateway/src/connectors/intercom-conversation-mapping.ts#stripHtml",
-      "packages/gateway/src/connectors/stackoverflow-question-mapping.ts#stripHtml"
-    ],
-    [
       "packages/gateway/src/connectors/intercom-sync.ts#loadCreds",
       "packages/gateway/src/connectors/mercury-sync.ts#loadCreds",
       "packages/gateway/src/connectors/netlify-sync.ts#loadCreds",
@@ -435,10 +351,6 @@
     [
       "packages/gateway/src/connectors/lazy-mesh/obsidian-grant-ledger.ts#isErrno",
       "packages/gateway/src/connectors/lazy-mesh/user-mcp-write-grant.ts#isErrno"
-    ],
-    [
-      "packages/gateway/src/connectors/lever-posting-mapping.ts#deriveLeverCanonicalUrl",
-      "packages/gateway/src/connectors/netlify-site-mapping.ts#siteUrl"
     ],
     [
       "packages/gateway/src/connectors/mendeley-reference-mapping.ts#firstWebsite",
@@ -476,10 +388,6 @@
       "packages/gateway/src/guard/guard-rebuild.ts#sameBytes"
     ],
     [
-      "packages/gateway/src/connectors/sonarqube-sweep.ts#wholeNumber",
-      "packages/gateway/src/connectors/trivy/trivy-mapping.ts#line"
-    ],
-    [
       "packages/gateway/src/connectors/unknown-record.ts#numberField",
       "packages/gateway/src/identity/types.ts#num"
     ],
@@ -506,20 +414,12 @@
       "packages/gateway/src/multimodal/media-discovery.ts#parseMetadata"
     ],
     [
-      "packages/gateway/src/engine/agent-search-args.ts#clampedInt",
-      "packages/gateway/src/ipc/server/index-search-ranked.ts#clampedInt"
-    ],
-    [
       "packages/gateway/src/engine/iac-settle.ts#stringList",
       "packages/gateway/src/engine/k8s-settle.ts#stringList"
     ],
     [
       "packages/gateway/src/exec/exec-gate.ts#digest",
       "packages/gateway/src/toolgen/toolgen-artifact.ts#digestOfCanonicalBytes"
-    ],
-    [
-      "packages/gateway/src/extensions/eval/eval-runtime.ts#countCases",
-      "packages/gateway/src/extensions/installed-eval.ts#caseCount"
     ],
     [
       "packages/gateway/src/extensions/network-entry-key.ts#normaliseHost",
@@ -562,12 +462,6 @@
     [
       "packages/gateway/src/ipc/connector-rpc-handlers/agent-writes.ts#requireEligibleService",
       "packages/gateway/src/ipc/connector-rpc-handlers/model-writes.ts#parseEligibleService"
-    ],
-    [
-      "packages/gateway/src/ipc/connector-rpc-handlers/auth-backstage.ts#text",
-      "packages/gateway/src/ipc/connector-rpc-handlers/auth-ccf.ts#text",
-      "packages/gateway/src/ipc/connector-rpc-handlers/auth-flexera.ts#text",
-      "packages/gateway/src/ipc/connector-rpc-handlers/auth-snowflake.ts#text"
     ],
     [
       "packages/gateway/src/ipc/cost-why-rpc.ts#serviceConfigs",
@@ -672,6 +566,13 @@
         "packages/registry-format/src/trust-statement.ts#trustStatementSigningBytes"
       ],
       "why": "The bytes that a signature covers, one function per signed format, so that a change of one format cannot change another."
+    },
+    {
+      "members": [
+        "packages/gateway/src/chatops/escape-outbound.ts#escapeSlackText",
+        "packages/gateway/src/platform/notifications/linux.ts#escapeNotificationMarkup"
+      ],
+      "why": "Equal by chance: one is Slack's escape rule, the other the markup rule of Linux desktop notifications, and either may change alone."
     }
   ]
 }

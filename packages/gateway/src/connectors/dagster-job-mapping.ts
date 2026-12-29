@@ -1,6 +1,6 @@
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, nonEmptyStringOrNull, stringField } from "./unknown-record.ts";
 
 export interface DagsterMappingContext {
   /**
@@ -34,11 +34,6 @@ function tagPairs(raw: unknown): Array<{ key: string; value: string }> {
     out.push({ key, value: stringField(row, "value") ?? "" });
   }
   return out;
-}
-
-function optionalString(row: Record<string, unknown>, key: string): string | null {
-  const v = stringField(row, key);
-  return v !== undefined && v !== "" ? v : null;
 }
 
 function clampTitle(s: string): string {
@@ -96,7 +91,7 @@ export function mapDagsterJobToItem(
   const externalId = `${location ?? "_"}:${repository}:${name}`;
 
   const row = job.raw;
-  const description = optionalString(row, "description");
+  const description = nonEmptyStringOrNull(row, "description");
   const isJob = row["isJob"] === true;
   const tags = tagPairs(row["tags"]);
 

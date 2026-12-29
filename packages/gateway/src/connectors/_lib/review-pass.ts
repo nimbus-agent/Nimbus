@@ -8,6 +8,7 @@ import {
 } from "../../sync/types.ts";
 import { fetchSameOriginOnly } from "../same-origin-fetch.ts";
 import { asRecord } from "../unknown-record.ts";
+import { isOnOrigin } from "./same-origin.ts";
 
 /**
  * The machinery the forge connectors' review passes share: a request budget over the rate limiter,
@@ -94,17 +95,9 @@ export async function fetchPagesSameOrigin<T>(
     const res: PageResult<T> = await fetchPage(url); // NOSONAR S9382: the next URL comes from this response
     items.push(...res.items);
     url = res.next;
-    if (url !== null && !sameOrigin(url, origin)) return { items, complete: false };
+    if (url !== null && !isOnOrigin(url, origin)) return { items, complete: false };
   }
   return { items, complete: url === null };
-}
-
-function sameOrigin(url: string, origin: string): boolean {
-  try {
-    return new URL(url).origin === origin;
-  } catch {
-    return false;
-  }
 }
 
 /** One request's deadline (headers and body), so a stalled API cannot hold a scheduler slot. */

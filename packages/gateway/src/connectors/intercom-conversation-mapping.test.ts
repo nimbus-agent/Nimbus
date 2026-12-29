@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-
-import { mapIntercomConversationToItem, stripHtml } from "./intercom-conversation-mapping.ts";
+import { textWithoutTags } from "../string/html-plain-text.ts";
+import { mapIntercomConversationToItem } from "./intercom-conversation-mapping.ts";
 
 const ctx = { syncedAt: 123 };
 
 describe("stripHtml", () => {
   test("replaces tags with spaces and collapses whitespace; non-strings are empty", () => {
-    expect(stripHtml("<p>Hello</p>\n<b> world </b>")).toBe("Hello world");
-    expect(stripHtml(5)).toBe("");
+    expect(textWithoutTags("<p>Hello</p>\n<b> world </b>")).toBe("Hello world");
+    expect(textWithoutTags(5)).toBe("");
   });
 });
 

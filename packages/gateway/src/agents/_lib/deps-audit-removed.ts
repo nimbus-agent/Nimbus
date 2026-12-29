@@ -12,7 +12,8 @@
 
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-
+import { escapeLikeLiteral } from "../../index/like-pattern.ts";
+import { cutText } from "../../string/cut-text.ts";
 import type { DepsLocalDependency } from "./deps-audit-queries.ts";
 import type { DepsCapped } from "./deps-queries.ts";
 import { DEPS_TEXT_CAPS } from "./deps-types.ts";
@@ -23,16 +24,9 @@ export const DEPS_AUDIT_REMOVED_CAP = 200;
 const KNOWN_ROOTS_CAP = 2000;
 const ID_PREFIX = "filesystem:dep:";
 
-const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
-
 /** The sync's `rootKey`: a root path's SHA-256, first 16 hex digits. */
 export function depsRootKey(root: string): string {
   return createHash("sha256").update(root).digest("hex").slice(0, 16);
-}
-
-/** `\`, `%` and `_` escaped for `LIKE … ESCAPE '\'`. */
-function escapeLike(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 export interface ParsedDependencyId {
@@ -85,7 +79,7 @@ function knownRoots(db: Database): Map<string, string> {
  * else a placeholder naming the key (`version` and `syncedAt` are null: there is no current row).
  */
 export function removedDependencies(db: Database, pkg: string): DepsCapped<DepsLocalDependency> {
-  const pattern = `${ID_PREFIX}%:${escapeLike(pkg.trim())}:%`;
+  const pattern = `${ID_PREFIX}%:${escapeLikeLiteral(pkg.trim())}:%`;
   const ids = db
     .query(
       String.raw`SELECT DISTINCT h.item_id AS id FROM item_history h
@@ -101,8 +95,8 @@ export function removedDependencies(db: Database, pkg: string): DepsCapped<DepsL
     const dep: DepsLocalDependency = {
       itemId: r.id,
       repoRoot: roots.get(p.rootKey) ?? `a local root no longer indexed (key ${p.rootKey})`,
-      manifestPath: cap(p.manifestPath, DEPS_TEXT_CAPS.path),
-      kind: cap(p.kind, 32),
+      manifestPath: cutText(p.manifestPath, DEPS_TEXT_CAPS.path),
+      kind: cutText(p.kind, 32),
       version: null,
       syncedAt: null,
       removed: true,

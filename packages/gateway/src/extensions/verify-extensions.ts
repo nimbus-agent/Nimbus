@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Logger } from "pino";
@@ -11,6 +10,7 @@ import {
 } from "../automation/extension-store.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import type { NimbusVault } from "../vault/index.ts";
 import { hardDisablePreT2Extensions, signatureDisabledRegistry } from "./hard-disable.ts";
@@ -31,10 +31,6 @@ import {
   type SignatureDisableReason,
   verifyManifestSignature,
 } from "./verify-signature.ts";
-
-function sha256HexOfBytes(buf: Buffer): string {
-  return createHash("sha256").update(buf).digest("hex");
-}
 
 export interface ExtensionMeshHandle {
   stopExtensionClient(extensionId: string): Promise<void>;
@@ -70,7 +66,7 @@ async function runHashVerification(
     return false;
   }
   const manifestBytes = readFileSync(manifestPath);
-  const manifestHex = sha256HexOfBytes(manifestBytes);
+  const manifestHex = sha256Hex(manifestBytes);
   if (!sha256HexEqualConstantTime(manifestHex, row.manifest_hash)) {
     logger.error(
       { extensionId: row.id, expected: row.manifest_hash, actual: manifestHex },
@@ -94,7 +90,7 @@ async function runHashVerification(
     return false;
   }
   const entryBytes = readFileSync(entryPath);
-  const entryHex = sha256HexOfBytes(entryBytes);
+  const entryHex = sha256Hex(entryBytes);
   if (!sha256HexEqualConstantTime(entryHex, row.entry_hash)) {
     logger.error(
       { extensionId: row.id, expected: row.entry_hash, actual: entryHex },
@@ -140,7 +136,7 @@ export function verifyOneExtensionStrict(row: ExtensionRow): boolean {
   } catch {
     return false;
   }
-  if (!sha256HexEqualConstantTime(sha256HexOfBytes(manifestBytes), row.manifest_hash)) return false;
+  if (!sha256HexEqualConstantTime(sha256Hex(manifestBytes), row.manifest_hash)) return false;
   const manifest = parseExtensionManifestJson(manifestBytes.toString("utf8"));
   const entryRel = extensionEntryRelPath(manifest);
   const entryPath = join(row.install_path, entryRel);
@@ -151,7 +147,7 @@ export function verifyOneExtensionStrict(row: ExtensionRow): boolean {
   } catch {
     return false;
   }
-  return sha256HexEqualConstantTime(sha256HexOfBytes(entryBytes), row.entry_hash);
+  return sha256HexEqualConstantTime(sha256Hex(entryBytes), row.entry_hash);
 }
 
 export interface VerifyExtensionsSignatureOpts {

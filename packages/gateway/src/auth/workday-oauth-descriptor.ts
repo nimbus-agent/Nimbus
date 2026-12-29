@@ -1,4 +1,5 @@
 import { Config } from "../config.ts";
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import {
   OAUTH_PROVIDERS,
   type OAuthProvider,
@@ -7,15 +8,11 @@ import {
   standardAuthorizeParams,
 } from "./oauth-registry.ts";
 
-function trimSlash(s: string): string {
-  return s.endsWith("/") ? s.slice(0, -1) : s;
-}
-
 export function makeWorkdayDescriptor(args: {
   tenantHost: string;
   tenant: string;
 }): OAuthProviderDescriptor {
-  const host = trimSlash(args.tenantHost.trim());
+  const host = trimTrailingSlash(args.tenantHost.trim());
   const tenant = args.tenant.trim();
   if (host === "" || tenant === "") {
     throw new Error(

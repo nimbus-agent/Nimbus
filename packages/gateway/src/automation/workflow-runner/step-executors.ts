@@ -9,7 +9,7 @@ import {
 } from "../../connectors/connector-writes/enablement-store.ts";
 import { runConversationalAgent } from "../../engine/run-conversational-agent.ts";
 import { runDeclaredQuery } from "../declared-query.ts";
-import { stepLabelOf } from "../workflow-dry-run.ts";
+import { stepLabelOf } from "../step-label.ts";
 import type { GuardEvaluation } from "../workflow-guard.ts";
 import type { QueryWorkflowStep, RunWorkflowStep, WriteWorkflowStep } from "../workflow-steps.ts";
 import { updateWorkflowRunStepRow } from "../workflow-store.ts";

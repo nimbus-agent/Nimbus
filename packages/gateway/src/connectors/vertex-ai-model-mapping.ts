@@ -1,3 +1,4 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -22,10 +23,6 @@ export function parseIsoMs(raw: unknown): number | null {
   }
   const ms = Date.parse(raw.trim());
   return Number.isNaN(ms) ? null : ms;
-}
-
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
 /**
@@ -83,7 +80,7 @@ export function mapVertexAiModelToItem(
   }
 
   const titleSource = deriveTitleSource(modelName, displayName, externalId);
-  const title = clamp(titleSource, TITLE_MAX);
+  const title = cutWithEllipsis(titleSource, TITLE_MAX);
 
   const bodyParts: string[] = [`region:${ctx.region}`];
   if (versionId !== undefined && versionId !== "") {
@@ -92,7 +89,7 @@ export function mapVertexAiModelToItem(
   if (modelName !== "") {
     bodyParts.push(modelName);
   }
-  const bodyPreview = clamp(bodyParts.join(", "), BODY_MAX);
+  const bodyPreview = cutWithEllipsis(bodyParts.join(", "), BODY_MAX);
 
   const modifiedAt = updateTime ?? createTime ?? ctx.syncedAt;
 

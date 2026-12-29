@@ -14,6 +14,7 @@ import { DATADOG_COST_REVERSIBILITY } from "./datadog-cost.ts";
 import { FLEXERA_COST_REVERSIBILITY } from "./flexera-cost.ts";
 import { GCP_COST_REVERSIBILITY } from "./gcp-cost-reversibility.ts";
 import { KUBECOST_COST_REVERSIBILITY } from "./kubecost-cost-reversibility.ts";
+import { scalarText } from "./scalar-text.ts";
 import { SECURITY_REVERSIBILITY } from "./security-reversibility.ts";
 import type {
   BeforeCaptures,
@@ -31,9 +32,6 @@ import {
   unleashToggleWhyNot,
 } from "./unleash-split-reversibility.ts";
 import { VANTAGE_COST_REVERSIBILITY } from "./vantage-cost-reversibility.ts";
-
-const asText = (v: unknown): string | undefined =>
-  typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : undefined;
 
 /** The history ids of an Argo CD application reply (`status.history[].id`), as integers. */
 function argoHistoryIds(j: unknown): number[] {
@@ -123,7 +121,7 @@ function ec2Decl(inverse: string, wasState: string): ReversibilityDecl {
     inverse,
     fromBefore: ["state"],
     invert: (input, captured) => {
-      const instanceIds = asText(input["instanceIds"]);
+      const instanceIds = scalarText(input["instanceIds"]);
       return captured["state"] === wasState && instanceIds !== undefined
         ? { instanceIds }
         : undefined;
@@ -171,16 +169,16 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
       inverse: "launchdarkly_flag_toggle",
       fromBefore: ["on"],
       invert: (input, captured) => {
-        const environmentKey = asText(input["environmentKey"]);
-        const projectKey = asText(input["projectKey"]);
-        const flagKey = asText(input["flagKey"]);
+        const environmentKey = scalarText(input["environmentKey"]);
+        const projectKey = scalarText(input["projectKey"]);
+        const flagKey = scalarText(input["flagKey"]);
         const before = captured["on"];
         if (
           environmentKey === undefined ||
           projectKey === undefined ||
           flagKey === undefined ||
           (before !== "true" && before !== "false") ||
-          before === asText(input["on"])
+          before === scalarText(input["on"])
         ) {
           return undefined;
         }
@@ -196,7 +194,7 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
       fromBefore: ["enabled"],
       invert: (input, captured) => {
         const before = captured["enabled"];
-        const environmentKey = asText(input["environmentKey"]);
+        const environmentKey = scalarText(input["environmentKey"]);
         const featureId = input["featureId"];
         // A call that also set a value cannot be undone: the previous value is not captured.
         if (
@@ -204,7 +202,7 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
           environmentKey === undefined ||
           typeof featureId !== "number" ||
           (before !== "true" && before !== "false") ||
-          before === asText(input["enabled"])
+          before === scalarText(input["enabled"])
         ) {
           return undefined;
         }
@@ -238,14 +236,14 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
       inverse: "aws_ecs_service_update",
       fromBefore: ["taskDefinition"],
       invert: (input, captured) => {
-        const cluster = asText(input["cluster"]);
-        const service = asText(input["service"]);
+        const cluster = scalarText(input["cluster"]);
+        const service = scalarText(input["service"]);
         const taskDefinition = captured["taskDefinition"];
         if (
           cluster === undefined ||
           service === undefined ||
           taskDefinition === undefined ||
-          taskDefinition === asText(input["taskDefinition"])
+          taskDefinition === scalarText(input["taskDefinition"])
         ) {
           return undefined;
         }
@@ -260,13 +258,13 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
       inverse: "argocd_app_rollback",
       fromBefore: ["currentHistoryId"],
       invert: (input, captured) => {
-        const name = asText(input["name"]);
+        const name = scalarText(input["name"]);
         const current = captured["currentHistoryId"];
         if (
           name === undefined ||
           current === undefined ||
           !/^\d{1,12}$/.test(current) ||
-          current === asText(input["id"])
+          current === scalarText(input["id"])
         ) {
           return undefined;
         }

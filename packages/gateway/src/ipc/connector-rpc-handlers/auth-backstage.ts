@@ -11,20 +11,13 @@ import { safeBase } from "../../connectors/safe-base-url.ts";
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import { registerAndSucceed, verifyBeforeStore } from "./auth-verify.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
-
-function text(rec: Record<string, unknown> | undefined, ...keys: string[]): string {
-  for (const k of keys) {
-    const v = rec?.[k];
-    if (typeof v === "string" && v.trim() !== "") return v.trim();
-  }
-  return "";
-}
+import { firstText } from "./first-text.ts";
 
 export async function connectorAuthBackstage(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
-  const baseRaw = text(ctx.rec, "apiBaseUrl", "baseUrl");
-  const token = text(ctx.rec, "personalAccessToken", "token");
+  const baseRaw = firstText(ctx.rec, "apiBaseUrl", "baseUrl");
+  const token = firstText(ctx.rec, "personalAccessToken", "token");
   if (baseRaw === "") {
     throw new ConnectorRpcError(
       -32602,

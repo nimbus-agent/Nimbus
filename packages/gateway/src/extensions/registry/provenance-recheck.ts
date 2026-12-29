@@ -15,6 +15,7 @@ import {
   type VersionProvenance,
 } from "@nimbus-dev/registry-format";
 import { isRecord } from "../../util/json-object.ts";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import {
   type ProvenanceRecheck,
@@ -22,7 +23,6 @@ import {
   verifyProvenanceBundle,
 } from "./provenance-verify.ts";
 import { fetchRegistryBytes, type RegistryFetchDeps } from "./registry-fetch.ts";
-import { sha256Hex } from "./registry-manifest.ts";
 import type { RegistryRow } from "./registry-store.ts";
 
 /** What the re-check needs of a verified package: its identity, provenance and signed entry. */

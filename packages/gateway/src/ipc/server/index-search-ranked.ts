@@ -6,6 +6,7 @@ import {
 import { pointInTimeDisclosure } from "../../index/item-history-at.ts";
 import type { IndexSearchQuery, LocalIndex } from "../../index/local-index.ts";
 import { describeRetrieval } from "../../index/search-retrieval.ts";
+import { clampedInt } from "../../util/clamped-int.ts";
 import { type AtTimeError, parseAtParam } from "../../util/point-in-time-parse.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
 import type { ServerCtx } from "./context.ts";
@@ -19,12 +20,6 @@ function parseSearchAt(raw: unknown): number | undefined {
   } catch (e) {
     throw new RpcMethodError(-32602, `index.searchRanked: ${(e as AtTimeError).message}`);
   }
-}
-
-function clampedInt(raw: unknown, min: number, max: number, fallback: number): number {
-  return typeof raw === "number" && Number.isFinite(raw)
-    ? Math.min(max, Math.max(min, Math.floor(raw)))
-    : fallback;
 }
 
 /**

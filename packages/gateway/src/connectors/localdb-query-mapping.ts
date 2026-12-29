@@ -1,3 +1,4 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 
 /**
@@ -28,10 +29,6 @@ const PREVIEW_MAX = 2000;
 const MAX_TABLES = 32;
 const SERVICE = "localdb" as const;
 const TYPE = "saved_query" as const;
-
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
 
 /** Best-effort base name (no extension) of a relative path, for the title. */
 export function baseTitle(relativePath: string): string {
@@ -108,8 +105,8 @@ export function mapLocalDbQueryToItem(
     return null;
   }
 
-  const title = clamp(baseTitle(relativePath) || relativePath, TITLE_MAX);
-  const bodyPreview = clamp(sql, PREVIEW_MAX);
+  const title = cutWithEllipsis(baseTitle(relativePath) || relativePath, TITLE_MAX);
+  const bodyPreview = cutWithEllipsis(sql, PREVIEW_MAX);
   const tables = extractTableNames(sql);
 
   const metadata: Record<string, unknown> = {

@@ -1,3 +1,4 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -26,10 +27,6 @@ export function parseIsoMs(raw: unknown): number | null {
 function boolField(r: Record<string, unknown>, key: string): boolean | undefined {
   const v = r[key];
   return typeof v === "boolean" ? v : undefined;
-}
-
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
 }
 
 /**
@@ -61,7 +58,7 @@ export function mapCloudLoggingSinkToItem(
   const createTime = parseIsoMs(row["createTime"]);
   const updateTime = parseIsoMs(row["updateTime"]);
 
-  const title = clamp(sinkName, TITLE_MAX);
+  const title = cutWithEllipsis(sinkName, TITLE_MAX);
 
   const bodyParts: string[] = [];
   if (destination !== null) {
@@ -73,7 +70,10 @@ export function mapCloudLoggingSinkToItem(
   if (disabled !== undefined) {
     bodyParts.push(`disabled:${disabled}`);
   }
-  const bodyPreview = clamp(bodyParts.length > 0 ? bodyParts.join(", ") : sinkName, BODY_MAX);
+  const bodyPreview = cutWithEllipsis(
+    bodyParts.length > 0 ? bodyParts.join(", ") : sinkName,
+    BODY_MAX,
+  );
 
   const modifiedAt = updateTime ?? createTime ?? ctx.syncedAt;
 

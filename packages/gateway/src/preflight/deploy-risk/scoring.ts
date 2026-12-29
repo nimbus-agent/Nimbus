@@ -84,10 +84,6 @@ export function unknown(id: RiskFactorId, evidence: string): RiskFactor {
   return { id, level: "unknown", evidence, known: false };
 }
 
-export function plural(n: number, word: string): string {
-  return `${String(n)} ${word}${n === 1 ? "" : "s"}`;
-}
-
 export type RiskInputs = {
   readonly db: Database;
   readonly cfg: ServiceConfig;

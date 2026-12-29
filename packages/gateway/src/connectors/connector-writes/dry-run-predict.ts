@@ -1,4 +1,6 @@
 // packages/gateway/src/connectors/connector-writes/dry-run-predict.ts
+
+import { scalarText } from "./scalar-text.ts";
 // Phase 17 "Confidence + evidence + dry-run remediation" (stream R2). The remediation dry run's PREDICTION: given a
 // proposal's tool, its stored input and the machine values its row's before reader captured
 // (`reversibility.ts`, beside it), what the write would change. It lives here because it names write tool ids (static
@@ -35,12 +37,6 @@ export function dryRunKindOf(toolId: string, hasReader: boolean): DryRunKind {
 
 const none = (text: string): DryRunPrediction => ({ verdict: "none", text });
 const uncertain = (text: string): DryRunPrediction => ({ verdict: "uncertain", text });
-
-function scalarText(v: unknown): string | undefined {
-  return typeof v === "string" || typeof v === "number" || typeof v === "boolean"
-    ? String(v)
-    : undefined;
-}
 
 function boolPrediction(
   field: string,

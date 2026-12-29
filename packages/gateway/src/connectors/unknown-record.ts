@@ -30,3 +30,8 @@ export function nonEmptyStringField(r: Record<string, unknown>, key: string): st
   const v = stringField(r, key);
   return v === "" ? undefined : v;
 }
+
+/** {@link nonEmptyStringField} for a column that stores `null`. */
+export function nonEmptyStringOrNull(r: Record<string, unknown>, key: string): string | null {
+  return nonEmptyStringField(r, key) ?? null;
+}

@@ -7,11 +7,11 @@ import {
 } from "../../agents/_lib/oncall-queries.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
+import { counted } from "../../string/counted.ts";
 import {
   DAY_MS,
   known,
   LEVEL_RANK,
-  plural,
   RISK_SCORING,
   type RiskFactor,
   type RiskInputs,
@@ -219,7 +219,7 @@ export function systemStateFactor(inputs: RiskInputs): RiskFactor {
   const notes = [
     `none open or failed (checked ${checked.join(", ")}${depsNote})`,
     unscoredAlerts > 0
-      ? `${plural(unscoredAlerts, "lower-priority alert")} open, not scored`
+      ? `${counted(unscoredAlerts, "lower-priority alert")} open, not scored`
       : null,
     !incidentsReady
       ? "incident source not bound or not fresh, so incidents were not checked"

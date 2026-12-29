@@ -1,6 +1,6 @@
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, nonEmptyStringOrNull, stringField } from "./unknown-record.ts";
 
 export interface PrefectMappingContext {
   /**
@@ -48,11 +48,6 @@ function scheduleSummary(row: Record<string, unknown>): string | null {
   return null;
 }
 
-function optionalString(row: Record<string, unknown>, key: string): string | null {
-  const v = stringField(row, key);
-  return v !== undefined && v !== "" ? v : null;
-}
-
 function clampTitle(s: string): string {
   return s.length > TITLE_MAX ? `${s.slice(0, TITLE_MAX)}…` : s;
 }
@@ -71,14 +66,14 @@ export function mapPrefectDeploymentToItem(
     return null;
   }
 
-  const name = optionalString(row, "name");
-  const flowId = optionalString(row, "flow_id");
-  const description = optionalString(row, "description");
+  const name = nonEmptyStringOrNull(row, "name");
+  const flowId = nonEmptyStringOrNull(row, "flow_id");
+  const description = nonEmptyStringOrNull(row, "description");
   const paused = row["paused"] === true;
-  const workPoolName = optionalString(row, "work_pool_name");
-  const workQueueName = optionalString(row, "work_queue_name");
+  const workPoolName = nonEmptyStringOrNull(row, "work_pool_name");
+  const workQueueName = nonEmptyStringOrNull(row, "work_queue_name");
   const schedule = scheduleSummary(row);
-  const status = optionalString(row, "status");
+  const status = nonEmptyStringOrNull(row, "status");
   const created = parseIsoMs(row["created"]);
   const updated = parseIsoMs(row["updated"]);
 

@@ -1,6 +1,7 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
-import { BODY_MAX, clamp, parseTimestampMs, TITLE_MAX } from "./warehouse-mapping-primitives.ts";
+import { BODY_MAX, parseTimestampMs, TITLE_MAX } from "./warehouse-mapping-primitives.ts";
 
 export interface SagemakerMappingContext {
   readonly syncedAt: number;
@@ -39,7 +40,7 @@ export function mapSagemakerModelToItem(
   const modelArn = stringField(row, "ModelArn") ?? null;
   const creationTime = parseTimestampMs(row["CreationTime"]);
 
-  const title = clamp(modelName, TITLE_MAX);
+  const title = cutWithEllipsis(modelName, TITLE_MAX);
 
   const bodyParts: string[] = [];
   if (ctx.containerImage !== undefined && ctx.containerImage !== "") {
@@ -48,7 +49,10 @@ export function mapSagemakerModelToItem(
   if (modelArn !== null) {
     bodyParts.push(modelArn);
   }
-  const bodyPreview = clamp(bodyParts.length > 0 ? bodyParts.join(", ") : modelName, BODY_MAX);
+  const bodyPreview = cutWithEllipsis(
+    bodyParts.length > 0 ? bodyParts.join(", ") : modelName,
+    BODY_MAX,
+  );
 
   const modifiedAt = creationTime ?? ctx.syncedAt;
 

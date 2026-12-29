@@ -1,6 +1,6 @@
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import { clampSyncTitle } from "../sync/pass-cursor-sync-result.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { normalizeDataModelKey } from "./data-model-key.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";

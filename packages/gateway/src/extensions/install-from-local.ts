@@ -3,11 +3,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { isStarterPack, publisherKeyFingerprint, RegistryError } from "@nimbus-dev/registry-format";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import type { NimbusVault } from "../vault/index.ts";
 import type { ContinuityEntry } from "./continuity/continuity-table.ts";
 import { resolveClosure } from "./dependency-graph.ts";
 import type { ExtensionManifestForSolver, ResolvedNode } from "./dependency-types.ts";
-import { extensionInstallDirectory, sha256HexOfBytes } from "./install-from-local/_shared.ts";
+import { extensionInstallDirectory } from "./install-from-local/_shared.ts";
 import {
   buildInstallApprovalRequest,
   installPromptBadge,
@@ -136,13 +137,11 @@ function buildRootInstallResult(
   if (rootManifestPath === undefined) {
     throw new Error("root extension manifest missing after install — install may be corrupt");
   }
-  const rootManifestHex = sha256HexOfBytes(readFileSync(rootManifestPath));
+  const rootManifestHex = sha256Hex(readFileSync(rootManifestPath));
 
   const rootEntryRel = extensionEntryRelPath(manifest);
   const rootEntryPath = join(rootDest, rootEntryRel);
-  const rootEntryHex = existsSync(rootEntryPath)
-    ? sha256HexOfBytes(readFileSync(rootEntryPath))
-    : "";
+  const rootEntryHex = existsSync(rootEntryPath) ? sha256Hex(readFileSync(rootEntryPath)) : "";
 
   return {
     id: manifest.id,

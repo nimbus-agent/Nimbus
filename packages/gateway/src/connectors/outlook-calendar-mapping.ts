@@ -1,3 +1,4 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import {
   allDayInstants,
   normalizedEventKeys,
@@ -87,10 +88,6 @@ function instantsOf(
   return allDayInstants(start.when.date, end.when.date, gatewayZone);
 }
 
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
 function selfResponseOf(raw: Record<string, unknown>, attendeeCount: number) {
   if (attendeeCount === 0) return null;
   const rs = asRecord(raw["responseStatus"]);
@@ -140,7 +137,7 @@ export function mapOutlookCalendarEvent(
       service: "outlook",
       type: "event",
       externalId: id,
-      title: subject === "" ? "(no subject)" : clamp(subject, TITLE_MAX),
+      title: subject === "" ? "(no subject)" : cutWithEllipsis(subject, TITLE_MAX),
       bodyPreview: capPreview(stringField(ev, "bodyPreview") ?? ""),
       url: stringField(ev, "webLink") ?? null,
       canonicalUrl: null,

@@ -20,14 +20,7 @@ import {
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import { authSuccess, verifyBeforeStore } from "./auth-verify.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
-
-function text(rec: Record<string, unknown> | undefined, ...keys: string[]): string {
-  for (const k of keys) {
-    const v = rec?.[k];
-    if (typeof v === "string" && v.trim() !== "") return v.trim();
-  }
-  return "";
-}
+import { firstText } from "./first-text.ts";
 
 const KEYS = ["account", "user", "private_key"] as const;
 
@@ -68,9 +61,9 @@ async function writeKeys(
 export async function connectorAuthSnowflake(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
-  const account = text(ctx.rec, "snowflakeAccount", "account");
-  const user = text(ctx.rec, "username", "user");
-  const privateKey = text(ctx.rec, "snowflakePrivateKey", "privateKey");
+  const account = firstText(ctx.rec, "snowflakeAccount", "account");
+  const user = firstText(ctx.rec, "username", "user");
+  const privateKey = firstText(ctx.rec, "snowflakePrivateKey", "privateKey");
   if (account === "" || snowflakeHost(account) === null) {
     throw new ConnectorRpcError(
       -32602,

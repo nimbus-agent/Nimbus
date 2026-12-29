@@ -9,6 +9,7 @@
  * occurrences key on `<UID>:<RECURRENCE-ID>`.
  */
 import type { ParsedEvent } from "@nimbus-dev/sdk";
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { IcalDurationParts, IcalEventExtras } from "./_lib/ical-event-extras.ts";
 import { capPreview } from "./_lib/imap-client.ts";
 import { gatewayZone, type WallTime, wallToInstantMs } from "./_lib/zoned-time.ts";
@@ -24,14 +25,6 @@ import type { MappedRow } from "./mapped-row.ts";
 export const EVENT_META_VERSION = 1;
 
 const TITLE_MAX = 256;
-
-/**
- * Clamp a string to `max` chars, appending an ellipsis when truncated.
- * Mirrors the behaviour of `clamp` in `_lib/email-mapping.ts`.
- */
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
 
 /**
  * Parse an iCalendar date/datetime string to epoch milliseconds, or null when
@@ -185,7 +178,7 @@ export function mapAppleEventToItem(
     ev.recurrenceId !== null && ev.recurrenceId !== "" ? `${uid}:${ev.recurrenceId}` : uid;
 
   const summaryRaw = ev.summary?.trim() ?? "";
-  const title = summaryRaw === "" ? "(untitled event)" : clamp(summaryRaw, TITLE_MAX);
+  const title = summaryRaw === "" ? "(untitled event)" : cutWithEllipsis(summaryRaw, TITLE_MAX);
 
   const bodyPreview = capPreview(ev.description ?? "");
 

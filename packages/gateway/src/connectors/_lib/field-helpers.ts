@@ -9,19 +9,6 @@ import { asRecord, stringField } from "../unknown-record.ts";
  */
 
 /**
- * Drops ONE trailing `/`, so a base URL configured as `https://host/` still
- * builds `https://host/path` rather than `https://host//path`.
- *
- * Deliberately not `string/strip-trailing-slashes.ts`'s `stripTrailingSlashes`,
- * which also trims whitespace and strips EVERY trailing slash: switching a
- * connector to it would change the URL that connector builds from a base URL
- * ending in `//`.
- */
-export function trimTrailingSlash(s: string): string {
-  return s.endsWith("/") ? s.slice(0, -1) : s;
-}
-
-/**
  * The non-empty `field` values of an array of tag OBJECTS, in input order —
  * `[{ name: "infra" }]` by default; Zotero's tags carry the label in `tag`.
  *
@@ -93,4 +80,14 @@ export function pickEnum<T extends string>(value: unknown, set: ReadonlySet<stri
     return null;
   }
   return set.has(value) ? (value as T) : null;
+}
+
+/** The first of `candidates` with something in it, in the order of preference; `null` when none has. */
+export function firstNonEmpty(...candidates: ReadonlyArray<string | null>): string | null {
+  return candidates.find((c) => c !== null && c !== "") ?? null;
+}
+
+/** A whole number that is not negative (a count, a line number), else `null`. */
+export function pickWholeNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }

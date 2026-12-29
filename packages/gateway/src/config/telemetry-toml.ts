@@ -6,6 +6,7 @@ import {
   type SectionFallbackSink,
   sectionFallbackSink,
 } from "./layered-config.ts";
+import { stripTomlComment } from "./strip-toml-comment.ts";
 import { parseBool } from "./toml-primitives.ts";
 
 export type NimbusTelemetryToml = {
@@ -19,14 +20,6 @@ export const DEFAULT_NIMBUS_TELEMETRY_TOML: NimbusTelemetryToml = {
   endpoint: "https://telemetry.nimbus-agent.dev/v1/ingest",
   flushIntervalSeconds: 3600,
 };
-
-function stripComment(line: string): string {
-  const hash = line.indexOf("#");
-  if (hash < 0) {
-    return line;
-  }
-  return line.slice(0, hash);
-}
 
 function parseString(raw: string): string {
   const t = raw.trim();
@@ -70,7 +63,7 @@ export function parseNimbusTomlTelemetrySection(source: string): Partial<NimbusT
   const out: Partial<NimbusTelemetryToml> = {};
 
   for (const line of lines) {
-    const trimmed = stripComment(line).trim();
+    const trimmed = stripTomlComment(line).trim();
     if (trimmed === "") {
       continue;
     }

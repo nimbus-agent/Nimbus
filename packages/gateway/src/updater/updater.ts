@@ -1,7 +1,8 @@
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import { fetchUpdateManifest, isPermittedSchemeForUpdater } from "./manifest-fetcher.ts";
 import { redactUrlUserinfo } from "./redact-url-userinfo.ts";
-import { sha256Hex, verifyBinarySignature, verifyManifestEnvelope } from "./signature-verifier.ts";
+import { verifyBinarySignature, verifyManifestEnvelope } from "./signature-verifier.ts";
 import type { PlatformTarget, UpdateManifest, UpdaterLastCheck, UpdaterStatus } from "./types.ts";
 
 // Re-exported because `platform/assemble.ts` and `updater.test.ts` both import it from here.

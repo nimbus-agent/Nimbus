@@ -1,4 +1,4 @@
-import { pickStringArray } from "./_lib/field-helpers.ts";
+import { firstNonEmpty, pickStringArray } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -28,23 +28,6 @@ function reqCode(row: Record<string, unknown>): string | null {
         return c;
       }
     }
-  }
-  return null;
-}
-
-function deriveLeverCanonicalUrl(
-  hostedUrl: string | null,
-  urlsShow: string | null,
-  applyUrl: string | null,
-): string | null {
-  if (hostedUrl !== null && hostedUrl !== "") {
-    return hostedUrl;
-  }
-  if (urlsShow !== null && urlsShow !== "") {
-    return urlsShow;
-  }
-  if (applyUrl !== null && applyUrl !== "") {
-    return applyUrl;
   }
   return null;
 }
@@ -98,7 +81,7 @@ export function mapLeverPostingToItem(
   const createdAt = epochMs(row, "createdAt");
   const updatedAt = epochMs(row, "updatedAt");
 
-  const canonicalUrl = deriveLeverCanonicalUrl(hostedUrl, urlsShow, applyUrl);
+  const canonicalUrl = firstNonEmpty(hostedUrl, urlsShow, applyUrl);
 
   const trimmedText = text === null ? "" : text.trim();
   const titleText = trimmedText === "" ? `Posting ${id}` : trimmedText;

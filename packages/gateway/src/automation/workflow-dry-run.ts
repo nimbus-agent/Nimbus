@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { connectorWriteRowByToolId } from "../connectors/connector-write-registry.ts";
 import type { WorkflowTrigger } from "../engine/types.ts";
 import { type DeclaredQueryResult, runDeclaredQuery } from "./declared-query.ts";
+import { stepLabelOf } from "./step-label.ts";
 import { guardText, type QueryCount } from "./workflow-guard.ts";
 import { previewHitlActionsForStepText } from "./workflow-hitl-preview.ts";
 import type { DeclaredQuery, RunWorkflowStep, WorkflowStep } from "./workflow-steps.ts";
@@ -30,10 +31,6 @@ export type DryRunQueryParams = {
   readonly trigger?: WorkflowTrigger;
   readonly queryRunner?: (db: Database, q: DeclaredQuery) => DeclaredQueryResult;
 };
-
-export function stepLabelOf(step: WorkflowStep, stepIndex: number): string {
-  return step.label ?? `step-${String(stepIndex + 1)}`;
-}
 
 /** What the dry run learned about one query a guard names: its count, or why it could not be read. */
 export type DryObservation = { readonly count: QueryCount } | { readonly error: string };

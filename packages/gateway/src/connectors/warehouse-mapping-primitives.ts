@@ -34,8 +34,3 @@ export function parseTimestampMs(v: unknown): number | null {
   }
   return null;
 }
-
-/** Clamp a string to `max` chars, appending an ellipsis when truncated. */
-export function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}

@@ -1,4 +1,5 @@
-import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 

@@ -18,6 +18,7 @@ import {
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { dbTransaction } from "../../db/write.ts";
 import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import {
   type ExtensionManifest,
@@ -28,7 +29,7 @@ import {
 import { resolvePublisherKey, writePublisherKeyFor } from "../publisher-keys.ts";
 import { computeExtensionTreeDigest } from "../tree-digest.ts";
 import { verifyManifestSignature } from "../verify-signature.ts";
-import { extensionInstallDirectory, sha256HexOfBytes } from "./_shared.ts";
+import { extensionInstallDirectory } from "./_shared.ts";
 import type { CreatedPackage, NodeInstallOptions, SingleInstallResult } from "./types.ts";
 
 /** The audit row for a signed install refused because its key or signature did not hold. */
@@ -123,7 +124,7 @@ async function completeExtensionInstallAfterCopy(options: {
     throw new Error("extension manifest missing after copy");
   }
   const destManifestBytes = readFileSync(destManifestPath);
-  const manifestHex = sha256HexOfBytes(destManifestBytes);
+  const manifestHex = sha256Hex(destManifestBytes);
   const destManifestText = destManifestBytes.toString("utf8");
   const { manifest: destManifest } = parseExtensionManifestForRegistry(destManifestText);
   if (
@@ -147,7 +148,7 @@ async function completeExtensionInstallAfterCopy(options: {
     throw new Error(`extension entry file missing: ${entryRelRaw}`);
   }
   const entryBytes = readFileSync(entryPath);
-  const entryHex = sha256HexOfBytes(entryBytes);
+  const entryHex = sha256Hex(entryBytes);
   const treeDigest = computeExtensionTreeDigest(options.dest);
 
   const now = Date.now();

@@ -3,11 +3,11 @@
 import { effectivePreflightRiskZone, RISK_DAYS } from "../../config/preflight-risk-toml.ts";
 import { queryOncallNow } from "../../index/oncall-now-query.ts";
 import { deploymentFrequency } from "../../metrics/dora.ts";
+import { counted } from "../../string/counted.ts";
 import { wallOfInstant } from "../../util/zoned-time.ts";
 import {
   DAY_MS,
   known,
-  plural,
   type RiskFactor,
   type RiskInputs,
   type ScoringRow,
@@ -38,7 +38,7 @@ export function changeVelocityFactor(inputs: RiskInputs): RiskFactor {
   if (prior < RISK_BASELINE_MIN_SAMPLE) {
     return unknown(
       "change_velocity",
-      `only ${plural(prior, "deployment")} in the ${String(BASELINE_DAYS)} days before the last week, not enough history for a baseline (${String(d1.sample)} in 24h, ${String(d7.sample)} in 7d)`,
+      `only ${counted(prior, "deployment")} in the ${String(BASELINE_DAYS)} days before the last week, not enough history for a baseline (${String(d1.sample)} in 24h, ${String(d7.sample)} in 7d)`,
     );
   }
   const baselineDay = Math.max(prior / BASELINE_DAYS, BASELINE_FLOOR_PER_DAY);

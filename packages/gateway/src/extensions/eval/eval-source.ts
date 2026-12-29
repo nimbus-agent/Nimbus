@@ -28,6 +28,7 @@ import {
 import { EXTENSION_STAGE_DIR_NAME } from "../../platform/sandbox/sandbox-cwd.ts";
 import { errorText } from "../../util/error-text.ts";
 import { isSameOrInside } from "../../util/path-overlap.ts";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { removeBestEffort } from "../extension-stage.ts";
 import {
   decodeBase64,
@@ -73,8 +74,6 @@ export interface EvalPackageSource {
 }
 
 const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-
-const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 /** SHA-256 hex of a regular file, classified and read through the one descriptor that opened it. */
 function sha256OfFile(path: string): string {
@@ -304,4 +303,8 @@ export function stageEvalPackage(src: EvalPackageSource, sandboxDir: string): Ev
 /** Remove a run-unique eval stage (best effort). */
 export function discardEvalStage(stage: EvalStagedPackage): void {
   removeBestEffort(stage.stagePath);
+}
+
+export function caseCount(src: EvalPackageSource): number {
+  return src.suites.reduce((n, suite) => n + suite.cases.length, 0);
 }

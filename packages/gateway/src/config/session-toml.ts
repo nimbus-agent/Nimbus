@@ -5,6 +5,7 @@ import {
   type SectionFallbackSink,
   sectionFallbackSink,
 } from "./layered-config.ts";
+import { stripTomlComment } from "./strip-toml-comment.ts";
 
 export type NimbusSessionToml = {
   memoryTtlHours: number;
@@ -13,14 +14,6 @@ export type NimbusSessionToml = {
 export const DEFAULT_NIMBUS_SESSION_TOML: NimbusSessionToml = {
   memoryTtlHours: 24,
 };
-
-function stripComment(line: string): string {
-  const hash = line.indexOf("#");
-  if (hash < 0) {
-    return line;
-  }
-  return line.slice(0, hash);
-}
 
 function applySessionTomlKey(out: Partial<NimbusSessionToml>, trimmed: string): void {
   const eq = trimmed.indexOf("=");
@@ -44,7 +37,7 @@ export function parseNimbusTomlSessionSection(source: string): Partial<NimbusSes
   const out: Partial<NimbusSessionToml> = {};
 
   for (const line of lines) {
-    const trimmed = stripComment(line).trim();
+    const trimmed = stripTomlComment(line).trim();
     if (trimmed === "") {
       continue;
     }

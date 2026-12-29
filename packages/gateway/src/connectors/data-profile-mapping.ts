@@ -1,4 +1,5 @@
 import type { DataColumn } from "@nimbus-dev/sdk";
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 
 /**
@@ -54,10 +55,6 @@ const MAX_COLUMNS = 512;
 const SERVICE = "dataprofile" as const;
 const TYPE = "data_model" as const;
 
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
 function baseName(relativePath: string): string {
   const segments = relativePath.split(/[/\\]/);
   return segments.at(-1) ?? relativePath;
@@ -77,7 +74,7 @@ export function mapDataModelToItem(
     return null;
   }
 
-  const title = clamp(baseName(relativePath) || relativePath, TITLE_MAX);
+  const title = cutWithEllipsis(baseName(relativePath) || relativePath, TITLE_MAX);
   const columns = profile.columns.slice(0, MAX_COLUMNS);
   const colSummary = columns
     .map((c) => (c.type === null ? c.name : `${c.name}:${c.type}`))
@@ -86,7 +83,7 @@ export function mapDataModelToItem(
     profile.rowCountEstimate === null
       ? "rows unknown"
       : `~${String(profile.rowCountEstimate)} rows`;
-  const bodyPreview = clamp(
+  const bodyPreview = cutWithEllipsis(
     `${profile.format} · ${String(columns.length)} columns · ${rowText}\n${colSummary}`,
     PREVIEW_MAX,
   );

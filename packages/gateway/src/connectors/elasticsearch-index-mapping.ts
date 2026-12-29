@@ -1,5 +1,6 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, nonEmptyStringOrNull, stringField } from "./unknown-record.ts";
 
 export interface ElasticsearchMappingContext {
   /** Field names + types flattened from the index `_mapping` (SCHEMA metadata, NO values). */
@@ -26,12 +27,6 @@ function parseCatNumber(v: unknown): number | null {
     return Number.isFinite(n) ? n : null;
   }
   return null;
-}
-
-/** Read a string column from a `_cat/indices` row, tolerating missing values. */
-function catString(row: Record<string, unknown>, key: string): string | null {
-  const v = stringField(row, key);
-  return v !== undefined && v !== "" ? v : null;
 }
 
 /**
@@ -93,10 +88,6 @@ function flattenProperties(
   return out;
 }
 
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
 /**
  * Pure mapper: an Elasticsearch `_cat/indices` row + flattened mapping fields →
  * IndexedItem. Stores index METADATA only — index name, health, status, document
@@ -115,28 +106,28 @@ export function mapElasticsearchIndexToItem(
     return null;
   }
 
-  const index = catString(row, "index");
+  const index = nonEmptyStringOrNull(row, "index");
   if (index === null) {
     return null;
   }
 
-  const health = catString(row, "health");
-  const status = catString(row, "status");
+  const health = nonEmptyStringOrNull(row, "health");
+  const status = nonEmptyStringOrNull(row, "status");
   const docsCount = parseCatNumber(row["docs.count"]);
   const storeSizeBytes = parseCatNumber(row["store.size"]);
   const primaryShards = parseCatNumber(row["pri"]);
   const replicas = parseCatNumber(row["rep"]);
-  const uuid = catString(row, "uuid");
+  const uuid = nonEmptyStringOrNull(row, "uuid");
 
   const fields = ctx.fields.map((f) => ({ name: f.name, type: f.type }));
 
-  const title = clamp(index, TITLE_MAX);
+  const title = cutWithEllipsis(index, TITLE_MAX);
   const healthLabel = health ?? "unknown";
   const statusLabel = status ?? "unknown";
   const countLabel = docsCount === null ? "?" : String(docsCount);
   const fieldSummary = fields.length > 0 ? fields.map((f) => `${f.name}:${f.type}`).join(", ") : "";
   const summary = `${index} [${healthLabel}/${statusLabel}, ${countLabel} docs]`;
-  const bodyPreview = clamp(
+  const bodyPreview = cutWithEllipsis(
     fieldSummary === "" ? summary : `${summary} — ${fieldSummary}`,
     BODY_MAX,
   );

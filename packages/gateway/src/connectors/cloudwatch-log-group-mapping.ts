@@ -1,6 +1,7 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
-import { BODY_MAX, clamp, parseTimestampMs, TITLE_MAX } from "./warehouse-mapping-primitives.ts";
+import { BODY_MAX, parseTimestampMs, TITLE_MAX } from "./warehouse-mapping-primitives.ts";
 
 export interface CloudwatchMappingContext {
   readonly syncedAt: number;
@@ -43,7 +44,7 @@ export function mapCloudwatchLogGroupToItem(
       ? ctx.lastEventTimestamp
       : null;
 
-  const title = clamp(logGroupName, TITLE_MAX);
+  const title = cutWithEllipsis(logGroupName, TITLE_MAX);
 
   const bodyParts: string[] = [];
   if (retentionInDays !== undefined) {
@@ -55,7 +56,10 @@ export function mapCloudwatchLogGroupToItem(
   if (metricFilterCount !== undefined) {
     bodyParts.push(`metricFilters:${metricFilterCount}`);
   }
-  const bodyPreview = clamp(bodyParts.length > 0 ? bodyParts.join(", ") : logGroupName, BODY_MAX);
+  const bodyPreview = cutWithEllipsis(
+    bodyParts.length > 0 ? bodyParts.join(", ") : logGroupName,
+    BODY_MAX,
+  );
 
   const modifiedAt = lastEventTimestamp ?? creationTime ?? ctx.syncedAt;
 

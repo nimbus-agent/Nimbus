@@ -4,7 +4,7 @@
 // no network, no connector dispatch, no model, no egress. Keep it that way: a mapper that needs a
 // connector lives in `connectors/`, and this file holds only what the mapper, the reader and the
 // retention pass share.
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { utcDay } from "../util/utc-text.ts";
 
 export const COST_ALLOCATION_TYPE = "cost_allocation";
@@ -96,10 +96,6 @@ const CLEAN_SCOPE = /^[A-Za-z0-9_-]+$/;
 
 function escapePart(part: string): string {
   return part.replace(/[\\|]/g, String.raw`\$&`);
-}
-
-function sha256Hex(text: string): string {
-  return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 /** First 16 hex of SHA-256 over `kind|key|value`, each part escaped, so a pipe cannot move a boundary. */

@@ -1,3 +1,4 @@
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { httpFailed, notJson, requestFailed, unexpectedAnswer } from "../sync/request-failed.ts";
 import {
@@ -8,7 +9,6 @@ import {
   syncNoopResult,
 } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";
 import { mapSupersetDashboardToItem } from "./superset-dashboard-mapping.ts";

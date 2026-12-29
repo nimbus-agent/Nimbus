@@ -4,6 +4,7 @@
 // workflow's own write step, so a rule can never be wider than the step it names, and a caller can
 // never supply a scope, a hash, a tool or an action type. Pure but for the read of the workflow.
 import type { Database } from "bun:sqlite";
+import { stepLabelOf } from "../automation/step-label.ts";
 import { guardRequiresPresence, guardRuleLines } from "../automation/workflow-guard.ts";
 import {
   parseWorkflowSteps,
@@ -62,10 +63,6 @@ export function ineligibleReason(
   if (row.refuse !== undefined) return "that write is refused";
   if (!frozenHitl) return "that write does not require approval by itself";
   return undefined;
-}
-
-function stepLabelOf(step: WorkflowStep, index: number): string {
-  return step.label ?? `step-${String(index + 1)}`;
 }
 
 function findWriteStep(

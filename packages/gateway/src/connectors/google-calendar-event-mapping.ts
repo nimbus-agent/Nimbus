@@ -1,3 +1,4 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import {
   allDayInstants,
   normalizedEventKeys,
@@ -89,10 +90,6 @@ function selfResponseOf(attendees: readonly unknown[]): ReturnType<typeof normal
   return null;
 }
 
-function clamp(s: string, max: number): string {
-  return s.length > max ? `${s.slice(0, max)}…` : s;
-}
-
 function optionalString(
   out: Record<string, unknown>,
   key: string,
@@ -146,7 +143,7 @@ export function mapGoogleCalendarEvent(
     service: "google_calendar",
     type: "event",
     externalId: googleCalendarExternalId(ctx.calendarId, id),
-    title: summary === "" ? "(untitled event)" : clamp(summary, TITLE_MAX),
+    title: summary === "" ? "(untitled event)" : cutWithEllipsis(summary, TITLE_MAX),
     bodyPreview: capPreview(stringField(ev, "description") ?? ""),
     url: stringField(ev, "htmlLink") ?? null,
     canonicalUrl: null,

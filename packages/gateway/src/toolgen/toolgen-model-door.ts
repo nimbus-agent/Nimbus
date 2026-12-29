@@ -13,8 +13,6 @@
 //   prompt, there is no delegation, a non-human answer is a decline, and the gate audits the answer);
 // - the approval is bound to the saved artifact's digest: after the answer the offer, the switches
 //   and the digest are re-derived, and the spawn refuses unless the bytes it verified hash to it.
-import { createHash } from "node:crypto";
-
 import type { ToolsInput } from "@mastra/core/agent";
 import { renderConst } from "../automation/workflow-import-prompt.ts";
 import type { JsonValue } from "../automation/workflow-steps.ts";
@@ -25,6 +23,7 @@ import { escapeEnvelopeClosers, wrapToolDescription } from "../engine/tool-outpu
 import type { PlannedAction } from "../engine/types.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import type { AI_V2_CAPABILITIES } from "../policy/types.ts";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { buildGeneratedTools } from "./toolgen-agent-tools.ts";
 import { digestOfCanonicalBytes } from "./toolgen-artifact.ts";
@@ -210,10 +209,6 @@ export function modelInvokePromptText(
     renderedInput,
     "Requested by: the model. Approve only if you expected this call with this input.",
   ].join("\n");
-}
-
-function sha256Hex(text: string): string {
-  return createHash("sha256").update(text).digest("hex");
 }
 
 /** The action the owner approves. The input itself is in the prompt text only, never the audit row. */

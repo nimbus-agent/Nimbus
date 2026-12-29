@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-
-import { mapNetlifySiteToItem, siteUrl } from "../../../src/connectors/netlify-site-mapping.ts";
+import { firstNonEmpty } from "../../../src/connectors/_lib/field-helpers.ts";
+import { mapNetlifySiteToItem } from "../../../src/connectors/netlify-site-mapping.ts";
 
 function makeSite(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -217,18 +217,18 @@ describe("mapNetlifySiteToItem", () => {
 
 describe("siteUrl", () => {
   test("prefers admin_url", () => {
-    expect(siteUrl("https://app.netlify.com/sites/x", "https://x.netlify.app", "http://x")).toBe(
-      "https://app.netlify.com/sites/x",
-    );
+    expect(
+      firstNonEmpty("https://app.netlify.com/sites/x", "https://x.netlify.app", "http://x"),
+    ).toBe("https://app.netlify.com/sites/x");
   });
 
   test("falls back to ssl_url then url", () => {
-    expect(siteUrl(null, "https://x.netlify.app", "http://x")).toBe("https://x.netlify.app");
-    expect(siteUrl("", "", "http://x")).toBe("http://x");
+    expect(firstNonEmpty(null, "https://x.netlify.app", "http://x")).toBe("https://x.netlify.app");
+    expect(firstNonEmpty("", "", "http://x")).toBe("http://x");
   });
 
   test("returns null when all inputs are empty", () => {
-    expect(siteUrl(null, null, null)).toBeNull();
-    expect(siteUrl("", "", "")).toBeNull();
+    expect(firstNonEmpty(null, null, null)).toBeNull();
+    expect(firstNonEmpty("", "", "")).toBeNull();
   });
 });

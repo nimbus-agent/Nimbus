@@ -1,4 +1,5 @@
-import { clamp, parseDateMs } from "./_lib/email-mapping.ts";
+import { cutWithEllipsis } from "../string/cut-text.ts";
+import { parseDateMs } from "./_lib/email-mapping.ts";
 import type { MappedRow } from "./mapped-row.ts";
 
 /**
@@ -83,8 +84,8 @@ export function mapFastmailEmailToItem(
   const externalId = fastmailExternalId({ messageId: input.messageId, id });
 
   const subject = input.subject?.trim() ?? "";
-  const title = clamp(subject === "" ? "(no subject)" : subject, TITLE_MAX);
-  const bodyPreview = clamp(input.preview ?? "", PREVIEW_MAX);
+  const title = cutWithEllipsis(subject === "" ? "(no subject)" : subject, TITLE_MAX);
+  const bodyPreview = cutWithEllipsis(input.preview ?? "", PREVIEW_MAX);
   const modifiedAt = parseDateMs(input.receivedAt) ?? ctx.syncedAt;
 
   // Attachment METADATA only — name, size, mimetype. No content field exists.

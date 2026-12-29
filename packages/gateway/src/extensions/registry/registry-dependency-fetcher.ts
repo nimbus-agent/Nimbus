@@ -28,6 +28,7 @@ import {
   type RegistryVersionEntry,
 } from "@nimbus-dev/registry-format";
 import { type ExtensionRow, listExtensions } from "../../automation/extension-store.ts";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import {
   type ExtensionManifestForSolver,
@@ -52,11 +53,7 @@ import { builtinRegistryOf, resolveRegistry } from "./builtin-registry.ts";
 import { resolveDependencyRegistry } from "./dependency-registry.ts";
 import type { InstallFromRegistryDeps } from "./install-from-registry.ts";
 import { fetchVerifiedIndex, type RegistryFetchDeps } from "./registry-fetch.ts";
-import {
-  fetchRegistryManifest,
-  sha256Hex,
-  verifyRegistryManifestSignature,
-} from "./registry-manifest.ts";
+import { fetchRegistryManifest, verifyRegistryManifestSignature } from "./registry-manifest.ts";
 import { stageVerifiedPackage } from "./registry-package-stage.ts";
 import type { RegistryRow } from "./registry-store.ts";
 

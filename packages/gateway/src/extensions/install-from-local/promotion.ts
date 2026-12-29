@@ -5,10 +5,10 @@ import {
   listExtensions,
   setInstalledAsDependency,
 } from "../../automation/extension-store.ts";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import type { ExtensionManifest } from "../manifest.ts";
 import { getExtensionSource } from "../registry/registry-store.ts";
-import { sha256HexOfBytes } from "./_shared.ts";
 import type { InstallFromLocalOptions, PromotedInstallResult } from "./types.ts";
 
 export function isPromotedInstall<T extends object>(
@@ -60,9 +60,7 @@ export function promotableLocalDependency(
   if (options.registryPlan !== undefined || options.sourceRegistry !== undefined) return undefined;
   const row = installedDependencyRow(options.db, manifest.id);
   if (row?.version !== manifest.version) return undefined;
-  return sha256HexEqualConstantTime(row.manifest_hash, sha256HexOfBytes(manifestBytes))
-    ? row
-    : undefined;
+  return sha256HexEqualConstantTime(row.manifest_hash, sha256Hex(manifestBytes)) ? row : undefined;
 }
 
 /**

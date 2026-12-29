@@ -9,6 +9,7 @@
 
 import type { Database } from "bun:sqlite";
 import { repoUrnForRoot } from "../../ownership/ownership-store.ts";
+import { cutText } from "../../string/cut-text.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import { removedDependencies } from "./deps-audit-removed.ts";
 import type { DepsCapped } from "./deps-queries.ts";
@@ -65,7 +66,6 @@ export interface DepsAuditLocalReaders {
   readonly repoUrnForRoot: (repoRoot: string) => string | null;
 }
 
-const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 function toDependency(row: {
@@ -88,9 +88,9 @@ function toDependency(row: {
     itemId: row.id,
     // Kept whole: `repoUrnForRoot` matches `filesystem:<root>` exactly. The renderer caps it for display.
     repoRoot: root,
-    manifestPath: cap(manifest, DEPS_TEXT_CAPS.path),
-    kind: cap(kind ?? "dependency", 32),
-    version: version === null ? null : cap(version, DEPS_TEXT_CAPS.version),
+    manifestPath: cutText(manifest, DEPS_TEXT_CAPS.path),
+    kind: cutText(kind ?? "dependency", 32),
+    version: version === null ? null : cutText(version, DEPS_TEXT_CAPS.version),
     syncedAt: row.synced_at,
     removed: false,
   };
@@ -153,8 +153,8 @@ function localHistory(
       .map((r) => ({
         itemId: r.item_id,
         key: r.key,
-        oldValue: r.old_value === null ? null : cap(r.old_value, DEPS_TEXT_CAPS.version),
-        newValue: r.new_value === null ? null : cap(r.new_value, DEPS_TEXT_CAPS.version),
+        oldValue: r.old_value === null ? null : cutText(r.old_value, DEPS_TEXT_CAPS.version),
+        newValue: r.new_value === null ? null : cutText(r.new_value, DEPS_TEXT_CAPS.version),
         observedAtMs: r.observed_at_ms,
       })),
     truncated: out.length > historyCap,

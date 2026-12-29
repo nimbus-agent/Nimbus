@@ -2,12 +2,8 @@ import { randomUUID } from "node:crypto";
 import { connectorWriteRowByToolId } from "../connectors/connector-write-registry.ts";
 import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { type LearningConfig, learnFromStepRun } from "../standing/approval-learning.ts";
-import {
-  type DryObservation,
-  observeGuardQueries,
-  previewStep,
-  stepLabelOf,
-} from "./workflow-dry-run.ts";
+import { stepLabelOf } from "./step-label.ts";
+import { type DryObservation, observeGuardQueries, previewStep } from "./workflow-dry-run.ts";
 import {
   evaluateGuard,
   type GuardEvaluation,

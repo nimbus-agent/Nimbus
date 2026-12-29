@@ -1,3 +1,4 @@
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import {
   clampName,
   clampRunTitle,
@@ -5,7 +6,6 @@ import {
   failedTaskNames,
   runDurationMs,
 } from "./_lib/dag-run.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 

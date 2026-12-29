@@ -46,3 +46,12 @@ export function plainTextPreviewFromHtml(raw: string, maxLen: number): string {
   const plain = plainTextFromHtml(raw);
   return plain.length > maxLen ? plain.slice(0, maxLen) : plain;
 }
+
+/** The text of a field that may hold HTML: complete tags become spaces, a stray `<` stays. */
+export function textWithoutTags(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/<[^<>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}

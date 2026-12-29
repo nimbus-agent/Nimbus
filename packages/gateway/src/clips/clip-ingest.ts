@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { bodyCapForItemType, clampBody } from "../index/body-caps.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { storedClipTags } from "./clip-tags.ts";
 
@@ -68,10 +68,6 @@ export class ClipValidationError extends Error {
     this.name = "ClipValidationError";
     if (field !== undefined) this.field = field;
   }
-}
-
-function sha256(s: string): string {
-  return createHash("sha256").update(s).digest("hex");
 }
 
 function asString(o: Record<string, unknown>, key: string): string {
@@ -257,8 +253,8 @@ export function validateClipInput(parsed: unknown): ClipInput {
 }
 
 function externalIdFor(input: ClipInput, canonical: string): string {
-  const base = `clip:${sha256(canonical)}`;
-  return input.mode === "selection" ? `${base}:${sha256(input.body)}` : base;
+  const base = `clip:${sha256Hex(canonical)}`;
+  return input.mode === "selection" ? `${base}:${sha256Hex(input.body)}` : base;
 }
 
 function wordCount(text: string): number {

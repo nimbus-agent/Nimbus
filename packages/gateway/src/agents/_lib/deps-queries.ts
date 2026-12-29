@@ -14,6 +14,7 @@ import { listRecords } from "../../incident/incident-store.ts";
 import { findFileEntity, ownersOf } from "../../ownership/ownership-store.ts";
 import { type FindingGroup, listFindingGroups } from "../../security/findings/finding-query.ts";
 import { buildServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
+import { cutText } from "../../string/cut-text.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { parseJsonObject } from "../../util/json-object.ts";
 import {
@@ -93,7 +94,6 @@ export interface DepsReaders {
   readonly ciRunsByBranch: (repo: string, branch: string) => DepsCapped<DepsCiRun>;
 }
 
-const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
 /** A version capped like the bot parser does: an over-long one ends in `…`, which no comparator reads. */
 const capVersion = (s: string): string =>
   s.length > DEPS_TEXT_CAPS.version ? `${s.slice(0, DEPS_TEXT_CAPS.version - 1)}…` : s;
@@ -111,12 +111,12 @@ function readBump(v: unknown): DepsBump | null {
   if (pkg === null || to === null) return null;
   const optional = (k: string, n: number): string | null => {
     const s = str(b[k]);
-    return s === null ? null : cap(s, n);
+    return s === null ? null : cutText(s, n);
   };
   return {
-    bot: cap(str(b["bot"]) ?? "unknown", 32),
+    bot: cutText(str(b["bot"]) ?? "unknown", 32),
     ecosystem: optional("ecosystem", 32),
-    package: cap(pkg, DEPS_TEXT_CAPS.package),
+    package: cutText(pkg, DEPS_TEXT_CAPS.package),
     from: from === null ? null : capVersion(from),
     to: capVersion(to),
     manifestPath: optional("manifest_path", DEPS_TEXT_CAPS.path),
@@ -149,10 +149,10 @@ function toPrRow(r: PrDbRow): DepsPrRow {
   return {
     itemId: r.id,
     // lane-census: scope=pr service=github
-    repo: cap(str(meta["repo"]) ?? "", DEPS_TEXT_CAPS.path),
+    repo: cutText(str(meta["repo"]) ?? "", DEPS_TEXT_CAPS.path),
     // lane-census: scope=pr service=github
     number: posInt(meta["number"]) ?? 0,
-    title: cap(r.title, DEPS_TEXT_CAPS.title),
+    title: cutText(r.title, DEPS_TEXT_CAPS.title),
     matchTitle: r.title.length > DEPS_MATCH_TITLE_MAX ? null : r.title,
     url: r.url,
     modifiedAt: r.modified_at,
@@ -309,7 +309,7 @@ function declaredIn(
         .all(packageName, ...c, limit) as { manifest: unknown }[],
   );
   const paths = read.rows.flatMap((r) =>
-    typeof r.manifest === "string" ? [cap(r.manifest, DEPS_TEXT_CAPS.path)] : [],
+    typeof r.manifest === "string" ? [cutText(r.manifest, DEPS_TEXT_CAPS.path)] : [],
   );
   return { rows: [...new Set(paths)].sort(codeUnitCompare), truncated: read.truncated };
 }
@@ -328,7 +328,7 @@ function revertCandidates(db: Database, repo: string): DepsCapped<DepsRevertCand
   return {
     rows: read.rows.map((r) => ({
       number: posInt(r.number) ?? 0,
-      title: cap(r.title, DEPS_MATCH_TITLE_MAX + 32),
+      title: cutText(r.title, DEPS_MATCH_TITLE_MAX + 32),
     })),
     truncated: read.truncated,
   };
@@ -368,7 +368,7 @@ function ciRuns(db: Database, sql: string, repo: string, value: string): DepsCap
 function fileOwner(db: Database, repoRoot: string, relPath: string): string | null {
   const entity = findFileEntity(db, repoRoot, relPath);
   const top = entity === null ? undefined : ownersOf(db, entity.id)[0];
-  return top === undefined ? null : cap(top.label, DEPS_TEXT_CAPS.title);
+  return top === undefined ? null : cutText(top.label, DEPS_TEXT_CAPS.title);
 }
 
 /** `[security.project_repos]` as `agents.security` loads it (G13); `{}` with no config dir. */
@@ -408,7 +408,7 @@ export function sqlDepsReaders(
     incidentRecords: (service) =>
       listRecords(db, { service, limit: DEPS_INCIDENTS_PER_SERVICE + 1 }).map((r) => ({
         service: r.service ?? service,
-        title: cap(r.title, DEPS_TEXT_CAPS.title),
+        title: cutText(r.title, DEPS_TEXT_CAPS.title),
         openedAtMs: r.opened_at_ms,
       })),
     undatedIncident: (service) =>

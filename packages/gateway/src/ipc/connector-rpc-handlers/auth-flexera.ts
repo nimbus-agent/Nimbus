@@ -11,14 +11,7 @@ import {
 import { ConnectorRpcError } from "../connector-rpc-shared.ts";
 import { registerAndSucceed, verifyBeforeStore } from "./auth-verify.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
-
-function text(rec: Record<string, unknown> | undefined, ...keys: string[]): string {
-  for (const k of keys) {
-    const v = rec?.[k];
-    if (typeof v === "string" && v.trim() !== "") return v.trim();
-  }
-  return "";
-}
+import { firstText } from "./first-text.ts";
 
 const KEYS = ["refresh_token", "org_id", "region"] as const;
 type Key = (typeof KEYS)[number];
@@ -69,9 +62,9 @@ async function writeKeys(
 export async function connectorAuthFlexera(
   ctx: ConnectorRpcHandlerContext,
 ): Promise<ConnectorRpcHit> {
-  const token = text(ctx.rec, "personalAccessToken", "token");
-  const orgId = text(ctx.rec, "flexeraOrgId", "orgId");
-  const regionRaw = text(ctx.rec, "flexeraRegion", "region");
+  const token = firstText(ctx.rec, "personalAccessToken", "token");
+  const orgId = firstText(ctx.rec, "flexeraOrgId", "orgId");
+  const regionRaw = firstText(ctx.rec, "flexeraRegion", "region");
   if (token === "") {
     throw new ConnectorRpcError(
       -32602,

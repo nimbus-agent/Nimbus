@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  mapIntercomConversationToItem,
-  stripHtml,
-} from "../../../src/connectors/intercom-conversation-mapping.ts";
+import { mapIntercomConversationToItem } from "../../../src/connectors/intercom-conversation-mapping.ts";
+import { textWithoutTags } from "../../../src/string/html-plain-text.ts";
 
 const CREATED_S = 1_700_000_000;
 const CREATED_MS = 1_700_000_000_000;
@@ -299,19 +297,19 @@ describe("mapIntercomConversationToItem", () => {
 
 describe("stripHtml", () => {
   test("removes tags and collapses whitespace", () => {
-    expect(stripHtml("<p>Hello   <b>world</b></p>")).toBe("Hello world");
-    expect(stripHtml("<div>\n  line one\n  line two\n</div>")).toBe("line one line two");
+    expect(textWithoutTags("<p>Hello   <b>world</b></p>")).toBe("Hello world");
+    expect(textWithoutTags("<div>\n  line one\n  line two\n</div>")).toBe("line one line two");
   });
 
   test("returns empty for non-strings and empty/whitespace-only input", () => {
-    expect(stripHtml(undefined)).toBe("");
-    expect(stripHtml(null)).toBe("");
-    expect(stripHtml(42)).toBe("");
-    expect(stripHtml("")).toBe("");
-    expect(stripHtml("<br/>")).toBe("");
+    expect(textWithoutTags(undefined)).toBe("");
+    expect(textWithoutTags(null)).toBe("");
+    expect(textWithoutTags(42)).toBe("");
+    expect(textWithoutTags("")).toBe("");
+    expect(textWithoutTags("<br/>")).toBe("");
   });
 
   test("plain text is returned trimmed and unchanged", () => {
-    expect(stripHtml("  plain text  ")).toBe("plain text");
+    expect(textWithoutTags("  plain text  ")).toBe("plain text");
   });
 });

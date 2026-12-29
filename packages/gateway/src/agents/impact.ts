@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { AgentCoordinator, type SubTask } from "../engine/coordinator.ts";
+import { escapeLikeLiteral } from "../index/like-pattern.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { GapNote, ImpactBrief, ImpactFinding } from "./_lib/findings.ts";
 import {
@@ -9,7 +10,7 @@ import {
   detectMissingEntityType,
 } from "./_lib/gap-notes.ts";
 import { reverseDependsOn } from "./_lib/graph-traversals.ts";
-import { escapeLikeWildcards, SYMBOL_NAME_RANK_SQL } from "./_lib/match-token.ts";
+import { SYMBOL_NAME_RANK_SQL } from "./_lib/match-token.ts";
 import { resolvePrSubject } from "./_lib/pr-subject.ts";
 import { subAgent } from "./_lib/sub-agent.ts";
 import type { SynthesisRunner } from "./_lib/synthesis-llm.ts";
@@ -140,7 +141,7 @@ function resolveStartEntity(db: Database, fileOrPrUrl: string): ResolvedStart | 
     return { entityId: file.id, entityType: "source_file", repoIds: [] };
   }
 
-  const escaped = escapeLikeWildcards(fileOrPrUrl);
+  const escaped = escapeLikeLiteral(fileOrPrUrl);
   const exactSym = db
     .query("SELECT id FROM graph_entity WHERE type = 'symbol' AND label = ? LIMIT 1")
     .get(fileOrPrUrl) as { id?: string } | null;

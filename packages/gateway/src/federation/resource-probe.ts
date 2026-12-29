@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { escapeLikeLiteral } from "../index/like-pattern.ts";
 
 export interface ResourceProbeRequest {
   readonly resourceRef: string;
@@ -35,14 +36,6 @@ export function describeInvalidResourceRef(ref: string): string | null {
   return null;
 }
 
-/** Escape SQL LIKE metacharacters so the ref matches literally (no wildcard probing). */
-function escapeLikeWildcards(s: string): string {
-  return s
-    .replaceAll("\\", String.raw`\\`)
-    .replaceAll("%", String.raw`\%`)
-    .replaceAll("_", String.raw`\_`);
-}
-
 /**
  * Content-free recency probe (mirrors scoreExpertise): does any indexed item mention
  * `resourceRef`, and how recently? Returns ONLY a boolean + whole-days recency — never item bodies.
@@ -53,7 +46,7 @@ export function probeResourceRecency(
   now: () => number = Date.now,
 ): ResourceProbeResponse {
   if (!isValidResourceRef(req.resourceRef)) return { touched: false };
-  const like = `%${escapeLikeWildcards(req.resourceRef)}%`;
+  const like = `%${escapeLikeLiteral(req.resourceRef)}%`;
   const row = db
     .query<{ last: number | null }, [string, string]>(
       String.raw`SELECT MAX(modified_at) AS last FROM item WHERE title LIKE ? ESCAPE '\' OR body_preview LIKE ? ESCAPE '\'`,

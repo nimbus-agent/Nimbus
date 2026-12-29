@@ -24,3 +24,12 @@ export function dropEdgeSlashes(input: string): string {
   while (start < input.length && input.codePointAt(start) === SLASH) start++;
   return dropTrailingSlashes(input.slice(start));
 }
+
+/**
+ * Drops ONE trailing `/`, so a base URL configured as `https://host/` still builds `https://host/path`
+ * rather than `https://host//path`. Not {@link stripTrailingSlashes}: that would change the URL that a
+ * connector builds from a base URL ending in `//`.
+ */
+export function trimTrailingSlash(s: string): string {
+  return s.endsWith("/") ? s.slice(0, -1) : s;
+}

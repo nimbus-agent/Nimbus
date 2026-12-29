@@ -21,6 +21,7 @@ import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import { errorText } from "../../util/error-text.ts";
 import { replyFromMcpResult } from "./eval-reply.ts";
 import {
+  caseCount,
   discardEvalStage,
   type EvalPackageSource,
   EvalRunError,
@@ -258,13 +259,9 @@ async function runCase(run: EvalRun, suite: EvalSuite, c: EvalCase): Promise<Eva
   };
 }
 
-function countCases(src: EvalPackageSource): number {
-  return src.suites.reduce((n, suite) => n + suite.cases.length, 0);
-}
-
 /** Nothing is staged or spawned for a source without a single case. */
 function assertHasCases(src: EvalPackageSource): void {
-  if (countCases(src) === 0) {
+  if (caseCount(src) === 0) {
     throw new EvalRunError("ERR_EVAL_NO_SUITES", "the suites hold no cases");
   }
 }

@@ -1,22 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import { clamp, parseDateMs } from "./email-mapping.ts";
+import { cutWithEllipsis } from "../../string/cut-text.ts";
+import { parseDateMs } from "./email-mapping.ts";
 
 describe("clamp", () => {
   test("string under max is returned unchanged", () => {
-    expect(clamp("hello", 10)).toBe("hello");
+    expect(cutWithEllipsis("hello", 10)).toBe("hello");
   });
 
   test("string exactly at max is returned unchanged", () => {
-    expect(clamp("hello", 5)).toBe("hello");
+    expect(cutWithEllipsis("hello", 5)).toBe("hello");
   });
 
   test("string over max is truncated and appended with ellipsis", () => {
-    const result = clamp("hello world", 5);
+    const result = cutWithEllipsis("hello world", 5);
     expect(result).toBe("hello…");
   });
 
   test("empty string under max is returned unchanged", () => {
-    expect(clamp("", 10)).toBe("");
+    expect(cutWithEllipsis("", 10)).toBe("");
   });
 });
 

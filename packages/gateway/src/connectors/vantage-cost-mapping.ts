@@ -10,7 +10,7 @@ import { utcDay } from "../util/utc-text.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import { readCostKitRow } from "./cost-kit-row.ts";
 import type { MappedRow } from "./mapped-row.ts";
-import { asRecord, stringField } from "./unknown-record.ts";
+import { asRecord, nonEmptyStringOrNull } from "./unknown-record.ts";
 
 const SERVICE = "vantage";
 const TITLE_MAX = 200;
@@ -169,11 +169,6 @@ export function costAllocationItem(rolled: RolledCostRow, syncedAt: number): Van
   };
 }
 
-function textOrNull(row: Record<string, unknown>, key: string): string | null {
-  const v = stringField(row, key);
-  return v !== undefined && v !== "" ? v : null;
-}
-
 /**
  * One row of `vantage_recommendation_list` (the connectors' cost-kit recommendation) to an index row;
  * the id is Vantage's token, which the connector carries verbatim as `id`. Null when it has none.
@@ -186,15 +181,16 @@ export function mapVantageRecommendationToItem(
   if (row === undefined) {
     return null;
   }
-  const token = textOrNull(row, "id");
+  const token = nonEmptyStringOrNull(row, "id");
   if (token === null) {
     return null;
   }
-  const type = textOrNull(row, "type");
-  const title = (textOrNull(row, "description") ?? type ?? "Vantage recommendation").slice(
-    0,
-    TITLE_MAX,
-  );
+  const type = nonEmptyStringOrNull(row, "type");
+  const title = (
+    nonEmptyStringOrNull(row, "description") ??
+    type ??
+    "Vantage recommendation"
+  ).slice(0, TITLE_MAX);
   const createdAtMs = parseIsoMs(row["createdAt"]);
   const resources = row["resourcesAffected"];
   const saving = asRecord(row["saving"]);
@@ -210,16 +206,16 @@ export function mapVantageRecommendationToItem(
     modifiedAt: createdAtMs ?? ctx.syncedAt,
     metadata: {
       recommendationType: type,
-      category: textOrNull(row, "category"),
-      provider: textOrNull(row, "provider"),
-      cloudService: textOrNull(row, "service"),
-      providerAccountId: textOrNull(row, "accountId"),
+      category: nonEmptyStringOrNull(row, "category"),
+      provider: nonEmptyStringOrNull(row, "provider"),
+      cloudService: nonEmptyStringOrNull(row, "service"),
+      providerAccountId: nonEmptyStringOrNull(row, "accountId"),
       estimatedMonthlySavings: monthly,
-      currency: saving === undefined ? null : textOrNull(saving, "currency"),
+      currency: saving === undefined ? null : nonEmptyStringOrNull(saving, "currency"),
       resourcesAffected:
         typeof resources === "number" && Number.isFinite(resources) ? resources : null,
       createdAtMs,
-      documentationUrl: textOrNull(row, "documentationUrl"),
+      documentationUrl: nonEmptyStringOrNull(row, "documentationUrl"),
     },
     syncedAt: ctx.syncedAt,
   };

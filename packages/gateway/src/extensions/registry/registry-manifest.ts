@@ -3,12 +3,12 @@
  * shared by `install-from-registry.ts` and the update path so an install and an update can never
  * disagree about what a registry manifest must satisfy.
  */
-import { createHash } from "node:crypto";
 import {
   RegistryError,
   type RegistryExtensionEntry,
   type RegistryVersionEntry,
 } from "@nimbus-dev/registry-format";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../../util/timing-safe-compare.ts";
 import { type ExtensionManifest, parseExtensionManifestForRegistry } from "../manifest.ts";
 import { decodeBase64, verifyManifestSignature } from "../verify-signature.ts";
@@ -16,10 +16,6 @@ import { fetchRegistryBytes, type RegistryFetchDeps } from "./registry-fetch.ts"
 
 /** A registry manifest is a small JSON document; anything larger is refused. */
 export const MAX_REGISTRY_MANIFEST_BYTES = 64 * 1024;
-
-export function sha256Hex(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
 
 export function registryHashMismatch(what: string, id: string, version: string): RegistryError {
   return new RegistryError(

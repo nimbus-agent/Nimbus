@@ -17,10 +17,6 @@ export function verifyBinarySignature(
   }
 }
 
-export function sha256Hex(binary: Uint8Array): string {
-  return createHash("sha256").update(binary).digest("hex");
-}
-
 export function verifyManifestEnvelope(input: {
   version: string;
   target: string;

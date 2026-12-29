@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-
+import { sha256Hex } from "../util/sha256-hex.ts";
 import { sha256HexEqualConstantTime } from "../util/timing-safe-compare.ts";
 import {
   extensionEntryRelPath,
@@ -18,10 +17,6 @@ import {
 export interface ExtensionPackageHashes {
   manifestHash: string;
   entryHash: string;
-}
-
-function sha256Hex(bytes: Buffer): string {
-  return createHash("sha256").update(bytes).digest("hex");
 }
 
 /** Hashes the manifest and entry file of the package rooted at `dir`; throws `package_hash_unreadable`. */

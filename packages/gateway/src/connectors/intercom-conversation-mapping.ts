@@ -1,3 +1,4 @@
+import { textWithoutTags } from "../string/html-plain-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { secondsToMs } from "./stripe-invoice-mapping.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -7,16 +8,6 @@ export interface IntercomMappingContext {
 }
 
 export type IntercomMappedRow = MappedRow<"intercom", "conversation">;
-
-export function stripHtml(raw: unknown): string {
-  if (typeof raw !== "string") {
-    return "";
-  }
-  return raw
-    .replace(/<[^<>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function conversationId(row: Record<string, unknown>): string | null {
   const num = numberField(row, "id");
@@ -118,7 +109,7 @@ export function mapIntercomConversationToItem(
   const trimmedSubject = sourceSubject === null ? "" : sourceSubject.trim();
   const title = trimmedSubject === "" ? `Conversation ${id}` : trimmedSubject;
 
-  const strippedBody = stripHtml(sourceBodyHtml);
+  const strippedBody = textWithoutTags(sourceBodyHtml);
   const stateOrTitle = state !== null && state !== "" ? state : title;
   const bodyPreview = strippedBody === "" ? stateOrTitle : strippedBody;
 

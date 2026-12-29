@@ -1,3 +1,4 @@
+import { textWithoutTags } from "../string/html-plain-text.ts";
 import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -7,16 +8,6 @@ export interface StackOverflowMappingContext {
 }
 
 export type StackOverflowMappedRow = MappedRow<"stackoverflow", "question">;
-
-function stripHtml(raw: unknown): string {
-  if (typeof raw !== "string") {
-    return "";
-  }
-  return raw
-    .replace(/<[^<>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 export function tagNames(raw: unknown): string[] {
   if (!Array.isArray(raw)) {
@@ -99,7 +90,7 @@ export function mapStackOverflowQuestionToItem(
   const trimmedTitle = rawTitle === null ? "" : rawTitle.trim();
   const title = trimmedTitle === "" ? `Question ${id}` : trimmedTitle;
 
-  const strippedBody = stripHtml(bodyHtml);
+  const strippedBody = textWithoutTags(bodyHtml);
   const tagSummary = tags.join(", ");
   const bodyPreview = deriveStackOverflowBodyPreview({
     strippedBody,

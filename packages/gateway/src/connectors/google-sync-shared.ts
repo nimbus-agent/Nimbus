@@ -1,11 +1,8 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
 import { googleQuotaWaitMs } from "./google-quota.ts";
 import { asUnknownObjectRecord } from "./json-unknown.ts";
-
-function truncate(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max)}…` : text;
-}
 
 export function formatGoogleHttpError(status: number, bodyText: string, service: string): string {
   const base = `${service} sync failed: ${String(status)}`;
@@ -18,20 +15,20 @@ export function formatGoogleHttpError(status: number, bodyText: string, service:
       return base;
     }
     const oneLine = trimmed.replaceAll(/\s+/g, " ");
-    return `${base} — ${truncate(oneLine, 160)}`;
+    return `${base} — ${cutWithEllipsis(oneLine, 160)}`;
   }
   const top = asUnknownObjectRecord(parsed);
   const errObj = top["error"];
   if (typeof errObj !== "object" || errObj === null || Array.isArray(errObj)) {
     const oneLine = trimmed.replaceAll(/\s+/g, " ");
     if (oneLine === "") return base;
-    return `${base} — ${truncate(oneLine, 160)}`;
+    return `${base} — ${cutWithEllipsis(oneLine, 160)}`;
   }
   const er = errObj as Record<string, unknown>;
   const msg = er["message"];
   if (typeof msg === "string" && msg.trim() !== "") {
     const oneLine = msg.trim().replaceAll(/\s+/g, " ");
-    return `${base} — ${truncate(oneLine, 240)}`;
+    return `${base} — ${cutWithEllipsis(oneLine, 240)}`;
   }
   return base;
 }

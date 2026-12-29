@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
+import { sha256Hex } from "../util/sha256-hex.ts";
 import type { BriefRun, Report } from "./brief-types.ts";
 
 /** Leaves headroom under RAW_META_MAX_BYTES (64 KB) for the non-report metadata fields. */
@@ -16,10 +16,6 @@ export class ReportTooLargeError extends Error {
     super("report exceeds the item metadata ceiling");
     this.name = "ReportTooLargeError";
   }
-}
-
-function sha256(s: string): string {
-  return createHash("sha256").update(s).digest("hex");
 }
 
 /**
@@ -96,7 +92,7 @@ export function saveBriefReport(
   }
 
   const briefFingerprint = `${run.brief} ${run.createdAtMs}`;
-  const externalId = `brief:${sha256(briefFingerprint)}`;
+  const externalId = `brief:${sha256Hex(briefFingerprint)}`;
   const itemId = itemPrimaryKey("nimbus", externalId);
 
   upsertIndexedItem(db, {

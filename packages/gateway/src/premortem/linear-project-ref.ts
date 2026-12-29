@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 
 /**
  * Resolves what the user typed after `linear:` to ONE indexed Linear project row.
@@ -58,10 +59,6 @@ function isUrl(raw: string): boolean {
   return /^https?:\/\//i.test(raw);
 }
 
-function stripTrailingSlash(url: string): string {
-  return url.endsWith("/") ? url.slice(0, -1) : url;
-}
-
 function matchRung(rows: readonly ProjectRow[], key: string): ProjectRow[] {
   const byUuid = rows.filter((r) => r.external_id === key);
   if (byUuid.length > 0) {
@@ -81,8 +78,8 @@ function matchRung(rows: readonly ProjectRow[], key: string): ProjectRow[] {
     if (viaUrlSlug.length > 0) {
       return viaUrlSlug;
     }
-    const canonical = stripTrailingSlash(key);
-    const viaUrl = rows.filter((r) => r.url !== null && stripTrailingSlash(r.url) === canonical);
+    const canonical = trimTrailingSlash(key);
+    const viaUrl = rows.filter((r) => r.url !== null && trimTrailingSlash(r.url) === canonical);
     if (viaUrl.length > 0) {
       return viaUrl;
     }

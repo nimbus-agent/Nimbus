@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { NimbusFilesystemRootToml } from "../../config/filesystem-toml.ts";
-import { escapeLikeWildcards, SYMBOL_NAME_RANK_SQL } from "./match-token.ts";
+import { escapeLikeLiteral } from "../../index/like-pattern.ts";
+import { SYMBOL_NAME_RANK_SQL } from "./match-token.ts";
 import type { WhyRefInput, WhySubject } from "./why-types.ts";
 
 const LINE_SUFFIX_RE = /^(.+):(\d+)$/;
@@ -83,7 +84,7 @@ function lookupSymbol(
         ORDER BY ${SYMBOL_NAME_RANK_SQL}, length(e.label) ASC, e.id ASC
         LIMIT 1`,
     )
-    .get(token, escapeLikeWildcards(token)) as {
+    .get(token, escapeLikeLiteral(token)) as {
     file?: string;
     repo_root?: string;
     name?: string;

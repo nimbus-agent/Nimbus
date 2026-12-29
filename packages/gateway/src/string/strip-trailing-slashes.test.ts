@@ -4,6 +4,7 @@ import {
   dropEdgeSlashes,
   dropTrailingSlashes,
   stripTrailingSlashes,
+  trimTrailingSlash,
 } from "./strip-trailing-slashes.ts";
 
 describe("dropTrailingSlashes", () => {
@@ -40,4 +41,8 @@ describe("stripTrailingSlashes", () => {
   test("trims whitespace as well", () => {
     expect(stripTrailingSlashes(" https://x/// ")).toBe("https://x");
   });
+});
+
+test("trimTrailingSlash takes one slash, never more", () => {
+  expect(["a/", "a//", "a", "/"].map(trimTrailingSlash)).toEqual(["a", "a/", "a", ""]);
 });

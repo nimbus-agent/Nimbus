@@ -1,4 +1,5 @@
 import type { IndexSearchQuery } from "../index/local-index.ts";
+import { clampedInt } from "../util/clamped-int.ts";
 
 const MAX_TOOL_STRING_LEN = 2000;
 
@@ -9,13 +10,6 @@ export function clipToolString(s: string, max = MAX_TOOL_STRING_LEN): string {
 /** A model-supplied string argument, trimmed and clipped; `undefined` when absent or blank. */
 function clippedString(value: unknown): string | undefined {
   return typeof value === "string" ? clipToolString(value.trim()) || undefined : undefined;
-}
-
-/** A model-supplied integer argument clamped to `[min, max]`; `fallback` when not a finite number. */
-function clampedInt(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, Math.floor(value)))
-    : fallback;
 }
 
 /** What `searchLocalIndex` takes from the model's arguments: the query and its two knobs. */

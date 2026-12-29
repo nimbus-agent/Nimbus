@@ -1,6 +1,7 @@
+import { cutWithEllipsis } from "../string/cut-text.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
-import { BODY_MAX, clamp, parseTimestampMs, TITLE_MAX } from "./warehouse-mapping-primitives.ts";
+import { BODY_MAX, parseTimestampMs, TITLE_MAX } from "./warehouse-mapping-primitives.ts";
 
 export interface AthenaMappingContext {
   readonly catalog: string;
@@ -66,11 +67,11 @@ export function mapAthenaTableToItem(
   const lastAccessTime = parseTimestampMs(row["LastAccessTime"]);
 
   const qualified = `${ctx.database}.${tableName}`;
-  const title = clamp(qualified, TITLE_MAX);
+  const title = cutWithEllipsis(qualified, TITLE_MAX);
 
   const columnSummary =
     columns.length > 0 ? columns.map((c) => `${c.name}:${c.type}`).join(", ") : "";
-  const bodyPreview = clamp(columnSummary === "" ? qualified : columnSummary, BODY_MAX);
+  const bodyPreview = cutWithEllipsis(columnSummary === "" ? qualified : columnSummary, BODY_MAX);
 
   const modifiedAt = lastAccessTime ?? createTime ?? ctx.syncedAt;
 

@@ -6,6 +6,7 @@
 // does not name) never reaches an item. Only `Status: "FAIL"` misconfigurations become items.
 import { createHash } from "node:crypto";
 import { isRecord, ownValue } from "../../util/json-object.ts";
+import { pickWholeNumber } from "../_lib/field-helpers.ts";
 
 export const TRIVY_ITEM_TYPE = "finding";
 export const TRIVY_TITLE_MAX = 200;
@@ -50,11 +51,6 @@ type Obj = Record<string, unknown>;
 function str(v: unknown, max = FIELD_MAX): string | null {
   if (typeof v !== "string" || v === "") return null;
   return v.length > max ? v.slice(0, max) : v;
-}
-
-/** A non-negative integer line number, or null. */
-function line(v: unknown): number | null {
-  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null;
 }
 
 function strings(v: unknown): string[] {
@@ -129,7 +125,7 @@ function misconfiguration(ctx: ResultContext, m: unknown): TrivyFinding | null |
   const cause = ownValue(m, "CauseMetadata");
   const c: Obj = isRecord(cause) ? cause : {};
   const resource = str(ownValue(c, "Resource"));
-  const startLine = line(ownValue(c, "StartLine"));
+  const startLine = pickWholeNumber(ownValue(c, "StartLine"));
   return {
     externalId: idOf(["misconfig", ctx.repo.path, ctx.target, id, resource ?? "", startLine]),
     title: capTitle(`${id} in ${ctx.target}`),
@@ -138,7 +134,7 @@ function misconfiguration(ctx: ResultContext, m: unknown): TrivyFinding | null |
       misconfig_id: id,
       resource,
       start_line: startLine,
-      end_line: line(ownValue(c, "EndLine")),
+      end_line: pickWholeNumber(ownValue(c, "EndLine")),
       severity: str(ownValue(m, "Severity")),
       primary_url: str(ownValue(m, "PrimaryURL")),
       resolution: str(ownValue(m, "Resolution"), TRIVY_RESOLUTION_MAX),

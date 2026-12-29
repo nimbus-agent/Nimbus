@@ -1,4 +1,4 @@
-import { parseIsoMs } from "./_lib/field-helpers.ts";
+import { firstNonEmpty, parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -7,23 +7,6 @@ export interface NetlifyMappingContext {
 }
 
 export type NetlifyMappedRow = MappedRow<"netlify", "site">;
-
-export function siteUrl(
-  adminUrl: string | null,
-  sslUrl: string | null,
-  url: string | null,
-): string | null {
-  if (adminUrl !== null && adminUrl !== "") {
-    return adminUrl;
-  }
-  if (sslUrl !== null && sslUrl !== "") {
-    return sslUrl;
-  }
-  if (url !== null && url !== "") {
-    return url;
-  }
-  return null;
-}
 
 export function mapNetlifySiteToItem(
   raw: unknown,
@@ -60,7 +43,7 @@ export function mapNetlifySiteToItem(
   const deployTitle = stringField(deploy, "title") ?? null;
   const deployUrl = stringField(deploy, "deploy_ssl_url") ?? null;
 
-  const canonicalUrl = siteUrl(adminUrl, sslUrl, url);
+  const canonicalUrl = firstNonEmpty(adminUrl, sslUrl, url);
   const title = name !== null && name !== "" ? name : `Site ${id}`;
   const bodyPreview = deployTitle ?? "";
   const modifiedAt = updatedAt ?? createdAt ?? ctx.syncedAt;

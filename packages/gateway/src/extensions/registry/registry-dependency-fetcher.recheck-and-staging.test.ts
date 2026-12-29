@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { RegistryError } from "@nimbus-dev/registry-format";
+import { sha256Hex } from "../../util/sha256-hex.ts";
 import { OfflineDependencyResolutionError } from "../dependency-errors.ts";
 import {
   buildMultiExtensionRegistry,
@@ -10,7 +11,6 @@ import {
 import { BUILTIN_REGISTRY_NAME } from "./builtin-registry.ts";
 import { installFromRegistry } from "./install-from-registry.ts";
 import type { RegistryDependencyResolver } from "./registry-dependency-fetcher.ts";
-import { sha256Hex } from "./registry-manifest.ts";
 import {
   ONE,
   ROOT_ID,

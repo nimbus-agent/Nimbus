@@ -1,5 +1,6 @@
 // `nimbus supply-chain <target>`. No model rewrites it; the sections are reserved all the same (I31).
 
+import { counted } from "../../../string/counted.ts";
 import { supplyChainDisclosures } from "../supply-chain-disclosures.ts";
 import type {
   ChangeRow,
@@ -12,14 +13,12 @@ import type {
   SuspectUpgrade,
 } from "../supply-chain-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { renderGaps, renderLatency, reserved } from "./_shared.ts";
 
 export const SUPPLY_CHANGES_HEADING = "## Dependency changes";
 export const SUPPLY_FILES_HEADING = "## Release files";
 export const SUPPLY_PROVENANCE_HEADING = "## Who built the dependencies";
 export const SUPPLY_LICENSES_HEADING = "## Licenses";
-
-const counted = (n: number, noun: string): string => `${String(n)} ${plural(n, noun)}`;
 
 function more(list: Cut<unknown>): string[] {
   const left = list.total - list.rows.length;

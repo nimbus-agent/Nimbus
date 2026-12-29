@@ -12,11 +12,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { errorText } from "../util/error-text.ts";
-
-function stripComment(line: string): string {
-  const hash = line.indexOf("#");
-  return hash < 0 ? line : line.slice(0, hash);
-}
+import { stripTomlComment } from "./strip-toml-comment.ts";
 
 function formatTomlScalar(value: string): string {
   const t = value.trim();
@@ -138,7 +134,7 @@ export function writeUtf8FileAtomicReplace(
 
 function findSectionHeaderLine(lines: readonly string[], header: string): number {
   for (let i = 0; i < lines.length; i++) {
-    if (stripComment(lines[i] ?? "").trim() === header) return i;
+    if (stripTomlComment(lines[i] ?? "").trim() === header) return i;
   }
   return -1;
 }
@@ -149,7 +145,7 @@ function findSectionEndLine(
   header: string,
 ): number {
   for (let j = sectionStart + 1; j < lines.length; j++) {
-    const t = stripComment(lines[j] ?? "").trim();
+    const t = stripTomlComment(lines[j] ?? "").trim();
     if (t.startsWith("[") && t.endsWith("]") && t !== header) return j;
   }
   return lines.length;
@@ -164,7 +160,7 @@ function tryReplaceKeyInSection(
 ): { lines: string[]; replaced: boolean } {
   const newLines = [...lines];
   for (let j = sectionStart + 1; j < sectionEnd; j++) {
-    const t = stripComment(lines[j] ?? "").trim();
+    const t = stripTomlComment(lines[j] ?? "").trim();
     const eq = t.indexOf("=");
     if (eq > 0 && t.slice(0, eq).trim() === key) {
       newLines[j] = `${key} = ${formattedValue}`;

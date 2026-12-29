@@ -1,6 +1,7 @@
 // `nimbus incident security <id>`. No model rewords it (I73 (f)). `## Summary` names no account and no address; the
 // other sections are reserved (I31).
 
+import { counted } from "../../../string/counted.ts";
 import { utcDay, utcMinute } from "../../../util/utc-text.ts";
 import {
   INCIDENT_SOURCE_LABELS,
@@ -15,7 +16,7 @@ import type {
   SignInEventRow,
 } from "../security-incident-types.ts";
 import type { RenderOpts } from "./_shared.ts";
-import { plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { renderGaps, renderLatency, reserved } from "./_shared.ts";
 
 export const SECURITY_INCIDENT_HEADINGS = {
   indicators: "## Indicators",
@@ -28,8 +29,6 @@ export const SECURITY_INCIDENT_HEADINGS = {
   commands: "## Commands",
   coverage: "## Coverage",
 } as const;
-
-const count = (n: number, one: string): string => `${String(n)} ${plural(n, one)}`;
 
 /** The rows, then how many are not shown. */
 function lines<T>(list: Listed<T>, line: (row: T) => string): string[] {
@@ -50,7 +49,7 @@ const KIND_LABELS = { ip: "address", url: "URL", sha256: "SHA-256" } as const;
 
 const indicatorLine = (r: IndicatorRow): string => {
   const seen = r.seenIn.map((s) => INCIDENT_SOURCE_LABELS[s]).join(", ");
-  return `- \`${defanged(r)}\`: ${KIND_LABELS[r.kind]}, seen ${count(r.count, "time")} in ${seen}`;
+  return `- \`${defanged(r)}\`: ${KIND_LABELS[r.kind]}, seen ${counted(r.count, "time")} in ${seen}`;
 };
 
 function indicators(b: SecurityIncidentBrief): string[] {
@@ -152,7 +151,7 @@ function deploys(b: SecurityIncidentBrief): string[] {
   }
   if (b.deploys.total === 0) {
     return [
-      `${count(b.deployCheck.deployments, "deployment")} indexed in the window, with no open critical or high finding indexed for the services' repositories. ${scanners(b)}`,
+      `${counted(b.deployCheck.deployments, "deployment")} indexed in the window, with no open critical or high finding indexed for the services' repositories. ${scanners(b)}`,
     ];
   }
   return [
@@ -173,7 +172,7 @@ function runbooks(b: SecurityIncidentBrief): string[] {
     refused === 0
       ? []
       : [
-          `${count(refused, "runbook file")} could not be read; \`nimbus incident runbook <id>\` names each.`,
+          `${counted(refused, "runbook file")} could not be read; \`nimbus incident runbook <id>\` names each.`,
         ];
   if (b.record === null) {
     return [
@@ -199,7 +198,7 @@ const commands = (b: SecurityIncidentBrief): string[] =>
         ...(b.accountsNotNamed === 0
           ? []
           : [
-              `- ${count(b.accountsNotNamed, "more account")} in the related sign-in events, not named here`,
+              `- ${counted(b.accountsNotNamed, "more account")} in the related sign-in events, not named here`,
             ]),
       ];
 
@@ -244,11 +243,11 @@ function summary(b: SecurityIncidentBrief): string {
   const end = source === "okta" ? "" : ended;
   const aside = about === "" ? "" : ` (${about})`;
   const found = [
-    count(b.indicators.total, "indicator"),
-    count(b.signInEvents.total, "related sign-in event"),
-    count(b.services.total, "affected service"),
-    count(b.exposed.total, "exposed endpoint"),
-    `${count(b.deploys.total, "recent deploy")} with open vulnerabilities`,
+    counted(b.indicators.total, "indicator"),
+    counted(b.signInEvents.total, "related sign-in event"),
+    counted(b.services.total, "affected service"),
+    counted(b.exposed.total, "exposed endpoint"),
+    `${counted(b.deploys.total, "recent deploy")} with open vulnerabilities`,
   ];
   return [
     "## Summary",

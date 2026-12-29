@@ -1,6 +1,6 @@
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { runSinglePassPaginatedSync } from "./_lib/paginated-sync.ts";
 import { basicAuthHeader } from "./basic-auth.ts";
 import { pass1CursorFor } from "./nimbus-json-cursor.ts";

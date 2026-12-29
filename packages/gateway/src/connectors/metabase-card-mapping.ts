@@ -1,5 +1,6 @@
 import { BODY_MAX_PROSE } from "../index/body-caps.ts";
-import { parseIsoMs, trimTrailingSlash } from "./_lib/field-helpers.ts";
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
+import { parseIsoMs } from "./_lib/field-helpers.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { collectionIdKey, type MetabaseMappingContext } from "./metabase-dashboard-mapping.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";

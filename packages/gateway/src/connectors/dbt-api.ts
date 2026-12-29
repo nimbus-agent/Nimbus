@@ -1,6 +1,6 @@
+import { trimTrailingSlash } from "../string/strip-trailing-slashes.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
-import { trimTrailingSlash } from "./_lib/field-helpers.ts";
 import { asRecord } from "./unknown-record.ts";
 
 export const DBT_SERVICE_ID = "dbt";
