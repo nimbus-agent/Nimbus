@@ -12,8 +12,8 @@ import { formatStoredItem, type LocalContextItem } from "./context-item.ts";
 const MAX_NAMES = 8;
 
 /** Also at the end of an address (`/browse/SHOP-20`). */
-const TRACKER_KEY = /(?<![\w-])([a-z][a-z0-9_]*-\d+)(?![\w-])/gi;
-const FORGE_ITEM = /(?<![\w/.-])([\w.-]+(?:\/[\w.-]+)+)([#!])(\d+)(?!\w)/g;
+const TRACKER_KEY = /(?<![\w-])[a-z][a-z0-9_]*-\d+(?![\w-])/gi;
+const FORGE_ITEM = /(?<![\w/.-])[\w.-]+(?:\/[\w.-]+)+[#!]\d+(?!\w)/g;
 
 export type NamedItem = {
   readonly name: string;
@@ -30,22 +30,22 @@ function idsNamed(asked: string): Map<string, string> {
     names.add(name);
     for (const id of stored) ids.set(id, name);
   };
-  for (const m of question.matchAll(TRACKER_KEY)) {
-    const key = (m[1] ?? "").toUpperCase();
+  for (const [match] of question.matchAll(TRACKER_KEY)) {
+    const key = match.toUpperCase();
     add(
       key,
       STATUS_CATEGORY_TRACKERS.map((t) => `${t.service}:${key}`),
     );
   }
-  for (const [name, repo = "", sign = "", number = ""] of question.matchAll(FORGE_ITEM)) {
+  for (const [name] of question.matchAll(FORGE_ITEM)) {
     add(
       name,
-      sign === "#"
-        ? ["github", "gitlab", "bitbucket"].flatMap((service) => [
-            `${service}:${repo}#${number}`,
-            `${service}:${repo}#issue-${number}`,
-          ])
-        : [`gitlab:${repo}!${number}`],
+      name.includes("!")
+        ? [`gitlab:${name}`]
+        : ["github", "gitlab", "bitbucket"].flatMap((service) => [
+            `${service}:${name}`,
+            `${service}:${name.replace("#", "#issue-")}`,
+          ]),
     );
   }
   return ids;
