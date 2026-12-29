@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798531891443,
+  "lastUpdate": 1798532540143,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "324c1cf09471094bf85dc1d2a968c63ec1d96451",
-          "message": "fix(gateway): pin @nimbus-dev/connectors 0.17.3 (Vantage cost list without a report token) (#2160)\n\nPins `@nimbus-dev/connectors` 0.17.3\n(nimbus-agent/nimbus-mcp-servers#101, released in #102).\n\nWhat changes for a user: with only `vantage.api_token` set (no\n`vantage.cost_report_token`), the Vantage cost sync no longer fails with\nVantage's 400 `cost_report_token, filter are missing`. The connector now\nsends the filter `()`. On one live account, that filter returned all of\nthe account's costs, the same 84 rows as its All Resources report. With\na cost report token set, nothing changes.\n\n- No gateway code change, migration, invariant, HITL type, egress class\nor IPC method.\n- Docs: CHANGELOG entry. `docs/cli-reference.md` now calls\n`vantage.cost_report_token` optional (#2153 had said to set it). The\nroadmap row was already closed in #2153. Architecture, CLAUDE.md and\nGEMINI.md are unaffected.\n- Stated bound: verified against one live account with a single\nprovider.\n- Verification: the Vantage tests pass (54) and `preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-11-25T23:19:22Z",
-          "tree_id": "078624baf808ecfd6d25ba95f5d0a7f5b04d4d11",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/324c1cf09471094bf85dc1d2a968c63ec1d96451"
-        },
-        "date": 1795649247599,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 195.81554030000007,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 195.6142883000015,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 248.19961304999634,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e8e2498f5d71ba6e28ad83355a86ada69fe14d0b",
+          "message": "docs(changelog): collect entries (#2844)\n\nMoves the entries in docs/changelog.d/ into docs/CHANGELOG.md.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-29T08:04:17Z",
+          "tree_id": "6445134e3e156dc5e8c6e27cda02582b9b59bd1c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e8e2498f5d71ba6e28ad83355a86ada69fe14d0b"
+        },
+        "date": 1798532532446,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 292.7903402499989,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 295.48552184999426,
             "unit": "ms"
           }
         ]
