@@ -44,3 +44,21 @@ describe("rebody report: pending depth before and after", () => {
     expect(pendingLines()).toEqual(["pending bodies: none."]);
   });
 });
+
+describe("rebody report: cannotImprove service:type prefix lookup", () => {
+  test("qualifies a service:type entry when its service prefix has pending metadata", () => {
+    printRebodySummaryText({
+      jobId: "j",
+      durationMs: 5,
+      dryRun: true,
+      pending: { figma: 2, outlook: 3 },
+      pendingMeta: { outlook: 1 },
+      cannotImprove: ["figma", "outlook:event"],
+    });
+    expect(out.stdout).toMatch(/^cannot improve: figma — /m);
+    expect(out.stdout).not.toMatch(/^cannot improve:.*outlook:event/m);
+    expect(out.stdout).toMatch(
+      /^outlook:event — .*do not yet index full bodies.*pending metadata to recover/m,
+    );
+  });
+});

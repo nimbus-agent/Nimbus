@@ -39,22 +39,39 @@ describe("dispatchIndexRebodyRpc", () => {
     expect(events.find((e) => e.method === "index.rebodyProgress")).toBeUndefined();
   });
 
-  test("dry run flags a cannot-improve service before any walk is paid for", async () => {
+  test("dry run flags whole cannot-improve services and per-type unrecoverable rows before any walk", async () => {
     const { ctx, db, events } = freshCtx();
-    seedIncomplete(db, "figma", "1");
-    seedIncomplete(db, "zoom", "1");
-    seedIncomplete(db, "slack", "1");
+    seedIncomplete(db, "figma", "1", "file");
+    seedIncomplete(db, "zoom", "1", "meeting");
+    seedIncomplete(db, "slack", "1", "message");
 
     await dispatchIndexRebodyRpc("index.rebody", { dryRun: true }, ctx);
     await new Promise((r) => setTimeout(r, 50));
 
     const done = events.find((e) => e.method === "index.rebodyDone");
     const payload = done?.params as Record<string, unknown> | undefined;
-    expect(payload?.["cannotImprove"]).toEqual(["figma", "zoom"]);
+    expect(payload?.["cannotImprove"]).toEqual(["figma", "zoom:meeting"]);
   });
 
-  test("dry run flags a service merely ABSENT from REBODY_IMPROVABLE_SERVICES, not only the pre-inversion hardcoded three", async () => {
-    // "brand-new-saas" is not in REBODY_IMPROVABLE_SERVICES — under the inverted,
+  test("dry run names outlook:event and jira:alert (not outlook/jira) and omits firehydrant", async () => {
+    const { ctx, db, events } = freshCtx();
+    seedIncomplete(db, "outlook", "1", "event");
+    seedIncomplete(db, "outlook", "2", "email");
+    seedIncomplete(db, "jira", "1", "alert");
+    seedIncomplete(db, "jira", "2", "issue");
+    seedIncomplete(db, "firehydrant", "1", "response_incident");
+
+    await dispatchIndexRebodyRpc("index.rebody", { dryRun: true }, ctx);
+    await new Promise((r) => setTimeout(r, 50));
+
+    const done = events.find((e) => e.method === "index.rebodyDone");
+    const payload = done?.params as Record<string, unknown> | undefined;
+    expect(payload?.["pending"]).toEqual({ firehydrant: 1, jira: 2, outlook: 2 });
+    expect(payload?.["cannotImprove"]).toEqual(["jira:alert", "outlook:event"]);
+  });
+
+  test("dry run flags a service merely ABSENT from REBODY_IMPROVABLE_TYPES, not only the pre-inversion hardcoded three", async () => {
+    // "brand-new-saas" is not in REBODY_IMPROVABLE_TYPES — under the inverted,
     // correct-by-construction list it must still be reported as cannot-improve, with zero
     // maintenance action required.
     const { ctx, db, events } = freshCtx();

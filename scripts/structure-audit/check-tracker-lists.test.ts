@@ -31,7 +31,7 @@ const ALLOWED: Readonly<Record<string, { readonly lists: number; readonly why: s
   "ipc/connector-rpc-handlers/auth.ts": { lists: 1, why: "sign-in, per connector" },
   "ipc/index-rebody-rpc/eligibility.ts": {
     lists: 1,
-    why: "REBODY_IMPROVABLE_SERVICES: which connectors write a full body",
+    why: "REBODY_IMPROVABLE_TYPES: which connector item types write a full body",
   },
   "panic/panic-rotation-table.ts": { lists: 1, why: "every connector's credential" },
   "people/linker.ts": { lists: 1, why: "person handles" },

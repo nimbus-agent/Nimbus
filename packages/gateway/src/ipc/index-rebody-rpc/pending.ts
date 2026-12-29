@@ -21,6 +21,23 @@ export function computePendingByService(db: Database): Record<string, number> {
   return out;
 }
 
+/**
+ * Pending incomplete-body counts grouped by `service:type`, used to compute `cannotImprove` at
+ * item-type granularity while keeping the public `pending` summary grouped by service.
+ */
+export function computePendingByType(db: Database): Record<string, number> {
+  const rows = db
+    .query(
+      `SELECT service, type, COUNT(*) AS pending FROM item WHERE body_complete = 0 GROUP BY service, type`,
+    )
+    .all() as Array<{ service: string; type: string; pending: number }>;
+  const out: Record<string, number> = {};
+  for (const row of rows) {
+    out[`${row.service}:${row.type}`] = row.pending;
+  }
+  return out;
+}
+
 function metaTargetClause(t: RebodyMetaTarget): { sql: string; params: Array<string | number> } {
   return t.type === undefined
     ? {
