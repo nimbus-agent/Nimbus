@@ -39,6 +39,24 @@ describe("messages", () => {
     ]);
   });
 
+  test("a yes/no setting with another value, and never the value", () => {
+    const say = (setting: string): string =>
+      `${setting} takes true or false; what stands there is not read`;
+    expect(messages('[llm]\nenforce_air_gap = "yes"\n')).toEqual([say("[llm] enforce_air_gap")]);
+    expect(messages(`[llm]\nprefer_local = ${TOKEN}\n`)).toEqual([say("[llm] prefer_local")]);
+    expect(messages('[llm]\nprefer_local = "true"\n')).toEqual([say("[llm] prefer_local")]);
+    expect(messages("[llm.remote.openai]\nenabled = 1\n")).toEqual([
+      say("[llm.remote.openai] enabled"),
+    ]);
+    expect(messages("[[filesystem.roots]]\ngit_aware = on\n")).toEqual([
+      say("[[filesystem.roots]] git_aware"),
+    ]);
+  });
+
+  test("true and false are read in any case and beside a comment", () => {
+    expect(messages("[llm]\nprefer_local = True # yes\nenforce_air_gap=false\n")).toEqual([]);
+  });
+
   test("an unknown key in an array table keeps its brackets", () => {
     expect(messages("[[filesystem.roots]]\npaht = 1\n")).toEqual([
       '[[filesystem.roots]] has no setting "paht"; did you mean "path"?',

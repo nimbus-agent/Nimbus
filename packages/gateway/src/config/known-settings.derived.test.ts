@@ -290,14 +290,16 @@ describe("the whole list", () => {
           : entry.header.replaceAll("*", sample[entry.match]);
       const header = entry.array ? `[[${name}]]` : `[${name}]`;
       const keys = entry.keys === ANY_KEY ? ["my_own"] : entry.keys;
-      return [header, ...keys.map((key) => `${key} = "x"`)].join("\n");
+      return [header, ...keys.map((key) => `${key} = true`)].join("\n");
     }).join("\n");
     expect(unknownSettings(text)).toEqual([]);
   });
 
   test("every setting a pack may set is listed", () => {
     const text = [
-      ...[...PACK_SETTABLE_KEYS, ...PACK_SETTABLE_LISTS].map((s) => `[${s.section}]\n${s.key} = 1`),
+      ...[...PACK_SETTABLE_KEYS, ...PACK_SETTABLE_LISTS].map(
+        (s) => `[${s.section}]\n${s.key} = true`,
+      ),
       ...PACK_SETTABLE_ARRAYS.map((s) => `[[${s.header}]]`),
     ].join("\n");
     expect(unknownSettings(text)).toEqual([]);
