@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{LinkPaths, LinkSystem, Sig};
+use super::{LinkPaths, LinkSystem, Sig, StopError};
 
 /// The impossible pid every stop test uses (above any real `pid_max`).
 pub const PID: u32 = 2_147_483_640;
@@ -37,7 +37,7 @@ pub struct FakeSystem {
     /// `ps` results in order; the last one repeats.
     pub ps: RefCell<VecDeque<Result<String, String>>>,
     pub ps_calls: Cell<u32>,
-    pub stop_result: Result<(), String>,
+    pub stop_result: Result<(), StopError>,
     pub stops: Cell<u32>,
     /// `gateway.json`'s pid; [`PID`] by default, the pid the stop tests run.
     pub recorded_pid: Option<u32>,
@@ -89,7 +89,7 @@ impl FakeSystem {
 }
 
 impl LinkSystem for FakeSystem {
-    fn bundled_stop(&self) -> Result<(), String> {
+    fn bundled_stop(&self) -> Result<(), StopError> {
         self.stops.set(self.stops.get() + 1);
         self.stop_result.clone()
     }

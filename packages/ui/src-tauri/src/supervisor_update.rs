@@ -138,12 +138,11 @@ async fn stop_after_quit_flag(app: &AppHandle, stop: Event) -> Result<(), String
         .ok_or_else(|| "the supervisor is not running".to_string())?;
     let signal = h.update.clone();
     // A newer gateway gets no stop, so nothing else sets this before `Stopped`.
-    signal.ok.store(true, Ordering::SeqCst);
+    signal.set_failure(None);
     let done = signal.done.notified();
     h.send(stop)?;
     match tokio::time::timeout(UPDATE_STOP_DEADLINE, done).await {
-        Ok(()) if signal.ok.load(Ordering::SeqCst) => Ok(()),
-        Ok(()) => Err("nimbus stop failed, so the gateway may still be running".into()),
+        Ok(()) => signal.failure().map_or(Ok(()), Err),
         Err(_) => Err(format!(
             "the gateway did not stop within {} s",
             UPDATE_STOP_DEADLINE.as_secs()

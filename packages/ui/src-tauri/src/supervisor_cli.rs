@@ -17,11 +17,18 @@ use tokio::task::JoinHandle;
 /// How long the output reads may continue after the CLI exited.
 const READ_GRACE: Duration = Duration::from_secs(2);
 
-/// The outcome of one CLI run: whether it exited successfully, its combined output, and why it
-/// failed.
+/// The exit code of a `nimbus stop` the gateway refused, because an approved infrastructure change
+/// runs (`STOP_REFUSED_EXIT_CODE` in the CLI's `stop.ts`). The gateway goes on working.
+pub const STOP_REFUSED_CODE: i32 = 3;
+/// How the line of the CLI's refusal that names the change begins.
+const REFUSED_CHANGE: &str = "An approved change is running: ";
+
+/// The outcome of one CLI run: whether it exited successfully, its exit code (none when it was
+/// killed or did not run), its combined output, and why it failed.
 #[derive(Debug)]
 pub struct CliRun {
     pub ok: bool,
+    pub code: Option<i32>,
     pub output: String,
     pub detail: Option<String>,
 }
@@ -30,9 +37,29 @@ impl CliRun {
     pub fn failed(detail: String) -> Self {
         Self {
             ok: false,
+            code: None,
             output: String::new(),
             detail: Some(detail),
         }
+    }
+
+    /// For a `nimbus stop`: why the gateway may still run, in words for the owner; `None` when it
+    /// stopped.
+    pub fn stop_failure(&self) -> Option<String> {
+        if self.ok {
+            return None;
+        }
+        if self.code != Some(STOP_REFUSED_CODE) {
+            return Some("nimbus stop failed, so the gateway may still be running".into());
+        }
+        let change = self
+            .output
+            .lines()
+            .find_map(|l| l.trim().strip_prefix(REFUSED_CHANGE))
+            .map_or("an infrastructure change", |c| c.trim_end_matches('.'));
+        Some(format!(
+            "an approved change is still running ({change}); try again when it is done"
+        ))
     }
 }
 
@@ -100,11 +127,13 @@ pub async fn run_child(mut cmd: Command, limit: Duration) -> CliRun {
     match status {
         Ok(status) => CliRun {
             ok: status.success(),
+            code: status.code(),
             detail: (!status.success()).then(|| failure_detail(&output, &status.to_string())),
             output,
         },
         Err(e) => CliRun {
             ok: false,
+            code: None,
             output,
             detail: Some(e.to_string()),
         },
@@ -115,19 +144,19 @@ pub async fn run_child(mut cmd: Command, limit: Duration) -> CliRun {
 const BLOCKING_POLL: Duration = Duration::from_millis(50);
 
 /// Spawns `cmd` and blocks the calling thread for at most `limit` while it runs; a child still
-/// running then is killed and reaped. `Ok(true)` only for a successful exit. For the one caller
-/// that cannot await: the app's termination (`lib.rs`, `RunEvent::Exit`).
+/// running then is killed and reaped. `Ok` is how it exited. For the callers that cannot await:
+/// the app's termination (`lib.rs`, `RunEvent::Exit`) and the first-launch step.
 pub fn run_bounded_blocking(
     mut cmd: std::process::Command,
     limit: Duration,
-) -> Result<bool, String> {
+) -> Result<std::process::ExitStatus, String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("cannot run the CLI: {e}"))?;
     let deadline = std::time::Instant::now() + limit;
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(status.success()),
+            Ok(Some(status)) => return Ok(status),
             Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(BLOCKING_POLL),
             Ok(None) => {
                 let _ = child.kill();

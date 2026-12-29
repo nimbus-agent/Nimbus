@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { REFUSED_LINE, writeFakeCli } from "../install/windows/fake-cli.test-helpers.ts";
 import {
   createPsRunner,
   HELPER,
@@ -193,6 +194,68 @@ ConvertTo-Json -Compress -InputObject @(
     );
   });
 });
+
+describe.skipIf(skip || process.platform !== "win32")(
+  "nimbus-install-helper.ps1 and a gateway that refuses to stop",
+  () => {
+    test("nothing is force-stopped, and the message names the change", async () => {
+      const dir = join(ps.scratch, "refused");
+      mkdirSync(dir);
+      const gateway = join(dir, "nimbus-gateway.exe");
+      copyFileSync(
+        join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "PING.EXE"),
+        gateway,
+      );
+      await writeFakeCli(join(dir, "nimbus.exe"), 3, REFUSED_LINE);
+      const running = Bun.spawn([gateway, "-n", "120", "127.0.0.1"], {
+        stdout: "ignore",
+        stderr: "ignore",
+        windowsHide: true,
+      });
+      try {
+        const state = join(dir, "gateway.json");
+        writeFileSync(state, JSON.stringify({ pid: running.pid }));
+        const out = await ps.run(
+          [
+            "Write-NimbusLog",
+            "ConvertTo-NimbusExeBase",
+            "Test-NimbusWatchedProcess",
+            "Get-NimbusWatchedProcesses",
+            "Wait-NimbusWatchedExit",
+            "Read-NimbusGatewayState",
+            "Get-NimbusStatePid",
+            "Test-ShouldRunNimbusStop",
+            "Get-NimbusStopRefusalText",
+            "Assert-NoNimbusSurvivors",
+            "Stop-NimbusProcesses",
+          ],
+          `$script:NimbusLogPath = $null
+$said = 'no-throw'
+try { Stop-NimbusProcesses -WatchDirs @(${q(dir)}) -CliCandidates @(${q(join(dir, "nimbus.exe"))}) -GatewayStatePath ${q(state)} -GraceSec 1 -ForceSec 1 } catch { $said = $_.Exception.Message }
+ConvertTo-Json -Compress -InputObject @($said)`,
+        );
+        expect(out).toEqual([
+          `${REFUSED_LINE} The Nimbus app was closed, but Nimbus itself was not stopped and goes on with the change. Run this again when it is done.`,
+        ]);
+        expect(running.exitCode).toBeNull();
+      } finally {
+        running.kill();
+        await running.exited;
+      }
+    });
+
+    test("a refusal that names no change still says why", async () => {
+      const out = await ps.run(
+        ["Get-NimbusStopRefusalText"],
+        "ConvertTo-Json -Compress -InputObject @((Get-NimbusStopRefusalText @()), (Get-NimbusStopRefusalText @('x')))",
+      );
+      expect(out).toEqual([
+        expect.stringMatching(/^An approved infrastructure change is running\. /),
+        expect.stringMatching(/^An approved infrastructure change is running\. /),
+      ]);
+    });
+  },
+);
 
 describe.skipIf(skip)("nimbus-install-helper.ps1 file actions on temp dirs", () => {
   const REMOVE_FNS = ["Write-NimbusLog", "Get-NimbusScriptFileNames", "Remove-ScriptFiles"];

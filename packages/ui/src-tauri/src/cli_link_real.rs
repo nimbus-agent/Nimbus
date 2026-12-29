@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use super::{LinkSystem, Sig};
+use super::{LinkSystem, Sig, StopError};
 use crate::cli_link::{
     newest_version, parse_cli_version, parse_pkg_info_version, state_file_pid, utc_timestamp,
     PKG_RECEIPT_ID,
 };
 use crate::sidecar::{cli_std_command, BundledPaths, CliVerb};
-use crate::supervisor_cli::{run_bounded_blocking, run_bounded_output_blocking};
+use crate::supervisor_cli::{run_bounded_blocking, run_bounded_output_blocking, STOP_REFUSED_CODE};
 
 #[cfg(not(target_os = "linux"))]
 const PS: &str = "/bin/ps";
@@ -87,12 +87,22 @@ pub(crate) fn receipt_probe(run: Result<(bool, String), String>) -> ReceiptProbe
     }
 }
 
+/// What the exit code of the bundled `nimbus stop` says; `None` when a signal ended it.
+pub(crate) fn stop_result(code: Option<i32>) -> Result<(), StopError> {
+    match code {
+        Some(0) => Ok(()),
+        Some(STOP_REFUSED_CODE) => Err(StopError::Refused),
+        _ => Err(StopError::Failed(
+            "nimbus stop exited unsuccessfully".to_string(),
+        )),
+    }
+}
+
 impl LinkSystem for RealSystem {
-    fn bundled_stop(&self) -> Result<(), String> {
-        match run_bounded_blocking(cli_std_command(&self.bundled, CliVerb::Stop), STOP_LIMIT)? {
-            true => Ok(()),
-            false => Err("nimbus stop exited unsuccessfully".to_string()),
-        }
+    fn bundled_stop(&self) -> Result<(), StopError> {
+        let stop = cli_std_command(&self.bundled, CliVerb::Stop);
+        let status = run_bounded_blocking(stop, STOP_LIMIT).map_err(StopError::Failed)?;
+        stop_result(status.code())
     }
 
     fn recorded_gateway_pid(&self) -> Option<u32> {

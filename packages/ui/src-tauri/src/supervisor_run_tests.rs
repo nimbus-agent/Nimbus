@@ -25,6 +25,20 @@ fn version_from_reply_needs_a_string_version() {
     );
 }
 
+/// An update's stop reads what the runner recorded last, and a new one starts without a failure.
+#[test]
+fn the_update_signal_keeps_the_last_failure() {
+    let signal = UpdateStopSignal::default();
+    assert_eq!(signal.failure(), None);
+    signal.set_failure(Some("an approved change is still running".into()));
+    assert_eq!(
+        signal.failure().as_deref(),
+        Some("an approved change is still running")
+    );
+    signal.set_failure(None);
+    assert_eq!(signal.failure(), None);
+}
+
 #[test]
 fn only_the_first_quit_proceeds() {
     let life = Mutex::new(Life::default());

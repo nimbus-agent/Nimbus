@@ -4,6 +4,8 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { REFUSED_LINE, writeFakeCli } from "./fake-cli.test-helpers.ts";
+
 // uninstall.ps1 must run on the stock Windows PowerShell 5.1 (`powershell.exe`), which is what a
 // clean Windows machine has. Every run gets a TEMP LOCALAPPDATA/APPDATA, so the install dir it
 // works on is never the real one, and the real User PATH is checked unchanged after each run.
@@ -205,6 +207,27 @@ describe.skipIf(skip)("uninstall.ps1 on Windows PowerShell 5.1", () => {
       expect(r.stdout).toContain("Stopping 1 running Nimbus process(es)");
       expect(await isAlive(ours)).toBe(false);
       expect(existsSync(join(binDir, "nimbus-gateway.exe"))).toBe(false);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "a gateway that refuses to stop keeps running, and nothing is removed",
+    async () => {
+      const ours = startFakeProcess(join(binDir, "nimbus-gateway.exe"));
+      spawned.push(ours);
+      await writeFakeCli(join(binDir, "nimbus.exe"), 3, REFUSED_LINE);
+      const state = join(root, "Local", "Nimbus", "data", "gateway.json");
+      writeFileSync(state, JSON.stringify({ pid: ours.pid, socketPath: "x" }));
+      const r = await runUninstall(root);
+      expect(r.code).not.toBe(0);
+      // PowerShell wraps the message at the width of its window.
+      const said = r.stderr.replace(/\s+/g, " ");
+      expect(said).toContain(`Nimbus was not uninstalled. ${REFUSED_LINE}`);
+      expect(said).toContain("Nothing was removed.");
+      expect(await isAlive(ours)).toBe(true);
+      expect(existsSync(join(binDir, "nimbus.exe"))).toBe(true);
+      expect(existsSync(join(binDir, "nimbus-gateway.exe"))).toBe(true);
     },
     TEST_TIMEOUT_MS,
   );

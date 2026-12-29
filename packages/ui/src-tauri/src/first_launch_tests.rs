@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::*;
 use crate::cli_link::test_util::TempDir;
 use crate::cli_link::{Cleanup, LinkSteps};
-use crate::cli_link_exec::Sig;
+use crate::cli_link_exec::{Sig, StopError};
 
 /// Records log lines; every process, signal and receipt write panics, so a test proves the step
 /// never reached one. Nothing here touches a real process or the real home folder.
@@ -22,7 +22,7 @@ impl LogOnly {
 }
 
 impl LinkSystem for LogOnly {
-    fn bundled_stop(&self) -> Result<(), String> {
+    fn bundled_stop(&self) -> Result<(), StopError> {
         panic!("bundled_stop must not run")
     }
     fn recorded_gateway_pid(&self) -> Option<u32> {

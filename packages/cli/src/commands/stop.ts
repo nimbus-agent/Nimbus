@@ -216,7 +216,8 @@ export async function stopGateway(
   return "still-running";
 }
 
-function refusalText(changes: string): string {
+/** The desktop app and the Windows install scripts read the first line, which names the change. */
+export function refusalText(changes: string): string {
   return [
     `An approved change is running: ${changes}.`,
     "Run `nimbus stop` again when it is done.",

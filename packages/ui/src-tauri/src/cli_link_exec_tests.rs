@@ -100,7 +100,7 @@ fn stop_continues_after_nimbus_stop_fails() {
     let mut q = times(11, &matching(&exes[0]));
     q.push(String::new());
     let mut sys = FakeSystem::new(&q);
-    sys.stop_result = Err("stale gateway.json".to_string());
+    sys.stop_result = Err(StopError::Failed("stale gateway.json".to_string()));
     assert_eq!(stop_headless(&sys, &exes), Ok(()));
     assert_eq!(sys.stops.get(), 1);
     assert_eq!(sys.signals(), vec![(PID, Sig::Term)]);
@@ -285,7 +285,7 @@ fn stop_counts_each_exe_separately() {
 fn stop_fails_closed_when_ps_cannot_run() {
     struct NoPs(FakeSystem);
     impl LinkSystem for NoPs {
-        fn bundled_stop(&self) -> Result<(), String> {
+        fn bundled_stop(&self) -> Result<(), StopError> {
             self.0.bundled_stop()
         }
         fn recorded_gateway_pid(&self) -> Option<u32> {

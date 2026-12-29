@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::{LinkSystem, Sig};
+use super::{LinkSystem, Sig, StopError};
 use crate::cli_link::gateway_pids;
 
 /// R-STOP's poll interval and the number of polls after each step.
@@ -70,7 +70,9 @@ fn signal_all(sys: &dyn LinkSystem, targets: &[(u32, PathBuf)], sig: Sig) {
 }
 
 /// R-STOP: stops every headless gateway running from one of `exes`. `Err` when one is still
-/// running after `nimbus stop`, TERM and KILL, or when `ps` cannot say.
+/// running after `nimbus stop`, TERM and KILL, or when `ps` cannot say. `Err` too, before any
+/// signal, when the gateway refuses because an approved infrastructure change runs: a signal
+/// would cut that change off, and the next launch tries again.
 ///
 /// A window whose last `ps` failed is read once more before its signal; if that fails too, the
 /// step fails rather than skip the signal, so no pid ever gets SIGKILL without a SIGTERM first.
@@ -85,11 +87,17 @@ pub fn stop_headless(sys: &dyn LinkSystem, exes: &[PathBuf]) -> Result<(), Strin
     // `nimbus stop` signals gateway.json's pid, which may be a gateway outside `exes` (a
     // `nimbus start` that replaced an unreachable one); then only the filtered signals run.
     match sys.recorded_gateway_pid() {
-        Some(pid) if found.iter().any(|(p, _)| *p == pid) => {
-            if let Err(e) = sys.bundled_stop() {
+        Some(pid) if found.iter().any(|(p, _)| *p == pid) => match sys.bundled_stop() {
+            Ok(()) => {}
+            Err(StopError::Refused) => {
+                return Err(format!(
+                        "the headless gateway (pid {pid}) is running an approved infrastructure change, so it was not stopped"
+                    ));
+            }
+            Err(StopError::Failed(e)) => {
                 sys.log(&format!("cli-link: nimbus stop failed: {e}"));
             }
-        }
+        },
         Some(pid) => sys.log(&format!(
             "cli-link: nimbus stop skipped: gateway.json names pid {pid}, not a headless gateway"
         )),
@@ -149,3 +157,7 @@ pub fn stop_headless(sys: &dyn LinkSystem, exes: &[PathBuf]) -> Result<(), Strin
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "cli_link_stop_tests.rs"]
+mod tests;

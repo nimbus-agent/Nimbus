@@ -461,11 +461,30 @@ function Wait-NimbusProcessExit {
   return @(Get-NimbusInstallProcesses -InstallDir $InstallDir)
 }
 
+# Runs `nimbus stop` and returns why Nimbus refused, or $null. It refuses (exit code 3) while an
+# approved infrastructure change runs: ending it would leave that change half done. Any other
+# failure is left to the caller's wait for the processes.
+function Get-NimbusStopRefusal {
+  param([string]$Cli)
+  # Native stderr is a terminating error on 5.1 under EAP=Stop, and a CLI that does not even start
+  # leaves $LASTEXITCODE as it was.
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  $global:LASTEXITCODE = 0
+  $out = @()
+  try { $out = @(& $Cli stop 2>&1 | ForEach-Object { "$_" }) } catch { Write-Verbose "nimbus stop failed: $_" } finally { $ErrorActionPreference = $previous }
+  if ($global:LASTEXITCODE -ne 3) { return $null }
+  $named = @($out | Where-Object { $_ -like "An approved change is running: *" })
+  if ($named.Count -gt 0) { return $named[0].Trim() }
+  return "An approved infrastructure change is running."
+}
+
 # Stops every Nimbus process running from $InstallDir BEFORE the first file is touched.
 # Order: `nimbus stop` through the already-installed CLI (graceful: the gateway drains and removes
 # its state file), a bounded wait, then -- only after saying so -- Stop-Process -Force on whatever
-# is left. If something still holds the install dir, this THROWS, and the caller has not copied
-# anything yet. Returns an object whose GatewayWasRunning drives the "start it again" note.
+# is left. If Nimbus refuses, or something still holds the install dir, this THROWS, and the caller
+# has not copied anything yet. Returns an object whose GatewayWasRunning drives the "start it again"
+# note.
 function Stop-NimbusForInstall {
   param([string]$InstallDir, [int]$GraceSec = 20, [int]$ForceSec = 10)
   $running = @(Get-NimbusInstallProcesses -InstallDir $InstallDir)
@@ -477,11 +496,10 @@ function Stop-NimbusForInstall {
 
   $cli = Join-Path $InstallDir "nimbus.exe"
   if ($result.GatewayWasRunning -and (Test-Path -LiteralPath $cli)) {
-    # Native stderr is a terminating error on 5.1 under EAP=Stop; the exit code is not what we
-    # trust here anyway -- the wait below is.
-    $previous = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try { & $cli stop *>$null } catch { Write-Verbose "nimbus stop failed: $_" } finally { $ErrorActionPreference = $previous }
+    $refusal = Get-NimbusStopRefusal -Cli $cli
+    if ($refusal) {
+      throw "Nimbus was not stopped. $refusal Re-run this installer when it is done. Nothing was changed."
+    }
   }
   $left = @(Wait-NimbusProcessExit -InstallDir $InstallDir -TimeoutSec $GraceSec)
   if ($left.Count -gt 0) {
